@@ -16,9 +16,18 @@ import type { LayerTally, LayerVerb } from './layerOrderEngineFacts';
 
 /**
  * Where the dialog opened: an Edit figure, an Edit crease-pattern selection, a Diagram step,
- * Pose, Fold's Import CP, the Export crease pattern dialog's figure, the Share modal's card.
+ * Pose, Fold's Import CP, Fold's Adjust order, the Export crease pattern dialog's figure, the
+ * Share modal's card.
  */
-export type LayerOrderSurface = 'edit_figure' | 'edit_pattern' | 'diagram_step' | 'pose' | 'fold_import' | 'crease_export' | 'share_card';
+export type LayerOrderSurface =
+  | 'edit_figure'
+  | 'edit_pattern'
+  | 'diagram_step'
+  | 'pose'
+  | 'fold_import'
+  | 'fold_adjust_order'
+  | 'crease_export'
+  | 'share_card';
 
 export type LayerOrderOutcome = 'applied' | 'cancelled';
 
@@ -29,10 +38,14 @@ export type LayerOrderOutcome = 'applied' | 'cancelled';
  * with the refusal's code), on an engine that stopped (`crashed`), or on one
  * the browser couldn't load (`unavailable`: offline, say).
  */
-export type LayerOrderClosedOutcome = 'applied' | 'unchanged' | 'cancelled' | 'refused' | 'crashed' | 'unavailable';
+export type LayerOrderClosedOutcome =
+  'applied' | 'unchanged' | 'cancelled' | 'refused' | 'crashed' | 'unavailable';
 
 /** A refused open's code: an enum, never its details. */
 export type LayerOrderRefusalCode = LayerRefusal['code'];
+
+/** What added a sentence: a plain click on one of the subject's faces, or the Add button. */
+export type LayerOrderAddedBy = 'click' | 'button';
 
 /** A figure's faces: a handful, a typical design, a large one, the iguana's class. */
 export const LAYER_ORDER_FACE_COUNT_BUCKETS = [20, 50, 100, 200, 500, 1000, 2000] as const;
@@ -44,7 +57,9 @@ export const LAYER_ORDER_CONSTRAINT_COUNT_BUCKETS = [0, 1, 2, 5, 10, 20] as cons
 export const LAYER_ORDER_SOLUTIONS_BUCKETS = [0, 1, 2, 5, 10, 100, 1000] as const;
 
 /** How long the dialog stayed open: a glance, a quick fix, a session. */
-export const LAYER_ORDER_ELAPSED_MS_BUCKETS = [5_000, 15_000, 30_000, 60_000, 180_000, 600_000] as const;
+export const LAYER_ORDER_ELAPSED_MS_BUCKETS = [
+  5_000, 15_000, 30_000, 60_000, 180_000, 600_000,
+] as const;
 
 /** How many saved constraints an edit left needing attention. */
 export const LAYER_ORDER_BROKEN_COUNT_BUCKETS = [1, 2, 5, 10] as const;
@@ -60,7 +75,10 @@ export const LAYER_ORDER_OBJECT_COUNT_BUCKETS = [1, 2, 5] as const;
  */
 export type LayerOrderSolutionsBucket = string;
 
-export function solutionsBucket(count: LayerTally | null, runs: boolean): LayerOrderSolutionsBucket {
+export function solutionsBucket(
+  count: LayerTally | null,
+  runs: boolean
+): LayerOrderSolutionsBucket {
   if (!runs) return 'skipped';
   if (!count) return 'pending';
   if (count.exact) return bucketCount(count.n, LAYER_ORDER_SOLUTIONS_BUCKETS);
@@ -87,11 +105,16 @@ export type LayerOrderFact =
         readonly object_origin: LayerPickOrigin;
         /** How many objects the sentence named: once per Add, however many constraints it made (D21). */
         readonly object_count_bucket: string;
+        /** Whether a plain click on a face added it, or the Add button. */
+        readonly added_by: LayerOrderAddedBy;
       };
     }
   | {
       readonly event: 'layer constraint blocked';
-      readonly properties: { readonly constraint_count_bucket: string; readonly object_count_bucket: string };
+      readonly properties: {
+        readonly constraint_count_bucket: string;
+        readonly object_count_bucket: string;
+      };
     }
   | {
       readonly event: 'layer order dialog closed';
@@ -108,11 +131,17 @@ export type LayerOrderFact =
     }
   | {
       readonly event: 'layer constraints need attention';
-      readonly properties: { readonly surface: LayerOrderSurface; readonly broken_count_bucket: string };
+      readonly properties: {
+        readonly surface: LayerOrderSurface;
+        readonly broken_count_bucket: string;
+      };
     }
   | {
       readonly event: 'layer constraints dismissed';
-      readonly properties: { readonly surface: LayerOrderSurface; readonly constraint_count_bucket: string };
+      readonly properties: {
+        readonly surface: LayerOrderSurface;
+        readonly constraint_count_bucket: string;
+      };
     };
 
 export function dialogOpenedFact(
@@ -130,12 +159,13 @@ export function dialogOpenedFact(
   };
 }
 
-/** One Add: the sentence's verb, where its faces were picked, and how many objects it named. */
+/** One Add: the sentence's verb, where its faces were picked, how many objects it named, and what added it. */
 export function constraintAddedFact(
   verb: LayerVerb,
   subjectOrigin: LayerPickOrigin,
   objectOrigin: LayerPickOrigin,
-  objects: number
+  objects: number,
+  addedBy: LayerOrderAddedBy
 ): LayerOrderFact {
   return {
     event: 'layer constraint added',
@@ -144,6 +174,7 @@ export function constraintAddedFact(
       subject_origin: subjectOrigin,
       object_origin: objectOrigin,
       object_count_bucket: bucketCount(objects, LAYER_ORDER_OBJECT_COUNT_BUCKETS),
+      added_by: addedBy,
     },
   };
 }
@@ -191,7 +222,10 @@ export function needsAttentionFact(
 ): Extract<LayerOrderFact, { event: 'layer constraints need attention' }> {
   return {
     event: 'layer constraints need attention',
-    properties: { surface, broken_count_bucket: bucketCount(broken, LAYER_ORDER_BROKEN_COUNT_BUCKETS) },
+    properties: {
+      surface,
+      broken_count_bucket: bucketCount(broken, LAYER_ORDER_BROKEN_COUNT_BUCKETS),
+    },
   };
 }
 
@@ -202,6 +236,9 @@ export function dismissedFact(
 ): Extract<LayerOrderFact, { event: 'layer constraints dismissed' }> {
   return {
     event: 'layer constraints dismissed',
-    properties: { surface, constraint_count_bucket: bucketCount(constraints, LAYER_ORDER_CONSTRAINT_COUNT_BUCKETS) },
+    properties: {
+      surface,
+      constraint_count_bucket: bucketCount(constraints, LAYER_ORDER_CONSTRAINT_COUNT_BUCKETS),
+    },
   };
 }

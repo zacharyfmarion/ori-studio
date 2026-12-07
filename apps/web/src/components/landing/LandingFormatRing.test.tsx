@@ -123,8 +123,8 @@ describe('LandingFormatRing', () => {
     const groups = Array.from(rendered.querySelectorAll('.landing-ring__wires g'));
 
     RING_FORMATS.forEach(({ direction }, index) => {
-      const flows = Array.from(groups[index].querySelectorAll('.landing-ring__flow')).map(
-        (flow) => flow.getAttribute('data-way')
+      const flows = Array.from(groups[index].querySelectorAll('.landing-ring__flow')).map((flow) =>
+        flow.getAttribute('data-way')
       );
       if (direction === 'both') expect(flows.sort()).toEqual(['in', 'out']);
       if (direction === 'import') expect(flows).toEqual(['in']);
@@ -184,7 +184,9 @@ describe('LandingFormatRing', () => {
       (label) => label.textContent
     );
 
-    expect(rendered.querySelector('.landing-ring__wires')?.getAttribute('aria-hidden')).toBe('true');
+    expect(rendered.querySelector('.landing-ring__wires')?.getAttribute('aria-hidden')).toBe(
+      'true'
+    );
     expect(spoken).toHaveLength(RING_FORMATS.length);
     expect(spoken).toContain('opens and exports');
     expect(spoken).toContain('exports only');

@@ -25,7 +25,9 @@ export interface AreaOutline {
 }
 
 /** An oval's or a rectangle's outline, in its picture units; a click's square where it has no size. */
-export function areaOutlineOf(area: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'size' | 'angle'>): AreaOutline {
+export function areaOutlineOf(
+  area: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'size' | 'angle'>
+): AreaOutline {
   return {
     kind: area.kind === 'rectangle' ? 'rectangle' : 'oval',
     centre: [area.from[0], area.from[1]],

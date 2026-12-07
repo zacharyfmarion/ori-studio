@@ -1,5 +1,9 @@
 import type { TFunction } from 'i18next';
-import { FOLD_WITH_LAYER_ORDER_SHORTCUT_ID, type ShortcutDefinition, type ShortcutScope } from '../keyboard/shortcuts';
+import {
+  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
+  type ShortcutDefinition,
+  type ShortcutScope,
+} from '../keyboard/shortcuts';
 import { foldModelVerbLabel, foldToolLabel, lineModeLabel } from '../fold/tools/foldToolCatalog';
 import { foldWithLayerOrderLabel } from '../cp-workspace/folded/selectionFoldActions';
 import { cpActionLabelById } from './cpVocab';
@@ -234,6 +238,10 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return foldModelVerbLabel(t, 'turn-over');
     case 'fold.rotate':
       return foldToolLabel(t, 'rotate');
+    case 'fold.toolAdjustOrder':
+      return foldToolLabel(t, 'adjust-order');
+    case 'fold.toolCollapse':
+      return foldToolLabel(t, 'collapse');
     case 'fold.toolUnfoldTo':
       return foldToolLabel(t, 'unfold-to');
     case 'fold.toolRepeat':

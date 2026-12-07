@@ -6,7 +6,12 @@ import { useZoomControls } from '../../diagram/zoom/useZoomControls';
 import type { StepZoomStatus } from '../../diagram/zoom/zoomActions';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { Toggle } from '../ui/Toggle';
-import { EnlargedAreaUpdate, EnlargedFromRow, HeldAreas, StepZoomNotices } from './DiagramStepZoomStatus';
+import {
+  EnlargedAreaUpdate,
+  EnlargedFromRow,
+  HeldAreas,
+  StepZoomNotices,
+} from './DiagramStepZoomStatus';
 import { ZoomAnchorRow, ZoomReadout, ZoomSizeRows } from './DiagramZoomRows';
 import styles from './DiagramStepEnlarged.module.css';
 
@@ -30,7 +35,13 @@ const FRAME_TARGET = { kind: 'frame' } as const;
  * these to the step. Pose has none of this; it only draws the frame. Out of
  * the step detail the pane has the read-only `DiagramStepZoomStatus`.
  */
-export function DiagramStepEnlarged({ step, actions }: { step: DiagramStep; actions: readonly DiagramStepAction[] }) {
+export function DiagramStepEnlarged({
+  step,
+  actions,
+}: {
+  step: DiagramStep;
+  actions: readonly DiagramStepAction[];
+}) {
   const { t } = useTranslation();
   const { enlarged, status, areas } = useStepZoom(step);
   if (!enlarged) return null;

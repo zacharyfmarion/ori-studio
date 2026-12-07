@@ -50,14 +50,16 @@ export function trackSimulatorToolPickerOpened(input: OnSurface): void {
   track(ANALYTICS_EVENTS.simulatorToolPickerOpened, { surface: input.surface });
 }
 
-export function trackSimulatorPinsEdited(input: OnSurface & {
-  gesture: 'box' | 'click' | 'tap';
-  mode: PinMode;
-  depth: SimulatorPickReach;
-  outcome: 'changed' | 'unchanged' | 'empty';
-  /** How many faces are pinned after the gesture. */
-  pinnedCount: number;
-}): void {
+export function trackSimulatorPinsEdited(
+  input: OnSurface & {
+    gesture: 'box' | 'click' | 'tap';
+    mode: PinMode;
+    depth: SimulatorPickReach;
+    outcome: 'changed' | 'unchanged' | 'empty';
+    /** How many faces are pinned after the gesture. */
+    pinnedCount: number;
+  }
+): void {
   track(ANALYTICS_EVENTS.simulatorPinsEdited, {
     surface: input.surface,
     gesture: input.gesture,
@@ -68,11 +70,13 @@ export function trackSimulatorPinsEdited(input: OnSurface & {
   });
 }
 
-export function trackSimulatorPinsCleared(input: OnSurface & {
-  source: SimulatorPinsClearSource;
-  /** How many faces were pinned before the Clear. */
-  pinnedCount: number;
-}): void {
+export function trackSimulatorPinsCleared(
+  input: OnSurface & {
+    source: SimulatorPinsClearSource;
+    /** How many faces were pinned before the Clear. */
+    pinnedCount: number;
+  }
+): void {
   track(ANALYTICS_EVENTS.simulatorPinsCleared, {
     surface: input.surface,
     source: input.source,
@@ -80,12 +84,14 @@ export function trackSimulatorPinsCleared(input: OnSurface & {
   });
 }
 
-export function trackSimulatorToolOptionChanged(input: OnSurface & {
-  tool: SimulatorToolId;
-  option: 'through-layers';
-  value: boolean;
-  source: SimulatorToolOptionSource;
-}): void {
+export function trackSimulatorToolOptionChanged(
+  input: OnSurface & {
+    tool: SimulatorToolId;
+    option: 'through-layers';
+    value: boolean;
+    source: SimulatorToolOptionSource;
+  }
+): void {
   track(ANALYTICS_EVENTS.simulatorToolOptionChanged, {
     surface: input.surface,
     tool: input.tool,
@@ -95,10 +101,12 @@ export function trackSimulatorToolOptionChanged(input: OnSurface & {
   });
 }
 
-export function trackSimulatorPinnedFoldMoved(input: OnSurface & {
-  direction: 'fold' | 'unfold';
-  pinnedCount: number;
-}): void {
+export function trackSimulatorPinnedFoldMoved(
+  input: OnSurface & {
+    direction: 'fold' | 'unfold';
+    pinnedCount: number;
+  }
+): void {
   track(ANALYTICS_EVENTS.simulatorPinnedFoldMoved, {
     surface: input.surface,
     direction: input.direction,
@@ -106,10 +114,12 @@ export function trackSimulatorPinnedFoldMoved(input: OnSurface & {
   });
 }
 
-export function trackSimulatorSolverRecovered(input: OnSurface & {
-  action: SimulationRecovery;
-  pinned: boolean;
-}): void {
+export function trackSimulatorSolverRecovered(
+  input: OnSurface & {
+    action: SimulationRecovery;
+    pinned: boolean;
+  }
+): void {
   track(ANALYTICS_EVENTS.simulatorSolverRecovered, {
     surface: input.surface,
     action: input.action,
@@ -117,13 +127,15 @@ export function trackSimulatorSolverRecovered(input: OnSurface & {
   });
 }
 
-export function trackSimulatorModelPulled(input: OnSurface & {
-  outcome: 'kept' | 'cancelled';
-  touch: boolean;
-  pinnedCount: number;
-  /** Fold creases the pull turned, as the solver counts them. */
-  movedCreases: number;
-}): void {
+export function trackSimulatorModelPulled(
+  input: OnSurface & {
+    outcome: 'kept' | 'cancelled';
+    touch: boolean;
+    pinnedCount: number;
+    /** Fold creases the pull turned, as the solver counts them. */
+    movedCreases: number;
+  }
+): void {
   track(ANALYTICS_EVENTS.simulatorModelPulled, {
     surface: input.surface,
     outcome: input.outcome,
@@ -133,10 +145,29 @@ export function trackSimulatorModelPulled(input: OnSurface & {
   });
 }
 
-export function trackSimulatorPullRefused(input: OnSurface & { reason: SimulatorPullRefusal }): void {
+export function trackSimulatorPullRefused(
+  input: OnSurface & { reason: SimulatorPullRefusal }
+): void {
   track(ANALYTICS_EVENTS.simulatorPullRefused, { surface: input.surface, reason: input.reason });
 }
 
-export function trackSimulatorPoseReleased(input: OnSurface & { source: SimulatorPoseReleaseSource }): void {
+export function trackSimulatorPoseReleased(
+  input: OnSurface & { source: SimulatorPoseReleaseSource }
+): void {
   track(ANALYTICS_EVENTS.simulatorPoseReleased, { surface: input.surface, source: input.source });
+}
+
+/**
+ * What the open crease pattern's aux lines are in its simulations was
+ * switched: built in as facets, or drawn on the paper. With what the file
+ * implied, so an override is told apart from a restatement.
+ */
+export function trackSimulatorAuxLinesChanged(input: {
+  auxLinesAreFacets: boolean;
+  fileSaysFacets: boolean;
+}): void {
+  track(ANALYTICS_EVENTS.simulatorAuxLinesChanged, {
+    aux_lines: input.auxLinesAreFacets ? 'facets' : 'drawn',
+    file_says: input.fileSaysFacets ? 'facets' : 'drawn',
+  });
 }

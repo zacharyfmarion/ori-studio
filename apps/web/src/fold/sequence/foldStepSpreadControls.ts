@@ -104,7 +104,10 @@ const SLIDER_CHANGE: Record<SpreadSlider | 'reveal', FoldSpreadChange> = {
  * The controls of a step's spread. A drag is a sitting: `start` opens it,
  * each `preview` writes the slider's value in it, and `commit` counts it.
  */
-export function foldStepSpreadControls(state: FoldStepSpreadState, deps: FoldStepSpreadDeps): FoldStepSpreadControls {
+export function foldStepSpreadControls(
+  state: FoldStepSpreadState,
+  deps: FoldStepSpreadDeps
+): FoldStepSpreadControls {
   const { effective, starts, hint } = state;
   const shown = effective.spread;
   const disabled = hint !== undefined;
@@ -151,7 +154,10 @@ export function foldStepSpreadControls(state: FoldStepSpreadState, deps: FoldSte
         // A key's step comes with no drag before it: a sitting of its own.
         const sitting = deps.sitting.current ?? open();
         sitting.slider = slider;
-        const next = withSpreadField(sitting.left ?? shown, spreadSliderEdit(slider, shown.kind, value));
+        const next = withSpreadField(
+          sitting.left ?? shown,
+          spreadSliderEdit(slider, shown.kind, value)
+        );
         if (deps.set(next, sitting.session)) sitting.left = next;
       },
       previewReveal: (reveal) => {

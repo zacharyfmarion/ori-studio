@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { CpSurfaceControls } from '../../cp-workspace/surface/useCpSurface';
 import { useEventCallback } from '../../hooks/useEventCallback';
 import { LAYER_PANE_FLASH_MS, type LayerPaneId } from '../../layer-order/panes/layerPaneInput';
-import { NO_FACE_MARKS } from '../../layer-order/panes/layerPaneMarks';
+import { NO_FACE_MARKS, sideSeen } from '../../layer-order/panes/layerPaneMarks';
 import {
   layerOrderOpeningView,
   useLayerFoldedPane,
@@ -42,6 +42,10 @@ import styles from './LayerOrderPanes.module.css';
  * - **Rotate.** The folded pane's bar has Rotate Left and Right after Fit,
  *   15° a press, when the dialog listens (`onTurn`): the view's turn, which
  *   the host takes with Apply. The crease pattern never turns.
+ * - **Hold still.** The crease pattern pane's bar has the pin after Fit, when
+ *   the host offers it (`hold` and `onHoldToggle`; D2), with its tip above
+ *   the bar while it is pressed; the crease pattern dots the face held (D4).
+ *   A phone's panes have no bars, so no pin.
  * - **The flash** of the spots the last change moved is one 1.6 s fade;
  *   `onFlashEnded` hears when it is over, whichever pane is showing.
  */
@@ -52,6 +56,7 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
   const view = props.view ?? openingView;
   const { base, marks } = useSplitMarks(props.marks ?? NO_FACE_MARKS);
   const stacks = props.stacks ?? null;
+  const held = props.held ?? null;
   const events = props;
 
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -59,12 +64,27 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
   const wheelGesture = useSettingsStore((state) => state.cpWheelGesture);
   const snapRadius = useSettingsStore((state) => state.cpSnapRadius);
   const inks = useLayerPaneInks(root, themeKey);
-  const inputs = { status, request, letters, view, base, marks, stacks, inks, element: root, themeKey };
+  const inputs = {
+    status,
+    request,
+    letters,
+    view,
+    base,
+    marks,
+    stacks,
+    held,
+    inks,
+    element: root,
+    themeKey,
+  };
   const pattern = useLayerPatternPane(inputs);
   const folded = useLayerFoldedPane(inputs);
 
   // The cameras: each pane's own zoom, and Fit for both.
-  const cameras = useRef<Record<LayerPaneId, CpSurfaceControls | null>>({ pattern: null, folded: null });
+  const cameras = useRef<Record<LayerPaneId, CpSurfaceControls | null>>({
+    pattern: null,
+    folded: null,
+  });
   const patternCamera = useCallback((controls: CpSurfaceControls | null) => {
     cameras.current.pattern = controls;
   }, []);
@@ -77,7 +97,8 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
   }, []);
   const [zoom, setZoom] = useState<Record<LayerPaneId, number>>({ pattern: 100, folded: 100 });
   const zoomOf = useCallback(
-    (pane: LayerPaneId) => (percent: number) => setZoom((was) => (was[pane] === percent ? was : { ...was, [pane]: percent })),
+    (pane: LayerPaneId) => (percent: number) =>
+      setZoom((was) => (was[pane] === percent ? was : { ...was, [pane]: percent })),
     []
   );
   const onPatternZoom = useMemo(() => zoomOf('pattern'), [zoomOf]);
@@ -113,6 +134,23 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
         : undefined,
     [onTurn, t]
   );
+  // The face that stays put is picked on the crease pattern (D2): its bar has the pin.
+  const { onHoldToggle } = props;
+  const holdArmed = props.hold?.armed ?? null;
+  const holdEnabled = props.hold?.enabled ?? false;
+  const hold = useMemo(
+    () =>
+      onHoldToggle && holdArmed !== null
+        ? {
+            label: t('dialogs:layerOrder.hold.pin', 'Hold still'),
+            tip: t('dialogs:layerOrder.hold.tip', 'Pick the face that stays put'),
+            pressed: holdArmed,
+            disabled: !holdEnabled,
+            onToggle: onHoldToggle,
+          }
+        : undefined,
+    [onHoldToggle, holdArmed, holdEnabled, t]
+  );
 
   return (
     <div ref={setRoot} className={styles.panes} data-layer-order-panes="">
@@ -121,7 +159,10 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
           ref={patternCamera}
           channels={pattern}
           label={t('dialogs:layerOrder.creasePane', 'Crease pattern')}
-          canvasLabel={t('dialogs:layerOrder.creaseCanvas', 'The crease pattern. Pick a face on it; drag to pan, scroll to zoom.')}
+          canvasLabel={t(
+            'dialogs:layerOrder.creaseCanvas',
+            'The crease pattern. Pick a face on it; drag to pan, scroll to zoom.'
+          )}
           onZoomPercentChange={onPatternZoom}
           {...shared}
         >
@@ -137,6 +178,7 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               onZoomIn={() => cameras.current.pattern?.zoomIn()}
               onReset={() => cameras.current.pattern?.setZoomPercent(100)}
               onFit={fitBoth}
+              hold={hold}
             />
           )}
         </LayerOrderPane>
@@ -149,9 +191,16 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               channels={folded}
               label={t('dialogs:layerOrder.foldedPane', 'Folded figure')}
               canvasLabel={
-                view.side === 'back'
-                  ? t('dialogs:layerOrder.foldedCanvasBack', 'The folded figure from the back. Pick the face on top; drag to pan, scroll to zoom.')
-                  : t('dialogs:layerOrder.foldedCanvasFront', 'The folded figure from the front. Pick the face on top; drag to pan, scroll to zoom.')
+                // As Side reads it: from the held face's front.
+                sideSeen(view) === 'back'
+                  ? t(
+                      'dialogs:layerOrder.foldedCanvasBack',
+                      'The folded figure from the back. Pick the face on top; drag to pan, scroll to zoom.'
+                    )
+                  : t(
+                      'dialogs:layerOrder.foldedCanvasFront',
+                      'The folded figure from the front. Pick the face on top; drag to pan, scroll to zoom.'
+                    )
               }
               onZoomPercentChange={onFoldedZoom}
               {...shared}
@@ -159,9 +208,15 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               {wide && (
                 <LayerOrderPaneToolbar
                   label={t('dialogs:layerOrder.zoom.foldedBar', 'Folded figure view')}
-                  zoomOutLabel={t('dialogs:layerOrder.zoom.foldedOut', 'Zoom out the folded figure')}
+                  zoomOutLabel={t(
+                    'dialogs:layerOrder.zoom.foldedOut',
+                    'Zoom out the folded figure'
+                  )}
                   zoomInLabel={t('dialogs:layerOrder.zoom.foldedIn', 'Zoom in the folded figure')}
-                  resetLabel={t('dialogs:layerOrder.zoom.foldedReset', 'Reset the folded figure zoom')}
+                  resetLabel={t(
+                    'dialogs:layerOrder.zoom.foldedReset',
+                    'Reset the folded figure zoom'
+                  )}
                   fitLabel={fitLabel}
                   zoomPercent={zoom.folded}
                   onZoomOut={() => cameras.current.folded?.zoomOut()}
@@ -173,9 +228,16 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               )}
             </LayerOrderPane>
           ) : (
-            <section className={styles.waiting} aria-label={t('dialogs:layerOrder.foldedPane', 'Folded figure')}>
+            <section
+              className={styles.waiting}
+              aria-label={t('dialogs:layerOrder.foldedPane', 'Folded figure')}
+            >
               {status.kind === 'opening' && (
-                <span className={styles.loading} role="status" aria-label={t('dialogs:layerOrder.foldedLoading', 'Loading the folded figure')}>
+                <span
+                  className={styles.loading}
+                  role="status"
+                  aria-label={t('dialogs:layerOrder.foldedLoading', 'Loading the folded figure')}
+                >
                   <PictureLoading />
                 </span>
               )}

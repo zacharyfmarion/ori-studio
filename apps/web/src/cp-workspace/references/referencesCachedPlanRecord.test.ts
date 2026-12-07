@@ -5,11 +5,26 @@ import type { ReferencesCachedPlan, ReferencesPlanCacheKey } from './referencesP
 import type { PrecreaseFrame } from './sheetFrames';
 
 /** A sheet 20 wide and 10 tall, its unit frame flipped and moved, as a pattern's sheet is. */
-const FRAME: PrecreaseFrame = { origin: [100, 50], x_axis: [1, 0], y_axis: [0, -1], width: 20, height: 10 };
+const FRAME: PrecreaseFrame = {
+  origin: [100, 50],
+  x_axis: [1, 0],
+  y_axis: [0, -1],
+  width: 20,
+  height: 10,
+};
 const KEY: ReferencesPlanCacheKey = {
   planner: 'oristudio-precrease/plan1',
-  settings: { precreaseGrid: true, gridWhereNeeded: false, allowDanglingFolds: true, mergeSymmetricSteps: true },
-  sheet: { bounds: { minX: 100, minY: 40, maxX: 120, maxY: 50 }, frame: FRAME, fingerprint: 'ps1:x' },
+  settings: {
+    precreaseGrid: true,
+    gridWhereNeeded: false,
+    allowDanglingFolds: true,
+    mergeSymmetricSteps: true,
+  },
+  sheet: {
+    bounds: { minX: 100, minY: 40, maxX: 120, maxY: 50 },
+    frame: FRAME,
+    fingerprint: 'ps1:x',
+  },
 };
 
 describe('planVariantInModel', () => {
@@ -34,7 +49,12 @@ describe('cachedPlanRecord', () => {
     } as unknown as ReferencesCachedPlan;
     const plain = planVariantInModel(sequence, FRAME);
     const record = cachedPlanRecord(plan, KEY, 3, 'rev-7', { plain, hoisted: plain });
-    expect(record).toMatchObject({ revision: 'rev-7', refused: [], durationMs: 42, ...KEY.settings });
+    expect(record).toMatchObject({
+      revision: 'rev-7',
+      refused: [],
+      durationMs: 42,
+      ...KEY.settings,
+    });
     expect(record.components).toHaveLength(1);
     expect(record.components[0]).toMatchObject({
       component: 3,

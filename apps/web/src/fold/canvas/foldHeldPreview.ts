@@ -7,8 +7,32 @@ import type { FoldToolPreview } from './useFoldToolPreview';
  */
 export type FoldHeldAnswer = Pick<
   FoldToolPreview,
-  'analysis' | 'section' | 'action' | 'landed' | 'refused' | 'moverFix' | 'seedFix' | 'reverse' | 'crimp' | 'tuck' | 'vertex' | 'sink'
+  | 'analysis'
+  | 'section'
+  | 'action'
+  | 'landed'
+  | 'landedPlaced'
+  | 'refused'
+  | 'moverFix'
+  | 'seedFix'
+  | 'reverse'
+  | 'crimp'
+  | 'tuck'
+  | 'vertex'
+  | 'sink'
 >;
+
+/** `preview` with `held`'s answers in place of every one not in yet: still landing, so nothing to commit. */
+function standingIn(preview: FoldToolPreview, held: FoldHeldAnswer): FoldToolPreview {
+  return {
+    ...preview,
+    ...held,
+    analysis: preview.analysis ?? held.analysis,
+    section: preview.section ?? held.section,
+    action: preview.action ?? held.action,
+    landing: true,
+  };
+}
 
 /**
  * The preview the panes and the tool window show: the tools' own, or —
@@ -24,13 +48,32 @@ export type FoldHeldAnswer = Pick<
  */
 export function foldShownPreview(preview: FoldToolPreview): FoldToolPreview {
   const { held } = preview;
-  if (!held) return preview;
-  return {
-    ...preview,
-    ...held,
-    analysis: preview.analysis ?? held.analysis,
-    section: preview.section ?? held.section,
-    action: preview.action ?? held.action,
-    landing: true,
-  };
+  return held ? standingIn(preview, held) : preview;
+}
+
+/**
+ * The preview the tool window shows: the shown preview (`foldShownPreview`),
+ * and while a refused line's retake is answered (`FoldToolPreview.retaken`),
+ * the refused line's answer in place of every one not in yet — its refusal
+ * dimmed (`held`), its layers in their place — so the window keeps its
+ * height under the click. The window's alone: the panes draw the new line,
+ * and ink no refusal but its own.
+ */
+export function foldWindowShown(preview: FoldToolPreview): FoldToolPreview {
+  const { retaken } = preview;
+  return retaken ? { ...standingIn(preview, retaken), held: retaken } : preview;
+}
+
+/**
+ * The refusal on show (`foldShownPreview`): the preview's own, the last
+ * seed's held over while this one's answer is on its way, or a refused
+ * line's while the retake that took its place is answered (`retaken`); null
+ * when none is. What the folder sees decides what a click and Enter do: a
+ * target takes the refused line's last click's place, and nothing commits
+ * (`useFoldCanvasVerbs`), as the window's disabled commit says.
+ */
+export function foldRefusalOnShow(
+  preview: Pick<FoldToolPreview, 'refused'> & { retaken?: Pick<FoldHeldAnswer, 'refused'> | null }
+): FoldToolPreview['refused'] {
+  return preview.refused ?? preview.retaken?.refused ?? null;
 }

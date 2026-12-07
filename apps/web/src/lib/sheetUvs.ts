@@ -1,9 +1,7 @@
 /** Texture coordinates follow the prepared, unfolded sheet, never the current pose. */
 export type SheetUvFailure = 'invalid-sheet' | 'nonplanar-sheet';
 
-export type SheetUvs =
-  | { uvs: Float32Array; reason: null }
-  | { uvs: null; reason: SheetUvFailure };
+export type SheetUvs = { uvs: Float32Array; reason: null } | { uvs: null; reason: SheetUvFailure };
 
 /**
  * Upstream saveSTL.js::saveOBJ normalizes X/Z by their longest span. One scale

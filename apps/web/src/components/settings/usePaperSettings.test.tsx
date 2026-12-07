@@ -165,7 +165,11 @@ describe('usePaperSettings', () => {
     act(() => current().setField('paper.back', '#010203'));
     act(() => current().savePreset('Print'));
     expect(stored().presets).toEqual([
-      { version: 1, name: 'Print', style: { ...DEFAULT_PAPER_STYLE, paper: { ...DEFAULT_PAPER_STYLE.paper, back: '#010203' } } },
+      {
+        version: 1,
+        name: 'Print',
+        style: { ...DEFAULT_PAPER_STYLE, paper: { ...DEFAULT_PAPER_STYLE.paper, back: '#010203' } },
+      },
     ]);
     act(() => current().removePreset('Print'));
     expect(stored().presets).toEqual([]);
@@ -295,7 +299,9 @@ describe('usePaperSettings', () => {
     const diagram = current().presets.find((row) => row.builtIn === 'diagram')!;
     requestChoice.mockResolvedValueOnce('save');
     await expect(act(() => current().choosePreset(diagram))).resolves.toBe('save');
-    expect(promptMessage()).toBe('This style isn’t saved as a preset. Applying Diagram replaces it.');
+    expect(promptMessage()).toBe(
+      'This style isn’t saved as a preset. Applying Diagram replaces it.'
+    );
     // Saving is the caller's to do, with a name; until then nothing moves.
     expect(stored().display.paper.front).toBe('#123456');
     expect(tracked.at(-1)).toEqual({
@@ -344,7 +350,9 @@ describe('usePaperSettings', () => {
     const diagram = current().presets.find((row) => row.builtIn === 'diagram')!;
     requestChoice.mockResolvedValueOnce('update');
     await expect(act(() => current().choosePreset(diagram))).resolves.toBe('applied');
-    const { options } = requestChoice.mock.calls[0]![0] as { options: { id: string; label: string }[] };
+    const { options } = requestChoice.mock.calls[0]![0] as {
+      options: { id: string; label: string }[];
+    };
     expect(options.map((option) => option.id)).toEqual(['update', 'save', 'discard']);
     expect(options[0]!.label).toBe('Update Mine');
     expect(stored().presets[0]!.style.paper.front).toBe('#abcdef');

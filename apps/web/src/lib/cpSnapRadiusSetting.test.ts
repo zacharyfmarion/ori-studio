@@ -109,9 +109,7 @@ describe('resolveCpSnapRadius', () => {
 
   it('treats an unreadable value as no choice, so the pointer decides', () => {
     expect(resolveCpSnapRadius(Number.NaN, true)).toBe(CP_COARSE_POINTER_SNAP_RADIUS);
-    expect(resolveCpSnapRadius(Number.POSITIVE_INFINITY, true)).toBe(
-      CP_COARSE_POINTER_SNAP_RADIUS
-    );
+    expect(resolveCpSnapRadius(Number.POSITIVE_INFINITY, true)).toBe(CP_COARSE_POINTER_SNAP_RADIUS);
     expect(resolveCpSnapRadius(Number.NaN, false)).toBe(CP_DEFAULT_SNAP_RADIUS);
   });
 });

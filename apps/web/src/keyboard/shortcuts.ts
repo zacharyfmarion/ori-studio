@@ -223,6 +223,8 @@ export type FoldShortcutId =
   | 'fold.adjustSpread'
   | 'fold.turnOver'
   | 'fold.rotate'
+  | 'fold.toolAdjustOrder'
+  | 'fold.toolCollapse'
   | 'fold.lineAxiom1'
   | 'fold.lineAxiom2'
   | 'fold.lineAxiom3'
@@ -241,7 +243,11 @@ export type FoldShortcutId =
   // The sequence verbs a key runs through their menu rows (`fold.repeat`,
   // `fold.unfold-to`): Repeat on the other side, Unfold to step.
   | 'fold.toolRepeat'
-  | 'fold.toolUnfoldTo';
+  | 'fold.toolUnfoldTo'
+  // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
+  | 'fold.topView'
+  | 'fold.resetView'
+  | 'fold.facePaper';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -334,14 +340,15 @@ function resolutionOf(input: ShortcutResolutionInput): ShortcutResolution {
   return { overrides: input as ShortcutOverrides };
 }
 
-const ALWAYS_AVAILABLE_DEFAULT_SHORTCUTS = new Set<ShortcutActionId>([
-  'edit.undo',
-  'edit.redo',
-]);
+const ALWAYS_AVAILABLE_DEFAULT_SHORTCUTS = new Set<ShortcutActionId>(['edit.undo', 'edit.redo']);
 
 export interface ShortcutRegistryDiagnostics {
   unmappedOrieditaActions: string[];
-  duplicateDefaultChords: Array<{ scope: ShortcutScope; chord: string; actionIds: ShortcutActionId[] }>;
+  duplicateDefaultChords: Array<{
+    scope: ShortcutScope;
+    chord: string;
+    actionIds: ShortcutActionId[];
+  }>;
   reservedDefaultChords: Array<{
     actionId: ShortcutActionId;
     chord: string;
@@ -485,7 +492,13 @@ const MENU_SHORTCUTS: ShortcutDefinition[] = [
     inBarrierDialogs: true,
   },
   {
-    ...menuShortcut('edit.redo', 'Redo', 'Edit', { primary: true, shift: true, key: 'z' }, 'redoAction'),
+    ...menuShortcut(
+      'edit.redo',
+      'Redo',
+      'Edit',
+      { primary: true, shift: true, key: 'z' },
+      'redoAction'
+    ),
     inBarrierDialogs: true,
   },
   menuShortcut('edit.cut', 'Cut', 'Edit', { primary: true, key: 'x' }, 'cutClipboardAction'),
@@ -498,7 +511,13 @@ const MENU_SHORTCUTS: ShortcutDefinition[] = [
     [{ key: 'delete' }, { key: 'backspace' }],
     'deleteSelectedLineSegmentAction'
   ),
-  menuShortcut('edit.selectAll', 'Select All', 'Edit', { primary: true, key: 'a' }, 'selectAllAction'),
+  menuShortcut(
+    'edit.selectAll',
+    'Select All',
+    'Edit',
+    { primary: true, key: 'a' },
+    'selectAllAction'
+  ),
   menuShortcut('optimize.scale', 'Optimize Scale', 'Design', { primary: true, key: 'r' }),
   menuShortcut('cp.build', 'Build Crease Pattern', 'Design', { primary: true, key: 'b' }),
   // The other half of `cp.action.crease-make-unassigned`, which keeps the
@@ -571,10 +590,7 @@ const SIMULATOR_SHORTCUTS: ShortcutDefinition[] = [
   simulatorShortcut('simulator.foldStart', 'Jump To Flat', { primary: true, key: 'arrowleft' }),
   // The id predates the label: it is what saved overrides are keyed by.
   simulatorShortcut('simulator.replay', 'Restart Simulation', { key: 'r' }),
-  simulatorShortcut('simulator.resetView', 'Reset Simulator View', [
-    { key: '0' },
-    { key: 'home' },
-  ]),
+  simulatorShortcut('simulator.resetView', 'Reset Simulator View', [{ key: '0' }, { key: 'home' }]),
   simulatorShortcut('simulator.zoomIn', 'Zoom In Simulator', [{ key: '=' }, { key: '+' }]),
   simulatorShortcut('simulator.zoomOut', 'Zoom Out Simulator', [{ key: '-' }, { key: '_' }]),
   simulatorShortcut('simulator.toggleFaces', 'Toggle Faces', { key: 'f' }),
@@ -799,31 +815,105 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   // selected step is selected on the pages, and Undo only while a nudge or a
   // drag is in hand. Delete is not among them: it deletes the step, through
   // `edit.delete`, as it does on the cards.
-  diagramShortcut('diagram.nudgePlacementLeft', 'Nudge Placement Left', { key: 'arrowleft' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementLeftLarge', 'Nudge Placement Left (Large)', { shift: true, key: 'arrowleft' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementRight', 'Nudge Placement Right', { key: 'arrowright' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementRightLarge', 'Nudge Placement Right (Large)', { shift: true, key: 'arrowright' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementUp', 'Nudge Placement Up', { key: 'arrowup' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementUpLarge', 'Nudge Placement Up (Large)', { shift: true, key: 'arrowup' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementDown', 'Nudge Placement Down', { key: 'arrowdown' }, 'diagram-place'),
-  diagramShortcut('diagram.nudgePlacementDownLarge', 'Nudge Placement Down (Large)', { shift: true, key: 'arrowdown' }, 'diagram-place'),
-  diagramShortcut('diagram.placementUndo', 'Cancel Page Placement', { primary: true, key: 'z' }, 'diagram-place'),
+  diagramShortcut(
+    'diagram.nudgePlacementLeft',
+    'Nudge Placement Left',
+    { key: 'arrowleft' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementLeftLarge',
+    'Nudge Placement Left (Large)',
+    { shift: true, key: 'arrowleft' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementRight',
+    'Nudge Placement Right',
+    { key: 'arrowright' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementRightLarge',
+    'Nudge Placement Right (Large)',
+    { shift: true, key: 'arrowright' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementUp',
+    'Nudge Placement Up',
+    { key: 'arrowup' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementUpLarge',
+    'Nudge Placement Up (Large)',
+    { shift: true, key: 'arrowup' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementDown',
+    'Nudge Placement Down',
+    { key: 'arrowdown' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.nudgePlacementDownLarge',
+    'Nudge Placement Down (Large)',
+    { shift: true, key: 'arrowdown' },
+    'diagram-place'
+  ),
+  diagramShortcut(
+    'diagram.placementUndo',
+    'Cancel Page Placement',
+    { primary: true, key: 'z' },
+    'diagram-place'
+  ),
   // Edit Path's nudges (decision 6), on the step keys' own arrows: in a scope
   // of their own ahead of `diagram`, whose executor claims them only while
   // Edit Path has a node selected. Anywhere else it declines, and the arrows
   // fall through to the steps — one scope could not hold both, as the
   // dispatcher takes a scope's first match. Shift for ten times the step.
   diagramShortcut('diagram.nudgeNodeLeft', 'Nudge Node Left', { key: 'arrowleft' }, 'diagram-path'),
-  diagramShortcut('diagram.nudgeNodeRight', 'Nudge Node Right', { key: 'arrowright' }, 'diagram-path'),
+  diagramShortcut(
+    'diagram.nudgeNodeRight',
+    'Nudge Node Right',
+    { key: 'arrowright' },
+    'diagram-path'
+  ),
   diagramShortcut('diagram.nudgeNodeUp', 'Nudge Node Up', { key: 'arrowup' }, 'diagram-path'),
   diagramShortcut('diagram.nudgeNodeDown', 'Nudge Node Down', { key: 'arrowdown' }, 'diagram-path'),
-  diagramShortcut('diagram.nudgeNodeLeftLarge', 'Nudge Node Left (Large)', { shift: true, key: 'arrowleft' }, 'diagram-path'),
-  diagramShortcut('diagram.nudgeNodeRightLarge', 'Nudge Node Right (Large)', { shift: true, key: 'arrowright' }, 'diagram-path'),
-  diagramShortcut('diagram.nudgeNodeUpLarge', 'Nudge Node Up (Large)', { shift: true, key: 'arrowup' }, 'diagram-path'),
-  diagramShortcut('diagram.nudgeNodeDownLarge', 'Nudge Node Down (Large)', { shift: true, key: 'arrowdown' }, 'diagram-path'),
+  diagramShortcut(
+    'diagram.nudgeNodeLeftLarge',
+    'Nudge Node Left (Large)',
+    { shift: true, key: 'arrowleft' },
+    'diagram-path'
+  ),
+  diagramShortcut(
+    'diagram.nudgeNodeRightLarge',
+    'Nudge Node Right (Large)',
+    { shift: true, key: 'arrowright' },
+    'diagram-path'
+  ),
+  diagramShortcut(
+    'diagram.nudgeNodeUpLarge',
+    'Nudge Node Up (Large)',
+    { shift: true, key: 'arrowup' },
+    'diagram-path'
+  ),
+  diagramShortcut(
+    'diagram.nudgeNodeDownLarge',
+    'Nudge Node Down (Large)',
+    { shift: true, key: 'arrowdown' },
+    'diagram-path'
+  ),
 ];
 
-function foldShortcut(id: FoldShortcutId, label: string, defaultChord: KeyChord | KeyChord[] | null): ShortcutDefinition {
+function foldShortcut(
+  id: FoldShortcutId,
+  label: string,
+  defaultChord: KeyChord | KeyChord[] | null
+): ShortcutDefinition {
   const defaultChords = normalizeDefaultChords(defaultChord);
   return {
     id,
@@ -868,7 +958,8 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   //   Shift+G the petal fold (the squash's), and the three sinks in the
   //   rail's order on Shift+Z, X, C;
   // - the sequence verbs beside each other: Shift+E Unfold to step, Shift+R
-  //   Repeat on the other side.
+  //   Repeat on the other side; and Shift+T Adjust order, beside Turn over;
+  // - Shift+D Collapse, beside Precrease: the precreases folded together;
   //
   // The axioms on the bare digits, as the rail numbers them: in Fold they
   // shadow the viewport's digit keys (pan, rotate, zoom), whose verbs the
@@ -892,6 +983,12 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.turnOver', 'Turn Over', { key: 't' }),
   // R takes the Rotate tool in hand: its window sets how far and which way, Enter applies.
   foldShortcut('fold.rotate', 'Rotate', { key: 'r' }),
+  // Shift+T takes Adjust order in hand, beside Turn over, the other model step
+  // that folds nothing: Enter opens the Layer order dialog.
+  foldShortcut('fold.toolAdjustOrder', 'Adjust Order', { shift: true, key: 't' }),
+  // Shift+D takes Collapse in hand, beside Precrease (D): clicks set creases the
+  // model has, Enter collapses along them.
+  foldShortcut('fold.toolCollapse', 'Collapse', { shift: true, key: 'd' }),
   foldShortcut('fold.lineAxiom1', 'Axiom 1', { key: '1' }),
   foldShortcut('fold.lineAxiom2', 'Axiom 2', { key: '2' }),
   foldShortcut('fold.lineAxiom3', 'Axiom 3', { key: '3' }),
@@ -914,6 +1011,14 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.nextCandidate', 'Next Root', { shift: true, key: 'arrowright' }),
   // Declines while a focused control owns Enter, as the Diagram's does.
   foldShortcut('fold.commit', 'Commit Fold', { key: 'enter' }),
+  // The folded pane's 3D views (implementation-plans/fold-3d-folds.md, "View
+  // controls"), on a 3D state only; on a flat one they fall through. Home is
+  // the simulator's own key for its opening view, so the face-on view is
+  // Home here, the state's default tilt Shift+Home beside it, and P faces
+  // the paper under the pointer: free in Fold's scope.
+  foldShortcut('fold.topView', 'Top View', { key: 'home' }),
+  foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
+  foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
 ];
 
 /**
@@ -989,7 +1094,12 @@ const VIEWPORT_SHORTCUTS: ShortcutDefinition[] = [
   // Upstream turns the camera by `angleSystemModel.getAngleStep()` per press
   // rather than our fixed step, so the two agree on the verb and not on the
   // amount. The chord is what an import carries, and the verb is what it names.
-  viewportShortcut('viewport.rotateCcw', 'Rotate View Left', { key: '3' }, 'rotateAnticlockwiseAction'),
+  viewportShortcut(
+    'viewport.rotateCcw',
+    'Rotate View Left',
+    { key: '3' },
+    'rotateAnticlockwiseAction'
+  ),
   viewportShortcut('viewport.rotateCw', 'Rotate View Right', { key: '4' }, 'rotateClockwiseAction'),
   viewportShortcut('viewport.resetRotation', 'Reset View Rotation', null),
   // Escape is a viewport shortcut like any other, so it dispatches
@@ -1064,7 +1174,8 @@ const VIEWPORT_SHORTCUTS: ShortcutDefinition[] = [
  * space, though no Oriedita tool carries it: the executor runs it before
  * looking the id up as a tool.
  */
-export const FOLD_WITH_LAYER_ORDER_SHORTCUT_ID = 'cp.action.fold-with-layer-order' satisfies OristudioCpActionId;
+export const FOLD_WITH_LAYER_ORDER_SHORTCUT_ID =
+  'cp.action.fold-with-layer-order' satisfies OristudioCpActionId;
 
 const FOLD_WITH_LAYER_ORDER_CHORDS = normalizeDefaultChords({ shift: true, key: 'g' });
 
@@ -1082,7 +1193,11 @@ const FOLD_WITH_LAYER_ORDER_SHORTCUT: ShortcutDefinition = {
 function withFoldWithLayerOrder(definitions: ShortcutDefinition[]): ShortcutDefinition[] {
   const at = definitions.findIndex((definition) => definition.id === 'cp.action.folding-estimate');
   if (at < 0) return [...definitions, FOLD_WITH_LAYER_ORDER_SHORTCUT];
-  return [...definitions.slice(0, at + 1), FOLD_WITH_LAYER_ORDER_SHORTCUT, ...definitions.slice(at + 1)];
+  return [
+    ...definitions.slice(0, at + 1),
+    FOLD_WITH_LAYER_ORDER_SHORTCUT,
+    ...definitions.slice(at + 1),
+  ];
 }
 
 export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
@@ -1165,13 +1280,18 @@ export function shortcutIdForOrieditaAction(action: string): ShortcutActionId | 
 }
 
 /**
- * Hidden crease-pattern stubs that may still hold a chord: `handleCpShortcutAction`
- * intercepts them and drives the real fold path, so the key lands on something
+ * Hidden crease-pattern actions that may still hold a chord: `handleCpShortcutAction`
+ * intercepts them and drives the real path — the fold, or Hold still's pick on
+ * the selected folded figure (`cp.action.change-standard-face`, upstream's
+ * Change standard face, which ships no chord) — so the key lands on something
  * visible after all. The same exemption `shortcutRegistry.test.ts` and
  * `importPlan.ts` grant, for the same reason.
  */
-export const ROUTED_CP_SHORTCUT_ACTIONS: ReadonlySet<ShortcutActionId> =
-  new Set<ShortcutActionId>(['cp.action.folding-estimate', 'cp.action.fold']);
+export const ROUTED_CP_SHORTCUT_ACTIONS: ReadonlySet<ShortcutActionId> = new Set<ShortcutActionId>([
+  'cp.action.folding-estimate',
+  'cp.action.fold',
+  'cp.action.change-standard-face',
+]);
 
 /**
  * Whether a definition may carry a *default* chord at all.
@@ -1414,9 +1534,7 @@ function cpCategoryLabel(group: string): string {
   }
 }
 
-export function getShortcutDefinition(
-  id: ShortcutActionId
-): ShortcutDefinition | undefined {
+export function getShortcutDefinition(id: ShortcutActionId): ShortcutDefinition | undefined {
   return SHORTCUT_DEFINITION_BY_ID.get(id);
 }
 
@@ -2048,11 +2166,5 @@ function displayKey(key: string): string {
 }
 
 function isModifierKey(key: string): boolean {
-  return (
-    key === 'control' ||
-    key === 'ctrl' ||
-    key === 'meta' ||
-    key === 'shift' ||
-    key === 'alt'
-  );
+  return key === 'control' || key === 'ctrl' || key === 'meta' || key === 'shift' || key === 'alt';
 }

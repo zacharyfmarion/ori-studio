@@ -11,6 +11,7 @@ import { foldPickIndex, resolveFoldPick, type FoldPickIndex } from '../../canvas
 import type { FoldOp } from '../../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../../engine/foldEngineCalls';
 import type { FoldSceneCreaseMark } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { foldCreaseDiff } from '../../sequence/foldStepDiff';
 import { createFoldSession, type FoldSession } from '../../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../../session/foldSession.fixtures';
@@ -43,7 +44,13 @@ const RADII = { point: 0.02, line: 0.02 };
 /** The square in half on its diagonal y = x: the top-left half over the bottom-right. */
 const DIAGONAL: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0, 0], [1, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0],
+      [1, 1],
+    ],
+  },
   moving: [0.25, 0.75],
   seed: { scope: 'all' },
 };
@@ -51,7 +58,10 @@ const DIAGONAL: FoldOp = {
 async function bridge() {
   const wasm = await import('../../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return inProcessFoldRuntime(() => createFoldEngineCalls(new wasm.FoldEngine()), wasm.fold_engine_version());
+  return inProcessFoldRuntime(
+    () => createFoldEngineCalls(new wasm.FoldEngine()),
+    wasm.fold_engine_version()
+  );
 }
 
 let session: FoldSession;
@@ -63,7 +73,7 @@ async function shownIndex(): Promise<FoldPickIndex> {
   const scene = await session.withCursor((engine, at) => engine.scene(at));
   const landmarks = await session.withCursor((engine, at) => engine.landmarks(at, []));
   if (scene.status !== 'answered' || landmarks.status !== 'answered') throw new Error('no scene');
-  return foldPickIndex(scene.value, landmarks.value, []);
+  return foldPickIndex(flatScene(scene.value), landmarks.value, []);
 }
 
 /** Preview a step, commit it, and wait for the session to settle on it. */
@@ -76,13 +86,20 @@ async function fold(op: FoldOp) {
   return preview;
 }
 
-const centre = (mark: FoldSceneCreaseMark) => [(mark.from.x + mark.to.x) / 2, (mark.from.y + mark.to.y) / 2];
-const length = (mark: FoldSceneCreaseMark) => Math.hypot(mark.to.x - mark.from.x, mark.to.y - mark.from.y);
+const centre = (mark: FoldSceneCreaseMark) => [
+  (mark.from.x + mark.to.x) / 2,
+  (mark.from.y + mark.to.y) / 2,
+];
+const length = (mark: FoldSceneCreaseMark) =>
+  Math.hypot(mark.to.x - mark.from.x, mark.to.y - mark.from.y);
 
 describe.skipIf(!available)('the classic pinch, through the session and the tools', () => {
   beforeEach(async () => {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: await bridge() });
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime: await bridge(),
+    });
     session.retain();
     await settle();
   });
@@ -97,9 +114,21 @@ describe.skipIf(!available)('the classic pinch, through the session and the tool
 
     // The Precrease tool, a pinch, its line the other diagonal: from the
     // folded triangle's corner (1, 0) through the folded edge's middle.
-    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease', lineMode: 'free', extent: 'pinch' });
-    for (const at of [{ x: 1, y: 0 }, { x: 0.5, y: 0.5 }]) {
-      const pick = resolveFoldPick(folded, 'folded', at, RADII, { snap: 'free', edges: false, free: false });
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'precrease',
+      lineMode: 'free',
+      extent: 'pinch',
+    });
+    for (const at of [
+      { x: 1, y: 0 },
+      { x: 0.5, y: 0.5 },
+    ]) {
+      const pick = resolveFoldPick(folded, 'folded', at, RADII, {
+        snap: 'free',
+        edges: false,
+        free: false,
+      });
       if (!pick) throw new Error('no pick');
       tools.pick(pick);
     }
@@ -109,15 +138,26 @@ describe.skipIf(!available)('the classic pinch, through the session and the tool
     // so its top flap is both layers.
     const probe = lineSectionProbe(tools.store.getState(), folded, null);
     if (!probe) throw new Error('no line to section');
-    const sectioned = await session.withCursor((engine, at) => engine.crossSection(at, probe.line, probe.side));
-    if (sectioned.status !== 'answered' || sectioned.value.status !== 'ok') throw new Error('no section');
+    const sectioned = await session.withCursor((engine, at) =>
+      engine.crossSection(at, probe.line, probe.side)
+    );
+    if (sectioned.status !== 'answered' || sectioned.value.status !== 'ok')
+      throw new Error('no section');
     expect(sectioned.value.section.flaps).toHaveLength(1);
     expect(sectioned.value.section.rows).toHaveLength(2);
     const seed = topFlapSeed(sectioned.value.section);
     expect(seed).toEqual({ scope: 'all' });
     const intent = (): FoldStepIntent => {
       const state = tools.store.getState();
-      return { kind: 'precrease', lineMode: state.lineMode, picks: state.picks, candidate: null, swapped: false, seed, precreaseDirection: 'valley' };
+      return {
+        kind: 'precrease',
+        lineMode: state.lineMode,
+        picks: state.picks,
+        candidate: null,
+        swapped: false,
+        seed,
+        precreaseDirection: 'valley',
+      };
     };
     const whole = buildFoldStep(intent(), folded);
     if (whole.status !== 'built') throw new Error(whole.status);
@@ -140,25 +180,47 @@ describe.skipIf(!available)('the classic pinch, through the session and the tool
     if (extent.status !== 'ready') throw new Error(extent.status);
     const pinch = buildFoldStep({ ...intent(), extent: extent.extent }, folded);
     if (pinch.status !== 'built') throw new Error(pinch.status);
-    expect(pinch.op).toMatchObject({ kind: 'precrease', extent: { kind: 'pinch', length: 1 / 16 } });
+    expect(pinch.op).toMatchObject({
+      kind: 'precrease',
+      extent: { kind: 'pinch', length: 1 / 16 },
+    });
 
     // Through both layers: two marks, and no crease.
     const pinched = await fold(pinch.op);
     expect(pinched.summary.crease_marks).toBe(2);
     expect(pinched.summary.faces).toBe(2);
     const summary = await session.withCursor((engine, at) => engine.stepSummary(at));
-    if (summary.status !== 'answered' || summary.value.status !== 'ok' || !summary.value.summary) throw new Error('no summary');
+    if (summary.status !== 'answered' || summary.value.status !== 'ok' || !summary.value.summary)
+      throw new Error('no summary');
     const diff = foldCreaseDiff(summary.value.summary, new Map());
-    expect(creaseDiffLines(t, diff!, { op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: { kind: 'all' }, extent: { kind: 'pinch', at: { kind: 'point' } } })).toEqual([
-      'Adds 2 pinch marks',
-    ]);
+    expect(
+      creaseDiffLines(t, diff!, {
+        op: 'precrease',
+        direction: 'valley',
+        line: { via: 'free' },
+        scope: { kind: 'all' },
+        extent: { kind: 'pinch', at: { kind: 'point' } },
+      })
+    ).toEqual(['Adds 2 pinch marks']);
 
     // Unfold along the diagonal bend, as the existing-crease line mode does.
     const shown = await shownIndex();
-    const bend = resolveFoldPick(shown, 'folded', { x: 0.3, y: 0.3 }, RADII, { snap: 'crease-required', edges: false, free: false });
+    const bend = resolveFoldPick(shown, 'folded', { x: 0.3, y: 0.3 }, RADII, {
+      snap: 'crease-required',
+      edges: false,
+      free: false,
+    });
     expect(bend).toMatchObject({ kind: 'segment', segment: 'bend' });
     const unfold = buildFoldStep(
-      { kind: 'valley', lineMode: 'crease', picks: [bend!], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley' },
+      {
+        kind: 'valley',
+        lineMode: 'crease',
+        picks: [bend!],
+        candidate: null,
+        swapped: false,
+        seed: { scope: 'all' },
+        precreaseDirection: 'valley',
+      },
       shown
     );
     if (unfold.status !== 'built') throw new Error(unfold.status);
@@ -170,7 +232,9 @@ describe.skipIf(!available)('the classic pinch, through the session and the tool
     // pinch's length each, across it — one of each letter from the front.
     const scene = await session.query(cursor().state!, FOLD_SCENE_QUERY);
     if (scene.status !== 'answered') throw new Error('no scene');
-    const marks = [...(scene.value.crease_marks ?? [])].sort((a, b) => centre(a)[0]! - centre(b)[0]!);
+    const marks = [...(scene.value.crease_marks ?? [])].sort(
+      (a, b) => centre(a)[0]! - centre(b)[0]!
+    );
     expect(marks).toHaveLength(2);
     expect(centre(marks[0]!)[0]).toBeCloseTo(0.25, 9);
     expect(centre(marks[0]!)[1]).toBeCloseTo(0.75, 9);
@@ -181,9 +245,19 @@ describe.skipIf(!available)('the classic pinch, through the session and the tool
     // Along the diagonal x + y = 1, square to the crease they were pinched across.
     for (const mark of marks) expect(mark.from.x + mark.from.y).toBeCloseTo(1, 9);
     // The crease-pattern pane draws both as Edit's auxiliary lines, as Send to Edit lands them.
-    const lines = creasePatternPaneLines(scene.value, { display: FOLD_PANE_DISPLAY_DEFAULT, step: 4, instruction: null });
+    const lines = creasePatternPaneLines(flatScene(scene.value), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 4,
+      instruction: null,
+    });
     for (const mark of marks) {
-      const drawn = lines.creases.filter((line) => line.a.x === mark.from.x && line.a.y === mark.from.y && line.b.x === mark.to.x && line.b.y === mark.to.y);
+      const drawn = lines.creases.filter(
+        (line) =>
+          line.a.x === mark.from.x &&
+          line.a.y === mark.from.y &&
+          line.b.x === mark.to.x &&
+          line.b.y === mark.to.y
+      );
       expect(drawn.map((line) => line.color)).toEqual(['Cyan3']);
     }
   });

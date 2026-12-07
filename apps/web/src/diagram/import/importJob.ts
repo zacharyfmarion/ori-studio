@@ -1,29 +1,37 @@
-import { bucketCount, COUNT_BUCKETS, track, trackDiagramPictureUploaded } from "../../analytics";
-import i18n from "../../i18n";
-import { type PickedFile } from "../../platform/fileService";
-import { useWorkspaceStore } from "../../store/workspaceStore";
+import { bucketCount, COUNT_BUCKETS, track, trackDiagramPictureUploaded } from '../../analytics';
+import i18n from '../../i18n';
+import { type PickedFile } from '../../platform/fileService';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   type ImportGroup,
   type ImportTarget,
   commitDiagramImport,
-} from "../../store/workspaceStore/diagramBatchImport";
+} from '../../store/workspaceStore/diagramBatchImport';
 import {
+  anchorTakesCard,
   createDiagram,
   createStep,
+  insertionIndex,
   randomDiagramId,
   uploadStepParts,
-} from "../document/diagramDocument";
-import { assetFrom, failureReason, STEP_PICTURE_EXTENSIONS, uploadOutcome } from "../upload/addStepPictures";
-import { importStepPicture } from "../upload/importStepPicture";
-import type { SanitizeNotice } from "../upload/svgSanitize";
-import { CpImportPreparer, type PreparedCp } from "./prepareCp";
-import { DEFOX_LIMITS } from "./defoxLimits";
-import { drawDefoxSteps, startDefoxWorker } from "./defoxSteps";
+} from '../document/diagramDocument';
+import { poseCarryAfter, poseCarryAt, type PoseCarryLookup } from '../capture/poseCarry';
+import {
+  assetFrom,
+  failureReason,
+  STEP_PICTURE_EXTENSIONS,
+  uploadOutcome,
+} from '../upload/addStepPictures';
+import { importStepPicture } from '../upload/importStepPicture';
+import type { SanitizeNotice } from '../upload/svgSanitize';
+import { CpImportPreparer, type PreparedCp } from './prepareCp';
+import { DEFOX_LIMITS } from './defoxLimits';
+import { drawDefoxSteps, startDefoxWorker } from './defoxSteps';
 
 export interface ImportProgress {
   done: number;
   total: number;
-  phase: "reading" | "preparing" | "placing" | "done";
+  phase: 'reading' | 'preparing' | 'placing' | 'done';
   name: string;
   failures: { name: string; message: string }[];
   notices: { name: string; message: string }[];
@@ -31,31 +39,29 @@ export interface ImportProgress {
 }
 const CP_FILE = /\.cp$/i;
 const DEFOX_FILE = /\.defox$/i;
-const PICTURE_FILE = new RegExp(`\\.(?:${STEP_PICTURE_EXTENSIONS.join("|")})$`, "i");
+const PICTURE_FILE = new RegExp(`\\.(?:${STEP_PICTURE_EXTENSIONS.join('|')})$`, 'i');
 /** What the picker offers: crease patterns, a Defox project, and every picture the step uploader takes. */
-export const STEP_IMPORT_EXTENSIONS = ["cp", "defox", ...STEP_PICTURE_EXTENSIONS];
+export const STEP_IMPORT_EXTENSIONS = ['cp', 'defox', ...STEP_PICTURE_EXTENSIONS];
 export const supportsStepImport = (name: string) =>
   CP_FILE.test(name) || DEFOX_FILE.test(name) || PICTURE_FILE.test(name);
-export function orderedImportFiles(files: readonly PickedFile[]): PickedFile[] {
-  const order = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
-  return files
-    .map((file, index) => ({ file, index }))
-    .sort(
-      (a, b) =>
-        order.compare(a.file.name, b.file.name) ||
-        a.file.name.localeCompare(b.file.name) ||
-        a.index - b.index,
-    )
-    .map((v) => v.file);
-}
 class ImportBudgetError extends Error {}
+/**
+ * What the import's first step starts a flat fold from: the step it lands
+ * after, as `placeImportedSteps` places it — in an empty anchor's place, or
+ * after the anchor, or at the end. Null with no diagram yet.
+ */
+function importLanding({ diagram, anchor }: ImportTarget): PoseCarryLookup | null {
+  if (!diagram) return null;
+  const fills = anchor !== null && anchorTakesCard(diagram, { kind: 'fill', stepId: anchor });
+  const at = fills
+    ? diagram.steps.findIndex((entry) => entry.id === anchor)
+    : insertionIndex(diagram, anchor);
+  return poseCarryAt(diagram, at);
+}
 const errorText = (e: unknown) =>
   e instanceof Error
     ? e.message
-    : typeof e === "object" && e !== null && "message" in e
+    : typeof e === 'object' && e !== null && 'message' in e
       ? String(e.message)
       : String(e);
 const MiB = 1024 * 1024;
@@ -66,24 +72,24 @@ export async function runImportJob(
   options: { columns: number; gap: number; foldTimeoutMs: number },
   signal: AbortSignal,
   foldSignal: AbortSignal,
-  onProgress: (p: ImportProgress) => void,
+  onProgress: (p: ImportProgress) => void
 ): Promise<ImportProgress> {
   const t = i18n.t;
   if (files.length > 1000)
-    throw new Error(t("panels:diagram.import.tooManyFiles", "Choose at most 1,000 files."));
+    throw new Error(t('panels:diagram.import.tooManyFiles', 'Choose at most 1,000 files.'));
   const defoxFiles = files.filter((f) => DEFOX_FILE.test(f.name));
   if (defoxFiles.length && files.length !== 1)
     throw new Error(
       t(
-        "panels:diagram.import.oneDefox",
-        "Import one Defox project at a time, separately from other files.",
-      ),
+        'panels:diagram.import.oneDefox',
+        'Import one Defox project at a time, separately from other files.'
+      )
     );
   const progress: ImportProgress = {
     done: 0,
     total: files.length,
-    phase: "reading",
-    name: "",
+    phase: 'reading',
+    name: '',
     failures: [],
     notices: [],
   };
@@ -99,15 +105,22 @@ export async function runImportJob(
   ) {
     throw new Error(
       t(
-        "panels:diagram.import.openEditFirst",
-        "Open the Edit workspace once before importing crease patterns.",
-      ),
+        'panels:diagram.import.openEditFirst',
+        'Open the Edit workspace once before importing crease patterns.'
+      )
     );
   }
   const preparer = new CpImportPreparer(),
     groups: ImportGroup[] = [];
   const style = (target.diagram ?? createDiagram()).style;
   const cache = new Map<string, PreparedCp>();
+  // Each crease pattern's step starts where the step before it left the paper: the first, where the import lands.
+  const landing = importLanding(target);
+  const carryFrom = () => {
+    const last = groups.at(-1)?.steps.at(-1);
+    return last ? poseCarryAfter(last) : landing;
+  };
+  let carried = 0;
   /** What sanitizing changed in each staged picture, recorded once it is in the diagram. */
   const pictureNotices = new Map<string, SanitizeNotice[]>();
   let cacheBytes = 0,
@@ -119,9 +132,9 @@ export async function runImportJob(
     if (readBytes > 256 * MiB)
       throw new ImportBudgetError(
         t(
-          "panels:diagram.import.batchTooLarge",
-          "These files add up to more than 256 MiB. Import a smaller batch.",
-        ),
+          'panels:diagram.import.batchTooLarge',
+          'These files add up to more than 256 MiB. Import a smaller batch.'
+        )
       );
   };
   const read = async (file: PickedFile, limit: number) => {
@@ -130,25 +143,29 @@ export async function runImportJob(
     return bytes;
   };
   const check = () => {
-    if (signal.aborted)
-      throw new DOMException("Import cancelled", "AbortError");
+    if (signal.aborted) throw new DOMException('Import cancelled', 'AbortError');
   };
   try {
     for (const file of files) {
       check();
       progress.name = file.name;
-      progress.phase = "reading";
+      progress.phase = 'reading';
       publish();
       await yieldUi();
       try {
         if (PICTURE_FILE.test(file.name)) {
-          progress.phase = "preparing";
+          progress.phase = 'preparing';
           publish();
           // The step uploader's own path: its size caps, sanitizer, stored
           // asset and step parts, so an imported picture is an uploaded one.
-          const id = randomDiagramId("asset");
+          const id = randomDiagramId('asset');
           const result = await importStepPicture(file, id);
-          trackDiagramPictureUploaded(result.format, uploadOutcome(result), result.fileBytes, files.length);
+          trackDiagramPictureUploaded(
+            result.format,
+            uploadOutcome(result),
+            result.fileBytes,
+            files.length
+          );
           countRead(result.fileBytes ?? 0);
           check();
           if (!result.ok) throw new Error(failureReason(result.reason));
@@ -160,15 +177,15 @@ export async function runImportJob(
             progress.notices.push({
               name: file.name,
               message: t(
-                "panels:diagram.import.sanitized",
-                "The SVG was sanitized: unsupported or external content was removed.",
+                'panels:diagram.import.sanitized',
+                'The SVG was sanitized: unsupported or external content was removed.'
               ),
             });
           }
         } else if (DEFOX_FILE.test(file.name)) {
           const bytes = await read(file, DEFOX_LIMITS.fileBytes);
           check();
-          progress.phase = "preparing";
+          progress.phase = 'preparing';
           publish();
           const seconds = DEFOX_LIMITS.renderMs / 1000;
           const entries = await drawDefoxSteps({
@@ -180,9 +197,9 @@ export async function runImportJob(
             signal,
             // Not a cancel: said as what it is, and the run goes on to report it.
             openTimeout: t(
-              "panels:diagram.import.defoxTimeout",
-              "Reading the Defox project took longer than {{seconds}} seconds.",
-              { seconds },
+              'panels:diagram.import.defoxTimeout',
+              'Reading the Defox project took longer than {{seconds}} seconds.',
+              { seconds }
             ),
           });
           progress.total = entries.length;
@@ -196,16 +213,16 @@ export async function runImportJob(
               progress.failures.push({
                 name,
                 message:
-                  "overBudget" in entry
+                  'overBudget' in entry
                     ? t(
-                        "panels:diagram.import.defoxStepTimeout",
-                        "Drawing this saved view took longer than {{seconds}} seconds.",
-                        { seconds },
+                        'panels:diagram.import.defoxStepTimeout',
+                        'Drawing this saved view took longer than {{seconds}} seconds.',
+                        { seconds }
                       )
                     : t(
-                        "panels:diagram.import.defoxEntryFailed",
-                        "This saved view couldn’t be read ({{reason}}).",
-                        { reason: entry.error },
+                        'panels:diagram.import.defoxEntryFailed',
+                        'This saved view couldn’t be read ({{reason}}).',
+                        { reason: entry.error }
                       ),
               });
             else {
@@ -217,15 +234,14 @@ export async function runImportJob(
                   signal,
                   foldSignal,
                   options.foldTimeoutMs,
-                  entry,
+                  entry
                 );
                 groups.push(result);
                 stagedBytes +=
                   entry.svg.length +
                   entry.snapshot.length +
                   result.geometry.segEndpoints.byteLength;
-                for (const message of result.notices)
-                  progress.notices.push({ name, message });
+                for (const message of result.notices) progress.notices.push({ name, message });
               } catch (e) {
                 check();
                 progress.failures.push({ name, message: errorText(e) });
@@ -237,16 +253,16 @@ export async function runImportJob(
         } else if (CP_FILE.test(file.name)) {
           const bytes = await read(file, 16 * MiB);
           check();
-          progress.phase = "preparing";
+          progress.phase = 'preparing';
           publish();
-          const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
           const cached = cache.get(text);
           const result = cached
             ? {
                 ...cached,
                 steps: cached.steps.map((step) => ({
                   ...step,
-                  id: randomDiagramId("step"),
+                  id: randomDiagramId('step'),
                 })),
               }
             : await preparer.prepare(
@@ -256,8 +272,11 @@ export async function runImportJob(
                 signal,
                 foldSignal,
                 options.foldTimeoutMs,
+                undefined,
+                carryFrom()
               );
           groups.push(result);
+          carried += result.carried;
           const cost =
             bytes.byteLength +
             result.geometry.segEndpoints.byteLength +
@@ -266,17 +285,19 @@ export async function runImportJob(
           stagedBytes += cost;
           if (
             !cached &&
-            result.steps.every((s) => s.importStatus !== "failed") &&
+            result.steps.every((s) => s.importStatus !== 'failed') &&
             cost + cacheBytes <= 64 * MiB
           ) {
             cache.set(text, result);
             cacheBytes += cost;
           }
-          for (const message of result.notices)
-            progress.notices.push({ name: file.name, message });
+          for (const message of result.notices) progress.notices.push({ name: file.name, message });
         } else
           throw new Error(
-            t("panels:diagram.import.unsupported", "Choose crease patterns, a Defox project or pictures."),
+            t(
+              'panels:diagram.import.unsupported',
+              'Choose crease patterns, a Defox project or pictures.'
+            )
           );
       } catch (e) {
         check();
@@ -286,40 +307,36 @@ export async function runImportJob(
       if (stagedBytes > 384 * MiB)
         throw new Error(
           t(
-            "panels:diagram.import.preparedTooLarge",
-            "The prepared steps exceed 384 MiB. Import a smaller batch.",
-          ),
+            'panels:diagram.import.preparedTooLarge',
+            'The prepared steps exceed 384 MiB. Import a smaller batch.'
+          )
         );
       if (!defoxFiles.length) progress.done++;
       publish();
     }
     check();
-    progress.phase = "placing";
-    progress.name = "";
+    progress.phase = 'placing';
+    progress.name = '';
     publish();
     await yieldUi();
     check();
-    progress.added = await commitDiagramImport(
-      groups,
-      target,
-      options.columns,
-      options.gap,
-    );
+    progress.added = await commitDiagramImport(groups, target, options.columns, options.gap);
     // As an upload records them, for the Step pane: what sanitizing changed in each picture.
     if (progress.added > 0) {
       const store = useWorkspaceStore.getState();
       for (const [id, notices] of pictureNotices) store.noteDiagramPictureChanges(id, notices);
     }
-    progress.phase = "done";
+    progress.phase = 'done';
     publish();
-    track("diagram import completed", {
+    track('diagram import completed', {
       format: defoxFiles.length
-        ? "defox"
+        ? 'defox'
         : files.every((f) => PICTURE_FILE.test(f.name))
-          ? "pictures"
-          : "batch",
+          ? 'pictures'
+          : 'batch',
       count: bucketCount(progress.added, COUNT_BUCKETS),
       failures: bucketCount(progress.failures.length, COUNT_BUCKETS),
+      carried: bucketCount(carried, COUNT_BUCKETS),
     });
     return progress;
   } finally {

@@ -54,7 +54,10 @@ export function CpRendererUnavailable({ status }: CpRendererUnavailableProps) {
   return (
     <div className="cp-panel__unopened" role="status">
       <span className="cp-panel__unopened-title">
-        {t('panels:creasePattern.rendererUnavailable', 'The crease-pattern canvas could not start.')}
+        {t(
+          'panels:creasePattern.rendererUnavailable',
+          'The crease-pattern canvas could not start.'
+        )}
       </span>
       <span className="cp-panel__unopened-detail">
         {t(

@@ -1,5 +1,16 @@
 import { compoundImportTravel } from '../diagramBatchImport';
-import { patchBoxPleatDesign, patchTreemakerDesign, selectHistoryFuture, selectHistoryPast, selectOristudioBpDocument, selectOristudioBpHistoryFuture, selectOristudioBpHistoryPast, selectOristudioBpSelection, selectOristudioBpSymmetry, selectProject } from '../designTabs';
+import {
+  patchBoxPleatDesign,
+  patchTreemakerDesign,
+  selectHistoryFuture,
+  selectHistoryPast,
+  selectOristudioBpDocument,
+  selectOristudioBpHistoryFuture,
+  selectOristudioBpHistoryPast,
+  selectOristudioBpSelection,
+  selectOristudioBpSymmetry,
+  selectProject,
+} from '../designTabs';
 import {
   engineError,
   ensureTreeHandle,
@@ -42,12 +53,16 @@ import type { BpHistorySnapshot } from '../types';
 import type { OristudioCpFoldedFigureEntry } from '../../../engine/oristudioCpTypes';
 import type { CanvasAnnotation } from '../../../cp-workspace/annotations/annotation';
 import type { InlineSimulation } from '../../../cp-workspace/inlineSimulation/inlineSimulation';
+import type { HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
 import { markGeneratedCpLineageStale } from '../../../lib/oristudioCpLineage';
 import {
   releaseFoldedFigureHandles,
   retainFoldedFigureHandles,
 } from '../../../cp-workspace/folded/foldedFigureHandles';
-import { foldedFiguresAtRest, foldedSelectionAtRest } from '../../../cp-workspace/folded/foldedFiguresAtRest';
+import {
+  foldedFiguresAtRest,
+  foldedSelectionAtRest,
+} from '../../../cp-workspace/folded/foldedFiguresAtRest';
 
 const MAX_HISTORY = 100;
 
@@ -76,6 +91,7 @@ function cpHistoryEntry(
   foldedFigures: OristudioCpFoldedFigureEntry[],
   activeFoldedFigureId: string | null,
   inlineSimulations: InlineSimulation[],
+  heldSpots: readonly HeldSpotEntry[],
   label = 'Edit'
 ): OristudioCpHistoryEntry {
   return {
@@ -88,6 +104,7 @@ function cpHistoryEntry(
     foldedFigures: foldedFiguresAtRest(foldedFigures),
     activeFoldedFigureId: foldedSelectionAtRest(activeFoldedFigureId, foldedFigures),
     inlineSimulations,
+    heldSpots,
     overlayOnly: content.kind === 'overlay',
     label,
     timestamp: new Date().toISOString(),
@@ -122,6 +139,17 @@ function restoredFoldedFigureState(entry: OristudioCpHistoryEntry) {
 function restoredInlineSimulationState(entry: OristudioCpHistoryEntry) {
   if (!entry.inlineSimulations) return {};
   return { oristudioCpInlineSimulations: entry.inlineSimulations };
+}
+
+/**
+ * The sheets' held spots a history entry restores, with the figures held
+ * from them (a pick is one entry). Same rule as
+ * {@link restoredFoldedFigureState}: an entry written before spots joined
+ * the stack has none, and leaves the live list alone.
+ */
+function restoredHeldSpotState(entry: OristudioCpHistoryEntry) {
+  if (!entry.heldSpots) return {};
+  return { oristudioCpHeldSpots: entry.heldSpots };
 }
 
 /**
@@ -248,7 +276,10 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
     pick: (
       history: SnapshotHistory<BpHistorySnapshot>,
       current: SnapshotEntry<BpHistorySnapshot>
-    ) => { restore: SnapshotEntry<BpHistorySnapshot>; history: SnapshotHistory<BpHistorySnapshot> } | null,
+    ) => {
+      restore: SnapshotEntry<BpHistorySnapshot>;
+      history: SnapshotHistory<BpHistorySnapshot>;
+    } | null,
     verb: 'Undid' | 'Redid'
   ): Promise<boolean> => {
     // Captured before the first await. Restoring a snapshot is a worker round
@@ -306,14 +337,16 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
         error: null,
         oristudioBpError: null,
         projectMessage: `${verb} ${step.restore.label}`,
-        oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage)});
+        oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage),
+      });
     } catch (error) {
       const normalized = oristudioBpError(error);
       set({
-      oristudioBpHistoryBusy: false,
+        oristudioBpHistoryBusy: false,
         status: 'error',
         error: normalized,
-        oristudioBpError: normalized.message});
+        oristudioBpError: normalized.message,
+      });
     }
     return true;
   };
@@ -327,72 +360,137 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
     oristudioBpHistoryBusy: false,
 
     beginHistoryCheckpoint: async () => {
-    if (get().activeEditingContext !== 'treemaker-tree') return null;
-    // Captured before the await, and carried through to the commit: the edit
-    // between them is an engine round trip, and the user can switch tabs during
-    // it. See `mapDesignTab`.
-    const designId = get().activeDesignId;
-    try {
-      const { api, treeHandle } = await ensureTreeHandle();
-      return { text: await api.saveTmd5(treeHandle), designId };
-    } catch {
-      return null;
-    }
-  },
-
-  commitHistoryCheckpoint: (checkpoint, label = 'Edit') => {
-    if (!checkpoint || get().historyBusy) return;
-    const { text, designId } = checkpoint;
-    const past = selectHistoryPast(get(), designId);
-    if (past.at(-1)?.text === text) {
-      set({
-      ...patchTreemakerDesign(get(), { historyFuture: [] }, designId),});
-      return;
-    }
-    set({
-      ...patchTreemakerDesign(get(), {
-      historyPast: [...past, historyEntry(text, label)].slice(-MAX_HISTORY),
-      historyFuture: []
-      }, designId),});
-  },
-
-  clearHistory: () => {
-    // Entries own their figures' wasm handles; dropping the stacks lets go.
-    for (const entry of [...get().oristudioCpHistoryPast, ...get().oristudioCpHistoryFuture]) {
-      releaseFoldedFigureHandles(entry.foldedFigures ?? []);
-    }
-    set({
-      ...patchTreemakerDesign(get(), {
-      historyPast: [],
-      historyFuture: []
-      }),
-      oristudioCpHistoryPast: [],
-      oristudioCpHistoryFuture: [],
-      oristudioCpActiveDiagnosticId: null,
-      oristudioCpCamvResult: null});
-  },
-
-  undo: async () => {
-    if (get().diagramImportBusy) return;
-    const undoCreasePattern = async () => {
-      if (get().oristudioCpHistoryPast.at(-1)?.compoundId) return await compoundImportTravel('undo') ?? false;
-      const past = get().oristudioCpHistoryPast;
-      const previous = past.at(-1);
-      const current = get().oristudioCpDocument;
-      if (!previous || !current || get().oristudioCpHistoryBusy) return false;
-      const currentSelection = get().oristudioCpSelection;
-      const currentAnnotations = get().oristudioCpAnnotations;
-      const currentFoldedFigures = get().oristudioCpFoldedFigures;
-      const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
-      const currentInlineSimulations = get().oristudioCpInlineSimulations;
-      set({
-      oristudioCpHistoryBusy: true, error: null, oristudioCpError: null });
+      if (get().activeEditingContext !== 'treemaker-tree') return null;
+      // Captured before the await, and carried through to the commit: the edit
+      // between them is an engine round trip, and the user can switch tabs during
+      // it. See `mapDesignTab`.
+      const designId = get().activeDesignId;
       try {
-        // Overlay-only edits (annotations, folded figures): swap those layers
-        // without reloading the (unchanged) wasm document, so they stay cheap.
-        if (previous.overlayOnly) {
+        const { api, treeHandle } = await ensureTreeHandle();
+        return { text: await api.saveTmd5(treeHandle), designId };
+      } catch {
+        return null;
+      }
+    },
+
+    commitHistoryCheckpoint: (checkpoint, label = 'Edit') => {
+      if (!checkpoint || get().historyBusy) return;
+      const { text, designId } = checkpoint;
+      const past = selectHistoryPast(get(), designId);
+      if (past.at(-1)?.text === text) {
+        set({
+          ...patchTreemakerDesign(get(), { historyFuture: [] }, designId),
+        });
+        return;
+      }
+      set({
+        ...patchTreemakerDesign(
+          get(),
+          {
+            historyPast: [...past, historyEntry(text, label)].slice(-MAX_HISTORY),
+            historyFuture: [],
+          },
+          designId
+        ),
+      });
+    },
+
+    clearHistory: () => {
+      // Entries own their figures' wasm handles; dropping the stacks lets go.
+      for (const entry of [...get().oristudioCpHistoryPast, ...get().oristudioCpHistoryFuture]) {
+        releaseFoldedFigureHandles(entry.foldedFigures ?? []);
+      }
+      set({
+        ...patchTreemakerDesign(get(), {
+          historyPast: [],
+          historyFuture: [],
+        }),
+        oristudioCpHistoryPast: [],
+        oristudioCpHistoryFuture: [],
+        oristudioCpActiveDiagnosticId: null,
+        oristudioCpCamvResult: null,
+      });
+    },
+
+    undo: async () => {
+      if (get().diagramImportBusy) return;
+      const undoCreasePattern = async () => {
+        if (get().oristudioCpHistoryPast.at(-1)?.compoundId)
+          return (await compoundImportTravel('undo')) ?? false;
+        const past = get().oristudioCpHistoryPast;
+        const previous = past.at(-1);
+        const current = get().oristudioCpDocument;
+        if (!previous || !current || get().oristudioCpHistoryBusy) return false;
+        const currentSelection = get().oristudioCpSelection;
+        const currentAnnotations = get().oristudioCpAnnotations;
+        const currentFoldedFigures = get().oristudioCpFoldedFigures;
+        const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
+        const currentInlineSimulations = get().oristudioCpInlineSimulations;
+        const currentHeldSpots = get().oristudioCpHeldSpots;
+        set({
+          oristudioCpHistoryBusy: true,
+          error: null,
+          oristudioCpError: null,
+        });
+        try {
+          // Overlay-only edits (annotations, folded figures): swap those layers
+          // without reloading the (unchanged) wasm document, so they stay cheap.
+          if (previous.overlayOnly) {
+            set({
+              oristudioCpHistoryBusy: false,
+              oristudioCpAnnotations: previous.annotations,
+              oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
+                previous,
+                get().oristudioCpSelectedAnnotationId
+              ),
+              ...restoredFoldedFigureState(previous),
+              ...restoredInlineSimulationState(previous),
+              ...restoredHeldSpotState(previous),
+              oristudioCpHistoryPast: past.slice(0, -1),
+              oristudioCpHistoryFuture: [
+                swappedCpHistoryEntry(
+                  previous,
+                  { kind: 'overlay' },
+                  currentSelection,
+                  currentAnnotations,
+                  currentFoldedFigures,
+                  currentActiveFoldedId,
+                  currentInlineSimulations,
+                  currentHeldSpots,
+                  previous.label
+                ),
+                ...get().oristudioCpHistoryFuture,
+              ].slice(0, MAX_HISTORY),
+              dirty: true,
+              projectMessage: `Undid ${previous.label}`,
+            });
+            // The state swap above is web-side only, so the kernel still holds the
+            // model this step just undid. Reconcile after the synchronous `set`,
+            // never awaited: making the branch async would make `historyBusy` a
+            // real gate and silently drop undos held down on the keyboard.
+            get().reconcileFoldedFigureModels(previous.foldedFigures?.map((f) => f.id) ?? []);
+            // A restored window's fold is rebuilt, not held by history — see
+            // `restoreOristudioCpInlineSimulationSources`. Fire-and-forget after
+            // the synchronous `set`, for the same reason as the reconcile above:
+            // awaiting here would make `historyBusy` a real gate and silently drop
+            // undos held down on the keyboard. No-ops when no fold is missing.
+            void get().restoreOristudioCpInlineSimulationSources();
+            return true;
+          }
+          const { restored, replacedLines } = await restoreEntryDocument(
+            previous,
+            current,
+            () => get().oristudioCpDocument
+          );
+          // Apply immediately; the always-on CAMV overlay recomputes off the critical
+          // path (keeps the previous result until the deferred refresh lands).
           set({
-      oristudioCpHistoryBusy: false,
+            oristudioCpHistoryBusy: false,
+            ...setRestoredCreasePatternState(
+              restored,
+              previous.selection,
+              get().oristudioCpCamvResult
+            ),
             oristudioCpAnnotations: previous.annotations,
             oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
               previous,
@@ -400,187 +498,197 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             ),
             ...restoredFoldedFigureState(previous),
             ...restoredInlineSimulationState(previous),
+            ...restoredHeldSpotState(previous),
             oristudioCpHistoryPast: past.slice(0, -1),
             oristudioCpHistoryFuture: [
               swappedCpHistoryEntry(
                 previous,
-                { kind: 'overlay' },
+                oppositeContent(current, replacedLines),
                 currentSelection,
                 currentAnnotations,
                 currentFoldedFigures,
                 currentActiveFoldedId,
                 currentInlineSimulations,
+                currentHeldSpots,
                 previous.label
               ),
               ...get().oristudioCpHistoryFuture,
             ].slice(0, MAX_HISTORY),
-            dirty: true,
-            projectMessage: `Undid ${previous.label}`});
-          // The state swap above is web-side only, so the kernel still holds the
-          // model this step just undid. Reconcile after the synchronous `set`,
-          // never awaited: making the branch async would make `historyBusy` a
-          // real gate and silently drop undos held down on the keyboard.
-          get().reconcileFoldedFigureModels(previous.foldedFigures?.map((f) => f.id) ?? []);
-          // A restored window's fold is rebuilt, not held by history — see
-          // `restoreOristudioCpInlineSimulationSources`. Fire-and-forget after
-          // the synchronous `set`, for the same reason as the reconcile above:
-          // awaiting here would make `historyBusy` a real gate and silently drop
-          // undos held down on the keyboard. No-ops when no fold is missing.
+            ...(replacedLines ? {} : staleFoldArtifactResourceState(get().foldArtifactRevision)),
+            projectMessage: `Undid ${previous.label}`,
+          });
+          if (!replacedLines) get().scheduleOristudioCamvRefresh();
+          // Windows restored by a document-level undo need their folds too; see
+          // the overlay branch above for why this is not awaited.
           void get().restoreOristudioCpInlineSimulationSources();
-          return true;
-        }
-        const { restored, replacedLines } = await restoreEntryDocument(previous, current, () =>
-          get().oristudioCpDocument
-        );
-        // Apply immediately; the always-on CAMV overlay recomputes off the critical
-        // path (keeps the previous result until the deferred refresh lands).
-        set({
-      oristudioCpHistoryBusy: false,
-          ...setRestoredCreasePatternState(
-            restored,
-            previous.selection,
-            get().oristudioCpCamvResult
-          ),
-          oristudioCpAnnotations: previous.annotations,
-          oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
-            previous,
-            get().oristudioCpSelectedAnnotationId
-          ),
-          ...restoredFoldedFigureState(previous),
-          ...restoredInlineSimulationState(previous),
-          oristudioCpHistoryPast: past.slice(0, -1),
-          oristudioCpHistoryFuture: [
-            swappedCpHistoryEntry(
-              previous,
-              oppositeContent(current, replacedLines),
-              currentSelection,
-              currentAnnotations,
-              currentFoldedFigures,
-              currentActiveFoldedId,
-              currentInlineSimulations,
-              previous.label
-            ),
-            ...get().oristudioCpHistoryFuture,
-          ].slice(0, MAX_HISTORY),
-          ...(replacedLines ? {} : staleFoldArtifactResourceState(get().foldArtifactRevision)),
-          projectMessage: `Undid ${previous.label}`});
-        if (!replacedLines) get().scheduleOristudioCamvRefresh();
-        // Windows restored by a document-level undo need their folds too; see
-        // the overlay branch above for why this is not awaited.
-        void get().restoreOristudioCpInlineSimulationSources();
-      } catch (error) {
-        const normalized = oristudioCpError(error);
-        set({
-      oristudioCpHistoryBusy: false,
-          status: 'error',
-          error: normalized,
-          oristudioCpError: normalized.message});
-      }
-      return true;
-    };
-
-    const undoTree = async () => {
-      if (get().activeEditingContext !== 'treemaker-tree') return false;
-      // Addressed write: an undo round-trips the tree through `.tmd5`, and the
-      // user can switch tabs while the engine reloads it. See `mapDesignTab`.
-      const designId = get().activeDesignId;
-      const past = selectHistoryPast(get(), designId);
-      const previous = past.at(-1);
-      if (!previous || get().historyBusy) return false;
-      set({
-      historyBusy: true, error: null });
-      try {
-        const { api, treeHandle } = await ensureTreeHandle();
-        const current = await api.saveTmd5(treeHandle);
-        const engine = await getEngine();
-        const snapshot = await loadTreeFromText(engine, previous.text);
-        set({
-          // The restored history rides *inside* the install rather than beside
-          // it: both write `designTabs`, so a sibling spread would simply be
-          // overwritten by whichever came second.
-          ...projectStateFromSnapshot(
-            get(),
-            snapshot,
-            selectProject(get(), designId).title,
-            {
-              historyPast: past.slice(0, -1),
-              historyFuture: [
-                historyEntry(current, previous.label),
-                ...selectHistoryFuture(get(), designId),
-              ].slice(0, MAX_HISTORY),
-              selection: { kind: 'tree' },
-              symmetryAuthoringPairs: [],
-              lastOptimization: null,
-            },
-            designId
-          ),
-          historyBusy: false,
-          status: statusFromSnapshot(snapshot),
-          dirty: true,
-          projectMessage: `Undid ${previous.label}`,
-          ...staleFoldArtifactResourceState(get().foldArtifactRevision),
-          oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage)});
-      } catch (error) {
-        set({
-      historyBusy: false, status: 'error', error: engineError(error)});
-      }
-      return true;
-    };
-
-    const context = get().activeEditingContext;
-    if (context === 'bp-tree' || context === 'bp-packing') {
-      await navigateBpHistory(undoSnapshot, 'Undid');
-      return;
-    }
-    if (context === 'explori-tree' || context === 'explori-results') {
-      await get().undoExplori();
-      return;
-    }
-    // The Diagram's own stack. Never the tree's or the crease pattern's: the
-    // diagram is what is on screen, and running theirs would change a document
-    // that is not.
-    if (context === 'diagram') {
-      get().undoDiagram();
-      return;
-    }
-    // Fold's own stack, for the same reason: the sequence is on screen.
-    if (context === 'fold') {
-      get().undoFold();
-      return;
-    }
-    // Neither Simulate nor References has a history stack of its own, and
-    // falling through would run the undo against a document that is not on
-    // screen.
-    if (context === 'design-nux' || context === 'simulate' || context === 'references') return;
-
-    if (get().activeEditingContext === 'crease-pattern') {
-      if (await undoCreasePattern()) return;
-      await undoTree();
-    } else {
-      if (await undoTree()) return;
-      await undoCreasePattern();
-    }
-  },
-
-  redo: async () => {
-    if (get().diagramImportBusy) return;
-    const redoCreasePattern = async () => {
-      if (get().oristudioCpHistoryFuture[0]?.compoundId) return await compoundImportTravel('redo') ?? false;
-      const future = get().oristudioCpHistoryFuture;
-      const next = future[0];
-      const current = get().oristudioCpDocument;
-      if (!next || !current || get().oristudioCpHistoryBusy) return false;
-      const currentSelection = get().oristudioCpSelection;
-      const currentAnnotations = get().oristudioCpAnnotations;
-      const currentFoldedFigures = get().oristudioCpFoldedFigures;
-      const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
-      const currentInlineSimulations = get().oristudioCpInlineSimulations;
-      set({
-      oristudioCpHistoryBusy: true, error: null, oristudioCpError: null });
-      try {
-        if (next.overlayOnly) {
+        } catch (error) {
+          const normalized = oristudioCpError(error);
           set({
-      oristudioCpHistoryBusy: false,
+            oristudioCpHistoryBusy: false,
+            status: 'error',
+            error: normalized,
+            oristudioCpError: normalized.message,
+          });
+        }
+        return true;
+      };
+
+      const undoTree = async () => {
+        if (get().activeEditingContext !== 'treemaker-tree') return false;
+        // Addressed write: an undo round-trips the tree through `.tmd5`, and the
+        // user can switch tabs while the engine reloads it. See `mapDesignTab`.
+        const designId = get().activeDesignId;
+        const past = selectHistoryPast(get(), designId);
+        const previous = past.at(-1);
+        if (!previous || get().historyBusy) return false;
+        set({
+          historyBusy: true,
+          error: null,
+        });
+        try {
+          const { api, treeHandle } = await ensureTreeHandle();
+          const current = await api.saveTmd5(treeHandle);
+          const engine = await getEngine();
+          const snapshot = await loadTreeFromText(engine, previous.text);
+          set({
+            // The restored history rides *inside* the install rather than beside
+            // it: both write `designTabs`, so a sibling spread would simply be
+            // overwritten by whichever came second.
+            ...projectStateFromSnapshot(
+              get(),
+              snapshot,
+              selectProject(get(), designId).title,
+              {
+                historyPast: past.slice(0, -1),
+                historyFuture: [
+                  historyEntry(current, previous.label),
+                  ...selectHistoryFuture(get(), designId),
+                ].slice(0, MAX_HISTORY),
+                selection: { kind: 'tree' },
+                symmetryAuthoringPairs: [],
+                lastOptimization: null,
+              },
+              designId
+            ),
+            historyBusy: false,
+            status: statusFromSnapshot(snapshot),
+            dirty: true,
+            projectMessage: `Undid ${previous.label}`,
+            ...staleFoldArtifactResourceState(get().foldArtifactRevision),
+            oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage),
+          });
+        } catch (error) {
+          set({
+            historyBusy: false,
+            status: 'error',
+            error: engineError(error),
+          });
+        }
+        return true;
+      };
+
+      const context = get().activeEditingContext;
+      if (context === 'bp-tree' || context === 'bp-packing') {
+        await navigateBpHistory(undoSnapshot, 'Undid');
+        return;
+      }
+      if (context === 'explori-tree' || context === 'explori-results') {
+        await get().undoExplori();
+        return;
+      }
+      // The Diagram's own stack. Never the tree's or the crease pattern's: the
+      // diagram is what is on screen, and running theirs would change a document
+      // that is not.
+      if (context === 'diagram') {
+        get().undoDiagram();
+        return;
+      }
+      // Fold's own stack, for the same reason: the sequence is on screen.
+      if (context === 'fold') {
+        get().undoFold();
+        return;
+      }
+      // Neither Simulate nor References has a history stack of its own, and
+      // falling through would run the undo against a document that is not on
+      // screen.
+      if (context === 'design-nux' || context === 'simulate' || context === 'references') return;
+
+      if (get().activeEditingContext === 'crease-pattern') {
+        if (await undoCreasePattern()) return;
+        await undoTree();
+      } else {
+        if (await undoTree()) return;
+        await undoCreasePattern();
+      }
+    },
+
+    redo: async () => {
+      if (get().diagramImportBusy) return;
+      const redoCreasePattern = async () => {
+        if (get().oristudioCpHistoryFuture[0]?.compoundId)
+          return (await compoundImportTravel('redo')) ?? false;
+        const future = get().oristudioCpHistoryFuture;
+        const next = future[0];
+        const current = get().oristudioCpDocument;
+        if (!next || !current || get().oristudioCpHistoryBusy) return false;
+        const currentSelection = get().oristudioCpSelection;
+        const currentAnnotations = get().oristudioCpAnnotations;
+        const currentFoldedFigures = get().oristudioCpFoldedFigures;
+        const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
+        const currentInlineSimulations = get().oristudioCpInlineSimulations;
+        const currentHeldSpots = get().oristudioCpHeldSpots;
+        set({
+          oristudioCpHistoryBusy: true,
+          error: null,
+          oristudioCpError: null,
+        });
+        try {
+          if (next.overlayOnly) {
+            set({
+              oristudioCpHistoryBusy: false,
+              oristudioCpAnnotations: next.annotations,
+              oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
+                next,
+                get().oristudioCpSelectedAnnotationId
+              ),
+              ...restoredFoldedFigureState(next),
+              ...restoredInlineSimulationState(next),
+              ...restoredHeldSpotState(next),
+              oristudioCpHistoryPast: [
+                ...get().oristudioCpHistoryPast,
+                swappedCpHistoryEntry(
+                  next,
+                  { kind: 'overlay' },
+                  currentSelection,
+                  currentAnnotations,
+                  currentFoldedFigures,
+                  currentActiveFoldedId,
+                  currentInlineSimulations,
+                  currentHeldSpots,
+                  next.label
+                ),
+              ].slice(-MAX_HISTORY),
+              oristudioCpHistoryFuture: future.slice(1),
+              dirty: true,
+              projectMessage: `Redid ${next.label}`,
+            });
+            get().reconcileFoldedFigureModels(next.foldedFigures?.map((f) => f.id) ?? []);
+            // A restored window's fold is rebuilt, not held by history — see
+            // `restoreOristudioCpInlineSimulationSources`. Fire-and-forget after
+            // the synchronous `set`, for the same reason as the reconcile above:
+            // awaiting here would make `historyBusy` a real gate and silently drop
+            // undos held down on the keyboard. No-ops when no fold is missing.
+            void get().restoreOristudioCpInlineSimulationSources();
+            return true;
+          }
+          const { restored, replacedLines } = await restoreEntryDocument(
+            next,
+            current,
+            () => get().oristudioCpDocument
+          );
+          set({
+            oristudioCpHistoryBusy: false,
+            ...setRestoredCreasePatternState(restored, next.selection, get().oristudioCpCamvResult),
             oristudioCpAnnotations: next.annotations,
             oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
               next,
@@ -588,154 +696,126 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             ),
             ...restoredFoldedFigureState(next),
             ...restoredInlineSimulationState(next),
+            ...restoredHeldSpotState(next),
             oristudioCpHistoryPast: [
               ...get().oristudioCpHistoryPast,
               swappedCpHistoryEntry(
                 next,
-                { kind: 'overlay' },
+                oppositeContent(current, replacedLines),
                 currentSelection,
                 currentAnnotations,
                 currentFoldedFigures,
                 currentActiveFoldedId,
                 currentInlineSimulations,
+                currentHeldSpots,
                 next.label
               ),
             ].slice(-MAX_HISTORY),
             oristudioCpHistoryFuture: future.slice(1),
-            dirty: true,
-            projectMessage: `Redid ${next.label}`});
-          get().reconcileFoldedFigureModels(next.foldedFigures?.map((f) => f.id) ?? []);
-          // A restored window's fold is rebuilt, not held by history — see
-          // `restoreOristudioCpInlineSimulationSources`. Fire-and-forget after
-          // the synchronous `set`, for the same reason as the reconcile above:
-          // awaiting here would make `historyBusy` a real gate and silently drop
-          // undos held down on the keyboard. No-ops when no fold is missing.
+            ...(replacedLines ? {} : staleFoldArtifactResourceState(get().foldArtifactRevision)),
+            projectMessage: `Redid ${next.label}`,
+          });
+          if (!replacedLines) get().scheduleOristudioCamvRefresh();
+          // Windows restored by a document-level undo need their folds too; see
+          // the overlay branch above for why this is not awaited.
           void get().restoreOristudioCpInlineSimulationSources();
-          return true;
+        } catch (error) {
+          const normalized = oristudioCpError(error);
+          set({
+            oristudioCpHistoryBusy: false,
+            status: 'error',
+            error: normalized,
+            oristudioCpError: normalized.message,
+          });
         }
-        const { restored, replacedLines } = await restoreEntryDocument(next, current, () =>
-          get().oristudioCpDocument
-        );
+        return true;
+      };
+
+      const redoTree = async () => {
+        if (get().activeEditingContext !== 'treemaker-tree') return false;
+        // Addressed write; see the note in `undoTree`.
+        const designId = get().activeDesignId;
+        const future = selectHistoryFuture(get(), designId);
+        const next = future[0];
+        if (!next || get().historyBusy) return false;
         set({
-      oristudioCpHistoryBusy: false,
-          ...setRestoredCreasePatternState(restored, next.selection, get().oristudioCpCamvResult),
-          oristudioCpAnnotations: next.annotations,
-          oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
-            next,
-            get().oristudioCpSelectedAnnotationId
-          ),
-          ...restoredFoldedFigureState(next),
-          ...restoredInlineSimulationState(next),
-          oristudioCpHistoryPast: [
-            ...get().oristudioCpHistoryPast,
-            swappedCpHistoryEntry(
-              next,
-              oppositeContent(current, replacedLines),
-              currentSelection,
-              currentAnnotations,
-              currentFoldedFigures,
-              currentActiveFoldedId,
-              currentInlineSimulations,
-              next.label
+          historyBusy: true,
+          error: null,
+        });
+        try {
+          const { api, treeHandle } = await ensureTreeHandle();
+          const current = await api.saveTmd5(treeHandle);
+          const engine = await getEngine();
+          const snapshot = await loadTreeFromText(engine, next.text);
+          set({
+            // See the note in `undoTree`: the history must be installed with the
+            // tree, not spread next to it.
+            ...projectStateFromSnapshot(
+              get(),
+              snapshot,
+              selectProject(get(), designId).title,
+              {
+                historyPast: [
+                  ...selectHistoryPast(get(), designId),
+                  historyEntry(current, next.label),
+                ].slice(-MAX_HISTORY),
+                historyFuture: future.slice(1),
+                selection: { kind: 'tree' },
+                symmetryAuthoringPairs: [],
+                lastOptimization: null,
+              },
+              designId
             ),
-          ].slice(-MAX_HISTORY),
-          oristudioCpHistoryFuture: future.slice(1),
-          ...(replacedLines ? {} : staleFoldArtifactResourceState(get().foldArtifactRevision)),
-          projectMessage: `Redid ${next.label}`});
-        if (!replacedLines) get().scheduleOristudioCamvRefresh();
-        // Windows restored by a document-level undo need their folds too; see
-        // the overlay branch above for why this is not awaited.
-        void get().restoreOristudioCpInlineSimulationSources();
-      } catch (error) {
-        const normalized = oristudioCpError(error);
-        set({
-      oristudioCpHistoryBusy: false,
-          status: 'error',
-          error: normalized,
-          oristudioCpError: normalized.message});
+            historyBusy: false,
+            status: statusFromSnapshot(snapshot),
+            dirty: true,
+            projectMessage: `Redid ${next.label}`,
+            ...staleFoldArtifactResourceState(get().foldArtifactRevision),
+            oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage),
+          });
+        } catch (error) {
+          set({
+            historyBusy: false,
+            status: 'error',
+            error: engineError(error),
+          });
+        }
+        return true;
+      };
+
+      const context = get().activeEditingContext;
+      if (context === 'bp-tree' || context === 'bp-packing') {
+        await navigateBpHistory(redoSnapshot, 'Redid');
+        return;
       }
-      return true;
-    };
-
-    const redoTree = async () => {
-      if (get().activeEditingContext !== 'treemaker-tree') return false;
-      // Addressed write; see the note in `undoTree`.
-      const designId = get().activeDesignId;
-      const future = selectHistoryFuture(get(), designId);
-      const next = future[0];
-      if (!next || get().historyBusy) return false;
-      set({
-      historyBusy: true, error: null });
-      try {
-        const { api, treeHandle } = await ensureTreeHandle();
-        const current = await api.saveTmd5(treeHandle);
-        const engine = await getEngine();
-        const snapshot = await loadTreeFromText(engine, next.text);
-        set({
-          // See the note in `undoTree`: the history must be installed with the
-          // tree, not spread next to it.
-          ...projectStateFromSnapshot(
-            get(),
-            snapshot,
-            selectProject(get(), designId).title,
-            {
-              historyPast: [
-                ...selectHistoryPast(get(), designId),
-                historyEntry(current, next.label),
-              ].slice(-MAX_HISTORY),
-              historyFuture: future.slice(1),
-              selection: { kind: 'tree' },
-              symmetryAuthoringPairs: [],
-              lastOptimization: null,
-            },
-            designId
-          ),
-          historyBusy: false,
-          status: statusFromSnapshot(snapshot),
-          dirty: true,
-          projectMessage: `Redid ${next.label}`,
-          ...staleFoldArtifactResourceState(get().foldArtifactRevision),
-          oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage)});
-      } catch (error) {
-        set({
-      historyBusy: false, status: 'error', error: engineError(error)});
+      if (context === 'explori-tree' || context === 'explori-results') {
+        await get().redoExplori();
+        return;
       }
-      return true;
-    };
+      // The Diagram's own stack. Never the tree's or the crease pattern's: the
+      // diagram is what is on screen, and running theirs would change a document
+      // that is not.
+      if (context === 'diagram') {
+        get().redoDiagram();
+        return;
+      }
+      // Fold's own stack, for the same reason: the sequence is on screen.
+      if (context === 'fold') {
+        get().redoFold();
+        return;
+      }
+      // Neither Simulate nor References has a history stack of its own, and
+      // falling through would run the undo against a document that is not on
+      // screen.
+      if (context === 'design-nux' || context === 'simulate' || context === 'references') return;
 
-    const context = get().activeEditingContext;
-    if (context === 'bp-tree' || context === 'bp-packing') {
-      await navigateBpHistory(redoSnapshot, 'Redid');
-      return;
-    }
-    if (context === 'explori-tree' || context === 'explori-results') {
-      await get().redoExplori();
-      return;
-    }
-    // The Diagram's own stack. Never the tree's or the crease pattern's: the
-    // diagram is what is on screen, and running theirs would change a document
-    // that is not.
-    if (context === 'diagram') {
-      get().redoDiagram();
-      return;
-    }
-    // Fold's own stack, for the same reason: the sequence is on screen.
-    if (context === 'fold') {
-      get().redoFold();
-      return;
-    }
-    // Neither Simulate nor References has a history stack of its own, and
-    // falling through would run the undo against a document that is not on
-    // screen.
-    if (context === 'design-nux' || context === 'simulate' || context === 'references') return;
-
-    if (get().activeEditingContext === 'crease-pattern') {
-      if (await redoCreasePattern()) return;
-      await redoTree();
-    } else {
-      if (await redoTree()) return;
-      await redoCreasePattern();
-    }
-  },
+      if (get().activeEditingContext === 'crease-pattern') {
+        if (await redoCreasePattern()) return;
+        await redoTree();
+      } else {
+        if (await redoTree()) return;
+        await redoCreasePattern();
+      }
+    },
   };
 };

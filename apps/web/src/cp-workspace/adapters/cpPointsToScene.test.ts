@@ -80,7 +80,10 @@ describe('cpPointsToScene', () => {
   it('recolours selected points and circle rings, never vertices', () => {
     const SEL: Rgba = [0, 0, 1, 1];
     const geo = cpPointsToScene(
-      [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
       [{ x: 2, y: 2 }],
       [{ center: { x: 9, y: 9 }, radius: 40 }],
       style,
@@ -107,9 +110,7 @@ describe('pinned vertices', () => {
   const SEL: Rgba = [0, 1, 0, 1];
   // Float32Array rounds, as the suite above notes.
   const rgbaAt = (buffer: Float32Array, index: number, expected: Rgba) =>
-    expected.forEach((value, offset) =>
-      expect(buffer[index * 4 + offset]).toBeCloseTo(value, 5)
-    );
+    expected.forEach((value, offset) => expect(buffer[index * 4 + offset]).toBeCloseTo(value, 5));
   const vertices = [
     { x: 0, y: 0 },
     { x: 1, y: 1 },

@@ -1,13 +1,26 @@
 import type { TFunction } from 'i18next';
-import type { SpreadDirection, SpreadKeep, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
+import type {
+  SpreadDirection,
+  SpreadKeep,
+  SpreadKind,
+} from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   layerSpreadControls,
+  spreadFailedReason,
   type LayerSpreadChoice,
   type LayerSpreadControls,
 } from '../../cp-workspace/folded/layerSpreadControls';
 import type { LayerOrderSolutionPlace } from '../../layer-order/host/hostEngineGateway';
-import { solutionPlaceEnds, solutionsHeldForReview, type SolutionPlace } from '../../layer-order/host/solutionCursorTable';
-import { layerOrderCount, solutionPlaceCount, type LayerOrderSolutions } from '../../lib/layerOrderPlace';
+import {
+  solutionPlaceEnds,
+  solutionsHeldForReview,
+  type SolutionPlace,
+} from '../../layer-order/host/solutionCursorTable';
+import {
+  layerOrderCount,
+  solutionPlaceCount,
+  type LayerOrderSolutions,
+} from '../../lib/layerOrderPlace';
 import { defaultCaptureCamera } from '../capture/captureFolded';
 import type { LayerOrderSummary } from '../capture/captureLayerOrder';
 import {
@@ -73,6 +86,8 @@ export interface DiagramLinkedPoseAction {
    * again it does nothing; for Spread Layers, a toggle, whether it is on.
    */
   pressed?: boolean;
+  /** For Spread Layers, why the layers are not spread although it is on, said under its label. */
+  note?: string;
   run: () => void;
 }
 
@@ -91,6 +106,12 @@ export interface DiagramLinkedPoseState {
    * draws when it finds no layer order: no layers to spread.
    */
   seeThrough?: boolean;
+  /**
+   * The step's layers were asked spread by Default and could not be
+   * (`DiagramScenePicture.spreadFailed`): its picture shows them unspread,
+   * and only another kind, or none, changes it.
+   */
+  spreadFailed?: boolean;
   /**
    * The held flat fold's mirror axes, unturned; null or absent when not
    * known yet — Upright then folds it to find out — and empty for a fold with
@@ -132,11 +153,17 @@ export interface DiagramLinkedPoseState {
  * see-through for want of a layer order.
  */
 function spreadBlocker(state: DiagramLinkedPoseState, t: TFunction): string | undefined {
-  if (state.render.mode !== 'folded-flat') {
-    return t('panels:diagram.pose.spreadNeedsFlat', 'Only a flat folded picture has layers to spread');
+  if (state.render.mode !== 'folded-flat' && state.render.mode !== 'folded-3d') {
+    return t(
+      'panels:diagram.pose.spreadNeedsFlat',
+      'Only a flat folded picture has layers to spread'
+    );
   }
   if (state.seeThrough || state.solutions?.none) {
-    return t('panels:diagram.pose.spreadNeedsOrder', 'This fold has no layer order, so it has no layers to spread');
+    return t(
+      'panels:diagram.pose.spreadNeedsOrder',
+      'This fold has no layer order, so it has no layers to spread'
+    );
   }
   return undefined;
 }
@@ -155,11 +182,20 @@ function constrainedSolutionsHeld(state: DiagramLinkedPoseState, t: TFunction): 
   if (solutionsHeldForReview(state.record?.attention)) {
     // An order chosen with no constraint has none to review: the order itself (D16).
     return (state.record?.constraints ?? 0) === 0
-      ? t('panels:foldedFigureActions.layerOrderReviewChosenFirst', 'Review the chosen layer order first')
-      : t('panels:foldedFigureActions.layerOrderReviewFirst', 'Review the layer constraints that need attention first');
+      ? t(
+          'panels:foldedFigureActions.layerOrderReviewChosenFirst',
+          'Review the chosen layer order first'
+        )
+      : t(
+          'panels:foldedFigureActions.layerOrderReviewFirst',
+          'Review the layer constraints that need attention first'
+        );
   }
   if (state.stale) {
-    return t('panels:diagram.pose.layerOrderPatternChanged', 'Its pattern changed since it was captured');
+    return t(
+      'panels:diagram.pose.layerOrderPatternChanged',
+      'Its pattern changed since it was captured'
+    );
   }
   return null;
 }
@@ -272,9 +308,13 @@ export function buildDiagramLinkedPoseActions(
 
   const shown = showAsOf(render);
   const modes = [
-    action(SHOW_AS_ACTION['crease-pattern'], t('panels:diagram.pose.showCreasePattern', 'Crease Pattern'), {
-      pressed: shown === 'crease-pattern',
-    }),
+    action(
+      SHOW_AS_ACTION['crease-pattern'],
+      t('panels:diagram.pose.showCreasePattern', 'Crease Pattern'),
+      {
+        pressed: shown === 'crease-pattern',
+      }
+    ),
     action(SHOW_AS_ACTION.folded, t('panels:diagram.pose.showFolded', 'Folded'), {
       pressed: shown === 'folded' && render.mode !== 'defox',
     }),
@@ -292,26 +332,35 @@ export function buildDiagramLinkedPoseActions(
   });
   // Held from turning on, never from turning off: a fold that lost its layer
   // order keeps a spread it cannot show, and taking it off changes nothing seen.
-  const spreadOn = render.mode === 'folded-flat' && render.spread !== undefined;
+  const spreadOn =
+    (render.mode === 'folded-flat' || render.mode === 'folded-3d') && render.spread !== undefined;
   const spreadHeld = spreadOn ? undefined : spreadBlocker(state, t);
   // The live view's own, as Edit's 3D window and Simulate offer it: held while none shows.
   const setUpright = action('set-upright', t('panels:diagram.pose.setUpright', 'Set Upright'), {
     disabled: !state.liveView || !deps.setUpright,
-    hint: t('panels:diagram.pose.setUprightNeedsView', 'Its live view isn’t showing, so there is no up to set'),
+    hint: t(
+      'panels:diagram.pose.setUprightNeedsView',
+      'Its live view isn’t showing, so there is no up to set'
+    ),
     run: deps.setUpright,
   });
-  const spreadLayers = action('spread-layers', t('panels:diagram.pose.spreadLayers', 'Spread Layers'), {
-    disabled: spreadHeld !== undefined,
-    hint: spreadHeld,
-    pressed: spreadOn,
-    toggle: true,
-  });
+  const spreadLayers: DiagramLinkedPoseAction = {
+    ...action('spread-layers', t('panels:diagram.pose.spreadLayers', 'Spread Layers'), {
+      disabled: spreadHeld !== undefined,
+      hint: spreadHeld,
+      pressed: spreadOn,
+      toggle: true,
+    }),
+    // On, but its layers could not be spread: said where the switch is, as Edit's figure says it.
+    ...(spreadOn && state.spreadFailed ? { note: spreadFailedReason(t) } : {}),
+  };
 
   const { solutions } = state;
   const foldCase = render.mode === 'folded-flat' ? render.foldCase : 1;
   // Nowhere to go: no layer order, or one only; with `stopsAtLast`, the last of several once the search ran out.
   const single = solutions !== null && !solutions.hasNext && solutions.discovered <= 1;
-  const last = stopsAtLast && solutions !== null && !solutions.hasNext && foldCase >= solutions.discovered;
+  const last =
+    stopsAtLast && solutions !== null && !solutions.hasNext && foldCase >= solutions.discovered;
   const nextHeld = solutions?.none === true || (single && foldCase === 1) || last;
   const nextHint = solutions?.none
     ? t('panels:diagram.pose.noSolution', 'This fold has no layer order')
@@ -337,16 +386,20 @@ export function buildDiagramLinkedPoseActions(
     : (held ?? t('panels:foldedFigureActions.lastSolutionShown', 'This is its last solution'));
 
   switch (render.mode) {
-    case 'defox': return modes;
+    case 'defox':
+      return modes;
     case 'crease-pattern':
       return [...modes, ...turn, reset];
     case 'folded-flat':
-      if(render.spread?.kind==='connected' && render.presentation?.kind==='perspective')return [
-        ...modes,
-        action('turn-over',t('panels:diagram.pose.otherSide','View From the Other Side')),
-        action('view-top',t('panels:diagram.pose.viewTop','View From Above')),
-        setUpright,spreadLayers,reset,
-      ];
+      if (render.spread?.kind === 'connected' && render.presentation?.kind === 'perspective')
+        return [
+          ...modes,
+          action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side')),
+          action('view-top', t('panels:diagram.pose.viewTop', 'View From Above')),
+          setUpright,
+          spreadLayers,
+          reset,
+        ];
       return [
         ...modes,
         action('turn-over', t('panels:diagram.pose.turnOver', 'Turn Over')),
@@ -361,10 +414,14 @@ export function buildDiagramLinkedPoseActions(
         // this one — the last wrapping round to the first, as Edit's does,
         // unless the pager has no readout to show it (`stopsAtLast`). A
         // constrained step's, through the solutions that fit, never wrap.
-        action('previous-solution', t('panels:diagram.pose.previousSolution', 'Previous Layer Order'), {
-          disabled: previousHeld,
-          hint: previousHint,
-        }),
+        action(
+          'previous-solution',
+          t('panels:diagram.pose.previousSolution', 'Previous Layer Order'),
+          {
+            disabled: previousHeld,
+            hint: previousHint,
+          }
+        ),
         action('next-solution', t('panels:diagram.pose.nextLayerOrder', 'Next Layer Order'), {
           disabled: solutionNextHeld,
           hint: solutionNextHint,
@@ -419,22 +476,38 @@ export function buildDiagramSpreadControls(
   const stored = state.render.mode === 'folded-flat' ? state.render.spread : undefined;
   if (!stored) return null;
   const hint = state.readOnly
-    ? t('panels:diagram.actions.readOnlyHint', 'This diagram was made with a newer Ori Studio and opens read-only')
+    ? t(
+        'panels:diagram.actions.readOnlyHint',
+        'This diagram was made with a newer Ori Studio and opens read-only'
+      )
     : spreadBlocker(state, t);
-  return layerSpreadControls(shown?.kind === stored.kind ? shown : stored, { hint, busy: state.busy, ...deps });
+  return layerSpreadControls(shown?.kind === stored.kind ? shown : stored, {
+    hint,
+    // Layers its Default spread could not take: another kind is the way on, and no value of its own changes them.
+    ...(state.spreadFailed ? { valuesHeld: spreadFailedReason(t) } : {}),
+    busy: state.busy,
+    ...deps,
+  });
 }
 
 /** The pose a render starts in: upright, from the front, the first layer order, Edit's camera. */
 export function isDefaultRender(render: DiagramCpRender): boolean {
   switch (render.mode) {
-    case 'defox': return true;
+    case 'defox':
+      return true;
     case 'crease-pattern':
       // Its side is the Step pane's Front | Back, kept by Reset as a spread is.
       return render.rotationDeg === 0;
     case 'folded-flat':
-      if(render.spread?.kind==='connected'&&render.presentation?.kind==='perspective') {
-        const start=defaultCaptureCamera('front'),camera=render.presentation.camera;
-        return !camera.orient && Math.abs(camera.yaw-start.yaw)<1e-9 && Math.abs(camera.pitch-start.pitch)<1e-9 && Math.abs(camera.zoom-start.zoom)<1e-9;
+      if (render.spread?.kind === 'connected' && render.presentation?.kind === 'perspective') {
+        const start = defaultCaptureCamera('front'),
+          camera = render.presentation.camera;
+        return (
+          !camera.orient &&
+          Math.abs(camera.yaw - start.yaw) < 1e-9 &&
+          Math.abs(camera.pitch - start.pitch) < 1e-9 &&
+          Math.abs(camera.zoom - start.zoom) < 1e-9
+        );
       }
       return render.rotationDeg === 0 && render.side === 'front' && render.foldCase === 1;
     case 'folded-3d': {

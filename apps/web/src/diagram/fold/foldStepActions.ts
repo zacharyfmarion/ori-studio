@@ -1,4 +1,10 @@
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import {
+  antipodalCamera,
+  DEFAULT_FOLDED_3D_CAMERA,
+  type FoldedFigureCamera,
+} from '../../paper3d/folded3dCamera';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 /**
@@ -14,7 +20,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * Store-bound, React-free.
  */
 import { toast } from 'sonner';
-import { trackDiagramSourceOpened } from '../../analytics';
+import { trackDiagramSourceOpened, type DiagramTurnedBy } from '../../analytics';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   DEFAULT_SPREAD_STARTS,
@@ -30,7 +36,13 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
 import { turnedOverFrom } from '../capture/linkedPose';
-import { poseCaptureBlocksViewport, trackPose, type TrackedPoseVerb } from '../capture/poseController';
+import { storedTurnOf } from '../capture/stepTurn';
+import {
+  poseCaptureBlocksViewport,
+  trackPose,
+  type TrackedPoseVerb,
+} from '../capture/poseController';
+import { saySpreadFailed } from '../capture/stepCaptureActions';
 import {
   creasePatternSide,
   isLockedStep,
@@ -52,11 +64,15 @@ import { linkedFoldSequence } from './foldStepLink';
 function foldSourceOf(stepId: string): DiagramFoldStepSource | null {
   const { diagram, diagramReadOnly } = useWorkspaceStore.getState();
   const step = diagram ? stepById(diagram, stepId) : null;
-  if (!step || isLockedStep(step) || diagramReadOnly || step.source?.kind !== 'fold-step') return null;
+  if (!step || isLockedStep(step) || diagramReadOnly || step.source?.kind !== 'fold-step')
+    return null;
   return step.source;
 }
 
-/** Capture the step again from its Fold step in `render`, and say what came of it. Whether it was captured. */
+/**
+ * Capture the step again from its Fold step in `render`, and say what came of it. Whether it was captured.
+ * `signal` stops it, with nothing to say: a press on the view it was captured from (`orbitDiagramFoldStep`).
+ */
 async function captureAs(
   stepId: string,
   source: DiagramFoldStepSource,
@@ -64,7 +80,9 @@ async function captureAs(
   label: string,
   joinEntry?: object,
   current?: () => boolean,
-  blocksPose = true
+  blocksPose = true,
+  view?: FoldStateView,
+  signal?: AbortSignal
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -74,10 +92,13 @@ async function captureAs(
     ...(through !== undefined ? { through } : {}),
     moment,
     render,
+    // A 3D state turned to a view it names (`foldStateDiagramCamera`), which only its scene says.
+    ...(view ? { view } : {}),
     label,
     current,
     blocksPose,
     ...(joinEntry ? { joinEntry } : {}),
+    ...(signal ? { signal } : {}),
   });
   sayFoldCaptureOutcome(outcome);
   return outcome;
@@ -102,7 +123,10 @@ export function refreshDiagramFoldStep(
  * sequence is gone.
  */
 function foldSpreadOf(source: DiagramFoldStepSource): LayerSpreadOptions | undefined {
-  const document = linkedFoldSequence({ sequence: source.sequence }, useWorkspaceStore.getState().foldSequences);
+  const document = linkedFoldSequence(
+    { sequence: source.sequence },
+    useWorkspaceStore.getState().foldSequences
+  );
   return (document && foldStateSpread(document, source.step, source.moment)) ?? undefined;
 }
 
@@ -112,7 +136,12 @@ export async function showFoldStepAs(stepId: string, way: DiagramShowAs): Promis
   if (!source || way === 'simulated') return false;
   if (showAsOf(source.render) === way) return true;
   // A Fold step's fold starts as Fold shows it: spread as Fold spreads it, its layer order the sequence's.
-  const outcome = await captureAs(stepId, source, renderToShowAs(source, way, foldSpreadOf(source)), showAsLabel(way));
+  const outcome = await captureAs(
+    stepId,
+    source,
+    renderToShowAs(source, way, foldSpreadOf(source)),
+    showAsLabel(way)
+  );
   return outcome.status === 'captured';
 }
 
@@ -122,16 +151,26 @@ export async function showFoldStepAs(stepId: string, way: DiagramShowAs): Promis
  * capture folds into the duplicate's, and a capture that does not land takes
  * the copy with it. The copy's id, or null.
  */
-export async function duplicateFoldStepAs(stepId: string, way: DiagramShowAs): Promise<string | null> {
+export async function duplicateFoldStepAs(
+  stepId: string,
+  way: DiagramShowAs
+): Promise<string | null> {
   const source = foldSourceOf(stepId);
   if (!source || way === 'simulated') return null;
   const copyId = useWorkspaceStore.getState().duplicateDiagramStep(stepId);
   if (copyId === null || showAsOf(source.render) === way) return copyId;
   const duplicated = useWorkspaceStore.getState().diagramHistory.past.at(-1);
-  const outcome = await captureAs(copyId, source, renderToShowAs(source, way, foldSpreadOf(source)), 'Duplicate step', duplicated);
+  const outcome = await captureAs(
+    copyId,
+    source,
+    renderToShowAs(source, way, foldSpreadOf(source)),
+    'Duplicate step',
+    duplicated
+  );
   if (outcome.status !== 'captured') {
     const now = useWorkspaceStore.getState();
-    if (duplicated !== undefined && now.diagramHistory.past.at(-1) === duplicated) now.undoDiagram();
+    if (duplicated !== undefined && now.diagramHistory.past.at(-1) === duplicated)
+      now.undoDiagram();
     return null;
   }
   return copyId;
@@ -152,21 +191,35 @@ export type FoldStepPoseVerb = 'rotate-left' | 'rotate-right' | 'turn-over' | 'r
  * paper is on, as a linked pattern's does: that is the Step pane's Front | Back.
  */
 export function posedFoldRender(render: DiagramCpRender, verb: FoldStepPoseVerb): DiagramCpRender {
-  const quarter = (degrees: number) => (((degrees + (verb === 'rotate-left' ? -90 : 90)) % 360) + 360) % 360;
+  const quarter = (degrees: number) =>
+    (((degrees + (verb === 'rotate-left' ? -90 : 90)) % 360) + 360) % 360;
   switch (render.mode) {
     case 'crease-pattern':
       if (verb === 'reset') return { ...render, rotationDeg: 0 };
       if (verb === 'turn-over') {
-        return turnedOverFrom(render, withCreasePatternSide(render, creasePatternSide(render) === 'back' ? 'front' : 'back'));
+        return turnedOverFrom(
+          render,
+          withCreasePatternSide(render, creasePatternSide(render) === 'back' ? 'front' : 'back')
+        );
       }
       return { ...render, rotationDeg: quarter(render.rotationDeg) };
     case 'folded-flat':
       if (verb === 'reset') {
         const { spread } = render;
-        return { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) };
+        return {
+          mode: 'folded-flat',
+          side: 'front',
+          rotationDeg: 0,
+          foldCase: 1,
+          ...(spread ? { spread } : {}),
+        };
       }
       if (verb === 'turn-over') {
-        return { ...render, side: render.side === 'back' ? 'front' : 'back', rotationDeg: (360 - render.rotationDeg) % 360 };
+        return {
+          ...render,
+          side: render.side === 'back' ? 'front' : 'back',
+          rotationDeg: (360 - render.rotationDeg) % 360,
+        };
       }
       return { ...render, rotationDeg: quarter(render.rotationDeg) };
     default:
@@ -177,7 +230,7 @@ export function posedFoldRender(render: DiagramCpRender, verb: FoldStepPoseVerb)
 /** A crease pattern or a flat fold turned to an angle, in degrees clockwise (D5's angle field); any other as it is. */
 export function rotatedFoldRender(render: DiagramCpRender, degrees: number): DiagramCpRender {
   if (render.mode !== 'crease-pattern' && render.mode !== 'folded-flat') return render;
-  return { ...render, rotationDeg: ((degrees % 360) + 360) % 360 };
+  return { ...render, rotationDeg: storedTurnOf(degrees) };
 }
 
 /**
@@ -187,7 +240,8 @@ export function rotatedFoldRender(render: DiagramCpRender, degrees: number): Dia
  * else the default, as a linked pattern's do. A value is a no-op on a fold
  * with none, or of the other kind; a crease pattern has no layers to spread.
  */
-export type FoldStepSpreadRequest = { verb: 'spread-layers' } | { verb: 'spread-kind'; kind: SpreadKind } | LayerSpreadEdit;
+export type FoldStepSpreadRequest =
+  { verb: 'spread-layers' } | { verb: 'spread-kind'; kind: SpreadKind } | LayerSpreadEdit;
 
 export function spreadFoldRender(
   render: DiagramCpRender,
@@ -200,7 +254,9 @@ export function spreadFoldRender(
     case 'spread-layers':
       return spread ? unspread : { ...unspread, spread: starts.any };
     case 'spread-kind':
-      return !spread || spread.kind === request.kind ? render : { ...render, spread: starts[request.kind] };
+      return !spread || spread.kind === request.kind
+        ? render
+        : { ...render, spread: starts[request.kind] };
     default:
       return spread ? { ...render, spread: withSpreadField(spread, request) } : render;
   }
@@ -208,8 +264,9 @@ export function spreadFoldRender(
 
 /**
  * Capture a Fold step again in `render`, as one undo step labelled as a pose,
- * and count it as `verb` when it changed the picture. Whether it now shows
- * that pose.
+ * and count it as `verb` when it changed the picture — a turn set on the
+ * Rotation slider saying how (`turnedBy`). `signal` stops it, with nothing to
+ * say (`captureAs`). Whether it now shows that pose.
  */
 async function poseAs(
   stepId: string,
@@ -217,41 +274,195 @@ async function poseAs(
   render: DiagramCpRender,
   verb: TrackedPoseVerb,
   current?: () => boolean,
-  blocksPose = poseCaptureBlocksViewport(verb)
+  blocksPose = poseCaptureBlocksViewport(verb),
+  view?: FoldStateView,
+  { turnedBy, signal }: { turnedBy?: DiagramTurnedBy; signal?: AbortSignal } = {}
 ): Promise<boolean> {
-  if (JSON.stringify(render) === JSON.stringify(source.render)) return true;
-  const outcome = await captureAs(stepId, source, render, 'Adjust pose', undefined, current, blocksPose);
-  if (outcome.status === 'captured' && outcome.changed) trackPose(verb, outcome.render);
+  // A view the state names is its camera's to say: the capture alone knows whether it moves.
+  if (!view && JSON.stringify(render) === JSON.stringify(source.render)) return true;
+  const outcome = await captureAs(
+    stepId,
+    source,
+    render,
+    'Adjust pose',
+    undefined,
+    current,
+    blocksPose,
+    view,
+    signal
+  );
+  if (outcome.status === 'captured' && outcome.changed)
+    trackPose(verb, outcome.render, turnedBy ? { turnedBy } : {});
   return outcome.status === 'captured';
 }
 
-/** Pose a Fold step's picture by `verb`, as one undo step. Whether it now shows that pose. */
-export async function poseDiagramFoldStep(stepId: string, verb: FoldStepPoseVerb): Promise<boolean> {
-  const source = foldSourceOf(stepId);
-  return source ? poseAs(stepId, source, posedFoldRender(source.render, verb), verb) : false;
+/** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */
+export type FoldStep3dPoseVerb = 'turn-over' | 'view-top' | 'reset' | 'spread-layers';
+
+/**
+ * A Fold step's 3D render posed by `verb`, and the view its state names to
+ * turn it to, when the verb is one: seen from the other side — the eye
+ * opposite, the side named the other — from straight above on the side it
+ * shows, or back to the state's default view from the front (Reset Pose,
+ * which keeps its spread, as a linked pattern's does); its layers spread at
+ * the spatial default, or not.
+ */
+export function posedFold3dRender(
+  render: Extract<DiagramCpRender, { mode: 'folded-3d' }>,
+  verb: FoldStep3dPoseVerb
+): { render: Extract<DiagramCpRender, { mode: 'folded-3d' }>; view?: FoldStateView } {
+  switch (verb) {
+    case 'turn-over':
+      return {
+        render: {
+          ...render,
+          camera: antipodalCamera(render.camera),
+          side: render.side === 'back' ? 'front' : 'back',
+        },
+      };
+    case 'view-top':
+      return { render, view: 'top' };
+    case 'reset':
+      return { render: { ...render, side: 'front' }, view: 'default' };
+    case 'spread-layers': {
+      const { spread, ...unspread } = render;
+      return {
+        render: spread
+          ? unspread
+          : { ...unspread, spread: { kind: 'spatial', version: 1, amount: 1 } },
+      };
+    }
+  }
 }
 
-/** Turn a Fold step's crease pattern or flat fold to an angle, in degrees clockwise, as one undo step. */
-export async function rotateDiagramFoldStepTo(stepId: string, degrees: number): Promise<boolean> {
+/** The Fold step's 3D render, while it is one this build may change; null otherwise. */
+function fold3dSourceOf(
+  stepId: string
+): (DiagramFoldStepSource & { render: Extract<DiagramCpRender, { mode: 'folded-3d' }> }) | null {
   const source = foldSourceOf(stepId);
-  return source ? poseAs(stepId, source, rotatedFoldRender(source.render, degrees), 'rotate-to') : false;
+  return source?.render.mode === 'folded-3d'
+    ? (source as DiagramFoldStepSource & {
+        render: Extract<DiagramCpRender, { mode: 'folded-3d' }>;
+      })
+    : null;
+}
+
+/** Pose a Fold step's 3D picture by `verb` (`posedFold3dRender`), as one undo step. Whether it now shows that pose. */
+export async function poseDiagramFoldStep3d(
+  stepId: string,
+  verb: FoldStep3dPoseVerb
+): Promise<boolean> {
+  const source = fold3dSourceOf(stepId);
+  if (!source) return false;
+  const { render, view } = posedFold3dRender(source.render, verb);
+  return poseAs(stepId, source, render, verb, undefined, undefined, view);
+}
+
+/**
+ * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, or
+ * Set Upright), as one undo step, unless a newer one came (`current`) or a
+ * press stopped it (`signal`). The view already shows it, so nothing waits on
+ * the capture.
+ */
+export async function orbitDiagramFoldStep(
+  stepId: string,
+  camera: FoldedFigureCamera,
+  current?: () => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const source = fold3dSourceOf(stepId);
+  return source
+    ? poseAs(stepId, source, { ...source.render, camera }, 'orbit', current, false, undefined, {
+        signal,
+      })
+    : false;
+}
+
+/** A Fold step's 3D layers spread by `amount` (Pose's Amount slider, let go), as one undo step. */
+export async function spreadDiagramFoldStep3d(stepId: string, amount: number): Promise<boolean> {
+  const source = fold3dSourceOf(stepId);
+  if (!source?.render.spread) return false;
+  const spread = { ...source.render.spread, amount: clampSpatialSpreadAmount(amount) };
+  return poseAs(stepId, source, { ...source.render, spread }, 'spread-amount');
+}
+
+/** Pose a Fold step's picture by `verb`, as one undo step. Whether it now shows that pose. */
+export async function poseDiagramFoldStep(
+  stepId: string,
+  verb: FoldStepPoseVerb
+): Promise<boolean> {
+  const source = foldSourceOf(stepId);
+  if (!source) return false;
+  // A 3D picture turns over and resets by its camera; a quarter turn is no pose of it (none is offered).
+  if (source.render.mode === 'folded-3d') {
+    return verb === 'turn-over' || verb === 'reset' ? poseDiagramFoldStep3d(stepId, verb) : false;
+  }
+  return poseAs(stepId, source, posedFoldRender(source.render, verb), verb);
+}
+
+/**
+ * Turn a Fold step's crease pattern or flat fold to an angle, in degrees
+ * clockwise, as one undo step — the Rotation slider's commit: queued behind a
+ * capture still running, a newer turn in place of one still waiting, as a
+ * spread's slider is. `turnedBy` says how it was set, for its event. Whether
+ * it now shows that turn.
+ */
+export async function turnDiagramFoldStepTo(
+  stepId: string,
+  degrees: number,
+  turnedBy?: DiagramTurnedBy
+): Promise<boolean> {
+  let captured = false;
+  await queueStepPoseEdit(stepId, 'rotate-to', async (current) => {
+    const source = foldSourceOf(stepId);
+    captured = source
+      ? await poseAs(
+          stepId,
+          source,
+          rotatedFoldRender(source.render, degrees),
+          'rotate-to',
+          current,
+          undefined,
+          undefined,
+          { turnedBy }
+        )
+      : false;
+  });
+  return captured;
 }
 
 /** Spread a Fold step's flat fold, or change its spread (`spreadFoldRender`), as one undo step. */
-async function captureSpreadEdit(stepId: string, request: FoldStepSpreadRequest, current: () => boolean): Promise<boolean> {
+async function captureSpreadEdit(
+  stepId: string,
+  request: FoldStepSpreadRequest,
+  current: () => boolean
+): Promise<boolean> {
   const source = foldSourceOf(stepId);
   if (!source) return false;
   const { diagram } = useWorkspaceStore.getState();
   const starts = diagram ? spreadStartsFor(diagram, stepId) : DEFAULT_SPREAD_STARTS;
-  return poseAs(stepId, source, spreadFoldRender(source.render, request, starts), request.verb, current);
+  return poseAs(
+    stepId,
+    source,
+    spreadFoldRender(source.render, request, starts),
+    request.verb,
+    current
+  );
 }
 
 /** A new gesture may arrive while the previous capture is still running. */
-export async function spreadDiagramFoldStep(stepId: string, request: FoldStepSpreadRequest): Promise<boolean> {
+export async function spreadDiagramFoldStep(
+  stepId: string,
+  request: FoldStepSpreadRequest
+): Promise<boolean> {
   let captured = false;
-  await queueStepPoseEdit(stepId, request.verb === 'spread-layers' ? null : request.verb, async (current) => {
-    captured = await captureSpreadEdit(stepId, request, current);
-  });
+  await queueStepPoseEdit(
+    stepId,
+    request.verb === 'spread-layers' ? null : request.verb,
+    async (current) => {
+      captured = await captureSpreadEdit(stepId, request, current);
+    }
+  );
   return captured;
 }
 
@@ -261,11 +472,19 @@ export async function spreadDiagramFoldStep(stepId: string, request: FoldStepSpr
  * so a side change turns a flipped paper over or back, its turn with it, as a
  * linked pattern's does (`turnedOverFrom`).
  */
-export async function showFoldStepPaperSide(stepId: string, side: 'front' | 'back'): Promise<boolean> {
+export async function showFoldStepPaperSide(
+  stepId: string,
+  side: 'front' | 'back'
+): Promise<boolean> {
   const source = foldSourceOf(stepId);
   if (!source || source.render.mode !== 'crease-pattern') return false;
   if (creasePatternSide(source.render) === side) return true;
-  return poseAs(stepId, source, turnedOverFrom(source.render, withCreasePatternSide(source.render, side)), 'paper-side');
+  return poseAs(
+    stepId,
+    source,
+    turnedOverFrom(source.render, withCreasePatternSide(source.render, side)),
+    'paper-side'
+  );
 }
 
 /**
@@ -277,8 +496,18 @@ export async function showFoldStepPaperSide(stepId: string, side: 'front' | 'bac
  */
 export async function flipFoldStepCreases(stepId: string, on: boolean): Promise<boolean> {
   const source = foldSourceOf(stepId);
-  if (!source || source.render.mode !== 'crease-pattern' || creasePatternSide(source.render) !== 'back') return false;
-  return poseAs(stepId, source, turnedOverFrom(source.render, withCreasesFlipped(source.render, on)), 'flip-creases');
+  if (
+    !source ||
+    source.render.mode !== 'crease-pattern' ||
+    creasePatternSide(source.render) !== 'back'
+  )
+    return false;
+  return poseAs(
+    stepId,
+    source,
+    turnedOverFrom(source.render, withCreasesFlipped(source.render, on)),
+    'flip-creases'
+  );
 }
 
 /**
@@ -297,11 +526,15 @@ export function openDiagramStepInFold(stepId: string): void {
   const document = linkedFoldSequence({ sequence }, store.foldSequences);
   // One sequence is shown (plan D7): the first.
   if (!document || store.foldSequences[0]?.document.id !== sequence) {
-    toast.error(t('toasts:diagram.fold.sequenceGone', 'That Fold sequence isn’t in this project any more.'));
+    toast.error(
+      t('toasts:diagram.fold.sequenceGone', 'That Fold sequence isn’t in this project any more.')
+    );
     return;
   }
   if (!foldStepTree(document.steps).byId.has(foldStepId)) {
-    toast.error(t('toasts:diagram.fold.stepGone', 'That step isn’t in the Fold sequence any more.'));
+    toast.error(
+      t('toasts:diagram.fold.stepGone', 'That step isn’t in the Fold sequence any more.')
+    );
     return;
   }
   store.moveFoldCursor(foldStepId);
@@ -311,31 +544,53 @@ export function openDiagramStepInFold(stepId: string): void {
 
 /**
  * Tell the user what a Fold step's capture came to, when there is something
- * to tell: a picture kept as a bitmap, marks the author had edited that the
- * fold's own replaced (with Undo), or a capture that could not be made and
- * why. One the user moved on from says nothing.
+ * to tell: marks the author had edited that the fold's own replaced (with
+ * Undo), layers that newly could not be spread, a picture kept as a bitmap,
+ * or a capture that could not be made and why. One the user moved on from
+ * says nothing.
  */
 export function sayFoldCaptureOutcome(outcome: DiagramFoldCaptureOutcome): void {
   const t = i18n.t.bind(i18n);
   switch (outcome.status) {
     case 'captured':
-      if (outcome.replaced > 0) toast.message(replacedEdited(outcome.replaced), { action: undoNewest() });
+      if (outcome.replaced > 0)
+        toast.message(replacedEdited(outcome.replaced), { action: undoNewest() });
+      else if (outcome.spreadFailed === 'new') saySpreadFailed();
       else if (outcome.tooDetailed) {
         toast.message(
-          t('toasts:diagram.capture.tooDetailed', 'Too detailed to keep as a drawing, so the step keeps it as an image.')
+          t(
+            'toasts:diagram.capture.tooDetailed',
+            'Too detailed to keep as a drawing, so the step keeps it as an image.'
+          )
         );
       }
       return;
     case 'missing':
-      toast.error(t('toasts:diagram.fold.missing', 'That step isn’t in the Fold sequence any more, or no longer folds.'));
+      toast.error(
+        t(
+          'toasts:diagram.fold.missing',
+          'That step isn’t in the Fold sequence any more, or no longer folds.'
+        )
+      );
       return;
     case 'unknown':
       toast.error(
         outcome.why === 'not-shown'
-          ? t('toasts:diagram.fold.notShown', 'Fold shows another sequence, so this step can’t be captured now.')
+          ? t(
+              'toasts:diagram.fold.notShown',
+              'Fold shows another sequence, so this step can’t be captured now.'
+            )
           : outcome.why === 'locked'
             ? t('toasts:diagram.fold.locked', 'That step was made with a newer Ori Studio.')
-            : t('toasts:foldIo.unavailable', 'The fold engine stopped before it finished. Try again.')
+            : outcome.why === 'placed'
+              ? t(
+                  'toasts:diagram.fold.placed',
+                  'That step’s paper stands up out of flat, which a diagram can’t picture yet.'
+                )
+              : t(
+                  'toasts:foldIo.unavailable',
+                  'The fold engine stopped before it finished. Try again.'
+                )
       );
       return;
     case 'failed':
@@ -345,7 +600,10 @@ export function sayFoldCaptureOutcome(outcome: DiagramFoldCaptureOutcome): void 
       return;
     case 'read-only':
       toast.error(
-        t('toasts:diagram.capture.readOnly', 'This diagram was made with a newer Ori Studio and opens read-only.')
+        t(
+          'toasts:diagram.capture.readOnly',
+          'This diagram was made with a newer Ori Studio and opens read-only.'
+        )
       );
       return;
     case 'discarded':
@@ -356,22 +614,42 @@ export function sayFoldCaptureOutcome(outcome: DiagramFoldCaptureOutcome): void 
 
 /** View-only change: the Fold source remains a flat folded state.
  * `background` is for a live camera already showing the new pose; discrete controls wait for capture. */
-export async function presentDiagramFoldStep(stepId: string, presentation: SpreadPresentation, current?: () => boolean, background = false): Promise<boolean> {
-  const source=foldSourceOf(stepId);
-  if(!source || source.render.mode!=='folded-flat' || source.render.spread?.kind!=='connected')return false;
-  return poseAs(stepId,source,{...source.render,presentation},'spread-presentation',current,!background);
+export async function presentDiagramFoldStep(
+  stepId: string,
+  presentation: SpreadPresentation,
+  current?: () => boolean,
+  background = false
+): Promise<boolean> {
+  const source = foldSourceOf(stepId);
+  if (!source || source.render.mode !== 'folded-flat' || source.render.spread?.kind !== 'connected')
+    return false;
+  return poseAs(
+    stepId,
+    source,
+    { ...source.render, presentation },
+    'spread-presentation',
+    current,
+    !background
+  );
 }
 
 /** Presentation changes remain available while a picture is being captured. */
-export function setDiagramFoldPresentation(stepId: string, kind: SpreadPresentation['kind']): Promise<void> {
+export function setDiagramFoldPresentation(
+  stepId: string,
+  kind: SpreadPresentation['kind']
+): Promise<void> {
   return queueStepPoseEdit(stepId, 'presentation', async (current) => {
     const source = foldSourceOf(stepId);
     if (source?.render.mode !== 'folded-flat' || source.render.spread?.kind !== 'connected') return;
     const previous = source.render.presentation;
-    await presentDiagramFoldStep(stepId, {
-      kind,
-      camera: previous?.camera ?? DEFAULT_FOLDED_3D_CAMERA,
-      orderSide: previous?.orderSide ?? 'front',
-    }, current);
+    await presentDiagramFoldStep(
+      stepId,
+      {
+        kind,
+        camera: previous?.camera ?? DEFAULT_FOLDED_3D_CAMERA,
+        orderSide: previous?.orderSide ?? 'front',
+      },
+      current
+    );
   });
 }

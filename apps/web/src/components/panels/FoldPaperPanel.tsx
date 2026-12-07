@@ -4,12 +4,16 @@ import { SQUARE_PAPER } from '../../fold/document/foldSequenceDocument';
 import { useFoldImportUiStore } from '../../fold/io/foldImportUiStore';
 import { useFoldStoredPaperStyle } from '../../fold/sequence/useFoldPaperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { isShownFoldSequenceReadOnly, shownFoldSequence } from '../../store/workspaceStore/foldState';
+import {
+  isShownFoldSequenceReadOnly,
+  shownFoldSequence,
+} from '../../store/workspaceStore/foldState';
 import { FoldPaperPane } from '../fold/FoldPaperPane';
 import styles from './FoldPaperPanel.module.css';
 
 /** The sheet of the shown sequence, or the square its first edit makes. */
-const selectPaper = (state: Parameters<typeof shownFoldSequence>[0]) => shownFoldSequence(state)?.document.paper ?? SQUARE_PAPER;
+const selectPaper = (state: Parameters<typeof shownFoldSequence>[0]) =>
+  shownFoldSequence(state)?.document.paper ?? SQUARE_PAPER;
 const selectStepCount = (state: Parameters<typeof shownFoldSequence>[0]) =>
   shownFoldSequence(state)?.document.steps.length ?? 0;
 
@@ -46,7 +50,8 @@ export function FoldPaperPanel() {
           readOnly={readOnly}
           onImportSheet={openStartingSheet}
           onStartSideChange={(side) => {
-            if (setStartSide(side)) trackFoldSheetChanged('start_side', { shape: paper.shape.kind, startSide: side });
+            if (setStartSide(side))
+              trackFoldSheetChanged('start_side', { shape: paper.shape.kind, startSide: side });
           }}
         />
       </div>

@@ -6,12 +6,9 @@ import type {
 } from '../engine/oristudioCpTypes';
 import type { FoldDocument } from '../engine/types';
 import type { CreaseExportFoldedFigureSettings } from './creaseExport';
-import type { OristudioCpLineStyle } from './creasePatternViewport';
+import type { OristudioCpFoldAngleDisplay, OristudioCpLineStyle } from './creasePatternViewport';
 import type { Point } from './geometry';
-import {
-  isOrieditaFoldableLineColor,
-  selectedFoldableCpLineIds,
-} from './creasePatternClipboard';
+import { isOrieditaFoldableLineColor, selectedFoldableCpLineIds } from './creasePatternClipboard';
 import { emptyOristudioCpSelection } from './creasePatternViewport';
 import {
   buildSegmentFold,
@@ -22,16 +19,23 @@ import {
 } from './creasePatternSegmentation';
 import {
   hasFoldedLayerOrder,
+  heldStartingFace,
   openFold,
   readFoldedPicture,
   type CpFoldRuntime,
   type CreaseExportFoldRuntime,
+  type FoldHold,
   type FoldedFigureState,
 } from './cpFoldRuntime';
 import { foldAppliedOrder } from './layerOrder/layerOrderFold';
-import type { LayerOrderApplied, LayerOrderRegion, LayerOrderSource } from './layerOrder/layerOrderRequest';
+import type {
+  LayerOrderApplied,
+  LayerOrderRegion,
+  LayerOrderSource,
+} from './layerOrder/layerOrderRequest';
 import { layerOrderSourceOf } from './layerOrder/layerOrderSource';
 import { EDIT_PAPER_FRAME } from './layerOrder/paperFrame';
+import { FOLD_ANGLE_EPSILON, isClassicFoldAngle } from './foldAngle';
 
 // The kernel's fold calls, which lived here before the Layer order hosts
 // shared them (`cpFoldRuntime.ts`); every importer still finds them here.
@@ -41,6 +45,7 @@ export {
   readFoldedPicture,
   type CpFoldRuntime,
   type CreaseExportFoldRuntime,
+  type FoldHold,
   type FoldWithOrderOutcome,
   type FoldedFigureState,
   type FoldedPicture,
@@ -86,27 +91,8 @@ export interface CreaseExportFoldResult {
   chosenOrder?: boolean;
 }
 
-/**
- * Tolerance for calling a fold angle flat. Angles reach FOLD via degrees that have been
- * through the kernel's own unit conversion, so exact equality would misreport a 180°
- * crease that arrived as 179.9999999.
- */
-const FLAT_ANGLE_EPSILON = 1e-6;
-
-/**
- * Whether a FOLD fold angle is a full ±180 fold — the kernel's classic crease.
- *
- * The epsilon is the whole point. A classic crease reaches FOLD through the
- * kernel's unit conversion and can arrive as `179.9999999`; exact equality reads
- * that as a 179.9999999° partial fold, which is the difference between "draw
- * this crease normally" and "fade every crease in the document".
- */
-export function isClassicFoldAngle(angle: number): boolean {
-  return Math.abs(Math.abs(angle) - 180) < FLAT_ANGLE_EPSILON;
-}
-
 function isFlatAngle(angle: number): boolean {
-  return Math.abs(angle) < FLAT_ANGLE_EPSILON || isClassicFoldAngle(angle);
+  return Math.abs(angle) < FOLD_ANGLE_EPSILON || isClassicFoldAngle(angle);
 }
 
 /**
@@ -318,6 +304,13 @@ function solutionsOf(state: Omit<FoldedFigureState, 'handle'>, foldCase: number)
  * this fold's (approach 2), and it is the source a chosen order folds again
  * ({@link foldSegmentInOrderForExport}).
  *
+ * `hold` is the face it holds still (`implementation-plans/hold-still-face.md`,
+ * build decision 10): its sheet's picked spot or the middle, in the crease
+ * pattern's coordinates — never through `transform`, which only says which
+ * lines are the segment's, since the fold is of the document's own lines.
+ * Its source's digest names that face, so an order kept for a fold from
+ * another face is never found for this one.
+ *
  * Deliberately ephemeral: the figure never becomes a canvas entry, so exporting
  * adds nothing to the document, the undo stack, or the dirty flag — and the
  * kernel handle is freed whether or not the render succeeds.
@@ -326,11 +319,18 @@ export async function foldSegmentForExport(
   runtime: CreaseExportFoldWith,
   document: OristudioCpDocumentSnapshot,
   segment: CpSegment | null,
+  hold: FoldHold,
   model?: OristudioCpFoldedFigureModel,
   foldCase = 1,
   transform: CpModelToFoldTransform = IDENTITY_CP_MODEL_TO_FOLD
 ): Promise<CreaseExportFoldResult> {
-  const folded = await openFold(runtime, foldableLineIdsForSegment(document, segment, transform), model);
+  const lineIds = foldableLineIdsForSegment(document, segment, transform);
+  const folded = await openFold(
+    runtime,
+    lineIds,
+    model,
+    lineIds.length > 0 ? await heldStartingFace(runtime, lineIds, hold) : 1
+  );
   const handle = folded.handle;
   try {
     // Case 1 is what the fold already produced; later cases are reached by
@@ -369,6 +369,8 @@ export interface CreaseExportLayerOrderHost {
   /** Edit's view pen, which the dialog's crease-pattern pane draws in (D18). */
   readonly lineStyle: OristudioCpLineStyle;
   readonly lineWidth: number;
+  /** And its Fold angle style, which shades a crease folded short of 180° there. */
+  readonly foldAngleDisplay: OristudioCpFoldAngleDisplay;
   /** The document's name, which the dialog's title row shows for the whole pattern. */
   readonly documentName: string;
 }
@@ -407,7 +409,14 @@ export async function foldSegmentInOrderForExport(
     const { snapshot, scene } = await readFoldedPicture(runtime, state.handle, state.displayStyle);
     return {
       status: 'folded',
-      result: { snapshot, scene, transform, ...solutionsOf(state, 1), source: order.source, chosenOrder: true },
+      result: {
+        snapshot,
+        scene,
+        transform,
+        ...solutionsOf(state, 1),
+        source: order.source,
+        chosenOrder: true,
+      },
     };
   } finally {
     await runtime.free(state.handle);

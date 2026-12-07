@@ -26,10 +26,18 @@ export function DiagramTextStyleControl({ disabled }: { disabled: boolean }) {
           onChange={(color) => setStyle({ color })}
         />
       </FieldRow>
-      <ToggleRow label={t('panels:diagram.annotations.bold', 'Bold')} checked={style.bold} disabled={disabled} onChange={(bold) => setStyle({ bold })} />
+      <ToggleRow
+        label={t('panels:diagram.annotations.bold', 'Bold')}
+        checked={style.bold}
+        disabled={disabled}
+        onChange={(bold) => setStyle({ bold })}
+      />
       <ToggleRow
         label={t('panels:diagram.annotations.halo', 'Halo')}
-        help={t('panels:diagram.annotations.haloHelp', 'Outlines the text so it reads over lines: in the colour of a References sheet under it, and in white anywhere else.')}
+        help={t(
+          'panels:diagram.annotations.haloHelp',
+          'Outlines the text so it reads over lines: in the colour of a References sheet under it, and in white anywhere else.'
+        )}
         checked={style.halo}
         disabled={disabled}
         onChange={(halo) => setStyle({ halo })}

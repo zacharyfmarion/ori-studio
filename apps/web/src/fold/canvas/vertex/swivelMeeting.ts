@@ -13,7 +13,7 @@
 import type { Point } from '../../../lib/geometry';
 import type { FoldModelLine } from '../../document/foldSequenceDocument';
 import type { FoldStepSnap } from '../../tools/foldToolRegistry';
-import type { FoldToolState } from '../../tools/foldToolState';
+import { swivelMeetingLine, type FoldToolState } from '../../tools/foldToolState';
 import { nearestOnSegment, sideOf } from '../foldCanvasGeometry';
 import type { FoldOverlayInks, FoldOverlayMarks } from '../foldPaneOverlays';
 import type { FoldPaneId, FoldPick, FoldPickIndex, FoldPointPick } from '../foldPicking';
@@ -34,14 +34,20 @@ const END_MARGIN = 1e-3;
  * stretch stops just short of the crossing — and the crossing, the corner
  * the two make, is in view.
  */
-const ON_PORTION = 5e-4;
+const ON_PORTION = 5e-5;
 /** CSS px: the meeting's dot, as a vertex fold's vertex is drawn (`vertexOverlay`). */
 const MEETING_RADIUS = 4;
 
-const cache = new WeakMap<FoldPickIndex, { valley: FoldModelLine; meetings: readonly FoldSwivelMeeting[] }>();
+const cache = new WeakMap<
+  FoldPickIndex,
+  { valley: FoldModelLine; meetings: readonly FoldSwivelMeeting[] }
+>();
 
 /** Where `valley` (in the scene frame) crosses each folded edge the folded pane shows, strictly inside its ends. */
-export function swivelMeetings(index: FoldPickIndex, valley: FoldModelLine): readonly FoldSwivelMeeting[] {
+export function swivelMeetings(
+  index: FoldPickIndex,
+  valley: FoldModelLine
+): readonly FoldSwivelMeeting[] {
   const held = cache.get(index);
   if (held?.valley === valley) return held.meetings;
   const { segments, portions } = index.folded;
@@ -64,7 +70,10 @@ export function swivelMeetings(index: FoldPickIndex, valley: FoldModelLine): rea
       return Math.hypot(near.x - drawn.x, near.y - drawn.y) <= ON_PORTION;
     });
     if (!shown) return;
-    meetings.push({ pick: { kind: 'point', pane: 'folded', provenance: 'fold', sheet, mark: null, scene }, drawn });
+    meetings.push({
+      pick: { kind: 'point', pane: 'folded', provenance: 'fold', sheet, mark: null, scene },
+      drawn,
+    });
   });
   cache.set(index, { valley, meetings });
   return meetings;
@@ -95,7 +104,9 @@ export function swivelMeetingPick(
   }
   if (!best) return null;
   const { pick } = best;
-  return snap === 'free' && pick.scene ? { kind: 'free', pane, scene: pick.scene, sheet: pick.sheet } : pick;
+  return snap === 'free' && pick.scene
+    ? { kind: 'free', pane, scene: pick.scene, sheet: pick.sheet }
+    : pick;
 }
 
 /**
@@ -105,14 +116,20 @@ export function swivelMeetingPick(
  */
 export function swivelMeetingMarks(
   index: FoldPickIndex | null,
-  tools: Pick<FoldToolState, 'tool' | 'takenLine'>,
+  tools: Pick<FoldToolState, 'tool' | 'takenLine' | 'otherEnd'>,
   inks: Pick<FoldOverlayInks, 'accent' | 'outline'> | null
 ): FoldOverlayMarks | null {
-  const valley = tools.tool === 'swivel' ? tools.takenLine : undefined;
-  const meetings = index && valley && inks ? swivelMeetings(index, valley.sceneLine) : [];
+  // At a swivel's other end, the line the two swivels share.
+  const line = swivelMeetingLine(tools);
+  const meetings = index && line && inks ? swivelMeetings(index, line) : [];
   if (!inks || meetings.length === 0) return null;
   return {
-    dots: meetings.map(({ drawn }) => ({ at: drawn, radius: MEETING_RADIUS, fill: inks.accent, stroke: inks.outline })),
+    dots: meetings.map(({ drawn }) => ({
+      at: drawn,
+      radius: MEETING_RADIUS,
+      fill: inks.accent,
+      stroke: inks.outline,
+    })),
     strokes: [],
   };
 }

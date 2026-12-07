@@ -81,21 +81,25 @@ describe('operationLabel and operationBadge', () => {
 describe('lineLabel', () => {
   it('says how the line was found, and nothing for a step without one', () => {
     expect(lineLabel(t, fold('valley'))).toBe('Axiom 2 · point onto point');
-    expect(lineLabel(t, { op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: ALL })).toBe(
-      'Free line'
-    );
-    expect(lineLabel(t, { op: 'fold', direction: 'valley', line: { via: 'crease' }, scope: ALL })).toBe(
-      'Existing crease'
-    );
+    expect(
+      lineLabel(t, { op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: ALL })
+    ).toBe('Free line');
+    expect(
+      lineLabel(t, { op: 'fold', direction: 'valley', line: { via: 'crease' }, scope: ALL })
+    ).toBe('Existing crease');
     // An unfold is always along a bend.
     expect(lineLabel(t, { op: 'unfold', direction: 'valley', scope: ALL })).toBe('Existing crease');
     expect(lineLabel(t, { op: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } })).toBeNull();
     expect(lineLabel(t, { op: 'cp-jump' })).toBeNull();
     // A sink's line is found as a fold's; an unsink's is the ring's crease.
     expect(lineLabel(t, { op: 'sink', kind: 'open', line: { via: 'free' } })).toBe('Free line');
-    expect(lineLabel(t, { op: 'sink', kind: 'unsink', line: { via: 'crease' } })).toBe('Existing crease');
+    expect(lineLabel(t, { op: 'sink', kind: 'unsink', line: { via: 'crease' } })).toBe(
+      'Existing crease'
+    );
     // A tuck's line is found as a fold's.
-    expect(lineLabel(t, { op: 'tuck', direction: 'valley', line: { via: 'free' } })).toBe('Free line');
+    expect(lineLabel(t, { op: 'tuck', direction: 'valley', line: { via: 'free' } })).toBe(
+      'Free line'
+    );
   });
 
   it('names both a crimp’s lines, its second only by secondLineLabel', () => {
@@ -128,12 +132,12 @@ describe('a sink’s words', () => {
 
 describe('creaseDiffLines', () => {
   it('says a fold’s new creases with their letters, as the design does', () => {
-    expect(creaseDiffLines(t, { ...NO_CHANGE, added: { mountain: 2, valley: 2, flat: 0 } })).toEqual([
-      'Adds 4 creases (2 M, 2 V)',
-    ]);
-    expect(creaseDiffLines(t, { ...NO_CHANGE, added: { mountain: 0, valley: 1, flat: 0 } })).toEqual([
-      'Adds 1 crease (0 M, 1 V)',
-    ]);
+    expect(
+      creaseDiffLines(t, { ...NO_CHANGE, added: { mountain: 2, valley: 2, flat: 0 } })
+    ).toEqual(['Adds 4 creases (2 M, 2 V)']);
+    expect(
+      creaseDiffLines(t, { ...NO_CHANGE, added: { mountain: 0, valley: 1, flat: 0 } })
+    ).toEqual(['Adds 1 crease (0 M, 1 V)']);
   });
 
   it('gives each kind of change a line of its own, in order', () => {
@@ -165,7 +169,10 @@ describe('creaseDiffLines', () => {
       scope: ALL,
       extent: { kind: 'pinch', at: { kind: 'point' } },
     };
-    const segment: FoldSentenceStep = { ...pinch, extent: { kind: 'segment', from: { kind: 'point' }, to: { kind: 'point' } } };
+    const segment: FoldSentenceStep = {
+      ...pinch,
+      extent: { kind: 'segment', from: { kind: 'point' }, to: { kind: 'point' } },
+    };
     expect(creaseDiffLines(t, { ...NO_CHANGE, marks: 2 }, pinch)).toEqual(['Adds 2 pinch marks']);
     expect(creaseDiffLines(t, { ...NO_CHANGE, marks: 1 }, segment)).toEqual(['Adds 1 crease mark']);
     expect(creaseDiffLines(t, { ...NO_CHANGE, marks: 0 }, pinch)).toEqual(['Changes no creases']);
@@ -174,11 +181,21 @@ describe('creaseDiffLines', () => {
 
 describe('extentLabel', () => {
   it('says how much of its line a precrease creased, and nothing for any other step', () => {
-    const precrease: FoldSentenceStep = { op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: ALL };
+    const precrease: FoldSentenceStep = {
+      op: 'precrease',
+      direction: 'valley',
+      line: { via: 'free' },
+      scope: ALL,
+    };
     expect(extentLabel(t, precrease)).toBe('Whole line');
-    expect(extentLabel(t, { ...precrease, extent: { kind: 'pinch', at: { kind: 'point' } } })).toBe('Pinch');
+    expect(extentLabel(t, { ...precrease, extent: { kind: 'pinch', at: { kind: 'point' } } })).toBe(
+      'Pinch'
+    );
     expect(
-      extentLabel(t, { ...precrease, extent: { kind: 'segment', from: { kind: 'point' }, to: { kind: 'point' } } })
+      extentLabel(t, {
+        ...precrease,
+        extent: { kind: 'segment', from: { kind: 'point' }, to: { kind: 'point' } },
+      })
     ).toBe('Segment');
     expect(extentLabel(t, fold('valley'))).toBeNull();
   });

@@ -13,12 +13,20 @@
 
 import type { FoldPathDigest, FoldStateFingerprint } from '../document/foldDigest';
 import type { FoldOp, FoldPaper } from '../document/foldSequenceDocument';
-import { foldedLineOf, type FoldedLine } from '../engine/foldEngineCompoundWire';
+import { foldedLineOf, squashPocketsOf, type FoldedLine } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
+import type { FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldSession } from '../session/foldSession';
-import { selectFoldCursorNode, type FoldSessionNode, type FoldSessionSnapshot } from '../session/foldSessionState';
+import {
+  selectFoldCursorNode,
+  type FoldSessionNode,
+  type FoldSessionSnapshot,
+} from '../session/foldSessionState';
 
-export type FoldWaitUnavailable = { readonly status: 'unavailable'; readonly reason: 'not-live' | 'read-only' | 'no-state' };
+export type FoldWaitUnavailable = {
+  readonly status: 'unavailable';
+  readonly reason: 'not-live' | 'read-only' | 'no-state';
+};
 
 /** The step on screen, landed: where an import is added or Send to Edit reads from. */
 export interface FoldCursorReady {
@@ -46,7 +54,10 @@ export interface FoldPathReady {
 }
 
 /** The first answer `read` gives, now or once the session publishes one. */
-function untilAnswered<T>(session: FoldSession, read: (snapshot: FoldSessionSnapshot) => T | undefined): Promise<T> {
+function untilAnswered<T>(
+  session: FoldSession,
+  read: (snapshot: FoldSessionSnapshot) => T | undefined
+): Promise<T> {
   const now = read(session.store.getState());
   if (now !== undefined) return Promise.resolve(now);
   return new Promise((resolve) => {
@@ -59,10 +70,16 @@ function untilAnswered<T>(session: FoldSession, read: (snapshot: FoldSessionSnap
   });
 }
 
-const unavailable = (reason: FoldWaitUnavailable['reason']): FoldWaitUnavailable => ({ status: 'unavailable', reason });
+const unavailable = (reason: FoldWaitUnavailable['reason']): FoldWaitUnavailable => ({
+  status: 'unavailable',
+  reason,
+});
 
 /** A node's state, `null` when it settled without one, or undefined while the replay may still land it. */
-function landedState(node: FoldSessionNode, snapshot: FoldSessionSnapshot): FoldEngineStateHandle | null | undefined {
+function landedState(
+  node: FoldSessionNode,
+  snapshot: FoldSessionSnapshot
+): FoldEngineStateHandle | null | undefined {
   if (node.state) return node.state;
   if (node.status !== 'pending') return null;
   // Pending with the replay stopped short: nothing more will land until a retry.
@@ -78,7 +95,12 @@ export function foldCursorReady(
   return untilAnswered(session, (snapshot) => {
     if (!snapshot.live) return unavailable('not-live');
     if (access === 'edit' && snapshot.readOnly) return unavailable('read-only');
-    const node = at === undefined ? selectFoldCursorNode(snapshot) : at === null ? snapshot.sheet : snapshot.nodes.get(at);
+    const node =
+      at === undefined
+        ? selectFoldCursorNode(snapshot)
+        : at === null
+          ? snapshot.sheet
+          : snapshot.nodes.get(at);
     if (!node) return unavailable('no-state');
     const state = landedState(node, snapshot);
     if (state === undefined) return undefined;
@@ -114,6 +136,13 @@ export interface FoldStepReady {
    * vertex fold.
    */
   readonly folded: FoldedLine | null;
+  /** A squash that folded pockets on one lower layer together: how many (`squashPocketsOf`); null otherwise. */
+  readonly pockets: number | null;
+  /**
+   * What a 3D fold turned (`FoldStepLanded.spatial`), which says how a fold
+   * that stands changed, as the strip's words read it; null for any other step.
+   */
+  readonly spatial: FoldSpatialFoldReport | null;
 }
 
 /**
@@ -127,7 +156,10 @@ export type FoldStepWaitRefusal = {
   readonly reason: 'not-live' | 'not-shown' | 'missing' | 'broken' | 'locked';
 };
 
-const refused = (reason: FoldStepWaitRefusal['reason']): FoldStepWaitRefusal => ({ status: 'unavailable', reason });
+const refused = (reason: FoldStepWaitRefusal['reason']): FoldStepWaitRefusal => ({
+  status: 'unavailable',
+  reason,
+});
 
 /** A step of sequence `sequenceId` once it and the state it folds from have landed, or why it cannot be drawn from. */
 export function foldStepReady(
@@ -150,7 +182,9 @@ export function foldStepReady(
     if (state === undefined || parentState === undefined) return undefined;
     // Pending with the replay stopped short is the engine's failing, not the step's.
     if (state === null || parentState === null) {
-      return refused(node.status === 'pending' || parentNode.status === 'pending' ? 'not-live' : 'broken');
+      return refused(
+        node.status === 'pending' || parentNode.status === 'pending' ? 'not-live' : 'broken'
+      );
     }
     // One engine's handles: a loss mid-wait renumbers them, and the replay then lands them again.
     if (state.generation !== parentState.generation) return undefined;
@@ -165,6 +199,8 @@ export function foldStepReady(
       path: node.path,
       op: held.op,
       folded: foldedLineOf(node),
+      pockets: squashPocketsOf(node),
+      spatial: node.spatial ?? null,
     };
   });
 }

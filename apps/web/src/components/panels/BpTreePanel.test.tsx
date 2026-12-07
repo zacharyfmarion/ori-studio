@@ -1,4 +1,7 @@
-import { patchBoxPleatDesign, singleBoxPleatDesignTab } from '../../store/workspaceStore/designTabs';
+import {
+  patchBoxPleatDesign,
+  singleBoxPleatDesignTab,
+} from '../../store/workspaceStore/designTabs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -155,8 +158,22 @@ function bpDocument(): OristudioBpDocumentState {
           vertex(2, 10, 11, false, true),
         ],
         edges: [
-          { id: 1, vertices: [0, 1] as [number, number], length: 1, maxLength: null, isLeafEdge: true, dualRiverId: null },
-          { id: 2, vertices: [0, 2] as [number, number], length: 1, maxLength: null, isLeafEdge: true, dualRiverId: null },
+          {
+            id: 1,
+            vertices: [0, 1] as [number, number],
+            length: 1,
+            maxLength: null,
+            isLeafEdge: true,
+            dualRiverId: null,
+          },
+          {
+            id: 2,
+            vertices: [0, 2] as [number, number],
+            length: 1,
+            maxLength: null,
+            isLeafEdge: true,
+            dualRiverId: null,
+          },
         ],
       },
       packing: {
@@ -218,22 +235,23 @@ function render(selectedVertexId: number | null, symmetryEnabled = false) {
     {
       ...useWorkspaceStore.getInitialState(),
       ...singleBoxPleatDesignTab({
-      document: document_,
-      selection:
-        selectedVertexId === null
-          ? { kind: 'bp-none' }
-          : { kind: 'bp-vertex', id: selectedVertexId },
-      symmetry: {
-        enabled: symmetryEnabled,
-        fold: 'book',
-        quarterTurn: false,
-        sidesSwapped: false,
-        angle: 90,
-        loc: { x: 10, y: 10 },
-        pairs: [],
-      }
+        document: document_,
+        selection:
+          selectedVertexId === null
+            ? { kind: 'bp-none' }
+            : { kind: 'bp-vertex', id: selectedVertexId },
+        symmetry: {
+          enabled: symmetryEnabled,
+          fold: 'book',
+          quarterTurn: false,
+          sidesSwapped: false,
+          angle: 90,
+          loc: { x: 10, y: 10 },
+          pairs: [],
+        },
       }),
-      ...actions},
+      ...actions,
+    },
     true
   );
 
@@ -259,7 +277,16 @@ function render(selectedVertexId: number | null, symmetryEnabled = false) {
   const canvas = container.querySelector('svg.bp-tree-canvas');
   if (canvas) {
     canvas.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: 900, height: 720, right: 900, bottom: 720, x: 0, y: 0 }) as DOMRect;
+      ({
+        left: 0,
+        top: 0,
+        width: 900,
+        height: 720,
+        right: 900,
+        bottom: 720,
+        x: 0,
+        y: 0,
+      }) as DOMRect;
   }
   return body;
 }
@@ -424,7 +451,15 @@ describe('BP tree pane — selecting an edge highlights the edge', () => {
         ...singleBoxPleatDesignTab({
           document: document_,
           selection: { kind: 'bp-edge', id: 1 },
-          symmetry: { enabled: false, fold: 'book', quarterTurn: false, sidesSwapped: false, angle: 90, loc: { x: 10, y: 10 }, pairs: [] },
+          symmetry: {
+            enabled: false,
+            fold: 'book',
+            quarterTurn: false,
+            sidesSwapped: false,
+            angle: 90,
+            loc: { x: 10, y: 10 },
+            pairs: [],
+          },
         }),
         ...actions,
       },
@@ -490,9 +525,7 @@ describe('BP tree pane — selecting an edge highlights the edge', () => {
 });
 
 describe('BP tree pane — the selected node is the loudest dot', () => {
-  const dots = (body: HTMLElement) => [
-    ...body.querySelectorAll<SVGCircleElement>('.bp-tree-node'),
-  ];
+  const dots = (body: HTMLElement) => [...body.querySelectorAll<SVGCircleElement>('.bp-tree-node')];
   const radius = (dot: SVGCircleElement) => Number(dot.getAttribute('r'));
   const ring = (dot: SVGCircleElement) => Number(dot.style.strokeWidth);
 
@@ -529,8 +562,7 @@ describe('BP tree pane — the selected node is the loudest dot', () => {
 
   it('keeps the selection emphasis proportional as the camera zooms', () => {
     const body = render(1);
-    const selected = () =>
-      dots(body).find((dot) => dot.classList.contains('tree-node--selected'))!;
+    const selected = () => dots(body).find((dot) => dot.classList.contains('tree-node--selected'))!;
     const atRest = radius(selected());
     act(() => {
       transformed.fn?.({}, { scale: 4 });
@@ -621,7 +653,9 @@ describe('BP tree pane — Escape', () => {
 
   it('clears the selection from the flap name field, in one press', () => {
     render(1);
-    const input = container?.querySelector<HTMLInputElement>('[role="group"][aria-label^="Name of flap"] input');
+    const input = container?.querySelector<HTMLInputElement>(
+      '[role="group"][aria-label^="Name of flap"] input'
+    );
     expect(input).toBeTruthy();
     act(() => {
       input?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
@@ -633,7 +667,9 @@ describe('BP tree pane — Escape', () => {
 describe('BP tree pane — the name field never steals focus', () => {
   it('shows the name field on selection without focusing it', () => {
     render(1);
-    const input = container?.querySelector<HTMLInputElement>('[role="group"][aria-label^="Name of flap"] input');
+    const input = container?.querySelector<HTMLInputElement>(
+      '[role="group"][aria-label^="Name of flap"] input'
+    );
     // While the field holds focus it owns the keyboard: Delete edits the name
     // instead of deleting the node, and undo undoes the field's text.
     expect(input).toBeTruthy();
@@ -647,10 +683,14 @@ describe('BP tree pane — the name field never steals focus', () => {
     // holds focus the browser undoes the field's text instead of the add.
     act(() => {
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), { selection: { kind: 'bp-vertex', id: 2 } 
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          selection: { kind: 'bp-vertex', id: 2 },
+        }),
+      });
     });
-    const input = container?.querySelector<HTMLInputElement>('[role="group"][aria-label^="Name of flap"] input');
+    const input = container?.querySelector<HTMLInputElement>(
+      '[role="group"][aria-label^="Name of flap"] input'
+    );
     expect(input).toBeTruthy();
     expect(window.document.activeElement).not.toBe(input);
   });
@@ -661,10 +701,14 @@ describe('BP tree pane — the name field never steals focus', () => {
       const dot = container?.querySelectorAll<SVGCircleElement>('.bp-tree-node')[2];
       dot?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), { selection: { kind: 'bp-vertex', id: 2 } 
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          selection: { kind: 'bp-vertex', id: 2 },
+        }),
+      });
     });
-    const input = container?.querySelector<HTMLInputElement>('[role="group"][aria-label^="Name of flap"] input');
+    const input = container?.querySelector<HTMLInputElement>(
+      '[role="group"][aria-label^="Name of flap"] input'
+    );
     expect(input).toBeTruthy();
     expect(window.document.activeElement).not.toBe(input);
   });
@@ -824,8 +868,22 @@ describe('BP tree pane — every edge shows its length', () => {
     tree.vertices = [...tree.vertices, node(3, 12, 10, false), node(4, 14, 10, true)];
     tree.edges = [
       ...tree.edges,
-      { id: 3, vertices: [0, 3] as [number, number], length: 7, maxLength: null, isLeafEdge: false, dualRiverId: 1 },
-      { id: 4, vertices: [3, 4] as [number, number], length: 9, maxLength: null, isLeafEdge: true, dualRiverId: null },
+      {
+        id: 3,
+        vertices: [0, 3] as [number, number],
+        length: 7,
+        maxLength: null,
+        isLeafEdge: false,
+        dualRiverId: 1,
+      },
+      {
+        id: 4,
+        vertices: [3, 4] as [number, number],
+        length: 9,
+        maxLength: null,
+        isLeafEdge: true,
+        dualRiverId: null,
+      },
     ];
   }
 

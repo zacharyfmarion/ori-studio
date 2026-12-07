@@ -1,5 +1,8 @@
 import { useMemo } from 'react';
-import { vertexPointsFromTransport, type CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import {
+  vertexPointsFromTransport,
+  type CpGeometryTransport,
+} from '../../engine/oristudioCpGeometry';
 import {
   cpVertexId,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
@@ -171,7 +174,9 @@ export function useReferencesHighlights(
   activeStep: number
 ): ReferencesHighlights {
   const candidate: ReferencesCandidateResult | null =
-    current && results ? (results.candidates[activeCandidate] ?? results.candidates[0] ?? null) : null;
+    current && results
+      ? (results.candidates[activeCandidate] ?? results.candidates[0] ?? null)
+      : null;
   // The answer's steps as they are read — the sheet's diagonals it leans on
   // first, then ReferenceFinder's own — and which of them is showing. The
   // target is on the paper only once the construction has made it: on the

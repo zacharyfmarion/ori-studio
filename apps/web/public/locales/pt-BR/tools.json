@@ -148,13 +148,24 @@
     "settingCountOther_many": "{{count}} configurações",
     "settingCountOther_other": "{{count}} configurações",
     "solveAngles": {
+      "add": "Adicionar um vinco e ajustar outra dobra",
       "againstHint": "Isto dobra um vinco no sentido oposto à direção lembrada para ele — aplicar a substitui.",
+      "changes": "Existente {{before}} → {{after}} · Novo {{added}}",
       "creaseNotInFan": "Escolha três vincos diferentes que se encontrem no mesmo vértice.",
+      "crossing": "O papel dobrado atravessa a si mesmo neste vértice.",
       "current": "Isto é o que o vértice já faz — avance para ver a alternativa.",
       "family": "Estes três vincos deixam um grau de liberdade, então esta é uma entre infinitas respostas — escolha outro terceiro vinco para obter uma definida.",
+      "free": "Há vários ângulos possíveis. Defina o ângulo da dobra existente e use “Linha dobrável”.",
+      "incident": "Selecione um vértice e depois um vinco que termine nele.",
       "leavesUndecided": "Esta resposta não dobra um dos vincos, então ele fica indefinido — avance para ver uma resposta que define os três.",
+      "mode": "Modo de resolução",
+      "needsFlat": "O vinco escolhido precisa ficar plano. Primeiro atribua a ele uma direção e um ângulo de 0°.",
+      "noRay": "Nenhum novo vinco fecha este vértice com a dobra escolhida. Escolha outra dobra para ajustar.",
+      "noStop": "O novo vinco não encontra uma borda nem um vinco onde terminar.",
       "notEnoughCreases": "Menos de três vincos se encontram aqui, então não há três ângulos a resolver.",
+      "three": "Três vincos existentes",
       "title": "Ângulos de dobra",
+      "undecided": "Indefinido",
       "unreachable": "Estes três vincos não fecham este vértice com nenhum ângulo de dobra — tente outros três."
     },
     "square": "Quadrado",
@@ -296,6 +307,24 @@
     "ratioTitle": "Dividir a linha por uma proporção"
   },
   "fold": {
+    "adjustOrder": {
+      "enter": "Pressione Enter para abrir a caixa de diálogo Ordem das camadas.",
+      "failed": "Não foi possível adicionar essa ordem como passo. Abra a caixa de diálogo e tente novamente.",
+      "open": "Editar ordem das camadas…",
+      "unreadable": "A caixa de diálogo Ordem das camadas não consegue ler as camadas deste passo."
+    },
+    "angle": {
+      "exact": "Ângulo de dobra exato, em graus",
+      "exactHint": "Digite um ângulo exato",
+      "inTheWay": {
+        "base": "A base está no caminho",
+        "paper": "Há papel no caminho",
+        "standing": "Uma aba levantada está no caminho"
+      },
+      "label": "Ângulo de dobra",
+      "standing": "Onde está agora: {{angle}}",
+      "touch": "Até encostar: {{angle}}"
+    },
     "categoryLabel": "Espaço de dobra",
     "chooser": {
       "noKeys": {
@@ -316,6 +345,29 @@
         "root": "Este axioma dá mais de uma dobra aqui. Percorra-as ou pressione {{keys}}.",
         "target": "Mais de uma camada recebe o encaixe: a mais clara é a escolhida. Percorra-as ou pressione {{keys}}."
       }
+    },
+    "collapse": {
+      "cannot": "Estas dobras não podem colapsar assim.",
+      "click": "Clique em uma dobra para defini-la com o tipo escolhido abaixo.",
+      "count_one": "{{count}} dobra definida",
+      "count_many": "{{count}} dobras definidas",
+      "count_other": "{{count}} dobras definidas",
+      "enter": "Enter colapsa; Esc descarta as dobras definidas.",
+      "failed": "Não foi possível calcular a dobra. Mude uma dobra e tente de novo.",
+      "folds": "Fica plano.",
+      "letter": "Definir como",
+      "missing": "Uma dobra deste colapso não está mais no papel como estava.",
+      "missingTitle": "Falta uma dobra",
+      "mountain": "Montanha",
+      "noOrder": "Nenhuma ordem de camadas serve para estes tipos.",
+      "notFlat": "As dobras no ponto marcado não ficam planas com estes tipos.",
+      "notFlatTitle": "Estas dobras não ficam planas",
+      "open": "Aberta",
+      "orders_one": "Fica plano.",
+      "orders_many": "Fica plano, {{count}} ordens de camadas.",
+      "orders_other": "Fica plano, {{count}} ordens de camadas.",
+      "valley": "Vale",
+      "working": "Calculando a dobra…"
     },
     "crimp": {
       "bothFit": "Os dois tipos de crimp cabem aqui: escolha para onde vai a ponta.",
@@ -351,6 +403,8 @@
       "crimpFlap": "Fazer crimp só na aba {{number}}",
       "crimpThisFlap": "Fazer crimp só nesta aba",
       "foldOntoLine": "Dobrar a borda sobre a linha em vez disso",
+      "foldThroughPoint": "Dobrar passando pelo ponto",
+      "foldTo": "Dobrar até {{angle}}, onde encosta",
       "includeFlap": "Incluir a aba {{number}}",
       "includeFlaps_one": "Incluir {{count}} aba",
       "includeFlaps_many": "Incluir as {{count}} abas",
@@ -359,6 +413,7 @@
       "insideInstead": "Dobra invertida interna em vez disso",
       "mountainInstead": "Dobra montanha em vez disso",
       "openSinkInstead": "Afundamento aberto em vez disso",
+      "otherWayTo": "Dobrar para o outro lado, até {{angle}}",
       "outsideCrimpInstead": "Crimp externo em vez disso",
       "outsideInstead": "Dobra invertida externa em vez disso",
       "pickFlap": "Dobrar só a aba {{number}}",
@@ -394,10 +449,14 @@
       "chipAdded_one": "Aba {{number}}, {{count}} camada, move-se com a dobra",
       "chipAdded_many": "Aba {{number}}, {{count}} camadas, move-se com a dobra",
       "chipAdded_other": "Aba {{number}}, {{count}} camadas, move-se com a dobra",
+      "chipLocked_one": "Aba {{number}}, {{count}} camada, não pode ser deixada de fora",
+      "chipLocked_many": "Aba {{number}}, {{count}} camadas, não pode ser deixada de fora",
+      "chipLocked_other": "Aba {{number}}, {{count}} camadas, não pode ser deixada de fora",
       "groupLabel": "Abas a dobrar",
       "layers_one": "{{count}} camada",
       "layers_many": "{{count}} camadas",
       "layers_other": "{{count}} camadas",
+      "locked": "{{flap}} não pode ser deixada de fora: sem ela, a dobra não é possível.",
       "name": "Aba {{number}}"
     },
     "group": {
@@ -515,12 +574,17 @@
       "title": "Ferramentas de dobra",
       "trigger": "Ferramentas"
     },
+    "placed": {
+      "putDown": "{{tool}} precisa de papel plano, então a ferramenta foi deixada de lado.",
+      "unavailable": "Precisa de papel plano. Dobre ou desdobre cada aba até o modelo ficar plano."
+    },
     "pleat": {
       "blocked": "As duas dobras devem caber na aba selecionada sem mover outras partes do papel. Verifique as linhas e as camadas selecionadas.",
       "intro": "Localize primeiro a linha de montanha e depois a de vale no modelo antes de dobrá-lo.",
       "layers": "Escolha a aba para dobrar. A ponta além da linha de vale é dobrada de volta.",
+      "layersMountainEnd": "Escolha a aba para dobrar. A ponta além da linha de montanha é dobrada de volta.",
       "limit": "Há muitas disposições de camadas para resolver esta dobra. Selecione uma aba menor.",
-      "lines": "A linha de vale deve ficar além da linha de montanha, na direção da ponta que se move. Verifique as linhas ou pressione Inverter.",
+      "linesApart": "As linhas de montanha e de vale precisam estar separadas. Escolha duas linhas diferentes.",
       "mountainInstruction": "Linha de montanha: {{instruction}}",
       "mountainLine": "Linha de montanha",
       "refusedTitle": "Não é possível fazer a dobra sanfona aqui",
@@ -619,9 +683,20 @@
         "text": "Não resultaria em um modelo plano válido.",
         "title": "Esta dobra não pode ser feita"
       },
+      "invalidShape": {
+        "text": "Não resultaria em uma forma que o papel possa assumir."
+      },
       "kindInfeasible": {
         "neither": "Nenhum tipo de dobra invertida cabe aqui: nenhum jeito de empilhar as camadas deixa a ponta virar. Mova a linha ou inverta outras abas.",
         "text": "Nenhum jeito de empilhar as camadas deixa a ponta virar para este lado aqui. O outro tipo de dobra invertida talvez se encaixe."
+      },
+      "layerNotCrossed": {
+        "text": "Uma camada escolhida não cruza a linha aqui, então não pode ser vincada. Escolha só camadas que a linha cruza.",
+        "title": "A linha não cruza uma camada"
+      },
+      "layersJoined": {
+        "text": "A linha cruza uma dobra que une estas camadas a outras, então o vinco continua nelas. Escolha essas camadas também.",
+        "title": "Mais camadas seriam vincadas"
       },
       "markOffSheet": {
         "text": "Parte da marca ficaria fora da folha. Clique os pontos ao longo da linha, dentro do papel.",
@@ -643,9 +718,25 @@
         "text": "A camada que leva o ponto a mover não está entre as camadas que dobram. Inclua a aba dela ou dobre todas as camadas.",
         "title": "O ponto ficaria parado"
       },
+      "nearFlat": {
+        "text": "O papel ficaria perto demais de outra camada para distinguir as duas. Escolha um ângulo mais longe do plano.",
+        "title": "Perto demais do plano"
+      },
       "nearMiss": {
+        "notInLine": {
+          "text": "A linha passa por pontos do papel que não estão exatamente em linha reta, então não consegue passar exatamente por todos eles.",
+          "title": "Pontos não exatamente alinhados"
+        },
         "text": "A linha passa logo ao lado de um ponto do papel: perto demais para dobrar com precisão, longe demais para passar por ele.",
-        "title": "Perto demais de um ponto"
+        "title": "Perto demais de um ponto",
+        "tooClose": {
+          "text": "Os pontos por onde esta linha passa estão perto demais entre si para definir sua direção: alinhada exatamente a eles, ela giraria para além de outro ponto do papel.",
+          "title": "Pontos perto demais entre si"
+        }
+      },
+      "needsUp": {
+        "text": "Esta dobra deixa o papel plano em outro lugar, e nada diz qual lado deve ficar para cima.",
+        "title": "Não dá para saber qual lado fica para cima"
       },
       "noMovingSide": {
         "text": "Não há papel do lado da linha que se moveria. Troque o lado que se move ou leve a linha para cima do papel.",
@@ -659,9 +750,24 @@
         "text": "Nada indica qual lado da linha se move. Escolha um ponto fora da linha, no lado que vai se mover.",
         "title": "Qual lado se move?"
       },
+      "notClosing": {
+        "text": "Nesses ângulos, os vincos em volta de um ponto não se fecham, então um papel rígido não consegue assumir essa forma.",
+        "title": "Os vincos não se encontram aqui"
+      },
+      "notHinge": {
+        "text": "Esse vinco não liga esta aba ao papel que fica parado. Escolha a aba que gira nesse vinco.",
+        "title": "Não é o vinco desta aba"
+      },
       "nothingStays": {
         "text": "Todas as camadas estão do lado que se move, então nada ficaria parado. Escolha uma aba para dobrar.",
         "title": "Tudo se moveria"
+      },
+      "notInPlane": {
+        "text": "Esse lugar não está no papel que está sendo dobrado. Escolha no papel em que a linha foi escolhida."
+      },
+      "noTurn": {
+        "text": "Esse ângulo não gira o papel. Escolha outro ângulo.",
+        "title": "Nada para dobrar"
       },
       "offPaper": {
         "text": "Um ponto ou uma borda usado para posicionar a linha não está sobre o papel como ele está dobrado agora. Posicione a linha de novo.",
@@ -670,9 +776,29 @@
       "outsideInfeasible": {
         "title": "Não dá para envolver por fora"
       },
+      "paperHeld": {
+        "text": "Esta parte ainda está unida ao longo do vinco marcado, então não pode dobrar nesta linha.",
+        "title": "Esta parte ainda está unida"
+      },
+      "paperInTheWay": {
+        "text": "O papel que se move atravessaria outro papel. Dobre menos, ou antes dobre esse papel para tirá-lo do caminho.",
+        "title": "Há papel no caminho"
+      },
+      "paperThrough": {
+        "text": "Nenhum jeito de empilhar as camadas impede aqui que o papel atravesse a si mesmo.",
+        "title": "O papel atravessaria o papel"
+      },
+      "pastFlat": {
+        "text": "Um vinco giraria além de totalmente dobrado. Dobre menos.",
+        "title": "Dobraria além do plano"
+      },
       "pickAgain": {
         "text": "Esse lugar não está dentro de uma camada do lado que se move. Escolha dentro de uma camada, longe dos vincos.",
         "title": "Escolha de novo"
+      },
+      "placedParent": {
+        "text": "Dobre ou desdobre cada aba até o modelo ficar plano.",
+        "title": "Precisa de papel plano"
       },
       "pointsTooClose": {
         "text": "Os dois pontos caem no mesmo lugar do papel dobrado, então não formam nenhuma linha. Escolha dois pontos mais afastados.",
@@ -726,6 +852,14 @@
         "text": "Um ponto das camadas que se movem cairia por um fio dentro da borda de outra camada.",
         "title": "Um ponto cai logo dentro de uma borda"
       },
+      "squashClearance": {
+        "text": "Ao abrir ou fechar, a aba atravessaria o papel marcado. Afaste esse papel do caminho da aba.",
+        "title": "A aba precisa de mais espaço"
+      },
+      "squashPlane": {
+        "text": "Use uma aba com uma dobra que sirva de dobradiça em um painel deitado ou erguido.",
+        "title": "Escolha uma aba de duas camadas"
+      },
       "stackedTooDeep": {
         "fold": "Esta dobra empilharia as camadas demais para que a ordem delas seja determinada: até {{deepest, number}} umas sobre as outras. Dobre menos camadas.",
         "pattern": "Este padrão de vincos empilha suas camadas demais para que a ordem delas seja determinada: até {{deepest, number}} umas sobre as outras. Importe um padrão mais simples.",
@@ -746,6 +880,10 @@
       "tooSmall": {
         "text": "A dobra deixaria um vinco ou uma tira de papel mais fina que o próprio papel.",
         "title": "Pequeno demais para dobrar"
+      },
+      "tuckFlat": {
+        "text": "Encaixar deixa o papel plano entre camadas. Dobre até ficar totalmente plano, movendo só papel que esteja em um mesmo plano.",
+        "title": "Encaixar dobra no plano"
       },
       "tuckInfeasible": {
         "none": "Nenhum jeito de empilhar as camadas deixa a aba bem junto dessa camada. Encaixe menos abas ou posicione outra linha.",
@@ -775,6 +913,15 @@
         "title": "Não é esse tipo de vinco"
       }
     },
+    "retry": {
+      "crease": "Clique em outro vinco ou borda dobrada para dobrar ao longo dele em vez disso. {{clear}}",
+      "creaseTouch": "Toque em outro vinco ou borda dobrada para dobrar ao longo dele em vez disso, ou toque em {{cancel}} para recomeçar.",
+      "freeTouch": "Toque em {{cancel}} para recomeçar.",
+      "line": "Clique em outra borda ou vinco para usá-lo no lugar do último. {{clear}}",
+      "lineTouch": "Toque em outra borda ou vinco para usá-lo no lugar do último, ou toque em {{cancel}} para recomeçar.",
+      "point": "Clique em outro ponto para usá-lo no lugar do último. {{clear}}",
+      "pointTouch": "Toque em outro ponto para usá-lo no lugar do último, ou toque em {{cancel}} para recomeçar."
+    },
     "reverse": {
       "auto": "Automático",
       "bothFit": "Os dois tipos cabem aqui: escolha para onde vai a ponta.",
@@ -801,10 +948,13 @@
     "section": {
       "label": "Camadas na linha de dobra, de cima para baixo",
       "labelWoven": "Camadas na linha de dobra sob o ponteiro, de cima para baixo",
+      "notCrossed": "A linha não cruza esta camada aqui, então ela não pode ser vincada.",
       "row": "Camada {{layer}}, {{flap}}",
       "rowAdded": "Camada {{layer}}, {{flap}}, move-se com a dobra",
       "rowAddedBeside": "Camada {{layer}}, {{flap}}, move-se com a dobra, ao lado da camada {{above}}",
       "rowBeside": "Camada {{layer}}, {{flap}}, ao lado da camada {{above}}",
+      "rowLocked": "Camada {{layer}}, {{flap}}, não pode ser deixada de fora",
+      "rowLockedBeside": "Camada {{layer}}, {{flap}}, ao lado da camada {{above}}, não pode ser deixada de fora",
       "top": "Topo"
     },
     "sink": {
@@ -888,7 +1038,7 @@
       "repeatAxesTouch": "Toque em um eixo de simetria desenhado no papel, ou localize um com Localizar a linha, em qualquer um dos dois painéis.",
       "repeatCommit": "Pressione Enter para adicionar as dobras repetidas.",
       "repeatCommitTouch": "Toque em {{action}} para adicionar as dobras repetidas.",
-      "repeatStart": "Escolha o primeiro passo a repetir. O intervalo termina no passo mostrado na tela.",
+      "repeatRange": "Escolha o primeiro e o último passo a repetir. A repetição é adicionada depois do passo mostrado na tela.",
       "reverseFinish": "Escolha quais abas se invertem e pressione Enter.",
       "reverseFinishTouch": "Escolha quais abas se invertem e toque em {{action}}.",
       "rotateCommit": "Pressione Enter para adicionar o giro.",
@@ -899,6 +1049,7 @@
       "segmentFromTouch": "Toque ao longo da linha onde o vinco começa.",
       "segmentTo": "Clique onde ele termina.",
       "segmentToTouch": "Toque onde ele termina.",
+      "setAngle": "Ajuste o ângulo de dobra.",
       "sinkFinish": "Escolha a ponta e pressione Enter.",
       "sinkFinishTouch": "Escolha a ponta e toque em {{action}}.",
       "tuckFinish": "Escolha as abas e a camada onde encaixar, e pressione Enter.",
@@ -908,7 +1059,9 @@
       "unfoldTarget": "Escolha o passo para onde voltar."
     },
     "tool": {
+      "adjustOrderHelp": "Mudar quais camadas ficam na frente, sem nenhum vinco novo.",
       "closedSinkHelp": "Empurrar a extremidade de uma ponta fechada para dentro de um bolso, mantendo as camadas juntas.",
+      "collapseHelp": "Dobre o modelo pelas dobras que ele já tem: defina cada uma como vale, montanha ou aberta.",
       "crimpHelp": "Dobrar uma aba para dentro ao longo de uma linha e de volta para fora ao longo de uma segunda, de modo que a ponta gire.",
       "divideLine": "Dividir linha",
       "divideLineHelp": "Marcar pontos que dividem uma borda ou um vinco em partes iguais.",
@@ -1017,6 +1170,17 @@
         "swivelPicture": "Os vincos se encontram no ponto, a borda pousa na linha grossa e o papel aceso se move.",
         "swivelValleyMountainPicture": "Os vincos se encontram no ponto. O vinco pontilhado está na camada de trás e decorre do vale e da montanha; o papel aceso se move."
       },
+      "otherEnd": {
+        "action": "Girar lá também",
+        "behindRunsOn": "O vinco de trás continua até outra borda dobrada.",
+        "label": "Outra ponta",
+        "mountainRunsOn": "A montanha continua até outra borda dobrada.",
+        "pickMountainBehind": "A outra ponta: escolha a linha de montanha dela, a partir do mesmo ponto.",
+        "pickMountainShared": "A outra ponta: escolha a linha de montanha dela, a partir de onde o vale encontra a outra borda dobrada.",
+        "pickValleyBehind": "A outra ponta: escolha a linha de vale dela, na camada que você vê, a partir de onde o vinco de trás encontra a outra borda dobrada.",
+        "pickValleyShared": "A outra ponta: escolha a linha de vale dela, a partir de onde a montanha encontra a outra borda dobrada.",
+        "valleyRunsOn": "O vale continua até outra borda dobrada."
+      },
       "refusal": {
         "blocked": {
           "steppers": "Um vinco esbarraria em papel que não dobra junto, ou o papel prenderia duas partes da dobra. Passe Camadas para dobrar mais camadas, ou Quarto vinco para outro.",
@@ -1049,8 +1213,11 @@
         },
         "line": {
           "crease": "O vinco da dobradiça não atravessa todas as camadas abaixo dele que dobram. Pré-vinque a dobradiça através de todas as camadas; depois faça a dobra pétala.",
+          "creaseNoRoute": "O vinco da dobradiça não atravessa todas as camadas abaixo dele que dobram, e pré-vincá-lo através de todas as camadas também não permitiria a dobra pétala. Escolha outra dobradiça ou indique esta pelas duas pontas.",
           "ends": "A dobradiça cruza papel da segunda camada, que se dobra para dentro ao lado da pipa, e a dobra não consegue vincá-lo enquanto a aba sobe. Pré-vinque a dobradiça através de todas as camadas; depois faça a dobra pétala.",
-          "titleHinge": "Pré-vinque antes a dobradiça"
+          "endsNoRoute": "A dobradiça cruza papel da segunda camada, que se dobra para dentro ao lado da pipa, e a dobra não consegue vincá-lo enquanto a aba sobe. Pré-vincar a dobradiça através de todas as camadas também não permitiria a dobra pétala. Escolha outra dobradiça.",
+          "titleHinge": "Pré-vinque antes a dobradiça",
+          "titleNoRoute": "A dobradiça não pode dobrar aqui"
         },
         "lineMeeting": {
           "textValleyMountain": "O vale e a montanha se encontram em um ponto de uma borda dobrada que você vê, longe das pontas dela. Escolha duas linhas que se cruzem ali.",
@@ -1245,6 +1412,7 @@
     },
     "window": {
       "cancel": "Cancelar",
+      "creaseMade": "O vinco já está marcado",
       "finding": "Procurando as camadas na linha…",
       "instructions": "Instruções",
       "kind": "Dobra",
@@ -1254,11 +1422,17 @@
       "layersHelpTouch": "Toque em uma camada para incluir ou excluir sua aba. Os colchetes mostram onde uma dobra une duas camadas.",
       "layersHelpWoven": "Estas camadas se entrelaçam, então a pilha mostrada é a que está sob o ponteiro. Clique em uma camada para incluir ou excluir sua aba.",
       "layersHelpWovenTouch": "Estas camadas se entrelaçam, então a pilha mostrada é a do ponto onde você tocou a linha por último. Toque em uma camada para incluir ou excluir sua aba.",
+      "layersJoined": "As camadas {{layers, list}} estão unidas por uma dobra que a linha cruza, então são vincadas juntas.",
       "layersMoving_one": "{{moving}} de {{count}} camada se movendo",
       "layersMoving_many": "{{moving}} de {{count}} camadas se movendo",
       "layersMoving_other": "{{moving}} de {{count}} camadas se movendo",
       "lineMode": "Localizar a linha",
       "movingSide": "Lado que se move",
+      "precreaseLayersFlatOnly": "Vincar só as camadas escolhidas precisa de papel plano. Num modelo 3D, cada escolha vinca a aba inteira.",
+      "precreaseLayersHelp": "Clique em camadas para vincar só elas. Camadas que um colchete une na linha são vincadas juntas.",
+      "precreaseLayersHelpTouch": "Toque em camadas para vincar só elas. Camadas que um colchete une na linha são vincadas juntas.",
+      "precreaseLayersHelpWoven": "Estas camadas se entrelaçam, então a pilha mostrada é a que está sob o ponteiro. Clique em camadas para vincar só elas.",
+      "precreaseLayersHelpWovenTouch": "Estas camadas se entrelaçam, então a pilha mostrada é a do ponto onde você tocou a linha por último. Toque em camadas para vincar só elas.",
       "settings_one": "{{count}} ajuste",
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",

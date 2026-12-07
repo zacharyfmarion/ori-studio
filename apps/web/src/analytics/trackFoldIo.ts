@@ -1,7 +1,14 @@
 import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
 import { foldCapOf, type FoldCap } from '../fold/foldCaps';
 import type { FoldImportRefusal } from '../fold/io/foldImportRefusal';
-import { ANALYTICS_EVENTS, bucketCount, FOLD_FACE_COUNT_BUCKETS, FOLD_STACK_DEPTH_BUCKETS } from './events';
+import type { FoldImportBatchEnd } from '../fold/io/foldImportQueue';
+import {
+  ANALYTICS_EVENTS,
+  bucketCount,
+  COUNT_BUCKETS,
+  FOLD_FACE_COUNT_BUCKETS,
+  FOLD_STACK_DEPTH_BUCKETS,
+} from './events';
 import { track } from './runtime';
 
 /**
@@ -33,10 +40,31 @@ function capBucket(cap: FoldCap): Record<string, string> {
  * own closed enum — a format, `sample`, `edit_folded_figure` or `project_cp`
  * (a Collapse from the project's Edit pattern) — never a file name. `action`
  * is `insert` for a new step and `update` for a Collapse updated in place
- * from its source pattern.
+ * from its source pattern. `foldState` is what the step landed: flat, or 3D
+ * for a pattern with creases folded short of flat
+ * (`implementation-plans/fold-3d-folds.md`).
  */
-export function trackFoldCpImported(origin: FoldCpOrigin, action: 'insert' | 'update' = 'insert'): void {
-  track(ANALYTICS_EVENTS.foldCpImported, { origin, action });
+export function trackFoldCpImported(
+  origin: FoldCpOrigin,
+  action: 'insert' | 'update' = 'insert',
+  foldState: 'flat' | '3d' = 'flat'
+): void {
+  track(ANALYTICS_EVENTS.foldCpImported, { origin, action, fold_state: foldState });
+}
+
+/**
+ * Import CP of several files ended (`foldImportQueue`), once per batch of two
+ * or more: how many files it held and how many became steps, bucketed;
+ * `finished` when every file was imported or skipped, `stopped` when it ended
+ * part way; and whether the files were dropped or picked. Never a file name.
+ */
+export function trackFoldCpBatchEnded({ files, imported, outcome, via }: FoldImportBatchEnd): void {
+  track(ANALYTICS_EVENTS.foldCpBatchEnded, {
+    files: bucketCount(files, COUNT_BUCKETS),
+    imported: bucketCount(imported, COUNT_BUCKETS),
+    outcome,
+    via,
+  });
 }
 
 /** A Fold sequence was sent to Edit (plan D10, D18): there is one Send to Edit, so no property. */
@@ -48,20 +76,42 @@ export function trackFoldSequenceSentToEdit(): void {
 export type FoldSentToDiagramVia = 'fold' | 'diagram_browser';
 
 /**
- * How a pull from Fold treated precreases and their mirror images: whether
- * Merge symmetric precreases was on, and whether it made any of them one
- * step (`diagram/fold/foldPrecreaseMerge.ts`).
+ * How a pull from Fold treated steps a book draws as one: whether Merge
+ * symmetric steps was on, whether it made any run one step, and whether any
+ * such run folds paper rather than only creasing it
+ * (`diagram/fold/foldStepMerge.ts`).
  */
 export interface FoldSentToDiagramMerge {
   option: 'on' | 'off';
   merged: 'none' | 'some';
+  mergedFolds: 'none' | 'some';
 }
 
-/** Fold steps became Diagram steps (plan D17), from where, one or many, and what merged: enums only. */
+/** What the Fold browser's Split or Join did, to which kind of run: a mirror image, a turned copy, precreases and their Repeat. */
+export type FoldMergeChange = { action: 'split' | 'join'; kind: 'mirror' | 'turn' | 'repeat' };
+
+/**
+ * Fold steps became Diagram steps (plan D17), from where, one or many, what
+ * merged, and whether any is pictured in 3D (`implementation-plans/fold-3d-folds.md`,
+ * Phase 4): enums only.
+ */
 export function trackFoldStepSentToDiagram(
   via: FoldSentToDiagramVia,
   scope: 'one' | 'many',
-  merge: FoldSentToDiagramMerge
+  merge: FoldSentToDiagramMerge,
+  spatial: 'none' | 'some' = 'none'
 ): void {
-  track(ANALYTICS_EVENTS.foldStepSentToDiagram, { via, scope, merge_precreases: merge.option, merged: merge.merged });
+  track(ANALYTICS_EVENTS.foldStepSentToDiagram, {
+    via,
+    scope,
+    merge_precreases: merge.option,
+    merged: merge.merged,
+    merged_folds: merge.mergedFolds,
+    spatial,
+  });
+}
+
+/** The reader split a merged card in the Fold browser, or joined two: whether the offers are used, turned copies' especially. */
+export function trackDiagramFoldMergeChanged({ action, kind }: FoldMergeChange): void {
+  track(ANALYTICS_EVENTS.diagramFoldMergeChanged, { action, kind });
 }

@@ -1,8 +1,9 @@
-import { edgeBoundaryFlags, type FoldAssignment } from '@treemaker/origami-simulator';
 import {
-  EDGE_ASSIGNMENT_CODES,
-  type SimulatorModelInfo,
-} from './simulatorSession';
+  edgeBoundaryFlags,
+  type FoldAssignment,
+  type VirtualVertices,
+} from '@treemaker/origami-simulator';
+import { EDGE_ASSIGNMENT_CODES, type SimulatorModelInfo } from './simulatorSession';
 
 /**
  * The topology the render side needs, in the shape the draw code wants.
@@ -30,6 +31,14 @@ export interface SimulatorRenderModel {
   sheet: number;
   /** One per triangle: its crease-pattern face, the id pins and picks use. */
   faceGroups: Int32Array;
+  /**
+   * The ends of aux lines drawn on the paper, which edge indices from
+   * `virtual.start` name; a frame's node positions place them
+   * (`withVirtualVertices`). Undefined when the model draws none.
+   */
+  virtual?: VirtualVertices;
+  /** Per triangle, the drawn-on aux lines lying on it, as edge indices. */
+  trianglePieces?: ReadonlyMap<number, readonly number[]>;
 }
 
 /**
@@ -50,9 +59,7 @@ export function inflateRenderModel(info: SimulatorModelInfo): SimulatorRenderMod
   const edgesAssignment: FoldAssignment[] = [];
   for (let i = 0; i < assignmentCodes.length; i += 1) {
     edgesVertices.push([edgePairs[i * 2]!, edgePairs[i * 2 + 1]!]);
-    edgesAssignment.push(
-      (EDGE_ASSIGNMENT_CODES[assignmentCodes[i]!] ?? 'U') as FoldAssignment
-    );
+    edgesAssignment.push((EDGE_ASSIGNMENT_CODES[assignmentCodes[i]!] ?? 'U') as FoldAssignment);
   }
 
   const facesEdges: number[][] = [];
@@ -78,5 +85,26 @@ export function inflateRenderModel(info: SimulatorModelInfo): SimulatorRenderMod
     facesEdges,
     sheet: info.sheet,
     faceGroups: new Int32Array(info.faceGroups ?? new ArrayBuffer(0)),
+    ...(info.virtual
+      ? {
+          virtual: {
+            start: info.virtual.start,
+            nodes: new Uint32Array(info.virtual.nodes),
+            weights: new Float32Array(info.virtual.weights),
+          },
+        }
+      : {}),
+    trianglePieces: piecesByTriangle(new Int32Array(info.edgeTriangles ?? new ArrayBuffer(0))),
   };
+}
+
+function piecesByTriangle(edgeTriangles: Int32Array): Map<number, number[]> {
+  const pieces = new Map<number, number[]>();
+  edgeTriangles.forEach((triangle, edge) => {
+    if (triangle < 0) return;
+    const list = pieces.get(triangle);
+    if (list) list.push(edge);
+    else pieces.set(triangle, [edge]);
+  });
+  return pieces;
 }

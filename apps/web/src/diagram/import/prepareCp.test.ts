@@ -63,7 +63,12 @@ describe('CP import fold completion', () => {
   ] as const)(
     'retains failed CP previews when the engine stops at %s / %s',
     async (displayStyle, outcome) => {
-      vi.mocked(runtime.fold).mockResolvedValue({ handle: 7, discoveredCases: 0, displayStyle, outcome });
+      vi.mocked(runtime.fold).mockResolvedValue({
+        handle: 7,
+        discoveredCases: 0,
+        displayStyle,
+        outcome,
+      });
       const result = await prepare();
       expect(result.steps).toHaveLength(2);
       for (const step of result.steps) {

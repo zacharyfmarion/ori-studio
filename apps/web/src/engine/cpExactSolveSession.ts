@@ -80,9 +80,7 @@ export class CpExactSolveCancelledError extends Error {
   }
 }
 
-export function isCpExactSolveCancelledError(
-  error: unknown
-): error is CpExactSolveCancelledError {
+export function isCpExactSolveCancelledError(error: unknown): error is CpExactSolveCancelledError {
   return error instanceof CpExactSolveCancelledError;
 }
 

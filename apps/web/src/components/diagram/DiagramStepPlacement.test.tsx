@@ -19,7 +19,10 @@ import { DiagramStepPlacement } from './DiagramStepPlacement';
  * publishes its layout; and the diagram they are laid out from, when it is
  * not the one in the store — a layout of a newer one under way.
  */
-const printed = vi.hoisted(() => ({ outsideMargin: false, of: undefined as DiagramDocument | undefined }));
+const printed = vi.hoisted(() => ({
+  outsideMargin: false,
+  of: undefined as DiagramDocument | undefined,
+}));
 /** The measure the mocked layout sets a caption with no pin at, mm. */
 const AUTO_TEXT_MM = vi.hoisted(() => 36);
 vi.mock('../../diagram/pages/printedFrames', async (importOriginal) => {
@@ -42,20 +45,33 @@ vi.mock('../../diagram/pages/printedFrames', async (importOriginal) => {
               mmPerUnit: null,
               pictureMm: { x: 0, y: 0, size: 40 },
               ...(printed.outsideMargin ? { outsideMargin: true } : {}),
-              text: { x: 0, firstBaseline: 50, widthMm, lines: setter.paragraph(step.text, widthMm, 3.2, 99).lines },
+              text: {
+                x: 0,
+                firstBaseline: 50,
+                widthMm,
+                lines: setter.paragraph(step.text, widthMm, 3.2, 99).lines,
+              },
               ...(step.place?.textWidth !== undefined
                 ? {
                     placed: {
                       offsets: step.place,
                       pin: null,
-                      auto: { mmPerUnit: null, frameMm: 40, drawMm: { x: 0, y: 0, w: 40, h: 40 }, textWidthMm: AUTO_TEXT_MM },
+                      auto: {
+                        mmPerUnit: null,
+                        frameMm: 40,
+                        drawMm: { x: 0, y: 0, w: 40, h: 40 },
+                        textWidthMm: AUTO_TEXT_MM,
+                      },
                     },
                   }
                 : {}),
             };
           })
         : [];
-      return { pages: { setter, layout: { paper: printPaper(document!.page), pages: [{ cells }] } }, document };
+      return {
+        pages: { setter, layout: { paper: printPaper(document!.page), pages: [{ cells }] } },
+        document,
+      };
     },
   };
 });
@@ -79,10 +95,13 @@ const offer = () =>
 /** Ten steps on flow pages of 4. */
 function install() {
   const steps = Array.from({ length: 10 }, (_, index): DiagramStep => cpStep(`s${index}`));
-  const diagram = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 4,
-  });
+  const diagram = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 4,
+    }
+  );
   state().installDiagram({ document: diagram, readOnly: false, raw: {} });
 }
 
@@ -115,7 +134,9 @@ describe('DiagramStepPlacement › what it says of the placement (Zach, 2026-10-
   it('says a part past the margin — or past the paper’s edge, which the pages mark the same — and nothing else', () => {
     show('s1', true);
     const notices = [...host!.querySelectorAll('[data-placement-notice]')];
-    expect(notices.map((notice) => notice.textContent)).toEqual(['Part of this step crosses the margin.']);
+    expect(notices.map((notice) => notice.textContent)).toEqual([
+      'Part of this step crosses the margin.',
+    ]);
     expect(notices[0]!.closest('[role="status"]')).not.toBeNull();
     // No offer of a new page: Start a New Page Here is in the step's menu.
     expect(offer()).toBeUndefined();
@@ -133,11 +154,15 @@ describe('DiagramStepPlacement › what it says of the placement (Zach, 2026-10-
 });
 
 describe('DiagramStepPlacement › the part selected', () => {
-  const field = (label: string) => host!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  const field = (label: string) =>
+    host!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
   const button = (name: string) =>
-    [...host!.querySelectorAll<HTMLButtonElement>('button')].find((each) => each.textContent === name);
+    [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (each) => each.textContent === name
+    );
   /** A row's reset, by its name: there only while it has something to reset. */
-  const reset = (name: string) => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  const reset = (name: string) =>
+    host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
 
   it('offers X and Y of the frame with the step selected alone, and of a part once one is, and resets that part', () => {
     act(() => {
@@ -156,7 +181,11 @@ describe('DiagramStepPlacement › the part selected', () => {
     expect([field('X (mm)').value, field('Y (mm)').value]).toEqual(['2', '3']);
     // Its reset sits beside X, before it, in room kept for it: neither field moves as it comes and goes.
     const lead = reset('Reset Picture')!.parentElement!;
-    expect([...lead.children].map((child) => child === reset('Reset Picture') || child.contains(field('X (mm)')))).toEqual([true, true]);
+    expect(
+      [...lead.children].map(
+        (child) => child === reset('Reset Picture') || child.contains(field('X (mm)'))
+      )
+    ).toEqual([true, true]);
     act(() => reset('Reset Picture')!.click());
     expect(stepById(state().diagram!, 's1')!.place).toBeUndefined();
     show('s1');
@@ -167,9 +196,11 @@ describe('DiagramStepPlacement › the part selected', () => {
 });
 
 describe('DiagramStepPlacement › the text’s width (`diagram-caption-resize.md`)', () => {
-  const LONG = 'Valley fold the flaps inward. Note that the top of each crease does not line up with the top corner of the paper';
+  const LONG =
+    'Valley fold the flaps inward. Note that the top of each crease does not line up with the top corner of the paper';
   const width = () => host!.querySelector<HTMLInputElement>('input[aria-label="Text width (mm)"]');
-  const reset = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Reset Width to default"]');
+  const reset = () =>
+    host!.querySelector<HTMLButtonElement>('button[aria-label="Reset Width to default"]');
   /** The text's own reset, its offset and its width: on the Position row. */
   const resetText = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Reset Text"]');
   const type = (input: HTMLInputElement, value: string) => {

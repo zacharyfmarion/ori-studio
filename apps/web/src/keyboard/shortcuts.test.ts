@@ -120,7 +120,14 @@ describe('shortcut registry', () => {
     // A new binding on an unnamed key fails here rather than in a screenshot.
     const raw = SHORTCUT_DEFINITIONS.flatMap((definition) =>
       definition.defaultChords.map((chord) => formatKeyChord(chord))
-    ).filter((label) => /[a-z]{2}/u.test(label.replace(/Cmd|Ctrl|Meta|Option|Alt|Shift|Page Up|Page Down|Caps Lock|Delete|Backspace|Esc|Enter|Space|Tab|Home|End|Insert|Menu/gu, '')));
+    ).filter((label) =>
+      /[a-z]{2}/u.test(
+        label.replace(
+          /Cmd|Ctrl|Meta|Option|Alt|Shift|Page Up|Page Down|Caps Lock|Delete|Backspace|Esc|Enter|Space|Tab|Home|End|Insert|Menu/gu,
+          ''
+        )
+      )
+    );
 
     expect(raw).toEqual([]);
   });
@@ -140,10 +147,7 @@ describe('shortcut registry', () => {
     expect(getResolvedShortcut('cp.action.draw-crease')).toEqual({
       key: 'z',
     });
-    expect(getResolvedShortcuts('edit.delete')).toEqual([
-      { key: 'delete' },
-      { key: 'backspace' },
-    ]);
+    expect(getResolvedShortcuts('edit.delete')).toEqual([{ key: 'delete' }, { key: 'backspace' }]);
     expect(shortcutLabelForAction('edit.delete')).toContain('Delete / Backspace');
   });
 
@@ -167,8 +171,9 @@ describe('shortcut registry', () => {
       { primary: true, shift: true, key: 'z' },
       { primary: true, alt: true, key: 'z' },
     ]);
-    expect(findShortcutConflict('file.save', { primary: true, key: 'z' }, { 'edit.undo': null })?.id)
-      .toBe('edit.undo');
+    expect(
+      findShortcutConflict('file.save', { primary: true, key: 'z' }, { 'edit.undo': null })?.id
+    ).toBe('edit.undo');
   });
 
   it('detects conflicts only across overlapping scopes', () => {
@@ -252,9 +257,9 @@ describe('shortcut registry', () => {
     });
     // `primary` is Cmd on macOS and Ctrl elsewhere; Oriedita's own
     // hotkey.properties says `ctrl shift V` because it is a Java desktop app.
-    expect(
-      formatKeyChord({ primary: true, shift: true, key: 'v' }, { platform: 'mac' })
-    ).toBe('Cmd+Shift+V');
+    expect(formatKeyChord({ primary: true, shift: true, key: 'v' }, { platform: 'mac' })).toBe(
+      'Cmd+Shift+V'
+    );
   });
 
   it('keeps every shortcut id unique', () => {
@@ -298,7 +303,10 @@ describe('shortcut registry', () => {
 
   it('keeps the mirror family on M and puts the measure tools on Shift+M / Shift+N', () => {
     expect(getResolvedShortcut('cp.action.symmetric-draw')).toEqual({ key: 'm' });
-    expect(getResolvedShortcut('cp.action.draw-crease-symmetric')).toEqual({ primary: true, key: 'm' });
+    expect(getResolvedShortcut('cp.action.draw-crease-symmetric')).toEqual({
+      primary: true,
+      key: 'm',
+    });
     expect(getResolvedShortcut('cp.action.display-length-between-points1')).toEqual({
       key: 'm',
       shift: true,
@@ -586,9 +594,9 @@ describe('Oriedita defaults source', () => {
     );
     // Guard against the day nothing is hidden and this passes for free.
     expect(hidden.length).toBeGreaterThan(0);
-    expect(hidden.flatMap((action) => oriedita(action.id).map((chord) => `${action.id}=${chord}`))).toEqual(
-      []
-    );
+    expect(
+      hidden.flatMap((action) => oriedita(action.id).map((chord) => `${action.id}=${chord}`))
+    ).toEqual([]);
   });
 
   it('keeps the chord of a tool that is on the rail', () => {
@@ -606,15 +614,18 @@ describe('Oriedita defaults source', () => {
 
     // A plain override replaces, so both sources agree.
     expect(getResolvedShortcuts('file.saveAs', { overrides })).toEqual([{ key: 'j' }]);
-    expect(
-      getResolvedShortcuts('file.saveAs', { overrides, defaultsSource: 'oriedita' })
-    ).toEqual([{ key: 'j' }]);
+    expect(getResolvedShortcuts('file.saveAs', { overrides, defaultsSource: 'oriedita' })).toEqual([
+      { key: 'j' },
+    ]);
 
     // Undo and Redo merge instead of replacing, and the defaults they merge with
     // have to be the active source's — otherwise the inactive table leaks a
     // chord in. Upstream agrees with us on both, which is the answer to pin.
     expect(
-      getResolvedShortcuts('edit.undo', { overrides: { 'edit.undo': null }, defaultsSource: 'oriedita' })
+      getResolvedShortcuts('edit.undo', {
+        overrides: { 'edit.undo': null },
+        defaultsSource: 'oriedita',
+      })
     ).toEqual([{ primary: true, key: 'z' }]);
     expect(oriedita('edit.redo')).toEqual(['primary+shift+z']);
   });
@@ -639,8 +650,9 @@ describe('findShortcutShadowing', () => {
     // of menu ones. `crease-pattern` precedes `global` in the scope stack, so a
     // CP tool on Mod+S does not coexist with Save — it replaces it whenever the
     // CP canvas is the editing context.
-    expect(findShortcutConflict('cp.action.line-type.mountain', { primary: true, key: 's' }))
-      .toBeNull();
+    expect(
+      findShortcutConflict('cp.action.line-type.mountain', { primary: true, key: 's' })
+    ).toBeNull();
 
     const shadowing = findShortcutShadowing('cp.action.line-type.mountain', {
       primary: true,
@@ -740,9 +752,9 @@ describe('findShortcutShadowing', () => {
     // the chord goes to the simulator while a simulation owns the keyboard, and
     // to the tool otherwise.
     const overrides = { 'simulator.replay': [chord] };
-    expect(dispatched(chord, ['simulator', 'viewport', 'crease-pattern', 'global'], overrides)).toBe(
-      'simulator.replay'
-    );
+    expect(
+      dispatched(chord, ['simulator', 'viewport', 'crease-pattern', 'global'], overrides)
+    ).toBe('simulator.replay');
     expect(dispatched(chord, ['viewport', 'crease-pattern', 'global'], overrides)).toBe(
       'cp.action.display-angle-between-three-points1'
     );
@@ -779,7 +791,9 @@ describe('findShortcutShadowing', () => {
       'cp.action.line-type.valley'
     );
     // S, the valley type's default, is its no longer: only Annotate's Solid Arrow (15d) still holds it.
-    expect(findShortcutShadowing('file.save', { key: 's' }, overrides)?.definition.id).toBe('diagram.toolSolidArrow');
+    expect(findShortcutShadowing('file.save', { key: 's' }, overrides)?.definition.id).toBe(
+      'diagram.toolSolidArrow'
+    );
   });
 
   it('returns null when nothing else claims the chord', () => {

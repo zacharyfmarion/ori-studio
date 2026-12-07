@@ -21,7 +21,12 @@ import type { FileService, SaveBinaryFileOptions } from '../platform/fileService
 import type { PaperExportRequest } from '../store/paperExportUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { paintPaperExport, paperExportPage, paperExportStyle } from './paperExportSession';
-import type { PaperExportPage, PaperExportScope, PaperExportTarget, PaperSceneInput } from './paperExportTarget';
+import type {
+  PaperExportPage,
+  PaperExportScope,
+  PaperExportTarget,
+  PaperSceneInput,
+} from './paperExportTarget';
 import {
   paperExportDraft,
   usePaperExportDialog,
@@ -82,7 +87,9 @@ vi.mock('./zipPages', async (importOriginal) => {
   const missing = () =>
     actual.loadFflate(() =>
       Promise.reject(
-        new TypeError('Failed to fetch dynamically imported module: https://oristudio.dev/assets/browser-PYApyHUg.js')
+        new TypeError(
+          'Failed to fetch dynamically imported module: https://oristudio.dev/assets/browser-PYApyHUg.js'
+        )
       )
     );
   return {
@@ -96,8 +103,34 @@ const SCENE: PaperScene = {
   bounds: { minX: 0, minY: 0, maxX: 100, maxY: 50 },
   sheet: 100,
   items: [
-    { kind: 'face', face: 0, side: 'front', rings: [[[0, 0], [100, 0], [100, 50]]], shade: 1, hidden: false },
-    { kind: 'face', face: 1, side: 'back', rings: [[[0, 0], [100, 0], [100, 50]]], shade: 1, hidden: true },
+    {
+      kind: 'face',
+      face: 0,
+      side: 'front',
+      rings: [
+        [
+          [0, 0],
+          [100, 0],
+          [100, 50],
+        ],
+      ],
+      shade: 1,
+      hidden: false,
+    },
+    {
+      kind: 'face',
+      face: 1,
+      side: 'back',
+      rings: [
+        [
+          [0, 0],
+          [100, 0],
+          [100, 50],
+        ],
+      ],
+      shade: 1,
+      hidden: true,
+    },
   ],
 };
 const WIDE_SCENE: PaperScene = { ...SCENE, bounds: { minX: 0, minY: 0, maxX: 300, maxY: 50 } };
@@ -217,7 +250,11 @@ function savedZip() {
 }
 
 /** The page `scene` paints to under these options, as the dialog would paint it. */
-function paintedFrom(scene: PaperScene, target: PaperExportTarget, draft: PaperExportSettings): string {
+function paintedFrom(
+  scene: PaperScene,
+  target: PaperExportTarget,
+  draft: PaperExportSettings
+): string {
   const rows = paperPresetRows(useSettingsStore.getState().paperStyle.presets);
   const style = paperExportStyle(target, draft.style, rows);
   return paintPaperExport(target, scene, style, paperExportPage(target, draft)).svg;
@@ -347,7 +384,9 @@ describe('usePaperExportDialog', () => {
     expect(buildScene).toHaveBeenCalledTimes(1);
     await act(async () => dialog().patch({ style: 'builtin:diagram' }));
     expect(buildScene).toHaveBeenCalledTimes(2);
-    expect(buildScene.mock.calls[1]![0].style.paper.front).toBe(builtInPaperPreset('diagram').style.paper.front);
+    expect(buildScene.mock.calls[1]![0].style.paper.front).toBe(
+      builtInPaperPreset('diagram').style.paper.front
+    );
   });
 
   it('asks for the hidden test only when an SVG drops the faces nothing shows, and counts them', async () => {
@@ -371,7 +410,11 @@ describe('usePaperExportDialog', () => {
     expect(remembered('folded-figure').paddingMm).toBe(12);
     expect(tracked).toContainEqual({
       event: 'paper exported',
-      properties: expect.objectContaining({ surface: 'folded-flat', format: 'svg', options_changed: 'yes' }),
+      properties: expect.objectContaining({
+        surface: 'folded-flat',
+        format: 'svg',
+        options_changed: 'yes',
+      }),
     });
     expect(toast.success).toHaveBeenCalledWith('Exported Crane step 3.svg');
     expect(close).toHaveBeenCalledTimes(1);
@@ -496,7 +539,9 @@ describe('usePaperExportDialog', () => {
   });
 
   it('says what went wrong when the picture cannot be built', async () => {
-    const { target } = fakeTarget({ buildScene: vi.fn(async () => Promise.reject(new Error('no kernel'))) });
+    const { target } = fakeTarget({
+      buildScene: vi.fn(async () => Promise.reject(new Error('no kernel'))),
+    });
     const dialog = await open(target);
     expect(dialog().status).toBe('error');
     expect(dialog().error).toBe('no kernel');
@@ -578,14 +623,18 @@ describe('usePaperExportDialog', () => {
   it('writes exactly the previewed page when the options are not the defaults', async () => {
     const { target } = fakeTarget();
     const dialog = await open(target);
-    await act(async () => dialog().patch({ style: 'builtin:diagram', background: '#112233', paddingMm: 12 }));
+    await act(async () =>
+      dialog().patch({ style: 'builtin:diagram', background: '#112233', paddingMm: 12 })
+    );
     expect(dialog().canExport).toBe(true);
     const previewed = dialog().preview!.page.svg;
     expect(previewed).toContain('fill="#112233"');
     expect(previewed).toBe(paintedFrom(SCENE, target, dialog().draft));
 
     await act(async () => dialog().exportNow());
-    expect(service.saveTextFile).toHaveBeenCalledWith(expect.objectContaining({ contents: previewed }));
+    expect(service.saveTextFile).toHaveBeenCalledWith(
+      expect.objectContaining({ contents: previewed })
+    );
   });
 
   it('reports that nothing was changed when the options were saved as they opened', async () => {
@@ -677,7 +726,9 @@ describe('usePaperExportDialog', () => {
     await act(async () => dialog().patch({ paddingMm: 20 }));
     await act(async () => dialog().patch({ paddingMm: 25 }));
     unmount();
-    const created = vi.mocked(URL.createObjectURL).mock.results.map((result) => result.value as string);
+    const created = vi
+      .mocked(URL.createObjectURL)
+      .mock.results.map((result) => result.value as string);
     const revoked = vi.mocked(URL.revokeObjectURL).mock.calls.map(([url]) => url);
     expect(created).toHaveLength(3);
     expect([...revoked].sort()).toEqual([...created].sort());
@@ -807,7 +858,10 @@ describe('usePaperExportDialog on a target with diagram marks', () => {
   it('builds every page of the set without the marks that are off', async () => {
     const { target, buildScene } = markedTarget();
     const dialog = await open(
-      { ...target, pages: { list: STEP_PAGES, current: 0, title: 'Export all steps', zipStem: 'Crane steps' } },
+      {
+        ...target,
+        pages: { list: STEP_PAGES, current: 0, title: 'Export all steps', zipStem: 'Crane steps' },
+      },
       null,
       'all'
     );
@@ -851,7 +905,9 @@ describe('usePaperExportDialog on a target with several pages', () => {
     expect(dialog().pager).toBeNull();
     expect(builtPages()).toEqual([1]);
     expect(dialog().preview!.page.svg).toBe(paintedFrom(STEP_SCENES[1]!, target, dialog().draft));
-    expect(dialog().preview!.page.svg).not.toBe(paintedFrom(onTheSetsCrop(1), target, dialog().draft));
+    expect(dialog().preview!.page.svg).not.toBe(
+      paintedFrom(onTheSetsCrop(1), target, dialog().draft)
+    );
     expect(tracked).toContainEqual({
       event: 'paper export opened',
       properties: { surface: 'references', scope: 'this' },
@@ -953,7 +1009,11 @@ describe('usePaperExportDialog on a target with several pages', () => {
       extensions: ['zip'],
       mimeType: 'application/zip',
     });
-    expect(Object.keys(files)).toEqual(['Crane-step-1.svg', 'Crane-turn-over.svg', 'Crane-step-2.svg']);
+    expect(Object.keys(files)).toEqual([
+      'Crane-step-1.svg',
+      'Crane-turn-over.svg',
+      'Crane-step-2.svg',
+    ]);
     expect(Object.values(files).map((bytes) => strFromU8(bytes))).toEqual(
       STEP_PAGES.map((_, index) => paintedFrom(onTheSetsCrop(index), target, draft))
     );
@@ -975,7 +1035,9 @@ describe('usePaperExportDialog on a target with several pages', () => {
 
   it('says the ZIP writer could not load in the reader’s language, and stays open (ORI-STUDIO-X)', async () => {
     // A Japanese reader was shown the instruction in English, and retried 34 times.
-    const ja = JSON.parse(readFileSync(resolve(__dirname, '../../public/locales/ja/dialogs.json'), 'utf8'));
+    const ja = JSON.parse(
+      readFileSync(resolve(__dirname, '../../public/locales/ja/dialogs.json'), 'utf8')
+    );
     i18n.addResourceBundle('ja', 'dialogs', ja, true, true);
     await i18n.changeLanguage('ja');
     try {
@@ -1145,7 +1207,9 @@ describe('usePaperExportDialog on a fixed picture', () => {
     const { target, buildScene } = fixedTarget();
     const dialog = await open(target);
     const shown = dialog().preview;
-    await act(async () => dialog().patch({ style: 'builtin:diagram', paddingMm: 20, background: '#112233' }));
+    await act(async () =>
+      dialog().patch({ style: 'builtin:diagram', paddingMm: 20, background: '#112233' })
+    );
     expect(buildScene).not.toHaveBeenCalled();
     expect(dialog().preview).toBe(shown);
     expect(dialog().canExport).toBe(true);

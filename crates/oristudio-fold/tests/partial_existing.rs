@@ -3,6 +3,7 @@
 mod support;
 
 use Direction::{Mountain, Valley};
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{CreaseKind, Direction, Extent, Letter, Sheet, StartSide, State};
 use support::*;
 
@@ -124,7 +125,7 @@ fn short_remainder_is_refused_without_mutating_parent() {
     let result = before.precrease_extent(
         &all(x_eq(0.5), [0.75, 0.5], Mountain),
         &Extent::Segment {
-            from: [0.5, 0.0001],
+            from: [0.5, 0.5 * MIN_FEATURE],
             to: [0.5, 0.8],
         },
     );

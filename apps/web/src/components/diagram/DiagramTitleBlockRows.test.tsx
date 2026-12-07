@@ -5,6 +5,7 @@ import {
   PAGE_SETTINGS,
   defaultTitleBlockContent,
   setPageSetup,
+  type DiagramCreasePatternAsset,
   type DiagramPageSetup,
   type DiagramTitleBlockContent,
 } from '../../diagram/document/diagramDocument';
@@ -20,6 +21,21 @@ const analytics = vi.hoisted(() => ({ trackDiagramPageSetupChanged: vi.fn() }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
+}));
+/** The picker, and the file's reading, which runs the CP kernel. */
+const files = vi.hoisted(() => ({ openBinaryFile: vi.fn(), readPatternFile: vi.fn() }));
+vi.mock('../../platform/fileService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/fileService')>()),
+  getFileService: () => ({ openBinaryFile: files.openBinaryFile }),
+}));
+vi.mock('../../diagram/pages/titleBlockPatternFile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../diagram/pages/titleBlockPatternFile')>()),
+  readPatternFile: files.readPatternFile,
+}));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn() }));
+vi.mock('sonner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('sonner')>()),
+  toast: toasts,
 }));
 /** What the selects offer, as built, watched for when it is worked out. */
 const choices = vi.hoisted(() => ({ titleBlockChoices: vi.fn() }));
@@ -61,7 +77,11 @@ function install(
     ...page,
   });
   act(() =>
-    state().installDiagram({ document: content ? { ...document, titleBlockContent: content } : document, readOnly, raw: {} })
+    state().installDiagram({
+      document: content ? { ...document, titleBlockContent: content } : document,
+      readOnly,
+      raw: {},
+    })
   );
 }
 
@@ -84,24 +104,32 @@ const CREDITED: DiagramTitleBlockContent = {
   ],
 };
 
-const toggle = () => host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Title block"]')!;
-const select = (label: string) => host!.querySelector<HTMLButtonElement>(`button[role="combobox"][aria-label="${label}"]`);
+const toggle = () =>
+  host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Title block"]')!;
+const select = (label: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[role="combobox"][aria-label="${label}"]`);
 /** A stacked text field, by its label. */
 const textField = (label: string) => {
   const found = [...host!.querySelectorAll('label')].find((each) => each.textContent === label);
   return found ? (document.getElementById(found.htmlFor) as HTMLTextAreaElement | null) : null;
 };
-const input = (label: string) => host!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+const input = (label: string) =>
+  host!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
 const button = (name: string) =>
   [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
     (each) => each.getAttribute('aria-label') === name || each.textContent === name
   );
-const slider = (label: string) => host!.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${label}"]`);
-const swatch = (label: string) => host!.querySelector<HTMLInputElement>(`input[type="color"][aria-label="${label}"]`);
+const slider = (label: string) =>
+  host!.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${label}"]`);
+const swatch = (label: string) =>
+  host!.querySelector<HTMLInputElement>(`input[type="color"][aria-label="${label}"]`);
 /** A colour picker's move to `color`, as the swatch reports it. */
 function pickColor(label: string, color: string) {
   act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(swatch(label), color);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      swatch(label),
+      color
+    );
     swatch(label)!.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
@@ -116,22 +144,37 @@ function noteOf(label: string) {
 
 /** The options a select offers, opened from the keyboard as a reader would. */
 function optionsOf(label: string): string[] {
-  act(() => select(label)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent ?? '');
-  act(() => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  act(() =>
+    select(label)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  );
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
+    (option) => option.textContent ?? ''
+  );
+  act(() =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+  );
   return options;
 }
 
 function choose(label: string, option: string) {
-  act(() => select(label)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-  const found = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) => each.textContent === option);
+  act(() =>
+    select(label)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  );
+  const found = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (each) => each.textContent === option
+  );
   if (!found) throw new Error(`no ${option} in ${label}`);
   act(() => found.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 }
 
 /** Types `text` into a field, as a whole new value, the way a test can. */
 function typeInto(field: HTMLTextAreaElement | HTMLInputElement, text: string) {
-  const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const prototype =
+    field instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
   act(() => {
     Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, text);
     field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -202,8 +245,16 @@ describe('DiagramTitleBlockRows', () => {
     // step count (Zach, 2026-10-15).
     expect(toggle().getAttribute('aria-checked')).toBe('true');
     expect(textField('Subtitle')!.value).toBe('Subtitle');
-    expect([1, 2, 3].map((number) => input(`Label of credit ${number}`)!.value)).toEqual(['Author', 'Steps', 'Recommended paper']);
-    expect([1, 2, 3].map((number) => input(`Value of credit ${number}`)!.value)).toEqual(['Your name here', 'Auto (4)', '15 cm × 15 cm']);
+    expect([1, 2, 3].map((number) => input(`Label of credit ${number}`)!.value)).toEqual([
+      'Author',
+      'Steps',
+      'Recommended paper',
+    ]);
+    expect([1, 2, 3].map((number) => input(`Value of credit ${number}`)!.value)).toEqual([
+      'Your name here',
+      'Auto (4)',
+      '15 cm × 15 cm',
+    ]);
     expect(select('Model')).not.toBeNull();
     expect(select('Crease pattern')).not.toBeNull();
     // One Undo gives the diagram back as it was saved.
@@ -212,16 +263,25 @@ describe('DiagramTitleBlockRows', () => {
     act(() => toggle().click());
     // Off keeps its height and its words.
     act(() => toggle().click());
-    expect(state().diagram!.page.titleBlock).toEqual({ ...PAGE_SETTINGS.titleBlock.default, enabled: false });
+    expect(state().diagram!.page.titleBlock).toEqual({
+      ...PAGE_SETTINGS.titleBlock.default,
+      enabled: false,
+    });
     expect(state().diagram!.titleBlockContent).toEqual(NEW_CONTENT);
     expect(select('Model')).toBeNull();
   });
 
   it('keeps the words a diagram already says when the block is turned on', () => {
-    install({}, false, undefined, { subtitle: 'Modular', credits: [{ label: 'Units', value: '30' }] });
+    install({}, false, undefined, {
+      subtitle: 'Modular',
+      credits: [{ label: 'Units', value: '30' }],
+    });
     render();
     act(() => toggle().click());
-    expect(state().diagram!.titleBlockContent).toEqual({ subtitle: 'Modular', credits: [{ label: 'Units', value: '30' }] });
+    expect(state().diagram!.titleBlockContent).toEqual({
+      subtitle: 'Modular',
+      credits: [{ label: 'Units', value: '30' }],
+    });
     // A subtitle and no credits — its author removed them all — is the author's: the toggle adds none.
     install({}, false, undefined, { subtitle: 'Modular' });
     act(() => toggle().click());
@@ -233,11 +293,20 @@ describe('DiagramTitleBlockRows', () => {
     render();
     expect(state().diagram).toBeNull();
     expect(textField('Subtitle')!.value).toBe('Subtitle');
-    expect([1, 2, 3].map((number) => input(`Label of credit ${number}`)!.value)).toEqual(['Author', 'Steps', 'Recommended paper']);
+    expect([1, 2, 3].map((number) => input(`Label of credit ${number}`)!.value)).toEqual([
+      'Author',
+      'Steps',
+      'Recommended paper',
+    ]);
     // The step count already follows: there is none to add.
     expect(button('Add Step Count')).toBeUndefined();
     act(() => button('Add Credit')!.click());
-    expect(credits()!.map(({ label }) => label)).toEqual(['Author', 'Steps', 'Recommended paper', '']);
+    expect(credits()!.map(({ label }) => label)).toEqual([
+      'Author',
+      'Steps',
+      'Recommended paper',
+      '',
+    ]);
     expect(credits()!.filter(({ value }) => typeof value !== 'string')).toHaveLength(1);
     expect(document.activeElement).toBe(input('Label of credit 4'));
   });
@@ -256,21 +325,27 @@ describe('DiagramTitleBlockRows', () => {
     render();
     expect(toggle()).not.toBeNull();
     const helpOf = (label: string) =>
-      select(label)!.closest('[data-field-row]')!.querySelector('[data-field-help]')?.getAttribute('aria-label');
-    expect(helpOf('Model')).toBe('The finished model, drawn from a step’s picture. Auto uses the last step with one.');
+      select(label)!
+        .closest('[data-field-row]')!
+        .querySelector('[data-field-help]')
+        ?.getAttribute('aria-label');
+    expect(helpOf('Model')).toBe(
+      'The finished model, drawn from a step’s picture. Auto uses the last step with one.'
+    );
     expect(helpOf('Crease pattern')).toBe(
-      'Drawn from the crease pattern a step links. Auto uses the last linked step; each pattern is listed once, by the step chosen for it or else the last step that links it.'
+      'Its mountain and valley folds, from the crease pattern a step links or from a file you upload. Auto uses the last linked step; each pattern is listed once, by the step chosen for it or else the last step that links it.'
     );
   });
 
   it('reads as the block does, a step in under its toggle: subtitle, credits, description, then the model and the pattern with their sizes', () => {
     install({ titleBlock: ON }, false, undefined, CREDITED);
     render();
-    const names = [...host!.querySelectorAll('[data-field-label], label, [role="group"][aria-labelledby]')].map(
-      (each) =>
-        each.getAttribute('role') === 'group'
-          ? document.getElementById(each.getAttribute('aria-labelledby')!)!.textContent
-          : each.textContent
+    const names = [
+      ...host!.querySelectorAll('[data-field-label], label, [role="group"][aria-labelledby]'),
+    ].map((each) =>
+      each.getAttribute('role') === 'group'
+        ? document.getElementById(each.getAttribute('aria-labelledby')!)!.textContent
+        : each.textContent
     );
     expect(names).toEqual([
       'Title block',
@@ -304,7 +379,13 @@ describe('DiagramTitleBlockRows', () => {
     render();
     expect(optionsOf('Model')).toEqual(['Auto (step 3)', 'Step 1', 'Step 2', 'Step 3', 'None']);
     // Steps 1 and 2 link one pattern: offered once, by the last of them.
-    expect(optionsOf('Crease pattern')).toEqual(['Auto (step 3)', 'Step 2', 'Step 3', 'None']);
+    expect(optionsOf('Crease pattern')).toEqual([
+      'Auto (step 3)',
+      'Step 2',
+      'Step 3',
+      'None',
+      'Upload a CP or FOLD file…',
+    ]);
     expect(select('Model')!.textContent).toBe('Auto (step 3)');
   });
 
@@ -312,7 +393,11 @@ describe('DiagramTitleBlockRows', () => {
     install({ titleBlock: ON }, false, [emptyStep('s1'), emptyStep('s2')]);
     render();
     expect(optionsOf('Model')).toEqual(['Auto (no pictures)', 'None']);
-    expect(optionsOf('Crease pattern')).toEqual(['Auto (none linked)', 'None']);
+    expect(optionsOf('Crease pattern')).toEqual([
+      'Auto (none linked)',
+      'None',
+      'Upload a CP or FOLD file…',
+    ]);
   });
 
   it('sets where each part comes from, one undo step and one count of the kind each, never which step', () => {
@@ -349,7 +434,9 @@ describe('DiagramTitleBlockRows', () => {
     install({ titleBlock: ON });
     render();
     const help = textField('Description')!.parentElement!.querySelector('[data-field-help]');
-    expect(help?.getAttribute('aria-label')).toBe('Free text under the credits. It prints only when it has text.');
+    expect(help?.getAttribute('aria-label')).toBe(
+      'Free text under the credits. It prints only when it has text.'
+    );
     expect(textField('Note')).toBeNull();
     expect(host!.textContent).not.toMatch(/\bNote\b/);
   });
@@ -358,10 +445,104 @@ describe('DiagramTitleBlockRows', () => {
     const blank = patternStep('s2', []);
     install({ titleBlock: ON }, false, [cpStep('s1'), blank]);
     render();
-    expect(optionsOf('Crease pattern')).toEqual(['Auto (step 1)', 'Step 1', 'None']);
+    expect(optionsOf('Crease pattern')).toEqual([
+      'Auto (step 1)',
+      'Step 1',
+      'None',
+      'Upload a CP or FOLD file…',
+    ]);
     act(() => state().setDiagramTitleBlockContent({ pattern: { kind: 'step', stepId: 's2' } }));
     expect(select('Crease pattern')!.textContent).toBe('Step 2');
-    expect(noteOf('Crease pattern')).toEqual({ text: 'Step 2 has no crease pattern', reason: true });
+    expect(noteOf('Crease pattern')).toEqual({
+      text: 'Step 2 has no crease pattern',
+      reason: true,
+    });
+  });
+
+  it('uploads a crease pattern file from the menu’s last entry: the picker inside the press, one undo step and one count by format', async () => {
+    const asset: DiagramCreasePatternAsset = {
+      id: 'asset-cp',
+      kind: 'crease-pattern',
+      name: 'crane.cp',
+      pattern: {
+        viewBox: '0 0 1000 1000',
+        strokes: [{ x1: 0, y1: 0, x2: 1000, y2: 1000, role: 'valley' }],
+      },
+      bytes: 1,
+    };
+    files.openBinaryFile.mockResolvedValue({
+      bytes: new Uint8Array([1]),
+      name: 'crane.cp',
+      path: null,
+      mimeType: '',
+    });
+    files.readPatternFile.mockResolvedValue({ ok: true, asset, format: 'cp', trimmed: false });
+    install({ titleBlock: ON });
+    render();
+    choose('Crease pattern', 'Upload a CP or FOLD file…');
+    // Opened in the press itself, before anything is awaited: a browser allows a picker only from a gesture.
+    expect(files.openBinaryFile).toHaveBeenCalledOnce();
+    expect(files.openBinaryFile.mock.calls[0]![0]).toMatchObject({
+      extensions: ['cp', 'fold', 'ori', 'orh'],
+    });
+    await act(async () => {});
+    expect(state().diagram!.titleBlockContent).toEqual({
+      pattern: { kind: 'upload', assetId: 'asset-cp' },
+    });
+    expect(state().diagram!.assets).toEqual({ 'asset-cp': asset });
+    expect(select('Crease pattern')!.textContent).toBe('crane.cp');
+    expect(optionsOf('Crease pattern')).toEqual([
+      'Auto (step 3)',
+      'Step 2',
+      'Step 3',
+      'crane.cp',
+      'None',
+      'Upload a CP or FOLD file…',
+    ]);
+    expect(undoSteps()).toBe(1);
+    expect(calls()).toEqual([
+      ['title_block_pattern', { titleBlockChoice: 'upload', titleBlockPatternFormat: 'cp' }],
+    ]);
+    // Choosing the file again changes nothing; choosing a step lets it go, and its asset with it.
+    choose('Crease pattern', 'crane.cp');
+    expect(undoSteps()).toBe(1);
+    choose('Crease pattern', 'Step 2');
+    expect(state().diagram!.assets).toEqual({});
+    expect(optionsOf('Crease pattern')).toEqual([
+      'Auto (step 3)',
+      'Step 2',
+      'Step 3',
+      'None',
+      'Upload a CP or FOLD file…',
+    ]);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing for a file that gives no pattern, and says why; nor for a picker dismissed', async () => {
+    install({ titleBlock: ON });
+    render();
+    files.openBinaryFile.mockResolvedValue(null);
+    choose('Crease pattern', 'Upload a CP or FOLD file…');
+    await act(async () => {});
+    expect(files.readPatternFile).not.toHaveBeenCalled();
+    files.openBinaryFile.mockResolvedValue({
+      bytes: new Uint8Array([1]),
+      name: 'square.fold',
+      path: null,
+      mimeType: '',
+    });
+    for (const [reason, said] of [
+      ['no-folds', 'This crease pattern has no mountain or valley folds to show.'],
+      ['unreadable', 'This file couldn’t be read as a crease pattern.'],
+    ] as const) {
+      files.readPatternFile.mockResolvedValueOnce({ ok: false, reason });
+      choose('Crease pattern', 'Upload a CP or FOLD file…');
+      await act(async () => {});
+      expect(toasts.error).toHaveBeenLastCalledWith(said);
+    }
+    expect(state().diagram!.titleBlockContent).toBeUndefined();
+    expect(undoSteps()).toBe(0);
+    expect(calls()).toEqual([]);
   });
 
   it('commits the description as it is typed: a sitting at the field one undo step and one count, never its words', () => {
@@ -378,7 +559,10 @@ describe('DiagramTitleBlockRows', () => {
     act(() => note()!.blur());
     expect(state().diagram!.titleBlockContent?.note).toBe('Design: Lang\nPaper: 35 cm');
     expect(undoSteps()).toBe(1);
-    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('title_block_note', { titleBlockNote: 'shown' });
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith(
+      'title_block_note',
+      { titleBlockNote: 'shown' }
+    );
     // Another sitting counts again; cleared, the note is none, and counted as hidden.
     sitting(note, '');
     expect(state().diagram!.titleBlockContent).toBeUndefined();
@@ -456,7 +640,12 @@ describe('DiagramTitleBlockRows', () => {
     install({ titleBlock: ON }, false, undefined, CREDITED);
     render();
     const author = () => input('Value of credit 1')!;
-    const key = (init: KeyboardEventInit) => act(() => author().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+    const key = (init: KeyboardEventInit) =>
+      act(() =>
+        author().dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        )
+      );
     act(() => author().focus());
     typeInto(author(), 'Lang');
     // An input method converting: its Enter is its own, and the field keeps the focus.
@@ -498,14 +687,19 @@ describe('DiagramTitleBlockRows', () => {
     expect(document.activeElement).toBe(input('Value of credit 3'));
     expect(input('Value of credit 3')!.readOnly).toBe(false);
     expect(host!.querySelector('[data-credit-live]')).toBeNull();
-    expect(calls()).toEqual([['title_block_credits', { titleBlockCreditChange: 'step_count_off', titleBlockCredits: 3 }]]);
+    expect(calls()).toEqual([
+      ['title_block_credits', { titleBlockCreditChange: 'step_count_off', titleBlockCredits: 3 }],
+    ]);
     act(() => button('Add Step Count')!.click());
     expect(credits()!.at(-1)).toEqual({ label: 'Steps', value: { kind: 'step-count' } });
     expect(button('Add Step Count')).toBeUndefined();
     // The button that went with it hands the focus to the credit it added.
     expect(document.activeElement).toBe(input('Label of credit 4'));
     expect(undoSteps()).toBe(2);
-    expect(calls().at(-1)).toEqual(['title_block_credits', { titleBlockCreditChange: 'step_count_on', titleBlockCredits: 4 }]);
+    expect(calls().at(-1)).toEqual([
+      'title_block_credits',
+      { titleBlockCreditChange: 'step_count_on', titleBlockCredits: 4 },
+    ]);
   });
 
   it('adds a credit at the end, ready to name, and removes one, each one undo step and one count', () => {
@@ -557,7 +751,8 @@ describe('DiagramTitleBlockRows', () => {
     install({ titleBlock: ON });
     render();
     const readout = (label: string) =>
-      slider(label)!.closest('[data-field-row]')!.querySelector('[data-field-readout]')!.textContent;
+      slider(label)!.closest('[data-field-row]')!.querySelector('[data-field-readout]')!
+        .textContent;
     const reset = (label: string) => button(`Reset ${label} to default`);
     expect(readout('Model size')).toBe('59%');
     expect(readout('Crease pattern size')).toBe('79%');
@@ -639,7 +834,8 @@ describe('DiagramTitleBlockRows', () => {
     expect(swatch('Band color')!.disabled).toBe(true);
     expect(input('Label of credit 1')!.disabled).toBe(true);
     expect(input('Value of credit 1')!.disabled).toBe(true);
-    for (const name of ['Remove credit 1', 'Type a value for credit 3 instead', 'Add Credit']) expect(button(name)!.disabled).toBe(true);
+    for (const name of ['Remove credit 1', 'Type a value for credit 3 instead', 'Add Credit'])
+      expect(button(name)!.disabled).toBe(true);
     expect(slider('Model size')!.disabled).toBe(true);
     expect(slider('Crease pattern size')!.disabled).toBe(true);
   });

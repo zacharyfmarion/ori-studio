@@ -15,10 +15,13 @@ import {
   pickImportFolder,
   type PickedFile,
 } from '../../platform/fileService';
-import { ensureDiagramImportTarget, importTarget } from '../../store/workspaceStore/diagramBatchImport';
+import { naturalFileOrder } from '../../lib/naturalFileOrder';
+import {
+  ensureDiagramImportTarget,
+  importTarget,
+} from '../../store/workspaceStore/diagramBatchImport';
 import { useImportDialogStore } from './importDialogStore';
 import {
-  orderedImportFiles,
   runImportJob,
   STEP_IMPORT_EXTENSIONS,
   supportsStepImport,
@@ -30,7 +33,10 @@ import { ImportFileList } from './ImportFileList';
 /** What went wrong, without the "Error:" a bare String(e) puts in front. */
 function problem(e: unknown, t: TFunction): string {
   if (e instanceof FolderTooLargeError)
-    return t('panels:diagram.import.folderTooLarge', 'The folder has more than 10,000 entries. Choose a smaller folder.');
+    return t(
+      'panels:diagram.import.folderTooLarge',
+      'The folder has more than 10,000 entries. Choose a smaller folder.'
+    );
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -68,11 +74,16 @@ function DiagramImportDialog() {
   );
   const picked = (next: PickedFile[] | null) => {
     if (!next) return;
-    const selected = orderedImportFiles(next.filter((f) => supportsStepImport(f.name)));
+    const selected = naturalFileOrder(next.filter((f) => supportsStepImport(f.name)));
     setFiles(selected);
     setColumns(0);
     setError(
-      selected.length ? null : t('panels:diagram.import.noFiles', 'No crease patterns, Defox projects or pictures were found.')
+      selected.length
+        ? null
+        : t(
+            'panels:diagram.import.noFiles',
+            'No crease patterns, Defox projects or pictures were found.'
+          )
     );
   };
   useEffect(() => {
@@ -82,7 +93,7 @@ function DiagramImportDialog() {
     void folder(recursive)
       .then((next) => {
         if (live) {
-          setFiles(orderedImportFiles(next.filter((f) => supportsStepImport(f.name))));
+          setFiles(naturalFileOrder(next.filter((f) => supportsStepImport(f.name))));
           setColumns(0);
         }
       })
@@ -97,7 +108,9 @@ function DiagramImportDialog() {
     try {
       if (folder) {
         // Listed by the effect above, again whenever Include subfolders changes.
-        const reader = await pickImportFolder(t('panels:diagram.import.folderTitle', 'Choose a folder to import'));
+        const reader = await pickImportFolder(
+          t('panels:diagram.import.folderTitle', 'Choose a folder to import')
+        );
         if (reader) useImportDialogStore.setState({ folder: reader });
         return;
       }
@@ -126,7 +139,10 @@ function DiagramImportDialog() {
       const now = importTarget();
       if (now.loadId !== target.loadId)
         throw new Error(
-          t('panels:diagram.import.destinationChanged', 'The diagram changed while importing. Start the import again.')
+          t(
+            'panels:diagram.import.destinationChanged',
+            'The diagram changed while importing. Start the import again.'
+          )
         );
       const current = { ...now, anchor: target.anchor };
       const destination = files.some((file) => /\.(cp|defox)$/i.test(file.name))
@@ -201,13 +217,12 @@ function DiagramImportDialog() {
               <div className={styles.empty}>
                 <Files size={28} strokeWidth={1.5} aria-hidden="true" />
                 <p>{t('panels:diagram.import.empty', 'Choose files or a folder to begin.')}</p>
-                <span>{t('panels:diagram.import.formats', 'CP · Defox · SVG · PNG · JPEG · WebP')}</span>
+                <span>
+                  {t('panels:diagram.import.formats', 'CP · Defox · SVG · PNG · JPEG · WebP')}
+                </span>
               </div>
             ) : (
-              <ImportFileList
-                files={files}
-                currentName={running ? progress?.name : undefined}
-              />
+              <ImportFileList files={files} currentName={running ? progress?.name : undefined} />
             )}
           </div>
         </div>
@@ -296,7 +311,9 @@ function DiagramImportDialog() {
                   <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
                 )}
                 {done
-                  ? t('panels:diagram.import.added', 'Steps added: {{total}}', { total: progress.added })
+                  ? t('panels:diagram.import.added', 'Steps added: {{total}}', {
+                      total: progress.added,
+                    })
                   : phase}
               </p>
               {!done && (
@@ -344,7 +361,9 @@ function DiagramImportDialog() {
         <>
           <span className={styles.selectionCount}>
             {files.length > 0 &&
-              t('panels:diagram.import.selected', 'Selected files: {{total}}', { total: files.length })}
+              t('panels:diagram.import.selected', 'Selected files: {{total}}', {
+                total: files.length,
+              })}
           </span>
           <Button
             size="sm"

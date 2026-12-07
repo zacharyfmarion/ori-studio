@@ -46,7 +46,9 @@ export function stripExistingContent(html: string): string {
   if (start === -1) return html;
   const end = html.indexOf(ROOT_ANCHOR, start);
   if (end === -1) {
-    throw new Error(`index.html has a stale #${SEO_CONTENT_ID} block with no ${ROOT_ANCHOR} after it`);
+    throw new Error(
+      `index.html has a stale #${SEO_CONTENT_ID} block with no ${ROOT_ANCHOR} after it`
+    );
   }
   return html.slice(0, start) + html.slice(end);
 }
@@ -122,7 +124,8 @@ function inlineScript(script: string, id?: string): string {
  */
 const ENTRY_SCRIPT = /<script type="module" crossorigin src="(\/assets\/[^"]+\.js)"><\/script>/;
 /** The same entry after an earlier run preloaded it, so a re-run over the output still finds it. */
-const PRELOADED_ENTRY = /<link rel="modulepreload" crossorigin fetchpriority="low" href="(\/assets\/[^"]+\.js)">/;
+const PRELOADED_ENTRY =
+  /<link rel="modulepreload" crossorigin fetchpriority="low" href="(\/assets\/[^"]+\.js)">/;
 
 /** The app's entry module, as Vite wrote it into `index.html` (or as this file rewrote it). */
 export function entryScriptPath(html: string): string | null {
@@ -157,9 +160,11 @@ const EXISTING_HEAD_BLOCK = new RegExp(
  */
 function injectStaticPaintHead(html: string, headScript: string): string {
   const block =
-    `<style id="${HEAD_BLOCK_ID}">${HIDE_UNTIL_FINISHED}</style>` + inlineScript(headScript, `${HEAD_BLOCK_ID}-head`);
+    `<style id="${HEAD_BLOCK_ID}">${HIDE_UNTIL_FINISHED}</style>` +
+    inlineScript(headScript, `${HEAD_BLOCK_ID}-head`);
   const stripped = html.replace(EXISTING_HEAD_BLOCK, '');
-  if (!PRELOADED_ENTRY.test(stripped)) throw new Error('index.html has no entry preload to put the head script before');
+  if (!PRELOADED_ENTRY.test(stripped))
+    throw new Error('index.html has no entry preload to put the head script before');
   return stripped.replace(PRELOADED_ENTRY, (link) => `${block}\n    ${link}`);
 }
 
@@ -210,7 +215,12 @@ export function alternateLinksForPage(page: SitePage): { hreflang: string; href:
  * more than its `<title>` — a social card has a different budget from a search result — so
  * the template's is the right one there.
  */
-export function applyPageMeta(html: string, page: SitePage, locale: string, meta: PageMeta): string {
+export function applyPageMeta(
+  html: string,
+  page: SitePage,
+  locale: string,
+  meta: PageMeta
+): string {
   const url = siteUrl(pagePath(page, locale));
   let next = setHtmlLang(html, locale);
   next = setDocumentTitle(next, meta.title);
@@ -243,7 +253,8 @@ export function buildPageHtml(
   // the meta rewrites replace in place once the tag exists, and the JSON-LD is always
   // stripped and re-appended, so it has to be the final thing appended.
   html = injectJsonLd(html, sitePageJsonLdScript(page, locale, meta));
-  if (!html.includes(`id="${SEO_CONTENT_ID}"`)) throw new Error('content injection produced no marker');
+  if (!html.includes(`id="${SEO_CONTENT_ID}"`))
+    throw new Error('content injection produced no marker');
   return html;
 }
 

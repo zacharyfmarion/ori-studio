@@ -30,7 +30,10 @@ import {
 } from '../../layer-order/model/layerOrderModel.fixtures';
 import { layerOrderReducer } from '../../layer-order/model/layerOrderReducer';
 import { rowGroupsView } from '../../layer-order/model/layerOrderSelectors';
-import type { LayerOrderAction, LayerOrderDialogState } from '../../layer-order/model/layerOrderState';
+import type {
+  LayerOrderAction,
+  LayerOrderDialogState,
+} from '../../layer-order/model/layerOrderState';
 import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import { layerOrderCopy } from './layerOrderInspectorCopy';
@@ -42,7 +45,8 @@ import { LayerOrderInspector } from './LayerOrderInspector';
 const LETTERS: FaceLetters = {
   faceCount: 61,
   inLetterOrder: Array.from({ length: 61 }, (_, face) => face),
-  letterOf: (face) => (face < 26 ? String.fromCharCode(65 + face) : `A${String.fromCharCode(65 + face - 26)}`),
+  letterOf: (face) =>
+    face < 26 ? String.fromCharCode(65 + face) : `A${String.fromCharCode(65 + face - 26)}`,
   faceOf: () => null,
   compare: (a, b) => a - b,
 };
@@ -64,7 +68,10 @@ afterEach(() => {
 });
 
 /** Draw the inspector for `state`, sending what it dispatches to `sent` (and on to the reducer, when `live`). */
-function draw(state: LayerOrderDialogState, { unlettered = false, live = false } = {}) {
+function draw(
+  state: LayerOrderDialogState,
+  { unlettered = false, live = false, shiftPicks = false } = {}
+) {
   let now = state;
   const dispatch = (action: LayerOrderAction) => {
     sent.push(action);
@@ -81,7 +88,7 @@ function draw(state: LayerOrderDialogState, { unlettered = false, live = false }
             dispatch={dispatch}
             copy={layerOrderCopy(i18n.t, 'en', LETTERS)}
             letters={LETTERS}
-            hint={{ unlettered }}
+            hint={{ unlettered, shiftPicks }}
           />
         </TooltipProvider>
       )
@@ -90,10 +97,21 @@ function draw(state: LayerOrderDialogState, { unlettered = false, live = false }
   return { state: () => now };
 }
 
-const counted = (from: Played, total = count(9, 9, 24), at = position(4, 9)): LayerOrderDialogState =>
-  play(from, { type: 'solutions_counted', generation: from.state.solutions.generation, by: { picture: 'front' }, count: total, position: at }).state;
+const counted = (
+  from: Played,
+  total = count(9, 9, 24),
+  at = position(4, 9)
+): LayerOrderDialogState =>
+  play(from, {
+    type: 'solutions_counted',
+    generation: from.state.solutions.generation,
+    by: { picture: 'front' },
+    count: total,
+    position: at,
+  }).state;
 
-const click = (element: Element) => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const click = (element: Element) =>
+  act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const key = (element: Element, keyName: string) =>
   act(() => element.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true })));
 /** The hint's two live regions, as the sentence names them for its description: the polite one, then the alert. */
@@ -170,7 +188,12 @@ describe('the status and its stepper', () => {
   });
 
   it('announces a count that stopped at its cap as its lower bound, once it has stopped', () => {
-    const capped = { front: { n: 1000, exact: false }, back: { n: 1000, exact: false }, orders: { n: 1000, exact: false }, done: true };
+    const capped = {
+      front: { n: 1000, exact: false },
+      back: { n: 1000, exact: false },
+      orders: { n: 1000, exact: false },
+      done: true,
+    };
     draw(counted(opened(), capped, position(2, 1000, false)));
     expect(status().textContent).toBe('At least 1000 solutions');
     expect(spoken().textContent).toBe('At least 1000 solutions');
@@ -180,7 +203,12 @@ describe('the status and its stepper', () => {
     const state = opened().state;
     draw({
       ...state,
-      solutions: { ...state.solutions, runs: false, position: position(3, 3, false), positionBy: 'picture:front' },
+      solutions: {
+        ...state.solutions,
+        runs: false,
+        position: position(3, 3, false),
+        positionBy: 'picture:front',
+      },
     });
     expect(status().textContent).toBe('Solution 3');
     expect(byRole(host, 'group', 'Solution shown').textContent).toBe('');
@@ -188,13 +216,25 @@ describe('the status and its stepper', () => {
   });
 
   it('counts layer orders with X-ray on (D5), and turns to success once one order is decided', () => {
-    const xray = play(counted(opened(), count(9, 9, 24), position(4, 9)), { type: 'xray_set', on: true });
-    draw(play(xray, { type: 'solutions_positioned', generation: 1, by: 'layer_order', position: position(7, 24) }).state);
+    const xray = play(counted(opened(), count(9, 9, 24), position(4, 9)), {
+      type: 'xray_set',
+      on: true,
+    });
+    draw(
+      play(xray, {
+        type: 'solutions_positioned',
+        generation: 1,
+        by: 'layer_order',
+        position: position(7, 24),
+      }).state
+    );
     expect(status().textContent).toBe('24 layer orders');
     act(() => root.unmount());
     root = createRoot(host);
     draw(counted(opened(), count(1, 1, 1), position(1, 1)));
-    expect(statusRegion().querySelector('[data-state]')?.getAttribute('data-state')).toBe('decided');
+    expect(statusRegion().querySelector('[data-state]')?.getAttribute('data-state')).toBe(
+      'decided'
+    );
     expect(button('Next solution').getAttribute('aria-disabled')).toBe('true');
   });
 });
@@ -232,17 +272,32 @@ describe('the sentence builder', () => {
   it('a clash being explained is danger at once, with its spinner (Round4-States)', () => {
     const asked = picked(opened().state, 2, 0);
     const preview = lastOf(asked.effects, 'preview');
-    draw(play(asked, { type: 'previewed', request: preview.request, facts: { verdict: 'cant_fit', constraints: [0] } }).state);
+    draw(
+      play(asked, {
+        type: 'previewed',
+        request: preview.request,
+        facts: { verdict: 'cant_fit', constraints: [0] },
+      }).state
+    );
     // One candidate that the creases alone refuse needs no explain: the reason is final.
     expect(hintRole()).toBe('alert');
     expect(hint().textContent).toBe('Can’t fit: the creases don’t allow C in front of A.');
   });
 
   it('names what a sentence clashes with, marks the row, and pointing at the reason strengthens the tints (Round3:473)', () => {
-    const one = play(commits(play(fits(picked(opened().state, 2, 0)).state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5)));
+    const one = play(
+      commits(
+        play(fits(picked(opened().state, 2, 0)).state, { type: 'add' }),
+        Uint32Array.of(2, 3, 4, 5)
+      )
+    );
     const asked = picked(one.state, 2, 3);
     const preview = lastOf(asked.effects, 'preview');
-    const cantFit = play(asked, { type: 'previewed', request: preview.request, facts: { verdict: 'cant_fit', constraints: [0, 1] } });
+    const cantFit = play(asked, {
+      type: 'previewed',
+      request: preview.request,
+      facts: { verdict: 'cant_fit', constraints: [0, 1] },
+    });
     const explain = lastOf(cantFit.effects, 'explain');
     draw(cantFit.state);
     expect(hint().textContent).toBe('Can’t fit. Finding what it clashes with…');
@@ -255,7 +310,9 @@ describe('the sentence builder', () => {
         facts: { verdict: 'clash', constraints: [0, 1], faces: [0, 2, 3], minimal: true },
       }).state
     );
-    expect(hint().textContent).toBe('Can’t fit: with the creases, C in front of D clashes with C in front of A.');
+    expect(hint().textContent).toBe(
+      'Can’t fit: with the creases, C in front of D clashes with C in front of A.'
+    );
     expect(button('Add constraint').getAttribute('aria-disabled')).toBe('true');
     expect(host.querySelector('li[data-mark="clash"]')).not.toBeNull();
     act(() => hint().dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
@@ -266,7 +323,10 @@ describe('the sentence builder', () => {
   it('a check that ran out says so quietly, with Keep trying in the line (D8)', () => {
     const asked = picked(opened().state, 2, 0);
     const preview = lastOf(asked.effects, 'preview');
-    draw(play(asked, { type: 'previewed', request: preview.request, facts: { verdict: 'timed_out' } }).state);
+    draw(
+      play(asked, { type: 'previewed', request: preview.request, facts: { verdict: 'timed_out' } })
+        .state
+    );
     expect(hint().textContent).toBe('Couldn’t check C in front of A in time.Keep trying');
     expect(button('Add constraint').getAttribute('aria-disabled')).toBe('true');
     click(byRole(hint(), 'button', 'Keep trying'));
@@ -274,10 +334,16 @@ describe('the sentence builder', () => {
   });
 
   it('holds several objects, each a chip that removes it, and Add says “Add constraints” (A5, D21)', () => {
-    const two = play(opened(), { type: 'face_picked', face: 2, origin: 'pattern' }, { type: 'face_picked', face: 3, origin: 'folded' }, { type: 'face_picked', face: 0, origin: 'folded' });
+    const two = play(
+      opened(),
+      { type: 'face_picked', face: 2, origin: 'pattern' },
+      { type: 'face_picked', face: 3, origin: 'folded' },
+      { type: 'face_picked', face: 0, origin: 'folded' }
+    );
     draw(fits(two, 7, SPOTS, changedSpots()).state);
     expect(button('Objects: A, D. Choose more from a list')).toBeDefined();
-    expect(hint().textContent).toBe('Pick more faces to add them, or a picked face to remove it.');
+    // Objects picked to keep, with Shift or from a menu: a plain click would add at once.
+    expect(hint().textContent).toBe('Shift-click to pick more faces or remove one.');
     expect(button('Add constraints').getAttribute('aria-disabled')).toBeNull();
     click(button('Remove D'));
     click(button('Clear the objects'));
@@ -288,7 +354,12 @@ describe('the sentence builder', () => {
   });
 
   it('keeps the focus in the dialog when a chip or a slot’s × goes from the keyboard', () => {
-    const two = play(opened(), { type: 'face_picked', face: 2, origin: 'pattern' }, { type: 'face_picked', face: 3, origin: 'folded' }, { type: 'face_picked', face: 0, origin: 'folded' });
+    const two = play(
+      opened(),
+      { type: 'face_picked', face: 2, origin: 'pattern' },
+      { type: 'face_picked', face: 3, origin: 'folded' },
+      { type: 'face_picked', face: 0, origin: 'folded' }
+    );
     draw(fits(two, 7, SPOTS, changedSpots()).state, { live: true });
     // A chip removed: the next chip takes the focus, and after the last, the object field.
     act(() => button('Remove A').focus());
@@ -315,20 +386,65 @@ describe('the sentence builder', () => {
 
   it('asks for the tinted faces past the label cap, and to zoom in when they have no letters (D7)', () => {
     const pairs = Uint32Array.from(Array.from({ length: 60 }, (_, k) => [0, k + 1]).flat());
-    const many = play(opened(openFactsOf({ faces: 61, openPairs: pairs, frontUp: new Uint8Array(61), stacks: sidesOf([Array.from({ length: 61 }, (_, f) => f)]) })), { type: 'face_picked', face: 0, origin: 'pattern' });
+    const many = play(
+      opened(
+        openFactsOf({
+          faces: 61,
+          openPairs: pairs,
+          frontUp: new Uint8Array(61),
+          stacks: sidesOf([Array.from({ length: 61 }, (_, f) => f)]),
+        })
+      ),
+      { type: 'face_picked', face: 0, origin: 'pattern' }
+    );
     draw(many.state);
     expect(hint().textContent).toBe('Pick one of the 60 tinted faces');
     act(() => root.unmount());
     root = createRoot(host);
     draw(many.state, { unlettered: true });
-    expect(hint().textContent).toBe('Pick one of the 60 tinted faces. Zoom in to see their letters.');
+    expect(hint().textContent).toBe(
+      'Pick one of the 60 tinted faces. Zoom in to see their letters.'
+    );
+  });
+
+  it('says Shift+click picks several where a pointer can hold Shift, and only with more than one face to pick', () => {
+    draw(play(opened(), { type: 'face_picked', face: 2, origin: 'pattern' }).state, {
+      shiftPicks: true,
+    });
+    expect(hint().textContent).toBe(
+      'Pick one of the 2 labelled faces · Shift-click to pick several'
+    );
+    act(() => root.unmount());
+    root = createRoot(host);
+    // A finger has no Shift.
+    draw(play(opened(), { type: 'face_picked', face: 2, origin: 'pattern' }).state, {
+      shiftPicks: false,
+    });
+    expect(hint().textContent).toBe('Pick one of the 2 labelled faces');
+    act(() => root.unmount());
+    root = createRoot(host);
+    // Face A's one open face: nothing to pick several of.
+    draw(play(opened(), { type: 'face_picked', face: 0, origin: 'pattern' }).state, {
+      shiftPicks: true,
+    });
+    expect(hint().textContent).toBe('Pick the labelled face');
+  });
+
+  it('says what an Add in the worker adds, rather than how to build the sentence', () => {
+    const adding = play(fits(picked(opened().state, 2, 0)).state, { type: 'add' });
+    draw(adding.state);
+    expect(hint().textContent).toBe('Adding C in front of A…');
+    expect(button('Add constraint').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('opens on the verb picked, previews the verb under the focus, and lets go as the pointer leaves or it closes (Round3:455-457, 893, 929)', async () => {
     draw(picked(opened().state, 2, 0).state);
     key(button('Verb: in front of'), 'Enter');
     const menu = byRole(document.body, 'menu', 'Verb');
-    expect(allByRole(menu, 'menuitemradio').map((row) => row.textContent)).toEqual(['in front of', 'behind']);
+    expect(allByRole(menu, 'menuitemradio').map((row) => row.textContent)).toEqual([
+      'in front of',
+      'behind',
+    ]);
     await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     // From the keyboard it opens on the verb already picked, and previews nothing on the way.
     expect(document.activeElement).toBe(byRole(menu, 'menuitemradio', 'in front of'));
@@ -347,13 +463,9 @@ describe('the sentence builder', () => {
     const { state } = draw(counted(opened()), { live: true });
     key(button('Subject: pick a face'), 'Enter');
     const subjects = byRole(document.body, 'menu', 'Subjects');
-    expect(allByRole(subjects, 'menuitemradio').map((row) => row.getAttribute('aria-label'))).toEqual([
-      'Face A',
-      'Face C',
-      'Face D',
-      'Face E',
-      'Face F',
-    ]);
+    expect(
+      allByRole(subjects, 'menuitemradio').map((row) => row.getAttribute('aria-label'))
+    ).toEqual(['Face A', 'Face C', 'Face D', 'Face E', 'Face F']);
     click(byRole(subjects, 'menuitemradio', 'Face C'));
     expect(state().sentence.subject).toBe(2);
     expect(state().sentence.subjectOrigin).toBe('menu');
@@ -372,7 +484,11 @@ describe('the sentence builder', () => {
   it('lights a slot’s faces while the pointer is on the slot, not on its menu, so a menu closing under the pointer leaves none lit', () => {
     const { state } = draw(picked(opened().state, 2, 0).state, { live: true });
     const over = (element: Element, from: Element | null = null) =>
-      act(() => element.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: from })));
+      act(() =>
+        element.dispatchEvent(
+          new PointerEvent('pointerover', { bubbles: true, relatedTarget: from })
+        )
+      );
     const slot = button(/^Subject: face C/);
     key(slot, 'Enter');
     const face = byRole(byRole(document.body, 'menu', 'Subjects'), 'menuitemradio', 'Face A');
@@ -394,8 +510,20 @@ describe('the sentence builder', () => {
       restore: {
         outcome: { kind: 'clash', constraints: [0, 1] },
         carried: [
-          carried({ index: 0, status: { status: 'clashing' }, subject: 4, object: 5, constraint: [4, 5, 1] }),
-          carried({ index: 1, status: { status: 'clashing' }, subject: 5, object: 4, constraint: [5, 4, 1] }),
+          carried({
+            index: 0,
+            status: { status: 'clashing' },
+            subject: 4,
+            object: 5,
+            constraint: [4, 5, 1],
+          }),
+          carried({
+            index: 1,
+            status: { status: 'clashing' },
+            subject: 5,
+            object: 4,
+            constraint: [5, 4, 1],
+          }),
         ],
       },
     });
@@ -404,7 +532,9 @@ describe('the sentence builder', () => {
     expect(statusRegion().querySelector('[data-state]')?.getAttribute('data-state')).toBe('danger');
     expect(hintRole()).toBe('alert');
     // F shows its back from the front: E on F's front side is behind it, as the list reads.
-    expect(hint().textContent).toBe('Can’t fit: with the new creases, E behind F clashes with F in front of E. Remove one to apply.');
+    expect(hint().textContent).toBe(
+      'Can’t fit: with the new creases, E behind F clashes with F in front of E. Remove one to apply.'
+    );
     expect(button('Subject: pick a face').getAttribute('aria-disabled')).toBe('true');
     expect(host.querySelectorAll('li[data-mark="clash"]')).toHaveLength(2);
   });
@@ -413,14 +543,24 @@ describe('the sentence builder', () => {
 describe('the constraints list', () => {
   /** Opened, then C in front of A and D added as one sentence. */
   function compound(): Played {
-    const two = play(opened(), { type: 'face_picked', face: 2, origin: 'pattern' }, { type: 'face_picked', face: 0, origin: 'folded' }, { type: 'face_picked', face: 3, origin: 'folded' });
-    return commits(play(fits(two, 7, SPOTS, changedSpots()).state, { type: 'add' }), Uint32Array.of(4, 5));
+    const two = play(
+      opened(),
+      { type: 'face_picked', face: 2, origin: 'pattern' },
+      { type: 'face_picked', face: 0, origin: 'folded' },
+      { type: 'face_picked', face: 3, origin: 'folded' }
+    );
+    return commits(
+      play(fits(two, 7, SPOTS, changedSpots()).state, { type: 'add' }),
+      Uint32Array.of(4, 5)
+    );
   }
 
   it('is empty, with its sentence, until a constraint is added (A3)', () => {
     draw(counted(opened()));
     expect(byRole(host, 'region', 'Constraints')).toBeDefined();
-    expect(host.textContent).toContain('None yet. Each constraint you add is listed here as its sentence, in the order made.');
+    expect(host.textContent).toContain(
+      'None yet. Each constraint you add is listed here as its sentence, in the order made.'
+    );
     expect(button('Undo').getAttribute('aria-disabled')).toBe('true');
     expect(button('Clear all').getAttribute('aria-disabled')).toBe('true');
   });
@@ -477,7 +617,9 @@ describe('the constraints list', () => {
     act(() => row.blur());
     expect(sent.at(-1)).toEqual({ type: 'row_hovered', key: null });
     const item = row.closest('li')!;
-    act(() => item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
+    act(() =>
+      item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+    );
     expect(sent.at(-1)).toMatchObject({ type: 'row_hovered', key: expect.any(String) });
   });
 
@@ -489,7 +631,9 @@ describe('the constraints list', () => {
     expect(button('Undo').getAttribute('aria-disabled')).toBe('true');
     act(() => button('Undo').focus());
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 50)));
-    expect(byRole(document.body, 'tooltip', /^Undo waits/).textContent).toBe('Undo waits for the change in progress');
+    expect(byRole(document.body, 'tooltip', /^Undo waits/).textContent).toBe(
+      'Undo waits for the change in progress'
+    );
   });
 
   it('undoes, redoes and clears all from its head', () => {
@@ -507,8 +651,22 @@ describe('the constraints list', () => {
       restore: {
         outcome: { kind: 'applied' },
         carried: [
-          carried({ index: 1, status: { status: 'ambiguous' }, subject: 4, object: 5, objectState: 'ambiguous', constraint: null }),
-          carried({ index: 2, status: { status: 'gone', cause: 'face_gone' }, subject: null, subjectState: 'gone', object: 3, constraint: null }),
+          carried({
+            index: 1,
+            status: { status: 'ambiguous' },
+            subject: 4,
+            object: 5,
+            objectState: 'ambiguous',
+            constraint: null,
+          }),
+          carried({
+            index: 2,
+            status: { status: 'gone', cause: 'face_gone' },
+            subject: null,
+            subjectState: 'gone',
+            object: 3,
+            constraint: null,
+          }),
         ],
       },
     });
@@ -528,11 +686,20 @@ describe('the constraints list', () => {
       restore: {
         outcome: { kind: 'applied' },
         carried: [
-          carried({ index: 0, status: { status: 'gone', cause: 'face_gone' }, subject: 3, object: null, objectState: 'gone', constraint: null }),
+          carried({
+            index: 0,
+            status: { status: 'gone', cause: 'face_gone' },
+            subject: 3,
+            object: null,
+            objectState: 'gone',
+            constraint: null,
+          }),
         ],
       },
     });
     draw(opened(facts, { hasRecord: true }).state);
-    expect(button('D against a face that no longer exists').title).toBe('Not applied: the face D was ordered against no longer exists.');
+    expect(button('D against a face that no longer exists').title).toBe(
+      'Not applied: the face D was ordered against no longer exists.'
+    );
   });
 });

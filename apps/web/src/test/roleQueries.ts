@@ -13,7 +13,8 @@ const IMPLICIT_ROLES: Readonly<Record<string, string>> = {
   complementary: 'aside:not([role])',
   // A `<section>` is a region only when it has a name.
   region: 'section[aria-label]:not([role]), section[aria-labelledby]:not([role])',
-  heading: 'h1:not([role]), h2:not([role]), h3:not([role]), h4:not([role]), h5:not([role]), h6:not([role])',
+  heading:
+    'h1:not([role]), h2:not([role]), h3:not([role]), h4:not([role]), h5:not([role]), h6:not([role])',
 };
 
 /** The text a node contributes to a name from its content. */
@@ -72,7 +73,11 @@ export function byRole(root: ParentNode, role: string, name: string | RegExp): H
 }
 
 /** The element under `root` with the role and name, or null when there is none. */
-export function queryByRole(root: ParentNode, role: string, name: string | RegExp): HTMLElement | null {
+export function queryByRole(
+  root: ParentNode,
+  role: string,
+  name: string | RegExp
+): HTMLElement | null {
   return (
     allByRole(root, role).find((element) => {
       const accessible = accessibleName(element);

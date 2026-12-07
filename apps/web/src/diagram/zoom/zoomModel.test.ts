@@ -47,8 +47,17 @@ const ids = () => 'annotation-1';
 describe('an enlarge area', () => {
   it('is laid as a circle from opposite corners, or a click’s standard size, unsnapped', () => {
     const frame = { width: 1, height: 0.8 };
-    expect(createAnnotation('zoom', [0.1, 0.2], [0.7, 0.8], frame, ids)).toEqual(circle({ id: 'annotation-1', radius: expect.closeTo(0.3, 12), from: [expect.closeTo(0.4, 12), 0.5], to: [expect.closeTo(0.4, 12), 0.5] }));
-    expect(createAnnotation('zoom', [0.4, 0.5], [0.4, 0.501], frame, ids)).toEqual(circle({ id: 'annotation-1', radius: ZOOM_CLICK.radius }));
+    expect(createAnnotation('zoom', [0.1, 0.2], [0.7, 0.8], frame, ids)).toEqual(
+      circle({
+        id: 'annotation-1',
+        radius: expect.closeTo(0.3, 12),
+        from: [expect.closeTo(0.4, 12), 0.5],
+        to: [expect.closeTo(0.4, 12), 0.5],
+      })
+    );
+    expect(createAnnotation('zoom', [0.4, 0.5], [0.4, 0.501], frame, ids)).toEqual(
+      circle({ id: 'annotation-1', radius: ZOOM_CLICK.radius })
+    );
   });
 
   it('is drawn corner to corner as a rounded rectangle; square with Shift, from its middle with Alt', () => {
@@ -67,7 +76,10 @@ describe('an enlarge area', () => {
     expect(middle.from).toEqual([0.5, 0.5]);
     expect(middle.size![0]).toBeCloseTo(0.2, 12);
     expect(middle.size![1]).toBeCloseTo(0.1, 12);
-    expect(zoomAreaFromCorners([0.5, 0.5], [0.5, 0.5], {}, ids)).toMatchObject({ from: [0.5, 0.5], size: [0.3, 0.3] });
+    expect(zoomAreaFromCorners([0.5, 0.5], [0.5, 0.5], {}, ids)).toMatchObject({
+      from: [0.5, 0.5],
+      size: [0.3, 0.3],
+    });
   });
 
   it('draws its frames by its shape when no edge is chosen: a circle cut, a rounded rectangle whole; a chosen one kept', () => {
@@ -86,7 +98,10 @@ describe('an enlarge area', () => {
     expect(square.radius).toBeUndefined();
     expect(withZoomShape(square, 'circle')).toEqual(circle());
     expect(withZoomShape(rounded({ angle: 30 }), 'circle')).toEqual(circle());
-    expect(outlineAsShape({ centre: [1, 2], size: [3, 5], angle: 10 }, 'circle')).toEqual({ centre: [1, 2], radius: 2.5 });
+    expect(outlineAsShape({ centre: [1, 2], size: [3, 5], angle: 10 }, 'circle')).toEqual({
+      centre: [1, 2],
+      radius: 2.5,
+    });
     const already = circle();
     expect(withZoomShape(already, 'circle')).toBe(already);
   });
@@ -109,7 +124,9 @@ describe('an enlarge area', () => {
     expect(cleanAnnotation(circle({ to: [0.9, 0.9] })).to).toEqual([0.4, 0.5]);
     expect(cleanAnnotation(circle({ radius: 5 })).radius).toBe(1);
     expect(cleanAnnotation(circle({ radius: 0.2, size: [0.3, 0.3] }))).toEqual(circle());
-    expect(cleanAnnotation(circle({ radius: undefined }))).toEqual(circle({ radius: ZOOM_CLICK.radius }));
+    expect(cleanAnnotation(circle({ radius: undefined }))).toEqual(
+      circle({ radius: ZOOM_CLICK.radius })
+    );
     expect(cleanAnnotation(rounded({ size: [9, 0.001] })).size).toEqual([2, 0.015]);
     expect(cleanAnnotation(circle({ angle: 30 })).angle).toBeUndefined();
     expect(cleanAnnotation(rounded({ angle: 30 })).angle).toBe(30);
@@ -121,7 +138,11 @@ describe('an enlarge area', () => {
 
   it('is an outline: its centre, and a circle’s radius or a rounded rectangle’s size and turn', () => {
     expect(zoomOutlineOf(circle())).toEqual({ centre: [0.4, 0.5], radius: 0.2 });
-    expect(zoomOutlineOf(rounded({ angle: 15 }))).toEqual({ centre: [0.4, 0.5], size: [0.4, 0.2], angle: 15 });
+    expect(zoomOutlineOf(rounded({ angle: 15 }))).toEqual({
+      centre: [0.4, 0.5],
+      size: [0.4, 0.2],
+      angle: 15,
+    });
     expect(zoomShapeOf(zoomOutlineOf(rounded()))).toBe('rounded');
     expect(zoomCornerRadius(zoomOutlineOf(rounded()))).toBeCloseTo(ZOOM_CORNER * 0.2, 12);
   });
@@ -161,7 +182,10 @@ describe('carrying an area with its picture', () => {
   });
 
   it('mirrors a rounded rectangle’s turn with the side, and its anchor stays on the paper', () => {
-    const mirrored = carryAnnotation(rounded({ angle: 30, anchor: [12, 34] }), mirrorMove({ width: 1, height: 1 }));
+    const mirrored = carryAnnotation(
+      rounded({ angle: 30, anchor: [12, 34] }),
+      mirrorMove({ width: 1, height: 1 })
+    );
     expect(mirrored.from).toEqual([0.6, 0.5]);
     expect(mirrored.angle).toBeCloseTo(150, 9);
     expect(mirrored.anchor).toEqual([12, 34]);
@@ -187,11 +211,17 @@ describe('an outline’s geometry', () => {
     const outline = zoomOutlineOf(rounded({ angle: 30 }));
     expect(points).toHaveLength(4 * 33);
     for (const point of points) expect(distanceToRim(outline, point)).toBeLessThan(1e-12);
-    for (const point of zoomOutlinePoints(zoomOutlineOf(circle()))) expect(distanceToRim(zoomOutlineOf(circle()), point)).toBeLessThan(1e-12);
+    for (const point of zoomOutlinePoints(zoomOutlineOf(circle())))
+      expect(distanceToRim(zoomOutlineOf(circle()), point)).toBeLessThan(1e-12);
   });
 
   it('has a window, its upright box: a circle’s square, a turned rectangle’s bounds', () => {
-    expect(frameWindow(zoomOutlineOf(circle()))).toEqual({ x: 0.2, y: 0.3, width: 0.4, height: 0.4 });
+    expect(frameWindow(zoomOutlineOf(circle()))).toEqual({
+      x: 0.2,
+      y: 0.3,
+      width: 0.4,
+      height: 0.4,
+    });
     const upright = frameWindow(zoomOutlineOf(rounded()));
     expect(upright.x).toBeCloseTo(0.2, 12);
     expect(upright.width).toBeCloseTo(0.4, 12);
@@ -220,10 +250,16 @@ describe('a rectangle’s turn', () => {
 
 describe('a line through a frame (Zach, 2026-10-07)', () => {
   const circle = { centre: [0.5, 0.5] as PicturePoint, radius: 0.2 };
-  const at = (from: PicturePoint, to: PicturePoint, t: number): PicturePoint => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+  const at = (from: PicturePoint, to: PicturePoint, t: number): PicturePoint => [
+    from[0] + (to[0] - from[0]) * t,
+    from[1] + (to[1] - from[1]) * t,
+  ];
 
   it('is inside a circle over one stretch, its ends on the rim', () => {
-    const [from, to]: PicturePoint[] = [[0.5, -0.5], [0.5, 1.5]];
+    const [from, to]: PicturePoint[] = [
+      [0.5, -0.5],
+      [0.5, 1.5],
+    ];
     const [start, end] = stretchInside(circle, from, to)!;
     expect(start).toBeCloseTo(0.4, 9);
     expect(end).toBeCloseTo(0.6, 9);
@@ -233,8 +269,15 @@ describe('a line through a frame (Zach, 2026-10-07)', () => {
   });
 
   it('is inside a turned rounded rectangle where its outline holds it, its ends on the rim', () => {
-    const outline = { centre: [0.5, 0.5] as PicturePoint, size: [0.4, 0.2] as [number, number], angle: 30 };
-    const [from, to]: PicturePoint[] = [[-0.5, 0.2], [1.5, 0.9]];
+    const outline = {
+      centre: [0.5, 0.5] as PicturePoint,
+      size: [0.4, 0.2] as [number, number],
+      angle: 30,
+    };
+    const [from, to]: PicturePoint[] = [
+      [-0.5, 0.2],
+      [1.5, 0.9],
+    ];
     const [start, end] = stretchInside(outline, from, to)!;
     expect(start).toBeLessThan(end);
     expect(distanceToRim(outline, at(from, to, start))).toBeLessThan(1e-9);

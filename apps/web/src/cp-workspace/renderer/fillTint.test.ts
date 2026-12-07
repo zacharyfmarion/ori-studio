@@ -11,7 +11,10 @@ const accent: Rgba = [0.2, 0.4, 1, 0.8];
 
 /** The fill's triangles, three corners each. */
 function trianglesOf(fill: FillGeometry): Point[][] {
-  const corners = Array.from({ length: fill.count }, (_, k) => ({ x: fill.position[k * 2]!, y: fill.position[k * 2 + 1]! }));
+  const corners = Array.from({ length: fill.count }, (_, k) => ({
+    x: fill.position[k * 2]!,
+    y: fill.position[k * 2 + 1]!,
+  }));
   return Array.from({ length: fill.count / 3 }, (_, k) => corners.slice(k * 3, k * 3 + 3));
 }
 
@@ -72,7 +75,10 @@ describe('cell fills', () => {
     const fill = cellsFill(index, [1, 2], accent, TINT.picked)!;
     const triangles = trianglesOf(fill);
     expect(triangles).toHaveLength(6);
-    expect(triangles.slice(0, 4).reduce((sum, triangle) => sum + area(triangle), 0)).toBeCloseTo(0.75, 6);
+    expect(triangles.slice(0, 4).reduce((sum, triangle) => sum + area(triangle), 0)).toBeCloseTo(
+      0.75,
+      6
+    );
     expect(triangles.slice(4).every((triangle) => triangle.every(({ x }) => x >= 3))).toBe(true);
     expect(cellsFill(index, [], accent, TINT.picked)).toBeNull();
     expect(cellsFill(index, [9], accent, TINT.picked)).toBeNull();
@@ -85,7 +91,9 @@ describe('cell fills', () => {
     expect(Array.from(fill.position.slice(0, 12))).toEqual([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
     expect(cellsHoldingFill(index, new Set([5]), accent, TINT.faint)).toBeNull();
     // A cell's triangles are worked out once, and come back the same.
-    expect(Array.from(cellsHoldingFill(index, new Set([2]), accent, TINT.faint)!.position)).toEqual(Array.from(fill.position));
+    expect(Array.from(cellsHoldingFill(index, new Set([2]), accent, TINT.faint)!.position)).toEqual(
+      Array.from(fill.position)
+    );
   });
 });
 
@@ -95,7 +103,10 @@ describe('joinFills', () => {
     const b = ringsFill([ell], accent, TINT.picked)!;
     const both = joinFills(a, b)!;
     expect(both.count).toBe(a.count + b.count);
-    expect(Array.from(both.position)).toEqual([...Array.from(a.position), ...Array.from(b.position)]);
+    expect(Array.from(both.position)).toEqual([
+      ...Array.from(a.position),
+      ...Array.from(b.position),
+    ]);
     expect(Array.from(both.color)).toEqual([...Array.from(a.color), ...Array.from(b.color)]);
     expect(joinFills(a, null)).toBe(a);
     expect(joinFills(null, b)).toBe(b);

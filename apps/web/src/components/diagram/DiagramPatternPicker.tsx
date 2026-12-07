@@ -53,7 +53,9 @@ export function DiagramPatternPicker({
   const list = useRef<HTMLDivElement | null>(null);
   const count = sheets.status === 'ready' ? sheets.sheets.length : 0;
   const selectedIndex =
-    sheets.status === 'ready' ? sheets.sheets.findIndex((sheet) => sheet.sheet.id === selectedId) : -1;
+    sheets.status === 'ready'
+      ? sheets.sheets.findIndex((sheet) => sheet.sheet.id === selectedId)
+      : -1;
   // The tab stop: the pattern last moved to, else the one the step shows, else the first.
   const [moved, setMoved] = useState<number | null>(null);
   const active = Math.min(moved ?? Math.max(selectedIndex, 0), Math.max(count - 1, 0));
@@ -78,7 +80,9 @@ export function DiagramPatternPicker({
       </div>
       {sheets.status !== 'no-pattern' && (
         <div className={styles.showAs}>
-          <span className={styles.showAsLabel}>{t('panels:diagram.picture.showAs', 'Show as')}</span>
+          <span className={styles.showAsLabel}>
+            {t('panels:diagram.picture.showAs', 'Show as')}
+          </span>
           <SegmentedControl<DiagramShowAs>
             size="sm"
             aria-label={t('panels:diagram.picture.showAs', 'Show as')}
@@ -101,7 +105,9 @@ export function DiagramPatternPicker({
         >
           {sheets.sheets.map((sheet, index) => {
             const selected = sheet.sheet.id === selectedId;
-            const name = t('panels:diagram.picker.pattern', 'Pattern {{number}}', { number: index + 1 });
+            const name = t('panels:diagram.picker.pattern', 'Pattern {{number}}', {
+              number: index + 1,
+            });
             return (
               <button
                 key={sheet.sheet.id}
@@ -155,7 +161,10 @@ function nextIndex(key: string, from: number, count: number): number | null {
   }
 }
 
-function statusNote(sheets: DiagramPatternSheets, t: (key: string, fallback: string) => string): string {
+function statusNote(
+  sheets: DiagramPatternSheets,
+  t: (key: string, fallback: string) => string
+): string {
   switch (sheets.status) {
     case 'no-pattern':
       return t('panels:diagram.picker.noPattern', 'Open a crease pattern in Edit to link one.');

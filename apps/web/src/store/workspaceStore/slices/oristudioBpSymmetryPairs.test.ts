@@ -4,7 +4,10 @@ import {
   singleBoxPleatDesignTab,
 } from '../designTabs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioBpDocumentState, OristudioBpTreeView } from '../../../engine/oristudioBpTypes';
+import type {
+  OristudioBpDocumentState,
+  OristudioBpTreeView,
+} from '../../../engine/oristudioBpTypes';
 
 /**
  * The three verbs that change the pairing by hand: Pair with mirror, Pair all

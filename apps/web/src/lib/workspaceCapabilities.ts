@@ -291,7 +291,10 @@ export function getWorkspaceCapabilities(
   // whose tree has edges. Its own busy flag is separate from the TreeMaker
   // `status` machine.
   const canOptimizeBpLayout =
-    isBpContext && input.hasBoxPleatDocument && input.boxPleatTreeEdgeCount > 0 && !input.boxPleatBusy;
+    isBpContext &&
+    input.hasBoxPleatDocument &&
+    input.boxPleatTreeEdgeCount > 0 &&
+    !input.boxPleatBusy;
   // Doubling and halving the layout grid are gated on the conditions the kernel
   // enforces, so the menu can say why it is disabled rather than failing after
   // the click.
@@ -366,10 +369,16 @@ export function getWorkspaceCapabilities(
       canEditCp,
       t('common:capability.importAdd', 'Import (Add)...'),
       canEditCp
-        ? t('common:capability.importCreasePatternBeside', 'Import a crease pattern beside the current one')
+        ? t(
+            'common:capability.importCreasePatternBeside',
+            'Import a crease pattern beside the current one'
+          )
         : input.hasEditableCreasePattern
           ? busyReason(input.status, t)
-          : t('common:capability.openEditableCpBeforeImporting', 'Open an editable crease pattern before importing')
+          : t(
+              'common:capability.openEditableCpBeforeImporting',
+              'Open an editable crease pattern before importing'
+            )
     ),
     'file.detectCpImage': {
       ...capability(
@@ -377,7 +386,10 @@ export function getWorkspaceCapabilities(
         t('common:capability.detectCpFromImage', 'Detect CP from Image...'),
         isBusy
           ? busyReason(input.status, t)
-          : t('common:capability.detectSquareCpFromImage', 'Detect a square crease pattern from an image')
+          : t(
+              'common:capability.detectSquareCpFromImage',
+              'Detect a square crease pattern from an image'
+            )
       ),
       // Hidden, not disabled: a build without the runtime has nothing to offer,
       // and a phone has no layout for the dialog.
@@ -389,38 +401,83 @@ export function getWorkspaceCapabilities(
       input.canSaveDesign || (input.hasProjectDocument && !canSaveEditableCreasePattern)
         ? busyOr(t('common:capability.saveProject', 'Save Ori Studio project'), input.status, t)
         : canSaveEditableCreasePattern
-          ? busyOr(t('common:capability.saveEditableCpAsProject', 'Save editable crease pattern as an Ori Studio project'), input.status, t)
-          : t('common:capability.editableCpKernelUnavailable', 'Editable crease-pattern kernel is unavailable')
+          ? busyOr(
+              t(
+                'common:capability.saveEditableCpAsProject',
+                'Save editable crease pattern as an Ori Studio project'
+              ),
+              input.status,
+              t
+            )
+          : t(
+              'common:capability.editableCpKernelUnavailable',
+              'Editable crease-pattern kernel is unavailable'
+            )
     ),
     'file.saveAs': capability(
       canSaveProject && !isBusy,
       t('common:capability.saveAs', 'Save As...'),
       input.canSaveDesign || (input.hasProjectDocument && !canSaveEditableCreasePattern)
-        ? busyOr(t('common:capability.saveProjectAsNewFile', 'Save Ori Studio project as a new file'), input.status, t)
+        ? busyOr(
+            t('common:capability.saveProjectAsNewFile', 'Save Ori Studio project as a new file'),
+            input.status,
+            t
+          )
         : canSaveEditableCreasePattern
-          ? busyOr(t('common:capability.saveEditableCpAsNewProject', 'Save editable crease pattern as a new Ori Studio project'), input.status, t)
-          : t('common:capability.editableCpKernelUnavailable', 'Editable crease-pattern kernel is unavailable')
+          ? busyOr(
+              t(
+                'common:capability.saveEditableCpAsNewProject',
+                'Save editable crease pattern as a new Ori Studio project'
+              ),
+              input.status,
+              t
+            )
+          : t(
+              'common:capability.editableCpKernelUnavailable',
+              'Editable crease-pattern kernel is unavailable'
+            )
     ),
     'file.exportV5': capability(
       treeMode && !isBusy,
       t('common:capability.exportTreeMaker5', 'Export TreeMaker 5...'),
       treeMode
-        ? busyOr(t('common:capability.exportTreeMaker5Project', 'Export TreeMaker 5 project'), input.status, t)
-        : t('common:capability.treeMaker5ExportRequiresTree', 'TreeMaker 5 export requires a tree document')
+        ? busyOr(
+            t('common:capability.exportTreeMaker5Project', 'Export TreeMaker 5 project'),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.treeMaker5ExportRequiresTree',
+            'TreeMaker 5 export requires a tree document'
+          )
     ),
     'file.exportV4': capability(
       treeMode && !isBusy,
       t('common:capability.exportTreeMaker4', 'Export TreeMaker 4...'),
       treeMode
-        ? busyOr(t('common:capability.exportTreeMaker4Project', 'Export TreeMaker 4 project'), input.status, t)
-        : t('common:capability.treeMaker4ExportRequiresTree', 'TreeMaker 4 export requires a tree document')
+        ? busyOr(
+            t('common:capability.exportTreeMaker4Project', 'Export TreeMaker 4 project'),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.treeMaker4ExportRequiresTree',
+            'TreeMaker 4 export requires a tree document'
+          )
     ),
     'file.exportCp': capability(
       canExportEditableCp && !isBusy,
       t('common:capability.exportCp', 'Export CP...'),
       canExportEditableCp
-        ? busyOr(t('common:capability.exportEditableCpAsCp', 'Export editable crease pattern as CP'), input.status, t)
-        : t('common:capability.openEditableCpBeforeExportingCp', 'Open an editable crease pattern before exporting CP')
+        ? busyOr(
+            t('common:capability.exportEditableCpAsCp', 'Export editable crease pattern as CP'),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.openEditableCpBeforeExportingCp',
+            'Open an editable crease pattern before exporting CP'
+          )
     ),
     'file.exportFold': capability(
       (canExportTreeFold || canExportEditableOrImportedFold) && !isBusy,
@@ -428,8 +485,14 @@ export function getWorkspaceCapabilities(
       canExportTreeFold || canExportEditableOrImportedFold
         ? busyOr(t('common:capability.exportFoldDocument', 'Export FOLD document'), input.status, t)
         : treeMode
-          ? t('common:capability.buildCpBeforeExportingFold', 'Build a crease pattern before exporting FOLD')
-          : t('common:capability.openCpBeforeExportingFold', 'Open a crease pattern before exporting FOLD')
+          ? t(
+              'common:capability.buildCpBeforeExportingFold',
+              'Build a crease pattern before exporting FOLD'
+            )
+          : t(
+              'common:capability.openCpBeforeExportingFold',
+              'Open a crease pattern before exporting FOLD'
+            )
     ),
     // Folded-form exports. No menu entry: they belong to the simulator surface,
     // which will drive the store actions directly, so these gate that surface
@@ -443,60 +506,118 @@ export function getWorkspaceCapabilities(
       t('common:capability.exportFoldedFold', 'Export Folded FOLD...'),
       canExportTreeFold || canExportEditableOrImportedFold
         ? busyOr(
-            t('common:capability.exportFoldedFoldDocument', 'Export the simulated folded form as FOLD'),
+            t(
+              'common:capability.exportFoldedFoldDocument',
+              'Export the simulated folded form as FOLD'
+            ),
             input.status,
             t
           )
-        : t('common:capability.simulateBeforeExportingFolded', 'Simulate a crease pattern before exporting its folded form')
+        : t(
+            'common:capability.simulateBeforeExportingFolded',
+            'Simulate a crease pattern before exporting its folded form'
+          )
     ),
     'file.exportObj': capability(
       (canExportTreeFold || canExportEditableOrImportedFold) && !isBusy,
       t('common:capability.exportObj', 'Export OBJ...'),
       canExportTreeFold || canExportEditableOrImportedFold
-        ? busyOr(t('common:capability.exportObjMesh', 'Export the simulated folded form as OBJ'), input.status, t)
-        : t('common:capability.simulateBeforeExportingFolded', 'Simulate a crease pattern before exporting its folded form')
+        ? busyOr(
+            t('common:capability.exportObjMesh', 'Export the simulated folded form as OBJ'),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.simulateBeforeExportingFolded',
+            'Simulate a crease pattern before exporting its folded form'
+          )
     ),
     'file.exportStl': capability(
       (canExportTreeFold || canExportEditableOrImportedFold) && !isBusy,
       t('common:capability.exportStl', 'Export STL...'),
       canExportTreeFold || canExportEditableOrImportedFold
-        ? busyOr(t('common:capability.exportStlMesh', 'Export the simulated folded form as STL'), input.status, t)
-        : t('common:capability.simulateBeforeExportingFolded', 'Simulate a crease pattern before exporting its folded form')
+        ? busyOr(
+            t('common:capability.exportStlMesh', 'Export the simulated folded form as STL'),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.simulateBeforeExportingFolded',
+            'Simulate a crease pattern before exporting its folded form'
+          )
     ),
     'file.exportBps': commandCapability(
       input.hasBoxPleatDocument && !isBusy,
       input.hasBoxPleatDocument,
       t('common:capability.exportBps', 'Export .bps...'),
       input.hasBoxPleatDocument
-        ? busyOr(t('common:capability.exportBoxPleatAsBps', 'Export the box-pleat design as a Box Pleating Studio .bps file'), input.status, t)
-        : t('common:capability.openBoxPleatBeforeExportingBps', 'Open a box-pleat design before exporting .bps')
+        ? busyOr(
+            t(
+              'common:capability.exportBoxPleatAsBps',
+              'Export the box-pleat design as a Box Pleating Studio .bps file'
+            ),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.openBoxPleatBeforeExportingBps',
+            'Open a box-pleat design before exporting .bps'
+          )
     ),
     'file.exportOri': capability(
       canExportEditableCp && !isBusy,
       t('common:capability.exportOri', 'Export ORI...'),
       canExportEditableCp
-        ? busyOr(t('common:capability.exportEditableCpAsOri', 'Export editable crease pattern as an Oriedita ORI document'), input.status, t)
-        : t('common:capability.openEditableCpBeforeExportingOri', 'Open an editable crease pattern before exporting ORI')
+        ? busyOr(
+            t(
+              'common:capability.exportEditableCpAsOri',
+              'Export editable crease pattern as an Oriedita ORI document'
+            ),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.openEditableCpBeforeExportingOri',
+            'Open an editable crease pattern before exporting ORI'
+          )
     ),
     'file.exportOrh': capability(
       canExportEditableCp && !isBusy,
       t('common:capability.exportOrh', 'Export ORH...'),
       canExportEditableCp
-        ? busyOr(t('common:capability.exportEditableCpAsOrh', 'Export editable crease pattern as a legacy Oriedita/Orihime ORH document'), input.status, t)
-        : t('common:capability.openEditableCpBeforeExportingOrh', 'Open an editable crease pattern before exporting ORH')
+        ? busyOr(
+            t(
+              'common:capability.exportEditableCpAsOrh',
+              'Export editable crease pattern as a legacy Oriedita/Orihime ORH document'
+            ),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.openEditableCpBeforeExportingOrh',
+            'Open an editable crease pattern before exporting ORH'
+          )
     ),
     'file.exportSvg': capability(
       canExportCreasePattern,
       t('common:capability.exportSvg', 'Export SVG...'),
       hasCreasePattern
-        ? busyOr(t('common:capability.exportCreasePatternSvg', 'Export crease pattern SVG'), input.status, t)
+        ? busyOr(
+            t('common:capability.exportCreasePatternSvg', 'Export crease pattern SVG'),
+            input.status,
+            t
+          )
         : t('common:capability.noCreasePatternToExport', 'No crease pattern to export')
     ),
     'file.exportPng': capability(
       canExportCreasePattern,
       t('common:capability.exportPng', 'Export PNG...'),
       hasCreasePattern
-        ? busyOr(t('common:capability.exportCreasePatternPng', 'Export crease pattern PNG'), input.status, t)
+        ? busyOr(
+            t('common:capability.exportCreasePatternPng', 'Export crease pattern PNG'),
+            input.status,
+            t
+          )
         : t('common:capability.noCreasePatternToExport', 'No crease pattern to export')
     ),
     // From any workspace, and while an engine works: the diagram is its own.
@@ -504,7 +625,10 @@ export function getWorkspaceCapabilities(
       input.diagramStepCount > 0,
       t('common:capability.exportDiagram', 'Export Diagram...'),
       input.diagramStepCount > 0
-        ? t('common:capability.exportDiagramHint', 'Export the diagram as a PDF, as one SVG or as a file for each step')
+        ? t(
+            'common:capability.exportDiagramHint',
+            'Export the diagram as a PDF, as one SVG or as a file for each step'
+          )
         : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
     ),
     // As the export: from any workspace, the pages the PDF would print.
@@ -512,7 +636,10 @@ export function getWorkspaceCapabilities(
       input.diagramStepCount > 0,
       t('common:capability.printDiagram', 'Print Diagram...'),
       input.diagramStepCount > 0
-        ? t('common:capability.printDiagramHint', 'Print the diagram’s pages, as the PDF prints them')
+        ? t(
+            'common:capability.printDiagramHint',
+            'Print the diagram’s pages, as the PDF prints them'
+          )
         : t('common:capability.noDiagramToPrint', 'Add a step to the diagram to print it')
     ),
     // The Diagram's and Fold's histories are their own: a TreeMaker build or
@@ -555,7 +682,9 @@ export function getWorkspaceCapabilities(
           : t('common:capability.importedCpReadOnly', 'Imported crease patterns are read-only')
     ),
     'edit.copy': capability(
-      diagramMode ? input.canCopyDiagramAnnotation : (treeMode && hasSelection) || (canEditCp && hasSelectedCpLines),
+      diagramMode
+        ? input.canCopyDiagramAnnotation
+        : (treeMode && hasSelection) || (canEditCp && hasSelectedCpLines),
       t('common:capability.copy', 'Copy'),
       diagramMode
         ? input.canCopyDiagramAnnotation
@@ -566,13 +695,17 @@ export function getWorkspaceCapabilities(
           : canEditCp
             ? hasSelectedCpLines
               ? t('common:capability.copySelectedCpLines', 'Copy selected crease-pattern lines')
-              : t('common:capability.selectCpLinesFirst', 'Select one or more crease-pattern lines first')
+              : t(
+                  'common:capability.selectCpLinesFirst',
+                  'Select one or more crease-pattern lines first'
+                )
             : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'edit.paste': capability(
       diagramMode
         ? input.canPasteDiagramAnnotations && clipboardKind === 'diagram-annotations'
-        : (treeMode && clipboardKind === 'tree' && !isBusy) || (canEditCp && clipboardKind === 'cp-lines'),
+        : (treeMode && clipboardKind === 'tree' && !isBusy) ||
+            (canEditCp && clipboardKind === 'cp-lines'),
       t('common:capability.paste', 'Paste'),
       diagramMode
         ? !input.canPasteDiagramAnnotations
@@ -582,12 +715,19 @@ export function getWorkspaceCapabilities(
             : t('common:capability.copyDiagramAnnotationFirst', 'Copy an annotation before pasting')
         : treeMode
           ? clipboardKind === 'tree'
-            ? busyOr(t('common:capability.pasteCopiedTreeParts', 'Paste copied tree parts'), input.status, t)
+            ? busyOr(
+                t('common:capability.pasteCopiedTreeParts', 'Paste copied tree parts'),
+                input.status,
+                t
+              )
             : t('common:capability.copyTreePartsBeforePasting', 'Copy tree parts before pasting')
           : canEditCp
             ? clipboardKind === 'cp-lines'
               ? t('common:capability.pasteCopiedCpLines', 'Paste copied crease-pattern lines')
-              : t('common:capability.copyCpLinesBeforePasting', 'Copy crease-pattern lines before pasting')
+              : t(
+                  'common:capability.copyCpLinesBeforePasting',
+                  'Copy crease-pattern lines before pasting'
+                )
             : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'edit.delete': capability(
@@ -602,22 +742,34 @@ export function getWorkspaceCapabilities(
         ? input.diagramDeleteTarget === 'node'
           ? t('common:capability.deleteSelectedDiagramNode', 'Delete the selected node')
           : input.diagramDeleteTarget === 'annotation'
-          ? input.hasDeletableDiagramSelection
-            ? t('common:capability.deleteSelectedDiagramAnnotation', 'Delete the selected annotation')
-            : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
-          : input.hasDeletableDiagramSelection
-            ? t('common:capability.deleteSelectedDiagramStep', 'Delete the selected step')
-            : t('common:capability.selectDiagramStepFirst', 'Select a step first')
+            ? input.hasDeletableDiagramSelection
+              ? t(
+                  'common:capability.deleteSelectedDiagramAnnotation',
+                  'Delete the selected annotation'
+                )
+              : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
+            : input.hasDeletableDiagramSelection
+              ? t('common:capability.deleteSelectedDiagramStep', 'Delete the selected step')
+              : t('common:capability.selectDiagramStepFirst', 'Select a step first')
         : treeMode && !activeCpSurface
           ? t('common:capability.deleteSelectedTreeParts', 'Delete selected tree parts')
           : canEditCp
             ? hasSelectedCpLines
               ? t('common:capability.deleteSelectedCpLines', 'Delete selected crease-pattern lines')
               : hasSelectedCpPoints
-                ? t('common:capability.deleteSelectedCpPoints', 'Delete selected crease-pattern points')
+                ? t(
+                    'common:capability.deleteSelectedCpPoints',
+                    'Delete selected crease-pattern points'
+                  )
                 : hasSelectedCpCircles
-                  ? t('common:capability.deleteSelectedCpCircles', 'Delete selected crease-pattern circles')
-                  : t('common:capability.selectCpLinesOrPointsFirst', 'Select one or more crease-pattern lines or points first')
+                  ? t(
+                      'common:capability.deleteSelectedCpCircles',
+                      'Delete selected crease-pattern circles'
+                    )
+                  : t(
+                      'common:capability.selectCpLinesOrPointsFirst',
+                      'Select one or more crease-pattern lines or points first'
+                    )
             : t('common:capability.importedCpReadOnly', 'Imported crease patterns are read-only')
     ),
     'edit.selectAll': capability(
@@ -633,13 +785,23 @@ export function getWorkspaceCapabilities(
     'edit.selectByIndex': capability(
       true,
       t('common:capability.selectByIndex', 'Select By Index...'),
-      t('common:capability.selectPartByTreeMakerIndex', 'Select a document part by its TreeMaker index')
+      t(
+        'common:capability.selectPartByTreeMakerIndex',
+        'Select a document part by its TreeMaker index'
+      )
     ),
     'edit.selectMovableParts': capability(
       treeMode && !isBusy,
       t('common:capability.selectMovableParts', 'Select Movable Parts'),
       treeMode
-        ? busyOr(t('common:capability.selectUnpinnedLeafNodesAndEdges', 'Select unpinned leaf nodes and movable edges'), input.status, t)
+        ? busyOr(
+            t(
+              'common:capability.selectUnpinnedLeafNodesAndEdges',
+              'Select unpinned leaf nodes and movable edges'
+            ),
+            input.status,
+            t
+          )
         : t('common:capability.movablePartsRequireTree', 'Movable parts require a tree document')
     ),
     'edit.selectCorridorFacets': capability(
@@ -647,15 +809,25 @@ export function getWorkspaceCapabilities(
       t('common:capability.selectCorridorFacets', 'Select Corridor Facets'),
       input.facetCount > 0
         ? hasSelectedEdges
-          ? t('common:capability.selectFacetsInEdgeCorridors', 'Select facets in selected edge corridors')
+          ? t(
+              'common:capability.selectFacetsInEdgeCorridors',
+              'Select facets in selected edge corridors'
+            )
           : t('common:capability.selectTreeEdgesFirst', 'Select one or more tree edges first')
-        : t('common:capability.buildCpBeforeSelectingCorridorFacets', 'Build a crease pattern before selecting corridor facets')
+        : t(
+            'common:capability.buildCpBeforeSelectingCorridorFacets',
+            'Build a crease pattern before selecting corridor facets'
+          )
     ),
     'edit.makeRoot': capability(
       treeMode && hasOneSelectedNode && !isBusy,
       t('common:capability.makeRoot', 'Make Root'),
       treeMode
-        ? busyOr(t('common:capability.makeSelectedNodeRoot', 'Make selected node the root'), input.status, t)
+        ? busyOr(
+            t('common:capability.makeSelectedNodeRoot', 'Make selected node the root'),
+            input.status,
+            t
+          )
         : t('common:capability.rootEditsRequireTree', 'Root edits require a tree document')
     ),
     'edit.splitEdge': capability(
@@ -669,56 +841,91 @@ export function getWorkspaceCapabilities(
       treeMode && hasSelectedEdges && !isBusy,
       t('common:capability.setEdgeLength', 'Set Edge Length...'),
       treeMode
-        ? busyOr(t('common:capability.setSelectedEdgeLengths', 'Set selected edge lengths'), input.status, t)
+        ? busyOr(
+            t('common:capability.setSelectedEdgeLengths', 'Set selected edge lengths'),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.scaleEdgeLengths': capability(
       treeMode && hasSelectedEdges && !isBusy,
       t('common:capability.scaleEdgeLengths', 'Scale Edge Lengths...'),
       treeMode
-        ? busyOr(t('common:capability.scaleSelectedEdgeLengths', 'Scale selected edge lengths'), input.status, t)
+        ? busyOr(
+            t('common:capability.scaleSelectedEdgeLengths', 'Scale selected edge lengths'),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.renormalizeToEdge': capability(
       treeMode && hasOneSelectedEdge && !isBusy,
       t('common:capability.renormalizeToEdge', 'Renormalize To Edge'),
       treeMode
-        ? busyOr(t('common:capability.renormalizeModelToEdge', 'Renormalize model to selected edge'), input.status, t)
+        ? busyOr(
+            t('common:capability.renormalizeModelToEdge', 'Renormalize model to selected edge'),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.renormalizeToUnitScale': capability(
       treeMode && input.edgeCount > 0 && !isBusy,
       t('common:capability.renormalizeToUnitScale', 'Renormalize To Unit Scale'),
       treeMode
-        ? busyOr(t('common:capability.renormalizeModelToUnitScale', 'Renormalize model to unit scale'), input.status, t)
+        ? busyOr(
+            t('common:capability.renormalizeModelToUnitScale', 'Renormalize model to unit scale'),
+            input.status,
+            t
+          )
         : t('common:capability.treeEditsRequireTree', 'Tree edits require a tree document')
     ),
     'edit.absorbNodes': capability(
       treeMode && hasSelectedNodes && !isBusy,
       t('common:capability.absorbNodes', 'Absorb Nodes'),
       treeMode
-        ? busyOr(t('common:capability.absorbSelectedRedundantNodes', 'Absorb selected redundant nodes'), input.status, t)
+        ? busyOr(
+            t('common:capability.absorbSelectedRedundantNodes', 'Absorb selected redundant nodes'),
+            input.status,
+            t
+          )
         : t('common:capability.nodeEditsRequireTree', 'Node edits require a tree document')
     ),
     'edit.absorbRedundantNodes': capability(
       treeMode && input.edgeCount > 0 && !isBusy,
       t('common:capability.absorbRedundantNodes', 'Absorb Redundant Nodes'),
       treeMode
-        ? busyOr(t('common:capability.absorbDegreeTwoInternalNodes', 'Absorb all degree-two internal nodes'), input.status, t)
+        ? busyOr(
+            t(
+              'common:capability.absorbDegreeTwoInternalNodes',
+              'Absorb all degree-two internal nodes'
+            ),
+            input.status,
+            t
+          )
         : t('common:capability.nodeEditsRequireTree', 'Node edits require a tree document')
     ),
     'edit.absorbEdges': capability(
       treeMode && hasSelectedEdges && !isBusy,
       t('common:capability.absorbEdges', 'Absorb Edges'),
       treeMode
-        ? busyOr(t('common:capability.absorbSelectedEdges', 'Absorb selected edges'), input.status, t)
+        ? busyOr(
+            t('common:capability.absorbSelectedEdges', 'Absorb selected edges'),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.perturbNodes': capability(
       treeMode && hasSelectedNodes && !isBusy,
       t('common:capability.perturbNodes', 'Perturb Nodes'),
       treeMode
-        ? busyOr(t('common:capability.perturbSelectedNodes', 'Perturb selected nodes'), input.status, t)
+        ? busyOr(
+            t('common:capability.perturbSelectedNodes', 'Perturb selected nodes'),
+            input.status,
+            t
+          )
         : t('common:capability.nodeEditsRequireTree', 'Node edits require a tree document')
     ),
     'edit.perturbAllNodes': capability(
@@ -732,28 +939,50 @@ export function getWorkspaceCapabilities(
       treeMode && hasSelectedEdges && !isBusy,
       t('common:capability.removeStrain', 'Remove Strain'),
       treeMode
-        ? busyOr(t('common:capability.clearSelectedEdgeStrain', 'Clear selected edge strain'), input.status, t)
+        ? busyOr(
+            t('common:capability.clearSelectedEdgeStrain', 'Clear selected edge strain'),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.removeAllStrain': capability(
       treeMode && input.edgeCount > 0 && !isBusy,
       t('common:capability.removeAllStrain', 'Remove All Strain'),
       treeMode
-        ? busyOr(t('common:capability.clearAllEdgeStrain', 'Clear all edge strain'), input.status, t)
+        ? busyOr(
+            t('common:capability.clearAllEdgeStrain', 'Clear all edge strain'),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.relieveStrain': capability(
       treeMode && hasSelectedEdges && !isBusy,
       t('common:capability.relieveStrain', 'Relieve Strain'),
       treeMode
-        ? busyOr(t('common:capability.absorbSelectedStrainIntoLength', 'Absorb selected strain into edge length'), input.status, t)
+        ? busyOr(
+            t(
+              'common:capability.absorbSelectedStrainIntoLength',
+              'Absorb selected strain into edge length'
+            ),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.relieveAllStrain': capability(
       treeMode && input.edgeCount > 0 && !isBusy,
       t('common:capability.relieveAllStrain', 'Relieve All Strain'),
       treeMode
-        ? busyOr(t('common:capability.absorbAllStrainIntoLengths', 'Absorb all strain into edge lengths'), input.status, t)
+        ? busyOr(
+            t(
+              'common:capability.absorbAllStrainIntoLengths',
+              'Absorb all strain into edge lengths'
+            ),
+            input.status,
+            t
+          )
         : t('common:capability.edgeEditsRequireTree', 'Edge edits require a tree document')
     ),
     'edit.addLargestStubForNodes': capability(
@@ -769,7 +998,10 @@ export function getWorkspaceCapabilities(
     'edit.triangulateTree': capability(
       false,
       t('common:capability.triangulateTree', 'Triangulate Tree'),
-      t('common:capability.stubFinderTriangulationPortPending', 'Stub finder triangulation port is pending')
+      t(
+        'common:capability.stubFinderTriangulationPortPending',
+        'Stub finder triangulation port is pending'
+      )
     ),
     'view.design': capability(
       true,
@@ -834,26 +1066,35 @@ export function getWorkspaceCapabilities(
       canOptimize,
       treeMode,
       t('common:capability.optimizeScale', 'Optimize Scale'),
-      canOptimize ? t('common:capability.optimizeScale', 'Optimize Scale') : disabledOptimizeReason(input, isBusy, hasTreeEdges, t)
+      canOptimize
+        ? t('common:capability.optimizeScale', 'Optimize Scale')
+        : disabledOptimizeReason(input, isBusy, hasTreeEdges, t)
     ),
     'optimize.edges': commandCapability(
       canOptimize,
       treeMode,
       t('common:capability.optimizeEdges', 'Optimize Edges'),
-      canOptimize ? t('common:capability.optimizeEdges', 'Optimize Edges') : disabledOptimizeReason(input, isBusy, hasTreeEdges, t)
+      canOptimize
+        ? t('common:capability.optimizeEdges', 'Optimize Edges')
+        : disabledOptimizeReason(input, isBusy, hasTreeEdges, t)
     ),
     'optimize.strain': commandCapability(
       canOptimize,
       treeMode,
       t('common:capability.optimizeStrain', 'Optimize Strain'),
-      canOptimize ? t('common:capability.optimizeStrain', 'Optimize Strain') : disabledOptimizeReason(input, isBusy, hasTreeEdges, t)
+      canOptimize
+        ? t('common:capability.optimizeStrain', 'Optimize Strain')
+        : disabledOptimizeReason(input, isBusy, hasTreeEdges, t)
     ),
     'bp.optimize.layout': commandCapability(
       canOptimizeBpLayout,
       isBpContext,
       t('common:capability.bpOptimizeLayout', 'Optimize Layout'),
       canOptimizeBpLayout
-        ? t('common:capability.bpOptimizeLayoutReason', 'Pack the box-pleat flaps into the smallest sheet')
+        ? t(
+            'common:capability.bpOptimizeLayoutReason',
+            'Pack the box-pleat flaps into the smallest sheet'
+          )
         : disabledBpOptimizeReason(input, t)
     ),
     'bp.layout.subdivide': commandCapability(
@@ -888,7 +1129,10 @@ export function getWorkspaceCapabilities(
       t('common:capability.bpRotateRight', 'Rotate Right'),
       bpSheetTransformReason(
         canEditBpSheet,
-        t('common:capability.bpRotateRightReason', 'Turn the whole design a quarter turn clockwise'),
+        t(
+          'common:capability.bpRotateRightReason',
+          'Turn the whole design a quarter turn clockwise'
+        ),
         input,
         t
       )
@@ -941,8 +1185,14 @@ export function getWorkspaceCapabilities(
       canEditCp
         ? hasSelectedCpLines
           ? t('common:capability.deleteSelectedCpLines', 'Delete selected crease-pattern lines')
-          : t('common:capability.selectCpLinesFirst', 'Select one or more crease-pattern lines first')
-        : t('common:capability.openEditableCpBeforeDeletingLines', 'Open an editable crease pattern before deleting lines')
+          : t(
+              'common:capability.selectCpLinesFirst',
+              'Select one or more crease-pattern lines first'
+            )
+        : t(
+            'common:capability.openEditableCpBeforeDeletingLines',
+            'Open an editable crease pattern before deleting lines'
+          )
     ),
     'cp.changeCreaseType': selectedCpLineCapability(
       canEditCp,
@@ -955,7 +1205,10 @@ export function getWorkspaceCapabilities(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.advanceCreaseType', 'Advance Crease Type'),
-      t('common:capability.advanceSelectedCpLineTypes', 'Advance selected crease-pattern line types'),
+      t(
+        'common:capability.advanceSelectedCpLineTypes',
+        'Advance selected crease-pattern line types'
+      ),
       t
     ),
     // Both unassign verbs, for the same reason every sibling here has an entry:
@@ -1003,28 +1256,40 @@ export function getWorkspaceCapabilities(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.makeAuxiliary', 'Make Auxiliary'),
-      t('common:capability.convertSelectedLinesToAuxiliary', 'Convert selected lines to auxiliary lines'),
+      t(
+        'common:capability.convertSelectedLinesToAuxiliary',
+        'Convert selected lines to auxiliary lines'
+      ),
       t
     ),
     'cp.toggleMountainValley': selectedCpLineCapability(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.toggleMountainValley', 'Toggle Mountain/Valley'),
-      t('common:capability.toggleSelectedMountainValleyLines', 'Toggle selected mountain and valley lines'),
+      t(
+        'common:capability.toggleSelectedMountainValleyLines',
+        'Toggle selected mountain and valley lines'
+      ),
       t
     ),
     'cp.transformFlipHorizontal': selectedCpLineCapability(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.flipHorizontal', 'Flip Horizontal'),
-      t('common:capability.flipSelectedCpLinesHorizontally', 'Flip selected crease-pattern lines horizontally'),
+      t(
+        'common:capability.flipSelectedCpLinesHorizontally',
+        'Flip selected crease-pattern lines horizontally'
+      ),
       t
     ),
     'cp.transformFlipVertical': selectedCpLineCapability(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.flipVertical', 'Flip Vertical'),
-      t('common:capability.flipSelectedCpLinesVertically', 'Flip selected crease-pattern lines vertically'),
+      t(
+        'common:capability.flipSelectedCpLinesVertically',
+        'Flip selected crease-pattern lines vertically'
+      ),
       t
     ),
     'cp.transformRotateLeft': selectedCpLineCapability(
@@ -1038,84 +1303,120 @@ export function getWorkspaceCapabilities(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.rotateRight90', 'Rotate Right 90'),
-      t('common:capability.rotateSelectedCpLinesRight', 'Rotate selected crease-pattern lines right'),
+      t(
+        'common:capability.rotateSelectedCpLinesRight',
+        'Rotate selected crease-pattern lines right'
+      ),
       t
     ),
     'cp.replaceLineType': selectedCpLineCapability(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.replaceSelectedLineType', 'Replace Selected Line Type...'),
-      t('common:capability.openLineTypeReplacementSettings', 'Open line-type replacement settings for selected lines'),
+      t(
+        'common:capability.openLineTypeReplacementSettings',
+        'Open line-type replacement settings for selected lines'
+      ),
       t
     ),
     'cp.deleteLineType': selectedCpLineCapability(
       canEditCp,
       hasSelectedCpLines,
       t('common:capability.deleteSelectedLineType', 'Delete Selected Line Type...'),
-      t('common:capability.openLineTypeDeletionSettings', 'Open line-type deletion settings for selected lines'),
+      t(
+        'common:capability.openLineTypeDeletionSettings',
+        'Open line-type deletion settings for selected lines'
+      ),
       t
     ),
     'cp.checkCamv': capability(
       canEditCp,
       t('common:capability.checkCamv', 'Check foldability'),
       canEditCp
-        ? t('common:capability.checkMaekawaVertexFoldability', 'Check Maekawa and related vertex flat-foldability issues')
+        ? t(
+            'common:capability.checkMaekawaVertexFoldability',
+            'Check Maekawa and related vertex flat-foldability issues'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.check1': capability(
       canEditCp,
       t('common:capability.checkOverlaps', 'Check Overlaps'),
       canEditCp
-        ? t('common:capability.checkOverlappingCreases', 'Check overlapping or contained non-auxiliary creases')
+        ? t(
+            'common:capability.checkOverlappingCreases',
+            'Check overlapping or contained non-auxiliary creases'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.check2': capability(
       canEditCp,
       t('common:capability.checkTJunctions', 'Check T-junctions'),
       canEditCp
-        ? t('common:capability.checkNearTIntersections', 'Check near T-intersections between creases')
+        ? t(
+            'common:capability.checkNearTIntersections',
+            'Check near T-intersections between creases'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.check3': capability(
       canEditCp,
       t('common:capability.checkVertexFoldability', 'Check Vertex Foldability'),
       canEditCp
-        ? t('common:capability.checkVertexFoldabilityMarkers', 'Check vertex flat-foldability markers')
+        ? t(
+            'common:capability.checkVertexFoldabilityMarkers',
+            'Check vertex flat-foldability markers'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.check4': capability(
       canEditCp,
       t('common:capability.checkMaekawaBlb', 'Check Maekawa/BLB'),
       canEditCp
-        ? t('common:capability.checkMaekawaAngleBlbViolations', 'Check Maekawa, angle, and big-little-big violations')
+        ? t(
+            'common:capability.checkMaekawaAngleBlbViolations',
+            'Check Maekawa, angle, and big-little-big violations'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.fix1': capability(
       canEditCp,
       t('common:capability.repairOverlaps', 'Repair Overlaps'),
       canEditCp
-        ? t('common:capability.mergeDuplicatesSelectOverlaps', 'Merge exact duplicates and select remaining overlapping creases')
+        ? t(
+            'common:capability.mergeDuplicatesSelectOverlaps',
+            'Merge exact duplicates and select remaining overlapping creases'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.fix2': capability(
       canEditCp,
       t('common:capability.splitTJunctions', 'Split T-junctions'),
       canEditCp
-        ? t('common:capability.splitNearTIntersections', 'Split near T-intersections using Oriedita tolerances')
+        ? t(
+            'common:capability.splitNearTIntersections',
+            'Split near T-intersections using Oriedita tolerances'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.deleteExtraVertices': capability(
       canEditCp,
       t('common:capability.deleteExtraVertices', 'Delete Extra Vertices'),
       canEditCp
-        ? t('common:capability.mergeCollinearSameType', 'Merge collinear crease pairs that meet at a vertex, when both are the same type')
+        ? t(
+            'common:capability.mergeCollinearSameType',
+            'Merge collinear crease pairs that meet at a vertex, when both are the same type'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.deleteExtraVerticesIgnoreColor': capability(
       canEditCp,
       t('common:capability.deleteExtraVerticesIgnoreType', 'Delete Extra Vertices (Ignore Type)'),
       canEditCp
-        ? t('common:capability.mergeCollinearAnyType', 'Merge collinear crease pairs regardless of type — a mountain and a valley merge to an edge')
+        ? t(
+            'common:capability.mergeCollinearAnyType',
+            'Merge collinear crease pairs regardless of type — a mountain and a valley merge to an edge'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.fixInaccurate': capability(
@@ -1123,8 +1424,14 @@ export function getWorkspaceCapabilities(
       t('common:capability.fixInaccurateCreases', 'Fix Inaccurate Creases...'),
       canEditCp
         ? hasSelectedCpLines
-          ? t('common:capability.openInaccurateCreaseRepairSettings', 'Open inaccurate-crease repair settings for selected lines')
-          : t('common:capability.selectCpLinesFirst', 'Select one or more crease-pattern lines first')
+          ? t(
+              'common:capability.openInaccurateCreaseRepairSettings',
+              'Open inaccurate-crease repair settings for selected lines'
+            )
+          : t(
+              'common:capability.selectCpLinesFirst',
+              'Select one or more crease-pattern lines first'
+            )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.exactSolve': capability(
@@ -1162,8 +1469,14 @@ export function getWorkspaceCapabilities(
       t('common:capability.changeCircleColor', 'Change Circle Color...'),
       canEditCp
         ? hasSelectedCpLinesOrCircles
-          ? t('common:capability.openCircleColorSettings', 'Open color settings for selected circles or auxiliary lines')
-          : t('common:capability.selectCirclesOrAuxLinesFirst', 'Select one or more circles or auxiliary lines first')
+          ? t(
+              'common:capability.openCircleColorSettings',
+              'Open color settings for selected circles or auxiliary lines'
+            )
+          : t(
+              'common:capability.selectCirclesOrAuxLinesFirst',
+              'Select one or more circles or auxiliary lines first'
+            )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'cp.organizeCircles': capability(
@@ -1181,7 +1494,10 @@ export function getWorkspaceCapabilities(
       canEditCp,
       t('common:capability.insertImage', 'Image...'),
       canEditCp
-        ? t('common:capability.placeReferenceImage', 'Place a reference image on the crease pattern')
+        ? t(
+            'common:capability.placeReferenceImage',
+            'Place a reference image on the crease pattern'
+          )
         : t('common:capability.openEditableCpFirst', 'Open an editable crease pattern first')
     ),
     'insert.text': capability(
@@ -1224,7 +1540,10 @@ function foldIoCapabilities(
 ): Record<FoldIoCapabilityId, WorkspaceCapability> {
   const sequence = input.foldSequence ?? { stepCount: 0, readOnly: false, pageAtCursor: false };
   const importBlock = sequence.readOnly
-    ? t('common:capability.foldReadOnly', 'This sequence was made with a newer Ori Studio and opens read-only')
+    ? t(
+        'common:capability.foldReadOnly',
+        'This sequence was made with a newer Ori Studio and opens read-only'
+      )
     : null;
   // Its reason is what it does, or why it cannot.
   const fold = (label: string, reason: string, blocked: string | null) =>
@@ -1240,37 +1559,61 @@ function foldIoCapabilities(
   const out = (label: string, reason: string) => fold(label, reason, outBlock);
   // The step on screen's page: none with the sheet on screen, or a turn before the first step.
   const pageBlock =
-    outBlock ?? (sequence.pageAtCursor ? null : t('common:capability.foldGoToStep', 'Go to a step to export it'));
+    outBlock ??
+    (sequence.pageAtCursor
+      ? null
+      : t('common:capability.foldGoToStep', 'Go to a step to export it'));
   return {
     'fold.import-cp': importing(
       t('common:capability.foldImportCp', 'Import CP...'),
-      t('common:capability.foldImportCpHint', 'Add a step that collapses the paper into a crease pattern')
+      t(
+        'common:capability.foldImportCpHint',
+        'Add a step that collapses the paper into a crease pattern'
+      )
     ),
     'fold.import-sample-preliminary-base': importing(
       t('common:capability.foldSamplePreliminaryBase', 'Square Base'),
-      t('common:capability.foldImportSampleHint', 'Add a step that collapses the paper into a sample crease pattern')
+      t(
+        'common:capability.foldImportSampleHint',
+        'Add a step that collapses the paper into a sample crease pattern'
+      )
     ),
     'fold.import-sample-waterbomb-base': importing(
       t('common:capability.foldSampleWaterbombBase', 'Waterbomb Base'),
-      t('common:capability.foldImportSampleHint', 'Add a step that collapses the paper into a sample crease pattern')
+      t(
+        'common:capability.foldImportSampleHint',
+        'Add a step that collapses the paper into a sample crease pattern'
+      )
     ),
     'fold.import-sample-pleat-in-eighths': importing(
       t('common:capability.foldSamplePleatInEighths', 'Pleat in Eighths'),
-      t('common:capability.foldImportSampleHint', 'Add a step that collapses the paper into a sample crease pattern')
+      t(
+        'common:capability.foldImportSampleHint',
+        'Add a step that collapses the paper into a sample crease pattern'
+      )
     ),
     'fold.start-from-edit-folded-figure': fold(
       t('common:capability.foldStartFromEditFigure', 'Start from Edit’s Folded Figure'),
-      t('common:capability.foldStartFromEditFigureHint', 'Add a step that collapses the paper into Edit’s folded figure'),
+      t(
+        'common:capability.foldStartFromEditFigureHint',
+        'Add a step that collapses the paper into Edit’s folded figure'
+      ),
       figureBlock
     ),
     'fold.send-to-edit': out(
       t('common:capability.foldSendToEdit', 'Send to Edit'),
-      t('common:capability.foldSendToEditHint', 'Send the active step’s crease pattern to the Edit canvas')
+      t(
+        'common:capability.foldSendToEditHint',
+        'Send the active step’s crease pattern to the Edit canvas'
+      )
     ),
     // A step on screen to send is the session's to say when the verb runs, as a path's steps folding is.
     'fold.send-to-diagram': out(
       t('common:capability.foldSendToDiagram', 'Send Step to Diagram'),
-      t('common:capability.foldSendToDiagramHint', 'Add the step on screen to the end of the diagram, linked to it')
+      t(
+        'common:capability.foldSendToDiagramHint',
+        'Add the step on screen to the end of the diagram, linked to it'
+      )
     ),
     'fold.send-path-to-diagram': out(
       t('common:capability.foldSendPathToDiagram', 'Send Steps to Diagram'),
@@ -1279,13 +1622,20 @@ function foldIoCapabilities(
         'Add every step up to the one on screen to the end of the diagram, linked to them'
       )
     ),
+    // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "Downstream").
     'fold.export-fold': out(
       t('common:capability.foldExportFold', 'Export FOLD...'),
-      t('common:capability.foldExportFoldHint', 'Export the steps shown as one FOLD file, a frame per step')
+      t(
+        'common:capability.foldExportFoldHint',
+        'Export the steps shown as one FOLD file, a frame per step'
+      )
     ),
     'fold.export-step': fold(
       t('common:capability.foldExportStep', 'Export Step...'),
-      t('common:capability.foldExportStepHint', 'Export the step on screen’s crease pattern as SVG or PNG'),
+      t(
+        'common:capability.foldExportStepHint',
+        'Export the step on screen’s crease pattern as SVG or PNG'
+      ),
       pageBlock
     ),
     'fold.export-steps': out(
@@ -1341,7 +1691,9 @@ const FOLD_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>(['edit.undo', 'edit.red
  * nor a tree, by the `edit.*` verbs each keeps. They share one mask arm, as the
  * read-only contexts do; a third joins here rather than growing another `if`.
  */
-const OWN_DOCUMENT_VISIBLE_EDIT: Partial<Record<EditingContext, ReadonlySet<WorkspaceCapabilityId>>> = {
+const OWN_DOCUMENT_VISIBLE_EDIT: Partial<
+  Record<EditingContext, ReadonlySet<WorkspaceCapabilityId>>
+> = {
   diagram: DIAGRAM_VISIBLE_EDIT,
   fold: FOLD_VISIBLE_EDIT,
 };
@@ -1441,7 +1793,9 @@ export function getNextDocumentAction(
 }
 
 export function isWorkspaceBusy(status: AppStatus): boolean {
-  return status === 'loading_engine' || status === 'optimizing' || status === 'building_crease_pattern';
+  return (
+    status === 'loading_engine' || status === 'optimizing' || status === 'building_crease_pattern'
+  );
 }
 
 function capability(enabled: boolean, label: string, reason: string): WorkspaceCapability {
@@ -1462,9 +1816,17 @@ function foldSequenceCapabilities(
 ): Record<FoldSequenceCapabilityId, WorkspaceCapability> {
   const canChange = foldMode && input.foldSequence?.readOnly !== true;
   const blocked = foldMode
-    ? t('common:capability.foldReadOnly', 'This sequence was made with a newer Ori Studio and opens read-only')
+    ? t(
+        'common:capability.foldReadOnly',
+        'This sequence was made with a newer Ori Studio and opens read-only'
+      )
     : t('common:capability.openFoldFirst', 'Open the Fold workspace first');
-  const verb = (enabled: boolean, label: string, reason: string, why = blocked): WorkspaceCapability => ({
+  const verb = (
+    enabled: boolean,
+    label: string,
+    reason: string,
+    why = blocked
+  ): WorkspaceCapability => ({
     enabled,
     visible: foldMode,
     label,
@@ -1472,19 +1834,68 @@ function foldSequenceCapabilities(
   });
   const canDelete = canChange && input.foldStepAtCursor === true;
   return {
-    'fold.valley': verb(canChange, t('common:capability.foldValley', 'Valley Fold'), t('common:capability.armValleyFold', 'Fold the moving side toward you')),
-    'fold.mountain': verb(canChange, t('common:capability.foldMountain', 'Mountain Fold'), t('common:capability.armMountainFold', 'Fold the moving side away from you')),
-    'fold.precrease': verb(canChange, t('tools:fold.tool.precrease', 'Precrease'), t('tools:fold.tool.precreaseHelp', 'Fold and unfold, leaving a crease to use later.')),
-    'fold.turn-over': verb(canChange, t('common:capability.foldTurnOver', 'Turn Over'), t('common:capability.addTurnOver', 'Turn the model over, as a step of its own')),
-    'fold.unfold-to': verb(canDelete, t('panels:fold.return.open', 'Unfold to step…'), t('panels:fold.return.retain', 'Return to an earlier pose, keeping all creases.'), canChange ? t('panels:fold.return.empty', 'Fold a step first.') : blocked),
-    'fold.unfold-last': verb(canDelete, t('panels:fold.return.last', 'Unfold last step'), t('panels:fold.return.retain', 'Return to an earlier pose, keeping all creases.'), canChange ? t('panels:fold.return.empty', 'Fold a step first.') : blocked),
-    'fold.repeat': verb(canDelete, t('panels:fold.repeat.open', 'Repeat…'), t('common:capability.repeatOnOtherSide', 'Repeat the steps through this one across a symmetry axis, on the other side or behind'), canChange ? t('panels:fold.return.empty', 'Fold a step first.') : blocked),
-    'fold.rotate': verb(canChange, t('common:capability.foldRotate', 'Rotate'), t('common:capability.takeRotate', 'Take the Rotate tool: turn the model by a part of a turn or an exact angle, as a step of its own')),
+    'fold.valley': verb(
+      canChange,
+      t('common:capability.foldValley', 'Valley Fold'),
+      t('common:capability.armValleyFold', 'Fold the moving side toward you')
+    ),
+    'fold.mountain': verb(
+      canChange,
+      t('common:capability.foldMountain', 'Mountain Fold'),
+      t('common:capability.armMountainFold', 'Fold the moving side away from you')
+    ),
+    'fold.precrease': verb(
+      canChange,
+      t('tools:fold.tool.precrease', 'Precrease'),
+      t('tools:fold.tool.precreaseHelp', 'Fold and unfold, leaving a crease to use later.')
+    ),
+    'fold.turn-over': verb(
+      canChange,
+      t('common:capability.foldTurnOver', 'Turn Over'),
+      t('common:capability.addTurnOver', 'Turn the model over, as a step of its own')
+    ),
+    'fold.unfold-to': verb(
+      canDelete,
+      t('panels:fold.return.open', 'Unfold to step…'),
+      t('panels:fold.return.retain', 'Return to an earlier pose, keeping all creases.'),
+      canChange ? t('panels:fold.return.empty', 'Fold a step first.') : blocked
+    ),
+    'fold.unfold-last': verb(
+      canDelete,
+      t('panels:fold.return.last', 'Unfold last step'),
+      t('panels:fold.return.retain', 'Return to an earlier pose, keeping all creases.'),
+      canChange ? t('panels:fold.return.empty', 'Fold a step first.') : blocked
+    ),
+    'fold.repeat': verb(
+      canDelete,
+      t('panels:fold.repeat.open', 'Repeat…'),
+      t(
+        'common:capability.repeatOnOtherSide',
+        'Repeat the steps through this one across a symmetry axis, on the other side or behind'
+      ),
+      canChange ? t('panels:fold.return.empty', 'Fold a step first.') : blocked
+    ),
+    'fold.rotate': verb(
+      canChange,
+      t('common:capability.foldRotate', 'Rotate'),
+      t(
+        'common:capability.takeRotate',
+        'Take the Rotate tool: turn the model by a part of a turn or an exact angle, as a step of its own'
+      )
+    ),
     'fold.delete-step': verb(
       canDelete,
       t('common:capability.foldDeleteStep', 'Delete Step'),
-      t('common:capability.deleteFoldStep', 'Delete the step on screen and every step that follows it'),
-      canChange ? t('common:capability.foldSheetNoStep', 'The flat sheet is where the steps start: there is no step to delete') : blocked
+      t(
+        'common:capability.deleteFoldStep',
+        'Delete the step on screen and every step that follows it'
+      ),
+      canChange
+        ? t(
+            'common:capability.foldSheetNoStep',
+            'The flat sheet is where the steps start: there is no step to delete'
+          )
+        : blocked
     ),
   };
 }
@@ -1527,19 +1938,28 @@ function busyOr(reason: string, status: AppStatus, t: TFunction): string {
 }
 
 function busyReason(status: AppStatus, t: TFunction): string {
-  if (status === 'loading_engine') return t('common:capability.engineStillLoading', 'Engine is still loading');
-  if (status === 'optimizing') return t('common:capability.optimizationRunning', 'Optimization is running');
-  if (status === 'building_crease_pattern') return t('common:capability.creasePatternBuildRunning', 'Crease pattern build is running');
+  if (status === 'loading_engine')
+    return t('common:capability.engineStillLoading', 'Engine is still loading');
+  if (status === 'optimizing')
+    return t('common:capability.optimizationRunning', 'Optimization is running');
+  if (status === 'building_crease_pattern')
+    return t('common:capability.creasePatternBuildRunning', 'Crease pattern build is running');
   return t('common:capability.oriStudioBusy', 'Ori Studio is busy');
 }
 
 function disabledBpOptimizeReason(input: WorkspaceCapabilityInput, t: TFunction): string {
   if (!input.hasBoxPleatDocument)
-    return t('common:capability.bpOptimizeNeedsDocument', 'Open a box-pleat design before optimizing');
+    return t(
+      'common:capability.bpOptimizeNeedsDocument',
+      'Open a box-pleat design before optimizing'
+    );
   if (input.boxPleatBusy)
     return t('common:capability.bpOptimizeBusy', 'The box-pleat engine is busy');
   if (input.boxPleatTreeEdgeCount === 0)
-    return t('common:capability.bpOptimizeNeedsEdges', 'Add box-pleat tree edges before optimizing');
+    return t(
+      'common:capability.bpOptimizeNeedsEdges',
+      'Add box-pleat tree edges before optimizing'
+    );
   return t('common:capability.bpOptimizeUnavailable', 'Layout optimization is unavailable');
 }
 
@@ -1572,11 +1992,23 @@ function disabledOptimizeReason(
   t: TFunction
 ): string {
   if (input.activeEditingContext !== 'treemaker-tree')
-    return t('common:capability.optimizationRequiresTree', 'Optimization requires an editable tree document');
-  if (!input.engineReady || input.status === 'loading_engine') return t('common:capability.engineStillLoading', 'Engine is still loading');
+    return t(
+      'common:capability.optimizationRequiresTree',
+      'Optimization requires an editable tree document'
+    );
+  if (!input.engineReady || input.status === 'loading_engine')
+    return t('common:capability.engineStillLoading', 'Engine is still loading');
   if (isBusy) return busyReason(input.status, t);
-  if (!hasTreeEdges) return t('common:capability.addTreeEdgeBeforeOptimizing', 'Add at least one tree edge before optimizing');
-  if (input.status === 'error') return t('common:capability.resolveEngineErrorBeforeOptimizing', 'Resolve the current engine error before optimizing');
+  if (!hasTreeEdges)
+    return t(
+      'common:capability.addTreeEdgeBeforeOptimizing',
+      'Add at least one tree edge before optimizing'
+    );
+  if (input.status === 'error')
+    return t(
+      'common:capability.resolveEngineErrorBeforeOptimizing',
+      'Resolve the current engine error before optimizing'
+    );
   return t('common:capability.optimizationUnavailable', 'Optimization is unavailable');
 }
 
@@ -1587,12 +2019,27 @@ function disabledBuildReason(
   t: TFunction
 ): string {
   if (input.activeEditingContext !== 'treemaker-tree')
-    return t('common:capability.buildCpRequiresTree', 'Build CP requires an editable tree document');
-  if (!input.engineReady || input.status === 'loading_engine') return t('common:capability.engineStillLoading', 'Engine is still loading');
+    return t(
+      'common:capability.buildCpRequiresTree',
+      'Build CP requires an editable tree document'
+    );
+  if (!input.engineReady || input.status === 'loading_engine')
+    return t('common:capability.engineStillLoading', 'Engine is still loading');
   if (isBusy) return busyReason(input.status, t);
-  if (input.status === 'error') return t('common:capability.resolveEngineErrorBeforeBuilding', 'Resolve the current engine error before building the crease pattern');
-  if (!hasTreeEdges) return t('common:capability.addTreeEdgesThenOptimize', 'Add tree edges, then optimize before building the crease pattern');
-  return t('common:capability.optimizeScaleBeforeBuild', 'Optimize Scale before building the crease pattern');
+  if (input.status === 'error')
+    return t(
+      'common:capability.resolveEngineErrorBeforeBuilding',
+      'Resolve the current engine error before building the crease pattern'
+    );
+  if (!hasTreeEdges)
+    return t(
+      'common:capability.addTreeEdgesThenOptimize',
+      'Add tree edges, then optimize before building the crease pattern'
+    );
+  return t(
+    'common:capability.optimizeScaleBeforeBuild',
+    'Optimize Scale before building the crease pattern'
+  );
 }
 
 function selectedEdgeCount(selection: Selection): number {
@@ -1618,5 +2065,10 @@ function selectionHasEditableParts(selection: Selection): boolean {
       0
     );
   }
-  return selection.kind === 'node' || selection.kind === 'edge' || selection.kind === 'path' || selection.kind === 'condition';
+  return (
+    selection.kind === 'node' ||
+    selection.kind === 'edge' ||
+    selection.kind === 'path' ||
+    selection.kind === 'condition'
+  );
 }

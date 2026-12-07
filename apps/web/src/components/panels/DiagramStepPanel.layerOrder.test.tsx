@@ -16,15 +16,26 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { buildDiagramLinkedPoseActions } from '../../diagram/actions/diagramLinkedPoseActions';
-import { cpDocument, fakeCaptureRuntime, stepLayerOrderJson, twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
+import {
+  cpDocument,
+  fakeCaptureRuntime,
+  stepLayerOrderJson,
+  twoSquaresIndex,
+} from '../../diagram/capture/capture.fixtures';
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { stepLayerOrderOf } from '../../diagram/capture/captureLayerOrder';
 import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { refreshDiagramStep } from '../../diagram/capture/stepCaptureActions';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
-import { setLinkedLayerOrder, stepById, type DiagramCpRender, type DiagramCpSource } from '../../diagram/document/diagramDocument';
+import {
+  setLinkedLayerOrder,
+  stepById,
+  type DiagramCpRender,
+  type DiagramCpSource,
+} from '../../diagram/document/diagramDocument';
 import { readDiagram, writeDiagram } from '../../diagram/document/diagramFile';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import {
@@ -90,6 +101,7 @@ async function openConstrainedDiagram(): Promise<[string, string]> {
       render: FLAT,
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     return stepId;
   };
@@ -121,23 +133,30 @@ function publishPose(
     layerOrder: constrained ? null : { count: '1' },
     layerOrderEdit: null,
     editLayerOrder,
-    spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
+    spatial: null,
+    connected: null,
+    connectedPreparing: false,
+    connectedSpread: null,
+    setPresentation: async () => {},
+    onReveal: () => {},
     onCamera: () => {},
     registerLiveView: () => () => {},
-    rotateTo: () => {},
+    turn: null,
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,
     simulate: async () => {},
-    wantsRest: () => false,
+    wantsSave: () => false,
     spread: null,
     preview: null,
   };
   act(() => publishOpenLinkedPose(stepId, pose));
 }
 
-const button = (name: string) => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
-const textButton = (label: string) => [...host!.querySelectorAll('button')].find((candidate) => candidate.textContent === label);
+const button = (name: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+const textButton = (label: string) =>
+  [...host!.querySelectorAll('button')].find((candidate) => candidate.textContent === label);
 const layerOrderRow = () =>
   [...host!.querySelectorAll<HTMLElement>('[data-field-row]')].find((row) =>
     row.querySelector('[data-field-label]')?.textContent?.startsWith('Layer order')
@@ -156,7 +175,11 @@ beforeEach(() => {
   );
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document: cpDocument(),
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
   host = document.createElement('div');
@@ -191,7 +214,9 @@ describe('a constrained step in the Step pane', () => {
     }
     // The flagged step's flag, from its saved record.
     act(() => state().selectDiagramStep(second));
-    expect(host!.textContent).toContain('1 layer constraint needs attention since the pattern changed.');
+    expect(host!.textContent).toContain(
+      '1 layer constraint needs attention since the pattern changed.'
+    );
     expect(spawned).toHaveLength(0);
 
     // A Refresh is a user's action: it restores the record through the host engine, on one worker it ends.
@@ -232,7 +257,9 @@ describe('a constrained step in the Step pane', () => {
     for (const hidden of readable.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
     expect(readable.textContent).not.toMatch(/\d of \d/);
     expect(row.querySelector('[data-reserved]')?.getAttribute('aria-hidden')).toBe('true');
-    const controls = [...row.querySelectorAll('button')].map((control) => control.getAttribute('aria-label'));
+    const controls = [...row.querySelectorAll('button')].map((control) =>
+      control.getAttribute('aria-label')
+    );
     expect(controls).toEqual(['Previous Layer Order', 'Next Layer Order', 'Edit Layer Order…']);
     // No flag on a record that needs nothing.
     expect(textButton('Review…')).toBeUndefined();
@@ -243,7 +270,9 @@ describe('a constrained step in the Step pane', () => {
     const notice = [...host!.querySelectorAll('[role="status"]')].find((element) =>
       element.textContent?.includes('need')
     )!;
-    expect(notice.textContent).toContain('1 layer constraint needs attention since the pattern changed.');
+    expect(notice.textContent).toContain(
+      '1 layer constraint needs attention since the pattern changed.'
+    );
     expect(notice.querySelector('button')?.textContent).toBe('Review…');
     expect(layerOrderRow()!.querySelector('[data-field-note]')?.textContent).toBe('1 constraint');
     expect(spawned).toHaveLength(0);
@@ -254,7 +283,9 @@ describe('a constrained step in the Step pane', () => {
     const [first, second] = await openConstrainedDiagram();
     act(() => state().selectDiagramStep(first));
     act(() => state().openDiagramStep(first));
-    const editLayerOrder = vi.fn(async (_via?: 'edit' | 'review', _surface?: 'pose' | 'diagram_step') => false);
+    const editLayerOrder = vi.fn(
+      async (_via?: 'edit' | 'review', _surface?: 'pose' | 'diagram_step') => false
+    );
     publishPose(first, FLAT, true, editLayerOrder);
     vi.mocked(bindings.runtime!.fold).mockClear();
     act(() => button('Edit Layer Order…')!.click());
@@ -274,7 +305,11 @@ describe('a constrained step in the Step pane', () => {
 
   it('holds Edit… on a 3D step, its reason on the note line, with no pager', async () => {
     const [first] = await openConstrainedDiagram();
-    const render: DiagramCpRender = { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } };
+    const render: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'front',
+      camera: { yaw: 0, pitch: 0, zoom: 1 },
+    };
     const diagram = state().diagram!;
     act(() =>
       useWorkspaceStore.setState({
@@ -322,7 +357,9 @@ describe('a constrained step in the Step pane', () => {
     act(() => state().openDiagramStep(second));
     publishPose(second, render, true);
     expect(layerOrderRow()).toBeUndefined();
-    const notice = [...host!.querySelectorAll('[role="status"]')].find((element) => element.textContent?.includes('need'))!;
+    const notice = [...host!.querySelectorAll('[role="status"]')].find((element) =>
+      element.textContent?.includes('need')
+    )!;
     const review = notice.querySelector('button')!;
     expect(review.textContent).toBe('Review…');
     expect(review.getAttribute('aria-disabled')).toBeNull();

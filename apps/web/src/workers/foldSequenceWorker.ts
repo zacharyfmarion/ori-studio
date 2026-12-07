@@ -1,5 +1,10 @@
-import { prepareRepeatSearch, REPEAT_PREPARATION_MS, type RepeatPrepared, type RepeatRequest } from '../fold/repeat/repeatPreparation';
-import { repeatSymmetries } from '../fold/repeat/repeatGeometry';
+import {
+  prepareRepeatSearch,
+  repeatAxesAt,
+  REPEAT_PREPARATION_MS,
+  type RepeatPrepared,
+  type RepeatRequest,
+} from '../fold/repeat/repeatPreparation';
 import type { FoldOrderQuery, FoldOrderSelection } from '../fold/engine/foldEngineCompoundCalls';
 import {
   createFoldEngineTurns,
@@ -42,9 +47,18 @@ import init, {
 import type { OristudioCpFoldedPaperScene } from '../engine/oristudioCpTypes';
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { FoldStateFingerprint } from '../fold/document/foldDigest';
-import type { FoldChoices, FoldModelLine, FoldPaper, SheetPoint } from '../fold/document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldModelLine,
+  FoldPaper,
+  FoldPaperSide,
+  SheetPoint,
+} from '../fold/document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../fold/engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../fold/engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../fold/engine/foldEngineCompoundCalls';
 import { isFoldPlacementOp } from '../fold/engine/foldPlacementSearch';
 import {
   axiomRootsWithSections,
@@ -58,7 +72,10 @@ import {
   type FoldPreviewed,
   type FoldPreviewWants,
 } from '../fold/engine/foldEnginePreview';
-import type { FoldCompoundAnalysis, FoldEngineCompoundOp } from '../fold/engine/foldEngineCompoundWire';
+import type {
+  FoldCompoundAnalysis,
+  FoldEngineCompoundOp,
+} from '../fold/engine/foldEngineCompoundWire';
 import {
   createFoldEngineCrimpTuckCalls,
   type FoldCrimpTuckOutcome,
@@ -66,25 +83,53 @@ import {
 } from '../fold/engine/foldEngineCrimpTuckCalls';
 import type { FoldEngineCrimpOp, FoldEngineTuckOp } from '../fold/engine/foldEngineCrimpTuckWire';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../fold/engine/foldEngineIoCalls';
-import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../fold/engine/foldEngineSinkCalls';
+import {
+  createFoldEngineReachCalls,
+  type FoldEngineReachCalls,
+} from '../fold/engine/foldEngineReachCalls';
+import {
+  createFoldEnginePlaneCalls,
+  type FoldEnginePlaneCalls,
+  type FoldPlaneLandmarks,
+  type FoldPlaneSectioned,
+} from '../fold/engine/foldEnginePlaneCalls';
+import type { FoldReached } from '../fold/engine/foldEngineReachWire';
+import type { FoldStatePoses } from '../fold/engine/foldEngineSpatialWire';
+import {
+  createFoldEngineSinkCalls,
+  type FoldEngineSinkCalls,
+} from '../fold/engine/foldEngineSinkCalls';
 import type {
   FoldEngineSinkOp,
   FoldSinkOrders,
   FoldSinkPicked,
   FoldSunkPoints,
 } from '../fold/engine/foldEngineSinkWire';
-import { createFoldEngineVertexCalls, type FoldEngineVertexCalls } from '../fold/engine/foldEngineSquashCalls';
+import {
+  createFoldEngineVertexCalls,
+  type FoldEngineVertexCalls,
+} from '../fold/engine/foldEngineSquashCalls';
 import { foldEngineTrapOf, type FoldEngineTrapped } from '../fold/engine/foldEngineTrap';
 import type { FoldVertexFingerprinted, FoldVertexTried } from '../fold/engine/foldEngineSquashWire';
 import type { FoldVertexOp } from '../fold/document/foldSequenceDocument';
-import { swivelReach, type FoldSwivelReach, type FoldSwivelReachAsk } from '../fold/tools/vertex/swivelReach';
+import {
+  swivelReach,
+  type FoldSwivelReach,
+  type FoldSwivelReachAsk,
+} from '../fold/tools/vertex/swivelReach';
+import type { FoldCollapseCrease } from '../fold/document/foldSequenceDocument';
 import type {
+  FoldAdjustOrderFingerprinted,
+  FoldAdjustOrderOpening,
+  FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
+  FoldImportHeldMove,
   FoldImportLayerOpening,
   FoldImportLimits,
   FoldImportOpened,
   FoldImportSource,
+  FoldSentToEdit,
   FoldSheetFound,
   FoldImportTarget,
 } from '../fold/engine/foldEngineIoWire';
@@ -97,11 +142,12 @@ import type {
   FoldEngineOp,
   FoldEngineOutcome,
   FoldLandmarks,
+  FoldLayerGrouped,
   FoldModelPoint,
-  FoldScene,
   FoldSectioned,
   FoldSheetLanded,
   FoldSide,
+  FoldStateScene,
   FoldStateSummary,
   FoldStepActed,
   FoldStepFingerprinted,
@@ -110,8 +156,10 @@ import type {
   FoldTopVisible,
 } from '../fold/engine/foldEngineWire';
 
-/** The step calls, the io calls, the compound question and each compound family's own calls, over one engine. */
+/** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
+  FoldEngineReachCalls &
+  FoldEnginePlaneCalls &
   FoldEngineIoCalls &
   FoldEngineCompoundCalls &
   FoldEngineCrimpTuckCalls &
@@ -132,6 +180,8 @@ function ensureReady(): Promise<FoldWorkerCalls> {
     const engine = new FoldEngine();
     return {
       ...createFoldEngineCalls(engine),
+      ...createFoldEngineReachCalls(engine),
+      ...createFoldEnginePlaneCalls(engine),
       ...createFoldEngineIoCalls(engine),
       ...createFoldEngineCompoundCalls(engine),
       ...createFoldEngineCrimpTuckCalls(engine),
@@ -192,7 +242,10 @@ async function call<T>(fn: (calls: FoldWorkerCalls) => T | Promise<T>): Promise<
     const trap = foldEngineTrapOf(error);
     if (!trap) throw normalizeError(error);
     trapped = trap;
-    console.error('[ori-studio] the fold engine failed mid-call; this worker answers nothing more', error);
+    console.error(
+      '[ori-studio] the fold engine failed mid-call; this worker answers nothing more',
+      error
+    );
     throw trap;
   }
 }
@@ -237,11 +290,13 @@ function selectOrders(
 
 const api = {
   async repeatAxes(state: number) {
-    return call((calls) => repeatSymmetries(calls.scene(state), calls.summary(state).sheet));
+    return call((calls) => repeatAxesAt(calls, state));
   },
   /** A repeat's preparation, in slices; rejects with `fold_search_cancelled` once its ticket is cancelled. */
   async prepareRepeat(request: RepeatRequest, search?: FoldSearchTicket): Promise<RepeatPrepared> {
-    return changing((calls) => searches.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, search));
+    return changing((calls) =>
+      searches.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, search)
+    );
   },
   /** Stop the ticket's search at its next slice, or before it starts. Not queued behind it. */
   async cancelSearch(id: number): Promise<void> {
@@ -257,12 +312,20 @@ const api = {
     return changing((calls) => calls.sheet(paper));
   },
 
-  async returnTo(current: number, target: number, history: readonly number[]): Promise<FoldEngineOutcome<FoldStepFingerprinted>> {
+  async returnTo(
+    current: number,
+    target: number,
+    history: readonly number[]
+  ): Promise<FoldEngineOutcome<FoldStepFingerprinted>> {
     return changing((calls) => calls.returnTo(current, target, history));
   },
 
   /** One step for a preview (D14 tier 3): a new handle, no fingerprint. */
-  async apply(state: number, op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineOutcome<FoldStepLanded>> {
+  async apply(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldStepLanded>> {
     return changing((calls) => calls.apply(state, op, choices));
   },
 
@@ -270,7 +333,12 @@ const api = {
    * One step for a preview, with what the preview shows of it read in the
    * same turn (`fold/engine/foldEnginePreview.ts`): one round trip.
    */
-  async previewStep(state: number, op: FoldEngineOp, choices: FoldChoices | undefined, wants: FoldPreviewWants): Promise<FoldPreviewed> {
+  async previewStep(
+    state: number,
+    op: FoldEngineOp,
+    choices: FoldChoices | undefined,
+    wants: FoldPreviewWants
+  ): Promise<FoldPreviewed> {
     return changing((calls) => previewStep(calls, state, op, choices, wants));
   },
 
@@ -309,12 +377,20 @@ const api = {
   // Queries on a handle (plan D12, D14): the panes' and the tools'.
 
   /** What a fold along a line would move, without folding (D14 tier 2). */
-  async analyse(state: number, op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineOutcome<FoldAnalysed>> {
+  async analyse(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldAnalysed>> {
     return call((calls) => calls.analyse(state, op, choices));
   },
 
   /** That fold's picture on `state`, before it lands. */
-  async action(state: number, op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineOutcome<FoldActed>> {
+  async action(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldActed>> {
     return call((calls) => calls.action(state, op, choices));
   },
 
@@ -328,6 +404,15 @@ const api = {
     return call((calls) => calls.depthChoices(state, op, at, choices));
   },
 
+  /** The layers a precrease along the op's line can only crease together: its Layers section's picks. */
+  async chosenLayerGroups(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldLayerGrouped>> {
+    return call((calls) => calls.chosenLayerGroups(state, op, choices));
+  },
+
   /** The layers along a model line on one side of it, with their joins (D14 tier 2). */
   async crossSection(
     state: number,
@@ -338,7 +423,10 @@ const api = {
   },
 
   /** An axiom line's folds here, for the candidate chooser. */
-  async axiomCandidates(state: number, line: FoldAxiomLine): Promise<FoldEngineOutcome<FoldAxiomCandidates>> {
+  async axiomCandidates(
+    state: number,
+    line: FoldAxiomLine
+  ): Promise<FoldEngineOutcome<FoldAxiomCandidates>> {
     return call((calls) => calls.axiomCandidates(state, line));
   },
 
@@ -346,8 +434,37 @@ const api = {
    * An axiom line's folds here, with the layers at the one the tool takes,
    * which it asks for next (`fold/engine/foldEngineRoots.ts`): one round trip.
    */
-  async axiomRoots(state: number, line: FoldAxiomLine, hint: FoldRootSectionHint | null): Promise<FoldRootsAnswered> {
-    return call((calls) => axiomRootsWithSections(calls, state, line, hint));
+  async axiomRoots(
+    state: number,
+    line: FoldAxiomLine,
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
+  ): Promise<FoldRootsAnswered> {
+    return call((calls) => axiomRootsWithSections(calls, state, line, hint, on));
+  },
+
+  // A 3D state's planes (`fold/engine/foldEnginePlaneCalls.ts`): what the 3D
+  // pane picks on, the layers along a line there, and an axiom's roots there.
+
+  /** The landmarks of the plane of the face at `on`, seen from that face's `seen` side. */
+  async planeLandmarks(
+    state: number,
+    on: SheetPoint,
+    seen: FoldPaperSide,
+    marks: readonly SheetPoint[]
+  ): Promise<FoldPlaneLandmarks> {
+    return call((calls) => calls.planeLandmarks(state, on, seen, marks));
+  },
+
+  /** The paper along `line` (in the plane's frame) on its `side`, in the plane of the face at `on`, seen from its `seen` side. */
+  async planeCrossSection(
+    state: number,
+    on: SheetPoint,
+    line: FoldModelLine,
+    side: FoldSide,
+    seen: FoldPaperSide
+  ): Promise<FoldEngineOutcome<FoldPlaneSectioned>> {
+    return call((calls) => calls.planeCrossSection(state, on, line, side, seen));
   },
 
   /** The summary of the step that landed `state`, while its parent is held. */
@@ -360,8 +477,14 @@ const api = {
     return call((calls) => calls.stepAction(state));
   },
 
-  async scene(state: number): Promise<FoldScene> {
+  /** A flat state's scene, or a 3D state's with its `spatial` block. */
+  async scene(state: number): Promise<FoldStateScene> {
     return call((calls) => calls.scene(state));
+  },
+
+  /** The state's poses, flat or 3D: each face's pose, plane and isometry there, the order as sides, each crease's angle. */
+  async poses(state: number): Promise<FoldStatePoses> {
+    return call((calls) => calls.poses(state));
   },
 
   /** Landmarks with provenance and visibility; Divide-line marks as sheet points. */
@@ -377,6 +500,19 @@ const api = {
   /** The pinch length a partial precrease's tool offers on the state's sheet. */
   async defaultPinchLength(state: number): Promise<number> {
     return call((calls) => calls.defaultPinchLength(state));
+  },
+
+  /**
+   * How far a valley or mountain fold can turn each way from `state`
+   * (`fold/engine/foldEngineReachCalls.ts`): the fold angle control's range,
+   * its detent and what is in the way, one run of the motion check per way.
+   */
+  async reach(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldReached>> {
+    return call((calls) => calls.reach(state, op, choices));
   },
 
   // Import CP, Edit's folded figure, Send to Edit and the FOLD export
@@ -397,7 +533,11 @@ const api = {
   },
 
   /** Land one listed order per component as a step, with its fingerprint and op. */
-  async importSearch(importHandle: number, choice: readonly number[], limits?: import('../fold/engine/foldEngineIoWire').FoldImportLimits) {
+  async importSearch(
+    importHandle: number,
+    choice: readonly number[],
+    limits?: import('../fold/engine/foldEngineIoWire').FoldImportLimits
+  ) {
     return changing((calls) => calls.importSearch(importHandle, choice, limits));
   },
 
@@ -416,18 +556,60 @@ const api = {
     return changing((calls) => calls.importLayerOpening(importHandle, choice));
   },
 
-  /** Land the order the Layer order dialog's Apply chose, with its fingerprint and op. */
+  /**
+   * Land the order the Layer order dialog's Apply chose, with its fingerprint and op; with `held`,
+   * holding the face its Hold still pin moved to, turned as it left it, in the same call.
+   */
   async importPickLayerOrder(
     importHandle: number,
     digest: string,
-    relations: Uint32Array
+    relations: Uint32Array,
+    held?: FoldImportHeldMove
   ): Promise<FoldEngineOutcome<FoldImportFingerprinted>> {
-    return changing((calls) => calls.importPickLayerOrder(importHandle, digest, relations));
+    return changing((calls) => calls.importPickLayerOrder(importHandle, digest, relations, held));
   },
 
-  /** Turn an import opened onto the Layer order dialog (its Rotate): every step it lands stores the turn. */
-  async importTurn(importHandle: number, turnDeg: number): Promise<FoldImportLayerOpening['look']> {
-    return changing((calls) => calls.importTurn(importHandle, turnDeg));
+  /**
+   * Show an import opened onto the Layer order dialog as the dialog showed it at Apply (its Rotate,
+   * and its Side: `side` undefined for the side it opened on): every step it lands stores both.
+   */
+  async importTurn(
+    importHandle: number,
+    turnDeg: number,
+    side?: FoldPaperSide
+  ): Promise<FoldImportLayerOpening['look']> {
+    return changing((calls) => calls.importTurn(importHandle, turnDeg, side));
+  },
+
+  /** Adjust order: the Layer order dialog's opening on a held state's own paper, its order drawn over Edit's faces. */
+  async adjustOrderOpening(state: number): Promise<FoldEngineOutcome<FoldAdjustOrderOpening>> {
+    return call((calls) => calls.adjustOrderOpening(state));
+  },
+
+  /** Adjust order: land the dialog's Apply as an `adjust-order` step after a held state, with its fingerprint and op. */
+  async adjustOrderPick(
+    state: number,
+    digest: string,
+    relations: Uint32Array
+  ): Promise<FoldEngineOutcome<FoldAdjustOrderFingerprinted>> {
+    return changing((calls) => calls.adjustOrderPick(state, digest, relations));
+  },
+
+  /** Collapse: a held state's own crease pattern with `creases` changed, imported after it and held under an import handle. */
+  async collapseOpen(
+    state: number,
+    creases: readonly FoldCollapseCrease[],
+    limits?: import('../fold/engine/foldEngineIoWire').FoldImportLimits
+  ): Promise<FoldEngineOutcome<FoldImportOpened>> {
+    return changing((calls) => calls.collapseOpen(state, creases, limits));
+  },
+
+  /** Collapse: the `collapse` op an order of a held Collapse lands, as its step stores it. Nothing lands. */
+  async collapseOp(
+    importHandle: number,
+    choice: readonly number[]
+  ): Promise<FoldEngineOutcome<FoldCollapseStep>> {
+    return call((calls) => calls.collapseOp(importHandle, choice));
   },
 
   /** Start from Edit's folded figure: the kernel's paper scene of it. */
@@ -448,13 +630,16 @@ const api = {
     return call((calls) => calls.liveImports());
   },
 
-  /** Send to Edit: the state's crease pattern as FOLD text. */
-  async sendToEdit(state: number, title?: string): Promise<string> {
+  /** Send to Edit: the state's crease pattern as FOLD text, and a 3D state's layer order. */
+  async sendToEdit(state: number, title?: string): Promise<FoldSentToEdit> {
     return call((calls) => calls.sendToEdit(state, title));
   },
 
   /** The FOLD file of a path of states. */
-  async exportFold(states: readonly number[], title?: string): Promise<FoldEngineOutcome<FoldExported>> {
+  async exportFold(
+    states: readonly number[],
+    title?: string
+  ): Promise<FoldEngineOutcome<FoldExported>> {
     return call((calls) => calls.exportFold(states, title));
   },
 
@@ -495,7 +680,14 @@ const api = {
     wants: FoldPreviewWants | null
   ): Promise<FoldOrdersPreviewed> {
     return changing((calls) =>
-      resolveOrdersWithPreview(calls, () => selectOrders(calls, state, op, choices, query, search), state, op, choices, wants)
+      resolveOrdersWithPreview(
+        calls,
+        () => selectOrders(calls, state, op, choices, query, search),
+        state,
+        op,
+        choices,
+        wants
+      )
     );
   },
 
@@ -510,12 +702,20 @@ const api = {
   // The crimp and the tuck (`fold/engine/foldEngineCrimpTuckCalls.ts`).
 
   /** Fold a crimp: landed, an opening to choose, or the orders to choose from. */
-  async crimp(state: number, op: FoldEngineCrimpOp, choices?: FoldChoices): Promise<FoldCrimpTuckOutcome<'crimp'>> {
+  async crimp(
+    state: number,
+    op: FoldEngineCrimpOp,
+    choices?: FoldChoices
+  ): Promise<FoldCrimpTuckOutcome<'crimp'>> {
     return changing((calls) => calls.crimp(state, op, choices));
   },
 
   /** Fold a tuck: landed, or the orders to choose from. */
-  async tuck(state: number, op: FoldEngineTuckOp, choices?: FoldChoices): Promise<FoldCrimpTuckOutcome<'tuck'>> {
+  async tuck(
+    state: number,
+    op: FoldEngineTuckOp,
+    choices?: FoldChoices
+  ): Promise<FoldCrimpTuckOutcome<'tuck'>> {
     return changing((calls) => calls.tuck(state, op, choices));
   },
 
@@ -532,7 +732,10 @@ const api = {
   },
 
   /** Land one listed order per component, with the choices the step stores. */
-  async vertexPick(pending: number, choice: readonly number[]): Promise<FoldEngineOutcome<FoldVertexFingerprinted>> {
+  async vertexPick(
+    pending: number,
+    choice: readonly number[]
+  ): Promise<FoldEngineOutcome<FoldVertexFingerprinted>> {
     return changing((calls) => calls.vertexPick(pending, choice));
   },
 

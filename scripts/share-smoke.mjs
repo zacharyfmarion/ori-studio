@@ -144,8 +144,8 @@ async function runChecks(target) {
         response.headers.get('cross-origin-embedder-policy') === 'require-corp',
       served
         ? 'COOP/COEP missing — no SharedArrayBuffer, so a fold started from this entry path ' +
-          'cannot be stopped. Pages does not apply _headers to Function responses, so the ' +
-          'Function must set them itself'
+            'cannot be stopped. Pages does not apply _headers to Function responses, so the ' +
+            'Function must set them itself'
         : 'the route did not serve, so its headers say nothing — see the check above'
     );
   }

@@ -148,13 +148,24 @@
     "settingCountOther_many": "{{count}} paramètres",
     "settingCountOther_other": "{{count}} paramètres",
     "solveAngles": {
+      "add": "Ajouter un pli et en ajuster un autre",
       "againstHint": "Ceci plie un pli dans le sens opposé au sens mémorisé pour lui — l’appliquer le remplace.",
+      "changes": "Pli existant {{before}} → {{after}} · Nouveau pli {{added}}",
       "creaseNotInFan": "Choisissez trois plis différents qui se rejoignent au même sommet.",
+      "crossing": "Le papier plié se traverse lui-même à ce sommet.",
       "current": "C'est ce que le sommet fait déjà — avancez pour voir l'alternative.",
       "family": "Ces trois plis laissent un degré de liberté ; c'est donc une réponse parmi une infinité — choisissez un autre troisième pli pour en obtenir une définie.",
+      "free": "Plusieurs angles sont possibles. Fixez l’angle du pli existant, puis utilisez « Ligne pliable ».",
+      "incident": "Choisissez un sommet, puis un pli qui s’y termine.",
       "leavesUndecided": "Cette réponse ne plie pas du tout l'un des plis, il reste donc indécis — avancez pour voir une réponse qui décide les trois.",
+      "mode": "Mode de résolution",
+      "needsFlat": "Le pli choisi doit être à plat. Attribuez-lui d’abord un sens et un angle de 0°.",
+      "noRay": "Aucun nouveau pli ne ferme ce sommet avec le pli choisi. Choisissez un autre pli à ajuster.",
+      "noStop": "Le nouveau pli ne rencontre ni bord ni pli où s’arrêter.",
       "notEnoughCreases": "Moins de trois plis se rejoignent ici, il n'y a donc pas trois angles à résoudre.",
+      "three": "Trois plis existants",
       "title": "Angles de pliage",
+      "undecided": "Indéterminé",
       "unreachable": "Ces trois plis ne peuvent fermer ce sommet à aucun angle — essayez-en trois autres."
     },
     "square": "Carré",
@@ -296,6 +307,24 @@
     "ratioTitle": "Diviser la ligne selon un rapport"
   },
   "fold": {
+    "adjustOrder": {
+      "enter": "Appuyez sur Entrée pour ouvrir la boîte de dialogue Ordre des couches.",
+      "failed": "Cet ordre n’a pas pu être ajouté comme étape. Ouvrez la boîte de dialogue et réessayez.",
+      "open": "Modifier l’ordre des couches…",
+      "unreadable": "La boîte de dialogue Ordre des couches ne peut pas lire les couches de cette étape."
+    },
+    "angle": {
+      "exact": "Angle de pli exact, en degrés",
+      "exactHint": "Saisir un angle exact",
+      "inTheWay": {
+        "base": "La base gêne",
+        "paper": "Du papier gêne",
+        "standing": "Un rabat dressé gêne"
+      },
+      "label": "Angle de pli",
+      "standing": "Position actuelle : {{angle}}",
+      "touch": "Jusqu’au contact : {{angle}}"
+    },
     "categoryLabel": "Espace de pliage",
     "chooser": {
       "noKeys": {
@@ -316,6 +345,29 @@
         "root": "Cet axiome donne ici plus d’un pli. Parcourez-les, ou appuyez sur {{keys}}.",
         "target": "Plus d’une couche peut recevoir le rabat : la plus claire est celle retenue. Parcourez-les, ou appuyez sur {{keys}}."
       }
+    },
+    "collapse": {
+      "cannot": "Ces plis ne peuvent pas être mis en forme ainsi.",
+      "click": "Cliquez sur un pli pour lui donner le type choisi ci-dessous.",
+      "count_one": "{{count}} pli défini",
+      "count_many": "{{count}} plis définis",
+      "count_other": "{{count}} plis définis",
+      "enter": "Entrée met en forme ; Échap abandonne les plis définis.",
+      "failed": "Le pliage n’a pas pu être calculé. Changez un pli et réessayez.",
+      "folds": "Se plie à plat.",
+      "letter": "Définir",
+      "missing": "Un pli de cette mise en forme n’est plus sur le papier tel qu’il était.",
+      "missingTitle": "Un pli manque",
+      "mountain": "Montagne",
+      "noOrder": "Aucun ordre des couches ne convient à ces types.",
+      "notFlat": "Les plis au point marqué ne peuvent pas se plier à plat avec ces types.",
+      "notFlatTitle": "Ces plis ne se plient pas à plat",
+      "open": "Ouvert",
+      "orders_one": "Se plie à plat.",
+      "orders_many": "Se plie à plat, {{count}} ordres des couches.",
+      "orders_other": "Se plie à plat, {{count}} ordres des couches.",
+      "valley": "Vallée",
+      "working": "Calcul du pliage…"
     },
     "crimp": {
       "bothFit": "Les deux types de crimp conviennent ici : choisissez de quel côté va la pointe.",
@@ -351,6 +403,8 @@
       "crimpFlap": "Faire le crimp seulement sur le rabat {{number}}",
       "crimpThisFlap": "Faire le crimp seulement sur ce rabat",
       "foldOntoLine": "Plier plutôt le bord sur la ligne",
+      "foldThroughPoint": "Plier en passant par le point",
+      "foldTo": "Plier jusqu’à {{angle}}, au contact",
       "includeFlap": "Inclure le rabat {{number}}",
       "includeFlaps_one": "Inclure {{count}} rabat",
       "includeFlaps_many": "Inclure les {{count}} rabats",
@@ -359,6 +413,7 @@
       "insideInstead": "Plutôt un pli inversé intérieur",
       "mountainInstead": "Plutôt un pli montagne",
       "openSinkInstead": "Plutôt un enfoncement ouvert",
+      "otherWayTo": "Plier dans l’autre sens, jusqu’à {{angle}}",
       "outsideCrimpInstead": "Plutôt un crimp extérieur",
       "outsideInstead": "Plutôt un pli inversé extérieur",
       "pickFlap": "Plier seulement le rabat {{number}}",
@@ -394,10 +449,14 @@
       "chipAdded_one": "Rabat {{number}}, {{count}} couche, bouge avec le pli",
       "chipAdded_many": "Rabat {{number}}, {{count}} couches, bouge avec le pli",
       "chipAdded_other": "Rabat {{number}}, {{count}} couches, bouge avec le pli",
+      "chipLocked_one": "Rabat {{number}}, {{count}} couche, ne peut pas être laissé de côté",
+      "chipLocked_many": "Rabat {{number}}, {{count}} couches, ne peut pas être laissé de côté",
+      "chipLocked_other": "Rabat {{number}}, {{count}} couches, ne peut pas être laissé de côté",
       "groupLabel": "Rabats à plier",
       "layers_one": "{{count}} couche",
       "layers_many": "{{count}} couches",
       "layers_other": "{{count}} couches",
+      "locked": "{{flap}} ne peut pas être laissé de côté : sans lui, le pli n’est pas possible.",
       "name": "Rabat {{number}}"
     },
     "group": {
@@ -515,12 +574,17 @@
       "title": "Outils de pliage",
       "trigger": "Outils"
     },
+    "placed": {
+      "putDown": "{{tool}} demande du papier à plat : l’outil a été reposé.",
+      "unavailable": "Il faut du papier à plat. Pliez ou dépliez chaque rabat jusqu’à ce que le modèle soit à plat."
+    },
     "pleat": {
       "blocked": "Les deux plis doivent tenir dans le volet sélectionné sans déplacer le reste du papier. Vérifiez les lignes et les couches sélectionnées.",
       "intro": "Placez d’abord la ligne montagne, puis la ligne vallée, sur le modèle avant le pliage.",
       "layers": "Choisissez le volet à plier. L’extrémité au-delà de la ligne vallée se replie en sens inverse.",
+      "layersMountainEnd": "Choisissez le volet à plier. L’extrémité au-delà de la ligne montagne se replie en sens inverse.",
       "limit": "Il y a trop de dispositions de couches pour résoudre ce pli. Sélectionnez un volet plus petit.",
-      "lines": "La ligne vallée doit se trouver au-delà de la ligne montagne, vers l’extrémité mobile. Vérifiez les lignes ou appuyez sur Inverser.",
+      "linesApart": "Les lignes montagne et vallée doivent être séparées. Choisissez deux lignes différentes.",
       "mountainInstruction": "Ligne montagne : {{instruction}}",
       "mountainLine": "Ligne montagne",
       "refusedTitle": "Ce pli ne peut pas être réalisé ici",
@@ -619,9 +683,20 @@
         "text": "Il ne donnerait pas un modèle plat valide.",
         "title": "Ce pli est impossible"
       },
+      "invalidShape": {
+        "text": "Il n’aboutirait pas à une forme que le papier peut prendre."
+      },
       "kindInfeasible": {
         "neither": "Aucun type de pli inversé ne convient ici : aucun empilement des couches ne permet à la pointe de tourner. Déplacez la ligne, ou inversez d’autres rabats.",
         "text": "Aucun empilement des couches ne permet ici à la pointe de tourner de ce côté. L’autre type de pli inversé conviendra peut-être."
+      },
+      "layerNotCrossed": {
+        "text": "Une couche choisie ne croise pas la ligne ici : elle ne peut pas être marquée. Choisissez seulement des couches que la ligne croise.",
+        "title": "La ligne manque une couche"
+      },
+      "layersJoined": {
+        "text": "La ligne croise un pli qui relie ces couches à d’autres : le marquage s’y prolonge. Choisissez aussi ces couches.",
+        "title": "D’autres couches seraient marquées"
       },
       "markOffSheet": {
         "text": "Une partie du repère se trouverait hors de la feuille. Cliquez ses points le long de la ligne, à l’intérieur du papier.",
@@ -643,9 +718,25 @@
         "text": "La couche qui porte le point à déplacer ne fait pas partie des couches qui se plient. Incluez son rabat, ou pliez toutes les couches.",
         "title": "Le point ne bougerait pas"
       },
+      "nearFlat": {
+        "text": "Le papier serait trop près d’une autre couche pour distinguer les deux. Choisissez un angle plus éloigné du plat.",
+        "title": "Trop près du plat"
+      },
       "nearMiss": {
+        "notInLine": {
+          "text": "La ligne passe par des points du papier qui ne sont pas tout à fait en ligne droite : elle ne peut donc pas passer exactement par tous.",
+          "title": "Points pas tout à fait alignés"
+        },
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
-        "title": "Trop près d’un point"
+        "title": "Trop près d’un point",
+        "tooClose": {
+          "text": "Les points par lesquels passe cette ligne sont trop rapprochés pour fixer sa direction : alignée exactement sur eux, elle pivoterait au-delà d’un autre point du papier.",
+          "title": "Points trop rapprochés"
+        }
+      },
+      "needsUp": {
+        "text": "Ce pli pose le papier à plat ailleurs, et rien n’indique quelle face doit être en haut.",
+        "title": "Impossible de savoir quelle face est en haut"
       },
       "noMovingSide": {
         "text": "Aucun papier ne se trouve du côté de la ligne qui bougerait. Inversez le côté qui bouge, ou placez la ligne sur le papier.",
@@ -659,9 +750,24 @@
         "text": "Rien n’indique quel côté de la ligne bouge. Choisissez un point hors de la ligne, du côté à déplacer.",
         "title": "Quel côté bouge ?"
       },
+      "notClosing": {
+        "text": "À ces angles, les plis autour d’un point ne se referment pas : un papier rigide ne peut pas prendre cette forme.",
+        "title": "Les plis ne peuvent pas se rejoindre ici"
+      },
+      "notHinge": {
+        "text": "Ce pli ne relie pas ce rabat au papier qui reste en place. Choisissez le rabat qui tourne autour de ce pli.",
+        "title": "Ce n’est pas le pli de ce rabat"
+      },
       "nothingStays": {
         "text": "Toutes les couches sont du côté qui bouge : rien ne resterait en place. Choisissez un rabat à plier.",
         "title": "Tout bougerait"
+      },
+      "notInPlane": {
+        "text": "Cet endroit n’est pas sur le papier qui se plie. Choisissez sur le papier où la ligne a été choisie."
+      },
+      "noTurn": {
+        "text": "Cet angle ne fait pas tourner le papier. Choisissez un autre angle.",
+        "title": "Rien à plier"
       },
       "offPaper": {
         "text": "Un point ou un bord à partir duquel la ligne a été placée ne se trouve pas sur le papier tel qu’il est plié maintenant. Placez la ligne à nouveau.",
@@ -670,9 +776,29 @@
       "outsideInfeasible": {
         "title": "Il ne peut pas envelopper l’extérieur"
       },
+      "paperHeld": {
+        "text": "Cette partie est encore reliée le long du pli marqué : elle ne peut pas se plier sur cette ligne.",
+        "title": "Cette partie est encore reliée"
+      },
+      "paperInTheWay": {
+        "text": "Le papier qui bouge traverserait d’autre papier. Pliez moins loin, ou pliez d’abord ce papier pour l’écarter.",
+        "title": "Du papier gêne"
+      },
+      "paperThrough": {
+        "text": "Aucun empilement des couches n’empêche ici le papier de se traverser lui-même.",
+        "title": "Le papier traverserait le papier"
+      },
+      "pastFlat": {
+        "text": "Un pli tournerait au-delà du pli à plat. Pliez moins loin.",
+        "title": "Il plierait au-delà du plat"
+      },
       "pickAgain": {
         "text": "Cet endroit n’est dans aucune couche du côté qui bouge. Choisissez à l’intérieur d’une couche, loin de ses plis.",
         "title": "Choisissez à nouveau"
+      },
+      "placedParent": {
+        "text": "Pliez ou dépliez chaque rabat jusqu’à ce que le modèle soit à plat.",
+        "title": "Il faut du papier à plat"
       },
       "pointsTooClose": {
         "text": "Les deux points tombent au même endroit du papier plié, ils ne forment donc aucune ligne. Choisissez deux points plus éloignés.",
@@ -726,6 +852,14 @@
         "text": "Un point des couches qui bougent se poserait à un cheveu à l’intérieur du bord d’une autre couche.",
         "title": "Un point tombe juste à l’intérieur d’un bord"
       },
+      "squashClearance": {
+        "text": "En s’ouvrant ou en se refermant, le volet traverserait le papier marqué. Écartez ce papier de sa trajectoire.",
+        "title": "Le volet manque de place"
+      },
+      "squashPlane": {
+        "text": "Utilisez un volet articulé sur un pli existant, dans un panneau à plat ou relevé.",
+        "title": "Choisissez un volet à deux couches"
+      },
       "stackedTooDeep": {
         "fold": "Ce pli empilerait les couches trop profondément pour que leur ordre puisse être déterminé : jusqu’à {{deepest, number}} les unes sur les autres. Pliez moins de couches.",
         "pattern": "Ce patron de plis empile ses couches trop profondément pour que leur ordre puisse être déterminé : jusqu’à {{deepest, number}} les unes sur les autres. Importez un patron plus simple.",
@@ -746,6 +880,10 @@
       "tooSmall": {
         "text": "Le pli laisserait un pli ou une bande de papier plus fine que le papier lui-même.",
         "title": "Trop petit pour être plié"
+      },
+      "tuckFlat": {
+        "text": "Rentrer pose le papier à plat entre des couches. Pliez complètement à plat, en ne déplaçant que du papier situé dans un même plan.",
+        "title": "Rentrer plie à plat"
       },
       "tuckInfeasible": {
         "none": "Aucun empilement des couches ne place le rabat juste contre cette couche. Rentrez moins de rabats, ou placez une autre ligne.",
@@ -775,6 +913,15 @@
         "title": "Ce n’est pas le bon type de pli"
       }
     },
+    "retry": {
+      "crease": "Cliquez sur un autre pli ou bord plié pour plier plutôt le long de celui-ci. {{clear}}",
+      "creaseTouch": "Touchez un autre pli ou bord plié pour plier plutôt le long de celui-ci, ou touchez {{cancel}} pour recommencer.",
+      "freeTouch": "Touchez {{cancel}} pour recommencer.",
+      "line": "Cliquez sur un autre bord ou pli pour l’utiliser à la place du dernier. {{clear}}",
+      "lineTouch": "Touchez un autre bord ou pli pour l’utiliser à la place du dernier, ou touchez {{cancel}} pour recommencer.",
+      "point": "Cliquez sur un autre point pour l’utiliser à la place du dernier. {{clear}}",
+      "pointTouch": "Touchez un autre point pour l’utiliser à la place du dernier, ou touchez {{cancel}} pour recommencer."
+    },
     "reverse": {
       "auto": "Automatique",
       "bothFit": "Les deux types conviennent ici : choisissez de quel côté va la pointe.",
@@ -801,10 +948,13 @@
     "section": {
       "label": "Couches sur la ligne de pli, de haut en bas",
       "labelWoven": "Couches sur la ligne de pli sous le pointeur, de haut en bas",
+      "notCrossed": "La ligne ne croise pas cette couche ici : elle ne peut pas être marquée.",
       "row": "Couche {{layer}}, {{flap}}",
       "rowAdded": "Couche {{layer}}, {{flap}}, bouge avec le pli",
       "rowAddedBeside": "Couche {{layer}}, {{flap}}, bouge avec le pli, à côté de la couche {{above}}",
       "rowBeside": "Couche {{layer}}, {{flap}}, à côté de la couche {{above}}",
+      "rowLocked": "Couche {{layer}}, {{flap}}, ne peut pas être laissé de côté",
+      "rowLockedBeside": "Couche {{layer}}, {{flap}}, à côté de la couche {{above}}, ne peut pas être laissé de côté",
       "top": "Haut"
     },
     "sink": {
@@ -888,7 +1038,7 @@
       "repeatAxesTouch": "Touchez un axe de symétrie dessiné sur le papier, ou placez-en un avec Placer la ligne, dans l’un ou l’autre panneau.",
       "repeatCommit": "Appuyez sur Entrée pour ajouter les plis répétés.",
       "repeatCommitTouch": "Touchez {{action}} pour ajouter les plis répétés.",
-      "repeatStart": "Choisissez la première étape à répéter. La plage se termine à l’étape affichée.",
+      "repeatRange": "Choisissez la première et la dernière étape à répéter. La répétition est ajoutée après l’étape affichée.",
       "reverseFinish": "Choisissez les rabats à inverser, puis appuyez sur Entrée.",
       "reverseFinishTouch": "Choisissez les rabats à inverser, puis touchez {{action}}.",
       "rotateCommit": "Appuyez sur Entrée pour ajouter la rotation.",
@@ -899,6 +1049,7 @@
       "segmentFromTouch": "Touchez la ligne là où le pli commence.",
       "segmentTo": "Cliquez là où il se termine.",
       "segmentToTouch": "Touchez là où il se termine.",
+      "setAngle": "Réglez l’angle de pli.",
       "sinkFinish": "Choisissez la pointe, puis appuyez sur Entrée.",
       "sinkFinishTouch": "Choisissez la pointe, puis touchez {{action}}.",
       "tuckFinish": "Choisissez les rabats et la couche contre laquelle rentrer, puis appuyez sur Entrée.",
@@ -908,7 +1059,9 @@
       "unfoldTarget": "Choisissez l’étape à laquelle revenir."
     },
     "tool": {
+      "adjustOrderHelp": "Changer les couches qui se trouvent devant, sans nouveau pli.",
       "closedSinkHelp": "Enfoncer l’extrémité d’une pointe fermée dans une poche, ses couches restant ensemble.",
+      "collapseHelp": "Pliez le modèle selon les plis qu’il a déjà : donnez à chacun vallée, montagne ou ouvert.",
       "crimpHelp": "Plier un rabat vers l’intérieur le long d’une ligne et de nouveau vers l’extérieur le long d’une seconde, pour que son extrémité tourne.",
       "divideLine": "Diviser une ligne",
       "divideLineHelp": "Marquer des points qui divisent un bord ou un pli en parties égales.",
@@ -1017,6 +1170,17 @@
         "swivelPicture": "Les plis se rejoignent au point, le bord se pose sur le trait gras, et le papier éclairé bouge.",
         "swivelValleyMountainPicture": "Les plis se rejoignent au point. Le pli en pointillé est sur la couche de derrière et découle de la vallée et de la montagne ; le papier éclairé bouge."
       },
+      "otherEnd": {
+        "action": "Pivoter là aussi",
+        "behindRunsOn": "Le pli de derrière se prolonge jusqu’à un autre bord plié.",
+        "label": "Autre extrémité",
+        "mountainRunsOn": "La montagne se prolonge jusqu’à un autre bord plié.",
+        "pickMountainBehind": "L’autre extrémité : choisissez sa ligne de montagne, depuis le même point.",
+        "pickMountainShared": "L’autre extrémité : choisissez sa ligne de montagne, depuis là où la vallée rejoint l’autre bord plié.",
+        "pickValleyBehind": "L’autre extrémité : choisissez sa ligne de vallée, sur la couche visible, depuis là où le pli de derrière rejoint l’autre bord plié.",
+        "pickValleyShared": "L’autre extrémité : choisissez sa ligne de vallée, depuis là où la montagne rejoint l’autre bord plié.",
+        "valleyRunsOn": "La vallée se prolonge jusqu’à un autre bord plié."
+      },
       "refusal": {
         "blocked": {
           "steppers": "Un pli buterait sur du papier qui ne plie pas avec lui, ou le papier retiendrait ensemble deux parties du pliage. Faites défiler Couches pour plier plus de couches, ou Quatrième pli pour en prendre un autre.",
@@ -1049,8 +1213,11 @@
         },
         "line": {
           "crease": "Le pli de charnière ne traverse pas toutes les couches en dessous qui se plient. Pré-pliez la charnière à travers toutes les couches, puis faites le pli pétale.",
+          "creaseNoRoute": "Le pli de charnière ne traverse pas toutes les couches en dessous qui se plient, et le pré-plier à travers toutes les couches ne permettrait pas non plus de faire le pli pétale. Choisissez une autre charnière, ou désignez celle-ci par ses deux extrémités.",
           "ends": "La charnière traverse du papier de la deuxième couche, qui se replie à côté du cerf-volant, et le pliage ne peut pas le marquer pendant que le rabat se soulève. Pré-pliez la charnière à travers toutes les couches, puis faites le pli pétale.",
-          "titleHinge": "Pré-pliez d’abord la charnière"
+          "endsNoRoute": "La charnière traverse du papier de la deuxième couche, qui se replie à côté du cerf-volant, et le pliage ne peut pas le marquer pendant que le rabat se soulève. Pré-plier la charnière à travers toutes les couches ne permettrait pas non plus de faire le pli pétale. Choisissez une autre charnière.",
+          "titleHinge": "Pré-pliez d’abord la charnière",
+          "titleNoRoute": "La charnière ne peut pas se plier ici"
         },
         "lineMeeting": {
           "textValleyMountain": "La vallée et la montagne se rejoignent en un point d’un bord plié visible, loin de ses extrémités. Choisissez deux lignes qui s’y croisent.",
@@ -1245,6 +1412,7 @@
     },
     "window": {
       "cancel": "Annuler",
+      "creaseMade": "Le pli est déjà marqué",
       "finding": "Recherche des couches sur la ligne…",
       "instructions": "Instructions",
       "kind": "Pli",
@@ -1254,11 +1422,17 @@
       "layersHelpTouch": "Touchez une couche pour inclure ou exclure son rabat. Les crochets montrent où un pli relie deux couches.",
       "layersHelpWoven": "Ces couches s’entrecroisent : la pile affichée est celle sous le pointeur. Cliquez sur une couche pour inclure ou exclure son rabat.",
       "layersHelpWovenTouch": "Ces couches s’entrecroisent : la pile affichée est celle de l’endroit où vous avez touché la ligne en dernier. Touchez une couche pour inclure ou exclure son rabat.",
+      "layersJoined": "Les couches {{layers, list}} sont reliées par un pli que la ligne croise : elles sont marquées ensemble.",
       "layersMoving_one": "{{moving}} sur {{count}} couche bouge",
       "layersMoving_many": "{{moving}} sur {{count}} couches bougent",
       "layersMoving_other": "{{moving}} sur {{count}} couches bougent",
       "lineMode": "Placer la ligne",
       "movingSide": "Côté qui bouge",
+      "precreaseLayersFlatOnly": "Ne marquer que les couches choisies demande du papier à plat. Sur un modèle 3D, chaque choix marque tout son rabat.",
+      "precreaseLayersHelp": "Cliquez sur des couches pour ne marquer qu’elles. Les couches qu’un crochet relie sur la ligne sont marquées ensemble.",
+      "precreaseLayersHelpTouch": "Touchez des couches pour ne marquer qu’elles. Les couches qu’un crochet relie sur la ligne sont marquées ensemble.",
+      "precreaseLayersHelpWoven": "Ces couches s’entrecroisent : la pile affichée est celle sous le pointeur. Cliquez sur des couches pour ne marquer qu’elles.",
+      "precreaseLayersHelpWovenTouch": "Ces couches s’entrecroisent : la pile affichée est celle de l’endroit où vous avez touché la ligne en dernier. Touchez des couches pour ne marquer qu’elles.",
       "settings_one": "{{count}} réglage",
       "settings_many": "{{count}} réglages",
       "settings_other": "{{count}} réglages",

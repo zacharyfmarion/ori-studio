@@ -37,9 +37,17 @@ const square = () => ({
     [0, 2],
   ],
 });
-const step = () => ({ id: 1, fold_cp: square(), fold: square(), params: {}, lin: { S: [0] }, symbols: [] });
+const step = () => ({
+  id: 1,
+  fold_cp: square(),
+  fold: square(),
+  params: {},
+  lin: { S: [0] },
+  symbols: [],
+});
 /** A project as a file holds it. */
-const saved = (steps: unknown[], indent?: number) => new TextEncoder().encode(JSON.stringify(steps, null, indent));
+const saved = (steps: unknown[], indent?: number) =>
+  new TextEncoder().encode(JSON.stringify(steps, null, indent));
 describe('pinned Defox renderer', () => {
   it('draws the first entry and exports its source CP', () => {
     const entries = renderDefox(saved([step()]));
@@ -63,7 +71,11 @@ describe('pinned Defox renderer', () => {
     }
     openDefox(saved([step()]), DEFOX_LIMITS.outputBytes);
     try {
-      expect(drawDefoxStep(0).entry).toEqual({ ok: false, index: 0, error: 'Prepared Defox views exceed 128 MiB' });
+      expect(drawDefoxStep(0).entry).toEqual({
+        ok: false,
+        index: 0,
+        error: 'Prepared Defox views exceed 128 MiB',
+      });
     } finally {
       closeDefox();
     }
@@ -82,7 +94,7 @@ describe('pinned Defox renderer', () => {
           title: '<script>throw 1</script>',
           color: { face: { top: 'url(https://invalid.test/x)' } },
         },
-      ]),
+      ])
     );
     expect(entries[0]!.ok).toBe(true);
     if (entries[0]!.ok) expect(entries[0]!.svg).not.toContain('invalid.test');
@@ -98,7 +110,7 @@ describe('pinned Defox renderer', () => {
         ms: Math.round(performance.now() - before),
         svgBytes: entries.reduce((n, e) => n + (e.ok ? e.svg.length : 0), 0),
       });
-    },
+    }
   );
 });
 
@@ -106,14 +118,18 @@ describe('what a Defox import admits', () => {
   const MiB = 1024 * 1024;
   /** One file of `parts`, each text or bytes. */
   const file = (...parts: (string | Uint8Array)[]) => {
-    const chunks = parts.map((part) => (typeof part === 'string' ? new TextEncoder().encode(part) : part));
+    const chunks = parts.map((part) =>
+      typeof part === 'string' ? new TextEncoder().encode(part) : part
+    );
     const bytes = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
     chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0);
     return bytes;
   };
   it('reads a project by what it holds, not by its indentation', () => {
     const json = JSON.stringify([step()], null, 2);
-    const entries = renderDefox(file(json.slice(0, -1), new Uint8Array(65 * MiB).fill(0x20), json.slice(-1)));
+    const entries = renderDefox(
+      file(json.slice(0, -1), new Uint8Array(65 * MiB).fill(0x20), json.slice(-1))
+    );
     expect(entries.map((e) => e.ok)).toEqual([true]);
   });
   it('refuses a project that holds more than 64 MiB', () => {
@@ -121,7 +137,7 @@ describe('what a Defox import admits', () => {
     const at = json.indexOf('"title":"') + '"title":"'.length;
     const title = new Uint8Array(65 * MiB).fill(0x78);
     expect(() => renderDefox(file(json.slice(0, at), title, json.slice(at)))).toThrow(
-      'Defox project holds more than 64 MiB',
+      'Defox project holds more than 64 MiB'
     );
   });
   it('keeps what is inside strings', () => {
@@ -130,17 +146,22 @@ describe('what a Defox import admits', () => {
     expect(entry?.ok && JSON.parse(entry.snapshot).title).toBe(title);
   });
   it('refuses bytes that are not UTF-8', () => {
-    expect(() => renderDefox(file('[{"title":"', new Uint8Array([0xff]), '"}]'))).toThrow(TypeError);
+    expect(() => renderDefox(file('[{"title":"', new Uint8Array([0xff]), '"}]'))).toThrow(
+      TypeError
+    );
   });
   it("keeps a step's saved state without what Defox's layer solver derives from it", () => {
     // Past the per-step limit with them, a few kilobytes without.
     const faces = Array.from({ length: 150000 }, () => [0, 1, 2, 3]);
     const cells = { CF: faces, FC: faces, GA: [[[0]]], GI: [0] };
-    const [entry] = renderDefox(saved([{ ...step(), cell_cp: cells, state_cp: [0], title: 'kept' }]));
+    const [entry] = renderDefox(
+      saved([{ ...step(), cell_cp: cells, state_cp: [0], title: 'kept' }])
+    );
     if (!entry?.ok) throw new Error(entry?.error);
     const kept = JSON.parse(entry.snapshot);
     expect(kept).toMatchObject({ fold: square(), lin: { S: [0] }, title: 'kept' });
-    for (const key of ['fold_d', 'cell_cp', 'cell_d', 'state_cp', 'state']) expect(kept).not.toHaveProperty(key);
+    for (const key of ['fold_d', 'cell_cp', 'cell_d', 'state_cp', 'state'])
+      expect(kept).not.toHaveProperty(key);
   });
 });
 
@@ -152,11 +173,14 @@ it('keeps imported saved-view sources and pending statuses through the diagram r
   if (base.source?.kind !== 'cp') throw new Error('fixture');
   const saved = {
     ...base,
-    source: { ...base.source, render: { mode: 'defox' as const, snapshot: JSON.stringify(step()) } },
+    source: {
+      ...base.source,
+      render: { mode: 'defox' as const, snapshot: JSON.stringify(step()) },
+    },
   };
   const pending = { ...cpStep('pending'), importStatus: 'pending' as const };
   const read = readDiagram(
-    JSON.parse(JSON.stringify(writeDiagram(insertSteps(createDiagram(), [saved, pending], 0)))),
+    JSON.parse(JSON.stringify(writeDiagram(insertSteps(createDiagram(), [saved, pending], 0))))
   );
   expect(read?.readOnly).toBe(false);
   expect(read?.document.steps[0]).toMatchObject({

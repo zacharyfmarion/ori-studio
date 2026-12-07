@@ -1,5 +1,9 @@
 import { foldAngleInk } from '../foldAngle/foldAngleRamp';
-import { lineColorName, SEG_ATTR_STRIDE, type CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import {
+  lineColorName,
+  SEG_ATTR_STRIDE,
+  type CpGeometryTransport,
+} from '../../engine/oristudioCpGeometry';
 import {
   appendDirectionHintDash,
   hintColorName,

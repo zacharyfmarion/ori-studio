@@ -25,6 +25,7 @@ import {
   picksPetalRegion,
   picksSwivelPivot,
   PLACEHOLDER_RAY,
+  squashAimable,
   squashOpeningToFold,
   squashOpenings,
   squashTargetToward,
@@ -32,6 +33,7 @@ import {
   swivelDirectionsOf,
   swivelFoldPick,
   swivelKindsLanding,
+  swivelLinesOf,
   vertexAskedOp,
   vertexChosenOp,
   vertexStepFrom,
@@ -53,7 +55,15 @@ function precreasedScene(): FoldScene {
     ...scene,
     creases: [
       ...scene.creases,
-      { id: 4, vertices: [4, 5], from: p(0, 0.5), to: p(1, 0.5), kind: 'flat', letter: 'valley', made_at: 1 },
+      {
+        id: 4,
+        vertices: [4, 5],
+        from: p(0, 0.5),
+        to: p(1, 0.5),
+        kind: 'flat',
+        letter: 'valley',
+        made_at: 1,
+      },
     ],
   };
 }
@@ -100,7 +110,11 @@ describe('which layer a vertex fold’s click names', () => {
   it('builds a squash from its flap, as the direction reads it', () => {
     const index = book();
     const picks = [free(0.25, 0.5)];
-    expect(vertexAskedOp(intent({ picks }), index)).toEqual({ kind: 'squash', flap: [0.75, 0.5], direction: 'valley' });
+    expect(vertexAskedOp(intent({ picks }), index)).toEqual({
+      kind: 'squash',
+      flap: [0.75, 0.5],
+      direction: 'valley',
+    });
     expect(vertexAskedOp(intent({ picks, direction: 'mountain' }), index)).toEqual({
       kind: 'squash',
       flap: [0.25, 0.5],
@@ -119,7 +133,10 @@ describe('a petal fold’s hinge', () => {
 
   it('is the precrease clicked, or the line through its two ends', () => {
     if (!crease) throw new Error('no precrease');
-    expect(petalHingeOf(intent({ tool: 'petal', picks: [crease] }))).toEqual({ kind: 'crease', at: [0.5, 0.5] });
+    expect(petalHingeOf(intent({ tool: 'petal', picks: [crease] }))).toEqual({
+      kind: 'crease',
+      at: [0.5, 0.5],
+    });
     const ends = [point(0, 0.5), point(1, 0.5)];
     expect(petalHingeOf(intent({ tool: 'petal', petalHinge: 'points', picks: ends }))).toEqual({
       kind: 'points',
@@ -127,7 +144,9 @@ describe('a petal fold’s hinge', () => {
       to: [1, 0.5],
     });
     // Before its clicks are in, none.
-    expect(petalHingeOf(intent({ tool: 'petal', petalHinge: 'points', picks: ends.slice(0, 1) }))).toBeNull();
+    expect(
+      petalHingeOf(intent({ tool: 'petal', petalHinge: 'points', picks: ends.slice(0, 1) }))
+    ).toBeNull();
   });
 
   it('builds the petal fold from its hinge and the flap below it, its hinge as it was named', () => {
@@ -141,7 +160,9 @@ describe('a petal fold’s hinge', () => {
     });
     // By its ends, on no crease necessarily: the fold creases what is missing.
     const ends = [point(0, 0.5), point(1, 0.5)];
-    expect(vertexAskedOp(intent({ tool: 'petal', petalHinge: 'points', picks: [...ends, flap] }), index)).toEqual({
+    expect(
+      vertexAskedOp(intent({ tool: 'petal', petalHinge: 'points', picks: [...ends, flap] }), index)
+    ).toEqual({
       kind: 'petal',
       ends: [
         [0, 0.5],
@@ -151,7 +172,9 @@ describe('a petal fold’s hinge', () => {
       direction: 'valley',
     });
     // The hinge alone: no op yet.
-    expect(vertexAskedOp(intent({ tool: 'petal', petalHinge: 'points', picks: ends }), index)).toBeNull();
+    expect(
+      vertexAskedOp(intent({ tool: 'petal', petalHinge: 'points', picks: ends }), index)
+    ).toBeNull();
   });
 
   it('picks its flap after the hinge, and again while previewed; the flap named by its layer and its side of the hinge', () => {
@@ -175,16 +198,37 @@ describe('a petal fold’s hinge', () => {
 describe('a swivel by its valley and mountain', () => {
   const index = book();
   const valley = { line: { via: 'crease' as const, at: [0.3, 0.6] as const } };
-  const mountain = { line: { via: 'free' as const, through: [[0.5, 0.5], [0.05, 0.1]] as const } };
+  const mountain = {
+    line: {
+      via: 'free' as const,
+      through: [
+        [0.5, 0.5],
+        [0.05, 0.1],
+      ] as const,
+    },
+  };
 
   it('is asked once both lines are in, with the kind asked and no direction', () => {
     const byLines = { tool: 'swivel' as const, swivelInput: 'valley-mountain' as const };
     expect(vertexAskedOp(intent({ ...byLines }), index)).toBeNull();
     expect(vertexAskedOp(intent({ ...byLines, swivelValley: valley }), index)).toBeNull();
-    const open = vertexAskedOp(intent({ ...byLines, swivelValley: valley, swivelMountain: mountain, direction: 'mountain' }), index);
+    const open = vertexAskedOp(
+      intent({ ...byLines, swivelValley: valley, swivelMountain: mountain, direction: 'mountain' }),
+      index
+    );
     // The direction asked of other folds is no part of it: its letters are the viewer's.
     expect(open).toEqual({ kind: 'swivel', via: 'valley-mountain', valley, mountain });
-    expect(vertexAskedOp(intent({ ...byLines, swivelValley: valley, swivelMountain: mountain, swivelKind: 'inside' }), index)).toEqual({
+    expect(
+      vertexAskedOp(
+        intent({
+          ...byLines,
+          swivelValley: valley,
+          swivelMountain: mountain,
+          swivelKind: 'inside',
+        }),
+        index
+      )
+    ).toEqual({
       kind: 'swivel',
       via: 'valley-mountain',
       valley,
@@ -192,12 +236,97 @@ describe('a swivel by its valley and mountain', () => {
       swivel: 'inside',
     });
   });
+
+  it('with its other end, is asked only once the second swivel’s lines are in too, of the one kind', () => {
+    const byLines = { tool: 'swivel' as const, swivelInput: 'valley-mountain' as const };
+    const otherEnd = { valley: mountain, mountain: valley };
+    const first = {
+      ...byLines,
+      swivelValley: valley,
+      swivelMountain: mountain,
+      swivelPairing: true,
+    };
+    expect(vertexAskedOp(intent(first), index)).toBeNull();
+    expect(
+      vertexAskedOp(intent({ ...first, swivelOtherEnd: otherEnd, swivelKind: 'inside' }), index)
+    ).toEqual({
+      kind: 'swivel',
+      via: 'valley-mountain',
+      valley,
+      mountain,
+      otherEnd,
+      swivel: 'inside',
+    });
+  });
+
+  it('reads both swivels’ lines from the tools, by the crease they share', () => {
+    const scene = { sceneLine: { n: [1, 0] as [number, number], d: 0.5 } };
+    const taken = { ...valley, ...scene };
+    const held = (shared: 'valley' | 'mountain' | 'behind') => ({
+      valley: taken,
+      mountain: { ...mountain, ...scene },
+      shared,
+      meetingLine: scene.sceneLine,
+    });
+    const other = {
+      line: {
+        via: 'free' as const,
+        through: [
+          [0.6, 0.5],
+          [0.9, 0.2],
+        ] as const,
+      },
+    };
+    // One swivel: the valley taken, then the mountain located.
+    expect(swivelLinesOf(undefined, valley, undefined)).toEqual({
+      swivelValley: valley,
+      swivelMountain: undefined,
+    });
+    expect(swivelLinesOf(undefined, valley, mountain)).toEqual({
+      swivelValley: valley,
+      swivelMountain: mountain,
+    });
+    // At its other end: the first's two, and the second's once in.
+    const pairing = { swivelValley: valley, swivelMountain: mountain, swivelPairing: true };
+    expect(swivelLinesOf(held('behind'), undefined, other)).toEqual(pairing);
+    expect(swivelLinesOf(held('behind'), other, valley)).toEqual({
+      ...pairing,
+      swivelOtherEnd: { valley: other, mountain: valley },
+    });
+    expect(swivelLinesOf(held('valley'), valley, other)).toEqual({
+      ...pairing,
+      swivelOtherEnd: { valley, mountain: other },
+    });
+    // The shared mountain is the second's: its valley, located, is the last line in.
+    expect(swivelLinesOf(held('mountain'), undefined, other)).toEqual({
+      ...pairing,
+      swivelOtherEnd: { valley: other, mountain },
+    });
+  });
 });
 
 describe('a swivel by its edge', () => {
   const index = book();
-  const fold = { kind: 'segment', edge: 6, segment: 'bend', sheet: [[0.5, 0], [0.5, 1]], scene: [p(0.5, 0), p(0.5, 1)] } as const;
-  const bottom = { kind: 'segment', edge: 0, segment: 'raw_edge', sheet: [[0, 0], [0.5, 0]], scene: [p(0, 0), p(0.5, 0)] } as const;
+  const fold = {
+    kind: 'segment',
+    edge: 6,
+    segment: 'bend',
+    sheet: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+    scene: [p(0.5, 0), p(0.5, 1)],
+  } as const;
+  const bottom = {
+    kind: 'segment',
+    edge: 0,
+    segment: 'raw_edge',
+    sheet: [
+      [0, 0],
+      [0.5, 0],
+    ],
+    scene: [p(0, 0), p(0.5, 0)],
+  } as const;
 
   it('is asked with its pivot, the edge it moves and the line that edge lands on, every layer cut', () => {
     const picks = [point(0.25, 0.6), bottom, fold];
@@ -212,10 +341,22 @@ describe('a swivel by its edge', () => {
     });
     // The line through two points.
     const byPoints = vertexAskedOp(
-      intent({ tool: 'swivel', swivelTarget: 'points', picks: [point(0.25, 0.6), bottom, point(0, 1), point(0.5, 0.5)] }),
+      intent({
+        tool: 'swivel',
+        swivelTarget: 'points',
+        picks: [point(0.25, 0.6), bottom, point(0, 1), point(0.5, 0.5)],
+      }),
       index
     );
-    expect(byPoints).toMatchObject({ target: { via: 'free', through: [[0, 1], [0.5, 0.5]] } });
+    expect(byPoints).toMatchObject({
+      target: {
+        via: 'free',
+        through: [
+          [0, 1],
+          [0.5, 0.5],
+        ],
+      },
+    });
     // Its target still to click: nothing yet.
     expect(vertexAskedOp(intent({ tool: 'swivel', picks: picks.slice(0, 2) }), index)).toBeNull();
     // A swivel has no given rays and no paper that stays to pick: the edge form computes them.
@@ -224,7 +365,14 @@ describe('a swivel by its edge', () => {
   });
 
   it('is asked by the folded edge its pivot was clicked on, with no seed: the creases meet on that edge', () => {
-    const onFold: FoldPick = { kind: 'point', provenance: 'fold', sheet: [0.5, 0.3], mark: null, scene: p(0.5, 0.3), fold };
+    const onFold: FoldPick = {
+      kind: 'point',
+      provenance: 'fold',
+      sheet: [0.5, 0.3],
+      mark: null,
+      scene: p(0.5, 0.3),
+      fold,
+    };
     const picks = [onFold, bottom, point(0, 1)];
     // The pivot's step takes a folded edge; no other step does.
     expect(picksSwivelPivot('swivel', 0)).toBe(true);
@@ -233,7 +381,10 @@ describe('a swivel by its edge', () => {
     expect(swivelFoldPick({ tool: 'swivel', picks })).toBe(fold);
     expect(swivelFoldPick({ tool: 'swivel', picks: [point(0.5, 0.3)] })).toBeNull();
     expect(
-      vertexAskedOp(intent({ tool: 'swivel', swivelTarget: 'crease', picks: [onFold, bottom, bottom] }), index)
+      vertexAskedOp(
+        intent({ tool: 'swivel', swivelTarget: 'crease', picks: [onFold, bottom, bottom] }),
+        index
+      )
     ).toEqual({
       kind: 'swivel',
       via: 'edge',
@@ -267,8 +418,16 @@ describe('a fan’s center and layers', () => {
     expect(fanLayerCount(index, center)).toBe(2);
     expect(fanSeed(index, center, 'valley', null)).toEqual({ scope: 'all' });
     expect(fanSeed(index, center, 'valley', 2)).toEqual({ scope: 'all' });
-    expect(fanSeed(index, center, 'valley', 1)).toEqual({ scope: 'depth', at: [0.75, 0.5], layers: 1 });
-    expect(fanSeed(index, center, 'mountain', 1)).toEqual({ scope: 'depth', at: [0.25, 0.5], layers: 1 });
+    expect(fanSeed(index, center, 'valley', 1)).toEqual({
+      scope: 'depth',
+      at: [0.75, 0.5],
+      layers: 1,
+    });
+    expect(fanSeed(index, center, 'mountain', 1)).toEqual({
+      scope: 'depth',
+      at: [0.25, 0.5],
+      layers: 1,
+    });
     expect(fanSeed(index, p(0.75, 0.5), 'valley', 1)).toBeNull();
   });
 
@@ -291,7 +450,9 @@ describe('a fan’s center and layers', () => {
     if (!fan || !ear || !('kind' in ear) || ear.kind !== 'rabbit-ear') throw new Error('no fan');
     const region = fanHingeRegion(clicked, fan);
     expect(region).toBe(0);
-    expect(fanRegionAt(fan, p(fan.center.x + ear.emergent[0], fan.center.y + ear.emergent[1]))).toBe(region);
+    expect(
+      fanRegionAt(fan, p(fan.center.x + ear.emergent[0], fan.center.y + ear.emergent[1]))
+    ).toBe(region);
     expect(fanRegionAt(fan, toPoint(ear.stayer))).not.toBe(region);
     expect(vertexAskedOp({ ...clicked, picks: [...corners, free(0.05, 0.6)] }, index)).toEqual(ear);
     const other = vertexAskedOp({ ...clicked, picks: [...corners, free(0.3, 0.1)] }, index);
@@ -337,7 +498,10 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
   });
   const listed = (orders: number): FoldVertexOrders => ({
     count: { orders, exact: true },
-    orders: Array.from({ length: orders }, (_, k) => ({ faces: [], orders: [[k, k + 1, 1] as const] })),
+    orders: Array.from({ length: orders }, (_, k) => ({
+      faces: [],
+      orders: [[k, k + 1, 1] as const],
+    })),
     more: false,
   });
 
@@ -350,7 +514,15 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
     expect(emergentToFold(null, fan([false, true, true], 0))).toBeNull();
     expect(fanHasNoFourth(fan([false, true, false], 0))).toBe(true);
     expect(fanHasNoFourth(fan([false, true, false], 1))).toBe(false);
-    expect(nearestDirection([[1, 0], [0, 1]], [0.2, 0.9])).toBe(1);
+    expect(
+      nearestDirection(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [0.2, 0.9]
+      )
+    ).toBe(1);
     expect(nearestDirection([[1, 0]], [0, 0])).toBeNull();
   });
 
@@ -494,7 +666,10 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
       direction: 'valley' as const,
     };
     const inside = { ...open, swivel: 'inside' as const };
-    const answer = (kinds: [boolean, boolean][], asked: [boolean, boolean]): FoldVertexAnalysed => ({
+    const answer = (
+      kinds: [boolean, boolean][],
+      asked: [boolean, boolean]
+    ): FoldVertexAnalysed => ({
       analysis: { kind: 'squash' } as unknown as FoldVertexAnalysed['analysis'],
       emergents: [],
       directions: asked,
@@ -510,8 +685,16 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
       [true, false]
     );
     expect(swivelKindsLanding(both)).toEqual([true, true]);
-    expect(vertexChosenOp(open, both, NONE)).toMatchObject({ op: open, kind: 'open', again: false });
-    expect(vertexChosenOp(inside, both, NONE)).toMatchObject({ op: inside, kind: 'inside', again: false });
+    expect(vertexChosenOp(open, both, NONE)).toMatchObject({
+      op: open,
+      kind: 'open',
+      again: false,
+    });
+    expect(vertexChosenOp(inside, both, NONE)).toMatchObject({
+      op: inside,
+      kind: 'inside',
+      again: false,
+    });
     // Only inside lands: asked open, it is still open, never inside without a word.
     const onlyInside = answer(
       [
@@ -548,9 +731,16 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
       ],
       [false, false]
     );
-    expect(vertexChosenOp(inside, none, NONE)).toMatchObject({ op: inside, kind: 'inside', again: false });
+    expect(vertexChosenOp(inside, none, NONE)).toMatchObject({
+      op: inside,
+      kind: 'inside',
+      again: false,
+    });
     // An answer with no word on the kinds: the directions of the kind asked.
-    expect(swivelDirectionsOf({ ...both, kinds: undefined }, 'open', 'open')).toEqual([true, false]);
+    expect(swivelDirectionsOf({ ...both, kinds: undefined }, 'open', 'open')).toEqual([
+      true,
+      false,
+    ]);
     expect(swivelDirectionsOf({ ...both, kinds: undefined }, 'inside', 'open')).toBeNull();
     // Any other fold has no kind.
     expect(swivelKindsLanding(null)).toBeNull();
@@ -585,7 +775,11 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
     // None lands: no fold to preview, so none to refuse.
     expect(vertexChosenOp(base, fan([false, false, false], 0), NONE)).toBeNull();
     // A squash aimed off its hinge is another fold; on its hinge it is the one asked.
-    const squash = { kind: 'squash' as const, flap: [0.2, 0.2] as const, direction: 'valley' as const };
+    const squash = {
+      kind: 'squash' as const,
+      flap: [0.2, 0.2] as const,
+      direction: 'valley' as const,
+    };
     const analysed: FoldVertexAnalysed = {
       analysis: {
         kind: 'squash',
@@ -620,15 +814,34 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
       opening: 1,
       again: true,
     });
+    // Pockets squashing together land on the hinge alone: a target is never taken, nor asked again.
+    const pockets: FoldVertexAnalysed = {
+      ...analysed,
+      analysis: { ...analysed.analysis, pockets: 2 } as FoldVertexAnalysed['analysis'],
+    };
+    expect(squashAimable(analysed)).toBe(true);
+    expect(squashAimable(pockets)).toBe(false);
+    expect(vertexChosenOp(squash, pockets, { ...NONE, squashTarget: [0, 1] })).toMatchObject({
+      op: squash,
+      again: false,
+    });
     // A two-layer flap opens one way: an opening asked of it is not offered, nor folded.
     expect(squashOpenings(analysed)).toEqual([]);
-    expect(vertexChosenOp(squash, analysed, { ...NONE, squashOpening: 2 })).toMatchObject({ op: squash, opening: 1, again: false });
+    expect(vertexChosenOp(squash, analysed, { ...NONE, squashOpening: 2 })).toMatchObject({
+      op: squash,
+      opening: 1,
+      again: false,
+    });
     expect(squashTargetToward([0.5, 0.5], [0.5, 1])).toEqual([0, 1]);
     expect(squashTargetToward([0.5, 0.5], [0.5, 0.5])).toBeNull();
   });
 
   it('opens a squash of several plies between its walls, or where the folder steps it among the openings that land', () => {
-    const squash = { kind: 'squash' as const, flap: [0.2, 0.2] as const, direction: 'valley' as const };
+    const squash = {
+      kind: 'squash' as const,
+      flap: [0.2, 0.2] as const,
+      direction: 'valley' as const,
+    };
     // Four layers, opening under the top two; under the top three does not land.
     const walls: FoldVertexAnalysed = {
       analysis: {
@@ -653,7 +866,11 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
     };
     expect(squashOpenings(walls)).toEqual([1, 2]);
     // Between its walls: the op names no opening, as an older build reads it.
-    expect(vertexChosenOp(squash, walls, NONE)).toMatchObject({ op: squash, opening: 2, again: false });
+    expect(vertexChosenOp(squash, walls, NONE)).toMatchObject({
+      op: squash,
+      opening: 2,
+      again: false,
+    });
     expect(squashOpeningToFold(2, walls)).toBe(2);
     // Under its top ply: stored, and another fold whose orders are asked again.
     expect(vertexChosenOp(squash, walls, { ...NONE, squashOpening: 1 })).toMatchObject({
@@ -663,12 +880,35 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
     });
     // An opening that does not land is never folded: between the walls instead.
     expect(squashOpeningToFold(3, walls)).toBe(2);
-    expect(vertexChosenOp(squash, walls, { ...NONE, squashOpening: 3 })).toMatchObject({ op: squash, opening: 2, again: false });
+    expect(vertexChosenOp(squash, walls, { ...NONE, squashOpening: 3 })).toMatchObject({
+      op: squash,
+      opening: 2,
+      again: false,
+    });
     // A spine aimed off the hinge keeps the opening taken.
-    expect(vertexChosenOp(squash, walls, { ...NONE, squashTarget: [0, 1], squashOpening: 1 })?.op).toEqual({
+    expect(
+      vertexChosenOp(squash, walls, { ...NONE, squashTarget: [0, 1], squashOpening: 1 })?.op
+    ).toEqual({
       ...squash,
       target: [0, 1],
       opening: 1,
+    });
+    // Refused between the walls, a closed pocket opens deeper: the opening the engine answered for is
+    // folded unless another that lands is stepped to, always stored, and asked again; no spine target.
+    const closed: FoldVertexAnalysed = {
+      ...walls,
+      analysis: { ...walls.analysis, opening: 3, closed: true } as FoldVertexAnalysed['analysis'],
+      openings: [false, true, true],
+      deeper: true,
+    };
+    expect(squashAimable(closed)).toBe(false);
+    expect(squashOpenings(closed)).toEqual([2, 3]);
+    expect(squashOpeningToFold(null, closed)).toBe(3);
+    expect(squashOpeningToFold(2, closed)).toBe(2);
+    expect(vertexChosenOp(squash, closed, { ...NONE, squashTarget: [0, 1] })).toMatchObject({
+      op: { ...squash, opening: 3 },
+      opening: 3,
+      again: true,
     });
     // An opening stored is replaced, or dropped between the walls.
     expect(withOpening({ ...squash, opening: 1 }, 2, 2)).toEqual(squash);

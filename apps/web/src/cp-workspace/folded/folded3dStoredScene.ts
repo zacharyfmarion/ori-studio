@@ -41,11 +41,16 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import {
   FOLDED_3D_LOCAL_CENTER,
   folded3dLocalFrameSide,
+  foldedFigureBox,
   type FoldedFigureDrawing,
 } from '../adapters/cpFoldedToScene';
-import { folded3dMesh, type Folded3dMeshResult } from './folded3dMesh';
-import { folded3dFigureBoxCssPx, folded3dPaperScene, folded3dSceneCamera } from './folded3dScene';
-import { folded3dFrameRadius, type FoldedFigureCamera } from './folded3dCamera';
+import { folded3dMesh, type Folded3dMeshResult } from '../../paper3d/folded3dMesh';
+import { folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { ensureSpatialSpread, posedSpatialMesh, spatialAmount } from './folded3dSpread';
+import { captureSpatialScene } from '../../layer-spread/spatialCapture';
+import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';
+import type { FoldedFigureSpread } from './foldedFigureSpread';
 
 /**
  * What a scene needs off the figure. Every field is on the entry, and the four
@@ -54,9 +59,20 @@ import { folded3dFrameRadius, type FoldedFigureCamera } from './folded3dCamera';
  * its stored picture before it is an entry.
  */
 export interface Folded3dSceneFigure extends Partial<FoldedFigureDrawing> {
+  spread?: FoldedFigureSpread | null;
   camera?: FoldedFigureCamera | null;
   displayStyle: OristudioCpFoldedFigureDisplayStyle;
-  folded3d?: OristudioCpFolded3dSnapshot | null;
+  folded3d?: Folded3dSceneFold | null;
+}
+
+/**
+ * What a scene reads of the 3D fold beside its render model: whether it
+ * closed, and the kernel tolerances it was folded at. An Edit figure's
+ * snapshot, or a Fold state's, which passed the same gate.
+ */
+export interface Folded3dSceneFold {
+  verdict: Pick<OristudioCpFolded3dSnapshot['verdict'], 'verdict'>;
+  diagnostics: Pick<OristudioCpFolded3dSnapshot['diagnostics'], 'tolerances'>;
 }
 
 export interface Folded3dFigureSceneOptions {
@@ -101,7 +117,9 @@ export function folded3dFigureScene(
 ): PaperScene | null {
   const folded3d = figure.folded3d;
   if (!folded3d) return null;
-  const built = meshOf(model, aux);
+  if ((spatialAmount(figure) ?? 0) > 0)
+    return capturedScene(model, captureKey(figure, { style, space, markHidden, aux }), aux);
+  const built = folded3dSceneMesh(model, aux);
   if (built.kind !== 'mesh') return null;
   const box = sceneBox(figure, model, space);
   if (box === null) return null;
@@ -151,6 +169,23 @@ function sceneBox(
     side,
     shift: [FOLDED_3D_LOCAL_CENTER.x - side / 2, FOLDED_3D_LOCAL_CENTER.y - side / 2],
   };
+}
+
+/**
+ * The side of a figure's box in CSS px at a crease-pattern camera whose user
+ * space is `cssPerUserUnit` px per unit — 1 at the canvas's 100%, which is the
+ * box at zoom 1 when no canvas is mounted. The same box the window is sized
+ * from (`foldedFigureBox`, the frame from the figure's `frameRadius`); null
+ * when the figure has none.
+ */
+export function folded3dFigureBoxCssPx(
+  figure: FoldedFigureDrawing,
+  cssPerUserUnit = 1
+): number | null {
+  const box = foldedFigureBox(figure);
+  if (!box) return null;
+  const side = Math.min(box.width, box.height) * cssPerUserUnit;
+  return Number.isFinite(side) && side > 0 ? side : null;
 }
 
 /**
@@ -207,6 +242,7 @@ function shiftScene(scene: PaperScene, [dx, dy]: ScenePoint): PaperScene {
       }
       return {
         ...item,
+        svg: `<g transform="translate(${dx} ${dy})">${item.svg}</g>`,
         bounds: {
           minX: item.bounds.minX + dx,
           minY: item.bounds.minY + dy,
@@ -223,9 +259,8 @@ function shiftScene(scene: PaperScene, [dx, dy]: ScenePoint): PaperScene {
  * measured against the sheet, so a scene that scaled its points and not its
  * sheet would pull its creases back by a different fraction of the paper.
  *
- * Markup carries its own already-drawn SVG and cannot be rescaled from here —
- * the mesh producer emits none, so a 3D figure's scene never holds one, and
- * only its bounds are carried (as {@link shiftScene} carries them).
+ * A bounded spatial raster carries trusted, generated markup. Transform its
+ * picture together with its bounds, just as the vector points are transformed.
  */
 function scaleScene(scene: PaperScene, factor: number): PaperScene {
   const grow = ([x, y]: ScenePoint): ScenePoint => [x * factor, y * factor];
@@ -252,7 +287,11 @@ function scaleScene(scene: PaperScene, factor: number): PaperScene {
             : {}),
         };
       }
-      return { ...item, bounds: growBounds(item.bounds) };
+      return {
+        ...item,
+        svg: `<g transform="scale(${factor})">${item.svg}</g>`,
+        bounds: growBounds(item.bounds),
+      };
     }),
   };
 }
@@ -271,14 +310,125 @@ const meshes = new WeakMap<
   { aux: OristudioCpFolded3dAuxLines | null; built: Folded3dMeshResult }
 >();
 
-/** The same, for the aux lines it was built with: new ones are a new mesh. */
-function meshOf(
+/**
+ * The same, for the aux lines it was built with: new ones are a new mesh.
+ *
+ * Also what Pose's live view of a Diagram step draws while its layers are not
+ * spread, so the view and the captures of one model build its mesh once: a
+ * Fold state's model is one object for as long as the Fold session keeps its
+ * scene (`readFoldStepCapture`). Nothing that reads it may write to it: the
+ * view sends copies to its worker (`folded3dMeshPayload`).
+ */
+export function folded3dSceneMesh(
   model: OristudioCpFolded3dRenderModel,
   aux: OristudioCpFolded3dAuxLines | null
 ): Folded3dMeshResult {
   const cached = meshes.get(model);
-  if (cached && cached.aux === aux) return cached.built;
+  if (cached && cached.aux === aux) {
+    drewFrom(model);
+    return cached.built;
+  }
   const built = folded3dMesh(model, aux);
   meshes.set(model, { aux, built });
+  drewFrom(model);
   return built;
+}
+
+// A small per-model cache of settled pictures, not an unbounded camera history.
+const captures = new WeakMap<
+  OristudioCpFolded3dRenderModel,
+  { key: string; aux: OristudioCpFolded3dAuxLines | null; scene: PaperScene }[]
+>();
+function captureKey(figure: Folded3dSceneFigure, options: Folded3dFigureSceneOptions): string {
+  return JSON.stringify([
+    figure.camera,
+    figure.spread,
+    figure.frameRadius,
+    figure.placement,
+    options.space,
+    options.style,
+  ]);
+}
+function capturedScene(
+  model: OristudioCpFolded3dRenderModel,
+  key: string,
+  aux: OristudioCpFolded3dAuxLines | null
+): PaperScene | null {
+  const scene = captures.get(model)?.find((c) => c.key === key && c.aux === aux)?.scene ?? null;
+  if (scene) drewFrom(model);
+  return scene;
+}
+
+/**
+ * How many borrowed models ({@link borrowFolded3dModel}) keep their meshes and
+ * captures here: Pose's step and the captures beside it, with room to spare.
+ */
+const BORROWED_KEPT = 4;
+const borrowed = new WeakSet<OristudioCpFolded3dRenderModel>();
+/** The borrowed models drawn from last, oldest first; held weakly, so none outlives its keeper for being here. */
+let drawnLast: WeakRef<OristudioCpFolded3dRenderModel>[] = [];
+
+/**
+ * Keep what is built here from `model` — its mesh, its captures — only while
+ * it is one of the {@link BORROWED_KEPT} borrowed models drawn from last.
+ *
+ * For a model something else keeps alive, beyond any one picture of it: a Fold
+ * state's, which the Fold session keeps for as long as it keeps the state's
+ * scene (`FOLD_SCENE_QUERY`, up to 48 a query), where a deep state's mesh is
+ * megabytes (4 MB on the owner's model, measured). Kept by the model alone,
+ * every state the Diagram ever drew would keep its mesh with it. An Edit
+ * figure's model lives as long as its figure, and keeps what is built from it
+ * that long, as before.
+ */
+export function borrowFolded3dModel(model: OristudioCpFolded3dRenderModel): void {
+  borrowed.add(model);
+}
+
+/** `model` was drawn from: a borrowed one is the newest, and those past the bound let go of what was built from them. */
+function drewFrom(model: OristudioCpFolded3dRenderModel): void {
+  if (!borrowed.has(model)) return;
+  const kept = drawnLast.filter((ref) => {
+    const other = ref.deref();
+    return other !== undefined && other !== model;
+  });
+  kept.push(new WeakRef(model));
+  for (const ref of kept.splice(0, Math.max(0, kept.length - BORROWED_KEPT))) {
+    const old = ref.deref();
+    if (!old) continue;
+    meshes.delete(old);
+    captures.delete(old);
+  }
+  drawnLast = kept;
+}
+
+/** Save/export wait for this boundary; live windows only move an amount uniform.
+ * A stale completion can fill the cache but cannot replace a newer figure. */
+export async function settledFolded3dFigureScene(
+  figure: Folded3dSceneFigure,
+  model: OristudioCpFolded3dRenderModel,
+  options: Folded3dFigureSceneOptions,
+  signal?: AbortSignal
+): Promise<PaperScene | null> {
+  if ((spatialAmount(figure) ?? 0) <= 0) return folded3dFigureScene(figure, model, options);
+  if (figure.folded3d?.verdict.verdict !== 'folded')
+    throw new Error('Spatial spread requires a determined, closed fold');
+  const aux = options.aux ?? null,
+    key = captureKey(figure, options);
+  const cached = capturedScene(model, key, aux);
+  if (cached) return cached;
+  await ensureSpatialSpread(model, aux, signal);
+  const mesh = posedSpatialMesh(figure, model, aux),
+    box = sceneBox(figure, model, options.space);
+  if (!mesh || !box) throw new Error('No settled spatial geometry');
+  const camera = folded3dSceneCamera(figure.camera, mesh, box.side);
+  const scene = await captureSpatialScene(
+    mesh,
+    camera,
+    surfacePaperStyle(options.style, PAPER_STYLE_POLICIES['folded-3d']),
+    signal
+  );
+  const placed = box.shift ? shiftScene(scene, box.shift) : scene;
+  captures.set(model, [{ key, aux, scene: placed }, ...(captures.get(model) ?? []).slice(0, 3)]);
+  drewFrom(model);
+  return placed;
 }

@@ -72,7 +72,8 @@ function checkTree(value, depth = 0) {
     for (const v of value) checkTree(v, depth + 1);
   } else if (isObject(value))
     for (const [key, v] of Object.entries(value)) {
-      if (['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('Invalid Defox property');
+      if (['__proto__', 'constructor', 'prototype'].includes(key))
+        throw new Error('Invalid Defox property');
       checkTree(v, depth + 1);
     }
 }
@@ -152,7 +153,9 @@ let project = null;
  */
 export function openDefox(bytes, spent = 0) {
   closeDefox();
-  const entries = JSON.parse(new globalThis.TextDecoder('utf-8', { fatal: true }).decode(compacted(bytes)));
+  const entries = JSON.parse(
+    new globalThis.TextDecoder('utf-8', { fatal: true }).decode(compacted(bytes))
+  );
   if (!Array.isArray(entries) || !entries.length || entries.length > 1000)
     throw new Error('Expected a Defox array of 1–1000 steps');
   checkTree(entries);
@@ -200,7 +203,8 @@ export function drawDefoxStep(index) {
 /** A step's entry: its CP, picture and kept saved state, or what it failed on. */
 function drawStep(step, index) {
   try {
-    if (project.outputBytes > DEFOX_LIMITS.outputBytes) throw new Error('Prepared Defox views exceed 128 MiB');
+    if (project.outputBytes > DEFOX_LIMITS.outputBytes)
+      throw new Error('Prepared Defox views exceed 128 MiB');
     checkFold(step.fold_cp);
     checkFold(step.fold);
     const defaults = {
@@ -243,7 +247,8 @@ function drawStep(step, index) {
     DIST.p1 = step.params.p1;
     DIST.p2 = step.params.p2;
     const distorted = DIST.FOLD_2_VD(step.fold.Vf, step.catalyst?.Vf ?? step.fold.V);
-    if (!distorted.every((v) => v.every(Number.isFinite))) throw new Error('Invalid Defox distortion');
+    if (!distorted.every((v) => v.every(Number.isFinite)))
+      throw new Error('Invalid Defox distortion');
     step.fold_d = { ...step.fold, Vf: distorted };
     const root = new SvgNode('svg');
     root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -255,7 +260,8 @@ function drawStep(step, index) {
     const serialized = root
       .serialize()
       .replace('>', `>${defs.replaceAll('black', escape(SYM.color.arrow))}`);
-    if (/(?:NaN|Infinity)/.test(serialized)) throw new Error('Defox drawing contains invalid geometry');
+    if (/(?:NaN|Infinity)/.test(serialized))
+      throw new Error('Defox drawing contains invalid geometry');
     // Already standard (2 = mountain): DEFOX labels a .cp's mountains "V" when
     // reading and writes "V" back as 2, so its own CP round trip needs no swap.
     const cp = Y.FOLD_2_CP(step.fold_cp);
@@ -269,7 +275,8 @@ function drawStep(step, index) {
     if (snapshot.length > DEFOX_LIMITS.snapshotLength)
       throw new Error('Defox step exceeds the 2 MiB saved-state limit');
     project.outputBytes += 2 * (cp.length + serialized.length + snapshot.length);
-    if (project.outputBytes > DEFOX_LIMITS.outputBytes) throw new Error('Prepared Defox views exceed 128 MiB');
+    if (project.outputBytes > DEFOX_LIMITS.outputBytes)
+      throw new Error('Prepared Defox views exceed 128 MiB');
     return { ok: true, index, cp, svg: serialized, snapshot };
   } catch (error) {
     return { ok: false, index, error: error instanceof Error ? error.message : String(error) };

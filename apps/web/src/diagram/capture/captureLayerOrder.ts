@@ -39,14 +39,23 @@ import {
   heldFoldSource as heldFoldSourceIn,
   keptLayerOrder,
   stepFoldSource as stepFoldSourceIn,
+  type FoldAt,
   type FoldSource,
   type HeldLayerOrder,
   type LayerOrderShown,
   type PaperFrameOf,
 } from '../../lib/layerOrder/layerOrderFold';
-import { readLayerOrderRecord, type LayerOrderAttention, type LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
+import {
+  readLayerOrderRecord,
+  type LayerOrderAttention,
+  type LayerOrderRecord,
+} from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
-import { layerOrderRecordToSource, paperFrameAbout, type PaperFrame } from '../../lib/layerOrder/paperFrame';
+import {
+  layerOrderRecordToSource,
+  paperFrameAbout,
+  type PaperFrame,
+} from '../../lib/layerOrder/paperFrame';
 import { paperBoxCentre } from './capturePaperFaces';
 
 // The fold helpers every kernel-folding host shares (`lib/layerOrder/layerOrderFold.ts`),
@@ -99,7 +108,9 @@ function readingOf(source: LayerOrderHolder, text: string): LayerOrderReading {
   const read = stepLayerOrderOf(text);
   const reading: LayerOrderReading = {
     text,
-    summary: read ? { constraints: read.record.constraints.length, attention: read.record.attention ?? null } : null,
+    summary: read
+      ? { constraints: read.record.constraints.length, attention: read.record.attention ?? null }
+      : null,
   };
   readings.set(source, reading);
   return reading;
@@ -110,7 +121,9 @@ function readingOf(source: LayerOrderHolder, text: string): LayerOrderReading {
  * surface drawn often (a card, the Step pane): its constraints and its
  * summary; null for none, or one that does not read. Read once per source.
  */
-export function layerOrderSummaryOf(source: LayerOrderHolder | null | undefined): LayerOrderSummary | null {
+export function layerOrderSummaryOf(
+  source: LayerOrderHolder | null | undefined
+): LayerOrderSummary | null {
   const text = source?.layerOrder;
   return source && text !== undefined ? readingOf(source, text).summary : null;
 }
@@ -184,7 +197,9 @@ export type CaptureLayerOrderResolve = (
 ) => Promise<LayerOrderResolution>;
 
 /** A Diagram step's paper frame: crease-pattern units about the centre of its paper's box, as its faces are kept. */
-export function diagramLayerOrderFrame(scene: Pick<OristudioCpFoldedPaperScene, 'sheet_points'>): PaperFrame {
+export function diagramLayerOrderFrame(
+  scene: Pick<OristudioCpFoldedPaperScene, 'sheet_points'>
+): PaperFrame {
   return paperFrameAbout(paperBoxCentre(scene));
 }
 
@@ -202,18 +217,18 @@ const stepFrameOf: PaperFrameOf = (paper, kernel) =>
 export type StepFoldSource = FoldSource;
 
 /**
- * Fold a step's creases as a capture does — stepped to `foldCase`, the
- * kernel's layer order the step shows, when that is past the first — read
- * what the fold was made from and the paper it lies on, in the step's frame,
- * and free it (`layerOrderFold.ts`).
+ * Fold a step's creases as a capture does — from the face it holds still,
+ * stepped to `at.foldCase`, the kernel's layer order the step shows, when
+ * that is past the first — read what the fold was made from and the paper it
+ * lies on, in the step's frame, and free it (`layerOrderFold.ts`).
  */
 export function stepFoldSource(
   runtime: CpFoldRuntime,
   lineIds: readonly number[],
   model: OristudioCpFoldedFigureModel,
-  foldCase = 1
+  at: FoldAt
 ): Promise<StepFoldSource> {
-  return stepFoldSourceIn(runtime, lineIds, model, stepFrameOf, foldCase);
+  return stepFoldSourceIn(runtime, lineIds, model, stepFrameOf, at);
 }
 
 /**
@@ -232,25 +247,40 @@ export function heldFoldSource(
 /**
  * Fold a step's creases in its record's order: restore it, then fold its
  * relations into a new figure. `model` is the capture's (`captureModel`): its
- * side, at no turn and no scale.
+ * side, at no turn and no scale. `startingFace` is the face the step holds
+ * still: a record names faces by points on the paper and pairs by their
+ * paper-relative signs, so it is restored the same from any face.
  */
 export async function foldWithLayerOrder(
   runtime: CpFoldRuntime,
   lineIds: readonly number[],
   model: OristudioCpFoldedFigureModel,
+  startingFace: number,
   layerOrder: StepLayerOrder,
   resolve: CaptureLayerOrderResolve,
   stop?: AbortSignal
 ): Promise<LayerOrderShown> {
-  const { source, frame } = await stepFoldSource(runtime, lineIds, model);
-  const resolution = await resolve(source, layerOrderRecordToSource(layerOrder.record, frame), stop);
+  const { source, frame } = await stepFoldSource(runtime, lineIds, model, { startingFace });
+  const resolution = await resolve(
+    source,
+    layerOrderRecordToSource(layerOrder.record, frame),
+    stop
+  );
   if (resolution.outcome === 'cancelled') return { kind: 'cancelled' };
   // Never saved as "couldn't be checked in time": nothing was checked.
   if (resolution.outcome === 'lost') return { kind: 'lost', cause: resolution.cause };
   if (resolution.outcome !== 'applied') {
     // The record asked about, as the step keeps it: its points never go through the frame and back.
-    const attention = resolution.attention ?? { reason: 'unresolved', count: layerOrder.record.constraints.length };
-    return { kind: 'kept', layerOrder: flaggedLayerOrder(layerOrder, attention), attention, outcome: resolution.outcome };
+    const attention = resolution.attention ?? {
+      reason: 'unresolved',
+      count: layerOrder.record.constraints.length,
+    };
+    return {
+      kind: 'kept',
+      layerOrder: flaggedLayerOrder(layerOrder, attention),
+      attention,
+      outcome: resolution.outcome,
+    };
   }
   const shown = await foldAppliedOrder(runtime, resolution.applied, model, frame);
   if (shown.kind === 'shown') return { ...shown, attention: resolution.attention };

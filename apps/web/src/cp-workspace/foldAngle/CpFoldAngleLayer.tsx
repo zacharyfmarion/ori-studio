@@ -22,7 +22,7 @@
  * The pair matters more than either half. Panning a badged pattern was visibly
  * rough, and profiling found ~200ms of React per 3.5s pan — but removing all of
  * it changed nothing perceptible, because the real cost was repainting 300 text
- * nodes every frame. Promoting the container (below) is what fixed it; not
+ * nodes every frame. Promoting the container (`FoldAngleBadgeLayer`) is what fixed it; not
  * re-rendering is what lets a promoted layer stay promoted.
  */
 import { usePannedOverlayView } from '../camera/usePannedOverlayView';
@@ -39,12 +39,9 @@ import {
   isClassicMagnitude,
   isFoldingCrease,
 } from '../../lib/foldAngle';
-import { formatFoldAngle } from '../../lib/foldAngle';
 import type { ToolPreviewSegment } from '../tools/types';
-import {
-  planFoldAngleBadges,
-  type FoldAngleBadgeInput,
-} from './foldAngleBadges';
+import { planFoldAngleBadges, type FoldAngleBadgeInput } from './foldAngleBadges';
+import { FoldAngleBadgeLayer } from './FoldAngleBadgeLayer';
 
 /**
  * Where a crease is *drawn* right now: its stored endpoint, or that endpoint
@@ -70,8 +67,7 @@ function drawnAt(
 ): ModelPoint {
   if (!move) return point;
   const movesEnd =
-    move.ids.has(lineId) ||
-    move.endpoints?.has((lineId - 1) * 2 + (slot === 'a' ? 0 : 1)) === true;
+    move.ids.has(lineId) || move.endpoints?.has((lineId - 1) * 2 + (slot === 'a' ? 0 : 1)) === true;
   if (!movesEnd) return point;
   return applyAffine(move.matrix, point.x, point.y);
 }
@@ -182,49 +178,7 @@ export function CpFoldAngleLayer({
   const candidateBadges = planFoldAngleBadges(candidates);
   if (badges.length === 0 && candidateBadges.length === 0) return null;
 
-  return (
-    <div
-      ref={containerRef}
-      className="cp-fold-angle-layer"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none',
-        overflow: 'visible',
-        // Same band as the measure and text layers: above the WebGL canvas and
-        // grid, below the annotation overlay.
-        zIndex: 7,
-        // The `will-change: transform` that makes the pan above a compositor
-        // move rather than a repaint is in the stylesheet, beside the other
-        // layer promotions — see `.cp-fold-angle-layer`.
-      }}
-      aria-hidden="true"
-    >
-      {badges.map((badge) => (
-        <div
-          key={badge.lineId}
-          className="cp-fold-angle-layer__badge"
-          data-detail={badge.detail}
-          style={{
-            transform: `translate(-50%, -50%) translate(${badge.at.x}px, ${badge.at.y}px)`,
-          }}
-        >
-          {badge.detail === 'number' ? formatFoldAngle(badge.degrees) : null}
-        </div>
-      ))}
-      {candidateBadges.map((badge) => (
-        <div
-          key={`candidate-${badge.lineId}`}
-          className="cp-fold-angle-layer__badge"
-          data-detail={badge.detail}
-          data-candidate="true"
-          style={{
-            transform: `translate(-50%, -50%) translate(${badge.at.x}px, ${badge.at.y}px)`,
-          }}
-        >
-          {badge.detail === 'number' ? formatFoldAngle(badge.degrees) : null}
-        </div>
-      ))}
-    </div>
-  );
+  // The `will-change: transform` that makes the pan above a compositor move
+  // rather than a repaint is the badges' own (`FoldAngleBadgeLayer.module.css`).
+  return <FoldAngleBadgeLayer ref={containerRef} badges={badges} candidates={candidateBadges} />;
 }

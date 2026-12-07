@@ -73,6 +73,21 @@ describe('a modal frame', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
+  it('gives Escape to onEscape when given one, and still claims the key', () => {
+    const onEscape = vi.fn();
+    const { onClose } = render({ onEscape });
+    const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(key);
+    });
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(key.defaultPrevented).toBe(true);
+    // The close button still closes.
+    press(byRole(dialog(), 'button', 'Close Layer order'), 'click');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('is a form by default, and says its size and layout for its stylesheet', () => {
     render();
     expect(surface().dataset.size).toBe('form');
@@ -91,7 +106,11 @@ describe('a modal frame', () => {
   });
 
   it('puts a lead right after the title, before the detail and the tools', () => {
-    render({ lead: <button type="button">Folded</button>, detail: 'Kabuto', tools: <button type="button">X-ray</button> });
+    render({
+      lead: <button type="button">Folded</button>,
+      detail: 'Kabuto',
+      tools: <button type="button">X-ray</button>,
+    });
     const close = byRole(dialog(), 'button', 'Close Layer order');
     const bar = close.parentElement!;
     expect(bar.textContent?.startsWith('Layer orderFoldedKabutoX-ray')).toBe(true);
@@ -107,7 +126,11 @@ describe('a modal frame', () => {
     const close = byRole(dialog(), 'button', 'Close Layer order');
     const bar = close.parentElement!;
     expect(bar.dataset.rows).toBeUndefined();
-    expect([...bar.children].map((child) => child.textContent)).toEqual(['Layer order', 'Kabuto', '']);
+    expect([...bar.children].map((child) => child.textContent)).toEqual([
+      'Layer order',
+      'Kabuto',
+      '',
+    ]);
   });
 
   it('closes on a press on the backdrop unless told not to', () => {
@@ -133,7 +156,10 @@ describe('a modal frame', () => {
   });
 
   it('is the whole screen at the width its stylesheet says', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/components/ui/ModalFrame.module.css'), 'utf8');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/ui/ModalFrame.module.css'),
+      'utf8'
+    );
     expect(css).toContain(`@media ${MODAL_FULL_SCREEN_QUERY} {`);
   });
 

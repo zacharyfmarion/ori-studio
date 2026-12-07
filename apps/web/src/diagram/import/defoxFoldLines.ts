@@ -25,7 +25,11 @@
  * so it imports nothing that reads the document's values as it loads: not the
  * file module.
  */
-import { createAnnotation, type PictureFrame, type PicturePoint } from '../annotate/annotationModel';
+import {
+  createAnnotation,
+  type PictureFrame,
+  type PicturePoint,
+} from '../annotate/annotationModel';
 import {
   randomDiagramId,
   type DiagramIdFactory,
@@ -48,8 +52,15 @@ export interface DefoxFoldLine {
   along: 'face' | 'edge';
 }
 
-const FACE_FOLDS: Readonly<Record<string, DefoxFoldLine['fold']>> = { MM: 'valley', VV: 'mountain', FF: 'precrease' };
-const EDGE_FOLDS: Readonly<Record<string, DefoxFoldLine['fold']>> = { RM: 'valley', RV: 'mountain' };
+const FACE_FOLDS: Readonly<Record<string, DefoxFoldLine['fold']>> = {
+  MM: 'valley',
+  VV: 'mountain',
+  FF: 'precrease',
+};
+const EDGE_FOLDS: Readonly<Record<string, DefoxFoldLine['fold']>> = {
+  RM: 'valley',
+  RV: 'mountain',
+};
 
 /** The saved paper and its fold lines, as a snapshot keeps them; null for one that does not read. */
 interface SavedFoldLines {
@@ -59,7 +70,9 @@ interface SavedFoldLines {
 }
 
 const isPoint = (value: unknown): value is Pt =>
-  Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
+  Array.isArray(value) &&
+  value.length === 2 &&
+  value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 function savedFoldLines(snapshot: string): SavedFoldLines | null {
   let saved: unknown;
@@ -70,7 +83,13 @@ function savedFoldLines(snapshot: string): SavedFoldLines | null {
   }
   const fold = (saved as { fold?: Record<string, unknown> } | null)?.fold;
   const { V, UV, UA, EV, EA } = fold ?? {};
-  if (!Array.isArray(V) || !V.every(isPoint) || !Array.isArray(UV) || !Array.isArray(UA) || UA.length !== UV.length) {
+  if (
+    !Array.isArray(V) ||
+    !V.every(isPoint) ||
+    !Array.isArray(UV) ||
+    !Array.isArray(UA) ||
+    UA.length !== UV.length
+  ) {
     return null;
   }
   const points = V as Pt[];
@@ -83,15 +102,22 @@ function savedFoldLines(snapshot: string): SavedFoldLines | null {
   }
   if (!(box.maxX > box.minX) || !(box.maxY > box.minY)) return null;
   const lines: DefoxFoldLine[] = [];
-  const read = (segments: unknown[], assigns: unknown[], folds: typeof FACE_FOLDS, along: DefoxFoldLine['along']) =>
+  const read = (
+    segments: unknown[],
+    assigns: unknown[],
+    folds: typeof FACE_FOLDS,
+    along: DefoxFoldLine['along']
+  ) =>
     segments.forEach((ends: unknown, index) => {
       const fold = folds[String(assigns[index])];
       if (!fold || !Array.isArray(ends) || ends.length !== 2) return;
       const [a, b] = ends.map((end) => (Number.isInteger(end) ? points[end as number] : undefined));
-      if (a && b && (a[0] !== b[0] || a[1] !== b[1])) lines.push({ from: [...a], to: [...b], fold, along });
+      if (a && b && (a[0] !== b[0] || a[1] !== b[1]))
+        lines.push({ from: [...a], to: [...b], fold, along });
     });
   read(UV, UA, FACE_FOLDS, 'face');
-  if (Array.isArray(EV) && Array.isArray(EA) && EA.length === EV.length) read(EV, EA, EDGE_FOLDS, 'edge');
+  if (Array.isArray(EV) && Array.isArray(EA) && EA.length === EV.length)
+    read(EV, EA, EDGE_FOLDS, 'edge');
   return { box, lines };
 }
 
@@ -162,7 +188,8 @@ function shownAt(faces: StepFaces, covers: readonly Cover[], face: number, [x, y
   for (const cover of covers) {
     if (cover.level >= level) break;
     if (x < cover.minX || x > cover.maxX || y < cover.minY || y > cover.maxY) continue;
-    if (insideRing(cover.ring, [x, y]) && !nearRing(cover.ring, [x, y], faces.epsilon * 2)) return false;
+    if (insideRing(cover.ring, [x, y]) && !nearRing(cover.ring, [x, y], faces.epsilon * 2))
+      return false;
   }
   return true;
 }
@@ -220,9 +247,13 @@ function frontFaceBeside(faces: StepFaces, [a, b]: [Pt, Pt], hair: number): numb
   const middle: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   let front: number | null = null;
   for (const side of [1, -1]) {
-    const probe: Pt = [middle[0] - (dy / length) * hair * side, middle[1] + (dx / length) * hair * side];
+    const probe: Pt = [
+      middle[0] - (dy / length) * hair * side,
+      middle[1] + (dx / length) * hair * side,
+    ];
     const face = faces.paper.findIndex((ring) => ring.length >= 3 && insideRing(ring, probe));
-    if (face >= 0 && (front === null || (faces.levels[face] ?? 0) < (faces.levels[front] ?? 0))) front = face;
+    if (face >= 0 && (front === null || (faces.levels[face] ?? 0) < (faces.levels[front] ?? 0)))
+      front = face;
   }
   return front;
 }
@@ -273,7 +304,7 @@ interface Stretch {
  */
 function joined(stretches: Stretch[], epsilon: number): Stretch[] {
   let out = [...stretches];
-  for (let merged = true; merged; ) {
+  for (let merged = true; merged;) {
     merged = false;
     const kept: Stretch[] = [];
     const taken = new Set<number>();
@@ -331,7 +362,8 @@ export function defoxFoldLineMarks(
   if (!faces || !saved || !box || saved.lines.length === 0) return [];
   // Defox's sheet onto the capture's paper: only scaled, as Defox writes its CP and the import places it.
   const scale = (box.maxX - box.minX) / (saved.box.maxX - saved.box.minX);
-  if (Math.abs((box.maxY - box.minY) / (saved.box.maxY - saved.box.minY) / scale - 1) > 1e-6) return [];
+  if (Math.abs((box.maxY - box.minY) / (saved.box.maxY - saved.box.minY) / scale - 1) > 1e-6)
+    return [];
   const onPaper = ([x, y]: Pt): Pt => [
     (box.minX + box.maxX) / 2 + (x - (saved.box.minX + saved.box.maxX) / 2) * scale,
     (box.minY + box.maxY) / 2 + (y - (saved.box.minY + saved.box.maxY) / 2) * scale,
@@ -339,7 +371,12 @@ export function defoxFoldLineMarks(
   const covers = coversOf(faces);
   const stretches: Stretch[] = [];
   /** `line`'s runs laid through `face`: each where it shows, onto the spread with its face. */
-  const lay = (line: DefoxFoldLine, face: number, [a, b]: [Pt, Pt], runs: readonly [number, number][]) => {
+  const lay = (
+    line: DefoxFoldLine,
+    face: number,
+    [a, b]: [Pt, Pt],
+    runs: readonly [number, number][]
+  ) => {
     const placement = facePlacement(faces, face);
     if (!placement) return;
     // As the viewer sees it: a face showing its back shows each fold the other way.
@@ -359,7 +396,11 @@ export function defoxFoldLineMarks(
           cover.minY <= Math.max(p[1], q[1])
       );
       for (const [s0, s1] of shownRuns(t0, t1, (t) => shownAt(faces, near, face, at(t)))) {
-        stretches.push({ from: faceSpreadMove(faces, face, at(s0)), to: faceSpreadMove(faces, face, at(s1)), kind });
+        stretches.push({
+          from: faceSpreadMove(faces, face, at(s0)),
+          to: faceSpreadMove(faces, face, at(s1)),
+          kind,
+        });
       }
     }
   };
@@ -384,5 +425,7 @@ export function defoxFoldLineMarks(
   const inPicture = ([x, y]: Pt): PicturePoint => [(x - minX) / unit, (y - minY) / unit];
   return joined(stretches, faces.epsilon * 2)
     .filter(({ from, to }) => Math.hypot(to[0] - from[0], to[1] - from[1]) >= SHORTEST * unit)
-    .map(({ from, to, kind }) => createAnnotation(kind, inPicture(from), inPicture(to), frame, newId));
+    .map(({ from, to, kind }) =>
+      createAnnotation(kind, inPicture(from), inPicture(to), frame, newId)
+    );
 }

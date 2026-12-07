@@ -86,7 +86,12 @@ function useTableFolds() {
         dash: [4, 2, 1, 2],
         cap: 'butt',
       },
-      valleyDiagramCreases: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, width, dash: [8, 4], cap: 'butt' },
+      valleyDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
+        width,
+        dash: [8, 4],
+        cap: 'butt',
+      },
     });
   });
   afterEach(() => {
@@ -114,8 +119,10 @@ describe('the sheet a card is drawn on', () => {
         const rect = rectOf(
           renderToStaticMarkup(<StepDiagram primitives={sheet} size={100} mirrored={mirrored} />)
         );
-        expect(rect.width, `${sheet.sheet.width}x${sheet.sheet.height} mirrored=${mirrored}`)
-          .toBeGreaterThan(0);
+        expect(
+          rect.width,
+          `${sheet.sheet.width}x${sheet.sheet.height} mirrored=${mirrored}`
+        ).toBeGreaterThan(0);
         expect(rect.height).toBeGreaterThan(0);
         expect(rect.x).toBeGreaterThanOrEqual(0);
         expect(rect.x + rect.width).toBeLessThanOrEqual(100);
@@ -159,10 +166,13 @@ describe('a crease split into spans still dashes as one line', () => {
   useTableFolds();
 
   /** The valley's dash period, as the card actually draws it. */
-  const periodOf = (markup: string) =>
-    elements(markup, 'line')[0]!['stroke-dasharray']!.split(' ')
+  const periodOf = (markup: string) => {
+    const dashArray = elements(markup, 'line')[0]!['stroke-dasharray']!;
+    return dashArray
+      .split(' ')
       .map(Number)
       .reduce((a, b) => a + b, 0);
+  };
 
   // Six pieces tiling one line, all shorter than a single ink run — the shape
   // markhor's step 1 actually has.
@@ -201,18 +211,14 @@ describe('a crease split into spans still dashes as one line', () => {
   };
 
   it('carries the pattern across every seam', () => {
-    const jumps = seamJumps(
-      renderClient(<StepDiagram primitives={model(true)} size={100} />)
-    );
+    const jumps = seamJumps(renderClient(<StepDiagram primitives={model(true)} size={100} />));
     expect(jumps).toHaveLength(spans.length - 1);
     for (const jump of jumps) expect(jump).toBeLessThan(0.01);
   });
 
   // The state the reader actually saw: every piece restarting at ink.
   it('would restart at every seam without the phase', () => {
-    const jumps = seamJumps(
-      renderClient(<StepDiagram primitives={model(false)} size={100} />)
-    );
+    const jumps = seamJumps(renderClient(<StepDiagram primitives={model(false)} size={100} />));
     expect(Math.max(...jumps)).toBeGreaterThan(1);
   });
 
@@ -275,7 +281,10 @@ describe('one model at two sizes', () => {
     const found = new Map<string, number[]>();
     for (const [i, tag] of [...markup.matchAll(/<[a-z]+[^>]*>/g)].entries()) {
       for (const attr of tag[0].matchAll(/([a-zA-Z-]+)="([^"]*)"/g)) {
-        const values = attr[2].trim().split(/[\s,]+/).map(Number);
+        const values = attr[2]
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
         // A ratio is not a length and must not grow with the box.
         if (attr[1] === 'viewBox' || /opacity$/.test(attr[1])) continue;
         if (values.some((v) => !Number.isFinite(v))) continue;
@@ -348,9 +357,7 @@ describe('the dashes on a card', () => {
     );
     const runs = (line: Record<string, string>) => line['stroke-dasharray']!.split(' ').map(Number);
     expect(runs(valley!)).toEqual(DIAGRAM_LINE_INK.valley.dash!.map((run) => run * ink * 0.5));
-    expect(runs(mountain!)).toEqual(
-      DIAGRAM_LINE_INK.mountain.dash!.map((run) => run * ink * 0.5)
-    );
+    expect(runs(mountain!)).toEqual(DIAGRAM_LINE_INK.mountain.dash!.map((run) => run * ink * 0.5));
     expect(Number(valley!['stroke-width'])).toBeCloseTo(DIAGRAM_LINE_INK.valley.width * ink, 9);
   });
 
@@ -557,8 +564,14 @@ describe('a fold arrow on a card', () => {
     const markup = renderToStaticMarkup(<StepDiagram primitives={model} size={100} />);
     const arrow = markup.slice(markup.indexOf('step-diagram__arrow'));
     const [, back, head] = elements(arrow, 'path');
-    const b = back!.d!.split(' ').filter((token) => !/[A-Z]/.test(token)).map(Number);
-    const h = head!.d!.split(' ').filter((token) => !/[A-Z]/.test(token)).map(Number);
+    const b = back!
+      .d!.split(' ')
+      .filter((token) => !/[A-Z]/.test(token))
+      .map(Number);
+    const h = head!
+      .d!.split(' ')
+      .filter((token) => !/[A-Z]/.test(token))
+      .map(Number);
     const point = (n: number[], i: number) => ({ x: n[i]!, y: n[i + 1]! });
     const [tip, a, control, c] = [0, 2, 4, 6].map((i) => point(h, i)) as [
       { x: number; y: number },
@@ -593,7 +606,8 @@ describe('a fold arrow on a card', () => {
     const axis = { x: tip.x - notch.x, y: tip.y - notch.y };
     const radial = { x: end.x - centre.x, y: end.y - centre.y };
     const cos =
-      (axis.x * radial.x + axis.y * radial.y) / (Math.hypot(axis.x, axis.y) * Math.hypot(radial.x, radial.y));
+      (axis.x * radial.x + axis.y * radial.y) /
+      (Math.hypot(axis.x, axis.y) * Math.hypot(radial.x, radial.y));
     expect(Math.abs(cos)).toBeLessThan(1e-3);
     expect(Math.hypot(axis.x, axis.y)).toBeCloseTo(arrowheadReach(arrowheadSize(project)), 2);
   });
@@ -676,9 +690,10 @@ describe('the folds on a card', () => {
   });
 
   it('names each line’s class for its meaning, so the stylesheet inks it from its own pair', () => {
-    const classes = elements(renderToStaticMarkup(<StepDiagram primitives={folds} size={100} />), 'line').map(
-      (line) => line.class
-    );
+    const classes = elements(
+      renderToStaticMarkup(<StepDiagram primitives={folds} size={100} />),
+      'line'
+    ).map((line) => line.class);
     expect(classes).toEqual([
       'step-diagram__line step-diagram__line--valley',
       'step-diagram__line step-diagram__line--mountain',
@@ -826,7 +841,15 @@ describe('the same shapes, inked for a file', () => {
     { kind: 'line', from: [0, 0.5], to: [1, 0.5], style: 'crease' },
     { kind: 'line', from: [0, 0.25], to: [1, 0.25], style: 'unfolded' },
     { kind: 'line', from: [0, 0], to: [1, 1], style: 'valley' },
-    { kind: 'region', corners: [[0.2, 0], [0.4, 0], [0.4, 1], [0.2, 1]] },
+    {
+      kind: 'region',
+      corners: [
+        [0.2, 0],
+        [0.4, 0],
+        [0.4, 1],
+        [0.2, 1],
+      ],
+    },
     { kind: 'point', at: [0.5, 0.5], style: 'highlight' },
     { kind: 'label', at: [0.5, 0.5], text: 'A', style: 'highlight' },
     { kind: 'fold-arrow', out: foldArrowArc([0.2, 0.5], [0.8, 0.5], [0.5, 0.5])! },
@@ -947,9 +970,13 @@ describe('a mark that leaves the paper', () => {
     expect(inside).toBeDefined();
     expect(outside).toBeDefined();
     // The paper is the sheet the card fills: its corners through the fit.
-    expect(inside!.querySelector('polygon')!.getAttribute('points')).toBe('10,90 90,90 90,10 10,10');
+    expect(inside!.querySelector('polygon')!.getAttribute('points')).toBe(
+      '10,90 90,90 90,10 10,10'
+    );
     expect(outside!.querySelector('path')!.getAttribute('clip-rule')).toBe('evenodd');
-    expect(outside!.querySelector('path')!.getAttribute('d')).toContain('M 10 90 L 90 90 L 90 10 L 10 10 Z');
+    expect(outside!.querySelector('path')!.getAttribute('d')).toContain(
+      'M 10 90 L 90 90 L 90 10 L 10 10 Z'
+    );
 
     const grounds = [...svg.querySelectorAll('.step-diagram__ground')];
     // The arrow-style line, the ring, the fold arrow, the turn-over glyph.
@@ -997,7 +1024,9 @@ describe('a mark that leaves the paper', () => {
     const draw = (context: ReturnType<typeof createDiagramRenderContext>) =>
       mount(renderToStaticMarkup(<svg>{diagramShapes(lettered, context)}</svg>));
     const sheet = draw(createDiagramRenderContext(lettered, UNIT, project));
-    expect(sheet.querySelector('text')!.getAttribute('class')).toContain('step-diagram__label--on-paper');
+    expect(sheet.querySelector('text')!.getAttribute('class')).toContain(
+      'step-diagram__label--on-paper'
+    );
     // A paper narrower than the sheet — what the canvas fills is the one
     // reading of where the paper is — leaves the mark and its letter off it.
     const outline = [
@@ -1091,13 +1120,17 @@ describe('a mark that leaves the paper', () => {
     // The existing creases' pen, which aux lines are drawn in, lighter than the ring's (Zach, 2026-10-06).
     const crease = svg.querySelector('line.step-diagram__line--crease')!;
     expect(mark.getAttribute('stroke-width')).toBe(crease.getAttribute('stroke-width'));
-    expect(Number(mark.getAttribute('stroke-width'))).toBeLessThan(Number(svg.querySelector('circle')!.getAttribute('stroke-width')));
+    expect(Number(mark.getAttribute('stroke-width'))).toBeLessThan(
+      Number(svg.querySelector('circle')!.getAttribute('stroke-width'))
+    );
     // In a file on a dark page: the ground's ink off the paper, the ring's on it.
     const project = createDiagramProjector(UNIT, 100);
     const context = createDiagramRenderContext(squared.primitives, UNIT, project, {
       inline: diagramInlineInk({ ...tokens, '--bg-primary': '#15181c' }),
     });
-    const file = mount(renderToStaticMarkup(<svg>{diagramShapes(squared.primitives, context)}</svg>));
+    const file = mount(
+      renderToStaticMarkup(<svg>{diagramShapes(squared.primitives, context)}</svg>)
+    );
     const strokes = [...file.querySelectorAll('path[stroke-linejoin="miter"]')].map((path) => [
       clipOf(path.closest('[clip-path]'))?.includes('ground') ?? false,
       path.getAttribute('stroke'),
@@ -1157,13 +1190,18 @@ describe('a line in a colour of its own', () => {
   const UNIT = { width: 1, height: 1 };
   const draw = (primitives: StepDiagramModel['primitives'], inline: boolean) => {
     const project = createDiagramProjector(UNIT, 100);
-    const context = createDiagramRenderContext(primitives, UNIT, project, { inline: inline ? diagramInlineInk(tokens) : null });
+    const context = createDiagramRenderContext(primitives, UNIT, project, {
+      inline: inline ? diagramInlineInk(tokens) : null,
+    });
     return renderToStaticMarkup(<svg>{diagramShapes(primitives, context)}</svg>);
   };
   const plain = { kind: 'line', from: [0, 0.5], to: [1, 0.5], style: 'highlight' } as const;
 
   it('draws in its own colour in a file, and in its style’s without one', () => {
-    expect(elements(draw([plain], true), 'line')[0]).toMatchObject({ stroke: '#ff00ff', 'stroke-linecap': 'round' });
+    expect(elements(draw([plain], true), 'line')[0]).toMatchObject({
+      stroke: '#ff00ff',
+      'stroke-linecap': 'round',
+    });
     const [own] = elements(draw([{ ...plain, ink: '#1971c2' }], true), 'line');
     expect(own).toMatchObject({ stroke: '#1971c2', 'stroke-linecap': 'round' });
     expect(own!.style).toBeUndefined();
@@ -1177,12 +1215,25 @@ describe('a line in a colour of its own', () => {
   });
 
   it('dots its stretch behind a flap in its own pen and colour, and draws the rest as it is', () => {
-    const [front, behind] = elements(draw([{ ...plain, ink: '#1971c2', hidden: [[0.5, 1]] }], true), 'line');
+    const [front, behind] = elements(
+      draw([{ ...plain, ink: '#1971c2', hidden: [[0.5, 1]] }], true),
+      'line'
+    );
     const [whole] = elements(draw([{ ...plain, ink: '#1971c2' }], true), 'line');
-    expect(front).toMatchObject({ x1: whole!.x1, x2: '50', stroke: '#1971c2', 'stroke-width': whole!['stroke-width'] });
+    expect(front).toMatchObject({
+      x1: whole!.x1,
+      x2: '50',
+      stroke: '#1971c2',
+      'stroke-width': whole!['stroke-width'],
+    });
     expect(front!['stroke-dasharray']).toBeUndefined();
     const width = Number(whole!['stroke-width']);
-    expect(behind).toMatchObject({ x1: '50', x2: whole!.x2, stroke: '#1971c2', 'stroke-linecap': 'butt' });
+    expect(behind).toMatchObject({
+      x1: '50',
+      x2: whole!.x2,
+      stroke: '#1971c2',
+      'stroke-linecap': 'butt',
+    });
     expect(behind!['stroke-dasharray']).toBe(`${width} ${2 * width}`);
   });
 });

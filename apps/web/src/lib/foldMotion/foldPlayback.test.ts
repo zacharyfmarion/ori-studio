@@ -108,9 +108,7 @@ describe('a twin card', () => {
     expect(t).toBeLessThan(3 * FOLD_DURATION_MS + TWIN_HOLD_MS + 200);
     // Rested folded on the second flap, Play unfolds that flap alone…
     const back = toggleFoldRun(run);
-    expect(back.legs).toEqual([
-      { flap: 1, heading: 'unfold', holdMs: 0, ...FOLD_PACE },
-    ]);
+    expect(back.legs).toEqual([{ flap: 1, heading: 'unfold', holdMs: 0, ...FOLD_PACE }]);
     const flat = playOut(back);
     expect(isFlat(flat)).toBe(true);
     // …and flat again, Play runs the whole card forwards.
@@ -209,7 +207,10 @@ describe('a scrubber', () => {
     const run = foldBack();
     expect(runProgress(run)).toBe(0);
     const going = toggleFoldRun(run);
-    expect(runProgress(tickFoldRun(going, FOLD_DURATION_MS / 2))).toBeCloseTo(FOLD_DURATION_MS / 2 / total, 9);
+    expect(runProgress(tickFoldRun(going, FOLD_DURATION_MS / 2))).toBeCloseTo(
+      FOLD_DURATION_MS / 2 / total,
+      9
+    );
     // A tick that ends a leg starts its hold; the next one runs the hold down.
     const landed = tickFoldRun(going, FOLD_DURATION_MS);
     expect(runProgress(landed)).toBeCloseTo(FOLD_DURATION_MS / total, 9);
@@ -233,7 +234,11 @@ describe('a scrubber', () => {
     const held = seekFoldRun(run, (FOLD_DURATION_MS + 100) / total);
     expect(held).toMatchObject({ leg: 0, at: 1, holdLeft: 300 });
     // The hold's end is the next leg's start.
-    expect(seekFoldRun(run, (FOLD_DURATION_MS + 400) / total)).toMatchObject({ leg: 1, at: 1, holdLeft: 0 });
+    expect(seekFoldRun(run, (FOLD_DURATION_MS + 400) / total)).toMatchObject({
+      leg: 1,
+      at: 1,
+      holdLeft: 0,
+    });
     // Resumed, it plays out the rest of its time and no more.
     const halfway = seekFoldRun(run, 0.5);
     const resumed = toggleFoldRun(halfway);

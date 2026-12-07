@@ -18,10 +18,7 @@
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
-import {
-  hasNonDefaultCpToolOptions,
-  resetCpToolOptions,
-} from '../../lib/cpToolOptionPersistence';
+import { hasNonDefaultCpToolOptions, resetCpToolOptions } from '../../lib/cpToolOptionPersistence';
 import {
   cpToolOptionKeysForGroups,
   type OristudioCpToolOptions,

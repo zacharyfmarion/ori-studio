@@ -10,7 +10,12 @@ import { STEP_NUMBER_SIZE_MM } from './stepType';
  * reference size the page scale multiplies. The pictures themselves are not
  * kept.
  */
-const CRANE: readonly (readonly [text: string, turnsBefore: boolean, width: number, height: number])[] = [
+const CRANE: readonly (readonly [
+  text: string,
+  turnsBefore: boolean,
+  width: number,
+  height: number,
+])[] = [
   ['Fold in half in both directions', false, 36.84, 36.84],
   ['Fold the diagonal', true, 35.83, 35.83],
   ['Result should look like this', true, 34.81, 34.81],
@@ -23,7 +28,12 @@ const CRANE: readonly (readonly [text: string, turnsBefore: boolean, width: numb
   ['Repeat steps 5-8 behind', false, 40.26, 51.32],
   ['Valley fold the two flaps inward', false, 22.17, 51.01],
   ['Repeat step 10 behind', false, 31.17, 51.01],
-  ['Fold one layer to the left. Make sure to carefully punch the skinny flap so it is properly folded in half', false, 14.76, 51.3],
+  [
+    'Fold one layer to the left. Make sure to carefully punch the skinny flap so it is properly folded in half',
+    false,
+    14.76,
+    51.3,
+  ],
   ['Result. Turn the model over', false, 14.83, 50.93],
   ['Fold one layer to the left', true, 14.83, 50.93],
   ['Fold the bottom flap up so it touches the tips of the top flaps', false, 14.78, 50.91],
@@ -31,7 +41,12 @@ const CRANE: readonly (readonly [text: string, turnsBefore: boolean, width: numb
   ['Fold one layer to the left', false, 36.64, 65.88],
   ['Result. Turn the model over', false, 35.7, 65.07],
   ['Fold one layer to the left', true, 35.7, 65.07],
-  ['Grab the crane’s tail and swivel fold it to the left. Align it with the outer edge and flatten the paper.', false, 27.73, 46.23],
+  [
+    'Grab the crane’s tail and swivel fold it to the left. Align it with the outer edge and flatten the paper.',
+    false,
+    27.73,
+    46.23,
+  ],
   ['Repeat step 20 on the right side', false, 42.82, 47.75],
   ['Focus on the head', false, 48.83, 49.66],
   ['Fold and unfold', false, 48.54, 53.42],

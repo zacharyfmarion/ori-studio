@@ -8,7 +8,12 @@ import { face, line, sceneOf, SQUARE, FIXTURE_SHEET_PX } from '../../lib/paper/p
 import { paperSceneToFoldedGeometry } from '../adapters/cpFoldedToScene';
 import { StackHitIndex, type StackHit } from '../picking/stackHitIndex';
 import { joinFills } from '../renderer/fillTint';
-import type { FillGeometry, FoldedGeometry, PointGeometry, StrokeGeometry } from '../renderer/types';
+import type {
+  FillGeometry,
+  FoldedGeometry,
+  PointGeometry,
+  StrokeGeometry,
+} from '../renderer/types';
 import type { CpSurfaceControls, CpSurfaceHitRadii } from './useCpSurface';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,7 +23,10 @@ import type { CpSurfaceControls, CpSurfaceHitRadii } from './useCpSurface';
  * the pane is about which channel carries what, in which frame, not about
  * pixels (the browser check, `scripts/layer-order-dialog-check.mjs`, has those).
  */
-const channels = vi.hoisted(() => ({ last: new Map<string, unknown>(), calls: new Map<string, number>() }));
+const channels = vi.hoisted(() => ({
+  last: new Map<string, unknown>(),
+  calls: new Map<string, number>(),
+}));
 vi.mock('../renderer/reglRenderer', () => ({
   createReglRenderer: () =>
     new Proxy(
@@ -42,12 +50,31 @@ const VIEWPORT = { left: 0, top: 0, width: 400, height: 400 };
  * The pane's frame is the unit square, y up; user space is 100 px to the
  * unit, y down, shifted: a frame of its own, as Fold's is.
  */
-const modelToSvg = (point: Point): Point => ({ x: 10 + point.x * FIXTURE_SHEET_PX, y: 10 + (1 - point.y) * FIXTURE_SHEET_PX });
+const modelToSvg = (point: Point): Point => ({
+  x: 10 + point.x * FIXTURE_SHEET_PX,
+  y: 10 + (1 - point.y) * FIXTURE_SHEET_PX,
+});
 
 /** Two cells over the frame's square: the left half holds faces 2 over 1, the right half face 1. */
 const CELLS = [
-  { polygon: [{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 1 }], faces_top_to_bottom: [2, 1] },
-  { polygon: [{ x: 0.5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0.5, y: 1 }], faces_top_to_bottom: [1] },
+  {
+    polygon: [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0 },
+      { x: 0.5, y: 1 },
+      { x: 0, y: 1 },
+    ],
+    faces_top_to_bottom: [2, 1],
+  },
+  {
+    polygon: [
+      { x: 0.5, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0.5, y: 1 },
+    ],
+    faces_top_to_bottom: [1],
+  },
 ];
 
 /** A hit: the stack under the point, as the dialog's folded pane would take it. */
@@ -130,7 +157,10 @@ function onCanvas(point: Point): { x: number; y: number } {
   const user = modelToSvg(point);
   // The fit centres the 100 px content in the 400 px box at 0.7 of it.
   const scale = (VIEWPORT.width * 0.7) / 100;
-  return { x: VIEWPORT.width / 2 + (user.x - 60) * scale, y: VIEWPORT.height / 2 + (user.y - 60) * scale };
+  return {
+    x: VIEWPORT.width / 2 + (user.x - 60) * scale,
+    y: VIEWPORT.height / 2 + (user.y - 60) * scale,
+  };
 }
 
 beforeEach(() => {
@@ -188,17 +218,119 @@ describe('a paper pane', () => {
     expect(onActivate).toHaveBeenCalledTimes(1);
   });
 
+  it('shows its picture moved on a layer of its own for a host that turns or fades it, the canvas presses land on never moving', () => {
+    const copied = { drawImage: vi.fn(), clearRect: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) =>
+      kind === '2d'
+        ? copied
+        : {
+            getExtension: () => ({ loseContext: () => {} }),
+            isContextLost: () => false,
+          }) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    let show: ((shown: { transform: string; opacity: number } | null) => void) | null = null;
+    const told: unknown[] = [];
+    const ref = createRef<CpSurfaceControls>();
+    const canvas = mount({
+      ref,
+      picture: { onFrame: (frame) => told.push(frame), bind: (next) => (show = next) },
+    });
+    // The host is handed what moves the picture, and told the camera of each frame, with no external paper.
+    expect(show).toBeTypeOf('function');
+    expect(told.length).toBeGreaterThan(0);
+    const layer = host!.querySelector<HTMLElement>('[data-paper-picture]')!;
+    const copy = layer.querySelector('canvas')!;
+    expect(layer.hasAttribute('data-shown')).toBe(false);
+    // Over an opaque canvas the copy carries the ground.
+    expect(layer.hasAttribute('data-ground')).toBe(true);
+
+    const turned = 'matrix3d(1, 0, 0, 0, 0, 0.5, 0, 0.001, 0, 0, 1, 0, 0, 0, 0, 1)';
+    act(() => show!({ transform: turned, opacity: 0.5 }));
+    // The canvas stays where it is, unseen: presses and the camera's measure are unchanged.
+    expect(canvas.style.transform).toBe('');
+    expect(canvas.style.opacity).toBe('');
+    expect(canvas.hasAttribute('data-picture-moved')).toBe(true);
+    expect(layer.hasAttribute('data-shown')).toBe(true);
+    expect(copy.style.transform).toBe(turned);
+    expect(copy.style.opacity).toBe('0.5');
+    expect(copied.drawImage).toHaveBeenLastCalledWith(canvas, 0, 0);
+    // Each frame drawn after is copied again.
+    const copies = copied.drawImage.mock.calls.length;
+    act(() => {
+      ref.current!.zoomIn();
+      for (let frame = frames.shift(); frame; frame = frames.shift()) frame(0);
+    });
+    expect(copied.drawImage.mock.calls.length).toBeGreaterThan(copies);
+
+    act(() => show!(null));
+    expect(canvas.hasAttribute('data-picture-moved')).toBe(false);
+    expect(layer.hasAttribute('data-shown')).toBe(false);
+    expect(copy.style.transform).toBe('');
+    // As drawn, nothing is copied.
+    const settled = copied.drawImage.mock.calls.length;
+    act(() => {
+      ref.current!.zoomOut();
+      for (let frame = frames.shift(); frame; frame = frames.shift()) frame(0);
+    });
+    expect(copied.drawImage.mock.calls.length).toBe(settled);
+  });
+
+  it('carries an external paper that is part of its picture in the moved copy, under its own drawing, on the copy’s ground', () => {
+    const copied = { drawImage: vi.fn(), clearRect: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) =>
+      kind === '2d'
+        ? copied
+        : {
+            getExtension: () => ({ loseContext: () => {} }),
+            isContextLost: () => false,
+          }) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    let show: ((shown: { transform: string; opacity: number } | null) => void) | null = null;
+    const paper = document.createElement('canvas');
+    const external = {
+      onFrame: () => undefined,
+      presentedFrame: () => null,
+      registerRedraw: () => () => {},
+    };
+    const picture = { onFrame: () => undefined, bind: (next: typeof show) => (show = next) };
+    // The spread paper under the tools: the hand-off from 3D turns it with them.
+    const canvas = mount({
+      externalPaper: { ...external, layer: <div />, picture: () => paper },
+      picture,
+    });
+    const layer = host!.querySelector<HTMLElement>('[data-paper-picture]')!;
+    expect(layer.hasAttribute('data-ground')).toBe(true);
+    act(() =>
+      show!({ transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)', opacity: 1 })
+    );
+    const copy = layer.querySelector('canvas')!;
+    const drawn = copied.drawImage.mock.calls.map((call) => call[0]);
+    expect(drawn.slice(-2)).toEqual([paper, canvas]);
+    expect(copied.drawImage.mock.calls.at(-2)).toEqual([paper, 0, 0, copy.width, copy.height]);
+    act(() => show!(null));
+    // An external layer that is not the picture's (a 3D layer the copy fades over) shows through, and is not copied.
+    copied.drawImage.mockClear();
+    mount({ externalPaper: { ...external, layer: <div /> }, picture });
+    expect(
+      host!.querySelector<HTMLElement>('[data-paper-picture]')!.hasAttribute('data-ground')
+    ).toBe(false);
+    act(() => show!({ transform: 'none', opacity: 0.5 }));
+    expect(copied.drawImage.mock.calls.map((call) => call[0])).toEqual([canvas]);
+  });
+
   it('paints its scene through the shared painter in the look it is handed, the policy as given', () => {
     const scene = sceneOf([
       face([SQUARE]),
-      line('mountain', [0, FIXTURE_SHEET_PX / 2], [FIXTURE_SHEET_PX, FIXTURE_SHEET_PX / 2], { face: 0 }),
+      line('mountain', [0, FIXTURE_SHEET_PX / 2], [FIXTURE_SHEET_PX, FIXTURE_SHEET_PX / 2], {
+        face: 0,
+      }),
     ]);
     const look = { style: DEFAULT_PAPER_STYLE, policy: PAPER_STYLE_POLICIES.fold };
     mount({ scene, look });
     const painted = channels.last.get('setFolded') as FoldedGeometry;
     expect(painted).toEqual(paperSceneToFoldedGeometry(scene, look.style, { policy: look.policy }));
     // Read as a step diagram, not as the painter's default 3D figure, whose folds are edges.
-    const asFigure = paperSceneToFoldedGeometry(scene, look.style, { policy: PAPER_STYLE_POLICIES['folded-3d'] });
+    const asFigure = paperSceneToFoldedGeometry(scene, look.style, {
+      policy: PAPER_STYLE_POLICIES['folded-3d'],
+    });
     expect([...painted.strokes.color]).not.toEqual([...asFigure.strokes.color]);
     // No scene, no paper.
     mount({ scene: null, look });
@@ -233,9 +365,18 @@ describe('a paper pane', () => {
     };
     const hoverUnder = fill(3, 0.16);
     const overlay = vi.fn((hovered: CellHit | null) =>
-      hovered ? { underFills: hoverUnder, fills: hoverFills, strokes: hoverStrokes, points: hoverPoints } : {}
+      hovered
+        ? { underFills: hoverUnder, fills: hoverFills, strokes: hoverStrokes, points: hoverPoints }
+        : {}
     );
-    const canvas = mount({ creases, underFills, fills, strokes, overlay, stacks: new StackHitIndex(CELLS) });
+    const canvas = mount({
+      creases,
+      underFills,
+      fills,
+      strokes,
+      overlay,
+      stacks: new StackHitIndex(CELLS),
+    });
     expect(channels.last.get('setStrokes')).toBe(creases);
     expect(channels.last.get('setSheetFill')).toBe(underFills);
     expect(channels.last.get('setDiagnosticFills')).toBe(fills);
@@ -257,15 +398,23 @@ describe('a paper pane', () => {
   it('draws one frame for a hover that moves the pointer’s fills, strokes and points, and hands over nothing else', () => {
     const fills = fill(6, 0.42);
     const hoverFills = fill(3, 0.26);
-    const overlay = (hovered: CellHit | null) => (hovered ? { fills: hoverFills, strokes: stroke(2) } : {});
-    const canvas = mount({ creases: stroke(3), underFills: fill(3, 0.16), fills, overlay, stacks: new StackHitIndex(CELLS) });
+    const overlay = (hovered: CellHit | null) =>
+      hovered ? { fills: hoverFills, strokes: stroke(2) } : {};
+    const canvas = mount({
+      creases: stroke(3),
+      underFills: fill(3, 0.16),
+      fills,
+      overlay,
+      stacks: new StackHitIndex(CELLS),
+    });
     channels.calls.clear();
     const right = onCanvas({ x: 0.75, y: 0.5 });
     hover(canvas, right.x, right.y);
     expect(channels.last.get('setDiagnosticFills')).toEqual(joinFills(fills, hoverFills));
     expect(channels.calls.get('render')).toBe(1);
     // The paper, the creases and the fills under them are not handed over again.
-    for (const channel of ['setFolded', 'setStrokes', 'setSheetFill']) expect(channels.calls.get(channel), channel).toBeUndefined();
+    for (const channel of ['setFolded', 'setStrokes', 'setSheetFill'])
+      expect(channels.calls.get(channel), channel).toBeUndefined();
   });
 
   it('asks its hit test at the point under the pointer in its own frame, with the stack there and radii in its units', () => {
@@ -327,19 +476,30 @@ it('composes external paper with transparent overlays and releases its redraw ca
   const unregister = vi.fn();
   const onFrame = vi.fn();
   const registerRedraw = vi.fn(() => unregister);
-  mount({ externalPaper: { layer: <div data-testid="external-paper" />, onFrame,
-    presentedFrame: () => null, registerRedraw } });
+  mount({
+    externalPaper: {
+      layer: <div data-testid="external-paper" />,
+      onFrame,
+      presentedFrame: () => null,
+      registerRedraw,
+    },
+  });
   expect(host?.querySelector('[data-testid="external-paper"]')).not.toBeNull();
   expect(onFrame).toHaveBeenCalled();
   expect(channels.last.get('render')).toMatchObject({ clearColor: [0, 0, 0, 0] });
-  act(() => root?.unmount()); root = null;
+  act(() => root?.unmount());
+  root = null;
   expect(unregister).toHaveBeenCalledOnce();
 });
 
 it('withholds picking and host gestures while preparation blocks the pane', () => {
   const onPick = vi.fn();
   const down = vi.fn(() => false);
-  const canvas = mount({ blocked: true, onPick, gesture: { down, move: () => false, end: () => false } });
+  const canvas = mount({
+    blocked: true,
+    onPick,
+    gesture: { down, move: () => false, end: () => false },
+  });
   click(canvas, 200, 200);
   expect(down).not.toHaveBeenCalled();
   expect(onPick).not.toHaveBeenCalled();
@@ -348,7 +508,14 @@ it('withholds picking and host gestures while preparation blocks the pane', () =
 it('requests the first external paper frame when async preparation becomes ready', () => {
   mount();
   const onFrame = vi.fn();
-  mount({ externalPaper: { layer: <div />, onFrame, presentedFrame: () => null, registerRedraw: () => () => {} } });
+  mount({
+    externalPaper: {
+      layer: <div />,
+      onFrame,
+      presentedFrame: () => null,
+      registerRedraw: () => () => {},
+    },
+  });
   expect(onFrame).toHaveBeenCalled();
   expect(channels.last.get('render')).toMatchObject({ clearColor: [0, 0, 0, 0] });
 });

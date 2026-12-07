@@ -1,6 +1,7 @@
 //! Independent square-sheet cases for line guards after layer selection.
 mod support;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     ActionKind, Direction, Extent, FoldRefusal, PlainFold, Seed, Sheet, StartSide, State,
 };
@@ -9,7 +10,11 @@ use support::*;
 fn book() -> State {
     let square = State::flat(Sheet::square(), StartSide::Front).unwrap();
     // Only the bottom layer has a subdivision near the later corner fold.
-    let marked = precrease(&square, &all(x_eq(0.3005), [0.1, 0.4], Direction::Valley)).state;
+    let marked = precrease(
+        &square,
+        &all(x_eq(0.3 + 0.5 * MIN_FEATURE), [0.1, 0.4], Direction::Valley),
+    )
+    .state;
     fold(&marked, &all(x_eq(0.5), [0.8, 0.4], Direction::Valley)).state
 }
 
@@ -190,7 +195,10 @@ fn reverse_checks_the_complete_selected_tip_not_the_paper_under_it() {
     let marked = precrease(
         &square,
         &all(
-            through([0.2995, 0.0], [0.0, 0.2995]),
+            through(
+                [0.3 - 0.5 * MIN_FEATURE, 0.0],
+                [0.0, 0.3 - 0.5 * MIN_FEATURE],
+            ),
             [0.1, 0.1],
             Direction::Valley,
         ),

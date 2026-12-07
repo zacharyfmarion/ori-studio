@@ -1,4 +1,8 @@
-import type { DiagramAnnotateShortcutId, DiagramPathShortcutId, DiagramShortcutId } from '../../keyboard/shortcuts';
+import type {
+  DiagramAnnotateShortcutId,
+  DiagramPathShortcutId,
+  DiagramShortcutId,
+} from '../../keyboard/shortcuts';
 import {
   EDIT_PATH,
   LINE_TOOL,
@@ -268,10 +272,20 @@ export function runDiagramAnnotateShortcut(
  * whatever is beneath.
  */
 export function runDiagramCancel(
-  state: Pick<DiagramKeyState, 'selectedStepId' | 'detailOpen' | 'annotate' | 'browserOpen' | 'anchorPick'>,
+  state: Pick<
+    DiagramKeyState,
+    'selectedStepId' | 'detailOpen' | 'annotate' | 'browserOpen' | 'anchorPick'
+  >,
   actions: Pick<
     DiagramKeyActions,
-    'select' | 'close' | 'cancelGesture' | 'selectAnnotation' | 'selectPathNode' | 'setTool' | 'closeBrowser' | 'endAnchorPick'
+    | 'select'
+    | 'close'
+    | 'cancelGesture'
+    | 'selectAnnotation'
+    | 'selectPathNode'
+    | 'setTool'
+    | 'closeBrowser'
+    | 'endAnchorPick'
   >
 ): boolean {
   if (state.browserOpen && actions.closeBrowser) {

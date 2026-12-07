@@ -1,7 +1,13 @@
 import { LINE_KINDS, type PicturePoint } from '../annotate/annotationModel';
 import { storedSceneStep } from '../capture/captureGeometry';
-import { isKnownAnnotation, isTurn, type DiagramDocument, type DiagramStep, type DiagramZoomOutline } from '../document/diagramDocument';
-import { storedScene } from '../pictures/pictureFrame';
+import {
+  isKnownAnnotation,
+  isTurn,
+  type DiagramDocument,
+  type DiagramStep,
+  type DiagramZoomOutline,
+} from '../document/diagramDocument';
+import { storedScene } from '../pictures/storedScene';
 import { fromBox, stepWindow } from './zoomFrames';
 import { landFrame, paperFacesOf, toScene } from './zoomImprint';
 
@@ -43,9 +49,10 @@ function differs(a: DiagramZoomOutline, b: DiagramZoomOutline, tolerance: number
   ];
   for (const [x, y] of sizes) {
     if ((x === undefined) !== (y === undefined)) return 'another shape';
-    if (x !== undefined && y !== undefined && Math.abs(x - y) > tolerance) return `size ${Math.abs(x - y).toFixed(4)} px off`;
+    if (x !== undefined && y !== undefined && Math.abs(x - y) > tolerance)
+      return `size ${Math.abs(x - y).toFixed(4)} px off`;
   }
-  const turn = Math.abs((((a.angle ?? 0) - (b.angle ?? 0)) % 180 + 180) % 180);
+  const turn = Math.abs(((((a.angle ?? 0) - (b.angle ?? 0)) % 180) + 180) % 180);
   if (Math.min(turn, 180 - turn) > 1e-6) return `turned ${turn}°`;
   return null;
 }
@@ -68,7 +75,13 @@ export function marksMoved(before: DiagramStep, after: DiagramStep): string[] {
   const moved: string[] = [];
   for (const [id, points] of was) {
     const there = now.get(id);
-    if (!there || points.some((point, index) => Math.hypot(point[0] - there[index]![0], point[1] - there[index]![1]) > 1e-9)) {
+    if (
+      !there ||
+      points.some(
+        (point, index) =>
+          Math.hypot(point[0] - there[index]![0], point[1] - there[index]![1]) > 1e-9
+      )
+    ) {
       moved.push(id);
     }
   }
@@ -87,25 +100,50 @@ export function marksMoved(before: DiagramStep, after: DiagramStep): string[] {
  * change left out of step with its picture, which its notice says (D8). One
  * line per step.
  */
-export function marksProblems(was: DiagramDocument, now: DiagramDocument, allowed: ReadonlySet<string> = new Set()): string[] {
-  const before = new Map(was.steps.filter((entry): entry is DiagramStep => !isTurn(entry)).map((entry) => [entry.id, entry]));
+export function marksProblems(
+  was: DiagramDocument,
+  now: DiagramDocument,
+  allowed: ReadonlySet<string> = new Set()
+): string[] {
+  const before = new Map(
+    was.steps
+      .filter((entry): entry is DiagramStep => !isTurn(entry))
+      .map((entry) => [entry.id, entry])
+  );
   const inStep = (step: DiagramStep) => step.annotatedPictureKey === step.picture?.key;
   const problems: string[] = [];
   for (const entry of now.steps) {
     const old = isTurn(entry) ? undefined : before.get(entry.id);
-    if (isTurn(entry) || !old || old === entry || allowed.has(entry.id) || (!old.zoom && !entry.zoom)) continue;
-    const samePicture = old.picture?.key === entry.picture?.key && JSON.stringify(old.source) === JSON.stringify(entry.source);
+    if (
+      isTurn(entry) ||
+      !old ||
+      old === entry ||
+      allowed.has(entry.id) ||
+      (!old.zoom && !entry.zoom)
+    )
+      continue;
+    const samePicture =
+      old.picture?.key === entry.picture?.key &&
+      JSON.stringify(old.source) === JSON.stringify(entry.source);
     if (!old.picture || !samePicture || (inStep(old) && !inStep(entry))) continue;
     const kept = marksInPicture(entry);
     // Into a window from the whole picture, or back out of one by an undo.
     const entered = !stepWindow(old) !== !stepWindow(entry);
     const olds = marksInPicture(old);
-    const lines = new Set(entry.annotations.filter((mark) => isKnownAnnotation(mark) && LINE_KINDS.has(mark.kind)).map((mark) => mark.id));
-    const along = (shorter: PicturePoint[], longer: PicturePoint[]) => shorter.every((point) => onSegment(point, longer));
+    const lines = new Set(
+      entry.annotations
+        .filter((mark) => isKnownAnnotation(mark) && LINE_KINDS.has(mark.kind))
+        .map((mark) => mark.id)
+    );
+    const along = (shorter: PicturePoint[], longer: PicturePoint[]) =>
+      shorter.every((point) => onSegment(point, longer));
     const trimmed = (id: string) =>
-      entered && lines.has(id) && (along(kept.get(id)!, olds.get(id)!) || along(olds.get(id)!, kept.get(id)!));
+      entered &&
+      lines.has(id) &&
+      (along(kept.get(id)!, olds.get(id)!) || along(olds.get(id)!, kept.get(id)!));
     const moved = marksMoved(old, entry).filter((id) => kept.has(id) && !trimmed(id));
-    if (moved.length > 0) problems.push(`${entry.id}: marks moved on the paper (${moved.join(', ')})`);
+    if (moved.length > 0)
+      problems.push(`${entry.id}: marks moved on the paper (${moved.join(', ')})`);
   }
   return problems;
 }
@@ -136,15 +174,20 @@ export interface FrameWatch {
  * broke it is kept for the test to assert empty. A diagram opened in place of
  * another is checked for its frames alone. `subscribe` is the store's own.
  */
-export function watchFrames<State extends { diagram: DiagramDocument | null; diagramLoadId?: number }>(
-  subscribe: (listener: (now: State, was: State) => void) => () => void
-): FrameWatch {
+export function watchFrames<
+  State extends { diagram: DiagramDocument | null; diagramLoadId?: number },
+>(subscribe: (listener: (now: State, was: State) => void) => () => void): FrameWatch {
   const problems: string[] = [];
   const allowed = new Set<string>();
   const stop = subscribe((now, was) => {
     if (!now.diagram || now.diagram === was.diagram) return;
     problems.push(...frameProblems(now.diagram));
-    if (was.diagram && now.diagramLoadId === was.diagramLoadId) problems.push(...marksProblems(was.diagram, now.diagram, allowed));
+    if (was.diagram && now.diagramLoadId === was.diagramLoadId)
+      problems.push(...marksProblems(was.diagram, now.diagram, allowed));
   });
-  return { problems, allowMarksMoved: (...stepIds) => stepIds.forEach((id) => allowed.add(id)), stop };
+  return {
+    problems,
+    allowMarksMoved: (...stepIds) => stepIds.forEach((id) => allowed.add(id)),
+    stop,
+  };
 }

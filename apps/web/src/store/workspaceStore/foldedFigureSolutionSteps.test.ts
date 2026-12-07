@@ -49,14 +49,21 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     freeOristudioCpFoldedFigure: logged('freeOristudioCpFoldedFigure', async (handle: number) => {
       kernel.freed.push(handle);
     }),
-    getOristudioCpFoldedFigureSource: logged('getOristudioCpFoldedFigureSource', async () => kernelSource()),
-    getOristudioCpSelectionFoldSource: logged('getOristudioCpSelectionFoldSource', async () => kernelSource()),
+    getOristudioCpFoldedFigureSource: logged('getOristudioCpFoldedFigureSource', async () =>
+      kernelSource()
+    ),
+    getOristudioCpSelectionFoldSource: logged('getOristudioCpSelectionFoldSource', async () =>
+      kernelSource()
+    ),
     foldOristudioCpWithOrder: logged('foldOristudioCpWithOrder', async (...args: unknown[]) => {
       if (kernel.foldWithOrder) return kernel.foldWithOrder(...args);
       const handle = kernel.nextHandle++;
       return { status: 'folded', handle, snapshot: snapshot({ shown_order: 'given' }) };
     }),
-    getOristudioCpFoldedFigureDigest: logged('getOristudioCpFoldedFigureDigest', async () => kernel.digest),
+    getOristudioCpFoldedFigureDigest: logged(
+      'getOristudioCpFoldedFigureDigest',
+      async () => kernel.digest
+    ),
     getOristudioCpFoldedFigureRenderSnapshot: logged(
       'getOristudioCpFoldedFigureRenderSnapshot',
       async (handle: number) => picture(handle)
@@ -70,7 +77,10 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     })),
     setOristudioCpFoldedFigureModel: logged(
       'setOristudioCpFoldedFigureModel',
-      async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({ ...snapshot(), model })
+      async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({
+        ...snapshot(),
+        model,
+      })
     ),
     isCurrentOristudioCpDocumentState: () => true,
   };
@@ -107,7 +117,12 @@ vi.mock('../../lib/foldCancellation', async (importOriginal) => ({
 }));
 
 const toasts = vi.hoisted(() => {
-  const toast = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), message: vi.fn(), dismiss: vi.fn() });
+  const toast = Object.assign(vi.fn(), {
+    error: vi.fn(),
+    success: vi.fn(),
+    message: vi.fn(),
+    dismiss: vi.fn(),
+  });
   return { toast };
 });
 vi.mock('sonner', () => ({ toast: toasts.toast }));
@@ -115,7 +130,10 @@ vi.mock('sonner', () => ({ toast: toasts.toast }));
 import { useWorkspaceStore } from './store';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
-import { layerOrderRecordOfSize, twoConstraintRecord } from '../../lib/layerOrder/layerOrderRecord.fixtures';
+import {
+  layerOrderRecordOfSize,
+  twoConstraintRecord,
+} from '../../lib/layerOrder/layerOrderRecord.fixtures';
 import { LAYER_ORDER_RECORD_MAX_BYTES } from '../../lib/layerOrder/layerOrderRecord';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { useLayoutStore } from '../layoutStore';
@@ -148,27 +166,54 @@ import {
 import { applyFoldedFigureLayerOrder } from '../../cp-workspace/folded/openFoldedFigureLayerOrder';
 import { markFoldPress } from '../../cp-workspace/folded/foldPress';
 import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
-import { foldedFiguresAtRest, resetFoldedFiguresAtRestForTests } from '../../cp-workspace/folded/foldedFiguresAtRest';
+import {
+  foldedFiguresAtRest,
+  resetFoldedFiguresAtRestForTests,
+} from '../../cp-workspace/folded/foldedFiguresAtRest';
 
 const t = ((_key: string, fallback: string, options?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => String(options?.[name] ?? ''))) as unknown as TFunction;
+  fallback.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) =>
+    String(options?.[name] ?? '')
+  )) as unknown as TFunction;
 
-function line(a: { x: number; y: number }, b: { x: number; y: number }, color: 'Red1' | 'Blue2'): OristudioCpLineSegment {
-  return { a, b, color, active: 'Inactive0', selected: 0, customized: 0, customized_color: { red: 0, green: 0, blue: 0 } };
+function line(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  color: 'Red1' | 'Blue2'
+): OristudioCpLineSegment {
+  return {
+    a,
+    b,
+    color,
+    active: 'Inactive0',
+    selected: 0,
+    customized: 0,
+    customized_color: { red: 0, green: 0, blue: 0 },
+  };
 }
 
 /** The X the figure is folded from, mountain and valley. */
-const LINES = [line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'), line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2')];
+const LINES = [
+  line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'),
+  line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2'),
+];
 
 function kernelSource(): OristudioCpFoldSource {
   return { segments: LINES, starting_face_id: 1, aux_segments: [], digest: kernel.digest };
 }
 
 function picture(handle: number): OristudioCpFoldedRenderSnapshot {
-  return { schema_version: 1, fixture: null, pass: `fold ${handle}`, primitives: [] } as OristudioCpFoldedRenderSnapshot;
+  return {
+    schema_version: 1,
+    fixture: null,
+    pass: `fold ${handle}`,
+    primitives: [],
+  } as OristudioCpFoldedRenderSnapshot;
 }
 
-function snapshot(overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}): OristudioCpFoldedFigureSnapshot {
+function snapshot(
+  overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}
+): OristudioCpFoldedFigureSnapshot {
   return {
     model: {
       front_color: { red: 255, green: 255, blue: 50 },
@@ -238,7 +283,11 @@ function held(record: LayerOrderRecord) {
 
 /** The record the figure starts on, and one per solution a step lands on: the same constraints, each its own order. */
 const RECORD = twoConstraintRecord();
-const solutionRecord = (n: number) => twoConstraintRecord({ order: [[0, 2, n % 2 === 0 ? 1 : -1]], faces: [...RECORD.faces.slice(0, 2), { at: [0.5, 0.75 + n / 1000], area: 0.25 }] });
+const solutionRecord = (n: number) =>
+  twoConstraintRecord({
+    order: [[0, 2, n % 2 === 0 ? 1 : -1]],
+    faces: [...RECORD.faces.slice(0, 2), { at: [0.5, 0.75 + n / 1000], area: 0.25 }],
+  });
 
 const MODEL = snapshot().model;
 const SOURCE = () => layerOrderSourceOf(kernelSource(), MODEL);
@@ -247,7 +296,11 @@ const SOURCE = () => layerOrderSourceOf(kernelSource(), MODEL);
 function movedTo(index: number, n: number, exact = true): LayerOrderSolutionStep {
   return {
     outcome: 'moved',
-    applied: { record: solutionRecord(index), relations: Uint32Array.of(0, 1, index, 2), source: SOURCE() },
+    applied: {
+      record: solutionRecord(index),
+      relations: Uint32Array.of(0, 1, index, 2),
+      source: SOURCE(),
+    },
     position: solutionPosition(index, n, exact),
     counted: true,
   };
@@ -296,7 +349,10 @@ function script(...steps: ScriptedSolutionStep[]): ScriptedSolutionCursor {
   return cursor;
 }
 
-const cycled = () => analytics.track.mock.calls.filter(([name]) => name === 'fold solution cycled').map(([, properties]) => properties);
+const cycled = () =>
+  analytics.track.mock.calls
+    .filter(([name]) => name === 'fold solution cycled')
+    .map(([, properties]) => properties);
 
 beforeEach(async () => {
   dropFoldedSolutionCursor();
@@ -363,8 +419,13 @@ describe('the cursor’s life', () => {
     expect(foldedFigureHandleRefCount(9)).toBe(1);
     expect(kernel.freed).toEqual([]);
     // Where it stands now, for the readout.
-    expect(foldedSolutionPlace(figureNow())).toEqual({ position: solutionPosition(2, 3, false), counted: true });
-    expect(cycled()).toEqual([{ direction: 'next', solution_count_bucket: expect.any(String), constrained: true }]);
+    expect(foldedSolutionPlace(figureNow())).toEqual({
+      position: solutionPosition(2, 3, false),
+      counted: true,
+    });
+    expect(cycled()).toEqual([
+      { direction: 'next', solution_count_bucket: expect.any(String), constrained: true },
+    ]);
   });
 
   it('steps on and back with the same cursor, one entry a press', async () => {
@@ -377,10 +438,20 @@ describe('the cursor’s life', () => {
     expect(gateway.open).toHaveBeenCalledTimes(1);
     expect(cursor.asked.map(({ direction }) => direction)).toEqual(['next', 'next', 'previous']);
     // The source was read once, for the cursor; each step folds on what the cursor answered.
-    expect(kernel.calls.filter((call) => call === 'getOristudioCpFoldedFigureSource')).toHaveLength(1);
+    expect(kernel.calls.filter((call) => call === 'getOristudioCpFoldedFigureSource')).toHaveLength(
+      1
+    );
     expect(figureNow()).toMatchObject({ handle: 11, layerOrder: held(solutionRecord(2)) });
-    expect(history()).toEqual(['Show another solution', 'Show another solution', 'Show previous solution']);
-    expect(cycled().map((event) => (event as { direction: string }).direction)).toEqual(['next', 'next', 'previous']);
+    expect(history()).toEqual([
+      'Show another solution',
+      'Show another solution',
+      'Show previous solution',
+    ]);
+    expect(cycled().map((event) => (event as { direction: string }).direction)).toEqual([
+      'next',
+      'next',
+      'previous',
+    ]);
     expect(cursor.closed).toBe(false);
   });
 
@@ -390,7 +461,11 @@ describe('the cursor’s life', () => {
     await showAnotherFoldedSolution(figure.id, t);
 
     await state().undo();
-    expect(figureNow()).toMatchObject({ handle: 3, layerOrder: held(RECORD), renderSnapshot: picture(3) });
+    expect(figureNow()).toMatchObject({
+      handle: 3,
+      layerOrder: held(RECORD),
+      renderSnapshot: picture(3),
+    });
     expect(first.closed).toBe(true);
     expect(foldedSolutionCursorFigure()).toBeNull();
     expect(foldedSolutionPlace(figureNow())).toBeNull();
@@ -431,7 +506,9 @@ describe('the cursor’s life', () => {
     await showAnotherFoldedSolution(figure.id, t);
 
     // A crease far outside the figure's creases: its creases are as they were.
-    useWorkspaceStore.setState({ oristudioCpDocument: cpState([...LINES, line({ x: 5, y: 5 }, { x: 6, y: 5 }, 'Red1')]) });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: cpState([...LINES, line({ x: 5, y: 5 }, { x: 6, y: 5 }, 'Red1')]),
+    });
     expect(cursor.closed).toBe(false);
     expect(foldedSolutionPlace(figureNow())).not.toBeNull();
 
@@ -449,7 +526,11 @@ describe('the cursor’s life', () => {
     await showAnotherFoldedSolution(figure.id, t);
     gateway.resolve.mockResolvedValueOnce({
       outcome: 'applied',
-      applied: { record: solutionRecord(2), relations: Uint32Array.of(0, 1, 2, 2), source: SOURCE() },
+      applied: {
+        record: solutionRecord(2),
+        relations: Uint32Array.of(0, 1, 2, 2),
+        source: SOURCE(),
+      },
       record: solutionRecord(2),
       attention: null,
       found: {},
@@ -499,14 +580,22 @@ describe('the cursor’s life', () => {
 
   it('asks where it stands again when the figure turns over, and reads nothing until it answers', async () => {
     const figure = seed();
-    const cursor = scriptedSolutionCursor([movedTo(2, 3)], [{ position: solutionPosition(1, 2), counted: true }]);
+    const cursor = scriptedSolutionCursor(
+      [movedTo(2, 3)],
+      [{ position: solutionPosition(1, 2), counted: true }]
+    );
     gateway.open.mockReturnValueOnce(cursor);
     await showAnotherFoldedSolution(figure.id, t);
     expect(foldedSolutionPlace(figureNow())).toMatchObject({ position: solutionPosition(2, 3) });
 
     await state().updateOristudioCpFoldedFigureModel(figure.id, { state: 'Back1' });
     expect(cursor.placesAsked).toEqual([{ picture: 'back' }]);
-    await vi.waitFor(() => expect(foldedSolutionPlace(figureNow())).toEqual({ position: solutionPosition(1, 2), counted: true }));
+    await vi.waitFor(() =>
+      expect(foldedSolutionPlace(figureNow())).toEqual({
+        position: solutionPosition(1, 2),
+        counted: true,
+      })
+    );
     // A turn over is no step: the cursor stays, and nothing was written.
     expect(cursor.closed).toBe(false);
     expect(figureNow().layerOrder).toEqual(held(solutionRecord(2)));
@@ -586,12 +675,18 @@ describe('the cursor’s life', () => {
     const first = await steppedThenRested();
     expect(first.closed).toBe(true);
     expect(foldedSolutionCursorFigure()).toBeNull();
-    expect(foldedSolutionPlace(figureNow())).toEqual({ position: solutionPosition(2, 3), counted: true });
+    expect(foldedSolutionPlace(figureNow())).toEqual({
+      position: solutionPosition(2, 3),
+      counted: true,
+    });
     // Turned over, nothing can ask where it stands on that side; turned back, it reads as it did.
     await state().updateOristudioCpFoldedFigureModel(figureNow().id, { state: 'Back1' });
     expect(foldedSolutionPlace(figureNow())).toBeNull();
     await state().updateOristudioCpFoldedFigureModel(figureNow().id, { state: 'Front0' });
-    expect(foldedSolutionPlace(figureNow())).toEqual({ position: solutionPosition(2, 3), counted: true });
+    expect(foldedSolutionPlace(figureNow())).toEqual({
+      position: solutionPosition(2, 3),
+      counted: true,
+    });
 
     let answer: ((step: LayerOrderSolutionStep) => void) | null = null;
     const second = script(() => new Promise((resolve) => (answer = resolve)));
@@ -599,22 +694,34 @@ describe('the cursor’s life', () => {
     await vi.waitFor(() => expect(answer).not.toBeNull());
     // A fresh cursor, restored from the record the figure holds, and the readout as it was meanwhile.
     expect(gateway.open).toHaveBeenLastCalledWith(SOURCE(), solutionRecord(2));
-    expect(foldedSolutionPlace(figureNow())).toEqual({ position: solutionPosition(2, 3), counted: true });
+    expect(foldedSolutionPlace(figureNow())).toEqual({
+      position: solutionPosition(2, 3),
+      counted: true,
+    });
     answer!(movedTo(3, 3));
     await press;
     expect(second.closed).toBe(false);
-    expect(foldedSolutionPlace(figureNow())).toEqual({ position: solutionPosition(3, 3), counted: true });
+    expect(foldedSolutionPlace(figureNow())).toEqual({
+      position: solutionPosition(3, 3),
+      counted: true,
+    });
   });
 
   it.each([
     ['the selection moves off the figure', () => state().setOristudioCpActiveFoldedFigure(null)],
     ['the workspace switches', () => useLayoutStore.setState({ activeWorkspace: 'diagram' })],
-    ['the Layer order dialog opens', () => useLayerOrderDialogStore.setState({ opening: { id: 99 } as never })],
+    [
+      'the Layer order dialog opens',
+      () => useLayerOrderDialogStore.setState({ opening: { id: 99 } as never }),
+    ],
     [
       'one of its creases moves',
       () =>
         useWorkspaceStore.setState({
-          oristudioCpDocument: cpState([LINES[0]!, line({ x: 1, y: 0 }, { x: 0, y: 0.9 }, 'Blue2')]),
+          oristudioCpDocument: cpState([
+            LINES[0]!,
+            line({ x: 1, y: 0 }, { x: 0, y: 0.9 }, 'Blue2'),
+          ]),
         }),
     ],
   ] as const)('forgets where the rested figure’s order lay when %s', async (_what, meanwhile) => {
@@ -676,7 +783,11 @@ describe('a press that moves nothing', () => {
 
   it('at an end the count hasn’t reached says nothing either: E9 proved it, and › waits there', async () => {
     const figure = seed();
-    const cursor = script({ outcome: 'end', position: solutionPosition(4, 4, false), counted: true });
+    const cursor = script({
+      outcome: 'end',
+      position: solutionPosition(4, 4, false),
+      counted: true,
+    });
     await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(false);
     expect(figureNow()).toBe(figure);
     expect(history()).toEqual([]);
@@ -740,29 +851,35 @@ describe('a press that moves nothing', () => {
       undefined,
       'error',
     ],
-  ] as const)('on %s writes nothing and says so', async (_what, answer, said, spent, offered, how) => {
-    const figure = seed();
-    const cursor = script(answer as LayerOrderSolutionStep);
-    await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(false);
-    expect(figureNow()).toBe(figure);
-    expect(history()).toEqual([]);
-    expect(kernel.calls).toEqual(['getOristudioCpFoldedFigureSource']);
-    expect(toasts.toast[how]).toHaveBeenCalledTimes(1);
-    expect(toasts.toast[how === 'error' ? 'message' : 'error']).not.toHaveBeenCalled();
-    const [text, options] = toasts.toast[how].mock.calls[0] as [string, { id?: string; action?: { label: string } }];
-    expect(text).toBe(said);
-    // Each kind under an id of its own, the other kind's dismissed: sonner merges a toast into what its id
-    // last showed, so a message under an error's id would be drawn as the error.
-    const ids = { error: 'layer-order-step-0', message: 'layer-order-step-0-timed-out' };
-    expect(options.id).toBe(ids[how]);
-    expect(toasts.toast.dismiss).toHaveBeenCalledWith(ids[how === 'error' ? 'message' : 'error']);
-    // Out of time offers to keep trying, longer; a load that failed, the reload that alone retries it.
-    expect(options.action?.label).toBe(offered);
-    // An engine gone, a record it can't restore or an order it can't save takes the cursor with it;
-    // running out of time keeps it for Keep trying.
-    expect(cursor.closed).toBe(spent);
-    expect(foldedSolutionCursorFigure()).toBe(spent ? null : figure.id);
-  });
+  ] as const)(
+    'on %s writes nothing and says so',
+    async (_what, answer, said, spent, offered, how) => {
+      const figure = seed();
+      const cursor = script(answer as LayerOrderSolutionStep);
+      await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(false);
+      expect(figureNow()).toBe(figure);
+      expect(history()).toEqual([]);
+      expect(kernel.calls).toEqual(['getOristudioCpFoldedFigureSource']);
+      expect(toasts.toast[how]).toHaveBeenCalledTimes(1);
+      expect(toasts.toast[how === 'error' ? 'message' : 'error']).not.toHaveBeenCalled();
+      const [text, options] = toasts.toast[how].mock.calls[0] as [
+        string,
+        { id?: string; action?: { label: string } },
+      ];
+      expect(text).toBe(said);
+      // Each kind under an id of its own, the other kind's dismissed: sonner merges a toast into what its id
+      // last showed, so a message under an error's id would be drawn as the error.
+      const ids = { error: 'layer-order-step-0', message: 'layer-order-step-0-timed-out' };
+      expect(options.id).toBe(ids[how]);
+      expect(toasts.toast.dismiss).toHaveBeenCalledWith(ids[how === 'error' ? 'message' : 'error']);
+      // Out of time offers to keep trying, longer; a load that failed, the reload that alone retries it.
+      expect(options.action?.label).toBe(offered);
+      // An engine gone, a record it can't restore or an order it can't save takes the cursor with it;
+      // running out of time keeps it for Keep trying.
+      expect(cursor.closed).toBe(spent);
+      expect(foldedSolutionCursorFigure()).toBe(spent ? null : figure.id);
+    }
+  );
 
   it('on an engine that didn’t load offline says to reconnect before the Reload', async () => {
     const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -772,7 +889,10 @@ describe('a press that moves nothing', () => {
     await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(false);
     expect(figureNow()).toBe(figure);
     expect(toasts.toast.error).toHaveBeenCalledTimes(1);
-    const [text, options] = toasts.toast.error.mock.calls[0] as [string, { action?: { label: string } }];
+    const [text, options] = toasts.toast.error.mock.calls[0] as [
+      string,
+      { action?: { label: string } },
+    ];
     expect(text).toBe(
       'Layer order couldn’t load while offline, so the figure wasn’t changed. Reconnect, then reload Ori Studio to try again.'
     );
@@ -782,7 +902,11 @@ describe('a press that moves nothing', () => {
   it('keeps trying, longer each time, on the same cursor, when asked', async () => {
     const figure = seed();
     // The restore runs out, then E9's search for the next solution, then it lands.
-    const cursor = script({ outcome: 'timed_out', stage: 'restore' }, { outcome: 'timed_out', stage: 'step' }, movedTo(2, 3));
+    const cursor = script(
+      { outcome: 'timed_out', stage: 'restore' },
+      { outcome: 'timed_out', stage: 'step' },
+      movedTo(2, 3)
+    );
     await showAnotherFoldedSolution(figure.id, t);
     const keepTrying = () => {
       const calls = toasts.toast.message.mock.calls;
@@ -793,7 +917,9 @@ describe('a press that moves nothing', () => {
     await vi.waitFor(() => expect(toasts.toast.message).toHaveBeenCalledTimes(2));
     // Each try says so under a toast of its own: one shown again under the id Keep trying just
     // dismissed would be lost in its exit.
-    const ids = toasts.toast.message.mock.calls.map(([, options]) => (options as { id: string }).id);
+    const ids = toasts.toast.message.mock.calls.map(
+      ([, options]) => (options as { id: string }).id
+    );
     expect(new Set(ids).size).toBe(2);
     keepTrying();
     await vi.waitFor(() => expect(figureNow().handle).toBe(9));
@@ -810,7 +936,9 @@ describe('a press that moves nothing', () => {
     await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(false);
     expect(kernel.freed).toEqual([9]);
     expect(figureNow()).toBe(figure);
-    expect(toasts.toast.error.mock.calls[0]![0]).toBe('This layer order is too large to save with the figure, so it is unchanged.');
+    expect(toasts.toast.error.mock.calls[0]![0]).toBe(
+      'This layer order is too large to save with the figure, so it is unchanged.'
+    );
     expect(foldedSolutionCursorFigure()).toBeNull();
   });
 
@@ -847,7 +975,8 @@ describe('a press that moves nothing', () => {
       let fold: (() => void) | null = null;
       kernel.foldWithOrder = () =>
         new Promise((resolve) => {
-          fold = () => resolve({ status: 'folded', handle: 9, snapshot: snapshot({ shown_order: 'given' }) });
+          fold = () =>
+            resolve({ status: 'folded', handle: 9, snapshot: snapshot({ shown_order: 'given' }) });
         });
       let answer: ((step: LayerOrderSolutionStep) => void) | null = null;
       script(() => new Promise((resolve) => (answer = resolve)));
@@ -901,10 +1030,15 @@ describe('a press that moves nothing', () => {
   it('a fold the kernel refuses, or whose faces aren’t the cursor’s, is freed: nothing lands, and the cursor goes', async () => {
     const figure = seed();
     const cursor = script(movedTo(2, 3), movedTo(2, 3));
-    kernel.foldWithOrder = async () => ({ status: 'refused', refusal: { code: 'order_not_drawn' } });
+    kernel.foldWithOrder = async () => ({
+      status: 'refused',
+      refusal: { code: 'order_not_drawn' },
+    });
     await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(false);
     expect(figureNow()).toMatchObject({ handle: 3, status: 'ready', layerOrder: held(RECORD) });
-    expect(state().oristudioCpError).toBe('Layer order couldn’t apply this order to Folded model 1. Its picture is unchanged.');
+    expect(state().oristudioCpError).toBe(
+      'Layer order couldn’t apply this order to Folded model 1. Its picture is unchanged.'
+    );
     expect(history()).toEqual([]);
     // Its session shows an order the figure never took.
     expect(cursor.closed).toBe(true);
@@ -933,7 +1067,8 @@ describe('a press that moves nothing', () => {
     let answer: (() => void) | null = null;
     kernel.foldWithOrder = () =>
       new Promise((resolve) => {
-        answer = () => resolve({ status: 'folded', handle: 9, snapshot: snapshot({ shown_order: 'given' }) });
+        answer = () =>
+          resolve({ status: 'folded', handle: 9, snapshot: snapshot({ shown_order: 'given' }) });
       });
     const cursor = script(movedTo(2, 3));
     const press = showAnotherFoldedSolution(figure.id, t);
@@ -968,7 +1103,11 @@ describe('what it steps by, and from', () => {
     await expect(showAnotherFoldedSolution(figure.id, t)).resolves.toBe(true);
     expect(kernel.calls[0]).toBe('getOristudioCpSelectionFoldSource');
     expect(gateway.open).toHaveBeenCalledWith(SOURCE(), RECORD);
-    expect(figureNow()).toMatchObject({ handle: 9, status: 'ready', layerOrder: held(solutionRecord(2)) });
+    expect(figureNow()).toMatchObject({
+      handle: 9,
+      status: 'ready',
+      layerOrder: held(solutionRecord(2)),
+    });
     expect(history()).toEqual(['Show another solution']);
     await state().undo();
     expect(figureNow()).toMatchObject({ handle: null, layerOrder: held(RECORD) });
@@ -984,7 +1123,9 @@ describe('what it steps by, and from', () => {
     ]) {
       dropFoldedSolutionCursor();
       const figure = seed(overrides);
-      await expect(state().stepOristudioCpFigureLayerOrder(figure.id, 'next')).resolves.toEqual({ status: 'blocked' });
+      await expect(state().stepOristudioCpFigureLayerOrder(figure.id, 'next')).resolves.toEqual({
+        status: 'blocked',
+      });
     }
     expect(gateway.open).not.toHaveBeenCalled();
     expect(kernel.calls).toEqual([]);
@@ -1003,13 +1144,23 @@ describe('an unconstrained figure (the parity guard)', () => {
   it('steps on and back with exactly the kernel calls it always made, and no cursor', async () => {
     const plain = seed({
       layerOrder: undefined,
-      snapshot: snapshot({ discovered_fold_cases: 1, current_fold_case: 1, find_another_overlap_valid: true }),
+      snapshot: snapshot({
+        discovered_fold_cases: 1,
+        current_fold_case: 1,
+        find_another_overlap_valid: true,
+      }),
     });
     await expect(showAnotherFoldedSolution(plain.id, t)).resolves.toBe(true);
-    expect(kernel.calls).toEqual(['foldOristudioCpFigureAnother', 'getOristudioCpFoldedFigureRenderSnapshot']);
+    expect(kernel.calls).toEqual([
+      'foldOristudioCpFigureAnother',
+      'getOristudioCpFoldedFigureRenderSnapshot',
+    ]);
     kernel.calls.length = 0;
     await expect(showPreviousFoldedSolution(plain.id, t)).resolves.toBe(true);
-    expect(kernel.calls).toEqual(['foldOristudioCpFigureToCase', 'getOristudioCpFoldedFigureRenderSnapshot']);
+    expect(kernel.calls).toEqual([
+      'foldOristudioCpFigureToCase',
+      'getOristudioCpFoldedFigureRenderSnapshot',
+    ]);
     expect(gateway.open).not.toHaveBeenCalled();
     expect(foldedSolutionCursorFigure()).toBeNull();
     expect(figureNow().handle).toBe(3);

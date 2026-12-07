@@ -1,26 +1,28 @@
 import type { FoldDocument } from '../engine/types';
 import { wrapEstimatedText } from './paper/textWrap';
-import {
-  buildSegmentFold,
-  flatPlaneReader,
-  type CpSegment,
-} from './creasePatternSegmentation';
+import { buildSegmentFold, flatPlaneReader, type CpSegment } from './creasePatternSegmentation';
 import { escapeXml } from './xmlEscape';
 import { drawSvgPage, svgToPng } from './svgToPng';
+import {
+  pngCanvasLimitForPlatform,
+  pngFitsCanvas,
+  type PngCanvasLimit,
+} from './paper/pngCanvasLimits';
 import { foldedFigureSvgBody, projectedFoldedFigureBounds } from './foldedFigureSvg';
 import {
   applyCpModelToFold,
   cpModelToFoldTransform,
   IDENTITY_CP_MODEL_TO_FOLD,
-  isClassicFoldAngle,
   type CpModelToFoldTransform,
 } from './creaseExportFold';
 // The fold-angle encoding is the canvas's, not a second one written in hex: see
 // `foldAngleRamp`'s own tests, which pin each mode to a single channel. The
 // import direction (`lib/` -> `cp-workspace/`) follows `nativeProjectFile.ts`.
-import { foldAngleInk } from '../cp-workspace/foldAngle/foldAngleRamp';
+import {
+  FOLD_ANGLE_ANCHOR_FALLBACK,
+  foldAngleCssInks,
+} from '../cp-workspace/foldAngle/foldAngleRamp';
 import { parseCssColor } from '../cp-workspace/renderer/cssColor';
-import type { Rgba } from '../cp-workspace/renderer/types';
 import { foldedFlatPaperScene } from '../cp-workspace/folded/foldedFlatScene';
 import {
   DEFAULT_PAPER_STYLE,
@@ -31,9 +33,8 @@ import {
 } from './paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from './paper/paperStyleResolve';
 import { paperSceneSvgBody } from './paper/paperSvg';
-import { degreesToFoldMagnitude } from './foldAngle';
+import { foldEdgeMagnitudeUnits } from './foldAngle';
 import { PAPER_EXPORT_STYLE_SLOT, type PaperExportStyleChoice } from './paperExportSettings';
-import { rgbColorToHex } from './rgbColor';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFoldedPaperScene,
@@ -47,6 +48,9 @@ import {
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
   expandedModelBoundsFromPoints,
+  ORISTUDIO_CP_MAX_LINE_WIDTH,
+  ORISTUDIO_CP_MAX_POINT_SIZE,
+  ORISTUDIO_CP_MIN_POINT_SIZE,
   orieditaGridLinesForModelBounds,
   visibleOrieditaGridMetadata,
   type OristudioCpFoldAngleDisplay,
@@ -203,7 +207,54 @@ export interface CreaseExportOptions {
    */
   foldedFigureStyle: PaperExportStyleChoice;
   caption: CreaseExportCaption;
+  /**
+   * A PNG's pixels per page unit, one of {@link CREASE_EXPORT_PNG_SCALES}. An
+   * SVG has no pixels and ignores it.
+   */
+  pngScale: CreaseExportPngScale;
 }
+
+/**
+ * The thinnest line an export draws: a quarter of the canvas's thinnest. The
+ * View panel stops at 1, where a crease reads at any zoom on screen; a print, or
+ * a PNG looked at up close, wants less. A quarter is as thin as it goes because
+ * the stroke has a floor of half a unit (`buildCreaseExportArtwork`), and 0.25
+ * is the last quarter above it: 0.53 units.
+ */
+export const CREASE_EXPORT_MIN_LINE_WIDTH = 0.25;
+
+/** What the export's line width and point size step by. */
+export const CREASE_EXPORT_SIZE_STEP = 0.25;
+
+const nearestQuarter = (value: number) => Math.round(value * 4) / 4;
+
+/** An export line width: the nearest quarter, from {@link CREASE_EXPORT_MIN_LINE_WIDTH} to the View panel's widest. */
+export function clampCreaseExportLineWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(CREASE_EXPORT_MIN_LINE_WIDTH, nearestQuarter(value))
+  );
+}
+
+/** An export point size: the nearest quarter, from none to the View panel's largest. */
+export function clampCreaseExportPointSize(value: number): number {
+  if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_POINT_SIZE;
+  return Math.min(
+    ORISTUDIO_CP_MAX_POINT_SIZE,
+    Math.max(ORISTUDIO_CP_MIN_POINT_SIZE, nearestQuarter(value))
+  );
+}
+
+/**
+ * The PNG sizes the export offers, in pixels per page unit. The page is 1024
+ * units across, so 1× is the 1024 px image the export has always made. A
+ * larger one keeps a dense pattern's creases sharp zoomed in: measured on a
+ * 9,396-edge pattern, 4× is 4096 px, about 200 ms to rasterise and 1.2 MB
+ * against 307 KB.
+ */
+export const CREASE_EXPORT_PNG_SCALES = [1, 2, 3, 4] as const;
+export type CreaseExportPngScale = (typeof CREASE_EXPORT_PNG_SCALES)[number];
 
 export const EMPTY_CREASE_EXPORT_CAPTION: CreaseExportCaption = {
   title: '',
@@ -230,6 +281,7 @@ export const DEFAULT_CREASE_EXPORT_OPTIONS: CreaseExportOptions = {
   foldedFigure: DEFAULT_CREASE_EXPORT_FOLDED_FIGURE,
   foldedFigureStyle: PAPER_EXPORT_STYLE_SLOT,
   caption: EMPTY_CREASE_EXPORT_CAPTION,
+  pngScale: 1,
 };
 
 /** Every colour the exported image can draw with. */
@@ -373,49 +425,20 @@ function edgeLineColor(assignment: string): string {
 }
 
 /**
- * `|ρ|` in kernel magnitude units for a crease that is not a full fold, or
- * `null` for anything the fold-angle encoding must leave alone.
- *
- * Three rules, each of which is a bug if dropped:
- *
- * - **Only `M` and `V` are creases.** `B` and `F` carry a fold angle of `0` by
- *   construction (`defaultFoldAngle`, and the kernel writes 0 for borders), so
- *   reading the angle alone would fade every sheet outline in the document to
- *   the opacity floor.
- * - **An absent angle is classic**, matching `foldAngleFromParts`, which reads an
- *   absent magnitude as a full ±180 fold.
- * - **±180 needs an epsilon.** A classic crease reaches FOLD through the kernel's
- *   unit conversion and can arrive as `179.9999999`; see
- *   {@link isClassicFoldAngle}.
- */
-function nonClassicMagnitudeUnits(
-  assignment: string,
-  angle: number | null | undefined
-): number | null {
-  if (assignment !== 'M' && assignment !== 'V') return null;
-  if (typeof angle !== 'number' || !Number.isFinite(angle)) return null;
-  if (isClassicFoldAngle(angle)) return null;
-  // Clamped rather than rejected: a hand-written file can carry |ρ| > 180, and a
-  // full fold is the safe reading of it. `degreesToFoldMagnitude` returns null
-  // outside 0..180, which would silently skip the crease instead.
-  return degreesToFoldMagnitude(Math.min(180, Math.abs(angle)));
-}
-
-/**
  * Resolve one edge's stroke, dash and opacity — the line-style table first, then
  * the fold-angle encoding on top of whatever ink it produced.
  *
  * Built once per artwork rather than called as a free function, so the palette
- * colours are parsed into {@link Rgba} once instead of once per crease. The
- * dialog rebuilds the whole artwork on every slider drag.
+ * colours are parsed once instead of once per crease. The dialog rebuilds the
+ * whole artwork on every slider drag.
  *
  * The line-style half is the ported table (see lib/oristudioCpLineStyle),
  * rendered with the export palette: its monochrome ink and grey stand in for
  * Oriedita's black and GREY_10 so a dark export stays legible. The fold-angle
- * half is {@link foldAngleInk}, the canvas's own encoder — so the two surfaces
- * cannot drift. What differs is the starting ink: the export runs the same
- * construction over its own palette, so an exported 90° mountain is not
- * pixel-equal to the canvas's.
+ * half is {@link foldAngleCssInks}, the canvas's own encoder in CSS terms — the
+ * one the pattern thumbnails use too — so the surfaces cannot drift. What
+ * differs is the starting ink: the export runs the same construction over its
+ * own palette, so an exported 90° mountain is not pixel-equal to the canvas's.
  */
 function edgeAppearances(
   lineStyle: OristudioCpLineStyle,
@@ -427,33 +450,18 @@ function edgeAppearances(
   /** 0 none, 1 mountain, 2 valley — `oristudio:edges_fold_direction_hint`. */
   directionHint?: number
 ) => EdgeAppearance {
-  const anchor = parseCssColor(palette.foldAngleAnchor);
-  const parsed = new Map<string, Rgba | null>();
-  const toRgba = (hex: string): Rgba | null => {
-    const cached = parsed.get(hex);
-    if (cached !== undefined) return cached;
-    const rgba = parseCssColor(hex);
-    parsed.set(hex, rgba);
-    return rgba;
-  };
+  const inkFor = foldAngleCssInks({
+    display,
+    anchor: parseCssColor(palette.foldAngleAnchor) ?? FOLD_ANGLE_ANCHOR_FALLBACK,
+  });
   /** The fold-angle encoding on an ink the line-style table has already chosen. */
   const encode = (
     ink: string,
     magnitude: number | null
   ): Pick<EdgeAppearance, 'stroke' | 'strokeOpacity'> => {
-    const base = magnitude === null ? null : toRgba(ink);
-    if (magnitude === null || base === null || anchor === null) {
-      return { stroke: ink, strokeOpacity: 1 };
-    }
-    const encoded = foldAngleInk(base, magnitude, { display, anchor });
-    return {
-      stroke: rgbColorToHex({
-        red: encoded[0] * 255,
-        green: encoded[1] * 255,
-        blue: encoded[2] * 255,
-      }),
-      strokeOpacity: encoded[3],
-    };
+    if (magnitude === null) return { stroke: ink, strokeOpacity: 1 };
+    const { stroke, opacity } = inkFor(ink, magnitude);
+    return { stroke, strokeOpacity: opacity };
   };
 
   return (assignment, angle, directionHint = 0) => {
@@ -461,7 +469,7 @@ function edgeAppearances(
     const ink = styleInk(assignment, lineColor, lineStyle, palette);
     const pattern = cpLineStyleDashPattern(lineStyle, lineColor);
     const base = {
-      ...encode(ink, nonClassicMagnitudeUnits(assignment, angle)),
+      ...encode(ink, foldEdgeMagnitudeUnits(assignment, angle)),
       dash: pattern ? scaleDash(pattern) : '',
     };
     // A hinted crease keeps the undecided grey and dash and takes the alternate
@@ -505,7 +513,7 @@ function edgeAppearances(
     // would repaint it in its own colour and say nothing. It compares the ink the
     // line style chose, *before* any fold-angle encoding: that is the question the
     // rule is asking, and a hinted crease is unassigned, so no encoding applies to
-    // it anyway (see {@link nonClassicMagnitudeUnits}).
+    // it anyway (see {@link foldEdgeMagnitudeUnits}).
     const hintAssignment = directionHint === 1 ? 'M' : directionHint === 2 ? 'V' : null;
     if (!hintAssignment || !pattern) return { ...base, hint: null };
     const hintStroke = styleInk(hintAssignment, edgeLineColor(hintAssignment), lineStyle, palette);
@@ -925,7 +933,10 @@ export function creaseExportPaperStyle(
   style: PaperStyle,
   settings: Pick<CreaseExportFoldedFigureSettings, 'frontColor' | 'backColor'>
 ): PaperStyle {
-  return surfacePaperStyle(creaseExportPinnedStyle(style, settings), PAPER_STYLE_POLICIES['folded-flat']);
+  return surfacePaperStyle(
+    creaseExportPinnedStyle(style, settings),
+    PAPER_STYLE_POLICIES['folded-flat']
+  );
 }
 
 /**
@@ -1159,7 +1170,9 @@ function placeSpreadPicture(
     project,
     box: {
       width: (drawnBottom.x - drawnTop.x) * fit,
-      height: Math.max(contentTop + contentHeight, (drawnBottom.y - flatTop.y) * fit + contentTop) + above,
+      height:
+        Math.max(contentTop + contentHeight, (drawnBottom.y - flatTop.y) * fit + contentTop) +
+        above,
     },
   };
 }
@@ -1180,7 +1193,11 @@ function spreadRasterElement(
  * pattern (all of them for null): the pattern's drawn height. What a bitmap of
  * a spread figure is sized by (`creaseExportSpreadRasterMm`).
  */
-export function creaseExportFigureHeight(fold: FoldDocument, segments: CpSegment[], segmentId: number | null): number {
+export function creaseExportFigureHeight(
+  fold: FoldDocument,
+  segments: CpSegment[],
+  segmentId: number | null
+): number {
   const segment = segmentId != null ? segments.find((entry) => entry.id === segmentId) : undefined;
   return foldProjector(segment ? buildSegmentFold(fold, segment) : fold).contentHeight;
 }
@@ -1193,7 +1210,9 @@ export function buildCreaseExportArtwork(
 ): CreaseExportArtwork {
   const palette = creaseExportPalette(options.theme);
   const segment =
-    options.segmentId != null ? segments.find((entry) => entry.id === options.segmentId) : undefined;
+    options.segmentId != null
+      ? segments.find((entry) => entry.id === options.segmentId)
+      : undefined;
   const targetFold = segment ? buildSegmentFold(fold, segment) : fold;
   const { project, projectPoint, scale, contentTop, contentHeight } = foldProjector(targetFold);
 
@@ -1203,9 +1222,10 @@ export function buildCreaseExportArtwork(
   // Only the *direction* rides in the extension; the unknown-ness is in
   // `edges_assignment` itself, so a fold without this array simply draws its
   // unassigned creases plain.
-  const directionHints = (targetFold as { 'oristudio:edges_fold_direction_hint'?: number[] })[
-    'oristudio:edges_fold_direction_hint'
-  ] ?? [];
+  const directionHints =
+    (targetFold as { 'oristudio:edges_fold_direction_hint'?: number[] })[
+      'oristudio:edges_fold_direction_hint'
+    ] ?? [];
   const strokeWidth = Math.max(0.5, options.lineWidth * 1.5 * VIEW_SCALE);
 
   const backgrounds =
@@ -1238,8 +1258,7 @@ export function buildCreaseExportArtwork(
       const dashAttr = dash ? ` stroke-dasharray="${dash}"` : '';
       // Omitted at full opacity, so a pattern of classic creases still serializes
       // byte-for-byte what it did before fold angles reached the export.
-      const opacityAttr =
-        strokeOpacity < 1 ? ` stroke-opacity="${strokeOpacity.toFixed(3)}"` : '';
+      const opacityAttr = strokeOpacity < 1 ? ` stroke-opacity="${strokeOpacity.toFixed(3)}"` : '';
       const line = `  <line ${ends} stroke="${stroke}" stroke-width="${strokeWidth.toFixed(2)}"${opacityAttr}${dashAttr} stroke-linecap="${strokeLinecap(dash)}"/>`;
       if (!hint) return line;
       // Second, over the first: the marks are congruent, so this repaints half
@@ -1318,7 +1337,8 @@ export function buildCreaseExportArtwork(
     const { scale: frameScale } = spreadPicture;
     const placed = placeSpreadPicture(
       spreadPicture,
-      (x, y) => projectPoint(applyCpModelToFold({ x: x / frameScale, y: y / frameScale }, foldedTransform)),
+      (x, y) =>
+        projectPoint(applyCpModelToFold({ x: x / frameScale, y: y / frameScale }, foldedTransform)),
       contentTop,
       contentHeight
     );
@@ -1327,7 +1347,10 @@ export function buildCreaseExportArtwork(
       spreadPicture.kind === 'scene'
         ? paperSceneSvgBody(
             spreadPicture.scene,
-            creaseExportPaperStyle((content.paper ?? DEFAULT_CREASE_EXPORT_PAPER).style, options.foldedFigure),
+            creaseExportPaperStyle(
+              (content.paper ?? DEFAULT_CREASE_EXPORT_PAPER).style,
+              options.foldedFigure
+            ),
             {
               project: placed.project,
               unitsPerPt: CREASE_EXPORT_FIGURE_UNITS_PER_PT,
@@ -1440,17 +1463,60 @@ export function composeCreaseExportSvg(
  */
 export { svgToPng };
 
+interface CreaseExportPngSize {
+  width: number;
+  height: number;
+  scale: CreaseExportPngScale;
+}
+
+function pngSizeAt(
+  page: { width: number; height: number },
+  scale: CreaseExportPngScale
+): CreaseExportPngSize {
+  return {
+    width: Math.max(1, Math.round(page.width * scale)),
+    height: Math.max(1, Math.round(page.height * scale)),
+    scale,
+  };
+}
+
+/**
+ * The sizes a page can be saved at: 1×, which is what the export has always
+ * made, and each larger scale whose canvas `limit` holds. A captioned page on
+ * an iPhone or iPad, whose canvas holds 4096² px, goes to 3×.
+ */
+export function creaseExportPngSizes(
+  page: { width: number; height: number },
+  limit: PngCanvasLimit
+): CreaseExportPngSize[] {
+  return CREASE_EXPORT_PNG_SCALES.map((scale) => pngSizeAt(page, scale)).filter(
+    (size) => size.scale === 1 || pngFitsCanvas(size, limit)
+  );
+}
+
+/** The size a page saves at: `scale`, or the largest offered size under it. */
+export function creaseExportPngSize(
+  page: { width: number; height: number },
+  limit: PngCanvasLimit,
+  scale: CreaseExportPngScale
+): CreaseExportPngSize {
+  const offered = creaseExportPngSizes(page, limit).filter((size) => size.scale <= scale);
+  return offered[offered.length - 1] ?? pngSizeAt(page, 1);
+}
+
 export function renderCreasePatternPng(
   fold: FoldDocument,
   segments: CpSegment[],
   options: CreaseExportOptions = DEFAULT_CREASE_EXPORT_OPTIONS,
-  content: CreaseExportContent = EMPTY_CREASE_EXPORT_CONTENT
+  content: CreaseExportContent = EMPTY_CREASE_EXPORT_CONTENT,
+  limit: PngCanvasLimit = pngCanvasLimitForPlatform()
 ): Promise<Uint8Array> {
   const page = composeCreaseExportSvg(
     buildCreaseExportArtwork(fold, segments, options, content),
     options.caption
   );
-  return svgToPng(page.svg, page.width, page.height);
+  const { width, height } = creaseExportPngSize(page, limit, options.pngScale);
+  return svgToPng(page.svg, width, height);
 }
 
 /**

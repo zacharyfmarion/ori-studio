@@ -44,13 +44,20 @@ export function rasterConnected(
       else if (result) resolve(result);
     };
     const abort = () => finish(new DOMException('Spread capture cancelled', 'AbortError'));
-    const timer = setTimeout(() => finish(new Error('Spread raster exceeded its time budget')), 12_000);
+    const timer = setTimeout(
+      () => finish(new Error('Spread raster exceeded its time budget')),
+      12_000
+    );
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) {
       abort();
       return;
     }
-    worker.onmessage = ({ data }: { data: ({ kind: 'png' } & SpreadRaster) | { kind: 'error'; message: string } }) => {
+    worker.onmessage = ({
+      data,
+    }: {
+      data: ({ kind: 'png' } & SpreadRaster) | { kind: 'error'; message: string };
+    }) => {
       if (data.kind === 'png') finish(null, data);
       else finish(new Error(data.message));
     };

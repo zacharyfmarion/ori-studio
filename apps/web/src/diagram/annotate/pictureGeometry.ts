@@ -22,7 +22,11 @@
  * Pure: no DOM, no store.
  */
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import { distanceToSegment, LineHitIndex, type IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
+import {
+  distanceToSegment,
+  LineHitIndex,
+  type IndexedSegment,
+} from '../../cp-workspace/picking/lineHitIndex';
 import { sheetCorners } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { referencesShowsAux } from '../../cp-workspace/references/referencesAuxCreases';
 import {
@@ -36,11 +40,12 @@ import {
 import { diagramPaperStyle, diagramScenePaintStyle } from '../pictures/diagramPaperStyle';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramToPicture } from '../pictures/paintStepDiagram';
-import { storedScene } from '../pictures/pictureFrame';
+import { storedScene } from '../pictures/storedScene';
 import type { PicturePoint } from './annotationModel';
 
 /** What a step's picture is, as far as its points and angles go. */
-export type PictureGeometryKind = 'crease-pattern' | 'flat-fold' | 'projected' | 'step-diagram' | 'none';
+export type PictureGeometryKind =
+  'crease-pattern' | 'flat-fold' | 'projected' | 'step-diagram' | 'none';
 
 /**
  * What a point of a picture is, for a preview to say: a References mark, a
@@ -101,7 +106,12 @@ export interface PictureCover {
 export const PICTURE_POINT_EPSILON = 5e-5;
 
 /** Which kind a point keeps where two meet: a References mark names it, then the paper's corner. */
-const KIND_RANK: Readonly<Record<PicturePointKind, number>> = { point: 3, corner: 2, vertex: 1, end: 0 };
+const KIND_RANK: Readonly<Record<PicturePointKind, number>> = {
+  point: 3,
+  corner: 2,
+  vertex: 1,
+  end: 0,
+};
 
 /** A ring point the rim runs straight through (within half a degree) is on a side, not a corner. */
 const STRAIGHT_SIN = Math.sin((0.5 * Math.PI) / 180);
@@ -118,7 +128,10 @@ const NO_GEOMETRY: PictureGeometry = {
 };
 
 const scenes = new WeakMap<DiagramScenePicture, { geometry: PictureGeometry; aux: boolean }>();
-const stepDiagrams = new WeakMap<DiagramStepDiagramPicture, { geometry: PictureGeometry; aux: boolean }>();
+const stepDiagrams = new WeakMap<
+  DiagramStepDiagramPicture,
+  { geometry: PictureGeometry; aux: boolean }
+>();
 
 /**
  * A step's picture's geometry, worked out once per picture object — a
@@ -168,7 +181,10 @@ export function pictureGeometry(
  * unless it has no paper scale, which only a picture taken through a camera
  * lacks.
  */
-function sceneKind(step: DiagramStep, picture: DiagramScenePicture): 'crease-pattern' | 'flat-fold' | 'projected' {
+function sceneKind(
+  step: DiagramStep,
+  picture: DiagramScenePicture
+): 'crease-pattern' | 'flat-fold' | 'projected' {
   const render = posedRenderOf(step.source);
   if (render) {
     switch (render.mode) {
@@ -184,12 +200,19 @@ function sceneKind(step: DiagramStep, picture: DiagramScenePicture): 'crease-pat
   return picture.paperScale === null ? 'projected' : 'crease-pattern';
 }
 
-function sceneGeometry(scene: PaperScene, kind: 'crease-pattern' | 'flat-fold' | 'projected', aux: boolean): PictureGeometry {
+function sceneGeometry(
+  scene: PaperScene,
+  kind: 'crease-pattern' | 'flat-fold' | 'projected',
+  aux: boolean
+): PictureGeometry {
   const { minX, minY, maxX, maxY } = scene.bounds;
   const longer = Math.max(maxX - minX, maxY - minY);
   if (!(longer > 0)) return { ...NO_GEOMETRY, kind };
   // Scene px to picture units: the frame is the scene's bounds (`stepPictureFrame`).
-  const toPicture = ([x, y]: ScenePoint): PicturePoint => [(x - minX) / longer, (y - minY) / longer];
+  const toPicture = ([x, y]: ScenePoint): PicturePoint => [
+    (x - minX) / longer,
+    (y - minY) / longer,
+  ];
   const builder = new GeometryBuilder();
   const lines = new Set<string>();
   // A flat fold's items go out back to front: a later face covers what it lies over.
@@ -227,7 +250,10 @@ function sceneGeometry(scene: PaperScene, kind: 'crease-pattern' | 'flat-fold' |
   });
 }
 
-function stepDiagramGeometry({ model, mirrored }: DiagramStepDiagramPicture, aux: boolean): PictureGeometry {
+function stepDiagramGeometry(
+  { model, mirrored }: DiagramStepDiagramPicture,
+  aux: boolean
+): PictureGeometry {
   const toPicture = stepDiagramToPicture(model, mirrored);
   const builder = new GeometryBuilder();
   builder.ring(sheetCorners(model.sheet).map(toPicture), true);
@@ -265,7 +291,11 @@ class GeometryBuilder {
     if (ring.length < 3) return;
     const xs = ring.map(([x]) => x);
     const ys = ring.map(([, y]) => y);
-    this.covers.push({ ring, order: this.order, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+    this.covers.push({
+      ring,
+      order: this.order,
+      box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+    });
   }
 
   /** A closed ring: its sides, and its points — a rim's corners the paper's when `rim`. */
@@ -304,7 +334,11 @@ class GeometryBuilder {
 
   build(
     kind: PictureGeometryKind,
-    { trueAngles, crossings, layered = false }: { trueAngles: boolean; crossings: boolean; layered?: boolean }
+    {
+      trueAngles,
+      crossings,
+      layered = false,
+    }: { trueAngles: boolean; crossings: boolean; layered?: boolean }
   ): PictureGeometry {
     const segmentIndex = new LineHitIndex(this.segments);
     const points = this.points.map(({ at, kind: pointKind, ends }): PictureVertex => {
@@ -321,7 +355,16 @@ class GeometryBuilder {
       points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))
     );
     const layers = layered ? { orders: this.orders, covers: this.covers } : null;
-    return { kind, trueAngles, crossings, points, segments: this.segments, pointIndex, segmentIndex, layers };
+    return {
+      kind,
+      trueAngles,
+      crossings,
+      points,
+      segments: this.segments,
+      pointIndex,
+      segmentIndex,
+      layers,
+    };
   }
 
   private segment([ax, ay]: PicturePoint, [bx, by]: PicturePoint): void {
@@ -329,7 +372,9 @@ class GeometryBuilder {
     this.orders.push(this.order);
   }
 
-  private find(at: PicturePoint): { at: PicturePoint; kind: PicturePointKind; ends: number } | null {
+  private find(
+    at: PicturePoint
+  ): { at: PicturePoint; kind: PicturePointKind; ends: number } | null {
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dy = -1; dy <= 1; dy += 1) {
         for (const index of this.cells.get(cellKey(at, dx, dy)) ?? []) {
@@ -378,7 +423,10 @@ function runsStraight(before: PicturePoint, at: PicturePoint, after: PicturePoin
  * crease split where others meet it lies some 1e-5 off parallel with each
  * piece, and their crossing would land anywhere along the piece.
  */
-export function segmentCrossing(first: IndexedSegment, second: IndexedSegment): PicturePoint | null {
+export function segmentCrossing(
+  first: IndexedSegment,
+  second: IndexedSegment
+): PicturePoint | null {
   const rx = first.b.x - first.a.x;
   const ry = first.b.y - first.a.y;
   const sx = second.b.x - second.a.x;
@@ -402,7 +450,8 @@ export function alongLine(line: IndexedSegment, other: IndexedSegment): boolean 
   const dy = line.b.y - line.a.y;
   const length = Math.hypot(dx, dy);
   if (!(length > 0)) return false;
-  const off = (point: { x: number; y: number }) => Math.abs((point.x - line.a.x) * dy - (point.y - line.a.y) * dx) / length;
+  const off = (point: { x: number; y: number }) =>
+    Math.abs((point.x - line.a.x) * dy - (point.y - line.a.y) * dx) / length;
   return off(other.a) <= PICTURE_POINT_EPSILON && off(other.b) <= PICTURE_POINT_EPSILON;
 }
 
@@ -432,7 +481,10 @@ export function crossingsNear(
   drawn: readonly IndexedSegment[],
   at: PicturePoint,
   reach: number,
-  { pictureLines = true, shownLines = [] }: { pictureLines?: boolean; shownLines?: readonly IndexedSegment[] } = {}
+  {
+    pictureLines = true,
+    shownLines = [],
+  }: { pictureLines?: boolean; shownLines?: readonly IndexedSegment[] } = {}
 ): PicturePoint[] {
   const near: { segment: IndexedSegment; drawn: boolean; distance: number }[] = [];
   for (const segment of drawn) {
@@ -458,7 +510,8 @@ export function crossingsNear(
     for (const second of paired.slice(i + 1)) {
       if (!first.drawn && !second.drawn && !geometry.crossings) continue;
       const crossing = segmentCrossing(first.segment, second.segment);
-      if (crossing && Math.hypot(crossing[0] - at[0], crossing[1] - at[1]) <= reach) found.push(crossing);
+      if (crossing && Math.hypot(crossing[0] - at[0], crossing[1] - at[1]) <= reach)
+        found.push(crossing);
     }
   });
   return found;

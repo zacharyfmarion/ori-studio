@@ -11,7 +11,12 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { stepSheetNow } from '../capture/stepSheetNow';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramReferencesBrowserState } from '../../store/workspaceStore/types';
-import { anchorTakesCard, stepIndex, type DiagramPullAnchor, stepById } from '../document/diagramDocument';
+import {
+  anchorTakesCard,
+  stepIndex,
+  type DiagramPullAnchor,
+  stepById,
+} from '../document/diagramDocument';
 
 /**
  * From References… for the diagram, by the insertion rule (D2): an empty
@@ -49,7 +54,11 @@ export function replaceStepFromReferences(stepId: string): void {
     {
       mode,
       pattern: plan ?? null,
-      shown: { plan: plan ?? null, card, line: line ? { n: [line.n[0], line.n[1]], d: line.d } : null },
+      shown: {
+        plan: plan ?? null,
+        card,
+        line: line ? { n: [line.n[0], line.n[1]], d: line.d } : null,
+      },
       // Its plan may have been made again since: then it opens on its sheet's.
       sheet: stepSheetNow(step.source)?.boundary ?? step.source.region.boundary,
       // The marks it pulled, as the Show menu opens (17d).

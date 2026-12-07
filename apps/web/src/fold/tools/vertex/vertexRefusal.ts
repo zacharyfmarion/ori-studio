@@ -9,16 +9,17 @@
  * Every fix the engine offers a vertex fold is a button — the other
  * direction, a fan's other fourth ray or a swivel's other ridge
  * (`use_emergent`), a swivel's plain fold along its bisector (`use_line`,
- * the shared notice's) — and so is what the tools can do for a refusal the
- * engine offers no fix for:
+ * the shared notice's), a petal fold's hinge precreased first
+ * (`precrease_first`: the Precrease tool through its two ends, every
+ * layer, which the engine offers only where the fold then lands) — and so
+ * is what the tools can do for a refusal the engine offers no fix for:
  *
  * - a squash's spine aimed outside its wedge goes back onto the hinge;
  * - a petal fold over a hinge crease whose kite creases are not there takes
  *   the same hinge by its two ends, so the fold creases them, or
- *   the Precrease tool on the edge-to-edge axiom that makes them; a hinge the
- *   fold cannot crease through the layers that fold takes the Precrease
- *   tool through its two ends. The engine cannot offer these: it cannot
- *   know the kite's corner before the kite is creased;
+ *   the Precrease tool on the edge-to-edge axiom that makes them. The engine
+ *   cannot offer these: it cannot know the kite's corner before the kite is
+ *   creased;
  * - a swivel by its edge onto a line whose crease meets the folded edge too
  *   steeply (`swivel_fold_wide`) needs the edge's layer creased twice, the
  *   branch that form does not build and Valley and mountain folds: the tool
@@ -86,11 +87,16 @@ export interface FoldVertexRefusalContext {
 export function vertexContextOf(code: string): FoldVertexRefusalContext {
   if (code.startsWith('petal')) return { tool: 'petal' };
   // A swivel on a folded edge's own codes name the folded edge.
-  if (code === 'swivel_not_a_fold' || code === 'swivel_misses_fold' || code === 'swivel_fold_wide') {
+  if (
+    code === 'swivel_not_a_fold' ||
+    code === 'swivel_misses_fold' ||
+    code === 'swivel_fold_wide'
+  ) {
     return { tool: 'swivel', swivel: 'fold' };
   }
   // A swivel by its valley and mountain's own name its two lines.
-  if (code === 'swivel_line_meeting' || code === 'swivel_no_flap') return { tool: 'swivel', swivel: 'valley-mountain' };
+  if (code === 'swivel_line_meeting' || code === 'swivel_no_flap')
+    return { tool: 'swivel', swivel: 'valley-mountain' };
   if (code.startsWith('swivel')) return { tool: 'swivel', swivel: 'edge' };
   return code.startsWith('fan') ? { tool: 'swivel' } : { tool: 'squash' };
 }
@@ -103,7 +109,7 @@ export interface FoldVertexFixVerbs {
   takeEmergent?: (direction: FoldModelPoint) => void;
   /** Put a squash's spine back onto its hinge line. */
   resetSquashTarget?: () => void;
-  /** Precrease a petal fold's hinge first: the Precrease tool through its two ends. */
+  /** Precrease a petal fold's hinge first: the Precrease tool through its two ends, every layer. */
   precreaseLine?: () => void;
   /** Precrease a petal fold's kite first: the Precrease tool on the edge-to-edge axiom. */
   precreaseKite?: () => void;
@@ -152,7 +158,11 @@ function noFlap(t: TFunction, cause: FoldNoFlap): string {
  * Why a petal fold has no flap, in its words: the cause, and what the engine
  * names of it more precisely where it does (`FoldNoPetalDetail`).
  */
-function noPetal(t: TFunction, cause: FoldNoPetal, detail: FoldNoPetalDetail | undefined): { title: string; text: string } {
+function noPetal(
+  t: TFunction,
+  cause: FoldNoPetal,
+  detail: FoldNoPetalDetail | undefined
+): { title: string; text: string } {
   if (cause === 'no_ends' && detail?.kind === 'misses_flap') {
     return {
       title: t('tools:fold.vertex.refusal.noPetal.missesFlapTitle', 'The hinge misses the flap'),
@@ -164,7 +174,10 @@ function noPetal(t: TFunction, cause: FoldNoPetal, detail: FoldNoPetalDetail | u
   }
   if (cause === 'no_corner' && detail?.kind === 'past_corner') {
     return {
-      title: t('tools:fold.vertex.refusal.noPetal.pastCornerTitle', 'The hinge is too near the closed point'),
+      title: t(
+        'tools:fold.vertex.refusal.noPetal.pastCornerTitle',
+        'The hinge is too near the closed point'
+      ),
       text: t(
         'tools:fold.vertex.refusal.noPetal.pastCorner',
         'The kite creases from the hinge’s ends meet below it, but the flap reaches past where they meet, and that paper would fold no way. Move the hinge farther from the flap’s closed point: its ends where the kite creases meet the flap’s edges.'
@@ -174,7 +187,10 @@ function noPetal(t: TFunction, cause: FoldNoPetal, detail: FoldNoPetalDetail | u
   switch (cause) {
     case 'no_ends':
       return {
-        title: t('tools:fold.vertex.refusal.noPetal.noEndsTitle', 'The hinge does not cross the flap'),
+        title: t(
+          'tools:fold.vertex.refusal.noPetal.noEndsTitle',
+          'The hinge does not cross the flap'
+        ),
         text: t(
           'tools:fold.vertex.refusal.noPetal.noEndsHinge',
           'A petal fold’s hinge runs across the flap from one folded edge to the other, and this one crosses one of them, or neither. Pick a hinge whose ends lie on the flap’s two folded edges.'
@@ -204,7 +220,10 @@ function swivelWords(
   switch (code) {
     case 'swivel_line_meeting':
       return {
-        title: t('tools:fold.vertex.refusal.lineMeeting.titleValleyMountain', 'The lines do not meet on a folded edge'),
+        title: t(
+          'tools:fold.vertex.refusal.lineMeeting.titleValleyMountain',
+          'The lines do not meet on a folded edge'
+        ),
         text: t(
           'tools:fold.vertex.refusal.lineMeeting.textValleyMountain',
           'The valley and the mountain meet at a point of a folded edge you can see, away from its ends. Pick two lines that cross there.'
@@ -228,7 +247,10 @@ function swivelWords(
       };
     case 'swivel_misses_fold':
       return {
-        title: t('tools:fold.vertex.refusal.swivelMissesFold.title', 'The creases cannot meet on that edge'),
+        title: t(
+          'tools:fold.vertex.refusal.swivelMissesFold.title',
+          'The creases cannot meet on that edge'
+        ),
         text: t(
           'tools:fold.vertex.refusal.swivelMissesFold.text',
           'The swivel folds along the line halfway between the edge and the line it lands on, and that line does not cross this folded edge between its ends. Press Esc and pick the folded edge it crosses, or another line.'
@@ -236,7 +258,10 @@ function swivelWords(
       };
     case 'swivel_inside_free':
       return {
-        title: t('tools:fold.vertex.refusal.swivelInsideFree.title', 'An inside swivel needs a folded edge'),
+        title: t(
+          'tools:fold.vertex.refusal.swivelInsideFree.title',
+          'An inside swivel needs a folded edge'
+        ),
         text: t(
           'tools:fold.vertex.refusal.swivelInsideFree.text',
           'An inside swivel tucks its strip between the two layers a folded edge joins, and these creases meet away from any folded edge. Press Esc and click a folded edge for the creases to meet on.'
@@ -244,7 +269,10 @@ function swivelWords(
       };
     case 'swivel_fold_wide':
       return {
-        title: t('tools:fold.vertex.refusal.swivelFoldWide.title', 'The swivel crease meets the edge too steeply'),
+        title: t(
+          'tools:fold.vertex.refusal.swivelFoldWide.title',
+          'The swivel crease meets the edge too steeply'
+        ),
         // The other branch of the same swivel is what Valley and mountain folds: its button says so.
         text: t(
           'tools:fold.vertex.refusal.swivelFoldWide.creaseTwice',
@@ -261,7 +289,10 @@ function swivelWords(
       };
     case 'swivel_target_parallel':
       return {
-        title: t('tools:fold.vertex.refusal.swivelTargetParallel.title', 'The line runs parallel to the edge'),
+        title: t(
+          'tools:fold.vertex.refusal.swivelTargetParallel.title',
+          'The line runs parallel to the edge'
+        ),
         text: t(
           'tools:fold.vertex.refusal.swivelTargetParallel.text',
           'No turn about a point lays an edge on a line parallel to it, or on its own line. Pick a line that meets the edge’s line.'
@@ -269,7 +300,10 @@ function swivelWords(
       };
     case 'swivel_pivot_on_edge':
       return {
-        title: t('tools:fold.vertex.refusal.swivelPivotOnEdge.title', 'The creases would meet on the edge'),
+        title: t(
+          'tools:fold.vertex.refusal.swivelPivotOnEdge.title',
+          'The creases would meet on the edge'
+        ),
         text: t(
           'tools:fold.vertex.refusal.swivelPivotOnEdge.text',
           'The creases meet where the pivot sits, moved onto the line halfway between the edge and the line it lands on, and here that is on the edge itself. Press Esc and pick a pivot farther from where the edge meets the line.'
@@ -277,7 +311,10 @@ function swivelWords(
       };
     case 'swivel_edge_short':
       return {
-        title: t('tools:fold.vertex.refusal.swivelEdgeShort.title', 'The edge ends before it would turn'),
+        title: t(
+          'tools:fold.vertex.refusal.swivelEdgeShort.title',
+          'The edge ends before it would turn'
+        ),
         text: t(
           'tools:fold.vertex.refusal.swivelEdgeShort.text',
           'No part of the edge lies past the point square below the pivot, so none of it would swivel. A plain fold along the line halfway between the edge and its target lays it there instead.'
@@ -299,15 +336,23 @@ function swivelWords(
   }
 }
 
-/** A vertex fold's refusal in a folder's words; null for any other code. */
+/**
+ * A vertex fold's refusal in a folder's words, with the fixes the engine
+ * offers it (a petal fold's hinge is told to be precreased only when the
+ * engine says that lands); null for any other code.
+ */
 export function vertexRefusalWords(
   t: TFunction,
   refusal: FoldRefusalBody,
-  context: FoldVertexRefusalContext
+  context: FoldVertexRefusalContext,
+  fixes: readonly FoldFix[] = []
 ): { title: string; text: string } | null {
   switch (refusal.code) {
     case 'squash_no_flap':
-      return { title: t('tools:fold.vertex.refusal.noFlap.title', 'No flap to squash here'), text: noFlap(t, refusal.cause) };
+      return {
+        title: t('tools:fold.vertex.refusal.noFlap.title', 'No flap to squash here'),
+        text: noFlap(t, refusal.cause),
+      };
     case 'squash_flap_not_free':
       return {
         title: t('tools:fold.vertex.refusal.notFree.title', 'The flap is held elsewhere'),
@@ -349,6 +394,22 @@ export function vertexRefusalWords(
             'tools:fold.vertex.refusal.kite.creaseOrPrecrease',
             'Over a hinge crease, a petal fold refolds creases already there, and a kite crease is not. Name the hinge by its two ends instead, and the fold creases the kites itself; or precrease them first, with the Precrease tool on Axiom 3: a lower edge of the top flap onto its centre line, the flaps behind left out.'
           ),
+        };
+      }
+      // Precreasing the hinge is said only where the engine found it lands (`precrease_first`).
+      if (!fixes.some((fix) => fix.fix === 'precrease_first')) {
+        return {
+          title: t('tools:fold.vertex.refusal.line.titleNoRoute', 'The hinge cannot fold here'),
+          text:
+            context.hinge === 'points'
+              ? t(
+                  'tools:fold.vertex.refusal.line.endsNoRoute',
+                  'The hinge crosses paper of the second layer that folds in beside the kite, and the fold cannot crease that as the flap lifts. Precreasing the hinge through every layer would not let it petal fold either. Pick another hinge.'
+                )
+              : t(
+                  'tools:fold.vertex.refusal.line.creaseNoRoute',
+                  'The hinge crease does not run through every layer below it that folds, and precreasing it through every layer would not let it petal fold either. Pick another hinge, or name this one by its two ends.'
+                ),
         };
       }
       return {
@@ -408,19 +469,19 @@ export function vertexRefusalWords(
                 'A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another valley or another mountain.'
               )
             : context.swivel === 'fold'
-            ? t(
-                'tools:fold.vertex.refusal.blocked.swivelOnFold',
-                'A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another folded edge, or another line for the edge to land on.'
-              )
-            : context.swivel === 'edge'
-            ? t(
-                'tools:fold.vertex.refusal.blocked.swivelEdge',
-                'A crease would run into paper that does not fold with it, or paper would hold two parts of the fold together. Pick another pivot, or another line for the edge to land on.'
-              )
-            : t(
-                'tools:fold.vertex.refusal.blocked.steppers',
-                'A crease would run into paper that does not fold with it, or paper would hold two parts of the fold together. Step Layers to fold more layers, or Fourth crease to another one.'
-              ),
+              ? t(
+                  'tools:fold.vertex.refusal.blocked.swivelOnFold',
+                  'A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another folded edge, or another line for the edge to land on.'
+                )
+              : context.swivel === 'edge'
+                ? t(
+                    'tools:fold.vertex.refusal.blocked.swivelEdge',
+                    'A crease would run into paper that does not fold with it, or paper would hold two parts of the fold together. Pick another pivot, or another line for the edge to land on.'
+                  )
+                : t(
+                    'tools:fold.vertex.refusal.blocked.steppers',
+                    'A crease would run into paper that does not fold with it, or paper would hold two parts of the fold together. Step Layers to fold more layers, or Fourth crease to another one.'
+                  ),
       };
     case 'fan_not_flat':
       return {
@@ -439,14 +500,20 @@ export function vertexRefusalWords(
     case 'fan_fourth_beside_stayer':
       return context.swivel === 'edge'
         ? {
-            title: t('tools:fold.vertex.refusal.ridgeBesideStayer.title', 'The ridge is beside the paper that stays'),
+            title: t(
+              'tools:fold.vertex.refusal.ridgeBesideStayer.title',
+              'The ridge is beside the paper that stays'
+            ),
             text: t(
               'tools:fold.vertex.refusal.ridgeBesideStayer.pivot',
               'The flap rises along the ridge, so it lies across from the paper that stays put, and here it does not. Pick another pivot.'
             ),
           }
         : {
-            title: t('tools:fold.vertex.refusal.fourthBesideStayer.title', 'The fourth crease is beside the paper that stays'),
+            title: t(
+              'tools:fold.vertex.refusal.fourthBesideStayer.title',
+              'The fourth crease is beside the paper that stays'
+            ),
             text: t(
               'tools:fold.vertex.refusal.fourthBesideStayer.text',
               'The flap rises along the fourth crease, so it lies across from the paper that stays put. Pick another fourth crease, or other paper to stay put.'
@@ -455,14 +522,20 @@ export function vertexRefusalWords(
     case 'fan_fourth_cannot_rise':
       return context.swivel === 'edge'
         ? {
-            title: t('tools:fold.vertex.refusal.ridgeCannotRise.title', 'The ridge cannot rise here'),
+            title: t(
+              'tools:fold.vertex.refusal.ridgeCannotRise.title',
+              'The ridge cannot rise here'
+            ),
             text: t(
               'tools:fold.vertex.refusal.ridgeCannotRise.pivot',
               'The ridge folds the other way from the other three creases, and the angles between them do not let it. Pick another pivot.'
             ),
           }
         : {
-            title: t('tools:fold.vertex.refusal.fourthCannotRise.title', 'The fourth crease cannot rise here'),
+            title: t(
+              'tools:fold.vertex.refusal.fourthCannotRise.title',
+              'The fourth crease cannot rise here'
+            ),
             text: t(
               'tools:fold.vertex.refusal.fourthCannotRise.text',
               'The fourth crease folds the other way from the other three, and the angles between these creases do not let it. Pick another fourth crease, or other points.'
@@ -563,7 +636,28 @@ export function vertexFixActions(
           : number === null
             ? t('tools:fold.vertex.fix.emergent', 'Use the fourth crease that fits')
             : t('tools:fold.vertex.fix.emergentNumber', 'Use fourth crease {{number}}', { number });
-      return [{ id: `vertex-emergent-${position}`, label, run: () => takeEmergent(fix.direction), disabled }];
+      return [
+        {
+          id: `vertex-emergent-${position}`,
+          label,
+          run: () => takeEmergent(fix.direction),
+          disabled,
+        },
+      ];
+    }
+    case 'precrease_first': {
+      // A petal fold's hinge, which the engine found lands precreased through every layer.
+      const { precreaseLine } = verbs;
+      return context.tool === 'petal' && precreaseLine
+        ? [
+            {
+              id: `vertex-precrease-line-${position}`,
+              label: t('tools:fold.vertex.fix.precreaseHinge', 'Precrease the hinge first'),
+              run: precreaseLine,
+              disabled,
+            },
+          ]
+        : [];
     }
     default:
       return null;
@@ -596,15 +690,20 @@ export function vertexExtraActions(
           // Over a hinge crease: the same hinge by its ends, which creases the kite as it folds.
           ...(context.hinge === 'points'
             ? []
-            : action('vertex-petal-ends', t('tools:fold.vertex.fix.creaseKites', 'Crease the kites as it folds'), verbs.petalByEnds)),
-          ...action('vertex-precrease-kite', t('tools:fold.vertex.fix.precreaseKite', 'Precrease the kite'), verbs.precreaseKite),
+            : action(
+                'vertex-petal-ends',
+                t('tools:fold.vertex.fix.creaseKites', 'Crease the kites as it folds'),
+                verbs.petalByEnds
+              )),
+          ...action(
+            'vertex-precrease-kite',
+            t('tools:fold.vertex.fix.precreaseKite', 'Precrease the kite'),
+            verbs.precreaseKite
+          ),
         ];
       }
-      return action(
-        'vertex-precrease-line',
-        t('tools:fold.vertex.fix.precreaseHinge', 'Precrease the hinge first'),
-        verbs.precreaseLine
-      );
+      // The hinge precreased is the engine's own fix (`precrease_first`), offered where it lands.
+      return [];
     case 'swivel_fold_wide': {
       // Its edge onto a line folds the layer once; by its valley and mountain, twice.
       const { setSwivelInput } = verbs;

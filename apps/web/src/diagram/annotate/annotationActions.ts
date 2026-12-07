@@ -241,25 +241,36 @@ export function annotationActionEdit(
   context: AnnotationEditContext = {}
 ): AnnotationEdit {
   const node = context.node ?? null;
-  const onNode = (change: (annotation: KnownDiagramAnnotation, node: number) => KnownDiagramAnnotation | null) =>
-    editAnnotation(annotationId, (annotation) => (node === null ? annotation : change(annotation, node)));
+  const onNode = (
+    change: (annotation: KnownDiagramAnnotation, node: number) => KnownDiagramAnnotation | null
+  ) =>
+    editAnnotation(annotationId, (annotation) =>
+      node === null ? annotation : change(annotation, node)
+    );
   const shapes = (gesture: DiagramArrowShapeGesture) => ({ shapes: { annotationId, gesture } });
   switch (id) {
     case 'smooth-node':
     case 'corner-node':
       return {
         label: id === 'smooth-node' ? 'Make node smooth' : 'Make node corner',
-        edit: onNode((annotation, at) => setPathNodeType(annotation, at, id === 'smooth-node' ? 'smooth' : 'corner')),
+        edit: onNode((annotation, at) =>
+          setPathNodeType(annotation, at, id === 'smooth-node' ? 'smooth' : 'corner')
+        ),
         ...shapes('node_type'),
       };
     case 'add-node': {
       // After the selected node, halfway along: before it for the tip, which has nothing after.
       return {
         label: 'Add node',
-        edit: onNode((annotation, at) => splitPathSegment(annotation, addNodeSegment(annotation, at), 0.5)),
+        edit: onNode((annotation, at) =>
+          splitPathSegment(annotation, addNodeSegment(annotation, at), 0.5)
+        ),
         // The node it adds: after the selected one, or before the tip — which then moves on one.
         ...(node !== null
-          ? { selectPathNode: (context.nodes !== undefined ? Math.min(node, context.nodes - 2) : node) + 1 }
+          ? {
+              selectPathNode:
+                (context.nodes !== undefined ? Math.min(node, context.nodes - 2) : node) + 1,
+            }
           : {}),
         ...shapes('add_node'),
       };
@@ -290,7 +301,9 @@ export function annotationActionEdit(
     case 'reset-path':
       return {
         label: 'Reset shape',
-        edit: editAnnotation(annotationId, (annotation) => resetPath(annotation, context.frame ?? SQUARE)),
+        edit: editAnnotation(annotationId, (annotation) =>
+          resetPath(annotation, context.frame ?? SQUARE)
+        ),
         selectPathNode: null,
       };
     case 'turn-right-angle':
@@ -324,7 +337,9 @@ function flipAxis(id: 'flip-horizontal' | 'flip-vertical'): FlipAxis {
  * Edit Path has one; otherwise the selected annotation.
  */
 export function deleteKeyEdit(annotationId: string, node: number | null): AnnotationEdit {
-  return node === null ? annotationActionEdit('delete', annotationId) : annotationActionEdit('delete-node', annotationId, { node });
+  return node === null
+    ? annotationActionEdit('delete', annotationId)
+    : annotationActionEdit('delete-node', annotationId, { node });
 }
 
 /**
@@ -334,7 +349,9 @@ export function deleteKeyEdit(annotationId: string, node: number | null): Annota
  * was (R3-9b A, as Zach's F was settled after 18c, 2026-10-08), rather than a
  * half turn, which would stand a level eye on its head; none on the rest.
  */
-export function flipKeyAction(annotation: KnownDiagramAnnotation): 'flip-arc' | 'flip-horizontal' | null {
+export function flipKeyAction(
+  annotation: KnownDiagramAnnotation
+): 'flip-arc' | 'flip-horizontal' | null {
   if (flipsArc(annotation.kind)) return 'flip-arc';
   return annotation.kind === 'eye' ? 'flip-horizontal' : null;
 }
@@ -350,7 +367,9 @@ export function flipKeyEdit(annotation: KnownDiagramAnnotation): AnnotationEdit 
     case 'flip-arc':
       return flipChangesArc(annotation) ? annotationActionEdit('flip-arc', annotation.id) : null;
     case 'flip-horizontal':
-      return flipChangesMark(annotation, 'horizontal') ? annotationActionEdit('flip-horizontal', annotation.id) : null;
+      return flipChangesMark(annotation, 'horizontal')
+        ? annotationActionEdit('flip-horizontal', annotation.id)
+        : null;
     case null:
       return null;
   }
@@ -360,7 +379,11 @@ export function flipKeyEdit(annotation: KnownDiagramAnnotation): AnnotationEdit 
 export const NUDGE_STEP = { small: 0.001, large: 0.01 } as const;
 
 /** A node moved by `delta` (an arrow key, decision 6), as one undo step. */
-export function nudgePathNodeEdit(annotationId: string, node: number, delta: PicturePoint): AnnotationEdit {
+export function nudgePathNodeEdit(
+  annotationId: string,
+  node: number,
+  delta: PicturePoint
+): AnnotationEdit {
   return {
     label: 'Nudge node',
     edit: editAnnotation(annotationId, (annotation) => {
@@ -387,7 +410,11 @@ export function steppedNode(node: number | null, count: number, direction: -1 | 
 }
 
 /** A verb's name on an annotation of `kind`: Flip arc, on a pleat arrow or equal divisions, only flips — neither has an arc. */
-function annotationActionLabel(t: TFunction, id: AnnotationActionId, kind: DiagramAnnotationKind): string {
+function annotationActionLabel(
+  t: TFunction,
+  id: AnnotationActionId,
+  kind: DiagramAnnotationKind
+): string {
   switch (id) {
     case 'previous-node':
       return t('panels:diagram.annotations.previousNode', 'Previous Node');
@@ -436,77 +463,79 @@ export function buildAnnotationActions(
   const node = state.node ?? null;
   const typed = node !== null && hasNodeType(annotation, node);
   const context: AnnotationEditContext = { node, nodes: count, frame: state.frame };
-  return ANNOTATION_ACTION_ORDER.filter((id) => offersAnnotationAction(id, annotation, state)).map((id) => {
-    const shortcutId = annotationActionShortcut(id, node, annotation);
-    const base = {
-      id,
-      group: actionGroup(id),
-      label: annotationActionLabel(deps.t, id, annotation.kind),
-      ...(shortcutId ? { shortcutId } : {}),
-    };
-    switch (id) {
-      case 'previous-node':
-      case 'next-node': {
-        const direction = id === 'next-node' ? 1 : -1;
-        const target = steppedNode(node, count, direction);
-        return {
-          ...base,
-          disabled: target === null || target === node || !deps.selectNode,
-          run: () => deps.selectNode?.(target),
-        };
+  return ANNOTATION_ACTION_ORDER.filter((id) => offersAnnotationAction(id, annotation, state)).map(
+    (id) => {
+      const shortcutId = annotationActionShortcut(id, node, annotation);
+      const base = {
+        id,
+        group: actionGroup(id),
+        label: annotationActionLabel(deps.t, id, annotation.kind),
+        ...(shortcutId ? { shortcutId } : {}),
+      };
+      switch (id) {
+        case 'previous-node':
+        case 'next-node': {
+          const direction = id === 'next-node' ? 1 : -1;
+          const target = steppedNode(node, count, direction);
+          return {
+            ...base,
+            disabled: target === null || target === node || !deps.selectNode,
+            run: () => deps.selectNode?.(target),
+          };
+        }
+        case 'smooth-node':
+        case 'corner-node': {
+          const corner = typed && nodes![node!]!.type === 'corner';
+          return {
+            ...base,
+            disabled: !state.editable || !typed,
+            active: typed && (id === 'corner-node' ? corner : !corner),
+            run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
+          };
+        }
+        case 'add-node':
+        case 'delete-node':
+          return {
+            ...base,
+            // A half holds no more than its most nodes, and a fold-and-unfold arrow keeps its tip and a return.
+            disabled:
+              !state.editable ||
+              node === null ||
+              !(id === 'add-node'
+                ? canSplitPathSegment(annotation, addNodeSegment(annotation, node))
+                : canDeletePathNode(annotation, node)),
+            run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
+          };
+        case 'reset-path':
+          return {
+            ...base,
+            // A loop whose ends meet has no arc to go back to.
+            disabled: !state.editable || !canResetPath(annotation),
+            run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
+          };
+        case 'flip-horizontal':
+        case 'flip-vertical':
+          return {
+            ...base,
+            // A line flipped along itself turns over onto itself: offered, and held.
+            disabled: !state.editable || !flipChangesMark(annotation, flipAxis(id)),
+            run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
+          };
+        case 'flip-arc':
+          return {
+            ...base,
+            // A straight arrow mirrors onto itself: offered, as on any arrow that flips, and held.
+            disabled: !state.editable || !flipChangesArc(annotation),
+            run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
+          };
+        case 'turn-right-angle':
+        case 'delete':
+          return {
+            ...base,
+            disabled: !state.editable,
+            run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
+          };
       }
-      case 'smooth-node':
-      case 'corner-node': {
-        const corner = typed && nodes![node!]!.type === 'corner';
-        return {
-          ...base,
-          disabled: !state.editable || !typed,
-          active: typed && (id === 'corner-node' ? corner : !corner),
-          run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
-        };
-      }
-      case 'add-node':
-      case 'delete-node':
-        return {
-          ...base,
-          // A half holds no more than its most nodes, and a fold-and-unfold arrow keeps its tip and a return.
-          disabled:
-            !state.editable ||
-            node === null ||
-            !(id === 'add-node'
-              ? canSplitPathSegment(annotation, addNodeSegment(annotation, node))
-              : canDeletePathNode(annotation, node)),
-          run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
-        };
-      case 'reset-path':
-        return {
-          ...base,
-          // A loop whose ends meet has no arc to go back to.
-          disabled: !state.editable || !canResetPath(annotation),
-          run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
-        };
-      case 'flip-horizontal':
-      case 'flip-vertical':
-        return {
-          ...base,
-          // A line flipped along itself turns over onto itself: offered, and held.
-          disabled: !state.editable || !flipChangesMark(annotation, flipAxis(id)),
-          run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
-        };
-      case 'flip-arc':
-        return {
-          ...base,
-          // A straight arrow mirrors onto itself: offered, as on any arrow that flips, and held.
-          disabled: !state.editable || !flipChangesArc(annotation),
-          run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
-        };
-      case 'turn-right-angle':
-      case 'delete':
-        return {
-          ...base,
-          disabled: !state.editable,
-          run: () => deps.apply(annotationActionEdit(id, annotation.id, context)),
-        };
     }
-  });
+  );
 }

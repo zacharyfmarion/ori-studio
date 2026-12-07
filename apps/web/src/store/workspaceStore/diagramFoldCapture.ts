@@ -26,6 +26,7 @@ import {
   endStepCapture,
   type DiagramCaptureStore,
   type DiagramCommit,
+  type SpreadFailure,
 } from './diagramCapture';
 
 export interface DiagramFoldCaptureRequest extends FoldStepCaptureRequest {
@@ -37,6 +38,8 @@ export interface DiagramFoldCaptureRequest extends FoldStepCaptureRequest {
   current?: () => boolean;
   /** An undo entry to fold this capture into while it is still the newest (Refresh all's). */
   joinEntry?: object;
+  /** Stops the capture where it can, as `discarded`: a press on the Pose view it was captured from. */
+  signal?: AbortSignal;
 }
 
 export type DiagramFoldCaptureOutcome =
@@ -47,11 +50,14 @@ export type DiagramFoldCaptureOutcome =
       render: DiagramCpRender;
       /** Too detailed to keep as vector; kept as a bitmap. */
       tooDetailed: boolean;
+      /** Asked spread by Default, its layers could not be spread ({@link SpreadFailure}); null when they were, or not asked. */
+      spreadFailed: SpreadFailure | null;
       /** Marks the fold brought that the author had edited, swapped for its own (RM6). */
       replaced: number;
     }
   | { status: 'missing' }
-  | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' }
+  /** `placed`: a run of steps drawn as one passes through paper standing out of flat, which a merged step does not picture (`foldStepCapture.ts`). */
+  | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' | 'placed' }
   | { status: 'discarded' }
   | { status: 'busy' }
   | { status: 'read-only' }
@@ -70,8 +76,14 @@ export async function runDiagramFoldCapture(
   start.guard.current = request.current;
   try {
     const fold = await loadFold();
-    const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, { t: i18n.t.bind(i18n) });
+    // A 3D state is drawn in the diagram's light, as a linked pattern's is.
+    const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, {
+      t: i18n.t.bind(i18n),
+      style: start.style,
+      ...(request.signal ? { signal: request.signal } : {}),
+    });
     if (result.status !== 'captured') return result;
+    if (request.signal?.aborted) return { status: 'discarded' };
     const committed = await commitStepCapture(
       store,
       commit,
@@ -86,11 +98,16 @@ export async function runDiagramFoldCapture(
       changed: committed.changed,
       render: result.source.render,
       tooDetailed: committed.tooDetailed,
+      spreadFailed: committed.spreadFailed ?? null,
       replaced: committed.replaced ?? 0,
     };
   } catch (error) {
+    // Stopped by its signal: not a failure, and nothing to say.
+    if (error instanceof DOMException && error.name === 'AbortError' && request.signal?.aborted)
+      return { status: 'discarded' };
     // The worker rejects with a plain envelope, `{ code, message }`.
-    const envelope = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
+    const envelope =
+      error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
     return {
       status: 'failed',
       code: typeof envelope.code === 'string' ? envelope.code : 'fold_capture',

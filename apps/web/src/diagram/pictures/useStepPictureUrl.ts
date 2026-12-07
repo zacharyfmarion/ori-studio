@@ -4,9 +4,10 @@ import type {
   DiagramAsset,
   DiagramStep,
   DiagramStyle,
-  KnownDiagramAsset,
+  DiagramPictureAsset,
 } from '../document/diagramDocument';
 import { annotatedPicture, hasDrawnAnnotations } from '../annotate/paintAnnotations';
+import { useLinesUnderMarks } from '../annotate/useLinesUnderMarks';
 import type { PictureLayers } from '../annotate/pictureGeometry';
 import { sourcePaper, viewGeometry, viewOfStep } from '../zoom/stepView';
 import { annotatedXRaySurface, xrayPainter, type XRaySurface } from '../xray/xrayPaint';
@@ -17,6 +18,7 @@ import {
   zoomedCardPicture,
   zoomedKey,
   zoomedSource,
+  zoomedUnderMarks,
   zoomSurroundRegion,
   type ZoomedSource,
 } from '../zoom/paintZoomed';
@@ -26,11 +28,13 @@ import {
   paintScene,
   paintSource,
   poseTransform,
+  sourceUnderMarks,
   stepPictureSource,
   type PictureBox,
   type PicturePose,
   type StepPictureSource,
 } from './paintDiagramStep';
+import type { CoveringMarks } from './sceneUnderMarks';
 import { cachedPictureUrl, objectSerial, svgDataUrl } from './stepPictureCache';
 
 /** How far outside the view a card starts painting, so a scroll lands on pictures. */
@@ -46,11 +50,22 @@ export function useStepPictureUrl(
   assets: Readonly<Record<string, DiagramAsset>>,
   style: DiagramStyle
 ): string | null {
-  const source = useMemo(() => stepPictureSource(step, assets), [step, assets]);
-  const zoomed = useMemo(() => zoomedSource(step, assets), [step, assets]);
+  // Its lines under the line marks drawn along them are left out, as every surface that draws its marks prints it.
+  const covering = useLinesUnderMarks(step, assets, style);
+  const source = useMemo(() => {
+    const bare = stepPictureSource(step, assets);
+    return bare && sourceUnderMarks(bare, covering);
+  }, [step, assets, covering]);
+  const zoomed = useMemo(
+    () => zoomedUnderMarks(zoomedSource(step, assets), covering),
+    [step, assets, covering]
+  );
   const annotated = hasDrawnAnnotations(step.annotations);
   // A flat fold's layers, in the units the marks are in: a mark behind a flap is dotted under it (15e).
-  const layers = useMemo(() => annotated ? viewGeometry(viewOfStep(step), assets, style).layers : null, [annotated, step, assets, style]);
+  const layers = useMemo(
+    () => (annotated ? viewGeometry(viewOfStep(step), assets, style).layers : null),
+    [annotated, step, assets, style]
+  );
   // Its faces, on a picture with layers: each x-ray's window is drawn (Revision 3).
   const xRays = useMemo(() => annotatedXRaySurface(step), [step]);
   const { annotations } = step;
@@ -80,7 +95,13 @@ export function zoomedStepUrl(
 ): string | null {
   const key = `zoomed|${sourceKey(zoomed.source)}|${zoomedKey(zoomed)}|${objectSerial(annotations)}|${diagramStyleKey(style)}|${layers ? 'layers' : ''}|${xRaysKey(xRays)}`;
   return throughCache(key, kept, () => {
-    const svg = zoomedCardPicture(zoomed, annotations, style, layers, xRays && xrayPainter(xRays, style));
+    const svg = zoomedCardPicture(
+      zoomed,
+      annotations,
+      style,
+      layers,
+      xRays && xrayPainter(xRays, style)
+    );
     return svg ? svgDataUrl(svg) : null;
   });
 }
@@ -113,7 +134,10 @@ export function posedZoomUrl(
             style,
             opacity,
             null,
-            { paper: sourcePaper(zoomed.source, zoomed.view.window), xRays: xRays && xrayPainter(xRays, style) }
+            {
+              paper: sourcePaper(zoomed.source, zoomed.view.window),
+              xRays: xRays && xrayPainter(xRays, style),
+            }
           )
         )
       : null;
@@ -128,7 +152,11 @@ const zoomedSizes = new Map<string, Omit<CloseUpPictureUrl, 'url'>>();
  * a close-up's inside on the canvas (15f on an enlarged step): its URL, its
  * size and where its frame — the window — is on it. Through the cache.
  */
-export function zoomedPictureUrl(zoomed: ZoomedSource, style: DiagramStyle, scale: number): CloseUpPictureUrl | null {
+export function zoomedPictureUrl(
+  zoomed: ZoomedSource,
+  style: DiagramStyle,
+  scale: number
+): CloseUpPictureUrl | null {
   const key = `zoomed-at|${sourceKey(zoomed.source)}|${zoomedKey(zoomed)}|${diagramStyleKey(style)}|${scale}`;
   const paint = () => paintZoomedPicture(zoomed, style, { scale });
   let size = zoomedSizes.get(key);
@@ -169,7 +197,12 @@ export function zoomSurroundUrl(
   if (!held) return null;
   if (source.kind === 'asset' || source.kind === 'fixed') {
     // Shown as large as the window shows it: by the window's zoom.
-    return closeUpPictureUrl(source, style, held.scale, 1 / Math.max(view.window.width, view.window.height));
+    return closeUpPictureUrl(
+      source,
+      style,
+      held.scale,
+      1 / Math.max(view.window.width, view.window.height)
+    );
   }
   const { scale, region } = held;
   const key = `zoom-surround|${sourceKey(source)}|${diagramStyleKey(style)}|${scale}|${region.x}|${region.y}|${region.width}|${region.height}`;
@@ -218,10 +251,15 @@ export function annotatedStepUrl(
   return throughCache(key, kept, () => {
     const painted = paintSource(source, style);
     // A close-up's inside: the picture `scale` times larger, its lines at their weight.
-    const paintAt = opacity < 1 ? null : (scale: number) => paintSource(source, style, undefined, scale, null, scale);
+    const paintAt =
+      opacity < 1
+        ? null
+        : (scale: number) => paintSource(source, style, undefined, scale, null, scale);
     // A References picture's sheet: a label's halo is filled with the face it stands on (17b).
     const paint = { paper: sourcePaper(source), xRays: xRays && xrayPainter(xRays, style) };
-    return painted ? svgDataUrl(annotatedPicture(painted, annotations, style, opacity, layers, paintAt, paint)) : null;
+    return painted
+      ? svgDataUrl(annotatedPicture(painted, annotations, style, opacity, layers, paintAt, paint))
+      : null;
   });
 }
 
@@ -239,18 +277,27 @@ function throughCache(key: string, kept: boolean, paint: () => string | null): s
   return kept ? cachedPictureUrl(key, paint) : paint();
 }
 
-/** What a source's picture is, for a key: the object it is drawn from, and how. */
+/**
+ * What a source's picture is, for a key: the object it is drawn from, and
+ * how — for a scene or a References step, which of its lines the marks over
+ * it leave out, so a mark edit that hides nothing new paints nothing new.
+ */
 function sourceKey(source: StepPictureSource): string {
   switch (source.kind) {
     case 'asset':
       return `asset|${objectSerial(source.asset)}|${source.pose.rotationQuarterTurns}|${source.pose.mirrored ? 'm' : ''}`;
     case 'scene':
-      return `scene|${objectSerial(source.picture)}|${source.pattern ? 'pattern' : 'figure'}`;
+      return `scene|${objectSerial(source.picture)}|${source.pattern ? 'pattern' : 'figure'}${coveringKey(source.covering)}`;
     case 'fixed':
       return `fixed|${objectSerial(source.picture)}`;
     case 'step-diagram':
-      return `step-diagram|${objectSerial(source.picture)}`;
+      return `step-diagram|${objectSerial(source.picture)}${coveringKey(source.covering)}`;
   }
+}
+
+/** What the marks over a picture leave out of it, for a key; nothing where they leave out nothing. */
+function coveringKey(covering: CoveringMarks | undefined): string {
+  return covering ? `|under|${covering.key}` : '';
 }
 
 /**
@@ -261,7 +308,11 @@ function sourceKey(source: StepPictureSource): string {
  * `null` only for a scene that does not read. A scene not `kept` is painted
  * and not cached ({@link annotatedStepUrl}).
  */
-export function stepPictureUrl(source: StepPictureSource, style: DiagramStyle, kept = true): string | null {
+export function stepPictureUrl(
+  source: StepPictureSource,
+  style: DiagramStyle,
+  kept = true
+): string | null {
   switch (source.kind) {
     case 'asset':
       return posedAssetUrl(source.asset, source.pose);
@@ -278,7 +329,7 @@ export function stepPictureUrl(source: StepPictureSource, style: DiagramStyle, k
       return cachedPictureUrl(`fixed|${objectSerial(picture)}`, paint) ?? paint();
     }
     case 'step-diagram': {
-      const key = `step-diagram|${objectSerial(source.picture)}|${diagramStyleKey(style)}`;
+      const key = `${sourceKey(source)}|${diagramStyleKey(style)}`;
       const paint = () => svgDataUrl(paintSource(source, style)!.svg);
       return cachedPictureUrl(key, paint) ?? paint();
     }
@@ -322,9 +373,13 @@ export function closeUpPictureUrl(
           })
         : stepPictureUrl(source, style);
     const { widthPx, heightPx } =
-      source.kind === 'asset' ? poseTransform(source.asset.widthPx, source.asset.heightPx, source.pose) : source.picture;
+      source.kind === 'asset'
+        ? poseTransform(source.asset.widthPx, source.asset.heightPx, source.pose)
+        : source.picture;
     const [width, height] = [widthPx * scale, heightPx * scale];
-    return url ? { url, widthPx: width, heightPx: height, frame: { x: 0, y: 0, width, height } } : null;
+    return url
+      ? { url, widthPx: width, heightPx: height, frame: { x: 0, y: 0, width, height } }
+      : null;
   }
   const at = `${diagramStyleKey(style)}|${scale}`;
   let sizes = closeUpSizes.get(source.picture);
@@ -346,7 +401,7 @@ export function closeUpPictureUrl(
  * An asset in a pose as a URL an `<img>` can show, through the cache. An
  * upright bitmap is its own data URL: wrapping it would only encode it again.
  */
-export function posedAssetUrl(asset: KnownDiagramAsset, pose: PicturePose): string {
+export function posedAssetUrl(asset: DiagramPictureAsset, pose: PicturePose): string {
   const { rotationQuarterTurns: turns, mirrored } = pose;
   if (asset.kind === 'raster' && turns === 0 && !mirrored) return asset.src;
   const key = `${objectSerial(asset)}|${turns}|${mirrored ? 'm' : ''}`;

@@ -22,7 +22,11 @@ import {
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { ReferencesDiagramCard } from '../../cp-workspace/references/referencesDiagramCards';
-import { regionReferenceFor, resolveRegion, type RegionReference } from '../../cp-workspace/regions/regionReference';
+import {
+  regionReferenceFor,
+  resolveRegion,
+  type RegionReference,
+} from '../../cp-workspace/regions/regionReference';
 import { fitSheetThumbnail, type SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
 import i18n from '../../i18n';
 import { DEFAULT_PAPER_EXPORT_MARKS, type PaperExportMarks } from '../../lib/paperExportSettings';
@@ -55,7 +59,9 @@ import type { ReferencesStepWay } from './referencesStepWays';
  * A card's picture as a step keeps it: its model as the file reads it back,
  * keyed by its content and side. Null for one too large to keep.
  */
-export function referencesCardPicture(card: ReferencesDiagramCard): DiagramStepDiagramPicture | null {
+export function referencesCardPicture(
+  card: ReferencesDiagramCard
+): DiagramStepDiagramPicture | null {
   const model = storedStepDiagramModel(card.model);
   if (!model) return null;
   const key = stepDiagramKey(`steps-${digest(JSON.stringify(model))}`, card.mirrored);
@@ -94,7 +100,14 @@ export type ReferencesPullOutcome =
    * step holds, pulled whole; `replaced`, the marks the author had edited that
    * went with a replaced step's old card (17d).
    */
-  | { status: 'pulled'; stepIds: string[]; turnIds: string[]; into: DiagramPulledInto; baked: string[]; replaced: number }
+  | {
+      status: 'pulled';
+      stepIds: string[];
+      turnIds: string[];
+      into: DiagramPulledInto;
+      baked: string[];
+      replaced: number;
+    }
   | { status: 'no-pattern' }
   | { status: 'read-only' }
   /** A card too large for the file to read back: nothing was added. */
@@ -158,7 +171,12 @@ async function pullCards(pull: ReferencesPull): Promise<ReferencesPullOutcome> {
       marks: { letters: marks.letters, highlights: marks.highlights },
     });
     if (!source) return { status: 'too-large' };
-    sent.push({ source, picture, lifted: liftedCardPicture(picture, marks, style), text: card.sentence });
+    sent.push({
+      source,
+      picture,
+      lifted: liftedCardPicture(picture, marks, style),
+      text: card.sentence,
+    });
   }
 
   // Named by what it will do: an anchor that can no longer take a card has them all after it.
@@ -174,7 +192,10 @@ async function pullCards(pull: ReferencesPull): Promise<ReferencesPullOutcome> {
   const pulled = useWorkspaceStore
     .getState()
     .pullReferencesDiagramSteps(sent, pull.anchor, { loadId, label, opening: pull.opening });
-  if (!pulled) return useWorkspaceStore.getState().diagramReadOnly ? { status: 'read-only' } : { status: 'discarded' };
+  if (!pulled)
+    return useWorkspaceStore.getState().diagramReadOnly
+      ? { status: 'read-only' }
+      : { status: 'discarded' };
   const into = landedInto(pull.anchor, pulled.stepIds, useWorkspaceStore.getState().diagram);
   return { status: 'pulled', ...pulled, into };
 }
@@ -183,7 +204,11 @@ async function pullCards(pull: ReferencesPull): Promise<ReferencesPullOutcome> {
  * Where pulled cards went: into the anchor's own step (filled or replaced),
  * after it, or — its step gone — at the end.
  */
-function landedInto(anchor: DiagramPullAnchor, stepIds: readonly string[], diagram: DiagramDocument | null): DiagramPulledInto {
+function landedInto(
+  anchor: DiagramPullAnchor,
+  stepIds: readonly string[],
+  diagram: DiagramDocument | null
+): DiagramPulledInto {
   if (anchor.kind === 'end') return 'end';
   if (anchor.kind !== 'after' && stepIds[0] === anchor.stepId) return anchor.kind;
   return diagram && stepIndex(diagram, anchor.stepId) >= 0 ? 'after' : 'end';
@@ -195,11 +220,16 @@ function say(outcome: ReferencesPullOutcome, pull: ReferencesPull): void {
   switch (outcome.status) {
     case 'pulled': {
       const marks = pull.marks ?? DEFAULT_PAPER_EXPORT_MARKS;
-      trackDiagramStepsPulledFromReferences(pull.mode, outcome.into, outcome.stepIds.length + outcome.turnIds.length, {
-        letters: marks.letters ? 'shown' : 'hidden',
-        reference_lines: marks.highlights ? 'shown' : 'hidden',
-        marks: outcome.baked.length > 0 ? 'baked' : 'lifted',
-      });
+      trackDiagramStepsPulledFromReferences(
+        pull.mode,
+        outcome.into,
+        outcome.stepIds.length + outcome.turnIds.length,
+        {
+          letters: marks.letters ? 'shown' : 'hidden',
+          reference_lines: marks.highlights ? 'shown' : 'hidden',
+          marks: outcome.baked.length > 0 ? 'baked' : 'lifted',
+        }
+      );
       sayBaked(outcome.baked);
       // A step filled or replaced was there already: only the new ones are added.
       const kept = outcome.into === 'fill' || outcome.into === 'replace' ? 1 : 0;
@@ -208,7 +238,9 @@ function say(outcome: ReferencesPullOutcome, pull: ReferencesPull): void {
       }
       outcome.turnIds.forEach(() => trackDiagramTurnAdded('turn-over', 'references'));
       const diagram = useWorkspaceStore.getState().diagram;
-      const numbers = diagram ? outcome.stepIds.map((stepId) => stepNumber(diagram, stepId) ?? 0) : [];
+      const numbers = diagram
+        ? outcome.stepIds.map((stepId) => stepNumber(diagram, stepId) ?? 0)
+        : [];
       const first = numbers[0] ?? 0;
       const last = numbers[numbers.length - 1] ?? first;
       if (numbers.length === 0) {
@@ -224,32 +256,52 @@ function say(outcome: ReferencesPullOutcome, pull: ReferencesPull): void {
       }
       const added =
         numbers.length > 1
-          ? t('toasts:diagram.references.addedSteps', 'Added as steps {{first}}–{{last}}', { first, last })
+          ? t('toasts:diagram.references.addedSteps', 'Added as steps {{first}}–{{last}}', {
+              first,
+              last,
+            })
           : kept === 0
             ? t('toasts:diagram.addedAsStep', 'Added as step {{number}}', { number: first })
             : outcome.into === 'fill'
-              ? t('toasts:diagram.references.filledStep', 'Filled step {{number}}', { number: first })
-              : t('toasts:diagram.references.replacedStep', 'Replaced step {{number}}’s card', { number: first });
+              ? t('toasts:diagram.references.filledStep', 'Filled step {{number}}', {
+                  number: first,
+                })
+              : t('toasts:diagram.references.replacedStep', 'Replaced step {{number}}’s card', {
+                  number: first,
+                });
       // Marks the author had edited that went with the old card are said on the same toast, with Undo, so
       // once it is undone nothing on screen still says the card was replaced.
       if (outcome.replaced > 0) {
-        toast.success(added, { description: replacedEdited(outcome.replaced), action: undoNewest() });
+        toast.success(added, {
+          description: replacedEdited(outcome.replaced),
+          action: undoNewest(),
+        });
       } else toast.success(added);
       return;
     }
     case 'read-only':
       toast.error(
-        t('toasts:diagram.capture.readOnly', 'This diagram was made with a newer Ori Studio and opens read-only.')
+        t(
+          'toasts:diagram.capture.readOnly',
+          'This diagram was made with a newer Ori Studio and opens read-only.'
+        )
       );
       return;
     case 'no-pattern':
       toast.error(t('toasts:diagram.capture.noPattern', 'Open a crease pattern in Edit first.'));
       return;
     case 'unknown':
-      toast.error(t('toasts:diagram.capture.unknown', 'The crease pattern isn’t ready yet. Try again in a moment.'));
+      toast.error(
+        t(
+          'toasts:diagram.capture.unknown',
+          'The crease pattern isn’t ready yet. Try again in a moment.'
+        )
+      );
       return;
     case 'too-large':
-      toast.error(t('toasts:diagram.references.tooLarge', 'This step is too detailed to keep in the diagram.'));
+      toast.error(
+        t('toasts:diagram.references.tooLarge', 'This step is too detailed to keep in the diagram.')
+      );
       return;
     case 'discarded':
       return;
@@ -285,8 +337,10 @@ function sayBaked(stepIds: readonly string[]): void {
         )
       : t('toasts:diagram.references.bakedSteps', {
           count: stepIds.length,
-          defaultValue_one: 'A step’s marks stay part of its picture: there are more than a step holds.',
-          defaultValue_other: '{{count}} steps’ marks stay part of their pictures: there are more than a step holds.',
+          defaultValue_one:
+            'A step’s marks stay part of its picture: there are more than a step holds.',
+          defaultValue_other:
+            '{{count}} steps’ marks stay part of their pictures: there are more than a step holds.',
         })
   );
 }
@@ -303,8 +357,15 @@ export function chooseReferencesWay(stepId: string, way: ReferencesStepWay): boo
   const store = useWorkspaceStore.getState();
   const was = store.diagram ? stepById(store.diagram, stepId) : null;
   if (!was) return false;
-  const marks = was.source?.kind === 'references-step' ? (was.source.marks ?? DEFAULT_PAPER_EXPORT_MARKS) : DEFAULT_PAPER_EXPORT_MARKS;
-  const lifted = liftedCardPicture(way.picture, marks, store.diagram?.style ?? DEFAULT_DIAGRAM_STYLE);
+  const marks =
+    was.source?.kind === 'references-step'
+      ? (was.source.marks ?? DEFAULT_PAPER_EXPORT_MARKS)
+      : DEFAULT_PAPER_EXPORT_MARKS;
+  const lifted = liftedCardPicture(
+    way.picture,
+    marks,
+    store.diagram?.style ?? DEFAULT_DIAGRAM_STYLE
+  );
   if (!store.setDiagramReferencesWay(stepId, { ...way, lifted })) return false;
   trackDiagramPicturePosed('choose_way', 'references');
   const now = useWorkspaceStore.getState().diagram;

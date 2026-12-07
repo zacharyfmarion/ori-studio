@@ -42,8 +42,8 @@ use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     ActionKind, ChoiceCount, CompletionLimits, Completions, CrimpAnalysis, CrimpFold, CrimpFolded,
     CrimpOutcome, Direction, FoldActionGeometry, FoldAnalysis, LineRefusal, PlainFold,
-    ReverseChoices, ReverseKind, Side, State, StepSummary, StoredOpening, TuckAnalysis,
-    TuckChoices, TuckFold, TuckFolded, TuckOutcome, WitnessOrder,
+    ReverseChoices, ReverseKind, ReverseLandings, Side, State, StepSummary, StoredOpening,
+    TuckAnalysis, TuckChoices, TuckFold, TuckFolded, TuckOutcome, WitnessOrder,
 };
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
@@ -55,10 +55,10 @@ use crate::compound::{
 };
 use crate::resolve::{self, Rejection, check_choices, finite_point, model_line};
 use crate::wire::{
-    AlongLine, Applied, BridgeError, Choices, LineInput, Motion, Outcome, Point, Refusal,
+    AlongLine, Applied, BridgeError, Choices, LineInput, Motion, Op, Outcome, Point, Refusal,
     SeedInput, Takes,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op_as, to_js_value};
 
 /// The most orders a choice lands at once; past it, the rest are counted,
 /// not landed.
@@ -70,6 +70,13 @@ pub const MAX_CANDIDATES: usize = 16;
 /// deep stack's thirty would take seconds. A target the budget leaves
 /// undecided (`feasible: null`) is one the tool lets the fold itself decide.
 pub const TUCK_TARGETS_BUDGET_MS: f64 = 150.0;
+
+/// What deciding how a reverse fold's or a crimp's tip lands each way it
+/// opens may spend, in milliseconds: asked once per tip, each way a
+/// preparation and two completions — at most 49 ms a tip on real tutorial
+/// models, in the bridge under Node — as a tuck's targets are listed. Ways
+/// the budget leaves undecided are offered after the ways that land.
+pub const OPENINGS_BUDGET_MS: f64 = 150.0;
 
 /// Milliseconds on a monotonic clock, for a completion's deadline: the
 /// page's `performance.now()` in a browser or worker.
@@ -99,9 +106,23 @@ pub(crate) mod clock {
     }
 }
 
+/// The default limits with a deadline `budget_ms` from now: what a tool's
+/// ask that runs many completions may spend, the rest left undecided.
+pub(crate) fn within_ms(budget_ms: f64) -> CompletionLimits {
+    CompletionLimits {
+        deadline: Some(Deadline {
+            now_ms: clock::now_ms,
+            at_ms: clock::now_ms() + budget_ms,
+        }),
+        ..CompletionLimits::default()
+    }
+}
+
 /// A crimp (`FoldCrimpOp`).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct CrimpOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     /// ℓ1, the line nearer the body.
     pub line: LineInput,
     /// ℓ2, the line nearer the tip.
@@ -134,6 +155,8 @@ impl CrimpOp {
 /// A tuck (`FoldTuckOp`): valley under its target, mountain over it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TuckOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
     pub direction: Direction,
     #[serde(default)]
@@ -204,6 +227,11 @@ pub enum CompoundTried {
 pub struct CrimpAnalysed {
     pub analysis: CrimpAnalysis,
     pub kinds: Option<Vec<ReverseKind>>,
+    /// With no opening named: each way the tip opens at ℓ1 with the kinds
+    /// that land, and the flaps it cannot be crimped without
+    /// (`State::crimp_landings`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub landings: Option<ReverseLandings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -361,15 +389,7 @@ pub fn resolve_crimp(
 
 /// A tuck op resolved in `parent`. Its choices are checked before.
 pub fn resolve_tuck(parent: &State, op: &TuckOp, choices: &Choices) -> Result<TuckStep, Rejection> {
-    finite_point("target", op.target)?;
-    if op.additional_targets.len() > 64 {
-        return Err(
-            BridgeError::InvalidInput("at most 64 additional tuck targets".to_string()).into(),
-        );
-    }
-    for &target in &op.additional_targets {
-        finite_point("additionalTargets", target)?;
-    }
+    check_targets(op.target, &op.additional_targets)?;
     let fold = plain(
         parent,
         &op.line,
@@ -379,19 +399,59 @@ pub fn resolve_tuck(parent: &State, op: &TuckOp, choices: &Choices) -> Result<Tu
         &op.seed,
         choices.root.as_ref(),
     )?;
-    Ok(TuckStep {
+    Ok(tucked(fold, op.target, &op.additional_targets, choices))
+}
+
+/// A plain fold the bridge resolved itself, landing against `target` and
+/// `additional_targets`: the tuck of its own line, side, direction and
+/// seed, which is the tuck the placement search tries for that fold
+/// (`FoldPlacementSearch`), so a landing its order chooser found lands.
+/// Its choices are checked before.
+pub(crate) fn tuck_of_plain(
+    fold: PlainFold,
+    target: Point,
+    additional_targets: &[Point],
+    choices: &Choices,
+) -> Result<TuckStep, Rejection> {
+    check_targets(target, additional_targets)?;
+    Ok(tucked(fold, target, additional_targets, choices))
+}
+
+/// A tuck's targets: finite, and at most 64 beyond the first.
+fn check_targets(target: Point, additional_targets: &[Point]) -> Result<(), Rejection> {
+    finite_point("target", target)?;
+    if additional_targets.len() > 64 {
+        return Err(
+            BridgeError::InvalidInput("at most 64 additional tuck targets".to_string()).into(),
+        );
+    }
+    for &target in additional_targets {
+        finite_point("additionalTargets", target)?;
+    }
+    Ok(())
+}
+
+/// The tuck of the resolved `fold` against its targets, with the order its
+/// step stores.
+fn tucked(
+    fold: PlainFold,
+    target: Point,
+    additional_targets: &[Point],
+    choices: &Choices,
+) -> TuckStep {
+    TuckStep {
         fold: TuckFold {
             line: fold.line,
             side: fold.side,
-            direction: op.direction,
+            direction: fold.direction,
             seed: fold.seed,
-            target: op.target,
-            additional_targets: op.additional_targets.clone(),
+            target,
+            additional_targets: additional_targets.to_vec(),
         },
         choices: TuckChoices {
             order: order(choices),
         },
-    })
+    }
 }
 
 impl CompoundOp for CrimpStep {
@@ -433,7 +493,9 @@ impl CompoundOp for CrimpStep {
     }
 
     /// Its analysis, and the kinds that land once every flap that opens
-    /// several ways has its opening chosen.
+    /// several ways has its opening chosen; with none chosen, how each way
+    /// lands and the flaps it cannot be folded without, as a reverse fold's
+    /// ask says them (`ops_reverse`), within [`OPENINGS_BUDGET_MS`].
     fn ask(&self, parent: &State) -> Result<Result<CompoundAsked, Refusal>, BridgeError> {
         let analysed = || -> Result<CrimpAnalysed, Refusal> {
             let analysis = parent.analyse_crimp(&self.fold).map_err(Refusal::from)?;
@@ -448,7 +510,23 @@ impl CompoundOp for CrimpStep {
                         .map_err(compound_refusal)?,
                 )
             };
-            Ok(CrimpAnalysed { analysis, kinds })
+            // Asked of the tip with no opening named: how it lands is not
+            // the one chosen's.
+            let landings = self
+                .choices
+                .openings
+                .is_empty()
+                .then(|| {
+                    parent
+                        .crimp_landings(&self.fold, &within_ms(OPENINGS_BUDGET_MS))
+                        .ok()
+                })
+                .flatten();
+            Ok(CrimpAnalysed {
+                analysis,
+                kinds,
+                landings,
+            })
         };
         Ok(analysed().map(|analysed| CompoundAsked::Crimp(Box::new(analysed))))
     }
@@ -498,13 +576,7 @@ impl CompoundOp for TuckStep {
     /// Every layer its block lands on, with whether it takes the tuck,
     /// decided within [`TUCK_TARGETS_BUDGET_MS`].
     fn ask(&self, parent: &State) -> Result<Result<CompoundAsked, Refusal>, BridgeError> {
-        let limits = CompletionLimits {
-            deadline: Some(Deadline {
-                now_ms: clock::now_ms,
-                at_ms: clock::now_ms() + TUCK_TARGETS_BUDGET_MS,
-            }),
-            ..CompletionLimits::default()
-        };
+        let limits = within_ms(TUCK_TARGETS_BUDGET_MS);
         Ok(parent
             .analyse_tuck(&self.fold, &limits)
             .map(|analysis| CompoundAsked::Tuck(Box::new(TuckAnalysed { analysis })))
@@ -580,16 +652,63 @@ impl CompoundLanded for Kept {
 
 /// A crimp or tuck its own call landed, not held yet, with what its step
 /// stores.
-type Landing = (Box<Kept>, StoredChoices);
+type Landing = (crate::bridge::Held, StoredChoices);
 
 /// What a crimp's or tuck's own call came to, before its states are held.
 enum Tried {
-    Landed(Landing),
+    Landed(Box<Landing>),
     ChooseOpening(Box<CrimpAnalysis>),
     ChooseOrder {
         count: ChoiceCount,
         candidates: Vec<Landing>,
     },
+}
+
+fn candidate_orders(
+    parent: &crate::spatial::compound::CompoundParent<'_>,
+    count: ChoiceCount,
+    candidates: impl Iterator<Item = Result<Landing, Rejection>>,
+) -> Result<Tried, Rejection> {
+    if matches!(parent, crate::spatial::compound::CompoundParent::Flat(_)) {
+        return Ok(Tried::ChooseOrder {
+            count,
+            candidates: candidates.collect::<Result<_, _>>()?,
+        });
+    }
+    let mut valid = Vec::new();
+    let mut refusal = None;
+    let mut checked = 0;
+    for result in candidates {
+        checked += 1;
+        match result {
+            Ok(landing) => valid.push(landing),
+            Err(Rejection::Refused(r)) => {
+                refusal.get_or_insert(r);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let exact = count.exact && count.orders == checked;
+    if valid.is_empty() {
+        let r = if exact {
+            refusal.unwrap_or_else(|| oristudio_fold::FoldRefusal::NoOrder { faces: vec![] }.into())
+        } else {
+            oristudio_fold::FoldRefusal::BudgetExceeded {
+                limit: oristudio_fold::complete::BudgetLimit::Nodes,
+                nodes: checked,
+            }
+            .into()
+        };
+        return Err(Rejection::Refused(r));
+    }
+    let count = ChoiceCount {
+        orders: valid.len() as u64,
+        exact,
+    };
+    Ok(Tried::ChooseOrder {
+        count,
+        candidates: valid,
+    })
 }
 
 impl Bridge {
@@ -600,31 +719,45 @@ impl Bridge {
         op: &CrimpOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        let parent = self.state(state)?;
+        let wire = Op::Crimp(op.clone());
+        let working = match settle(crate::spatial::compound::CompoundParent::new(
+            self.state(state)?,
+            &wire,
+            choices,
+        ))? {
+            Ok(working) => working,
+            Err(r) => return Ok(Outcome::Refused(r)),
+        };
+        let parent = working.flat();
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_crimp(parent, op, choices));
         let step = match settle(resolved)? {
             Ok(step) => step,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
-        let kept = |folded: CrimpFolded| -> Landing {
+        let kept = |folded: CrimpFolded| -> Result<Landing, Rejection> {
             let stored = stored(&folded.report.stored);
-            (Box::new(Kept::crimp(parent, &step.fold, folded)), stored)
+            Ok((
+                working.prepare(state, Box::new(Kept::crimp(parent, &step.fold, folded)))?,
+                stored,
+            ))
         };
-        let tried = match parent.crimp_fold(&step.fold, &step.choices) {
-            Ok(CrimpOutcome::Landed(folded)) => Tried::Landed(kept(*folded)),
-            Ok(CrimpOutcome::ChooseOpening(analysis)) => Tried::ChooseOpening(analysis),
-            Ok(CrimpOutcome::ChooseOrder(choice)) => Tried::ChooseOrder {
-                count: choice.count(),
-                candidates: picks(&sizes(choice.completions()))
-                    .iter()
-                    .filter_map(|pick| choice.pick(pick).ok())
-                    .map(kept)
-                    .collect(),
-            },
-            Err(refused) => return Ok(Outcome::Refused(compound_refusal(refused))),
-        };
-        Ok(Outcome::Ok(self.hold_tried(state, tried)))
+        let tried = (|| {
+            Ok(match parent.crimp_fold(&step.fold, &step.choices) {
+                Ok(CrimpOutcome::Landed(folded)) => Tried::Landed(Box::new(kept(*folded)?)),
+                Ok(CrimpOutcome::ChooseOpening(analysis)) => Tried::ChooseOpening(analysis),
+                Ok(CrimpOutcome::ChooseOrder(choice)) => candidate_orders(
+                    &working,
+                    choice.count(),
+                    picks(&sizes(choice.completions()))
+                        .iter()
+                        .filter_map(|pick| choice.pick(pick).ok())
+                        .map(kept),
+                )?,
+                Err(refused) => return Err(Rejection::Refused(compound_refusal(refused))),
+            })
+        })();
+        Ok(settle(tried)?.map(|tried| self.hold_tried(tried)).into())
     }
 
     /// Fold a tuck: landed, or every order landed.
@@ -634,41 +767,55 @@ impl Bridge {
         op: &TuckOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        let parent = self.state(state)?;
+        let wire = Op::Tuck(op.clone());
+        let working = match settle(crate::spatial::compound::CompoundParent::new(
+            self.state(state)?,
+            &wire,
+            choices,
+        ))? {
+            Ok(working) => working,
+            Err(r) => return Ok(Outcome::Refused(r)),
+        };
+        let parent = working.flat();
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_tuck(parent, op, choices));
         let step = match settle(resolved)? {
             Ok(step) => step,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
-        let kept = |folded: TuckFolded| -> Landing {
+        let kept = |folded: TuckFolded| -> Result<Landing, Rejection> {
             let stored = tuck_stored(&folded.report.stored);
-            (Box::new(Kept::tuck(parent, &step.fold, folded)), stored)
+            Ok((
+                working.prepare(state, Box::new(Kept::tuck(parent, &step.fold, folded)))?,
+                stored,
+            ))
         };
-        let tried = match parent.tuck_fold(&step.fold, &step.choices) {
-            Ok(TuckOutcome::Landed(folded)) => Tried::Landed(kept(*folded)),
-            Ok(TuckOutcome::ChooseOrder(choice)) => Tried::ChooseOrder {
-                count: choice.count(),
-                candidates: picks(&sizes(choice.completions()))
-                    .iter()
-                    .filter_map(|pick| choice.pick(pick).ok())
-                    .map(kept)
-                    .collect(),
-            },
-            Err(refused) => return Ok(Outcome::Refused(compound_refusal(refused))),
-        };
-        Ok(Outcome::Ok(self.hold_tried(state, tried)))
+        let tried = (|| {
+            Ok(match parent.tuck_fold(&step.fold, &step.choices) {
+                Ok(TuckOutcome::Landed(folded)) => Tried::Landed(Box::new(kept(*folded)?)),
+                Ok(TuckOutcome::ChooseOrder(choice)) => candidate_orders(
+                    &working,
+                    choice.count(),
+                    picks(&sizes(choice.completions()))
+                        .iter()
+                        .filter_map(|pick| choice.pick(pick).ok())
+                        .map(kept),
+                )?,
+                Err(refused) => return Err(Rejection::Refused(compound_refusal(refused))),
+            })
+        })();
+        Ok(settle(tried)?.map(|tried| self.hold_tried(tried)).into())
     }
 
     /// Hold every state a crimp's or tuck's call landed, in order, as `apply`
     /// holds a step of `parent`.
-    fn hold_tried(&mut self, parent: u32, tried: Tried) -> CompoundTried {
+    fn hold_tried(&mut self, tried: Tried) -> CompoundTried {
         let mut hold = |(kept, stored): Landing| Candidate {
-            step: self.hold_compound(kept, parent),
+            step: self.hold_step(kept),
             stored,
         };
         match tried {
-            Tried::Landed(landing) => CompoundTried::Landed(Box::new(hold(landing))),
+            Tried::Landed(landing) => CompoundTried::Landed(Box::new(hold(*landing))),
             Tried::ChooseOpening(analysis) => CompoundTried::ChooseOpening { analysis },
             Tried::ChooseOrder { count, candidates } => CompoundTried::ChooseOrder {
                 orders: count.orders,
@@ -720,7 +867,7 @@ fn picks(sizes: &[usize]) -> Vec<Vec<usize>> {
 impl FoldEngine {
     /// Fold a crimp; `choices` may be `undefined` or `null`.
     pub fn crimp(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: CrimpOp = parse("op", op)?;
+        let op: CrimpOp = parse_op_as("crimp", op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -732,7 +879,7 @@ impl FoldEngine {
 
     /// Fold a tuck; `choices` may be `undefined` or `null`.
     pub fn tuck(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: TuckOp = parse("op", op)?;
+        let op: TuckOp = parse_op_as("tuck", op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

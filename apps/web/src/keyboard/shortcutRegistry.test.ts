@@ -95,7 +95,9 @@ describe('shortcut registry invariants', () => {
       .filter((definition) => !ROUTED_CHORD_EXCEPTIONS.has(definition.id))
       .filter((definition) => !EDIT_VERB_CHORD_EXCEPTIONS.has(definition.id))
       .filter((definition) => actionById.get(definition.id)?.uiStatus !== 'ready')
-      .map((definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`);
+      .map(
+        (definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`
+      );
 
     expect(notReady).toEqual([]);
   });
@@ -121,7 +123,9 @@ describe('shortcut registry invariants', () => {
     const boundButHidden = boundDefinitions()
       .filter((definition) => hiddenIds.has(definition.id))
       .filter((definition) => !ROUTED_CHORD_EXCEPTIONS.has(definition.id))
-      .map((definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`);
+      .map(
+        (definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`
+      );
 
     expect(boundButHidden).toEqual([]);
   });
@@ -228,9 +232,10 @@ describe('adopted single-key layout', () => {
       ).flatMap((d) => d.defaultChords.map(keyChordId))
     );
     const collisions = SHORTCUT_DEFINITIONS.filter((d) => d.scope === 'references').flatMap((d) =>
-      d.defaultChords.map(keyChordId).filter((chord) => alwaysPresent.has(chord)).map(
-        (chord) => `${d.id}=${chord}`
-      )
+      d.defaultChords
+        .map(keyChordId)
+        .filter((chord) => alwaysPresent.has(chord))
+        .map((chord) => `${d.id}=${chord}`)
     );
     // The one exception, asked for by name (Zach, 2026-09-16): Space plays a
     // step's fold, as it plays the simulator's. The crease-pattern binding it

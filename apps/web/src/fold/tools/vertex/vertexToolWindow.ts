@@ -53,9 +53,20 @@
  * React-free and store-free.
  */
 import type { TFunction } from 'i18next';
-import { FOLD_SWIVEL_KINDS, type FoldDirection, type FoldSwivelKind } from '../../document/foldSequenceDocument';
+import {
+  FOLD_SWIVEL_KINDS,
+  type FoldDirection,
+  type FoldSwivelKind,
+} from '../../document/foldSequenceDocument';
+import type { FoldSwivelShared } from '../../engine/foldEngineSquashWire';
 import type { FoldModelPoint } from '../../engine/foldEngineWire';
-import { FOLD_LINE_BY, foldToolLabel, lineModeSteps, type FoldLineBy, type FoldVertexToolId } from '../foldToolCatalog';
+import {
+  FOLD_LINE_BY,
+  foldToolLabel,
+  lineModeSteps,
+  type FoldLineBy,
+  type FoldVertexToolId,
+} from '../foldToolCatalog';
 import {
   queuedNote,
   lineModeNotes,
@@ -68,9 +79,18 @@ import {
   type FoldToolWindowView,
 } from '../foldToolWindow';
 import { foldRefusalNotice, sectionFlapNames } from '../refusalNotice';
-import { choiceStepper, type FoldChoiceStepper, type FoldKindChoice } from '../reverse/reverseToolWindow';
+import {
+  choiceStepper,
+  type FoldChoiceStepper,
+  type FoldKindChoice,
+} from '../reverse/reverseToolWindow';
 import { swivelRidgeName } from '../../stepSentenceVertex';
-import { FOLD_SWIVEL_INPUT_DEFAULT, vertexToolSteps, type FoldSquashHinge, type FoldSwivelInput } from './vertexInputs';
+import {
+  FOLD_SWIVEL_INPUT_DEFAULT,
+  vertexToolSteps,
+  type FoldSquashHinge,
+  type FoldSwivelInput,
+} from './vertexInputs';
 
 /** Which of a swivel's two creases rises as its ridge: square to the edge, or toward its far end. */
 export type FoldSwivelRidge = 'foot' | 'end';
@@ -98,6 +118,14 @@ export interface FoldVertexWindowView {
   lineTaken?: boolean;
   /** The picks have located that line: it can be taken. */
   lineLocated?: boolean;
+  /**
+   * A swivel by its valley and mountain's other end: one of its creases —
+   * `shared`: the valley or the mountain in front, or the crease behind —
+   * runs on to another folded edge, where a second swivel can share it.
+   * Offered once the swivel is previewed (`locating` false); then, taken,
+   * the second swivel's lines are located, the first's held (`locating`).
+   */
+  otherEnd?: { locating: boolean; shared: FoldSwivelShared };
   direction: FoldDirection;
   /** The engine has described the flap, line or fan the clicks name: there is something to choose about. */
   described: boolean;
@@ -106,12 +134,18 @@ export interface FoldVertexWindowView {
   /** A squash's spine lands on its hinge line, or toward a point clicked. */
   target: 'hinge' | 'point';
   /**
+   * A squash whose spine lands on the hinge line only — pockets on one
+   * lower layer squashing together, or a closed pocket — so no target is
+   * offered. Absent for any other squash and the other folds.
+   */
+  spineFixed?: true;
+  /**
    * A squash of a flap whose walls are several plies: its layers at the flap
    * point, the openings that land — each by how many layers lie above it,
    * the only ones offered — and the one it folds. Absent for a two-layer
    * flap and the other folds.
    */
-  squash?: { layers: number; openings: readonly number[]; opening: number };
+  squash?: { layers: number; openings: readonly number[]; opening: number; deeper?: true };
   /**
    * A rabbit ear's fourth creases that land — a swivel's ridges that land —
    * the only ones offered, numbered among themselves, and the position of
@@ -162,6 +196,8 @@ export interface FoldVertexWindowVerbs {
   setVertexDirection?: (direction: FoldDirection) => void;
   /** A swivel on a folded edge's kind: its strip on top, or tucked between the layers. */
   setSwivelKind?: (kind: FoldSwivelKind) => void;
+  /** Take the swivel previewed as the first of two, and locate the one at the other end of the crease they share. */
+  swivelOtherEnd?: () => void;
   stepEmergent?: (delta: number) => void;
   stepFanLayers?: (delta: number) => void;
   /** Step a squash of several plies through the openings that land. */
@@ -189,7 +225,12 @@ export interface FoldVertexControls {
     label: string;
     value: FoldDirection;
     /** An option `disabled` does not land that way: offered, but not taken, its tooltip saying why. */
-    options: readonly { value: FoldDirection; label: string; tooltip: string; disabled?: boolean }[];
+    options: readonly {
+      value: FoldDirection;
+      label: string;
+      tooltip: string;
+      disabled?: boolean;
+    }[];
     disabled: boolean;
     set: (direction: FoldDirection) => void;
   } | null;
@@ -211,6 +252,18 @@ export interface FoldVertexControls {
    * than one opening lands; null for the other folds and a two-layer flap.
    */
   opening?: FoldChoiceStepper | null;
+  /**
+   * A swivel by its valley and mountain whose crease runs on to another
+   * folded edge: a button that goes on to the swivel at that other end, made
+   * with this one. Null for every other fold, and once it is being located.
+   */
+  otherEnd?: {
+    label: string;
+    action: string;
+    note: string;
+    disabled: boolean;
+    run: () => void;
+  } | null;
   /** A swivel's ridge selector; null for rabbit ears and the other tools. */
   emergent: FoldChoiceStepper | null;
   /** Status of the rabbit ear's selected hinge region; null for other folds. */
@@ -230,7 +283,13 @@ export interface FoldVertexControls {
 /** Whether a vertex fold has any choice to show beside its direction. */
 export function hasVertexChoices(controls: FoldVertexControls): boolean {
   return Boolean(
-    controls.target || controls.opening || controls.emergent || controls.emergentNote || controls.layers || controls.order
+    controls.otherEnd ||
+    controls.target ||
+    controls.opening ||
+    controls.emergent ||
+    controls.emergentNote ||
+    controls.layers ||
+    controls.order
   );
 }
 
@@ -321,17 +380,32 @@ function vertexIntro(t: TFunction, tool: FoldVertexToolId): string | null {
  * the key that clears the picks. Never what a step already says (owner
  * feedback, 2026-10-12): the canvas lights what each click can take.
  */
-function locateNotes(t: TFunction, view: FoldToolWindowView, vertex: FoldVertexWindowView, host: FoldToolHost): string[] {
+function locateNotes(
+  t: TFunction,
+  view: FoldToolWindowView,
+  vertex: FoldVertexWindowView,
+  host: FoldToolHost
+): string[] {
   const { tool } = vertex;
   const clear = host.coarse ? [] : [t('tools:fold.note.clear', 'Esc clears the picks.')];
-  const points = tool === 'rabbit-ear' ? view.picks < 3 : tool === 'petal' && vertex.lineBy === 'points' && view.picks < 2;
+  const points =
+    tool === 'rabbit-ear'
+      ? view.picks < 3
+      : tool === 'petal' && vertex.lineBy === 'points' && view.picks < 2;
   if (!points) return clear;
   return [
     host.coarse
-      ? t('tools:fold.vertex.note.snapOrFreeTouch', 'Points snap to corners, crossings, marks and midpoints: turn on Free point to put one anywhere.')
-      : t('tools:fold.vertex.note.snapOrFree', 'Points snap to corners, crossings, marks and midpoints: hold {{modifier}} to put one anywhere.', {
-          modifier: host.alt,
-        }),
+      ? t(
+          'tools:fold.vertex.note.snapOrFreeTouch',
+          'Points snap to corners, crossings, marks and midpoints: turn on Free point to put one anywhere.'
+        )
+      : t(
+          'tools:fold.vertex.note.snapOrFree',
+          'Points snap to corners, crossings, marks and midpoints: hold {{modifier}} to put one anywhere.',
+          {
+            modifier: host.alt,
+          }
+        ),
     ...clear,
   ];
 }
@@ -350,7 +424,11 @@ function finishStep(t: TFunction, tool: FoldVertexToolId, host: FoldToolHost): s
   switch (tool) {
     case 'petal':
       return host.coarse
-        ? t('tools:fold.vertex.steps.petalFinishTouch', 'Choose Valley or Mountain, then tap {{action}}.', { action })
+        ? t(
+            'tools:fold.vertex.steps.petalFinishTouch',
+            'Choose Valley or Mountain, then tap {{action}}.',
+            { action }
+          )
         : t('tools:fold.vertex.steps.petalFinish', 'Choose Valley or Mountain, then press Enter.');
     case 'rabbit-ear':
       return host.coarse
@@ -378,14 +456,21 @@ function isLocatingHinge(vertex: FoldVertexWindowView): boolean {
  * is: the line mode's clicks, then Enter takes it, and the flap's end is
  * clicked after.
  */
-function hingeLineInstructions(t: TFunction, view: FoldToolWindowView, host: FoldToolHost): FoldToolInstructions {
+function hingeLineInstructions(
+  t: TFunction,
+  view: FoldToolWindowView,
+  host: FoldToolHost
+): FoldToolInstructions {
   const take = host.coarse
     ? t('tools:fold.vertex.squashHinge.takeTouch', 'Tap Use as the hinge.')
     : t('tools:fold.vertex.squashHinge.take', 'Press Enter to take it as the hinge.');
   const items = [...lineModeSteps(t, view.lineMode, host.coarse), take];
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
-    intro: t('tools:fold.vertex.squashHinge.intro', 'Draw the hinge across the flap’s folded edge. Only the end beyond it squashes.'),
+    intro: t(
+      'tools:fold.vertex.squashHinge.intro',
+      'Draw the hinge across the flap’s folded edge. Only the end beyond it squashes.'
+    ),
     items,
     current: Math.min(view.picks, items.length - 1),
     notes: lineModeNotes(t, view.lineMode, host, view.freeLineSnap),
@@ -407,14 +492,20 @@ function squashHingeControl(
       {
         value: 'folded',
         short: t('tools:fold.vertex.squashHinge.folded', 'Folded edge'),
-        label: t('tools:fold.vertex.squashHinge.foldedHelp', 'The fold the flap’s lower layer turns over: the whole flap squashes'),
+        label: t(
+          'tools:fold.vertex.squashHinge.foldedHelp',
+          'The fold the flap’s lower layer turns over: the whole flap squashes'
+        ),
         disabled: false,
         reason: null,
       },
       {
         value: 'line',
         short: t('tools:fold.vertex.squashHinge.line', 'Line'),
-        label: t('tools:fold.vertex.squashHinge.lineHelp', 'A line you draw: only the flap’s end beyond it squashes'),
+        label: t(
+          'tools:fold.vertex.squashHinge.lineHelp',
+          'A line you draw: only the flap’s end beyond it squashes'
+        ),
         disabled: false,
         reason: null,
       },
@@ -431,6 +522,41 @@ function squashHingeControl(
  * (as a pleat's are), and what comes after — Enter takes the valley, then
  * Enter folds. On the layer that faces the viewer, so the intro says so.
  */
+/**
+ * At a swivel's other end: what to pick, by the crease the two share — its
+ * mountain once the shared valley is taken for it; its valley, then its
+ * mountain, from where the crease behind meets the other folded edge; or its
+ * valley alone where the mountain is shared.
+ */
+function otherEndIntro(t: TFunction, shared: FoldSwivelShared, valley: boolean): string {
+  if (shared === 'valley') {
+    return t(
+      'tools:fold.vertex.otherEnd.pickMountainShared',
+      'The other end: pick its mountain line, from where the valley meets the other folded edge.'
+    );
+  }
+  if (shared === 'mountain') {
+    return t(
+      'tools:fold.vertex.otherEnd.pickValleyShared',
+      'The other end: pick its valley line, from where the mountain meets the other folded edge.'
+    );
+  }
+  return valley
+    ? t(
+        'tools:fold.vertex.otherEnd.pickValleyBehind',
+        'The other end: pick its valley line, on the layer you see, from where the crease behind meets the other folded edge.'
+      )
+    : t(
+        'tools:fold.vertex.otherEnd.pickMountainBehind',
+        'The other end: pick its mountain line, from the same point.'
+      );
+}
+
+/** Whether a swivel by its valley and mountain takes the line its picks locate before it folds: its valley, but not the other end's valley where the mountain is shared. */
+function takesValley(vertex: FoldVertexWindowView): boolean {
+  return !vertex.lineTaken && !(vertex.otherEnd?.locating && vertex.otherEnd.shared === 'mountain');
+}
+
 function valleyMountainInstructions(
   t: TFunction,
   view: FoldToolWindowView,
@@ -441,14 +567,28 @@ function valleyMountainInstructions(
   const valley = !vertex.lineTaken;
   const clicks = lineModeSteps(t, view.lineMode, host.coarse).map((instruction) =>
     valley
-      ? t('tools:fold.vertex.valleyMountain.valleyStep', 'Valley line: {{instruction}}', { instruction })
-      : t('tools:fold.vertex.valleyMountain.mountainStep', 'Mountain line: {{instruction}}', { instruction })
+      ? t('tools:fold.vertex.valleyMountain.valleyStep', 'Valley line: {{instruction}}', {
+          instruction,
+        })
+      : t('tools:fold.vertex.valleyMountain.mountainStep', 'Mountain line: {{instruction}}', {
+          instruction,
+        })
   );
   const take = host.coarse
     ? t('tools:fold.vertex.valleyMountain.takeValleyTouch', 'Tap Use as the valley.')
     : t('tools:fold.vertex.valleyMountain.takeValley', 'Press Enter to take it as the valley.');
-  const items = [...clicks, valley ? take : commit];
+  const items = [...clicks, takesValley(vertex) ? take : commit];
   const inside = vertex.swivelKind === 'inside';
+  const otherEnd = vertex.otherEnd?.locating ? vertex.otherEnd : null;
+  if (otherEnd) {
+    return {
+      heading: t('tools:fold.window.instructions', 'Instructions'),
+      intro: otherEndIntro(t, otherEnd.shared, valley),
+      items,
+      current: Math.min(view.picks, items.length - 1),
+      notes: lineModeNotes(t, view.lineMode, host, view.freeLineSnap),
+    };
+  }
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
     intro: valley
@@ -478,7 +618,8 @@ function locateInstructions(
   host: FoldToolHost
 ): FoldToolInstructions {
   const { tool } = vertex;
-  if (isValleyMountain(vertex)) return valleyMountainInstructions(t, view, vertex, host, commitStepPlain(t, 'swivel', host));
+  if (isValleyMountain(vertex))
+    return valleyMountainInstructions(t, view, vertex, host, commitStepPlain(t, 'swivel', host));
   if (isLocatingHinge(vertex)) return hingeLineInstructions(t, view, host);
   const lines = {
     petalHinge: vertex.lineBy ?? 'crease',
@@ -486,7 +627,10 @@ function locateInstructions(
     swivelInput: vertex.swivelInput,
     ...(vertex.squashHinge ? { squashHinge: vertex.squashHinge } : {}),
   };
-  const items = [...vertexToolSteps(t, tool, lines, host, vertex.nothingSwings === true), finishStep(t, tool, host)];
+  const items = [
+    ...vertexToolSteps(t, tool, lines, host, vertex.nothingSwings === true),
+    finishStep(t, tool, host),
+  ];
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
     intro: vertexIntro(t, tool),
@@ -497,23 +641,45 @@ function locateInstructions(
 }
 
 /** What is left to choose once every click is in (a swivel keeps its steps instead: `swivelPreviewSteps`). */
-function chooseStep(t: TFunction, tool: Exclude<FoldVertexToolId, 'swivel'>, host: FoldToolHost): string {
+function chooseStep(
+  t: TFunction,
+  tool: Exclude<FoldVertexToolId, 'swivel'>,
+  host: FoldToolHost
+): string {
   switch (tool) {
     case 'squash':
       // Where the spine lands, as the folded pane draws it: the bold line.
       return host.coarse
-        ? t('tools:fold.vertex.steps.squashSpineTouch', 'The spine lands on the bold line: tap the paper to land it elsewhere.')
-        : t('tools:fold.vertex.steps.squashSpine', 'The spine lands on the bold line: click the paper to land it elsewhere.');
+        ? t(
+            'tools:fold.vertex.steps.squashSpineTouch',
+            'The spine lands on the bold line: tap the paper to land it elsewhere.'
+          )
+        : t(
+            'tools:fold.vertex.steps.squashSpine',
+            'The spine lands on the bold line: click the paper to land it elsewhere.'
+          );
     case 'petal':
       // Another flap below the hinge is picked by a click on it.
       return host.coarse
-        ? t('tools:fold.vertex.steps.petalWayTouch', 'Choose which way it lifts, or tap another flap to lift that one.')
-        : t('tools:fold.vertex.steps.petalWay', 'Choose which way it lifts, or click another flap to lift that one.');
+        ? t(
+            'tools:fold.vertex.steps.petalWayTouch',
+            'Choose which way it lifts, or tap another flap to lift that one.'
+          )
+        : t(
+            'tools:fold.vertex.steps.petalWay',
+            'Choose which way it lifts, or click another flap to lift that one.'
+          );
     case 'rabbit-ear':
       // The hinge region is picked again by clicking another region.
       return host.coarse
-        ? t('tools:fold.vertex.steps.earChooseTouch', 'Choose the layers, or tap another region for the hinge crease.')
-        : t('tools:fold.vertex.steps.earChoose', 'Choose the layers, or click another region for the hinge crease.');
+        ? t(
+            'tools:fold.vertex.steps.earChooseTouch',
+            'Choose the layers, or tap another region for the hinge crease.'
+          )
+        : t(
+            'tools:fold.vertex.steps.earChoose',
+            'Choose the layers, or click another region for the hinge crease.'
+          );
   }
 }
 
@@ -539,9 +705,16 @@ function swivelPreviewSteps(
   host: FoldToolHost,
   controls: FoldVertexControls
 ): FoldToolInstructions {
-  const lines = { petalHinge: 'crease' as const, swivelTarget: vertex.lineBy ?? 'crease', swivelInput: vertex.swivelInput };
+  const lines = {
+    petalHinge: 'crease' as const,
+    swivelTarget: vertex.lineBy ?? 'crease',
+    swivelInput: vertex.swivelInput,
+  };
   const choice =
-    controls.kind !== null || controls.direction !== null || controls.emergent !== null || controls.order !== null;
+    controls.kind !== null ||
+    controls.direction !== null ||
+    controls.emergent !== null ||
+    controls.order !== null;
   const items = [
     ...vertexToolSteps(t, 'swivel', lines, host),
     choice ? commitStep(t, 'swivel', host) : commitStepPlain(t, 'swivel', host),
@@ -569,11 +742,23 @@ function previewInstructions(
     // again — or to take a fix the notice offers.
     const again = fixes
       ? host.coarse
-        ? t('tools:fold.vertex.steps.fixOrPickAgainTouch', 'Tap a fix below, or tap Cancel and pick again.')
-        : t('tools:fold.vertex.steps.fixOrPickAgain', 'Click a fix below, or press Esc and pick again.')
+        ? t(
+            'tools:fold.vertex.steps.fixOrPickAgainTouch',
+            'Tap a fix below, or tap Cancel and pick again.'
+          )
+        : t(
+            'tools:fold.vertex.steps.fixOrPickAgain',
+            'Click a fix below, or press Esc and pick again.'
+          )
       : host.coarse
-        ? t('tools:fold.vertex.steps.pickAgainReadTouch', 'Tap Cancel and pick again: the notice below says what to change.')
-        : t('tools:fold.vertex.steps.pickAgainRead', 'Press Esc and pick again: the notice below says what to change.');
+        ? t(
+            'tools:fold.vertex.steps.pickAgainReadTouch',
+            'Tap Cancel and pick again: the notice below says what to change.'
+          )
+        : t(
+            'tools:fold.vertex.steps.pickAgainRead',
+            'Press Esc and pick again: the notice below says what to change.'
+          );
     return {
       heading: t('tools:fold.window.instructions', 'Instructions'),
       items: [again],
@@ -585,16 +770,24 @@ function previewInstructions(
   if (isValleyMountain(vertex)) {
     // The kind or the order to choose sits above the button, which may hold the focus.
     const choice = controls.kind !== null || controls.order !== null;
-    const steps = valleyMountainInstructions(t, view, vertex, host, choice ? commitStep(t, 'swivel', host) : commitStepPlain(t, 'swivel', host));
+    const steps = valleyMountainInstructions(
+      t,
+      view,
+      vertex,
+      host,
+      choice ? commitStep(t, 'swivel', host) : commitStepPlain(t, 'swivel', host)
+    );
     return { ...steps, current: steps.items.length - 1, notes: [...steps.notes, ...queued] };
   }
   if (tool === 'swivel') {
     const steps = swivelPreviewSteps(t, vertex, host, controls);
     return { ...steps, notes: queued };
   }
+  // A spine landing on the hinge line only has nothing to aim: nothing to choose there.
+  const choose = tool === 'squash' && vertex.spineFixed ? [] : [chooseStep(t, tool, host)];
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
-    items: [chooseStep(t, tool, host), commitStep(t, tool, host)],
+    items: [...choose, commitStep(t, tool, host)],
     // The choices are optional, so the window leads with them and never marks them done.
     current: 0,
     notes: queued,
@@ -608,26 +801,46 @@ function fourthStepper(
   verbs: FoldToolWindowVerbs,
   readOnly: boolean
 ): FoldChoiceStepper | null {
-  return choiceStepper(t, t('tools:fold.vertex.ridge', 'Ridge'), vertex.fourth, vertex.fourths,
-    verbs.stepEmergent, readOnly, vertex.ridge ? swivelRidgeName(t, vertex.ridge) : undefined);
-
+  return choiceStepper(
+    t,
+    t('tools:fold.vertex.ridge', 'Ridge'),
+    vertex.fourth,
+    vertex.fourths,
+    verbs.stepEmergent,
+    readOnly,
+    vertex.ridge ? swivelRidgeName(t, vertex.ridge) : undefined
+  );
 }
 
 /** Whether the selected hinge region can fold with the current layers. */
 function emergentNote(t: TFunction, vertex: FoldVertexWindowView, host: FoldToolHost): string {
-  if (vertex.fourths > 0) return t('tools:fold.vertex.hingeRegionFits', 'The hinge crease lies in the selected region.');
+  if (vertex.fourths > 0)
+    return t('tools:fold.vertex.hingeRegionFits', 'The hinge crease lies in the selected region.');
   return host.coarse
-    ? t('tools:fold.vertex.hingeRegionBlockedTouch', 'This hinge region cannot fold with these layers. Tap another region or change the layers.')
-    : t('tools:fold.vertex.hingeRegionBlocked', 'This hinge region cannot fold with these layers. Click another region or change the layers.');
+    ? t(
+        'tools:fold.vertex.hingeRegionBlockedTouch',
+        'This hinge region cannot fold with these layers. Tap another region or change the layers.'
+      )
+    : t(
+        'tools:fold.vertex.hingeRegionBlocked',
+        'This hinge region cannot fold with these layers. Click another region or change the layers.'
+      );
 }
 
 /** The layers stepper's value: every layer, or the first few from the direction's side. */
 function layersValue(t: TFunction, vertex: FoldVertexWindowView): string {
   const { layers, fanLayers, direction } = vertex;
-  if (fanLayers === null || fanLayers >= layers) return t('tools:fold.vertex.layersAll', 'All {{count}}', { count: layers });
+  if (fanLayers === null || fanLayers >= layers)
+    return t('tools:fold.vertex.layersAll', 'All {{count}}', { count: layers });
   return direction === 'valley'
-    ? t('tools:fold.vertex.layersTop', 'Top {{count}} of {{total}}', { count: fanLayers, total: layers })
-    : t('tools:fold.vertex.layersBottom', 'Bottom {{count}} of {{total}}', { count: fanLayers, total: layers });
+    ? t('tools:fold.vertex.layersTop', 'Top {{count}} of {{total}}', {
+        count: fanLayers,
+        total: layers,
+      })
+    : t('tools:fold.vertex.layersBottom', 'Bottom {{count}} of {{total}}', {
+        count: fanLayers,
+        total: layers,
+      });
 }
 
 /**
@@ -647,17 +860,36 @@ function squashOpeningStepper(
   if (!squash) return null;
   const { layers, openings, opening } = squash;
   const valley = vertex.direction === 'valley';
-  return choiceStepper(
+  const label = valley
+    ? t('tools:fold.vertex.squashOpensUnder', 'Opens under')
+    : t('tools:fold.vertex.squashOpensOver', 'Opens over');
+  const value = valley
+    ? t('tools:fold.vertex.layersTop', 'Top {{count}} of {{total}}', {
+        count: opening,
+        total: layers,
+      })
+    : t('tools:fold.vertex.layersBottom', 'Bottom {{count}} of {{total}}', {
+        count: opening,
+        total: layers,
+      });
+  const stepper = choiceStepper(
     t,
-    valley ? t('tools:fold.vertex.squashOpensUnder', 'Opens under') : t('tools:fold.vertex.squashOpensOver', 'Opens over'),
+    label,
     Math.max(0, openings.indexOf(opening)),
     openings.length,
     verbs.stepSquashOpening,
     readOnly,
-    valley
-      ? t('tools:fold.vertex.layersTop', 'Top {{count}} of {{total}}', { count: opening, total: layers })
-      : t('tools:fold.vertex.layersBottom', 'Bottom {{count}} of {{total}}', { count: opening, total: layers })
+    value
   );
+  if (stepper || !squash.deeper || openings.length !== 1) return stepper;
+  // Refused between the walls, it opens deeper: where, even with one opening that lands.
+  const none = () => {};
+  return {
+    label,
+    value,
+    previous: { label: t('tools:fold.reverse.previous', 'Previous'), disabled: true, run: none },
+    next: { label: t('tools:fold.reverse.next', 'Next'), disabled: true, run: none },
+  };
 }
 
 /**
@@ -686,15 +918,27 @@ function lineByControl(
     const label =
       value === 'crease'
         ? petal
-          ? t('tools:fold.vertex.lineBy.hingeCreaseHelp', 'Click a precrease already across the flap')
-          : t('tools:fold.vertex.lineBy.creaseOrEdgeHelp', 'Click a crease or an edge already there')
+          ? t(
+              'tools:fold.vertex.lineBy.hingeCreaseHelp',
+              'Click a precrease already across the flap'
+            )
+          : t(
+              'tools:fold.vertex.lineBy.creaseOrEdgeHelp',
+              'Click a crease or an edge already there'
+            )
         : petal
-          ? t('tools:fold.vertex.lineBy.twoEndpointsHelp', 'Click the hinge’s two ends: the fold creases it')
+          ? t(
+              'tools:fold.vertex.lineBy.twoEndpointsHelp',
+              'Click the hinge’s two ends: the fold creases it'
+            )
           : t('tools:fold.vertex.lineBy.twoPointsHelp', 'Click two points on the line');
     return { value, short, label, disabled: false, reason: null };
   };
   return {
-    label: tool === 'petal' ? t('tools:fold.vertex.lineBy.hinge', 'Hinge') : t('tools:fold.vertex.lineBy.target', 'Lands on'),
+    label:
+      tool === 'petal'
+        ? t('tools:fold.vertex.lineBy.hinge', 'Hinge')
+        : t('tools:fold.vertex.lineBy.target', 'Lands on'),
     value: vertex.lineBy ?? 'crease',
     options: FOLD_LINE_BY.map(option),
     disabled: readOnly || !verbs.setVertexLineBy,
@@ -709,7 +953,8 @@ function lineByControl(
  * bold line, the lit paper the folded pane draws.
  */
 function previewNote(t: TFunction, vertex: FoldVertexWindowView): string | null {
-  if (vertex.tool === 'petal') return vertex.petalScores ? petalScoresNote(t, vertex.petalScores) : null;
+  if (vertex.tool === 'petal')
+    return vertex.petalScores ? petalScoresNote(t, vertex.petalScores) : null;
   if (isValleyMountain(vertex)) {
     return vertex.described
       ? t(
@@ -720,7 +965,10 @@ function previewNote(t: TFunction, vertex: FoldVertexWindowView): string | null 
   }
   if (vertex.tool === 'swivel') {
     return vertex.described
-      ? t('tools:fold.vertex.note.swivelPicture', 'The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.')
+      ? t(
+          'tools:fold.vertex.note.swivelPicture',
+          'The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.'
+        )
       : null;
   }
   return preconditionNote(t, vertex.tool);
@@ -780,17 +1028,57 @@ function swivelKindControl(
     options: FOLD_SWIVEL_KINDS.map((value) => ({
       value,
       short:
-        value === 'open' ? t('tools:fold.vertex.swivelOpen', 'Open') : t('tools:fold.vertex.swivelInside', 'Inside'),
+        value === 'open'
+          ? t('tools:fold.vertex.swivelOpen', 'Open')
+          : t('tools:fold.vertex.swivelInside', 'Inside'),
       label:
         value === 'open'
           ? t('tools:fold.vertex.swivelOpenHelp', 'Open swivel: the strip folds up on top')
-          : t('tools:fold.vertex.swivelInsideHelp', 'Inside swivel: the strip tucks between the layers'),
+          : t(
+              'tools:fold.vertex.swivelInsideHelp',
+              'Inside swivel: the strip tucks between the layers'
+            ),
       disabled: !lands(value),
       reason: lands(value) ? null : cannot,
     })),
     disabled: readOnly || !verbs.setSwivelKind,
     note: null,
     set: (kind) => verbs.setSwivelKind?.(kind),
+  };
+}
+
+/**
+ * A swivel's other end, once it is previewed and one of its creases runs on
+ * to another folded edge: the row that names that crease and goes on to the
+ * second swivel there, folded with this one. Null for every other fold, and
+ * while the other end is located.
+ */
+function otherEndControl(
+  t: TFunction,
+  vertex: FoldVertexWindowView,
+  verbs: FoldToolWindowVerbs,
+  readOnly: boolean
+): FoldVertexControls['otherEnd'] {
+  const end = vertex.otherEnd;
+  if (!isValleyMountain(vertex) || !end || end.locating) return null;
+  const note =
+    end.shared === 'behind'
+      ? t(
+          'tools:fold.vertex.otherEnd.behindRunsOn',
+          'The crease behind runs on to another folded edge.'
+        )
+      : end.shared === 'valley'
+        ? t('tools:fold.vertex.otherEnd.valleyRunsOn', 'The valley runs on to another folded edge.')
+        : t(
+            'tools:fold.vertex.otherEnd.mountainRunsOn',
+            'The mountain runs on to another folded edge.'
+          );
+  return {
+    label: t('tools:fold.vertex.otherEnd.label', 'Other end'),
+    action: t('tools:fold.vertex.otherEnd.action', 'Swivel there too'),
+    note,
+    disabled: readOnly || !verbs.swivelOtherEnd,
+    run: () => verbs.swivelOtherEnd?.(),
   };
 }
 
@@ -817,26 +1105,38 @@ export function vertexControls(
   const lands = (k: number) => !located || vertex.directions?.[k] !== false;
   const cannot = t('tools:fold.vertex.directionCannot', 'This way it cannot fold flat here.');
   return {
-    input: tool === 'swivel' ? {
-      label: t('tools:fold.vertex.input.label', 'Construct by'),
-      value: vertex.swivelInput ?? FOLD_SWIVEL_INPUT_DEFAULT,
-      options: [
-        { value: 'edge', short: t('tools:fold.vertex.input.edge', 'Edge onto line'), label: t('tools:fold.vertex.input.edgeHelp', 'Choose an edge and the line it should land on'), disabled: false, reason: null },
-        {
-          value: 'valley-mountain',
-          short: t('tools:fold.vertex.input.valleyMountain', 'Valley and mountain'),
-          label: t(
-            'tools:fold.vertex.input.valleyMountainHelp',
-            'Pick the valley and the mountain on the layer you see, meeting on a folded edge; the crease behind follows'
-          ),
-          disabled: false,
-          reason: null,
-        },
-      ],
-      disabled: readOnly || !verbs.setSwivelInput,
-      note: null,
-      set: mode => verbs.setSwivelInput?.(mode),
-    } : null,
+    input:
+      tool === 'swivel'
+        ? {
+            label: t('tools:fold.vertex.input.label', 'Construct by'),
+            value: vertex.swivelInput ?? FOLD_SWIVEL_INPUT_DEFAULT,
+            options: [
+              {
+                value: 'edge',
+                short: t('tools:fold.vertex.input.edge', 'Edge onto line'),
+                label: t(
+                  'tools:fold.vertex.input.edgeHelp',
+                  'Choose an edge and the line it should land on'
+                ),
+                disabled: false,
+                reason: null,
+              },
+              {
+                value: 'valley-mountain',
+                short: t('tools:fold.vertex.input.valleyMountain', 'Valley and mountain'),
+                label: t(
+                  'tools:fold.vertex.input.valleyMountainHelp',
+                  'Pick the valley and the mountain on the layer you see, meeting on a folded edge; the crease behind follows'
+                ),
+                disabled: false,
+                reason: null,
+              },
+            ],
+            disabled: readOnly || !verbs.setSwivelInput,
+            note: null,
+            set: (mode) => verbs.setSwivelInput?.(mode),
+          }
+        : null,
     hinge: squashHingeControl(t, vertex, verbs, readOnly),
     kind: swivelKindControl(t, vertex, verbs, readOnly, located),
     direction: offersDirection(vertex, clicked)
@@ -847,13 +1147,17 @@ export function vertexControls(
             {
               value: 'valley',
               label: t('tools:fold.vertex.valley', 'Valley'),
-              tooltip: lands(0) ? t('tools:fold.vertex.valleyTitle', 'Valley: the paper turns toward you') : cannot,
+              tooltip: lands(0)
+                ? t('tools:fold.vertex.valleyTitle', 'Valley: the paper turns toward you')
+                : cannot,
               ...(lands(0) ? {} : { disabled: true }),
             },
             {
               value: 'mountain',
               label: t('tools:fold.vertex.mountain', 'Mountain'),
-              tooltip: lands(1) ? t('tools:fold.vertex.mountainTitle', 'Mountain: the paper turns away from you') : cannot,
+              tooltip: lands(1)
+                ? t('tools:fold.vertex.mountainTitle', 'Mountain: the paper turns away from you')
+                : cannot,
               ...(lands(1) ? {} : { disabled: true }),
             },
           ],
@@ -862,9 +1166,10 @@ export function vertexControls(
         }
       : null,
     lineBy: lineByControl(t, vertex, verbs, readOnly),
-    // Where a squash's spine lands: the bold line on the folded pane, moved by a click there.
+    // Where a squash's spine lands: the bold line on the folded pane, moved by
+    // a click there. Never offered where it lands on the hinge line only.
     target:
-      tool === 'squash' && located
+      tool === 'squash' && located && !vertex.spineFixed
         ? {
             label: t('tools:fold.vertex.target', 'Spine lands on'),
             value:
@@ -873,10 +1178,15 @@ export function vertexControls(
                 : t('tools:fold.vertex.targetPoint', 'The point clicked'),
             reset:
               vertex.target === 'point' && resetSquashTarget
-                ? { label: t('tools:fold.vertex.reset', 'Back to the hinge'), disabled: readOnly, run: resetSquashTarget }
+                ? {
+                    label: t('tools:fold.vertex.reset', 'Back to the hinge'),
+                    disabled: readOnly,
+                    run: resetSquashTarget,
+                  }
                 : null,
           }
         : null,
+    otherEnd: located ? otherEndControl(t, vertex, verbs, readOnly) : null,
     // Where a squash of several plies opens: between its walls unless stepped.
     opening: located ? squashOpeningStepper(t, vertex, verbs, readOnly) : null,
     emergent: ridges && located ? fourthStepper(t, vertex, verbs, readOnly) : null,
@@ -895,7 +1205,14 @@ export function vertexControls(
           )
         : null,
     order: located
-      ? choiceStepper(t, t('tools:fold.reverse.order', 'Layer order'), vertex.order, vertex.orders, verbs.stepOrder, readOnly)
+      ? choiceStepper(
+          t,
+          t('tools:fold.reverse.order', 'Layer order'),
+          vertex.order,
+          vertex.orders,
+          verbs.stepOrder,
+          readOnly
+        )
       : null,
     note: clicked ? previewNote(t, vertex) : preconditionNote(t, tool),
   };
@@ -916,48 +1233,80 @@ export function vertexToolWindow(
   // A swivel by its valley and mountain locates its lines with the line
   // modes, the select named by the line it locates now.
   const valleyMountain = isValleyMountain(vertex);
-  const locatingValley = valleyMountain && !vertex.lineTaken;
+  // The valley, taken before the mountain is located: at the other end, not
+  // where the mountain is the crease the two share and the valley comes last.
+  const locatingValley = valleyMountain && takesValley(vertex);
   // So does a squash its drawn hinge, until it is taken.
   const locatingHinge = isLocatingHinge(vertex);
   const lineMode = valleyMountain
     ? {
         ...lineModeSelect(t, view, verbs),
-        label: locatingValley
+        label: !vertex.lineTaken
           ? t('tools:fold.vertex.valleyMountain.valleyLine', 'Valley line')
           : t('tools:fold.vertex.valleyMountain.mountainLine', 'Mountain line'),
       }
     : locatingHinge
-      ? { ...lineModeSelect(t, view, verbs), label: t('tools:fold.vertex.squashHinge.lineMode', 'Hinge line') }
+      ? {
+          ...lineModeSelect(t, view, verbs),
+          label: t('tools:fold.vertex.squashHinge.lineMode', 'Hinge line'),
+        }
       : null;
-  const swivelForm = valleyMountain ? ('valley-mountain' as const) : vertex.onFold ? ('fold' as const) : ('edge' as const);
+  const swivelForm = valleyMountain
+    ? ('valley-mountain' as const)
+    : vertex.onFold
+      ? ('fold' as const)
+      : ('edge' as const);
   if (!preview || locatingValley || locatingHinge) {
     const controls = vertexControls(t, vertex, verbs, readOnly, host, false);
     return {
       phase: 'locate',
       title,
-      meta: settingsMeta(t, [controls.direction, controls.lineBy, controls.input, controls.hinge, lineMode].filter(Boolean).length),
+      meta: settingsMeta(
+        t,
+        [controls.direction, controls.lineBy, controls.input, controls.hinge, lineMode].filter(
+          Boolean
+        ).length
+      ),
       instructions: locateInstructions(t, view, vertex, host),
       lineMode,
       kind: null,
       movingSide: null,
       layers: null,
-      refusal: preview?.refused ? foldRefusalNotice(t, preview.refused, {
-        kind: 'vertex', readOnly, ...sectionFlapNames(null), vertex: { tool, ...(tool === 'swivel' ? { swivel: swivelForm } : {}) },
-      }, verbs) : null,
+      refusal: preview?.refused
+        ? foldRefusalNotice(
+            t,
+            preview.refused,
+            {
+              kind: 'vertex',
+              readOnly,
+              ...sectionFlapNames(null),
+              vertex: { tool, ...(tool === 'swivel' ? { swivel: swivelForm } : {}) },
+            },
+            verbs
+          )
+        : null,
       divide: null,
       vertex: controls,
       // The valley, or the hinge, is taken with Enter, or this button, once a line is located.
-      footer: locatingValley || locatingHinge ? {
-        cancel: { label: t('tools:fold.window.cancel', 'Cancel'), shortcut: 'viewport.cancel', disabled: false, run: verbs.cancel },
-        commit: {
-          label: locatingHinge
-            ? t('tools:fold.vertex.squashHinge.use', 'Use as the hinge')
-            : t('tools:fold.vertex.valleyMountain.useValley', 'Use as the valley'),
-          shortcut: 'fold.commit',
-          disabled: readOnly || !vertex.lineLocated || preview?.refused != null,
-          run: verbs.commit,
-        },
-      } : null,
+      footer:
+        locatingValley || locatingHinge
+          ? {
+              cancel: {
+                label: t('tools:fold.window.cancel', 'Cancel'),
+                shortcut: 'viewport.cancel',
+                disabled: false,
+                run: verbs.cancel,
+              },
+              commit: {
+                label: locatingHinge
+                  ? t('tools:fold.vertex.squashHinge.use', 'Use as the hinge')
+                  : t('tools:fold.vertex.valleyMountain.useValley', 'Use as the valley'),
+                shortcut: 'fold.commit',
+                disabled: readOnly || !vertex.lineLocated || preview?.refused != null,
+                run: verbs.commit,
+              },
+            }
+          : null,
     };
   }
   const controls = vertexControls(t, vertex, verbs, readOnly, host, true);
@@ -997,7 +1346,14 @@ export function vertexToolWindow(
     phase: 'preview',
     title,
     meta: settingsMeta(t, [...settings, lineMode].filter(Boolean).length),
-    instructions: previewInstructions(t, vertex, host, view, (refusal?.actions.length ?? 0) > 0, controls),
+    instructions: previewInstructions(
+      t,
+      vertex,
+      host,
+      view,
+      (refusal?.actions.length ?? 0) > 0,
+      controls
+    ),
     lineMode,
     kind: null,
     movingSide: null,

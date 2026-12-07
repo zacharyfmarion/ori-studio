@@ -35,18 +35,23 @@ export interface LazyModuleOptions {
   readonly reload?: boolean;
 }
 
-export function lazyModule<T>(importer: () => Promise<T>, options: LazyModuleOptions = {}): LazyModule<T> {
+export function lazyModule<T>(
+  importer: () => Promise<T>,
+  options: LazyModuleOptions = {}
+): LazyModule<T> {
   let loading: Promise<T> | null = null;
   let loaded: T | null = null;
   const listeners = new Set<() => void>();
 
   const load = (): Promise<T> => {
     if (loading) return loading;
-    const pending = (options.reload === false ? importer() : importOrReload(importer)).then((module) => {
-      loaded = module;
-      for (const listener of listeners) listener();
-      return module;
-    });
+    const pending = (options.reload === false ? importer() : importOrReload(importer)).then(
+      (module) => {
+        loaded = module;
+        for (const listener of listeners) listener();
+        return module;
+      }
+    );
     pending.catch(() => {
       if (loading === pending) loading = null;
     });

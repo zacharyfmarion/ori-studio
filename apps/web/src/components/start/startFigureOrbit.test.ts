@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeAngle } from '../../lib/simulatorOrbit';
+import { normalizeAngle } from '../../paper3d/orbit/simulatorOrbit';
 import {
   START_FIGURE_HOLD_MS,
   START_FIGURE_TURN_PERIOD_MS,
@@ -45,11 +45,7 @@ describe('one axis', () => {
     // The point of the module, asserted structurally: pitch is not
     // representable here, so nothing can drift it. A change that reintroduces
     // it has to change this test, which is the intent.
-    expect(Object.keys(initialStartFigureOrbit(CONFIG)).sort()).toEqual([
-      'holdMs',
-      'mode',
-      'yaw',
-    ]);
+    expect(Object.keys(initialStartFigureOrbit(CONFIG)).sort()).toEqual(['holdMs', 'mode', 'yaw']);
   });
 
   it('takes no vertical delta at all', () => {
@@ -71,10 +67,7 @@ describe('the turn', () => {
   });
 
   it('keeps turning the same way past a full revolution', () => {
-    const travelled = travel(
-      initialStartFigureOrbit(CONFIG),
-      START_FIGURE_TURN_PERIOD_MS * 2.5
-    );
+    const travelled = travel(initialStartFigureOrbit(CONFIG), START_FIGURE_TURN_PERIOD_MS * 2.5);
     expect(travelled).toBeCloseTo(Math.PI * 5, 1);
   });
 

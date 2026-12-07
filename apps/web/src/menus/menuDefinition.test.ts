@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { isMenuActionId } from '../commands/menuActions';
-import { FOLD_MODEL_TURNS, FOLD_MODEL_VERB_SHORTCUTS, FOLD_TOOL_SHORTCUTS } from '../fold/tools/foldToolCatalog';
+import {
+  FOLD_MODEL_TURNS,
+  FOLD_MODEL_VERB_SHORTCUTS,
+  FOLD_TOOL_SHORTCUTS,
+} from '../fold/tools/foldToolCatalog';
 import type { WorkspaceCapabilities } from '../lib/workspaceCapabilities';
 import { getMenuBarDef, type MenuItemDef } from './menuDefinition';
 import { nativeMenuOptions } from './nativeMenu';
@@ -34,7 +38,9 @@ describe('web menu definition', () => {
     const rows = (resolution?: Parameters<typeof getMenuBarDef>[0]) => {
       const fold = getMenuBarDef(resolution).find((menu) => menu.label === 'Fold');
       return Object.fromEntries(
-        (fold?.items ?? []).flatMap((item) => (item.type === 'action' ? [[item.id, item.shortcut]] : []))
+        (fold?.items ?? []).flatMap((item) =>
+          item.type === 'action' ? [[item.id, item.shortcut]] : []
+        )
       );
     };
     expect(rows()).toMatchObject({
@@ -53,11 +59,11 @@ describe('web menu definition', () => {
     expect(rows()['fold.rotate-cw']).toBeUndefined();
     expect(rows()['fold.rotate-ccw']).toBeUndefined();
     // The keys the canvas runs are the ones the rail and the window name.
-    expect([FOLD_TOOL_SHORTCUTS.valley, FOLD_TOOL_SHORTCUTS.mountain, FOLD_TOOL_SHORTCUTS.precrease]).toEqual([
-      'fold.toolValley',
-      'fold.toolMountain',
-      'fold.toolPrecrease',
-    ]);
+    expect([
+      FOLD_TOOL_SHORTCUTS.valley,
+      FOLD_TOOL_SHORTCUTS.mountain,
+      FOLD_TOOL_SHORTCUTS.precrease,
+    ]).toEqual(['fold.toolValley', 'fold.toolMountain', 'fold.toolPrecrease']);
     expect(FOLD_TOOL_SHORTCUTS.rotate).toBe('fold.rotate');
     expect(FOLD_MODEL_VERB_SHORTCUTS).toEqual({ 'turn-over': 'fold.turnOver' });
     expect(FOLD_MODEL_TURNS).toEqual({ 'turn-over': { kind: 'turn-over', axis: 'vertical' } });
@@ -70,7 +76,8 @@ describe('web menu definition', () => {
     const options = nativeMenuOptions(fold, {} as WorkspaceCapabilities, undefined);
     const items = options.flatMap((menu) => ('items' in menu ? (menu.items ?? []) : []));
     const row = (id: string) =>
-      items.find((item) => typeof item === 'object' && 'id' in item && item.id === id) as { accelerator?: string } | undefined;
+      items.find((item) => typeof item === 'object' && 'id' in item && item.id === id) as
+        { accelerator?: string } | undefined;
     expect(row('fold.valley')).toBeDefined();
     expect(row('fold.valley')?.accelerator).toBeUndefined();
     expect(row('fold.turn-over')).toBeDefined();

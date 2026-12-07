@@ -530,6 +530,19 @@ jobs:
           # `publish` items in implementation-plans/desktop-auto-update.md.
           uploadUpdaterJson: false
 
+      - name: Verify the AppImage uses the host Wayland client
+        if: startsWith(matrix.name, 'linux')
+        run: |
+          set -euo pipefail
+          image=$(realpath target/${{ matrix.target }}/release/bundle/appimage/*.AppImage)
+          cd "$(mktemp -d)"
+          "$image" --appimage-extract > /dev/null
+          bundled=$(find squashfs-root -name 'libwayland-client.so*' -print -quit)
+          if [[ -n "$bundled" ]]; then
+            echo "::error::$bundled can prevent host Mesa from initializing EGL on Wayland (#643)"
+            exit 1
+          fi
+
       # One artifact per platform, globbed explicitly. Deliberately not the
       # action's uploader — see the note above. The `.app` is left out: it is
       # large and the DMG already contains it.
@@ -605,10 +618,11 @@ jobs:
             echo
             if [ "$IS_RELEASE" = "true" ]; then
               echo "The GitHub Release is still a **draft**. Publish it as a *prerelease*,"
+              echo "attach the updater manifest with \`./scripts/publish-updater-manifest.sh ${VERSION}\`,"
               echo "install it, then arm it with:"
               echo
               echo '```'
-              echo "gh release edit v${VERSION} --prerelease=false"
+              echo "gh release edit v${VERSION} --prerelease=false --latest"
               echo '```'
             else
               echo "Artifacts are attached to this workflow run — download them from the"

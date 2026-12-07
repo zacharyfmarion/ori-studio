@@ -14,5 +14,5 @@ const PARAMETERS: Partial<Record<NonNullable<AnnotateTool>, readonly AnnotateToo
 };
 
 export function annotateToolParameters(tool: AnnotateTool): readonly AnnotateToolParameter[] {
-  return tool === null ? [] : PARAMETERS[tool] ?? [];
+  return tool === null ? [] : (PARAMETERS[tool] ?? []);
 }

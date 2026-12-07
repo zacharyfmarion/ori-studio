@@ -52,7 +52,12 @@ export function annotationEventKind(
   annotation: Pick<KnownDiagramAnnotation, 'kind' | 'fill' | 'radius' | 'size'>
 ): DiagramAnnotationTool {
   if (isSolidArrow(annotation)) return 'solid_arrow';
-  if (annotation.kind === 'zoom' && annotation.radius === undefined && annotation.size !== undefined) return 'enlarge_frame';
+  if (
+    annotation.kind === 'zoom' &&
+    annotation.radius === undefined &&
+    annotation.size !== undefined
+  )
+    return 'enlarge_frame';
   return ANNOTATION_TOOL[annotation.kind];
 }
 
@@ -61,7 +66,9 @@ export function annotationEventKind(
  * name, or `custom` — never its value — for a kind that has a colour; none
  * for any other.
  */
-export function annotationEventColor(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color'>): DiagramAnnotationColor | undefined {
+export function annotationEventColor(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color'>
+): DiagramAnnotationColor | undefined {
   return carriesColor(annotation.kind) ? annotationColorName(annotation.color) : undefined;
 }
 
@@ -82,7 +89,9 @@ export function xrayDepthBucket(depth: number): DiagramXRayDepthBucket {
 }
 
 /** A star's fill as the analytics events name it (Revision 3): `filled` with ink, or an `outline`. */
-export function starFillName(annotation: Pick<KnownDiagramAnnotation, 'fill'>): DiagramStarFillName {
+export function starFillName(
+  annotation: Pick<KnownDiagramAnnotation, 'fill'>
+): DiagramStarFillName {
   return annotation.fill === 'black' ? 'filled' : 'outline';
 }
 
@@ -91,7 +100,9 @@ export function starFillName(annotation: Pick<KnownDiagramAnnotation, 'fill'>): 
  * a solid line's colour by name, a label's colour, Bold, halo and size, and
  * a star's fill (Revision 3); nothing for any other mark.
  */
-export function annotationEventDetail(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color' | 'bold' | 'halo' | 'sizePt' | 'fill'>): {
+export function annotationEventDetail(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color' | 'bold' | 'halo' | 'sizePt' | 'fill'>
+): {
   color?: DiagramAnnotationColor;
   bold?: DiagramTextToggle;
   halo?: DiagramTextToggle;

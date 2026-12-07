@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DASH_PRESETS, dashPresetOf, dashPresetRuns } from './paperDashPresets';
-import {
-  DEFAULT_PAPER_STYLE,
-  ORIEDITA_MOUNTAIN_DASH_MULTIPLES,
-  type Pen,
-} from './paperStyle';
+import { DEFAULT_PAPER_STYLE, ORIEDITA_MOUNTAIN_DASH_MULTIPLES, type Pen } from './paperStyle';
 
 const pen = (dash: number[] | null): Pen => ({ ...DEFAULT_PAPER_STYLE.edges, dash });
 

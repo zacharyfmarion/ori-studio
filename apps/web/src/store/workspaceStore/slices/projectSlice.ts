@@ -1,3 +1,4 @@
+import { foldedFiguresWithSpatialScenes } from '../../../cp-workspace/folded/settledSpatialFigures';
 import {
   activeDesignTab,
   createDesignTab,
@@ -41,8 +42,11 @@ import { referencesResultsSnapshot } from '../../../cp-workspace/references/refe
 import { DEFAULT_REFERENCES_SETTINGS, restoredReferencesState } from './referencesSlice';
 import { reportError } from '../../../monitoring';
 import { ProjectFileFormatError } from '../../../lib/projectFileError';
-import { createBoxPleatDesignState,
-  createExploriDesignState, createTreemakerDesignState } from '../designContent';
+import {
+  createBoxPleatDesignState,
+  createExploriDesignState,
+  createTreemakerDesignState,
+} from '../designContent';
 import { parseExploriDocument } from '../../../explori/document';
 import { BP_TREE_SYMMETRY_ANGLE, defaultBpDocumentSymmetry } from '../../../lib/bpTreeSymmetry';
 import type { SerializedDockview } from 'dockview';
@@ -74,6 +78,7 @@ import {
 } from '../../../lib/creaseExportFold';
 import type { LayerOrderApplied } from '../../../lib/layerOrder/layerOrderRequest';
 import { layerOrderRegionOfLines } from '../../../cp-workspace/regions/layerOrderRegion';
+import { exportFoldHold } from '../../../cp-workspace/export/exportFoldHold';
 import { hexToRgbColor } from '../../../lib/rgbColor';
 import {
   bucketCount,
@@ -81,6 +86,7 @@ import {
   creasePatternSpreadProperties,
   DESIGN_TAB_COUNT_BUCKETS,
   track,
+  trackCountedUse,
   trackCreasePatternExported,
   type CreasePatternFoldedFigure,
   type DesignTabSource,
@@ -95,6 +101,9 @@ import {
   foldedFigureModelFromOrieditaMetadata,
 } from '../../../lib/orieditaNativeMetadata';
 import type { OristudioCpFoldedFigureModel } from '../../../engine/oristudioCpTypes';
+import { documentHasAuxLines } from '../../../cp-workspace/sheets/simulationLines';
+import { foldTextStatingAuxLines } from '../../../lib/simulationAuxLines';
+import { selectCpAuxLinesAreFacets } from '../cpSimulationAuxLines';
 import {
   buildSegmentSubFold,
   isSegmentImageFormat,
@@ -130,10 +139,7 @@ import {
   ORIEDITA_GRID_SCALE_DEFAULTS,
   textCoordinate,
 } from '../../../lib/creasePatternViewport';
-import {
-  importedCpLineage,
-  markCpLineageEdited,
-} from '../../../lib/oristudioCpLineage';
+import { importedCpLineage, markCpLineageEdited } from '../../../lib/oristudioCpLineage';
 import { IMAGE_TOTAL_BYTES_WARN, totalCpImageBytes } from '../../../cp-workspace/images/cpImage';
 import {
   foldedFoldDocument,
@@ -168,6 +174,9 @@ import {
   linkFoldedFigureSpreads,
 } from '../../../cp-workspace/folded/foldedFigureSpreads';
 import { noteFoldedFigureIds } from '../../../cp-workspace/folded/foldedFigureIds';
+import { linkHeldSpots } from '../../../cp-workspace/held/heldFacesFile';
+import { reanchoredHeldSpots, type HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
+import { ensureCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
 import { discardCpDocumentState } from '../cpDocumentState';
 import { cpHistoryDocumentOf, withCpHistoryEntry } from '../cpHistory';
 import {
@@ -293,7 +302,10 @@ import type {
   WorkspaceState,
 } from '../types';
 import { retainFoldedFigureHandles } from '../../../cp-workspace/folded/foldedFigureHandles';
-import { foldedFiguresAtRest, foldedSelectionAtRest } from '../../../cp-workspace/folded/foldedFiguresAtRest';
+import {
+  foldedFiguresAtRest,
+  foldedSelectionAtRest,
+} from '../../../cp-workspace/folded/foldedFiguresAtRest';
 import { folded3dExportHandles } from '../../../cp-workspace/folded/foldedFigureInterchange';
 import type { FoldDocument } from '../../../engine/types';
 import type {
@@ -305,9 +317,14 @@ import type {
 } from '../../../engine/oristudioCpTypes';
 
 /** The folded figure beside a crease pattern, as the analytics name it: its style, or none. */
-function creasePatternFoldedFigureName(style: PaperExportStyleChoice | null): CreasePatternFoldedFigure {
+function creasePatternFoldedFigureName(
+  style: PaperExportStyleChoice | null
+): CreasePatternFoldedFigure {
   if (style === null) return 'none';
-  return paperStyleChoiceName(style, paperPresetRows(useSettingsStore.getState().paperStyle.presets));
+  return paperStyleChoiceName(
+    style,
+    paperPresetRows(useSettingsStore.getState().paperStyle.presets)
+  );
 }
 
 /**
@@ -318,7 +335,10 @@ function creasePatternFoldedFigureName(style: PaperExportStyleChoice | null): Cr
 function recordCreasePatternImageExport(
   format: 'svg' | 'png',
   options: CreaseExportOptions,
-  content: Pick<CreaseExportContent, 'foldedFigure' | 'foldedFigureLayerOrder' | 'foldedFigureSpread'>
+  content: Pick<
+    CreaseExportContent,
+    'foldedFigure' | 'foldedFigureLayerOrder' | 'foldedFigureSpread'
+  >
 ): void {
   const style = options.includeFoldedFigure ? options.foldedFigureStyle : null;
   if (style !== null) {
@@ -329,6 +349,8 @@ function recordCreasePatternImageExport(
   const drawn = style !== null && content.foldedFigure !== null;
   trackCreasePatternExported({
     format,
+    pngScale: options.pngScale,
+    lineWidth: options.lineWidth,
     foldedFigure: creasePatternFoldedFigureName(style),
     layerOrder: foldedFigureLayerOrderName(drawn, content.foldedFigureLayerOrder),
     // What the file has, not what was asked: a spread that could not be made is none.
@@ -337,15 +359,16 @@ function recordCreasePatternImageExport(
 }
 
 /** Whose layer order a drawn figure is in, as the analytics name it: `default` without a figure. */
-function foldedFigureLayerOrderName(drawn: boolean, order: CreaseExportContent['foldedFigureLayerOrder']): 'default' | 'chosen' {
+function foldedFigureLayerOrderName(
+  drawn: boolean,
+  order: CreaseExportContent['foldedFigureLayerOrder']
+): 'default' | 'chosen' {
   return drawn && order === 'chosen' ? 'chosen' : 'default';
 }
 
 function nowIso(): string {
   return new Date().toISOString();
 }
-
-
 
 /**
  * An undo entry for a step taken from the state the store held. `document` is
@@ -359,7 +382,8 @@ function cpHistoryEntry(
   annotations: CanvasAnnotation[],
   foldedFigures: OristudioCpFoldedFigureEntry[],
   activeFoldedFigureId: string | null,
-  inlineSimulations: InlineSimulation[]
+  inlineSimulations: InlineSimulation[],
+  heldSpots: readonly HeldSpotEntry[]
 ): OristudioCpHistoryEntry {
   // As they were before any press still running: never a figure that waits on a
   // fold an undo will have taken from it (`foldedFiguresAtRest.ts`).
@@ -380,11 +404,13 @@ function cpHistoryEntry(
     // crease edit was made alongside, with the provenance that decides whether
     // they read as out of date.
     inlineSimulations,
+    // And the sheets' held spots, so each entry says what they were, as an
+    // overlay entry does (`pushOverlayHistoryEntry`).
+    heldSpots,
     label,
     timestamp: nowIso(),
   };
 }
-
 
 function importedSourceFromNativeSource(
   source: { format: string; filename: string; path: string | null } | null | undefined
@@ -427,9 +453,7 @@ export function cancelOristudioCamvRefresh(): void {
  * document-load paths, which want the overlay populated as part of opening a document.
  * Interactive edits use the deferred `scheduleOristudioCamvRefresh` instead.
  */
-async function refreshAlwaysOnCamvDiagnostics(
-  documentState: OristudioCpDocumentState
-): Promise<{
+async function refreshAlwaysOnCamvDiagnostics(documentState: OristudioCpDocumentState): Promise<{
   documentState: OristudioCpDocumentState;
   camvResult: OristudioCpCommandResult | null;
 }> {
@@ -511,9 +535,13 @@ function oristudioCpSelectionAfterCommand(
   }
 
   return {
-    lines: selection.lines.filter((id) => id >= 1 && id <= document.crease_pattern.line_segments.length),
+    lines: selection.lines.filter(
+      (id) => id >= 1 && id <= document.crease_pattern.line_segments.length
+    ),
     points: selection.points.filter((id) => id >= 1 && id <= document.crease_pattern.points.length),
-    circles: selection.circles.filter((id) => id >= 1 && id <= document.crease_pattern.circles.length),
+    circles: selection.circles.filter(
+      (id) => id >= 1 && id <= document.crease_pattern.circles.length
+    ),
     texts: selection.texts.filter((id) => id >= 1 && id <= document.crease_pattern.texts.length),
     faces: selection.faces,
   };
@@ -551,10 +579,7 @@ function normalizeOristudioCpGridPatch(
   return next;
 }
 
-function oristudioCpGridEquals(
-  a: OristudioCpGridMetadata,
-  b: OristudioCpGridMetadata
-): boolean {
+function oristudioCpGridEquals(a: OristudioCpGridMetadata, b: OristudioCpGridMetadata): boolean {
   return (
     a.grid_size === b.grid_size &&
     a.interval_grid_size === b.interval_grid_size &&
@@ -653,13 +678,18 @@ async function confirmDiscardDirty(isDirty: () => boolean): Promise<boolean> {
 }
 
 /**
- * Fold one crease pattern for an export preview.
+ * Fold one crease pattern for an export preview: the Export dialog's, a
+ * sheet's export's and the Share card's. It holds still the face its sheet's
+ * folds hold in Edit — the sheet's picked spot among `heldSpots`, read as it
+ * folds, or the middle of its paper (`exportFoldHold`) — so the figure comes
+ * out as Edit shows it.
  *
  * Ephemeral by design: the figure never becomes a canvas entry, so exporting
  * leaves no folded model, no history entry, and no dirty flag behind.
  */
 async function foldExportSegment(
   documentState: OristudioCpDocumentState | null,
+  heldSpots: readonly HeldSpotEntry[],
   fold: FoldDocument,
   segment: CpSegment | null,
   settings: CreaseExportFoldedFigureSettings,
@@ -667,15 +697,22 @@ async function foldExportSegment(
 ): Promise<CreaseExportFoldResult> {
   if (!documentState) throw new Error('No editable crease-pattern document is loaded');
   try {
+    const { document } = documentState;
+    const placed = transform ?? cpModelToFoldTransform(fold, document);
     return await foldSegmentForExport(
       // An export-preview fold is not something the user can see or point at,
       // so it is not addressable by a Stop aimed at the fold on the canvas.
       createCpFoldRuntime(FOLD_RUN_NONE),
-      documentState.document,
+      document,
       segment,
+      await exportFoldHold(
+        document,
+        foldableLineIdsForSegment(document, segment, placed),
+        heldSpots
+      ),
       exportFoldedFigureModel(documentState, settings),
       settings.foldCase,
-      transform ?? cpModelToFoldTransform(fold, documentState.document)
+      placed
     );
   } catch (error) {
     // Kernel failures arrive as wasm error envelopes, not Errors; the dialog
@@ -724,15 +761,22 @@ function exportLayerOrderHost(
   transform?: CpModelToFoldTransform
 ): CreaseExportLayerOrderHost {
   return {
-    foldInOrder: (_segment, settings, order) => foldExportSegmentInOrder(current(), fold, settings, order, transform),
+    foldInOrder: (_segment, settings, order) =>
+      foldExportSegmentInOrder(current(), fold, settings, order, transform),
     region: async (segment) => {
       const document = current()?.document;
       if (!document) return null;
-      const lineIds = foldableLineIdsForSegment(document, segment, transform ?? cpModelToFoldTransform(fold, document));
+      const lineIds = foldableLineIdsForSegment(
+        document,
+        segment,
+        transform ?? cpModelToFoldTransform(fold, document)
+      );
       return layerOrderRegionOfLines(document, lineIds);
     },
     lineStyle: state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE,
     lineWidth: state.oristudioCpViewport.lineWidth ?? DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
+    foldAngleDisplay:
+      state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
     documentName: state.workspaceTitle,
   };
 }
@@ -747,8 +791,7 @@ function exportFoldedFigureModel(
   settings: CreaseExportFoldedFigureSettings
 ): OristudioCpFoldedFigureModel {
   const base =
-    foldedFigureModelFromOrieditaMetadata(documentState.document.metadata) ??
-    DEFAULT_FOLDED_MODEL;
+    foldedFigureModelFromOrieditaMetadata(documentState.document.metadata) ?? DEFAULT_FOLDED_MODEL;
   return {
     ...base,
     state: settings.side,
@@ -809,6 +852,16 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
    * one the panel drives -- because in GPU-render mode positions never cross to
    * the main thread on their own.
    */
+  /**
+   * The document's FOLD export saying what its aux lines are when the file
+   * would otherwise imply the other (`foldTextStatingAuxLines`). A document
+   * with none has nothing to say, and its export is left unparsed.
+   */
+  const statingAuxLines = (document: OristudioCpDocumentSnapshot, text: string): string =>
+    documentHasAuxLines(document)
+      ? foldTextStatingAuxLines(text, selectCpAuxLinesAreFacets(get()))
+      : text;
+
   const readFoldedGeometry = async (): Promise<FoldedMesh | null> => {
     if (!get().foldArtifacts) {
       set({ projectMessage: 'Simulate a crease pattern before exporting its folded form' });
@@ -828,6 +881,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         positions: new Float32Array(snapshot.positions),
         triangles: new Uint32Array(snapshot.triangles),
         foldPercent: snapshot.foldPercent,
+        auxLines: new Float32Array(snapshot.auxLines),
       };
     } catch {
       // requireSession throws when the worker is running but holds no model.
@@ -867,7 +921,13 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       // design has no kernel handle, so the dialog disables the option.
       foldSegment: get().oristudioCpDocument
         ? (segment, settings) =>
-            foldExportSegment(get().oristudioCpDocument, fold, segment, settings)
+            foldExportSegment(
+              get().oristudioCpDocument,
+              get().oristudioCpHeldSpots,
+              fold,
+              segment,
+              settings
+            )
         : null,
       layerOrderHost: get().oristudioCpDocument
         ? exportLayerOrderHost(get(), () => get().oristudioCpDocument, fold)
@@ -928,7 +988,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
                 get().oristudioCpAnnotations,
                 get().oristudioCpFoldedFigures,
                 get().oristudioCpActiveFoldedFigureId,
-                get().oristudioCpInlineSimulations
+                get().oristudioCpInlineSimulations,
+                get().oristudioCpHeldSpots
               )
             )
           : get().oristudioCpHistoryPast,
@@ -995,7 +1056,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           get().oristudioCpAnnotations,
           get().oristudioCpFoldedFigures,
           get().oristudioCpActiveFoldedFigureId,
-          get().oristudioCpInlineSimulations
+          get().oristudioCpInlineSimulations,
+          get().oristudioCpHeldSpots
         ),
         selectedLines: change.before,
       }),
@@ -1034,13 +1096,18 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     } = {}
   ) => {
     set({ status: 'loading_engine', error: null, projectMessage: null });
-    await releaseEditableCreasePattern();
     // Before the tree is installed, so the install lands on the tab that survives.
     // A tree opened on its own is a new project, so the project documents (the
     // diagram, the fold sequences) go too.
-    if (source.replacesProject !== false) set({ ...discardAllDesigns(), ...discardProjectDocuments() });
+    if (source.replacesProject !== false)
+      set({ ...discardAllDesigns(), ...discardProjectDocuments() });
     const api = await getEngine();
     const snapshot = await loadTreeFromText(api, text);
+    // The open crease pattern goes once the tree has loaded, not before: Open
+    // sends every file it does not recognise here, a picture included. Released
+    // first, a file that failed left the canvas showing a pattern the kernel no
+    // longer held, so nothing could edit or fold it or read its sheets.
+    await releaseEditableCreasePattern();
     const filename = source.filename ?? defaultNativeFilename('Untitled');
     const title = source.title ?? basenameWithoutProjectExtension(filename);
     const editCanvasState = source.preserveEditCanvas
@@ -1080,7 +1147,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       // truth, and installing a tree replaces the arm outright, so any box-pleat
       // document the tab held is gone by construction rather than by assignment.
       // Spread last so a preserved canvas wins over the resets above.
-      ...editCanvasState});
+      ...editCanvasState,
+    });
   };
 
   const loadCreasePattern = async (
@@ -1096,15 +1164,14 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     const filename = source.filename;
     const path = source.path ?? null;
     const format = importedCreasePatternFormat(filename);
-    await releaseEditableCreasePattern();
     let parsed: ImportedCreasePatternResult;
-    let oristudioCpDocument: Awaited<
-      ReturnType<typeof loadOristudioCpDocumentFromText>
-    > | null = null;
+    let oristudioCpDocument: Awaited<ReturnType<typeof loadOristudioCpDocumentFromText>> | null =
+      null;
     let oristudioCpCamvResult: OristudioCpCommandResult | null = null;
     let oristudioCpRuntimeError: string | null = null;
 
     if (format === 'ori' || format === 'orh') {
+      await releaseEditableCreasePattern();
       try {
         oristudioCpDocument = await loadOristudioCpDocumentFromText(text, {
           format,
@@ -1144,6 +1211,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         filename,
         path,
       });
+      // Only a file that has been read replaces the open pattern (see `loadText`).
+      await releaseEditableCreasePattern();
       try {
         oristudioCpDocument = await loadOristudioCpDocumentFromText(text, {
           format,
@@ -1257,7 +1326,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       oristudioCpAnnotations: importedTextAnnotations,
       oristudioCpDocumentExtensions: {},
       nativeProjectExtensions: {},
-    nativeUnknownDesigns: [],
+      nativeUnknownDesigns: [],
       projectLoadId: get().projectLoadId + 1,
       currentFileName: filename,
       currentFilePath: source.path ?? null,
@@ -1271,7 +1340,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       status: 'crease_pattern_ready',
       dirty: false,
       error: null,
-      clipboardPasteCount: 0});
+      clipboardPasteCount: 0,
+    });
   };
 
   const parseFoldProjection = (text: string): FoldDocument | null => {
@@ -1360,66 +1430,71 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       nativeDocument.extensions,
       nativeDocument.viewState.foldedFigures ?? []
     );
-    const linked = linkFoldedFigureSpreads(layerOrders.extensions, layerOrders.figures);
+    const spreads = linkFoldedFigureSpreads(layerOrders.extensions, layerOrders.figures);
+    // And the sheets' held spots, into the store, where history reaches them
+    // (`heldFacesFile.ts`); the bag keeps the rest, written back as it came.
+    const held = linkHeldSpots(spreads.extensions);
+    const linked = { figures: spreads.figures, extensions: held.extensions };
     return {
-    // Overridden field-by-field below; spread for the fold side table,
-    // which hydration only refills for the incoming windows.
-    ...discardCpDocumentState(),
-    oristudioCpDocument: documentState,
-    oristudioCpLineage: nativeDocument.creasePattern.lineage,
-    // The file stores one array per annotation kind; the store holds one array
-    // for all of them, because z-order and selection are shared across kinds.
-    oristudioCpAnnotations: [
-      ...nativeDocument.creasePattern.images,
-      ...nativeDocument.creasePattern.textAnnotations,
-      ...nativeDocument.creasePattern.suppressionRegions,
-    ],
-    oristudioCpSelectedAnnotationId: null,
-    // Placement and provenance only. Each window's fold is rebuilt from the
-    // loaded document by the caller's hydrate, and until then a window has no
-    // mesh to draw.
-    oristudioCpInlineSimulations: nativeDocument.creasePattern.inlineSimulations,
-    oristudioCpFocusedInlineSimulationId: null,
-    oristudioCpDocumentExtensions: linked.extensions,
-    oristudioCpCamvResult: camvResult,
-    oristudioCpOperationDescriptors: documentState.operationDescriptors,
-    oristudioCpError: null,
-    cpLoadFailure: null,
-    oristudioCpHistoryPast: [],
-    oristudioCpHistoryFuture: [],
-    oristudioCpSelection: restoredSelection,
-    oristudioCpActiveDiagnosticId: null,
-    oristudioCpRevision: 0,
-    oristudioCpFoldedFigures: linked.figures,
-    // One holder at the boundary, as `takeCanvasSelection` keeps it everywhere
-    // else: a file that carries both a crease selection and an active figure
-    // (hand-edited, or written before the rule) opens with the creases.
-    oristudioCpActiveFoldedFigureId:
-      cpSelectionSize(restoredSelection) > 0
-        ? null
-        : (nativeDocument.viewState.activeFoldedFigureId ?? null),
-    creaseColorMode: nativeDocument.viewState.creaseColorMode ?? DEFAULT_CREASE_COLOR_MODE,
-    oristudioCpViewport: {
-      ...DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
-      ...nativeDocument.viewState.viewport,
-    },
-    // Null (pre-v7 file, or a malformed camera) leaves the canvas to auto-fit.
-    oristudioCpCamera: nativeDocument.viewState.camera ?? null,
-    // No `toolMode` reset here either: this helper is documented as Edit-canvas
-    // fields only, and the tree editor's tool belongs to the design. See the note
-    // in freshCreasePattern.ts.
-    // Re-baselines the CP panel and the undo stack against the document just
-    // installed (see freshCreasePattern.ts).
-    projectLoadId: get().projectLoadId + 1,
-    // This document becomes the simulator's source, so whatever the previous
-    // load left behind must not be simulated in its place.
-    ...staleFoldArtifactResourceState(get().foldArtifactRevision),
-    // References as the reader left it, when the file says how.
-    ...restoredReferencesState(
-      nativeDocument.viewState.references,
-      documentState.loadSerial,
-      get().referencesSettings
-    ),
+      // Overridden field-by-field below; spread for the fold side table,
+      // which hydration only refills for the incoming windows.
+      ...discardCpDocumentState(),
+      oristudioCpDocument: documentState,
+      oristudioCpLineage: nativeDocument.creasePattern.lineage,
+      // The file stores one array per annotation kind; the store holds one array
+      // for all of them, because z-order and selection are shared across kinds.
+      oristudioCpAnnotations: [
+        ...nativeDocument.creasePattern.images,
+        ...nativeDocument.creasePattern.textAnnotations,
+        ...nativeDocument.creasePattern.suppressionRegions,
+      ],
+      oristudioCpSelectedAnnotationId: null,
+      // Placement and provenance only. Each window's fold is rebuilt from the
+      // loaded document by the caller's hydrate, and until then a window has no
+      // mesh to draw.
+      oristudioCpInlineSimulations: nativeDocument.creasePattern.inlineSimulations,
+      oristudioCpFocusedInlineSimulationId: null,
+      oristudioCpDocumentExtensions: linked.extensions,
+      oristudioCpHeldSpots: held.heldSpots,
+      oristudioCpCamvResult: camvResult,
+      oristudioCpOperationDescriptors: documentState.operationDescriptors,
+      oristudioCpError: null,
+      cpLoadFailure: null,
+      oristudioCpHistoryPast: [],
+      oristudioCpHistoryFuture: [],
+      oristudioCpSelection: restoredSelection,
+      oristudioCpActiveDiagnosticId: null,
+      oristudioCpRevision: 0,
+      oristudioCpFoldedFigures: linked.figures,
+      // One holder at the boundary, as `takeCanvasSelection` keeps it everywhere
+      // else: a file that carries both a crease selection and an active figure
+      // (hand-edited, or written before the rule) opens with the creases.
+      oristudioCpActiveFoldedFigureId:
+        cpSelectionSize(restoredSelection) > 0
+          ? null
+          : (nativeDocument.viewState.activeFoldedFigureId ?? null),
+      creaseColorMode: nativeDocument.viewState.creaseColorMode ?? DEFAULT_CREASE_COLOR_MODE,
+      oristudioCpViewport: {
+        ...DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+        ...nativeDocument.viewState.viewport,
+      },
+      // Null (pre-v7 file, or a malformed camera) leaves the canvas to auto-fit.
+      oristudioCpCamera: nativeDocument.viewState.camera ?? null,
+      // No `toolMode` reset here either: this helper is documented as Edit-canvas
+      // fields only, and the tree editor's tool belongs to the design. See the note
+      // in freshCreasePattern.ts.
+      // Re-baselines the CP panel and the undo stack against the document just
+      // installed (see freshCreasePattern.ts).
+      projectLoadId: get().projectLoadId + 1,
+      // This document becomes the simulator's source, so whatever the previous
+      // load left behind must not be simulated in its place.
+      ...staleFoldArtifactResourceState(get().foldArtifactRevision),
+      // References as the reader left it, when the file says how.
+      ...restoredReferencesState(
+        nativeDocument.viewState.references,
+        documentState.loadSerial,
+        get().referencesSettings
+      ),
     };
   };
 
@@ -1483,7 +1558,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       status: 'crease_pattern_ready',
       dirty: false,
       error: null,
-      clipboardPasteCount: 0});
+      clipboardPasteCount: 0,
+    });
     // After the document is in place: each restored window needs a fold
     // rebuilt from the creases just loaded, and the artifacts that produces
     // are shared. Not awaited — a window draws nothing until its fold arrives,
@@ -1667,7 +1743,12 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         kind: 'box-pleat',
         boxPleat: createBoxPleatDesignState({
           symmetry: symmetry
-            ? { ...defaultBpDocumentSymmetry(), ...symmetry, angle: BP_TREE_SYMMETRY_ANGLE, loc: { x: 0, y: 0 } }
+            ? {
+                ...defaultBpDocumentSymmetry(),
+                ...symmetry,
+                angle: BP_TREE_SYMMETRY_ANGLE,
+                loc: { x: 0, y: 0 },
+              }
             : undefined,
         }),
       };
@@ -1684,9 +1765,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       return {
         ...identity,
         kind: 'explori',
-        explori: createExploriDesignState(
-          selected ? { results: [selected], detailIndex: 0 } : {}
-        ),
+        explori: createExploriDesignState(selected ? { results: [selected], detailIndex: 0 } : {}),
       };
     }
     return { ...identity, kind: 'treemaker', treemaker: createTreemakerDesignState() };
@@ -1732,8 +1811,16 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         });
         // `loadText` installs a fresh tab for the tree it loaded; put the file's
         // own tab set back, with the loaded design in place.
-        set({ designTabs: tabs.map((tab) => (tab.id === active.id ? activeDesignTab(get()) : tab)) });
-        set({ designTabs: get().designTabs.map((tab, index) => ({ ...tab, id: tabs[index].id, title: tabs[index].title })) });
+        set({
+          designTabs: tabs.map((tab) => (tab.id === active.id ? activeDesignTab(get()) : tab)),
+        });
+        set({
+          designTabs: get().designTabs.map((tab, index) => ({
+            ...tab,
+            id: tabs[index].id,
+            title: tabs[index].title,
+          })),
+        });
       }
       return;
     }
@@ -1785,8 +1872,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
   /** The same guard, for a source object being written into a file. */
   const sourceWithoutSaveTarget = <T extends { path: string | null } | null | undefined>(
     source: T
-  ): T =>
-    source ? ({ ...source, path: filesystemPathOrNull(source.path) } as T) : source;
+  ): T => (source ? ({ ...source, path: filesystemPathOrNull(source.path) } as T) : source);
 
   /**
    * How much picture data the file being written embeds: the Edit canvas's
@@ -1976,7 +2062,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
    * while the save dialog was up.
    */
   const layerOrdersAfterSave = (
-    input: { extensions?: Record<string, unknown>; foldedFigures: OristudioCpFoldedFigureEntry[] } | null
+    input: {
+      extensions?: Record<string, unknown>;
+      foldedFigures: OristudioCpFoldedFigureEntry[];
+    } | null
   ): Partial<WorkspaceState> =>
     input?.extensions && input.extensions === get().oristudioCpDocumentExtensions
       ? {
@@ -2002,7 +2091,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       (handle) => getOristudioCpFoldedFigurePaperScene(handle, documentHandle),
       (error) => reportError(error, { surface: 'folded-figure-spread:save' }),
       getOristudioCpFoldedFigureSnapshot
-    );
+    ).then(foldedFiguresWithSpatialScenes);
   };
 
   const currentEditableCreasePatternProjectInput = async (
@@ -2018,18 +2107,14 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     );
     return {
       title:
-        documentState.summary.title ||
-        get().importedCreasePattern?.title ||
-        get().workspaceTitle,
+        documentState.summary.title || get().importedCreasePattern?.title || get().workspaceTitle,
       filename,
       path,
       document: documentState.document,
       // The document's own recorded origin, which is written into the file and
       // read back — so it holds a real path or nothing. Opening now mints a save
       // target too, so this is where a browser token would otherwise reach disk.
-      source: sourceWithoutSaveTarget(
-        get().importedCreasePattern?.source ?? documentState.source
-      ),
+      source: sourceWithoutSaveTarget(get().importedCreasePattern?.source ?? documentState.source),
       foldProjection,
       sourceFold,
       foldArtifacts: get().foldArtifacts,
@@ -2051,10 +2136,27 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       unknownDesigns: get().nativeUnknownDesigns,
       fileExtensions: get().nativeProjectExtensions,
       extensions: get().oristudioCpDocumentExtensions,
+      heldSpots: await heldSpotsForSave(documentState),
       ...projectDocumentFileValues(get()),
       workspaceViewState: projectDocumentViewState(get()),
       appVersion: APP_VERSION,
     };
+  };
+
+  /**
+   * The sheets' held spots as the save writes them: each keyed again to its
+   * sheet as it is now (`reanchoredHeldSpots`), so a sheet edited in place
+   * and then moved is found again after the reload. The file's alone: the
+   * session keeps its own, and an unresolved spot or a newer build's goes as
+   * it came. With no spot there is nothing to ask the kernel for.
+   */
+  const heldSpotsForSave = async (
+    documentState: OristudioCpDocumentState
+  ): Promise<readonly HeldSpotEntry[]> => {
+    const live = get().oristudioCpHeldSpots;
+    if (live.length === 0) return live;
+    const index = await ensureCpSheetIndex(documentState.document);
+    return index ? reanchoredHeldSpots(documentState.document, index, live) : live;
   };
 
   // Superset-feature guard: warn before an Oriedita-compatible export drops data
@@ -2242,9 +2344,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     if (!input) return null;
     const embeddedBytes = embeddedPictureBytes();
     const written = get();
-    const contents = serializeNativeProjectFile(
-      createNativeCreasePatternProjectFile(input)
-    );
+    const contents = serializeNativeProjectFile(createNativeCreasePatternProjectFile(input));
     const target = nativeSaveTarget();
     const result = await fileService.saveTextFile({
       title: forceSaveAs ? 'Save Ori Studio Project As' : 'Save Ori Studio Project',
@@ -2469,7 +2569,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           // `/diagram` the author can write a step before the engine is up, and
           // that edit is still unsaved.
           dirty: hasProjectDocument(get()) && get().dirty,
-          ...emptyFoldArtifactResourceState()});
+          ...emptyFoldArtifactResourceState(),
+        });
       } catch (error) {
         set({ status: 'error', error: engineError(error), engineReady: false });
       }
@@ -2531,7 +2632,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           // unsaved there — a crease pattern, a diagram — is still unsaved.
           dirty: preserveEditCanvas && get().dirty,
           clipboardPasteCount: 0,
-          ...editCanvasState});
+          ...editCanvasState,
+        });
         const layout = useLayoutStore.getState();
         layout.activateWorkspace('design');
         // Rebuild the Design layout if switching variant (e.g. NUX or box-pleat
@@ -2577,7 +2679,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           ...emptyFoldArtifactResourceState(),
           ...discardProjectDocuments(),
           dirty: false,
-          clipboardPasteCount: 0});
+          clipboardPasteCount: 0,
+        });
         useLayoutStore.getState().activateWorkspace('design');
       } catch (error) {
         set({ status: 'error', error: engineError(error) });
@@ -2608,7 +2711,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           nativeProjectExtensions: {},
           // `status: 'crease_pattern_ready'` comes from `freshEditableCpState`.
           dirty: false,
-          clipboardPasteCount: 0});
+          clipboardPasteCount: 0,
+        });
         useLayoutStore.getState().activateWorkspace('edit');
       } catch (error) {
         set({ status: 'error', error: oristudioCpError(error) });
@@ -2679,8 +2783,9 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         // The CP editor's own dispatch seam — invisible to handleMenuAction, so
         // instrumented here. The resolved operation id already encodes merged-tool
         // variants (e.g. LengthenCrease vs LengthenCreaseSameColor), so no separate
-        // mode property is needed. No-op when analytics is disabled/absent.
-        track('cp tool used', {
+        // mode property is needed. Counted per window rather than sent per edit
+        // (`analytics/countedUses.ts`). No-op when analytics is disabled/absent.
+        trackCountedUse('cp tool used', {
           operation: operationId,
           group: cpCommandByOperation(operationId)?.group ?? 'other',
         });
@@ -2738,7 +2843,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
                     get().oristudioCpAnnotations,
                     get().oristudioCpFoldedFigures,
                     get().oristudioCpActiveFoldedFigureId,
-                    get().oristudioCpInlineSimulations
+                    get().oristudioCpInlineSimulations,
+                    get().oristudioCpHeldSpots
                   )
                 )
               : get().oristudioCpHistoryPast
@@ -2824,11 +2930,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         })
       ),
 
-    replaceOristudioCpLineSegments: async (
-      lineIds,
-      segments,
-      label = 'Transform CP selection'
-    ) => {
+    replaceOristudioCpLineSegments: async (lineIds, segments, label = 'Transform CP selection') => {
       if (lineIds.length === 0 || segments.length === 0) return false;
       return applyOristudioCpLineMutation(label, () =>
         replaceRuntimeOristudioCpLineSegments(lineIds, segments)
@@ -2857,10 +2959,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       }
 
       const previousDocument = currentDocumentState.document;
-      const nextGrid = normalizeOristudioCpGridPatch(
-        previousDocument.crease_pattern.grid,
-        patch
-      );
+      const nextGrid = normalizeOristudioCpGridPatch(previousDocument.crease_pattern.grid, patch);
       if (oristudioCpGridEquals(previousDocument.crease_pattern.grid, nextGrid)) return true;
 
       const previousSelection = get().oristudioCpSelection;
@@ -2892,7 +2991,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
               get().oristudioCpAnnotations,
               get().oristudioCpFoldedFigures,
               get().oristudioCpActiveFoldedFigureId,
-              get().oristudioCpInlineSimulations
+              get().oristudioCpInlineSimulations,
+              get().oristudioCpHeldSpots
             )
           ),
           oristudioCpHistoryFuture: [],
@@ -3123,9 +3223,11 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         if (rejectDisabled('file.exportFold')) return false;
         const foldLoss = guardExportLoss('fold');
         if (foldLoss !== true && !(await foldLoss)) return false;
-        const contents =
-          get().oristudioCpDocument
-            ? await exportOristudioCpDocumentAsFold(
+        const cp = get().oristudioCpDocument;
+        const contents = cp
+          ? statingAuxLines(
+              cp.document,
+              await exportOristudioCpDocumentAsFold(
                 flattenTextAnnotations(get().oristudioCpAnnotations),
                 // Every 3D figure that still holds a kernel session rides along
                 // as a `foldedForm` frame. One reopened from an `.osf` has no
@@ -3133,7 +3235,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
                 // already said so.
                 folded3dExportHandles(get().oristudioCpFoldedFigures)
               )
-            : get().importedCreasePattern
+            )
+          : get().importedCreasePattern
             ? JSON.stringify(get().importedCreasePattern?.fold, null, 2)
             : await (async () => {
                 const { api, treeHandle } = await ensureTreeHandle();
@@ -3343,7 +3446,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         // uses, so a shared sheet is byte-for-byte the pattern that Export would
         // have written -- border creases included, since a sheet is by
         // construction the region inside them.
-        const foldArtifacts = await ensureCpSheetArtifacts(get().oristudioCpDocument?.document, sheet);
+        const foldArtifacts = await ensureCpSheetArtifacts(
+          get().oristudioCpDocument?.document,
+          sheet
+        );
         if (!foldArtifacts) return false;
         const subFold = buildSegmentSubFold(foldArtifacts, sheet);
         if (!subFold) return false;
@@ -3408,9 +3514,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         }
         if (author) rememberAuthor(author);
         if (foldedFigureStyle !== null) {
-          useSettingsStore
-            .getState()
-            .rememberCreasePatternFoldedFigure({ style: foldedFigureStyle, spread: foldedFigureSpread });
+          useSettingsStore.getState().rememberCreasePatternFoldedFigure({
+            style: foldedFigureStyle,
+            spread: foldedFigureSpread,
+          });
         }
         // The published link and its geometry are never sent — only that a share
         // was created, a bucketed size, whether it was titled/attributed, and
@@ -3421,8 +3528,13 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           had_title: Boolean(title),
           had_author: Boolean(author),
           folded_figure: creasePatternFoldedFigureName(foldedFigureStyle),
-          folded_figure_layer_order: foldedFigureLayerOrderName(foldedFigureStyle !== null, foldedFigureLayerOrder),
-          ...creasePatternSpreadProperties(foldedFigureStyle !== null ? foldedFigureSpreadDrawn : null),
+          folded_figure_layer_order: foldedFigureLayerOrderName(
+            foldedFigureStyle !== null,
+            foldedFigureLayerOrder
+          ),
+          ...creasePatternSpreadProperties(
+            foldedFigureStyle !== null ? foldedFigureSpreadDrawn : null
+          ),
         });
 
         void (async () => {
@@ -3463,6 +3575,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       // The draft's fold is one sheet's, in model space (see `shareOristudioCpSheet`).
       return foldExportSegment(
         get().oristudioCpDocument,
+        get().oristudioCpHeldSpots,
         draft.fold,
         segment,
         settings,
@@ -3474,7 +3587,12 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       const draft = get().oristudioCpShareDraft;
       if (!draft || !get().oristudioCpDocument) return null;
       // The draft's fold is one sheet's, in model space, as its figure's fold is.
-      return exportLayerOrderHost(get(), () => get().oristudioCpDocument, draft.fold, IDENTITY_CP_MODEL_TO_FOLD);
+      return exportLayerOrderHost(
+        get(),
+        () => get().oristudioCpDocument,
+        draft.fold,
+        IDENTITY_CP_MODEL_TO_FOLD
+      );
     },
 
     dismissOristudioCpShare: () => set({ oristudioCpShareDraft: null }),
@@ -3492,7 +3610,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       try {
         // This sheet's faces alone (no simulation mesh), built from its own
         // lines; captured once so a concurrent edit cannot move them mid-export.
-        const foldArtifacts = await ensureCpSheetArtifacts(get().oristudioCpDocument?.document, sheet);
+        const foldArtifacts = await ensureCpSheetArtifacts(
+          get().oristudioCpDocument?.document,
+          sheet
+        );
         if (!foldArtifacts) return false;
         const patternTitle = `${get().workspaceTitle} pattern ${sheet + 1}`;
 
@@ -3523,6 +3644,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
               ? (segment, settings) =>
                   foldExportSegment(
                     get().oristudioCpDocument,
+                    get().oristudioCpHeldSpots,
                     fold,
                     segment,
                     settings,
@@ -3530,7 +3652,12 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
                   )
               : null,
             layerOrderHost: get().oristudioCpDocument
-              ? exportLayerOrderHost(get(), () => get().oristudioCpDocument, fold, IDENTITY_CP_MODEL_TO_FOLD)
+              ? exportLayerOrderHost(
+                  get(),
+                  () => get().oristudioCpDocument,
+                  fold,
+                  IDENTITY_CP_MODEL_TO_FOLD
+                )
               : null,
             confirmLabel: `Export ${label}`,
           });
@@ -3538,7 +3665,12 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           if (format === 'svg') {
             const result = await fileService.saveTextFile({
               title: 'Export Crease Pattern SVG',
-              contents: serializeCreasePatternSvg(fold, segments, resolved.options, resolved.content),
+              contents: serializeCreasePatternSvg(
+                fold,
+                segments,
+                resolved.options,
+                resolved.content
+              ),
               suggestedName: defaultFilename(patternTitle, 'svg'),
               path: null,
               extensions: ['svg'],
@@ -3548,7 +3680,12 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
             set({ projectMessage: `Exported ${result.name}` });
             return true;
           }
-          const bytes = await renderCreasePatternPng(fold, segments, resolved.options, resolved.content);
+          const bytes = await renderCreasePatternPng(
+            fold,
+            segments,
+            resolved.options,
+            resolved.content
+          );
           const result = await fileService.saveBinaryFile({
             title: 'Export Crease Pattern PNG',
             bytes,
@@ -3811,7 +3948,6 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       useLayoutStore.getState().activateWorkspace('design');
     },
 
-
     chooseDesignMethod: async (target) => {
       // Choosing a design method establishes a design surface but must not touch
       // the always-live Edit canvas. The creators run in preserveEditCanvas mode,
@@ -3835,7 +3971,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       // installed PWA in airplane mode, where the BP kernel is not in the cache.
       const created =
         target === 'box-pleat'
-          ? await get().createOristudioBpProject({ confirmDiscard: false, preserveEditCanvas: true })
+          ? await get().createOristudioBpProject({
+              confirmDiscard: false,
+              preserveEditCanvas: true,
+            })
           : target === 'explori'
             ? await get().createExploriDesign()
             : await get().createNewProject({ preserveEditCanvas: true });

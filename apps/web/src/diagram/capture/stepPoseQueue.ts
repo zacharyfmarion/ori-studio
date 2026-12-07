@@ -24,7 +24,7 @@ const queues = new Map<string, Queue>();
 export function queueStepPoseEdit(
   stepId: string,
   key: string | null,
-  write: Edit['write'],
+  write: Edit['write']
 ): Promise<void> {
   let queue = queues.get(stepId);
   if (!queue) {
@@ -37,7 +37,13 @@ export function queueStepPoseEdit(
     const valid = () => {
       const state = useWorkspaceStore.getState();
       const step = state.diagram && stepById(state.diagram, stepId);
-      return !cancelled && state.diagramLoadId === loadId && !state.diagramReadOnly && !!step && !step.unknown;
+      return (
+        !cancelled &&
+        state.diagramLoadId === loadId &&
+        !state.diagramReadOnly &&
+        !!step &&
+        !step.unknown
+      );
     };
     const unregister = registerCanvasSessionEnder(() => {
       cancelled = true;
@@ -48,17 +54,18 @@ export function queueStepPoseEdit(
       // An edit after Undo belongs to a new queue even while the old worker finishes.
       if (queues.get(stepId) === owner) queues.delete(stepId);
     });
-    const idle = () => new Promise<void>((resolve) => {
-      const check = () => {
-        if (valid() && useWorkspaceStore.getState().diagramCaptures[stepId]) return;
-        off();
-        wake = null;
-        resolve();
-      };
-      const off = useWorkspaceStore.subscribe(check);
-      wake = check;
-      check();
-    });
+    const idle = () =>
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (valid() && useWorkspaceStore.getState().diagramCaptures[stepId]) return;
+          off();
+          wake = null;
+          resolve();
+        };
+        const off = useWorkspaceStore.subscribe(check);
+        wake = check;
+        check();
+      });
     const drain = async () => {
       if (running) return;
       running = true;
@@ -76,7 +83,10 @@ export function queueStepPoseEdit(
             // Capture actions report expected failures themselves. Unexpected
             // failures must not poison the queue or become unhandled rejections.
             reportError(error, { surface: 'diagram-pose', handled: true });
-            if (valid()) toast.error(i18n.t('toasts:diagram.capture.failed', 'The picture couldn’t be captured'));
+            if (valid())
+              toast.error(
+                i18n.t('toasts:diagram.capture.failed', 'The picture couldn’t be captured')
+              );
           } finally {
             edit.finish();
           }

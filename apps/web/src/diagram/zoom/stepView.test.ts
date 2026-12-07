@@ -10,7 +10,15 @@ import {
 } from '../document/diagramDocument';
 import { stepPictureFrame } from '../pictures/pictureFrame';
 import { craneStep } from './zoom.fixtures';
-import { marksInWindow, marksTouchingWindow, stepAsDrawn, stepView, viewFrame, viewGeometry, viewOfStep } from './stepView';
+import {
+  marksInWindow,
+  marksTouchingWindow,
+  stepAsDrawn,
+  stepView,
+  viewFrame,
+  viewGeometry,
+  viewOfStep,
+} from './stepView';
 import { fromBox, intoBox } from './zoomFrames';
 import { frameWindow } from './zoomModel';
 
@@ -20,7 +28,11 @@ const whole = craneStep('S.none');
 const enlarged: DiagramStep = {
   ...whole,
   id: 'step-enlarged',
-  zoom: { from: 'area-1', shape: 'rounded', frame: { centre: [0.35, 0.85], size: [0.3, 0.2], angle: 30 } },
+  zoom: {
+    from: 'area-1',
+    shape: 'rounded',
+    frame: { centre: [0.35, 0.85], size: [0.3, 0.2], angle: 30 },
+  },
 };
 
 describe('what a step shows', () => {
@@ -41,7 +53,9 @@ describe('what a step shows', () => {
     expect(Math.max(frame.width, frame.height)).toBe(1);
     expect(frame.width / frame.height).toBeCloseTo(window.width / window.height, 12);
     // A seeded step, with no frame yet, shows its picture whole.
-    expect(viewOfStep({ ...enlarged, zoom: { from: 'area-1', shape: 'circle' } }).window).toBeNull();
+    expect(
+      viewOfStep({ ...enlarged, zoom: { from: 'area-1', shape: 'circle' } }).window
+    ).toBeNull();
     expect(stepView(document, 'nowhere')).toBeNull();
   });
 
@@ -61,23 +75,40 @@ describe('what a step shows', () => {
     // Every point of the picture near the window is there, where the window puts it.
     const near = all.points
       .map(({ at }) => intoBox(view.window!, at))
-      .filter(([x, y]) => x >= -0.1 && x <= frame.width + 0.1 && y >= -0.1 && y <= frame.height + 0.1);
+      .filter(
+        ([x, y]) => x >= -0.1 && x <= frame.width + 0.1 && y >= -0.1 && y <= frame.height + 0.1
+      );
     expect(geometry.points.map(({ at }) => at)).toEqual(near);
     // Back in picture units, a point is the picture's own.
     const [first] = geometry.points;
-    expect(all.points.some(({ at }) => Math.hypot(at[0] - fromBox(view.window!, first!.at)[0], at[1] - fromBox(view.window!, first!.at)[1]) < 1e-12)).toBe(true);
+    expect(
+      all.points.some(
+        ({ at }) =>
+          Math.hypot(
+            at[0] - fromBox(view.window!, first!.at)[0],
+            at[1] - fromBox(view.window!, first!.at)[1]
+          ) < 1e-12
+      )
+    ).toBe(true);
     // Its layers come with it, renumbered: each segment's paint order is its own.
     expect(geometry.layers?.orders).toHaveLength(geometry.segments.length);
-    expect(geometry.segmentIndex.segmentsNear(geometry.segments[0]!.a.x, geometry.segments[0]!.a.y, 1e-9).length).toBeGreaterThan(0);
+    expect(
+      geometry.segmentIndex.segmentsNear(geometry.segments[0]!.a.x, geometry.segments[0]!.a.y, 1e-9)
+        .length
+    ).toBeGreaterThan(0);
     // Worked out once per picture and window.
     expect(viewGeometry(view, NO_ASSETS, undefined, 0.1)).toBe(geometry);
   });
 
   it('keeps only the last window it read a picture through, so a frame dragged across it holds no trail of copies', () => {
-    const at = (x: number): DiagramStep => ({ ...enlarged, zoom: { ...enlarged.zoom!, frame: { ...enlarged.zoom!.frame!, centre: [x, 0.85] } } });
+    const at = (x: number): DiagramStep => ({
+      ...enlarged,
+      zoom: { ...enlarged.zoom!, frame: { ...enlarged.zoom!.frame!, centre: [x, 0.85] } },
+    });
     const first = viewGeometry(viewOfStep(at(0.35)), NO_ASSETS);
     // A drag: a new window at every move, over the one picture.
-    for (let step = 1; step <= 50; step += 1) viewGeometry(viewOfStep(at(0.35 + step * 0.002)), NO_ASSETS);
+    for (let step = 1; step <= 50; step += 1)
+      viewGeometry(viewOfStep(at(0.35 + step * 0.002)), NO_ASSETS);
     const last = viewOfStep(at(0.45));
     expect(viewGeometry(last, NO_ASSETS)).toBe(viewGeometry(last, NO_ASSETS));
     // The first window was let go: read again, it is worked out again, the same.
@@ -90,7 +121,11 @@ describe('what a step shows', () => {
 describe('the marks an enlarged step draws', () => {
   // A window twice as wide as it is tall: its marks' frame 1 × 0.5, grown by a window each way [-1, 2] × [-0.5, 1].
   const window = { x: 0.2, y: 0.4, width: 0.4, height: 0.2 };
-  const line = (id: string, from: [number, number], to: [number, number]): KnownDiagramAnnotation => ({
+  const line = (
+    id: string,
+    from: [number, number],
+    to: [number, number]
+  ): KnownDiagramAnnotation => ({
     id,
     kind: 'valley-line',
     from,
@@ -137,10 +172,29 @@ describe('the marks an enlarged step draws', () => {
   });
 
   it('reaches a mark’s whole extent: a ring round its centre, a close-up’s two rings, an area’s outline, a path’s nodes', () => {
-    const ring: KnownDiagramAnnotation = { id: 'ring', kind: 'circle', from: [2.2, 0.25], to: [2.2, 0.25], radius: 0.3 };
+    const ring: KnownDiagramAnnotation = {
+      id: 'ring',
+      kind: 'circle',
+      from: [2.2, 0.25],
+      to: [2.2, 0.25],
+      radius: 0.3,
+    };
     // Its area far off, its inset ring reaching back over the window.
-    const closeUp: KnownDiagramAnnotation = { id: 'close-up', kind: 'close-up', from: [3, 0.25], to: [2.3, 0.25], radius: 0.2, scale: 2 };
-    const area: KnownDiagramAnnotation = { id: 'area', kind: 'zoom', from: [2.4, 0.25], to: [2.4, 0.25], size: [1, 0.2] };
+    const closeUp: KnownDiagramAnnotation = {
+      id: 'close-up',
+      kind: 'close-up',
+      from: [3, 0.25],
+      to: [2.3, 0.25],
+      radius: 0.2,
+      scale: 2,
+    };
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [2.4, 0.25],
+      to: [2.4, 0.25],
+      size: [1, 0.2],
+    };
     const path: KnownDiagramAnnotation = {
       id: 'path',
       kind: 'valley-arrow',
@@ -155,7 +209,14 @@ describe('the marks an enlarged step draws', () => {
       ...mark,
       from: [mark.from[0] + 1, mark.from[1]] as [number, number],
       to: [mark.to[0] + 1, mark.to[1]] as [number, number],
-      ...(mark.path ? { path: mark.path.map((node) => ({ at: [node.at[0] + 1, node.at[1]] as [number, number], ...(node.in ? { in: [node.in[0] + 1, node.in[1]] as [number, number] } : {}) })) } : {}),
+      ...(mark.path
+        ? {
+            path: mark.path.map((node) => ({
+              at: [node.at[0] + 1, node.at[1]] as [number, number],
+              ...(node.in ? { in: [node.in[0] + 1, node.in[1]] as [number, number] } : {}),
+            })),
+          }
+        : {}),
     }));
     expect(marksInWindow(window, away)).toEqual([]);
   });
@@ -163,7 +224,13 @@ describe('the marks an enlarged step draws', () => {
   it('reaches a star’s turned box at its scale: one beside the window’s edge touches it as far as its tips reach (Revision 3)', () => {
     // Four times its print size, centred just right of the frame (1 × 0.5): its box's half side, 4.5 × 4 ink.
     const half = 4.5 * 4 * INK_UNITS;
-    const star: KnownDiagramAnnotation = { id: 'star', kind: 'star', from: [1 + 1.2 * half, 0.25], to: [1 + 1.2 * half, 0.25], scale: 4 };
+    const star: KnownDiagramAnnotation = {
+      id: 'star',
+      kind: 'star',
+      from: [1 + 1.2 * half, 0.25],
+      to: [1 + 1.2 * half, 0.25],
+      scale: 4,
+    };
     // Upright, its box stops short of the frame; turned 45°, its corner reaches back over it.
     expect(marksTouchingWindow(window, [star])).toEqual([]);
     const turned = { ...star, angle: 45 };
@@ -175,7 +242,14 @@ describe('the marks an enlarged step draws', () => {
   it('reaches an eye’s turned box at its scale: one looking along the window’s edge touches it only when turned toward it (Revision 3)', () => {
     // Four times its print size, centred just right of the frame (1 × 0.5), looking down: its box's half width across, 4.8 × 4 ink.
     const across = 4.8 * 4 * INK_UNITS;
-    const eye: KnownDiagramAnnotation = { id: 'eye', kind: 'eye', from: [1 + 1.2 * across, 0.25], to: [1 + 1.2 * across, 0.25], angle: 90, scale: 4 };
+    const eye: KnownDiagramAnnotation = {
+      id: 'eye',
+      kind: 'eye',
+      from: [1 + 1.2 * across, 0.25],
+      to: [1 + 1.2 * across, 0.25],
+      angle: 90,
+      scale: 4,
+    };
     expect(marksTouchingWindow(window, [eye])).toEqual([]);
     // Looking left, its length — 7.5 × 4 ink either side — reaches back over the frame.
     const left = { ...eye, angle: 180 };
@@ -186,21 +260,40 @@ describe('the marks an enlarged step draws', () => {
 
   it('holds an oval or a rectangle reaching into the window from outside by its outline, turned, and badges one wholly outside it (Revision 3)', () => {
     // Centred right of the frame (1 × 0.5), 0.3 wide: its left side 0.05 inside the window.
-    const oval: KnownDiagramAnnotation = { id: 'oval', kind: 'oval', from: [1.1, 0.25], to: [1.1, 0.25], size: [0.3, 0.1] };
+    const oval: KnownDiagramAnnotation = {
+      id: 'oval',
+      kind: 'oval',
+      from: [1.1, 0.25],
+      to: [1.1, 0.25],
+      size: [0.3, 0.1],
+    };
     expect(marksTouchingWindow(window, [oval])).toEqual([oval]);
     // Turned a quarter, its 0.1 across: wholly outside, badged — but near enough to be drawn.
     const turned = { ...oval, angle: 90 };
     expect(marksTouchingWindow(window, [turned])).toEqual([]);
     expect(marksInWindow(window, [turned])).toEqual([turned]);
     // A large rectangle round the whole window, its centre far off it: drawn whole, and holds it.
-    const round: KnownDiagramAnnotation = { id: 'round', kind: 'rectangle', from: [1.9, 0.25], to: [1.9, 0.25], size: [4, 1] };
+    const round: KnownDiagramAnnotation = {
+      id: 'round',
+      kind: 'rectangle',
+      from: [1.9, 0.25],
+      to: [1.9, 0.25],
+      size: [4, 1],
+    };
     expect(marksTouchingWindow(window, [round])).toEqual([round]);
     expect(marksTouchingWindow(window, [{ ...round, size: [0.2, 0.2] }])).toEqual([]);
   });
 
   it('holds an x-ray’s window reaching into the window from outside by its rim, and badges one wholly outside it (Revision 3, 18e)', () => {
     // Centred right of the frame (1 × 0.5), its radius 0.15: its left rim 0.05 inside the window.
-    const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [1.1, 0.25], to: [1.1, 0.25], radius: 0.15, depth: 1 };
+    const xray: KnownDiagramAnnotation = {
+      id: 'xray',
+      kind: 'x-ray',
+      from: [1.1, 0.25],
+      to: [1.1, 0.25],
+      radius: 0.15,
+      depth: 1,
+    };
     expect(marksTouchingWindow(window, [xray])).toEqual([xray]);
     // Smaller, wholly outside: badged — but near enough to be kept drawn.
     const small = { ...xray, radius: 0.05 };
@@ -210,19 +303,35 @@ describe('the marks an enlarged step draws', () => {
 
   it('reaches hung text’s words where they hang, however far off its anchor is (17b)', () => {
     // Its anchor past a window right of the frame; its words hung 200 pt back left, inside it.
-    const hung: KnownDiagramAnnotation = { id: 'hung', kind: 'label', from: [2.05, 0.25], to: [2.05, 0.25], text: 'P', sizePt: 9, offsetPt: [-200, 0] };
+    const hung: KnownDiagramAnnotation = {
+      id: 'hung',
+      kind: 'label',
+      from: [2.05, 0.25],
+      to: [2.05, 0.25],
+      text: 'P',
+      sizePt: 9,
+      offsetPt: [-200, 0],
+    };
     expect(marksInWindow(window, [hung])).toEqual([hung]);
     expect(marksTouchingWindow(window, [hung])).toEqual([hung]);
     // Its words hung further right instead: off the window as its anchor is.
     expect(marksInWindow(window, [{ ...hung, offsetPt: [200, 0] }])).toEqual([]);
     // Plain text is where its anchor is, as before.
-    const plain: KnownDiagramAnnotation = { id: 'plain', kind: 'label', from: [2.05, 0.25], to: [2.05, 0.25], text: 'P' };
+    const plain: KnownDiagramAnnotation = {
+      id: 'plain',
+      kind: 'label',
+      from: [2.05, 0.25],
+      to: [2.05, 0.25],
+      text: 'P',
+    };
     expect(marksInWindow(window, [plain])).toEqual([]);
   });
 
   it('keeps a mark this build cannot read, wherever it is', () => {
-
-    const unknown: DiagramAnnotation = { id: 'newer', unknown: { id: 'newer', kind: 'sparkle', from: [9, 9] } };
+    const unknown: DiagramAnnotation = {
+      id: 'newer',
+      unknown: { id: 'newer', kind: 'sparkle', from: [9, 9] },
+    };
     const marks = [unknown, line('right', [2.1, 0.2], [2.8, 0.3])];
     expect(ids(marksInWindow(window, marks))).toEqual(['newer']);
   });
@@ -235,6 +344,10 @@ describe('the marks an enlarged step draws', () => {
     expect(stepAsDrawn(near)).toBe(near);
     const drawn = stepAsDrawn({ ...enlarged, annotations: marks });
     expect(ids(drawn.annotations)).toEqual(['inside']);
-    expect(drawn).toMatchObject({ id: enlarged.id, zoom: enlarged.zoom, picture: enlarged.picture });
+    expect(drawn).toMatchObject({
+      id: enlarged.id,
+      zoom: enlarged.zoom,
+      picture: enlarged.picture,
+    });
   });
 });

@@ -135,6 +135,7 @@
     "refreshAllMessage": "Atualizá-los é uma alteração que você pode desfazer, mas o que você desfez antes não poderá mais ser refeito.",
     "refreshAllTitle": "Atualizar {{total}} passos?",
     "replacePictureTitle": "Substituir imagem",
+    "titleBlockPatternTitle": "Enviar padrão de vincos",
     "uploadPicturesTitle": "Enviar imagens",
     "uploadPictureTitle": "Enviar imagem"
   },
@@ -256,13 +257,15 @@
     "patternN": "Padrão {{index}}",
     "pointSize": "Tamanho do ponto",
     "preview": "Pré-visualização da exportação",
+    "resolution": "Resolução",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "Mostrar cor de fundo",
     "showGrid": "Mostrar linhas da grade",
     "showGridNeedsCp": "Abra um padrão de vincos editável para desenhar a grade dele",
     "subtitle": "Subtítulo",
     "subtitlePlaceholder": "Opcional",
     "textSection": "Texto",
-    "theme": "Aparência",
+    "theme": "Tema",
     "themeDark": "Escuro",
     "themeLight": "Claro",
     "title": "Título",
@@ -322,14 +325,19 @@
     "title": "Exportar sequência de dobras"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Parou em {{name}}, arquivo {{number}} de {{total}}."
+    },
     "browse": "ou clique para procurar",
     "browseTouch": "ou toque para procurar",
     "collapseTitle": "Colapsar a partir do CP",
     "drop": "Solte um arquivo .cp, .fold, .ori ou .orh",
+    "dropFiles": "Solte arquivos .cp, .fold, .ori ou .orh",
     "editFigure": "Modelo dobrado da Edição",
     "editFigureNote": "O padrão de vincos que a Edição dobrou, com a ordem de camadas que encontrou",
     "fix": {
-      "searchLonger": "Procurar por mais tempo"
+      "searchLonger": "Procurar por mais tempo",
+      "skipFile": "Pular este arquivo"
     },
     "fromEdit": "Da Edição",
     "pickTitle": "Importar padrão de vincos",
@@ -366,6 +374,10 @@
         "text": "O modelo dobrado da Edição não diz como fica cada camada. Dobre-o de novo na Edição e depois comece a partir dele.",
         "title": "O modelo dobrado está incompleto"
       },
+      "fileTooLarge": {
+        "text": "{{name}} tem mais de 64 MiB, grande demais para importar.",
+        "title": "Arquivo grande demais"
+      },
       "foldedForm": {
         "text": "Este arquivo FOLD descreve papel já dobrado. Importe o padrão de vincos plano em vez dele.",
         "title": "Uma forma dobrada, não um padrão de vincos"
@@ -373,6 +385,9 @@
       "layerOrder": {
         "text": "Não foi possível aplicar esta ordem de camadas. Nada foi importado.",
         "title": "Não foi possível aplicar esta ordem de camadas"
+      },
+      "needsUp": {
+        "text": "Um painel levantado serve de apoio para esta importação. Escolha qual lado desse painel deve ficar virado para cima."
       },
       "noFigure": {
         "text": "Dobre primeiro o padrão na Edição até ficar plano e depois comece a partir do modelo dobrado.",
@@ -386,6 +401,12 @@
         "text": "Com as dobras montanha e vale do padrão, as camadas não podem ser empilhadas sem se atravessarem.",
         "title": "Nenhuma ordem de camadas serve"
       },
+      "noOrder3d": {
+        "gaveUp": "Descobrir como as camadas se empilham em 3D levou mais tempo do que uma importação tem, então nada foi importado.",
+        "none": "Não foi encontrada nenhuma forma de empilhar essas camadas em 3D sem que se atravessem, então nada foi importado.",
+        "refused": "Cada forma encontrada de empilhar essas camadas faz papel atravessar papel, então nada foi importado.",
+        "title": "Nenhuma ordem de camadas encontrada"
+      },
       "noProjectCp": {
         "text": "Abra ou crie o padrão de dobras de origem em Editar e tente novamente. O passo de colapso salvo permanece inalterado.",
         "title": "CP de origem indisponível"
@@ -397,6 +418,10 @@
       "notFlat": {
         "text": "Dobrado pelas suas montanhas e vales, o padrão não fica plano.",
         "title": "Não dobra plano"
+      },
+      "notFoldable3d": {
+        "text": "Dobrados nos seus ângulos, os vincos não resultam em uma forma que o papel possa assumir: por exemplo, não se fecham em torno de um vértice, ou o papel atravessaria a si mesmo. Nada foi importado.",
+        "title": "Não dobra em 3D"
       },
       "orderOpen": {
         "text": "O modelo dobrado da Edição deixa a ordem de camadas em aberto. Dobre-o até uma única solução na Edição e comece a partir dele de novo.",
@@ -455,6 +480,7 @@
     "title": "Importar padrão de vincos",
     "updateTitle": "Atualizar a partir do CP",
     "working": {
+      "batch": "Importando {{name}} ({{number}} de {{total}})…",
       "figure": "Importando o modelo dobrado da Edição…",
       "file": "Importando {{name}}…",
       "projectCp": "Resolvendo o padrão de dobras do projeto…",
@@ -561,6 +587,7 @@
     "foldedLoading": "Carregando a figura dobrada",
     "foldedPane": "Figura dobrada",
     "hint": {
+      "adding": "Adicionando {{sentence}}…",
       "addTimedOut": "Não foi possível adicionar a tempo. Nada foi alterado.",
       "allSettled": "Não há nada a escolher: toda sobreposição está decidida",
       "attentionChecking": "Verificando as restrições salvas…",
@@ -580,7 +607,7 @@
       "faceChoices_many": "{{face}} · {{count}} faces para escolher",
       "faceChoices_other": "{{face}} · {{count}} faces para escolher",
       "faceSettled": "{{face}} · nada a escolher: tudo o que ela sobrepõe está decidido",
-      "moreObjects": "Escolha mais faces para adicioná-las, ou uma escolhida para removê-la.",
+      "moreObjects": "Clique com Shift para escolher mais faces ou remover uma.",
       "onlyObject": "{{face}} é a única face que dá para escolher",
       "pickFace_one": "Escolha uma face · {{count}} face tem opções",
       "pickFace_many": "Escolha uma face · {{count}} faces têm opções",
@@ -599,12 +626,17 @@
       "replaceSubject_one": "Escolha uma face no lugar de {{face}} · {{count}} face tem opções",
       "replaceSubject_many": "Escolha uma face no lugar de {{face}} · {{count}} faces têm opções",
       "replaceSubject_other": "Escolha uma face no lugar de {{face}} · {{count}} faces têm opções",
+      "shiftPicksSeveral": "{{hint}} · Clique com Shift para escolher várias",
       "stepTimedOutNext": "Não foi possível encontrar a próxima solução a tempo.",
       "stepTimedOutPrevious": "Não foi possível encontrar a solução anterior a tempo.",
       "subjectAlone": "Não há nada a escolher para {{face}}: ela não se sobrepõe a nenhuma outra face. Escolha outra face.",
       "subjectSettled": "Não há mais nada a escolher para {{face}}: tudo o que ela sobrepõe está decidido. Escolha outra face.",
       "timedOut": "Não foi possível verificar {{sentence}} a tempo.",
       "undoTimedOut": "Não foi possível desfazer a tempo. Nada foi alterado."
+    },
+    "hold": {
+      "pin": "Fixar face",
+      "tip": "Escolha a face que fica no lugar"
     },
     "keepTrying": "Continuar tentando",
     "list": {
@@ -837,9 +869,12 @@
     "objExpired": "Esta captura da simulação não está mais disponível. Feche esta janela e exporte novamente.",
     "objHint": "Malha 3D com coordenadas UV do papel desdobrado, pronta para receber texturas no seu software 3D.",
     "objMeshUnavailable": "Esta simulação não tem uma malha válida para exportar.",
+    "objNeedsRefold": "Este modelo não pode ser reconstruído a partir do arquivo como está desenhado, então não tem malha para exportar. Dobre os vincos de novo para exportar uma.",
     "objPreview": "Forma capturada · OBJ inclui a malha completa e UVs",
     "objPreviewEmpty": "Sem prévia da imagem. A malha 3D capturada ainda pode ser exportada.",
+    "objPreviewFailed": "Não foi possível desenhar este modelo em 3D. O OBJ ainda pode ser exportado.",
     "objSheetUnavailable": "OBJ precisa de uma folha desdobrada no plano do papel do simulador para criar coordenadas de textura.",
+    "objSpreadPreview": "Arraste para girar · OBJ inclui a malha completa e UVs",
     "padding": "Margem",
     "page": "Página",
     "pageMm": "{{width}} × {{height}} mm",

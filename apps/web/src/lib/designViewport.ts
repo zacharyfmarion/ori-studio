@@ -237,5 +237,7 @@ export function clientPointToPaper(
   worldRect: PlotRect,
   paperRect: PlotRect = DESIGN_PAPER_RECT
 ): Point {
-  return clampPaperPoint(svgToPaper(clientPointToDesignWorld(client, bounds, worldRect), paperRect));
+  return clampPaperPoint(
+    svgToPaper(clientPointToDesignWorld(client, bounds, worldRect), paperRect)
+  );
 }

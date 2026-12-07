@@ -230,6 +230,14 @@
       "chosenOrderNeedsAttention": "접는 선이 바뀌어 이 모델에서 선택한 겹침 순서를 확인해야 합니다.",
       "chosenOrderNotApplied": "선택한 겹침 순서가 적용되지 않음",
       "chosenOrderTimedOut": "이 모델에서 선택한 겹침 순서를 제시간에 확인하지 못했습니다.",
+      "heldFace": "고정 면",
+      "heldFaceAsSaved": "저장된 대로",
+      "heldFaceMiddle": "종이 중심",
+      "heldFaceNoIndex": "종이를 찾는 중…",
+      "heldFaceNoSheet": "움직이지 않을 면을 고르려면 종이 한 장만 접으세요",
+      "heldFacePick": "선택",
+      "heldFacePicked": "선택됨",
+      "heldFaceReset": "종이 중심을 다시 고정",
       "layerConstraints_other": "제약 {{count}}개",
       "layerConstraintsAttention_other": "겹침 제약 {{count}}개를 확인해야 합니다",
       "layerConstraintsDetached_other": "이전 Ori Studio가 이 모델을 다시 접어서 겹침 제약 {{count}}개가 적용되지 않았습니다.",
@@ -251,7 +259,9 @@
       "shadowSpread": "층을 벌린 그림에는 그림자가 그려지지 않습니다",
       "spread": "층 벌림",
       "spreadNeedsLook": "종이와 투시 보기만 층을 벌릴 수 있습니다",
+      "spreadNeedsPaper": "3D 펼치기는 종이 보기에서 사용할 수 있습니다",
       "spreadNewer": "더 새로운 Ori Studio로 만들어졌습니다. 여기서는 층 벌림을 바꿀 수 없습니다.",
+      "spreadRecipe": "이 도형의 펼치기를 사용하려면 펼치기를 껐다가 다시 켜세요",
       "spreadRefold": "벌림을 보려면 다시 접으세요",
       "spreadUnavailable": "이 층들을 벌릴 수 없습니다",
       "yaw": "회전 각도",
@@ -488,6 +498,8 @@
       "front": "앞면"
     },
     "foldModelAction": "모델 접기",
+    "holdFaceAction": "면 고정",
+    "holdMiddleAction": "종이 중심 고정",
     "inlineSimulation": {
       "addAction": "시뮬레이션 창 추가",
       "canvasAriaLabel": "인라인 시뮬레이션. 드래그하여 회전합니다.",
@@ -1067,6 +1079,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 전개도",
       "badgeFolded": "{{origin}} · 접힌 모양",
+      "badgeFolded3d": "{{origin}} · 접힌 모양 · 3D",
       "card": "{{number}}단계",
       "cardMissing": "단계 없음",
       "currentHint": "이미 단계의 현재 모습을 보여 줍니다",
@@ -1074,30 +1087,41 @@
       "finishedSentence": "단계를 마친 뒤의 모형.",
       "fromFold": "접기에서…",
       "instruction": {
+        "adjustOrder": "겹 순서 바꾸기.",
         "closedSink": "닫힌 가라앉혀 접기.",
         "collapse": "접어 모양 만들기.",
+        "doAllPlaces_other": "{{sentence}} {{count}}곳 모두 똑같이 합니다.",
+        "doBothSides": "{{sentence}} 양쪽 모두 똑같이 합니다.",
         "insideCrimp": "안으로 계단 뒤집어 접기.",
         "insideReverse": "안으로 뒤집어 접기.",
         "insideSwivel": "안쪽 회전 접기.",
         "insideSwivelBehind": "뒤쪽에서 안쪽 회전 접기.",
         "mountain": "산접기.",
+        "mountainAllPlaces_other": "{{count}}곳 모두 산접기.",
         "mountainBothSides": "양쪽 모두 산접기.",
+        "mountainPointsOntoLines": "두 점이 각각 표시된 선에 오도록 산접기.",
         "mountainPrecrease": "산접기했다 펼치기.",
+        "mountainPrecreaseAllPlaces_other": "{{count}}곳 모두 산접기했다 펼치기.",
         "mountainPrecreaseBothSides": "양쪽 모두 산접기했다 펼치기.",
+        "mountainToAngle": "{{angle}}까지 산접기.",
         "openSink": "열린 가라앉혀 접기.",
         "outsideCrimp": "바깥으로 계단 뒤집어 접기.",
         "outsideReverse": "바깥 뒤집어 접기.",
         "petal": "꽃잎 접기.",
         "petalBehind": "뒤쪽에서 꽃잎 접기.",
         "pinch": "집어서 자국 내기.",
+        "pinchAllPlaces_other": "{{count}}곳 모두 집어서 자국 내기.",
         "pinchBothSides": "양쪽 모두 집어서 자국 내기.",
         "pleat": "계단 접기.",
         "precrease": "접었다 펼치기.",
+        "precreaseAllPlaces_other": "{{count}}곳 모두 접었다 펼치기.",
         "precreaseBothSides": "양쪽 모두 접었다 펼치기.",
         "rabbitEar": "토끼 귀 접기.",
         "rabbitEarBehind": "뒤쪽에서 토끼 귀 접기.",
         "repeat_other": "이전 {{count}}단계를 반대쪽에서 반복.",
         "repeatBehind_other": "이전 {{count}}단계를 뒷면에서 반복.",
+        "repeatEarlier": "반대쪽에서 반복.",
+        "repeatEarlierBehind": "뒷면에서 반복.",
         "squash": "눌러 접기.",
         "squashBehind": "뒤쪽에서 눌러 접기.",
         "squashEnd": "끝을 눌러 접기.",
@@ -1112,12 +1136,19 @@
         "unfoldToStep": "{{number}}단계까지 펼치기.",
         "unsink": "가라앉혀 접기 되돌리기.",
         "valley": "골접기.",
-        "valleyBothSides": "양쪽 모두 골접기."
+        "valleyAllPlaces_other": "{{count}}곳 모두 골접기.",
+        "valleyBothSides": "양쪽 모두 골접기.",
+        "valleyPointsOntoLines": "두 점이 각각 표시된 선에 오도록 골접기.",
+        "valleyToAngle": "{{angle}}까지 골접기."
       },
+      "join": "{{first}}단계와 {{next}}단계 연결",
+      "joinMirror": "{{first}}단계와 {{next}}단계를 한 단계로 연결합니다. 서로 거울상입니다.",
+      "joinRepeat": "반복과 그것이 반복하는 단계를 한 단계로 연결합니다.",
+      "joinTurn": "{{first}}단계와 {{next}}단계를 한 단계로 연결합니다. 같은 접기를 회전한 것입니다.",
       "mergedCard": "{{first}}–{{last}}단계",
-      "mergePrecreases": "대칭인 사전 접기 합치기",
-      "mergePrecreasesHint": "사전 접기와 그 거울상을 한 단계로 만들어, 책처럼 두 접는 선을 한 그림에 그립니다.",
-      "mergePrecreasesNone": "이 경로에는 합칠 거울상이 있는 사전 접기가 없습니다.",
+      "mergeSteps": "대칭인 단계 합치기",
+      "mergeStepsHint": "서로 거울상인 단계를 한 단계로 만들어, 책처럼 모든 접기를 한 그림에 그립니다. 회전한 사본인 단계에는 대신 ‘연결’ 버튼이 붙습니다.",
+      "mergeStepsNone": "이 경로에는 서로 거울상이거나 반복되는 단계가 없습니다.",
       "missing": "접기에 단계 없음",
       "missingHint": "단계가 접기에서 사라졌거나 더 이상 접히지 않습니다",
       "noStepsHint": "접기에서 단계를 접으면 여기로 가져올 수 있습니다",
@@ -1131,6 +1162,8 @@
       "repeatTop": "위쪽에서 반복",
       "sourceAfter": "접기 단계의 결과 · {{shown}}",
       "sourceBefore": "접기 단계 · {{shown}}",
+      "split": "나누기",
+      "splitHint_other": "{{count}}단계로 나누기",
       "stale": "오래됨: 접기 시퀀스가 바뀌었습니다",
       "steps": "단계",
       "titleEnd": "접기에서 추가",
@@ -1274,11 +1307,13 @@
       "diagramTitle": "제목",
       "diagramTitleHelp": "제목 영역과 제목 탭에 인쇄되며, 내보낸 파일의 이름이 됩니다.",
       "exportStyle": "설정의 내보내기 스타일",
+      "facingPages": "마주 보는 페이지 (인쇄)",
       "firstPage": "첫 번호",
       "firstPageSide": "첫 페이지",
       "firstPageSideFlowHint": "인쇄한 펼침면에서 1페이지가 왼쪽과 오른쪽 중 어디에 오는지 정합니다. 펼침면마다 경로가 접지선을 넘어 이어지므로 오른쪽 페이지는 왼쪽 페이지가 끝나는 아래쪽에서 시작합니다. 페이지 번호는 바깥쪽 모서리에 인쇄됩니다.",
       "firstPageSideHint": "인쇄한 펼침면에서 1페이지가 왼쪽과 오른쪽 중 어디에 오는지 정합니다. 페이지 번호는 바깥쪽 모서리에 인쇄됩니다.",
       "flow": "흐름",
+      "flowContinuation": "페이지 흐름",
       "flowHint": "각 줄이 끝에서 방향을 바꿉니다.",
       "grid": "격자",
       "gridHint": "각 줄을 왼쪽에서 오른쪽으로 읽습니다.",
@@ -1320,6 +1355,7 @@
         "b5Jis": "B5 (JIS)",
         "letter": "US 레터"
       },
+      "stackedPages": "세로로 이어지는 페이지 (PDF)",
       "stepsPerPage": "페이지당 단계 수",
       "style": "스타일",
       "styleHint": "잉크와 펜은 모든 단계에 한꺼번에 바뀝니다. 3D 단계는 새로 고치면 새 조명을 받습니다.",
@@ -1348,7 +1384,7 @@
         "needsRows": "2줄 이상이 필요합니다",
         "none": "없음",
         "pattern": "전개도",
-        "patternHelp": "단계에 연결된 전개도에서 그립니다. 자동은 연결된 마지막 단계를 사용하며, 각 전개도는 그 전개도로 선택한 단계, 없으면 그것을 연결한 마지막 단계의 이름으로 한 번만 표시됩니다.",
+        "patternHelp": "단계에 연결된 전개도나 업로드한 파일에서 산접기와 골접기를 그립니다. 자동은 연결된 마지막 단계를 사용하며, 각 전개도는 그 전개도로 선택한 단계, 없으면 그것을 연결한 마지막 단계의 이름으로 한 번만 표시됩니다.",
         "patternSize": "전개도 크기",
         "patternSizeHelp": "전개도 한 변의 길이로, 제목 영역 높이에 대한 비율입니다.",
         "removeCredit": "크레딧 {{number}} 제거",
@@ -1358,7 +1394,8 @@
         "stepCount": "자동 ({{number}})",
         "subtitle": "부제목",
         "subtitleHelp": "제목 위의 작은 한 줄입니다. 비우면 인쇄되지 않습니다.",
-        "typeValue": "크레딧 {{number}}에 대신 내용 입력"
+        "typeValue": "크레딧 {{number}}에 대신 내용 입력",
+        "uploadPattern": "CP 또는 FOLD 파일 업로드…"
       },
       "titleHelp": "도해의 제목을 각 페이지 위쪽 탭에 표시합니다.",
       "titleHelpWithBlock": "도해의 제목을 각 페이지 위쪽 탭에 표시합니다. 첫 페이지에서는 대신 제목 영역에 들어갑니다."
@@ -1378,13 +1415,12 @@
       "textCut": "텍스트가 들어가지 않습니다",
       "titleBlock": {
         "creditsCut": "일부 크레딧이 들어가지 않습니다",
+        "fileNoPattern": "업로드한 파일에 접는 선이 없습니다",
         "noModel": "아직 그림이 있는 단계가 없습니다",
         "noPattern": "전개도에 연결된 단계가 없습니다",
         "stepNoPattern": "{{number}}단계에는 전개도가 없습니다",
         "stepNoPicture": "{{number}}단계에는 아직 그림이 없습니다"
-      },
-      "zoomSplitStep": "{{step}}단계는 확대하는 영역이 있는 {{area}}단계의 다음 페이지에 있습니다. {{area}}단계에서 ‘여기서 새 페이지 시작’을 선택하면 한 페이지에 함께 놓입니다.",
-      "zoomSplitSteps": "{{steps}}단계는 각각 확대하는 영역의 다음 페이지에 있습니다. {{areas}}단계에서 ‘여기서 새 페이지 시작’을 선택하면 한 페이지에 함께 놓입니다."
+      }
     },
     "picker": {
       "cancel": "취소",
@@ -1495,6 +1531,13 @@
       "foldPercent": "접기 백분율",
       "foldStep": "한 단계 접기",
       "front": "앞면",
+      "heldFace": "고정 면",
+      "heldFaceAutoHint": "편집과 같은 면을 고정합니다",
+      "heldFacePick": "선택",
+      "heldFacePickedHint": "이 단계에 고른 면을 고정합니다",
+      "heldFacePickHint": "겹침 순서 대화상자에서 움직이지 않을 면을 고릅니다",
+      "heldFaceReset": "초기화",
+      "heldFaceResetHint": "편집과 같은 면을 다시 고정",
       "lastSolution": "마지막 층 순서입니다",
       "layerOrder": "층 순서",
       "layerOrderNone": "없음",
@@ -1515,9 +1558,12 @@
       "previousSolution": "이전 층 순서",
       "reset": "포즈 초기화",
       "resetHint": "이미 처음 자세입니다",
+      "resumeSimulation": "시뮬레이션 계속",
       "rotateLeft": "왼쪽으로 회전",
       "rotateRight": "오른쪽으로 회전",
       "rotation": "회전",
+      "rotationExact": "정확한 회전(도)",
+      "rotationExactHint": "정확한 각도 입력",
       "setUpright": "위쪽 방향 설정",
       "setUprightNeedsView": "실시간 보기가 표시되지 않아 위쪽 방향을 설정할 수 없습니다",
       "show": "표시",
@@ -1563,6 +1609,8 @@
       "spreadUp": "아래 층을 위로",
       "spreadUpLeft": "아래 층을 왼쪽 위로",
       "spreadUpRight": "아래 층을 오른쪽 위로",
+      "stopStraight": "반듯하게: {{angle}}",
+      "stopUpright": "똑바로: {{angle}}",
       "turnOver": "뒤집기",
       "upright": "똑바로 세우기",
       "uprightNone": "이 접기에는 똑바로 세울 대칭축이 없습니다",
@@ -1824,11 +1872,22 @@
       "flatCreasesTitle": "종이 위에 평평한 접은 선 그리기: 미리 접은 선과 펼친 접기",
       "folded": "접은 모양",
       "foldedLabel": "접은 모양. 점과 접은 선을 클릭해 접을 위치를 정하세요. 끌어서 이동하고 스크롤해서 확대·축소합니다.",
+      "foldedLabel3d": "3D로 접은 모델입니다. 드래그하여 회전하고, {{modifier}}+드래그나 가운데 버튼으로 드래그하여 이동하고, 스크롤하여 확대/축소합니다.",
       "spreadLayers": "층 벌리기",
       "spreadLayersTitle": "접은 층을 접기 도해처럼 벌려 그립니다. 이 단계와 그 뒤의 단계에 적용됩니다",
       "stepCreases": "단계의 접은 선",
       "stepCreasesTitle": "표시된 단계에서 생긴 접은 선을 그 단계의 지시로, 굵은 선으로 그리기",
-      "toolbar": "접기 보기"
+      "toolbar": "접기 보기",
+      "view3d": {
+        "facePaper": "이 종이를 정면으로",
+        "facePaperTitle": "포인터 아래의 종이를 정면으로 보도록 돌립니다",
+        "menu": "3D 보기",
+        "reset": "보기 재설정",
+        "resetTitle": "이 단계 고유의 보기로 다시 기울입니다(가장 최근에 세운 플랩 쪽)",
+        "top": "위에서 보기",
+        "topTitle": "단계가 보여 주는 대로 모델을 바로 위에서 내려다봅니다"
+      },
+      "view3dUnavailable": "이 브라우저에서는 모델을 3D로 그릴 수 없습니다"
     },
     "collapse": {
       "changed": "업데이트가 있습니다. 이 단계는 저장된 전개도 버전을 계속 사용합니다.",
@@ -1894,15 +1953,15 @@
       "findingAxes": "범위 이전 모델의 대칭축을 찾는 중…",
       "from": "시작 단계",
       "goSource": "원본 단계로 이동",
-      "groupCount_other": "현재 단계까지의 작업 {{count}}개를 번호가 있는 한 단계로 반복합니다.",
-      "groupCountBehind_other": "현재 단계까지의 작업 {{count}}개를 뒷면에서, 번호가 있는 한 단계로 반복합니다.",
-      "groupCountSame_other": "현재 단계까지의 작업 {{count}}개를 반대쪽에서, 번호가 있는 한 단계로 반복합니다.",
+      "groupCount_other": "작업 {{count}}개를 번호가 있는 한 단계로 반복합니다.",
+      "groupCountBehind_other": "작업 {{count}}개를 뒷면에서, 번호가 있는 한 단계로 반복합니다.",
+      "groupCountSame_other": "작업 {{count}}개를 반대쪽에서, 번호가 있는 한 단계로 반복합니다.",
       "headlineAdvice": "{{reason}}. {{advice}}",
       "headlineReason": "{{reason}}.",
       "individual": "개별 단계로 표시",
-      "individualCount_other": "현재 단계까지의 작업 {{count}}개를 개별 항목으로 반복합니다.",
-      "individualCountBehind_other": "현재 단계까지의 작업 {{count}}개를 뒷면에서, 개별 항목으로 반복합니다.",
-      "individualCountSame_other": "현재 단계까지의 작업 {{count}}개를 반대쪽에서, 개별 항목으로 반복합니다.",
+      "individualCount_other": "작업 {{count}}개를 개별 항목으로 반복합니다.",
+      "individualCountBehind_other": "작업 {{count}}개를 뒷면에서, 개별 항목으로 반복합니다.",
+      "individualCountSame_other": "작업 {{count}}개를 반대쪽에서, 개별 항목으로 반복합니다.",
       "invalidAxis": "이 선은 시작 모델에서 대응하는 종이 영역과 겹을 연결하지 않습니다.",
       "label": "반복",
       "limit": "검색 한도를 초과했습니다. 더 짧은 범위를 선택하세요.",
@@ -1915,9 +1974,13 @@
         "noMovingSide": "대칭한 선의 움직이는 쪽에 종이가 없습니다.",
         "noRoot": "대칭한 기준으로는 지금 접힌 종이 위에 접는 선이 생기지 않습니다.",
         "noSide": "대칭한 선의 어느 쪽이 움직이는지 정해지지 않았습니다.",
+        "notHinge": "대칭한 접기가 도는 접는 선이 움직일 종이를 제자리에 남는 종이와 잇지 않습니다.",
         "nothingStays": "모든 겹이 대칭한 선의 움직이는 쪽에 있어 아무것도 제자리에 남지 않습니다.",
+        "notInPlane": "대칭한 접기를 정하는 점이 접고 있는 종이 위에 없습니다.",
         "offPaper": "대칭한 선을 정하는 점이나 변이 지금 접힌 종이 위에 없습니다.",
+        "paperHeld": "대칭한 접기가 움직일 종이가 대칭한 선 밖의 접는 선을 따라 제자리에 남는 종이와 아직 이어져 있습니다.",
         "pickAgain": "대칭한 접기가 고르는 곳이 움직이는 쪽 겹의 안쪽이 아닙니다.",
+        "placedParent": "대칭 작업에는 평평한 종이가 필요한데, 접으려는 종이가 평평한 상태에서 일어서 있습니다.",
         "pointsTooClose": "대칭한 선의 두 점이 접힌 종이의 같은 곳에 놓여 선이 되지 않습니다.",
         "wrongCrease": "대칭한 선이 펼칠 접힌 변도, 다시 접을 평평한 접는 선도 따라가지 않습니다."
       },
@@ -1938,10 +2001,17 @@
       "savedCount_other": "작업 {{count}}개를 하나의 반복 단계로 저장했습니다.",
       "sentence_other": "이전 작업 {{count}}개를 반대쪽에서 반복합니다.",
       "sentenceBehind_other": "이전 작업 {{count}}개를 뒷면에서 반복합니다.",
+      "sentenceEarlier_other": "앞선 작업 {{count}}개를 반대쪽에서 반복합니다.",
+      "sentenceEarlierBehind_other": "앞선 작업 {{count}}개를 뒷면에서 반복합니다.",
+      "sentenceStep": "{{number}}단계를 반대쪽에서 반복합니다.",
+      "sentenceStepBehind": "{{number}}단계를 뒷면에서 반복합니다.",
+      "sentenceSteps": "{{first}}–{{last}}단계를 반대쪽에서 반복합니다.",
+      "sentenceStepsBehind": "{{first}}–{{last}}단계를 뒷면에서 반복합니다.",
       "sourceChanged": "원본 단계가 변경되었습니다. 이 반복을 업데이트하세요.",
       "stop": "중지",
       "stopped": "반복이 준비되기 전에 중지했습니다. 추가된 단계가 없습니다.",
       "swivelBehind": "반대쪽에서는 이 회전 접기의 골과 산이 뒤쪽 층에 있습니다. 모델을 뒤집은 뒤 그쪽에서 회전 접기를 하세요.",
+      "to": "끝 단계",
       "unavailable": "원본 상태를 사용할 수 없거나 변경되었습니다. 재생이 끝나면 반복을 다시 여세요.",
       "unsupported": "이 범위에는 아직 대칭으로 실행할 수 없는 접어 모으기 또는 다른 반복이 있습니다. 접기 작업 범위를 선택하세요.",
       "update": "원본 단계에서 업데이트",
@@ -1974,12 +2044,21 @@
       "viewTarget": "대상 보기: {{target}}"
     },
     "sentence": {
+      "adjustOrder": "새 접는 선 없이 겹침 순서를 조정합니다.",
+      "angle": {
+        "flat": "플랩을 평평하게 접습니다.",
+        "further": "플랩을 {{angle}}까지 접습니다.",
+        "open": "플랩을 {{angle}}까지 펼칩니다.",
+        "over": "플랩을 반대쪽으로 넘겨 {{angle}}까지 접습니다.",
+        "stop": "{{sentence}} {{angle}}에서 멈춥니다."
+      },
       "behind": {
         "petal": "플랩을 뒤쪽으로 꽃잎 접기로 접습니다.",
         "petalScores": "플랩을 뒤쪽으로 꽃잎 접기로 접으며, 들어 올리면서 경첩을 접습니다.",
         "rabbitEar": "삼각형을 뒤쪽으로 토끼 귀 접기로 접습니다.",
         "squash": "플랩을 뒤쪽으로 눌러 접습니다.",
         "squashEnd": "플랩의 끝을 선을 따라 들어 올려 뒤쪽으로 눌러 접습니다.",
+        "squashPockets": "주머니들을 함께 뒤쪽으로 눌러 접습니다.",
         "swivel": "점을 중심으로 종이를 뒤쪽으로 회전 접기로 접습니다.",
         "swivelEdgeCrease": "점을 중심으로 변을 뒤쪽으로 돌려 접은 선 위에 놓습니다.",
         "swivelEdgeLine": "점을 중심으로 변을 뒤쪽으로 돌려 선 위에 놓습니다.",
@@ -1990,6 +2069,7 @@
       },
       "closedSink": "끝을 닫힌 가라앉혀 접기로 접습니다. 층을 겹친 채로 끝을 밀어 넣습니다.",
       "collapse": "저장된 전개도를 따라 접어 모양을 만듭니다.",
+      "collapseCreases": "기존 접는 선을 따라 접어 모양을 만듭니다.",
       "cpJump": "가져온 전개도대로 접습니다.",
       "crimp": {
         "inside": {
@@ -2321,61 +2401,99 @@
           "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기합니다."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 산접기합니다."
+        },
+        "o5": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 산접기합니다."
+        },
+        "o6": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 산접기합니다."
+        },
+        "o7": {
+          "all": "모든 층을 한꺼번에, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다."
+        },
+        "towards": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "모든 층을 한꺼번에, 기존 접은 선을 따라 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, 기존 접은 선을 따라 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, 기존 접은 선을 따라 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, 기존 접은 선을 따라 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, 기존 접은 선을 따라 산접기했다가 펼칩니다."
         },
         "free": {
           "all": "모든 층을 한꺼번에, 그려진 선을 따라 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, 그려진 선을 따라 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, 그려진 선을 따라 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, 그려진 선을 따라 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, 그려진 선을 따라 산접기했다가 펼칩니다."
         },
         "o1": {
           "all": "모든 층을 한꺼번에, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 산접기했다가 펼칩니다."
         },
         "o2": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다."
         },
         "o2Half": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다."
         },
         "o3": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 산접기했다가 펼칩니다."
         },
         "o3Half": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 산접기했다가 펼칩니다."
         },
         "o4": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 산접기했다가 펼칩니다."
         },
         "o5": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 산접기했다가 펼칩니다."
         },
         "o6": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 산접기했다가 펼칩니다."
         },
         "o7": {
           "all": "모든 층을 한꺼번에, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기했다가 펼칩니다.",
           "depth_other": "맨 아래 {{count}}겹만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기했다가 펼칩니다."
         }
       },
       "openSink": "끝을 열린 가라앉혀 접기로 접습니다. 끝을 밀어 넣으며 모든 층을 뒤집습니다.",
@@ -2429,9 +2547,11 @@
       "petal": "플랩을 꽃잎 접기로 접습니다.",
       "petalScores": "플랩을 꽃잎 접기로 접으며, 들어 올리면서 경첩을 접습니다.",
       "pleat": "두 선을 따라 먼저 산접기, 다음으로 골접기를 합니다.",
+      "pleatMountainEnd": "두 선을 따라 먼저 골접기, 다음으로 산접기를 합니다.",
       "rabbitEar": "삼각형을 토끼 귀 접기로 접습니다.",
       "squash": "플랩을 눌러 접습니다.",
       "squashEnd": "플랩의 끝을 선을 따라 들어 올려 눌러 접습니다.",
+      "squashPockets": "주머니들을 함께 눌러 접습니다.",
       "swivel": "점을 중심으로 종이를 회전 접기로 접습니다.",
       "swivelEdgeCrease": "점을 중심으로 변을 돌려 접은 선 위에 놓습니다.",
       "swivelEdgeLine": "점을 중심으로 변을 돌려 선 위에 놓습니다.",
@@ -2439,7 +2559,9 @@
       "swivelFoldLine": "접힌 변 위에서 접는 선들이 만나도록, 변을 돌려 선 위에 놓습니다.",
       "swivelInsideCrease": "접힌 변 위에서 접는 선들이 만나도록, 안쪽 회전 접기로 변을 돌려 접은 선 위에 놓습니다.",
       "swivelInsideLine": "접힌 변 위에서 접는 선들이 만나도록, 안쪽 회전 접기로 변을 돌려 선 위에 놓습니다.",
+      "swivelInsidePair": "두 플랩을 각자의 골과 산을 따라 함께 안쪽 회전 접기로 접습니다.",
       "swivelInsideValleyMountain": "골과 산을 따라 플랩을 안쪽 회전 접기로 접습니다.",
+      "swivelPair": "두 플랩을 각자의 골과 산을 따라 함께 회전 접기로 접습니다.",
       "swivelValleyMountain": "골과 산을 따라 플랩을 회전 접기로 접습니다.",
       "tuckMountain": "산접기하고, 뒤쪽에서 고른 겹 위로 플랩을 끼워 넣습니다.",
       "tuckValley": "골접기하고, 고른 겹 아래로 플랩을 끼워 넣습니다.",
@@ -2509,61 +2631,99 @@
           "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기합니다."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 골접기합니다."
+        },
+        "o5": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 골접기합니다."
+        },
+        "o6": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 골접기합니다."
+        },
+        "o7": {
+          "all": "모든 층을 한꺼번에, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다."
+        },
+        "towards": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "모든 층을 한꺼번에, 기존 접은 선을 따라 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, 기존 접은 선을 따라 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, 기존 접은 선을 따라 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, 기존 접은 선을 따라 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, 기존 접은 선을 따라 골접기했다가 펼칩니다."
         },
         "free": {
           "all": "모든 층을 한꺼번에, 그려진 선을 따라 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, 그려진 선을 따라 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, 그려진 선을 따라 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, 그려진 선을 따라 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, 그려진 선을 따라 골접기했다가 펼칩니다."
         },
         "o1": {
           "all": "모든 층을 한꺼번에, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}와(과) {{b}}을(를) 잇는 선을 따라 골접기했다가 펼칩니다."
         },
         "o2": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다."
         },
         "o2Half": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다."
         },
         "o3": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 골접기했다가 펼칩니다."
         },
         "o3Half": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로 겹치도록 반으로 골접기했다가 펼칩니다."
         },
         "o4": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}이(가) 자기 자신 위로 겹치도록 골접기했다가 펼칩니다."
         },
         "o5": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 위로 겹치도록 골접기했다가 펼칩니다."
         },
         "o6": {
           "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{a}}을(를) {{b}} 위로, {{c}}을(를) {{d}} 위로 겹치도록 골접기했다가 펼칩니다."
         },
         "o7": {
           "all": "모든 층을 한꺼번에, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기했다가 펼칩니다.",
           "depth_other": "맨 위 {{count}}겹만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기했다가 펼칩니다.",
-          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기했다가 펼칩니다."
+          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기했다가 펼칩니다.",
+          "layers_other": "표시된 {{count}}겹만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기했다가 펼칩니다."
         }
       }
     },
@@ -2623,6 +2783,8 @@
       "firstLine": "첫 번째 선",
       "flat": "평평함",
       "flatHelp": "한 번 접었다가 펼친 선입니다. 지금은 평평하며 어느 쪽으로 접혔는지 기억합니다.",
+      "foldAngle": "접기 각도",
+      "foldAngleHelp": "얼마나 접는지입니다. 180°는 평평하게 접고, 0°는 펼친 채로 둡니다.",
       "hinge": "경첩",
       "hingeHelp": "플랩이 들어 올려지는 선입니다. 이미 있는 접은 선이거나 두 점을 지나는 선이며, 두 점을 지나는 선은 접으면서 맨 위 층에 접습니다.",
       "imported": "가져온 전개도: 이 단계는 접힌 상태를 전개도의 상태로 바꿉니다.",
@@ -2659,6 +2821,7 @@
       "title": "{{number}}단계",
       "valley": "골",
       "valleyMountainHelp": "보이는 층에서 플랩의 경계를 이루며 접힌 변 위에서 만나는 골과 산입니다. 뒤쪽 층의 접은 선은 이들에 따라 정해집니다.",
+      "valleyMountainPairHelp": "함께 접는 두 회전 접기로, 각각 자기 접힌 변 위의 골과 산으로 정해집니다. 한쪽의 접는 선이 다른 쪽까지 이어져 같은 접는 선이 되며, 한 번만 접힙니다.",
       "vertex": {
         "blocksHelp": "한 덩어리로 함께 도는 종이 조각입니다. 각 조각은 같은 접는 선을 축으로, 같은 순서로 돌아 놓일 자리로 갑니다."
       }
@@ -2673,11 +2836,13 @@
       "addsCreaseMarks_other": "접는 선 자국 {{count}}개 추가",
       "addsPinchMarks_other": "집은 자국 {{count}}개 추가",
       "addsPrecreases_other": "사전 접기 {{count}}개 추가",
+      "adjustOrder": "순서 조정",
       "axiomLine": "공리 {{axiom}} · {{phrase}}",
       "badgeCrimp": "계단 접기",
       "badgeImported": "가져옴",
       "badgeInsideReverse": "안으로 뒤집기",
       "badgeMountain": "산접기",
+      "badgeMountainAngle": "산접기 {{angle}}",
       "badgeNewer": "최신",
       "badgeOutsideReverse": "바깥 뒤집기",
       "badgePetal": "꽃잎",
@@ -2688,6 +2853,7 @@
       "badgeSwivelInside": "안쪽 회전",
       "badgeTuck": "끼워 넣기",
       "badgeValley": "골접기",
+      "badgeValleyAngle": "골접기 {{angle}}",
       "behind": {
         "petal": "뒤쪽으로 꽃잎 접기",
         "rabbitEar": "뒤쪽으로 토끼 귀 접기",
@@ -2743,6 +2909,7 @@
       "unsink": "가라앉혀 접기 되돌리기",
       "valleyFold": "골접기",
       "valleyMountain": "골과 산",
+      "valleyMountainBothEnds": "골과 산, 양쪽 끝",
       "valleyPrecrease": "골접기 후 펼치기"
     }
   },
@@ -2771,6 +2938,16 @@
     "firstSolution": "첫 번째 해로 돌아가기",
     "firstSolutionShown": "첫 번째 해입니다",
     "flip": "뒤집기",
+    "holdStill": "고정 면 지정",
+    "holdStillGone": "그 접힌 모델이 더 이상 없어 면을 고정하지 않았습니다.",
+    "holdStillLost": "겹침 순서가 예기치 않게 멈춰 아무것도 바꾸지 않았습니다.",
+    "holdStillLostLoadOffline": "오프라인 상태라 겹침 순서를 불러오지 못해 아무것도 바꾸지 않았습니다. 다시 연결한 뒤 Ori Studio를 새로 고쳐 다시 시도하세요.",
+    "holdStillLostLoadReload": "겹침 순서를 불러오지 못해 아무것도 바꾸지 않았습니다. Ori Studio를 새로 고쳐 다시 시도하세요.",
+    "holdStillNoFigure": "움직이지 않을 면을 고르려면 평평하게 접힌 모델을 선택하세요",
+    "holdStillNotDrawn": "그 면을 고정한 채로 모델을 접을 수 없어 아무것도 바꾸지 않았습니다.",
+    "holdStillNotFlat": "이 접힌 모델은 지금 평평하게 접히지 않아 면을 고정할 수 없습니다.",
+    "holdStillNotReady": "이 접힌 모델이 아직 준비되지 않아 면을 고정하지 않았습니다.",
+    "holdStillOrderNotKept": "다른 면을 고정하면 이 모델의 겹침 순서를 유지할 수 없어 아무것도 바꾸지 않았습니다.",
     "label": "접힌 모델 작업",
     "lastSolutionShown": "마지막 해입니다",
     "layerOrder": "겹침 순서…",
@@ -3184,6 +3361,8 @@
     "patterns": "패턴"
   },
   "simulatorViewControls": {
+    "auxLinesAreFacets": "보조 접힘선을 따라 휘기",
+    "auxLinesAreFacetsHelp": "끄면 전개도의 보조선은 종이 위에 그려질 뿐 접히지 않습니다. 켜면 종이가 휠 수 있는 평평한 접힘선으로 종이에 포함됩니다. 보조선을 패싯 선으로 쓰는 파일이 뜻하는 바입니다. 이 전개도와 함께 저장됩니다.",
     "axialStiffness": "늘어남",
     "borderEdge": "가장자리",
     "colorMode": "색상",

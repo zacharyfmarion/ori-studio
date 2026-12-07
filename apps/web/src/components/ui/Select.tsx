@@ -51,7 +51,11 @@ export const SelectContent = forwardRef<
       data-capped={maxWidth === undefined ? undefined : ''}
       position="popper"
       sideOffset={4}
-      style={maxWidth === undefined ? style : ({ ...style, '--select-max-width': `${maxWidth}px` } as CSSProperties)}
+      style={
+        maxWidth === undefined
+          ? style
+          : ({ ...style, '--select-max-width': `${maxWidth}px` } as CSSProperties)
+      }
       {...props}
     >
       <RadixSelect.Viewport className={styles.viewport}>{children}</RadixSelect.Viewport>

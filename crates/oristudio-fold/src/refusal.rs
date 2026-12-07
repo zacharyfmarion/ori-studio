@@ -136,6 +136,11 @@ pub enum FoldRefusal {
     },
     #[error("the sheet point {point:?} is in no face (off the sheet, or on a crease)")]
     WitnessNotInFace { point: Point },
+    /// A 3D fold (`fold-3d-folds.md`, "The 3D fold"): a seed, a tuck's
+    /// target or a depth pick names paper that does not lie in the plane the
+    /// fold is made in.
+    #[error("the sheet point {point:?} is not on the paper of the plane being folded")]
+    NotInPlane { point: Point },
     #[error("the sheet point {point:?} is not on the moving side")]
     SeedNotOnMovingSide { point: Point },
     #[error("the seed names no layer on the moving side")]
@@ -429,6 +434,20 @@ pub enum FoldRefusal {
     #[error("the extent crosses none of the layers the precrease goes through")]
     ExtentMissesLayers,
 
+    // --- A precrease through chosen layers (`crate::fold::chosen`) ------
+    /// A chosen layer, the one a seed's sheet point lies on, is not one the
+    /// line crosses within the extent: the line misses it there, or only
+    /// runs along it.
+    #[error("the layer at sheet point {point:?} does not cross the line within the extent")]
+    LayerNotCrossed { point: Point },
+    /// The chosen layers cannot be creased alone: the line crosses a fold or
+    /// a crease joining them to these faces, which must be creased with them.
+    /// Only under [`crate::ClosurePolicy::Refuse`]; otherwise they are.
+    #[error(
+        "the chosen layers can't be creased alone: the line crosses a fold joining them to faces {faces:?}"
+    )]
+    LayersJoined { faces: Vec<FaceId> },
+
     /// A defect, never the input's fault.
     #[error("internal error: {message}")]
     Internal { message: String },
@@ -469,6 +488,7 @@ impl FoldRefusal {
             FoldRefusal::NoMovingSide => "no_moving_side",
             FoldRefusal::NearMiss { .. } => "near_miss",
             FoldRefusal::WitnessNotInFace { .. } => "witness_not_in_face",
+            FoldRefusal::NotInPlane { .. } => "not_in_plane",
             FoldRefusal::SeedNotOnMovingSide { .. } => "seed_not_on_moving_side",
             FoldRefusal::EmptySeed => "empty_seed",
             FoldRefusal::NothingStays => "nothing_stays",
@@ -530,6 +550,8 @@ impl FoldRefusal {
             FoldRefusal::ExtentTooShort { .. } => "extent_too_short",
             FoldRefusal::ExtentMissesPaper => "extent_misses_paper",
             FoldRefusal::ExtentMissesLayers => "extent_misses_layers",
+            FoldRefusal::LayerNotCrossed { .. } => "layer_not_crossed",
+            FoldRefusal::LayersJoined { .. } => "layers_joined",
             FoldRefusal::Internal { .. } => "internal",
         }
     }
@@ -579,7 +601,8 @@ impl FoldRefusal {
             | FoldRefusal::SinkNoAxis { faces }
             | FoldRefusal::SinkLineTilted { faces, .. }
             | FoldRefusal::SinkNoPocket { faces }
-            | FoldRefusal::UnsinkNotSunk { faces } => faces.clone(),
+            | FoldRefusal::UnsinkNotSunk { faces }
+            | FoldRefusal::LayersJoined { faces } => faces.clone(),
             FoldRefusal::ReverseTipNotFree { blocking, .. }
             | FoldRefusal::CrimpTipNotFree { blocking, .. } => blocking.clone(),
             FoldRefusal::TuckInfeasible { target, faces, .. } => {
@@ -660,6 +683,9 @@ pub struct Flap {
 pub enum Fix {
     /// Include these flaps, which the closure would move anyway.
     IncludeFlaps { flaps: Vec<usize> },
+    /// Choose these layers too, which the line joins to the chosen ones: one
+    /// sheet point on each, as a seed names a layer.
+    IncludeLayers { at: Vec<Point> },
     /// The same fold the other way is valid.
     OppositeDirection,
     /// Everything would move: pick one of these flaps to fold.
@@ -679,6 +705,14 @@ pub enum Fix {
     /// The same point sinks the other way: closed where an open sink is
     /// refused, open where a closed one is.
     OtherSink { kind: SinkKind },
+    /// Precrease this line (in the parent's model frame) through every
+    /// layer first: the same fold then lands. A petal fold's H, where the
+    /// paper it crosses uncreased is what refused it.
+    PrecreaseFirst { line: Line },
+    /// A 3D fold (`fold-3d-folds.md`, D2): the same fold, turning the moving
+    /// paper by `turn` (1e-7° units) instead, lands. It stops where the
+    /// moving paper meets paper standing on the fold line.
+    StopAt { turn: u32 },
 }
 
 /// A refused operation and what could be done instead.

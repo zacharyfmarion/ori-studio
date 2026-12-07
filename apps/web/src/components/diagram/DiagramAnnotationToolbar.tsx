@@ -1,5 +1,8 @@
 import { FlipHorizontal2, FlipVertical2, Trash2, type LucideIcon } from 'lucide-react';
-import type { AnnotationAction, AnnotationActionId } from '../../diagram/annotate/annotationActions';
+import type {
+  AnnotationAction,
+  AnnotationActionId,
+} from '../../diagram/annotate/annotationActions';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import styles from './DiagramAnnotationToolbar.module.css';
@@ -68,7 +71,9 @@ export function DiagramAnnotationToolbar({
       {flips.map((action) => (
         <DiagramAnnotationIconVerb key={action.id} action={action} keyed={keyed} />
       ))}
-      {flips.length > 0 && words.length > 0 && <span className={styles.separator} aria-hidden="true" />}
+      {flips.length > 0 && words.length > 0 && (
+        <span className={styles.separator} aria-hidden="true" />
+      )}
       {words.map((action) => (
         <Button
           key={action.id}

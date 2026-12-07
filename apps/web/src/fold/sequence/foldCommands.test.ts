@@ -10,7 +10,9 @@ vi.mock('../../analytics/trackFold', async (importOriginal) => ({
 }));
 
 /** The app's session is the worker-bound one; these tests hand the commands one over a fake engine. */
-const app = vi.hoisted(() => ({ session: null as import('../session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -30,6 +32,7 @@ import {
   actionStatus,
   currentFoldActions,
   foldActionContext,
+  foldActionsAt,
   foldCommandActionId,
   registerFoldKindControl,
   runFoldMenuVerb,
@@ -61,20 +64,30 @@ afterEach(() => {
 
 describe('the catalog’s context', () => {
   it('gates on the step’s standing: ready, still folding, broken or locked', () => {
-    expect(['ok', 'changed', 'pending', 'broken', 'brokenAbove', 'locked'].map((each) => actionStatus(each as never))).toEqual([
-      'ready',
-      'ready',
-      'replaying',
-      'broken',
-      'broken',
-      'locked',
-    ]);
+    expect(
+      ['ok', 'changed', 'pending', 'broken', 'brokenAbove', 'locked'].map((each) =>
+        actionStatus(each as never)
+      )
+    ).toEqual(['ready', 'ready', 'replaying', 'broken', 'broken', 'locked']);
   });
 
   it('says where the step is, what follows it, and how many steps there are', () => {
-    const document = sequenceOf([step('a', null), step('b', 'a', valleyAt(0.25)), step('c', 'a', valleyAt(0.75))]);
+    const document = sequenceOf([
+      step('a', null),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'a', valleyAt(0.75)),
+    ]);
     const ok = { ...FOLD_PENDING_NODE, status: 'ok' as const };
-    const entries = foldPathEntries(document, ['a', 'c'], ok, new Map([['a', ok], ['c', ok]]), FOLD_PENDING_NODE);
+    const entries = foldPathEntries(
+      document,
+      ['a', 'c'],
+      ok,
+      new Map([
+        ['a', ok],
+        ['c', ok],
+      ]),
+      FOLD_PENDING_NODE
+    );
     expect(foldActionContext(document, entries, 1, false, 'mountain')).toEqual({
       step: { id: 'a', followers: 2 },
       state: 'ready',
@@ -84,11 +97,67 @@ describe('the catalog’s context', () => {
       foldKind: 'mountain',
       stepCount: 3,
     });
-    expect(foldActionContext(document, entries, 0, true, 'valley')).toMatchObject({ step: null, atTip: false, readOnly: true });
+    expect(foldActionContext(document, entries, 0, true, 'valley')).toMatchObject({
+      step: null,
+      atTip: false,
+      readOnly: true,
+    });
+  });
+
+  it('offers Repeat on a 3D step, and on a step folded from one, as on a flat step (fold-3d-repeat R1)', () => {
+    const raise = { ...valleyAt(0.5), angle: 90, on: [0.75, 0.5] as [number, number] };
+    const document = sequenceOf([
+      step('a', null),
+      step('b', 'a', raise),
+      step('c', 'b', valleyAt(0.25)),
+    ]);
+    const node = (spatial: boolean) =>
+      ({
+        ...FOLD_PENDING_NODE,
+        status: 'ok',
+        summary: spatial ? { spatial: true } : {},
+      }) as unknown as typeof FOLD_PENDING_NODE;
+    const sheet = node(false);
+    const entries = foldPathEntries(
+      document,
+      ['a', 'b', 'c'],
+      sheet,
+      new Map([
+        ['a', node(false)],
+        ['b', node(true)],
+        ['c', node(false)],
+      ]),
+      FOLD_PENDING_NODE
+    );
+    // The raise on screen, the step folded from it, and the flat step before it: the menu's Repeat, bound, at each.
+    for (const at of [1, 2, 3]) {
+      const repeat = foldActionsAt(t, document, entries, at, false).find(
+        (action) => action.kind === 'command' && action.id === 'repeat'
+      );
+      expect(repeat, `step ${at}`).toMatchObject({ disabled: false, hint: undefined });
+    }
+    // While the raise is still folding, it waits as any step does, in the same words.
+    const landing = foldPathEntries(
+      document,
+      ['a', 'b', 'c'],
+      sheet,
+      new Map([['a', node(false)]]),
+      FOLD_PENDING_NODE
+    );
+    const waiting = foldActionsAt(t, document, landing, 2, false).find(
+      (action) => action.kind === 'command' && action.id === 'repeat'
+    );
+    expect(waiting).toMatchObject({
+      disabled: true,
+      hint: 'Still folding the steps before this one.',
+    });
   });
 
   it('turns a turn into the step that makes it', () => {
-    expect(turnOp({ kind: 'turn-over', axis: 'vertical' })).toEqual({ kind: 'turn', axis: 'vertical' });
+    expect(turnOp({ kind: 'turn-over', axis: 'vertical' })).toEqual({
+      kind: 'turn',
+      axis: 'vertical',
+    });
     expect(turnOp({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } })).toEqual({
       kind: 'rotate',
       rotate: { amount: 'quarter', direction: 'ccw' },
@@ -135,7 +204,9 @@ describe('running the verbs', () => {
     expect(refused).toHaveBeenLastCalledWith('Take a fold tool on the canvas to choose its kind.');
     // The flat sheet on screen: no step to delete.
     expect(runFoldMenuVerb(t, { kind: 'command', id: 'delete-step' }, refused)).toBe(false);
-    expect(refused).toHaveBeenLastCalledWith('The flat sheet is where the steps start: there is no step to delete.');
+    expect(refused).toHaveBeenLastCalledWith(
+      'The flat sheet is where the steps start: there is no step to delete.'
+    );
     expect(refused).toHaveBeenCalledTimes(2);
     // A verb that runs says nothing.
     const release = registerFoldKindControl({ kind: () => 'valley', arm: vi.fn() });
@@ -146,7 +217,9 @@ describe('running the verbs', () => {
 
   it('dispatches Import CP, Send to Edit and the exports by the catalog’s ids', () => {
     for (const id of ['import-cp', 'send-to-edit', 'export-fold', 'export-steps'] as const) {
-      const command = currentFoldActions(t).find((action) => action.kind === 'command' && action.id === id);
+      const command = currentFoldActions(t).find(
+        (action) => action.kind === 'command' && action.id === id
+      );
       if (command?.kind === 'command') command.run();
     }
     expect(menu.handleMenuAction.mock.calls).toEqual([
@@ -163,7 +236,9 @@ describe('running the verbs', () => {
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
     const [first] = shownSteps();
-    const turn = currentFoldActions(t, first!.id).find((action) => action.kind === 'command' && action.id === 'turn-over');
+    const turn = currentFoldActions(t, first!.id).find(
+      (action) => action.kind === 'command' && action.id === 'turn-over'
+    );
     expect(turn).toMatchObject({ note: 'Starts a new branch' });
     if (turn?.kind === 'command') turn.run();
     await settle();
@@ -177,7 +252,9 @@ describe('running the verbs', () => {
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
     const [first] = shownSteps();
-    const rotate = currentFoldActions(t, first!.id).find((action) => action.kind === 'command' && action.id === 'rotate');
+    const rotate = currentFoldActions(t, first!.id).find(
+      (action) => action.kind === 'command' && action.id === 'rotate'
+    );
     expect(rotate).toMatchObject({ label: 'Rotate…', note: 'Starts a new branch' });
     if (rotate?.kind === 'command') rotate.run();
     await settle();

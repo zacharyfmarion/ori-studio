@@ -18,7 +18,10 @@
 //! stores `opening` when it opens elsewhere than between them: how many of
 //! its layers at the flap point lie above the opening, a depth at a sheet
 //! point as a seed's is. The question answers which openings land
-//! (`openings`, 1 to the analysis' `layers` − 1).
+//! (`openings`, 1 to the analysis' `layers` − 1). A squash refused as asked
+//! that lands opened deeper — a closed pocket, which the engine reads only
+//! for an opening asked — is answered for the opening it opens at unless the
+//! folder steps it, marked `deeper`: the step stores that opening.
 //!
 //! A swivel takes one of three forms ([`SwivelOp`]): by its rays, by its
 //! valley and mountain, or by its edge (`via: 'edge'`: the pivot, a sheet point on the edge, the target line as
@@ -98,14 +101,14 @@
 
 use std::collections::HashMap;
 
-use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     ChoiceCount, CompoundRefused, Direction, FanAnalysis, FoldActionGeometry, LineRefusal,
     PetalAnalysis, PetalFold, PetalHinge, RabbitEar, Refused, Squash, SquashAnalysis, State,
-    StepSummary, Swivel, SwivelByEdge, SwivelEdgeAnalysis, SwivelKind, SwivelValleyMountain,
-    SwivelValleyMountainAnalysis, VertexChoice, VertexChoices, VertexFolded, VertexOutcome,
-    WitnessOrder,
+    StepSummary, Swivel, SwivelByEdge, SwivelEdgeAnalysis, SwivelKind, SwivelPair,
+    SwivelValleyMountain, SwivelValleyMountainAnalysis, VertexChoice, VertexChoices, VertexFolded,
+    VertexOutcome, WitnessOrder,
 };
+use oristudio_fold::{numerics::MIN_FEATURE, reversal::StateRef};
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -116,10 +119,11 @@ use crate::compound::{
 };
 use crate::ops_reverse::MAX_ORDERS;
 use crate::resolve::{Rejection, check_choices, finite_point};
+use crate::spatial::compound::PlacedCompound;
 use crate::wire::{
     Applied, BridgeError, BridgeRefusal, Choices, LineInput, Op, Outcome, Point, Refusal, SeedInput,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 // ---------------------------------------------------------------------------
 // The document's ops
@@ -132,7 +136,10 @@ use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
 /// for a flap whose walls are several plies, how many of its layers at the
 /// flap point lie above where it opens (absent: between its walls).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SquashOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub flap: Point,
     #[serde(default)]
     pub target: Option<Point>,
@@ -151,6 +158,8 @@ pub struct SquashOp {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PetalOp {
     #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
+    #[serde(default)]
     pub crease: Option<Point>,
     #[serde(default)]
     pub ends: Option<[Point; 2]>,
@@ -164,6 +173,8 @@ pub struct PetalOp {
 /// step's `ridge` is not read.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RabbitEarOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub corners: [Point; 3],
     pub emergent: Point,
     pub seed: SeedInput,
@@ -208,6 +219,8 @@ impl<'de> Deserialize<'de> for SwivelOp {
 /// layers at the vertex, a sheet point that stays, the direction.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SwivelRaysOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub vertex: Point,
     pub toward: [Point; 3],
     pub emergent: Point,
@@ -235,6 +248,8 @@ pub struct SwivelRaysOp {
 /// root the step does not store, and a model line is not one it can store.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SwivelEdgeOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     #[serde(default)]
     pub pivot: Option<Point>,
     #[serde(default)]
@@ -265,15 +280,30 @@ pub struct LocatedLine {
 }
 
 /// `FoldSwivelValleyMountainOp`: the valley and the mountain the swivel makes
-/// on the layer that faces the viewer, and the kind, open unless `'inside'`.
+/// on the layer that faces the viewer, and the kind, open unless `'inside'`;
+/// and `otherEnd`, the second swivel made with it where a crease of each is
+/// the same crease (engine `compound::swivel_pair`), of the same kind.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SwivelValleyMountainOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub via: String,
     pub valley: LocatedLine,
     pub mountain: LocatedLine,
     #[serde(default)]
     pub swivel: Option<SwivelKind>,
+    #[serde(default, rename = "otherEnd")]
+    pub other_end: Option<SwivelOtherEndOp>,
+}
+
+/// `FoldSwivelOtherEnd`: the valley and the mountain of the swivel at the
+/// other end of the crease the two share, located as the first's are.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwivelOtherEndOp {
+    pub valley: LocatedLine,
+    pub mountain: LocatedLine,
 }
 
 /// A located line in the parent's model frame: an axiom's root as stored,
@@ -316,6 +346,8 @@ pub enum EngineOp {
     Swivel(Swivel),
     SwivelByEdge(SwivelByEdge),
     SwivelValleyMountain(SwivelValleyMountain),
+    /// A swivel by its valley and mountain with its other end (`otherEnd`).
+    SwivelPair(SwivelPair),
 }
 
 /// Resolve a vertex op's anchors in `parent`; any other op is the caller's
@@ -418,11 +450,25 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<VertexFold,
             })
         }
         Op::Swivel(SwivelOp::ValleyMountain(op)) => {
-            EngineOp::SwivelValleyMountain(SwivelValleyMountain {
+            let kind = op.swivel.unwrap_or_default();
+            let first = SwivelValleyMountain {
                 valley: located_line(parent, &op.valley)?,
                 mountain: located_line(parent, &op.mountain)?,
-                kind: op.swivel.unwrap_or_default(),
-            })
+                kind,
+            };
+            match &op.other_end {
+                None => EngineOp::SwivelValleyMountain(first),
+                Some(other) => EngineOp::SwivelPair(SwivelPair {
+                    swivels: [
+                        first,
+                        SwivelValleyMountain {
+                            valley: located_line(parent, &other.valley)?,
+                            mountain: located_line(parent, &other.mountain)?,
+                            kind,
+                        },
+                    ],
+                }),
+            }
         }
         Op::Swivel(SwivelOp::Edge(op)) => {
             finite_point("edge", op.edge)?;
@@ -551,7 +597,7 @@ fn seed(seed: &SeedInput) -> Result<oristudio_fold::Seed, BridgeError> {
 
 /// The picture of `op` on `parent`, with `landed`'s cover at the arrow's
 /// head once it has landed (the engine's `compound::vertex`).
-fn picture(
+pub(crate) fn picture(
     parent: &State,
     op: &EngineOp,
     landed: Option<&State>,
@@ -563,11 +609,12 @@ fn picture(
         EngineOp::Swivel(op) => parent.swivel_action(op, landed),
         EngineOp::SwivelByEdge(op) => parent.swivel_by_edge_action(op, landed),
         EngineOp::SwivelValleyMountain(op) => parent.swivel_valley_mountain_action(op, landed),
+        EngineOp::SwivelPair(op) => parent.swivel_pair_action(op, landed),
     }
 }
 
 /// The fold, as the engine lands it.
-fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefused> {
+pub(crate) fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefused> {
     let choices = &fold.choices;
     match &fold.op {
         EngineOp::Squash(op) => parent.squash(op, choices),
@@ -576,6 +623,7 @@ fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefu
         EngineOp::Swivel(op) => parent.swivel(op, choices),
         EngineOp::SwivelByEdge(op) => parent.swivel_by_edge(op, choices),
         EngineOp::SwivelValleyMountain(op) => parent.swivel_valley_mountain(op, choices),
+        EngineOp::SwivelPair(op) => parent.swivel_pair(op, choices),
     }
 }
 
@@ -594,6 +642,7 @@ fn fold_within(
         EngineOp::SwivelValleyMountain(op) => {
             parent.swivel_valley_mountain_within(op, choices, limits)
         }
+        EngineOp::SwivelPair(op) => parent.swivel_pair_within(op, choices, limits),
     }
 }
 
@@ -610,6 +659,11 @@ fn analyse(parent: &State, op: &EngineOp) -> Result<VertexAnalysis, Refused> {
         EngineOp::SwivelByEdge(op) => parent
             .analyse_swivel_by_edge(op)
             .map(|a| VertexAnalysis::SwivelByEdge(Box::new(a))),
+        // Two swivels' preview is a swivel's, both sets of creases in it and
+        // `other_end` the second's vertex.
+        EngineOp::SwivelPair(op) => parent
+            .analyse_swivel_pair(op)
+            .map(|a| VertexAnalysis::SwivelValleyMountain(Box::new(a))),
     }
 }
 
@@ -696,6 +750,52 @@ fn openings(parent: &State, op: &EngineOp, analysis: &VertexAnalysis) -> Vec<boo
     }
 }
 
+/// A squash refused as asked — between the walls of the first flap at its
+/// point — that lands opened deeper (the engine's closed pocket, read only
+/// for an opening asked): per opening, 1 to the layers at the point − 1,
+/// whether it lands, and the answer for the one it opens at unless the
+/// folder steps it — between the walls if that lands, else the nearest that
+/// does, the shallower on a tie — marked `deeper`, so the step stores it.
+/// None for any other fold, an op that names an opening, a hinge or a
+/// target, and when no opening lands.
+fn deeper_squash(parent: &State, op: &EngineOp) -> Option<VertexAnalysed> {
+    let EngineOp::Squash(squash) = op else {
+        return None;
+    };
+    if squash.opening.is_some() || squash.hinge.is_some() || squash.target.is_some() {
+        return None;
+    }
+    let layers = parent
+        .image_of(squash.flap)
+        .and_then(|at| parent.stack_at(at))?
+        .len();
+    let at = |opening: usize| Squash {
+        opening: Some(opening),
+        ..squash.clone()
+    };
+    let openings: Vec<bool> = (1..layers)
+        .map(|k| parent.squash(&at(k), &VertexChoices::default()).is_ok())
+        .collect();
+    let half = layers / 2;
+    let opening = (1..layers)
+        .filter(|&k| openings[k - 1])
+        .min_by_key(|&k| (k.abs_diff(half), k))?;
+    let deeper = EngineOp::Squash(at(opening));
+    let fold_at = VertexFold {
+        op: deeper.clone(),
+        choices: VertexChoices::default(),
+    };
+    Some(VertexAnalysed {
+        analysis: analyse(parent, &deeper).ok()?,
+        emergents: Vec::new(),
+        openings,
+        directions: Vec::new(),
+        kinds: Vec::new(),
+        orders: listed(fold(parent, &fold_at)),
+        deeper: true,
+    })
+}
+
 /// The kinds a swivel on a folded edge takes, in the order its answer lists
 /// them.
 const SWIVEL_KINDS: [SwivelKind; 2] = [SwivelKind::Open, SwivelKind::Inside];
@@ -719,6 +819,33 @@ struct SwivelWays {
 /// fold. A swivel by its valley and mountain folds its letters' way only:
 /// per kind, its valley column (module docs).
 fn swivel_ways(parent: &State, op: &EngineOp) -> Option<SwivelWays> {
+    // Two swivels made together, both of one kind: per kind, both of it.
+    if let EngineOp::SwivelPair(pair) = op {
+        let asked_kind = pair.swivels[0].kind;
+        let mut asked = None;
+        let mut kinds = Vec::with_capacity(SWIVEL_KINDS.len());
+        for kind in SWIVEL_KINDS {
+            let outcome = parent.swivel_pair(
+                &SwivelPair {
+                    swivels: pair
+                        .swivels
+                        .clone()
+                        .map(|s| SwivelValleyMountain { kind, ..s }),
+                },
+                &VertexChoices::default(),
+            );
+            kinds.push([outcome.is_ok(), false]);
+            if kind == asked_kind {
+                asked = Some(outcome);
+            }
+        }
+        let directions = kinds[SWIVEL_KINDS.iter().position(|&k| k == asked_kind)?].to_vec();
+        return Some(SwivelWays {
+            kinds,
+            directions,
+            asked: asked?,
+        });
+    }
     if let EngineOp::SwivelValleyMountain(swivel) = op {
         let mut asked = None;
         let mut kinds = Vec::with_capacity(SWIVEL_KINDS.len());
@@ -817,7 +944,11 @@ impl CompoundOp for VertexFold {
     fn ask(&self, parent: &State) -> Result<Result<CompoundAsked, Refusal>, BridgeError> {
         let analysis = match analyse(parent, &self.op) {
             Ok(analysis) => analysis,
-            Err(refused) => return Ok(Err(refused.into())),
+            Err(refused) => {
+                return Ok(deeper_squash(parent, &self.op)
+                    .map(|answer| CompoundAsked::Vertex(Box::new(answer)))
+                    .ok_or(refused.into()));
+            }
         };
         let unstored = VertexFold {
             op: self.op.clone(),
@@ -841,6 +972,7 @@ impl CompoundOp for VertexFold {
             kinds,
             analysis,
             orders: listed(asked),
+            deeper: false,
         }))))
     }
 
@@ -933,6 +1065,11 @@ pub struct VertexAnalysed {
     /// The orders the op leaves as asked, its stored completion aside, when
     /// it leaves more than one; null when it lands with one, or is refused.
     pub orders: Option<VertexOrders>,
+    /// A squash refused as asked that lands opened deeper ([`deeper_squash`]):
+    /// the analysis and orders are for the analysis' `opening`, which the
+    /// step must store.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deeper: bool,
 }
 
 /// The orders a vertex fold leaves (as a reverse fold's question lists
@@ -975,8 +1112,21 @@ pub struct Choose {
 /// start at 1 and are never reused while this store lives.
 #[derive(Debug, Default)]
 pub struct Pending {
-    held: HashMap<u32, (u32, VertexChoice, EngineOp)>,
+    held: HashMap<u32, (u32, PendingOp)>,
     last: u32,
+}
+
+#[derive(Debug)]
+enum PendingOp {
+    Flat {
+        op: Box<EngineOp>,
+        choice: Box<VertexChoice>,
+    },
+    Spatial {
+        op: Box<Op>,
+        choices: Box<Choices>,
+        orders: crate::spatial::compound_orders::CheckedOrders,
+    },
 }
 
 impl Pending {
@@ -996,7 +1146,52 @@ impl Pending {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<VertexTried>, BridgeError> {
-        let parent = bridge.state(state)?;
+        if let StateRef::Spatial(parent) = bridge.state(state)? {
+            let placed = match settle(PlacedCompound::new(parent, op, choices))? {
+                Ok(placed) => placed,
+                Err(r) => return Ok(Outcome::Refused(r)),
+            };
+            if !matches!(
+                op,
+                Op::Squash(_) | Op::Petal(_) | Op::RabbitEar(_) | Op::Swivel(_)
+            ) {
+                return Err(BridgeError::InvalidInput(format!(
+                    "{} is not a vertex fold",
+                    op.kind()
+                )));
+            }
+            let mut stored = choices.clone();
+            if choices.completion().is_none() {
+                let orders = match settle(placed.orders(op, choices, &Default::default(), false))? {
+                    Ok(valid) => valid,
+                    Err(r) => return Ok(Outcome::Refused(r)),
+                };
+                if orders.count.orders > 1 || !orders.count.exact {
+                    return Ok(Outcome::Ok(self.hold(
+                        state,
+                        orders.count,
+                        vec![orders.picks.len()],
+                        PendingOp::Spatial {
+                            op: Box::new(op.clone()),
+                            choices: Box::new(stored),
+                            orders,
+                        },
+                    )));
+                }
+                stored.completion = orders.picks[0].completion.clone();
+            }
+            return Ok(match settle(placed.land_with(&stored))? {
+                Ok(step) => Outcome::Ok(VertexTried::Landed(Box::new(
+                    bridge.hold_placed_compound(state, step),
+                ))),
+                Err(r) => Outcome::Refused(r),
+            });
+        }
+        // On a flat parent the same vertex choice lands directly.
+        let parent = match bridge.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // The choices first, as `apply` checks them; then the anchors, which
         // only a vertex op has.
         let resolved =
@@ -1016,18 +1211,21 @@ impl Pending {
                 )))
             }
             Ok(VertexOutcome::ChooseOrder(choice)) => {
-                let count = choice.count();
                 let components = choice
                     .completions()
                     .components()
                     .iter()
                     .map(|c| c.orders.len())
                     .collect();
-                Outcome::Ok(VertexTried::Choose(Choose {
-                    pending: self.hold(state, *choice, resolved.op),
-                    count,
+                Outcome::Ok(self.hold(
+                    state,
+                    choice.count(),
                     components,
-                }))
+                    PendingOp::Flat {
+                        op: Box::new(resolved.op),
+                        choice,
+                    },
+                ))
             }
             Err(refused) => Outcome::Refused(compound_refusal(refused)),
         })
@@ -1040,20 +1238,37 @@ impl Pending {
         pending: u32,
         choice: &[usize],
     ) -> Result<Outcome<Applied>, BridgeError> {
-        let (parent, held, op) = self
+        let (parent, pending) = self
             .held
             .get(&pending)
             .ok_or_else(|| BridgeError::InvalidInput(format!("no pending choice {pending}")))?;
-        Ok(match held.pick(choice) {
-            Ok(folded) => {
-                let landed = Landed {
-                    folded: Box::new(folded),
-                    op: op.clone(),
+        match pending {
+            PendingOp::Spatial {
+                op,
+                choices,
+                orders,
+            } => {
+                let picked = match orders.picked(choice) {
+                    Ok(p) => p,
+                    Err(r) => return Ok(Outcome::Refused(r)),
                 };
-                Outcome::Ok(bridge.hold_compound(Box::new(landed), *parent))
+                let stored = Choices {
+                    completion: picked.completion.clone(),
+                    ..*choices.clone()
+                };
+                bridge.apply(*parent, op, &stored)
             }
-            Err(refusal) => Outcome::Refused(refusal.into()),
-        })
+            PendingOp::Flat { op, choice: held } => Ok(match held.pick(choice) {
+                Ok(folded) => Outcome::Ok(bridge.hold_compound(
+                    Box::new(Landed {
+                        folded: Box::new(folded),
+                        op: *op.clone(),
+                    }),
+                    *parent,
+                )),
+                Err(r) => Outcome::Refused(r.into()),
+            }),
+        }
     }
 
     /// Let a pending choice go; whether it was held.
@@ -1061,15 +1276,25 @@ impl Pending {
         self.held.remove(&pending).is_some()
     }
 
-    fn hold(&mut self, parent: u32, choice: VertexChoice, op: EngineOp) -> u32 {
+    fn hold(
+        &mut self,
+        parent: u32,
+        count: ChoiceCount,
+        components: Vec<usize>,
+        op: PendingOp,
+    ) -> VertexTried {
         loop {
             self.last = self.last.wrapping_add(1);
             if self.last != 0 && !self.held.contains_key(&self.last) {
                 break;
             }
         }
-        self.held.insert(self.last, (parent, choice, op));
-        self.last
+        self.held.insert(self.last, (parent, op));
+        VertexTried::Choose(Choose {
+            pending: self.last,
+            count,
+            components,
+        })
     }
 }
 
@@ -1086,7 +1311,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

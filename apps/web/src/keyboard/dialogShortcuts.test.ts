@@ -128,7 +128,10 @@ describe('a modal history', () => {
 });
 
 describe('keys while a barrier dialog is open', () => {
-  function dispatch(event: KeyboardEvent, overrides?: Parameters<typeof handleDialogShortcutKeyDown>[1]['overrides']) {
+  function dispatch(
+    event: KeyboardEvent,
+    overrides?: Parameters<typeof handleDialogShortcutKeyDown>[1]['overrides']
+  ) {
     const menu = vi.fn();
     const claimed = handleDialogShortcutKeyDown(event, { menu, overrides });
     return { claimed, menu };
@@ -221,7 +224,12 @@ describe('keys while a barrier dialog is open', () => {
     const dialog = openDialog();
     keep(dialog, historyOf(1));
 
-    for (const init of [{ key: 'Escape' }, { key: 'Delete' }, { key: 's', metaKey: true }, { key: 'ArrowLeft' }]) {
+    for (const init of [
+      { key: 'Escape' },
+      { key: 'Delete' },
+      { key: 's', metaKey: true },
+      { key: 'ArrowLeft' },
+    ]) {
       const event = press(surfaceOf(dialog), init);
       const { claimed, menu } = dispatch(event);
       expect(claimed, init.key).toBe(false);

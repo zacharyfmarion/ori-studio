@@ -34,7 +34,9 @@ interface SavedView {
 }
 
 const isPoint = (value: unknown): value is Pt =>
-  Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
+  Array.isArray(value) &&
+  value.length === 2 &&
+  value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 function savedView(snapshot: string): SavedView | null {
   let saved: unknown;
@@ -43,18 +45,37 @@ function savedView(snapshot: string): SavedView | null {
   } catch {
     return null;
   }
-  const { fold, params } = (saved ?? {}) as { fold?: Record<string, unknown>; params?: Record<string, unknown> };
+  const { fold, params } = (saved ?? {}) as {
+    fold?: Record<string, unknown>;
+    params?: Record<string, unknown>;
+  };
   const { V, Vf, FV, Ff } = fold ?? {};
-  if (!Array.isArray(V) || !V.every(isPoint) || !Array.isArray(Vf) || Vf.length !== V.length || !Vf.every(isPoint)) {
+  if (
+    !Array.isArray(V) ||
+    !V.every(isPoint) ||
+    !Array.isArray(Vf) ||
+    Vf.length !== V.length ||
+    !Vf.every(isPoint)
+  ) {
     return null;
   }
   if (!Array.isArray(FV) || !Array.isArray(Ff) || Ff.length !== FV.length) return null;
   const faces = FV.every(
-    (face) => Array.isArray(face) && face.length >= 3 && face.every((i) => Number.isInteger(i) && i >= 0 && i < V.length)
+    (face) =>
+      Array.isArray(face) &&
+      face.length >= 3 &&
+      face.every((i) => Number.isInteger(i) && i >= 0 && i < V.length)
   );
   const rotate = params?.rotate ?? 0.5;
   if (!faces || typeof rotate !== 'number' || !Number.isFinite(rotate)) return null;
-  return { V, Vf, FV: FV as number[][], Ff: Ff.map(Boolean), flip0: params?.flip0 === true, rotate };
+  return {
+    V,
+    Vf,
+    FV: FV as number[][],
+    Ff: Ff.map(Boolean),
+    flip0: params?.flip0 === true,
+    rotate,
+  };
 }
 
 function linearOf(placement: Placement): Linear {
@@ -119,7 +140,10 @@ export interface DefoxViewTurn {
  * its largest face that the snapshot places. Null when the snapshot does
  * not read, or names no face under the scene's.
  */
-export function defoxViewTurn(snapshot: string, scene: OristudioCpFoldedPaperScene): DefoxViewTurn | null {
+export function defoxViewTurn(
+  snapshot: string,
+  scene: OristudioCpFoldedPaperScene
+): DefoxViewTurn | null {
   const view = savedView(snapshot);
   const sheet = scene.sheet_points.map(({ x, y }): Pt => [x, y]);
   if (!view || sheet.length === 0) return null;
@@ -135,8 +159,11 @@ export function defoxViewTurn(snapshot: string, scene: OristudioCpFoldedPaperSce
       paper: points.map((index) => sheet[index]),
       folded: outline.map(({ x, y }): Pt => [x, y]),
     }))
-    .filter((face): face is { paper: Pt[]; folded: Pt[] } =>
-      face.paper.length >= 3 && face.paper.length === face.folded.length && face.paper.every((point) => point !== undefined)
+    .filter(
+      (face): face is { paper: Pt[]; folded: Pt[] } =>
+        face.paper.length >= 3 &&
+        face.paper.length === face.folded.length &&
+        face.paper.every((point) => point !== undefined)
     )
     .sort((a, b) => ringArea(b.paper) - ringArea(a.paper));
   const theta = (2 * view.rotate - 1) * Math.PI;
@@ -144,19 +171,30 @@ export function defoxViewTurn(snapshot: string, scene: OristudioCpFoldedPaperSce
   // `N.mat(flip0, 1, θ)`: the view's own turn, mirrored when it is turned over.
   const shown: Linear = view.flip0 ? [-cos, sin, sin, cos] : [cos, -sin, sin, cos];
   for (const face of faces) {
-    const middle = face.paper.reduce<Pt>((sum, [x, y]) => [sum[0] + x / face.paper.length, sum[1] + y / face.paper.length], [0, 0]);
+    const middle = face.paper.reduce<Pt>(
+      (sum, [x, y]) => [sum[0] + x / face.paper.length, sum[1] + y / face.paper.length],
+      [0, 0]
+    );
     if (!insideRing(face.paper, middle)) continue;
     const at = toDefox(middle);
-    const saved = view.FV.findIndex((ring) => insideRing(ring.map((index) => view.V[index]!), at));
+    const saved = view.FV.findIndex((ring) =>
+      insideRing(
+        ring.map((index) => view.V[index]!),
+        at
+      )
+    );
     if (saved < 0) continue;
     const ring = view.FV[saved]!;
     const kernel = fitPlacement(face.paper, face.folded);
-    const defox = fitPlacement(ring.map((index) => view.V[index]!), ring.map((index) => view.Vf[index]!));
+    const defox = fitPlacement(
+      ring.map((index) => view.V[index]!),
+      ring.map((index) => view.Vf[index]!)
+    );
     const back = kernel && inverse(linearOf(kernel));
     if (!back || !defox) continue;
     // The kernel's picture onto Defox's: back to the paper, Defox's fold, then its view.
     const [a, b, c, d] = times(times(shown, linearOf(defox)), back);
-    const degrees = (((Math.atan2(c, a) * 180) / Math.PI) % 360 + 360) % 360;
+    const degrees = ((((Math.atan2(c, a) * 180) / Math.PI) % 360) + 360) % 360;
     return { reflected: a * d - b * c < 0, rotationDeg: (Math.round(degrees * 1000) / 1000) % 360 };
   }
   return null;
@@ -165,23 +203,29 @@ export function defoxViewTurn(snapshot: string, scene: OristudioCpFoldedPaperSce
 /**
  * `pose`, a flat fold's, as `snapshot`'s saved Defox view showed the fold:
  * on the side the view showed up — the fold held turned over by `turnOver`,
- * which says what the kernel draws then — and turned as the view lay.
- * `scene` is the fold as the kernel draws it on `pose`'s side. `pose` itself
- * where the view says nothing.
+ * which says what the kernel draws then, or null when that side does not
+ * fold from the face the step holds — and turned as the view lay. `scene` is
+ * the fold as the kernel draws it on `pose`'s side. Null where the view says
+ * nothing, or shows a side that does not fold: the caller's own pose stands.
  */
 export async function asDefoxShowed<Pose extends { side: 'front' | 'back'; rotationDeg: number }>(
   snapshot: string,
   pose: Pose,
   scene: OristudioCpFoldedPaperScene | null,
-  turnOver: (side: 'front' | 'back') => Promise<OristudioCpFoldedPaperScene | null>
-): Promise<Pose> {
-  let turn = scene && defoxViewTurn(snapshot, scene);
-  let posed = pose;
-  if (turn?.reflected) {
-    const side = pose.side === 'back' ? 'front' : 'back';
-    posed = { ...posed, side };
-    const over = await turnOver(side);
-    turn = over && defoxViewTurn(snapshot, over);
-  }
-  return turn && !turn.reflected ? { ...posed, rotationDeg: turn.rotationDeg } : posed;
+  turnOver: (
+    side: 'front' | 'back'
+  ) => Promise<{ scene: OristudioCpFoldedPaperScene | null } | null>
+): Promise<Pose | null> {
+  const turn = scene && defoxViewTurn(snapshot, scene);
+  if (!turn) return null;
+  if (!turn.reflected) return { ...pose, rotationDeg: turn.rotationDeg };
+  const side = pose.side === 'back' ? 'front' : 'back';
+  const over = await turnOver(side);
+  if (!over) return null;
+  const again = over.scene && defoxViewTurn(snapshot, over.scene);
+  return {
+    ...pose,
+    side,
+    ...(again && !again.reflected ? { rotationDeg: again.rotationDeg } : {}),
+  };
 }

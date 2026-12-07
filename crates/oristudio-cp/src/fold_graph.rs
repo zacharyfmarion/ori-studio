@@ -1,3 +1,5 @@
+use crate::folding::HeldFaceFound;
+use crate::folding::quad_tree::{BBox, Comparator, QuadTree};
 use crate::geometry::{
     Epsilon, LineColor, LineSegment, Point, Polygon, angle, equal, find_line_symmetry_point,
 };
@@ -28,7 +30,26 @@ pub(crate) struct FoldGraph {
     /// [`FoldGraph::calculate_faces`], which is the sole writer of `faces`
     /// (`:251`). Empty whenever `faces` is, so an uncalculated graph answers
     /// `None` for every line exactly as the scan it replaces did.
+    ///
+    /// Also empty after a failed Euler gate, even where the faces survive it —
+    /// the folded overlay keeps them ([`FoldGraph::from_subface_segments`]).
+    /// That is upstream's state too: `findLineInFaceBorder()` is the one step
+    /// `calculateFaces` skips on that path, so every lookup reads 0.
     line_face_borders: Vec<Option<(usize, usize)>>,
+}
+
+/// What [`FoldGraph::calculate_faces`] does with the faces it traced when the
+/// Euler gate fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FailedGate {
+    /// Clear them, which makes the gate a refusal. Every arrangement but the
+    /// folded overlay: the sheet, whose refusal a fold reports as unresolved
+    /// faces; the FOLD exporter, which writes faces only on a passed gate; and
+    /// `folding3d::cells`, which reads the verdict per component.
+    DiscardFaces,
+    /// Keep them, which makes the gate upstream's warning. The folded overlay
+    /// only; see [`FoldGraph::from_subface_segments`].
+    KeepFaces,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -257,6 +278,58 @@ impl FoldGraph {
         graph
     }
 
+    /// The folded figure's subdivided arrangement: every folded crease laid over
+    /// the others, whose faces are the subfaces the layer search, the
+    /// transparent view and the paper view are built on. Oriedita
+    /// `FoldedFigure.folding_estimated_03()` →
+    /// `wireFrameWorker_foldedSubdivided.setLineSegmentSet(bb_worker.get())`.
+    ///
+    /// The Euler gate fails here on folds that are sound. These segments are
+    /// folded coordinates, where layers that should land on one point disagree
+    /// by rounding — measured 1e-10 to 1.7e-7 on user files — and
+    /// `divide_intersections` splits a crease where another ends on it only
+    /// when that end lies within [`Epsilon::SWEET_DISTANCE`] (1e-12). A
+    /// junction it misses leaves the crease unsplit, so a vertex sits on it
+    /// without being on it, and the trace comes out a few faces off. Whether
+    /// that happens depends on where the sheet sits and which face the fold
+    /// starts from, so the same pattern folds cleanly at one placement and not
+    /// at the next.
+    ///
+    /// Two answers, in order:
+    ///
+    /// 1. **Seal the missed junctions** ([`split_at_missed_junctions`]) and
+    ///    trace again, keeping the result only if it passes the gate. This is
+    ///    Ori Studio native: it gives the arrangement upstream builds when the
+    ///    rounding falls the other way, and with it the border index the paper
+    ///    view hides covered edges with. A passing arrangement never gets here,
+    ///    so every fold that worked before is untouched.
+    /// 2. Otherwise **keep the faces anyway**, as upstream does:
+    ///    `PointSet.calculateFaces` returns `false` with `faces[]` intact,
+    ///    `WireFrame_Worker.setLineSegmentSet` (`:213`) drops the boolean, and
+    ///    `folding_estimated_03` goes on to `configureSubFaces` regardless.
+    ///    `include_faces` still reports the verdict, and the border index stays
+    ///    empty as upstream's does — its paper drawer, like
+    ///    `should_draw_paper_edge` and `shadow_regions`, then draws every line
+    ///    and casts no shadow.
+    pub(crate) fn from_subface_segments(segments: &[LineSegment]) -> Self {
+        let traced = |segments: &[LineSegment]| {
+            let mut graph = Self::from_segments(segments, false);
+            graph.include_faces = graph.calculate_faces(FailedGate::KeepFaces);
+            graph
+        };
+        let graph = traced(segments);
+        if graph.include_faces {
+            return graph;
+        }
+        match split_at_missed_junctions(segments) {
+            Some(sealed) => {
+                let sealed = traced(&sealed);
+                if sealed.include_faces { sealed } else { graph }
+            }
+            None => graph,
+        }
+    }
+
     pub(crate) fn from_segments(segments: &[LineSegment], calculate_faces: bool) -> Self {
         let mut points = VertexIndex::with_capacity(segments.len() * 2);
         let mut lines = Vec::with_capacity(segments.len());
@@ -280,7 +353,7 @@ impl FoldGraph {
         };
 
         if calculate_faces {
-            graph.include_faces = graph.calculate_faces();
+            graph.include_faces = graph.calculate_faces(FailedGate::DiscardFaces);
         }
 
         graph
@@ -403,7 +476,7 @@ impl FoldGraph {
         })
     }
 
-    fn calculate_faces(&mut self) -> bool {
+    fn calculate_faces(&mut self, on_failure: FailedGate) -> bool {
         let point_linking = self.point_linking();
         let mut face_point_map = vec![Vec::<usize>::new(); self.points.len()];
         let mut faces = Vec::<Vec<usize>>::new();
@@ -457,14 +530,17 @@ impl FoldGraph {
         let edges = self.lines.len() - degenerate;
         let euler = faces.len() as isize - edges as isize + self.points.len() as isize;
         let include_faces = euler == 1 || (euler - 1).abs() as f64 <= 0.005 * faces.len() as f64;
-        // Divergence, predating this line's current form: upstream keeps the
-        // faces here. `PointSet.calculateFaces` returns early with `faces[]` and
-        // `numFaces` intact, skipping only `findLineInFaceBorder()`, so a caller
-        // that ignores the boolean — `WireFrame_Worker.setLineSegmentSet` does —
-        // still gets them. Clearing them makes the gate a refusal rather than the
-        // signal it is upstream. Left as-is because every current consumer treats
-        // a false verdict as "no faces" anyway, but it is not parity.
-        self.faces = if include_faces { faces } else { Vec::new() };
+        // Upstream keeps the faces here whatever the verdict.
+        // `PointSet.calculateFaces` returns early with `faces[]` and `numFaces`
+        // intact, skipping only `findLineInFaceBorder()`, so a caller that
+        // ignores the boolean — `WireFrame_Worker.setLineSegmentSet` does —
+        // still gets them. The folded overlay follows it. Every other
+        // arrangement clears them: parity for the FOLD exporter, which acts on
+        // the verdict upstream too, and for the sheet the gap PORTING.md records.
+        let keep_faces = include_faces || on_failure == FailedGate::KeepFaces;
+        self.faces = if keep_faces { faces } else { Vec::new() };
+        // On a passed gate only, whichever arrangement this is: the border index
+        // is the step upstream skips on a failed one.
         self.line_face_borders = if include_faces {
             self.line_face_borders_from_incidence(&face_point_map)
         } else {
@@ -905,6 +981,340 @@ impl FoldGraph {
     }
 }
 
+// --- the held face -----------------------------------------------------------
+//
+// **Ori Studio native** (`implementation-plans/hold-still-face.md`, build
+// decision 2). Oriedita's default starting face is the face `inside((0, 0))`,
+// and face 1 whenever the origin lies on a crease; that port is
+// [`FoldGraph::resolve_starting_face`] and stays as it is. The rule here is
+// the one Fold's first Import CP already holds the paper by
+// (`oristudio-fold`'s `import::root_face`), at the same point, so a sheet
+// folded in Edit and the same sheet imported into Fold hold the same face.
+
+/// How near a face's edge a point must come to touch the face, as a fraction
+/// of the paper's longer side: Fold's `TOL` (`oristudio_geometry::tol::TOL`,
+/// "1e-6 of the sheet", whose longer side is 1 there), so the two read a point
+/// on a crease alike.
+const HELD_FACE_TOLERANCE: f64 = 1e-6;
+
+/// The face a fold holds still, as [`FoldGraph::held_face`] finds it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct HeldFaceHit {
+    /// 0-based, as `faces` numbers it.
+    pub face: usize,
+    /// Inside the face by more than the tolerance: the point the face was
+    /// found under when it lies inside it, else the face's interior point.
+    pub point: Point,
+    pub found: HeldFaceFound,
+}
+
+/// The face under the middle of the paper ([`FoldGraph::face_at_middle`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MiddleFace {
+    pub face: usize,
+    /// The middle of the paper: its faces' area centroid.
+    pub middle: Point,
+    /// No face is under the middle (a sheet that bends round it, or a hole
+    /// there), so `face` is the face nearest it.
+    pub nearest: bool,
+}
+
+impl FoldGraph {
+    /// Face `face`'s ring in crease-pattern coordinates; empty when there is
+    /// no such face.
+    pub(crate) fn face_ring(&self, face: usize) -> Vec<Point> {
+        self.faces
+            .get(face)
+            .map(|ring| {
+                ring.iter()
+                    .filter_map(|&point| self.points.get(point).copied())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The face under `spot`: the one face holding it by more than the
+    /// tolerance; otherwise, of the faces it touches (it lies on a crease, a
+    /// vertex or the paper's edge), the first counter-clockwise from +x by
+    /// the direction of its centroid, seen with y up as Fold sees the sheet.
+    /// The choice depends on where the faces lie, never on how they are
+    /// numbered. `None` when `spot` touches no face: off the paper, or in a
+    /// hole.
+    pub(crate) fn face_at(&self, spot: Point) -> Option<usize> {
+        PaperFaces::of(self).face_at(spot)
+    }
+
+    /// The face under the middle of the paper ([`Self::face_at`]), or, when
+    /// none is, the face nearest it (ties to the lower index). The middle is
+    /// the area centroid of the faces: the middle of a square's or a
+    /// rectangle's bounds, and for any convex sheet the point Fold's first
+    /// Import CP holds (the flat sheet's witness, its outline's centroid).
+    /// `None` only when no face has any area.
+    pub(crate) fn face_at_middle(&self) -> Option<MiddleFace> {
+        PaperFaces::of(self).face_at_middle()
+    }
+
+    /// A point inside face `face` by more than the tolerance, where a dot on
+    /// it can sit: `near` when it is, else the face's centroid when that is
+    /// (as it always is for a convex face), else the middle of the widest run
+    /// across the face along a row.
+    pub(crate) fn face_interior(&self, face: usize, near: Point) -> Point {
+        PaperFaces::of(self).interior(face, near)
+    }
+
+    /// The face a fold holds still for `spot`: the face under it, or, when no
+    /// spot is given or it is not on this paper, the face under the middle
+    /// ([`Self::face_at_middle`]). `None` only when no face has any area.
+    pub(crate) fn held_face(&self, spot: Option<Point>) -> Option<HeldFaceHit> {
+        let under_spot = spot.and_then(|spot| Some((self.face_at(spot)?, spot)));
+        let (face, at, found) = match under_spot {
+            Some((face, spot)) => (face, spot, HeldFaceFound::Spot),
+            None => {
+                let middle = self.face_at_middle()?;
+                let found = if middle.nearest {
+                    HeldFaceFound::Nearest
+                } else {
+                    HeldFaceFound::Middle
+                };
+                (middle.face, middle.middle, found)
+            }
+        };
+        Some(HeldFaceHit {
+            face,
+            point: self.face_interior(face, at),
+            found,
+        })
+    }
+
+    /// Whether face `face` lies on the other side of the paper from the face
+    /// a fold from `starting_face` holds (resolved as the fold resolves it):
+    /// Oriedita's face positions count the creases crossed from the starting
+    /// face, which is 1, so the starting face's side is odd.
+    pub(crate) fn across_the_paper(
+        &self,
+        starting_face: i32,
+        face: usize,
+    ) -> Result<bool, FoldGraphError> {
+        let positions = self.face_positions(starting_face)?;
+        Ok(positions
+            .face_position
+            .get(face)
+            .is_some_and(|position| position % 2 == 0))
+    }
+}
+
+/// The faces of a sheet as the held face reads them: their rings in
+/// crease-pattern coordinates, and the tolerance a point is read against.
+struct PaperFaces {
+    rings: Vec<Vec<Point>>,
+    tolerance: f64,
+}
+
+impl PaperFaces {
+    fn of(graph: &FoldGraph) -> Self {
+        let rings: Vec<Vec<Point>> = (0..graph.faces.len())
+            .map(|face| graph.face_ring(face))
+            .collect();
+        let (mut min, mut max) = (
+            Point::new(f64::INFINITY, f64::INFINITY),
+            Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+        );
+        for point in rings.iter().flatten() {
+            min = Point::new(min.x.min(point.x), min.y.min(point.y));
+            max = Point::new(max.x.max(point.x), max.y.max(point.y));
+        }
+        let span = (max.x - min.x).max(max.y - min.y);
+        let tolerance = if span.is_finite() {
+            span * HELD_FACE_TOLERANCE
+        } else {
+            0.0
+        };
+        Self { rings, tolerance }
+    }
+
+    /// See [`FoldGraph::face_at`].
+    fn face_at(&self, p: Point) -> Option<usize> {
+        let mut inside = (0..self.rings.len()).filter(|&f| self.holds(f, p));
+        if let (Some(face), None) = (inside.next(), inside.next()) {
+            return Some(face);
+        }
+        let bearing = |f: usize| {
+            ring_centroid(&self.rings[f])
+                .map_or(f64::INFINITY, |(centroid, _)| bearing(p, centroid))
+        };
+        (0..self.rings.len())
+            .filter(|&f| self.touches(f, p))
+            .min_by(|&f, &g| bearing(f).total_cmp(&bearing(g)))
+    }
+
+    /// The area centroid of the faces; see [`FoldGraph::face_at_middle`].
+    fn middle(&self) -> Option<Point> {
+        let (mut area, mut x, mut y) = (0.0, 0.0, 0.0);
+        for (centroid, face_area) in self.rings.iter().filter_map(|ring| ring_centroid(ring)) {
+            area += face_area;
+            x += centroid.x * face_area;
+            y += centroid.y * face_area;
+        }
+        (area > 0.0 && area.is_finite()).then(|| Point::new(x / area, y / area))
+    }
+
+    /// See [`FoldGraph::face_at_middle`].
+    fn face_at_middle(&self) -> Option<MiddleFace> {
+        let middle = self.middle()?;
+        if let Some(face) = self.face_at(middle) {
+            return Some(MiddleFace {
+                face,
+                middle,
+                nearest: false,
+            });
+        }
+        let distance = |f: usize| ring_boundary_distance(&self.rings[f], middle);
+        (0..self.rings.len())
+            .filter(|&f| ring_centroid(&self.rings[f]).is_some())
+            .min_by(|&f, &g| distance(f).total_cmp(&distance(g)))
+            .map(|face| MiddleFace {
+                face,
+                middle,
+                nearest: true,
+            })
+    }
+
+    /// Whether face `f` holds `p` by more than the tolerance: Fold's
+    /// `convex::contains_point(ring, p, TOL)` for a convex face, and the
+    /// same reading of a face that is not convex.
+    fn holds(&self, f: usize, p: Point) -> bool {
+        let ring = &self.rings[f];
+        ring.len() >= 3
+            && ring_boundary_distance(ring, p) > self.tolerance
+            && ring_contains(ring, p)
+    }
+
+    /// Whether `p` lies in face `f` or within the tolerance of its edge:
+    /// Fold's `convex::contains_point(ring, p, -TOL)`.
+    fn touches(&self, f: usize, p: Point) -> bool {
+        let ring = &self.rings[f];
+        ring_boundary_distance(ring, p) <= self.tolerance
+            || (ring.len() >= 3 && ring_contains(ring, p))
+    }
+
+    /// See [`FoldGraph::face_interior`]: the rows tried are the centroid's,
+    /// then [`INTERIOR_ROWS`] spread over the face's height.
+    fn interior(&self, f: usize, near: Point) -> Point {
+        if self.holds(f, near) {
+            return near;
+        }
+        let ring = &self.rings[f];
+        let Some((centroid, _)) = ring_centroid(ring) else {
+            return near;
+        };
+        if self.holds(f, centroid) {
+            return centroid;
+        }
+        let (top, bottom) = ring.iter().fold(
+            (f64::INFINITY, f64::NEG_INFINITY),
+            |(top, bottom), point| (top.min(point.y), bottom.max(point.y)),
+        );
+        let rows = std::iter::once(centroid.y).chain(
+            (1..=INTERIOR_ROWS)
+                .map(|k| top + (bottom - top) * k as f64 / (INTERIOR_ROWS + 1) as f64),
+        );
+        let mut best: Option<(f64, Point)> = None;
+        for y in rows {
+            let mut crossings: Vec<f64> = (0..ring.len())
+                .filter_map(|i| {
+                    let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                    ((a.y > y) != (b.y > y)).then(|| a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y))
+                })
+                .collect();
+            crossings.sort_by(f64::total_cmp);
+            for run in crossings.chunks_exact(2) {
+                let at = Point::new((run[0] + run[1]) / 2.0, y);
+                let width = run[1] - run[0];
+                if best.is_none_or(|(widest, _)| width > widest) && self.holds(f, at) {
+                    best = Some((width, at));
+                }
+            }
+        }
+        best.map_or(centroid, |(_, at)| at)
+    }
+}
+
+/// How many rows across a face [`PaperFaces::interior`] tries besides its
+/// centroid's (the frontend's `ringInterior` tries as many).
+const INTERIOR_ROWS: usize = 7;
+
+/// The direction of `to` from `from`, counter-clockwise from +x in `[0, 2π)`,
+/// seen with y up: crease-pattern coordinates are y-down, so their y is
+/// turned over, which puts the bearing in the frame Fold's `root_face`
+/// measures it in (Import CP reads a crease pattern as drawn, into its y-up
+/// sheet frame).
+fn bearing(from: Point, to: Point) -> f64 {
+    (from.y - to.y)
+        .atan2(to.x - from.x)
+        .rem_euclid(std::f64::consts::TAU)
+}
+
+/// A ring's area centroid and its area, whichever way it winds; `None` for a
+/// ring with no area. Taken about its first point, so a ring far from the
+/// origin keeps its precision (as Fold's `convex::centroid` does).
+fn ring_centroid(ring: &[Point]) -> Option<(Point, f64)> {
+    let origin = *ring.first()?;
+    let (mut twice_area, mut x, mut y) = (0.0, 0.0, 0.0);
+    for (index, a) in ring.iter().enumerate() {
+        let b = ring[(index + 1) % ring.len()];
+        let (ax, ay) = (a.x - origin.x, a.y - origin.y);
+        let (bx, by) = (b.x - origin.x, b.y - origin.y);
+        let cross = ax * by - bx * ay;
+        twice_area += cross;
+        x += (ax + bx) * cross;
+        y += (ay + by) * cross;
+    }
+    if twice_area == 0.0 || !twice_area.is_finite() {
+        return None;
+    }
+    Some((
+        Point::new(
+            origin.x + x / (3.0 * twice_area),
+            origin.y + y / (3.0 * twice_area),
+        ),
+        twice_area.abs() / 2.0,
+    ))
+}
+
+/// Whether `p` lies inside `ring` by the even-odd rule. Read only for points
+/// off its boundary, where the crossing count is exact.
+fn ring_contains(ring: &[Point], p: Point) -> bool {
+    let mut inside = false;
+    for (index, a) in ring.iter().enumerate() {
+        let b = ring[(index + 1) % ring.len()];
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// The distance from `p` to the nearest point of `ring`'s edges; infinite for
+/// an empty ring.
+fn ring_boundary_distance(ring: &[Point], p: Point) -> f64 {
+    ring.iter()
+        .enumerate()
+        .map(|(index, &a)| segment_distance(p, a, ring[(index + 1) % ring.len()]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The distance from `p` to the segment `a b`.
+fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length_squared = dx * dx + dy * dy;
+    let t = if length_squared > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (a.x + t * dx - p.x).hypot(a.y + t * dy - p.y)
+}
+
 fn face_contains_line(face: &[usize], begin: usize, end: usize) -> bool {
     if face.is_empty() {
         return false;
@@ -1000,6 +1410,99 @@ impl VertexIndex {
     pub(crate) fn into_points(self) -> Vec<Point> {
         self.points
     }
+}
+
+/// How near a crease's interior a vertex has to be to count as a junction on
+/// it: `rhit`, the radius `determine_line_segment_intersection_sweet` already
+/// uses to call an end at a crossing a T. The junctions it misses are its own
+/// Ts with the crossing a rounding error past the bar's end, so this is the
+/// classifier's own notion of "on", without its 1e-12 inside test.
+const MISSED_JUNCTION_RADIUS: f64 = Epsilon::UNKNOWN_001;
+
+/// The overlay with every crease split at each vertex that lies on its
+/// interior — within [`MISSED_JUNCTION_RADIUS`] of it and clear of its ends —
+/// or `None` when no vertex does.
+///
+/// **Ori Studio native**, for [`FoldGraph::from_subface_segments`] only. A
+/// vertex is whatever [`VertexIndex`] welds the segment ends into, so a cut
+/// lands exactly on the point the graph will build, and the arrangement
+/// traces as if `divide_intersections` had found the junction. Candidates come
+/// from the segments' bounding boxes through the ported [`QuadTree`], so the
+/// pass costs a query per vertex rather than a scan of every segment.
+fn split_at_missed_junctions(segments: &[LineSegment]) -> Option<Vec<LineSegment>> {
+    let mut index = VertexIndex::with_capacity(segments.len() * 2);
+    let ends: Vec<(usize, usize)> = segments
+        .iter()
+        .map(|segment| (index.index_of(segment.a), index.index_of(segment.b)))
+        .collect();
+    let points = index.into_points();
+    let boxes = segments
+        .iter()
+        .map(|segment| BBox::from_segment(segment.a, segment.b))
+        .collect();
+    let tree = QuadTree::new(boxes, &points, Comparator::Expand);
+
+    let mut cuts: Vec<Vec<(f64, usize)>> = vec![Vec::new(); segments.len()];
+    for (vertex, &point) in points.iter().enumerate() {
+        let near = BBox {
+            l: point.x - MISSED_JUNCTION_RADIUS,
+            r: point.x + MISSED_JUNCTION_RADIUS,
+            b: point.y - MISSED_JUNCTION_RADIUS,
+            t: point.y + MISSED_JUNCTION_RADIUS,
+        };
+        for candidate in tree.collect_rectangle(near) {
+            let (begin, end) = ends[candidate];
+            if vertex == begin || vertex == end {
+                continue;
+            }
+            let segment = &segments[candidate];
+            let (dx, dy) = (segment.b.x - segment.a.x, segment.b.y - segment.a.y);
+            let length = (dx * dx + dy * dy).sqrt();
+            if length == 0.0 {
+                continue;
+            }
+            let along = ((point.x - segment.a.x) * dx + (point.y - segment.a.y) * dy) / length;
+            let across =
+                ((point.x - segment.a.x) * dy - (point.y - segment.a.y) * dx).abs() / length;
+            // Clear of both ends by more than the weld, or the cut would be a
+            // sliver the graph folds back into the end it started from.
+            if across < MISSED_JUNCTION_RADIUS
+                && along > Epsilon::POINT
+                && along < length - Epsilon::POINT
+            {
+                cuts[candidate].push((along, vertex));
+            }
+        }
+    }
+    if cuts.iter().all(Vec::is_empty) {
+        return None;
+    }
+
+    // A piece can land on a segment that already runs between the same two
+    // vertices — a stacked crease that did end at the junction — and a second
+    // edge between one pair of vertices is not an arrangement the trace can
+    // read. Keep the first, as `remove_line_segment_set_duplicates` does.
+    let mut sealed = Vec::with_capacity(segments.len());
+    let mut seen = std::collections::HashSet::new();
+    let mut keep = |segment: LineSegment, from: usize, to: usize| {
+        if from != to && seen.insert((from.min(to), from.max(to))) {
+            sealed.push(segment);
+        }
+    };
+    for ((segment, mut at), &(begin, end)) in segments.iter().zip(cuts).zip(&ends) {
+        at.sort_by(|left, right| left.0.total_cmp(&right.0));
+        let (mut from, mut from_vertex) = (segment.a, begin);
+        for (_, vertex) in at {
+            keep(
+                segment.with_coordinates(from, points[vertex]),
+                from_vertex,
+                vertex,
+            );
+            (from, from_vertex) = (points[vertex], vertex);
+        }
+        keep(segment.with_coordinates(from, segment.b), from_vertex, end);
+    }
+    Some(sealed)
 }
 
 /// Rotate the ring so its lowest point id comes first.
@@ -1567,6 +2070,370 @@ mod tests {
             assert!(
                 !neighbours.contains(&index),
                 "point {index} is listed as its own neighbour"
+            );
+        }
+    }
+
+    /// A square cut by a mountain and a valley that cross at its centre, as a
+    /// folded overlay arrives at [`FoldGraph::from_subface_segments`]: `sound`
+    /// splits both creases at the crossing; `near_miss` is what
+    /// `divide_intersections` leaves when it misses the junction — the valley's
+    /// halves meet 1e-9 off the mountain, so they weld into one vertex the
+    /// mountain passes without being split at.
+    fn crossing_overlay(near_miss: bool) -> Vec<LineSegment> {
+        let seg = |ax: f64, ay: f64, bx: f64, by: f64, color| {
+            LineSegment::with_color(Point::new(ax, ay), Point::new(bx, by), color)
+        };
+        let mut segments = vec![
+            seg(-200.0, -200.0, 0.0, -200.0, LineColor::Black0),
+            seg(0.0, -200.0, 200.0, -200.0, LineColor::Black0),
+            seg(200.0, -200.0, 200.0, 0.0, LineColor::Black0),
+            seg(200.0, 0.0, 200.0, 200.0, LineColor::Black0),
+            seg(200.0, 200.0, 0.0, 200.0, LineColor::Black0),
+            seg(0.0, 200.0, -200.0, 200.0, LineColor::Black0),
+            seg(-200.0, 200.0, -200.0, 0.0, LineColor::Black0),
+            seg(-200.0, 0.0, -200.0, -200.0, LineColor::Black0),
+        ];
+        if near_miss {
+            let junction = 1e-9;
+            segments.extend([
+                seg(-200.0, 0.0, 200.0, 0.0, LineColor::Red1),
+                seg(0.0, 200.0, 0.0, junction, LineColor::Blue2),
+                seg(0.0, junction, 0.0, -200.0, LineColor::Blue2),
+            ]);
+        } else {
+            segments.extend([
+                seg(-200.0, 0.0, 0.0, 0.0, LineColor::Red1),
+                seg(0.0, 0.0, 200.0, 0.0, LineColor::Red1),
+                seg(0.0, 200.0, 0.0, 0.0, LineColor::Blue2),
+                seg(0.0, 0.0, 0.0, -200.0, LineColor::Blue2),
+            ]);
+        }
+        segments
+    }
+
+    /// The folded overlay seals a junction `divide_intersections` missed and
+    /// traces what the sound overlay traces: the same four faces, past the
+    /// gate, with the border index the paper view hides covered edges by.
+    /// Every other arrangement still refuses the same geometry.
+    #[test]
+    fn the_folded_overlay_seals_a_missed_junction() {
+        let segments = crossing_overlay(true);
+
+        let refused = FoldGraph::from_segments(&segments, true);
+        assert!(
+            !refused.include_faces,
+            "the unsplit crossing fails the gate"
+        );
+        assert!(refused.faces.is_empty(), "and a refusing build clears it");
+
+        let overlay = FoldGraph::from_subface_segments(&segments);
+        let sound = FoldGraph::from_segments(&crossing_overlay(false), true);
+        assert!(overlay.include_faces, "the sealed overlay passes the gate");
+        assert_eq!(overlay.faces.len(), sound.faces.len());
+        assert_eq!(overlay.lines.len(), sound.lines.len());
+        for line in 0..overlay.lines.len() {
+            assert!(
+                overlay.line_face_border(line).is_some(),
+                "line {line} borders a face"
+            );
+        }
+    }
+
+    /// When sealing cannot get the overlay past the gate — two creases crossing
+    /// where no vertex is, which no junction explains — the overlay keeps what
+    /// it traced, as upstream's `PointSet.calculateFaces` does, and leaves the
+    /// border index empty, as upstream skips `findLineInFaceBorder()`.
+    #[test]
+    fn the_folded_overlay_keeps_its_faces_when_sealing_cannot_pass_the_gate() {
+        let seg = |ax: f64, ay: f64, bx: f64, by: f64, color| {
+            LineSegment::with_color(Point::new(ax, ay), Point::new(bx, by), color)
+        };
+        let segments = vec![
+            seg(-200.0, -200.0, 200.0, -200.0, LineColor::Black0),
+            seg(200.0, -200.0, 200.0, 200.0, LineColor::Black0),
+            seg(200.0, 200.0, -200.0, 200.0, LineColor::Black0),
+            seg(-200.0, 200.0, -200.0, -200.0, LineColor::Black0),
+            seg(-200.0, -200.0, 200.0, 200.0, LineColor::Red1),
+            seg(200.0, -200.0, -200.0, 200.0, LineColor::Blue2),
+        ];
+
+        let refused = FoldGraph::from_segments(&segments, true);
+        assert!(
+            !refused.include_faces,
+            "the unsplit crossing fails the gate"
+        );
+        assert!(refused.faces.is_empty(), "and a refusing build clears it");
+
+        let overlay = FoldGraph::from_subface_segments(&segments);
+        assert!(
+            !overlay.include_faces,
+            "the overlay still reports the failed verdict"
+        );
+        assert!(
+            !overlay.faces.is_empty(),
+            "but keeps the faces it traced, which the subfaces are built from"
+        );
+        for line in 0..overlay.lines.len() {
+            assert_eq!(
+                overlay.line_face_border(line),
+                None,
+                "line {line}: the border index is built only on a passed gate"
+            );
+        }
+    }
+
+    /// On a passed gate the overlay is the arrangement every other build makes.
+    #[test]
+    fn the_folded_overlay_is_the_usual_arrangement_on_a_passed_gate() {
+        let segments = crossing_overlay(false);
+        let usual = FoldGraph::from_segments(&segments, true);
+        assert!(usual.include_faces);
+        assert_eq!(usual.faces.len(), 4);
+        assert_eq!(FoldGraph::from_subface_segments(&segments), usual);
+    }
+
+    // --- the held face -------------------------------------------------------
+
+    /// `segments` scaled by `scale`, then moved by `(dx, dy)`.
+    fn placed(segments: Vec<LineSegment>, scale: f64, dx: f64, dy: f64) -> Vec<LineSegment> {
+        let at = |p: Point| Point::new(p.x * scale + dx, p.y * scale + dy);
+        segments
+            .into_iter()
+            .map(|segment| {
+                let (a, b) = (at(segment.a), at(segment.b));
+                segment.with_coordinates(a, b)
+            })
+            .collect()
+    }
+
+    /// The one face whose ring holds `(x, y)`: names a face by where it lies.
+    fn face_holding(graph: &FoldGraph, x: f64, y: f64) -> usize {
+        let p = Point::new(x, y);
+        let holding: Vec<usize> = (0..graph.faces.len())
+            .filter(|&face| ring_contains(&graph.face_ring(face), p))
+            .collect();
+        assert_eq!(holding.len(), 1, "({x}, {y}) is in faces {holding:?}");
+        holding[0]
+    }
+
+    /// A square −200..200 with a hole `2 hx` by `2 hy` around its middle, and
+    /// one crease either side of the hole's left edge, from the hole to the
+    /// paper's edge, so the paper is two faces: a rectangle on the left, and
+    /// a face that bends round the hole on the right.
+    fn holed_around_the_middle(hx: f64, hy: f64) -> Vec<LineSegment> {
+        let line = |ax: f64, ay: f64, bx: f64, by: f64, color| {
+            LineSegment::with_color(Point::new(ax, ay), Point::new(bx, by), color)
+        };
+        let border = LineColor::Black0;
+        vec![
+            line(-200.0, -200.0, -hx, -200.0, border),
+            line(-hx, -200.0, 200.0, -200.0, border),
+            line(200.0, -200.0, 200.0, 200.0, border),
+            line(200.0, 200.0, -hx, 200.0, border),
+            line(-hx, 200.0, -200.0, 200.0, border),
+            line(-200.0, 200.0, -200.0, -200.0, border),
+            line(-hx, -hy, hx, -hy, border),
+            line(hx, -hy, hx, hy, border),
+            line(hx, hy, -hx, hy, border),
+            line(-hx, hy, -hx, -hy, border),
+            line(-hx, -200.0, -hx, -hy, LineColor::Blue2),
+            line(-hx, hy, -hx, 200.0, LineColor::Blue2),
+        ]
+    }
+
+    #[test]
+    fn a_point_inside_a_face_is_held_by_that_face() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(3));
+        let centre = face_holding(&graph, 200.0, 200.0);
+        assert_eq!(graph.face_at(Point::new(200.0, 200.0)), Some(centre));
+        assert_eq!(graph.face_at(Point::new(150.0, 250.0)), Some(centre));
+
+        let middle = graph.face_at_middle().expect("faces");
+        assert_eq!(middle.face, centre);
+        assert!(!middle.nearest);
+        assert!((middle.middle.x - 200.0).abs() < 1e-9 && (middle.middle.y - 200.0).abs() < 1e-9);
+    }
+
+    /// Where the middle lies inside a face, the held face is the one
+    /// Oriedita's own default finds, `inside(0, 0)`, for a sheet at the
+    /// origin.
+    #[test]
+    fn a_middle_inside_a_face_is_oriedita_s_default_for_a_sheet_at_the_origin() {
+        let graph = FoldGraph::from_sheet_segments(&placed(grid_segments(3), 1.0, -200.0, -200.0));
+        let middle = graph.face_at_middle().expect("faces");
+        assert!(!middle.nearest);
+        assert_eq!(middle.face, graph.resolve_starting_face(0));
+    }
+
+    /// On a crease, the face whose centroid is first counter-clockwise from
+    /// +x, seen with y up: above on screen beats below (90° against 270°),
+    /// and right beats left (0° against 180°).
+    #[test]
+    fn a_point_on_a_crease_is_held_by_the_face_first_counter_clockwise_from_x() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(2));
+        assert_eq!(
+            graph.face_at(Point::new(100.0, 200.0)),
+            Some(face_holding(&graph, 100.0, 100.0)),
+            "the horizontal crease: the face above it on screen"
+        );
+        assert_eq!(
+            graph.face_at(Point::new(200.0, 100.0)),
+            Some(face_holding(&graph, 300.0, 100.0)),
+            "the vertical crease: the face to its right"
+        );
+    }
+
+    /// At a vertex of four faces, the one at 45°: right of it and above it
+    /// on screen. The grid's middle is that vertex.
+    #[test]
+    fn a_vertex_is_held_by_the_face_first_counter_clockwise_from_x() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(2));
+        let up_right = face_holding(&graph, 300.0, 100.0);
+        assert_eq!(graph.face_at(Point::new(200.0, 200.0)), Some(up_right));
+        let middle = graph.face_at_middle().expect("faces");
+        assert_eq!(middle.face, up_right);
+        assert!(!middle.nearest, "a vertex touches its faces");
+    }
+
+    /// The paper's edge is touched by the one face inside it; a corner too.
+    #[test]
+    fn a_point_on_the_paper_edge_is_held_by_the_face_inside_it() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(2));
+        let corner_cell = face_holding(&graph, 100.0, 100.0);
+        assert_eq!(graph.face_at(Point::new(0.0, 100.0)), Some(corner_cell));
+        assert_eq!(graph.face_at(Point::new(0.0, 0.0)), Some(corner_cell));
+        assert_eq!(
+            graph.face_at(Point::new(0.0, 200.0)),
+            Some(corner_cell),
+            "where a crease meets the edge, the face above it on screen"
+        );
+    }
+
+    #[test]
+    fn a_point_off_the_paper_is_held_by_no_face() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(2));
+        assert_eq!(graph.face_at(Point::new(-50.0, -50.0)), None);
+        assert_eq!(graph.face_at(Point::new(500.0, 200.0)), None);
+        assert_eq!(graph.face_at(Point::new(f64::NAN, 200.0)), None);
+        assert!(graph.face_at_middle().is_some(), "the middle is unaffected");
+    }
+
+    /// The paper's middle can fall in a hole. Then no face is under it, and
+    /// the face nearest it holds: here the one bending round the hole, whose
+    /// edge passes 30 from the middle (the other's passes 50).
+    #[test]
+    fn a_middle_in_a_hole_is_held_by_the_nearest_face() {
+        let graph = FoldGraph::from_sheet_segments(&holed_around_the_middle(50.0, 30.0));
+        assert_eq!(graph.faces.len(), 2, "the hole is no face");
+        let around = face_holding(&graph, 100.0, 0.0);
+        assert_eq!(graph.face_at(Point::new(0.0, 0.0)), None, "in the hole");
+
+        let middle = graph.face_at_middle().expect("faces");
+        assert!(middle.nearest);
+        assert_eq!(middle.face, around);
+        assert!(middle.middle.x.abs() < 1e-9 && middle.middle.y.abs() < 1e-9);
+
+        let held = graph.held_face(None).expect("faces");
+        assert_eq!(held.face, around);
+        assert_eq!(held.found, HeldFaceFound::Nearest);
+        assert_eq!(graph.face_at(held.point), Some(around));
+    }
+
+    /// A face that bends round a hole can have its centroid in the hole; the
+    /// point a dot sits on is then found along a row across the face.
+    #[test]
+    fn the_point_inside_a_face_whose_centroid_is_outside_it() {
+        let graph = FoldGraph::from_sheet_segments(&holed_around_the_middle(150.0, 150.0));
+        let around = face_holding(&graph, 175.0, 0.0);
+        let ring = graph.face_ring(around);
+        let (centroid, _) = ring_centroid(&ring).expect("area");
+        assert_eq!(graph.face_at(centroid), None, "the centroid is in the hole");
+
+        let point = graph.face_interior(around, centroid);
+        assert_eq!(graph.face_at(point), Some(around));
+        let paper = PaperFaces::of(&graph);
+        assert!(
+            paper.holds(around, point),
+            "inside by more than the tolerance"
+        );
+    }
+
+    /// The tolerance is a fraction of the paper, so a unit sheet reads its
+    /// creases and vertices as the 400 sheet does, and a point a hundred
+    /// thousandth of the sheet off a crease is off it.
+    #[test]
+    fn a_unit_sheet_reads_creases_and_vertices_alike() {
+        let graph =
+            FoldGraph::from_sheet_segments(&placed(grid_segments(2), 1.0 / 400.0, 0.0, 0.0));
+        assert_eq!(
+            graph.face_at(Point::new(0.25, 0.5)),
+            Some(face_holding(&graph, 0.25, 0.25))
+        );
+        assert_eq!(
+            graph.face_at(Point::new(0.5, 0.5)),
+            Some(face_holding(&graph, 0.75, 0.25))
+        );
+        assert_eq!(
+            graph.face_at(Point::new(0.25, 0.5 + 1e-5)),
+            Some(face_holding(&graph, 0.25, 0.75)),
+            "off the crease, below it on screen"
+        );
+    }
+
+    /// Whatever a point lies on, the point held is inside the face held, so
+    /// it names that face again.
+    #[test]
+    fn the_point_held_lies_inside_the_face_held() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(2));
+        let paper = PaperFaces::of(&graph);
+        for spot in [
+            Point::new(130.0, 70.0),
+            Point::new(100.0, 200.0),
+            Point::new(200.0, 200.0),
+            Point::new(0.0, 0.0),
+            Point::new(400.0, 300.0),
+        ] {
+            let held = graph.held_face(Some(spot)).expect("faces");
+            assert_eq!(held.found, HeldFaceFound::Spot, "{spot:?}");
+            assert_eq!(Some(held.face), graph.face_at(spot), "{spot:?}");
+            assert!(
+                paper.holds(held.face, held.point),
+                "{spot:?}: {:?}",
+                held.point
+            );
+            if paper.holds(held.face, spot) {
+                assert_eq!(held.point, spot, "a spot inside the face is the point");
+            }
+        }
+        let off = graph
+            .held_face(Some(Point::new(-10.0, 0.0)))
+            .expect("faces");
+        assert_eq!(
+            off.found,
+            HeldFaceFound::Middle,
+            "off the paper: the middle"
+        );
+    }
+
+    /// Each crease crossed turns the paper over: on a 2 × 2 grid, the faces
+    /// beside the one held are across the paper from it, the one diagonally
+    /// opposite is not.
+    #[test]
+    fn faces_across_the_paper_alternate_with_each_crease() {
+        let graph = FoldGraph::from_sheet_segments(&grid_segments(2));
+        let held = face_holding(&graph, 100.0, 100.0);
+        let starting_face = i32::try_from(held + 1).expect("small");
+        for (x, y, across) in [
+            (100.0, 100.0, false),
+            (300.0, 100.0, true),
+            (100.0, 300.0, true),
+            (300.0, 300.0, false),
+        ] {
+            assert_eq!(
+                graph.across_the_paper(starting_face, face_holding(&graph, x, y)),
+                Ok(across),
+                "({x}, {y})"
             );
         }
     }

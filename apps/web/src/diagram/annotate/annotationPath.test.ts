@@ -26,12 +26,23 @@ import {
   togglePathNodeType,
   visiblePathHandles,
 } from './annotationPath';
-import { ANNOTATION_REACH, ARROW_BEND, MAX_PATH_NODES, arrowApex, defaultBend, pathCubics, type PicturePoint } from './annotationModel';
+import {
+  ANNOTATION_REACH,
+  ARROW_BEND,
+  MAX_PATH_NODES,
+  arrowApex,
+  defaultBend,
+  pathCubics,
+  type PicturePoint,
+} from './annotationModel';
 import { arcReturn, derivedReturn } from './derivedReturn';
 
 const SQUARE = { width: 1, height: 1 };
 
-const arc = (bend: number | undefined, kind: KnownDiagramAnnotation['kind'] = 'valley-arrow'): KnownDiagramAnnotation => ({
+const arc = (
+  bend: number | undefined,
+  kind: KnownDiagramAnnotation['kind'] = 'valley-arrow'
+): KnownDiagramAnnotation => ({
   id: 'a',
   kind,
   from: [0.2, 0.5],
@@ -45,7 +56,13 @@ const S_PATH: DiagramPathNode[] = [
   { at: [0.4, 0.5], in: [0.3, 0.6], out: [0.5, 0.4] },
   { at: [0.7, 0.5], in: [0.6, 0.7] },
 ];
-const S_ARROW: KnownDiagramAnnotation = { id: 's', kind: 'mountain-arrow', from: [0.1, 0.5], to: [0.7, 0.5], path: S_PATH };
+const S_ARROW: KnownDiagramAnnotation = {
+  id: 's',
+  kind: 'mountain-arrow',
+  from: [0.1, 0.5],
+  to: [0.7, 0.5],
+  path: S_PATH,
+};
 
 /** The circle through three points. */
 function circleThrough(a: PicturePoint, b: PicturePoint, c: PicturePoint) {
@@ -62,7 +79,11 @@ function circleThrough(a: PicturePoint, b: PicturePoint, c: PicturePoint) {
 
 /** How far a path strays from its arc, at most: sampled densely along every segment. */
 function arcError(annotation: KnownDiagramAnnotation, bend: number): number {
-  const { centre, radius } = circleThrough(annotation.from, arrowApex(annotation.from, annotation.to, bend), annotation.to);
+  const { centre, radius } = circleThrough(
+    annotation.from,
+    arrowApex(annotation.from, annotation.to, bend),
+    annotation.to
+  );
   let worst = 0;
   for (const cubic of pathCubics(annotation.path!)) {
     for (let step = 0; step <= 400; step += 1) {
@@ -154,7 +175,9 @@ describe('Reset', () => {
     expect(resetPath(symmetric, SQUARE).bend).toBe(defaultBend([0.1, 0.2], [0.7, 0.2], SQUARE));
     expect(resetPath(symmetric, SQUARE).path).toBeUndefined();
     // Near the top, the middle below it: the arc goes up, toward the edge.
-    expect(arrowApex([0.1, 0.2], [0.7, 0.2], resetPath(symmetric, SQUARE).bend!)[1]).toBeLessThan(0.2);
+    expect(arrowApex([0.1, 0.2], [0.7, 0.2], resetPath(symmetric, SQUARE).bend!)[1]).toBeLessThan(
+      0.2
+    );
   });
 
   it('leaves an arc, and a path whose ends meet, as they are', () => {
@@ -254,7 +277,9 @@ describe('bending a segment by its curve', () => {
     expect(bent.path![1]!.at).toEqual(S_PATH[1]!.at);
     // The handle nearer the press moves more.
     const moved = (a: PicturePoint, b: PicturePoint) => length(a, b);
-    expect(moved(bent.path![0]!.out!, S_PATH[0]!.out!)).toBeGreaterThan(moved(bent.path![1]!.in!, S_PATH[1]!.in!));
+    expect(moved(bent.path![0]!.out!, S_PATH[0]!.out!)).toBeGreaterThan(
+      moved(bent.path![1]!.in!, S_PATH[1]!.in!)
+    );
   });
 
   it('keeps a smooth node smooth, its other handle turned with it', () => {
@@ -336,7 +361,11 @@ describe('smooth and corner', () => {
   it('frees a corner’s handles, and smooths them into line again, each keeping its length', () => {
     const kinked: KnownDiagramAnnotation = {
       ...S_ARROW,
-      path: [S_PATH[0]!, { at: [0.4, 0.5], in: [0.3, 0.4], out: [0.5, 0.4], type: 'corner' }, S_PATH[2]!],
+      path: [
+        S_PATH[0]!,
+        { at: [0.4, 0.5], in: [0.3, 0.4], out: [0.5, 0.4], type: 'corner' },
+        S_PATH[2]!,
+      ],
     };
     expect(isCornerNode(kinked, 1)).toBe(true);
     const smooth = togglePathNodeType(kinked, 1).path![1]!;
@@ -390,12 +419,29 @@ describe('what Edit Path shows', () => {
       { at: [0.7, 0.5], in: [0.65, 0.6] },
     ];
     expect(visiblePathHandles(four, null)).toEqual([]);
-    expect(visiblePathHandles(four, 1).map(({ node, side }) => `${node}${side}`)).toEqual(['0out', '1in', '1out', '2in']);
-    expect(visiblePathHandles(four, 0).map(({ node, side }) => `${node}${side}`)).toEqual(['0out', '1in']);
-    expect(visiblePathHandles(four, 3).map(({ node, side }) => `${node}${side}`)).toEqual(['2out', '3in']);
+    expect(visiblePathHandles(four, 1).map(({ node, side }) => `${node}${side}`)).toEqual([
+      '0out',
+      '1in',
+      '1out',
+      '2in',
+    ]);
+    expect(visiblePathHandles(four, 0).map(({ node, side }) => `${node}${side}`)).toEqual([
+      '0out',
+      '1in',
+    ]);
+    expect(visiblePathHandles(four, 3).map(({ node, side }) => `${node}${side}`)).toEqual([
+      '2out',
+      '3in',
+    ]);
     // A handle on its node has no direction to take hold of.
-    const retracted = four.map((node, index) => (index === 1 ? { at: node.at, in: node.at, out: node.out } : node));
-    expect(visiblePathHandles(retracted, 1).map(({ node, side }) => `${node}${side}`)).toEqual(['0out', '1out', '2in']);
+    const retracted = four.map((node, index) =>
+      index === 1 ? { at: node.at, in: node.at, out: node.out } : node
+    );
+    expect(visiblePathHandles(retracted, 1).map(({ node, side }) => `${node}${side}`)).toEqual([
+      '0out',
+      '1out',
+      '2in',
+    ]);
     expect(visiblePathHandles(four, 9)).toEqual([]);
   });
 
@@ -406,19 +452,32 @@ describe('what Edit Path shows', () => {
     expect(pathRepresentation(arc(undefined, 'push-arrow'))).toBeNull();
     // The two-node arc and the path its first edit makes are not the same thing to hold.
     const shaped = movePathNode(arc(ARROW_BEND), 0, [0.2, 0.45]);
-    expect(sameRepresentation(pathRepresentation(arc(ARROW_BEND)), pathRepresentation(shaped))).toBe(false);
-    expect(sameRepresentation(pathRepresentation(shaped), pathRepresentation(movePathNode(shaped, 1, [0.5, 0.4])))).toBe(true);
+    expect(
+      sameRepresentation(pathRepresentation(arc(ARROW_BEND)), pathRepresentation(shaped))
+    ).toBe(false);
+    expect(
+      sameRepresentation(
+        pathRepresentation(shaped),
+        pathRepresentation(movePathNode(shaped, 1, [0.5, 0.4]))
+      )
+    ).toBe(true);
     expect(sameRepresentation(null, null)).toBe(false);
   });
 });
 
 describe('Shift', () => {
   it('keeps a node’s drag to the nearest of eight directions, as far along it as the drag goes', () => {
-    expect(constrainToEighths([0.1, 0.01])).toEqual([expect.closeTo(0.1, 12), expect.closeTo(0, 12)]);
+    expect(constrainToEighths([0.1, 0.01])).toEqual([
+      expect.closeTo(0.1, 12),
+      expect.closeTo(0, 12),
+    ]);
     const diagonal = constrainToEighths([0.05, 0.035]);
     expect(diagonal[0]).toBeCloseTo(0.0425, 12);
     expect(diagonal[1]).toBeCloseTo(0.0425, 12);
-    expect(constrainToEighths([-0.002, -0.2])).toEqual([expect.closeTo(0, 12), expect.closeTo(-0.2, 12)]);
+    expect(constrainToEighths([-0.002, -0.2])).toEqual([
+      expect.closeTo(0, 12),
+      expect.closeTo(-0.2, 12),
+    ]);
     expect(constrainToEighths([0, 0])).toEqual([0, 0]);
   });
 
@@ -449,7 +508,13 @@ describe('a white arrow in Edit Path', () => {
     const [x, y] = cubicPoint(pathCubics(bent.path!)[0]!, 0.5);
     expect(x).toBeCloseTo(0.4, 12);
     expect(y).toBeCloseTo(0.4, 12);
-    expect(bent).toMatchObject({ kind: 'white-arrow', width: 'narrow', tail: 'square', from: [0.2, 0.5], to: [0.6, 0.5] });
+    expect(bent).toMatchObject({
+      kind: 'white-arrow',
+      width: 'narrow',
+      tail: 'square',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+    });
     expect(bent).not.toHaveProperty('bend');
     expect(pathRepresentation(bent)).toEqual({ shaped: true, nodes: 2 });
   });
@@ -563,7 +628,11 @@ describe('a fold-and-unfold arrow’s two halves', () => {
     near(moved.back![1]!.at, [0.25, 0.4]);
     // Its handle came with it.
     near(minus(moved.back![1]!.in!, moved.back![1]!.at), minus(shown[2]!.in!, shown[2]!.at));
-    expect(pathNodesOf(moved)).toEqual([out[0], { ...out[1], out: moved.back![0]!.out, type: 'corner' }, moved.back![1]]);
+    expect(pathNodesOf(moved)).toEqual([
+      out[0],
+      { ...out[1], out: moved.back![0]!.out, type: 'corner' },
+      moved.back![1],
+    ]);
 
     const handle = movePathHandle(unfold, 1, 'out', [0.45, 0.35]);
     expect(handle.back![0]).toEqual({ at: unfold.to, out: [0.45, 0.35] });
@@ -582,7 +651,10 @@ describe('a fold-and-unfold arrow’s two halves', () => {
     const tip = movePathNode(shaped, 1, [0.55, 0.45]);
     expect(tip.to).toEqual([0.55, 0.45]);
     expect(tip.back![0]!.at).toEqual([0.55, 0.45]);
-    near(minus(tip.back![0]!.out!, tip.back![0]!.at), minus(shaped.back![0]!.out!, shaped.back![0]!.at));
+    near(
+      minus(tip.back![0]!.out!, tip.back![0]!.at),
+      minus(shaped.back![0]!.out!, shaped.back![0]!.at)
+    );
     expect(tip.back![1]).toEqual(shaped.back![1]);
     // Dragging a handle on one side of the tip does not swing the other.
     expect(movePathHandle(shaped, 1, 'in', [0.45, 0.3]).back).toEqual(shaped.back);
@@ -633,14 +705,19 @@ describe('a fold-and-unfold arrow’s two halves', () => {
   });
 
   it('goes back to the arc with Reset, both halves dropped, drawn with the arc’s own return again', () => {
-    for (const shaped of [movePathNode(unfold, 2, [0.25, 0.4]), movePathNode(unfold, 0, [0.15, 0.45])]) {
+    for (const shaped of [
+      movePathNode(unfold, 2, [0.25, 0.4]),
+      movePathNode(unfold, 0, [0.15, 0.45]),
+    ]) {
       expect(shaped.path).toBeDefined();
       expect(shaped.back).toBeDefined();
       const reset = resetPath(shaped, SQUARE);
       expect(reset).not.toHaveProperty('path');
       expect(reset).not.toHaveProperty('back');
       expect(reset.bend).toBeDefined();
-      expect(pathNodesOf(reset)!.slice(2)).toEqual(arcReturn(reset.from, reset.to, reset.bend!)!.slice(1));
+      expect(pathNodesOf(reset)!.slice(2)).toEqual(
+        arcReturn(reset.from, reset.to, reset.bend!)!.slice(1)
+      );
     }
   });
 
@@ -657,6 +734,9 @@ describe('a fold-and-unfold arrow’s two halves', () => {
 
   it('is pressed along its return as along its path', () => {
     const middle = cubicPoint(pathCubics(shown)[1]!, 0.5);
-    expect(nearestPathPoint(unfold, [middle[0], middle[1]])).toMatchObject({ segment: 1, t: expect.closeTo(0.5, 6) });
+    expect(nearestPathPoint(unfold, [middle[0], middle[1]])).toMatchObject({
+      segment: 1,
+      t: expect.closeTo(0.5, 6),
+    });
   });
 });

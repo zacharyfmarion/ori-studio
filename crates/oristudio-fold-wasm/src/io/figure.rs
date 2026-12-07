@@ -148,12 +148,17 @@ pub fn import_figure(
         let (pattern, placed) = import(&figure.input, parent)?;
         let state = pattern.from_oriedita(figure.start, &figure.relations, &limits.completion())?;
         // The state's own crease pattern, its letters decided: the same
-        // `cpJson` a Send to Edit of it would carry.
+        // `cpJson` a Send to Edit of it would carry. A held spot is kept in
+        // the sheet frame, which that pattern lands in again on replay.
         let jump = CpJump {
             cp_json: cp_json(&fold_cp_to_model(&state))?,
             order_json: order_json(&state)?,
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            turned_over: false,
+            held_at: pattern.held(),
+            up: placed.up(),
+            spatial: false,
         };
         Ok((placed, jump))
     })();

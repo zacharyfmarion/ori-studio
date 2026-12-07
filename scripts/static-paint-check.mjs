@@ -46,7 +46,12 @@ const ENTRY = /\/assets\/index-[^/]+\.js$/;
 
 const PROFILES = {
   desktop: { viewport: { width: 1350, height: 940 } },
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  phone: {
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  },
 };
 
 /**
@@ -60,7 +65,8 @@ function lane() {
   return { results, check };
 }
 
-const TOOK_OVER = () => !document.getElementById('seo-content') && !!document.querySelector('#root .welcome-page');
+const TOOK_OVER = () =>
+  !document.getElementById('seo-content') && !!document.querySelector('#root .welcome-page');
 
 /**
  * Installed before the page's own scripts: records what every rendered frame shows. An
@@ -76,7 +82,9 @@ function frameProbe() {
     const frame = {
       copy: shown,
       finished: document.documentElement.getAttribute('data-static-paint') === 'shown',
-      surface: shown ? (copy.querySelector('.app-layout')?.getAttribute('data-surface') ?? 'desktop') : null,
+      surface: shown
+        ? (copy.querySelector('.app-layout')?.getAttribute('data-surface') ?? 'desktop')
+        : null,
       live: !!document.querySelector('#root .welcome-page'),
     };
     frames.push(frame);
@@ -102,7 +110,13 @@ async function settle(page) {
     // phone half of this lane 10 s a settle.
     const inView = [...document.images].filter((image) => {
       const box = image.getBoundingClientRect();
-      return box.width > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+      return (
+        box.width > 0 &&
+        box.bottom > 0 &&
+        box.top < innerHeight &&
+        box.right > 0 &&
+        box.left < innerWidth
+      );
     });
     const loaded = (image) =>
       image.complete
@@ -111,7 +125,9 @@ async function settle(page) {
             image.addEventListener('load', resolve, { once: true });
             image.addEventListener('error', resolve, { once: true });
           });
-    const ready = Promise.all(inView.map((image) => loaded(image).then(() => image.decode().catch(() => {}))));
+    const ready = Promise.all(
+      inView.map((image) => loaded(image).then(() => image.decode().catch(() => {})))
+    );
     await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 10_000))]);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
@@ -178,10 +194,18 @@ function frameChecks(check, name, device, frames) {
   const all = [...frames.first, ...frames.live];
   const withCopy = all.filter((frame) => frame.copy);
   const unfinished = withCopy.filter((frame) => !frame.finished).length;
-  check(`${name}: no frame shows the copy unfinished`, unfinished === 0, unfinished ? `${unfinished} frame(s)` : '');
+  check(
+    `${name}: no frame shows the copy unfinished`,
+    unfinished === 0,
+    unfinished ? `${unfinished} frame(s)` : ''
+  );
   const expected = device === 'phone' ? 'phone' : 'desktop';
   const wrong = withCopy.filter((frame) => frame.surface !== expected).length;
-  check(`${name}: every frame with the copy shows the ${expected} copy`, wrong === 0, wrong ? `${wrong} frame(s)` : '');
+  check(
+    `${name}: every frame with the copy shows the ${expected} copy`,
+    wrong === 0,
+    wrong ? `${wrong} frame(s)` : ''
+  );
   const start = frames.live.findIndex((frame) => frame.copy || frame.live);
   const handover = start === -1 ? [] : frames.live.slice(start);
   const gaps = handover.filter((frame) => frame.copy === frame.live).length;
@@ -219,13 +243,20 @@ async function differingPixels(page, a, b) {
       }
       return count;
     },
-    [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`]
+    [
+      `data:image/png;base64,${a.toString('base64')}`,
+      `data:image/png;base64,${b.toString('base64')}`,
+    ]
   );
 }
 
 /** Loads `url` with the app blocked and reports whether the copy survived the inline scripts. */
 async function copySurvives(browser, url, setup = {}) {
-  const context = await browser.newContext({ ...PROFILES.desktop, colorScheme: 'dark', ...setup.context });
+  const context = await browser.newContext({
+    ...PROFILES.desktop,
+    colorScheme: 'dark',
+    ...setup.context,
+  });
   await context.route(ENTRY, (route) => route.abort());
   if (setup.init) await context.addInitScript(setup.init);
   const page = await context.newPage();
@@ -244,14 +275,21 @@ async function engineLane(engine, browser, url, comparer, failures) {
       const shots = await pair(browser, profile, scheme, url);
       check(`${name}: the copy is the first paint`, shots.kept);
       frameChecks(check, name, device, shots.frames);
-      for (const [where, [first, live]] of Object.entries({ top: shots.top, scrolled: shots.scrolled })) {
+      for (const [where, [first, live]] of Object.entries({
+        top: shots.top,
+        scrolled: shots.scrolled,
+      })) {
         const diff = await differingPixels(comparer, first, live);
         if (diff !== 0) {
           const stem = path.join(failures, `${name.replaceAll(' ', '-')}-${where}`);
           writeFileSync(`${stem}-first.png`, first);
           writeFileSync(`${stem}-live.png`, live);
         }
-        check(`${name}: identical to the live page ${where === 'top' ? 'at the top' : 'scrolled'}`, diff === 0, diff ? `${diff} px differ` : '');
+        check(
+          `${name}: identical to the live page ${where === 'top' ? 'at the top' : 'scrolled'}`,
+          diff === 0,
+          diff ? `${diff} px differ` : ''
+        );
       }
     }
   }
@@ -264,11 +302,17 @@ async function visitorsLane(browser, url) {
   check('/welcome paints its copy too', await copySurvives(browser, `${url}welcome`));
   const removed = {
     'a reader whose language is not English': { context: { locale: 'ja-JP' } },
-    'the desktop app': { init: () => { window.__TAURI_INTERNALS__ = {}; } },
+    'the desktop app': {
+      init: () => {
+        window.__TAURI_INTERNALS__ = {};
+      },
+    },
     '"Show welcome on startup" turned off': {
       init: () => localStorage.setItem('oristudio:show-welcome-on-startup', 'false'),
     },
-    'a saved theme the copy was not painted in': { init: () => localStorage.setItem('oristudio:theme', 'Dracula') },
+    'a saved theme the copy was not painted in': {
+      init: () => localStorage.setItem('oristudio:theme', 'Dracula'),
+    },
   };
   for (const [who, setup] of Object.entries(removed)) {
     check(`never shows the copy to ${who}`, !(await copySurvives(browser, url, setup)));
@@ -285,7 +329,9 @@ async function main() {
   let results;
   try {
     const lanes = await Promise.all([
-      ...Object.entries(browsers).map(([engine, browser]) => engineLane(engine, browser, server.url, comparer, failures)),
+      ...Object.entries(browsers).map(([engine, browser]) =>
+        engineLane(engine, browser, server.url, comparer, failures)
+      ),
       visitorsLane(browsers.chromium, server.url),
     ]);
     results = lanes.flat();

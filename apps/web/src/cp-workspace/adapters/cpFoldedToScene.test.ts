@@ -32,11 +32,12 @@ import {
   foldedFigureUserBounds,
   foldedSceneLocalGeometry,
   paperSceneToFoldedGeometry,
+  pieceInk,
   type FoldedFigureSpreadPicture,
   type FoldedSceneInk,
 } from './cpFoldedToScene';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
-import { TRANSPARENT_FACE_ALPHA } from '../folded/folded3dStyle';
+import { TRANSPARENT_FACE_ALPHA } from '../../paper3d/folded3dStyle';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import type {
   FoldedFigurePlacement,
@@ -295,7 +296,12 @@ describe('a flat figure’s aux creases', () => {
   };
 
   it('appends the pieces as strokes in the aux colour and width', () => {
-    const geo = cpFoldedToScene([figure(fillThenStroke())], undefined, () => 0.9, () => aux);
+    const geo = cpFoldedToScene(
+      [figure(fillThenStroke())],
+      undefined,
+      () => 0.9,
+      () => aux
+    );
     // The snapshot's one edge, then the aux piece.
     expect(geo.strokes.count).toBe(2);
     const [red, green, blue, alpha] = Array.from(geo.strokes.color.slice(4));
@@ -343,7 +349,11 @@ describe('a flat figure’s aux creases', () => {
     );
     expect(geo.strokes.color[7]).toBeCloseTo(0.5);
     const local = foldedFigureLocalGeometry(figure(fillThenStroke()).renderSnapshot!);
-    const placed = applyFoldedPlacementToPoint(cpModelToSvg({ x: 2, y: 3 }), placement, local.center);
+    const placed = applyFoldedPlacementToPoint(
+      cpModelToSvg({ x: 2, y: 3 }),
+      placement,
+      local.center
+    );
     expect(geo.strokes.a[2]).toBeCloseTo(placed.x);
     expect(geo.strokes.a[3]).toBeCloseTo(placed.y);
   });
@@ -384,9 +394,7 @@ describe('folded figure placement', () => {
 
   it('scales about the figure centre, so the centre does not move', () => {
     const base = drawnCenter(strokeTriangle());
-    const scaled = drawnCenter(
-      strokeTriangle({ offset: { x: 0, y: 0 }, scale: 3, rotation: 0 })
-    );
+    const scaled = drawnCenter(strokeTriangle({ offset: { x: 0, y: 0 }, scale: 3, rotation: 0 }));
     expect(scaled.x).toBeCloseTo(base.x);
     expect(scaled.y).toBeCloseTo(base.y);
   });
@@ -613,7 +621,10 @@ describe('foldedFigureUserBounds', () => {
     const square = foldedFigureUserBounds([polygonFigure()])[0].bounds;
     const side = square.maxX - square.minX;
     const turned = foldedFigureUserBounds([
-      { ...polygonFigure(), placement: { offset: { x: 0, y: 0 }, scale: 1, rotation: Math.PI / 4 } },
+      {
+        ...polygonFigure(),
+        placement: { offset: { x: 0, y: 0 }, scale: 1, rotation: Math.PI / 4 },
+      },
     ])[0].bounds;
     // A square turned 45 degrees has a bounding box sqrt(2) times as wide.
     expect(turned.maxX - turned.minX).toBeCloseTo(side * Math.SQRT2);
@@ -662,7 +673,13 @@ describe('cpContradictionFaceFills', () => {
 
   it('skips degenerate (sub-triangle) face rings', () => {
     const geo = cpContradictionFaceFills([
-      figureWithContradiction({ upper: [{ x: 0, y: 0 }, { x: 1, y: 1 }], lower: quad(0, 0) }),
+      figureWithContradiction({
+        upper: [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ],
+        lower: quad(0, 0),
+      }),
     ]);
     // upper has < 3 points -> dropped; lower quad -> 6 vertices
     expect(geo.count).toBe(6);
@@ -686,7 +703,7 @@ describe('placeFoldedFigureBesideCp', () => {
     expect(foldedFigureUserBounds([placed])[0].bounds.minY).toBeCloseTo(paper.top);
   });
 
-  it("parks a framed 3D figure by its box, not by what it draws", () => {
+  it('parks a framed 3D figure by its box, not by what it draws', () => {
     // The bug: the slot was sized from the drawing's extent and the offset
     // measured from the drawing's centre, while `foldedFigureBox` reports the
     // framed square about the projected centroid. Two different rectangles, so a
@@ -777,10 +794,11 @@ describe('placeFoldedFigureBesideCp', () => {
     };
     // Delete the middle one; the next fold should take its slot back rather than
     // landing past the third.
-    const refilled = placeFoldedFigureBesideCp(polygonFigureNamed('d'), [
-      firstPlaced,
-      thirdPlaced,
-    ], paper);
+    const refilled = placeFoldedFigureBesideCp(
+      polygonFigureNamed('d'),
+      [firstPlaced, thirdPlaced],
+      paper
+    );
     expect(refilled).toEqual(secondPlaced.placement);
   });
 
@@ -810,15 +828,12 @@ describe('placeFoldedFigureBesideCp', () => {
     const placedBounds = foldedFigureUserBounds([placed])[0].bounds;
     // Either it fits in the gap before the turned figure, or it clears it —
     // never overlapping the turned figure's true (rotated) extent.
-    const clears =
-      placedBounds.maxX <= turnedBounds.minX || placedBounds.minX >= turnedBounds.maxX;
+    const clears = placedBounds.maxX <= turnedBounds.minX || placedBounds.minX >= turnedBounds.maxX;
     expect(clears).toBe(true);
   });
 
   it('is identity for a figure that draws nothing', () => {
-    expect(placeFoldedFigureBesideCp(figure([]), [], paper)).toEqual(
-      IDENTITY_FOLDED_PLACEMENT
-    );
+    expect(placeFoldedFigureBesideCp(figure([]), [], paper)).toEqual(IDENTITY_FOLDED_PLACEMENT);
   });
 });
 
@@ -1083,7 +1098,7 @@ describe('layer shadow paint', () => {
     expect(cpFoldedToScene([figure([shadowed([tall])])]).shadows?.edgeCount).toBe(1);
   });
 
-  it('carries each casting edge\'s ledge height, clamped to what the table can hold', () => {
+  it("carries each casting edge's ledge height, clamped to what the table can hold", () => {
     const geo = cpFoldedToScene([
       figure([
         shadowed([
@@ -1130,9 +1145,12 @@ describe('layer shadow paint', () => {
     expect(moved.falloff[0]).toBeCloseTo(still.falloff[0] * 2, 4);
   });
 
-  it('offsets a second figure\'s edge runs past the first figure\'s edges', () => {
+  it("offsets a second figure's edge runs past the first figure's edges", () => {
     const first = figure([shadowed()]);
-    const second = { ...figure([shadowed()], { ...IDENTITY_FOLDED_PLACEMENT, offset: { x: 300, y: 0 } }), id: 'f2' };
+    const second = {
+      ...figure([shadowed()], { ...IDENTITY_FOLDED_PLACEMENT, offset: { x: 300, y: 0 } }),
+      id: 'f2',
+    };
     const geo = cpFoldedToScene([first, second]).shadows;
 
     expect(geo?.edgeCount).toBe(2);
@@ -1146,7 +1164,7 @@ describe('layer shadow paint', () => {
     expect(geo?.falloff[1]).toBeCloseTo(0.1, 6);
   });
 
-  it('shares the figure\'s depth stream, so it lands between its fills and its edges', () => {
+  it("shares the figure's depth stream, so it lands between its fills and its edges", () => {
     const geo = cpFoldedToScene([figure([paper, shadowed()])]);
     const fillDepth = geo.fills.depth?.[0] ?? 0;
     const shadowDepth = geo.shadows?.depth[0] ?? 0;
@@ -1233,7 +1251,13 @@ describe('a stored PaperScene', () => {
   });
 
   it('draws, where a figure with neither picture draws nothing', () => {
-    const drawn = cpFoldedToScene([sceneFigure([FRONT_TRIANGLE, MOUNTAIN])], undefined, undefined, undefined, () => style());
+    const drawn = cpFoldedToScene(
+      [sceneFigure([FRONT_TRIANGLE, MOUNTAIN])],
+      undefined,
+      undefined,
+      undefined,
+      () => style()
+    );
     expect(drawn.fills.count).toBe(3);
     expect(drawn.strokes.count).toBe(1);
 
@@ -1271,13 +1295,28 @@ describe('a stored PaperScene', () => {
     // diagram-crease pens out and they are its fold pens — the edge pen here.
     const custom = style({
       edges: { ...DEFAULT_PAPER_STYLE.edges, color: '#00ff00', width: 3 },
-      mountainDiagramCreases: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, color: '#ff00ff', width: 5 },
-      valleyDiagramCreases: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, color: '#ff00ff', width: 5 },
+      mountainDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.mountainDiagramCreases,
+        color: '#ff00ff',
+        width: 5,
+      },
+      valleyDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
+        color: '#ff00ff',
+        width: 5,
+      },
     });
-    const lines = (['diagram-mountain', 'diagram-valley'] as const).map(
-      (role): PaperLineItem => ({ ...MOUNTAIN, role })
+    const lines = (['diagram-mountain', 'diagram-valley'] as const).map((role): PaperLineItem => ({
+      ...MOUNTAIN,
+      role,
+    }));
+    const drawn = cpFoldedToScene(
+      [sceneFigure(lines)],
+      undefined,
+      undefined,
+      undefined,
+      () => custom
     );
-    const drawn = cpFoldedToScene([sceneFigure(lines)], undefined, undefined, undefined, () => custom);
     expect(drawn.strokes.count).toBe(2);
     for (let i = 0; i < 2; i += 1) {
       expect([...drawn.strokes.color.slice(i * 4, i * 4 + 3)]).toEqual([0, 1, 0]);
@@ -1288,7 +1327,13 @@ describe('a stored PaperScene', () => {
   it('strokes a face’s own outline over its fill, as the lines it stands for', () => {
     const outlined: PaperFaceItem = { ...FRONT_TRIANGLE, outline: 'edge' };
     const custom = style({ edges: { ...DEFAULT_PAPER_STYLE.edges, color: '#00ff00', width: 3 } });
-    const drawn = cpFoldedToScene([sceneFigure([outlined])], undefined, undefined, undefined, () => custom);
+    const drawn = cpFoldedToScene(
+      [sceneFigure([outlined])],
+      undefined,
+      undefined,
+      undefined,
+      () => custom
+    );
     expect(drawn.fills.count).toBe(3);
     expect(drawn.strokes.count).toBe(3);
     for (let i = 0; i < 3; i += 1) {
@@ -1387,8 +1432,12 @@ describe('a stored PaperScene', () => {
     const holed = cpFoldedToScene([sceneFigure([withHole])], undefined, undefined, undefined, () =>
       style()
     );
-    const whole = cpFoldedToScene([sceneFigure([solidSquare])], undefined, undefined, undefined, () =>
-      style()
+    const whole = cpFoldedToScene(
+      [sceneFigure([solidSquare])],
+      undefined,
+      undefined,
+      undefined,
+      () => style()
     );
     // A ring of holes is more triangles and less area, never one quad.
     expect(holed.fills.count).toBeGreaterThan(whole.fills.count);
@@ -1420,10 +1469,9 @@ describe('a stored PaperScene', () => {
     // neighbouring subfaces — are both filled, not one read as the other's hole.
     expect(area([square(0, 0, 10), square(10, 0, 10)])).toBeCloseTo(200, 6);
     // A holed piece, a separate piece, and an island inside the hole.
-    expect(area([square(0, 0, 10), square(2, 2, 6), square(20, 0, 10), square(4, 4, 2)])).toBeCloseTo(
-      100 - 36 + 100 + 4,
-      6
-    );
+    expect(
+      area([square(0, 0, 10), square(2, 2, 6), square(20, 0, 10), square(4, 4, 2)])
+    ).toBeCloseTo(100 - 36 + 100 + 4, 6);
   });
 
   it('erodes a line back from the boundary, as the painter does', () => {
@@ -1446,7 +1494,18 @@ describe('a stored PaperScene', () => {
     const framed = { ...sceneFigure([FRONT_TRIANGLE]), frameRadius: 5 };
     const turned = {
       ...framed,
-      scene: scene([{ ...FRONT_TRIANGLE, rings: [[[-3, -3], [40, 1], [2, 40]]] }]),
+      scene: scene([
+        {
+          ...FRONT_TRIANGLE,
+          rings: [
+            [
+              [-3, -3],
+              [40, 1],
+              [2, 40],
+            ],
+          ],
+        },
+      ]),
     };
     expect(foldedFigureBox(framed)).toEqual(foldedFigureBox(turned));
     expect(foldedFigureBox(framed)?.center).toEqual(cpModelToSvg({ x: 0, y: 0 }));
@@ -1481,11 +1540,19 @@ describe('a stored PaperScene', () => {
       valleyFolds: { width: 0.7, color: '#0000a0', dash: [3, 1], cap: 'butt' },
       mountainDiagramCreases: { width: 1.3, color: '#c04000', dash: [8, 2, 1, 2], cap: 'butt' },
       valleyDiagramCreases: { width: 1.2, color: '#0040c0', dash: [4, 2], cap: 'butt' },
-      auxCreases: { visible: true, pen: { width: 0.4, color: '#808080', dash: [1, 1], cap: 'butt' } },
+      auxCreases: {
+        visible: true,
+        pen: { width: 0.4, color: '#808080', dash: [1, 1], cap: 'butt' },
+      },
     });
 
   it('reads the style as the surface it is told, the folded figure’s unless told', () => {
-    const lines = ROLES.map((role, i): PaperLineItem => ({ ...MOUNTAIN, role, a: [0, i], b: [10, i] }));
+    const lines = ROLES.map((role, i): PaperLineItem => ({
+      ...MOUNTAIN,
+      role,
+      a: [0, i],
+      b: [10, i],
+    }));
     const custom = everyPenOwn();
     const asFigure = foldedSceneLocalGeometry(scene(lines), custom);
     const asStep = foldedSceneLocalGeometry(scene(lines), custom, {
@@ -1494,23 +1561,52 @@ describe('a stored PaperScene', () => {
     const colours = (geometry: { strokeColor: Float32Array }) =>
       ROLES.map((_, i) => unitRgbToHex([...geometry.strokeColor.slice(i * 4, i * 4 + 3)] as Vec3));
     // A figure draws every fold and instruction as an edge; a step in its own pens.
-    expect(colours(asFigure)).toEqual(['#101010', '#101010', '#101010', '#101010', '#101010', '#101010', '#808080']);
-    expect(colours(asStep)).toEqual(['#101010', '#a00000', '#0000a0', '#c04000', '#0040c0', '#101010', '#808080']);
+    expect(colours(asFigure)).toEqual([
+      '#101010',
+      '#101010',
+      '#101010',
+      '#101010',
+      '#101010',
+      '#101010',
+      '#808080',
+    ]);
+    expect(colours(asStep)).toEqual([
+      '#101010',
+      '#a00000',
+      '#0000a0',
+      '#c04000',
+      '#0040c0',
+      '#101010',
+      '#808080',
+    ]);
   });
 
   it('strokes each role in the colour and width the painter writes, under the fold policy', () => {
-    const lines = ROLES.map((role, i): PaperLineItem => ({ ...MOUNTAIN, role, a: [0, i], b: [10, i] }));
+    const lines = ROLES.map((role, i): PaperLineItem => ({
+      ...MOUNTAIN,
+      role,
+      a: [0, i],
+      b: [10, i],
+    }));
     const custom = everyPenOwn();
     const fold = PAPER_STYLE_POLICIES.fold;
     const canvas = foldedSceneLocalGeometry(scene(lines), custom, { policy: fold });
     // The painter is handed the style as the surface draws it, which is the
     // export target's `paintStyle`.
-    const { svg } = paperSceneToSvg(scene(lines), surfacePaperStyle(custom, fold), DEFAULT_PAPER_PAGE);
-    const painted = [...svg.matchAll(/<line [^>]*stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)"/g)];
+    const { svg } = paperSceneToSvg(
+      scene(lines),
+      surfacePaperStyle(custom, fold),
+      DEFAULT_PAPER_PAGE
+    );
+    const painted = [
+      ...svg.matchAll(/<line [^>]*stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)"/g),
+    ];
     expect(painted).toHaveLength(ROLES.length);
     expect(canvas.strokeA.length / 2).toBe(ROLES.length);
     painted.forEach(([, colour, width], i) => {
-      expect(unitRgbToHex([...canvas.strokeColor.slice(i * 4, i * 4 + 3)] as Vec3), ROLES[i]).toBe(colour);
+      expect(unitRgbToHex([...canvas.strokeColor.slice(i * 4, i * 4 + 3)] as Vec3), ROLES[i]).toBe(
+        colour
+      );
       // The painter's page is in pt, and a canvas stroke's multiplier is pt.
       expect(canvas.strokeWidthMul[i], ROLES[i]).toBeCloseTo(Number(width), 2);
     });
@@ -1575,6 +1671,35 @@ describe('a stored PaperScene', () => {
       const first = foldedSceneLocalGeometry(once, white(), ink(0.5));
       expect(foldedSceneLocalGeometry(once, white(), ink(0.5))).toBe(first);
       expect(foldedSceneLocalGeometry(once, white(), ink(0.6))).not.toBe(first);
+      // The clip's tint is ink too: a new one draws anew.
+      const clipped = (blue: number): FoldedSceneInk => ({
+        faces: new Map([[0, { clipTint: [0, 0, blue, 0.5] }]]),
+      });
+      const second = foldedSceneLocalGeometry(once, white(), clipped(1));
+      expect(foldedSceneLocalGeometry(once, white(), clipped(1))).toBe(second);
+      expect(foldedSceneLocalGeometry(once, white(), clipped(0.5))).not.toBe(second);
+    });
+
+    it('fills a face’s pieces its clip reaches with the clip’s tint, and the rest of the face with its own', () => {
+      // One face cut in two at its clip (`PaperFaceItem.clipped`), as the main-thread 3D picture cuts a fold's moving faces.
+      const beyond: PaperFaceItem = { ...FRONT_TRIANGLE, clipped: true };
+      const drawn = foldedSceneLocalGeometry(scene([FRONT_TRIANGLE, beyond]), white(), {
+        faces: new Map([[0, { tint: [1, 0, 0, 0.5], clipTint: [0, 0, 1, 0.5] }]]),
+      });
+      expect(fillOf(drawn, 0)).toEqual([1, 0.5, 0.5, 1]);
+      expect(fillOf(drawn, 3)).toEqual([0.5, 0.5, 1, 1]);
+      // A face with no clip's tint fills its clipped pieces as the rest of it; one with only a clip's tint, only those.
+      expect(pieceInk(new Map([[0, { tint: [1, 0, 0, 0.5] }]]), beyond)).toEqual({
+        tint: [1, 0, 0, 0.5],
+      });
+      expect(pieceInk(new Map([[0, { clipTint: [0, 0, 1, 0.5] }]]), FRONT_TRIANGLE)).toEqual({
+        clipTint: [0, 0, 1, 0.5],
+      });
+      const only = foldedSceneLocalGeometry(scene([FRONT_TRIANGLE, beyond]), white(), {
+        faces: new Map([[0, { clipTint: [0, 0, 1, 0.5] }]]),
+      });
+      expect(fillOf(only, 0)).toEqual([1, 1, 1, 1]);
+      expect(fillOf(only, 3)).toEqual([0.5, 0.5, 1, 1]);
     });
   });
 });
@@ -1758,7 +1883,12 @@ describe('dashes on the folded channel', () => {
     sheet: 40,
     items,
   });
-  const pen = (width: number, color: Hex, dash: number[] | null): Pen => ({ width, color, dash, cap: 'butt' });
+  const pen = (width: number, color: Hex, dash: number[] | null): Pen => ({
+    width,
+    color,
+    dash,
+    cap: 'butt',
+  });
   const STEP = { policy: PAPER_STYLE_POLICIES.fold };
 
   it('gives a dashed pen its runs, and a solid one none', () => {
@@ -1767,17 +1897,27 @@ describe('dashes on the folded channel', () => {
       edges: pen(0.9, '#000000', null),
       valleyFolds: pen(1.5, '#0000ff', [4, 2]),
     };
-    const { strokes } = paperSceneToFoldedGeometry(scene([line('edge', 0), line('valley', 5)]), style, STEP);
+    const { strokes } = paperSceneToFoldedGeometry(
+      scene([line('edge', 0), line('valley', 5)]),
+      style,
+      STEP
+    );
     // The valley's pen, 1.5 pt wide, as CSS px — started half way into its
     // first run, so that each line's pattern can be centred on it.
     const css = (pt: number) => pt * 1.5 * PT_TO_CSS_PX;
     expect(strokes.dashPatterns).toHaveLength(1);
-    expect(strokes.dashPatterns![0]).toEqual([css(2), css(2), css(2), 0].map((run) => expect.closeTo(run, 9)));
+    expect(strokes.dashPatterns![0]).toEqual(
+      [css(2), css(2), css(2), 0].map((run) => expect.closeTo(run, 9))
+    );
     expect([...strokes.dashSlot!]).toEqual([0, 1]);
     expect(strokes.dashPhase![0]).toBe(0);
     expect(strokes.dashPhase![1]).toBeCloseTo(-37 / 2, 5);
 
-    const solid = paperSceneToFoldedGeometry(scene([line('edge', 0), line('valley', 5)]), DEFAULT_PAPER_STYLE, STEP);
+    const solid = paperSceneToFoldedGeometry(
+      scene([line('edge', 0), line('valley', 5)]),
+      DEFAULT_PAPER_STYLE,
+      STEP
+    );
     expect(solid.strokes.dashPatterns).toBeUndefined();
     expect(solid.strokes.dashSlot).toBeUndefined();
     expect(solid.strokes.dashPhase).toBeUndefined();
@@ -1793,7 +1933,14 @@ describe('dashes on the folded channel', () => {
       valleyDiagramCreases: pen(1.2, '#0040c0', [4, 2]),
       auxCreases: { visible: true, pen: pen(0.4, '#808080', [1, 1]) },
     };
-    const roles = ['mountain', 'valley', 'diagram-mountain', 'diagram-valley', 'diagram-hidden', 'aux'] as const;
+    const roles = [
+      'mountain',
+      'valley',
+      'diagram-mountain',
+      'diagram-valley',
+      'diagram-hidden',
+      'aux',
+    ] as const;
     const lines = roles.map((role, i) => line(role, i, 23 + 3.1 * i));
     const canvas = paperSceneToFoldedGeometry(scene(lines), custom, STEP).strokes;
     const { svg } = paperSceneToSvg(
@@ -1832,9 +1979,14 @@ describe('dashes on the folded channel', () => {
   });
 
   it('starts a pattern too long to centre at each line’s start', () => {
-    const long: PaperStyle = { ...DEFAULT_PAPER_STYLE, valleyFolds: pen(1, '#0000ff', [3, 1, 1, 1, 1, 1]) };
+    const long: PaperStyle = {
+      ...DEFAULT_PAPER_STYLE,
+      valleyFolds: pen(1, '#0000ff', [3, 1, 1, 1, 1, 1]),
+    };
     const { strokes } = paperSceneToFoldedGeometry(scene([line('valley', 0)]), long, STEP);
-    expect(strokes.dashPatterns![0]).toEqual([3, 1, 1, 1, 1, 1].map((run) => expect.closeTo(run * PT_TO_CSS_PX, 9)));
+    expect(strokes.dashPatterns![0]).toEqual(
+      [3, 1, 1, 1, 1, 1].map((run) => expect.closeTo(run * PT_TO_CSS_PX, 9))
+    );
     expect(strokes.dashPhase![0]).toBe(0);
   });
 
@@ -1849,8 +2001,20 @@ describe('dashes on the folded channel', () => {
       valleyDiagramCreases: pen(1, '#000000', [5, 3]),
       auxCreases: { visible: true, pen: pen(1, '#000000', [6, 3]) },
     };
-    const roles = ['edge', 'mountain', 'valley', 'diagram-mountain', 'diagram-valley', 'diagram-hidden', 'aux'] as const;
-    const { strokes } = paperSceneToFoldedGeometry(scene(roles.map((role, i) => line(role, i))), seven, STEP);
+    const roles = [
+      'edge',
+      'mountain',
+      'valley',
+      'diagram-mountain',
+      'diagram-valley',
+      'diagram-hidden',
+      'aux',
+    ] as const;
+    const { strokes } = paperSceneToFoldedGeometry(
+      scene(roles.map((role, i) => line(role, i))),
+      seven,
+      STEP
+    );
     expect(strokes.dashPatterns).toHaveLength(6);
     expect([...strokes.dashSlot!]).toEqual([1, 2, 3, 4, 5, 6, 0]);
     expect(strokes.dashPhase![6]).toBe(0);
@@ -1881,10 +2045,23 @@ describe('dashes on the folded channel', () => {
   it('dashes nothing of a 3D figure under the Default and Diagram presets', () => {
     // A figure draws its folds and instructions in the edge pen, solid in
     // both: the channel uploads exactly what it did before it could dash.
-    const roles = ['edge', 'mountain', 'valley', 'diagram-mountain', 'diagram-valley', 'aux'] as const;
+    const roles = [
+      'edge',
+      'mountain',
+      'valley',
+      'diagram-mountain',
+      'diagram-valley',
+      'aux',
+    ] as const;
     for (const id of ['default', 'diagram'] as const) {
       const { strokes } = cpFoldedToScene(
-        [{ ...figure([]), renderSnapshot: null, scene: scene(roles.map((role, i) => line(role, i))) }],
+        [
+          {
+            ...figure([]),
+            renderSnapshot: null,
+            scene: scene(roles.map((role, i) => line(role, i))),
+          },
+        ],
         undefined,
         undefined,
         undefined,

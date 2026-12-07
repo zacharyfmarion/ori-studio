@@ -49,6 +49,13 @@ import { keyDigest } from '../../lib/keyDigest';
  *   `getSaveForSelectFolding`, where it is uniformly `2` and so never varies.
  *   Ours does vary, and including it would make every figure look stale the
  *   moment the user clicks a crease.
+ * - **A refold keeps the held spot, not the face number**
+ *   (`implementation-plans/hold-still-face.md`, decision 5). Face numbers
+ *   renumber after a crease edit; the spot on the paper does not. A figure
+ *   that follows its sheet (`heldAt` present) holds the face under its
+ *   sheet's picked spot, or under the middle of its paper, on the creases as
+ *   they are now; one saved before held faces keeps its starting face, as
+ *   upstream does, until its sheet gets a picked spot.
  */
 
 export type { FoldedSourceBounds };
@@ -271,7 +278,6 @@ const FINGERPRINT_PREFIX = 'cs1:';
 export function foldedSourceFingerprint(lines: readonly OristudioCpLineSegment[]): string {
   return keyDigest(lines.map(segmentKey).sort(), FINGERPRINT_PREFIX);
 }
-
 
 /**
  * `document` + region -> the fingerprint that region's creases hash to *today*.

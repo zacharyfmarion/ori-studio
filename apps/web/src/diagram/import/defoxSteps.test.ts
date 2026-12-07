@@ -6,7 +6,10 @@ import { drawDefoxSteps, type DefoxWorker } from './defoxSteps';
  * byte says which reading it is: a step in `slow` never finishes drawing, and
  * one in `dies` kills its worker.
  */
-function workers(count: number, { slow = [], dies = [] }: { slow?: number[]; dies?: number[] } = {}) {
+function workers(
+  count: number,
+  { slow = [], dies = [] }: { slow?: number[]; dies?: number[] } = {}
+) {
   const log: string[] = [];
   const start = (): DefoxWorker => {
     let fail: (error: Error) => void = () => undefined;
@@ -29,7 +32,10 @@ function workers(count: number, { slow = [], dies = [] }: { slow?: number[]; die
           return new Promise(() => undefined);
         }
         spent += 10;
-        return Promise.resolve({ entry: { ok: true as const, index, cp: '', svg: '', snapshot: '' }, spent });
+        return Promise.resolve({
+          entry: { ok: true as const, index, cp: '', svg: '', snapshot: '' },
+          spent,
+        });
       },
       died,
       terminate: () => log.push('end'),
@@ -65,7 +71,16 @@ describe('drawing a Defox project a step at a time', () => {
       expect.objectContaining({ ok: true, index: 3 }),
     ]);
     // The new worker counts the output from where the stopped one left it.
-    expect(log).toEqual(['open 1 from 0', 'draw 0', 'draw 1', 'end', 'open 2 from 10', 'draw 2', 'draw 3', 'end']);
+    expect(log).toEqual([
+      'open 1 from 0',
+      'draw 0',
+      'draw 1',
+      'end',
+      'open 2 from 10',
+      'draw 2',
+      'draw 3',
+      'end',
+    ]);
   });
 
   it('fails a step its worker dies on, and goes on in a new worker', async () => {

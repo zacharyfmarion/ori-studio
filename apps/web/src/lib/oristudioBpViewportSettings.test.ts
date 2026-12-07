@@ -54,11 +54,7 @@ describe('oristudioBpViewportSettings', () => {
   });
 
   it('maps BP graphics layers to persisted packing layer visibility', () => {
-    const layers = setBpPackingLayerVisibility(
-      DEFAULT_BP_PACKING_VIEW_LAYERS,
-      'conflicts',
-      false
-    );
+    const layers = setBpPackingLayerVisibility(DEFAULT_BP_PACKING_VIEW_LAYERS, 'conflicts', false);
 
     expect(isBpPackingLayerVisible(layers, 'invalid-junction')).toBe(false);
     expect(isBpPackingLayerVisible(layers, 'flap')).toBe(true);

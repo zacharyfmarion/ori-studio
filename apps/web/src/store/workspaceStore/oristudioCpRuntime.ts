@@ -1,5 +1,6 @@
 import { extraVertexCleanupLineIds } from '../../lib/cpGraphCleanup';
 import { connectEngine, isEngineConnected } from '../../engines/engineHost';
+import { loadCpFile, titleFromFilename } from '../../engine/loadCpFile';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import type { Remote } from 'comlink';
 import type { FlatText } from '../../cp-workspace/annotations/annotation';
@@ -12,6 +13,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFoldedFigureBatchResult,
   OristudioCpFoldedFigureModel,
@@ -23,12 +25,15 @@ import type {
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpModel,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from '../../engine/oristudioCpTypes';
+import type { Point } from '../../lib/geometry';
 import type { WasmErrorEnvelope } from '../../engine/types';
 import {
   decodeCpGeometryToSnapshot,
@@ -178,14 +183,10 @@ export async function loadOristudioCpDocumentFromText(
   }
 ): Promise<OristudioCpDocumentState> {
   const api = await getOristudioCpClient();
-  const nextHandle =
-    source.format === 'cp'
-      ? await api.loadCp(text, source.title ?? titleFromFilename(source.filename))
-      : source.format === 'ori'
-        ? await api.loadOri(text, source.acceptUnknownVersion ?? false)
-        : source.format === 'orh'
-          ? await api.loadOrh(text)
-          : await api.loadFoldFile(text);
+  const nextHandle = await loadCpFile(api, source.format, text, {
+    title: source.title ?? titleFromFilename(source.filename),
+    acceptUnknownVersion: source.acceptUnknownVersion,
+  });
 
   documentLoadSerial += 1;
   try {
@@ -353,7 +354,8 @@ export async function restoreOristudioCpDocumentInPlace(
   const api = await getOristudioCpClient();
   countDocumentChange();
   await api.restoreDocument(handle, document);
-  const nextSource = source ?? currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
+  const nextSource = source ??
+    currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
   const nextState = await buildDocumentState(api, handle, nextSource, lastCommandResult);
   currentSource = nextState.source;
   return nextState;
@@ -386,7 +388,8 @@ export async function restoreOristudioCpGeometryInPlace(
   const api = await getOristudioCpClient();
   countDocumentChange();
   await api.restoreFromCompact(handle, geometry);
-  const nextSource = source ?? currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
+  const nextSource = source ??
+    currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
   const nextState = await buildDocumentState(api, handle, nextSource, lastCommandResult);
   currentSource = nextState.source;
   return nextState;
@@ -520,6 +523,12 @@ export interface OristudioCpImportAddPlacement {
    * {@link importAddOristudioCpDocumentFromText}.
    */
   centered: boolean;
+  /**
+   * How many of the merged document's lines were there before the import:
+   * the import's lines are the ones after them, line ids `addedFrom + 1` on.
+   * Zero when the target was blank, whose starter border the import replaced.
+   */
+  addedFrom: number;
 }
 
 let lastImportAddPlacement: OristudioCpImportAddPlacement | null = null;
@@ -597,14 +606,10 @@ export async function importAddOristudioCpDocumentFromText(
   lastImportAddPlacement = null;
 
   const target = await readImportAddTarget(api, targetHandle);
-  const importedHandle =
-    source.format === 'cp'
-      ? await api.loadCp(text, titleFromFilename(source.filename))
-      : source.format === 'ori'
-        ? await api.loadOri(text, source.acceptUnknownVersion ?? false)
-        : source.format === 'orh'
-          ? await api.loadOrh(text)
-          : await api.loadFoldFile(text);
+  const importedHandle = await loadCpFile(api, source.format, text, {
+    title: titleFromFilename(source.filename),
+    acceptUnknownVersion: source.acceptUnknownVersion,
+  });
 
   try {
     if (source.circles?.length && source.circleSourceBounds) {
@@ -643,6 +648,7 @@ export async function importAddOristudioCpDocumentFromText(
         merged.document.crease_pattern.line_segments.slice(target.segmentCount)
       ),
       centered: false,
+      addedFrom: target.segmentCount,
     };
     return finishAddedLines(api, targetHandle, merged, target.segmentCount, source);
   }
@@ -651,7 +657,7 @@ export async function importAddOristudioCpDocumentFromText(
   // from the import and centring it is a translation of the whole model.
   const bounds = lineSegmentBounds(merged.document.crease_pattern.line_segments);
   if (!bounds) {
-    lastImportAddPlacement = { bounds: null, centered: true };
+    lastImportAddPlacement = { bounds: null, centered: true, addedFrom: 0 };
     return merged;
   }
   const dx = -(bounds.minX + bounds.maxX) / 2;
@@ -669,6 +675,7 @@ export async function importAddOristudioCpDocumentFromText(
       maxY: bounds.maxY + dy,
     },
     centered: true,
+    addedFrom: 0,
   };
   return finishAddedLines(api, targetHandle, centered, 0, source);
 }
@@ -695,7 +702,8 @@ async function finishAddedLines(
   let state = placed;
   if (wanted.mergeExtraVertices) {
     const lineIds = extraVertexCleanupLineIds(
-      state.document.crease_pattern.line_segments, addedLineIds(state, existingCount)
+      state.document.crease_pattern.line_segments,
+      addedLineIds(state, existingCount)
     );
     if (lineIds.length > 0) {
       state = await runOnAddedLines(api, targetHandle, 'DeleteExtraVerticesAmong', {
@@ -776,9 +784,7 @@ async function readImportAddTarget(
 
 const STARTER_BORDER_SEGMENT_COUNT = 4;
 
-function clearedCreasePattern(
-  document: OristudioCpDocumentSnapshot
-): OristudioCpDocumentSnapshot {
+function clearedCreasePattern(document: OristudioCpDocumentSnapshot): OristudioCpDocumentSnapshot {
   return {
     ...document,
     crease_pattern: { ...document.crease_pattern, line_segments: [] },
@@ -1013,6 +1019,41 @@ export async function getOristudioCpSelectionFoldSource(
 }
 
 /**
+ * Which face folding these lines of the loaded crease pattern holds still
+ * (`starting_face_at`): the face under `spot`, in crease-pattern coordinates,
+ * or under the middle of the paper being folded when there is none or it is
+ * not on that paper. The lines are read as the flat fold reads them, so
+ * `starting_face_id` is the face to fold from. Null when they trace no
+ * faces. It builds the fold graph and does not fold.
+ */
+export async function getOristudioCpStartingFaceAt(
+  selectedLineIds: number[],
+  spot?: Point | null
+): Promise<OristudioCpHeldFace | null> {
+  if (handle === null) {
+    throw new Error('No editable crease-pattern document is loaded');
+  }
+  const api = await getOristudioCpClient();
+  return api.startingFaceAt(handle, selectedLineIds, spot);
+}
+
+/**
+ * `source` held still by the face under `spot` instead of its own starting
+ * face (`fold_source_held_at`): the same creases from that face, with their
+ * digest (which hashes the starting face, so a source is never re-held by
+ * editing `starting_face_id`), and whether the face lies across the paper
+ * from the old one. Rejects with `fold_source_digest_mismatch` for a source
+ * whose digest is not its creases'. Null when they trace no faces.
+ */
+export async function holdOristudioCpFoldSourceAt(
+  source: OristudioCpFoldSource,
+  spot?: Point | null
+): Promise<OristudioCpHeldSource | null> {
+  const api = await getOristudioCpClient();
+  return api.foldSourceHeldAt(source, spot);
+}
+
+/**
  * Fold `source` again with `relations` given (flat `[upper, lower]` face
  * pairs), into a **new** handle (`folded_figure_fold_with_order`). A refusal
  * resolves, and leaves no handle; a Stop rejects with `fold_cancelled`.
@@ -1059,6 +1100,28 @@ export async function fold3dOristudioCpDocument(
   }
   const api = await getOristudioCpClient();
   return api.fold3d(handle, selectedLineIds, startingFaceId, model, runId);
+}
+
+/**
+ * {@link fold3dOristudioCpDocument} with the layer order the creases came
+ * with, drawn rather than searched for: a 3D Send to Edit from Fold, and
+ * such a figure folded again when its file is reopened. `order`'s witnesses
+ * are in the document's coordinates. Rejects with `fold_3d_given_order` when
+ * the order does not fit the creases, and `fold_3d_given_order_too_large`
+ * when it is too large for the figure to keep.
+ */
+export async function fold3dWithOrderOristudioCpDocument(
+  selectedLineIds: number[],
+  startingFaceId: number,
+  order: OristudioCpFold3dGivenOrder,
+  model?: OristudioCpFoldedFigureModel,
+  runId: number = FOLD_RUN_NONE
+): Promise<OristudioCpFold3dFoldResult> {
+  if (handle === null) {
+    throw new Error('No editable crease-pattern document is loaded');
+  }
+  const api = await getOristudioCpClient();
+  return api.fold3dWithOrder(handle, selectedLineIds, startingFaceId, order, model, runId);
 }
 
 export async function fold3dOristudioCpFigureAnother(
@@ -1298,10 +1361,6 @@ async function buildDocumentState(
     operationDescriptors,
     lastCommandResult,
   };
-}
-
-function titleFromFilename(filename: string): string {
-  return filename.replace(/\.(cp|fold|ori|orh|osf)$/i, '') || 'Untitled';
 }
 
 export type { OristudioCpDocumentSnapshot, OristudioCpDocumentSummary };

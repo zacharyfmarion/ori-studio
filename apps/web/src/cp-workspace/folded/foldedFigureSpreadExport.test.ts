@@ -13,7 +13,10 @@ import {
   type OristudioCpFoldedFigureEntry,
   type OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
-import type { ConnectedPaperScene, PreparedConnectedSpread } from '../../layer-spread/connectedScene';
+import type {
+  ConnectedPaperScene,
+  PreparedConnectedSpread,
+} from '../../layer-spread/connectedScene';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { DEFAULT_PAPER_STYLE_SETTINGS, exportPaperStyle } from '../../lib/paperStyleSettings';
 import type { PaperSceneInput } from '../../paperExport/paperExportTarget';
@@ -26,7 +29,9 @@ const workers = vi.hoisted(() => ({
 vi.mock('../../layer-spread/prepareConnected', () => ({
   prepareConnected: () => ({ promise: Promise.resolve(workers.prepared), release: () => {} }),
 }));
-vi.mock('../../layer-spread/captureConnected', () => ({ captureConnected: (scene: unknown) => workers.capture(scene) }));
+vi.mock('../../layer-spread/captureConnected', () => ({
+  captureConnected: (scene: unknown) => workers.capture(scene),
+}));
 vi.mock('../../layer-spread/rasterConnected', () => ({
   rasterConnected: (...args: unknown[]) => workers.raster(...args),
 }));
@@ -34,7 +39,8 @@ vi.mock('../../layer-spread/rasterConnected', () => ({
 const { connectedPaperScene } = await import('../../layer-spread/connectedScene');
 const { foldedFigurePivot } = await import('../adapters/cpFoldedToScene');
 const { connectedSpreadSource } = await import('./connectedSpreadSource');
-const { foldedFigureExportPicture, foldedFigureExportTarget } = await import('./foldedFigureExportTarget');
+const { foldedFigureExportPicture, foldedFigureExportTarget } =
+  await import('./foldedFigureExportTarget');
 const { foldedFigureSpreadFrame } = await import('./foldedFigureSpreadFrame');
 const { foldedFlatPaperScene } = await import('./foldedFlatScene');
 const { plainBook } = await import('./foldedPrecrease.fixtures');
@@ -68,9 +74,11 @@ function figure(spread: Entry['spread'], overrides: Partial<Entry> = {}): Entry 
     startingFaceId: 1,
     displayStyle: 'Paper5',
     status: 'ready',
-    snapshot: { display_style: 'Paper5', discovered_fold_cases: 1, outcome: 'Solved' } as unknown as NonNullable<
-      Entry['snapshot']
-    >,
+    snapshot: {
+      display_style: 'Paper5',
+      discovered_fold_cases: 1,
+      outcome: 'Solved',
+    } as unknown as NonNullable<Entry['snapshot']>,
     folded3d: null,
     renderSnapshot: null,
     placement: IDENTITY_FOLDED_PLACEMENT,
@@ -113,7 +121,12 @@ const input = (mm = 50): PaperSceneInput => ({
 /** The canvas's own picture of a figure's spread, as `useFoldedFlatSpread` builds it. */
 function canvasPicture(entry: Entry, kernel: OristudioCpFoldedPaperScene, spread: typeof DEPTH) {
   const frame = foldedFigureSpreadFrame(foldedFigurePivot(entry), entry.placement.rotation);
-  return foldedFlatPaperScene(kernel, { markHidden: false, spread, toScenePx: frame.toScenePx, scale: frame.scale });
+  return foldedFlatPaperScene(kernel, {
+    markHidden: false,
+    spread,
+    toScenePx: frame.toScenePx,
+    scale: frame.scale,
+  });
 }
 
 beforeEach(() => {
@@ -157,7 +170,10 @@ describe('a spread figure’s export', () => {
 
     // Twice the size on the canvas: the same picture, twice as large.
     const twice = await targetOf(entry, kernel, 2).buildScene(input());
-    expect(twice!.bounds.maxX - twice!.bounds.minX).toBeCloseTo(2 * (scene!.bounds.maxX - scene!.bounds.minX), 6);
+    expect(twice!.bounds.maxX - twice!.bounds.minX).toBeCloseTo(
+      2 * (scene!.bounds.maxX - scene!.bounds.minX),
+      6
+    );
   });
 
   it('is turned as the figure is, its layers stepped the way the page shows them', async () => {
@@ -199,7 +215,10 @@ describe('a spread figure’s export', () => {
     const target = targetOf(figure(record(DEFAULT_CONNECTED_SPREAD)), plainBook());
     const scene = await target.buildScene(input(50));
     expect(scene!.items).toHaveLength(1);
-    expect(scene!.items[0]).toMatchObject({ kind: 'markup', svg: expect.stringContaining('<image') });
+    expect(scene!.items[0]).toMatchObject({
+      kind: 'markup',
+      svg: expect.stringContaining('<image'),
+    });
     expect(workers.raster.mock.calls[0]!.slice(2)).toEqual([50, expect.anything(), 'folded-flat']);
     // Another size draws the bitmap again from the scene it kept: no new capture.
     await target.buildScene(input(120));
@@ -209,7 +228,13 @@ describe('a spread figure’s export', () => {
   });
 
   it('draws another page’s bitmap again when it failed, once asked again', async () => {
-    const bitmap = { png: new ArrayBuffer(4), width: 40, height: 20, scale: 1, sceneFrame: [-1, -1, 12, 7] };
+    const bitmap = {
+      png: new ArrayBuffer(4),
+      width: 40,
+      height: 20,
+      scale: 1,
+      sceneFrame: [-1, -1, 12, 7],
+    };
     workers.capture.mockImplementation(async (live: unknown) => live);
     workers.raster
       .mockResolvedValueOnce(bitmap)
@@ -220,7 +245,10 @@ describe('a spread figure’s export', () => {
     await expect(target.buildScene(input(120))).rejects.toThrow('Spread raster worker failed');
     const again = await target.buildScene(input(120));
     expect(workers.raster).toHaveBeenCalledTimes(3);
-    expect(again!.items[0]).toMatchObject({ kind: 'markup', svg: expect.stringContaining('<image') });
+    expect(again!.items[0]).toMatchObject({
+      kind: 'markup',
+      svg: expect.stringContaining('<image'),
+    });
   });
 
   it('draws the figure unspread when its spread cannot be made', async () => {
@@ -230,7 +258,11 @@ describe('a spread figure’s export', () => {
     const scene = await targetOf(entry, kernel).buildScene(input());
     const frame = foldedFigureSpreadFrame(foldedFigurePivot(entry), entry.placement.rotation);
     expect(scene).toEqual(
-      foldedFlatPaperScene(kernel, { markHidden: false, toScenePx: frame.toScenePx, scale: frame.scale })
+      foldedFlatPaperScene(kernel, {
+        markHidden: false,
+        toScenePx: frame.toScenePx,
+        scale: frame.scale,
+      })
     );
   });
 });

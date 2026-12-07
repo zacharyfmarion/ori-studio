@@ -85,37 +85,58 @@ export function useZoomControls(step: DiagramStep, target: ZoomControlsTarget) {
   const verbs = useMemo(() => {
     const store = () => useWorkspaceStore.getState();
     /** The area as one undo step called `label`. */
-    const changeArea = (label: string, edit: (area: KnownDiagramAnnotation) => KnownDiagramAnnotation) =>
+    const changeArea = (
+      label: string,
+      edit: (area: KnownDiagramAnnotation) => KnownDiagramAnnotation
+    ) =>
       store().editDiagramAnnotations(
         stepId,
         label,
         (list) =>
-          list.map((each) => (each.id === targetId && isKnownAnnotation(each) && each.kind === 'zoom' ? edit(each) : each)),
+          list.map((each) =>
+            each.id === targetId && isKnownAnnotation(each) && each.kind === 'zoom'
+              ? edit(each)
+              : each
+          ),
         { loadId }
       );
     /** The frame as one undo step called `label`. */
-    const changeFrame = (label: string, edit: Parameters<ReturnType<typeof store>['editDiagramStepZoom']>[2]) =>
-      store().editDiagramStepZoom(stepId, label, edit, { loadId });
+    const changeFrame = (
+      label: string,
+      edit: Parameters<ReturnType<typeof store>['editDiagramStepZoom']>[2]
+    ) => store().editDiagramStepZoom(stepId, label, edit, { loadId });
     return {
       setShape: (next: DiagramZoomShape) => {
         const changed =
           on === 'area'
             ? changeArea('Change enlarge area', (each) => withZoomShape(each, next))
-            : changeFrame('Change enlarged frame', (document) => setFrameShape(document, stepId, next, document.assets));
+            : changeFrame('Change enlarged frame', (document) =>
+                setFrameShape(document, stepId, next, document.assets)
+              );
         if (changed) trackDiagramEnlargementChanged(on, 'shape', next);
       },
       setScale: (next: number | null) => {
         const changed =
           on === 'area'
             ? changeArea('Change enlarge area', (each) => withZoomScale(each, next))
-            : changeFrame('Change enlarged frame', (document) => setFrameScale(document, stepId, next));
-        if (changed) trackDiagramEnlargementChanged(on, 'size', next === null ? 'fill' : 'fixed', next ?? undefined);
+            : changeFrame('Change enlarged frame', (document) =>
+                setFrameScale(document, stepId, next)
+              );
+        if (changed)
+          trackDiagramEnlargementChanged(
+            on,
+            'size',
+            next === null ? 'fill' : 'fixed',
+            next ?? undefined
+          );
       },
       setEdge: (next: DiagramZoomEdge | null) => {
         const changed =
           on === 'area'
             ? changeArea('Change enlarge area', (each) => withZoomEdge(each, next))
-            : changeFrame('Change enlarged frame', (document) => setFrameEdge(document, stepId, next));
+            : changeFrame('Change enlarged frame', (document) =>
+                setFrameEdge(document, stepId, next)
+              );
         if (changed && next !== null) trackDiagramEnlargementChanged(on, 'edge', next);
       },
       pick: () => {
@@ -150,21 +171,40 @@ export function useZoomControls(step: DiagramStep, target: ZoomControlsTarget) {
     };
   }, [on, stepId, targetId, loadId, picking, zoom, t]);
 
-  const enlargedOn = useMemo(() => (diagram && area ? stepsEnlargedFrom(diagram, area.id) : []), [diagram, area]);
+  const enlargedOn = useMemo(
+    () => (diagram && area ? stepsEnlargedFrom(diagram, area.id) : []),
+    [diagram, area]
+  );
   // What Update All places again (review fix 4): the steps enlarged from the area that are out of date.
-  const outOfDate = useMemo(() => (diagram && area ? stepsToUpdate(diagram, [area.id]).length : 0), [diagram, area]);
-  const areaStep = useMemo(() => (diagram && on === 'frame' ? areaStepOf(diagram, stepId) : null), [diagram, on, stepId]);
-  const fromArea = useMemo(() => (diagram && on === 'frame' ? areaStatus(diagram, stepId) : null), [diagram, on, stepId]);
+  const outOfDate = useMemo(
+    () => (diagram && area ? stepsToUpdate(diagram, [area.id]).length : 0),
+    [diagram, area]
+  );
+  const areaStep = useMemo(
+    () => (diagram && on === 'frame' ? areaStepOf(diagram, stepId) : null),
+    [diagram, on, stepId]
+  );
+  const fromArea = useMemo(
+    () => (diagram && on === 'frame' ? areaStatus(diagram, stepId) : null),
+    [diagram, on, stepId]
+  );
 
   const actions: ZoomAction[] = useMemo(
     () =>
       on === 'area'
-        ? buildAreaActions({ steps: enlargedOn, outOfDate, readOnly, updating }, { t, update: verbs.update, goTo: verbs.goTo })
+        ? buildAreaActions(
+            { steps: enlargedOn, outOfDate, readOnly, updating },
+            { t, update: verbs.update, goTo: verbs.goTo }
+          )
         : buildFrameActions({ areaStep }, { t, goTo: verbs.goToArea }),
     [on, enlargedOn, outOfDate, areaStep, readOnly, updating, t, verbs]
   );
   const anchorActions = useMemo(
-    () => buildAnchorActions({ picked, picking, readOnly: !editable, canvas }, { t, pick: verbs.pick, reset: verbs.resetAnchor }),
+    () =>
+      buildAnchorActions(
+        { picked, picking, readOnly: !editable, canvas },
+        { t, pick: verbs.pick, reset: verbs.resetAnchor }
+      ),
     [picked, picking, editable, canvas, t, verbs]
   );
 
@@ -199,5 +239,8 @@ export type ZoomControls = ReturnType<typeof useZoomControls>;
 export function useAreaSubtitle(area: KnownDiagramAnnotation | null): string | null {
   const { t } = useTranslation();
   const diagram = useWorkspaceStore((state) => state.diagram);
-  return useMemo(() => (diagram && area ? areaSubtitle(t, stepsEnlargedFrom(diagram, area.id)) : null), [diagram, area, t]);
+  return useMemo(
+    () => (diagram && area ? areaSubtitle(t, stepsEnlargedFrom(diagram, area.id)) : null),
+    [diagram, area, t]
+  );
 }

@@ -330,12 +330,13 @@ describe('arcArrowhead', () => {
     // …which on a curve is not the direction further on.
     const further = { ...arc, to: arc.to + arrowheadReach(length) / (arc.radius * CARD.scale) };
     const there = arcEndDirection(further, CARD);
-    expect(Math.abs(axis.x / norm - there.x) + Math.abs(axis.y / norm - there.y)).toBeGreaterThan(0.1);
+    expect(Math.abs(axis.x / norm - there.x) + Math.abs(axis.y / norm - there.y)).toBeGreaterThan(
+      0.1
+    );
   });
 });
 
 describe('foldArrowArc', () => {
-
   const on = (arc: DiagramArc, angle: number) => [
     arc.center[0] + arc.radius * Math.cos(angle),
     arc.center[1] + arc.radius * Math.sin(angle),
@@ -401,19 +402,32 @@ describe('arrowheadSize', () => {
   // A diagram keeps its heads one size (Bodo, 2026-11-03): a head capped at a
   // share of its chord made a short arrow's smaller than a long one's beside it.
   it('draws a short arrow’s head as long as a long one’s', () => {
-    const headLength = ({ tip, barbs: [a, b] }: Arrowhead) => Math.hypot(tip.x - (a.x + b.x) / 2, tip.y - (a.y + b.y) / 2);
-    const [short, long] = [foldArrowArc([0.35, 0.5], [0.65, 0.5], CENTRE), foldArrowArc([0, 0], [1, 1], CENTRE)];
+    const headLength = ({ tip, barbs: [a, b] }: Arrowhead) =>
+      Math.hypot(tip.x - (a.x + b.x) / 2, tip.y - (a.y + b.y) / 2);
+    const [short, long] = [
+      foldArrowArc([0.35, 0.5], [0.65, 0.5], CENTRE),
+      foldArrowArc([0, 0], [1, 1], CENTRE),
+    ];
     if (!short || !long) throw new Error('no arc');
     expect(0.26 * 0.3 * CARD.scale).toBeLessThan(8.5 * CARD.ink);
-    expect(headLength(oneWayArrowDrawn(short, CARD, []).head)).toBeCloseTo(headLength(oneWayArrowDrawn(long, CARD, []).head), 9);
-    expect(headLength(foldArrowDrawn(short, CARD, [])!.head)).toBeCloseTo(headLength(foldArrowDrawn(long, CARD, [])!.head), 9);
+    expect(headLength(oneWayArrowDrawn(short, CARD, []).head)).toBeCloseTo(
+      headLength(oneWayArrowDrawn(long, CARD, []).head),
+      9
+    );
+    expect(headLength(foldArrowDrawn(short, CARD, [])!.head)).toBeCloseTo(
+      headLength(foldArrowDrawn(long, CARD, [])!.head),
+      9
+    );
     expect(headLength(oneWayArrowDrawn(short, CARD, []).head)).toBeCloseTo(8.5 * CARD.ink, 9);
   });
 
   // Any shorter, the head is no wider than the stroke it ends, and the
   // stroke's cap shows through its sides: at a heavy pen, the head grows.
   it('is never shorter than four of the arrow’s own strokes', () => {
-    const heavy = withPens(CARD, { ...DIAGRAM_LINE_INK, arrow: { ...DIAGRAM_LINE_INK.arrow, width: 4 } });
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 4 },
+    });
     const long = foldArrowArc([0, 0], [1, 1], CENTRE);
     if (!long) throw new Error('no arc');
     expect(arrowheadSize(heavy)).toBeCloseTo(ARROWHEAD_MIN_STROKES * 4 * CARD.ink, 9);
@@ -422,7 +436,8 @@ describe('arrowheadSize', () => {
     const [barb] = head.barbs;
     const side = { x: head.tip.x - barb.x, y: head.tip.y - barb.y };
     const toNotch = { x: head.notch.x - barb.x, y: head.notch.y - barb.y };
-    const clearance = Math.abs(side.x * toNotch.y - side.y * toNotch.x) / Math.hypot(side.x, side.y);
+    const clearance =
+      Math.abs(side.x * toNotch.y - side.y * toNotch.x) / Math.hypot(side.x, side.y);
     expect(clearance).toBeGreaterThan((4 * CARD.ink) / 2);
   });
 });
@@ -555,9 +570,18 @@ describe('foldArrowTrim', () => {
   // "Back" should read as the same journey returned, not a longer one.
   it('comes back about as far as it went', () => {
     for (const [from, to] of [
-      [[1, 0.5], [0, 0.5]],
-      [[0.5, 0.08], [0.5, 0.52]],
-      [[1, 0], [0, 1]],
+      [
+        [1, 0.5],
+        [0, 0.5],
+      ],
+      [
+        [0.5, 0.08],
+        [0.5, 0.52],
+      ],
+      [
+        [1, 0],
+        [0, 1],
+      ],
     ] as const) {
       const arrow = foldAndUnfoldArrow(from, to, CENTRE, 0.05);
       if (!arrow) throw new Error('no arrow');
@@ -571,7 +595,10 @@ describe('foldArrowTrim', () => {
 
 describe('the turn-over glyph', () => {
   /** The stroke's opening: where it starts, and its first control point. */
-  const [x0, y0, x1, y1] = /^M (\S+) (\S+) C (\S+) (\S+) /.exec(TURN_OVER_PATH)!.slice(1).map(Number);
+  const [x0, y0, x1, y1] = /^M (\S+) (\S+) C (\S+) (\S+) /
+    .exec(TURN_OVER_PATH)!
+    .slice(1)
+    .map(Number);
 
   // The glyph's stroke is the house's, verbatim, except for the stretch the
   // head covers: it stops at the notch as a fold arrow's shaft does.
@@ -597,8 +624,13 @@ describe('the turn-over glyph', () => {
   it('keeps its length, and puts its tip within two thirds of a unit of the transcribed end', () => {
     const [a, b] = TURN_OVER_HEAD.barbs;
     const base = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    expect(Math.hypot(TURN_OVER_HEAD.tip.x - base.x, TURN_OVER_HEAD.tip.y - base.y)).toBeCloseTo(4.1, 9);
-    expect(Math.hypot(TURN_OVER_HEAD.tip.x - 25.282, TURN_OVER_HEAD.tip.y - 4.923)).toBeLessThan(2 / 3);
+    expect(Math.hypot(TURN_OVER_HEAD.tip.x - base.x, TURN_OVER_HEAD.tip.y - base.y)).toBeCloseTo(
+      4.1,
+      9
+    );
+    expect(Math.hypot(TURN_OVER_HEAD.tip.x - 25.282, TURN_OVER_HEAD.tip.y - 4.923)).toBeLessThan(
+      2 / 3
+    );
     expect(TURN_OVER_HEAD_PATH).toBe(arrowheadPath(TURN_OVER_HEAD));
   });
 });
@@ -840,15 +872,25 @@ describe('erodeCreaseOnSheet', () => {
       axes: { x: [r, r] as const, y: [-r, r] as const },
     };
     const fold = erodeCreaseOnSheet([10, 10 - 2 * r], [10, 10 + 2 * r], turned, 0.1)!;
-    expect(fold[0].map((v) => Number(v.toFixed(6)))).toEqual([10, Number((10 - 2 * r + 0.2).toFixed(6))]);
-    expect(fold[1].map((v) => Number(v.toFixed(6)))).toEqual([10, Number((10 + 2 * r - 0.2).toFixed(6))]);
+    expect(fold[0].map((v) => Number(v.toFixed(6)))).toEqual([
+      10,
+      Number((10 - 2 * r + 0.2).toFixed(6)),
+    ]);
+    expect(fold[1].map((v) => Number(v.toFixed(6)))).toEqual([
+      10,
+      Number((10 + 2 * r - 0.2).toFixed(6)),
+    ]);
     // An end on the upright box's edge is inside the turned paper and stays.
     expect(erodeCreaseOnSheet([11, 10], [10, 10], turned, 0.1)).toEqual([
       [11, 10],
       [10, 10],
     ]);
     // A corner is on the edge; the middle is not.
-    expect(erodeCreaseOnSheet([10 + 2 * r, 10], [10, 10], turned, 0.1)!.map((p) => p.map((v) => Number(v.toFixed(6))))).toEqual([
+    expect(
+      erodeCreaseOnSheet([10 + 2 * r, 10], [10, 10], turned, 0.1)!.map((p) =>
+        p.map((v) => Number(v.toFixed(6)))
+      )
+    ).toEqual([
       [Number((10 + 2 * r - 0.2).toFixed(6)), 10],
       [10, 10],
     ]);
@@ -987,7 +1029,16 @@ describe('withPens', () => {
     expect(copy([0.25, 0.75])).toEqual(CARD([0.25, 0.75]));
     expect(copy.pens).toBe(pens);
     expect(CARD.pens).toBe(DIAGRAM_LINE_INK);
-    for (const key of ['scale', 'ex', 'ey', 'ink', 'dashScale', 'viewBox', 'size', 'mirrored'] as const) {
+    for (const key of [
+      'scale',
+      'ex',
+      'ey',
+      'ink',
+      'dashScale',
+      'viewBox',
+      'size',
+      'mirrored',
+    ] as const) {
       expect(copy[key]).toEqual(CARD[key]);
     }
   });
@@ -1044,7 +1095,17 @@ describe('paperSpan', () => {
 
   it('is none without a paper to lie on', () => {
     expect(span([0, 0], [1, 1], [])).toBeNull();
-    expect(span([0, 0], [1, 1], [[0, 0], [1, 1], [2, 2]])).toBeNull();
+    expect(
+      span(
+        [0, 0],
+        [1, 1],
+        [
+          [0, 0],
+          [1, 1],
+          [2, 2],
+        ]
+      )
+    ).toBeNull();
   });
 });
 
@@ -1122,7 +1183,10 @@ describe('the Diagram’s glyphs', () => {
     const { head } = oneWayArrow(arc, CARD, arrowheadSize(CARD));
     const centre = CARD(arc.center);
     const path = halfArrowheadPath(head, centre);
-    const [tip, barb, notch] = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+    const [tip, barb, notch] = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => ({
+      x: Number(m[1]),
+      y: Number(m[2]),
+    }));
     close(tip!, head.tip, 2);
     close(notch!, head.notch, 2);
     const away = (p: { x: number; y: number }) => Math.hypot(p.x - centre.x, p.y - centre.y);
@@ -1162,16 +1226,25 @@ describe('the Diagram’s glyphs', () => {
     expect(turnRotationGlyphText({ amount: 'eighth', direction: 'cw' })).toBe('1/8');
     expect(turnRotationGlyphText({ amount: 'quarter', direction: 'cw' })).toBe('1/4');
     expect(turnRotationGlyphText({ amount: 'half', direction: 'cw' })).toBe('1/2');
-    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 135, direction: 'cw' })).toBe('135°');
-    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 22.5, direction: 'cw' })).toBe('22.5°');
+    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 135, direction: 'cw' })).toBe(
+      '135°'
+    );
+    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 22.5, direction: 'cw' })).toBe(
+      '22.5°'
+    );
     // An angle that is a preset's is still an angle, and no ".0" trails a whole one.
     expect(turnRotationGlyphText({ amount: 'degrees', degrees: 90, direction: 'cw' })).toBe('90°');
-    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 45.0, direction: 'cw' })).toBe('45°');
-    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 0.1 + 0.2, direction: 'cw' })).toBe('0.3°');
+    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 45.0, direction: 'cw' })).toBe(
+      '45°'
+    );
+    expect(turnRotationGlyphText({ amount: 'degrees', degrees: 0.1 + 0.2, direction: 'cw' })).toBe(
+      '0.3°'
+    );
   });
 
   it('sets an angle as wide as "135°" at the fraction’s size, and a wider one smaller to fit', () => {
-    for (const label of ['1/8', '45°', '90°', '135°', '359°']) expect(rotateLabelScale(label), label).toBe(1);
+    for (const label of ['1/8', '45°', '90°', '135°', '359°'])
+      expect(rotateLabelScale(label), label).toBe(1);
     const wide = ['22.5°', '157.5°', '359.9°'].map(rotateLabelScale);
     for (const scale of wide) expect(scale).toBeLessThan(1);
     // The wider, the smaller: each set to the same width.
@@ -1190,7 +1263,11 @@ describe('a right-angle mark (Revision 2)', () => {
 
   it('is an ∟ set into the angle off its vertex, with a closed square in its corner', () => {
     // Opening down and to the right from (10, 20), y down: the lines it marks run along x and y from there.
-    const { legs, square } = rightAngleShape({ x: 10, y: 20 }, { x: Math.SQRT1_2, y: Math.SQRT1_2 }, size);
+    const { legs, square } = rightAngleShape(
+      { x: 10, y: 20 },
+      { x: Math.SQRT1_2, y: Math.SQRT1_2 },
+      size
+    );
     const [endA, inner, endB] = legs;
     // Its inner corner 4 in from each line: inset·√2 along the diagonal.
     close(inner, { x: 14, y: 24 });
@@ -1212,7 +1289,10 @@ describe('a right-angle mark (Revision 2)', () => {
     const { legs, square } = rightAngleShape(vertex, diagonal, size);
     const [endA, inner, endB] = legs;
     const [onA, far, onB] = square;
-    const along = (from: SvgPoint, to: SvgPoint) => ({ x: (to.x - from.x) / length(from, to), y: (to.y - from.y) / length(from, to) });
+    const along = (from: SvgPoint, to: SvgPoint) => ({
+      x: (to.x - from.x) / length(from, to),
+      y: (to.y - from.y) / length(from, to),
+    });
     const a = along(inner, endA);
     const b = along(inner, endB);
     expect(length(inner, endA)).toBeCloseTo(11, 9);
@@ -1256,7 +1336,9 @@ describe('a right-angle mark (Revision 2)', () => {
       });
     }
     // Only its direction is read: a point twice as far draws the same mark.
-    expect(rightAngleDrawn([0.5, 0.5], [0.7, 0.7], overlay)).toEqual(rightAngleDrawn([0.5, 0.5], [0.6, 0.6], overlay));
+    expect(rightAngleDrawn([0.5, 0.5], [0.7, 0.7], overlay)).toEqual(
+      rightAngleDrawn([0.5, 0.5], [0.6, 0.6], overlay)
+    );
     // Opening no way, it draws nothing.
     expect(rightAngleDrawn([0.5, 0.5], [0.5, 0.5], overlay)).toBeNull();
   });
@@ -1277,8 +1359,16 @@ describe('a right-angle mark (Revision 2)', () => {
   });
 
   it('is drawn in the aux lines’ pen, whatever the arrow’s, not a ring’s (Zach, 2026-10-06)', () => {
-    const pens = { ...DIAGRAM_LINE_INK, aux: { ...DIAGRAM_LINE_INK.aux, width: 0.3 }, arrow: { ...DIAGRAM_LINE_INK.arrow, width: 2 } };
-    const project = createOverlayProjector({ origin: [0, 0], ex: [100, 0], ey: [0, -100] }, 2, pens);
+    const pens = {
+      ...DIAGRAM_LINE_INK,
+      aux: { ...DIAGRAM_LINE_INK.aux, width: 0.3 },
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 2 },
+    };
+    const project = createOverlayProjector(
+      { origin: [0, 0], ex: [100, 0], ey: [0, -100] },
+      2,
+      pens
+    );
     expect(auxMarkPen(project)).toBeCloseTo(0.6, 12);
     expect(markRingWidth(project)).toBeCloseTo(3, 12);
   });
@@ -1290,7 +1380,8 @@ describe('a star (Revision 3)', () => {
   const centre = { x: 50, y: -50 };
   const distance = (p: SvgPoint) => Math.hypot(p.x - centre.x, p.y - centre.y);
   // Clockwise on the y-down page from straight up, in degrees.
-  const bearing = (p: SvgPoint) => (((Math.atan2(p.x - centre.x, -(p.y - centre.y)) * 180) / Math.PI) % 360 + 360) % 360;
+  const bearing = (p: SvgPoint) =>
+    ((((Math.atan2(p.x - centre.x, -(p.y - centre.y)) * 180) / Math.PI) % 360) + 360) % 360;
 
   it('is ten corners, a tip then an inner corner, one tip straight up at angle 0, 3 mm across at its ink', () => {
     const { points } = starDrawn(at, 0, 1, overlay);
@@ -1317,7 +1408,14 @@ describe('a star (Revision 3)', () => {
   it('is never turned or mirrored by its projector: a turned or mirrored picture moves it, upright', () => {
     const turned = (degrees: number, mirrored: boolean) => {
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-      return createOverlayProjector({ origin: [40, 70], ex: [100 * c, 100 * s], ey: mirrored ? [100 * s, -100 * c] : [-100 * s, 100 * c] }, 2);
+      return createOverlayProjector(
+        {
+          origin: [40, 70],
+          ex: [100 * c, 100 * s],
+          ey: mirrored ? [100 * s, -100 * c] : [-100 * s, 100 * c],
+        },
+        2
+      );
     };
     for (const project of [turned(90, false), turned(33, false), turned(-120, true)]) {
       const { points } = starDrawn(at, 0, 1, project);
@@ -1347,7 +1445,7 @@ describe('an eye (Revision 3)', () => {
   const facing = (eye: ReturnType<typeof eyeDrawn>) =>
     unit({ x: eye.cornea.apex.x - eye.lids[1].x, y: eye.cornea.apex.y - eye.lids[1].y });
   // Clockwise on the y-down page from looking right, in degrees.
-  const bearing = (p: SvgPoint) => (((Math.atan2(p.y, p.x) * 180) / Math.PI) % 360 + 360) % 360;
+  const bearing = (p: SvgPoint) => ((((Math.atan2(p.y, p.x) * 180) / Math.PI) % 360) + 360) % 360;
 
   it('opens the way it looks, clockwise from right on the page, at 0°, 90° and 217°', () => {
     for (const angle of [0, 90, 217]) {
@@ -1355,7 +1453,8 @@ describe('an eye (Revision 3)', () => {
       expect(bearing(facing(eye)), `${angle}`).toBeCloseTo(angle, 6);
       // Its lids run forward from the back corner, either side of the way it looks, their fronts ahead of the cornea.
       const [front, back, other] = eye.lids;
-      const ahead = (p: SvgPoint) => (p.x - back.x) * facing(eye).x + (p.y - back.y) * facing(eye).y;
+      const ahead = (p: SvgPoint) =>
+        (p.x - back.x) * facing(eye).x + (p.y - back.y) * facing(eye).y;
       expect(ahead(front)).toBeCloseTo(DIAGRAM_EYE_INK.length * 2, 6);
       expect(ahead(other)).toBeCloseTo(DIAGRAM_EYE_INK.length * 2, 6);
       expect(ahead(eye.cornea.apex)).toBeLessThan(ahead(front));
@@ -1382,12 +1481,18 @@ describe('an eye (Revision 3)', () => {
   it('puts its cornea’s ends on its lids, bulging forward, and its iris’s on the cornea, a half circle', () => {
     const eye = eyeDrawn(at, 30, 1.5, overlay);
     const [front, back] = eye.lids;
-    const cross = (a: SvgPoint, b: SvgPoint, c: SvgPoint) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const cross = (a: SvgPoint, b: SvgPoint, c: SvgPoint) =>
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     // On the lid from the back corner to its front: no area between them.
-    expect(cross(back, front, eye.cornea.from) / Math.hypot(front.x - back.x, front.y - back.y)).toBeCloseTo(0, 9);
+    expect(
+      cross(back, front, eye.cornea.from) / Math.hypot(front.x - back.x, front.y - back.y)
+    ).toBeCloseTo(0, 9);
     const iris = eye.iris;
     const middle = { x: (iris.from.x + iris.to.x) / 2, y: (iris.from.y + iris.to.y) / 2 };
-    expect(Math.hypot(iris.from.x - iris.to.x, iris.from.y - iris.to.y)).toBeCloseTo(2 * iris.radius, 9);
+    expect(Math.hypot(iris.from.x - iris.to.x, iris.from.y - iris.to.y)).toBeCloseTo(
+      2 * iris.radius,
+      9
+    );
     expect(Math.hypot(iris.via.x - middle.x, iris.via.y - middle.y)).toBeCloseTo(iris.radius, 9);
     expect(iris.radius).toBeCloseTo(DIAGRAM_EYE_INK.iris * 2 * 1.5, 9);
   });
@@ -1402,12 +1507,26 @@ describe('an eye (Revision 3)', () => {
   it('looks the way the paper does: a turned or mirrored projector turns it with the paper', () => {
     const projector = (degrees: number, mirrored: boolean) => {
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-      return createOverlayProjector({ origin: [40, 70], ex: [100 * c, 100 * s], ey: mirrored ? [100 * s, -100 * c] : [-100 * s, 100 * c] }, 2);
+      return createOverlayProjector(
+        {
+          origin: [40, 70],
+          ex: [100 * c, 100 * s],
+          ey: mirrored ? [100 * s, -100 * c] : [-100 * s, 100 * c],
+        },
+        2
+      );
     };
     // Looking along the sheet's +x: on the page, wherever the projector puts +x.
-    for (const [degrees, mirrored] of [[90, false], [33, false], [-120, true]] as const) {
+    for (const [degrees, mirrored] of [
+      [90, false],
+      [33, false],
+      [-120, true],
+    ] as const) {
       const project = projector(degrees, mirrored);
-      expect(bearing(facing(eyeDrawn(at, 0, 1, project))), `${degrees} ${mirrored}`).toBeCloseTo(bearing(project.ex), 6);
+      expect(bearing(facing(eyeDrawn(at, 0, 1, project))), `${degrees} ${mirrored}`).toBeCloseTo(
+        bearing(project.ex),
+        6
+      );
     }
     // A mirror across the page's vertical: looking right becomes looking left; looking 30° below right, 30° below left.
     const mirror = createOverlayProjector({ origin: [0, 0], ex: [-100, 0], ey: [0, -100] }, 2);
@@ -1421,7 +1540,8 @@ describe('an eye (Revision 3)', () => {
     expect(d.match(/ L /g)).toHaveLength(2);
     expect(d.match(/ A /g)).toHaveLength(3);
     // Never the large arc: each is under a half turn.
-    for (const [, flags] of d.matchAll(/A [\d.-]+ [\d.-]+ (0 0 [01])/g)) expect(flags).toMatch(/^0 0 [01]$/);
+    for (const [, flags] of d.matchAll(/A [\d.-]+ [\d.-]+ (0 0 [01])/g))
+      expect(flags).toMatch(/^0 0 [01]$/);
   });
 });
 
@@ -1449,7 +1569,10 @@ describe('an angle mark (15b)', () => {
     expect(Math.atan2(inner.y, inner.x)).toBeCloseTo(Math.PI / 8, 12);
     expect(Math.hypot(inner.x, inner.y)).toBeCloseTo(9, 12);
     expect(Math.hypot(outer.x, outer.y)).toBeCloseTo(11, 12);
-    expect(Math.atan2(shape.ticks[1]![0].y, shape.ticks[1]![0].x)).toBeCloseTo((3 * Math.PI) / 8, 12);
+    expect(Math.atan2(shape.ticks[1]![0].y, shape.ticks[1]![0].x)).toBeCloseTo(
+      (3 * Math.PI) / 8,
+      12
+    );
     // Two ticks a half: 2 apart along the arc, either side of its middle.
     const two = angleMarkShape({ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 0, y: 3 }, 2, size)!;
     expect(two.ticks).toHaveLength(4);
@@ -1467,14 +1590,28 @@ describe('an angle mark (15b)', () => {
   it('is drawn at its ink’s size — about 5 mm at an annotation’s ink — mirrored with the paper', () => {
     expect(DIAGRAM_ANGLE_MARK_INK.radius * 0.331).toBeCloseTo(5, 0);
     const overlay = createOverlayProjector({ origin: [0, 0], ex: [100, 0], ey: [0, -100] }, 2);
-    const shape = angleMarkDrawn([0.5, 0.5], [[0.9, 0.5], [0.5, 0.9]], 1, overlay)!;
+    const shape = angleMarkDrawn(
+      [0.5, 0.5],
+      [
+        [0.9, 0.5],
+        [0.5, 0.9],
+      ],
+      1,
+      overlay
+    )!;
     expect(shape.radius).toBe(DIAGRAM_ANGLE_MARK_INK.radius * 2);
     // Sheet y up: the second arm is up the page, so the arc sweeps anticlockwise there.
     expect(shape.sweep).toBeCloseTo(-Math.PI / 2, 12);
     const back = createDiagramProjector(UNIT, 100, true);
     const front = createDiagramProjector(UNIT, 100, false);
-    const arms = [[0.4, 0.2], [0.2, 0.4]] as const;
-    expect(angleMarkDrawn([0.2, 0.2], arms, 1, back)!.sweep).toBeCloseTo(-angleMarkDrawn([0.2, 0.2], arms, 1, front)!.sweep, 12);
+    const arms = [
+      [0.4, 0.2],
+      [0.2, 0.4],
+    ] as const;
+    expect(angleMarkDrawn([0.2, 0.2], arms, 1, back)!.sweep).toBeCloseTo(
+      -angleMarkDrawn([0.2, 0.2], arms, 1, front)!.sweep,
+      12
+    );
   });
 
   it('writes its arc and ticks as one path, and gives its arc as points a degree apart at most', () => {
@@ -1493,7 +1630,10 @@ describe('arcExtremes', () => {
   it('is an arc’s bounds exactly, under a projector that turns and mirrors it', () => {
     const turned = (degrees: number, mirrored: boolean) => {
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-      return createOverlayProjector({ origin: [40, 70], ex: [3 * c, 3 * s], ey: mirrored ? [3 * s, -3 * c] : [-3 * s, 3 * c] }, 1);
+      return createOverlayProjector(
+        { origin: [40, 70], ex: [3 * c, 3 * s], ey: mirrored ? [3 * s, -3 * c] : [-3 * s, 3 * c] },
+        1
+      );
     };
     const arcs: DiagramArc[] = [
       { center: [10, 5], radius: 4, from: 0.3, to: 2.9, ccw: true },
@@ -1511,10 +1651,14 @@ describe('arcExtremes', () => {
         const extent = arcExtent(arc);
         const sampled = Array.from({ length: 20001 }, (_, i) => {
           const angle = arc.from + (arc.ccw ? 1 : -1) * extent * (i / 20000);
-          return project([arc.center[0] + arc.radius * Math.cos(angle), arc.center[1] + arc.radius * Math.sin(angle)]);
+          return project([
+            arc.center[0] + arc.radius * Math.cos(angle),
+            arc.center[1] + arc.radius * Math.sin(angle),
+          ]);
         });
         const [exact, fine] = [box(arcExtremes(arc, project)), box(sampled)];
-        for (const side of ['left', 'right', 'top', 'bottom'] as const) expect(exact[side]).toBeCloseTo(fine[side], 4);
+        for (const side of ['left', 'right', 'top', 'bottom'] as const)
+          expect(exact[side]).toBeCloseTo(fine[side], 4);
       }
     }
   });
@@ -1536,15 +1680,26 @@ describe('strokedOutlinePoints', () => {
       { x: 10, y: 10 },
       { x: 0, y: 10 },
     ];
-    expect(box(strokedOutlinePoints(square, 2))).toEqual({ left: -1, right: 11, top: -1, bottom: 11 });
+    expect(box(strokedOutlinePoints(square, 2))).toEqual({
+      left: -1,
+      right: 11,
+      top: -1,
+      bottom: 11,
+    });
     // A 20° spike mitres 5.76 half pens out: bevelled at SVG's 4, mitred under a limit of 6.
     const spike = [
       { x: 0, y: 0 },
       { x: 100, y: Math.tan((10 * Math.PI) / 180) * 100 },
       { x: 100, y: -Math.tan((10 * Math.PI) / 180) * 100 },
     ];
-    expect(box(strokedOutlinePoints(spike, 2)).left).toBeCloseTo(-Math.sin((10 * Math.PI) / 180), 12);
-    expect(box(strokedOutlinePoints(spike, 2, 6)).left).toBeCloseTo(-1 / Math.sin((10 * Math.PI) / 180), 9);
+    expect(box(strokedOutlinePoints(spike, 2)).left).toBeCloseTo(
+      -Math.sin((10 * Math.PI) / 180),
+      12
+    );
+    expect(box(strokedOutlinePoints(spike, 2, 6)).left).toBeCloseTo(
+      -1 / Math.sin((10 * Math.PI) / 180),
+      9
+    );
   });
 
   it('bounds an outline smaller than its pen by its edges’ inner sides too, which reach past its far side', () => {
@@ -1568,7 +1723,9 @@ describe('a pleat arrow (15c)', () => {
   const tip = { x: 100, y: 0 };
   /** Its runs: every other segment, the first, the last and the gaps between its Zs. */
   const runs = (bolt: readonly SvgPoint[]) =>
-    bolt.slice(1).flatMap((point, index) => (index % 2 === 0 ? [[bolt[index]!, point] as const] : []));
+    bolt
+      .slice(1)
+      .flatMap((point, index) => (index % 2 === 0 ? [[bolt[index]!, point] as const] : []));
   const direction = ([a, b]: readonly [SvgPoint, SvgPoint]) => {
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
@@ -1655,12 +1812,14 @@ describe('a pleat arrow (15c)', () => {
     // y down on the page, the arrow pointing along +x: its Zs step down, the ink's step.
     expect(across).toBeGreaterThan(0);
     const d = direction([drawn.bolt[0]!, drawn.bolt[1]!]);
-    expect((drawn.bolt[2]!.x - drawn.bolt[1]!.x) * -d.y + across * d.x).toBeCloseTo(DIAGRAM_PLEAT_INK.step * 2, 9);
-    // A fold arrow's head at this ink: its full length, as the arrow is long enough for it.
-    expect(Math.hypot(drawn.head.tip.x - drawn.head.notch.x, drawn.head.tip.y - drawn.head.notch.y)).toBeCloseTo(
-      arrowheadReach(DIAGRAM_ARROWHEAD_INK.length * 2),
+    expect((drawn.bolt[2]!.x - drawn.bolt[1]!.x) * -d.y + across * d.x).toBeCloseTo(
+      DIAGRAM_PLEAT_INK.step * 2,
       9
     );
+    // A fold arrow's head at this ink: its full length, as the arrow is long enough for it.
+    expect(
+      Math.hypot(drawn.head.tip.x - drawn.head.notch.x, drawn.head.tip.y - drawn.head.notch.y)
+    ).toBeCloseTo(arrowheadReach(DIAGRAM_ARROWHEAD_INK.length * 2), 9);
     // A picture of the paper's back mirrors it: the Zs step to the other side on the page.
     const back = createDiagramProjector(UNIT, 100, true);
     const front = createDiagramProjector(UNIT, 100, false);
@@ -1788,7 +1947,9 @@ describe('equal divisions (Revision 2)', () => {
     expect(shape.line[0].y).toBeCloseTo(mm(2.5), 12);
     expect(shape.line[1]).toMatchObject({ x: 100 });
     // `mirrored`, to the left.
-    expect(divisionsShape(from, to, { ...look, mirrored: true }, size(mm(2.5)))!.line[0].y).toBeCloseTo(-mm(2.5), 12);
+    expect(
+      divisionsShape(from, to, { ...look, mirrored: true }, size(mm(2.5)))!.line[0].y
+    ).toBeCloseTo(-mm(2.5), 12);
     expect(divisionsShape(from, from, look, size(5))).toBeNull();
   });
 
@@ -1808,7 +1969,12 @@ describe('equal divisions (Revision 2)', () => {
   it('leans each tick 20° off square as a backslash does across a level line, whichever way the line was drawn', () => {
     const forward = divisionsShape(from, to, { ...look, ticks: 2 }, size(mm(2.5)))!;
     // Drawn the other way, on the same side: the very same ticks.
-    const backward = divisionsShape(to, from, { ...look, ticks: 2, mirrored: true }, size(mm(2.5)))!;
+    const backward = divisionsShape(
+      to,
+      from,
+      { ...look, ticks: 2, mirrored: true },
+      size(mm(2.5))
+    )!;
     expect(backward.ticks.map(key).sort()).toEqual(forward.ticks.map(key).sort());
     for (const [a, b] of forward.ticks) {
       // Down and to the right, top to bottom: a backslash.
@@ -1825,7 +1991,12 @@ describe('equal divisions (Revision 2)', () => {
 
   it('leans its ticks as a backslash on the page in a picture of the paper’s back, its line kept on the paper’s side', () => {
     const drawn = (mirrored: boolean) =>
-      divisionsDrawn([0.2, 0.8], [0.8, 0.8], { ...look, offset: 7.5 }, createDiagramProjector(UNIT, 100, mirrored))!;
+      divisionsDrawn(
+        [0.2, 0.8],
+        [0.8, 0.8],
+        { ...look, offset: 7.5 },
+        createDiagramProjector(UNIT, 100, mirrored)
+      )!;
     const [front, back] = [drawn(false), drawn(true)];
     for (const shape of [front, back]) {
       for (const [a, b] of shape.ticks) expect((b.x - a.x) * (b.y - a.y)).toBeGreaterThan(0);
@@ -1856,15 +2027,28 @@ describe('equal divisions (Revision 2)', () => {
 
   it('prints its count upright beside its line’s middle, its box 2 ink past the dividers’ ends, on level and upright lines', () => {
     const offset = mm(2.5);
-    const level = divisionsShape(from, to, { ...look, parts: 7, numbered: true }, size(offset))!.number!;
+    const level = divisionsShape(
+      from,
+      to,
+      { ...look, parts: 7, numbered: true },
+      size(offset)
+    )!.number!;
     expect(level.text).toBe('7');
     expect(level.size).toBe(DIAGRAM_DIVISIONS_INK.number);
     expect(level.at.x).toBeCloseTo(50, 9);
     const past = offset + DIAGRAM_DIVISIONS_INK.overshoot + DIAGRAM_DIVISIONS_INK.gap;
     expect(level.at.y - level.halfHeight).toBeCloseTo(past, 9);
-    expect(level.halfHeight).toBeCloseTo(DIVISIONS_DIGIT_HALF_HEIGHT_EMS * DIAGRAM_DIVISIONS_INK.number, 9);
+    expect(level.halfHeight).toBeCloseTo(
+      DIVISIONS_DIGIT_HALF_HEIGHT_EMS * DIAGRAM_DIVISIONS_INK.number,
+      9
+    );
     // Upright, to the left of a line running down: its box's side 2 ink past.
-    const upright = divisionsShape(from, { x: 0, y: 100 }, { ...look, parts: 12, numbered: true }, size(offset))!.number!;
+    const upright = divisionsShape(
+      from,
+      { x: 0, y: 100 },
+      { ...look, parts: 12, numbered: true },
+      size(offset)
+    )!.number!;
     expect(upright.halfWidth).toBeCloseTo(DIVISIONS_DIGIT_EMS * DIAGRAM_DIVISIONS_INK.number, 9);
     expect(upright.at.y).toBeCloseTo(50, 9);
     expect(upright.at.x + upright.halfWidth).toBeCloseTo(-past, 9);
@@ -1887,34 +2071,59 @@ describe('equal divisions (Revision 2)', () => {
 
   it('draws every stroke in the aux lines’ pen, whatever the arrow’s, and crowds where two of a ring’s pens no longer fit (Revision 3)', () => {
     // The Diagram preset's pens: aux 0.25 pt, the arrow 0.75 pt — so a ring 0.5625 pt.
-    const pens = { ...DIAGRAM_LINE_INK, aux: { ...DIAGRAM_LINE_INK.aux, width: 0.25 }, arrow: { ...DIAGRAM_LINE_INK.arrow, width: 0.75 } };
-    const project = createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 2, pens);
+    const pens = {
+      ...DIAGRAM_LINE_INK,
+      aux: { ...DIAGRAM_LINE_INK.aux, width: 0.25 },
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 0.75 },
+    };
+    const project = createOverlayProjector(
+      { origin: [0, 0], ex: [400, 0], ey: [0, -400] },
+      2,
+      pens
+    );
     const drawn = divisionsDrawn([0.1, -0.5], [0.9, -0.5], { ...look, offset: 7.5 }, project)!;
     expect(drawn.pen).toBeCloseTo(0.25 * 2, 12);
     expect(markRingWidth(project)).toBeCloseTo(0.5625 * 2, 12);
     // A heavier arrow changes no stroke of theirs.
-    const heavy = createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 2, { ...pens, arrow: { ...pens.arrow, width: 3 } });
-    expect(divisionsDrawn([0.1, -0.5], [0.9, -0.5], { ...look, offset: 7.5 }, heavy)!.pen).toBeCloseTo(0.25 * 2, 12);
+    const heavy = createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 2, {
+      ...pens,
+      arrow: { ...pens.arrow, width: 3 },
+    });
+    expect(
+      divisionsDrawn([0.1, -0.5], [0.9, -0.5], { ...look, offset: 7.5 }, heavy)!.pen
+    ).toBeCloseTo(0.25 * 2, 12);
     // The floor is two of a ring's pens, as it was: 32 parts with three ticks on a 25 mm edge crowd, spaced at it.
     const ink = 2;
-    const sheet = (mm: number) => mm / INK_MM / 400 * ink;
-    const crowded = divisionsDrawn([0, -0.5], [sheet(25), -0.5], { ...look, parts: 32, ticks: 3, offset: 7.5 }, project)!;
+    const sheet = (mm: number) => (mm / INK_MM / 400) * ink;
+    const crowded = divisionsDrawn(
+      [0, -0.5],
+      [sheet(25), -0.5],
+      { ...look, parts: 32, ticks: 3, offset: 7.5 },
+      project
+    )!;
     expect(crowded.crowded).toBe(true);
     const group = crowded.ticks.slice(0, 3).map(([a, b]) => (a.x + b.x) / 2);
     expect(group[1]! - group[0]!).toBeCloseTo(2 * markRingWidth(project), 9);
-    expect(divisionsDrawn([0, -0.5], [sheet(25), -0.5], { ...look, parts: 32, offset: 7.5 }, project)!.crowded).toBe(false);
+    expect(
+      divisionsDrawn([0, -0.5], [sheet(25), -0.5], { ...look, parts: 32, offset: 7.5 }, project)!
+        .crowded
+    ).toBe(false);
   });
 
   describe('short dividers (Revision 3, R3-1 A, R3-2 A)', () => {
     const ends = (offset: number, shortDividers: boolean) =>
-      divisionsShape(from, to, { ...look, shortDividers }, size(mm(offset)))!.dividers.map(([a, b]) =>
-        [a.y, b.y].map((y) => Number((y * INK_MM).toFixed(2)) + 0)
+      divisionsShape(from, to, { ...look, shortDividers }, size(mm(offset)))!.dividers.map(
+        ([a, b]) => [a.y, b.y].map((y) => Number((y * INK_MM).toFixed(2)) + 0)
       );
 
     it('draws the dividers between the ends 1.65 mm either side of the line, at 2.5 mm and at 10 mm', () => {
       for (const offset of [2.5, 10]) {
         const drawn = ends(offset, true);
-        for (const inner of drawn.slice(1, -1)) expect(inner).toEqual([Number((offset - 1.65).toFixed(2)), Number((offset + 1.65).toFixed(2))]);
+        for (const inner of drawn.slice(1, -1))
+          expect(inner).toEqual([
+            Number((offset - 1.65).toFixed(2)),
+            Number((offset + 1.65).toFixed(2)),
+          ]);
         // The two at the ends still run from the line they measure.
         expect(drawn[0]).toEqual([0, Number((offset + 1.65).toFixed(2))]);
         expect(drawn.at(-1)).toEqual([0, Number((offset + 1.65).toFixed(2))]);
@@ -1929,10 +2138,22 @@ describe('equal divisions (Revision 2)', () => {
     });
 
     it('changes nothing but the dividers: the line, the ticks, the count and the crowding', () => {
-      const full = divisionsShape(from, to, { ...look, parts: 3, ticks: 2, numbered: true }, size(mm(10)))!;
-      const short = divisionsShape(from, to, { ...look, parts: 3, ticks: 2, numbered: true, shortDividers: true }, size(mm(10)))!;
+      const full = divisionsShape(
+        from,
+        to,
+        { ...look, parts: 3, ticks: 2, numbered: true },
+        size(mm(10))
+      )!;
+      const short = divisionsShape(
+        from,
+        to,
+        { ...look, parts: 3, ticks: 2, numbered: true, shortDividers: true },
+        size(mm(10))
+      )!;
       expect({ ...short, dividers: [] }).toEqual({ ...full, dividers: [] });
-      expect(short.dividers.map(([, outer]) => outer)).toEqual(full.dividers.map(([, outer]) => outer));
+      expect(short.dividers.map(([, outer]) => outer)).toEqual(
+        full.dividers.map(([, outer]) => outer)
+      );
     });
   });
 });

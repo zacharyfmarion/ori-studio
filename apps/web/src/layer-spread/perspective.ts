@@ -1,6 +1,15 @@
-import { cameraUniforms, projectVertices, viewDepthAxis, viewRotationFor } from '@treemaker/origami-simulator';
+import {
+  cameraUniforms,
+  projectVertices,
+  viewDepthAxis,
+  viewRotationFor,
+} from '@treemaker/origami-simulator';
 import { orderSide, visibility, type Point3 } from '@oristudio/layer-spread';
-import type { ConnectedDrawing, PreparedConnectedSpread } from './connectedScene';
+import {
+  connectedPoseVisibility,
+  type ConnectedDrawing,
+  type PreparedConnectedSpread,
+} from './connectedScene';
 import type { SpreadPresentation } from './presentation';
 
 /** The simulator camera, applied to the unsheared solved paper. Reciprocal
@@ -8,7 +17,7 @@ import type { SpreadPresentation } from './presentation';
 export function perspectiveDrawing(
   drawing: ConnectedDrawing,
   prepared: PreparedConnectedSpread,
-  presentation: SpreadPresentation,
+  presentation: SpreadPresentation
 ): ConnectedDrawing {
   const points = drawing.mesh.positions;
   let minX = Infinity,
@@ -35,7 +44,10 @@ export function perspectiveDrawing(
     ]);
   };
   const positions = project(points);
-  const side = orderSide(viewDepthAxis(viewRotationFor(presentation.camera))[1], presentation.orderSide);
+  const side = orderSide(
+    viewDepthAxis(viewRotationFor(presentation.camera))[1],
+    presentation.orderSide
+  );
   const back = (side === 'back') !== prepared.source.back;
   const front = drawing.front.map((up, face) => {
     const t = drawing.mesh.triangleFaces.indexOf(face);
@@ -66,6 +78,20 @@ export function perspectiveDrawing(
     ...drawing,
     front,
     ink,
-    mesh: { ...drawing.mesh, positions, visibility: visibility(front.length, prepared.source.input.orders, back, prepared.source.input.planeGroups) },
+    mesh: {
+      ...drawing.mesh,
+      positions,
+      visibility: connectedPoseVisibility(
+        prepared.source,
+        positions,
+        back,
+        visibility(
+          front.length,
+          prepared.source.input.orders,
+          back,
+          prepared.source.input.planeGroups
+        )
+      ),
+    },
   };
 }

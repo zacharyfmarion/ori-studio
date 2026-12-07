@@ -13,7 +13,8 @@
  */
 
 /** A colour of the palette, by name; `ink` is no colour stored. */
-export type AnnotationPaletteName = 'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple';
+export type AnnotationPaletteName =
+  'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple';
 
 /** A colour as the analytics events name it: one of the palette's, or one picked by hand. */
 export type AnnotationColorName = AnnotationPaletteName | 'custom';
@@ -26,7 +27,10 @@ export type AnnotationColorName = AnnotationPaletteName | 'custom';
 export const REFERENCE_LINE_COLOR = '#c91d87';
 
 /** The palette's colours after Ink, in the order the select offers them. */
-export const ANNOTATION_PALETTE: readonly { name: Exclude<AnnotationPaletteName, 'ink'>; color: string }[] = [
+export const ANNOTATION_PALETTE: readonly {
+  name: Exclude<AnnotationPaletteName, 'ink'>;
+  color: string;
+}[] = [
   { name: 'reference', color: REFERENCE_LINE_COLOR },
   { name: 'red', color: '#e03131' },
   { name: 'orange', color: '#e8590c' },

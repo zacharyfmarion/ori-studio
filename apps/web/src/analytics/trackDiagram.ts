@@ -17,12 +17,16 @@ import type {
   DiagramAnnotationSnap,
   DiagramMarkStyleOption,
   DiagramMarkStyleValue,
+  DiagramPoseCarryKept,
+  DiagramPoseCarryResult,
+  DiagramPoseCarryVia,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextStyleOption,
   DiagramTextToggle,
   DiagramAnnotationTool,
   DiagramDivisionsPlaced,
+  DiagramLineCover,
   DiagramBehindEnds,
   DiagramBehindLayers,
   DiagramFlipAxis,
@@ -38,6 +42,7 @@ import type {
   DiagramPictureFormat,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
   DiagramPageSetting,
   DiagramRepackScope,
   DiagramRepackVia,
@@ -67,6 +72,7 @@ import type {
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
   DiagramTitleBlockChoice,
+  DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
@@ -83,12 +89,18 @@ import { track } from './runtime';
  * controls, none of which dispatches a `MENU_ACTION_ID`. Enums only: never the
  * instruction, the picture or its name.
  */
-export function trackDiagramStepAdded(picture: DiagramStepAddedSource, via: DiagramStepAddedVia): void {
+export function trackDiagramStepAdded(
+  picture: DiagramStepAddedSource,
+  via: DiagramStepAddedVia
+): void {
   track(ANALYTICS_EVENTS.diagramStepAdded, { picture, via });
 }
 
 /** A turn was added between steps (D22): a turn-over or a rotation, and where it was made. */
-export function trackDiagramTurnAdded(kind: 'turn-over' | 'rotate', via: DiagramTurnAddedVia): void {
+export function trackDiagramTurnAdded(
+  kind: 'turn-over' | 'rotate',
+  via: DiagramTurnAddedVia
+): void {
   const turn: DiagramTurnAddedKind = kind === 'turn-over' ? 'turn_over' : 'rotate';
   track(ANALYTICS_EVENTS.diagramTurnAdded, { turn, via });
 }
@@ -116,23 +128,37 @@ export function trackDiagramPictureUploaded(
   track(ANALYTICS_EVENTS.diagramPictureUploaded, {
     format,
     outcome,
-    kb_bucket: sizeBytes === null ? 'unknown' : bucketCount(sizeBytes / 1024, DIAGRAM_UPLOAD_KB_BUCKETS),
+    kb_bucket:
+      sizeBytes === null ? 'unknown' : bucketCount(sizeBytes / 1024, DIAGRAM_UPLOAD_KB_BUCKETS),
     upload_count_bucket: bucketCount(count, DIAGRAM_UPLOAD_COUNT_BUCKETS),
   });
 }
 
+/**
+ * Pose's play button pressed over a step shown as Simulated that was saved
+ * before its solver settled: the simulation goes on from the positions saved.
+ */
+export function trackDiagramSimulationResumed(): void {
+  track(ANALYTICS_EVENTS.diagramSimulationResumed);
+}
+
 /** A step opened in detail, and in which half. */
-export function trackDiagramStepOpened(via: DiagramStepOpenedVia, detail: DiagramStepOpenedMode): void {
+export function trackDiagramStepOpened(
+  via: DiagramStepOpenedVia,
+  detail: DiagramStepOpenedMode
+): void {
   track(ANALYTICS_EVENTS.diagramStepOpened, { via, detail });
 }
 
 /**
  * What `diagram annotation added` says about some marks alone: how equal
- * divisions were laid, a solid line's or a label's colour, and a label's
- * Bold, halo and size (17b).
+ * divisions were laid, a solid line's or a label's colour, a label's Bold,
+ * halo and size (17b), and how much of the picture's lines a line mark lies
+ * along, which it leaves out under it.
  */
 export interface DiagramAnnotationAddedDetail {
   placed?: DiagramDivisionsPlaced;
+  covers?: DiagramLineCover;
   color?: DiagramAnnotationColor;
   bold?: DiagramTextToggle;
   halo?: DiagramTextToggle;
@@ -145,21 +171,24 @@ export interface DiagramAnnotationAddedDetail {
  * An annotation drawn on a step's picture, by its tool, and how it was put
  * down: snapped, freely, or neither — and equal divisions, whether they were
  * dragged or put on a line with a click (`placed`), a solid line, the
- * colour it was drawn in, by name (`color`, 17a), and a label, its colour,
- * Bold, halo and size, as the rail's Text Style set them (17b). Which marks a diagram is
- * drawn with, whether Annotate is used at all, and whether snapping helps.
- * Never where it is, nor a label's words, nor a colour's value.
+ * colour it was drawn in, by name (`color`, 17a), a label, its colour,
+ * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
+ * how much of the picture's lines it lies along (`covers_line`), which it
+ * leaves out under it. Which marks a diagram is drawn with, whether Annotate
+ * is used at all, and whether snapping helps. Never where it is, nor a
+ * label's words, nor a colour's value.
  */
 export function trackDiagramAnnotationAdded(
   tool: DiagramAnnotationTool,
   snap: DiagramAnnotationSnap,
-  { placed, size, ...detail }: DiagramAnnotationAddedDetail = {}
+  { placed, size, covers, ...detail }: DiagramAnnotationAddedDetail = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramAnnotationAdded, {
     mark: tool,
     snap,
     ...(placed === undefined ? {} : { divisions: placed }),
     ...(size === undefined ? {} : { text_size: size }),
+    ...(covers === undefined ? {} : { covers_line: covers }),
     ...detail,
   });
 }
@@ -169,7 +198,10 @@ export function trackDiagramAnnotationAdded(
  * what to — whether people style text beyond what they pull from References.
  * Never the text, nor a size but by name.
  */
-export function trackDiagramTextStyled(option: DiagramTextStyleOption, value: DiagramTextToggle | DiagramTextSize): void {
+export function trackDiagramTextStyled(
+  option: DiagramTextStyleOption,
+  value: DiagramTextToggle | DiagramTextSize
+): void {
   track(ANALYTICS_EVENTS.diagramTextStyled, { option, value });
 }
 
@@ -182,7 +214,11 @@ export function trackDiagramTextStyled(option: DiagramTextStyleOption, value: Di
  * (`field`). Whether the options the marks gained are used. Never where the
  * mark is, its size, its angle or how deep it goes past three.
  */
-export function trackDiagramMarkStyled(mark: DiagramAnnotationTool, option: DiagramMarkStyleOption, value: DiagramMarkStyleValue): void {
+export function trackDiagramMarkStyled(
+  mark: DiagramAnnotationTool,
+  option: DiagramMarkStyleOption,
+  value: DiagramMarkStyleValue
+): void {
   track(ANALYTICS_EVENTS.diagramMarkStyled, { mark, option, value });
 }
 
@@ -192,7 +228,10 @@ export function trackDiagramMarkStyled(mark: DiagramAnnotationTool, option: Diag
  * and to what. Once per pick: a custom colour dragged about in the picker is
  * one. Never the colour itself.
  */
-export function trackDiagramAnnotationRecolored(mark: DiagramAnnotationTool, color: DiagramAnnotationColor): void {
+export function trackDiagramAnnotationRecolored(
+  mark: DiagramAnnotationTool,
+  color: DiagramAnnotationColor
+): void {
   track(ANALYTICS_EVENTS.diagramAnnotationRecolored, { mark, color });
 }
 
@@ -213,7 +252,10 @@ export function trackDiagramAnnotationBehind(
  * A mark flipped over in Annotate, from the Layers pane: its kind and which
  * way — whether flipping is used, and on what. Each flip; never where.
  */
-export function trackDiagramAnnotationFlipped(mark: DiagramAnnotationTool, axis: DiagramFlipAxis): void {
+export function trackDiagramAnnotationFlipped(
+  mark: DiagramAnnotationTool,
+  axis: DiagramFlipAxis
+): void {
   track(ANALYTICS_EVENTS.diagramAnnotationFlipped, { mark, axis });
 }
 
@@ -229,7 +271,10 @@ export function trackDiagramArrowShaped(
   gesture: DiagramArrowShapeGesture,
   half?: DiagramShapedArrowHalf
 ): void {
-  track(ANALYTICS_EVENTS.diagramArrowShaped, half === undefined ? { mark, gesture } : { mark, gesture, half });
+  track(
+    ANALYTICS_EVENTS.diagramArrowShaped,
+    half === undefined ? { mark, gesture } : { mark, gesture, half }
+  );
 }
 
 /**
@@ -241,7 +286,9 @@ export function trackDiagramArrowShaped(
  * crease pattern's paper side the side whose colour its paper takes. A step
  * to another layer order within a step's layer constraints, on the Layer
  * order host engine rather than the kernel's orders, is `constrained` (sent
- * only then), as Edit's `fold solution cycled` is.
+ * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
+ * slider says how (`turned_by`): let go on a stop, between stops, by a key,
+ * or typed.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -250,7 +297,13 @@ export function trackDiagramPicturePosed(
     spread,
     side,
     constrained,
-  }: { spread?: DiagramSpreadTracking; side?: DiagramPictureSide; constrained?: true } = {}
+    turnedBy,
+  }: {
+    spread?: DiagramSpreadTracking;
+    side?: DiagramPictureSide;
+    constrained?: true;
+    turnedBy?: DiagramTurnedBy;
+  } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
     action,
@@ -258,6 +311,7 @@ export function trackDiagramPicturePosed(
     ...(spread ? spreadProperties(spread) : {}),
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
+    ...(turnedBy ? { turned_by: turnedBy } : {}),
   });
 }
 
@@ -269,8 +323,18 @@ export function trackDiagramPicturePosed(
 export function spreadTracking(spread: LayerSpreadOptions): DiagramSpreadTracking {
   if (spread.kind === 'connected') return { kind: 'connected', amount: spread.amount };
   return spread.kind === 'depth'
-    ? { kind: 'depth', direction: spread.toward.replace('-', '_') as DiagramSpreadDirection, amount: spread.amount }
-    : { kind: 'affine', amount: spread.amount, keep: spread.keep, skew: spread.skew, axisDeg: spread.axisDeg };
+    ? {
+        kind: 'depth',
+        direction: spread.toward.replace('-', '_') as DiagramSpreadDirection,
+        amount: spread.amount,
+      }
+    : {
+        kind: 'affine',
+        amount: spread.amount,
+        keep: spread.keep,
+        skew: spread.skew,
+        axisDeg: spread.axisDeg,
+      };
 }
 
 /**
@@ -327,6 +391,29 @@ export function trackDiagramPictureCaptured(
   track(ANALYTICS_EVENTS.diagramPictureCaptured, { picture, outcome, via });
 }
 
+/**
+ * A step's fresh flat pose, offered the step before it to carry from: whether
+ * it was carried, or why not, and how much of the paper the pose it found
+ * keeps where it was (`implementation-plans/diagram-pose-carry.md`).
+ */
+export function trackDiagramPoseCarried(
+  via: DiagramPoseCarryVia,
+  result: DiagramPoseCarryResult,
+  kept?: number
+): void {
+  const bucket: DiagramPoseCarryKept | undefined =
+    kept === undefined
+      ? undefined
+      : kept < 0.5
+        ? '<50%'
+        : kept < 0.9
+          ? '<90%'
+          : kept < 0.995
+            ? '<100%'
+            : '100%';
+  track(ANALYTICS_EVENTS.diagramPoseCarried, { via, result, ...(bucket ? { kept: bucket } : {}) });
+}
+
 /** A linked step shown another way (D19), and from where. */
 export function trackDiagramStepShownAs(showAs: DiagramShowAsName, via: DiagramShowAsVia): void {
   track(ANALYTICS_EVENTS.diagramStepShownAs, { show_as: showAs, via });
@@ -343,7 +430,10 @@ export function trackDiagramReferencesBrowserOpened(into: DiagramPulledInto): vo
 }
 
 /** A row chosen in the Diagram's Import menu, and where the menu was. */
-export function trackDiagramImportWayChosen(way: DiagramImportWayName, from: DiagramImportMenuFrom): void {
+export function trackDiagramImportWayChosen(
+  way: DiagramImportWayName,
+  from: DiagramImportMenuFrom
+): void {
   track(ANALYTICS_EVENTS.diagramImportWayChosen, { way, from });
 }
 
@@ -352,7 +442,11 @@ export function trackDiagramStepsPulledFromReferences(
   mode: DiagramPulledMode,
   into: DiagramPulledInto,
   count: number,
-  shown: { letters: PaperExportMarkShown; reference_lines: PaperExportMarkShown; marks: DiagramPulledMarks }
+  shown: {
+    letters: PaperExportMarkShown;
+    reference_lines: PaperExportMarkShown;
+    marks: DiagramPulledMarks;
+  }
 ): void {
   track(ANALYTICS_EVENTS.diagramStepsPulledFromReferences, {
     mode,
@@ -368,7 +462,10 @@ export function trackDiagramStepsPulledFromReferences(
  * the edit, so after an undo a fresh edit counts again: a rough count of
  * whether people edit what they pull. Never the mark.
  */
-export function trackDiagramImportedMarkEdited(mark: DiagramAnnotationTool, edit: DiagramImportedMarkEdit): void {
+export function trackDiagramImportedMarkEdited(
+  mark: DiagramAnnotationTool,
+  edit: DiagramImportedMarkEdit
+): void {
   track(ANALYTICS_EVENTS.diagramImportedMarkEdited, { mark, edit });
 }
 
@@ -379,7 +476,10 @@ export function trackDiagramImportedMarkEdited(mark: DiagramAnnotationTool, edit
  * Never a mark.
  */
 export function trackDiagramReferencesMarksLifted(via: DiagramMarksLiftedVia, count: number): void {
-  track(ANALYTICS_EVENTS.diagramReferencesMarksLifted, { via, count_bucket: bucketCount(count, COUNT_BUCKETS) });
+  track(ANALYTICS_EVENTS.diagramReferencesMarksLifted, {
+    via,
+    count_bucket: bucketCount(count, COUNT_BUCKETS),
+  });
 }
 
 /** The Diagram's view switched, by the tabs or a verb that shows the pages. */
@@ -400,7 +500,8 @@ export function trackDiagramTutorialOpened(): void {
 /**
  * A page setting changed. Which one, never its value — except the style,
  * named as a built-in, the export style or `custom`, never a preset's name;
- * where the title block's model or pattern now comes from, never which step;
+ * where the title block's model or pattern now comes from, never which step,
+ * and the format of a crease-pattern file uploaded for it, never its name;
  * and for the title block's text and sizes, what a reader of the page would
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
@@ -412,6 +513,7 @@ export function trackDiagramPageSetupChanged(
   detail: {
     style?: DiagramStyleChoiceName;
     titleBlockChoice?: DiagramTitleBlockChoice;
+    titleBlockPatternFormat?: DiagramTitleBlockPatternFormat;
     titleBlockCreditChange?: DiagramTitleBlockCreditChange;
     /** How many credits the block holds after the change, sent bucketed. */
     titleBlockCredits?: number;
@@ -425,9 +527,19 @@ export function trackDiagramPageSetupChanged(
     setting,
     ...(detail.style ? { style: detail.style } : {}),
     ...(detail.titleBlockChoice ? { title_block_choice: detail.titleBlockChoice } : {}),
-    ...(detail.titleBlockCreditChange ? { title_block_credit_change: detail.titleBlockCreditChange } : {}),
+    ...(detail.titleBlockPatternFormat
+      ? { title_block_pattern_format: detail.titleBlockPatternFormat }
+      : {}),
+    ...(detail.titleBlockCreditChange
+      ? { title_block_credit_change: detail.titleBlockCreditChange }
+      : {}),
     ...(detail.titleBlockCredits !== undefined
-      ? { title_block_credit_bucket: bucketCount(detail.titleBlockCredits, DIAGRAM_TITLE_BLOCK_CREDIT_BUCKETS) }
+      ? {
+          title_block_credit_bucket: bucketCount(
+            detail.titleBlockCredits,
+            DIAGRAM_TITLE_BLOCK_CREDIT_BUCKETS
+          ),
+        }
       : {}),
     ...(detail.titleBlockSubtitle ? { title_block_subtitle: detail.titleBlockSubtitle } : {}),
     ...(detail.titleBlockNote ? { title_block_note: detail.titleBlockNote } : {}),
@@ -462,7 +574,14 @@ export interface DiagramStepFilesExported {
 export function trackDiagramExported(
   format: DiagramExportFormat,
   how: { preset: DiagramPdfPreset } | DiagramStepFilesExported | null,
-  counts: { files: number; steps: number; empty: number; enlarged: number; placed?: number; outsideMargin?: number },
+  counts: {
+    files: number;
+    steps: number;
+    empty: number;
+    enlarged: number;
+    placed?: number;
+    outsideMargin?: number;
+  },
   pages?: { titleBlock: boolean }
 ): void {
   const shown = (value: boolean) => (value ? 'shown' : 'hidden');
@@ -497,19 +616,31 @@ export function trackDiagramExported(
  * measure — by a width grip or the Step pane (`text_width`), or by the
  * caption's bottom grip, which asks for a number of lines (`text_lines`).
  */
-export type DiagramPlacedPart = 'frame' | 'number' | 'picture' | 'text' | 'size' | 'text_width' | 'text_lines';
+export type DiagramPlacedPart =
+  'frame' | 'number' | 'picture' | 'text' | 'size' | 'text_width' | 'text_lines';
 /** What a placement reset took back: a part, its picture's size, its caption's measure, or the whole step's placement. */
-export type DiagramResetPart = 'frame' | 'number' | 'picture' | 'text' | 'size' | 'text_width' | 'step';
+export type DiagramResetPart =
+  'frame' | 'number' | 'picture' | 'text' | 'size' | 'text_width' | 'step';
 
 /** Placement events contain choices and buckets only, never coordinates or sizes. */
-export function trackDiagramStepPlaced(part: DiagramPlacedPart, via: 'drag' | 'keys' | 'pane', layout: 'grid' | 'flow'): void {
+export function trackDiagramStepPlaced(
+  part: DiagramPlacedPart,
+  via: 'drag' | 'keys' | 'pane',
+  layout: 'grid' | 'flow'
+): void {
   track(ANALYTICS_EVENTS.diagramStepPlaced, { part, via, layout });
 }
-export function trackDiagramPlacementReset(part: DiagramResetPart, scope: 'step' | 'page' | 'diagram', via: 'pane' | 'menu' | 'drag_home' | 'keys'): void {
+export function trackDiagramPlacementReset(
+  part: DiagramResetPart,
+  scope: 'step' | 'page' | 'diagram',
+  via: 'pane' | 'menu' | 'drag_home' | 'keys'
+): void {
   track(ANALYTICS_EVENTS.diagramPlacementReset, { part, scope, via });
 }
 export function trackDiagramPlacementsReflowed(count: number): void {
-  track(ANALYTICS_EVENTS.diagramPlacementsReflowed, { count_bucket: bucketCount(count, COUNT_BUCKETS) });
+  track(ANALYTICS_EVENTS.diagramPlacementsReflowed, {
+    count_bucket: bucketCount(count, COUNT_BUCKETS),
+  });
 }
 
 /** Re-pack Page or Re-pack All Pages, when it let an arrangement go: which, and where it was pressed. Never a page. */

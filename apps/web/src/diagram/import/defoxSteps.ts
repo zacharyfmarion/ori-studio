@@ -18,18 +18,23 @@ export type DefoxStep = DefoxEntry | { ok: false; index: number; overBudget: tru
 
 /** The Defox import worker, in this browser. */
 export function startDefoxWorker(): DefoxWorker {
-  const worker = new Worker(new URL('../../workers/defoxImportWorker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('../../workers/defoxImportWorker.ts', import.meta.url), {
+    type: 'module',
+  });
   let fail: (error: Error) => void = () => undefined;
   const died = new Promise<never>((_, reject) => {
     fail = reject;
   });
   // Raced against each call; a death after the last one has no one to tell.
   died.catch(() => undefined);
-  const detach = attachWorkerDiagnostics(worker, 'defox-import', (info) => fail(new Error(info.message)));
+  const detach = attachWorkerDiagnostics(worker, 'defox-import', (info) =>
+    fail(new Error(info.message))
+  );
   const api = Comlink.wrap<DefoxImportWorkerApi>(worker);
   return {
     // Moved, not copied: the worker reads the file where it lies.
-    open: (bytes, spent) => api.openDefox(Comlink.transfer(bytes, [bytes.buffer as ArrayBuffer]), spent),
+    open: (bytes, spent) =>
+      api.openDefox(Comlink.transfer(bytes, [bytes.buffer as ArrayBuffer]), spent),
     draw: (index) => api.drawDefoxStep(index),
     died,
     terminate: () => {
@@ -43,12 +48,19 @@ export function startDefoxWorker(): DefoxWorker {
 type Outcome<T> = { done: T } | { over: true } | { died: string };
 
 /** `work`, raced against its budget and its worker's death; cancelling the import rejects it. */
-async function within<T>(worker: DefoxWorker, work: Promise<T>, budgetMs: number, signal: AbortSignal): Promise<Outcome<T>> {
+async function within<T>(
+  worker: DefoxWorker,
+  work: Promise<T>,
+  budgetMs: number,
+  signal: AbortSignal
+): Promise<Outcome<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cancel: () => void = () => undefined;
   const outcomes: Promise<Outcome<T>>[] = [
     work.then((done) => ({ done })),
-    worker.died.catch((error: unknown) => ({ died: error instanceof Error ? error.message : String(error) })),
+    worker.died.catch((error: unknown) => ({
+      died: error instanceof Error ? error.message : String(error),
+    })),
     new Promise((resolve) => {
       timer = setTimeout(() => resolve({ over: true }), budgetMs);
     }),
@@ -113,7 +125,11 @@ export async function drawDefoxSteps({
           spent = drawn.done.spent;
           continue;
         }
-        steps.push('over' in drawn ? { ok: false, index, overBudget: true } : { ok: false, index, error: drawn.died });
+        steps.push(
+          'over' in drawn
+            ? { ok: false, index, overBudget: true }
+            : { ok: false, index, error: drawn.died }
+        );
         break;
       }
     } finally {

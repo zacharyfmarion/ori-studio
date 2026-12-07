@@ -80,7 +80,10 @@ export interface FoldedFigurePreviewOptions {
    * is. Without it every fold is in the kernel's own order.
    */
   foldInOrder?:
-    | ((settings: CreaseExportFoldedFigureSettings, order: LayerOrderApplied) => Promise<CreaseExportOrderedFold>)
+    | ((
+        settings: CreaseExportFoldedFigureSettings,
+        order: LayerOrderApplied
+      ) => Promise<CreaseExportOrderedFold>)
     | null;
   /**
    * The layer order chosen for a fold of these creases, by the digest of what it was
@@ -159,7 +162,11 @@ export function useFoldedFigurePreview({
   const [scene, setScene] = useState<OristudioCpFoldedPaperScene | null>(null);
   const [transform, setTransform] = useState<CpModelToFoldTransform | undefined>(undefined);
   const [discoveredCases, setDiscoveredCases] = useState(1);
-  const [place, setPlace] = useState<{ currentCase: number; hasNext: boolean; ordered: boolean | null }>({
+  const [place, setPlace] = useState<{
+    currentCase: number;
+    hasNext: boolean;
+    ordered: boolean | null;
+  }>({
     currentCase: 1,
     hasNext: false,
     ordered: null,
@@ -175,7 +182,9 @@ export function useFoldedFigurePreview({
   const running = useRef(new Map<string, Promise<CachedFold | null>>());
   // The fold the preview shows, and the pattern, side and case it was folded at: a
   // cache hit already on show sets nothing, and a refused order keeps it at those.
-  const published = useRef<{ readonly result: CreaseExportFoldResult; readonly at: string } | null>(null);
+  const published = useRef<{ readonly result: CreaseExportFoldResult; readonly at: string } | null>(
+    null
+  );
   // Held in a ref so a caller passing an inline arrow does not re-run the fold, and
   // written in an effect rather than during render — a ref mutated mid-render is exactly
   // the pattern that makes a component miss an update. Declared before the fold's effect,
@@ -209,7 +218,8 @@ export function useFoldedFigurePreview({
 
     const current = settingsRef.current;
     const plainKey = `${cacheKeyPrefix}:${side}:${foldCase}`;
-    const keyOf = (chosen: FoldedFigureOrder | null) => (chosen ? `${plainKey}:${chosen.key}` : plainKey);
+    const keyOf = (chosen: FoldedFigureOrder | null) =>
+      chosen ? `${plainKey}:${chosen.key}` : plainKey;
     // A paper scene is drawn in whatever colours the page pins; a drawing has its own.
     const fits = (entry: CachedFold | null | undefined): entry is CachedFold =>
       entry != null && (entry.result.scene !== null || entry.colours === colours);
@@ -254,7 +264,10 @@ export function useFoldedFigurePreview({
      * is still running, else a new one. Cached even if this render was torn down
      * first: the next run picks it up. Null for an order the kernel refused.
      */
-    const folded = async (key: string, make: () => Promise<CreaseExportFoldResult | null>): Promise<CachedFold | null> => {
+    const folded = async (
+      key: string,
+      make: () => Promise<CreaseExportFoldResult | null>
+    ): Promise<CachedFold | null> => {
       const kept = cache.current.get(key);
       if (fits(kept)) return kept;
       const pending = running.current.get(key);
@@ -300,7 +313,8 @@ export function useFoldedFigurePreview({
       const plain = plainFold.result;
       // These creases have an order chosen for them (another dialog chose it, earlier
       // in the session): shown in it from the start, not after a flash of the kernel's.
-      const remembered = plain.source && foldInOrder ? (orderForRef.current?.(plain.source.digest) ?? null) : null;
+      const remembered =
+        plain.source && foldInOrder ? (orderForRef.current?.(plain.source.digest) ?? null) : null;
       if (!remembered) return { result: plain, refused: false };
       const result = await inOrder(remembered);
       return result ? { result, refused: false } : { result: plain, refused: true };

@@ -63,10 +63,7 @@ function field(view: HTMLElement) {
 }
 
 function type(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value'
-  )?.set;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   act(() => {
     input.focus();
     setter?.call(input, value);
@@ -209,22 +206,35 @@ describe('NumberField', () => {
     expect(field(stepped).input.hasAttribute('data-number-field')).toBe(true);
   });
 
-  // A number input's own width ignores its value, so a hidden copy of the
-  // draft sizes the number: the field is as wide as what it shows.
-  it('sizes the number to its draft, and to two digits at least', () => {
-    const view = render(<Harness initial={2} min={undefined} max={undefined} normalize={undefined} />);
+  // A number input's own width ignores its value, so a hidden sizer sets the
+  // number's: two digits of room at least, and the draft's own past that.
+  it('sizes the number to two digits at least, and to a longer draft', () => {
+    const view = render(
+      <Harness initial={2} min={undefined} max={undefined} normalize={undefined} />
+    );
     const { input } = field(view);
     const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
-    expect(sizer()?.textContent).toBe('02');
+    expect(sizer()?.textContent).toBe('00');
 
     type(input, '4096');
     expect(sizer()?.textContent).toBe('4096');
   });
 
-  it('makes room for minChars digits when asked', () => {
-    const view = render(<Harness initial={5} minChars={4} />);
-    const sizer = field(view).input.parentElement?.querySelector('[aria-hidden="true"]');
-    expect(sizer?.textContent).toBe('0005');
+  // A point is narrower than a digit: sized by its draft, 0.25 would sit in a
+  // narrower field than 1 does, and the buttons would move as it stepped.
+  it('makes room for minChars digits when asked, whatever the number holds', () => {
+    const view = render(
+      <Harness initial={5} min={undefined} max={undefined} normalize={undefined} minChars={4} />
+    );
+    const { input } = field(view);
+    const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
+    expect(sizer()?.textContent).toBe('0000');
+
+    type(input, '0.25');
+    expect(sizer()?.textContent).toBe('0000');
+
+    type(input, '1.125');
+    expect(sizer()?.textContent).toBe('1.125');
   });
 
   it('shows the unit inside the field, after the number', () => {

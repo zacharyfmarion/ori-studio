@@ -109,9 +109,9 @@ describe('classifyUpdateError', () => {
     );
     expect(classifyUpdateError('error decoding response body')).toBe('parse');
     expect(classifyUpdateError('missing field `platforms`')).toBe('parse');
-    expect(classifyUpdateError('invalid value for `pub_date`: unexpected trailing characters')).toBe(
-      'parse'
-    );
+    expect(
+      classifyUpdateError('invalid value for `pub_date`: unexpected trailing characters')
+    ).toBe('parse');
   });
 
   it('identifies transport failures, which are expected and silent', () => {
@@ -174,7 +174,10 @@ describe('runUpdateCheck', () => {
   });
 
   it('never puts the message in the event', async () => {
-    service.readUpdateEnvironment.mockResolvedValue({ installKind: 'app', selfUpdateSupported: true });
+    service.readUpdateEnvironment.mockResolvedValue({
+      installKind: 'app',
+      selfUpdateSupported: true,
+    });
     service.checkForUpdate.mockRejectedValue(new UpdateCheckError('connect', chain));
 
     await runUpdateCheck('automatic');
@@ -185,7 +188,10 @@ describe('runUpdateCheck', () => {
   });
 
   it('sends a manifest-class failure to Sentry, since it is the release and not the machine', async () => {
-    service.readUpdateEnvironment.mockResolvedValue({ installKind: 'app', selfUpdateSupported: true });
+    service.readUpdateEnvironment.mockResolvedValue({
+      installKind: 'app',
+      selfUpdateSupported: true,
+    });
     const failure = new UpdateCheckError('parse', 'missing field `platforms`');
     service.checkForUpdate.mockRejectedValue(failure);
 
@@ -217,7 +223,10 @@ describe('runUpdateCheck', () => {
   });
 
   it('counts a check that found nothing', async () => {
-    service.readUpdateEnvironment.mockResolvedValue({ installKind: 'app', selfUpdateSupported: true });
+    service.readUpdateEnvironment.mockResolvedValue({
+      installKind: 'app',
+      selfUpdateSupported: true,
+    });
     service.checkForUpdate.mockResolvedValue(null);
 
     await expect(runUpdateCheck('automatic')).resolves.toBe('none');

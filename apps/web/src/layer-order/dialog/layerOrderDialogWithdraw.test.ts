@@ -16,7 +16,11 @@ import {
   resetLayerOrderDialogGatewayForTest,
   withdrawLayerOrderDialog,
 } from './layerOrderDialogGateway';
-import { registerLayerOrderDialogMount, resetLayerOrderDialogStoreForTest, useLayerOrderDialogStore } from './layerOrderDialogStore';
+import {
+  registerLayerOrderDialogMount,
+  resetLayerOrderDialogStoreForTest,
+  useLayerOrderDialogStore,
+} from './layerOrderDialogStore';
 
 const REQUEST: LayerOrderRequest = {
   surface: 'fold_import',
@@ -30,6 +34,7 @@ const REQUEST: LayerOrderRequest = {
     xray: false,
     lineStyle: 'color',
     lineWidth: 1,
+    foldAngleDisplay: 'opacity',
   },
 };
 
@@ -53,7 +58,9 @@ describe('withdrawing a Layer order dialog', () => {
     registerLayerOrderDialogMount();
     const asked = new AbortController();
     asked.abort();
-    await expect(openLayerOrderDialog(REQUEST, { signal: asked.signal })).resolves.toEqual({ kind: 'cancelled' });
+    await expect(openLayerOrderDialog(REQUEST, { signal: asked.signal })).resolves.toEqual({
+      kind: 'cancelled',
+    });
     expect(useLayerOrderDialogStore.getState().opening).toBeNull();
   });
 

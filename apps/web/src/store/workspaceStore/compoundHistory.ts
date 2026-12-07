@@ -16,10 +16,10 @@ export function installCompoundHistory(store: StoreApi<WorkspaceState>): void {
     )
       return;
     const cpIds = new Set(
-      [...state.oristudioCpHistoryPast, ...state.oristudioCpHistoryFuture].map((e) => e.compoundId),
+      [...state.oristudioCpHistoryPast, ...state.oristudioCpHistoryFuture].map((e) => e.compoundId)
     );
     const diagramIds = new Set(
-      [...state.diagramHistory.past, ...state.diagramHistory.future].map((e) => e.compoundId),
+      [...state.diagramHistory.past, ...state.diagramHistory.future].map((e) => e.compoundId)
     );
     const cpPast = reachable(state.oristudioCpHistoryPast, diagramIds, 'past');
     const cpFuture = reachable(state.oristudioCpHistoryFuture, diagramIds, 'future');
@@ -47,7 +47,7 @@ export function installCompoundHistory(store: StoreApi<WorkspaceState>): void {
 function reachable<T extends { compoundId?: string }>(
   entries: T[],
   partners: Set<string | undefined>,
-  direction: 'past' | 'future',
+  direction: 'past' | 'future'
 ): T[] {
   const orphan = (entry: T) => entry.compoundId !== undefined && !partners.has(entry.compoundId);
   if (direction === 'past') {

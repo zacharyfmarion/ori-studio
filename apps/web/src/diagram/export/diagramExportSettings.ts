@@ -48,9 +48,13 @@ export const DEFAULT_DIAGRAM_EXPORT_SETTINGS: DiagramExportSettings = {
 export function normalizeDiagramExportSettings(source: unknown): DiagramExportSettings {
   const raw = source && typeof source === 'object' ? (source as Record<string, unknown>) : {};
   const fallback = DEFAULT_DIAGRAM_EXPORT_SETTINGS;
-  const oneOf = <T extends string | number>(value: unknown, options: readonly T[], otherwise: T): T =>
-    options.includes(value as T) ? (value as T) : otherwise;
-  const flag = (value: unknown, otherwise: boolean) => (typeof value === 'boolean' ? value : otherwise);
+  const oneOf = <T extends string | number>(
+    value: unknown,
+    options: readonly T[],
+    otherwise: T
+  ): T => (options.includes(value as T) ? (value as T) : otherwise);
+  const flag = (value: unknown, otherwise: boolean) =>
+    typeof value === 'boolean' ? value : otherwise;
   const number = flag(raw.number, fallback.number);
   const text = flag(raw.text, fallback.text);
   return {

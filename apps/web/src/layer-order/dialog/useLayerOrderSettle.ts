@@ -16,12 +16,37 @@
  *   (`applyLayerOrderSession`). The save changes nothing in the session, so a
  *   save the engine refuses (a record over its budget) keeps the dialog open
  *   with the reason, as it was.
+ * - **A held face** the Hold still pin moved always writes (the model's
+ *   `changed`, build decision 8): its `applied` answer carries `held`, the new
+ *   face from 1 and the order on screen the save read, for the host to fold
+ *   again from that face.
+ * - **The side** the folded pane shows, when it is not the host's, rides on
+ *   `applied` and `unchanged` alike, as the turn does
+ *   (`implementation-plans/fold-import-dialog-side.md`).
  */
 import { useCallback, useState } from 'react';
+import type { LayerOrderHeldAnswer } from '../../lib/layerOrder/layerOrderRequest';
 import type { LayerRefusal } from '../engine/layerOrderEngine';
-import type { LayerOrderApplyResult } from '../model/layerOrderState';
+import type { LayerSide } from '../engine/layerOrderWire';
+import type { LayerHeldMove, LayerOrderApplyResult } from '../model/layerOrderState';
 import { settleLayerOrderDialog, type LayerOrderDialogOpening } from './layerOrderDialogStore';
 import type { LayerOrderSession } from './useLayerOrderSession';
+
+/**
+ * A hold the pin moved, as the host hears it: the face as the kernel numbers
+ * it (from 1) and the order on screen, `relations`, read as Apply saved.
+ */
+export function layerOrderHeldAnswer(
+  moved: LayerHeldMove,
+  relations: Uint32Array
+): LayerOrderHeldAnswer {
+  return {
+    spot: { x: moved.spot.x, y: moved.spot.y },
+    startingFaceId: moved.face + 1,
+    sideChanged: moved.sideChanged,
+    relations,
+  };
+}
 
 /**
  * How an Apply went: the dialog is answered with a record (`applied`) or with
@@ -33,15 +58,22 @@ export type LayerOrderApplyOutcome = 'applied' | 'unchanged' | 'refused' | 'skip
 
 export interface LayerOrderSettle {
   readonly cancel: () => void;
-  /** Apply what the model decided Apply writes, and the turn it hands back, if any. Resolves how it went. */
-  readonly apply: (result: LayerOrderApplyResult, turnDeg?: number | null) => Promise<LayerOrderApplyOutcome>;
+  /** Apply what the model decided Apply writes, and the turn and side it hands back, if any. Resolves how it went. */
+  readonly apply: (
+    result: LayerOrderApplyResult,
+    turnDeg?: number | null,
+    side?: LayerSide | null
+  ) => Promise<LayerOrderApplyOutcome>;
   /** An Apply is saving: Apply waits, Cancel still closes. */
   readonly applying: boolean;
   /** Why the last Apply could not save, until the next. */
   readonly applyRefusal: LayerRefusal | null;
 }
 
-export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: LayerOrderSession): LayerOrderSettle {
+export function useLayerOrderSettle(
+  opening: LayerOrderDialogOpening,
+  session: LayerOrderSession
+): LayerOrderSettle {
   const [applying, setApplying] = useState(false);
   const [applyRefusal, setApplyRefusal] = useState<LayerRefusal | null>(null);
   const { id } = opening;
@@ -52,11 +84,16 @@ export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: L
   }, [id]);
 
   const apply = useCallback(
-    async (result: LayerOrderApplyResult, turnDeg: number | null = null): Promise<LayerOrderApplyOutcome> => {
+    async (
+      result: LayerOrderApplyResult,
+      turnDeg: number | null = null,
+      side: LayerSide | null = null
+    ): Promise<LayerOrderApplyOutcome> => {
       if (applying || status.kind !== 'ready') return 'skipped';
       const turn = turnDeg === null ? {} : { turnDeg };
+      const seen = side === null ? {} : { side };
       if (result.kind === 'no_change') {
-        settleLayerOrderDialog(id, { kind: 'unchanged', ...turn });
+        settleLayerOrderDialog(id, { kind: 'unchanged', ...turn, ...seen });
         return 'unchanged';
       }
       setApplying(true);
@@ -69,7 +106,19 @@ export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: L
         setApplyRefusal(answer.refusal);
         return 'refused';
       }
-      settleLayerOrderDialog(id, { kind: 'applied', applied: answer.applied, ...turn });
+      const { held } = result;
+      settleLayerOrderDialog(
+        id,
+        held
+          ? {
+              kind: 'applied',
+              applied: answer.applied,
+              turnDeg: held.turnDeg,
+              ...seen,
+              held: layerOrderHeldAnswer(held, answer.applied.relations),
+            }
+          : { kind: 'applied', applied: answer.applied, ...turn, ...seen }
+      );
       return 'applied';
     },
     [applying, id, save, status]

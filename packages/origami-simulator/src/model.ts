@@ -111,14 +111,18 @@ export class OrigamiModel {
     return {
       ...this.prepared.diagnostics,
       maxEdgeStrain: max,
-      averageEdgeStrain: this.prepared.edgesVertices.length ? total / this.prepared.edgesVertices.length : 0,
+      averageEdgeStrain: this.prepared.edgesVertices.length
+        ? total / this.prepared.edgesVertices.length
+        : 0,
     };
   }
 
   private pointTuples(source: Float32Array): Array<[number, number, number]> {
     const points: Array<[number, number, number]> = [];
     for (let index = 0; index < source.length; index += 3) {
-      points.push(normalizePoint([source[index] ?? 0, source[index + 1] ?? 0, source[index + 2] ?? 0]));
+      points.push(
+        normalizePoint([source[index] ?? 0, source[index + 1] ?? 0, source[index + 2] ?? 0])
+      );
     }
     return points;
   }
@@ -223,15 +227,8 @@ function distanceToLine3D(
   return magnitude(cross(ap, ab)) / length;
 }
 
-function cross(
-  a: [number, number, number],
-  b: [number, number, number]
-): [number, number, number] {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
+function cross(a: [number, number, number], b: [number, number, number]): [number, number, number] {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
 function magnitude(vector: [number, number, number]): number {

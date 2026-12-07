@@ -10,7 +10,7 @@
  *
  * React-free, store-free and DOM-free.
  */
-import type { DiagramPaperFaces } from './diagramDocument';
+import type { DiagramPaperCrease, DiagramPaperFaces } from './diagramDocument';
 
 /** The most a stored scene may be, as JSON: D2's per-step budget, with room. A capture's faces are held to it too. */
 export const SCENE_JSON_MAX_BYTES = 4 * 1024 * 1024;
@@ -19,7 +19,14 @@ export const SCENE_JSON_MAX_BYTES = 4 * 1024 * 1024;
 export const NEWER_PAPER_FACES: unique symbol = Symbol('newer paper faces');
 
 /** The fields a stored `paperFaces` is written with; any other makes its step a newer build's. */
-const PAPER_FACES_KEYS: ReadonlySet<string> = new Set(['points', 'rings', 'levels', 'triangles', 'drawn']);
+const PAPER_FACES_KEYS: ReadonlySet<string> = new Set([
+  'points',
+  'rings',
+  'levels',
+  'triangles',
+  'drawn',
+  'creases',
+]);
 
 /**
  * A flat capture's `paperFaces` (Revision 2): a string of JSON holding each
@@ -46,27 +53,70 @@ export function readPaperFaces(
   if (!Array.isArray(points) || !Array.isArray(rings) || !Array.isArray(levels)) return null;
   if (rings.length !== levels.length) return null;
   const isPoint = (point: unknown) =>
-    Array.isArray(point) && point.length === 4 && point.every((value) => typeof value === 'number' && Number.isFinite(value));
+    Array.isArray(point) &&
+    point.length === 4 &&
+    point.every((value) => typeof value === 'number' && Number.isFinite(value));
   if (!points.every(isPoint)) return null;
   const isRing = (ring: unknown) =>
     Array.isArray(ring) &&
     (ring.length === 0 || ring.length >= 3) &&
     ring.every((index) => Number.isInteger(index) && index >= 0 && index < points.length);
-  if (!rings.every(isRing) || !levels.every((level) => Number.isInteger(level) && level >= 0)) return null;
+  if (!rings.every(isRing) || !levels.every((level) => Number.isInteger(level) && level >= 0))
+    return null;
   const faces = { points, rings, levels } as DiagramPaperFaces;
   if (parsed.triangles !== undefined) {
     const triangles = parsed.triangles;
-    if (!Array.isArray(triangles) || triangles.length !== rings.length || !triangles.every((list, face) =>
-      Array.isArray(list) && list.every(triangle => Array.isArray(triangle) && triangle.length === 3 &&
-        triangle.every(v => Number.isInteger(v) && v >= 0 && v < rings[face].length)))) return null;
+    if (
+      !Array.isArray(triangles) ||
+      triangles.length !== rings.length ||
+      !triangles.every(
+        (list, face) =>
+          Array.isArray(list) &&
+          list.every(
+            (triangle) =>
+              Array.isArray(triangle) &&
+              triangle.length === 3 &&
+              triangle.every((v) => Number.isInteger(v) && v >= 0 && v < rings[face].length)
+          )
+      )
+    )
+      return null;
     faces.triangles = triangles;
   }
   if (parsed.drawn !== undefined) {
     const drawn = parsed.drawn;
-    if (!Array.isArray(drawn) || drawn.length !== rings.length || !drawn.every((ring, face) =>
-      Array.isArray(ring) && ring.length === rings[face].length && ring.every(p =>
-        Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && Number.isFinite(n))))) return null;
+    if (
+      !Array.isArray(drawn) ||
+      drawn.length !== rings.length ||
+      !drawn.every(
+        (ring, face) =>
+          Array.isArray(ring) &&
+          ring.length === rings[face].length &&
+          ring.every(
+            (p) =>
+              Array.isArray(p) &&
+              p.length === 2 &&
+              p.every((n) => typeof n === 'number' && Number.isFinite(n))
+          )
+      )
+    )
+      return null;
     faces.drawn = drawn;
+  }
+  if (parsed.creases !== undefined) {
+    const creases = parsed.creases;
+    const isCrease = (crease: unknown) =>
+      Array.isArray(crease) &&
+      crease.length === 6 &&
+      Number.isInteger(crease[0]) &&
+      crease[0] >= 0 &&
+      crease[0] < rings.length &&
+      crease.slice(1, 5).every((value) => typeof value === 'number' && Number.isFinite(value)) &&
+      Number.isInteger(crease[5]) &&
+      crease[5] >= 0 &&
+      crease[5] <= 3;
+    if (!Array.isArray(creases) || !creases.every(isCrease)) return null;
+    faces.creases = creases as DiagramPaperCrease[];
   }
   return { json: JSON.stringify(faces), faces };
 }

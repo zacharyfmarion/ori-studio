@@ -18,12 +18,7 @@ import { pickVertexTool } from './pickVertexTool';
  * gesture to preview. It lives here anyway because everything else about it is
  * the same — one engine, looked up by mode, fed by the surface adapter.
  */
-export type ToolInputMode =
-  | 'drag-line'
-  | 'drag-box'
-  | 'drag-path'
-  | 'drag-vertex'
-  | 'pick-vertex';
+export type ToolInputMode = 'drag-line' | 'drag-box' | 'drag-path' | 'drag-vertex' | 'pick-vertex';
 
 // State shapes differ per engine; the runtime type-erases them, so the registry
 // holds engines by their common interface.

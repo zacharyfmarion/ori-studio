@@ -19,6 +19,7 @@ import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dRefusal,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
@@ -30,15 +31,20 @@ import {
   defaultFolded3dCamera,
   folded3dFrameRadius,
   type FoldedFigureCamera,
-} from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
-import { folded3dFigureScene } from '../../cp-workspace/folded/folded3dStoredScene';
+} from '../../paper3d/folded3dCamera';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
+import {
+  settledFolded3dFigureScene,
+  type Folded3dSceneFold,
+} from '../../cp-workspace/folded/folded3dStoredScene';
+import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { foldedFigureExportDocument } from '../../cp-workspace/folded/foldedFigureExport';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
+import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
+import { heldStartingFace, type FoldHold } from '../../lib/cpFoldRuntime';
 import {
-  openFold,
   hasFoldedLayerOrder,
   readFoldedPicture,
   type CpFoldRuntime,
@@ -49,17 +55,24 @@ import type { Point } from '../../lib/geometry';
 import type { LayerOrderLossCause } from '../../layer-order/host/hostEngineGateway';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
+import { foldAppliedOrderHeldAt, type AppliedHold } from '../../lib/layerOrder/layerOrderFold';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
-import { DEFAULT_FOLDED_MODEL, foldedFigureModelFromOrieditaMetadata } from '../../lib/orieditaNativeMetadata';
+import {
+  DEFAULT_FOLDED_MODEL,
+  foldedFigureModelFromOrieditaMetadata,
+} from '../../lib/orieditaNativeMetadata';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
 import {
   creasePatternSide,
   creasesFlipped,
+  spreadFailedOf,
+  spreadFailedRender,
   type DiagramCpRender,
   type DiagramCpScope,
   type DiagramCpSource,
   type DiagramCreasePatternRender,
   type DiagramFixedPicture,
+  type DiagramFlatRender,
   type DiagramLayerSpread,
   type DiagramPaperFaces,
   type DiagramScenePicture,
@@ -78,12 +91,15 @@ import { sanitizeSvg, SVG_STORED_MAX_BYTES, type SanitizeEnv } from '../upload/s
 import {
   chooseStepCreases,
   creasesFingerprint,
+  drawnLinesFingerprint,
   followedScope,
   type KnownCreases,
   type StepCreases,
 } from './captureCreases';
 import { creasesThumbnail } from './captureThumbnail';
 import { CAPTURE_PX_PER_UNIT, storableScene, turnClockwise } from './captureGeometry';
+import { foldHeldFlat, type HeldFlatRefusal, type ReheldOrderEngine } from './captureHold';
+import { foldsHeld, sheetHoldOf, stepFoldPlan, type StepHoldRequest } from './stepHold';
 import {
   foldAppliedOrder,
   foldWithLayerOrder,
@@ -94,6 +110,12 @@ import {
   type StepLayerOrder,
 } from './captureLayerOrder';
 import { flatPaperFaces } from './capturePaperFaces';
+import {
+  carriedFlatPose,
+  foldOfScene,
+  type CarriedFlatPose,
+  type PoseCarrySource,
+} from './poseCarry';
 import { creasePatternScene } from './creasePatternScene';
 
 /**
@@ -101,9 +123,26 @@ import { creasePatternScene } from './creasePatternScene';
  * the 3D fold beside it. Bound to one fold run, so a Stop reaches it.
  */
 export interface CpCaptureRuntime extends CpFoldRuntime {
+  /** The 3D fold of `lineIds`, holding face `startingFace` (from 1) still, as `openFold` holds a flat one. */
   fold3d: (
     lineIds: number[],
-    model: OristudioCpFoldedFigureModel | undefined
+    model: OristudioCpFoldedFigureModel | undefined,
+    startingFace: number
+  ) => Promise<OristudioCpFold3dFoldResult>;
+  /**
+   * {@link fold3d} with a layer order given with the creases (a 3D Send to
+   * Edit from Fold), drawn rather than searched for, holding face
+   * `startingFace` (from 1) still as {@link fold3d} does: the order names
+   * the side of the paper each face lies on, not a frame, so it reads the
+   * same whichever face holds still (`oristudio-cp`'s `folding3d/given.rs`).
+   * Rejects with `fold_3d_given_order` when it does not fit them. Absent
+   * where the kernel has no such call: a capture then searches.
+   */
+  fold3dWithOrder?: (
+    lineIds: number[],
+    order: OristudioCpFold3dGivenOrder,
+    model: OristudioCpFoldedFigureModel | undefined,
+    startingFace: number
   ) => Promise<OristudioCpFold3dFoldResult>;
   fold3dAnother: (handle: number) => Promise<OristudioCpFold3dStepResult>;
   /** The document's aux lines carried onto a 3D figure, or null when it has none. */
@@ -120,7 +159,13 @@ export const SCENE_BUDGET_BYTES = 2 * 1024 * 1024;
  */
 export type CapturedPicture =
   | { kind: 'picture'; picture: DiagramScenePicture | DiagramFixedPicture }
-  | { kind: 'over-budget'; scene: PaperScene; paperScale: number | null };
+  | {
+      kind: 'over-budget';
+      scene: PaperScene;
+      paperScale: number | null;
+      /** The fold drawn unspread for a Default spread its layers could not take, as a scene's (`spreadFailed`). */
+      spreadFailed?: true;
+    };
 
 /**
  * The folded-figure model a capture folds with: the document's own (a reopened
@@ -157,7 +202,8 @@ export function storeScene(
   if (sceneJson === null || stored.items.length === 0) {
     throw new Error('The capture produced nothing to draw');
   }
-  if (sceneJson.length > SCENE_BUDGET_BYTES) return { kind: 'over-budget', scene: stored, paperScale };
+  if (sceneJson.length > SCENE_BUDGET_BYTES)
+    return { kind: 'over-budget', scene: stored, paperScale };
   const paperFaces = faces ? storedPaperFaces(faces) : null;
   return {
     kind: 'picture',
@@ -177,10 +223,16 @@ export function storeScene(
  * at rest (a {@link SimulateFlat} bound to the region, {@link flatStill}) or
  * where Pose's solver holds it now. Null when there is no model to draw.
  */
-export type StillScene = (view: DiagramSimulatedView, style: PaperStyle) => Promise<PaperScene | null>;
+export type StillScene = (
+  view: DiagramSimulatedView,
+  style: PaperStyle
+) => Promise<PaperScene | null>;
 
 /** The flat sheet of a step's region, as a {@link StillScene}; absent with no simulator to ask. */
-export function flatStill(simulateFlat: SimulateFlat | undefined, creases: StepCreases): StillScene | undefined {
+export function flatStill(
+  simulateFlat: SimulateFlat | undefined,
+  creases: StepCreases
+): StillScene | undefined {
   return simulateFlat && ((view, style) => simulateFlat(creases.sheet, view, style));
 }
 
@@ -234,7 +286,12 @@ export async function readFlatPicture(
   env?: SanitizeEnv,
   spread?: LayerSpreadOptions
 ): Promise<CapturedPicture> {
-  return captureFlatPicture(await readFoldedPicture(runtime, handle, state.displayStyle), rotationDeg, env, spread);
+  return captureFlatPicture(
+    await readFoldedPicture(runtime, handle, state.displayStyle),
+    rotationDeg,
+    env,
+    spread
+  );
 }
 
 /**
@@ -251,7 +308,8 @@ export function flatPicture(
   spread?: LayerSpreadOptions,
   { faces = true, connected }: { faces?: boolean; connected?: PreparedConnectedSpread } = {}
 ): CapturedPicture {
-  if (scene && scene.faces.length > 0) return flatScenePicture(scene, rotationDeg, spread, { faces, connected });
+  if (scene && scene.faces.length > 0)
+    return flatScenePicture(scene, rotationDeg, spread, { faces, connected });
   const page = foldedFigureExportDocument(snapshot, { showBackgroundColor: false, rotationDeg });
   if (!page) throw new Error('The folded figure produced nothing to draw');
   return { kind: 'picture', picture: fixedPicture(page.svg, env) };
@@ -268,35 +326,55 @@ export function flatScenePicture(
   scene: OristudioCpFoldedPaperScene,
   rotationDeg: number,
   spread?: LayerSpreadOptions,
-  { faces = true, connected, resolved, presentation }: { faces?: boolean; connected?: PreparedConnectedSpread; resolved?: PaperScene; presentation?: SpreadPresentation } = {}
+  {
+    faces = true,
+    connected,
+    resolved,
+    presentation,
+  }: {
+    faces?: boolean;
+    connected?: PreparedConnectedSpread;
+    resolved?: PaperScene;
+    presentation?: SpreadPresentation;
+  } = {}
 ): CapturedPicture {
   const turn = turnClockwise(rotationDeg);
   const toScenePx = (point: Point): ScenePoint => {
     const turned = turn(point);
     return [turned.x * CAPTURE_PX_PER_UNIT, turned.y * CAPTURE_PX_PER_UNIT];
   };
-  const flat = resolved ?? foldedFlatPaperScene(scene, {
-    connected, presentation,
-    markHidden: !spread,
-    toScenePx,
-    scale: CAPTURE_PX_PER_UNIT,
-    ...(spread ? { spread } : {}),
-  });
+  const flat =
+    resolved ??
+    foldedFlatPaperScene(scene, {
+      connected,
+      presentation,
+      markHidden: !spread,
+      toScenePx,
+      scale: CAPTURE_PX_PER_UNIT,
+      ...(spread ? { spread } : {}),
+    });
   const paperFaces = faces ? flatPaperFaces(scene, toScenePx, CAPTURE_PX_PER_UNIT) : null;
   if (paperFaces && connected && spread?.kind === 'connected') {
     paperFaces.drawn = connected.source.input.faces.map((_, face) => {
-      const item = flat.items.find(item => item.kind === 'face' && item.face === face);
-      return item?.kind === 'face' ? item.rings[0]!.map(p => [...p] as [number, number]) : [];
+      const item = flat.items.find((item) => item.kind === 'face' && item.face === face);
+      return item?.kind === 'face' ? item.rings[0]!.map((p) => [...p] as [number, number]) : [];
     });
     paperFaces.triangles = connected.source.input.faces.map(() => []);
     connected.source.input.triangles.forEach((triangle, index) => {
       const face = connected.source.input.triangleFaces[index]!;
       const ring = connected.source.input.faces[face]!;
-      paperFaces.triangles![face]!.push(triangle.map(v => ring.indexOf(v)) as [number, number, number]);
+      paperFaces.triangles![face]!.push(
+        triangle.map((v) => ring.indexOf(v)) as [number, number, number]
+      );
     });
   }
-  const spatial=spread?.kind==='connected' && connected && presentation?.kind==='perspective';
-  return storeScene(flat, spatial ? null : CAPTURE_PX_PER_UNIT, null, spatial ? undefined : paperFaces ?? undefined);
+  const spatial = spread?.kind === 'connected' && connected && presentation?.kind === 'perspective';
+  return storeScene(
+    flat,
+    spatial ? null : CAPTURE_PX_PER_UNIT,
+    null,
+    spatial ? undefined : (paperFaces ?? undefined)
+  );
 }
 
 /**
@@ -307,8 +385,15 @@ export function fixedPicture(svg: string, env?: SanitizeEnv): DiagramFixedPictur
   const key = `fixed-${digest(svg)}`;
   const result = sanitizeSvg(svg, { idPrefix: key, mode: 'load', env });
   if (!result.ok) throw new Error(`The folded figure's drawing did not sanitize: ${result.error}`);
-  if (result.svg.length > SVG_STORED_MAX_BYTES) throw new Error('The folded figure is too detailed to keep');
-  return { kind: 'fixed', svg: result.svg, widthPx: result.widthPx, heightPx: result.heightPx, key };
+  if (result.svg.length > SVG_STORED_MAX_BYTES)
+    throw new Error('The folded figure is too detailed to keep');
+  return {
+    kind: 'fixed',
+    svg: result.svg,
+    widthPx: result.widthPx,
+    heightPx: result.heightPx,
+    key,
+  };
 }
 
 /**
@@ -317,25 +402,40 @@ export function fixedPicture(svg: string, env?: SanitizeEnv): DiagramFixedPictur
  * Its scale is approximate — the camera has perspective — so it carries no
  * paper scale, and is fitted to its cell (D10). It records the light it was
  * built under, so a change of style can say it needs refreshing (D5).
+ *
+ * The fold is an Edit figure's, or a Fold state's spatial payload — Edit's
+ * render model with Fold's order as its stacks — which passed Edit's gate
+ * (`foldStep3dPicture.ts`): one path for both. `signal` stops it, rejecting
+ * with an `AbortError`: before a picture at rest is built, which then runs to
+ * its end, and while a spread is solved or drawn (`settledFolded3dFigureScene`).
  */
-export function capture3dPicture(
-  fold: { snapshot: OristudioCpFold3dStepResult['snapshot']; render: OristudioCpFold3dStepResult['render'] },
+export async function capture3dPicture(
+  fold: { snapshot: Folded3dSceneFold; render: OristudioCpFold3dStepResult['render'] },
   camera: FoldedFigureCamera,
   style: DiagramStyle,
-  aux: OristudioCpFolded3dAuxLines | null
-): CapturedPicture {
+  aux: OristudioCpFolded3dAuxLines | null,
+  spread?: SpatialSpread,
+  signal?: AbortSignal
+): Promise<CapturedPicture> {
+  if (signal?.aborted) throw new DOMException('Capture cancelled', 'AbortError');
   const drawn = diagramPaperStyle(style);
-  const scene = folded3dFigureScene(
+  const scene = await settledFolded3dFigureScene(
     {
       camera,
       displayStyle: 'Paper5',
       folded3d: fold.snapshot,
+      spread,
       frameRadius: folded3dFrameRadius(fold.render),
     },
     fold.render,
-    { style: drawn, space: 'document', markHidden: true, aux }
+    { style: drawn, space: 'document', markHidden: true, aux },
+    signal
   );
   if (!scene) throw new Error('The folded figure produced nothing to draw');
+  // A raster fallback is a transient scene, never raw SVG stored in a file.
+  // The existing keptPicture boundary turns it into a validated PNG asset.
+  if (scene.items.some((item) => item.kind === 'markup'))
+    return { kind: 'over-budget', scene, paperScale: null };
   return storeScene(scene, null, folded3dSceneStyleKey(drawn));
 }
 
@@ -348,14 +448,59 @@ function renderForRoute(
   route: 'flat' | 'spatial',
   spread: DiagramLayerSpread | undefined
 ): DiagramCpRender {
-  if (render.mode === 'crease-pattern' || render.mode === 'simulated' || render.mode === 'defox') return render;
+  if (render.mode === 'crease-pattern' || render.mode === 'simulated' || render.mode === 'defox')
+    return render;
   if (route === 'flat') {
     return render.mode === 'folded-flat'
       ? render
-      : { mode: 'folded-flat', side: render.side, rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) };
+      : {
+          mode: 'folded-flat',
+          side: render.side,
+          rotationDeg: 0,
+          foldCase: 1,
+          ...(spread ? { spread } : {}),
+        };
   }
   if (render.mode === 'folded-3d') return render;
   return { mode: 'folded-3d', side: render.side, camera: defaultCaptureCamera(render.side) };
+}
+
+/**
+ * The layer order Fold sent with a pattern's creases (a 3D Send to Edit), as
+ * the Edit figure of the send keeps it, for the creases a capture folds by
+ * their line ids; null when no figure holds one for exactly those creases.
+ */
+export type CaptureGivenOrder = (lineIds: readonly number[]) => OristudioCpFold3dGivenOrder | null;
+
+/**
+ * A capture's 3D fold of `lineIds`, holding face `startingFace` (from 1)
+ * still (`heldStartingFace`): in the layer order Fold sent with them, drawn
+ * as Edit's figure of the send draws it (`folded_figure_fold_3d_with_order`,
+ * `implementation-plans/fold-3d-folds.md`, "Send to Edit"), where one was
+ * sent; Edit's own search otherwise, or where the order no longer fits the
+ * creases (an edit since: `fold_3d_given_order`). Either way from the same
+ * face, so a step's 3D picture holds what its flat one would. Any other
+ * failure is the capture's.
+ */
+export async function capture3dFold(
+  runtime: CpCaptureRuntime,
+  lineIds: number[],
+  model: OristudioCpFoldedFigureModel,
+  startingFace: number,
+  order: OristudioCpFold3dGivenOrder | null
+): Promise<OristudioCpFold3dFoldResult> {
+  if (order && runtime.fold3dWithOrder) {
+    try {
+      return await runtime.fold3dWithOrder(lineIds, order, model, startingFace);
+    } catch (error) {
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? (error as { code: unknown }).code
+          : null;
+      if (code !== 'fold_3d_given_order') throw error;
+    }
+  }
+  return runtime.fold3d(lineIds, model, startingFace);
 }
 
 /** The camera a new 3D picture is taken from: Edit's, from the side asked for. */
@@ -409,6 +554,8 @@ export type CaptureLayerOrder =
       applied: LayerOrderApplied;
       /** The step's paper frame the dialog's record was made in (`stepFoldSource`). */
       frame: PaperFrame;
+      /** Where the dialog's Hold still pin moved the step's hold: the order is folded from that face (P5). */
+      held?: AppliedHold;
     };
 
 export interface CaptureStepRequest {
@@ -443,9 +590,39 @@ export interface CaptureStepRequest {
   /**
    * The saved Defox view the capture replaces (its render's snapshot): a flat
    * fold is shown as the view showed it, its side up and its turn
-   * (`defoxViewPose.ts`). Absent for every other step.
+   * (`defoxViewPose.ts`), in place of `carry`. Absent for every other step.
    */
   defoxView?: string;
+  /**
+   * For a step starting its flat pose afresh, the step before's page
+   * (`poseCarryFor`): folded flat, the step takes the pose that keeps the
+   * most paper where that step showed it, not `render`'s side and turn.
+   * Absent for every capture of a pose the step has: a Refresh, a Relink,
+   * a pose it remembers.
+   */
+  carry?: PoseCarrySource | null;
+  /**
+   * The face its fold holds still (`stepHold.ts`): a link made now records
+   * its sheet's; Refresh and the captures outside Pose bring the step to it;
+   * the Layer order dialog's Apply keeps the step's own.
+   */
+  hold: StepHoldRequest;
+  /** Every sheet's picked spot, as Edit keeps them (`oristudioCpHeldSpots`); none for a document of the caller's own. */
+  heldSpots: readonly HeldSpotEntry[];
+  /**
+   * The host engine, for a fold moved to another face whose step keeps no
+   * record: a record of no constraints of the order it shows
+   * (`captureHold.ts`). Absent, none can be made, and a move whose fold may
+   * show another order is refused (`order-not-kept`).
+   */
+  reheld?: ReheldOrderEngine;
+  /**
+   * The layer order Fold sent with the creases, when an Edit figure of a 3D
+   * Send to Edit holds one: a 3D fold of them is drawn in it rather than
+   * searched for (`capture3dFold`), from the face `hold` names. Absent,
+   * every 3D capture searches.
+   */
+  givenOrder?: CaptureGivenOrder;
 }
 
 export type CaptureStepResult =
@@ -454,6 +631,8 @@ export type CaptureStepResult =
       /** The step's new source: its fingerprint, thumbnail and render as captured. */
       source: DiagramCpSource;
       captured: CapturedPicture;
+      /** How the carry went, when one was asked and the step folded flat (`carriedFlatPose`). */
+      carried?: CarriedFlatPose;
       /** The fold found no layer order, and the picture is its transparent development. */
       noLayerOrder: boolean;
       /**
@@ -472,9 +651,19 @@ export type CaptureStepResult =
   | { status: 'needs-attention'; layerOrder: string; attention: LayerOrderAttention }
   /**
    * An order the Layer order dialog applied that the kernel cannot draw
-   * (D3): nothing changes, and no record is written.
+   * (D3), or the order a step shows, which the kernel would not fold from
+   * the face its sheet holds now: nothing changes, and no record is written.
+   * `unheld`: the face the dialog's pin picked, which the kernel could not
+   * hold the step's creases by.
    */
-  | { status: 'order-refused' }
+  | { status: 'order-refused'; unheld?: true }
+  /**
+   * A step moved to the face its sheet holds now, whose fold may show
+   * another order than its picture's, and no record of that order could be
+   * made (`captureHold.ts`): drawn without one, nothing would fold it again.
+   * Nothing changes: the step keeps its picture and its face, out of date.
+   */
+  | { status: 'order-not-kept' }
   /**
    * The host engine was not there to restore the step's record — offline
    * (`unavailable`), or it crashed: nothing was checked, and nothing changes.
@@ -491,9 +680,9 @@ export type CaptureStepResult =
   | { status: 'unavailable' };
 
 /**
- * A render as a capture stores it: without Pose's stored mesh, which a newer
- * build wrote for the picture this capture replaces (Refresh and Refresh All
- * ask with the step's render as it stands, Relink with it at 0%).
+ * A render as a capture stores it: without Pose's stored positions, which were
+ * the picture's this capture replaces (Refresh and Refresh All ask with the
+ * step's render as it stands, Relink with it at 0%).
  */
 function withoutPoseMesh(render: DiagramCpRender): DiagramCpRender {
   if (render.mode !== 'simulated' || render.shape === undefined) return render;
@@ -532,15 +721,28 @@ export async function captureStep(
   // Found where it moved to, the link follows it.
   const scope = followedScope(request.scope, creases);
   // The record the step keeps, carried on every source a capture makes; null for none.
-  const kept = request.layerOrder?.kind === 'record' ? stepLayerOrderOf(request.layerOrder.json) : null;
-  const source = (render: DiagramCpRender, layerOrder: StepLayerOrder | null = kept): DiagramCpSource => {
+  const kept =
+    request.layerOrder?.kind === 'record' ? stepLayerOrderOf(request.layerOrder.json) : null;
+  // The face its fold holds still, and what its source records of it (`stepHold.ts`).
+  const plan = stepFoldPlan(
+    request.hold,
+    sheetHoldOf(document, sheets, creases, request.heldSpots)
+  );
+  const source = (
+    render: DiagramCpRender,
+    layerOrder: StepLayerOrder | null = kept
+  ): DiagramCpSource => {
+    const drawnFingerprint = drawnLinesFingerprint(creases, render);
+    const held = foldsHeld(render) ? plan.held : plan.kept;
     const stored = storedCpSource({
       kind: 'cp',
       scope,
       fingerprint: creasesFingerprint(creases, render),
+      ...(drawnFingerprint ? { drawnFingerprint } : {}),
       thumbnail,
       render: withoutPoseMesh(render),
       ...(layerOrder ? { layerOrder: layerOrder.json } : {}),
+      ...(held ? { held } : {}),
     });
     if (!stored) throw new Error('The capture made a link the file cannot read');
     return stored;
@@ -549,7 +751,11 @@ export async function captureStep(
    * A picture that folds nothing flat: the record goes with it as it is,
    * nothing checked, or flagged waiting for creases that fold in 3D.
    */
-  const unfolded = (render: DiagramCpRender, picture: CapturedPicture, routed3d = false): CaptureStepResult => {
+  const unfolded = (
+    render: DiagramCpRender,
+    picture: CapturedPicture,
+    routed3d = false
+  ): CaptureStepResult => {
     const layerOrder = kept && routed3d ? routed3dLayerOrder(kept) : kept;
     return {
       status: 'captured',
@@ -572,7 +778,11 @@ export async function captureStep(
   if (request.render.mode === 'simulated') {
     // A fold % above 0 is a solver's settling, which only a Pose holds (D19).
     if (request.render.foldPercent > 0) return { status: 'needs-pose' };
-    const picture = await captureSimulated(flatStill(request.simulateFlat, creases), request.render.view, style);
+    const picture = await captureSimulated(
+      flatStill(request.simulateFlat, creases),
+      request.render.view,
+      style
+    );
     return picture ? unfolded(request.render, picture) : { status: 'unavailable' };
   }
 
@@ -582,13 +792,27 @@ export async function captureStep(
 
   if (render.mode === 'folded-3d') {
     // Folded front up: a 3D figure's side is where the camera stands, and the
-    // camera is the render's (`antipodalCamera`), as in Edit.
-    const result = await runtime.fold3d(route.lineIds, captureModel(document, 'front'));
+    // camera is the render's (`antipodalCamera`), as in Edit. From the face the
+    // step holds, in the order Fold sent with the creases, where it sent one,
+    // as Edit's figure of the send is.
+    const face = await heldStartingFace(runtime, route.lineIds, plan.now);
+    const order = request.givenOrder?.(route.lineIds) ?? null;
+    const result = await capture3dFold(
+      runtime,
+      route.lineIds,
+      captureModel(document, 'front'),
+      face,
+      order
+    );
     if (result.status === 'refused') return { status: 'refused', refusal: result.refusal };
     try {
       const aux = await runtime.aux3d(result.handle);
       // Its record waits for the creases to fold flat again (D13).
-      return unfolded(render, capture3dPicture(result, render.camera, style, aux), true);
+      return unfolded(
+        render,
+        await capture3dPicture(result, render.camera, style, aux, render.spread),
+        true
+      );
     } finally {
       await runtime.free(result.handle);
     }
@@ -596,51 +820,223 @@ export async function captureStep(
 
   if (render.mode !== 'folded-flat') throw new Error('unreachable: the render was routed');
   if (request.layerOrder) {
-    return captureInLayerOrder(runtime, request.layerOrder, kept, route.lineIds, captureModel(document, render.side), {
-      render,
-      env,
-      source,
-    });
+    return captureInLayerOrder(
+      runtime,
+      request.layerOrder,
+      kept,
+      route.lineIds,
+      captureModel(document, render.side),
+      {
+        render,
+        env,
+        source,
+        hold: plan.now,
+      }
+    );
   }
-  const folded = await openFold(runtime, route.lineIds, captureModel(document, render.side));
-  try {
-    let state: Omit<FoldedFigureState, 'handle'> = folded;
-    let foldCase = 1;
-    if (render.foldCase > 1) {
-      state = await runtime.foldToCase(folded.handle, render.foldCase);
-      foldCase = Math.max(1, Math.min(render.foldCase, state.discoveredCases));
+  /**
+   * The creases folded flat on a side from the face the step holds, at its
+   * case — the kernel's own order, or the order it showed moved to another
+   * face (`foldHeldFlat`) — with its picture; or why that move was not drawn.
+   */
+  const foldFlat = async (side: 'front' | 'back') => {
+    const folded = await foldHeldFlat(
+      runtime,
+      plan,
+      route.lineIds,
+      captureModel(document, side),
+      render.foldCase,
+      request.reheld
+    );
+    if (folded.kind !== 'folded') return folded;
+    try {
+      return {
+        ...folded,
+        picture: await readFoldedPicture(runtime, folded.handle, folded.state.displayStyle),
+      };
+    } catch (error) {
+      await runtime.free(folded.handle);
+      throw error;
     }
-    let picture = await readFoldedPicture(runtime, folded.handle, state.displayStyle);
-    // A saved Defox view replaced: the fold shown as the view showed it.
-    const posed = request.defoxView
-      ? await asDefoxShowed(request.defoxView, render, picture.scene ?? null, async (side) => {
-          state = { ...state, ...(await runtime.setModel(folded.handle, captureModel(document, side))) };
-          picture = await readFoldedPicture(runtime, folded.handle, state.displayStyle);
-          return picture.scene ?? null;
+  };
+  const first = await foldFlat(render.side);
+  if (first.kind !== 'folded') return notMoved(first);
+  let held = first;
+  try {
+    let posed: DiagramFlatRender = render;
+    // A saved Defox view replaced: the fold shown as the view showed it, over on the other side when it must be.
+    const shown = request.defoxView
+      ? await asDefoxShowed(request.defoxView, render, held.picture.scene ?? null, async (side) => {
+          const over = await foldFlat(side);
+          if (over.kind !== 'folded') return null;
+          await runtime.free(held.handle);
+          held = over;
+          return { scene: held.picture.scene ?? null };
         })
-      : render;
-    const captured = await captureFlatPicture(picture, posed.rotationDeg, env, posed.spread, posed.presentation);
+      : null;
+    if (shown) posed = shown;
+    // Otherwise a fresh flat pose starts where the step before left the paper: turned, and over onto the other side when it must be.
+    const fold =
+      !shown && request.carry && held.picture.scene ? foldOfScene(held.picture.scene) : null;
+    let carried =
+      request.carry && fold ? carriedFlatPose(request.carry, fold, render.side) : undefined;
+    if (carried?.status === 'carried') {
+      const onto = carried.side === render.side ? held : await foldFlat(carried.side);
+      if (onto.kind === 'folded') {
+        if (onto !== held) {
+          await runtime.free(held.handle);
+          held = onto;
+        }
+        posed = { ...render, side: carried.side, rotationDeg: carried.rotationDeg };
+      } else {
+        // The other side would not fold from the face it holds: the pose asked, as if nothing were carried.
+        carried = undefined;
+      }
+    }
+    const { state, foldCase, picture } = held;
+    const captured = await captureFlatPicture(
+      picture,
+      posed.rotationDeg,
+      env,
+      posed.spread,
+      posed.presentation
+    );
     const noLayerOrder = !hasFoldedLayerOrder(state) || !picture.scene?.faces.length;
-    return { status: 'captured', source: source({ ...posed, foldCase }), captured, noLayerOrder, attention: null };
+    const drawn = capturedSpreadFailed(captured) ? spreadFailedRender(posed) : posed;
+    // A record a move to another face made of the order it kept, carried from here on.
+    return {
+      status: 'captured',
+      source: source({ ...drawn, foldCase }, held.layerOrder),
+      captured,
+      ...(carried ? { carried } : {}),
+      noLayerOrder,
+      attention: null,
+    };
   } finally {
-    await runtime.free(folded.handle);
+    await runtime.free(held.handle);
   }
 }
 
-/** Cold capture prepares once; subsequent amount/camera edits use the shared cache. */
-export async function captureFlatPicture(picture: FoldedPicture, rotationDeg: number, env?: SanitizeEnv, spread?: LayerSpreadOptions, presentation?: SpreadPresentation): Promise<CapturedPicture> {
-  if (spread?.kind !== 'connected' || !picture.scene) return flatPicture(picture, rotationDeg, env, spread);
+/** What a capture says of a fold moved to another face that was not drawn ({@link HeldFlatRefusal}): nothing changes. */
+function notMoved(refusal: HeldFlatRefusal): CaptureStepResult {
+  switch (refusal.kind) {
+    case 'refused':
+      return { status: 'order-refused' };
+    case 'unrecorded':
+      return { status: 'order-not-kept' };
+    case 'lost':
+      return { status: 'layer-order-lost', cause: refusal.cause };
+    case 'stopped':
+      return { status: 'stopped' };
+  }
+}
+
+/**
+ * A flat fold's picture, its layers spread when asked; a Default spread its
+ * layers could not take is drawn unspread and marked so
+ * (`connectedFlatPicture`, `spreadFailedPicture`). Cold capture prepares
+ * once; subsequent amount/camera edits use the shared cache.
+ */
+export async function captureFlatPicture(
+  picture: FoldedPicture,
+  rotationDeg: number,
+  env?: SanitizeEnv,
+  spread?: LayerSpreadOptions,
+  presentation?: SpreadPresentation
+): Promise<CapturedPicture> {
+  if (spread?.kind !== 'connected' || !picture.scene)
+    return flatPicture(picture, rotationDeg, env, spread);
   const lease = prepareConnected(picture.scene);
-  try { return await captureFlatScenePicture(picture.scene, rotationDeg, spread, await lease.promise, presentation); }
-  finally { lease.release(); }
+  try {
+    const spreadPicture = await connectedFlatPicture(
+      picture.scene,
+      rotationDeg,
+      spread,
+      lease.promise,
+      presentation
+    );
+    return spreadPicture.kind === 'spread'
+      ? spreadPicture.captured
+      : spreadFailedPicture(flatPicture(picture, rotationDeg, env));
+  } finally {
+    lease.release();
+  }
+}
+
+/**
+ * A flat fold's picture drawn unspread for a Default spread its layers could
+ * not take, marked so (`DiagramScenePicture.spreadFailed`): its step keeps
+ * the spread, says it failed, and offers another kind.
+ */
+export function spreadFailedPicture(captured: CapturedPicture): CapturedPicture {
+  if (captured.kind === 'over-budget') return { ...captured, spreadFailed: true };
+  const { picture } = captured;
+  return picture.kind === 'scene'
+    ? { kind: 'picture', picture: { ...picture, spreadFailed: true } }
+    : captured;
+}
+
+/** Whether a capture is a flat fold drawn unspread for a Default spread its layers could not take. */
+export function capturedSpreadFailed(captured: CapturedPicture): boolean {
+  return captured.kind === 'over-budget'
+    ? captured.spreadFailed === true
+    : spreadFailedOf(captured.picture);
+}
+
+/** A flat fold's picture spread by Default, or why its layers could not be spread. */
+export type ConnectedFlatPicture =
+  | { kind: 'spread'; captured: CapturedPicture; connected: PreparedConnectedSpread }
+  | { kind: 'failed'; cause: unknown };
+
+/**
+ * A flat fold's picture spread by Default, from its solve (`solve`, a lease's)
+ * and its clip (`captureFlatScenePicture`) — or `failed`, with why, when
+ * its layers could not be spread: the solve or the clip failed, over a
+ * resource limit, out of time, the worker gone. A step is not refused its
+ * picture for its spread: the caller draws the fold unspread, marked so
+ * (`spreadFailedPicture`), and keeps the spread (`spreadFailedRender`), for
+ * the step to say it failed and offer another kind.
+ */
+export async function connectedFlatPicture(
+  scene: OristudioCpFoldedPaperScene,
+  rotationDeg: number,
+  spread: LayerSpreadOptions,
+  solve: Promise<PreparedConnectedSpread>,
+  presentation?: SpreadPresentation
+): Promise<ConnectedFlatPicture> {
+  try {
+    const connected = await solve;
+    return {
+      kind: 'spread',
+      captured: await captureFlatScenePicture(scene, rotationDeg, spread, connected, presentation),
+      connected,
+    };
+  } catch (cause) {
+    return { kind: 'failed', cause };
+  }
 }
 
 /** Live poses share this geometry with the capture worker. */
-export function flatSceneCanvas(scene: OristudioCpFoldedPaperScene, rotationDeg: number,
-  spread: LayerSpreadOptions, connected: PreparedConnectedSpread, presentation?: SpreadPresentation): PaperScene {
+export function flatSceneCanvas(
+  scene: OristudioCpFoldedPaperScene,
+  rotationDeg: number,
+  spread: LayerSpreadOptions,
+  connected: PreparedConnectedSpread,
+  presentation?: SpreadPresentation
+): PaperScene {
   const turn = turnClockwise(rotationDeg);
-  return foldedFlatPaperScene(scene, { markHidden: false, live: true, connected, spread, presentation,
-    scale: CAPTURE_PX_PER_UNIT, toScenePx: p => {const at=turn(p);return [at.x*CAPTURE_PX_PER_UNIT,at.y*CAPTURE_PX_PER_UNIT];} });
+  return foldedFlatPaperScene(scene, {
+    markHidden: false,
+    live: true,
+    connected,
+    spread,
+    presentation,
+    scale: CAPTURE_PX_PER_UNIT,
+    toScenePx: (p) => {
+      const at = turn(p);
+      return [at.x * CAPTURE_PX_PER_UNIT, at.y * CAPTURE_PX_PER_UNIT];
+    },
+  });
 }
 
 /**
@@ -649,13 +1045,28 @@ export function flatSceneCanvas(scene: OristudioCpFoldedPaperScene, rotationDeg:
  * budget, for the store to keep as a bitmap in the diagram's pens
  * (`keptPicture`), never painted in painter's order.
  */
-export async function captureFlatScenePicture(scene: OristudioCpFoldedPaperScene, rotationDeg: number,
-  spread: LayerSpreadOptions, connected: PreparedConnectedSpread, presentation?: SpreadPresentation): Promise<CapturedPicture> {
-  const captured = await captureSpreadScene(flatSceneCanvas(scene, rotationDeg, spread, connected, presentation));
+export async function captureFlatScenePicture(
+  scene: OristudioCpFoldedPaperScene,
+  rotationDeg: number,
+  spread: LayerSpreadOptions,
+  connected: PreparedConnectedSpread,
+  presentation?: SpreadPresentation
+): Promise<CapturedPicture> {
+  const captured = await captureSpreadScene(
+    flatSceneCanvas(scene, rotationDeg, spread, connected, presentation)
+  );
   if (captured.kind === 'over-budget') {
-    return { kind: 'over-budget', scene: captured.scene, paperScale: presentation?.kind === 'perspective' ? null : CAPTURE_PX_PER_UNIT };
+    return {
+      kind: 'over-budget',
+      scene: captured.scene,
+      paperScale: presentation?.kind === 'perspective' ? null : CAPTURE_PX_PER_UNIT,
+    };
   }
-  return flatScenePicture(scene, rotationDeg, spread, { connected, presentation, resolved: captured.scene });
+  return flatScenePicture(scene, rotationDeg, spread, {
+    connected,
+    presentation,
+    resolved: captured.scene,
+  });
 }
 
 /**
@@ -674,34 +1085,64 @@ async function captureInLayerOrder(
     render,
     env,
     source,
+    hold,
   }: {
-    render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
+    render: DiagramFlatRender;
     env: SanitizeEnv | undefined;
     source: (render: DiagramCpRender, layerOrder: StepLayerOrder | null) => DiagramCpSource;
+    /** What a record's fold holds still; an applied order's source names its own face. */
+    hold: FoldHold;
   }
 ): Promise<CaptureStepResult> {
   let shown: LayerOrderShown;
   if (layerOrder.kind === 'applied') {
-    shown = await foldAppliedOrder(runtime, layerOrder.applied, model, layerOrder.frame);
+    const { applied, frame, held } = layerOrder;
+    const folded = held
+      ? await foldAppliedOrderHeldAt(runtime, applied, model, frame, held)
+      : await foldAppliedOrder(runtime, applied, model, frame);
+    // The face the pin picked, which the kernel could not hold these creases by: nothing is written.
+    if (folded.kind === 'unheld') return { status: 'order-refused', unheld: true };
+    shown = folded;
   } else {
     if (!kept) throw new Error('The step’s layer order does not read');
-    shown = await foldWithLayerOrder(runtime, lineIds, model, kept, layerOrder.resolve, layerOrder.stop);
+    const face = await heldStartingFace(runtime, lineIds, hold);
+    shown = await foldWithLayerOrder(
+      runtime,
+      lineIds,
+      model,
+      face,
+      kept,
+      layerOrder.resolve,
+      layerOrder.stop
+    );
   }
   if (shown.kind === 'cancelled') return { status: 'stopped' };
   if (shown.kind === 'lost') return { status: 'layer-order-lost', cause: shown.cause };
   // The dialog's order, refused by the kernel: nothing to keep, flagged or not (D3).
   if (shown.kind === 'kept' && layerOrder.kind === 'applied') return { status: 'order-refused' };
-  if (shown.kind === 'kept') return { status: 'needs-attention', layerOrder: shown.layerOrder.json, attention: shown.attention };
+  if (shown.kind === 'kept')
+    return {
+      status: 'needs-attention',
+      layerOrder: shown.layerOrder.json,
+      attention: shown.attention,
+    };
   const { state } = shown;
   try {
     const picture = await readFoldedPicture(runtime, state.handle, state.displayStyle);
-    const captured = await captureFlatPicture(picture, render.rotationDeg, env, render.spread, render.presentation);
+    const captured = await captureFlatPicture(
+      picture,
+      render.rotationDeg,
+      env,
+      render.spread,
+      render.presentation
+    );
     const noLayerOrder = !hasFoldedLayerOrder(state) || !picture.scene?.faces.length;
     // The case the new figure reports, which means nothing beside a record.
     const foldCase = Math.max(1, state.currentCase ?? 1);
+    const drawn = capturedSpreadFailed(captured) ? spreadFailedRender(render) : render;
     return {
       status: 'captured',
-      source: source({ ...render, foldCase }, shown.layerOrder),
+      source: source({ ...drawn, foldCase }, shown.layerOrder),
       captured,
       noLayerOrder,
       attention: shown.attention,

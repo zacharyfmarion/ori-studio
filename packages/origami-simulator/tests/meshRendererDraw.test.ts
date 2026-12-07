@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   EDGE_QUAD_VERTICES,
   EDGE_STRIDE,
+  FACE_FRAG,
+  FACE_VERT,
   MeshRenderer,
   buildEdgeQuads,
   erodePx,
@@ -86,6 +88,10 @@ function recorder(): Recorder {
     COLOR_BUFFER_BIT: 0x4000,
     DEPTH_BUFFER_BIT: 0x0100,
     SCISSOR_TEST: 19,
+    STENCIL_TEST: 20,
+    ALWAYS: 21,
+    KEEP: 22,
+    ZERO: 23,
 
     createShader: object,
     shaderSource: () => {},
@@ -105,6 +111,8 @@ function recorder(): Recorder {
     bindVertexArray: () => {},
     deleteBuffer: () => {},
     deleteVertexArray: () => {},
+    deleteProgram: () => {},
+    deleteTexture: () => {},
     getAttribLocation: () => 0,
     enableVertexAttribArray: () => {},
     vertexAttribPointer: () => {},
@@ -121,6 +129,11 @@ function recorder(): Recorder {
       scissorBox = [x, y, width, height];
     },
     depthFunc: () => {},
+    colorMask: () => {},
+    stencilMask: () => {},
+    stencilFunc: () => {},
+    stencilOp: () => {},
+    clearStencil: () => {},
     depthMask: () => {},
     blendFunc: () => {},
     blendFuncSeparate: () => {
@@ -145,6 +158,9 @@ function recorder(): Recorder {
     },
     uniform2f: () => {},
     uniform3f: () => {},
+    uniform4f: (location: { name: string } | null, ...values: number[]) => {
+      if (location) arrays.set(location.name, values);
+    },
     uniform1fv: (location: { name: string } | null, values: Float32Array) => {
       if (location) arrays.set(location.name, [...values]);
     },
@@ -320,6 +336,151 @@ describe('composing a frame from several MeshRenderer draws', () => {
   });
 });
 
+describe('the mask copy, a second element buffer', () => {
+  /** `topology()` with triangles 1 and 4 copied next to each other, then triangle 0. */
+  const withMasks = (): MeshTopology => {
+    const base = topology();
+    const triangle = (t: number) => Array.from(base.faceIndices.subarray(3 * t, 3 * t + 3));
+    return {
+      ...base,
+      maskIndices: Uint32Array.from([...triangle(1), ...triangle(4), ...triangle(0)]),
+    };
+  };
+
+  /**
+   * Each VAO the renderer creates, in order, and the indices its element
+   * buffer holds, as GL keeps them: the element binding is the bound VAO's
+   * (null: the default one), and an upload goes to the buffer bound there.
+   */
+  const vaoRecorder = (gl: WebGL2RenderingContext) => {
+    const vaos: object[] = [];
+    const elementsOf = new Map<object | null, object | null>();
+    const data = new Map<object, number[]>();
+    let boundVao: object | null = null;
+    const create = gl.createVertexArray.bind(gl);
+    vi.spyOn(gl, 'createVertexArray').mockImplementation(() => {
+      const vao = create()!;
+      vaos.push(vao);
+      return vao;
+    });
+    const bindVao = vi.spyOn(gl, 'bindVertexArray').mockImplementation((vao) => {
+      boundVao = vao;
+    });
+    vi.spyOn(gl, 'bindBuffer').mockImplementation((target, buffer) => {
+      if (target === gl.ELEMENT_ARRAY_BUFFER) elementsOf.set(boundVao, buffer);
+    });
+    vi.spyOn(gl, 'bufferData').mockImplementation(((target: number, values: Uint32Array) => {
+      const buffer = elementsOf.get(boundVao);
+      if (target === gl.ELEMENT_ARRAY_BUFFER && buffer) data.set(buffer, Array.from(values));
+    }) as never);
+    const indicesOf = (vao: object) => {
+      const buffer = elementsOf.get(vao);
+      return buffer ? data.get(buffer) : undefined;
+    };
+    /** The VAOs bound so far, by their place in `vaos` (null: none). */
+    const bound = () =>
+      bindVao.mock.calls.map(([vao]) => (vao === null ? null : vaos.indexOf(vao)));
+    return { vaos, indicesOf, bindVao, bound };
+  };
+
+  it('uploads the copy into a VAO of its own, which holds it as its element buffer', () => {
+    const { core, gl } = recorder();
+    const { vaos, indicesOf } = vaoRecorder(gl);
+    const topology = withMasks();
+    new MeshRenderer(core, topology);
+    // The face VAO, the mask VAO, the edge VAO, each holding its own.
+    expect(vaos).toHaveLength(3);
+    expect(indicesOf(vaos[0]!)).toEqual(Array.from(topology.faceIndices));
+    expect(indicesOf(vaos[1]!)).toEqual(Array.from(topology.maskIndices!));
+    expect(indicesOf(vaos[2]!)).toBeUndefined();
+  });
+
+  it('draws exactly the requested run of the copy, through its VAO', () => {
+    const { core, gl, draws } = recorder();
+    const { bindVao, bound } = vaoRecorder(gl);
+    const renderer = new MeshRenderer(core, withMasks());
+    bindVao.mockClear();
+    renderer.render(CAMERA, SETTINGS, null, { clear: false, maskRange: { start: 3, count: 6 } });
+    // Byte offsets, four per index, as for a face range.
+    expect(draws).toEqual([{ count: 6, offset: 12 }]);
+    // The mask VAO, then, outside a batch, none, as after a face draw.
+    expect(bound()).toEqual([1, null]);
+  });
+
+  it('clamps a run past the copy’s end, and draws nothing from a mesh with no copy', () => {
+    const clamped = recorder();
+    new MeshRenderer(clamped.core, withMasks()).render(CAMERA, SETTINGS, null, {
+      clear: false,
+      maskRange: { start: 6, count: 99 },
+    });
+    expect(clamped.draws).toEqual([{ count: 3, offset: 24 }]);
+    const none = recorder();
+    new MeshRenderer(none.core, topology()).render(CAMERA, SETTINGS, null, {
+      clear: false,
+      maskRange: { start: 0, count: 3 },
+    });
+    expect(none.draws).toEqual([]);
+  });
+
+  it('switches only the VAO between mask draws and face draws in a batch', () => {
+    const { core, gl, draws } = recorder();
+    const { bindVao, bound } = vaoRecorder(gl);
+    const renderer = new MeshRenderer(core, withMasks());
+    const program = vi.spyOn(gl, 'useProgram');
+    const scalar = vi.spyOn(gl, 'uniform1f');
+    bindVao.mockClear();
+    renderer.withDrawBatch(() => {
+      for (let i = 0; i < 3; i++) {
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          maskRange: { start: 0, count: 6 },
+        });
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          faceRange: { start: 3, count: 3 },
+        });
+      }
+    });
+    expect(draws).toEqual(
+      Array.from({ length: 3 }, () => [
+        { count: 6, offset: 0 },
+        { count: 3, offset: 12 },
+      ]).flat()
+    );
+    // One program for both, bound once; the VAO at each switch, then let go.
+    expect(program).toHaveBeenCalledTimes(1);
+    expect(bound()).toEqual([1, 0, 1, 0, 1, 0, null]);
+    // And the uniforms once, as for a batch of face draws alone.
+    const once = scalar.mock.calls.length;
+    scalar.mockClear();
+    renderer.withDrawBatch(() =>
+      renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 } })
+    );
+    expect(scalar.mock.calls.length).toBe(once);
+  });
+
+  it('frees the copy and its VAO with the mesh', () => {
+    const { core, gl } = recorder();
+    const { vaos } = vaoRecorder(gl);
+    const created: object[] = [];
+    const createBuffer = gl.createBuffer.bind(gl);
+    vi.spyOn(gl, 'createBuffer').mockImplementation(() => {
+      const buffer = createBuffer()!;
+      created.push(buffer);
+      return buffer;
+    });
+    const deletedBuffers = vi.spyOn(gl, 'deleteBuffer');
+    const deletedVaos = vi.spyOn(gl, 'deleteVertexArray');
+    new MeshRenderer(core, withMasks()).dispose();
+    // Every buffer and VAO it made, each once: faces, the copy, the edges.
+    const deleted = (spy: typeof deletedBuffers | typeof deletedVaos, made: object[]) =>
+      made.map((object) => spy.mock.calls.filter(([o]) => o === object).length);
+    expect(created).toHaveLength(3);
+    expect(deleted(deletedBuffers, created)).toEqual([1, 1, 1]);
+    expect(deleted(deletedVaos, vaos)).toEqual([1, 1, 1]);
+  });
+});
+
 /**
  * A square fanned from its centre (vertex 4): four border edges, one mountain
  * spoke, one aux spoke ending mid-layer at the centre, and one facet spoke.
@@ -368,7 +529,8 @@ describe('building the edge ribbons', () => {
   it('carries each edge’s erode flags on every vertex of its ribbon', () => {
     const quads = buildEdgeQuads(fanTopology());
     // The border edges never retreat.
-    for (let edge = 0; edge < 4; edge += 1) expect(shrinkOf(quads, edge)).toEqual([0, 0, 0, 0, 0, 0]);
+    for (let edge = 0; edge < 4; edge += 1)
+      expect(shrinkOf(quads, edge)).toEqual([0, 0, 0, 0, 0, 0]);
     // The mountain spoke is a fold, drawn to both its ends.
     expect(shrinkOf(quads, 4)).toEqual([0, 0, 0, 0, 0, 0]);
     // The aux spoke: on the border at the corner, and at the centre it meets
@@ -554,5 +716,222 @@ describe('highlighted triangles', () => {
     renderer.render(CAMERA, { ...SETTINGS, showFaces: false }, null, { highlight: true });
 
     expect(draws).toEqual([]);
+  });
+});
+
+describe('the principal point', () => {
+  const principalUploads = (gl: WebGL2RenderingContext) => {
+    const vec2 = vi.spyOn(gl, 'uniform2f');
+    return () =>
+      vec2.mock.calls
+        .filter(([location]) => (location as { name: string } | null)?.name === 'u_principal')
+        .map(([, x, y]) => [x, y]);
+  };
+
+  it('uploads the camera’s offset to every program it draws with', () => {
+    const { core, gl } = recorder();
+    const uploads = principalUploads(gl);
+    new MeshRenderer(core, topology()).render(
+      { ...CAMERA, principal: [12, -30] },
+      { ...SETTINGS, showEdges: true },
+      null
+    );
+    // Faces and creases both, so the ink stays on its paper.
+    expect(uploads()).toEqual([
+      [12, -30],
+      [12, -30],
+    ]);
+  });
+
+  it('puts the zero back for a centred camera after a shifted one', () => {
+    const { core, gl } = recorder();
+    const uploads = principalUploads(gl);
+    const renderer = new MeshRenderer(core, topology());
+    renderer.render({ ...CAMERA, principal: [5, 6] }, SETTINGS, null);
+    renderer.render(CAMERA, SETTINGS, null);
+    expect(uploads()).toEqual([
+      [5, 6],
+      [0, 0],
+    ]);
+  });
+});
+
+describe('tinted draws', () => {
+  const tintCalls = (gl: WebGL2RenderingContext) => {
+    const scalar = vi.spyOn(gl, 'uniform1f');
+    const vec3 = vi.spyOn(gl, 'uniform3f');
+    const named = (name: string) => (call: unknown[]) =>
+      (call[0] as { name: string } | null)?.name === name;
+    return {
+      mixes: () => scalar.mock.calls.filter(named('u_tintMix')).map((call) => call[1]),
+      colors: () => vec3.mock.calls.filter(named('u_tintColor')).map((call) => call.slice(1)),
+      clear: () => {
+        scalar.mockClear();
+        vec3.mockClear();
+      },
+    };
+  };
+  const RED = [0.9, 0.2, 0.1, 0.32] as const;
+  const BLUE = [0.1, 0.3, 0.9, 0.3] as const;
+
+  it('mixes a draw’s faces toward its tint', () => {
+    const { core, gl, floats } = recorder();
+    const calls = tintCalls(gl);
+    new MeshRenderer(core, topology()).render(CAMERA, SETTINGS, null, { tint: RED });
+    expect(floats.get('u_tintMix')).toBe(0.32);
+    expect(calls.colors()).toEqual([[0.9, 0.2, 0.1]]);
+  });
+
+  it('uploads nothing for a run of untinted draws beyond what it always did', () => {
+    // No cost when unused: the same scalar uploads as before tints existed,
+    // and no colour at all.
+    const { core, gl } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const calls = tintCalls(gl);
+    renderer.withDrawBatch(() => {
+      for (let i = 0; i < 5; i++)
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          faceRange: { start: 0, count: 3 },
+        });
+    });
+    // The pipeline's one reset when its uniforms are first bound, and no other.
+    expect(calls.mixes()).toEqual([0]);
+    expect(calls.colors()).toEqual([]);
+  });
+
+  it('uploads a tint only when it changes, and clears it for the next untinted draw', () => {
+    const { core, gl } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const calls = tintCalls(gl);
+    renderer.withDrawBatch(() => {
+      for (const tint of [RED, [...RED] as const, undefined, undefined, BLUE, BLUE, RED]) {
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          faceRange: { start: 0, count: 3 },
+          tint,
+        });
+      }
+    });
+    // The bind's reset, then red once (an equal copy is not new), the clear
+    // once, blue once, red again.
+    expect(calls.mixes()).toEqual([0, 0.32, 0, 0.3, 0.32]);
+    expect(calls.colors()).toEqual([
+      [0.9, 0.2, 0.1],
+      [0.1, 0.3, 0.9],
+      [0.9, 0.2, 0.1],
+    ]);
+  });
+
+  it('treats a zero mix as no tint', () => {
+    const { core, gl } = recorder();
+    const calls = tintCalls(gl);
+    new MeshRenderer(core, topology()).render(CAMERA, SETTINGS, null, { tint: [1, 0, 0, 0] });
+    expect(calls.mixes()).toEqual([0]);
+    expect(calls.colors()).toEqual([]);
+  });
+
+  it('uploads a tint again after a highlight pass took the uniforms', () => {
+    const { core, gl } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    renderer.setHighlightTriangles([1]);
+    const calls = tintCalls(gl);
+    const settings = { ...SETTINGS, highlightMix: 0.45 };
+    renderer.withDrawBatch(() => {
+      renderer.render(CAMERA, settings, null, { tint: RED, highlight: true });
+      calls.clear();
+      renderer.render(CAMERA, settings, null, { clear: false, tint: RED });
+    });
+    // The highlight dropped the cached bind, so the reset comes back with it.
+    expect(calls.mixes()).toEqual([0, 0.32]);
+  });
+
+  it('tints a clipped draw on its plane’s positive side, tested where the paper lies at rest', () => {
+    // WebGL2 does not run here, so the rule is pinned as the shaders state it: the vertex
+    // stage hands on the point at rest (before the spread's displacement), and the fragment
+    // stage takes the clip's tint where dot(n, rest) + w > 0. The app's main-thread picture
+    // cuts its faces by the same test (`spatialFaceClipSide`, paper3d/spatialFaceFills.ts).
+    expect(FACE_VERT).toContain('v_rest = texelFetch(u_originalPosition, texel, 0).xyz;');
+    expect(FACE_FRAG).toContain(
+      'if (u_clipOn > 0.5 && dot(u_clipPlane.xyz, v_rest) + u_clipPlane.w > 0.0) tint = u_clipTint;'
+    );
+    expect(FACE_FRAG).toContain('fragColor = vec4(mix(color, tint.rgb, tint.a), u_alpha);');
+    // The draw's plane and tint reach those uniforms, and the next draw with no clip turns it off.
+    const { core, floats, arrays } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const tintClip = { plane: [0, 0, 1, -0.25], tint: [0.1, 0.3, 0.9, 0.3] } as const;
+    renderer.withDrawBatch(() => {
+      renderer.render(CAMERA, SETTINGS, null, {
+        clear: false,
+        faceRange: { start: 0, count: 3 },
+        tintClip,
+      });
+      expect(floats.get('u_clipOn')).toBe(1);
+      expect(arrays.get('u_clipPlane')).toEqual([0, 0, 1, -0.25]);
+      expect(arrays.get('u_clipTint')).toEqual([0.1, 0.3, 0.9, 0.3]);
+      renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 3, count: 3 } });
+      expect(floats.get('u_clipOn')).toBe(0);
+    });
+  });
+});
+
+describe('scoped range draw batches', () => {
+  it('uploads shared uniforms once per pipeline while preserving every range draw', () => {
+    const { core, gl, draws, arrayDraws } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const scalar = vi.spyOn(gl, 'uniform1f');
+    const program = vi.spyOn(gl, 'useProgram');
+    const settings = { ...SETTINGS, showEdges: true };
+    renderer.render(CAMERA, settings, null);
+    const singleUniforms = scalar.mock.calls.length;
+    scalar.mockClear();
+    program.mockClear();
+    draws.length = 0;
+    arrayDraws.length = 0;
+    renderer.withDrawBatch(() => {
+      for (let i = 0; i < 10; i++)
+        renderer.render(CAMERA, settings, null, {
+          clear: false,
+          faceRange: { start: 0, count: 3 },
+        });
+    });
+    expect(scalar).toHaveBeenCalledTimes(singleUniforms);
+    expect(draws).toEqual(Array.from({ length: 10 }, () => ({ count: 3, offset: 0 })));
+    expect(arrayDraws).toHaveLength(10);
+    // Switching back to a program does not invalidate its uniforms.
+    expect(program).toHaveBeenCalledTimes(20);
+    scalar.mockClear();
+    renderer.render(CAMERA, settings, null);
+    expect(scalar).toHaveBeenCalledTimes(singleUniforms);
+  });
+
+  it('refreshes camera/style changes and restores an uncached pipeline after a failed batch', () => {
+    const { core, gl, floats } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const scalar = vi.spyOn(gl, 'uniform1f');
+    const bind = vi.spyOn(gl, 'bindVertexArray');
+    const colorMask = vi.spyOn(gl, 'colorMask');
+    renderer.withDrawBatch(() => {
+      renderer.render(CAMERA, SETTINGS, null);
+      scalar.mockClear();
+      renderer.render(CAMERA, SETTINGS, null, { clear: false });
+      expect(scalar).not.toHaveBeenCalled();
+      renderer.render({ ...CAMERA, scale: 4 }, SETTINGS, null, { clear: false });
+      expect(scalar.mock.calls.length).toBeGreaterThan(0);
+      renderer.render(CAMERA, { ...SETTINGS, displacementScale: 2 }, null, { clear: false });
+      expect(floats.get('u_displacementScale')).toBe(2);
+    });
+    expect(() =>
+      renderer.withDrawBatch(() => {
+        renderer.render(CAMERA, SETTINGS, null);
+        gl.colorMask(false, false, false, false);
+        throw new Error('interrupted');
+      })
+    ).toThrow('interrupted');
+    expect(bind).toHaveBeenLastCalledWith(null);
+    expect(colorMask).toHaveBeenLastCalledWith(true, true, true, true);
+    scalar.mockClear();
+    renderer.render(CAMERA, SETTINGS, null);
+    expect(scalar.mock.calls.length).toBeGreaterThan(0);
   });
 });

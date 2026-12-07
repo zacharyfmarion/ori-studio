@@ -12,7 +12,14 @@ import {
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from './diagramDocument';
-import { cpStep, foldStepSource, foldStepStep, referencesStep, scenePicture, stepsIn } from './diagramSteps.fixtures';
+import {
+  cpStep,
+  foldStepSource,
+  foldStepStep,
+  referencesStep,
+  scenePicture,
+  stepsIn,
+} from './diagramSteps.fixtures';
 
 /** A mark the fold brought, as it arrives. */
 const fold = (id: string, patch: Partial<KnownDiagramAnnotation> = {}): KnownDiagramAnnotation => ({
@@ -26,7 +33,13 @@ const fold = (id: string, patch: Partial<KnownDiagramAnnotation> = {}): KnownDia
 });
 
 /** The author's own mark. */
-const AUTHOR: KnownDiagramAnnotation = { id: 'mine', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'A' };
+const AUTHOR: KnownDiagramAnnotation = {
+  id: 'mine',
+  kind: 'label',
+  from: [0.5, 0.5],
+  to: [0.5, 0.5],
+  text: 'A',
+};
 
 /** A diagram of one step linked to a Fold step, its fold's marks and the author's own drawn on its picture. */
 function linked(annotations: KnownDiagramAnnotation[] = [fold('f-1'), AUTHOR]) {
@@ -50,18 +63,24 @@ describe('a Fold step’s capture committed (D17)', () => {
   });
 
   it('counts an edited mark of the fold it swapped away, for the toast that offers it back', () => {
-    const { replaced } = setFoldStepPicture(linked([fold('f-1', { imported: 'edited' })]), 'step-1', {
-      source: foldStepSource({ state: 'fs1:another' }),
-      picture: { ...scenePicture(), key: 'scene-new' },
-      marks: [fold('f-2')],
-    });
+    const { replaced } = setFoldStepPicture(
+      linked([fold('f-1', { imported: 'edited' })]),
+      'step-1',
+      {
+        source: foldStepSource({ state: 'fs1:another' }),
+        picture: { ...scenePicture(), key: 'scene-new' },
+        marks: [fold('f-2')],
+      }
+    );
     expect(replaced).toBe(1);
   });
 
   it('keeps the fold’s marks, edited or not, through a pose of the same state', () => {
     const marks = [fold('f-1', { imported: 'edited' }), AUTHOR];
     const { document } = setFoldStepPicture(linked(marks), 'step-1', {
-      source: foldStepSource({ render: { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 } }),
+      source: foldStepSource({
+        render: { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 },
+      }),
       picture: { ...scenePicture(), key: 'scene-turned' },
       marks: [fold('f-2')],
     });
@@ -86,16 +105,39 @@ describe('a Fold step’s capture committed (D17)', () => {
   });
 
   it('rewords and repositions untouched Repeat callouts when posed, preserving edited and author callouts', () => {
-    const callout = fold('repeat', { kind: 'callout', text: 'Repeat on the right', from: [0.8, 0.3], to: [0.75, -0.12] });
-    const fresh = fold('new-repeat', { kind: 'callout', text: 'Repeat at the bottom', from: [0.7, 0.8], to: [0.7, 1.12] });
+    const callout = fold('repeat', {
+      kind: 'callout',
+      text: 'Repeat on the right',
+      from: [0.8, 0.3],
+      to: [0.75, -0.12],
+    });
+    const fresh = fold('new-repeat', {
+      kind: 'callout',
+      text: 'Repeat at the bottom',
+      from: [0.7, 0.8],
+      to: [0.7, 1.12],
+    });
     for (const imported of ['untouched', 'edited'] as const) {
-      const { document } = setFoldStepPicture(linked([{ ...callout, imported }, { ...callout, id: 'author', imported: undefined, text: 'My note' }]), 'step-1', {
-        source: foldStepSource({ render: { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 } }),
-        picture: { ...scenePicture(), key: 'scene-turned' },
-        marks: [fresh],
-      });
+      const { document } = setFoldStepPicture(
+        linked([
+          { ...callout, imported },
+          { ...callout, id: 'author', imported: undefined, text: 'My note' },
+        ]),
+        'step-1',
+        {
+          source: foldStepSource({
+            render: { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 },
+          }),
+          picture: { ...scenePicture(), key: 'scene-turned' },
+          marks: [fresh],
+        }
+      );
       const marks = stepsIn(document)[0]!.annotations;
-      expect(marks[0]).toMatchObject(imported === 'untouched' ? { ...fresh, id: 'repeat' } : { text: 'Repeat on the right', imported: 'edited' });
+      expect(marks[0]).toMatchObject(
+        imported === 'untouched'
+          ? { ...fresh, id: 'repeat' }
+          : { text: 'Repeat on the right', imported: 'edited' }
+      );
       expect(marks[1]).toMatchObject({ id: 'author', text: 'My note' });
     }
   });
@@ -119,13 +161,24 @@ describe('a pull of Fold steps (D17)', () => {
       createDiagram({ title: 'Kite' }),
       [
         { kind: 'turn-over', axis: 'vertical' },
-        { source: foldStepSource(), picture, lifted: { picture, annotations: [fold('f-1')] }, text: 'Valley fold.' },
+        {
+          source: foldStepSource(),
+          picture,
+          lifted: { picture, annotations: [fold('f-1')] },
+          text: 'Valley fold.',
+        },
       ],
       { kind: 'end' }
     );
     expect(turnIds).toHaveLength(1);
-    const step = stepsIn({ steps: document.steps.filter((entry) => stepIds.includes(entry.id)) })[0]!;
-    expect(step).toMatchObject({ text: 'Valley fold.', annotatedPictureKey: 'scene-fold', picture });
+    const step = stepsIn({
+      steps: document.steps.filter((entry) => stepIds.includes(entry.id)),
+    })[0]!;
+    expect(step).toMatchObject({
+      text: 'Valley fold.',
+      annotatedPictureKey: 'scene-fold',
+      picture,
+    });
     expect(step.annotations).toEqual([fold('f-1')]);
   });
 });

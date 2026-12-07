@@ -8,7 +8,11 @@ describe('selectionFoldActions', () => {
   function actions(route: 'flat' | 'spatial' | 'none') {
     const fold = vi.fn();
     const foldWithLayerOrder = vi.fn();
-    return { fold, foldWithLayerOrder, list: selectionFoldActions({ t, route, fold, foldWithLayerOrder }) };
+    return {
+      fold,
+      foldWithLayerOrder,
+      list: selectionFoldActions({ t, route, fold, foldWithLayerOrder }),
+    };
   }
 
   it('offers Fold, then Fold with layer order…, each running its own verb', () => {

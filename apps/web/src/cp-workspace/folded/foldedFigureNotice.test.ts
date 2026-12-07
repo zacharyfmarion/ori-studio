@@ -25,16 +25,13 @@ import {
  */
 const t = ((key: string, second?: unknown, third?: unknown) => {
   const options = (typeof second === 'object' ? second : third) as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   const fallback =
     typeof second === 'string'
       ? second
       : ((options?.defaultValue_other ?? options?.defaultValue_one ?? key) as string);
   if (!options) return fallback;
-  return fallback.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) =>
-    String(options[name] ?? '')
-  );
+  return fallback.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => String(options[name] ?? ''));
 }) as unknown as TFunction;
 
 function figure(
@@ -105,13 +102,16 @@ describe('foldedFigureNotice', () => {
     // wrong crease whenever those ids arrived unsorted.
     const notice = foldedFigureNotice(
       t,
-      spatial({ verdict: 'transversal_crossing', crossings: 2 }, {
-        sourceLineIds: [9, 2, 5],
-        crossings: [
-          { code: 'transversal', line: 0, face: 1 },
-          { code: 'sheets', line: 2, faces: [1, 2] },
-        ],
-      })
+      spatial(
+        { verdict: 'transversal_crossing', crossings: 2 },
+        {
+          sourceLineIds: [9, 2, 5],
+          crossings: [
+            { code: 'transversal', line: 0, face: 1 },
+            { code: 'sheets', line: 2, faces: [1, 2] },
+          ],
+        }
+      )
     );
     expect(notice).toMatchObject({
       id: 'transversal-crossing',
@@ -123,7 +123,10 @@ describe('foldedFigureNotice', () => {
   it('offers no action for a crossing whose creases cannot be named', () => {
     // The kernel lists at most 16 crossings and reports an exact count, so a
     // verdict can arrive with nothing resolvable behind it.
-    const notice = foldedFigureNotice(t, spatial({ verdict: 'transversal_crossing', crossings: 40 }));
+    const notice = foldedFigureNotice(
+      t,
+      spatial({ verdict: 'transversal_crossing', crossings: 40 })
+    );
     expect(notice?.action).toBeNull();
   });
 
@@ -262,9 +265,9 @@ describe('fold3dRefusalMessage', () => {
   it('words a flat-foldability refusal the way the foldability panel does', () => {
     // The same theorem failing must not read two ways depending on which check
     // found it — and these phrases are already translated in every locale.
-    expect(fold3dRefusalMessage(t, { code: 'flat_foldability', point: { x: 0, y: 0 }, rule: 'angles' })).toBe(
-      'Incorrect angles'
-    );
+    expect(
+      fold3dRefusalMessage(t, { code: 'flat_foldability', point: { x: 0, y: 0 }, rule: 'angles' })
+    ).toBe('Incorrect angles');
     expect(
       fold3dRefusalMessage(t, {
         code: 'flat_foldability',
@@ -348,7 +351,9 @@ describe('fold3dRefusalPlace / fold3dRefusalNotice', () => {
   const ENTRY_ACTION = 'Zooms to it on the crease pattern and turns on the foldability issues.';
 
   it('hands over the entry already reporting on that vertex', () => {
-    const notice = fold3dRefusalNotice(t, closure, [vertexEntry('SpatialClosureUnreachable-10', 0, -100)]);
+    const notice = fold3dRefusalNotice(t, closure, [
+      vertexEntry('SpatialClosureUnreachable-10', 0, -100),
+    ]);
     expect(notice.locate?.target).toEqual({
       kind: 'entry',
       entryId: 'SpatialClosureUnreachable-10',
@@ -359,9 +364,17 @@ describe('fold3dRefusalPlace / fold3dRefusalNotice', () => {
   });
 
   it('says "edge" when the refusal names one', () => {
-    const notice = fold3dRefusalNotice(t, { code: 'interior_cut', line: 3, point: { x: 4, y: 5 } }, [
-      { ...vertexEntry('SpatialInteriorBorder-1', 4, 5), severity: 'warning', rule: 'InteriorBorder' },
-    ]);
+    const notice = fold3dRefusalNotice(
+      t,
+      { code: 'interior_cut', line: 3, point: { x: 4, y: 5 } },
+      [
+        {
+          ...vertexEntry('SpatialInteriorBorder-1', 4, 5),
+          severity: 'warning',
+          rule: 'InteriorBorder',
+        },
+      ]
+    );
     expect(notice.locate?.label).toBe('Show me the edge');
     // Both say the same thing — the check declines to look along this edge, in
     // the same words from the same key — so gating the offer on the row being an
@@ -437,7 +450,8 @@ describe('fold3dRefusalPlace / fold3dRefusalNotice', () => {
       [{ ...vertexEntry('SpatialSelfIntersection-2', 1, 2), rule: 'SelfIntersection' }]
     );
     expect(notice.locate?.description).toBe(
-      'The foldability check reads it differently: Paper passes through itself here. ' + ENTRY_ACTION
+      'The foldability check reads it differently: Paper passes through itself here. ' +
+        ENTRY_ACTION
     );
   });
 
@@ -472,7 +486,11 @@ describe('fold3dRefusalPlace / fold3dRefusalNotice', () => {
   it('still says "edge" when the refusal names one and no row backs it', () => {
     // The subject is a property of the refusal, not of the row, so losing the row
     // must not turn a cut into a vertex.
-    const notice = fold3dRefusalNotice(t, { code: 'interior_cut', line: 3, point: { x: 4, y: 5 } }, []);
+    const notice = fold3dRefusalNotice(
+      t,
+      { code: 'interior_cut', line: 3, point: { x: 4, y: 5 } },
+      []
+    );
     expect(notice.locate?.label).toBe('Show me the edge');
     expect(notice.locate?.target).toEqual({ kind: 'point', point: { x: 4, y: 5 } });
   });

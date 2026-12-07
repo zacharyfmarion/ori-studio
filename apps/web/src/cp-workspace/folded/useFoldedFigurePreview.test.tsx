@@ -16,7 +16,10 @@ import {
 } from '../../lib/creaseExportFold';
 import type { LayerOrderApplied, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
-import type { OristudioCpFoldedPaperScene, OristudioCpFoldedRenderSnapshot } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldedRenderSnapshot,
+} from '../../engine/oristudioCpTypes';
 import {
   useFoldedFigurePreview,
   type FoldedFigureOrder,
@@ -33,10 +36,18 @@ const SETTINGS: CreaseExportFoldedFigureSettings = {
   foldCase: 1,
 };
 
-function result(withScene: boolean, settings: CreaseExportFoldedFigureSettings): CreaseExportFoldResult {
+function result(
+  withScene: boolean,
+  settings: CreaseExportFoldedFigureSettings
+): CreaseExportFoldResult {
   return {
-    snapshot: { schema_version: 1, fixture: null, pass: null, primitives: [], colour: settings.frontColor } as unknown as
-      OristudioCpFoldedRenderSnapshot,
+    snapshot: {
+      schema_version: 1,
+      fixture: null,
+      pass: null,
+      primitives: [],
+      colour: settings.frontColor,
+    } as unknown as OristudioCpFoldedRenderSnapshot,
     scene: withScene ? ({ faces: [] } as unknown as OristudioCpFoldedPaperScene) : null,
     discoveredCases: 1,
     transform: IDENTITY_CP_MODEL_TO_FOLD,
@@ -55,8 +66,10 @@ const sourceOf = (digest: string): LayerOrderSource => ({
 /** A fold of the creases `digest` names, its snapshot saying which, and whether in their chosen order. */
 function foldOf(digest: string, chosenOrder = false): CreaseExportFoldResult {
   return {
-    snapshot: { primitives: [], drawn: chosenOrder ? `${digest} in its order` : digest } as unknown as
-      OristudioCpFoldedRenderSnapshot,
+    snapshot: {
+      primitives: [],
+      drawn: chosenOrder ? `${digest} in its order` : digest,
+    } as unknown as OristudioCpFoldedRenderSnapshot,
     scene: { faces: [] } as unknown as OristudioCpFoldedPaperScene,
     discoveredCases: 1,
     transform: IDENTITY_CP_MODEL_TO_FOLD,
@@ -68,7 +81,11 @@ function foldOf(digest: string, chosenOrder = false): CreaseExportFoldResult {
 /** An order chosen in the Layer order dialog for the creases `digest` names. */
 function orderOn(digest: string): FoldedFigureOrder {
   return {
-    applied: { record: { faces: [], constraints: [], order: [] }, relations: new Uint32Array(0), source: sourceOf(digest) },
+    applied: {
+      record: { faces: [], constraints: [], order: [] },
+      relations: new Uint32Array(0),
+      source: sourceOf(digest),
+    },
     key: `order:${digest}`,
   };
 }
@@ -87,7 +104,8 @@ const foldsInOrder = () =>
   }));
 
 /** The kernel will not draw the order. */
-const refusesOrder = () => vi.fn(async (): Promise<CreaseExportOrderedFold> => ({ status: 'refused' }));
+const refusesOrder = () =>
+  vi.fn(async (): Promise<CreaseExportOrderedFold> => ({ status: 'refused' }));
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -108,7 +126,13 @@ function Probe({
   fold: (settings: CreaseExportFoldedFigureSettings) => Promise<CreaseExportFoldResult>;
   options?: ProbeOptions;
 }) {
-  const preview = useFoldedFigurePreview({ enabled: true, settings, fold, cacheKeyPrefix: '1', ...options });
+  const preview = useFoldedFigurePreview({
+    enabled: true,
+    settings,
+    fold,
+    cacheKeyPrefix: '1',
+    ...options,
+  });
   useEffect(() => {
     shown = preview;
   });
@@ -139,7 +163,9 @@ afterEach(() => {
 
 describe('a preview fold', () => {
   it('repaints a figure with a paper scene in new colours, folding nothing', async () => {
-    const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) => result(true, settings));
+    const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) =>
+      result(true, settings)
+    );
     await render(SETTINGS, fold);
     const first = shown!.figure;
     await render({ ...SETTINGS, frontColor: '#123456' }, fold);
@@ -150,7 +176,9 @@ describe('a preview fold', () => {
   });
 
   it('folds a figure with no paper scene again, since its drawing holds its colours', async () => {
-    const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) => result(false, settings));
+    const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) =>
+      result(false, settings)
+    );
     await render(SETTINGS, fold);
     await render({ ...SETTINGS, frontColor: '#123456' }, fold);
     expect(fold).toHaveBeenCalledTimes(2);
@@ -180,12 +208,11 @@ describe('a preview fold', () => {
   });
 
   it('folds again for another side or case, and not for a spread', async () => {
-    const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) => result(true, settings));
-    await render(SETTINGS, fold);
-    await render(
-      { ...SETTINGS, spread: { kind: 'depth', amount: 0.05, toward: 'down' } },
-      fold
+    const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) =>
+      result(true, settings)
     );
+    await render(SETTINGS, fold);
+    await render({ ...SETTINGS, spread: { kind: 'depth', amount: 0.05, toward: 'down' } }, fold);
     expect(fold).toHaveBeenCalledTimes(1);
     await render({ ...SETTINGS, side: 'Back1' }, fold);
     expect(fold).toHaveBeenCalledTimes(2);
@@ -280,7 +307,13 @@ describe('a preview fold in a chosen layer order', () => {
     // The creases' digest is the same at either side; the snapshot says which side it is.
     const fold = vi.fn(async (settings: CreaseExportFoldedFigureSettings) => {
       const result = foldOf('pattern-1');
-      return { ...result, snapshot: { primitives: [], drawn: settings.side } as unknown as OristudioCpFoldedRenderSnapshot };
+      return {
+        ...result,
+        snapshot: {
+          primitives: [],
+          drawn: settings.side,
+        } as unknown as OristudioCpFoldedRenderSnapshot,
+      };
     });
     const foldInOrder = refusesOrder();
     await render(SETTINGS, fold, { foldInOrder, orderFor: lookup() });
@@ -322,7 +355,8 @@ describe('a preview fold in a chosen layer order', () => {
 describe('the folds a preview keeps', () => {
   it('folds a pattern again once a dozen newer folds have pushed it out', async () => {
     const fold = vi.fn(async () => foldOf('pattern'));
-    for (let pattern = 0; pattern <= 12; pattern += 1) await render(SETTINGS, fold, { cacheKeyPrefix: String(pattern) });
+    for (let pattern = 0; pattern <= 12; pattern += 1)
+      await render(SETTINGS, fold, { cacheKeyPrefix: String(pattern) });
     expect(fold).toHaveBeenCalledTimes(13);
     // The twelve newest are kept, the first is not.
     await render(SETTINGS, fold, { cacheKeyPrefix: '12' });

@@ -215,17 +215,57 @@ are unchanged:
   without a sub-tolerance crease changes, so the folding and FOLD-export oracles
   see identical output.
 
-- **A failed Euler gate clears our faces; upstream keeps them.** *(Known gap, not
-  a decision — predates the per-component work above and is not relied on by it.)*
-  `FoldGraph::calculate_faces` sets `self.faces = Vec::new()` when the gate fails.
-  `PointSet.calculateFaces` instead returns early with `faces[]` and `numFaces`
-  populated, so a caller that ignores the boolean still has them, and
-  `WireFrame_Worker.setLineSegmentSet` (`:213`) is exactly such a caller. Upstream
-  therefore treats a failed gate as a warning; we turn it into a refusal. Every
-  current consumer of `include_faces` reads a false verdict as "no faces", so
-  nothing observable depends on the difference today — but it is a real
-  divergence, it is not recorded anywhere else, and a future caller that wants
-  upstream's behaviour will not find the faces where upstream would.
+- **The folded overlay seals the junctions `divide_intersections` misses, and
+  keeps its faces if the Euler gate still fails; every other arrangement clears
+  them.** *(Seal: Ori Studio native. Keep: upstream parity.)*
+
+  The overlay is built from folded coordinates, where layers that should land on
+  one point disagree by rounding (1e-10 to 1.7e-7 measured on user files), and
+  `divide_intersections` splits a crease where another ends on it only when that
+  end lies within `Epsilon::SWEET_DISTANCE` (1e-12, upstream's own tolerance). A
+  missed junction leaves the crease unsplit with a vertex on it, and the trace
+  comes out a few faces off — Euler 12 and 25 on two user reports. Which
+  placements miss one is rounding: the same sheet misses at one offset, or one
+  starting face, and not the next. Oriedita misses the same junctions on the same
+  input (its subface totals were the counts we traced, 2780 and 133).
+
+  `FoldGraph::from_subface_segments` builds the subdivided arrangement every
+  flat-fold stage after the wireframe reads (Oriedita's
+  `wireFrameWorker_foldedSubdivided`). When its gate fails it:
+
+  1. *Seals the missed junctions* — splits each segment at every vertex within
+     `Epsilon::UNKNOWN_001` (the classifier's own T radius, `rhit`) of its
+     interior, drops duplicate edges, and traces again, keeping the result only
+     if it passes. That is the overlay upstream builds when the rounding falls
+     the other way: the unlucky kabuto placement folds to Oriedita's own
+     estimate at a clean placement, summary for summary. A passing arrangement
+     never gets here, so nothing that folded before can change.
+  2. Otherwise *keeps the faces*, as upstream does. `PointSet.calculateFaces`
+     returns early with `faces[]` and `numFaces` populated, skipping only
+     `findLineInFaceBorder()`, and `WireFrame_Worker.setLineSegmentSet` (`:213`)
+     ignores the verdict, so `folding_estimated_03` runs on them. The border index
+     stays empty, as upstream's does, and its paper drawer — like
+     `should_draw_paper_edge` and `shadow_regions` — then draws every line and
+     casts no shadow.
+
+  Neither step was there before: the gate cleared every face, and the fold
+  stopped at the wireframe (`Step2`, `NotAttempted`, nothing for Transparent3 or
+  Paper5) on patterns Oriedita folds. Keeping the faces alone folded them but drew
+  every crease through the layers, which is what upstream draws on the same input
+  and not what its users see when the rounding is kind; sealing is what makes the
+  paper view hide covered edges again. Pinned by
+  `the_folded_overlay_seals_a_missed_junction` and
+  `the_folded_overlay_keeps_its_faces_when_sealing_cannot_pass_the_gate` in
+  `fold_graph.rs`, `a_missed_overlay_junction_folds_and_draws_as_a_clean_overlay_does`
+  in `tests/folding.rs`, and
+  `a_missed_overlay_junction_folds_as_oriedita_folds_a_clean_placement`.
+
+  *Everything else still clears.* For the FOLD exporter that is parity —
+  `FoldExporter.toFoldSave` is the one upstream caller that acts on the verdict —
+  and `folding3d::cells` has no upstream counterpart. The sheet's own
+  arrangement is the remaining gap *(known, not a decision)*: a fold whose sheet
+  fails the gate reports `fold_faces_unresolved`, where upstream would fold the
+  faces it traced.
 
 - **A FOLD folded form is refused, not flattened.** `io::fold::import_fold_document`
   returns `IoError::FoldedForm` — engine code `fold_folded_form` — for a frame
@@ -744,6 +784,61 @@ for another order without asking for a new one. The scene and the accessor
 share one skip rule (`drawn_subfaces`: no face under it, or a ring of fewer
 than three points), moved out of the scene builder unchanged; the scene
 goldens of `tests/fold_with_order.rs` hold it to its bytes.
+
+### The face a fold holds still (Ori Studio native, additive)
+
+Every fold takes a starting face, the face that stays where it is drawn and
+whose front faces the viewer. Oriedita resolves it in
+`resolve_starting_face` (`fold_graph.rs`): an id from 1 names that face, and
+anything else the face under the canvas point (0, 0), else face 1. That port is
+**unchanged**, and every fold entry still takes an id
+(`implementation-plans/hold-still-face.md`).
+
+What Edit passes is new. Before, every Edit fold held face 1 (its picker was
+never ported, so it was never set); now it holds its **sheet's held spot**, a
+point the user picked on the paper, or, with none, **the middle of the paper
+being folded** (D8). That is Oriedita's default, `inside(0, 0)`, with two
+differences, both deliberate: the middle is each sheet's own (the area centroid
+of the traced faces, the point Fold's first Import CP holds), not the canvas
+origin, which is the middle only for a sheet centred on it; and where Oriedita
+falls back to face 1 (the middle on a crease or a vertex: 77% of 484 cpoogle
+designs), the face beside the middle instead, by the tie-break Fold's first
+Import CP already used (`root_face`: of the faces touching the point, the one
+whose centroid comes first counter-clockwise from +x). A cross-crate test pins
+that Edit and Fold pick the same face. Two `CpSession` entries, each a CP-wasm
+binding and a Tauri command, serve it:
+
+- **`starting_face_at(document, lines, spot?)`** answers the 1-based face a
+  fold of those lines holds under `spot` (crease-pattern coordinates), by the
+  same rule when the spot lies on a crease or vertex, or under the middle when
+  there is none or it is not on that paper; the point used, how it was found,
+  and the face's ring. It builds the fold graph of exactly the slice the flat fold folds, so
+  the id names a face of that fold, and folds nothing.
+- **`fold_source_held_at(source, spot?)`** re-bases a `FoldSource` on the face
+  under `spot`: the same segments, that face, and its digest (which hashes the
+  starting face, so a host never edits `starting_face_id` itself; a drifted
+  source is refused with `fold_source_digest_mismatch`), and whether the face
+  lies across the paper from the old one. A re-hold folds that source seeded
+  with the order on screen, every pair swapped across the paper, so the order
+  never changes (D6). Oriedita's Change standard face folds again from
+  scratch, which on the kabuto shows another order from any of the five faces
+  across the paper; this differs from upstream on purpose.
+
+Edit records the face it folded from in `startingFaceId` as before, so an
+older build, whose Refold keeps the starting face, shows the same pose. A figure
+saved before held faces keeps its face until its sheet gets a picked spot.
+
+Every other fold of a sheet holds the same face: the export dialog, sheet
+export and the Share card (`foldExportSegment`); Diagram captures, where a step
+records how it was held and a step captured before keeps face 1 until its
+sheet gets a pick; and Fold's Import CP when it lands on the flat sheet
+(`ImportTarget::Holding`, the op's `heldAt`). Share links do not carry the spot
+yet.
+
+Oriedita's Change standard face (`MouseHandlerChangeStandardFace`) is Edit's
+Hold still: the web command is ready and arms the canvas pick on the selected
+figure. The kernel's descriptor stays unsupported, because the pick never runs
+as a kernel operation.
 
 ### Ori Studio native operations
 
@@ -1447,10 +1542,6 @@ crease graphs from a CP editor rather than upstream's hand-clean SVGs:
 - **`triangulateQuad` picks the diagonal by max-min-angle**, where upstream uses
   the shorter diagonal. Identical output on 42 real patterns; kept because it
   also rejects a diagonal falling outside a non-convex quad.
-- **`removeRedundantVertices` stops at driven creases (M/V/F).** Upstream merges
-  any collinear degree-2 pair with matching assignments, borders included. A
-  crease-free border subdivision has no crease to lose, and it is the only mesh
-  resolution `delaunayFlipRing` has to work with.
 - **`projectFaceTo2D`** picks the projection plane from the face's Newell normal;
   upstream retries earcut on each of the three axis rotations until one returns
   enough triangles. Same intent, fewer earcut calls.
@@ -1461,8 +1552,13 @@ crease graphs from a CP editor rather than upstream's hand-clean SVGs:
 - **Additions with no upstream counterpart:** `ReferenceSolver`, a CPU port that
   runs headlessly in Node and is what golden traces and CI use (upstream is
   GPU-only); `SimulationClock`, a time-budgeted scheduler in place of a fixed
-  step count; and a WebGL2 mesh renderer drawing from the position texture rather
-  than through three.js.
+  step count; a WebGL2 mesh renderer drawing from the position texture rather
+  than through three.js; and `auxOverlay`, which draws aux lines on the paper
+  instead of building them into the mesh. Each line is cut to the flat triangles
+  and each cut end placed in its triangle by barycentric weights, which the
+  renderers evaluate from the node positions. The solver never sees them, so a
+  pattern simulates as if its aux lines had never been drawn, as upstream's SVG
+  import leaves out a line of an unknown colour (`typeForStroke`).
 
 Simulator view OBJ export uses `saveSTL.js::saveOBJ`'s flat-sheet UV mapping:
 X/Z normalized by one longest span, preserving aspect ratio. It writes the

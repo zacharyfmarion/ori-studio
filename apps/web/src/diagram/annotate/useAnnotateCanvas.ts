@@ -9,7 +9,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { trackDiagramAnnotationAdded, trackDiagramEnlargementChanged, trackDiagramMarkStyled } from '../../analytics';
+import {
+  trackDiagramAnnotationAdded,
+  trackDiagramEnlargementChanged,
+  trackDiagramMarkStyled,
+} from '../../analytics';
 import {
   DIAGRAM_ARROWHEAD_INK,
   DIAGRAM_ROTATE_INK,
@@ -36,10 +40,22 @@ import {
   type DiagramZoomOutline,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { paintSource, stepPictureSource, type PictureBox } from '../pictures/paintDiagramStep';
+import {
+  paintSource,
+  sourceUnderMarks,
+  stepPictureSource,
+  type PictureBox,
+} from '../pictures/paintDiagramStep';
 import { stepPictureFrame } from '../pictures/pictureFrame';
 import { stepPictureUrl } from '../pictures/useStepPictureUrl';
-import { ZOOM_CARD_MARGIN, zoomedSource, type ZoomedSource } from '../zoom/paintZoomed';
+import {
+  ZOOM_CARD_MARGIN,
+  zoomedSource,
+  zoomedUnderMarks,
+  type ZoomedSource,
+} from '../zoom/paintZoomed';
+import { hidesLinesUnder, markLineCover } from './linesUnderMarks';
+import { useLinesUnderMarks } from './useLinesUnderMarks';
 import { marksBox, marksInWindow } from '../zoom/stepView';
 import { useAnchorPick } from '../zoom/useAnchorPick';
 import { anchorFaceRing } from '../zoom/zoomAnchor';
@@ -56,7 +72,14 @@ import {
 } from '../zoom/zoomModel';
 import { registerDiagramGestureCancel, registerDiagramViewCamera } from '../useDiagramShortcuts';
 import { EDIT_PATH, drawingKind, drawingLook, isPickTool, type DrawingLook } from './annotateTools';
-import { placePoint, snapOutcome, snapsAnchor, snapsEnd, snapsWhenPlaced, type PlacedPoint } from './annotateSnap';
+import {
+  placePoint,
+  snapOutcome,
+  snapsAnchor,
+  snapsEnd,
+  snapsWhenPlaced,
+  type PlacedPoint,
+} from './annotateSnap';
 import { annotationActionEdit, editAnnotation } from './annotationActions';
 import { annotationEventDetail, annotationEventKind } from './annotationEventKind';
 import {
@@ -68,7 +91,13 @@ import {
   type HitSizes,
   type PathGripPart,
 } from './annotationHit';
-import { isCornerNode, pathRepresentation, sameRepresentation, splitPathSegment, type PathRepresentation } from './annotationPath';
+import {
+  isCornerNode,
+  pathRepresentation,
+  sameRepresentation,
+  splitPathSegment,
+  type PathRepresentation,
+} from './annotationPath';
 import { applyAnnotationEdit } from './applyAnnotationEdit';
 import { dragPath, pathDragEdit, pathGripAnchor, type PathModifiers } from './editPathGesture';
 import {
@@ -166,7 +195,10 @@ function sameBox(a: PictureBox, b: PictureBox): boolean {
  * draw it: half the turn-over glyph, or the rotate glyph's circle and heads.
  */
 export const GLYPH_REACH =
-  Math.max(DIAGRAM_TURN_OVER_INK / 2, DIAGRAM_ROTATE_INK.radius + DIAGRAM_ARROWHEAD_INK.length / 2) * INK_UNITS;
+  Math.max(
+    DIAGRAM_TURN_OVER_INK / 2,
+    DIAGRAM_ROTATE_INK.radius + DIAGRAM_ARROWHEAD_INK.length / 2
+  ) * INK_UNITS;
 
 // One ink in picture units, as the canvas draws: `canvasInk.ts` owns it, for the model's derived shapes too.
 export { INK_UNITS };
@@ -195,7 +227,16 @@ interface Press {
  */
 type PointerInput = Pick<
   PointerEvent,
-  'pointerId' | 'pointerType' | 'clientX' | 'clientY' | 'buttons' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'target'
+  | 'pointerId'
+  | 'pointerType'
+  | 'clientX'
+  | 'clientY'
+  | 'buttons'
+  | 'metaKey'
+  | 'ctrlKey'
+  | 'shiftKey'
+  | 'altKey'
+  | 'target'
 >;
 
 /**
@@ -221,7 +262,13 @@ type Gesture =
       pressed: PicturePoint;
     })
   /** `px` is one screen px in picture units as the press was made: what a transform box's handles were drawn at (Revision 3). */
-  | (Press & { mode: 'move'; grip: AnnotationGrip; original: KnownDiagramAnnotation; start: PicturePoint; px: number })
+  | (Press & {
+      mode: 'move';
+      grip: AnnotationGrip;
+      original: KnownDiagramAnnotation;
+      start: PicturePoint;
+      px: number;
+    })
   /** An enlarged step's frame taken hold of (Revision 2): moved by its centre or rim, resized by a grip, in the canvas's units. */
   | (Press & { mode: 'frame'; grip: ZoomGrip; original: DiagramZoomOutline; start: PicturePoint })
   | (Press & {
@@ -269,7 +316,12 @@ export type TransformHover = 'body' | 'scale' | 'rotate';
 
 function sameRightAngle(a: RightAnglePreview | null, b: RightAnglePreview | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.at[0] === b.at[0] && a.at[1] === b.at[1] && a.opens[0] === b.opens[0] && a.opens[1] === b.opens[1];
+  return (
+    a.at[0] === b.at[0] &&
+    a.at[1] === b.at[1] &&
+    a.opens[0] === b.opens[0] &&
+    a.opens[1] === b.opens[1]
+  );
 }
 
 /** Where the picture and its frame sit in the canvas's world, in world px. */
@@ -305,8 +357,16 @@ export function annotateFitRect(
 }
 
 /** The picture's box with what `annotations` draw past it, in world px: x-rays' windows with `xRays`, where they are drawn. */
-function withMarksReach(layout: AnnotateLayout, annotations: readonly DiagramAnnotation[], style: DiagramStyle, xRays: boolean): PlotRect {
-  const reach = annotationReach(annotationDrawing(annotations, layout.pictureFrame, CARD_FRAME_PX, style), { xRays });
+function withMarksReach(
+  layout: AnnotateLayout,
+  annotations: readonly DiagramAnnotation[],
+  style: DiagramStyle,
+  xRays: boolean
+): PlotRect {
+  const reach = annotationReach(
+    annotationDrawing(annotations, layout.pictureFrame, CARD_FRAME_PX, style),
+    { xRays }
+  );
   const k = layout.unit / CARD_FRAME_PX;
   return unionPlotRect(layout.picture, {
     x: layout.frame.x + reach.x * k,
@@ -334,7 +394,11 @@ function closeUpRings(annotation: KnownDiagramAnnotation, layout: AnnotateLayout
  * none of it, as an enlarged step keeps a mark far off its window but draws
  * it nowhere (`marksInWindow`).
  */
-export function pastedRect(layout: AnnotateLayout, drawn: readonly DiagramAnnotation[], ids: readonly string[]): PlotRect | null {
+export function pastedRect(
+  layout: AnnotateLayout,
+  drawn: readonly DiagramAnnotation[],
+  ids: readonly string[]
+): PlotRect | null {
   const pasted = new Set(ids);
   const box = marksBox(drawn.filter(({ id }) => pasted.has(id)));
   return (
@@ -353,10 +417,18 @@ export function pastedRect(layout: AnnotateLayout, drawn: readonly DiagramAnnota
  * margin its card gives it, so a fit leaves its boundary the room it leaves
  * any picture's edge, clear of the zoom pill.
  */
-function windowPainted({ view }: ZoomedSource): { widthPx: number; heightPx: number; frame: PictureBox } {
+function windowPainted({ view }: ZoomedSource): {
+  widthPx: number;
+  heightPx: number;
+  frame: PictureBox;
+} {
   const { width, height } = view.window;
   const pad = Math.max(width, height) * ZOOM_CARD_MARGIN;
-  return { widthPx: width + 2 * pad, heightPx: height + 2 * pad, frame: { x: pad, y: pad, width, height } };
+  return {
+    widthPx: width + 2 * pad,
+    heightPx: height + 2 * pad,
+    frame: { x: pad, y: pad, width, height },
+  };
 }
 
 /** Where an enlarged step's window sits in the canvas's world: the canvas's frame (Revision 2). */
@@ -364,13 +436,22 @@ export function zoomedCanvasLayout(zoomed: ZoomedSource): AnnotateLayout | null 
   return layoutFor(windowPainted(zoomed));
 }
 
-function layoutFor(painted: { widthPx: number; heightPx: number; frame: PictureBox }): AnnotateLayout | null {
+function layoutFor(painted: {
+  widthPx: number;
+  heightPx: number;
+  frame: PictureBox;
+}): AnnotateLayout | null {
   const longer = Math.max(painted.frame.width, painted.frame.height);
   const pictureFrame = frameOf(painted.frame.width, painted.frame.height);
   if (!(longer > 0) || !pictureFrame) return null;
   const scale = ANNOTATE_FRAME_PX / longer;
   const margin = WORLD_MARGIN * ANNOTATE_FRAME_PX;
-  const picture = { x: margin, y: margin, width: painted.widthPx * scale, height: painted.heightPx * scale };
+  const picture = {
+    x: margin,
+    y: margin,
+    width: painted.widthPx * scale,
+    height: painted.heightPx * scale,
+  };
   return {
     world: { x: 0, y: 0, width: picture.width + 2 * margin, height: picture.height + 2 * margin },
     picture,
@@ -467,17 +548,31 @@ export function useAnnotateCanvas({
   const pressable = useMemo((): HitOptions => ({ xRays: xRaysDrawn }), [xRaysDrawn]);
   // An enlarged step's frame in the canvas's units, its window's (Revision 2): a layer of the step,
   // selected by its boundary, and moved and resized by its grips.
-  const frameOutline = useMemo(() => (zoomed ? outlineIntoBox(zoomed.view.window, zoomed.view.frame) : null), [zoomed]);
+  const frameOutline = useMemo(
+    () => (zoomed ? outlineIntoBox(zoomed.view.window, zoomed.view.frame) : null),
+    [zoomed]
+  );
   /** The frame as a drag of it shows it, before it lands: an outline over the picture, nothing repainted. */
   const [frameDraft, setFrameDraft] = useState<DiagramZoomOutline | null>(null);
   // The Anchor row's pick mode, while it is armed for this step.
   const anchorPick = useAnchorPick({ step, window: zoomWindow });
+  // Its lines under the line marks drawn along them are left out, as every surface prints it.
+  const covering = useLinesUnderMarks(step, assets, style);
+  const shownSource = useMemo(
+    () => source && sourceUnderMarks(source, covering),
+    [source, covering]
+  );
+  const shownZoomed = useMemo(() => zoomedUnderMarks(zoomed, covering), [zoomed, covering]);
   // An enlarged step's picture is drawn under its frame's clip (`DiagramZoomView`), not as an image of the whole.
-  const url = useMemo(() => (source && !zoomed ? stepPictureUrl(source, style) : null), [source, zoomed, style]);
+  const url = useMemo(
+    () => (shownSource && !zoomed ? stepPictureUrl(shownSource, style) : null),
+    [shownSource, zoomed, style]
+  );
   const layout = useMemo(() => (painted ? layoutFor(painted) : null), [painted]);
   // What a fit frames: the picture and the marks past it, or an enlarged step's window alone.
   const framed = useMemo(
-    () => (layout ? annotateFitRect(layout, viewed, style, zoomed !== null, xRaysDrawn) : undefined),
+    () =>
+      layout ? annotateFitRect(layout, viewed, style, zoomed !== null, xRaysDrawn) : undefined,
     [layout, zoomed, viewed, style, xRaysDrawn]
   );
 
@@ -512,7 +607,8 @@ export function useAnnotateCanvas({
   const [rightAngle, setRightAngle] = useState<RightAnglePreview | null>(null);
   /** Show the right angle a click would put down — none to clear it — re-rendering only for a change. */
   const showRightAngle = useCallback(
-    (next: RightAnglePreview | null) => setRightAngle((current) => (sameRightAngle(current, next) ? current : next)),
+    (next: RightAnglePreview | null) =>
+      setRightAngle((current) => (sameRightAngle(current, next) ? current : next)),
     []
   );
   /** The right angle a click from `start` puts down: its corner, opening as a click opens it. */
@@ -534,7 +630,8 @@ export function useAnnotateCanvas({
   /** The line a click with Equal Divisions would divide, under the pointer (Revision 2). */
   const [lineHover, setLineHover] = useState<PickedLine | null>(null);
   const showLineHover = useCallback(
-    (next: PickedLine | null) => setLineHover((current) => (sameLine(current, next) ? current : next)),
+    (next: PickedLine | null) =>
+      setLineHover((current) => (sameLine(current, next) ? current : next)),
     []
   );
 
@@ -588,7 +685,6 @@ export function useAnnotateCanvas({
     view.addEventListener('touchstart', keepOneFinger, { capture: true, passive: true });
     return () => view.removeEventListener('touchstart', keepOneFinger, { capture: true });
   }, [containerRef, onStage]);
-
 
   /**
    * A client point in picture units, through the overlay's box on screen
@@ -660,7 +756,8 @@ export function useAnnotateCanvas({
   const known = useCallback(
     (id: string) =>
       step.annotations.find(
-        (annotation): annotation is KnownDiagramAnnotation => annotation.id === id && isKnownAnnotation(annotation)
+        (annotation): annotation is KnownDiagramAnnotation =>
+          annotation.id === id && isKnownAnnotation(annotation)
       ),
     [step.annotations]
   );
@@ -711,14 +808,17 @@ export function useAnnotateCanvas({
       const selected = selectedId === null ? undefined : known(selectedId);
       if (!selected || !hasTransformBox(selected)) return null;
       const grip = hitAnnotation(viewed, at, hitSizes(), selectedId, pressable);
-      return grip?.annotationId === selected.id && grip.part === 'transform' ? { grip, original: selected } : null;
+      return grip?.annotationId === selected.id && grip.part === 'transform'
+        ? { grip, original: selected }
+        : null;
     },
     [selectedId, known, viewed, hitSizes, pressable]
   );
 
   // The selected area's anchor face, or the selected frame's, outlined in the selection's ink, in the canvas's units.
   const anchorRingPicture = useMemo(() => {
-    const area = selectedId === null || selectedId === ZOOM_FRAME_ID ? undefined : known(selectedId);
+    const area =
+      selectedId === null || selectedId === ZOOM_FRAME_ID ? undefined : known(selectedId);
     const target =
       selectedId === ZOOM_FRAME_ID && zoomWindow
         ? ({ kind: 'frame' } as const)
@@ -735,7 +835,10 @@ export function useAnnotateCanvas({
     return at && zoomWindow ? intoBox(zoomWindow, at) : at;
   }, [selectedId, known, step, zoomWindow]);
   const anchorRing = useMemo(
-    () => (anchorRingPicture && zoomWindow ? anchorRingPicture.map((point) => intoBox(zoomWindow, point)) : anchorRingPicture),
+    () =>
+      anchorRingPicture && zoomWindow
+        ? anchorRingPicture.map((point) => intoBox(zoomWindow, point))
+        : anchorRingPicture,
     [anchorRingPicture, zoomWindow]
   );
   // What the picture round a selected frame takes in besides the window (picture units): its anchor face,
@@ -757,7 +860,12 @@ export function useAnnotateCanvas({
     if (!layout) return;
     const { frame } = layout;
     const grow = FRAME_SELECTED_REACH * Math.max(frame.width, frame.height);
-    bringIntoView({ x: frame.x - grow, y: frame.y - grow, width: frame.width + 2 * grow, height: frame.height + 2 * grow });
+    bringIntoView({
+      x: frame.x - grow,
+      y: frame.y - grow,
+      width: frame.width + 2 * grow,
+      height: frame.height + 2 * grow,
+    });
   }, [layout, bringIntoView]);
   useEffect(() => {
     if (frameSelected && !gesture.current) revealFrame();
@@ -772,9 +880,14 @@ export function useAnnotateCanvas({
   const pasteSeen = useRef(pasted?.nonce ?? null);
   useEffect(() => {
     if (!pasted || pasted.nonce === pasteSeen.current) return;
-    if (pasted.stepId === step.id && (!layout || !step.annotations.some(({ id }) => id === pasted.ids[0]))) return;
+    if (
+      pasted.stepId === step.id &&
+      (!layout || !step.annotations.some(({ id }) => id === pasted.ids[0]))
+    )
+      return;
     pasteSeen.current = pasted.nonce;
-    const rect = pasted.stepId === step.id && layout ? pastedRect(layout, viewed, pasted.ids) : null;
+    const rect =
+      pasted.stepId === step.id && layout ? pastedRect(layout, viewed, pasted.ids) : null;
     if (rect) bringIntoView(rect);
   }, [pasted, step.id, step.annotations, layout, viewed, bringIntoView]);
   // The pick mode armed for the frame: the canvas steps back to its anchor face too, which may lie far off.
@@ -808,11 +921,15 @@ export function useAnnotateCanvas({
     holdCamera.current = null;
     if (!sameBox(held.to, zoomWindow)) return;
     const { positionX, positionY, scale } = api.instance.transformState;
-    const [from, to] = [Math.max(held.from.width, held.from.height), Math.max(zoomWindow.width, zoomWindow.height)];
+    const [from, to] = [
+      Math.max(held.from.width, held.from.height),
+      Math.max(zoomWindow.width, zoomWindow.height),
+    ];
     const next = Math.min(CANVAS_MAX_SCALE, Math.max(CANVAS_MIN_SCALE, (scale * to) / from));
     // A picture point p lands at s·(F + (p − W)·unit/|W|) + t on screen: the same for every p, before and after.
     const per = (scale * layout.unit) / from;
-    const shift = (f: number, was: number, now: number, position: number) => position + f * (scale - next) + per * (now - was);
+    const shift = (f: number, was: number, now: number, position: number) =>
+      position + f * (scale - next) + per * (now - was);
     api.setTransform(
       shift(layout.frame.x, held.from.x, zoomWindow.x, positionX),
       shift(layout.frame.y, held.from.y, zoomWindow.y, positionY),
@@ -840,7 +957,9 @@ export function useAnnotateCanvas({
           if (isCornerKind(current.kind)) {
             if (!layout) return loose;
             const opens =
-              (current.moved ? draggedOpening(snapContext(), current.start, at, { free, shift }) : null) ??
+              (current.moved
+                ? draggedOpening(snapContext(), current.start, at, { free, shift })
+                : null) ??
               clickedOpening(
                 snapContext(),
                 { at: current.start, target: current.startTarget, opens: current.opens ?? null },
@@ -856,7 +975,8 @@ export function useAnnotateCanvas({
         case 'move': {
           const { grip, original } = current;
           // Hung text's anchor (17b) snaps, as a callout's point does; its words, as any text, never.
-          const anchor = (grip.part === 'from' || grip.part === 'to') && snapsAnchor(original, grip.part);
+          const anchor =
+            (grip.part === 'from' || grip.part === 'to') && snapsAnchor(original, grip.part);
           if (!snapsWhenPlaced(original.kind) && !anchor) return loose;
           if (grip.part === 'direction') {
             // The way a right angle opens, turned toward the pointer: a point along it, or where it was.
@@ -866,15 +986,25 @@ export function useAnnotateCanvas({
           // A right angle whose corner lands on a point opens into the right angle there nearest the way it opened.
           const squared = (landed: PlacedPoint) =>
             isCornerKind(original.kind) && landed.target
-              ? squaredOpening(snapContext(), landed.at, rightAngleDiagonal(original), { free: false })
+              ? squaredOpening(snapContext(), landed.at, rightAngleDiagonal(original), {
+                  free: false,
+                })
               : undefined;
-          if (grip.part === 'corner' || anchor || ((grip.part === 'from' || grip.part === 'to') && snapsEnd(original.kind, grip.part))) {
+          if (
+            grip.part === 'corner' ||
+            anchor ||
+            ((grip.part === 'from' || grip.part === 'to') && snapsEnd(original.kind, grip.part))
+          ) {
             const landed = placePoint(snapContext(), at, { free, ignore: original.id });
             return { ...landed, opens: squared(landed) };
           }
           if (grip.part === 'from' || grip.part === 'to') return loose;
-          if (grip.part !== 'body' || !(isPointKind(original.kind) || isCornerKind(original.kind))) return loose;
-          const centre: PicturePoint = [original.from[0] + at[0] - current.start[0], original.from[1] + at[1] - current.start[1]];
+          if (grip.part !== 'body' || !(isPointKind(original.kind) || isCornerKind(original.kind)))
+            return loose;
+          const centre: PicturePoint = [
+            original.from[0] + at[0] - current.start[0],
+            original.from[1] + at[1] - current.start[1],
+          ];
           const landed = placePoint(snapContext(), centre, { free, ignore: original.id });
           return {
             at: [at[0] + landed.at[0] - centre[0], at[1] + landed.at[1] - centre[1]],
@@ -903,7 +1033,9 @@ export function useAnnotateCanvas({
       const store = useWorkspaceStore.getState();
       const selected = selectedId === null ? undefined : known(selectedId);
       const grip =
-        selected && canBeShaped(selected.kind) ? hitPathGrip(selected, at, hitSizes().tolerance, selectedNode) : null;
+        selected && canBeShaped(selected.kind)
+          ? hitPathGrip(selected, at, hitSizes().tolerance, selectedNode)
+          : null;
       if (!selected || !grip) {
         const hit = hitAnnotation(viewed, at, hitSizes(), selectedId, pressable);
         if (hit !== null && hit.annotationId === selectedId) return null;
@@ -916,7 +1048,8 @@ export function useAnnotateCanvas({
       if (count.count >= 2 && count.selected === selected.id) return null;
       if (grip.part === 'node') {
         const added = count.added;
-        const justAdded = added !== null && added.annotationId === selected.id && added.node === grip.node;
+        const justAdded =
+          added !== null && added.annotationId === selected.id && added.node === grip.node;
         if (count.count >= 2 && !justAdded && !readOnly) {
           const id = isCornerNode(selected, grip.node) ? 'smooth-node' : 'corner-node';
           const edit = annotationActionEdit(id, selected.id, { node: grip.node });
@@ -933,7 +1066,16 @@ export function useAnnotateCanvas({
       const representation = pathRepresentation(selected);
       if (!anchor || !representation) return null;
       const modifiers = { shift: false, alt: false };
-      return { mode: 'path', grip, original: selected, start: at, anchor, representation, modifiers, ...press };
+      return {
+        mode: 'path',
+        grip,
+        original: selected,
+        start: at,
+        anchor,
+        representation,
+        modifiers,
+        ...press,
+      };
     },
     [selectedId, known, hitSizes, selectedNode, viewed, pressable, step.id, readOnly]
   );
@@ -941,7 +1083,8 @@ export function useAnnotateCanvas({
   /** A press anywhere on the canvas takes the keyboard there, as Edit's does: shortcuts pick tools. */
   const onPointerDownCapture = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
-      if (!isViewportInteractiveTarget(event.target)) containerRef.current?.focus({ preventScroll: true });
+      if (!isViewportInteractiveTarget(event.target))
+        containerRef.current?.focus({ preventScroll: true });
     },
     [containerRef]
   );
@@ -987,7 +1130,14 @@ export function useAnnotateCanvas({
       // The selected mark's box, a handle pressed with that mark's own tool in hand: the handle's (18d).
       const handle = handlesInHand(kind) && !readOnly ? handleGripAt(at) : null;
       if (handle) {
-        gesture.current = { mode: 'move', grip: handle.grip, original: handle.original, start: at, px: hitSizes().px, ...press };
+        gesture.current = {
+          mode: 'move',
+          grip: handle.grip,
+          original: handle.original,
+          start: at,
+          px: hitSizes().px,
+          ...press,
+        };
       } else if (kind !== null) {
         // An enlarged step is not enlarged again (yet): the Enlarge tools draw nothing on it. (Nor is an x-ray cut where
         // the rail holds its tool: Select is in hand there, `useAnnotateToolInHand`.)
@@ -996,11 +1146,19 @@ export function useAnnotateCanvas({
         // A right angle's corner, and the way a click opens it when the press is in a right angle.
         const start = isCornerKind(kind)
           ? placeRightAngle(snapContext(), at, { free })
-          : { ...(snapsEnd(kind, 'from') ? placePoint(snapContext(), at, { free }) : { at, target: null }), opens: null };
+          : {
+              ...(snapsEnd(kind, 'from')
+                ? placePoint(snapContext(), at, { free })
+                : { at, target: null }),
+              opens: null,
+            };
         gesture.current = {
           mode: 'draw',
           kind,
-          look: { ...drawingLook(tool, { type: lineType, color: lineColor }, textStyle, starFill), circleMode },
+          look: {
+            ...drawingLook(tool, { type: lineType, color: lineColor }, textStyle, starFill),
+            circleMode,
+          },
           start: start.at,
           startTarget: start.target,
           free,
@@ -1011,7 +1169,9 @@ export function useAnnotateCanvas({
         showLineHover(null);
         // Where the press landed, at once: a finger sees it before its slop — and a right angle, the mark a click puts down.
         showSnap([start.target]);
-        showRightAngle(isCornerKind(kind) && layout ? clickPreview(start, layout.pictureFrame, free) : null);
+        showRightAngle(
+          isCornerKind(kind) && layout ? clickPreview(start, layout.pictureFrame, free) : null
+        );
       } else if (tool === EDIT_PATH) {
         const started = pressPath(at, press, count);
         if (!started) return;
@@ -1020,16 +1180,28 @@ export function useAnnotateCanvas({
         const reach = hitSizes().tolerance;
         // An enlarged step's frame, selected (Revision 2): its grips before anything drawn over it.
         const frameGrip =
-          selectedId === ZOOM_FRAME_ID && frameOutline && !readOnly ? zoomGripAt(frameOutline, at, reach) : null;
+          selectedId === ZOOM_FRAME_ID && frameOutline && !readOnly
+            ? zoomGripAt(frameOutline, at, reach)
+            : null;
         // Selecting is not an edit: a diagram that cannot change still selects.
-        const grip = frameGrip ? null : hitAnnotation(viewed, at, hitSizes(), selectedId, pressable);
+        const grip = frameGrip
+          ? null
+          : hitAnnotation(viewed, at, hitSizes(), selectedId, pressable);
         // Under every mark, the frame's boundary: it selects the frame, and moves it.
-        const onFrame = frameGrip !== null || (!grip && frameOutline !== null && distanceToRim(frameOutline, at) <= reach);
+        const onFrame =
+          frameGrip !== null ||
+          (!grip && frameOutline !== null && distanceToRim(frameOutline, at) <= reach);
         const original = grip ? known(grip.annotationId) : undefined;
         store.selectDiagramAnnotation(onFrame ? ZOOM_FRAME_ID : (grip?.annotationId ?? null));
         if (onFrame && frameOutline) {
           if (readOnly) return;
-          gesture.current = { mode: 'frame', grip: frameGrip ?? { part: 'centre' }, original: frameOutline, start: at, ...press };
+          gesture.current = {
+            mode: 'frame',
+            grip: frameGrip ?? { part: 'centre' },
+            original: frameOutline,
+            start: at,
+            ...press,
+          };
         } else {
           if (readOnly || !grip || !original) return;
           if (count.count >= 2 && canBeShaped(original.kind)) {
@@ -1039,13 +1211,22 @@ export function useAnnotateCanvas({
             lastPress.current = null;
             return;
           }
-          gesture.current = { mode: 'move', grip, original, start: at, px: hitSizes().px, ...press };
+          gesture.current = {
+            mode: 'move',
+            grip,
+            original,
+            start: at,
+            px: hitSizes().px,
+            ...press,
+          };
         }
       }
       // Held by the stage, not the view: a browser shows the cursor of the
       // element holding a pointer, and the tool's crosshair is the stage's.
       // Its events still bubble to these handlers on the view.
-      (transformRef.current?.instance.wrapperComponent ?? event.currentTarget).setPointerCapture(event.pointerId);
+      (transformRef.current?.instance.wrapperComponent ?? event.currentTarget).setPointerCapture(
+        event.pointerId
+      );
       event.preventDefault();
     },
     [
@@ -1100,11 +1281,15 @@ export function useAnnotateCanvas({
     switch (grip.part) {
       case 'body':
         // Equal divisions belong to their line: a drag of the mark sets how far off it they stand (ED2).
-        if (annotation.kind === 'divisions') return draggedDivisions(annotation, current.start, at, { halves });
+        if (annotation.kind === 'divisions')
+          return draggedDivisions(annotation, current.start, at, { halves });
         // Hung text taken by its words (17b): they go by the pointer's travel, its anchor left where it is.
-        if (isHungText(annotation)) return moveLabelWords(annotation, [at[0] - current.start[0], at[1] - current.start[1]]);
-        if (target && isPointKind(annotation.kind)) return moveAnnotationEnd(annotation, 'from', target.at);
-        if (target && isCornerKind(annotation.kind)) return opening(moveAnnotationEnd(annotation, 'from', target.at), opens);
+        if (isHungText(annotation))
+          return moveLabelWords(annotation, [at[0] - current.start[0], at[1] - current.start[1]]);
+        if (target && isPointKind(annotation.kind))
+          return moveAnnotationEnd(annotation, 'from', target.at);
+        if (target && isCornerKind(annotation.kind))
+          return opening(moveAnnotationEnd(annotation, 'from', target.at), opens);
         return moveAnnotation(annotation, [at[0] - current.start[0], at[1] - current.start[1]]);
       case 'from':
       case 'to':
@@ -1130,27 +1315,43 @@ export function useAnnotateCanvas({
         // A close-up's circle, taken anywhere inside: it goes by the pointer's
         // travel, the other left where it is.
         const [x, y] = annotation[grip.end];
-        return moveAnnotationEnd(annotation, grip.end, [x + at[0] - current.start[0], y + at[1] - current.start[1]]);
+        return moveAnnotationEnd(annotation, grip.end, [
+          x + at[0] - current.start[0],
+          y + at[1] - current.start[1],
+        ]);
       }
       case 'ring': {
         // A close-up's ring goes in or out as far as the pointer has from where
         // it took hold: the area's sets its radius, the close-up's its scale.
         const { area, inset } = closeUpShape(annotation);
         const { centre, radius } = grip.end === 'from' ? area : inset;
-        const away = (point: PicturePoint) => Math.hypot(point[0] - centre[0], point[1] - centre[1]);
-        return withCloseUpRing(annotation, grip.end, radius + away(at) - away(current.start), halves);
+        const away = (point: PicturePoint) =>
+          Math.hypot(point[0] - centre[0], point[1] - centre[1]);
+        return withCloseUpRing(
+          annotation,
+          grip.end,
+          radius + away(at) - away(current.start),
+          halves
+        );
       }
       case 'offset':
         // The handle at the middle of equal divisions' line: as a drag of the mark.
         return draggedDivisions(annotation, current.start, at, { halves });
       case 'zoom':
         // An enlarge area's grip (Revision 2): its centre moves it, its rim, corners and edges resize it.
-        return withZoomOutline(annotation, draggedOutline(zoomOutlineOf(annotation), grip.zoom, current.start, at, keys));
+        return withZoomOutline(
+          annotation,
+          draggedOutline(zoomOutlineOf(annotation), grip.zoom, current.start, at, keys)
+        );
       case 'transform':
         // A star's, an eye's or a shape's transform box (Revision 3): a square resizes it as its kind does with the
         // keys held — a glyph about its centre, a shape freely, Shift its proportions, Alt its centre — and a turn
         // handle turns it, Shift by 15°.
-        return transformDragged(annotation, grip.handle, current.start, at, { px: current.px, shift: keys.shift, alt: keys.alt });
+        return transformDragged(annotation, grip.handle, current.start, at, {
+          px: current.px,
+          shift: keys.shift,
+          alt: keys.alt,
+        });
     }
   };
 
@@ -1164,14 +1365,23 @@ export function useAnnotateCanvas({
     (input: PointerInput) => {
       if (anchorPick.picking !== null) {
         // The face a click would anchor to, under the pointer (Revision 2).
-        const over = !spacePressed && !pinching.current && input.buttons === 0 && onStage(input.target);
+        const over =
+          !spacePressed && !pinching.current && input.buttons === 0 && onStage(input.target);
         anchorPick.hover(over ? toPicture(input.clientX, input.clientY) : null);
         showSnap([]);
         return;
       }
       if (isPickTool(tool)) {
-        const over = !readOnly && !spacePressed && !pinching.current && input.buttons === 0 && onStage(input.target);
-        picker.hover(over ? toPicture(input.clientX, input.clientY) : null, isPrimaryModifier(input));
+        const over =
+          !readOnly &&
+          !spacePressed &&
+          !pinching.current &&
+          input.buttons === 0 &&
+          onStage(input.target);
+        picker.hover(
+          over ? toPicture(input.clientX, input.clientY) : null,
+          isPrimaryModifier(input)
+        );
         return;
       }
       const kind = drawingKind(tool, lineType);
@@ -1179,8 +1389,16 @@ export function useAnnotateCanvas({
       // the mark's own tool in hand, only a handle, which takes the press before a draw (18d) — its body is drawn on; with
       // any other tool, none of it.
       const inHand = handlesInHand(kind);
-      const boxed = (tool === null || inHand) && !readOnly && !spacePressed && !pinching.current && input.buttons === 0;
-      const overBox = boxed && onStage(input.target) ? transformHoverAt(toPicture(input.clientX, input.clientY)) : null;
+      const boxed =
+        (tool === null || inHand) &&
+        !readOnly &&
+        !spacePressed &&
+        !pinching.current &&
+        input.buttons === 0;
+      const overBox =
+        boxed && onStage(input.target)
+          ? transformHoverAt(toPicture(input.clientX, input.clientY))
+          : null;
       const onHandle = inHand && overBox !== null && overBox !== 'body';
       setTransformHover(tool === null || onHandle ? overBox : null);
       if (onHandle) {
@@ -1191,12 +1409,21 @@ export function useAnnotateCanvas({
         return;
       }
       const looking =
-        kind !== null && snapsWhenPlaced(kind) && !readOnly && !spacePressed && !pinching.current && input.buttons === 0;
+        kind !== null &&
+        snapsWhenPlaced(kind) &&
+        !readOnly &&
+        !spacePressed &&
+        !pinching.current &&
+        input.buttons === 0;
       const at = looking && onStage(input.target) ? toPicture(input.clientX, input.clientY) : null;
       const free = isPrimaryModifier(input);
       // The line a click would divide, seen before it is taken: on a flat
       // fold, a covered face's edge among them (Revision 2).
-      showLineHover(kind === 'divisions' && at ? nearestLine(step, assets, style, at, hitSizes().tolerance, { whole: true }) : null);
+      showLineHover(
+        kind === 'divisions' && at
+          ? nearestLine(step, assets, style, at, hitSizes().tolerance, { whole: true })
+          : null
+      );
       if (kind !== null && isCornerKind(kind)) {
         // The corner a press here snaps to, and the mark a click puts down in it.
         const start = at ? placeRightAngle(snapContext(), at, { free }) : null;
@@ -1239,7 +1466,11 @@ export function useAnnotateCanvas({
         return;
       }
       if (current.pointerId !== event.pointerId || !layout) return;
-      if (!current.moved && Math.hypot(event.clientX - current.client[0], event.clientY - current.client[1]) < current.slop) {
+      if (
+        !current.moved &&
+        Math.hypot(event.clientX - current.client[0], event.clientY - current.client[1]) <
+          current.slop
+      ) {
         return;
       }
       const pointer = toPicture(event.clientX, event.clientY);
@@ -1250,13 +1481,21 @@ export function useAnnotateCanvas({
       if (current.mode === 'frame') {
         // An outline over the picture as it is: nothing is painted again until it lands.
         setFrameDraft(
-          draggedOutline(current.original, current.grip, current.start, pointer, { shift: event.shiftKey, alt: event.altKey })
+          draggedOutline(current.original, current.grip, current.start, pointer, {
+            shift: event.shiftKey,
+            alt: event.altKey,
+          })
         );
         return;
       }
       if (current.mode === 'path') {
         // An undo or another edit made the arrow something else under the drag: let it go.
-        if (!sameRepresentation(current.representation, pathRepresentationOf(liveAnnotation(step.id, current)))) {
+        if (
+          !sameRepresentation(
+            current.representation,
+            pathRepresentationOf(liveAnnotation(step.id, current))
+          )
+        ) {
           cancel();
           return;
         }
@@ -1283,13 +1522,31 @@ export function useAnnotateCanvas({
         showSnap([point ? null : current.startTarget, placed.target]);
         return;
       }
-      setDraft(withAnnotationReach(reach, () => moved(current, current.original, placed, { shift: event.shiftKey, alt: event.altKey })));
+      setDraft(
+        withAnnotationReach(reach, () =>
+          moved(current, current.original, placed, { shift: event.shiftKey, alt: event.altKey })
+        )
+      );
       showSnap([placed.target]);
     },
-    [layout, toPicture, cancel, step.id, hover, placeInHand, showSnap, showRightAngle, calloutText, reach]
+    [
+      layout,
+      toPicture,
+      cancel,
+      step.id,
+      hover,
+      placeInHand,
+      showSnap,
+      showRightAngle,
+      calloutText,
+      reach,
+    ]
   );
 
-  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLElement>) => pointerMoved(event.nativeEvent), [pointerMoved]);
+  const onPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => pointerMoved(event.nativeEvent),
+    [pointerMoved]
+  );
 
   /** The pointer gone from the stage, with nothing in hand: no target to show. */
   const onPointerLeave = useCallback(() => {
@@ -1310,7 +1567,13 @@ export function useAnnotateCanvas({
       const last = lastPointer.current;
       if (!last) return;
       const held = readHeldModifiers();
-      pointerMoved({ ...last, metaKey: held.meta, ctrlKey: held.ctrl, shiftKey: held.shift, altKey: held.alt });
+      pointerMoved({
+        ...last,
+        metaKey: held.meta,
+        ctrlKey: held.ctrl,
+        shiftKey: held.shift,
+        altKey: held.alt,
+      });
     };
   }, [pointerMoved]);
   useEffect(() => subscribeHeldModifiers(() => refreshForKeys.current()), []);
@@ -1319,7 +1582,13 @@ export function useAnnotateCanvas({
   useEffect(() => {
     const last = lastPointer.current;
     if (gesture.current) return;
-    const selecting = last !== null && tool === null && !readOnly && !spacePressed && last.buttons === 0 && onStage(last.target);
+    const selecting =
+      last !== null &&
+      tool === null &&
+      !readOnly &&
+      !spacePressed &&
+      last.buttons === 0 &&
+      onStage(last.target);
     setTransformHover(selecting ? transformHoverAt(toPicture(last.clientX, last.clientY)) : null);
     // Only as the selection or the tool changes: a move asks on its own (`hover`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1362,13 +1631,16 @@ export function useAnnotateCanvas({
           step.id,
           {
             label: 'Add node',
-            edit: editAnnotation(original.id, (annotation) => splitPathSegment(annotation, grip.segment, grip.t)),
+            edit: editAnnotation(original.id, (annotation) =>
+              splitPathSegment(annotation, grip.segment, grip.t)
+            ),
             selectPathNode: grip.segment + 1,
             shapes: { annotationId: original.id, gesture: 'add_node' },
           },
           { loadId }
         );
-        if (added && lastPress.current) lastPress.current.added = { annotationId: original.id, node: grip.segment + 1 };
+        if (added && lastPress.current)
+          lastPress.current.added = { annotationId: original.id, node: grip.segment + 1 };
         return;
       }
       const at = toPicture(event.clientX, event.clientY);
@@ -1381,7 +1653,9 @@ export function useAnnotateCanvas({
         step.id,
         {
           label,
-          edit: editAnnotation(original.id, (annotation) => pathDragged(current, annotation, at, modifiers)),
+          edit: editAnnotation(original.id, (annotation) =>
+            pathDragged(current, annotation, at, modifiers)
+          ),
           shapes: { annotationId: original.id, gesture: shaped },
         },
         { loadId }
@@ -1403,16 +1677,24 @@ export function useAnnotateCanvas({
       const store = useWorkspaceStore.getState();
       const free = isPrimaryModifier(event);
       const placed = current.moved
-        ? placeInHand(current, toPicture(event.clientX, event.clientY) ?? current.start, free, event.shiftKey)
+        ? placeInHand(
+            current,
+            toPicture(event.clientX, event.clientY) ?? current.start,
+            free,
+            event.shiftKey
+          )
         : null;
-      const dragged = placed && createAnnotation('divisions', current.start, placed.at, layout.pictureFrame);
+      const dragged =
+        placed && createAnnotation('divisions', current.start, placed.at, layout.pictureFrame);
       let annotation: KnownDiagramAnnotation;
       let placedBy: 'drag' | 'line';
       if (dragged && !isDegenerate(dragged, MIN_ANNOTATION_LENGTH)) {
         annotation = dragged;
         placedBy = 'drag';
       } else {
-        const line = nearestLine(step, assets, style, current.pressed, hitSizes().tolerance, { whole: true });
+        const line = nearestLine(step, assets, style, current.pressed, hitSizes().tolerance, {
+          whole: true,
+        });
         if (!line) {
           setToolNotice({ tool: 'divisions', notice: 'no-line' });
           return;
@@ -1421,16 +1703,28 @@ export function useAnnotateCanvas({
         if (isDegenerate(annotation, MIN_ANNOTATION_LENGTH)) return;
         placedBy = 'line';
       }
-      const added = store.editDiagramAnnotations(step.id, 'Add annotation', (list) => [...list, annotation], {
-        select: annotation.id,
-        loadId: current.loadId,
-      });
+      const added = store.editDiagramAnnotations(
+        step.id,
+        'Add annotation',
+        (list) => [...list, annotation],
+        {
+          select: annotation.id,
+          loadId: current.loadId,
+        }
+      );
       if (!added) return;
       // A click on a line picks lines rather than points, as a bisector between two lines does.
-      const snapped = placedBy === 'drag' && (current.startTarget !== null || placed?.target != null);
+      const snapped =
+        placedBy === 'drag' && (current.startTarget !== null || placed?.target != null);
       trackDiagramAnnotationAdded(
         'divisions',
-        placedBy === 'line' ? 'none' : snapOutcome('divisions', { enabled: snap.enabled, free: free || current.free, snapped }),
+        placedBy === 'line'
+          ? 'none'
+          : snapOutcome('divisions', {
+              enabled: snap.enabled,
+              free: free || current.free,
+              snapped,
+            }),
         { placed: placedBy }
       );
       // Keep keyboard focus on the canvas so Escape and tool shortcuts work.
@@ -1466,7 +1760,12 @@ export function useAnnotateCanvas({
         step.id,
         current.grip.part === 'centre' ? 'Move enlarged frame' : 'Resize enlarged frame',
         (document) => {
-          const next = setFrameOutline(document, step.id, outlineFromBox(window, dropped), document.assets);
+          const next = setFrameOutline(
+            document,
+            step.id,
+            outlineFromBox(window, dropped),
+            document.assets
+          );
           const frame = stepById(next, step.id)?.zoom?.frame;
           to = frame ? frameWindow(frame) : null;
           return next;
@@ -1516,7 +1815,12 @@ export function useAnnotateCanvas({
         const { at, target } =
           !current.moved && !isCornerKind(current.kind)
             ? { at: current.start, target: current.startTarget }
-            : placeInHand(current, toPicture(event.clientX, event.clientY) ?? current.start, free, event.shiftKey);
+            : placeInHand(
+                current,
+                toPicture(event.clientX, event.clientY) ?? current.start,
+                free,
+                event.shiftKey
+              );
         const annotation = laid(
           current.kind,
           current.look,
@@ -1545,9 +1849,19 @@ export function useAnnotateCanvas({
         if (annotation.kind === 'close-up') camera.bringIntoView(closeUpRings(annotation, layout));
         const snapped = target !== null || (!point && current.startTarget !== null);
         const eventKind = annotationEventKind(annotation);
-        const how = snapOutcome(annotation.kind, { enabled: snap.enabled, free: free || current.free, snapped });
-        // A solid line's colour, by name (17a), and a label's options (17b); no other mark sends any.
-        const detail = annotationEventDetail(annotation);
+        const how = snapOutcome(annotation.kind, {
+          enabled: snap.enabled,
+          free: free || current.free,
+          snapped,
+        });
+        // A solid line's colour, by name (17a), a label's options (17b), and how much of the picture's lines a line
+        // lies along, which it leaves out under it; no other mark sends any.
+        const detail = {
+          ...annotationEventDetail(annotation),
+          ...(hidesLinesUnder(annotation)
+            ? { covers: markLineCover(annotation, step, assets, style) }
+            : {}),
+        };
         if (Object.keys(detail).length > 0) trackDiagramAnnotationAdded(eventKind, how, detail);
         else trackDiagramAnnotationAdded(eventKind, how);
         if (carriesText(annotation.kind)) {
@@ -1575,10 +1889,10 @@ export function useAnnotateCanvas({
         : current.original.kind === 'x-ray'
           ? 'Change X-ray'
           : transform
-          ? transform.kind === 'scale'
-            ? 'Resize annotation'
-            : 'Rotate annotation'
-          : 'Move annotation';
+            ? transform.kind === 'scale'
+              ? 'Resize annotation'
+              : 'Rotate annotation'
+            : 'Move annotation';
       // Applied to the annotation as it is now: an edit that landed during the
       // drag — its text, its arc — is kept, not overwritten by the press's copy.
       const changed = store.editDiagramAnnotations(
@@ -1587,20 +1901,31 @@ export function useAnnotateCanvas({
         (list) =>
           list.map((annotation) => {
             if (annotation.id !== current.original.id) return annotation;
-            const next = moved(current, annotation, placed, { shift: event.shiftKey, alt: event.altKey });
-            return current.grip.part !== 'body' && isDegenerate(next, MIN_ANNOTATION_LENGTH) ? annotation : next;
+            const next = moved(current, annotation, placed, {
+              shift: event.shiftKey,
+              alt: event.altKey,
+            });
+            return current.grip.part !== 'body' && isDegenerate(next, MIN_ANNOTATION_LENGTH)
+              ? annotation
+              : next;
           }),
         { loadId }
       );
       if (changed && area) trackDiagramEnlargementChanged('area', 'moved');
       if (changed && transform) {
-        trackDiagramMarkStyled(annotationEventKind(current.original), transform.kind === 'scale' ? 'size' : 'rotation', 'handle');
+        trackDiagramMarkStyled(
+          annotationEventKind(current.original),
+          transform.kind === 'scale' ? 'size' : 'rotation',
+          'handle'
+        );
       }
     },
     [
       layout,
       toPicture,
-      step.id,
+      step,
+      assets,
+      style,
       release,
       landPath,
       landFrame,
@@ -1626,10 +1951,10 @@ export function useAnnotateCanvas({
     camera: { ...camera, onTransformed },
     overlay,
     url,
-    /** What the picture is painted from: a close-up paints it again, larger (15f). */
-    source,
+    /** What the picture is painted from, its lines under the marks left out: a close-up paints it again, larger (15f). */
+    source: shownSource,
     /** An enlarged step's window, and what it is painted from (Revision 2); null for a whole picture. */
-    zoomed,
+    zoomed: shownZoomed,
     /** An enlarged step's frame in the canvas's units — as a drag of it shows it — or null for a whole picture. */
     frameOutline: frameDraft ?? frameOutline,
     /** The frame is selected: the picture round it shows, dimmed, with its grips. */
@@ -1662,7 +1987,9 @@ export function useAnnotateCanvas({
      * A pick tool's picks, and what a press would pick: shown over the marks
      * (15b) — with Equal Divisions, the line a click would divide.
      */
-    pickPreview: lineHover ? { ...picker.preview, hovered: lineHover, hoverTakes: true } : picker.preview,
+    pickPreview: lineHover
+      ? { ...picker.preview, hovered: lineHover, hoverTakes: true }
+      : picker.preview,
     onPointerDownCapture,
     handlers: {
       onPointerDown,
@@ -1682,7 +2009,10 @@ export function useAnnotateCanvas({
 type PlacedInHand = PlacedPoint & { opens?: PicturePoint };
 
 /** A right angle opening the way `opens` goes, about its corner; as it was without one. */
-function opening(mark: KnownDiagramAnnotation, opens: PicturePoint | undefined): KnownDiagramAnnotation {
+function opening(
+  mark: KnownDiagramAnnotation,
+  opens: PicturePoint | undefined
+): KnownDiagramAnnotation {
   return opens ? { ...mark, ...rightAngleAt(mark.from, opens) } : mark;
 }
 
@@ -1715,9 +2045,16 @@ function laid(
     return zoomAreaFromCorners(start, end, { square: keys.shift, fromMiddle: keys.alt }, newId);
   }
   if (kind === 'eye') return eyeLooking(start, end, frame, { steps: keys.shift }, newId);
-  if (isAreaKind(kind)) return areaFromCorners(kind, start, end, { square: keys.shift, fromMiddle: keys.alt }, newId);
+  if (isAreaKind(kind))
+    return areaFromCorners(kind, start, end, { square: keys.shift, fromMiddle: keys.alt }, newId);
   // A solid line in the colour chosen beside the tool hint’s Line Type (17a).
-  const made = withColor(withWhiteArrowLook(createAnnotation(kind, start, end, frame, newId, calloutText, circleMode), arrowLook), color ?? null);
+  const made = withColor(
+    withWhiteArrowLook(
+      createAnnotation(kind, start, end, frame, newId, calloutText, circleMode),
+      arrowLook
+    ),
+    color ?? null
+  );
   // A label in the tool hint’s Text Style (17b).
   return text ? withTextStyle(made, text) : made;
 }
@@ -1726,7 +2063,6 @@ function laid(
 function along(corner: PicturePoint, opens: PicturePoint): PicturePoint {
   return [corner[0] + opens[0] * RIGHT_ANGLE_DIAGONAL, corner[1] + opens[1] * RIGHT_ANGLE_DIAGONAL];
 }
-
 
 /**
  * The press `event` makes after `previous`: how many presses it ends, close
@@ -1756,12 +2092,37 @@ function nextPress(
  * browser's, and its fields are getters that a spread does not copy.
  */
 function pick(event: PointerInput): PointerInput {
-  const { pointerId, pointerType, clientX, clientY, buttons, metaKey, ctrlKey, shiftKey, altKey, target } = event;
-  return { pointerId, pointerType, clientX, clientY, buttons, metaKey, ctrlKey, shiftKey, altKey, target };
+  const {
+    pointerId,
+    pointerType,
+    clientX,
+    clientY,
+    buttons,
+    metaKey,
+    ctrlKey,
+    shiftKey,
+    altKey,
+    target,
+  } = event;
+  return {
+    pointerId,
+    pointerType,
+    clientX,
+    clientY,
+    buttons,
+    metaKey,
+    ctrlKey,
+    shiftKey,
+    altKey,
+    target,
+  };
 }
 
 /** The arrow a path gesture holds, as the store has it now: what a drag is checked against, and lands on. */
-function liveAnnotation(stepId: string, current: Extract<Gesture, { mode: 'path' }>): KnownDiagramAnnotation | null {
+function liveAnnotation(
+  stepId: string,
+  current: Extract<Gesture, { mode: 'path' }>
+): KnownDiagramAnnotation | null {
   const { diagram } = useWorkspaceStore.getState();
   const annotation = diagram
     ? stepById(diagram, stepId)?.annotations.find((each) => each.id === current.original.id)
@@ -1769,7 +2130,9 @@ function liveAnnotation(stepId: string, current: Extract<Gesture, { mode: 'path'
   return annotation && isKnownAnnotation(annotation) ? annotation : null;
 }
 
-function pathRepresentationOf(annotation: KnownDiagramAnnotation | null): PathRepresentation | null {
+function pathRepresentationOf(
+  annotation: KnownDiagramAnnotation | null
+): PathRepresentation | null {
   return annotation ? pathRepresentation(annotation) : null;
 }
 
@@ -1780,7 +2143,13 @@ function pathDragged(
   at: PicturePoint,
   modifiers: PathModifiers
 ): KnownDiagramAnnotation {
-  return dragPath(annotation, current.grip, current.anchor, [at[0] - current.start[0], at[1] - current.start[1]], modifiers);
+  return dragPath(
+    annotation,
+    current.grip,
+    current.anchor,
+    [at[0] - current.start[0], at[1] - current.start[1]],
+    modifiers
+  );
 }
 
 /** The upright box round a ring's points. */

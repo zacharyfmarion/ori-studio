@@ -135,6 +135,7 @@
     "refreshAllMessage": "Les actualiser est une modification que vous pouvez annuler, mais ce que vous avez annulé avant ne pourra plus être rétabli.",
     "refreshAllTitle": "Actualiser {{total}} étapes\u00a0?",
     "replacePictureTitle": "Remplacer l’image",
+    "titleBlockPatternTitle": "Importer un patron de plis",
     "uploadPicturesTitle": "Importer des images",
     "uploadPictureTitle": "Importer une image"
   },
@@ -256,13 +257,15 @@
     "patternN": "Patron {{index}}",
     "pointSize": "Taille des points",
     "preview": "Aperçu de l'exportation",
+    "resolution": "Résolution",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "Afficher la couleur d'arrière-plan",
     "showGrid": "Afficher les lignes de la grille",
     "showGridNeedsCp": "Ouvrez un patron de plis modifiable pour dessiner sa grille",
     "subtitle": "Sous-titre",
     "subtitlePlaceholder": "Facultatif",
     "textSection": "Texte",
-    "theme": "Apparence",
+    "theme": "Thème",
     "themeDark": "Sombre",
     "themeLight": "Clair",
     "title": "Titre",
@@ -322,14 +325,19 @@
     "title": "Exporter la séquence de pliage"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Arrêté à {{name}}, fichier {{number}} sur {{total}}."
+    },
     "browse": "ou cliquez pour parcourir",
     "browseTouch": "ou touchez pour parcourir",
     "collapseTitle": "Mettre en forme depuis le CP",
     "drop": "Déposez un fichier .cp, .fold, .ori ou .orh",
+    "dropFiles": "Déposez des fichiers .cp, .fold, .ori ou .orh",
     "editFigure": "Modèle plié d’Édition",
     "editFigureNote": "Le patron de plis qu’Édition a plié, avec l’ordre des couches trouvé",
     "fix": {
-      "searchLonger": "Chercher plus longtemps"
+      "searchLonger": "Chercher plus longtemps",
+      "skipFile": "Ignorer ce fichier"
     },
     "fromEdit": "Depuis Édition",
     "pickTitle": "Importer un patron de plis",
@@ -366,6 +374,10 @@
         "text": "Le modèle plié d’Édition n’indique pas comment se place chaque couche. Repliez-le dans Édition, puis partez-en.",
         "title": "Le modèle plié est incomplet"
       },
+      "fileTooLarge": {
+        "text": "{{name}} dépasse 64 Mio, trop volumineux pour être importé.",
+        "title": "Fichier trop volumineux"
+      },
       "foldedForm": {
         "text": "Ce fichier FOLD décrit du papier déjà plié. Importez plutôt le patron de plis à plat.",
         "title": "Une forme pliée, pas un patron de plis"
@@ -373,6 +385,9 @@
       "layerOrder": {
         "text": "Impossible d’appliquer cet ordre des couches. Rien n’a été importé.",
         "title": "Impossible d’appliquer cet ordre des couches"
+      },
+      "needsUp": {
+        "text": "Ce motif s’appuie sur un pan de papier relevé. Choisissez la face de ce pan qui doit être tournée vers le haut."
       },
       "noFigure": {
         "text": "Pliez d’abord le patron à plat dans Édition, puis partez de son modèle plié.",
@@ -386,6 +401,12 @@
         "text": "Avec les plis montagne et vallée du patron, les couches ne peuvent pas s’empiler sans se traverser.",
         "title": "Aucun ordre des couches ne convient"
       },
+      "noOrder3d": {
+        "gaveUp": "Trouver comment les couches s’empilent en 3D a pris plus de temps qu’un import n’en dispose, donc rien n’a été importé.",
+        "none": "Aucune façon d’empiler ces couches en 3D sans qu’elles se traversent n’a été trouvée, donc rien n’a été importé.",
+        "refused": "Chaque façon trouvée d’empiler ces couches fait passer du papier à travers du papier, donc rien n’a été importé.",
+        "title": "Aucun ordre des couches trouvé"
+      },
       "noProjectCp": {
         "text": "Ouvrez ou créez le canevas de plis source dans Modifier, puis réessayez. L’étape de mise en forme enregistrée reste inchangée.",
         "title": "CP source indisponible"
@@ -397,6 +418,10 @@
       "notFlat": {
         "text": "Plié selon ses montagnes et ses vallées, le patron ne se pose pas à plat.",
         "title": "Ne se plie pas à plat"
+      },
+      "notFoldable3d": {
+        "text": "Pliés à leurs angles, les plis ne donnent pas une forme que le papier peut prendre : par exemple, ils ne se referment pas autour d’un sommet, ou le papier se traverserait lui-même. Rien n’a été importé.",
+        "title": "Ne se plie pas en 3D"
       },
       "orderOpen": {
         "text": "Le modèle plié d’Édition laisse l’ordre des couches ouvert. Pliez-le jusqu’à une seule solution dans Édition, puis repartez-en.",
@@ -455,6 +480,7 @@
     "title": "Importer un patron de plis",
     "updateTitle": "Mettre à jour depuis le CP",
     "working": {
+      "batch": "Import de {{name}} ({{number}} sur {{total}})…",
       "figure": "Import du modèle plié d’Édition…",
       "file": "Import de {{name}}…",
       "projectCp": "Résolution du canevas de plis du projet…",
@@ -561,6 +587,7 @@
     "foldedLoading": "Chargement de la figure pliée",
     "foldedPane": "Figure pliée",
     "hint": {
+      "adding": "Ajout de {{sentence}}…",
       "addTimedOut": "Impossible de l’ajouter à temps. Rien n’a été modifié.",
       "allSettled": "Plus rien à choisir : chaque chevauchement est décidé",
       "attentionChecking": "Vérification des contraintes enregistrées…",
@@ -580,7 +607,7 @@
       "faceChoices_many": "{{face}} · {{count}} faces au choix",
       "faceChoices_other": "{{face}} · {{count}} faces au choix",
       "faceSettled": "{{face}} · plus rien à choisir : tout ce qu’elle chevauche est décidé",
-      "moreObjects": "Choisissez d’autres faces pour les ajouter, ou une face choisie pour la retirer.",
+      "moreObjects": "Cliquez avec Maj pour choisir d’autres faces ou en retirer une.",
       "onlyObject": "{{face}} est la seule face possible",
       "pickFace_one": "Choisissez une face · {{count}} face a des choix",
       "pickFace_many": "Choisissez une face · {{count}} faces ont des choix",
@@ -599,12 +626,17 @@
       "replaceSubject_one": "Choisissez une face pour remplacer {{face}} · {{count}} face a des choix",
       "replaceSubject_many": "Choisissez une face pour remplacer {{face}} · {{count}} faces ont des choix",
       "replaceSubject_other": "Choisissez une face pour remplacer {{face}} · {{count}} faces ont des choix",
+      "shiftPicksSeveral": "{{hint}} · Cliquez avec Maj pour en choisir plusieurs",
       "stepTimedOutNext": "Impossible de trouver la solution suivante à temps.",
       "stepTimedOutPrevious": "Impossible de trouver la solution précédente à temps.",
       "subjectAlone": "Rien à choisir pour {{face}} : elle ne chevauche aucune autre face. Choisissez une autre face.",
       "subjectSettled": "Plus rien à choisir pour {{face}} : tout ce qu’elle chevauche est décidé. Choisissez une autre face.",
       "timedOut": "Impossible de vérifier {{sentence}} à temps.",
       "undoTimedOut": "Impossible d’annuler à temps. Rien n’a été modifié."
+    },
+    "hold": {
+      "pin": "Immobiliser une face",
+      "tip": "Choisissez la face qui reste en place"
     },
     "keepTrying": "Continuer à essayer",
     "list": {
@@ -837,9 +869,12 @@
     "objExpired": "Cette capture de simulation n’est plus disponible. Fermez cette fenêtre et relancez l’exportation.",
     "objHint": "Maillage 3D avec des coordonnées UV issues du papier déplié, prêt à recevoir des textures dans votre logiciel 3D.",
     "objMeshUnavailable": "Cette simulation ne contient aucun maillage valide à exporter.",
+    "objNeedsRefold": "Ce modèle ne peut pas être reconstruit à partir de son fichier tel qu’il est dessiné : il n’a donc pas de maillage à exporter. Repliez ses plis pour en exporter un.",
     "objPreview": "Forme capturée · OBJ inclut le maillage complet et les UV",
     "objPreviewEmpty": "Aucun aperçu d’image. Le maillage 3D capturé peut tout de même être exporté.",
+    "objPreviewFailed": "Ce modèle n’a pas pu être dessiné en 3D. Son OBJ peut tout de même être exporté.",
     "objSheetUnavailable": "OBJ nécessite une feuille dépliée dans le plan du papier du simulateur pour créer les coordonnées de texture.",
+    "objSpreadPreview": "Faites glisser pour le tourner · OBJ inclut le maillage complet et les UV",
     "padding": "Marge",
     "page": "Page",
     "pageMm": "{{width}} × {{height}} mm",

@@ -47,19 +47,28 @@ test('ages a deploy from the deploy that replaced it, not from its own', () => {
   const previous = deploy('b', daysAgo(20), ['assets/b.js']);
   const oldest = deploy('a', daysAgo(30), ['assets/a.js']);
   const { kept, carry } = plan(history(live, previous, oldest), ['assets/n.js']);
-  assert.deepEqual(kept.map((each) => each.id), ['c', 'b']);
+  assert.deepEqual(
+    kept.map((each) => each.id),
+    ['c', 'b']
+  );
   assert.deepEqual(carry, ['assets/b.js', 'assets/c.js']);
 });
 
 test('keeps the live deploy however long it was live', () => {
   const { kept } = plan(history(deploy('live', daysAgo(90), ['assets/l.js'])), []);
-  assert.deepEqual(kept.map((each) => each.id), ['live']);
+  assert.deepEqual(
+    kept.map((each) => each.id),
+    ['live']
+  );
 });
 
 test('keeps at most keepDeploys deploys', () => {
   const deploys = [1, 2, 3, 4].map((n) => deploy(`d${n}`, daysAgo(n / 10), [`assets/d${n}.js`]));
   const { kept, carry } = plan(history(...deploys), [], { keepDeploys: 2 });
-  assert.deepEqual(kept.map((each) => each.id), ['d1', 'd2']);
+  assert.deepEqual(
+    kept.map((each) => each.id),
+    ['d1', 'd2']
+  );
   assert.deepEqual(carry, ['assets/d1.js', 'assets/d2.js']);
 });
 
@@ -68,7 +77,10 @@ test('stops before the file budget is crossed, and keeps nothing older', () => {
   const big = deploy('big', daysAgo(0.2), ['assets/c.js', 'assets/d.js', 'assets/e.js']);
   const small = deploy('small', daysAgo(0.3), ['assets/f.js']);
   const { kept, carry } = plan(history(live, big, small), [], { fileBudget: 4 });
-  assert.deepEqual(kept.map((each) => each.id), ['live']);
+  assert.deepEqual(
+    kept.map((each) => each.id),
+    ['live']
+  );
   assert.deepEqual(carry, ['assets/a.js', 'assets/b.js']);
 });
 
@@ -83,7 +95,10 @@ test('a re-run of the same build is not kept twice, but still dates the deploy b
   const rerun = deploy('new', daysAgo(1), ['assets/n.js']);
   const previous = deploy('prev', daysAgo(3), ['assets/p.js']);
   const { kept, carry } = plan(history(rerun, previous), ['assets/n.js']);
-  assert.deepEqual(kept.map((each) => each.id), ['prev']);
+  assert.deepEqual(
+    kept.map((each) => each.id),
+    ['prev']
+  );
   assert.deepEqual(carry, ['assets/p.js']);
   // `prev` went stale when this build first went live, a day ago, so it is kept. Had that
   // been eight days ago, it would be past the window.
@@ -106,7 +121,20 @@ test('drops malformed entries, and any path outside a plain assets/ file', () =>
     JSON.stringify({
       version: 1,
       deploys: [
-        { id: 'a', at: daysAgo(1), assets: ['assets/ok-1.js', 'assets/../index.html', 'assets/.hidden', 'index.html', 'assets/sub/x.js', '../x.js', 'assets/', 5] },
+        {
+          id: 'a',
+          at: daysAgo(1),
+          assets: [
+            'assets/ok-1.js',
+            'assets/../index.html',
+            'assets/.hidden',
+            'index.html',
+            'assets/sub/x.js',
+            '../x.js',
+            'assets/',
+            5,
+          ],
+        },
         { id: 'b', at: 'not a date', assets: [] },
         { id: '', at: daysAgo(2), assets: [] },
         { id: 'c', at: daysAgo(3) },
@@ -131,7 +159,8 @@ function dist(assets) {
   const root = mkdtempSync(join(tmpdir(), 'ori-carry-'));
   mkdirSync(join(root, 'assets'));
   writeFileSync(join(root, 'index.html'), '<!doctype html>');
-  for (const [name, text] of Object.entries(assets)) writeFileSync(join(root, 'assets', name), text);
+  for (const [name, text] of Object.entries(assets))
+    writeFileSync(join(root, 'assets', name), text);
   return root;
 }
 
@@ -143,10 +172,18 @@ function site(files) {
     requests.push(file);
     if (file in files) {
       const body = files[file];
-      const type = file.endsWith('.json') ? 'application/json' : file.endsWith('.wasm') ? 'application/wasm' : 'application/javascript';
-      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { headers: { 'content-type': type } });
+      const type = file.endsWith('.json')
+        ? 'application/json'
+        : file.endsWith('.wasm')
+          ? 'application/wasm'
+          : 'application/javascript';
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+        headers: { 'content-type': type },
+      });
     }
-    return new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response('<!doctype html>', {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
   };
   return { fetchImpl, requests };
 }
@@ -170,7 +207,11 @@ function run(root, fetchImpl, extra = {}) {
 
 test('downloads the kept files and publishes a history the next deploy can read', async () => {
   const root = dist({ 'index-n.js': 'new', 'kernel-k.wasm': 'kernel' });
-  const live = deploy('live', daysAgo(0.5), ['assets/index-l.js', 'assets/lazy-l.js', 'assets/kernel-k.wasm']);
+  const live = deploy('live', daysAgo(0.5), [
+    'assets/index-l.js',
+    'assets/lazy-l.js',
+    'assets/kernel-k.wasm',
+  ]);
   const { fetchImpl, requests } = site({
     [HISTORY_FILE]: history(live),
     'assets/index-l.js': 'old entry',
@@ -186,7 +227,12 @@ test('downloads the kept files and publishes a history the next deploy can read'
   // The unchanged kernel is this build's own: not downloaded, not written twice.
   assert.ok(!requests.includes('assets/kernel-k.wasm'));
   assert.equal(readFileSync(join(root, 'assets/lazy-l.js'), 'utf8'), 'old lazy chunk');
-  assert.deepEqual(readdirSync(join(root, 'assets')).sort(), ['index-l.js', 'index-n.js', 'kernel-k.wasm', 'lazy-l.js']);
+  assert.deepEqual(readdirSync(join(root, 'assets')).sort(), [
+    'index-l.js',
+    'index-n.js',
+    'kernel-k.wasm',
+    'lazy-l.js',
+  ]);
 
   const published = parseHistory(readFileSync(join(root, HISTORY_FILE), 'utf8'));
   assert.deepEqual(published, {
@@ -218,7 +264,10 @@ test('an unreachable site costs the carry-over and nothing else', async () => {
     throw new TypeError('fetch failed');
   });
   assert.equal(attempts, 3);
-  assert.match(result.warnings.join('\n'), /could not read https:\/\/oristudio\.pages\.dev\/deploy-history\.json/);
+  assert.match(
+    result.warnings.join('\n'),
+    /could not read https:\/\/oristudio\.pages\.dev\/deploy-history\.json/
+  );
   assert.deepEqual(
     parseHistory(readFileSync(join(root, HISTORY_FILE), 'utf8')).deploys.map((each) => each.id),
     ['new']
@@ -227,7 +276,10 @@ test('an unreachable site costs the carry-over and nothing else', async () => {
 
 test('a PR’s first preview, whose alias does not exist yet, is a first deploy too', async () => {
   const root = dist({ 'index-n.js': 'new' });
-  const result = await run(root, async () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/html' } }));
+  const result = await run(
+    root,
+    async () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/html' } })
+  );
   assert.deepEqual(result.warnings, []);
   assert.match(result.logs.join('\n'), /publishes no deploy-history\.json yet/);
 });
@@ -241,14 +293,20 @@ test('a site that keeps failing is warned about, after retrying, and costs only 
   });
   assert.equal(attempts, 3);
   assert.match(result.warnings.join('\n'), /could not read .*deploy-history\.json: 503/);
-  assert.deepEqual(result.history.deploys.map((each) => each.id), ['new']);
+  assert.deepEqual(
+    result.history.deploys.map((each) => each.id),
+    ['new']
+  );
 });
 
 test('a history that is not one is warned about and ignored', async () => {
   const root = dist({ 'index-n.js': 'new' });
   const result = await run(root, site({ [HISTORY_FILE]: '{"version":1' }).fetchImpl);
   assert.match(result.warnings.join('\n'), /is not a deploy history/);
-  assert.deepEqual(result.history.deploys.map((each) => each.id), ['new']);
+  assert.deepEqual(
+    result.history.deploys.map((each) => each.id),
+    ['new']
+  );
 });
 
 test('a file that does not come across is left out of the history it would be read from', async () => {
@@ -269,7 +327,10 @@ test('a file that does not come across is left out of the history it would be re
 test('retries a passing failure before giving a file up', async () => {
   const root = dist({ 'index-n.js': 'new' });
   const live = deploy('live', daysAgo(0.5), ['assets/flaky-f.js']);
-  const { fetchImpl: serve } = site({ [HISTORY_FILE]: history(live), 'assets/flaky-f.js': 'flaky' });
+  const { fetchImpl: serve } = site({
+    [HISTORY_FILE]: history(live),
+    'assets/flaky-f.js': 'flaky',
+  });
   let failures = 1;
   const result = await run(root, async (url) => {
     if (url.endsWith('flaky-f.js') && failures-- > 0) return new Response('', { status: 502 });

@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFold3dFoldResult } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { DEFAULT_FOLDED_3D_CAMERA, antipodalCamera } from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { DEFAULT_FOLDED_3D_CAMERA, antipodalCamera } from '../../paper3d/folded3dCamera';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { line, sceneOf, sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
@@ -14,13 +18,19 @@ import {
   createStep,
   type DiagramCpRender,
   type DiagramCpScope,
+  type DiagramHeldFace,
   type DiagramPaperFaces,
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { paintScene } from '../pictures/paintDiagramStep';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
+import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
+import { relationsHeldBy } from '../../cp-workspace/held/heldOrder';
+import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
+import { followSheetHold, keepStepHold, NEW_LINK_HOLD } from './stepHold';
 import {
+  BEFORE_HELD_FACES,
   cpDocument,
   fakeCaptureRuntime,
   fakeFoldSource,
@@ -43,7 +53,12 @@ import {
   storeScene,
   type CaptureStepRequest,
 } from './captureFolded';
-import { diagramLayerOrderFrame, stepLayerOrderOf, type CaptureLayerOrderResolve } from './captureLayerOrder';
+import { chooseStepCreases } from './captureCreases';
+import {
+  diagramLayerOrderFrame,
+  stepLayerOrderOf,
+  type CaptureLayerOrderResolve,
+} from './captureLayerOrder';
 import type { LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
@@ -56,20 +71,34 @@ const folded3dStoredScene = vi.hoisted(() => ({ folded3dFigureScene: vi.fn() }))
 vi.mock('../../cp-workspace/folded/folded3dStoredScene', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../cp-workspace/folded/folded3dStoredScene')>()),
   ...folded3dStoredScene,
+  settledFolded3dFigureScene: folded3dStoredScene.folded3dFigureScene,
 }));
 
 const sheets = twoSquaresIndex();
 const [left] = sheetRegions(sheets);
 const scope: DiagramCpScope = { kind: 'segment', region: regionReferenceFor(left!) };
 
-function request(render: DiagramCpRender, patch: Partial<CaptureStepRequest> = {}): CaptureStepRequest {
-  return { document: cpDocument(), sheets, scope, render, style: DEFAULT_DIAGRAM_STYLE, ...patch };
+function request(
+  render: DiagramCpRender,
+  patch: Partial<CaptureStepRequest> = {}
+): CaptureStepRequest {
+  return {
+    document: cpDocument(),
+    sheets,
+    scope,
+    render,
+    style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
+    ...patch,
+  };
 }
 
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
 
 /** The left square's diagonal as a partial fold: the pattern folds in 3D. */
-const partial = () => cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
+const partial = () =>
+  cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
 
 describe('captureStep, a crease pattern', () => {
   it('draws the creases with no fold, and records what it was made from', async () => {
@@ -84,14 +113,21 @@ describe('captureStep, a crease pattern', () => {
       render: { mode: 'crease-pattern', rotationDeg: 30 },
     });
     expect(result.source.thumbnail.strokes.length).toBeGreaterThan(0);
-    expect(result.captured).toMatchObject({ kind: 'picture', picture: { kind: 'scene', paperScale: CAPTURE_PX_PER_UNIT } });
+    expect(result.captured).toMatchObject({
+      kind: 'picture',
+      picture: { kind: 'scene', paperScale: CAPTURE_PX_PER_UNIT },
+    });
   });
 
   // The stored scene lost every line's `joined` flags on its way through the
   // file's reader, so the border's corners painted with butt-cap notches.
   it('paints its stored picture with the joins its lines were captured with', async () => {
-    const result = await captureStep(fakeCaptureRuntime(), request({ mode: 'crease-pattern', rotationDeg: 0 }));
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('captured');
+    const result = await captureStep(
+      fakeCaptureRuntime(),
+      request({ mode: 'crease-pattern', rotationDeg: 0 })
+    );
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('captured');
     const picture = result.captured.picture;
     if (picture.kind !== 'scene') throw new Error('a scene');
     expect(picture.sceneJson).toContain('"joined"');
@@ -109,14 +145,21 @@ describe('captureStep, a crease pattern', () => {
     const moved = twoSquaresIndex({ dx: 750.3, dy: -12.9 });
     const after = await captureStep(
       fakeCaptureRuntime(),
-      request(CP, { document: cpDocument(movedLines(TWO_SQUARES, 750.3, -12.9)), sheets: moved, known })
+      request(CP, {
+        document: cpDocument(movedLines(TWO_SQUARES, 750.3, -12.9)),
+        sheets: moved,
+        known,
+      })
     );
     if (after.status !== 'captured') throw new Error('captured after the move');
     expect(after.source.fingerprint).toBe(before.source.fingerprint);
     expect(after.source.scope.region).toEqual(regionReferenceFor(sheetRegions(moved)[0]!));
     // In its place, the scope it was asked with stands — a stale id hint and
     // all, which a re-anchor to the segment would have replaced.
-    const asked: DiagramCpScope = { kind: 'segment', region: { ...regionReferenceFor(left!), segmentIdHint: 99 } };
+    const asked: DiagramCpScope = {
+      kind: 'segment',
+      region: { ...regionReferenceFor(left!), segmentIdHint: 99 },
+    };
     const again = await captureStep(fakeCaptureRuntime(), request(CP, { scope: asked, known }));
     if (again.status !== 'captured') throw new Error('captured in place');
     expect(again.source.scope).toEqual(asked);
@@ -125,7 +168,7 @@ describe('captureStep, a crease pattern', () => {
   // A sheet's paper is its outline until its own faces say otherwise: an empty
   // border loop inside it is a hole wherever the kernel certifies the faces,
   // and the picture leaves it unfilled, as the whole canvas's faces did.
-  it('fills the paper its sheet\'s faces cover, a hole left out', async () => {
+  it("fills the paper its sheet's faces cover, a hole left out", async () => {
     const outline = left!.boundary[0]!;
     const hole = [
       { x: 30, y: 30 },
@@ -138,10 +181,13 @@ describe('captureStep, a crease pattern', () => {
         fakeCaptureRuntime(),
         request({ mode: 'crease-pattern', rotationDeg: 0 }, { sheetPaper })
       );
-      if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('captured');
+      if (result.status !== 'captured' || result.captured.kind !== 'picture')
+        throw new Error('captured');
       const picture = result.captured.picture;
       if (picture.kind !== 'scene') throw new Error('a scene');
-      const scene = JSON.parse(picture.sceneJson) as { items: { kind: string; rings?: unknown[] }[] };
+      const scene = JSON.parse(picture.sceneJson) as {
+        items: { kind: string; rings?: unknown[] }[];
+      };
       return scene.items.find((item) => item.kind === 'face')?.rings?.length;
     };
     expect(await rings()).toBe(1);
@@ -151,7 +197,9 @@ describe('captureStep, a crease pattern', () => {
 
   it('says why when there is nothing to capture', async () => {
     const runtime = fakeCaptureRuntime();
-    expect(await captureStep(runtime, request(FLAT, { sheets: null }))).toEqual({ status: 'unknown' });
+    expect(await captureStep(runtime, request(FLAT, { sheets: null }))).toEqual({
+      status: 'unknown',
+    });
     expect(
       await captureStep(runtime, request(FLAT, { sheets: twoSquaresIndex({ left: false }) }))
     ).toEqual({ status: 'missing' });
@@ -169,11 +217,16 @@ describe('captureStep, simulated (D19)', () => {
     const result = await captureStep(runtime, request(SIMULATED, { simulateFlat }));
     expect(runtime.fold).not.toHaveBeenCalled();
     expect(simulateFlat).toHaveBeenCalledOnce();
-    const [segment, view, style] = simulateFlat.mock.calls[0]! as unknown as [{ id: number }, unknown, unknown];
+    const [segment, view, style] = simulateFlat.mock.calls[0]! as unknown as [
+      { id: number },
+      unknown,
+      unknown,
+    ];
     expect(segment.id).toBe(left!.id);
     expect(view).toEqual(VIEW);
     expect(style).toEqual(diagramPaperStyle(DEFAULT_DIAGRAM_STYLE));
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('captured');
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('captured');
     expect(result.source.render).toEqual(SIMULATED);
     expect(result.captured.picture).toMatchObject({
       kind: 'scene',
@@ -182,13 +235,15 @@ describe('captureStep, simulated (D19)', () => {
     });
   });
 
-  // Relink asks again at 0% with the step's render, Pose's mesh and all, and
-  // Refresh with the render as it stands: the mesh was the old picture's.
-  it('leaves Pose’s stored mesh behind with the picture it was for', async () => {
-    const shape = { posed: true, pins: [[0, 1]] };
+  // Relink asks again at 0% with the step's render, Pose's positions and all,
+  // and Refresh with the render as it stands: they were the old picture's.
+  it('leaves Pose’s stored positions behind with the picture they were for', async () => {
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: false };
     const result = await captureStep(
       fakeCaptureRuntime(),
-      request({ ...SIMULATED, shape } as DiagramCpRender, { simulateFlat: async () => sheetWithCrease() })
+      request({ ...SIMULATED, shape } as DiagramCpRender, {
+        simulateFlat: async () => sheetWithCrease(),
+      })
     );
     if (result.status !== 'captured') throw new Error('captured');
     expect(result.source.render).toEqual(SIMULATED);
@@ -197,11 +252,18 @@ describe('captureStep, simulated (D19)', () => {
   it('leaves a fold above 0% to Pose, and says when the region cannot be simulated', async () => {
     const runtime = fakeCaptureRuntime();
     const simulateFlat = vi.fn(async () => sheetWithCrease());
-    expect(await captureStep(runtime, request({ ...SIMULATED, foldPercent: 40 } as DiagramCpRender, { simulateFlat }))).toEqual({
+    expect(
+      await captureStep(
+        runtime,
+        request({ ...SIMULATED, foldPercent: 40 } as DiagramCpRender, { simulateFlat })
+      )
+    ).toEqual({
       status: 'needs-pose',
     });
     expect(simulateFlat).not.toHaveBeenCalled();
-    expect(await captureStep(runtime, request(SIMULATED, { simulateFlat: async () => null }))).toEqual({ status: 'unavailable' });
+    expect(
+      await captureStep(runtime, request(SIMULATED, { simulateFlat: async () => null }))
+    ).toEqual({ status: 'unavailable' });
     expect(await captureStep(runtime, request(SIMULATED))).toEqual({ status: 'unavailable' });
   });
 });
@@ -217,46 +279,14 @@ describe('captureStep, flat', () => {
     expect(model).toMatchObject({ rotation: 0, scale: 1, state: 'Back1' });
     expect(runtime.free).toHaveBeenCalledWith(7);
     expect(result.status).toBe('captured');
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
     const scene = JSON.parse((result.captured.picture as { sceneJson: string }).sceneJson);
     // The buried face is left out.
     expect(scene.items.filter((item: { kind: string }) => item.kind === 'face')).toHaveLength(1);
     // Turned a quarter: the 100 × 50 fold stands 100 tall.
     expect(scene.bounds.maxY - scene.bounds.minY).toBeCloseTo(100 * CAPTURE_PX_PER_UNIT, 1);
     expect(result.noLayerOrder).toBe(false);
-  });
-
-  it('shows a fold replacing a saved Defox view as the view showed it: turned over, then turned', async () => {
-    // The half fold's near half held still and the view turned over and turned an eighth.
-    const defoxView = JSON.stringify({
-      fold: {
-        V: [[0, 0], [1, 0], [1, 0.5], [0, 0.5], [0, 1], [1, 1]],
-        Vf: [[0, 0], [1, 0], [1, 0.5], [0, 0.5], [0, 0], [1, 0]],
-        FV: [[0, 1, 2, 3], [3, 2, 5, 4]],
-        Ff: [false, true],
-      },
-      params: { flip0: true, rotate: 0.625 },
-    });
-    let back = false;
-    const front = halfFoldOnSheetKernelScene();
-    const runtime = fakeCaptureRuntime({
-      setModel: vi.fn(async (_handle: number, model: { state: string }) => {
-        back = model.state === 'Back1';
-        return { discoveredCases: 1, displayStyle: 'Paper5' as const };
-      }),
-      paperScene: vi.fn(async () =>
-        back
-          ? { ...front, faces: front.faces.map((face) => ({ ...face, outline: face.outline.map(({ x, y }) => ({ x: -x, y })), front_up: !face.front_up })) }
-          : front
-      ),
-    });
-    const result = await captureStep(runtime, request(FLAT, { defoxView }));
-    expect(runtime.fold).toHaveBeenCalledOnce();
-    expect(vi.mocked(runtime.setModel).mock.calls[0]![1]).toMatchObject({ state: 'Back1' });
-    expect(result.status === 'captured' && result.source.render).toMatchObject({ side: 'back', rotationDeg: 315 });
-    // Any other step starts as it asked.
-    const plain = await captureStep(fakeCaptureRuntime(), request(FLAT));
-    expect(plain.status === 'captured' && plain.source.render).toMatchObject({ side: 'front', rotationDeg: 0 });
   });
 
   it('steps to the solution asked for, and keeps the last one found when there are fewer', async () => {
@@ -277,14 +307,17 @@ describe('captureStep, flat', () => {
     });
     const result = await captureStep(runtime, request(FLAT));
     expect(runtime.paperScene).not.toHaveBeenCalled();
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
     expect(result.noLayerOrder).toBe(true);
     const picture = result.captured.picture;
     expect(picture.kind).toBe('fixed');
     expect(picture.key).toMatch(/^fixed-/);
-    const document = insertSteps(createDiagram({ title: 'Fixed' }), [
-      { ...createStep(() => 'step-1'), source: result.source, picture },
-    ], 0);
+    const document = insertSteps(
+      createDiagram({ title: 'Fixed' }),
+      [{ ...createStep(() => 'step-1'), source: result.source, picture }],
+      0
+    );
     const read = readDiagram(JSON.parse(JSON.stringify(writeDiagram(document))))!;
     expect(stepsIn(read.document)[0]!.picture).toEqual(picture);
     expect(runtime.free).toHaveBeenCalledWith(3);
@@ -297,9 +330,14 @@ describe('captureStep, flat', () => {
   });
 
   it('keeps a render’s spread through a Refresh, and draws every face spread (Phase 13)', async () => {
-    const render: DiagramCpRender = { ...FLAT, rotationDeg: 90, spread: { kind: 'depth' as const, amount: 0.05, toward: 'up-left' } };
+    const render: DiagramCpRender = {
+      ...FLAT,
+      rotationDeg: 90,
+      spread: { kind: 'depth' as const, amount: 0.05, toward: 'up-left' },
+    };
     const result = await captureStep(fakeCaptureRuntime(), request(render));
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
     expect(result.source.render).toEqual(render);
     const scene = JSON.parse((result.captured.picture as { sceneJson: string }).sceneJson);
     expect(scene.items.filter((item: { kind: string }) => item.kind === 'face')).toHaveLength(2);
@@ -321,10 +359,19 @@ describe('captureStep, flat', () => {
   });
 
   it('starts that flat fold with the spread it is handed, as every new flat pose starts (13g)', async () => {
-    const spreadStart = { kind: 'affine' as const, amount: 0.04, keep: 'top' as const, skew: 1, axisDeg: 81 };
+    const spreadStart = {
+      kind: 'affine' as const,
+      amount: 0.04,
+      keep: 'top' as const,
+      skew: 1,
+      axisDeg: 81,
+    };
     const result = await captureStep(
       fakeCaptureRuntime(),
-      request({ mode: 'folded-3d', side: 'front', camera: DEFAULT_FOLDED_3D_CAMERA }, { spreadStart })
+      request(
+        { mode: 'folded-3d', side: 'front', camera: DEFAULT_FOLDED_3D_CAMERA },
+        { spreadStart }
+      )
     );
     expect(result.status === 'captured' && result.source.render).toEqual({
       mode: 'folded-flat',
@@ -342,10 +389,22 @@ describe('captureStep, flat', () => {
 describe('readFlatPicture with a spread', () => {
   /** The stored scene's faces, by kernel face. */
   async function facesOf(rotationDeg: number, spread?: LayerSpreadOptions) {
-    const captured = await readFlatPicture(fakeCaptureRuntime(), 7, { displayStyle: 'Paper5' }, rotationDeg, undefined, spread);
-    if (captured.kind !== 'picture' || captured.picture.kind !== 'scene') throw new Error('expected a scene');
-    const scene = JSON.parse(captured.picture.sceneJson) as { items: Array<{ kind: string; face: number; rings: number[][][] }> };
-    return new Map(scene.items.filter((item) => item.kind === 'face').map((item) => [item.face, item.rings[0]!]));
+    const captured = await readFlatPicture(
+      fakeCaptureRuntime(),
+      7,
+      { displayStyle: 'Paper5' },
+      rotationDeg,
+      undefined,
+      spread
+    );
+    if (captured.kind !== 'picture' || captured.picture.kind !== 'scene')
+      throw new Error('expected a scene');
+    const scene = JSON.parse(captured.picture.sceneJson) as {
+      items: Array<{ kind: string; face: number; rings: number[][][] }>;
+    };
+    return new Map(
+      scene.items.filter((item) => item.kind === 'face').map((item) => [item.face, item.rings[0]!])
+    );
   }
 
   it('keeps the buried face, stepped by its depth on the screen however the picture is turned', async () => {
@@ -379,19 +438,40 @@ describe('readFlatPicture with a spread', () => {
 
 describe('a flat capture’s faces on the paper (Revision 2)', () => {
   /** A flat picture of the half fold on its sheet, and its stored faces. */
-  async function captured(rotationDeg: number, spread?: LayerSpreadOptions, flipped = false) {
-    const runtime = fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene({ flipped })) });
-    const picture = await readFlatPicture(runtime, 7, { displayStyle: 'Paper5' }, rotationDeg, undefined, spread);
-    if (picture.kind !== 'picture' || picture.picture.kind !== 'scene') throw new Error('expected a scene');
+  async function captured(
+    rotationDeg: number,
+    spread?: LayerSpreadOptions,
+    flipped = false,
+    auxLines: OristudioCpFoldedPaperScene['aux_lines'] = []
+  ) {
+    const runtime = fakeCaptureRuntime({
+      paperScene: vi.fn(async () => halfFoldOnSheetKernelScene({ flipped, auxLines })),
+    });
+    const picture = await readFlatPicture(
+      runtime,
+      7,
+      { displayStyle: 'Paper5' },
+      rotationDeg,
+      undefined,
+      spread
+    );
+    if (picture.kind !== 'picture' || picture.picture.kind !== 'scene')
+      throw new Error('expected a scene');
     const faces = JSON.parse(picture.picture.paperFaces!) as DiagramPaperFaces;
-    const scene = JSON.parse(picture.picture.sceneJson) as { items: Array<{ kind: string; face: number; rings: number[][][] }> };
+    const scene = JSON.parse(picture.picture.sceneJson) as {
+      items: Array<{ kind: string; face: number; rings: number[][][] }>;
+    };
     const drawn = new Map<number, number[][]>();
-    for (const item of scene.items) if (item.kind === 'face' && !drawn.has(item.face)) drawn.set(item.face, item.rings[0]!);
+    for (const item of scene.items)
+      if (item.kind === 'face' && !drawn.has(item.face)) drawn.set(item.face, item.rings[0]!);
     return { picture: picture.picture, faces, drawn };
   }
   const turned = (rotationDeg: number, { x, y }: { x: number; y: number }) => {
     const r = (rotationDeg * Math.PI) / 180;
-    return [(x * Math.cos(r) - y * Math.sin(r)) * CAPTURE_PX_PER_UNIT, (x * Math.sin(r) + y * Math.cos(r)) * CAPTURE_PX_PER_UNIT];
+    return [
+      (x * Math.cos(r) - y * Math.sin(r)) * CAPTURE_PX_PER_UNIT,
+      (x * Math.sin(r) + y * Math.cos(r)) * CAPTURE_PX_PER_UNIT,
+    ];
   };
 
   it('keeps each point once, on the paper about its centre and on the unspread picture, and every face, buried ones too', async () => {
@@ -405,16 +485,24 @@ describe('a flat capture’s faces on the paper (Revision 2)', () => {
     expect(faces.levels).toEqual([0, 1]);
     // The buried face is not drawn, but it is kept.
     expect([...drawn.keys()]).toEqual([0]);
-    const paperStep = 10 ** Math.floor(Math.log10(storedSceneStep(100 * CAPTURE_PX_PER_UNIT) / CAPTURE_PX_PER_UNIT));
+    const paperStep =
+      10 **
+      Math.floor(Math.log10(storedSceneStep(100 * CAPTURE_PX_PER_UNIT) / CAPTURE_PX_PER_UNIT));
     faces.points.forEach(([px, py, ux, uy], vertex) => {
-      expect([px, py]).toEqual([kernel.sheet_points[vertex]!.x - 50, kernel.sheet_points[vertex]!.y - 50]);
+      expect([px, py]).toEqual([
+        kernel.sheet_points[vertex]!.x - 50,
+        kernel.sheet_points[vertex]!.y - 50,
+      ]);
       // Where the fold lays it, turned with the pose, to the stored scene's step.
       const face = vertex < 4 ? 0 : 1;
       const corner = kernel.faces[face]!.points.indexOf(vertex);
       const [x, y] = turned(30, kernel.faces[face]!.outline[corner]!);
       expect(ux).toBeCloseTo(x!, 2);
       expect(uy).toBeCloseTo(y!, 2);
-      for (const [value, step] of [[px, paperStep], [ux, storedSceneStep(100 * CAPTURE_PX_PER_UNIT)]] as const) {
+      for (const [value, step] of [
+        [px, paperStep],
+        [ux, storedSceneStep(100 * CAPTURE_PX_PER_UNIT)],
+      ] as const) {
         expect(Math.abs(Math.round(value / step) * step - value)).toBeLessThan(1e-9);
       }
     });
@@ -425,38 +513,78 @@ describe('a flat capture’s faces on the paper (Revision 2)', () => {
     expect(faces.rings[0]!.map((vertex) => faces.points[vertex]!.slice(2))).toEqual(drawn.get(0));
   });
 
+  it('keeps each face’s own aux creases on the unspread picture, with the ends erode pulls back, buried faces’ too (R3-16b B)', async () => {
+    // On the buried half, a crease from its border to the fold: both ends on the outline of its layer, so both
+    // retreat. On the top half, one inside it: neither does.
+    const auxLines = [
+      { face: 1, from: { x: 20, y: 0 }, to: { x: 20, y: 50 } },
+      { face: 0, from: { x: 10, y: 10 }, to: { x: 40, y: 40 } },
+    ];
+    const { faces } = await captured(30, undefined, false, auxLines);
+    const step = storedSceneStep(100 * CAPTURE_PX_PER_UNIT);
+    const at = (point: { x: number; y: number }) =>
+      turned(30, point).map((value) => Math.round(value / step) * step);
+    expect(faces.creases).toHaveLength(2);
+    const [buried, top] = faces.creases!;
+    expect(buried![0]).toBe(1);
+    expect(buried![5]).toBe(3);
+    expect(top![0]).toBe(0);
+    expect(top![5]).toBe(0);
+    for (const [crease, line] of [
+      [buried!, auxLines[0]!],
+      [top!, auxLines[1]!],
+    ] as const) {
+      const [[ax, ay], [bx, by]] = [at(line.from), at(line.to)];
+      expect(crease[1]).toBeCloseTo(ax!, 6);
+      expect(crease[2]).toBeCloseTo(ay!, 6);
+      expect(crease[3]).toBeCloseTo(bx!, 6);
+      expect(crease[4]).toBeCloseTo(by!, 6);
+    }
+    // A fold with none keeps the field empty, so its capture is told from one made before creases were kept.
+    expect((await captured(30)).faces.creases).toEqual([]);
+  });
+
   it.each([
     ['a depth spread', { kind: 'depth', amount: 0.05, toward: 'up-left' } as LayerSpreadOptions],
-    ['an affine spread', { kind: 'affine', amount: 0.04, keep: 'top', skew: 1, axisDeg: 81 } as LayerSpreadOptions],
-  ])('with %s on, keeps the unspread places, and the stored scene draws every face whole, corner for corner, where the painter spreads it', async (_label, spread) => {
-    const { faces, drawn } = await captured(45, spread);
-    const plain = await captured(45);
-    expect(faces.points).toEqual(plain.faces.points);
-    const kernel = halfFoldOnSheetKernelScene();
-    const order = foldedPaintOrder(kernel);
-    const scale = CAPTURE_PX_PER_UNIT;
-    const epsilon = foldedSceneEpsilon(kernel);
-    // The painter's own field: where it moves each corner of each face.
-    const painted = (face: number, point: { x: number; y: number }) => {
-      if (spread.kind === 'depth') {
-        const [dx, dy] = layerSpread(kernel, order, spread, { scale, epsilon }).offset(face, point);
-        const [x, y] = turned(45, point);
-        return [x! + dx, y! + dy];
-      }
-      if (spread.kind !== 'affine') throw new Error('Legacy fixture expected affine');
-      const { x, y } = affineSpread(kernel, spread, { epsilon }).offset(face, point);
-      return turned(45, { x: point.x + x, y: point.y + y });
-    };
-    faces.rings.forEach((ring, face) => {
-      const whole = drawn.get(face)!;
-      expect(whole).toHaveLength(ring.length);
-      ring.forEach((_vertex, corner) => {
-        const [x, y] = painted(face, kernel.faces[face]!.outline[corner]!);
-        expect(whole[corner]![0]).toBeCloseTo(x!, 2);
-        expect(whole[corner]![1]).toBeCloseTo(y!, 2);
+    [
+      'an affine spread',
+      { kind: 'affine', amount: 0.04, keep: 'top', skew: 1, axisDeg: 81 } as LayerSpreadOptions,
+    ],
+  ])(
+    'with %s on, keeps the unspread places, and the stored scene draws every face whole, corner for corner, where the painter spreads it',
+    async (_label, spread) => {
+      const { faces, drawn } = await captured(45, spread);
+      const plain = await captured(45);
+      expect(faces.points).toEqual(plain.faces.points);
+      const kernel = halfFoldOnSheetKernelScene();
+      const order = foldedPaintOrder(kernel);
+      const scale = CAPTURE_PX_PER_UNIT;
+      const epsilon = foldedSceneEpsilon(kernel);
+      // The painter's own field: where it moves each corner of each face.
+      const painted = (face: number, point: { x: number; y: number }) => {
+        if (spread.kind === 'depth') {
+          const [dx, dy] = layerSpread(kernel, order, spread, { scale, epsilon }).offset(
+            face,
+            point
+          );
+          const [x, y] = turned(45, point);
+          return [x! + dx, y! + dy];
+        }
+        if (spread.kind !== 'affine') throw new Error('Legacy fixture expected affine');
+        const { x, y } = affineSpread(kernel, spread, { epsilon }).offset(face, point);
+        return turned(45, { x: point.x + x, y: point.y + y });
+      };
+      faces.rings.forEach((ring, face) => {
+        const whole = drawn.get(face)!;
+        expect(whole).toHaveLength(ring.length);
+        ring.forEach((_vertex, corner) => {
+          const [x, y] = painted(face, kernel.faces[face]!.outline[corner]!);
+          expect(whole[corner]![0]).toBeCloseTo(x!, 2);
+          expect(whole[corner]![1]).toBeCloseTo(y!, 2);
+        });
       });
-    });
-  });
+    }
+  );
 
   it('ranks a back pass from its own side: its stacks read from the back', async () => {
     const { faces } = await captured(0, undefined, true);
@@ -465,10 +593,16 @@ describe('a flat capture’s faces on the paper (Revision 2)', () => {
 
   // Link, Refresh and Show as capture through `captureStep`; Pose commits through its session (linkedPose.test.ts).
   it('is kept by every flat capture of a linked step, the same faces its picture is read with', async () => {
-    const runtime = fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()) });
+    const runtime = fakeCaptureRuntime({
+      paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()),
+    });
     const render: DiagramCpRender = { ...FLAT, rotationDeg: 30 };
     const result = await captureStep(runtime, request(render));
-    if (result.status !== 'captured' || result.captured.kind !== 'picture' || result.captured.picture.kind !== 'scene') {
+    if (
+      result.status !== 'captured' ||
+      result.captured.kind !== 'picture' ||
+      result.captured.picture.kind !== 'scene'
+    ) {
       throw new Error('expected a scene');
     }
     const { picture } = await captured(30);
@@ -477,19 +611,34 @@ describe('a flat capture’s faces on the paper (Revision 2)', () => {
 
   it('keeps none for a fold named nowhere on its paper', async () => {
     const picture = await readFlatPicture(fakeCaptureRuntime(), 7, { displayStyle: 'Paper5' }, 0);
-    expect(picture.kind === 'picture' && picture.picture.kind === 'scene' && picture.picture.paperFaces).toBeUndefined();
+    expect(
+      picture.kind === 'picture' && picture.picture.kind === 'scene' && picture.picture.paperFaces
+    ).toBeUndefined();
   });
 
   it('is written in the file as a load reads it back, and does not change the picture’s key', async () => {
     const { picture } = await captured(30, { kind: 'depth', amount: 0.05, toward: 'down' });
-    const source = cpSource({ mode: 'folded-flat', side: 'front', rotationDeg: 30, foldCase: 1, spread: { kind: 'depth', amount: 0.05, toward: 'down' } });
-    const diagram = insertSteps(createDiagram({ title: 'Faces' }), [{ ...createStep(() => 'step-1'), source, picture }], 0);
+    const source = cpSource({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 30,
+      foldCase: 1,
+      spread: { kind: 'depth', amount: 0.05, toward: 'down' },
+    });
+    const diagram = insertSteps(
+      createDiagram({ title: 'Faces' }),
+      [{ ...createStep(() => 'step-1'), source, picture }],
+      0
+    );
     const written = JSON.parse(JSON.stringify(writeDiagram(diagram), null, 2));
     expect(typeof written.steps[0].picture.paperFaces).toBe('string');
     const read = readDiagram(written)!;
     expect(JSON.stringify(read.document)).toBe(JSON.stringify(diagram));
     const { paperFaces: _faces, ...without } = picture;
-    expect(storeScene(JSON.parse(picture.sceneJson), CAPTURE_PX_PER_UNIT, null)).toEqual({ kind: 'picture', picture: without });
+    expect(storeScene(JSON.parse(picture.sceneJson), CAPTURE_PX_PER_UNIT, null)).toEqual({
+      kind: 'picture',
+      picture: without,
+    });
   });
 });
 
@@ -507,11 +656,15 @@ describe('captureStep, 3D', () => {
     const result = await captureStep(runtime, request(FLAT, { document: partial() }));
     expect(runtime.fold).not.toHaveBeenCalled();
     expect(runtime.fold3d).toHaveBeenCalledOnce();
-    expect(vi.mocked(runtime.fold3d).mock.calls[0]![1]).toMatchObject({ state: 'Front0', rotation: 0 });
+    expect(vi.mocked(runtime.fold3d).mock.calls[0]![1]).toMatchObject({
+      state: 'Front0',
+      rotation: 0,
+    });
     const [, , options] = folded3dStoredScene.folded3dFigureScene.mock.calls[0]!;
     expect(options).toMatchObject({ markHidden: true, space: 'document' });
     expect(runtime.free).toHaveBeenCalledWith(11);
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
     // A flat request from the front: Edit's default camera.
     expect(result.source.render).toEqual({
       mode: 'folded-3d',
@@ -528,7 +681,10 @@ describe('captureStep, 3D', () => {
   it('turns a flat request from the back into the camera on the back', async () => {
     folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
     const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
-    const result = await captureStep(runtime, request({ ...FLAT, side: 'back' }, { document: partial() }));
+    const result = await captureStep(
+      runtime,
+      request({ ...FLAT, side: 'back' }, { document: partial() })
+    );
     const { yaw, pitch, zoom } = antipodalCamera(DEFAULT_FOLDED_3D_CAMERA);
     expect(result.status === 'captured' && result.source.render).toMatchObject({
       camera: { yaw, pitch, zoom },
@@ -537,20 +693,126 @@ describe('captureStep, 3D', () => {
 
   it('hands back a refusal, with nothing to free', async () => {
     const refusal = { code: 'self_intersection' } as never;
-    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => ({ status: 'refused' as const, refusal })) });
+    const runtime = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => ({ status: 'refused' as const, refusal })),
+    });
     expect(await captureStep(runtime, request(FLAT, { document: partial() }))).toEqual({
       status: 'refused',
       refusal,
     });
     expect(runtime.free).not.toHaveBeenCalled();
   });
+
+  // Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3: "the Diagram's capture of a 3D pattern folds
+  // with a given order"): drawn in the order Fold sent, as Edit's figure of the send draws them.
+  it('folds creases Fold sent an order with in that order, and never searches them', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const order: OristudioCpFold3dGivenOrder = {
+      faces: [
+        [25, 75],
+        [75, 25],
+      ],
+      orders: [[0, 1, 1]],
+    };
+    const givenOrder = vi.fn(() => order);
+    const runtime = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => placed),
+    });
+    const result = await captureStep(runtime, request(FLAT, { document: partial(), givenOrder }));
+    expect(result.status).toBe('captured');
+    // Asked for the creases it folds, and folded them in the order it was given.
+    expect(givenOrder).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS);
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[0]!.slice(0, 2)).toEqual([
+      LEFT_FOLD_LINE_IDS,
+      order,
+    ]);
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+    expect(runtime.free).toHaveBeenCalledWith(11);
+  });
+
+  it('searches creases no figure was given an order for, as every 3D capture did before', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const runtime = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => placed),
+    });
+    const result = await captureStep(
+      runtime,
+      request(FLAT, { document: partial(), givenOrder: () => null })
+    );
+    expect(result.status).toBe('captured');
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+    expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
+  });
+});
+
+// Bug 2 (since 2026-10-03): a folded picture draws its sheet's aux lines on its
+// paper, but its link kept only the lines it folds, so an aux edit never marked
+// it out of date.
+describe('a capture’s drawn lines', () => {
+  const placed: OristudioCpFold3dFoldResult = {
+    status: 'placed',
+    handle: 11,
+    snapshot: {} as never,
+    render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+  };
+  const SIMULATED: DiagramCpRender = {
+    mode: 'simulated',
+    foldPercent: 0,
+    view: { yaw: 0.5, pitch: -0.7, zoom: 1.4 },
+  };
+
+  it.each([
+    ['a flat fold', FLAT, cpDocument()],
+    ['a 3D fold', FLAT, partial()],
+    ['a simulated sheet', SIMULATED, cpDocument()],
+  ])(
+    'keeps every line of the sheet beside the lines folded, for %s',
+    async (_label, render, document) => {
+      folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+      const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
+      const result = await captureStep(
+        runtime,
+        request(render, { document, simulateFlat: async () => sheetWithCrease() })
+      );
+      if (result.status !== 'captured') throw new Error('captured');
+      const choice = chooseStepCreases(document, scope, sheets);
+      if (choice.status !== 'found') throw new Error('found');
+      expect(result.source.fingerprint).toBe(choice.creases.fingerprint);
+      expect(result.source.drawnFingerprint).toBe(choice.creases.drawnFingerprint);
+      // The aux line is what tells them apart.
+      expect(result.source.drawnFingerprint).not.toBe(result.source.fingerprint);
+    }
+  );
+
+  it('keeps none for a crease pattern, whose fingerprint is of every line already', async () => {
+    const result = await captureStep(
+      fakeCaptureRuntime(),
+      request({ mode: 'crease-pattern', rotationDeg: 0 })
+    );
+    if (result.status !== 'captured') throw new Error('captured');
+    expect(result.source).not.toHaveProperty('drawnFingerprint');
+  });
 });
 
 describe('a capture in the file', () => {
   it.each([
-    ['a crease pattern', { mode: 'crease-pattern', rotationDeg: 15 } as DiagramCpRender, cpDocument()],
+    [
+      'a crease pattern',
+      { mode: 'crease-pattern', rotationDeg: 15 } as DiagramCpRender,
+      cpDocument(),
+    ],
     ['a flat fold', FLAT, cpDocument()],
-    ['a flat fold with its layers spread', { ...FLAT, spread: { kind: 'depth' as const, amount: 0.075, toward: 'down' } } as DiagramCpRender, cpDocument()],
+    [
+      'a flat fold with its layers spread',
+      {
+        ...FLAT,
+        spread: { kind: 'depth' as const, amount: 0.075, toward: 'down' },
+      } as DiagramCpRender,
+      cpDocument(),
+    ],
     // Asked for flat from the back: routed to 3D, its render built by the capture.
     ['a 3D fold', { ...FLAT, side: 'back' } as DiagramCpRender, partial()],
   ])('writes %s exactly as a load reads it back', async (_label, render, document) => {
@@ -564,10 +826,13 @@ describe('a capture in the file', () => {
       })),
     });
     const result = await captureStep(runtime, request(render, { document }));
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
-    const diagram = insertSteps(createDiagram({ title: 'Linked' }), [
-      { ...createStep(() => 'step-1'), source: result.source, picture: result.captured.picture },
-    ], 0);
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
+    const diagram = insertSteps(
+      createDiagram({ title: 'Linked' }),
+      [{ ...createStep(() => 'step-1'), source: result.source, picture: result.captured.picture }],
+      0
+    );
     const read = readDiagram(JSON.parse(JSON.stringify(writeDiagram(diagram))))!;
     // Field for field and in order, so a save of what was loaded is the same bytes.
     expect(JSON.stringify(read.document)).toBe(JSON.stringify(diagram));
@@ -579,11 +844,16 @@ describe('storeScene', () => {
     const scene = sheetWithCrease();
     const first = storeScene(scene, 3, null);
     const again = storeScene(sheetWithCrease(), 3, null);
-    expect(first.kind === 'picture' && first.picture.key).toBe(again.kind === 'picture' && again.picture.key);
+    expect(first.kind === 'picture' && first.picture.key).toBe(
+      again.kind === 'picture' && again.picture.key
+    );
     const lines = Array.from({ length: Math.ceil(SCENE_BUDGET_BYTES / 60) }, (_, i) =>
       line('mountain', [i, 0], [i, 100.5])
     );
-    expect(storeScene(sceneOf(lines, 400), 3, null)).toMatchObject({ kind: 'over-budget', paperScale: 3 });
+    expect(storeScene(sceneOf(lines, 400), 3, null)).toMatchObject({
+      kind: 'over-budget',
+      paperScale: 3,
+    });
   });
 
   it('sends a spread picture past the budget back to be kept as a bitmap: every face is kept with a spread', async () => {
@@ -597,11 +867,28 @@ describe('storeScene', () => {
         { x: x + 1, y: y + 1 },
         { x, y: y + 1 },
       ];
-      const edges = outline.map((from, corner) => ({ from, to: outline[(corner + 1) % 4]!, kind: 'border' as const }));
-      return { outline, points: [0, 1, 2, 3].map((corner) => index * 4 + corner), front_up: true, edges };
+      const edges = outline.map((from, corner) => ({
+        from,
+        to: outline[(corner + 1) % 4]!,
+        kind: 'border' as const,
+      }));
+      return {
+        outline,
+        points: [0, 1, 2, 3].map((corner) => index * 4 + corner),
+        front_up: true,
+        edges,
+      };
     });
     const runtime = fakeCaptureRuntime({
-      paperScene: vi.fn(async () => ({ schema_version: 2, flipped: false, sheet: side, faces, subfaces: [], aux_lines: [], sheet_points: [] })),
+      paperScene: vi.fn(async () => ({
+        schema_version: 2,
+        flipped: false,
+        sheet: side,
+        faces,
+        subfaces: [],
+        aux_lines: [],
+        sheet_points: [],
+      })),
     });
     const spread = await readFlatPicture(runtime, 7, { displayStyle: 'Paper5' }, 0, undefined, {
       kind: 'depth',
@@ -639,7 +926,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
   const inSource = STEP_LAYER_ORDER_IN_SOURCE;
   const resolver = (answer: (source: LayerOrderSource) => LayerOrderResolution) =>
     vi.fn<CaptureLayerOrderResolve>(async (source) => answer(source));
-  const withRecord = (resolve: CaptureLayerOrderResolve, stop?: AbortSignal): Partial<CaptureStepRequest> => ({
+  const withRecord = (
+    resolve: CaptureLayerOrderResolve,
+    stop?: AbortSignal
+  ): Partial<CaptureStepRequest> => ({
     layerOrder: { kind: 'record', json, resolve, ...(stop ? { stop } : {}) },
   });
 
@@ -650,7 +940,13 @@ describe('captureStep, a step’s layer order (H7)', () => {
     expect(first.calls).toEqual(['fold', 'renderSnapshot(7)', 'paperScene(7)', 'free(7)']);
     const later = recordingRuntime();
     await captureStep(later.runtime, request({ ...FLAT, foldCase: 2 }));
-    expect(later.calls).toEqual(['fold', 'foldToCase(7)', 'renderSnapshot(7)', 'paperScene(7)', 'free(7)']);
+    expect(later.calls).toEqual([
+      'fold',
+      'foldToCase(7)',
+      'renderSnapshot(7)',
+      'paperScene(7)',
+      'free(7)',
+    ]);
     expect(flat.status === 'captured' && 'layerOrder' in flat.source).toBe(false);
     expect(flat.status === 'captured' && flat.attention).toBeNull();
   });
@@ -659,7 +955,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
     const { runtime, calls } = recordingRuntime();
     const resolve = resolver((source) => fakeLayerOrderResolutions.applied(inSource, source));
     const stop = new AbortController().signal;
-    const result = await captureStep(runtime, request({ ...FLAT, foldCase: 3 }, withRecord(resolve, stop)));
+    const result = await captureStep(
+      runtime,
+      request({ ...FLAT, foldCase: 3 }, withRecord(resolve, stop))
+    );
     expect(calls).toEqual([
       'fold',
       'source(7)',
@@ -670,18 +969,26 @@ describe('captureStep, a step’s layer order (H7)', () => {
       `paperScene(${ORDERED_HANDLE})`,
       `free(${ORDERED_HANDLE})`,
     ]);
-    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ digest: 'fixture-digest' }), inSource, stop);
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ digest: 'fixture-digest' }),
+      inSource,
+      stop
+    );
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
     // The record of the order shown, back in the step's frame; the case the new figure reports.
-    expect(stepLayerOrderOf(result.source.layerOrder)?.record.faces.map((face) => face.at)).toEqual([
-      [-24, 25],
-      [26, -25],
-    ]);
+    expect(stepLayerOrderOf(result.source.layerOrder)?.record.faces.map((face) => face.at)).toEqual(
+      [
+        [-24, 25],
+        [26, -25],
+      ]
+    );
     expect(result.source.render).toMatchObject({ mode: 'folded-flat', foldCase: 1 });
     expect(result.attention).toBeNull();
     // Drawn in the record's order: not the picture the kernel's first order makes.
     const unconstrained = await captureStep(fakeCaptureRuntime(), request(FLAT));
-    if (unconstrained.status !== 'captured' || unconstrained.captured.kind !== 'picture') throw new Error('expected a picture');
+    if (unconstrained.status !== 'captured' || unconstrained.captured.kind !== 'picture')
+      throw new Error('expected a picture');
     expect(result.captured.picture.key).not.toBe(unconstrained.captured.picture.key);
   });
 
@@ -700,14 +1007,26 @@ describe('captureStep, a step’s layer order (H7)', () => {
 
   it('refuses an order the dialog applied that the kernel cannot draw: nothing to keep, nothing flagged (D3)', async () => {
     const { runtime, calls } = recordingRuntime({
-      foldWithOrder: vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'not_found' as const } })),
+      foldWithOrder: vi.fn(async () => ({
+        status: 'refused' as const,
+        refusal: { code: 'not_found' as const },
+      })),
     });
     const source = layerOrderSourceOf(fakeFoldSource(), captureModel(cpDocument(), 'front'));
-    const frame = diagramLayerOrderFrame({ sheet_points: [{ x: 0, y: 0 }, { x: 100, y: 100 }] });
+    const frame = diagramLayerOrderFrame({
+      sheet_points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 100 },
+      ],
+    });
     const result = await captureStep(
       runtime,
       request(FLAT, {
-        layerOrder: { kind: 'applied', applied: { record: inSource, relations: new Uint32Array([1, 0]), source }, frame },
+        layerOrder: {
+          kind: 'applied',
+          applied: { record: inSource, relations: new Uint32Array([1, 0]), source },
+          frame,
+        },
       })
     );
     expect(result).toEqual({ status: 'order-refused' });
@@ -734,7 +1053,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
 
   it('answers a Stop as stopped, with nothing drawn', async () => {
     const { runtime, calls } = recordingRuntime();
-    const result = await captureStep(runtime, request(FLAT, withRecord(resolver(() => ({ outcome: 'cancelled' })))));
+    const result = await captureStep(
+      runtime,
+      request(FLAT, withRecord(resolver(() => ({ outcome: 'cancelled' }))))
+    );
     expect(result).toEqual({ status: 'stopped' });
     expect(calls).not.toContain('foldWithOrder');
   });
@@ -743,7 +1065,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
     const resolve = resolver(() => {
       throw new Error('nothing to resolve');
     });
-    const pattern = await captureStep(fakeCaptureRuntime(), request({ mode: 'crease-pattern', rotationDeg: 0 }, withRecord(resolve)));
+    const pattern = await captureStep(
+      fakeCaptureRuntime(),
+      request({ mode: 'crease-pattern', rotationDeg: 0 }, withRecord(resolve))
+    );
     expect(pattern.status === 'captured' && pattern.source.layerOrder).toBe(json);
     expect(pattern.status === 'captured' && pattern.attention).toBeNull();
     expect(resolve).not.toHaveBeenCalled();
@@ -762,7 +1087,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
     const resolve = resolver(() => {
       throw new Error('nothing to resolve');
     });
-    const result = await captureStep(runtime, request(FLAT, { document: partial(), ...withRecord(resolve) }));
+    const result = await captureStep(
+      runtime,
+      request(FLAT, { document: partial(), ...withRecord(resolve) })
+    );
     if (result.status !== 'captured') throw new Error('captured');
     expect(result.source.render.mode).toBe('folded-3d');
     const waiting = stepLayerOrderOf(result.source.layerOrder)!.record;
@@ -775,11 +1103,20 @@ describe('captureStep, a step’s layer order (H7)', () => {
   it('folds an order the dialog applied as it is, with no restore', async () => {
     const { runtime, calls } = recordingRuntime();
     const source = layerOrderSourceOf(fakeFoldSource(), captureModel(cpDocument(), 'front'));
-    const frame = diagramLayerOrderFrame({ sheet_points: [{ x: 0, y: 0 }, { x: 100, y: 100 }] });
+    const frame = diagramLayerOrderFrame({
+      sheet_points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 100 },
+      ],
+    });
     const result = await captureStep(
       runtime,
       request(FLAT, {
-        layerOrder: { kind: 'applied', applied: { record: inSource, relations: new Uint32Array([1, 0]), source }, frame },
+        layerOrder: {
+          kind: 'applied',
+          applied: { record: inSource, relations: new Uint32Array([1, 0]), source },
+          frame,
+        },
       })
     );
     expect(calls).toEqual([
@@ -794,13 +1131,372 @@ describe('captureStep, a step’s layer order (H7)', () => {
   it('is written in the file as a load reads it back', async () => {
     const result = await captureStep(
       fakeCaptureRuntime(),
-      request(FLAT, withRecord(resolver((source) => fakeLayerOrderResolutions.applied(inSource, source))))
+      request(
+        FLAT,
+        withRecord(resolver((source) => fakeLayerOrderResolutions.applied(inSource, source)))
+      )
     );
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
-    const document = insertSteps(createDiagram({ title: 'Constrained' }), [
-      { ...createStep(() => 'step-1'), source: result.source, picture: result.captured.picture },
-    ], 0);
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('expected a picture');
+    const document = insertSteps(
+      createDiagram({ title: 'Constrained' }),
+      [{ ...createStep(() => 'step-1'), source: result.source, picture: result.captured.picture }],
+      0
+    );
     const read = readDiagram(JSON.parse(JSON.stringify(writeDiagram(document))))!;
     expect(stepsIn(read.document)[0]!.source).toEqual(result.source);
+  });
+});
+
+// `implementation-plans/hold-still-face.md`, build decision 11: a step records the face its fold holds
+// still, keeps face 1 until its sheet's spot is picked, and a Refresh then holds the spot, keeping its
+// turn, side and layer order.
+describe('captureStep, the face its fold holds still', () => {
+  /** The kernel's answer for the face a fold holds: face `id`. */
+  const heldFace = (id: number) => ({
+    starting_face_id: id,
+    point: { x: 0, y: 0 },
+    found: 'spot' as const,
+    ring: [],
+  });
+  const leftCreases = () => {
+    const choice = chooseStepCreases(cpDocument(), scope, sheets);
+    if (choice.status !== 'found') throw new Error('found');
+    return choice.creases;
+  };
+  /** A spot picked on the left square at (30, 70): kept as (30, 70) from its corner. */
+  const picked: HeldSpotEntry[] = [
+    { kind: 'spot', spot: heldSpotFor(leftCreases(), { x: 30, y: 70 }) },
+  ];
+  const PICKED_AT: DiagramHeldFace = { at: [30, 70] };
+  const POSED: DiagramCpRender = {
+    mode: 'folded-flat',
+    side: 'back',
+    rotationDeg: 135,
+    foldCase: 1,
+  };
+
+  it('folds a step captured before held faces from face 1, asks nothing, and records nothing', async () => {
+    const runtime = fakeCaptureRuntime();
+    const result = await captureStep(runtime, request(POSED));
+    expect(runtime.startingFaceAt).not.toHaveBeenCalled();
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(1);
+    expect(result.status === 'captured' && result.source).not.toHaveProperty('held');
+  });
+
+  it('folds a link made now from the face under the middle of its paper, and records the middle', async () => {
+    const runtime = fakeCaptureRuntime({ startingFaceAt: vi.fn(async () => heldFace(3)) });
+    const result = await captureStep(runtime, request(FLAT, { hold: NEW_LINK_HOLD }));
+    expect(runtime.startingFaceAt).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS, null);
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(3);
+    expect(result.status === 'captured' && result.source.held).toBe('middle');
+  });
+
+  it('folds a link made now on a picked sheet from the face under its spot, and records the spot', async () => {
+    const runtime = fakeCaptureRuntime({ startingFaceAt: vi.fn(async () => heldFace(2)) });
+    const result = await captureStep(
+      runtime,
+      request(FLAT, { hold: NEW_LINK_HOLD, heldSpots: picked })
+    );
+    expect(runtime.startingFaceAt).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS, { x: 30, y: 70 });
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(2);
+    expect(result.status === 'captured' && result.source.held).toEqual(PICKED_AT);
+  });
+
+  it('holds a 3D fold the same way: face 1 before held faces, the kernel’s face for a link made now', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const placed: OristudioCpFold3dFoldResult = {
+      status: 'placed',
+      handle: 11,
+      snapshot: {} as never,
+      render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+    };
+    const before = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
+    const kept = await captureStep(before, request(FLAT, { document: partial() }));
+    expect(vi.mocked(before.fold3d).mock.calls[0]![2]).toBe(1);
+    expect(kept.status === 'captured' && kept.source).not.toHaveProperty('held');
+    const now = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const linked = await captureStep(
+      now,
+      request(FLAT, { document: partial(), hold: NEW_LINK_HOLD, heldSpots: picked })
+    );
+    expect(vi.mocked(now.fold3d).mock.calls[0]![2]).toBe(4);
+    expect(linked.status === 'captured' && linked.source.held).toEqual(PICKED_AT);
+  });
+
+  // Creases a 3D Send to Edit landed fold in the order Fold sent (fold-3d-folds plan, "Send to Edit"): from the
+  // face the step holds, as every other fold of its paper is, and searched from it where the order no longer fits.
+  it('holds a 3D fold drawn in the order Fold sent the same way, and a search where that order no longer fits', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const placed: OristudioCpFold3dFoldResult = {
+      status: 'placed',
+      handle: 11,
+      snapshot: {} as never,
+      render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+    };
+    const order: OristudioCpFold3dGivenOrder = {
+      faces: [
+        [25, 75],
+        [75, 25],
+      ],
+      orders: [[0, 1, 1]],
+    };
+    const sent = {
+      document: partial(),
+      hold: NEW_LINK_HOLD,
+      heldSpots: picked,
+      givenOrder: () => order,
+    };
+    const given = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => placed),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const drawn = await captureStep(given, request(FLAT, sent));
+    expect(vi.mocked(given.fold3dWithOrder!).mock.calls[0]!.slice(1)).toEqual([
+      order,
+      expect.anything(),
+      4,
+    ]);
+    expect(given.fold3d).not.toHaveBeenCalled();
+    expect(drawn.status === 'captured' && drawn.source.held).toEqual(PICKED_AT);
+    const moved = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => {
+        throw Object.assign(new Error('the order does not fit these creases'), {
+          code: 'fold_3d_given_order',
+        });
+      }),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const searched = await captureStep(moved, request(FLAT, sent));
+    expect(searched.status).toBe('captured');
+    expect(vi.mocked(moved.fold3d).mock.calls[0]![2]).toBe(4);
+  });
+
+  it('keeps the hold a picture of no fold has: its folded pose is relative to it', async () => {
+    const runtime = fakeCaptureRuntime();
+    const CP: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
+    const kept = await captureStep(
+      runtime,
+      request(CP, { hold: followSheetHold({ held: 'middle' }), heldSpots: picked })
+    );
+    expect(kept.status === 'captured' && kept.source.held).toBe('middle');
+    const before = await captureStep(runtime, request(CP, { heldSpots: picked }));
+    expect(before.status === 'captured' && before.source).not.toHaveProperty('held');
+    // A link made now records its sheet's, to fold from when it is shown folded.
+    const linked = await captureStep(
+      runtime,
+      request(CP, { hold: NEW_LINK_HOLD, heldSpots: picked })
+    );
+    expect(linked.status === 'captured' && linked.source.held).toEqual(PICKED_AT);
+    expect(runtime.startingFaceAt).not.toHaveBeenCalled();
+  });
+
+  /** A kernel whose fold from face 1 shows the near half on top, and holds the spot by face 2, across the paper. */
+  function rehold(overrides: Parameters<typeof fakeCaptureRuntime>[0] = {}) {
+    const held = { ...fakeFoldSource(), starting_face_id: 2, digest: 'held-by-face-2' };
+    return fakeCaptureRuntime({
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 2,
+        displayStyle: 'Paper5' as const,
+        outcome: 'Solved' as const,
+        currentCase: 1,
+        hasNext: true,
+      })),
+      paperScene: vi.fn(async (handle: number) =>
+        handle === ORDERED_HANDLE
+          ? halfFoldOnSheetKernelScene({ flipped: true })
+          : halfFoldOnSheetKernelScene()
+      ),
+      startingFaceAt: vi.fn(async () => heldFace(2)),
+      holdSourceAt: vi.fn(async () => ({ source: held, held: heldFace(2), other_side: true })),
+      ...overrides,
+    });
+  }
+
+  /** The host engine, making exactly the record of the order seeded. */
+  const recording = () =>
+    vi.fn<CaptureLayerOrderResolve>(async (source, record) =>
+      fakeLayerOrderResolutions.applied(record, source)
+    );
+
+  it('on a Refresh after a pick, folds from the spot keeping the order shown, swapped across the paper, and the turn and side', async () => {
+    const runtime = rehold();
+    const result = await captureStep(
+      runtime,
+      request(POSED, { heldSpots: picked, reheld: { resolve: recording() } })
+    );
+    // The order the step showed: its fold from face 1, at its case, read before it is let go.
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(1);
+    expect(runtime.holdSourceAt).toHaveBeenCalledWith(fakeFoldSource(), { x: 30, y: 70 });
+    // Near half over far, from face 1's front: from face 2's, across the paper, the far over the near.
+    expect(runtime.foldWithOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ starting_face_id: 2, digest: 'held-by-face-2' }),
+      relationsHeldBy(layerOrderSceneRelations(halfFoldOnSheetKernelScene()), true),
+      expect.objectContaining({ state: 'Back1' })
+    );
+    expect(runtime.free).toHaveBeenCalledWith(7);
+    expect(runtime.free).toHaveBeenCalledWith(ORDERED_HANDLE);
+    if (result.status !== 'captured') throw new Error('captured');
+    expect(result.source.held).toEqual(PICKED_AT);
+    expect(result.source.render).toMatchObject({ side: 'back', rotationDeg: 135, foldCase: 1 });
+  });
+
+  it('keeps a record of no constraints of that order for a fold that may have another, when the engine shows it exactly', async () => {
+    const resolve = recording();
+    const result = await captureStep(
+      rehold(),
+      request(POSED, { heldSpots: picked, reheld: { resolve } })
+    );
+    // The order shown, named by its faces on the paper, asked of the held source.
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ startingFaceId: 2, digest: 'held-by-face-2' }),
+      // The near half over the far one, which shows its back: FOLD's paper-relative sign.
+      expect.objectContaining({ constraints: [], order: [[0, 1, -1]] }),
+      undefined
+    );
+    if (result.status !== 'captured') throw new Error('captured');
+    const kept = stepLayerOrderOf(result.source.layerOrder);
+    expect(kept?.record.constraints).toEqual([]);
+    expect(kept?.record.faces).toHaveLength(2);
+  });
+
+  // Never a picture whose order nothing folds again: Pose and the step's dialog fold the new face's own.
+  it('refuses the move when no record of the order kept can be made: the step keeps its picture and its face', async () => {
+    const runtime = rehold();
+    const lost = vi.fn<CaptureLayerOrderResolve>(async (_source, record) =>
+      fakeLayerOrderResolutions.lost(record, 'load')
+    );
+    expect(
+      await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: lost } }))
+    ).toEqual({
+      status: 'layer-order-lost',
+      cause: 'load',
+    });
+    expect(lost).toHaveBeenCalledTimes(1);
+    // Nothing drawn: the fold the step showed is let go, and no other is made.
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(runtime.free).toHaveBeenCalledWith(7);
+
+    // An engine that shows another order than the one seeded, or none to ask.
+    const other = vi.fn<CaptureLayerOrderResolve>(async (source, record) => ({
+      ...fakeLayerOrderResolutions.applied(record, source),
+      applied: { record, relations: new Uint32Array([0, 1]), source },
+    }));
+    const unrecorded = { status: 'order-not-kept' };
+    expect(
+      await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: other } }))
+    ).toEqual(unrecorded);
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked }))).toEqual(unrecorded);
+    // A Stop while the record was being made.
+    const stop = vi.fn<CaptureLayerOrderResolve>(async () => ({ outcome: 'cancelled' }));
+    expect(
+      await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: stop } }))
+    ).toEqual({
+      status: 'stopped',
+    });
+  });
+
+  it('moves a fold that proved its order the only one with no record, asking the engine nothing', async () => {
+    const resolve = recording();
+    const runtime = rehold({
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 1,
+        displayStyle: 'Paper5' as const,
+        outcome: 'Solved' as const,
+        currentCase: 1,
+        hasNext: false,
+      })),
+    });
+    const result = await captureStep(
+      runtime,
+      request(POSED, { heldSpots: picked, reheld: { resolve } })
+    );
+    expect(resolve).not.toHaveBeenCalled();
+    expect(runtime.foldWithOrder).toHaveBeenCalledTimes(1);
+    if (result.status !== 'captured') throw new Error('captured');
+    expect(result.source.held).toEqual(PICKED_AT);
+    expect(result.source.render).toMatchObject({ foldCase: 1 });
+    expect(result.source).not.toHaveProperty('layerOrder');
+  });
+
+  it('folds a step whose sheet holds what it does from that face alone, with no re-hold', async () => {
+    const runtime = rehold();
+    const result = await captureStep(
+      runtime,
+      request(POSED, { hold: followSheetHold({ held: PICKED_AT }), heldSpots: picked })
+    );
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(2);
+    expect(runtime.holdSourceAt).not.toHaveBeenCalled();
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(result.status === 'captured' && result.source.held).toEqual(PICKED_AT);
+  });
+
+  it('moves to the new face by the plain fold when the old one showed no layer order to keep', async () => {
+    const runtime = rehold({
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 0,
+        displayStyle: 'Transparent3' as const,
+        outcome: 'NoSolutions' as const,
+      })),
+    });
+    const result = await captureStep(runtime, request(POSED, { heldSpots: picked }));
+    expect(vi.mocked(runtime.fold).mock.calls.map(([face]) => face)).toEqual([1, 2]);
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(result.status === 'captured' && result.source.held).toEqual(PICKED_AT);
+  });
+
+  it('changes nothing when the kernel will not fold the order kept', async () => {
+    const runtime = rehold({
+      foldWithOrder: vi.fn(async () => ({
+        status: 'refused' as const,
+        refusal: { code: 'not_found' as const },
+      })),
+    });
+    expect(
+      await captureStep(
+        runtime,
+        request(POSED, { heldSpots: picked, reheld: { resolve: recording() } })
+      )
+    ).toEqual({
+      status: 'order-refused',
+    });
+    expect(runtime.free).toHaveBeenCalledWith(7);
+  });
+
+  it('keeps the step’s own hold for the order the Layer order dialog applied on it', async () => {
+    const runtime = rehold();
+    const source = layerOrderSourceOf(fakeFoldSource(), captureModel(cpDocument(), 'front'));
+    const frame = diagramLayerOrderFrame({
+      sheet_points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 100 },
+      ],
+    });
+    const result = await captureStep(
+      runtime,
+      request(FLAT, {
+        hold: keepStepHold({ held: 'middle' }),
+        heldSpots: picked,
+        layerOrder: {
+          kind: 'applied',
+          applied: {
+            record: STEP_LAYER_ORDER_IN_SOURCE,
+            relations: new Uint32Array([1, 0]),
+            source,
+          },
+          frame,
+        },
+      })
+    );
+    expect(runtime.startingFaceAt).not.toHaveBeenCalled();
+    expect(result.status === 'captured' && result.source.held).toBe('middle');
   });
 });

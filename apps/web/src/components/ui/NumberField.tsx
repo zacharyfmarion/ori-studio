@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { Minus, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -74,9 +82,10 @@ export function NumberField({
    */
   variant?: 'card';
   /**
-   * The fewest digits the number makes room for (2). A shorter number sits at
-   * the end of that room, and a longer one widens the field. A caller whose
-   * values run longer passes their length, so the field keeps one width.
+   * The fewest digits the number makes room for (2). A shorter number, or one
+   * with a point or a sign in it, sits at the end of that room, and a longer
+   * one widens the field. A caller whose values run longer passes their
+   * length, so the field keeps one width.
    */
   minChars?: number;
   /** Placement only — a width, a margin, a grid cell. Lands on the root. */
@@ -155,7 +164,11 @@ export function NumberField({
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => stepBy(direction)}
     >
-      {direction === 1 ? <Plus size={11} aria-hidden="true" /> : <Minus size={11} aria-hidden="true" />}
+      {direction === 1 ? (
+        <Plus size={11} aria-hidden="true" />
+      ) : (
+        <Minus size={11} aria-hidden="true" />
+      )}
     </button>
   );
 
@@ -253,9 +266,11 @@ export function NumberField({
           a step button would reach the input through it. */}
       <label className={styles.value}>
         <span className={styles.number}>
-          {/* Sets the number's width: see `.number` in the module. */}
+          {/* Sets the number's width: see `.number` in the module. Digits,
+              not the draft padded: a point or a sign is narrower than a digit,
+              and 0.75 must take the room 1 does, or the field shifts. */}
           <span className={styles.sizer} aria-hidden="true">
-            {draft.padStart(minChars, '0')}
+            {draft.length > minChars ? draft : '0'.repeat(minChars)}
           </span>
           {input}
         </span>

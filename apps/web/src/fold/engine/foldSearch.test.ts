@@ -51,7 +51,8 @@ function* counting(
     }
     return `done ${steps}`;
   } catch (error) {
-    if (error instanceof FoldSearchStopped && error.reason === 'budget') return `limit after ${mine.length}`;
+    if (error instanceof FoldSearchStopped && error.reason === 'budget')
+      return `limit after ${mine.length}`;
     throw error;
   } finally {
     for (const handle of mine) held.delete(handle);
@@ -60,13 +61,15 @@ function* counting(
 
 describe('runFoldSearch', () => {
   it('runs a search that fits its budget to the end', () => {
-    const time = clock(), held = new Set<number>();
+    const time = clock(),
+      held = new Set<number>();
     expect(runFoldSearch(counting(5, time, held), 1000, time)).toBe('done 5');
     expect(held.size).toBe(0);
   });
 
   it('stops a search at the first yield past its budget, which answers its own limit and lets go of what it held', () => {
-    const time = clock(), held = new Set<number>();
+    const time = clock(),
+      held = new Set<number>();
     expect(runFoldSearch(counting(100, time, held), 35, time)).toBe('limit after 4');
     expect(held.size).toBe(0);
   });
@@ -74,17 +77,32 @@ describe('runFoldSearch', () => {
 
 describe('createFoldSearchRunner', () => {
   it('answers as the synchronous run does when nothing stops it', async () => {
-    const time = clock(), held = new Set<number>();
-    const runner = createFoldSearchRunner({ clock: time, sliceMs: 0, yieldTask: () => Promise.resolve() });
-    await expect(runner.run(counting(5, time, held), 1000, foldSearchTicket())).resolves.toBe('done 5');
-    await expect(runner.run(counting(100, time, held), 35, foldSearchTicket())).resolves.toBe('limit after 4');
+    const time = clock(),
+      held = new Set<number>();
+    const runner = createFoldSearchRunner({
+      clock: time,
+      sliceMs: 0,
+      yieldTask: () => Promise.resolve(),
+    });
+    await expect(runner.run(counting(5, time, held), 1000, foldSearchTicket())).resolves.toBe(
+      'done 5'
+    );
+    await expect(runner.run(counting(100, time, held), 35, foldSearchTicket())).resolves.toBe(
+      'limit after 4'
+    );
     expect(held.size).toBe(0);
     expect(runner.running()).toBe(false);
   });
 
   it('stops a cancelled search at its next slice: it rejects as cancelled, holding nothing', async () => {
-    const time = clock(), held = new Set<number>(), between = gate();
-    const runner = createFoldSearchRunner({ clock: time, sliceMs: 0, yieldTask: between.yieldTask });
+    const time = clock(),
+      held = new Set<number>(),
+      between = gate();
+    const runner = createFoldSearchRunner({
+      clock: time,
+      sliceMs: 0,
+      yieldTask: between.yieldTask,
+    });
     const ticket = foldSearchTicket();
     const running = runner.run(counting(100, time, held), 60_000, ticket);
     // Paused between two engine calls, holding what it has landed so far.
@@ -101,27 +119,46 @@ describe('createFoldSearchRunner', () => {
   });
 
   it('never starts a search cancelled while it waited its turn', async () => {
-    const time = clock(), held = new Set<number>();
-    const runner = createFoldSearchRunner({ clock: time, sliceMs: 0, yieldTask: () => Promise.resolve() });
+    const time = clock(),
+      held = new Set<number>();
+    const runner = createFoldSearchRunner({
+      clock: time,
+      sliceMs: 0,
+      yieldTask: () => Promise.resolve(),
+    });
     const ticket = foldSearchTicket();
     runner.cancel(ticket.id);
-    await expect(runner.run(counting(5, time, held), 1000, ticket)).rejects.toMatchObject({ code: FOLD_SEARCH_CANCELLED });
+    await expect(runner.run(counting(5, time, held), 1000, ticket)).rejects.toMatchObject({
+      code: FOLD_SEARCH_CANCELLED,
+    });
     expect(held.size).toBe(0);
   });
 
   it('forgets a cancel that comes after its search finished, so no later search is stopped by it', async () => {
-    const time = clock(), held = new Set<number>();
-    const runner = createFoldSearchRunner({ clock: time, sliceMs: 0, yieldTask: () => Promise.resolve() });
+    const time = clock(),
+      held = new Set<number>();
+    const runner = createFoldSearchRunner({
+      clock: time,
+      sliceMs: 0,
+      yieldTask: () => Promise.resolve(),
+    });
     const first = foldSearchTicket();
     await expect(runner.run(counting(2, time, held), 1000, first)).resolves.toBe('done 2');
     runner.cancel(first.id);
-    await expect(runner.run(counting(2, time, held), 1000, foldSearchTicket())).resolves.toBe('done 2');
+    await expect(runner.run(counting(2, time, held), 1000, foldSearchTicket())).resolves.toBe(
+      'done 2'
+    );
   });
 
   it('gives the thread back only once a slice has run', async () => {
-    const time = clock(), held = new Set<number>();
+    const time = clock(),
+      held = new Set<number>();
     let given = 0;
-    const runner = createFoldSearchRunner({ clock: time, sliceMs: 25, yieldTask: async () => void (given += 1) });
+    const runner = createFoldSearchRunner({
+      clock: time,
+      sliceMs: 25,
+      yieldTask: async () => void (given += 1),
+    });
     // Ten calls of 10 ms: the thread goes back after every third.
     await runner.run(counting(10, time, held), 60_000);
     expect(given).toBe(3);
@@ -130,12 +167,20 @@ describe('createFoldSearchRunner', () => {
 
 describe('createFoldEngineTurns', () => {
   it('holds a call that changes the engine behind a search, while a reading call is answered between its slices', async () => {
-    const time = clock(), held = new Set<number>(), between = gate();
-    const runner = createFoldSearchRunner({ clock: time, sliceMs: 0, yieldTask: between.yieldTask });
+    const time = clock(),
+      held = new Set<number>(),
+      between = gate();
+    const runner = createFoldSearchRunner({
+      clock: time,
+      sliceMs: 0,
+      yieldTask: between.yieldTask,
+    });
     const turns = createFoldEngineTurns();
     const order: string[] = [];
     const ticket = foldSearchTicket();
-    const search = turns(() => runner.run(counting(100, time, held), 60_000, ticket)).catch(() => order.push('search stopped'));
+    const search = turns(() => runner.run(counting(100, time, held), 60_000, ticket)).catch(() =>
+      order.push('search stopped')
+    );
     const change = turns(async () => order.push('change'));
     // Let the search reach its first slice.
     await Promise.resolve();

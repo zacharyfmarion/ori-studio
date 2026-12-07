@@ -63,3 +63,9 @@ serde_json.workspace = true
 # `tests/kernel_scene.rs`: the scene against the kernel's folded paper scene
 # of the same crease pattern, and read back as one.
 oristudio-cp = { path = "../oristudio-cp" }
+
+# `tests/spatial_fold_campaigns.rs`'s sample of the random 3D campaign run in
+# wasm under Node, against native (plan, "Determinism"):
+# `wasm-pack test --node --release crates/oristudio-fold --features kernel --test spatial_fold_campaigns`.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test.workspace = true

@@ -140,13 +140,24 @@
     "settingCountOther_one": "{{count}} Einstellungen",
     "settingCountOther_other": "{{count}} Einstellungen",
     "solveAngles": {
+      "add": "Faltlinie hinzufügen und einen Faltwinkel anpassen",
       "againstHint": "Dies faltet eine Falte entgegen der für sie gemerkten Faltrichtung – beim Anwenden wird sie ersetzt.",
+      "changes": "Vorhanden {{before}} → {{after}} · Neu {{added}}",
       "creaseNotInFan": "Wählen Sie drei verschiedene Falten, die sich im selben Knoten treffen.",
+      "crossing": "Das gefaltete Papier durchdringt sich an diesem Knoten.",
       "current": "Das ist bereits der Zustand des Knotens – blättern Sie weiter für die Alternative.",
       "family": "Diese drei Falten lassen einen Freiheitsgrad übrig, dies ist also eine von unendlich vielen Lösungen – wählen Sie eine andere dritte Falte für eine eindeutige.",
+      "free": "Mehrere Faltwinkel sind möglich. Lege den vorhandenen Faltwinkel fest und verwende dann „Faltbare Linie“.",
+      "incident": "Wähle einen Knoten und dann eine Faltlinie, die dort endet.",
       "leavesUndecided": "Diese Lösung faltet eine der Falten überhaupt nicht, sie bleibt also unentschieden – blättern Sie weiter für eine Lösung, die alle drei entscheidet.",
+      "mode": "Lösungsmodus",
+      "needsFlat": "Die gewählte Faltlinie muss flach sein. Weise ihr zuerst eine Faltrichtung und einen Faltwinkel von 0° zu.",
+      "noRay": "Mit der gewählten Falte schließt keine neue Faltlinie diesen Knoten. Wähle eine andere Falte zum Anpassen.",
+      "noStop": "Die neue Faltlinie trifft auf keine Kante oder Faltlinie.",
       "notEnoughCreases": "Hier treffen sich weniger als drei Falten, es gibt also keine drei Winkel zu lösen.",
+      "three": "Drei vorhandene Faltlinien",
       "title": "Faltwinkel",
+      "undecided": "Unbestimmt",
       "unreachable": "Diese drei Falten können den Knoten bei keinem Faltwinkel schließen – versuchen Sie drei andere."
     },
     "square": "Quadrat",
@@ -288,6 +299,24 @@
     "ratioTitle": "Die Linie nach einem Verhältnis teilen"
   },
   "fold": {
+    "adjustOrder": {
+      "enter": "Drücke die Eingabetaste, um den Dialog „Lagenreihenfolge“ zu öffnen.",
+      "failed": "Diese Reihenfolge konnte nicht als Schritt hinzugefügt werden. Öffne den Dialog und versuche es erneut.",
+      "open": "Lagenreihenfolge bearbeiten…",
+      "unreadable": "Der Dialog „Lagenreihenfolge“ kann die Lagen dieses Schritts nicht lesen."
+    },
+    "angle": {
+      "exact": "Genauer Faltwinkel in Grad",
+      "exactHint": "Genauen Winkel eingeben",
+      "inTheWay": {
+        "base": "Die Basis ist im Weg",
+        "paper": "Papier ist im Weg",
+        "standing": "Eine aufgestellte Lasche ist im Weg"
+      },
+      "label": "Faltwinkel",
+      "standing": "Steht jetzt bei {{angle}}",
+      "touch": "Bis zur Berührung: {{angle}}"
+    },
     "categoryLabel": "Falt-Arbeitsbereich",
     "chooser": {
       "noKeys": {
@@ -308,6 +337,27 @@
         "root": "Dieses Axiom ergibt hier mehr als eine Faltung. Blättere durch sie oder drücke {{keys}}.",
         "target": "Mehr als eine Lage nimmt die Lasche auf: Die hellste ist die gewählte. Blättere durch sie oder drücke {{keys}}."
       }
+    },
+    "collapse": {
+      "cannot": "Diese Falzlinien lassen sich so nicht zusammenfalten.",
+      "click": "Klicke auf eine Falzlinie, um ihr die unten gewählte Art zu geben.",
+      "count_one": "{{count}} Falzlinie gesetzt",
+      "count_other": "{{count}} Falzlinien gesetzt",
+      "enter": "Eingabetaste faltet zusammen; Esc verwirft die gesetzten Falzlinien.",
+      "failed": "Die Faltung konnte nicht berechnet werden. Ändere eine Falzlinie und versuche es erneut.",
+      "folds": "Liegt flach.",
+      "letter": "Setzen auf",
+      "missing": "Eine Falzlinie dieses Zusammenfaltens ist nicht mehr so auf dem Papier.",
+      "missingTitle": "Eine Falzlinie fehlt",
+      "mountain": "Berg",
+      "noOrder": "Keine Lagenreihenfolge passt zu diesen Faltarten.",
+      "notFlat": "Die Falzlinien am markierten Punkt lassen sich mit diesen Faltarten nicht flach falten.",
+      "notFlatTitle": "Diese Falzlinien falten nicht flach",
+      "open": "Offen",
+      "orders_one": "Liegt flach.",
+      "orders_other": "Liegt flach, {{count}} Lagenreihenfolgen.",
+      "valley": "Tal",
+      "working": "Faltung wird berechnet …"
     },
     "crimp": {
       "bothFit": "Hier passen beide Arten von Crimp: Wähle, wohin die Spitze geht.",
@@ -342,6 +392,8 @@
       "crimpFlap": "Nur Lasche {{number}} crimpen",
       "crimpThisFlap": "Nur diese Lasche crimpen",
       "foldOntoLine": "Stattdessen die Kante auf die Linie falten",
+      "foldThroughPoint": "Durch den Punkt falten",
+      "foldTo": "Bis {{angle}} falten, wo es berührt",
       "includeFlap": "Lasche {{number}} einbeziehen",
       "includeFlaps_one": "Die {{count}} Lasche einbeziehen",
       "includeFlaps_other": "Die {{count}} Laschen einbeziehen",
@@ -349,6 +401,7 @@
       "insideInstead": "Stattdessen innerer Gegenbruch",
       "mountainInstead": "Stattdessen Bergfalte",
       "openSinkInstead": "Stattdessen offen versenken",
+      "otherWayTo": "Andersherum falten, bis {{angle}}",
       "outsideCrimpInstead": "Stattdessen äußerer Crimp",
       "outsideInstead": "Stattdessen äußerer Gegenbruch",
       "pickFlap": "Nur Lasche {{number}} falten",
@@ -382,9 +435,12 @@
       "chip_other": "Lasche {{number}}, {{count}} Lagen",
       "chipAdded_one": "Lasche {{number}}, {{count}} Lage, wird mitgefaltet",
       "chipAdded_other": "Lasche {{number}}, {{count}} Lagen, wird mitgefaltet",
+      "chipLocked_one": "Lasche {{number}}, {{count}} Lage, kann nicht weggelassen werden",
+      "chipLocked_other": "Lasche {{number}}, {{count}} Lagen, kann nicht weggelassen werden",
       "groupLabel": "Zu faltende Laschen",
       "layers_one": "{{count}} Lage",
       "layers_other": "{{count}} Lagen",
+      "locked": "{{flap}} kann nicht weggelassen werden: Ohne sie ist die Faltung nicht möglich.",
       "name": "Lasche {{number}}"
     },
     "group": {
@@ -499,12 +555,17 @@
       "title": "Falt-Werkzeuge",
       "trigger": "Werkzeuge"
     },
+    "placed": {
+      "putDown": "{{tool}} braucht flaches Papier und wurde deshalb abgelegt.",
+      "unavailable": "Braucht flaches Papier. Falte oder entfalte jede Lasche, bis das Modell flach liegt."
+    },
     "pleat": {
       "blocked": "Beide Faltungen müssen in die ausgewählte Klappe passen, ohne anderes Papier zu bewegen. Prüfe die Linien und ausgewählten Lagen.",
       "intro": "Lege am noch ungefalteten Modell zuerst die Berglinie und dann die Tallinie fest.",
       "layers": "Wähle die zu faltende Klappe. Das Ende hinter der Tallinie wird zurückgefaltet.",
+      "layersMountainEnd": "Wähle die zu faltende Klappe. Das Ende hinter der Berglinie wird zurückgefaltet.",
       "limit": "Es gibt zu viele Lagenanordnungen für diese Zickzackfalte. Wähle eine kleinere Klappe.",
-      "lines": "Die Tallinie muss hinter der Berglinie zum bewegten Ende hin liegen. Prüfe die Linien oder drücke Tauschen.",
+      "linesApart": "Berg- und Tallinie müssen auseinanderliegen. Wähle zwei verschiedene Linien.",
       "mountainInstruction": "Berglinie: {{instruction}}",
       "mountainLine": "Berglinie",
       "refusedTitle": "Hier lässt sich die Zickzackfalte nicht falten",
@@ -602,9 +663,20 @@
         "text": "Sie ergäbe kein gültiges flaches Modell.",
         "title": "Diese Faltung ist nicht möglich"
       },
+      "invalidShape": {
+        "text": "Sie ergäbe keine Form, die Papier annehmen kann."
+      },
       "kindInfeasible": {
         "neither": "Hier passt keine Art von Gegenbruch: Bei keiner Stapelung der Lagen kann die Spitze umschlagen. Verschiebe die Linie oder kehre andere Laschen um.",
         "text": "Bei keiner Stapelung der Lagen kann die Spitze hier in diese Richtung umschlagen. Die andere Art von Gegenbruch passt vielleicht."
+      },
+      "layerNotCrossed": {
+        "text": "Eine gewählte Lage kreuzt die Linie hier nicht und kann daher nicht vorgefaltet werden. Wähle nur Lagen, die die Linie kreuzt.",
+        "title": "Die Linie verfehlt eine Lage"
+      },
+      "layersJoined": {
+        "text": "Die Linie kreuzt eine Faltung, die diese Lagen mit anderen verbindet, daher läuft die Falte in sie weiter. Wähle diese Lagen ebenfalls.",
+        "title": "Weitere Lagen würden vorgefaltet"
       },
       "markOffSheet": {
         "text": "Ein Teil der Markierung läge außerhalb des Blatts. Klicke ihre Punkte entlang der Linie innerhalb des Papiers an.",
@@ -626,9 +698,25 @@
         "text": "Die Lage, die den zu bewegenden Punkt trägt, ist nicht unter den Lagen, die gefaltet werden. Nimm ihre Lasche hinzu oder falte alle Lagen.",
         "title": "Der Punkt bliebe liegen"
       },
+      "nearFlat": {
+        "text": "Das Papier läge zu nah an einer anderen Lage, um die beiden auseinanderzuhalten. Wähle einen Winkel, der weiter von flach entfernt ist.",
+        "title": "Zu nah am flachen Zustand"
+      },
       "nearMiss": {
+        "notInLine": {
+          "text": "Die Linie verläuft durch Punkte des Papiers, die nicht ganz auf einer Geraden liegen, daher kann sie nicht durch alle genau hindurchgehen.",
+          "title": "Punkte nicht ganz auf einer Linie"
+        },
         "text": "Die Linie verläuft knapp neben einem Punkt des Papiers: zu nah, um sauber zu falten, zu weit weg, um durch ihn zu gehen.",
-        "title": "Zu nah an einem Punkt"
+        "title": "Zu nah an einem Punkt",
+        "tooClose": {
+          "text": "Die Punkte, durch die diese Linie verläuft, liegen zu dicht beieinander, um ihre Richtung festzulegen: genau an ihnen ausgerichtet, würde sie über einen anderen Punkt des Papiers hinwegschwenken.",
+          "title": "Punkte zu dicht beieinander"
+        }
+      },
+      "needsUp": {
+        "text": "Diese Faltung legt das Papier an neuer Stelle flach hin, und nichts gibt an, welche Seite nach oben zeigen soll.",
+        "title": "Unklar, welche Seite nach oben zeigt"
       },
       "noMovingSide": {
         "text": "Auf der Seite der Linie, die sich bewegen würde, liegt kein Papier. Tausche die bewegte Seite oder lege die Linie aufs Papier.",
@@ -642,9 +730,24 @@
         "text": "Nichts legt fest, welche Seite der Linie sich bewegt. Wähle einen Punkt neben der Linie, auf der Seite, die sich bewegen soll.",
         "title": "Welche Seite bewegt sich?"
       },
+      "notClosing": {
+        "text": "Bei diesen Winkeln schließen sich die Faltlinien um einen Punkt nicht, daher kann steifes Papier diese Form nicht annehmen.",
+        "title": "Die Faltlinien treffen hier nicht zusammen"
+      },
+      "notHinge": {
+        "text": "Diese Faltlinie verbindet diese Lasche nicht mit dem Papier, das liegen bleibt. Wähle die Lasche, die sich an dieser Faltlinie dreht.",
+        "title": "Nicht die Faltlinie dieser Lasche"
+      },
       "nothingStays": {
         "text": "Jede Lage liegt auf der bewegten Seite, also bliebe nichts liegen. Wähle eine Lasche zum Falten.",
         "title": "Alles würde sich bewegen"
+      },
+      "notInPlane": {
+        "text": "Diese Stelle liegt nicht auf dem Papier, das gefaltet wird. Wähle auf dem Papier, auf dem die Linie gewählt wurde."
+      },
+      "noTurn": {
+        "text": "Dieser Winkel dreht das Papier nicht. Wähle einen anderen Winkel.",
+        "title": "Nichts zu falten"
       },
       "offPaper": {
         "text": "Ein Punkt oder eine Kante, von der aus die Linie bestimmt wurde, liegt nicht auf dem Papier, wie es jetzt gefaltet ist. Bestimme die Linie neu.",
@@ -653,9 +756,29 @@
       "outsideInfeasible": {
         "title": "Außen herum geht es nicht"
       },
+      "paperHeld": {
+        "text": "Dieser Teil hängt entlang der markierten Faltlinie noch zusammen, daher lässt er sich nicht an dieser Linie falten.",
+        "title": "Dieser Teil hängt noch zusammen"
+      },
+      "paperInTheWay": {
+        "text": "Das bewegte Papier ginge durch anderes Papier hindurch. Falte weniger weit oder falte dieses Papier zuerst aus dem Weg.",
+        "title": "Papier ist im Weg"
+      },
+      "paperThrough": {
+        "text": "Keine Stapelung der Lagen verhindert hier, dass das Papier durch sich selbst hindurchgeht.",
+        "title": "Papier ginge durch Papier"
+      },
+      "pastFlat": {
+        "text": "Eine Faltlinie würde sich weiter drehen als ganz flach gefaltet. Falte weniger weit.",
+        "title": "Es würde über flach hinaus gefaltet"
+      },
       "pickAgain": {
         "text": "Diese Stelle liegt in keiner Lage auf der bewegten Seite. Wähle innerhalb einer Lage, abseits ihrer Faltlinien.",
         "title": "Erneut wählen"
+      },
+      "placedParent": {
+        "text": "Falte oder entfalte jede Lasche, bis das Modell flach liegt.",
+        "title": "Braucht flaches Papier"
       },
       "pointsTooClose": {
         "text": "Die beiden Punkte liegen auf dem gefalteten Papier an derselben Stelle und ergeben keine Linie. Wähle zwei Punkte, die weiter auseinanderliegen.",
@@ -708,6 +831,14 @@
         "text": "Ein Punkt der bewegten Lagen käme um Haaresbreite innerhalb der Kante einer anderen Lage zu liegen.",
         "title": "Ein Punkt landet knapp innerhalb einer Kante"
       },
+      "squashClearance": {
+        "text": "Beim Öffnen oder Schließen würde die Klappe das markierte Papier durchdringen. Bewege dieses Papier aus dem Weg.",
+        "title": "Die Klappe braucht mehr Platz"
+      },
+      "squashPlane": {
+        "text": "Verwende eine Klappe mit gefalteter Scharnierkante auf einem flachen oder aufgerichteten Abschnitt.",
+        "title": "Zweilagige Klappe wählen"
+      },
       "stackedTooDeep": {
         "fold": "Diese Faltung würde die Lagen zu tief stapeln, als dass sich ihre Reihenfolge bestimmen ließe: bis zu {{deepest, number}} übereinander. Falte weniger Lagen.",
         "pattern": "Dieses Faltmuster stapelt seine Lagen zu tief, als dass sich ihre Reihenfolge bestimmen ließe: bis zu {{deepest, number}} übereinander. Importiere ein einfacheres Muster.",
@@ -728,6 +859,10 @@
       "tooSmall": {
         "text": "Die Faltung hinterließe eine Faltlinie oder einen Papierstreifen, der dünner ist als das Papier selbst.",
         "title": "Zu klein zum Falten"
+      },
+      "tuckFlat": {
+        "text": "Beim Einstecken liegt das Papier flach zwischen Lagen. Falte ganz flach und bewege nur Papier, das in einer Ebene liegt.",
+        "title": "Einstecken faltet flach"
       },
       "tuckInfeasible": {
         "none": "Bei keiner Stapelung der Lagen liegt die Lasche direkt an dieser Lage. Stecke weniger Laschen ein oder bestimme eine andere Linie.",
@@ -757,6 +892,15 @@
         "title": "Nicht diese Art von Faltlinie"
       }
     },
+    "retry": {
+      "crease": "Klicke auf eine andere Faltlinie oder gefaltete Kante, um stattdessen dort entlang zu falten. {{clear}}",
+      "creaseTouch": "Tippe auf eine andere Faltlinie oder gefaltete Kante, um stattdessen dort entlang zu falten, oder tippe auf {{cancel}}, um neu zu beginnen.",
+      "freeTouch": "Tippe auf {{cancel}}, um neu zu beginnen.",
+      "line": "Klicke auf eine andere Kante oder Faltlinie, um sie statt der letzten zu verwenden. {{clear}}",
+      "lineTouch": "Tippe auf eine andere Kante oder Faltlinie, um sie statt der letzten zu verwenden, oder tippe auf {{cancel}}, um neu zu beginnen.",
+      "point": "Klicke auf einen anderen Punkt, um ihn statt des letzten zu verwenden. {{clear}}",
+      "pointTouch": "Tippe auf einen anderen Punkt, um ihn statt des letzten zu verwenden, oder tippe auf {{cancel}}, um neu zu beginnen."
+    },
     "reverse": {
       "auto": "Automatisch",
       "bothFit": "Hier passen beide Arten: Wähle, wohin die Spitze geht.",
@@ -783,10 +927,13 @@
     "section": {
       "label": "Lagen an der Faltlinie, von oben nach unten",
       "labelWoven": "Lagen an der Faltlinie unter dem Zeiger, von oben nach unten",
+      "notCrossed": "Die Linie kreuzt diese Lage hier nicht, daher kann sie nicht vorgefaltet werden.",
       "row": "Lage {{layer}}, {{flap}}",
       "rowAdded": "Lage {{layer}}, {{flap}}, wird mitgefaltet",
       "rowAddedBeside": "Lage {{layer}}, {{flap}}, wird mitgefaltet, neben Lage {{above}}",
       "rowBeside": "Lage {{layer}}, {{flap}}, neben Lage {{above}}",
+      "rowLocked": "Lage {{layer}}, {{flap}}, kann nicht weggelassen werden",
+      "rowLockedBeside": "Lage {{layer}}, {{flap}}, neben Lage {{above}}, kann nicht weggelassen werden",
       "top": "Oben"
     },
     "sink": {
@@ -870,7 +1017,7 @@
       "repeatAxesTouch": "Tippe auf eine auf dem Papier gezeichnete Symmetrieachse oder bestimme eine mit „Linie bestimmen“, in einer der beiden Ansichten.",
       "repeatCommit": "Drücke die Eingabetaste, um die wiederholten Faltungen hinzuzufügen.",
       "repeatCommitTouch": "Tippe auf {{action}}, um die wiederholten Faltungen hinzuzufügen.",
-      "repeatStart": "Wähle den ersten Schritt, der wiederholt wird. Der Bereich endet beim angezeigten Schritt.",
+      "repeatRange": "Wähle den ersten und den letzten Schritt, die wiederholt werden. Die Wiederholung wird nach dem angezeigten Schritt eingefügt.",
       "reverseFinish": "Wähle die Laschen für den Gegenbruch, dann drücke die Eingabetaste.",
       "reverseFinishTouch": "Wähle die Laschen für den Gegenbruch, dann tippe auf {{action}}.",
       "rotateCommit": "Drücke die Eingabetaste, um die Drehung hinzuzufügen.",
@@ -881,6 +1028,7 @@
       "segmentFromTouch": "Tippe entlang der Linie dorthin, wo die Faltlinie beginnt.",
       "segmentTo": "Klicke dorthin, wo sie endet.",
       "segmentToTouch": "Tippe dorthin, wo sie endet.",
+      "setAngle": "Stelle den Faltwinkel ein.",
       "sinkFinish": "Wähle die Spitze, dann drücke die Eingabetaste.",
       "sinkFinishTouch": "Wähle die Spitze, dann tippe auf {{action}}.",
       "tuckFinish": "Wähle die Laschen und die Lage, an der eingesteckt wird, dann drücke die Eingabetaste.",
@@ -890,7 +1038,9 @@
       "unfoldTarget": "Wähle den Schritt, zu dem zurückgekehrt wird."
     },
     "tool": {
+      "adjustOrderHelp": "Ändern, welche Lagen vorne liegen, ohne neue Falte.",
       "closedSinkHelp": "Das Ende einer geschlossenen Spitze in eine Tasche drücken, ihre Lagen bleiben zusammen.",
+      "collapseHelp": "Falte das Modell entlang vorhandener Falzlinien: setze jede auf Tal, Berg oder offen.",
       "crimpHelp": "Eine Lasche entlang einer Linie hinein- und entlang einer zweiten wieder herausfalten, sodass sich ihr Ende dreht.",
       "divideLine": "Linie teilen",
       "divideLineHelp": "Punkte markieren, die eine Kante oder Faltlinie in gleiche Teile teilen.",
@@ -994,6 +1144,17 @@
         "swivelPicture": "Die Faltlinien treffen sich am Punkt, die Kante landet auf der fetten Linie, und das hervorgehobene Papier bewegt sich.",
         "swivelValleyMountainPicture": "Die Faltlinien treffen sich am Punkt. Die gepunktete Faltlinie liegt auf der Lage dahinter und ergibt sich aus Tal und Berg; das hervorgehobene Papier bewegt sich."
       },
+      "otherEnd": {
+        "action": "Auch dort drehen",
+        "behindRunsOn": "Die Faltlinie dahinter läuft bis zu einer anderen gefalteten Kante weiter.",
+        "label": "Anderes Ende",
+        "mountainRunsOn": "Die Berglinie läuft bis zu einer anderen gefalteten Kante weiter.",
+        "pickMountainBehind": "Das andere Ende: Wähle seine Berglinie, vom selben Punkt aus.",
+        "pickMountainShared": "Das andere Ende: Wähle seine Berglinie, von dort, wo die Tallinie die andere gefaltete Kante trifft.",
+        "pickValleyBehind": "Das andere Ende: Wähle seine Tallinie auf der sichtbaren Lage, von dort, wo die Faltlinie dahinter die andere gefaltete Kante trifft.",
+        "pickValleyShared": "Das andere Ende: Wähle seine Tallinie, von dort, wo die Berglinie die andere gefaltete Kante trifft.",
+        "valleyRunsOn": "Die Tallinie läuft bis zu einer anderen gefalteten Kante weiter."
+      },
       "refusal": {
         "blocked": {
           "steppers": "Eine Faltlinie würde auf Papier treffen, das nicht mitfaltet, oder Papier würde zwei Teile der Faltung zusammenhalten. Blättere bei Lagen, um mehr Lagen zu falten, oder bei Vierte Faltlinie zu einer anderen.",
@@ -1026,8 +1187,11 @@
         },
         "line": {
           "crease": "Die Scharnierlinie läuft nicht durch jede Lage darunter, die mitfaltet. Falte das Scharnier durch alle Lagen vor, dann die Blütenblattfalte.",
+          "creaseNoRoute": "Die Scharnierlinie läuft nicht durch jede Lage darunter, die mitfaltet, und auch durch alle Lagen vorgefaltet würde sie die Blütenblattfalte nicht ermöglichen. Wähle ein anderes Scharnier oder gib dieses über seine beiden Enden an.",
           "ends": "Das Scharnier kreuzt Papier der zweiten Lage, das sich neben dem Drachen einfaltet, und die Faltung kann es beim Anheben der Lasche nicht falten. Falte das Scharnier durch alle Lagen vor, dann die Blütenblattfalte.",
-          "titleHinge": "Zuerst das Scharnier vorfalten"
+          "endsNoRoute": "Das Scharnier kreuzt Papier der zweiten Lage, das sich neben dem Drachen einfaltet, und die Faltung kann es beim Anheben der Lasche nicht falten. Auch ein Vorfalten des Scharniers durch alle Lagen würde die Blütenblattfalte nicht ermöglichen. Wähle ein anderes Scharnier.",
+          "titleHinge": "Zuerst das Scharnier vorfalten",
+          "titleNoRoute": "Das Scharnier lässt sich hier nicht falten"
         },
         "lineMeeting": {
           "textValleyMountain": "Tal und Berg treffen sich an einem Punkt einer sichtbaren gefalteten Kante, abseits ihrer Enden. Wähle zwei Linien, die sich dort kreuzen.",
@@ -1222,6 +1386,7 @@
     },
     "window": {
       "cancel": "Abbrechen",
+      "creaseMade": "Die Faltlinie ist schon gefalzt",
       "finding": "Lagen an der Linie werden ermittelt …",
       "instructions": "Anleitung",
       "kind": "Faltung",
@@ -1231,10 +1396,16 @@
       "layersHelpTouch": "Tippe auf eine Lage, um ihre Lasche ein- oder auszuschließen. Klammern zeigen, wo eine Faltung zwei Lagen verbindet.",
       "layersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf eine Lage, um ihre Lasche ein- oder auszuschließen.",
       "layersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf eine Lage, um ihre Lasche ein- oder auszuschließen.",
+      "layersJoined": "Die Lagen {{layers, list}} sind durch eine Faltung verbunden, die die Linie kreuzt, daher werden sie zusammen vorgefaltet.",
       "layersMoving_one": "{{moving}} von {{count}} Lage bewegt sich",
       "layersMoving_other": "{{moving}} von {{count}} Lagen bewegen sich",
       "lineMode": "Linie bestimmen",
       "movingSide": "Bewegte Seite",
+      "precreaseLayersFlatOnly": "Nur die gewählten Lagen vorzufalten braucht flaches Papier. An einem 3D-Modell faltet jede Wahl ihre ganze Lasche vor.",
+      "precreaseLayersHelp": "Klicke auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
+      "precreaseLayersHelpTouch": "Tippe auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
+      "precreaseLayersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf Lagen, um nur sie vorzufalten.",
+      "precreaseLayersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf Lagen, um nur sie vorzufalten.",
       "settings_one": "{{count}} Einstellung",
       "settings_other": "{{count}} Einstellungen",
       "snapFreeLine": "An Punkten einrasten",

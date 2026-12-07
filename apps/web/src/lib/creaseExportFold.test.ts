@@ -7,6 +7,7 @@ import type {
   OristudioCpFoldedRenderSnapshot,
 } from '../engine/oristudioCpTypes';
 import type { FoldDocument } from '../engine/types';
+import { FACE_ONE, holdAt, MIDDLE_OF_THE_PAPER } from './cpFoldRuntime';
 import { segmentFoldDocument } from './creasePatternSegmentation';
 import {
   applyCpModelToFold,
@@ -140,6 +141,8 @@ function paperScene(): OristudioCpFoldedPaperScene {
 function runtime(overrides: Partial<CreaseExportFoldRuntime> = {}): CreaseExportFoldRuntime {
   return {
     fold: vi.fn(async () => ({ handle: 7, discoveredCases: 1, displayStyle: 'Paper5' as const })),
+    // Traces no faces: a fold of the middle holds face 1.
+    startingFaceAt: vi.fn(async () => null),
     foldToCase: vi.fn(async () => ({
       discoveredCases: 3,
       // Advancing a case can leave the estimate at a lower style.
@@ -225,7 +228,9 @@ describe('foldSegmentForExport', () => {
     const segments = segmentFoldDocument(twoPatternFold());
     const api = runtime();
 
-    await expect(foldSegmentForExport(api, document(), segments[1]!)).resolves.toMatchObject({
+    await expect(
+      foldSegmentForExport(api, document(), segments[1]!, MIDDLE_OF_THE_PAPER)
+    ).resolves.toMatchObject({
       snapshot: { primitives: expect.any(Array) },
       scene: { faces: expect.any(Array), subfaces: expect.any(Array) },
       discoveredCases: 1,
@@ -239,7 +244,9 @@ describe('foldSegmentForExport', () => {
   it('carries a null scene when the kernel has no paper picture for the fold', async () => {
     const api = runtime({ paperScene: vi.fn(async () => null) });
 
-    await expect(foldSegmentForExport(api, document(), null)).resolves.toMatchObject({
+    await expect(
+      foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER)
+    ).resolves.toMatchObject({
       snapshot: { primitives: expect.any(Array) },
       scene: null,
     });
@@ -253,7 +260,9 @@ describe('foldSegmentForExport', () => {
       }),
     });
 
-    await expect(foldSegmentForExport(api, document(), null)).rejects.toThrow('no such handle');
+    await expect(foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER)).rejects.toThrow(
+      'no such handle'
+    );
     expect(api.free).toHaveBeenCalledWith(7);
   });
 
@@ -264,14 +273,18 @@ describe('foldSegmentForExport', () => {
       }),
     });
 
-    await expect(foldSegmentForExport(api, document(), null)).rejects.toThrow('kernel exploded');
+    await expect(foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER)).rejects.toThrow(
+      'kernel exploded'
+    );
     expect(api.free).toHaveBeenCalledWith(7);
   });
 
   it('frees the handle when the figure draws nothing', async () => {
     const api = runtime({ renderSnapshot: vi.fn(async () => null) });
 
-    await expect(foldSegmentForExport(api, document(), null)).rejects.toThrow(/nothing to draw/);
+    await expect(foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER)).rejects.toThrow(
+      /nothing to draw/
+    );
     expect(api.free).toHaveBeenCalledWith(7);
   });
 
@@ -279,7 +292,7 @@ describe('foldSegmentForExport', () => {
     const api = runtime();
 
     await expect(
-      foldSegmentForExport(api, document(), null, undefined, 3)
+      foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER, undefined, 3)
     ).resolves.toMatchObject({ discoveredCases: 3 });
 
     expect(api.foldToCase).toHaveBeenCalledWith(7, 3);
@@ -296,7 +309,7 @@ describe('foldSegmentForExport', () => {
       })),
     });
 
-    await foldSegmentForExport(api, document(), null);
+    await foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER);
 
     expect(api.renderSnapshot).toHaveBeenCalledWith(7, 'Transparent3');
   });
@@ -314,7 +327,9 @@ describe('foldSegmentForExport', () => {
       })),
     });
 
-    await expect(foldSegmentForExport(api, document(), null)).resolves.toMatchObject({
+    await expect(
+      foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER)
+    ).resolves.toMatchObject({
       snapshot: { primitives: expect.any(Array) },
       scene: null,
     });
@@ -329,7 +344,9 @@ describe('foldSegmentForExport', () => {
       metadata: {},
     } as unknown as OristudioCpDocumentSnapshot;
 
-    await expect(foldSegmentForExport(api, auxOnly, null)).rejects.toThrow(/no foldable creases/);
+    await expect(foldSegmentForExport(api, auxOnly, null, MIDDLE_OF_THE_PAPER)).rejects.toThrow(
+      /no foldable creases/
+    );
     expect(api.fold).not.toHaveBeenCalled();
   });
 });
@@ -373,7 +390,13 @@ describe('the export fold’s Layer order source', () => {
       }),
     };
 
-    const result = await foldSegmentForExport(withSource, document(), null, MODEL);
+    const result = await foldSegmentForExport(
+      withSource,
+      document(),
+      null,
+      MIDDLE_OF_THE_PAPER,
+      MODEL
+    );
 
     expect(calls).toEqual(['source', 'free']);
     expect(withSource.source).toHaveBeenCalledWith(7);
@@ -400,26 +423,91 @@ describe('the export fold’s Layer order source', () => {
       }),
       source: vi.fn(async () => kernelSource()),
     };
-    await expect(foldSegmentForExport(api, document(), null, MODEL)).resolves.toMatchObject({
+    await expect(
+      foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER, MODEL)
+    ).resolves.toMatchObject({
       discoveredCases: 2,
       currentCase: 1,
       hasNext: true,
       ordered: true,
     });
     const seeThrough = runtime({
-      fold: vi.fn(async () => ({ handle: 7, discoveredCases: 0, displayStyle: 'Transparent3' as const })),
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 0,
+        displayStyle: 'Transparent3' as const,
+      })),
     });
-    await expect(foldSegmentForExport(seeThrough, document(), null, MODEL)).resolves.toMatchObject({
+    await expect(
+      foldSegmentForExport(seeThrough, document(), null, MIDDLE_OF_THE_PAPER, MODEL)
+    ).resolves.toMatchObject({
       ordered: false,
       source: null,
     });
   });
 
-  it('folds through the same kernel calls as before: Order5 from face 1, then the case', async () => {
+  it('folds through the same kernel calls as before: Order5 from the face held, then the case', async () => {
     const api = runtime();
-    await foldSegmentForExport(api, document(), null, MODEL, 3);
+    await foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER, MODEL, 3);
     expect(api.fold).toHaveBeenCalledWith(1, 'Order5', MODEL, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(api.foldToCase).toHaveBeenCalledWith(7, 3);
+  });
+});
+
+describe('the face an export fold holds still', () => {
+  /** The kernel's answer for a held face: face `id`, under the spot asked about. */
+  const heldFace = (id: number) => ({
+    starting_face_id: id,
+    point: { x: 0, y: 0 },
+    found: 'spot' as const,
+    ring: [],
+  });
+
+  it('asks the kernel for the face under the spot, on the very lines it folds, and folds from it', async () => {
+    const api = runtime({ startingFaceAt: vi.fn(async () => heldFace(4)) });
+    const segments = segmentFoldDocument(twoPatternFold());
+
+    await foldSegmentForExport(api, document(), segments[1]!, holdAt({ x: 35, y: 5 }), MODEL);
+
+    expect(api.startingFaceAt).toHaveBeenCalledWith([6, 7, 8, 9, 10], { x: 35, y: 5 });
+    expect(api.fold).toHaveBeenCalledWith(4, 'Order5', MODEL, [6, 7, 8, 9, 10]);
+  });
+
+  it('asks it for the middle of the paper folded when no spot is picked', async () => {
+    const api = runtime({ startingFaceAt: vi.fn(async () => heldFace(2)) });
+
+    await foldSegmentForExport(api, document(), null, MIDDLE_OF_THE_PAPER, MODEL);
+
+    expect(api.startingFaceAt).toHaveBeenCalledWith([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], null);
+    expect(api.fold).toHaveBeenCalledWith(2, 'Order5', MODEL, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('asks nothing for a face named by its number', async () => {
+    const api = runtime();
+
+    await foldSegmentForExport(api, document(), null, FACE_ONE, MODEL);
+
+    expect(api.startingFaceAt).not.toHaveBeenCalled();
+    expect(api.fold).toHaveBeenCalledWith(1, 'Order5', MODEL, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('keeps the spot in the crease pattern’s coordinates when the export’s fold is in others', async () => {
+    const api = runtime({ startingFaceAt: vi.fn(async () => heldFace(3)) });
+    const fold = importedTwoPatternFold();
+    const transform = cpModelToFoldTransform(fold, document());
+
+    await foldSegmentForExport(
+      api,
+      document(),
+      segmentFoldDocument(fold)[1]!,
+      holdAt({ x: 35, y: 5 }),
+      MODEL,
+      1,
+      transform
+    );
+
+    // The segment is found through the transform; the spot never goes through it.
+    expect(api.startingFaceAt).toHaveBeenCalledWith([6, 7, 8, 9, 10], { x: 35, y: 5 });
   });
 });
 
@@ -463,15 +551,23 @@ describe('foldSegmentInOrderForExport', () => {
     expect(api.renderSnapshot).toHaveBeenCalledWith(9, 'Paper5');
     expect(api.paperScene).toHaveBeenCalledWith(9);
     expect(api.free).toHaveBeenCalledWith(9);
-    expect(folded).toMatchObject({ status: 'folded', result: { chosenOrder: true, source, scene: { faces: [expect.anything()] } } });
+    expect(folded).toMatchObject({
+      status: 'folded',
+      result: { chosenOrder: true, source, scene: { faces: [expect.anything()] } },
+    });
   });
 
   it('refuses with no figure when the kernel will not draw the order', async () => {
     const api = orderedRuntime(
-      vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'digest_mismatch' } as never }))
+      vi.fn(async () => ({
+        status: 'refused' as const,
+        refusal: { code: 'digest_mismatch' } as never,
+      }))
     );
 
-    await expect(foldSegmentInOrderForExport(api, { record, relations, source }, MODEL)).resolves.toEqual({
+    await expect(
+      foldSegmentInOrderForExport(api, { record, relations, source }, MODEL)
+    ).resolves.toEqual({
       status: 'refused',
     });
     expect(api.renderSnapshot).not.toHaveBeenCalled();

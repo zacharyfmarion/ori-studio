@@ -20,7 +20,11 @@ interface FakeLease {
 function harness() {
   const leases: FakeLease[] = [];
   const settled = vi.fn();
-  const prepare = (scene: OristudioCpFoldedPaperScene, _yUp: boolean, priority: number): ConnectedLease => {
+  const prepare = (
+    scene: OristudioCpFoldedPaperScene,
+    _yUp: boolean,
+    priority: number
+  ): ConnectedLease => {
     let resolve!: FakeLease['resolve'];
     let reject!: FakeLease['reject'];
     const promise = new Promise<PreparedConnectedSpread>((yes, no) => {

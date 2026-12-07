@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { FOLD_OP_KINDS, type FoldCompletionChoice, type FoldOpeningChoice } from '../document/foldSequenceDocument';
-import { createFoldEngineCompoundCalls, type FoldWasmCompoundEngine } from './foldEngineCompoundCalls';
+import {
+  FOLD_OP_KINDS,
+  type FoldCompletionChoice,
+  type FoldOpeningChoice,
+} from '../document/foldSequenceDocument';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldWasmCompoundEngine,
+} from './foldEngineCompoundCalls';
 import {
   FOLD_COMPOUND_FAMILY_OF,
   compoundFamilyOf,
@@ -8,6 +15,7 @@ import {
   compoundStoredChoices,
   foldedLineOf,
   isFoldCompoundOp,
+  squashPocketsOf,
   type FoldCompoundFamily,
   type FoldCompoundReport,
   type FoldCompoundReportBase,
@@ -20,7 +28,13 @@ import type { FoldReport, FoldStepMotionLegs } from './foldEngineWire';
 const LINE = { n: [0, 1] as [number, number], d: 0.5 };
 const SECOND = { n: [0, 1] as [number, number], d: 0.25 };
 const SNAP = { clusters: 0, angle: 0, max_shift: 0 };
-const ORDER: FoldCompletionChoice = { faces: [[0.1, 0.1], [0.2, 0.2]], orders: [[0, 1, 1]] };
+const ORDER: FoldCompletionChoice = {
+  faces: [
+    [0.1, 0.1],
+    [0.2, 0.2],
+  ],
+  orders: [[0, 1, 1]],
+};
 const NO_ORDER: FoldCompletionChoice = { faces: [], orders: [] };
 const OPENING: FoldOpeningChoice = { upper: [[0.9, 0.1]] };
 
@@ -28,9 +42,24 @@ const OPENING: FoldOpeningChoice = { upper: [[0.9, 0.1]] };
 function base(family: FoldCompoundFamily): FoldCompoundReportBase {
   const motion: FoldStepMotionLegs = {
     kind: 'visual',
-    legs: [{ name: 'spread', stacking: 'parent', groups: [{ faces: [family.length], axis: LINE, side: 'positive', from: 0, to: 1 }] }],
+    legs: [
+      {
+        name: 'spread',
+        stacking: 'parent',
+        groups: [{ faces: [family.length], axis: LINE, side: 'positive', from: 0, to: 1 }],
+      },
+    ],
   };
-  return { moving: [1], blocks: [[2]], created: [3], unfolded: [], refolded: [], reversed: [], split: 1, motion };
+  return {
+    moving: [1],
+    blocks: [[2]],
+    created: [3],
+    unfolded: [],
+    refolded: [],
+    reversed: [],
+    split: 1,
+    motion,
+  };
 }
 
 /** One report per family, as the bridge sends it, its stored choices given. */
@@ -97,7 +126,9 @@ describe('the compound folds’ one wire', () => {
     const compound = FOLD_OP_KINDS.filter((kind) => compoundFamilyOf({ kind }) !== null);
     expect(compound).toEqual(Object.keys(FOLD_COMPOUND_FAMILY_OF));
     expect(FOLD_OP_KINDS.filter((kind) => !isFoldCompoundOp({ kind }))).toEqual([
-      'repeat', 'pleat', 'valley',
+      'repeat',
+      'pleat',
+      'valley',
       'mountain',
       'precrease',
       'unfold',
@@ -106,13 +137,14 @@ describe('the compound folds’ one wire', () => {
       'turn',
       'rotate',
       'cp-jump',
+      'adjust-order',
+      'collapse',
     ]);
     expect(compoundFamilyOf({ kind: 'rabbit-ear' })).toBe('vertex');
     expect(compoundFamilyOf({ kind: 'unsink' })).toBe('sink');
     // An inherited property is no kind.
     expect(compoundFamilyOf({ kind: 'toString' })).toBeNull();
   });
-
 
   it('names the line a family folded along and its moving side, a crimp’s first, none for a vertex fold', () => {
     expect(compoundFoldLineOf(REPORTS.reverse())).toEqual({ line: LINE, side: 'negative' });
@@ -141,13 +173,42 @@ describe('the compound folds’ one wire', () => {
     };
     expect(foldedLineOf({ report: plain })).toEqual({ line: SECOND, side: 'positive' });
     // A plain fold that only laid creases flat says so: an unfold, as its words read it.
-    expect(foldedLineOf({ report: { ...plain, created: [], unfolded: [2] } })).toEqual({ line: SECOND, side: 'positive', unfolds: true });
+    expect(foldedLineOf({ report: { ...plain, created: [], unfolded: [2] } })).toEqual({
+      line: SECOND,
+      side: 'positive',
+      unfolds: true,
+    });
     // A compound step holds no plain report: its line is its compound report's, a crimp's first.
-    expect(foldedLineOf({ report: null, compound: REPORTS.reverse() })).toEqual({ line: LINE, side: 'negative' });
-    expect(foldedLineOf({ report: null, compound: REPORTS.crimp() })).toEqual({ line: LINE, side: 'positive' });
+    expect(foldedLineOf({ report: null, compound: REPORTS.reverse() })).toEqual({
+      line: LINE,
+      side: 'negative',
+    });
+    expect(foldedLineOf({ report: null, compound: REPORTS.crimp() })).toEqual({
+      line: LINE,
+      side: 'positive',
+    });
     // A vertex fold, a turn and the sheet fold along no one line.
     expect(foldedLineOf({ report: null, compound: REPORTS.vertex() })).toBeNull();
     expect(foldedLineOf({ report: null })).toBeNull();
+  });
+
+  it('counts the pockets a squash folded together by its vertices, one apiece', () => {
+    const squash = REPORTS.vertex();
+    expect(squashPocketsOf({ compound: squash })).toBeNull();
+    const pockets = {
+      ...squash,
+      vertices: [
+        [0.75, 0.75],
+        [0.25, 0.75],
+      ],
+    } as FoldCompoundReport;
+    expect(squashPocketsOf({ compound: pockets })).toBe(2);
+    // Another vertex fold, another family, or none.
+    expect(
+      squashPocketsOf({ compound: { ...pockets, kind: 'swivel' } as FoldCompoundReport })
+    ).toBeNull();
+    expect(squashPocketsOf({ compound: REPORTS.reverse() })).toBeNull();
+    expect(squashPocketsOf({})).toBeNull();
   });
 
   it('reads what any family stores as the document’s choices, and nothing for what had one way', () => {
@@ -158,10 +219,17 @@ describe('the compound folds’ one wire', () => {
       opening: [OPENING],
       completion: ORDER,
     });
-    expect(compoundStoredChoices(REPORTS.crimp({ openings: [OPENING] }))).toEqual({ opening: [OPENING] });
+    expect(compoundStoredChoices(REPORTS.crimp({ openings: [OPENING] }))).toEqual({
+      opening: [OPENING],
+    });
     expect(compoundStoredChoices(REPORTS.tuck({ order: ORDER }))).toEqual({ completion: ORDER });
-    expect(compoundStoredChoices(REPORTS.vertex({ completion: ORDER }))).toEqual({ completion: ORDER });
-    const pocket = { above: [0.15, 0.4] as [number, number], below: [0.15, 0.6] as [number, number] };
+    expect(compoundStoredChoices(REPORTS.vertex({ completion: ORDER }))).toEqual({
+      completion: ORDER,
+    });
+    const pocket = {
+      above: [0.15, 0.4] as [number, number],
+      below: [0.15, 0.6] as [number, number],
+    };
     expect(compoundStoredChoices(REPORTS.sink({ pocket, order: ORDER }))).toEqual({
       pocket: [pocket.above, pocket.below],
       completion: ORDER,
@@ -175,7 +243,12 @@ describe('the compound folds’ one wire', () => {
 describe('the compound question', () => {
   const engine: FoldWasmCompoundEngine & { asked: unknown[][] } = {
     asked: [],
-    order_selection: () => ({ status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null }),
+    order_selection: () => ({
+      status: 'ok',
+      count: { orders: 1, exact: true },
+      index: 0,
+      completion: null,
+    }),
     compound_analysis(...args) {
       this.asked.push(args);
       return { status: 'ok', family: 'vertex', analysis: {} };
@@ -194,7 +267,17 @@ describe('the compound question', () => {
   });
 
   it('throws the caller’s mistakes before the engine sees them', () => {
-    const valley = { kind: 'valley', line: { via: 'free', through: [[0, 0], [1, 1]] }, seed: { scope: 'all' } };
+    const valley = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+      seed: { scope: 'all' },
+    };
     for (const call of [
       () => calls.compoundAnalysis(0, SQUASH),
       () => calls.compoundAnalysis(1.5, SQUASH),

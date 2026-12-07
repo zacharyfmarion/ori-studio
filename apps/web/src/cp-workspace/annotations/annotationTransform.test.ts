@@ -48,7 +48,7 @@ describe('overlay projection', () => {
 });
 
 describe('the box math', () => {
-  it('is lib/transformBox.ts\'s, re-exported under the names this canvas has always used', () => {
+  it("is lib/transformBox.ts's, re-exported under the names this canvas has always used", () => {
     // Moved there in Diagram Revision 3 so the Diagram's transform box shares it; its tests went with it.
     expect(boxCornersModel).toBe(transformBox.boxCornersModel);
     expect(boxContainsModelPoint).toBe(transformBox.boxContainsModelPoint);
