@@ -975,21 +975,29 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 #### Branch D — downstream (≈2.5 agent-days)
 
-- [ ] Check: where `turn` and `rotate` sit in the pull's grouping (#641).
-- [ ] Check: Repeat predicates that compare cameras.
-- [ ] Check: `view.setUpright` in the Fold-step Pose does not already announce.
-- [ ] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
-- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
-- [ ] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
-- [ ] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
-- [ ] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
-- [ ] Tests.
-  - [ ] Sentence cases.
-  - [ ] Card kinds.
-  - [ ] The Repeat refusal.
-  - [ ] A face whose letter differs between straight on and the default view.
-  - [ ] Pose announce.
-- [ ] Validation: lint, typecheck, vitest, and `npm run i18n:check`.
+- [x] Check: where `turn` and `rotate` sit in the pull's grouping (#641).
+  - Both end a merge group (`ENDS_A_GROUP`, `foldStepMerge.ts`), and each is a turn card between steps. `rotate-3d` was in neither list, so since A it could merge with the folds around it. All three kinds are now one predicate, `isFoldTurnOp`, which the path, the step pages, the engine preview, the merges, the pull and Send to Diagram all read.
+- [x] Check: Repeat predicates that compare cameras.
+  - `viewEye` read only `flipped`; it now reads the full home, and its five callers follow. The spatial `turned` in `mirrorOperation` compares `seenFromBelow`, never `flipped` alone.
+  - `flipsView` and the verification's flipped check (`repeatVerification.ts:228`) stay: they compare flat states, which keep no tilt. The crate's hits compare no two states' cameras.
+  - `repeatAxisName` (`repeatWords.ts`, `seenAlong`) compares nothing, but names an axis by `flipped` and `rotation` alone; on a turned 3D state its words can be off. Left for a follow-up.
+- [x] Check: `view.setUpright` in the Fold-step Pose does not already announce. It does not: `useOrbitCamera`'s `setUpright` neither says nor counts it.
+- [x] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
+- [x] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
+  - Both ask `foldTurnTarget`. A path that ends on a general turn's card ends on that picture, with no Finished card after it.
+- [x] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
+- [x] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
+  - A `rotate-3d` state's cards start straight on, and so does the next fold's "before" card and the Pose's Reset (`foldStateHomeView`, L28).
+- [x] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
+- [x] Tests.
+  - [x] Sentence cases.
+  - [x] Card kinds.
+  - [x] The Repeat refusal.
+  - [x] A face whose letter differs between straight on and the default view.
+  - [x] Pose announce.
+- [x] Validation: lint, typecheck, vitest, and `npm run i18n:check`.
+  - Vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram` and `src/lib/steps`: 573 files, 7,193 tests.
+  - Proof against the stage-1 head (5fe953a08). Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`; its 235 Fold-linked steps are skipped, and all of them are flat. Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side); every row is identical, the 687 3D Repeats included, and the 29 ready ones land. Lane 4: the 79 3D steps (all in fixtures; the external corpus has none) say the same words in the strip, and on their cards at the home view and straight on.
 - [ ] One review, one fix; branch pushed.
 
 #### Stage 2 integration
