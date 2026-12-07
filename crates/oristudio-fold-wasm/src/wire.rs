@@ -315,6 +315,15 @@ impl From<PaperSide> for UpSide {
     }
 }
 
+impl From<PaperSide> for oristudio_fold::steer::ViewSide {
+    fn from(side: PaperSide) -> oristudio_fold::steer::ViewSide {
+        match side {
+            PaperSide::Front => oristudio_fold::steer::ViewSide::Front,
+            PaperSide::Back => oristudio_fold::steer::ViewSide::Back,
+        }
+    }
+}
+
 /// A precrease (`FoldPrecreaseOp`): a fold along a line's fields and, for a
 /// partial precrease, the stretch of the line it creases. Without `extent`
 /// it is the whole line. With `on`, its direction is read on the front of

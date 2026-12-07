@@ -10,7 +10,9 @@
 //! and the replay marks the step broken. A stored `heldAt` holds the face
 //! under it still in place of the root that would continue, when the parent
 //! is the flat sheet a sequence starts from (`ImportTarget::Holding`), for a
-//! jump that lands flat or in 3D alike.
+//! jump that lands flat or in 3D alike. A flat jump's `turnedOver` and
+//! `turnDeg` then turn the kept view over and turn it, as the Layer order
+//! dialog's Side and Rotate left the import.
 //!
 //! A `spatial` jump (`implementation-plans/fold-3d-folds.md`, Import CP of a
 //! pattern with fold angles) lands a 3D state: its `cpJson` keeps the fold
@@ -89,9 +91,13 @@ pub fn land_after(
         Imported::Flat(_) if jump.spatial => Err(unreadable()),
         Imported::Spatial(_) if !jump.spatial => Err(unreadable()),
         Imported::Flat(mut pattern) => {
-            // Seen turned as the Layer order dialog left it, from the
-            // parent's view; clockwise on screen is the view's turn the
-            // other way.
+            // Seen from the side and turned as the Layer order dialog left
+            // it, from the parent's view: turned over first, as a Turn over
+            // step turns it, then turned; clockwise on screen is the view's
+            // turn the other way.
+            if jump.turned_over {
+                pattern.turn_over_view();
+            }
             if jump.turn_deg != 0.0 {
                 pattern.rotate_view(-jump.turn_deg.to_radians());
             }
@@ -111,8 +117,8 @@ pub fn land_after(
                 .map_err(|broken| IoRefusal::OrderBroken { broken })
         }
         Imported::Spatial(pattern) => {
-            // The Layer order dialog never turns a 3D import.
-            if jump.turn_deg != 0.0 {
+            // The Layer order dialog never turns a 3D import, nor turns it over.
+            if jump.turn_deg != 0.0 || jump.turned_over {
                 return Err(IoRefusal::StoredUnreadable {
                     field: StoredField::OrderJson,
                 });

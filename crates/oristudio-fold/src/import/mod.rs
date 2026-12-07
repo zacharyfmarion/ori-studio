@@ -1119,6 +1119,17 @@ impl ImportedPattern {
         self.unordered.rotate_view(angle);
     }
 
+    /// Turn the view the import lands in over, side to side (about the
+    /// display's vertical axis), as a Turn over step turns it: the imported
+    /// step is then seen from the other side of the paper, with no step of
+    /// its own (the Layer order dialog's Side,
+    /// `implementation-plans/fold-import-dialog-side.md`). Only the view
+    /// turns; the order, the letters and every stored point stay in the
+    /// model frame. Twice is no turn.
+    pub fn turn_over_view(&mut self) {
+        self.unordered.turn_over_view();
+    }
+
     /// Set the step each crease of the pattern was made at, by its sheet
     /// ends and kind, in place of the import's own step: Collapse keeps its
     /// parent's dates for the creases it leaves alone ([`crate::collapse`]).
