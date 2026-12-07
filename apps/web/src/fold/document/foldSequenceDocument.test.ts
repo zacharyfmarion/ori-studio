@@ -5,10 +5,14 @@ import { FOLD_MAGNITUDE_FULL, FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/
 import {
   canonicalFoldAngle,
   createFoldSequence,
+  foldTurn3dKind,
+  foldTurnKind,
+  isFoldTurnOp,
   markPoints,
   rectangleShape,
   regularPolygonShape,
   turnKindOf,
+  type FoldOp,
   type SheetPoint,
 } from './foldSequenceDocument';
 import { sequentialIds } from './foldSequence.fixtures';
@@ -136,6 +140,64 @@ describe('the rest of the vocabulary', () => {
     expect(turnKindOf({ kind: 'rotate', rotate: { amount: 'eighth', direction: 'cw' } })).toEqual({
       kind: 'rotate',
       rotate: { amount: 'eighth', direction: 'cw' },
+    });
+  });
+
+  it('counts a 3D turn among the turns of the model, and nothing else', () => {
+    const turns: FoldOp[] = [
+      { kind: 'turn', axis: 'vertical' },
+      { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } },
+      { kind: 'rotate-3d', turn: { frontBack: 20, leftRight: 0, spin: 0 } },
+    ];
+    for (const op of turns) expect(isFoldTurnOp(op)).toBe(true);
+    const valley: FoldOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+      moving: [1, 0],
+      seed: { scope: 'all' },
+    };
+    for (const op of [valley, { ...valley, kind: 'mountain' } as const])
+      expect(isFoldTurnOp(op)).toBe(false);
+  });
+
+  it('spells a 3D turn that is a 2D one as that turn (L19), and any other as none', () => {
+    expect(foldTurn3dKind({ frontBack: 0, leftRight: 0, spin: 180 })).toEqual({
+      kind: 'turn-over',
+      axis: 'vertical',
+    });
+    expect(foldTurn3dKind({ frontBack: 180, leftRight: 0, spin: 0 })).toEqual({
+      kind: 'turn-over',
+      axis: 'horizontal',
+    });
+    // Left/right tips the top toward the right: clockwise on screen.
+    expect(foldTurn3dKind({ frontBack: 0, leftRight: 90, spin: 0 })).toEqual({
+      kind: 'rotate',
+      rotate: { amount: 'quarter', direction: 'cw' },
+    });
+    expect(foldTurn3dKind({ frontBack: 0, leftRight: -37.5, spin: 0 })).toEqual({
+      kind: 'rotate',
+      rotate: { amount: 'degrees', degrees: 37.5, direction: 'ccw' },
+    });
+    for (const turn of [
+      { frontBack: 0, leftRight: 0, spin: 90 },
+      { frontBack: 90, leftRight: 0, spin: 0 },
+      { frontBack: 180, leftRight: 0, spin: 180 },
+      { frontBack: 20, leftRight: 10, spin: 0 },
+      { frontBack: 0, leftRight: 0, spin: 0 },
+    ])
+      expect(foldTurn3dKind(turn)).toBeNull();
+    expect(
+      foldTurnKind({ kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 0, spin: 180 } })
+    ).toEqual({ kind: 'turn-over', axis: 'vertical' });
+    expect(foldTurnKind({ kind: 'turn', axis: 'horizontal' })).toEqual({
+      kind: 'turn-over',
+      axis: 'horizontal',
     });
   });
 

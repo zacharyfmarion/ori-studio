@@ -18,6 +18,7 @@
  * Pure: no React, no store, no engine.
  */
 import {
+  isFoldTurnOp,
   isLockedStep,
   type FoldSequenceDocument,
   type FoldStepNode,
@@ -55,15 +56,9 @@ export interface FoldPathEntry {
   readonly branches: FoldPathBranches | null;
 }
 
-/**
- * Whether a step turns the model rather than folding it: unnumbered (plan,
- * owner decisions). A 3D turn (`rotate-3d`) is one too: it moves no paper.
- */
+/** Whether a step turns the model rather than folding it (`isFoldTurnOp`): unnumbered (plan, owner decisions). */
 export function isTurnStep(node: FoldStepNode): boolean {
-  return (
-    !isLockedStep(node) &&
-    (node.op.kind === 'turn' || node.op.kind === 'rotate' || node.op.kind === 'rotate-3d')
-  );
+  return !isLockedStep(node) && isFoldTurnOp(node.op);
 }
 
 function entryStatus(id: string | null, session: FoldSessionNode): FoldEntryStatus {
