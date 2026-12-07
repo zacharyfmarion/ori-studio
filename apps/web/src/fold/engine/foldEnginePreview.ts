@@ -42,9 +42,9 @@ import {
 
 /** What a preview needs besides the landed state itself. */
 export interface FoldPreviewWants {
-  /** What the fold moves, analysed on the parent: not for a rotation, an unfold to a step, a repeat or a vertex fold. */
+  /** What the fold moves, analysed on the parent: not for a rotation or a 3D turn, an unfold to a step, a repeat or a vertex fold. */
   analysis: boolean;
-  /** The fold's picture on the parent: not for a rotation, an unfold to a step or a repeat. */
+  /** The fold's picture on the parent: not for a rotation or a 3D turn, an unfold to a step or a repeat. */
   action: boolean;
 }
 
@@ -53,9 +53,10 @@ export interface FoldPreviewWants {
  * predicate, read by the tool's preview and the session alike.
  */
 export function foldPreviewWants(op: FoldEngineOp): FoldPreviewWants {
-  // A rotation moves no paper; an unfold to an earlier step, a repeat and a collapse fold along no one line.
+  // A rotation and a 3D turn move no paper; an unfold to an earlier step, a repeat and a collapse fold along no one line.
   const lineless =
     op.kind === 'rotate' ||
+    op.kind === 'rotate-3d' ||
     op.kind === 'unfold-to' ||
     op.kind === 'repeat' ||
     op.kind === 'collapse';

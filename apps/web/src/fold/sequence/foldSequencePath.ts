@@ -5,8 +5,8 @@
  * between them that the strip's chevrons, its ways row and the keys make.
  *
  * - **Numbers.** The sheet is 0 and every step that folds takes the next one;
- *   a turn over or a rotation takes none (plan, owner decisions), so the
- *   steps either side of it read 3 and 4.
+ *   a turn over, a rotation or a 3D turn takes none (plan, owner decisions),
+ *   so the steps either side of it read 3 and 4.
  * - **Branches.** A step's branches are its siblings: the steps folded from
  *   the same state, in the order they were made. A step among two or more
  *   reads "1 of 2", and the up and down moves go to its neighbours — the
@@ -55,9 +55,15 @@ export interface FoldPathEntry {
   readonly branches: FoldPathBranches | null;
 }
 
-/** Whether a step turns the model rather than folding it: unnumbered (plan, owner decisions). */
+/**
+ * Whether a step turns the model rather than folding it: unnumbered (plan,
+ * owner decisions). A 3D turn (`rotate-3d`) is one too: it moves no paper.
+ */
 export function isTurnStep(node: FoldStepNode): boolean {
-  return !isLockedStep(node) && (node.op.kind === 'turn' || node.op.kind === 'rotate');
+  return (
+    !isLockedStep(node) &&
+    (node.op.kind === 'turn' || node.op.kind === 'rotate' || node.op.kind === 'rotate-3d')
+  );
 }
 
 function entryStatus(id: string | null, session: FoldSessionNode): FoldEntryStatus {
