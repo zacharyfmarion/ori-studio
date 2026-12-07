@@ -147,10 +147,10 @@ function foldedSnapshot(): OristudioCpFoldedRenderSnapshot {
   };
 }
 
-/** Expand a collapsed controls section by clicking its caret. */
+/** Expand a collapsed controls section by clicking its title. */
 function openSection(container: HTMLElement, title: string) {
   const toggle = Array.from(
-    container.querySelectorAll<HTMLButtonElement>('.export-modal__section-toggle')
+    container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')
   ).find((button) => button.textContent === title);
   expect(toggle).toBeDefined();
   if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
@@ -1073,10 +1073,8 @@ describe('CommandDialogModal', () => {
       useSettingsStore.setState({ creasePatternFoldedFigureStyle: 'builtin:diagram' });
       const { result } = await openWithFigure();
 
-      const section = styleTrigger()?.closest('.export-modal__section');
-      expect(section?.querySelector('.export-modal__section-toggle')?.textContent).toBe(
-        'Folded figure'
-      );
+      const section = styleTrigger()?.closest('[role="group"][aria-label="Folded figure"]');
+      expect(section).not.toBeNull();
       expect(section?.querySelector('[data-field-label]')?.textContent).toBe('Style');
       expect(styleTrigger()?.textContent).toBe('Diagram');
       expect(colourField('Front')?.value).toBe(diagram.paper.front);
@@ -1139,8 +1137,9 @@ describe('CommandDialogModal', () => {
       );
     const rowLabels = () =>
       Array.from(
-        spreadSwitch()?.closest('.export-modal__section')?.querySelectorAll('[data-field-label]') ??
-          []
+        spreadSwitch()
+          ?.closest('[role="group"][aria-label="Folded figure"]')
+          ?.querySelectorAll('[data-field-label]') ?? []
       ).map((label) => label.textContent);
 
     afterEach(() => {

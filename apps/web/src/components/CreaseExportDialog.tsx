@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ChevronRight, Download, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import {
   cancelCommandDialog,
   resolveCommandDialog,
@@ -54,6 +54,7 @@ import {
 } from '../cp-workspace/export/useExportFoldedSpread';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { LayerSpreadRows } from './paper/LayerSpreadRows';
+import { CollapsibleSection } from './ui/CollapsibleSection';
 import {
   creaseExportFigureColours,
   creaseExportFigureStyle,
@@ -105,40 +106,6 @@ function foldedSideLabel(t: TFunction, value: FoldedFigureSide): string {
 }
 
 type SectionId = 'appearance' | 'folded' | 'text';
-
-/** A titled group of controls that collapses from the caret beside its title. */
-function ExportSection({
-  id,
-  title,
-  open,
-  onToggle,
-  children,
-}: {
-  id: SectionId;
-  title: string;
-  open: boolean;
-  onToggle: (id: SectionId) => void;
-  children: ReactNode;
-}) {
-  return (
-    <section className="export-modal__section">
-      <button
-        type="button"
-        className="export-modal__section-toggle"
-        aria-expanded={open}
-        onClick={() => onToggle(id)}
-      >
-        <ChevronRight
-          size={13}
-          aria-hidden="true"
-          className={`export-modal__section-chevron${open ? ' export-modal__section-chevron--open' : ''}`}
-        />
-        {title}
-      </button>
-      {open && <div className="export-modal__section-body">{children}</div>}
-    </section>
-  );
-}
 
 function pngScaleFromId(id: string): CreaseExportPngScale | undefined {
   return CREASE_EXPORT_PNG_SCALES.find((scale) => String(scale) === id);
@@ -315,8 +282,8 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
   // No status line while the figure folds or spreads: the last picture stays, dimmed.
   const previewBusy = folded.folding || spread.busy;
 
-  const toggleSection = (id: SectionId) =>
-    setOpenSections((current) => ({ ...current, [id]: !current[id] }));
+  const setSection = (id: SectionId, open: boolean) =>
+    setOpenSections((current) => ({ ...current, [id]: open }));
 
   const patch = (next: Partial<CreaseExportOptions>) =>
     setOptions((current) => ({ ...current, ...next }));
@@ -519,243 +486,238 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
             />
           </div>
           <div className="export-modal__controls">
-            <ExportSection
-              id="appearance"
+            {/* The panes' sections and rows: every control here is a row, so the
+                dialog reads as the View panel does. */}
+            <CollapsibleSection
+              collapsible
               title={t('dialogs:export.appearanceSection', 'Appearance')}
               open={openSections.appearance}
-              onToggle={toggleSection}
+              onOpenChange={(open) => setSection('appearance', open)}
             >
-              {/* Rows, as the View panel and the Folded figure section below draw
-                  them: every control here is one, so the dialog reads as one pane. */}
-              <div className={styles.rows}>
-                <SegmentedRow
-                  label={t('dialogs:export.theme', 'Theme')}
-                  value={theme}
-                  options={[
-                    { id: 'light', label: t('dialogs:export.themeLight', 'Light') },
-                    { id: 'dark', label: t('dialogs:export.themeDark', 'Dark') },
-                  ]}
-                  onChange={(next) => patch({ theme: next === 'dark' ? 'dark' : 'light' })}
-                />
-                <SelectRow
-                  label={t('dialogs:export.lineStyle', 'Line style')}
-                  value={lineStyle}
-                  options={ORISTUDIO_CP_LINE_STYLES.map((style) => ({
-                    id: style,
-                    label: cpLineStyleLabel(t, style),
-                  }))}
-                  onChange={(next) => {
-                    const style = ORISTUDIO_CP_LINE_STYLES.find((entry) => entry === next);
-                    if (style) patch({ lineStyle: style });
-                  }}
-                />
-                {/* Only where there is an angle to encode. Unlike the View panel's
+              <SegmentedRow
+                label={t('dialogs:export.theme', 'Theme')}
+                value={theme}
+                options={[
+                  { id: 'light', label: t('dialogs:export.themeLight', 'Light') },
+                  { id: 'dark', label: t('dialogs:export.themeDark', 'Dark') },
+                ]}
+                onChange={(next) => patch({ theme: next === 'dark' ? 'dark' : 'light' })}
+              />
+              <SelectRow
+                label={t('dialogs:export.lineStyle', 'Line style')}
+                value={lineStyle}
+                options={ORISTUDIO_CP_LINE_STYLES.map((style) => ({
+                  id: style,
+                  label: cpLineStyleLabel(t, style),
+                }))}
+                onChange={(next) => {
+                  const style = ORISTUDIO_CP_LINE_STYLES.find((entry) => entry === next);
+                  if (style) patch({ lineStyle: style });
+                }}
+              />
+              {/* Only where there is an angle to encode. Unlike the View panel's
                     permanent row, this is a modal: a pattern of full folds should
                     not have to read past a control that would change nothing. */}
-                {hasFoldAngles && (
-                  <SelectRow
-                    label={t('dialogs:export.foldAngleDisplay', 'Fold angle style')}
-                    value={foldAngleDisplay}
-                    options={ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.map((display) => ({
-                      id: display,
-                      label: cpFoldAngleDisplayLabel(t, display),
-                    }))}
-                    onChange={(next) => {
-                      const display = ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.find(
-                        (entry) => entry === next
-                      );
-                      if (display) patch({ foldAngleDisplay: display });
-                    }}
-                  />
-                )}
-                {/* The View panel's steppers, by quarters: a line can go to a
+              {hasFoldAngles && (
+                <SelectRow
+                  label={t('dialogs:export.foldAngleDisplay', 'Fold angle style')}
+                  value={foldAngleDisplay}
+                  options={ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.map((display) => ({
+                    id: display,
+                    label: cpFoldAngleDisplayLabel(t, display),
+                  }))}
+                  onChange={(next) => {
+                    const display = ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.find(
+                      (entry) => entry === next
+                    );
+                    if (display) patch({ foldAngleDisplay: display });
+                  }}
+                />
+              )}
+              {/* The View panel's steppers, by quarters: a line can go to a
                     quarter here, for a print or a PNG looked at up close, where
                     the canvas stops at 1. Four digits of room each, so 0.75 sits
                     where 1 did and the two fields line up. */}
-                <NumberRow
-                  label={t('dialogs:export.lineWidth', 'Line width')}
-                  value={lineWidth}
-                  min={CREASE_EXPORT_MIN_LINE_WIDTH}
-                  max={ORISTUDIO_CP_MAX_LINE_WIDTH}
-                  step={CREASE_EXPORT_SIZE_STEP}
-                  minChars={4}
-                  normalize={clampCreaseExportLineWidth}
-                  onCommit={(next) => patch({ lineWidth: next })}
-                />
-                <NumberRow
-                  label={t('dialogs:export.pointSize', 'Point size')}
-                  value={pointSize}
-                  min={ORISTUDIO_CP_MIN_POINT_SIZE}
-                  max={ORISTUDIO_CP_MAX_POINT_SIZE}
-                  step={CREASE_EXPORT_SIZE_STEP}
-                  minChars={4}
-                  normalize={clampCreaseExportPointSize}
-                  onCommit={(next) => patch({ pointSize: next })}
-                />
-                {dialog.format === 'png' && (
-                  <SelectRow
-                    label={t('dialogs:export.resolution', 'Resolution')}
-                    value={String(pngSize.scale)}
-                    options={pngSizes.map((size) => ({
-                      id: String(size.scale),
-                      label: t('dialogs:export.resolutionSize', '{{width}} × {{height}} px', {
-                        width: size.width,
-                        height: size.height,
-                      }),
-                    }))}
-                    onChange={(next) => {
-                      const pngScale = pngScaleFromId(next);
-                      if (pngScale) patch({ pngScale });
-                    }}
-                  />
-                )}
-                <ToggleRow
-                  label={t('dialogs:export.includeUnassigned', 'Include flat / unassigned creases')}
-                  checked={includeUnassigned}
-                  onChange={(next) => patch({ includeUnassigned: next })}
-                />
-                <ToggleRow
-                  label={t('dialogs:export.showBackgroundColor', 'Show background color')}
-                  checked={showBackgroundColor}
-                  onChange={(next) => patch({ showBackgroundColor: next })}
-                />
-                <ToggleRow
-                  label={t('dialogs:export.showGrid', 'Show grid lines')}
-                  note={
-                    dialog.grid
-                      ? undefined
-                      : t(
-                          'dialogs:export.showGridNeedsCp',
-                          'Open an editable crease pattern to draw its grid'
-                        )
-                  }
-                  checked={showGrid}
-                  disabled={!dialog.grid}
-                  onChange={(next) => patch({ showGrid: next })}
-                />
-                <ToggleRow
-                  label={t('dialogs:export.includeFoldedFigure', 'Include folded figure')}
-                  note={
-                    canFold
-                      ? undefined
-                      : dialog.foldSegment === null
-                        ? t(
-                            'dialogs:export.foldedFigureNeedsCp',
-                            'Open an editable crease pattern to fold it'
-                          )
-                        : !isFlat
-                          ? t(
-                              'dialogs:export.foldedFigureNeedsFlat',
-                              'This export folds flat only, and this pattern has creases that are not full folds'
-                            )
-                          : t(
-                              'dialogs:export.foldedFigureNeedsOnePattern',
-                              'Select a single pattern to fold'
-                            )
-                  }
-                  checked={includeFoldedFigure}
-                  disabled={!canFold}
-                  divider={!folded.error}
+              <NumberRow
+                label={t('dialogs:export.lineWidth', 'Line width')}
+                value={lineWidth}
+                min={CREASE_EXPORT_MIN_LINE_WIDTH}
+                max={ORISTUDIO_CP_MAX_LINE_WIDTH}
+                step={CREASE_EXPORT_SIZE_STEP}
+                minChars={4}
+                normalize={clampCreaseExportLineWidth}
+                onCommit={(next) => patch({ lineWidth: next })}
+              />
+              <NumberRow
+                label={t('dialogs:export.pointSize', 'Point size')}
+                value={pointSize}
+                min={ORISTUDIO_CP_MIN_POINT_SIZE}
+                max={ORISTUDIO_CP_MAX_POINT_SIZE}
+                step={CREASE_EXPORT_SIZE_STEP}
+                minChars={4}
+                normalize={clampCreaseExportPointSize}
+                onCommit={(next) => patch({ pointSize: next })}
+              />
+              {dialog.format === 'png' && (
+                <SelectRow
+                  label={t('dialogs:export.resolution', 'Resolution')}
+                  value={String(pngSize.scale)}
+                  options={pngSizes.map((size) => ({
+                    id: String(size.scale),
+                    label: t('dialogs:export.resolutionSize', '{{width}} × {{height}} px', {
+                      width: size.width,
+                      height: size.height,
+                    }),
+                  }))}
                   onChange={(next) => {
-                    folded.clearError();
-                    patch({ includeFoldedFigure: next });
-                    // Its section below opens with it, so its rows are there to see; it
-                    // appears under the switch, so nothing being edited moves.
-                    if (next) setOpenSections((current) => ({ ...current, folded: true }));
+                    const pngScale = pngScaleFromId(next);
+                    if (pngScale) patch({ pngScale });
                   }}
                 />
-                {/* Why the figure it was asked for is not there: the fold failed, and
+              )}
+              <ToggleRow
+                label={t('dialogs:export.includeUnassigned', 'Include flat / unassigned creases')}
+                checked={includeUnassigned}
+                onChange={(next) => patch({ includeUnassigned: next })}
+              />
+              <ToggleRow
+                label={t('dialogs:export.showBackgroundColor', 'Show background color')}
+                checked={showBackgroundColor}
+                onChange={(next) => patch({ showBackgroundColor: next })}
+              />
+              <ToggleRow
+                label={t('dialogs:export.showGrid', 'Show grid lines')}
+                note={
+                  dialog.grid
+                    ? undefined
+                    : t(
+                        'dialogs:export.showGridNeedsCp',
+                        'Open an editable crease pattern to draw its grid'
+                      )
+                }
+                checked={showGrid}
+                disabled={!dialog.grid}
+                onChange={(next) => patch({ showGrid: next })}
+              />
+              <ToggleRow
+                label={t('dialogs:export.includeFoldedFigure', 'Include folded figure')}
+                note={
+                  canFold
+                    ? undefined
+                    : dialog.foldSegment === null
+                      ? t(
+                          'dialogs:export.foldedFigureNeedsCp',
+                          'Open an editable crease pattern to fold it'
+                        )
+                      : !isFlat
+                        ? t(
+                            'dialogs:export.foldedFigureNeedsFlat',
+                            'This export folds flat only, and this pattern has creases that are not full folds'
+                          )
+                        : t(
+                            'dialogs:export.foldedFigureNeedsOnePattern',
+                            'Select a single pattern to fold'
+                          )
+                }
+                checked={includeFoldedFigure}
+                disabled={!canFold}
+                // The section's own rule closes it.
+                divider={false}
+                onChange={(next) => {
+                  folded.clearError();
+                  patch({ includeFoldedFigure: next });
+                  // Its section below opens with it, so its rows are there to see; it
+                  // appears under the switch, so nothing being edited moves.
+                  if (next) setOpenSections((current) => ({ ...current, folded: true }));
+                }}
+              />
+              {/* Why the figure it was asked for is not there: the fold failed, and
                     the switch went back off. */}
-                {folded.error && (
-                  <div className={styles.notice}>
-                    <Notice tone="danger">{folded.error}</Notice>
-                  </div>
-                )}
-              </div>
-            </ExportSection>
+              {folded.error && (
+                <div className={styles.notice}>
+                  <Notice tone="danger">{folded.error}</Notice>
+                </div>
+              )}
+            </CollapsibleSection>
             {includeFoldedFigure && canFold && (
-              <ExportSection
-                id="folded"
+              <CollapsibleSection
+                collapsible
                 title={t('dialogs:export.foldedFigureSection', 'Folded figure')}
                 open={openSections.folded}
-                onToggle={toggleSection}
+                onOpenChange={(open) => setSection('folded', open)}
               >
                 {/* Rows as the Diagram export's and the sidebars' are: the figure's
                     style, the side it shows, its colours, its layer order, then
                     its layers spread, head-on (no Presentation row). */}
-                <div className={styles.rows}>
-                  <PaperStyleRow value={options.foldedFigureStyle} onChange={pickFoldedStyle} />
-                  <SegmentedRow
-                    label={t('dialogs:export.foldedSide', 'Side')}
-                    value={foldedSettings.side}
-                    options={FOLDED_FIGURE_SIDES.map((value) => ({
-                      id: value,
-                      label: foldedSideLabel(t, value),
-                    }))}
-                    onChange={(side) => patchFolded({ side: side as FoldedFigureSide })}
-                  />
-                  <ColorRow
-                    label={t('dialogs:share.frontColor', 'Front color')}
-                    value={foldedSettings.frontColor}
-                    onChange={(frontColor) => patchFolded({ frontColor })}
-                  />
-                  <ColorRow
-                    label={t('dialogs:share.backColor', 'Back color')}
-                    value={foldedSettings.backColor}
-                    onChange={(backColor) => patchFolded({ backColor })}
-                  />
-                  <LayerOrderRow
-                    ref={editLayerOrderRef}
-                    pager={{
-                      previous: layerOrder.row.previous,
-                      next: layerOrder.row.next,
-                      readout: layerOrder.row.readout ?? <LayerOrderReadoutReserved />,
-                    }}
-                    edit={layerOrder.row.edit}
-                    disabled={layerOrder.row.disabled}
-                    note={layerOrder.row.note?.text}
-                    noteKind={layerOrder.row.note?.kind}
-                    onEditIntent={layerOrder.prefetch}
-                  />
-                  <LayerSpreadRows toggle={spread.rows.toggle} spread={spread.rows.spread} />
-                </div>
-              </ExportSection>
+                <PaperStyleRow value={options.foldedFigureStyle} onChange={pickFoldedStyle} />
+                <SegmentedRow
+                  label={t('dialogs:export.foldedSide', 'Side')}
+                  value={foldedSettings.side}
+                  options={FOLDED_FIGURE_SIDES.map((value) => ({
+                    id: value,
+                    label: foldedSideLabel(t, value),
+                  }))}
+                  onChange={(side) => patchFolded({ side: side as FoldedFigureSide })}
+                />
+                <ColorRow
+                  label={t('dialogs:share.frontColor', 'Front color')}
+                  value={foldedSettings.frontColor}
+                  onChange={(frontColor) => patchFolded({ frontColor })}
+                />
+                <ColorRow
+                  label={t('dialogs:share.backColor', 'Back color')}
+                  value={foldedSettings.backColor}
+                  onChange={(backColor) => patchFolded({ backColor })}
+                />
+                <LayerOrderRow
+                  ref={editLayerOrderRef}
+                  pager={{
+                    previous: layerOrder.row.previous,
+                    next: layerOrder.row.next,
+                    readout: layerOrder.row.readout ?? <LayerOrderReadoutReserved />,
+                  }}
+                  edit={layerOrder.row.edit}
+                  disabled={layerOrder.row.disabled}
+                  note={layerOrder.row.note?.text}
+                  noteKind={layerOrder.row.note?.kind}
+                  onEditIntent={layerOrder.prefetch}
+                />
+                <LayerSpreadRows toggle={spread.rows.toggle} spread={spread.rows.spread} />
+              </CollapsibleSection>
             )}
-            <ExportSection
-              id="text"
+            <CollapsibleSection
+              collapsible
               title={t('dialogs:export.textSection', 'Text')}
               open={openSections.text}
-              onToggle={toggleSection}
+              onOpenChange={(open) => setSection('text', open)}
             >
               {/* The Diagram title block's rows. No history to keep here, so each
                   commits as it is typed and the preview follows every keystroke. */}
-              <div className={styles.rows}>
-                <TextAreaRow
-                  label={t('dialogs:export.title', 'Title')}
-                  value={caption.title}
-                  placeholder={t('dialogs:export.titlePlaceholder', 'Optional')}
-                  singleLine
-                  idleMs={0}
-                  onCommit={(title) => patchCaption({ title })}
-                />
-                <TextAreaRow
-                  label={t('dialogs:export.subtitle', 'Subtitle')}
-                  value={caption.subtitle}
-                  placeholder={t('dialogs:export.subtitlePlaceholder', 'Optional')}
-                  singleLine
-                  idleMs={0}
-                  onCommit={(subtitle) => patchCaption({ subtitle })}
-                />
-                <TextAreaRow
-                  label={t('dialogs:export.description', 'Description')}
-                  value={caption.description}
-                  placeholder={t('dialogs:export.descriptionPlaceholder', 'Optional')}
-                  rows={3}
-                  idleMs={0}
-                  onCommit={(description) => patchCaption({ description })}
-                />
-              </div>
-            </ExportSection>
+              <TextAreaRow
+                label={t('dialogs:export.title', 'Title')}
+                value={caption.title}
+                placeholder={t('dialogs:export.titlePlaceholder', 'Optional')}
+                singleLine
+                idleMs={0}
+                onCommit={(title) => patchCaption({ title })}
+              />
+              <TextAreaRow
+                label={t('dialogs:export.subtitle', 'Subtitle')}
+                value={caption.subtitle}
+                placeholder={t('dialogs:export.subtitlePlaceholder', 'Optional')}
+                singleLine
+                idleMs={0}
+                onCommit={(subtitle) => patchCaption({ subtitle })}
+              />
+              <TextAreaRow
+                label={t('dialogs:export.description', 'Description')}
+                value={caption.description}
+                placeholder={t('dialogs:export.descriptionPlaceholder', 'Optional')}
+                rows={3}
+                idleMs={0}
+                onCommit={(description) => patchCaption({ description })}
+              />
+            </CollapsibleSection>
           </div>
           <footer className="simple-modal__footer">
             <Button size="sm" variant="ghost" onClick={() => cancelCommandDialog(dialog.id)}>

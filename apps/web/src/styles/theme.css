@@ -1180,42 +1180,6 @@
   border-bottom: none;
 }
 
-.export-modal__section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.export-modal__section-toggle .export-modal__section-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.export-modal__section-toggle:hover {
-  color: var(--text-secondary);
-}
-
-.export-modal__section-chevron {
-  transition: transform 120ms ease;
-}
-
-.export-modal__section-chevron--open {
-  transform: rotate(90deg);
-}
-
-.export-modal__section-body {
-  display: grid;
-  gap: var(--space-4);
-}
-
 .export-modal__hint {
   color: var(--text-tertiary);
   font-size: 0.68rem;

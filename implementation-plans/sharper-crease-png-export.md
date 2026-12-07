@@ -46,6 +46,20 @@ digits rather than padding the draft (a point is narrower than a digit), so
 pen formula is unchanged, so 1 still draws what it drew. The View panel keeps
 its whole numbers; the dialog still opens at its line width.
 
+**One kind of control.** With the steppers and Resolution as rows, the rest
+of the dialog's older controls (Theme with no label, Line style and Fold angle
+style over full-width fields, bold switch labels, Title/Subtitle/Description
+over plain inputs) became the same rows, so the dialog reads as the View panel
+does: `SegmentedRow` (labelled Theme), `SelectRow`, `ToggleRow` with its note
+for a switch that cannot be used, and `TextAreaRow` for the text, committing as
+it is typed so the preview still follows every keystroke. A fold that fails
+says why in a danger `Notice` under its switch. Its sections are the panes'
+`CollapsibleSection`, which gains an optional held `open` (the dialog opens
+Folded figure as its switch turns on), in place of the dialog's own disclosure:
+headers line up with the rows, and each section ends in one rule. The
+`export-modal` input, textarea and section-toggle rules go with their last
+user.
+
 **Analytics.** `crease pattern exported` gains `line_width` (`<1`, `1`, `>1`),
 so we can see whether widths under 1 are used, and for a PNG `png_scale` (`1x`
 to `4x`), so we can see whether the larger sizes are.
@@ -56,11 +70,13 @@ to `4x`), so we can see whether the larger sizes are.
 - `apps/web/src/lib/paper/pngCanvasLimits.ts`: `pngCanvasLimitForPlatform`
 - `apps/web/src/diagram/export/useDiagramExport.ts`: uses the shared helper
 - `apps/web/src/components/ui/NumberField.tsx`: the sizer's room is in digits
-- `apps/web/src/components/CreaseExportDialog.tsx` (+ module): steppers and Resolution in rows
+- `apps/web/src/components/CreaseExportDialog.tsx` (+ module): every control a row, in `CollapsibleSection`s
+- `apps/web/src/components/ui/CollapsibleSection.tsx`: optional held `open` / `onOpenChange`
 - `apps/web/src/styles/theme.css`, `styles/globalStylesheets.test.ts`: the
-  slider row's rules go with their last user
+  slider row's, input's, textarea's and section toggle's rules go with their
+  last user
 - `apps/web/src/analytics/`, `docs/analytics.md`, `projectSlice.ts`: `line_width`, `png_scale`
-- `apps/web/public/locales/*/dialogs.json`: Resolution strings
+- `apps/web/public/locales/*/dialogs.json`: Resolution strings; Theme label
 
 ## Checklist
 
@@ -72,6 +88,8 @@ to `4x`), so we can see whether the larger sizes are.
 - [x] Dialog: line width and point size as `NumberRow`s; slider row rules removed
 - [x] `line_width` and `png_scale` on `crease pattern exported`, docs and tests
 - [x] Translations for the Resolution strings
+- [x] Every dialog control a row; sections are `CollapsibleSection`s; dead rules removed
 - [x] Relevant vitest, typecheck, lint, i18n check
 - [x] Browser: steppers, Resolution menu, 1024 px default and a larger export
+- [x] Browser: the rows, a typed title in the preview, Dark, a folded figure export
 - [x] Draft PR
