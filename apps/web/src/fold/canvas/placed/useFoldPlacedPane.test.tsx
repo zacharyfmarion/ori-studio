@@ -31,7 +31,16 @@ import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene, FoldStateSummary } from '../../engine/foldEngineWire';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
 import type { FoldStateView } from '../useFoldStateView';
-import { foldOrbitOf, resetFoldOrbits, setFoldOrbit } from './foldOrbitStore';
+import { foldTools } from '../../tools/foldToolState';
+import { dropFoldTurn, setFoldTurnRing } from '../../tools/rotate/foldTurnPending';
+import {
+  foldEyeMemo,
+  foldOrbitOf,
+  followFoldEye,
+  keepFoldEye,
+  resetFoldOrbits,
+  setFoldOrbit,
+} from './foldOrbitStore';
 import {
   FOLD_FRONT_VIEW,
   IDENTITY,
@@ -731,6 +740,144 @@ describe('useFoldPlacedPane', () => {
       (['yaw', 'pitch', 'roll'] as const).forEach((key) =>
         expect(reset[key]).toBeCloseTo(defaultView[key], 9)
       );
+    });
+
+    describe('the 3D Rotate tool (fold-3d-hold-still.md §5, §6)', () => {
+      /** s2 turns s1's model a third of a right angle toward the eye: its home is tilted. */
+      const TURNED: FoldStep = {
+        id: 's2',
+        parent: 's1',
+        op: { kind: 'rotate-3d', turn: { frontBack: 30, leftRight: 0, spin: 0 } },
+      };
+      const tilt = rotationAbout([1, 0, 0], Math.PI / 6);
+      const turnedView = (): FoldStateView => {
+        const shown = view('s2', '3d');
+        return {
+          ...shown,
+          summary: {
+            ...shown.summary!,
+            view: {
+              flipped: false,
+              rotation: 0,
+              tilt: [
+                [tilt[0], tilt[1], tilt[2]],
+                [tilt[3], tilt[4], tilt[5]],
+                [tilt[6], tilt[7], tilt[8]],
+              ],
+            },
+          },
+        };
+      };
+      const drag = (result: { current: FoldPlacedPane | null }) =>
+        act(() => {
+          const orbit = result.current!.orbit()!;
+          orbit.down(at(100, 100));
+          orbit.move(at(160, 130));
+          orbit.move(at(220, 160));
+          orbit.up(at(220, 160));
+        });
+      /** The eye the camera last asked the worker for, as angles. */
+      const askedEye = (setCamera: ReturnType<typeof vi.fn>) => {
+        const [asked] = setCamera.mock.calls.at(-1)! as [OrbitView];
+        return { yaw: asked.yaw, pitch: asked.pitch, roll: asked.roll ?? 0 };
+      };
+      const sameEye = (
+        actual: { yaw: number; pitch: number; roll: number } | null,
+        expected: { yaw: number; pitch: number; roll: number }
+      ) =>
+        (['yaw', 'pitch', 'roll'] as const).forEach((key) =>
+          expect(actual![key]).toBeCloseTo(expected[key], 9)
+        );
+
+      afterEach(() => {
+        act(() => {
+          foldTools().putDown();
+          dropFoldTurn();
+        });
+      });
+
+      it('Reset view turns straight on at a state a 3D turn landed and while a turn is pending; L9’s view elsewhere (L28)', () => {
+        session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
+        const { result, rerender } = render({ view: turnedView(), flat: null });
+        // The first time 3D, at the turn's state: its default view, straight on.
+        expect(faceOn(foldOrbitOf('fold-test'))).toBeCloseTo(1, 9);
+        drag(result);
+        expect(faceOn(foldOrbitOf('fold-test'))).toBeLessThan(0.99);
+        act(() => {
+          expect(result.current!.verbs!.resetView()).toBe(true);
+        });
+        sameEye(foldOrbitOf('fold-test'), FOLD_FRONT_VIEW);
+
+        // s1 raised a flap: L9's view, 30° to the side its lifted face looks and 20° above level.
+        rerender({ view: view('s1', '3d'), flat: null });
+        act(() => {
+          expect(result.current!.verbs!.resetView()).toBe(true);
+        });
+        const l9 = foldOrbitOf('fold-test')!;
+        expect(l9.yaw).toBeCloseTo((-30 * Math.PI) / 180, 12);
+        expect(l9.pitch).toBeCloseTo((-70 * Math.PI) / 180, 12);
+
+        // A turn pending there: the front view, which after a Set upright press is the new upright.
+        const shown = view('s1', '3d');
+        rerender({ view: shown, flat: null });
+        act(() => foldTools().selectTool('rotate'));
+        act(() =>
+          setFoldTurnRing(
+            { sequence: 'fold-test', cursor: 's1', summary: shown.summary! },
+            'frontBack',
+            20,
+            'fields'
+          )
+        );
+        act(() => {
+          expect(result.current!.verbs!.resetView()).toBe(true);
+        });
+        sameEye(foldOrbitOf('fold-test'), FOLD_FRONT_VIEW);
+        // Dropped, Reset view is L9's again.
+        act(() => dropFoldTurn());
+        act(() => {
+          expect(result.current!.verbs!.resetView()).toBe(true);
+        });
+        sameEye(foldOrbitOf('fold-test'), l9);
+      });
+
+      it('Undo right after a turn applied after a Set upright press puts the eye back where it was; not once the user moved it', () => {
+        session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
+        const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+        const setCamera = vi.fn();
+        act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
+        const before = foldOrbitOf('fold-test')!;
+        // The press: the eye kept, then brought to the front view (`useFoldPlacedTurn`), as the view verb does.
+        keepFoldEye({ sequence: 'fold-test', node: 's1', orbit: before, at: FOLD_FRONT_VIEW });
+        act(() => {
+          expect(result.current!.verbs!.frontView()).toBe(true);
+        });
+        expect(foldEyeMemo()).not.toBeNull();
+        // The Apply: the step added and on screen, the eye kept still.
+        followFoldEye('s1', 's2');
+        rerender({ view: turnedView(), flat: null });
+        sameEye(foldOrbitOf('fold-test'), FOLD_FRONT_VIEW);
+        expect(foldEyeMemo()).toMatchObject({ node: 's2', parent: 's1' });
+        // Undo: back at s1, the eye where it was before the press, the memo spent.
+        rerender({ view: view('s1', '3d'), flat: null });
+        sameEye(foldOrbitOf('fold-test'), before);
+        expect(foldEyeMemo()).toBeNull();
+        act(() => result.current!.layer!.onFrame(FRAME));
+        sameEye(askedEye(setCamera), before);
+
+        // Again, with an orbit drag after the press: the eye stays where the user put it.
+        keepFoldEye({ sequence: 'fold-test', node: 's1', orbit: before, at: FOLD_FRONT_VIEW });
+        act(() => {
+          expect(result.current!.verbs!.frontView()).toBe(true);
+        });
+        followFoldEye('s1', 's2');
+        rerender({ view: turnedView(), flat: null });
+        drag(result);
+        expect(foldEyeMemo()).toBeNull();
+        const moved = foldOrbitOf('fold-test')!;
+        rerender({ view: view('s1', '3d'), flat: null });
+        sameEye(foldOrbitOf('fold-test'), moved);
+      });
     });
 
     it('keeps the camera on the paper that stayed from one answer of a fold’s angle to the next, through the commit and the next fold; a jump takes the state’s own', () => {

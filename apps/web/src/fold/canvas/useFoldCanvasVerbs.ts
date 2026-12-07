@@ -54,6 +54,7 @@ import { nextStep } from '../tools/foldToolRegistry';
 import { steppedTuckTarget } from '../tools/tuck/tuckStep';
 import { openingForKind } from '../tools/reverse/reverseStep';
 import { rotationBucket } from '../tools/rotate/rotateTool';
+import { foldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import type { FoldUseLineFix } from '../tools/refusalNotice';
 import {
   defaultMovingSign,
@@ -678,6 +679,7 @@ export function useFoldCanvasVerbs(
         !index ||
         step.op.kind === 'turn' ||
         step.op.kind === 'rotate' ||
+        step.op.kind === 'rotate-3d' ||
         step.op.kind === 'cp-jump' ||
         step.op.kind === 'adjust-order' ||
         step.op.kind === 'collapse' ||
@@ -1568,6 +1570,13 @@ export function useFoldCanvasVerbs(
       commit: () => {
         if (useFoldImportOrderUi.getState().choosing) return true;
         const current = state();
+        // Rotate on a 3D state adds the turn pending on the picture shown, as one step (fold-3d-hold-still.md §5).
+        const turn = current.tool === 'rotate' ? foldTurnVerbs() : null;
+        if (turn)
+          return (
+            !live.current.session.readOnly &&
+            turn.apply((op) => live.current.session.commitStep(op))
+          );
         // The sequence tools commit their own steps: Repeat prepares, chooses
         // and saves; Unfold to step adds its step, or rebuilds a saved one.
         if (current.tool === 'repeat') return live.current.preview.repeat?.primary() ?? false;
@@ -1668,6 +1677,11 @@ export function useFoldCanvasVerbs(
           setQueued(null);
           tools.clear();
           live.current.session.cancel();
+          return true;
+        }
+        // Rotate on a 3D state: a ring in hand goes back first, then the turn pending, the eye with it (L7, L10).
+        if (state().tool === 'rotate' && foldTurnVerbs()?.cancel()) {
+          setQueued(null);
           return true;
         }
         // Rotate holds its preview from the moment it is in hand: Escape puts it down, and the turn with it.
