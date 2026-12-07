@@ -87,7 +87,9 @@ current `rc1:` link could be upgraded safely at save. That is a follow-up, not
 this change.
 
 **Older builds.** A link saved with `rc2:` and opened in a build without it reads
-out of date there: that build compares an unknown rule absolutely. A held spot
+out of date there: that build compares an unknown rule absolutely. If its sheet
+has moved since, that build cannot find it and shows its pattern as missing, as
+it would a `cs1:` link's. The picture is kept either way. A held spot
 reads as a newer build's entry and folds from the middle. A Fold import reads as
 changed. Refresh in that build writes `rc1:` again. This is the same trade
 `rc1:` made over `cs1:`.
