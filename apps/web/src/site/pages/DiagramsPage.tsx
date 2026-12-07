@@ -300,6 +300,18 @@ export function DiagramsPage() {
 
         <DiagramSamples />
 
+        <section id="features" aria-labelledby="features-title" className={styles.section}>
+          <div className={styles.sectionHead}>
+            <h2 id="features-title">{t('site:diagrams.features', 'Diagram editor features')}</h2>
+            <p>
+              {t('site:diagrams.featuresLead', 'Every picture below is a capture from the editor.')}
+            </p>
+          </div>
+          <DiagramFeatures />
+        </section>
+
+        <DiagramDetails />
+
         <section id="tutorial" aria-labelledby="tutorial-title" className={styles.section}>
           <div className={styles.sectionHead}>
             <h2 id="tutorial-title">
@@ -314,18 +326,6 @@ export function DiagramsPage() {
           </div>
           <DiagramTutorialVideo />
         </section>
-
-        <section id="features" aria-labelledby="features-title" className={styles.section}>
-          <div className={styles.sectionHead}>
-            <h2 id="features-title">{t('site:diagrams.features', 'Diagram editor features')}</h2>
-            <p>
-              {t('site:diagrams.featuresLead', 'Every picture below is a capture from the editor.')}
-            </p>
-          </div>
-          <DiagramFeatures />
-        </section>
-
-        <DiagramDetails />
 
         <section className={styles.closing} aria-labelledby="start-title">
           <h2 id="start-title">{t('site:diagrams.start.title', 'Start your first diagram')}</h2>
