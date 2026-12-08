@@ -17,6 +17,7 @@ import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import {
+  isFoldTurnOp,
   isLockedStep,
   isSwivelEdgeOp,
   isSwivelOnFoldOp,
@@ -54,6 +55,7 @@ import { nextStep } from '../tools/foldToolRegistry';
 import { steppedTuckTarget } from '../tools/tuck/tuckStep';
 import { openingForKind } from '../tools/reverse/reverseStep';
 import { rotationBucket } from '../tools/rotate/rotateTool';
+import { foldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import type { FoldUseLineFix } from '../tools/refusalNotice';
 import {
   defaultMovingSign,
@@ -289,6 +291,12 @@ export interface FoldCanvasVerbBinding {
   verbs: FoldCanvasVerbs;
   /** Enter was pressed before the preview landed: it commits once it has. */
   queued: boolean;
+}
+
+/** A commit asked for before the preview landed: the tools' input then (`foldToolInputKey`), and the step on screen. */
+interface FoldQueuedCommit {
+  input: string;
+  cursor: string | null;
 }
 
 /**
@@ -593,7 +601,7 @@ export function useFoldCanvasVerbs(
   });
   // What was picked was picked on the step on screen: another step — an
   // undo, a redo, a step chosen in the strip — starts the tool over. (A
-  // commit has already let go of it.)
+  // commit has already let go of it; one queued there is let go below.)
   const cursorId = session.cursorId;
   useEffect(() => {
     tools.clear();
@@ -640,13 +648,20 @@ export function useFoldCanvasVerbs(
   );
 
   // A commit asked for before the preview landed, by the tools' input it was
-  // asked for: committed when that input's step lands, let go when it is
-  // refused or the input changes. Never dropped without a word: the window
-  // says it waits.
-  const [queued, setQueued] = useState<string | null>(null);
+  // asked for and the step on screen it was asked on: committed when that
+  // input's step lands there, let go when it is refused, the input changes, or
+  // another step comes on screen. The input alone would not do: another step
+  // starts the tool over, and leaves Rotate's input as it was. Never dropped
+  // without a word: the window says it waits.
+  const [queued, setQueued] = useState<FoldQueuedCommit | null>(null);
+  const queuedHere = queued !== null && queued.cursor === cursorId ? queued : null;
   useEffect(() => {
+    if (queued !== null && queued.cursor !== cursorId) {
+      setQueued(null);
+      return;
+    }
     const now = queuedCommit(
-      queued,
+      queued?.input ?? null,
       preview,
       session.readOnly,
       foldToolInputKey(tools.store.getState())
@@ -655,10 +670,13 @@ export function useFoldCanvasVerbs(
     setQueued(null);
     if (now === 'review') preview.orderResolution?.resume();
     if (now === 'commit' && preview.step) commitOp(preview.step.op, preview.step.choices);
-  }, [queued, preview, session.readOnly, commitOp, tools]);
+  }, [queued, cursorId, preview, session.readOnly, commitOp, tools]);
 
   const verbs = useMemo<FoldCanvasVerbs>(() => {
     const state = () => tools.store.getState();
+    /** Commit once the step for the tools' input `tool` lands on the step on screen now. */
+    const queue = (tool: FoldToolState) =>
+      setQueued({ input: foldToolInputKey(tool), cursor: live.current.session.cursorId });
     /** What picking each row of `section` chooses in a precrease: as its Layers section offers them. */
     const layerPicksOf = (section: FoldCrossSection) =>
       precreaseLayersPreview(
@@ -676,8 +694,7 @@ export function useFoldCanvasVerbs(
       if (
         !step ||
         !index ||
-        step.op.kind === 'turn' ||
-        step.op.kind === 'rotate' ||
+        isFoldTurnOp(step.op) ||
         step.op.kind === 'cp-jump' ||
         step.op.kind === 'adjust-order' ||
         step.op.kind === 'collapse' ||
@@ -1568,6 +1585,16 @@ export function useFoldCanvasVerbs(
       commit: () => {
         if (useFoldImportOrderUi.getState().choosing) return true;
         const current = state();
+        // Rotate on a 3D state adds the turn pending on the picture shown, as one step (fold-3d-hold-still.md §5),
+        // and nothing else: the flat Rotate's path has no step here, and would queue one for a flat state later.
+        if (current.tool === 'rotate' && live.current.view.placed) {
+          const turn = foldTurnVerbs();
+          return (
+            turn !== null &&
+            !live.current.session.readOnly &&
+            turn.apply((op) => live.current.session.commitStep(op))
+          );
+        }
         // The sequence tools commit their own steps: Repeat prepares, chooses
         // and saves; Unfold to step adds its step, or rebuilds a saved one.
         if (current.tool === 'repeat') return live.current.preview.repeat?.primary() ?? false;
@@ -1608,7 +1635,7 @@ export function useFoldCanvasVerbs(
           resolution &&
           (resolution.waiting || resolution.inputKey !== foldToolInputKey(current))
         ) {
-          setQueued(foldToolInputKey(current));
+          queue(current);
           return true;
         }
         if (resolution?.required) {
@@ -1628,7 +1655,7 @@ export function useFoldCanvasVerbs(
         // axiom's roots, being asked about) or still landing: committed once
         // it lands, never silently dropped.
         if (!step ? isLocated(state()) : landing) {
-          setQueued(foldToolInputKey(state()));
+          queue(state());
           return true;
         }
         if (!step) return false;
@@ -1670,6 +1697,11 @@ export function useFoldCanvasVerbs(
           live.current.session.cancel();
           return true;
         }
+        // Rotate on a 3D state: a ring in hand goes back first, then the turn pending, the eye with it (L7, L10).
+        if (state().tool === 'rotate' && live.current.view.placed && foldTurnVerbs()?.cancel()) {
+          setQueued(null);
+          return true;
+        }
         // Rotate holds its preview from the moment it is in hand: Escape puts it down, and the turn with it.
         if (tools.putDown()) {
           setQueued(null);
@@ -1698,5 +1730,5 @@ export function useFoldCanvasVerbs(
     };
   }, [tools, commitOp]);
 
-  return { verbs, queued: queued !== null };
+  return { verbs, queued: queuedHere !== null };
 }

@@ -143,14 +143,22 @@ export function foldOneFoldApart(
 export interface FoldHeldFrame {
   frame: FoldCameraFrame;
   sequence: string;
-  homeKey: string;
+  /** Its frame key ({@link FoldFrameNext.frameKey}). */
+  frameKey: string;
   shown: FoldShownAt;
 }
 
 /** What the camera needs of the next 3D state shown to decide its frame. */
 export interface FoldFrameNext {
   sequence: string;
-  homeKey: string;
+  /**
+   * The untilted home camera's key: the step's view turned over and rotated
+   * (`foldUntiltedHomeRotation`), never a 3D turn's tilt. A 3D turn moves no
+   * paper and is one step from its parent, so it keeps the frame and turns
+   * the model in place (`implementation-plans/fold-3d-hold-still.md`, L14);
+   * Turn over and Rotate change the key, and take a frame of their own.
+   */
+  frameKey: string;
   shown: FoldShownAt;
   /** Its mesh's own frame (`foldMeshFrame`). */
   own: FoldCameraFrame;
@@ -165,14 +173,15 @@ export interface FoldFrameNext {
 /**
  * The frame the camera draws the next 3D state in: the one it holds, while
  * the two states are one fold apart in one frame — the same sequence, the
- * home camera unturned, no re-base between them (D5) — and the next state's
- * paper lies within {@link FOLD_FRAME_REACH} of it; otherwise the state's
- * own. A timeline jump, Turn over, Rotate and a re-base take the new state's
- * own frame: the switch eases the camera across those
- * (`foldPaneSwitch`), and the pane fits a jump that lands off screen.
+ * untilted home camera unturned ({@link FoldFrameNext.frameKey}), no re-base
+ * between them (D5) — and the next state's paper lies within
+ * {@link FOLD_FRAME_REACH} of it; otherwise the state's own. A timeline
+ * jump, Turn over, Rotate and a re-base take the new state's own frame: the
+ * switch eases the camera across those (`foldPaneSwitch`), and the pane fits
+ * a jump that lands off screen. A 3D turn keeps it.
  */
 export function foldNextFrame(held: FoldHeldFrame | null, next: FoldFrameNext): FoldCameraFrame {
-  if (!held || held.sequence !== next.sequence || held.homeKey !== next.homeKey) return next.own;
+  if (!held || held.sequence !== next.sequence || held.frameKey !== next.frameKey) return next.own;
   if (!foldOneFoldApart(held.shown, next.shown, next.parentOf)) return next.own;
   if (!isFrameMotionIdentity(next.motion(held.shown))) return next.own;
   if (next.reach(held.frame.centre) > FOLD_FRAME_REACH * held.frame.radius) return next.own;

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
 import { foldPlacedSpreadAmount } from '../../fold/canvas/placed/foldPlacedSpread';
+import { step, valleyAt } from '../../fold/document/foldSequence.fixtures';
 import type { FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, diagonalStandingScene } from '../../fold/sequence/foldScene.fixtures';
 import { antipodalCamera } from '../../paper3d/folded3dCamera';
@@ -13,7 +14,11 @@ import {
   DEFAULT_LAYER_SPREAD,
   type DiagramCpRender,
 } from '../document/diagramDocument';
-import { foldStateDiagramCamera } from './foldStep3dCamera';
+import {
+  foldStateDiagramCamera,
+  foldStateHomeView,
+  foldStateSeenStraightOn,
+} from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor, type FoldStep3dRender } from './foldStep3dPicture';
 import type { FoldStepPictureInput } from './foldStepPicture';
 
@@ -117,6 +122,59 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
     const top = foldStateDiagramCamera(scene, 'top');
     expect(top.zoom).toBe(1);
     expect(foldStateDiagramCamera(scene, 'default')).not.toEqual(top);
+  });
+
+  it('draws a 3D turn’s state straight on where it names the default view: new, and Reset Pose (L28)', () => {
+    const scene = standing();
+    const front = foldStateDiagramCamera(scene, 'top');
+    expect(foldStepRenderFor(FLAT, scene, { flatSpread, home: 'top' })).toEqual({
+      mode: 'folded-3d',
+      side: 'front',
+      camera: front,
+    });
+    expect(foldStepRenderFor(POSED, scene, { flatSpread, home: 'top', view: 'default' })).toEqual({
+      ...POSED,
+      camera: front,
+    });
+    // A camera of its own is kept, and the other side is still the other side.
+    expect(foldStepRenderFor(POSED, scene, { flatSpread, home: 'top' })).toBe(POSED);
+    expect(
+      foldStepRenderFor({ ...FLAT, side: 'back' }, scene, { flatSpread, home: 'top' })
+    ).toEqual({
+      mode: 'folded-3d',
+      side: 'back',
+      camera: foldStateDiagramCamera(scene, 'top', 'back'),
+    });
+  });
+});
+
+describe('the view a 3D state’s card starts at', () => {
+  it('is straight on for the state a 3D turn lands, its default view for any other (L28)', () => {
+    const turned = step('t', 'a', {
+      kind: 'rotate-3d',
+      turn: { frontBack: 20, leftRight: 0, spin: 30 },
+    });
+    expect(foldStateHomeView(turned)).toBe('top');
+    expect(foldStateHomeView(step('a', null, valleyAt(0.5)))).toBe('default');
+    expect(foldStateHomeView(step('r', 'a', { kind: 'turn', axis: 'vertical' }))).toBe('default');
+    expect(
+      foldStateHomeView({ id: 'x', parent: 'a', unknown: { op: { kind: 'rotate-3d' } } })
+    ).toBe('default');
+    expect(foldStateHomeView(null)).toBe('default');
+  });
+
+  it('knows a camera straight on from either side, at any zoom, and nothing else (L20)', () => {
+    const scene = standing();
+    const front = foldStateDiagramCamera(scene, 'top');
+    expect(foldStateSeenStraightOn(scene, front, 'front')).toBe(true);
+    expect(foldStateSeenStraightOn(scene, { ...front, zoom: 2.5 }, 'front')).toBe(true);
+    expect(
+      foldStateSeenStraightOn(scene, foldStateDiagramCamera(scene, 'top', 'back'), 'back')
+    ).toBe(true);
+    // From the back, the front's eye is the other way round.
+    expect(foldStateSeenStraightOn(scene, front, 'back')).toBe(false);
+    expect(foldStateSeenStraightOn(scene, foldStateDiagramCamera(scene), 'front')).toBe(false);
+    expect(foldStateSeenStraightOn(scene, POSED.camera, 'front')).toBe(false);
   });
 });
 

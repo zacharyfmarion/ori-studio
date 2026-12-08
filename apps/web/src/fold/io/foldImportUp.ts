@@ -5,11 +5,11 @@ import {
   type Vec3,
 } from '../canvas/placed/foldPlacedCamera';
 import {
-  foldDefaultView,
   foldEyeDirection,
+  foldLandedDefaultView,
   foldRaisedHinge,
 } from '../canvas/placed/foldPlacedViews';
-import type { FoldPaperSide } from '../document/foldSequenceDocument';
+import { foldStepLandsStraightOn, type FoldPaperSide } from '../document/foldSequenceDocument';
 import { isPlacedFoldScene } from '../engine/foldEngineWire';
 import { foldFacingSide } from '../sequence/foldSeenSides';
 import type { FoldSession, FoldStateCall } from '../session/foldSession';
@@ -25,7 +25,8 @@ const rootNormal: FoldStateCall<Vec3 | null> = async (engine, state) => {
 };
 
 /** When an imported step lands on its raised anchor, keep the side of that face
- * the folder sees. Before the first orbit, use the same default as the pane. */
+ * the folder sees. Before the first orbit, use the same default as the pane
+ * (`foldLandedDefaultView`): straight on after a 3D turn (L28). */
 export async function foldImportViewedSide(
   session: FoldSession,
   where: FoldCursorReady,
@@ -34,12 +35,17 @@ export async function foldImportViewedSide(
   const snapshot = session.store.getState();
   const node = where.cursor === null ? null : snapshot.nodes.get(where.cursor);
   if (!node?.summary || !snapshot.sequence) return null;
+  // The whole view, a 3D turn's tilt included: the side seen is the turned model's.
   const home = foldHomeRotation(node.summary.view);
   let orbit = orbitOf?.(snapshot.sequence.id);
   if (!orbit) {
     const scene = await session.query(where.state, FOLD_SCENE_QUERY);
     if (scene.status !== 'answered' || !isPlacedFoldScene(scene.value)) return null;
-    orbit = foldDefaultView(foldRaisedHinge(scene.value.spatial, home, node.spatial));
+    const { spatial } = scene.value;
+    const step = snapshot.sequence.steps.find((entry) => entry.id === where.cursor);
+    orbit = foldLandedDefaultView(foldStepLandsStraightOn(step), () =>
+      foldRaisedHinge(spatial, home, node.spatial)
+    );
   }
   const normal = await session.query(where.state, rootNormal);
   return normal.status === 'answered' && normal.value

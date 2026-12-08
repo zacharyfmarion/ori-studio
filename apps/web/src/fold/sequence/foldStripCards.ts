@@ -22,7 +22,7 @@ import type {
   StepFilmstripCardState,
 } from '../../components/steps/StepFilmstrip';
 import type { FoldPaper } from '../document/foldSequenceDocument';
-import { foldStepSentence, type FoldSentenceStep } from '../stepSentence';
+import { foldStepSentence, isTurnSentence, type FoldSentenceStep } from '../stepSentence';
 import { operationBadge } from '../stepWords';
 import type { FoldEntryStatus, FoldPathEntry } from './foldSequencePath';
 import {
@@ -123,7 +123,7 @@ export function foldStripCards(
   // Drawn straight after the step it folds from, which a branch makes a step
   // in the middle of the path.
   const from = entries[cursor];
-  const turn = pending.words.op === 'turn';
+  const turn = isTurnSentence(pending.words);
   const number = turn ? null : (lastNumber(entries, cursor) ?? 0) + 1;
   cards.splice(cursor + 1, 0, {
     key: `pending:${from?.key ?? ''}`,

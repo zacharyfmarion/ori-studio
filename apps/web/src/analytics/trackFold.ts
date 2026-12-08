@@ -317,3 +317,17 @@ export function trackFoldFreeLineSnapChanged(enabled: boolean): void {
 export function trackFoldViewOrbited(): void {
   track(ANALYTICS_EVENTS.foldViewOrbited);
 }
+
+/** What made a 3D turn (`fold model turned`'s `input`): one of the Rotate tool's inputs, or `mixed` for more than one. */
+export type FoldModelTurnedInput = 'rings' | 'fields' | 'set_upright' | 'mixed';
+
+/** Which of a 3D turn's angles it turned (`fold model turned`'s `axes`). */
+export type FoldModelTurnedAxes = 'front_back' | 'left_right' | 'spin' | 'several';
+
+/**
+ * A 3D turn applied with the Rotate tool, once per step it added: what made
+ * it and which angles it turned, enums only. Never the angles.
+ */
+export function trackFoldModelTurned(input: FoldModelTurnedInput, axes: FoldModelTurnedAxes): void {
+  track(ANALYTICS_EVENTS.foldModelTurned, { input, axes });
+}

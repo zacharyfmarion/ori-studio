@@ -5,6 +5,10 @@ import {
   VIEW_CUBE_FACES,
   type ViewCubeFaceId,
 } from '../../../paper3d/orbit/viewCube/viewCubeGeometry';
+import {
+  foldStepLandsStraightOn,
+  type FoldStateLanding,
+} from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import {
   FOLD_FRONT_VIEW,
@@ -26,10 +30,12 @@ import {
   foldFollowingOrbit,
   foldFrameMotionBetween,
   foldFrameMotionOf,
+  foldLandedDefaultView,
   foldOrbitTurnAt,
   foldPictureKeptOrbit,
   foldSnapAt,
   invertFrameMotion,
+  isFoldOrbitStill,
   isFrameMotionIdentity,
   type FoldFrameMotion,
   type FoldFrameSteps,
@@ -150,6 +156,63 @@ describe('foldDefaultView (L9, the mockup’s facingDefault)', () => {
       expect(rotation[1]).toBeCloseTo(0, 12);
       expect(rotation[4]).toBeCloseTo(Math.cos(20 * DEG), 12);
     }
+  });
+});
+
+describe('foldLandedDefaultView (L9, L28): the one default view a state has', () => {
+  /** What landed the state, asked as every view of it asks (`foldStepLandsStraightOn`). */
+  const landedBy = (landing: FoldStateLanding | null) => foldStepLandsStraightOn(landing);
+
+  it('is straight on after a 3D turn, the raised hinge never read', () => {
+    let read = 0;
+    const hinge = () => {
+      read += 1;
+      return raised([1, 0, 0]);
+    };
+    const view = foldLandedDefaultView(landedBy({ op: { kind: 'rotate-3d' } }), hinge);
+    expect(view).toEqual(FOLD_FRONT_VIEW);
+    // A copy, so a caller that keeps it never holds the shared constant.
+    expect(view).not.toBe(FOLD_FRONT_VIEW);
+    expect(read).toBe(0);
+  });
+
+  it('is L9’s view after anything else, and with nothing landed', () => {
+    const landings: (FoldStateLanding | null)[] = [
+      { op: { kind: 'valley' } },
+      { op: { kind: 'rotate' } },
+      { op: { kind: 'turn' } },
+      { op: { kind: 'cp-jump' } },
+      // A 3D turn this build cannot read is locked: it lands nothing.
+      { op: undefined },
+      null,
+    ];
+    for (const landing of landings) {
+      const straightOn = landedBy(landing);
+      sameView(
+        foldLandedDefaultView(straightOn, () => raised([1, 0, 0])),
+        mockup(1, 1)
+      );
+      sameView(
+        foldLandedDefaultView(straightOn, () => raised([-0.6, -0.8, 0])),
+        mockup(-1, -1)
+      );
+      expect(foldLandedDefaultView(straightOn, () => null)).toEqual(FOLD_FRONT_VIEW);
+    }
+  });
+});
+
+describe('isFoldOrbitStill: a turn left over too small to tween', () => {
+  it('reads one eye, and one a millionth of a degree off, as still; a hundredth of a degree as a turn', () => {
+    for (const kept of [{ yaw: 0.7, pitch: -0.6, roll: 0 }, FOLD_FRONT_VIEW, mockup(-1, -1)]) {
+      expect(isFoldOrbitStill(kept, kept)).toBe(true);
+      expect(isFoldOrbitStill(kept, { ...kept, yaw: kept.yaw + 2 * Math.PI })).toBe(true);
+      for (const key of ['yaw', 'pitch', 'roll'] as const) {
+        expect(isFoldOrbitStill(kept, { ...kept, [key]: kept[key] + 1e-6 * DEG })).toBe(true);
+        expect(isFoldOrbitStill(kept, { ...kept, [key]: kept[key] - 0.01 * DEG })).toBe(false);
+      }
+    }
+    // A half turn is a turn, whichever way it is read.
+    expect(isFoldOrbitStill(FOLD_FRONT_VIEW, { ...FOLD_FRONT_VIEW, yaw: Math.PI })).toBe(false);
   });
 });
 

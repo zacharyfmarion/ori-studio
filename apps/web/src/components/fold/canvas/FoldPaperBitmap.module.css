@@ -6,3 +6,8 @@
   pointer-events: none;
   background: var(--bg-primary);
 }
+
+/* Clear where there is no paper: what is under it shows (the Rotate tool's far rings, on the ground). */
+.paper[data-ground='none'] {
+  background: transparent;
+}

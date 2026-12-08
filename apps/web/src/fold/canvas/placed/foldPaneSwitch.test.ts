@@ -5,6 +5,7 @@ import {
   FOLD_FRONT_VIEW,
   applyMat3,
   foldHomeRotation,
+  foldOrbitAnglesOf,
   foldOrbitRotation,
   rotationAbout,
   type FoldOrbitAngles,
@@ -224,6 +225,45 @@ describe('across 3D states', () => {
     expect(same.change).toMatchObject({ kind: 'stay', orbit, turnFrom: null });
   });
 
+  it('lands a 3D turn at once: its preview showed the picture its step lands, but for the angles’ rounding', () => {
+    // The pane drew the pending turn into the picture, so the orbit on screen, read under the state's
+    // home, shows the model turned; the step's home is the turn recorded, a few 1e-8 rad off it.
+    const turn = multiplyMat3(rotationAbout([1, 0, 0], 0.4), rotationAbout([0, 1, 0], -0.3));
+    const recorded = multiplyMat3(rotationAbout([0, 0, 1], 2.6e-8), turn);
+    const shownOrbit = foldOrbitAnglesOf(multiplyMat3(foldOrbitRotation(orbit), turn));
+    const landed = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        shownOrbit,
+        home: multiplyMat3(recorded, home),
+        homeKey: 'false|0|0.4,0,-0.3',
+      })
+    );
+    expect(landed.change).toMatchObject({ kind: 'stay', orbit, rebased: false, turnFrom: null });
+    // Without the turn drawn in, the same step turns from the picture on screen, as Turn over does.
+    const unturned = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        home: multiplyMat3(recorded, home),
+        homeKey: 'false|0|0.4,0,-0.3',
+      })
+    );
+    expect(unturned.change).toMatchObject({ kind: 'stay', orbit });
+    expect(unturned.change.kind === 'stay' && unturned.change.turnFrom).toBeTruthy();
+  });
+
   it('follows a re-base from the picture kept on to the turntable’s view with the same eye: up up, nothing rolled', () => {
     const kept = { yaw: 0.8, pitch: -0.7, roll: 0 };
     const followed = foldPaneSwitch(
@@ -351,6 +391,37 @@ describe('across 3D states', () => {
       })
     );
     expect(shifted.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
+    if (shifted.change.kind === 'stay') expect(shifted.change.orbit.roll).toBe(0);
+  });
+
+  it('turns on across a re-base from a picture kept a hair off the turntable: a 3D turn’s landing rule is not a re-base’s', () => {
+    // A roll of 1e-7 rad: off the turntable (past 1e-9), and under the 1e-6 rad a 3D turn lands at once within.
+    const motion = foldFrameMotionOf({
+      r: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      t: [0.25, 0, 0],
+    });
+    const orbit = { yaw: 0.8, pitch: -0.7, roll: 1e-7 };
+    const shifted = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        motion: () => motion,
+      })
+    );
+    expect(shifted.change).toMatchObject({
+      kind: 'stay',
+      rebased: true,
+      turnFrom: foldFollowingOrbit(orbit, home, home, motion),
+    });
     if (shifted.change.kind === 'stay') expect(shifted.change.orbit.roll).toBe(0);
   });
 

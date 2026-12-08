@@ -481,6 +481,8 @@
       "freeTouch": "不吸附：折线正好经过你轻点的点。",
       "openSinkSquare": "横跨角的线决定沉折的深度，并且必须与角的中线严格垂直：公理 4 可以画出这样的线。",
       "queued": "预览就绪后立即折叠…",
+      "rotate3dCancel": "按 Esc 把模型放回原样，不添加这次旋转。",
+      "rotate3dSteps": "圆环、− / + 和方向键每次转动 1°。按住 Shift 则每次转动 15°。",
       "rotateCancel": "按 Esc 放下旋转工具，不添加这次旋转。",
       "rotatePreview": "折叠窗格会显示旋转后的模型。",
       "rotateRefused": "无法在此处添加这次旋转。",
@@ -896,9 +898,18 @@
     },
     "rotate": {
       "amount": "旋转量",
+      "apply": "应用",
       "degrees": "精确角度",
       "direction": "方向",
-      "presetTooltip": "{{fraction}} 圈，{{degrees}}°"
+      "frontBack": "前后倾斜",
+      "frontBackTitle": "让顶部向前 (+) 或向后 (−) 倾斜",
+      "leftRight": "左右倾斜",
+      "leftRightTitle": "让顶部向右 (+) 或向左 (−) 倾斜",
+      "presetTooltip": "{{fraction}} 圈，{{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "把屏幕上朝上的方向作为模型的上方",
+      "spin": "水平转动",
+      "spinTitle": "绕竖直轴转动模型：从上方看逆时针 (+) 或顺时针 (−)"
     },
     "scopeLabel": "折叠",
     "section": {
@@ -997,6 +1008,8 @@
       "repeatRange": "选择要重复的第一个和最后一个步骤。重复会添加在屏幕上显示的步骤之后。",
       "reverseFinish": "选择要翻折的翼片，然后按 Enter。",
       "reverseFinishTouch": "选择要翻折的翼片，然后轻点“{{action}}”。",
+      "rotate3dLook": "拖动空白处可以环绕查看。",
+      "rotate3dTurn": "拖动圆环或输入角度来转动模型。",
       "rotateCommit": "按 Enter 添加这次旋转。",
       "rotateCommitTouch": "轻点“{{action}}”添加这次旋转。",
       "rotateDirection": "选择旋转方向。",

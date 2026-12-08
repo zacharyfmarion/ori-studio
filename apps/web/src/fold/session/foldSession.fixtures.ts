@@ -17,6 +17,7 @@ import { foldStateFingerprint } from '../document/foldDigest';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import {
   createFoldSequence,
+  isFoldTurnOp,
   SQUARE_PAPER,
   type FoldIdFactory,
 } from '../document/foldSequenceDocument';
@@ -196,8 +197,8 @@ export function fakeFoldEngine({
     if (code) return refused(code);
     const trail = [...parent, foldOpLabel(op)];
     const folded = compound?.(op) ?? null;
-    const report =
-      op.kind === 'turn' || op.kind === 'rotate' || folded ? null : { ...REPORT, ...plain?.(op) };
+    // A turn moves no paper, so it reports no fold.
+    const report = isFoldTurnOp(op) || folded ? null : { ...REPORT, ...plain?.(op) };
     return {
       status: 'ok' as const,
       state: land(trail),

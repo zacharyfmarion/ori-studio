@@ -563,6 +563,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       ...(sinkView ? { sink: sinkView } : {}),
       extent: { mode: toolState.extent, picked: toolState.extentPicks.length },
       rotate: { rotation: toolState.rotation },
+      // On a 3D state Rotate turns the model in 3D: the window is the 3D one (fold-3d-hold-still.md §5).
+      ...(placed.turnWindow ? { rotate3d: placed.turnWindow } : {}),
       ...(preview.unfold ? { unfold: preview.unfold.view } : {}),
       ...(preview.repeat ? { repeat: preview.repeat.view } : {}),
       ...(preview.adjustOrder ? { adjustOrder: preview.adjustOrder.view } : {}),
@@ -574,6 +576,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       otherKind: verbs.setReverseKind,
       tuckTarget: verbs.tuckTarget,
       setRotation: tools.setRotation,
+      ...(placed.turnWindow ? { rotate3d: placed.turnWindow } : {}),
       ...(preview.unfold ? { unfold: preview.unfold.verbs } : {}),
       ...(preview.repeat ? { repeat: preview.repeat.verbs } : {}),
       ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.verbs } : {}),
@@ -646,6 +649,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                 orbit: placed.orbit,
                 onCanvas: placed.onCanvas,
                 picture: placed.picture,
+                rings: placed.rings,
                 chrome: placed.cube && (
                   <FoldViewCubeCorner>
                     <SimulatorViewCube {...placed.cube} placement="bottom-left" />

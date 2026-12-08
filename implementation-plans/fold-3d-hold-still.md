@@ -372,7 +372,7 @@ It replaces (view, tilt) with the nearest face-on view:
 
 **Apply.**
 
-1. Enter (`fold.commit`, `shortcuts.ts:929`) or Apply builds the engine step once.
+1. Enter (`fold.commit`, `shortcuts.ts:929`) or Apply builds the engine step once. On a 3D state, Enter with Rotate in hand is the 3D window's Apply alone, the rings up or not (the turn into 3D, a state's scene loading): it never falls to the flat Rotate's commit. Esc there cancels a pending turn, rings up or not, and with none pending puts Rotate down.
 2. T stays composed until the new state's scene is in.
 3. In that same frame, T clears and the pane passes `shownOrbit = foldOrbitAnglesOf(foldOrbitRotation(O)·T)`. The switch's `turnFrom` (`foldPaneSwitch.ts:237-238`) is then O, and nothing moves.
 4. The switch drops a `turnFrom` within 1e-9 of its target, rather than running an empty tween.
@@ -404,7 +404,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 - **Where it lives.**
   - A button in the 3D Rotate window, beside Cancel and Apply, with Edit's icon (Axis3d) and label ("Set upright"), titled "Take the direction pointing up on screen as the model's up".
-  - A registry shortcut, `fold.setUpright`, with no default key, as `simulator.setUpright` has (`shortcuts.ts:110, 594`). It acts only while the 3D Rotate window is open.
+  - A registry shortcut, `fold.setUpright`, with no default key, as `simulator.setUpright` has (`shortcuts.ts:110, 594`). It acts only while the 3D Rotate window is open and its rings are up.
   - Not in the view bar.
 - **The pending turn has two parts.** P is what Set upright presses made, and T is the fields' turn on top of it. The model is shown turned by T·P, and everything in section 5 that says T means T·P.
 - **A press.**
@@ -436,7 +436,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 **Words.**
 
 - `foldSentenceStep.ts` gains the `rotate-3d` sentence, naming only the parts that are not zero. Example: "Rotate: tilt 20° toward the front, 10° toward the right, spin 30° counterclockwise." Negative values read toward the back, toward the left, or clockwise.
-- A pure turn reads as its 2D kin: "Turn over", or "Rotate 90° clockwise".
+- A pure turn reads as its 2D kin: "Turn over", or "Rotate 90° clockwise". It is read once, at the precision the words say angles, a hundredth of a degree (`foldTurn3dKind` over `foldTurn3dAsSaid`), so a turn within that of a 2D turn is that turn in its sentence, its label, its badge and its Diagram card alike.
 - 3D steps keep their letter rule: the letter is read as the default view shows the paper (`foldPlacedSides`, `foldSeenSides.ts:50-72`).
 - The default view is now Facing you's (Q2). So letters of existing 3D steps can change, and the PR lists every one that does.
 
@@ -444,7 +444,9 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 - Its R8 eye (`foldDefaultEye`, `foldSeenSides.ts:80-84`) follows the new default view and the tilt, with no code of its own (Q2).
 - A range that holds a `rotate-3d` step is refused for now (L21). Mirroring a 3D turn, an R13 extension, is deferred.
-- Every predicate that compares two states' cameras by flipped and rotation must compare the full home instead. Check by `rg -n "flipped|rotation|homeKey" apps/web/src/fold/repeat crates/oristudio-fold/src` and classify each hit.
+- Every predicate that compares two states' cameras by flipped and rotation must compare the full home instead. Check by `rg -n "flipped|rotation|homeKey|viewTransform|view_transform" apps/web/src/fold/repeat crates/oristudio-fold/src` and classify each hit. The view transform is the view in the plane, with no tilt: a search without it missed the one comparison that reads two cameras through it, a view operation's mirror (`seen` in `mirrorOperation`).
+- A view operation's mirror is read between the two displays as each home camera shows them (`displayFrameBetween`, `H_t·F·H_sᵀ`). A Turn over whose mirror tilts the line of sight has none, and a Rotate seen through a tilt is refused too (`repeat_view_axis`): which way its mirror turns is not designed, and is R13's on 3D turns, with L21. Between untilted views the plane reading stays, to the bit.
+- Repeat's axis names (`repeatAxisName`) read the line through the home camera, tilt included. A sheet seen edge on has a line along the line of sight, so there each axis is named as the crease pattern shows it.
 
 **Diagram cards.**
 
@@ -469,7 +471,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 - The Fold-step Pose's home (`foldStep3dView.ts:39`) becomes the new default view, with the tilt.
 - Its "from above" verb (`'view-top'`, `useFoldStep3dPose.ts:150`) shows straight on, which is the same absolute camera as today. Its label follows Q7.
-- Its Set Upright now announces as every other surface does. Today `useFoldStep3dPose.ts:147` calls `view?.setUpright()` without `announceUprightSet`; first check that `setUpright` does not already announce.
+- Its Set Upright now announces as every other surface does. Today `useFoldStep3dPose.ts:147` calls `view?.setUpright()` without `announceUprightSet`; first check that `setUpright` does not already announce. The Pose of a Fold step's spread layers in perspective (`useFoldSpreadCamera.ts`) had the same gap and announces too.
 - It stays a Diagram camera verb and records nothing in Fold.
 
 **Exports.**
@@ -581,7 +583,7 @@ The toast reuses `toasts:upright.set`. `npm run i18n:check` must pass.
 
 **Keyboard.** Everything goes through the registry.
 
-- `fold.setUpright` (no default key) sits beside `fold.facePaper` (`shortcuts.ts:937`; ids at :248-250), and acts only while the 3D Rotate window is open.
+- `fold.setUpright` (no default key) sits beside `fold.facePaper` (`shortcuts.ts:937`; ids at :248-250), and acts only while the 3D Rotate window is open and its rings are up.
 - Enter applies through `fold.commit` (:929), and Esc cancels through `viewport.cancel`. Both are in the Rotate executor.
 - The arrow keys and the − / + steppers belong to the fields (`isShortcutEditingTarget`).
 - Shift during a drag is read from the pointer event.
@@ -818,7 +820,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 - [x] Snap branch pushed with its review fixed (d7a8e270f), as draft PR #751 into main.
 - [x] `claude/fold-3d-hold-still`: main and the snap branch merged in; this plan replaces the old one in `implementation-plans/fold-3d-hold-still.md`; pushed without force.
-- [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Rust disk rules, Node 22 vitest, owner models in place.
+- [x] Agent briefs follow section 11: worktree, setup, forbidden commands, Rust disk rules, Node 22 vitest, owner models in place.
 
 ### Wave 1, stage 1
 
@@ -887,12 +889,12 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [x] Absolute `CAMERA_ORBITS`.
   - [x] Angles per checkout.
   - [x] A camera-by-rotation path for the pixels phase.
-- [ ] Tests.
+- [x] Tests.
   - [x] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
   - [x] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
   - [x] The switch enters from and leaves to the front view.
   - [x] A re-base keeps the eye with display y up.
-  - [ ] Re-pinned tests are listed in the PR, with the reason for each.
+  - [x] Re-pinned tests are listed in the PR, with the reason for each: #760's body, "Re-pinned tests, with reasons".
 - [x] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
 - [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-facing`, fb3cafb4c). The fix round's sync first merged the feature branch at 7bd0734d2; its conflicts were #755's formatting and `.hashes.json`, regenerated with `i18n:stamp`. The review had no must-fix; its four should-fixes are in:
   - [x] The bench's README and Lane 6 say that across the two conventions only the 12 `fold-camera-*.png` compare; the Diagram Pose picture and `captures.mjs` scenes compare within one convention.
@@ -908,93 +910,129 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Stage-1 proof, against the feature branch's head before the merge (7bd0734d2), not main:
   - Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`.
   - Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side). Every row is identical, the 687 3D Repeats and each run's own checks included. The default eye the harness sends moved by 10° to 54° at every one of the 77 landed 3D states, so the new default view changed no 3D Repeat answer in these files.
-- [ ] Integration PR into the feature branch, merged.
+- [x] Integration PR into the feature branch, merged: #760, as 5fe953a08.
 - Until C lands, the pane shows a stored `rotate-3d` state untilted (section 4, "Wire"), while the card and Diagram cameras and the FOLD export already compose the tilt. Only a file can hold such a step before C, since no tool makes one.
 
 ### Wave 1, stage 2
 
 #### Branch C — Rotate on 3D and Set upright (≈4.5 agent-days)
 
-- [ ] Check: the paper layers under `FoldPlacedPaper.tsx` clear transparent.
-- [ ] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera.
-- [ ] Check: how the placed overlays stay in step with the worker's frames; the rings use the same route.
-- [ ] Check: whether Fold's pane turns its 2D camera.
-- [ ] Check: what `viewport.cancel` does for Rotate today.
-- [ ] `foldTurnGimbal.ts`.
-  - [ ] `foldTurnMatrix`.
-  - [ ] `foldTurnOf`: at gimbal lock, frontBack is 0.
-  - [ ] Ring frames.
-  - [ ] Snap: whole degrees, or 15° with Shift.
-  - [ ] Wrap into (−180, 180].
-- [ ] `foldRotateRings.ts`.
-  - [ ] Screen polylines.
-  - [ ] Hit test at 6 px and 22 px.
-  - [ ] Far halves score +3 px.
-  - [ ] The coverage callback.
-  - [ ] Tangent mode.
-- [ ] `useFoldRotateRings.ts`: gestures, `pointerType`, Shift, the pending turn T, drag start and drag cancel.
-- [ ] `FoldRotateRings.tsx` and its module: the under and over canvases and a DOM pill, mounted in `FoldPlacedPaper.tsx`. Far halves are never dashed.
-- [ ] 3D window.
-  - [ ] `rotate3dToolWindow.ts`: the fields, the five lines, and Set upright, Cancel and Apply.
-  - [ ] `FoldRotate3dFields.tsx` and its module.
-  - [ ] `FoldToolWindow.tsx` renders it on a 3D state.
-  - [ ] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
-- [ ] Pane.
-  - [ ] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:305-308`).
-  - [ ] Frame key in `foldNextFrame`.
-  - [ ] Pivot from E.
-  - [ ] T composed on both the GPU path and the CPU path.
-  - [ ] The landing hand-off (`shownOrbit`).
-  - [ ] The switch drops a `turnFrom` within 1e-9 of its target.
-- [ ] `foldTurnCommit.ts`: one `rotate-3d` step for T·P, as one undo entry, with analytics.
-- [ ] Set upright (section 6).
-  - [ ] `foldUpright.ts`: P from the orbit, T and P.
-  - [ ] The window's button with the Axis3d icon, and `fold.setUpright`.
-  - [ ] A press resets the fields and brings the orbit to the front view in the same frame.
-  - [ ] `announceUprightSet` on every press.
-  - [ ] The eye memo in `foldOrbitStore.ts`, used by Cancel, Esc and Undo, and cleared by the user's next eye move.
-- [ ] Reset view goes to the front view on a `rotate-3d` state and while a turn is pending (L28).
-- [ ] Analytics: `fold model turned`; `rotate_3d` added to the op kind; `docs/analytics.md`.
-- [ ] i18n in 9 locales.
-- [ ] Tests.
-  - [ ] Gimbal round trips, and the gimbal-lock case.
-  - [ ] Signs: top toward the eye, top to the right, counterclockwise from above.
-  - [ ] Snap and wrap.
-  - [ ] Hit-test boundaries.
-  - [ ] A covered far half does not grab.
-  - [ ] A tie goes to the near half.
-  - [ ] Tangent mode.
-  - [ ] Preview equals landing: for random T, P and orbits, the composed camera equals the landed state's camera to 1e-12.
-  - [ ] A press holds the picture to 1e-12, resets the fields, and composes again on a second press.
-  - [ ] Apply after a press and a ring tweak adds one step; nothing is recorded below 1e-7.
-  - [ ] Cancel, Esc, and Undo after the Apply put the eye back; an eye move after the press clears the memo.
-  - [ ] Reset view: the front view on a `rotate-3d` state and while a turn is pending; L9's view elsewhere.
-  - [ ] Esc and Enter route through the registry with focus in a field, on a button, and in a portalled menu.
-- [ ] Validation: lint, typecheck, vitest, `npm run i18n:check`, `build:wasm`, and one screenshot per behaviour.
-- [ ] One review, one fix; branch pushed.
+- [x] Check: the paper layers under `FoldPlacedPaper.tsx` clear transparent. The worker's frames do; the bitmap's canvas carried the ground, so while the rings are up the under canvas carries it and the bitmap's is off.
+- [x] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera. Median 0.13 ms in Chromium and 0.08 ms in WebKit, 3600 calls each: no grid. That was the 956-face model itself, not a larger one: its 956 faces are 1,543 triangles (the bench's record of that state, `restMesh.triangles`), and the cost runs with the triangles. Not timed again in the fix round.
+- [x] Check: how the placed overlays stay in step with the worker's frames; the rings use the same route. The pane's `paint`; the rings through `foldRingsSource`, matched to the camera asked for.
+- [x] Check: whether Fold's pane turns its 2D camera. It does not.
+- [x] Check: what `viewport.cancel` does for Rotate today. It puts Rotate down and cancels the session's preview.
+- [x] `foldTurnGimbal.ts`.
+  - [x] `foldTurnMatrix`.
+  - [x] `foldTurnOf`: at gimbal lock, frontBack is 0. Only at the lock itself, cos(leftRight) ≤ 1e-12; spin is read once front/back and left/right are undone, so a turn near the lock still lands where it was made.
+  - [x] Ring frames.
+  - [x] Snap: whole degrees, or 15° with Shift.
+  - [x] Wrap into (−180, 180].
+- [x] `foldRotateRings.ts`.
+  - [x] Screen polylines.
+  - [x] Hit test at 6 px and 22 px.
+  - [x] Far halves score +3 px. The reach and the 3 px are CSS px at any DPR; a segment crossing between the halves is on its first sample's, where it is drawn and where it grabs.
+  - [x] The coverage callback.
+  - [x] Tangent mode.
+- [x] `useFoldRotateRings.ts`: gestures, `pointerType`, Shift, the pending turn T, drag start and drag cancel.
+- [x] `FoldRotateRings.tsx` and its module: the under and over canvases and a DOM pill, mounted in `FoldPlacedPaper.tsx`. Far halves are never dashed. The under canvas is in `FoldPlacedPaper.tsx`; the over canvas and the pill sit in `FoldPane.tsx`'s status slot, above the overlays.
+- [x] 3D window.
+  - [x] `rotate3dToolWindow.ts`: the fields, the five lines, and Set upright, Cancel and Apply.
+  - [x] `FoldRotate3dFields.tsx` and its module.
+  - [x] `FoldToolWindow.tsx` renders it on a 3D state.
+  - [x] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
+- [x] Pane.
+  - [x] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:305-308`).
+  - [x] Frame key in `foldNextFrame`.
+  - [x] Pivot from E.
+  - [x] T composed on both the GPU path and the CPU path.
+  - [x] The landing hand-off (`shownOrbit`).
+  - [x] The switch drops a `turnFrom` within 1e-9 of its target. As `isFoldOrbitStill`: no turn left over past 1e-6 rad, the threshold the turn's own axis is read to. Only where the home camera turned: across a re-base, a picture kept off the turntable turns on to it as before, however little it rolls.
+- [x] `foldTurnCommit.ts`: one `rotate-3d` step for T·P, as one undo entry, with analytics.
+- [x] Set upright (section 6).
+  - [x] `foldUpright.ts`: P from the orbit, T and P.
+  - [x] The window's button with the Axis3d icon, and `fold.setUpright`.
+  - [x] A press resets the fields and brings the orbit to the front view in the same frame.
+  - [x] `announceUprightSet` on every press.
+  - [x] The eye memo in `foldOrbitStore.ts`, used by Cancel, Esc and Undo, and cleared by the user's next eye move.
+- [x] Reset view goes to the front view on a `rotate-3d` state and while a turn is pending (L28).
+- [x] Analytics: `fold model turned`; `rotate_3d` added to the op kind; `docs/analytics.md`.
+- [x] i18n in 9 locales.
+- [x] Tests.
+  - [x] Gimbal round trips, and the gimbal-lock case. Near the lock: a typed turn a millionth of a degree short reads back as typed, and a turn made near it lands within 3e-8 rad.
+  - [x] Signs: top toward the eye, top to the right, counterclockwise from above.
+  - [x] Snap and wrap.
+  - [x] Hit-test boundaries.
+  - [x] A covered far half does not grab.
+  - [x] A tie goes to the near half.
+  - [x] Tangent mode.
+  - [x] Preview equals landing: for random T, P and orbits, the composed camera equals the landed state's camera to 1e-12. To 1e-12 for the fields' turn (6.7e-16 measured); after a press, to 3e-8 (1.3e-8 measured), since the step keeps its angles to a millionth of a degree.
+  - [x] A press holds the picture to 1e-12, resets the fields, and composes again on a second press.
+  - [x] Apply after a press and a ring tweak adds one step; nothing is recorded below 1e-7.
+  - [x] Cancel, Esc, and Undo after the Apply put the eye back; an eye move after the press clears the memo.
+  - [x] Reset view: the front view on a `rotate-3d` state and while a turn is pending; L9's view elsewhere.
+  - [x] Esc and Enter route through the registry with focus in a field, on a button, and in a portalled menu.
+- [x] Validation: lint, typecheck, vitest, `npm run i18n:check`, `build:wasm`, and one screenshot per behaviour. `build:wasm` was not needed: no crate changed, and the fold, CP and layer-spread bridges hash the same as the base's. Bench pixels against the base: 0 of 12 cameras differ on two models. The flat Rotate window matches the base in 112 views but for its step.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-rotate`). The feature branch had not moved past 5fe953a08, so nothing was merged. The review's must-fix and its four should-fixes are in:
+  - [x] Enter with Rotate in hand on a 3D state before the rings were up (the turn into 3D, a state's scene loading after an Apply or a step picked) queued the flat Rotate's commit, which then added a flat Rotate. Apply and Cancel are now registered whenever Rotate is in hand on a 3D state, and Set upright refuses until the rings are up, so Enter there never takes the flat path. A commit queued before its preview landed is let go when another step comes on screen, since Rotate's input outlives the change.
+  - [x] `foldTurnOf` locks only at a quarter turn itself, cos(leftRight) ≤ 1e-12 read with `hypot`, and reads spin once front/back and left/right are undone. A typed {30, 89.999, 0} was stored as {0, 89.999, −30}, 9e-6 rad off; it now reads back as typed. With the lock that narrow, spin read from its own entries would land a turn made near the lock, cos(leftRight) between 1e-12 and 1e-8, up to 9.5e-4 rad off (measured on products, as after a press); read this way the worst left is the angles' rounding, under 3e-8 rad.
+  - [x] The rings' reach and a far half's 3 px are CSS px at any DPR; the 3 px were drawn px, 1.5 CSS px at 2×. A segment crossing between the halves is grabbed as the half that draws it, its first sample's, and a lone sample's segment is drawn once.
+  - [x] The switch lets a still `turnFrom` go only where the home camera turned; across a re-base the picture kept turns on as on the base.
+  - [x] The far-half cost check: its 1,543 triangles are the 956-face model's own (corrected above).
 
 #### Branch D — downstream (≈2.5 agent-days)
 
-- [ ] Check: where `turn` and `rotate` sit in the pull's grouping (#641).
-- [ ] Check: Repeat predicates that compare cameras.
-- [ ] Check: `view.setUpright` in the Fold-step Pose does not already announce.
-- [ ] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
-- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
-- [ ] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
-- [ ] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
-- [ ] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
-- [ ] Tests.
-  - [ ] Sentence cases.
-  - [ ] Card kinds.
-  - [ ] The Repeat refusal.
-  - [ ] A face whose letter differs between straight on and the default view.
-  - [ ] Pose announce.
-- [ ] Validation: lint, typecheck, vitest, and `npm run i18n:check`.
-- [ ] One review, one fix; branch pushed.
+- [x] Check: where `turn` and `rotate` sit in the pull's grouping (#641).
+  - Both end a merge group (`ENDS_A_GROUP`, `foldStepMerge.ts`), and each is a turn card between steps. `rotate-3d` was in neither list, so since A it could merge with the folds around it. All three kinds are now one predicate, `isFoldTurnOp`, which the path, the step pages, the engine preview, the merges, the pull, Send to Diagram, the canvas's pick depth (`useFoldCanvasVerbs.ts`) and the session fixtures' fake engine all read.
+- [x] Check: Repeat predicates that compare cameras.
+  - `viewEye` read only `flipped`; it now reads the full home, and its five callers follow. The spatial `turned` in `mirrorOperation` compares `seenFromBelow`, never `flipped` alone.
+  - `flipsView` and the verification's flipped check (`repeatVerification.ts:228`) stay: they compare flat states, which keep no tilt. The crate's hits compare no two states' cameras.
+  - The search missed one, because its pattern had no `viewTransform`: a view operation's mirror (`seen` in `mirrorOperation`) compared the two displays through each state's flat view transform, which has no tilt. Where either state is tilted it now reads them through each home camera (`displayFrameBetween`, `H_t·F·H_sᵀ`), and a Turn over whose mirror tilts the line of sight is refused; so is any Rotate seen through a tilt (`repeat_view_axis`, section 8). Untilted views keep the old path, so their answers are the same to the bit. Section 8's search now takes `viewTransform`.
+  - `repeatAxisName` (`repeatWords.ts`, `seenAlong`) named an axis by `flipped` and `rotation` alone. It now reads the line through the home camera, tilt included, so a turn about the line of sight names axes as the same 2D rotation does. A sheet seen edge on is named as the crease pattern shows it. Untilted names are unchanged.
+- [x] Check: `view.setUpright` in the Fold-step Pose does not already announce. It does not: `useOrbitCamera`'s `setUpright` neither says nor counts it.
+- [x] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
+- [x] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
+  - Both ask `foldTurnTarget`. A path that ends on a general turn's card ends on that picture, with no Finished card after it.
+- [x] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
+- [x] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
+  - A `rotate-3d` state's cards start straight on, and so does the next fold's "before" card and the Pose's Reset (`foldStateHomeView`, L28).
+  - Whether a state is seen straight on is one predicate, `foldStepLandsStraightOn`, beside `isFoldTurnOp` in `foldSequenceDocument.ts`. `foldStateHomeView` asks it. C's change to Fold's default view and Reset view on a `rotate-3d` state (`foldStateDefaultView`, L28) must ask it too, so a strip card's letters and the Diagram card's are read at one view.
+- [x] Pose Set Upright announces (`useFoldStep3dPose.ts:147`), and so does the spread-camera Pose's (`useFoldSpreadCamera.ts`).
+- [x] Tests.
+  - [x] Sentence cases.
+  - [x] Card kinds.
+  - [x] The Repeat refusal.
+  - [x] A face whose letter differs between straight on and the default view.
+  - [x] Pose announce.
+- [x] Validation: lint, typecheck, vitest, and `npm run i18n:check`.
+  - Vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram` and `src/lib/steps`: 573 files, 7,193 tests.
+  - Proof against the stage-1 head (5fe953a08). Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`; its 235 Fold-linked steps are skipped, and all of them are flat. Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side); every row is identical, the 687 3D Repeats included, and the 29 ready ones land. Lane 4: the 79 3D steps (all in fixtures; the external corpus has none) say the same words in the strip, and on their cards at the home view and straight on.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-downstream`, 483589869). The feature branch had not moved past 5fe953a08, so nothing was merged. The review's two must-fixes and five should-fixes are in:
+  - [x] A view operation's mirror is read through each state's tilt, and `repeatAxisName` reads the home camera ("Check: Repeat predicates that compare cameras", above; `repeatTurn3d.test.ts`, `repeatWords.test.ts`).
+  - [x] A 3D turn's 2D kin is read once, at the words' precision (`foldTurn3dAsSaid`): a turn within a hundredth of a degree of a 2D turn is that turn in its sentence, label, badge and Diagram card (`foldTurnTarget.test.ts`).
+  - [x] `foldStepLandsStraightOn` in `foldSequenceDocument.ts`, which `foldStateHomeView` asks and C's default view must ask; stage 2's integration checks that the strip and the "before" card agree.
+  - [x] `isFoldTurnOp` in the canvas's pick depth and the session fixtures' fake engine.
+  - [x] Tests of the spatial `turned`: a valley mirrored between a state seen from above and one tilted past edge on becomes a mountain, either way; between equal tilts it stays a valley (`repeatTurn3d.test.ts`).
+  - [x] The spread-camera Pose's Set Upright says and counts itself (`useFoldSpreadCamera.test.tsx`).
+  - Validation: eslint on the changed files, typecheck, `i18n:check`, `format:check`, and vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram` and `src/lib/steps` (575 files, 7,213 tests).
+  - Proof against the stage-1 head (5fe953a08). Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side); every row is identical, the 687 3D Repeats included, and the 29 ready ones land. No input holds a `rotate-3d` step, so no state in it is tilted. Lane 4: the 79 3D steps' rows are byte-identical to the run before the fix. Lane 1 was not run again: the fix changes no capture, paint, layout or staleness code, and the Diagram code it does change reads only Fold-linked steps, which Lane 1 skips.
 
 #### Stage 2 integration
 
-- [ ] C and D merged into the feature branch on local green.
+- [x] C and D merged into the feature branch on local green. Merged on `claude/fold-3d-hold-still-s2`, which the integration PR brings into the feature branch: C at 62a5711a2, then D at 6738d6a18, each with `--no-ff`, from the stage-1 head 5fe953a08.
+  - C merged without a conflict. D had two. In `.hashes.json` both sides appended keys to each target locale; it was regenerated with `i18n:stamp` over the merged catalogs, and equals the three-way union of both sides' hashes, key for key. In `useFoldCanvasVerbs.ts` both sides added `rotate-3d` to the pick depth's turns, C as a third kind check and D as `isFoldTurnOp`; D's predicate is kept. This plan merged without a conflict.
+  - Green: typecheck, eslint on every changed file, vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram`, `src/components/ui`, `src/keyboard`, `src/analytics`, `src/i18n` and `src/lib/steps` (664 files, 7,997 tests), `i18n:check`, `format:check`, and `test:scripts` (107). No crate changed, and the wasm bridges are byte-identical to the stage-1 head's.
+- [x] Check: for the fold after a `rotate-3d`, the strip's words and its "before" card say the same letters. Both must read the view `foldStepLandsStraightOn` gives: C's default view and D's cards. On the merge they did not: C's pane and D's Diagram card saw such a state straight on, but the strip's words, its card picture and Repeat's eye still read L9's default view, so the fold after a turn could be a Mountain in the strip and a Valley on its card. Every reader now asks `foldStepLandsStraightOn`:
+  - the strip's sides (`useFoldPlacedSides` keeps a state's sides at both of its card's eyes, `foldCardEye`);
+  - its card picture, whose source says `straightOn` and whose key names it;
+  - `foldPlacedCardCamera` and `foldStateDefaultView`;
+  - Repeat's eye, and its preview creases' letters;
+  - C's pane and Import CP, through `foldLandedDefaultView`, which takes the predicate's answer instead of an op kind.
+
+  `useFoldSequenceView.wasm.test.tsx` pins it ("says the fold after a 3D turn by the letters its Diagram card reads"): it failed on the merge and passes now.
+- Stage-2 proof, against the stage-1 head (5fe953a08):
+  - Bench pixels (`scripts/perf-3d`, `--only pixels`, Chromium): 0 of 12 captures differ on `raise-flap-3d.osf`, the bench model and the penguin.
+  - A browser pass of the merged build (Chromium) on `raise-flap-3d.osf` and the penguin, with no console errors. A ring drag and Apply add one `rotate-3d` step, which the strip and the Step pane say, and on the penguin it lands as previewed, pixel for pixel. Set upright, Apply, then Undo puts the eye back, and Reset view after Set upright goes to the new upright, both with 0 pixels changed. Repeat over the turn is refused with its notice; where the range's start has no matching pair of sides, the window says that first. The Diagram's Add from Fold shows the turn as a picture-and-words card. A fold after the turn keeps the model turned, on `raise-flap-3d.osf`.
 - [ ] Integration PR into the feature branch, merged.
 
 ### Wave 1, stage 3 — proof and the final PR (≈2 agent-days)

@@ -11,9 +11,11 @@
  * towards you"): the stored letter where the picture shows the face's front,
  * the other where it shows its back. The picture is the parent's — the state
  * the fold is made on — in its view on flat paper, at its default view in 3D
- * (`foldStateDefaultView`, the view its card is drawn at). So a flat sheet
- * turned over reads a Valley raised from it as a Valley, as its flat fold
- * would read, not as the Mountain it is from the front.
+ * (`foldStateDefaultView`, the view its card is drawn at), which is straight
+ * on for a state a 3D turn landed (`implementation-plans/fold-3d-hold-still.md`,
+ * L28; {@link foldCardEye}). So a flat sheet turned over reads a Valley
+ * raised from it as a Valley, as its flat fold would read, not as the
+ * Mountain it is from the front.
  *
  * Pure: no React, no store, no engine.
  */
@@ -28,6 +30,7 @@ import {
 import {
   applyMat3,
   dot,
+  FOLD_FRONT_VIEW,
   foldHomeRotation,
   foldKernelFrame,
   kernelDirectionToModel,
@@ -63,18 +66,28 @@ export function flatSeenSide(frame: FoldStateFrame, on: SheetPoint): FoldPaperSi
 }
 
 /**
- * A 3D state's faces at its default view: each face's ring in Fold's sheet
- * points (the picture's material, through the payload's frame) and whether
- * the eye there sees its front (its normal toward the eye) or its back. Null
- * where the picture carries no material.
+ * Where the front view looks from, straight at the held face
+ * (`FOLD_FRONT_VIEW`), in the display frame: the eye of a card drawn straight
+ * on, which reads its letters there (`implementation-plans/fold-3d-hold-still.md`, L20).
  */
-export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null {
+export const FOLD_FRONT_EYE: Vec3 = foldEyeDirection(FOLD_FRONT_VIEW);
+
+/**
+ * A 3D state's faces as an eye sees them — by default its default view's,
+ * the view its card is drawn at; a card drawn elsewhere passes its own, as one
+ * drawn straight on does ({@link FOLD_FRONT_EYE}). Each face's ring in Fold's
+ * sheet points (the picture's material, through the payload's frame) and
+ * whether the eye sees its front (its normal toward the eye) or its back. The
+ * eye is in the display frame (`foldEyeDirection`). Null where the picture
+ * carries no material.
+ */
+export function foldPlacedSides(scene: FoldPlacedScene, eye?: Vec3): FoldPlacedSides | null {
   const { render } = scene.spatial;
   const material = render.material;
   if (!material) return null;
   const kernel = foldKernelFrame(scene.spatial);
   const home = foldHomeRotation(scene.view);
-  const eye = foldEyeDirection(foldStateDefaultView(scene, home));
+  const seenFrom = eye ?? foldEyeDirection(foldStateDefaultView(scene, home));
   const faces = material.faces.map((ring, face) => {
     const sheet = ring.map((v): SheetPoint => {
       const [x, y] = material.sheet[v] ?? [0, 0];
@@ -89,9 +102,19 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
         render.face_normals[face * 3 + 2] ?? 0,
       ])
     );
-    return { sheet, seen: foldFacingSide(normal, eye) };
+    return { sheet, seen: foldFacingSide(normal, seenFrom) };
   });
   return { faces };
+}
+
+/**
+ * The eye a 3D state's card is drawn from, and its letters read at, in the
+ * display frame: straight on ({@link FOLD_FRONT_EYE}) for a state a 3D turn
+ * landed (`straightOn`, `foldStepLandsStraightOn`; L28), else its default
+ * view's, which {@link foldPlacedSides} takes by default.
+ */
+export function foldCardEye(straightOn: boolean): Vec3 | undefined {
+  return straightOn ? FOLD_FRONT_EYE : undefined;
 }
 
 /**
@@ -99,11 +122,16 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
  * model frame the engine places its faces in; null for a flat state, whose
  * card looks straight down its view. What a Repeat onto the state reads the
  * side a fold laying the model flat lies up by (`RepeatRequest.eye`, R8).
+ * `straightOn`: a 3D turn landed the state, so its card is drawn straight on
+ * (`foldStateDefaultView`).
  */
-export function foldDefaultEye(scene: FoldStateScene): FoldVec3 | null {
+export function foldDefaultEye(scene: FoldStateScene, straightOn = false): FoldVec3 | null {
   if (!isPlacedFoldScene(scene)) return null;
   const home = foldHomeRotation(scene.view);
-  return applyMat3(transposeMat3(home), foldEyeDirection(foldStateDefaultView(scene, home)));
+  return applyMat3(
+    transposeMat3(home),
+    foldEyeDirection(foldStateDefaultView(scene, home, straightOn))
+  );
 }
 
 /** The side of the face at `on` a 3D state's default view shows; null off its paper or edge on. */
