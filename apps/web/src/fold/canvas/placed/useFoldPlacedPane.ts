@@ -208,6 +208,14 @@ export interface FoldPlacedPane {
   placed: boolean;
   /** The 3D layer, while a 3D state is drawn; null otherwise. */
   layer: FoldPlacedLayer | null;
+  /**
+   * The floor on the way back to 2D (L31), when the 3D layer that carries it
+   * is gone: the table under the flat picture as the camera turns it to the
+   * top view, fading out as the eye comes over it. The pane mounts it under
+   * the moved picture. Null otherwise, and never with a 3D layer. Stable
+   * while it is not null.
+   */
+  floor: FoldFloorBinding | null;
   /** What the flat painter draws: the flat state shown, the last one while the entry crossfades, nothing over a 3D state. */
   paperScene: PaperScene | null;
   /** Where the pane's frame is shown while a 3D state is drawn: its display offset. Null otherwise. */
@@ -861,21 +869,26 @@ export function useFoldPlacedPane(options: {
       mesh: shownMesh,
       amount,
     } = live.current;
-    // No 3D layer, and so no floor: the flat pane, and the way back to it, whose picture carries its own ground.
+    // A flat picture the camera turns lies on the table: the floor at its plane, turned by the same camera.
+    const onTable = (turned: FoldPlacedPivot) => {
+      const request = foldPlacedCamera(frame, turned, orbitView, pivotAtRef.current);
+      floorSource.placed(
+        foldPlacedCameraUniforms(request, { center: [0, 0, 0], radius: turned.radius }),
+        roomOf(request),
+        -turned.kernelPerUnit * turned.display[2]
+      );
+    };
     if (!is3d) {
-      floorSource.clear();
+      // The way back to 2D: the flat picture turns to the top view on the table, which fades out as the eye
+      // comes over it (L31, L33). The flat pane has no floor: its picture carries its own ground.
+      if (warp && phaseRef.current === 'leaving') onTable(warp);
+      else floorSource.clear();
       return;
     }
     if (flat || !meshPivot) {
       // A flat state a preview keeps 3D: the floor is the table, under its picture turned by the same camera.
-      if (warp) {
-        const request = foldPlacedCamera(frame, warp, orbitView, pivotAtRef.current);
-        floorSource.placed(
-          foldPlacedCameraUniforms(request, { center: [0, 0, 0], radius: warp.radius }),
-          roomOf(request),
-          -warp.kernelPerUnit * warp.display[2]
-        );
-      } else if (flat) floorSource.clear();
+      if (warp) onTable(warp);
+      else if (flat) floorSource.clear();
       return;
     }
     const request = foldPlacedCamera(frame, meshPivot, orbitView, pivotAtRef.current);
@@ -1480,6 +1493,9 @@ export function useFoldPlacedPane(options: {
   return {
     placed: on,
     layer,
+    // From the commit the pane stops being 3D, before the switch has started the turn back: the
+    // ground under the paper stays the floor's throughout, and goes with it once the pane is flat.
+    floor: phase === 'leaving' || (!on && phase !== 'flat') ? floorSource : null,
     paperScene,
     offset: drawn3d ? offset : null,
     contentBounds,

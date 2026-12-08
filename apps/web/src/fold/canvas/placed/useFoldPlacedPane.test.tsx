@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, useLayoutEffect, type MutableRefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   cameraUniforms,
   projectVertices,
@@ -2499,6 +2499,92 @@ describe('useFoldPlacedPane', () => {
         // Back to 2D: the flat picture carries its own ground, and no floor is left for the next 3D state.
         rerender({ view: view('s2', 'flat'), flat: flatPaper });
         expect(result.current!.layer).toBeNull();
+        expect(floor.shown()).toBeNull();
+      });
+
+      it('lies on the table under the flat picture turning back to 2D, fading out as the eye comes over it, and goes with the turn (L31, L33)', () => {
+        // Motion, on the test's clock: the turn back is drawn frame by frame.
+        window.matchMedia = ((query: string) => ({
+          matches: false,
+          media: query,
+        })) as unknown as typeof window.matchMedia;
+        let now = 0;
+        const queued: FrameRequestCallback[] = [];
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+          queued.push(callback)
+        );
+        vi.stubGlobal('cancelAnimationFrame', () => undefined);
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+        onTestFinished(() => {
+          clock.mockRestore();
+          vi.unstubAllGlobals();
+        });
+        /** The animation frames asked for so far, run at `ms`. */
+        const runTo = (ms: number) =>
+          act(() => {
+            now = ms;
+            for (const callback of queued.splice(0)) callback(ms);
+          });
+        const state = realState('hinge_90');
+        setFoldOrbit('fold-test', BELOW_THE_EDGE);
+        const frame = frameAt(400, 300);
+        const { result, rerender } = render({ view: state.view, flat: null });
+        runTo(1000);
+        act(() => result.current!.picture.onFrame(frame));
+        // While 3D the floor is the 3D layer's.
+        expect(result.current!.layer).not.toBeNull();
+        expect(result.current!.floor).toBeNull();
+        const orbit = foldOrbitOf('fold-test')!;
+
+        rerender({ view: view('s0', 'flat'), flat: flatPaper });
+        expect(result.current!.layer).toBeNull();
+        const floor = result.current!.floor!;
+        expect(floor).not.toBeNull();
+        const start = floor.shown();
+        // Seen 34° off straight down: the whole floor.
+        expect(start?.opacity).toBe(1);
+        // A point of the table, drawn by the flat picture turned (`foldFlatHomography`) and by the floor: one place.
+        const pivot = foldMeshPivot(meshes.built as Parameters<typeof foldMeshPivot>[0], IDENTITY);
+        const turned = foldFlatHomography(
+          frame,
+          pivot,
+          foldOrbitView(orbit, foldHomeOrient(IDENTITY, KERNEL))
+        );
+        const half = FOLD_FLOOR_EXTENT * pivot.radius;
+        for (const [x, y] of [
+          [0, 0],
+          [1, 1],
+          [0.25, 0.8],
+        ] as const) {
+          const picture = applyHomography(
+            turned,
+            frame.view.origin[0] + x * frame.view.ex[0] + y * frame.view.ey[0],
+            frame.view.origin[1] + x * frame.view.ex[1] + y * frame.view.ey[1]
+          );
+          const onFloor = applyHomography(
+            start!.homography,
+            (pivot.kernelPerUnit * (x - pivot.display[0]) + half) / (2 * half),
+            (half - pivot.kernelPerUnit * (y - pivot.display[1])) / (2 * half)
+          );
+          expect(Math.abs(onFloor[0] - picture[0])).toBeLessThan(1e-6);
+          expect(Math.abs(onFloor[1] - picture[1])).toBeLessThan(1e-6);
+        }
+
+        // The eye comes over the table as the picture turns face on: the floor fades, and is gone before it lies so.
+        const opacities = [1];
+        for (let ms = 1010; ms < 1250; ms += 10) {
+          runTo(ms);
+          expect(result.current!.layer).toBeNull();
+          expect(result.current!.floor).toBe(floor);
+          opacities.push(floor.shown()?.opacity ?? 0);
+        }
+        for (let k = 1; k < opacities.length; k += 1)
+          expect(opacities[k]).toBeLessThanOrEqual(opacities[k - 1]!);
+        expect(opacities.some((opacity) => opacity > 0 && opacity < 1)).toBe(true);
+        expect(opacities.at(-1)).toBe(0);
+        // Face on: the pane is flat, and the floor goes with the turn.
+        runTo(1260);
+        expect(result.current!.floor).toBeNull();
         expect(floor.shown()).toBeNull();
       });
     });
