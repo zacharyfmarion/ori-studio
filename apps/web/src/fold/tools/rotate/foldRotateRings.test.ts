@@ -1,4 +1,9 @@
-import { projectViewPoint, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
+import {
+  multiplyMat3,
+  projectViewPoint,
+  type CameraUniforms,
+  type Mat3,
+} from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import {
@@ -6,6 +11,7 @@ import {
   IDENTITY,
   applyMat3,
   foldOrbitRotation,
+  rotationAbout,
   type Vec3,
 } from '../../canvas/placed/foldPlacedCamera';
 import {
@@ -37,6 +43,13 @@ const CAMERA: CameraUniforms = {
 /** A ring's radius in world units: 112 px on screen where it crosses the centre's depth. */
 const RADIUS = 1.12;
 
+/**
+ * The room seen from the front view (section 15): level, the table's up up the
+ * screen. It undoes M, so the rings, stage 1–4's turned by M, are drawn there
+ * as stage 1–4 drew them straight on.
+ */
+const FRONT = foldOrbitRotation(FOLD_FRONT_VIEW);
+
 const DEGREE = Math.PI / 180;
 
 /** Where a ring's point at angle `t` (radians) is drawn, as the rings place it. */
@@ -59,9 +72,15 @@ function drawnAt(
 }
 
 describe('the rings on screen', () => {
-  it('sees the room straight on at the front view', () => {
-    const room = foldOrbitRotation(FOLD_FRONT_VIEW);
-    for (let k = 0; k < 9; k += 1) expect(room[k]).toBeCloseTo(IDENTITY[k]!, 12);
+  it('sees the room level at the front view: x across, the table’s up up the screen, its front toward the eye', () => {
+    const near = (seen: Vec3, want: Vec3) =>
+      seen.forEach((value, k) => expect(value).toBeCloseTo(want[k]!, 12));
+    near(applyMat3(FRONT, [1, 0, 0]), [1, 0, 0]);
+    near(applyMat3(FRONT, [0, 0, 1]), [0, 1, 0]);
+    near(applyMat3(FRONT, [0, -1, 0]), [0, 0, 1]);
+    // It undoes M = Rx(90°): the rings are drawn there as stage 1–4 drew them straight on.
+    const undone = multiplyMat3(FRONT, rotationAbout([1, 0, 0], Math.PI / 2));
+    for (let k = 0; k < 9; k += 1) expect(undone[k]).toBeCloseTo(IDENTITY[k]!, 12);
   });
 
   it('draws each ring as a closed polyline of 145 samples', () => {
@@ -79,12 +98,12 @@ describe('the rings on screen', () => {
   });
 
   it('shows, at the front view and no turn, left/right as a circle and the others edge-on', () => {
-    const drawn = foldRingsDrawn(CAMERA, IDENTITY, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, FOLD_TURN_NONE);
     for (const sample of drawn.rings.leftRight.samples) {
       expect(Math.hypot(sample.x - 400, sample.y - 300)).toBeCloseTo(112, 9);
       expect(sample.front).toBe(true);
     }
-    // Spin about the vertical: a horizontal line through the centre, its near half toward the eye.
+    // Spin about the table's normal, up the screen: a horizontal line through the centre, its near half toward the eye.
     for (const sample of drawn.rings.spin.samples) expect(sample.y).toBeCloseTo(300, 9);
     // Front/back about the horizontal: a vertical line.
     for (const sample of drawn.rings.frontBack.samples) expect(sample.x).toBeCloseTo(400, 9);
@@ -94,7 +113,7 @@ describe('the rings on screen', () => {
   });
 
   it('nests the rings in the fields’ turn: spun a quarter, left/right is seen edge-on', () => {
-    const drawn = foldRingsDrawn(CAMERA, IDENTITY, RADIUS, {
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, {
       frontBack: 0,
       leftRight: 0,
       spin: 90,
@@ -153,7 +172,7 @@ function coverage(answer: boolean) {
 
 describe('which ring a press grabs (L4, L5)', () => {
   it('grabs within 6 px for a mouse and 22 px for a finger, and nothing past them', () => {
-    const drawn = foldRingsDrawn(CAMERA, IDENTITY, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, FOLD_TURN_NONE);
     // Out along the radius at 45°, a sample of left/right's, the other rings 79 px away.
     const out = (distance: number): [number, number] => [
       400 + (112 + distance) * Math.SQRT1_2,
@@ -284,8 +303,8 @@ describe('a drag (L5)', () => {
   });
 
   it('drags a ring seen nearly edge-on along its screen tangent, in proportion', () => {
-    // Straight on, spin's plane is seen edge-on: its near half toward the eye, 45° round to the right.
-    const drawn = foldRingsDrawn(CAMERA, IDENTITY, RADIUS, FOLD_TURN_NONE);
+    // From the front view, spin's plane is seen edge-on: its near half toward the eye, 45° round to the right.
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, FOLD_TURN_NONE);
     const sample = (FOLD_RING_SAMPLES * 7) / 8;
     const from = drawnAt(drawn, 'spin', (7 / 4) * Math.PI);
     const drag = foldRingDragStart(drawn, { ring: 'spin', sample }, from, 0);
@@ -305,7 +324,7 @@ describe('a drag (L5)', () => {
   it('turns a ring seen end-on round its grab by a ring’s radius per radian, up the screen', () => {
     // Without perspective, front/back's top is seen end-on: moving along the ring moves nothing on screen.
     const flat = { ...CAMERA, camDist: 1e9 };
-    const drawn = foldRingsDrawn(flat, IDENTITY, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(flat, FRONT, RADIUS, FOLD_TURN_NONE);
     const sample = FOLD_RING_SAMPLES / 4;
     const from = drawnAt(drawn, 'frontBack', Math.PI / 2);
     const drag = foldRingDragStart(drawn, { ring: 'frontBack', sample }, from, 0);

@@ -60,7 +60,7 @@ export const FOLD_STATE_FOLD: Folded3dSceneFold = {
  * (see the module docs): `asked` routed by whether `shown` is 3D, and a 3D
  * render turned to `view` — the state's default view or its top — from its
  * side when one is named. `home` is the view the state starts at, which
- * `'default'` names and a state newly drawn in 3D is drawn at: straight on
+ * `'default'` names and a state newly drawn in 3D is drawn at: the turn view
  * for a 3D turn's (`foldStateHomeView`). `flatSpread` is the spread a 3D
  * request of a state now flat is drawn with: Fold's, else the Diagram's
  * default (`foldPullRender`).

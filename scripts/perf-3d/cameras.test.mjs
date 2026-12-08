@@ -161,6 +161,6 @@ test('a checkout’s convention is read from its foldPlacedCamera.ts', () => {
     () => orbitConventionOf('const FACING_UP: Mat3 = IDENTITY;'),
     /neither FACING nor FACE_ON/
   );
-  // This checkout's own: the bench's cameras are set in it through the facing angles.
-  assert.equal(orbitConvention(REPO_ROOT), 'facing');
+  // This checkout's own: main's frame again since Hold still's stage 5, its cameras reached by drags.
+  assert.equal(orbitConvention(REPO_ROOT), 'table');
 });

@@ -31,7 +31,8 @@ import {
 import { posesRepeatState } from '../../fold/repeat/repeatState';
 import { changedCreases, type CreaseSegment } from '../../fold/repeat/repeatVerification';
 import {
-  FOLD_FRONT_EYE,
+  FOLD_TOP_EYE,
+  foldCardEye,
   foldPlacedSides,
   type FoldPlacedSides,
 } from '../../fold/sequence/foldSeenSides';
@@ -59,7 +60,7 @@ import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { foldStepMarkAction } from './foldStepMarkPlan';
 import { foldStepPicture, type FoldStepPictureInput } from './foldStepPicture';
-import { foldStateHomeView, foldStateSeenStraightOn, type FoldStateView } from './foldStep3dCamera';
+import { foldStateHomeView, foldStateSeenFromAbove, type FoldStateView } from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor } from './foldStep3dPicture';
 import { foldRepeatCallout, foldRepeatCalloutOnCreases } from './foldRepeatCallout';
 import { readFoldRunCapture } from './foldRunCapture';
@@ -125,15 +126,15 @@ export interface FoldStepCaptureInput {
    */
   sentence?: string;
   /**
-   * The same words with a 3D parent's letters read straight on, for a card
-   * drawn so (`implementation-plans/fold-3d-hold-still.md`, L20); absent where
-   * they cannot differ: a flat parent, or one whose card starts straight on.
+   * The same words with a 3D parent's letters read from above, for a card
+   * posed so (`implementation-plans/fold-3d-hold-still.md`, L20); absent for a
+   * flat parent, whose letters read the same from every eye.
    */
-  straightOnSentence?: string;
+  fromAboveSentence?: string;
   /**
    * The view the shown state starts at and Reset Pose returns to
-   * (`foldStateHomeView`): straight on for a 3D turn's state (L28). Absent, its
-   * default view.
+   * (`foldStateHomeView`): the turn view for a 3D turn's state (L28). Absent,
+   * its default view.
    */
   home?: FoldStateView;
   engineVersion: number;
@@ -262,18 +263,18 @@ export async function readFoldStepCapture(
   const stored = steps?.find((step) => step.id === request.step);
   if (!steps || !stored) return { status: 'missing' };
   let node = stored;
-  // The state shown starts straight on when a 3D turn landed it (L28): the step's own, or its parent's before it.
+  // The state shown starts at the turn view when a 3D turn landed it (L28): the step's own, or its parent's before it.
   const home = foldStateHomeView(before ? steps.find((step) => step.id === stored.parent) : stored);
   let sentence: string | undefined;
-  let straightOnSentence: string | undefined;
+  let fromAboveSentence: string | undefined;
   if (before) {
     const parentFrame = parentFlat ? foldStateFrame(parentFlat) : null;
     const childFrame = flat ? foldStateFrame(flat) : null;
     const constructed = diagramFoldConstruction(steps, stored, parentFrame, childFrame);
     node = constructed;
     // The letter as the step's picture shows the paper, and a fold that stands read from its hinges (#716),
-    // as the strip reads them: a 3D parent's sides at the view its picture starts at, and straight on for a
-    // card drawn so (L20).
+    // as the strip reads them: a 3D parent's sides at the view its picture starts at, and from above for a
+    // card posed so (L20).
     const said = (placedParent: FoldPlacedSides | null) =>
       foldDiagramSentence(
         t,
@@ -291,9 +292,8 @@ export async function readFoldStepCapture(
         )
       );
     const placed = isPlacedFoldScene(shown) ? shown : null;
-    sentence = said(placed && foldPlacedSides(placed, home === 'top' ? FOLD_FRONT_EYE : undefined));
-    if (placed && home !== 'top')
-      straightOnSentence = said(foldPlacedSides(placed, FOLD_FRONT_EYE));
+    sentence = said(placed && foldPlacedSides(placed, foldCardEye(home === 'turn')));
+    if (placed) fromAboveSentence = said(foldPlacedSides(placed, FOLD_TOP_EYE));
   } else if (picturesItsTurn(stored)) {
     // A 3D turn's own card: the state it leaves, in the turn's words (L19).
     sentence = foldDiagramSentence(
@@ -331,7 +331,7 @@ export async function readFoldStepCapture(
       },
       ready,
       sentence,
-      ...(straightOnSentence !== undefined ? { straightOnSentence } : {}),
+      ...(fromAboveSentence !== undefined ? { fromAboveSentence } : {}),
       home,
       engineVersion,
     },
@@ -339,21 +339,21 @@ export async function readFoldStepCapture(
 }
 
 /**
- * The words a captured picture keeps: its letters read straight on when it
- * is drawn so (L20) — whichever side it shows, as a flat card's words read
- * the same from both — else at the view its picture starts at.
+ * The words a captured picture keeps: its letters read from above when it is
+ * posed so (L20) — whichever side it shows, as a flat card's words read the
+ * same from both — else at the view its picture starts at.
  */
 export function foldStepCapturedSentence(
-  input: Pick<FoldStepCaptureInput, 'picture' | 'sentence' | 'straightOnSentence'>,
+  input: Pick<FoldStepCaptureInput, 'picture' | 'sentence' | 'fromAboveSentence'>,
   render: DiagramCpRender
 ): string | undefined {
   const { shown } = input.picture;
-  const straightOn =
-    input.straightOnSentence !== undefined &&
+  const fromAbove =
+    input.fromAboveSentence !== undefined &&
     render.mode === 'folded-3d' &&
     isPlacedFoldScene(shown) &&
-    foldStateSeenStraightOn(shown, render.camera, render.side);
-  return straightOn ? input.straightOnSentence : input.sentence;
+    foldStateSeenFromAbove(shown, render.camera, render.side);
+  return fromAbove ? input.fromAboveSentence : input.sentence;
 }
 
 /**
@@ -379,7 +379,7 @@ export async function captureFoldStep(
     if (read.status !== 'ready') return read;
     if (signal?.aborted) throw new DOMException('Capture cancelled', 'AbortError');
     const { picture: input, ready, engineVersion, last } = read.input;
-    // The render follows the state shown: a 3D state in 3D, a flat one flat; one a 3D turn landed, straight on.
+    // The render follows the state shown: a 3D state in 3D, a flat one flat; one a 3D turn landed, at the turn view.
     const asked = foldStepRenderFor(request.render, input.shown, {
       ...(request.view ? { view: request.view } : {}),
       ...(read.input.home ? { home: read.input.home } : {}),

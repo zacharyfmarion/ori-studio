@@ -6,9 +6,9 @@
  * to the next while the two are one fold apart, so the paper the fold did not
  * move holds its place on screen at any orbit.
  *
- * The camera draws the point it turns about where the pane draws its foot in
- * the held face's plane (`foldPlacedCamera`), so a point that moves slides the whole
- * picture wherever the eye is off the front view; and it stands 3.2 radii back
+ * The camera draws the point it turns about where the pane draws its foot on
+ * the table (`foldPlacedCamera`), so a point that moves slides the whole
+ * picture wherever the eye is off the top view; and it stands 3.2 radii back
  * (`cameraUniforms`), so a radius that changes moves the eye. Every new answer
  * of a fold's angle moves both: a mesh's centroid and its reach follow the
  * paper that moved. A kept frame is the same camera, and only that paper moves.

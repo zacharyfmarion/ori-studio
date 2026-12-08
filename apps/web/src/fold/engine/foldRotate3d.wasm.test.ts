@@ -72,8 +72,13 @@ const RAISE: FoldPlainOp = { ...BOOK, angle: 90, on: [0.75, 0.5] };
 /** The book fold's crease set to 180°: the raised half folded down flat. */
 const FLATTEN: FoldPlainOp = { ...RAISE, line: { via: 'crease', at: [0.5, 0.5] }, angle: 180 };
 
-const FIRST: FoldTurn3d = { frontBack: 20, leftRight: -35.5, spin: 50 };
-const SECOND: FoldTurn3d = { frontBack: -170, leftRight: 12.5, spin: 180 };
+/**
+ * Stage 4's {20, −35.5, 50} and {−170, 12.5, 180}, re-expressed in the table's
+ * axes (`implementation-plans/fold-3d-hold-still.md`, section 15): the same
+ * rotations, kept to a millionth of a degree as a file keeps them.
+ */
+const FIRST: FoldTurn3d = { frontBack: 54.685359, leftRight: 38.583072, spin: 47.976247 };
+const SECOND: FoldTurn3d = { frontBack: 10, leftRight: 0, spin: -167.5 };
 
 const turnBy = (turn: FoldTurn3d): FoldOp => ({ kind: 'rotate-3d', turn });
 
@@ -144,13 +149,13 @@ function stateOf(node: FoldNodeReplay<FoldEngineStateHandle> | undefined): numbe
   return node.state.id;
 }
 
-/** G = Ry(spin)·Rz(−leftRight)·Rx(frontBack), in the display axes, as the plan's L1 reads a turn. */
+/** G = Rz(spin)·Ry(leftRight)·Rx(frontBack), in the table's axes, as section 15 reads a turn (L1). */
 function turnRotation({ frontBack, leftRight, spin }: FoldTurn3d): Mat3 {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   return multiplyMat3(
-    rotationAbout([0, 1, 0], radians(spin)),
+    rotationAbout([0, 0, 1], radians(spin)),
     multiplyMat3(
-      rotationAbout([0, 0, 1], -radians(leftRight)),
+      rotationAbout([0, 1, 0], radians(leftRight)),
       rotationAbout([1, 0, 0], radians(frontBack))
     )
   );
@@ -271,7 +276,7 @@ describe.skipIf(!available)('a 3D turn replayed over the real bridge', () => {
     expect(isPlacedFoldState(summary)).toBe(false);
     expect(Object.keys(summary.view)).toEqual(['flipped', 'rotation']);
     expect(Object.keys(calls.scene(flat).view)).toEqual(['flipped', 'rotation']);
-    // Tipped toward the viewer by 30°, the table still faces the viewer: the view it lands with is the parent's.
+    // Tipped 30° toward the front, the paper is still nearer face up: the view it lands with is the parent's.
     const raisedThenFlat = landed(calls.step(stateOf(steps.get('fstep-1')), FLATTEN));
     expect(steps.get('fstep-3')?.fingerprint).toBe(raisedThenFlat.fingerprint);
   });

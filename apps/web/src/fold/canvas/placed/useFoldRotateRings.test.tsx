@@ -15,7 +15,7 @@ import {
   takeFoldRing,
   type FoldTurnPicture,
 } from '../../tools/rotate/foldTurnPending';
-import { IDENTITY } from './foldPlacedCamera';
+import { FOLD_FRONT_VIEW, foldOrbitRotation } from './foldPlacedCamera';
 import { useFoldRotateRings } from './useFoldRotateRings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,8 +31,11 @@ const CAMERA: CameraUniforms = {
   camDist: 4,
 };
 
-/** Straight on, no turn: left/right a circle of 112 px about (400, 300), the others edge-on through the centre. */
-const DRAWN = foldRingsDrawn(CAMERA, IDENTITY, 1.12, FOLD_TURN_NONE);
+/**
+ * At the level front view, no turn: left/right a circle of 112 px about (400, 300), the others edge-on
+ * through the centre, as stage 1–4 drew them straight on (section 15).
+ */
+const DRAWN = foldRingsDrawn(CAMERA, foldOrbitRotation(FOLD_FRONT_VIEW), 1.12, FOLD_TURN_NONE);
 
 const PICTURE: FoldTurnPicture = {
   sequence: 'fold-a',

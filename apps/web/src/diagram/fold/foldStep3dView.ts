@@ -22,7 +22,7 @@ import { readFoldStepCapture } from './foldStepCapture';
 
 export interface FoldStep3dView {
   view: DiagramPoseSpatialView;
-  /** The state's default view from the front — straight on for a 3D turn's state: where Reset Pose turns the step. */
+  /** The state's default view from the front — the turn view for a 3D turn's state: where Reset Pose turns the step. */
   home: FoldedFigureCamera;
 }
 
@@ -38,7 +38,7 @@ export async function readFoldStep3dView(
   if (!isPlacedFoldScene(shown)) return null;
   return {
     view: { model: shown.spatial.render, aux: shown.spatial.aux_lines },
-    // Straight on for a 3D turn's state (L28), as its card starts.
+    // The turn view for a 3D turn's state (L28), as its card starts.
     home: foldStateDiagramCamera(shown, read.input.home),
   };
 }

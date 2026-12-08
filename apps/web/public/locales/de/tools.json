@@ -460,12 +460,12 @@
     },
     "keys": {
       "facePaper": "Dieses Papier frontal ansehen",
-      "frontView": "Vorderansicht",
       "nextBranch": "Nächster Zweig",
       "nextStep": "Nächster Schritt",
       "previousBranch": "Vorheriger Zweig",
       "previousStep": "Vorheriger Schritt",
-      "resetView": "3D-Ansicht zurücksetzen"
+      "resetView": "3D-Ansicht zurücksetzen",
+      "topView": "Draufsicht"
     },
     "latch": {
       "freePoint": "Freier Punkt"

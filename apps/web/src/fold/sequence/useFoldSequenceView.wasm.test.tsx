@@ -158,12 +158,11 @@ const TURNED_RAISED: FoldSequenceDocument = {
 };
 
 /**
- * The right half raised to 90°, then the model tipped toward the eye nearly
- * onto its edge by a 3D turn, then the half on the table's corner raised. A
- * state a 3D turn landed is seen straight on
+ * The right half raised to 90°, then the model tipped 85° toward the front by
+ * a 3D turn, then the half on the table's corner raised. A state a 3D turn
+ * landed is seen at the turn view, from the front and 50° up
  * (`implementation-plans/fold-3d-hold-still.md`, L28), where the table half
- * still shows its top; an eye raised to look over the flap, as a state's own
- * default view is, would see its underside (`foldImportUp.wasm.test.ts`).
+ * still shows its top (`foldImportUp.wasm.test.ts`).
  */
 const TIPPED: FoldSequenceDocument = sequenceOf(
   [
@@ -310,7 +309,7 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
     expect(operationBadge(t, words)).toBe('Valley 90°');
   });
 
-  it('says the fold after a 3D turn by the letters its Diagram card reads, both straight on (L20, L28)', async () => {
+  it('says the fold after a 3D turn by the letters its Diagram card reads, both at the turn view (L20, L28)', async () => {
     await open(TIPPED, 'corner');
     const words = await until(
       () => {
@@ -320,15 +319,15 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
       'the corner fold’s words',
       () => wordsOf('corner')
     );
-    // The Diagram's card of the state the fold is made on, as Send to Diagram draws it: straight on.
+    // The Diagram's card of the state the fold is made on, as Send to Diagram draws it: at the turn view.
     const card = await readFoldStepCapture(
       session,
       { sequence: TIPPED.id, step: 'corner', moment: 'before' },
       t
     );
     if (card.status !== 'ready') throw new Error(card.status);
-    expect(card.input.home).toBe('top');
-    // Straight on the table half shows its top, so the Valley stored on its front reads as a Valley.
+    expect(card.input.home).toBe('turn');
+    // At the turn view the table half shows its top, so the Valley stored on its front reads as a Valley.
     expect(card.input.sentence).toMatch(/^Valley fold/);
     expect(words.direction).toBe('valley');
     expect(sentenceOf(words)).toMatch(/^Valley fold/);

@@ -2,8 +2,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n';
+import { buildDiagramLinkedPoseActions } from '../../../diagram/actions/diagramLinkedPoseActions';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
-import { FrontViewIcon } from '../../ui/FrontViewIcon';
+import { DiagramLinkedPoseControls } from '../../diagram/DiagramLinkedPoseControls';
 import { TooltipProvider } from '../../ui/Tooltip';
 import { FoldViewportToolbar } from './FoldViewportToolbar';
 
@@ -63,16 +64,26 @@ const shapes = (svg: Element | null | undefined) =>
   [...(svg?.children ?? [])].map((shape) => shape.outerHTML);
 
 describe('FoldViewportToolbar', () => {
-  // One concept, one mark (L15): a Fold step's Pose draws its Front View with it too
-  // (`DiagramLinkedPoseControls`), and Fold's sink tools keep the arrows it used to wear.
-  it('draws Front view in the 3D view menu with Front view’s mark', () => {
+  // One concept, one mark (L15): Fold's Top view wears the mark the Pose draws for View From Above
+  // (`DiagramLinkedPoseControls`), the one change from main's row; Fold's sink tools keep their arrows.
+  it('draws Top view in the 3D view menu with the Pose’s View From Above mark', () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     const verbs = {
-      frontView: vi.fn(() => true),
+      topView: vi.fn(() => true),
       resetView: vi.fn(() => true),
       facePaper: vi.fn(() => true),
     };
+    const t = i18n.t.bind(i18n);
+    const fromAbove = buildDiagramLinkedPoseActions(
+      {
+        render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } },
+        readOnly: false,
+        busy: false,
+        solutions: null,
+      },
+      { t, pose: vi.fn() }
+    ).filter((action) => action.id === 'view-top');
     act(() =>
       root!.render(
         <TooltipProvider>
@@ -81,22 +92,22 @@ describe('FoldViewportToolbar', () => {
             camera={{ zoomIn: vi.fn(), zoomOut: vi.fn(), fit: vi.fn(), setZoomPercent: vi.fn() }}
             display={{ stepCreases: true, precreases: true }}
             onDisplay={vi.fn()}
-            views={foldViewActions(i18n.t.bind(i18n), verbs)}
+            views={foldViewActions(t, verbs)}
           />
-          <span data-mark="front-view">
-            <FrontViewIcon size={14} />
-          </span>
+          <div data-pose="">
+            <DiagramLinkedPoseControls actions={fromAbove} keep={(run) => run()} />
+          </div>
         </TooltipProvider>
       )
     );
     press(host.querySelector('button[aria-label="3D view"]'));
     const row = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(
-      (item) => item.textContent === 'Front view'
+      (item) => item.textContent === 'Top view'
     );
-    const mark = shapes(host.querySelector('[data-mark="front-view"] svg'));
+    const mark = shapes(host.querySelector('[data-pose] button[aria-label="View From Above"] svg'));
     expect(mark.length).toBeGreaterThan(0);
     expect(shapes(row?.querySelector('[data-menu-icon] svg'))).toEqual(mark);
     press(row ?? null);
-    expect(verbs.frontView).toHaveBeenCalledOnce();
+    expect(verbs.topView).toHaveBeenCalledOnce();
   });
 });

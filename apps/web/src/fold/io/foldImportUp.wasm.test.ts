@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FOLD_FRONT_VIEW, type FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
+import { FOLD_TOP_VIEW, type FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
+import { FOLD_TURN_VIEW, foldEyeDirection } from '../canvas/placed/foldPlacedViews';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import type {
@@ -20,10 +21,12 @@ import { foldCursorReady } from './foldSessionWaits';
 /**
  * Import CP on a raised anchor keeps the side of the face the folder sees
  * (`foldImportViewedSide`); before the first orbit it reads the side from
- * the pane's own default view. Right after a 3D turn that view is straight
- * on (`implementation-plans/fold-3d-hold-still.md`, L28), and the model is
- * seen turned, so the side picked is the turned model's, over the real
- * bridge.
+ * the pane's own default view. Right after a 3D turn that view is the turn
+ * view, from the front and 50° up (`implementation-plans/fold-3d-hold-still.md`,
+ * L28), and the model is seen turned, so the side picked is the turned
+ * model's, over the real bridge. The turns are in the table's angles
+ * (section 15): stage 1–4's half spin is left/right 180°, a turn over side
+ * to side.
  *
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
@@ -92,35 +95,40 @@ const other = (side: FoldPaperSide | null) =>
   side === 'front' ? 'back' : side === 'back' ? 'front' : null;
 
 describe.skipIf(!available)('Import CP right after a 3D turn', () => {
-  it('keeps the side of the turned model seen straight on', async () => {
-    // The anchor lies face up: straight on, the eye sees its top.
-    const straightOn = await sideAt(sequenceOf([step('fstep-1', null, RAISE)]), 'fstep-1', {
-      ...FOLD_FRONT_VIEW,
+  it('keeps the side of the turned model seen at the turn view', async () => {
+    // The anchor lies face up: at the turn view, the eye sees its top.
+    const atTurnView = await sideAt(sequenceOf([step('fstep-1', null, RAISE)]), 'fstep-1', {
+      ...FOLD_TURN_VIEW,
     });
-    expect(straightOn).not.toBeNull();
-    // Spun a half turn about the vertical, the model shows the eye the anchor's underside.
-    expect(await sideAt(turned({ frontBack: 0, leftRight: 0, spin: 180 }), 'fstep-2')).toBe(
-      other(straightOn)
+    expect(atTurnView).not.toBeNull();
+    // Turned over side to side, the model shows the eye the anchor's underside.
+    expect(await sideAt(turned({ frontBack: 0, leftRight: 180, spin: 0 }), 'fstep-2')).toBe(
+      other(atTurnView)
     );
-    // Tipped toward the eye, nearly onto its edge, its top is still what is seen straight on, where an
-    // eye raised to look over the flap, as a state's own default view is, would see its underside.
-    expect(await sideAt(turned({ frontBack: 85, leftRight: 0, spin: 0 }), 'fstep-2')).toBe(
-      straightOn
-    );
+    // Tipped 125° toward the front, nearly onto its edge as the turn view, 50° up, sees it: its top is
+    // still what that view sees, where the eye straight above, as the top view is, sees its underside.
+    const tipped = turned({ frontBack: 125, leftRight: 0, spin: 0 });
+    expect(await sideAt(tipped, 'fstep-2')).toBe(atTurnView);
+    expect(await sideAt(tipped, 'fstep-2', { ...FOLD_TOP_VIEW })).toBe(other(atTurnView));
     // Tipped past the edge, the underside.
-    expect(await sideAt(turned({ frontBack: 120, leftRight: 0, spin: 0 }), 'fstep-2')).toBe(
-      other(straightOn)
+    expect(await sideAt(turned({ frontBack: 140, leftRight: 0, spin: 0 }), 'fstep-2')).toBe(
+      other(atTurnView)
     );
   });
 
   it('reads the side from the eye where the folder has orbited', async () => {
-    const straightOn = await sideAt(sequenceOf([step('fstep-1', null, RAISE)]), 'fstep-1', {
-      ...FOLD_FRONT_VIEW,
+    const atTurnView = await sideAt(sequenceOf([step('fstep-1', null, RAISE)]), 'fstep-1', {
+      ...FOLD_TURN_VIEW,
     });
-    // Spun a half turn, and the eye gone round behind it: the top again.
-    const behind = { yaw: Math.PI, pitch: FOLD_FRONT_VIEW.pitch, roll: 0 };
-    expect(await sideAt(turned({ frontBack: 0, leftRight: 0, spin: 180 }), 'fstep-2', behind)).toBe(
-      straightOn
+    // Turned over side to side, and the eye gone under the table, the view cube's Bottom: the top again.
+    const below: FoldOrbitAngles = { yaw: 0, pitch: -Math.PI, roll: 0 };
+    expect(foldEyeDirection(below)).toEqual([
+      expect.closeTo(0, 12),
+      expect.closeTo(0, 12),
+      expect.closeTo(-1, 12),
+    ]);
+    expect(await sideAt(turned({ frontBack: 0, leftRight: 180, spin: 0 }), 'fstep-2', below)).toBe(
+      atTurnView
     );
   });
 });

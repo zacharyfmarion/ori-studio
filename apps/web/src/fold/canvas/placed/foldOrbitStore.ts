@@ -5,7 +5,7 @@ import type { FoldOrbitAngles } from './foldPlacedCamera';
  * "The pane turns 3D", Camera, D9): the user's turn of the 3D model, held
  * here, outside React, in the pattern of `foldPaneDisplay.ts`. View state:
  * never in the document, never in undo; a reload starts every sequence at
- * the front view again.
+ * the top view again.
  *
  * Absent for a sequence that has not been 3D yet, which is what makes its
  * first 3D state tween to that state's default view. After that the user's
@@ -42,15 +42,17 @@ const sameAngles = (a: FoldOrbitAngles, b: FoldOrbitAngles) =>
  * The eye from before a Set upright press in the 3D Rotate window
  * (`implementation-plans/fold-3d-hold-still.md`, section 6, L10, Q5): what
  * puts the picture back as it was when the turn is dropped (Cancel, Esc, the
- * tool put down, another step on screen), or when the step it was applied as
- * is undone right after. View state, as the orbits are: never saved.
+ * tool put down before Apply, another step on screen), or when the step it
+ * was applied as is undone right after. View state, as the orbits are: never
+ * saved.
  *
  * - `node` is the step the turn is pending at, and once applied the step it
  *   added; `parent`, once applied, the step it was made at, which an Undo
  *   comes back to.
- * - `at` is where the press left the eye: the front view. The user moving
- *   the eye from there — an orbit drag, the view cube, a view verb that moves
- *   it — clears the memo, and the eye then stays where the user put it.
+ * - `at` is where the press left the eye: the level front view
+ *   (`FOLD_FRONT_VIEW`). The user moving the eye from there — an orbit drag,
+ *   the view cube, a view verb that moves it — clears the memo, and the eye
+ *   then stays where the user put it.
  */
 export interface FoldEyeMemo {
   sequence: string;

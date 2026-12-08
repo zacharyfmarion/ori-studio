@@ -7,10 +7,10 @@
  * as a flat state's card (`foldStatePicture`): transparent, fitted to the
  * figure, without what nothing shows.
  *
- * The view is a function of the state alone, never the live orbit — straight
- * on where a 3D turn landed it (`straightOn`, `foldStepLandsStraightOn`;
+ * The view is a function of the state alone, never the live orbit — the turn
+ * view where a 3D turn landed it (`atTurnView`, `foldStepLandsAtTurnView`;
  * `implementation-plans/fold-3d-hold-still.md`, L28) — so a card's key — the
- * state's fingerprint, whether it is seen straight on, the look and the
+ * state's fingerprint, whether it is seen at the turn view, the look and the
  * spread — names one picture. A 3D state never reaches the flat painter.
  *
  * Pure but for the spread: its solve is the shared spread service's
@@ -46,18 +46,18 @@ const CARD_BOX_PX = 300;
 
 /**
  * The camera a card is drawn at: the state's default view under its home
- * camera, straight on for a state a 3D turn landed (`straightOn`), the model
- * filling the box.
+ * camera, the turn view for a state a 3D turn landed (`atTurnView`), the
+ * model filling the box.
  */
 export function foldPlacedCardCamera(
   scene: FoldPlacedScene,
   built: Pick<FoldPlacedMesh, 'kernel'>,
   mesh: Pick<Folded3dMesh, 'center' | 'radius'>,
-  straightOn = false
+  atTurnView = false
 ): CameraUniforms {
   const home = foldHomeRotation(scene.view);
   const view = foldOrbitView(
-    foldStateDefaultView(scene, home, straightOn),
+    foldStateDefaultView(scene, home, atTurnView),
     foldHomeOrient(home, built.kernel)
   );
   return cameraUniforms(
@@ -70,7 +70,7 @@ export function foldPlacedCardCamera(
 }
 
 /**
- * The state's picture at its default view — straight on where `straightOn`
+ * The state's picture at its default view — the turn view where `atTurnView`
  * says a 3D turn landed it — drawn on `mesh` (the state's own mesh by
  * default; the spread mesh, posed), or null when the core cannot build one
  * (past its budgets) or it draws nothing.
@@ -80,14 +80,14 @@ export function foldPlacedPictureScene(
   style: PaperStyle,
   mesh?: Folded3dMesh,
   built: FoldPlacedMesh | null = foldPlacedMesh(scene.spatial),
-  straightOn = false
+  atTurnView = false
 ): PaperScene | null {
   if (!built) return null;
   const drawn = mesh ?? built.mesh;
   const picture = folded3dPaperScene(
     drawn,
     scene.spatial.render,
-    foldPlacedCardCamera(scene, built, drawn, straightOn),
+    foldPlacedCardCamera(scene, built, drawn, atTurnView),
     {
       style,
       markHidden: true,
@@ -110,15 +110,16 @@ function svgUrl(picture: PaperScene | null, style: PaperStyle): string | null {
 }
 
 /**
- * The 3D state's card as an SVG data URL, its layers at rest, straight on
- * where `straightOn` says a 3D turn landed it; null when it has nothing to draw.
+ * The 3D state's card as an SVG data URL, its layers at rest, at the turn
+ * view where `atTurnView` says a 3D turn landed it; null when it has nothing
+ * to draw.
  */
 export function foldPlacedPictureUrl(
   scene: FoldPlacedScene,
   style: PaperStyle,
-  straightOn = false
+  atTurnView = false
 ): string | null {
-  return svgUrl(foldPlacedPictureScene(scene, style, undefined, undefined, straightOn), style);
+  return svgUrl(foldPlacedPictureScene(scene, style, undefined, undefined, atTurnView), style);
 }
 
 /**
@@ -127,19 +128,19 @@ export function foldPlacedPictureUrl(
  * shared service has solved it, posed as the pane poses it. Where it cannot
  * spread — the skins fallback, or a solve that failed — the card shows the
  * state at rest, as the pane does; a card let go of aborts its solve. Seen
- * straight on where `straightOn` says a 3D turn landed it, as at rest.
+ * at the turn view where `atTurnView` says a 3D turn landed it, as at rest.
  */
 export async function spreadFoldPlacedPictureUrl(
   scene: FoldPlacedScene,
   style: PaperStyle,
   amount: number,
   signal: AbortSignal,
-  straightOn = false
+  atTurnView = false
 ): Promise<string | null> {
   const built = foldPlacedMesh(scene.spatial);
   if (!built) return null;
   const atRest = () =>
-    svgUrl(foldPlacedPictureScene(scene, style, undefined, built, straightOn), style);
+    svgUrl(foldPlacedPictureScene(scene, style, undefined, built, atTurnView), style);
   if (built.kind !== 'material' || !(amount > 0)) return atRest();
   let spread: Folded3dMesh;
   try {
@@ -151,7 +152,7 @@ export async function spreadFoldPlacedPictureUrl(
     return atRest();
   }
   return svgUrl(
-    foldPlacedPictureScene(scene, style, foldPosedMesh(spread, amount), built, straightOn),
+    foldPlacedPictureScene(scene, style, foldPosedMesh(spread, amount), built, atTurnView),
     style
   );
 }

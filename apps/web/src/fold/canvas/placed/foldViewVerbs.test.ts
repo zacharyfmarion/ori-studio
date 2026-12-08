@@ -15,7 +15,7 @@ function views(): FoldViewVerbs & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
-    frontView: () => (calls.push('front'), true),
+    topView: () => (calls.push('top'), true),
     resetView: () => (calls.push('reset'), true),
     facePaper: () => (calls.push('face'), true),
   };
@@ -30,16 +30,16 @@ describe('the 3D view verbs', () => {
     expect(foldViewVerbs()).toBeNull();
   });
 
-  it('are the ⋯ menu’s rows, in order: Front view, Reset view, Face this paper, Home’s id kept', () => {
+  it('are the ⋯ menu’s rows, in order: Top view, Reset view, Face this paper', () => {
     const verbs = views();
     const actions = foldViewActions(t, verbs);
     expect(actions.map((action) => [action.id, action.label])).toEqual([
-      ['top-view', 'Front view'],
+      ['top-view', 'Top view'],
       ['reset-view', 'Reset view'],
       ['face-paper', 'Face this paper'],
     ]);
     for (const action of actions) action.run();
-    expect(verbs.calls).toEqual(['front', 'reset', 'face']);
+    expect(verbs.calls).toEqual(['top', 'reset', 'face']);
   });
 });
 
@@ -55,7 +55,7 @@ describe('the 3D view keys, through the shortcut registry', () => {
     expect(runFoldCanvasShortcut('fold.topView', null)).toBe(true);
     expect(runFoldCanvasShortcut('fold.resetView', null)).toBe(true);
     expect(runFoldCanvasShortcut('fold.facePaper', null)).toBe(true);
-    expect(verbs.calls).toEqual(['front', 'reset', 'face']);
+    expect(verbs.calls).toEqual(['top', 'reset', 'face']);
     // A verb with nothing under the pointer declines, and the key falls through.
     const declining = { ...views(), facePaper: vi.fn(() => false) };
     off();

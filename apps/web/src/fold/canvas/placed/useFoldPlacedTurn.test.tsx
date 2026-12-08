@@ -145,7 +145,7 @@ afterEach(() => {
 });
 
 describe('Set upright in the 3D Rotate window (section 6)', () => {
-  it('holds the picture in the same frame: the eye straight on, the fields at none, the turn in P', () => {
+  it('holds the picture in the same frame: the eye level in front, the fields at none, the turn in P', () => {
     const orbit = orbitAt(EYE);
     render(options(orbit.camera));
     act(() => setFoldTurnRing(PICTURE, 'spin', 20, 'rings'));

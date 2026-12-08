@@ -460,12 +460,12 @@
     },
     "keys": {
       "facePaper": "Face This Paper",
-      "frontView": "Front View",
       "nextBranch": "Next Branch",
       "nextStep": "Next Step",
       "previousBranch": "Previous Branch",
       "previousStep": "Previous Step",
-      "resetView": "Reset 3D View"
+      "resetView": "Reset 3D View",
+      "topView": "Top View"
     },
     "latch": {
       "freePoint": "Free point"

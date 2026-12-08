@@ -212,7 +212,7 @@ export function useFoldPlacedTurn(options: {
           at: FOLD_FRONT_VIEW,
         });
         pressFoldUpright(shown, upright);
-        // The same frame: the eye straight on, the turn composed, so the picture does not move.
+        // The same frame: the eye level in front, the turn composed, so the picture does not move.
         orbit.setView(
           foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(multiplyMat3(upright, home), kernel))
         );

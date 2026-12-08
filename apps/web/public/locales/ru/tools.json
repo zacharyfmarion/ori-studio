@@ -492,12 +492,12 @@
     },
     "keys": {
       "facePaper": "Смотреть на эту бумагу прямо",
-      "frontView": "Вид спереди",
       "nextBranch": "Следующая ветка",
       "nextStep": "Следующий шаг",
       "previousBranch": "Предыдущая ветка",
       "previousStep": "Предыдущий шаг",
-      "resetView": "Сбросить 3D-вид"
+      "resetView": "Сбросить 3D-вид",
+      "topView": "Вид сверху"
     },
     "latch": {
       "freePoint": "Свободная точка"

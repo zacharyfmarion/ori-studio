@@ -24,7 +24,9 @@ describe('a 3D turn’s sentence', () => {
     );
     expect(turn3dSentence(t, turn(45, 0, 0))).toBe('Rotate: tilt 45° toward the front.');
     expect(turn3dSentence(t, turn(-45, 0, 0))).toBe('Rotate: tilt 45° toward the back.');
-    expect(turn3dSentence(t, turn(0, 0, -90))).toBe('Rotate: spin 90° clockwise.');
+    // Left/right alone, by anything but a half turn, is a tilt of its own (section 15).
+    expect(turn3dSentence(t, turn(0, 25, 0))).toBe('Rotate: tilt 25° toward the right.');
+    expect(turn3dSentence(t, turn(0, -90, 0))).toBe('Rotate: tilt 90° toward the left.');
     expect(turn3dSentence(t, turn(0, 12.5, 30))).toBe(
       'Rotate: tilt 12.5° toward the right, spin 30° counterclockwise.'
     );
@@ -40,23 +42,25 @@ describe('a 3D turn’s sentence', () => {
     for (const a of ways)
       for (const b of ways)
         for (const c of ways) {
-          // Left/right alone is a 2D turn, said below; with no part at all, nothing turns.
-          if (a === 0 && c === 0) continue;
+          // Spin alone is a 2D turn, said below; with no part at all, nothing turns.
+          if (a === 0 && b === 0) continue;
           const words = turn3dSentence(t, turn(a * 30, b * 40, c * 50));
           expect(words).toMatch(/^Rotate: /);
           said.add(words);
           mixes++;
         }
-    // Every mix but left/right alone and nothing at all: 3 × 3 × 3 − 3.
+    // Every mix but spin alone and nothing at all: 3 × 3 × 3 − 3.
     expect(mixes).toBe(24);
     expect(said.size).toBe(24);
   });
 
+  // About the table's axes (section 15): left/right 180 turns it over side to side, front/back 180 top to
+  // bottom, and spin is Rotate, counterclockwise seen from above as it grows.
   it('reads a pure turn as its 2D kin', () => {
-    expect(turn3dSentence(t, turn(0, 0, 180))).toBe('Turn over, side to side.');
+    expect(turn3dSentence(t, turn(0, 180, 0))).toBe('Turn over, side to side.');
     expect(turn3dSentence(t, turn(180, 0, 0))).toBe('Turn over, top to bottom.');
-    expect(turn3dSentence(t, turn(0, 90, 0))).toBe('Rotate 1/4 turn clockwise.');
-    expect(turn3dSentence(t, turn(0, -30, 0))).toBe('Rotate 30° counterclockwise.');
+    expect(turn3dSentence(t, turn(0, 0, -90))).toBe('Rotate 1/4 turn clockwise.');
+    expect(turn3dSentence(t, turn(0, 0, 30))).toBe('Rotate 30° counterclockwise.');
     // Both together turn it over and around: no 2D turn, so its parts.
     expect(turn3dSentence(t, turn(180, 0, 180))).toBe(
       'Rotate: tilt 180° toward the front, spin 180° counterclockwise.'
@@ -64,7 +68,8 @@ describe('a 3D turn’s sentence', () => {
   });
 
   it('says angles to a hundredth of a degree, so a part that rounds to 0° is not named', () => {
-    expect(turn3dSentence(t, turn(0.004, 0, 30))).toBe('Rotate: spin 30° counterclockwise.');
+    expect(turn3dSentence(t, turn(0.004, 30, 0))).toBe('Rotate: tilt 30° toward the right.');
+    expect(turn3dSentence(t, turn(0.004, 0, 30))).toBe('Rotate 30° counterclockwise.');
     expect(turn3dSentence(t, turn(179.999, 0.001, 0))).toBe('Turn over, top to bottom.');
     expect(turn3dSentence(t, turn(12.345678, 0, 0))).toBe('Rotate: tilt 12.35° toward the front.');
     expect(turn3dSentence(t, turn(0.001, -0.002, 0.003))).toBe('Rotate slightly.');

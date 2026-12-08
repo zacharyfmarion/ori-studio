@@ -10,7 +10,7 @@ import type { FoldPlacedMap } from '../canvas/placed/foldPlacedMap';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import { canonicalJson } from '../document/foldDigest';
 import {
-  foldStepLandsStraightOn,
+  foldStepLandsAtTurnView,
   type FoldModelLine,
   type FoldRepeatOp,
 } from '../document/foldSequenceDocument';
@@ -508,11 +508,11 @@ export function useFoldRepeatTool(
     const revision = range?.last.session.path;
     if (!steps || !range || !parent?.state || !parent.path || !cursorId || !revision) return null;
     // The parent's card camera, which a mirrored fold that lays the model flat reads its `up` by (R8): from the
-    // scene the canvas asked for, straight on where a 3D turn landed it (L28), as its card is drawn. A flat
+    // scene the canvas asked for, at the turn view where a 3D turn landed it (L28), as its card is drawn. A flat
     // parent has none to send; the worker looks straight down its view.
     const shown = session.peek(parent.state, FOLD_SCENE_QUERY);
     const eye = shown
-      ? foldDefaultEye(shown.value, foldStepLandsStraightOn(entries[cursor]?.node))
+      ? foldDefaultEye(shown.value, foldStepLandsAtTurnView(entries[cursor]?.node))
       : null;
     const request: RepeatRequest = {
       parent: parent.state.id,

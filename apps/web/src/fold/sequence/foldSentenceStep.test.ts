@@ -111,9 +111,10 @@ describe('a stored step as its sentence reads it', () => {
 
   it('reads a 3D turn that is a 2D one as that turn, and any other by its parts', () => {
     const none = { parent: null, child: null, report: null };
+    // Stage 1–4's spin 180°, re-expressed in the table's angles (section 15): left/right 180° alone.
     expect(
       foldSentenceStepOf(
-        { kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 0, spin: 180 } },
+        { kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 180, spin: 0 } },
         none
       )
     ).toEqual({ op: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } });

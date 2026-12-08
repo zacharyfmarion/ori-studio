@@ -141,7 +141,13 @@ describe.skipIf(!available)('a pending 3D turn’s preview is its landing', () =
       [],
       [{ kind: 'turn', axis: 'vertical' }],
       [{ kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } }],
-      [{ kind: 'rotate-3d', turn: { frontBack: 35, leftRight: -20, spin: 140 } }],
+      // Stage 1–4's {35, −20, 140}, re-expressed in the table's angles (section 15): the same home.
+      [
+        {
+          kind: 'rotate-3d',
+          turn: { frontBack: -161.012895, leftRight: 37.158554, spin: 154.586233 },
+        },
+      ],
     ];
     const next = random(23);
     let fieldsOnly = 0;

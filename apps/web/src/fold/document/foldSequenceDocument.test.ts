@@ -5,7 +5,7 @@ import { FOLD_MAGNITUDE_FULL, FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/
 import {
   canonicalFoldAngle,
   createFoldSequence,
-  foldStepLandsStraightOn,
+  foldStepLandsAtTurnView,
   foldTurn3dKind,
   foldTurnKind,
   isFoldTurnOp,
@@ -168,35 +168,37 @@ describe('the rest of the vocabulary', () => {
       expect(isFoldTurnOp(op)).toBe(false);
   });
 
-  it('sees only the state a readable 3D turn lands straight on (L28)', () => {
+  it('sees only the state a readable 3D turn lands at the turn view (L28)', () => {
     const at = (op: FoldOp) => ({ id: 's', parent: 'p', op });
     expect(
-      foldStepLandsStraightOn(
-        at({ kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 0, spin: 180 } })
+      foldStepLandsAtTurnView(
+        at({ kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 180, spin: 0 } })
       )
     ).toBe(true);
-    expect(foldStepLandsStraightOn(at({ kind: 'turn', axis: 'vertical' }))).toBe(false);
+    expect(foldStepLandsAtTurnView(at({ kind: 'turn', axis: 'vertical' }))).toBe(false);
     expect(
-      foldStepLandsStraightOn(
+      foldStepLandsAtTurnView(
         at({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })
       )
     ).toBe(false);
     const locked: FoldStepNode = { id: 's', parent: 'p', unknown: { op: { kind: 'rotate-3d' } } };
-    expect(foldStepLandsStraightOn(locked)).toBe(false);
+    expect(foldStepLandsAtTurnView(locked)).toBe(false);
     // The step a tool is folding lands by its preview's op, which is asked the same way.
     const previewed = (op: FoldOp) => ({ op });
     expect(
-      foldStepLandsStraightOn(
+      foldStepLandsAtTurnView(
         previewed({ kind: 'rotate-3d', turn: { frontBack: 20, leftRight: 0, spin: 0 } })
       )
     ).toBe(true);
-    expect(foldStepLandsStraightOn(previewed({ kind: 'turn', axis: 'vertical' }))).toBe(false);
-    expect(foldStepLandsStraightOn(null)).toBe(false);
-    expect(foldStepLandsStraightOn(undefined)).toBe(false);
+    expect(foldStepLandsAtTurnView(previewed({ kind: 'turn', axis: 'vertical' }))).toBe(false);
+    expect(foldStepLandsAtTurnView(null)).toBe(false);
+    expect(foldStepLandsAtTurnView(undefined)).toBe(false);
   });
 
+  // About the table's axes (section 15): left/right 180 turns the model over side to side, front/back 180
+  // top to bottom, and spin is Rotate, counterclockwise seen from above as it grows.
   it('spells a 3D turn that is a 2D one as that turn (L19), and any other as none', () => {
-    expect(foldTurn3dKind({ frontBack: 0, leftRight: 0, spin: 180 })).toEqual({
+    expect(foldTurn3dKind({ frontBack: 0, leftRight: 180, spin: 0 })).toEqual({
       kind: 'turn-over',
       axis: 'vertical',
     });
@@ -204,25 +206,25 @@ describe('the rest of the vocabulary', () => {
       kind: 'turn-over',
       axis: 'horizontal',
     });
-    // Left/right tips the top toward the right: clockwise on screen.
-    expect(foldTurn3dKind({ frontBack: 0, leftRight: 90, spin: 0 })).toEqual({
+    expect(foldTurn3dKind({ frontBack: 0, leftRight: 0, spin: -90 })).toEqual({
       kind: 'rotate',
       rotate: { amount: 'quarter', direction: 'cw' },
     });
-    expect(foldTurn3dKind({ frontBack: 0, leftRight: -37.5, spin: 0 })).toEqual({
+    expect(foldTurn3dKind({ frontBack: 0, leftRight: 0, spin: 37.5 })).toEqual({
       kind: 'rotate',
       rotate: { amount: 'degrees', degrees: 37.5, direction: 'ccw' },
     });
     for (const turn of [
-      { frontBack: 0, leftRight: 0, spin: 90 },
+      { frontBack: 0, leftRight: 90, spin: 0 },
+      { frontBack: 0, leftRight: -37.5, spin: 0 },
       { frontBack: 90, leftRight: 0, spin: 0 },
-      { frontBack: 180, leftRight: 0, spin: 180 },
-      { frontBack: 20, leftRight: 10, spin: 0 },
+      { frontBack: 180, leftRight: 180, spin: 0 },
+      { frontBack: 20, leftRight: 0, spin: 10 },
       { frontBack: 0, leftRight: 0, spin: 0 },
     ])
       expect(foldTurn3dKind(turn)).toBeNull();
     expect(
-      foldTurnKind({ kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 0, spin: 180 } })
+      foldTurnKind({ kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 180, spin: 0 } })
     ).toEqual({ kind: 'turn-over', axis: 'vertical' });
     expect(foldTurnKind({ kind: 'turn', axis: 'horizontal' })).toEqual({
       kind: 'turn-over',
