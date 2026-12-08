@@ -387,8 +387,9 @@ export function useFoldPlacedPane(options: {
       shownSummary ? { sequence: sequenceId, cursor: shownCursor, summary: shownSummary } : null,
     [sequenceId, shownCursor, shownSummary]
   );
+  // An applied turn stays composed with Rotate put down (L30), until the new state's own picture replaces it.
   const pendingOn = useFoldTurnPending((state) =>
-    rotating ? foldTurnPendingOn(state, turnPicture) : null
+    rotating || (placed && state.applied !== null) ? foldTurnPendingOn(state, turnPicture) : null
   );
   const pendingTurn = useMemo(
     () => foldPendingTurnOf(pendingOn),

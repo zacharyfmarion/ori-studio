@@ -98,9 +98,12 @@ const memoOf = (on: FoldTurnPicture) => {
  * upright, Cancel, Apply); and what becomes of a turn whose picture or tool
  * went (L8).
  *
- * - **Dropped** — Rotate put down, another step on screen — a turn takes the
- *   eye kept before a Set upright press back with it, so the picture is as
- *   it was before the press (L10).
+ * - **Dropped** — Rotate put down before Apply, another step on screen — a
+ *   turn takes the eye kept before a Set upright press back with it, so the
+ *   picture is as it was before the press (L10).
+ * - **Applied** — Apply puts Rotate down once the step is added (L30), and
+ *   the turn holds on the picture it was made on whatever tool is in hand,
+ *   until the new state's own picture replaces it.
  * - **Landed** — the step Apply added is on screen with its own picture — the
  *   eye kept follows the turn to that step, for an Undo right after (Q5); the
  *   camera's hand-off is the switch's (`foldPaneSwitch`, `isFoldOrbitStill`).
@@ -153,9 +156,10 @@ export function useFoldPlacedTurn(options: {
   );
 
   // --- A turn whose picture or tool went: dropped, the eye put back; or landed, the eye kept following it.
+  // An applied turn outlives the tool, which Apply itself puts down (L30): only its picture going ends it.
   useLayoutEffect(() => {
     const { on, applied } = state;
-    if (!on || (rotating && isFoldTurnOn(state, picture))) return;
+    if (!on || ((rotating || applied !== null) && isFoldTurnOn(state, picture))) return;
     // Apply asked for and not yet answered: whether the turn landed or was refused is not known, so nothing
     // is put back yet. The new step's picture can come in first; the answer follows (`appliedFoldTurn`).
     if (applied && applied.step === null) return;
@@ -231,7 +235,8 @@ export function useFoldPlacedTurn(options: {
         dropFoldTurn();
         return true;
       },
-      apply: (commitStep) => !live.current.readOnly && applyFoldTurn(commitStep, pictureNow()),
+      apply: (commitStep, putDown) =>
+        !live.current.readOnly && applyFoldTurn(commitStep, pictureNow(), putDown),
     };
   }, [rotating, orbit, settle, restoreEye]);
   useEffect(() => (verbs ? registerFoldTurnVerbs(verbs) : undefined), [verbs]);

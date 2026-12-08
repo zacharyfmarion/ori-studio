@@ -878,7 +878,7 @@ describe('useFoldPlacedPane', () => {
         sameEye(foldOrbitOf('fold-test'), moved);
       });
 
-      it('adds nothing for an Enter during the scene load after an Apply: the turn’s verbs take it, and nothing is queued for later', async () => {
+      it('puts Rotate down at an Apply by Enter, and adds nothing for an Enter during the scene load after it (L30)', async () => {
         session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
         const commitStep = vi.fn(() =>
           Promise.resolve({
@@ -942,8 +942,10 @@ describe('useFoldPlacedPane', () => {
           kind: 'rotate-3d',
           turn: { frontBack: 30, leftRight: 0, spin: 0 },
         });
+        // Applied, Rotate is down: the tool it was picked up over is in hand again, as after the flat Apply.
+        expect(foldTools().store.getState().tool).toBe('valley');
 
-        // The step added is on screen, its scene still loading: the last picture stays up, and no rings.
+        // The step added is on screen, its scene still loading: the last picture stays up.
         show({ ...view('s2', '3d'), summary: s1.summary, placedShown: false });
         expect(enter()).toBe(false);
         expect(bound!.queued).toBe(false);
@@ -951,7 +953,7 @@ describe('useFoldPlacedPane', () => {
         show(turnedView());
         expect(enter()).toBe(false);
         expect(commitStep).toHaveBeenCalledTimes(1);
-        expect(foldTools().store.getState().tool).toBe('rotate');
+        expect(foldTools().store.getState().tool).toBe('valley');
       });
     });
 

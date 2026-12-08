@@ -376,7 +376,7 @@ describe('the Fold canvas’s commit', () => {
     expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' });
   });
 
-  it('hands Rotate’s Enter and Escape on a 3D state to its rings: Apply adds the turn and Rotate stays in hand; Escape cancels the turn before it puts Rotate down', async () => {
+  it('hands Rotate’s Enter and Escape on a 3D state to its rings: Apply adds the turn and puts Rotate down once it is added (L30); Escape cancels the turn before it puts Rotate down', async () => {
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
       Promise.resolve({
         status: 'committed' as const,
@@ -392,8 +392,10 @@ describe('the Fold canvas’s commit', () => {
       kind: 'rotate-3d',
       turn: { frontBack: 30, leftRight: 0, spin: 0 },
     };
-    // The rings' verbs as the pane registers them: one turn pending until it is cancelled.
+    // The rings' verbs as the pane registers them: one turn pending until it is cancelled, and Apply putting
+    // Rotate down once the session has added the step (`applyFoldTurn`).
     let pending = true;
+    let added: Promise<void> = Promise.resolve();
     const rings: FoldTurnVerbs = {
       setUpright: vi.fn(() => true),
       cancel: vi.fn(() => {
@@ -401,10 +403,14 @@ describe('the Fold canvas’s commit', () => {
         pending = false;
         return was;
       }),
-      apply: vi.fn((add: (turn: FoldRotate3dOp) => Promise<unknown>) => {
-        void add(op);
-        return true;
-      }),
+      apply: vi.fn(
+        (add: (turn: FoldRotate3dOp) => Promise<{ status: string }>, putDown: () => void) => {
+          added = add(op).then((outcome) => {
+            if (outcome.status === 'committed') putDown();
+          });
+          return true;
+        }
+      ),
     };
     const unregister = registerFoldTurnVerbs(rings);
     try {
@@ -417,16 +423,18 @@ describe('the Fold canvas’s commit', () => {
       let applied = false;
       await act(async () => {
         applied = bound!.verbs.commit();
+        await added;
       });
       expect(applied).toBe(true);
       expect(rings.apply).toHaveBeenCalledTimes(1);
       expect(commitStep).toHaveBeenCalledWith(op);
       // Counted by the rings as `fold model turned`, never as a flat Rotate's step.
       expect(tracked.added).not.toHaveBeenCalled();
-      // In hand still: the model can be turned again from the new step.
-      expect(tools.store.getState().tool).toBe('rotate');
+      // Added: Rotate is put down to the tool in hand before it, as the flat Rotate's Apply does (L30).
+      expect(tools.store.getState().tool).toBe('precrease');
 
       // Escape takes the turn back first, and leaves the session's preview alone.
+      act(() => tools.selectTool('rotate'));
       let cancelled = false;
       act(() => {
         cancelled = bound!.verbs.cancel();

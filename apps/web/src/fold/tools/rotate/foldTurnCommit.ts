@@ -11,7 +11,9 @@
  * While the step is added the turn holds on the picture it was made on
  * (`applyingFoldTurn`); once it is, the eye kept from before a Set upright
  * press follows the turn to the new step (`followFoldEye`), so an Undo right
- * after puts the eye back (L10).
+ * after puts the eye back (L10), and Rotate is put down, as the flat Rotate's
+ * Apply puts it down (L30). The turn holds on its picture with the tool down,
+ * until the new state's own picture replaces it.
  */
 import { trackFoldStepAdded } from '../../../analytics';
 import {
@@ -70,14 +72,16 @@ export function canApplyFoldTurn(
 }
 
 /**
- * Add the turn pending on `picture` as one step, from the step on screen.
- * Whether a step was asked for: false when no turn is pending there, a ring
- * is in hand, or the turn is none. A refused or failed step leaves the turn
- * pending, as it was.
+ * Add the turn pending on `picture` as one step, from the step on screen, and
+ * once it is added put Rotate down (`putDown`, the tools' own). Whether a
+ * step was asked for: false when no turn is pending there, a ring is in hand,
+ * or the turn is none. A refused or failed step leaves the turn pending, as
+ * it was, and Rotate in hand.
  */
 export function applyFoldTurn(
   commitStep: (op: FoldRotate3dOp) => Promise<FoldCommitOutcome>,
-  picture: FoldTurnPicture | null
+  picture: FoldTurnPicture | null,
+  putDown: () => void
 ): boolean {
   const pending = foldTurnPendingOn(foldTurnPending().getState(), picture);
   if (!picture || !pending || pending.applied || pending.dragging) return false;
@@ -93,6 +97,8 @@ export function applyFoldTurn(
       }
       followFoldEye(picture.cursor, outcome.stepId);
       appliedFoldTurn(outcome.stepId);
+      // Applied first, so the turn the pane composes outlives the tool it is put down with.
+      putDown();
       trackFoldStepAdded('rotate_3d');
       trackFoldModelTurned(input, foldTurnAxesOf(op.turn));
     },

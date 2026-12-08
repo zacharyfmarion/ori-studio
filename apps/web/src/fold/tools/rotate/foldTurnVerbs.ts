@@ -22,8 +22,15 @@ export interface FoldTurnVerbs {
    * press. Whether there was anything to cancel.
    */
   cancel: () => boolean;
-  /** Enter or Apply: the pending turn added as one step through `commitStep`. Whether one was asked for. */
-  apply: (commitStep: (op: FoldRotate3dOp) => Promise<FoldCommitOutcome>) => boolean;
+  /**
+   * Enter or Apply: the pending turn added as one step through `commitStep`,
+   * and Rotate put down through `putDown` once it is (L30). Whether one was
+   * asked for.
+   */
+  apply: (
+    commitStep: (op: FoldRotate3dOp) => Promise<FoldCommitOutcome>,
+    putDown: () => void
+  ) => boolean;
 }
 
 let registered: FoldTurnVerbs | null = null;

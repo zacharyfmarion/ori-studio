@@ -51,6 +51,15 @@ const committed = (stepId: string): FoldCommitOutcome => ({
 /** Every promise the commit's `then` waits on, settled. */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/** The tools' put-down (L30), and what the turn was when it was called: applied first, so it outlives the tool. */
+function puttingDown() {
+  const seen: { applied: unknown }[] = [];
+  const putDown = vi.fn(() => {
+    seen.push({ applied: foldTurnPending().getState().applied });
+  });
+  return { putDown, seen };
+}
+
 beforeEach(() => {
   dropFoldTurn();
   resetFoldOrbits();
@@ -106,9 +115,12 @@ describe('Apply (section 6, L12, L16)', () => {
     setFoldTurnRing(PICTURE, 'spin', 12, 'rings');
     expect(canApplyFoldTurn(foldTurnPending().getState(), PICTURE)).toBe(true);
     const commit = vi.fn(async (_op: FoldRotate3dOp) => committed('fstep-2'));
+    const { putDown, seen } = puttingDown();
 
-    expect(applyFoldTurn(commit, PICTURE)).toBe(true);
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(true);
     expect(commit).toHaveBeenCalledTimes(1);
+    // Rotate stays in hand until the step is added.
+    expect(putDown).not.toHaveBeenCalled();
     const op = commit.mock.calls[0]![0];
     expect(op.kind).toBe('rotate-3d');
     for (const ring of FOLD_RINGS) expect(isFoldTurn3dAngle(op.turn[ring])).toBe(true);
@@ -120,10 +132,13 @@ describe('Apply (section 6, L12, L16)', () => {
     // Asked for: the turn holds as it is, and a second Apply adds nothing.
     expect(foldTurnPending().getState().applied).toEqual({ step: null });
     expect(canApplyFoldTurn(foldTurnPending().getState(), PICTURE)).toBe(false);
-    expect(applyFoldTurn(commit, PICTURE)).toBe(false);
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
     await settle();
     expect(commit).toHaveBeenCalledTimes(1);
     expect(foldTurnPending().getState().applied).toEqual({ step: 'fstep-2' });
+    // Added: Rotate put down once (L30), the turn already applied, so it holds with the tool down.
+    expect(putDown).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([{ applied: { step: 'fstep-2' } }]);
     expect(tracked.stepAdded).toHaveBeenCalledTimes(1);
     expect(tracked.stepAdded).toHaveBeenCalledWith('rotate_3d');
     expect(tracked.modelTurned).toHaveBeenCalledTimes(1);
@@ -132,17 +147,19 @@ describe('Apply (section 6, L12, L16)', () => {
 
   it('records nothing for a turn of 1e-7 rad or less', () => {
     const commit = vi.fn(async (_op: FoldRotate3dOp) => committed('fstep-2'));
-    expect(applyFoldTurn(commit, PICTURE)).toBe(false);
+    const { putDown } = puttingDown();
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
     // A millionth of a degree: 1.7e-8 rad.
     setFoldTurnRing(PICTURE, 'spin', 0.000001, 'fields');
     expect(foldTurnStepOp(foldTurnPending().getState())).toBeNull();
     expect(canApplyFoldTurn(foldTurnPending().getState(), PICTURE)).toBe(false);
-    expect(applyFoldTurn(commit, PICTURE)).toBe(false);
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
     dropFoldTurn();
     pressFoldUpright(PICTURE, rotationAbout([1, 0, 0], 5e-8));
     expect(canApplyFoldTurn(foldTurnPending().getState(), PICTURE)).toBe(false);
-    expect(applyFoldTurn(commit, PICTURE)).toBe(false);
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
     expect(commit).not.toHaveBeenCalled();
+    expect(putDown).not.toHaveBeenCalled();
     expect(tracked.modelTurned).not.toHaveBeenCalled();
   });
 
@@ -150,26 +167,45 @@ describe('Apply (section 6, L12, L16)', () => {
     setFoldTurnRing(PICTURE, 'frontBack', 30, 'rings');
     takeFoldRing(PICTURE, 'frontBack');
     const commit = vi.fn(async (_op: FoldRotate3dOp) => committed('fstep-2'));
+    const { putDown } = puttingDown();
     expect(canApplyFoldTurn(foldTurnPending().getState(), PICTURE)).toBe(true);
-    expect(applyFoldTurn(commit, PICTURE)).toBe(false);
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
     releaseFoldRing();
-    expect(applyFoldTurn(commit, PICTURE)).toBe(true);
+    expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(true);
     expect(commit).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves a refused turn pending as it was, and counts nothing', async () => {
+  it('leaves a refused turn pending as it was, Rotate in hand, and counts nothing', async () => {
     setFoldTurnRing(PICTURE, 'leftRight', -40, 'fields');
     const refused = vi.fn(async (_op: FoldRotate3dOp): Promise<FoldCommitOutcome> => ({
       status: 'stale',
     }));
-    expect(applyFoldTurn(refused, PICTURE)).toBe(true);
+    const { putDown } = puttingDown();
+    expect(applyFoldTurn(refused, PICTURE, putDown)).toBe(true);
     await settle();
     const state = foldTurnPending().getState();
     expect(state.applied).toBeNull();
     expect(state.turn.leftRight).toBe(-40);
     expect(canApplyFoldTurn(state, PICTURE)).toBe(true);
+    expect(putDown).not.toHaveBeenCalled();
     expect(tracked.stepAdded).not.toHaveBeenCalled();
     expect(tracked.modelTurned).not.toHaveBeenCalled();
+  });
+
+  it('leaves a failed turn pending as it was, Rotate in hand', async () => {
+    setFoldTurnRing(PICTURE, 'frontBack', 25, 'fields');
+    const failed = vi.fn(async (_op: FoldRotate3dOp): Promise<FoldCommitOutcome> => {
+      throw new Error('the engine went away');
+    });
+    const { putDown } = puttingDown();
+    expect(applyFoldTurn(failed, PICTURE, putDown)).toBe(true);
+    await settle();
+    const state = foldTurnPending().getState();
+    expect(state.applied).toBeNull();
+    expect(state.turn.frontBack).toBe(25);
+    expect(canApplyFoldTurn(state, PICTURE)).toBe(true);
+    expect(putDown).not.toHaveBeenCalled();
+    expect(tracked.stepAdded).not.toHaveBeenCalled();
   });
 
   it('carries the eye kept before a press to the step it adds, for an Undo right after', async () => {
@@ -180,9 +216,11 @@ describe('Apply (section 6, L12, L16)', () => {
       at: FOLD_FRONT_VIEW,
     });
     pressFoldUpright(PICTURE, UPRIGHT);
-    applyFoldTurn(async () => committed('fstep-9'), PICTURE);
+    const { putDown } = puttingDown();
+    applyFoldTurn(async () => committed('fstep-9'), PICTURE, putDown);
     await settle();
     expect(foldEyeMemo()).toMatchObject({ node: 'fstep-9', parent: 'fstep-1' });
+    expect(putDown).toHaveBeenCalledTimes(1);
     expect(tracked.modelTurned).toHaveBeenCalledWith('set_upright', 'several');
   });
 

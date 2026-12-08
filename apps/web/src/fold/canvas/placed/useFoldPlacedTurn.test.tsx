@@ -236,15 +236,18 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     expect(foldTurnPending().getState().on).toBeNull();
     act(() => setFoldTurnRing(PICTURE, 'spin', 30, 'fields'));
     const commit = vi.fn(() => new Promise<FoldCommitOutcome>(() => undefined));
+    const putDown = vi.fn();
     let applied = false;
     act(() => {
-      applied = foldTurnVerbs()!.apply(commit);
+      applied = foldTurnVerbs()!.apply(commit, putDown);
     });
     expect(applied).toBe(true);
     expect(commit).toHaveBeenCalledWith({
       kind: 'rotate-3d',
       turn: { frontBack: 0, leftRight: 0, spin: 30 },
     });
+    // Not added yet: Rotate stays in hand (L30).
+    expect(putDown).not.toHaveBeenCalled();
     // Rotate put down: nothing is registered.
     render({ ...props, rotating: false });
     expect(foldTurnVerbs()).toBeNull();
@@ -334,12 +337,14 @@ describe('Cancel, Esc and the turn dropped (L7, L8, L10)', () => {
           answer = resolve;
         })
     );
+    const putDown = vi.fn();
     expect(result!.window?.uprightOffered).toBe(true);
-    act(() => void foldTurnVerbs()!.apply(commit));
+    act(() => void foldTurnVerbs()!.apply(commit, putDown));
     expect(commit).toHaveBeenCalledTimes(1);
     // On its way to being a step: a press would read nothing, so none is offered.
     expect(result!.window?.uprightOffered).toBe(false);
     expect(foldTurnVerbs()!.setUpright()).toBe(false);
+    expect(putDown).not.toHaveBeenCalled();
     orbit.setView.mockClear();
     // The session publishes the new step on screen before it answers; its picture is still on its way.
     const added = { sequence: SEQUENCE, cursor: 'fstep-9', summary: SUMMARY };
@@ -351,8 +356,21 @@ describe('Cancel, Esc and the turn dropped (L7, L8, L10)', () => {
     });
     expect(foldTurnPending().getState().applied).toEqual({ step: 'fstep-9' });
     expect(foldEyeMemo()).toMatchObject({ node: 'fstep-9', parent: 'fstep-1', orbit: EYE });
+    // Added: Apply puts Rotate down (L30). The turn holds with the tool down, the eye not put back.
+    expect(putDown).toHaveBeenCalledTimes(1);
+    render({ ...props, rotating: false, offered: false, picture: added });
+    expect(foldTurnVerbs()).toBeNull();
+    expect(result!.window).toBeNull();
+    expect(orbit.setView).not.toHaveBeenCalled();
+    expect(foldTurnPending().getState().on).not.toBeNull();
+    expect(foldTurnPending().getState().applied).toEqual({ step: 'fstep-9' });
     // Its own picture in: the turn has landed, and nothing is put back.
-    render({ ...props, picture: { ...added, summary: {} as FoldStateSummary } });
+    render({
+      ...props,
+      rotating: false,
+      offered: false,
+      picture: { ...added, summary: {} as FoldStateSummary },
+    });
     expect(orbit.setView).not.toHaveBeenCalled();
     expect(foldTurnPending().getState().on).toBeNull();
     expect(foldEyeMemo()).toMatchObject({ node: 'fstep-9', parent: 'fstep-1', orbit: EYE });
@@ -381,16 +399,18 @@ describe('Cancel, Esc and the turn dropped (L7, L8, L10)', () => {
     expect(foldEyeMemo()).toMatchObject({ node: 'fstep-9', parent: 'fstep-1' });
   });
 
-  it('keeps a refused turn pending where it was made', async () => {
+  it('keeps a refused turn pending where it was made, and Rotate in hand', async () => {
     const orbit = orbitAt(EYE);
     render(options(orbit.camera));
     act(() => setFoldTurnRing(PICTURE, 'spin', 25, 'fields'));
+    const putDown = vi.fn();
     await act(async () => {
-      foldTurnVerbs()!.apply(async () => ({ status: 'stale' }));
+      foldTurnVerbs()!.apply(async () => ({ status: 'stale' }), putDown);
       await Promise.resolve();
       await Promise.resolve();
     });
     expect(foldTurnPending().getState().applied).toBeNull();
+    expect(putDown).not.toHaveBeenCalled();
     expect(result!.window?.turn.spin).toBe(25);
     expect(result!.window?.applicable).toBe(true);
   });
@@ -400,7 +420,9 @@ describe('Cancel, Esc and the turn dropped (L7, L8, L10)', () => {
     render(options(orbit.camera, { readOnly: true }));
     act(() => setFoldTurnRing(PICTURE, 'spin', 30, 'fields'));
     const commit = vi.fn();
-    expect(foldTurnVerbs()!.apply(commit)).toBe(false);
+    const putDown = vi.fn();
+    expect(foldTurnVerbs()!.apply(commit, putDown)).toBe(false);
     expect(commit).not.toHaveBeenCalled();
+    expect(putDown).not.toHaveBeenCalled();
   });
 });

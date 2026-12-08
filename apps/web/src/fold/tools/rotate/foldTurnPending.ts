@@ -7,8 +7,9 @@
  * the model turned by T·P while that step is on screen; another step on
  * screen, or the tool put down, drops it (L8). Applied, it stays on the model
  * while the picture it was made on is still up and the step it added is on
- * screen, so the turn holds until the new state's own picture replaces it,
- * in the same frame (section 5, Apply); an Undo before then drops it.
+ * screen, whatever tool is in hand — Apply puts Rotate down (L30) — so the
+ * turn holds until the new state's own picture replaces it, in the same frame
+ * (section 5, Apply); an Undo before then drops it.
  *
  * View state: never saved, never in undo. Only Apply records it, as one
  * `rotate-3d` step (`foldTurnCommit`).
