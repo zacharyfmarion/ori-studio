@@ -213,8 +213,9 @@ export interface FoldRotateRingsProps {
 }
 
 /**
- * The rings' far halves, under the paper (`FoldPlacedPaper`), on the pane's
- * ground: the paper's own canvas goes clear over them while they are up.
+ * The rings' far halves, under the paper (`FoldPlacedPaper`), whose canvas is
+ * clear where there is none, and over the floor, which carries the pane's
+ * ground.
  */
 export function FoldRotateRingsUnder({ binding, focus, inkKey }: FoldRotateRingsProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

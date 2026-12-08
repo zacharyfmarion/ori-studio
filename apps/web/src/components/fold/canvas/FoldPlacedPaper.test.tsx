@@ -79,6 +79,7 @@ function layerOf(
     cpu: { subscribe: () => () => undefined, shown: () => null },
     failed,
     fills: null,
+    floor: { subscribe: () => () => undefined, shown: () => null },
   };
 }
 
@@ -140,6 +141,17 @@ describe('FoldPlacedPaper', () => {
       layer.canvasRef.current!.dispatchEvent(new Event('contextrestored'));
     });
     expect(runtime.invalidate).toHaveBeenCalledOnce();
+  });
+
+  it('lays the floor, which carries the pane’s ground, under the paper, whose canvas is clear over it on either drawer (L31)', () => {
+    for (const drawer of ['gpu', 'cpu'] as const) {
+      runtime.status = 'ready';
+      mount(layerOf(drawer));
+      const floor = host!.querySelector('[data-fold-floor]')!;
+      const paper = host!.querySelector('[data-fold-paper-bitmap]')!;
+      expect(floor.compareDocumentPosition(paper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(paper.getAttribute('data-ground')).toBe('none');
+    }
   });
 
   it('hands a mesh the worker cannot load to the main-thread drawer, showing no error', () => {

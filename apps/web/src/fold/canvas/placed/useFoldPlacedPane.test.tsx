@@ -7,13 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cameraUniforms,
   projectVertices,
+  projectViewPoint,
+  toViewSpace,
+  transposeMat3,
   type CameraUniforms,
+  type Mat3,
   type OrbitView,
 } from '@treemaker/origami-simulator';
 import { spatialBaseMesh } from '../../../cp-workspace/folded/folded3dSpread';
 import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
+import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../../paper3d/folded3dFrame';
 import {
   prepareSpatialMaterial,
   spatialRestMesh,
@@ -45,13 +50,18 @@ import {
   resetFoldOrbits,
   setFoldOrbit,
 } from './foldOrbitStore';
+import { FOLD_FLOOR_EXTENT, type FoldFloorPlacement } from './foldFloor';
 import {
   FOLD_TOP_VIEW,
   IDENTITY,
+  applyHomography,
   applyMat3,
   dot,
+  foldFlatHomography,
   foldHomeOrient,
   foldHomeRotation,
+  foldOrbitAnglesOfView,
+  foldOrbitRotation,
   foldOrbitView,
   foldPlacedCamera,
   foldTurntableAngles,
@@ -113,7 +123,12 @@ vi.mock('./foldPlacedMesh', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPlacedMesh')>()),
   foldPlacedMesh: (spatial: { render: unknown }) =>
     meshes.byRender.get(spatial.render) ??
-    meshes.built ?? { mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] },
+    meshes.built ?? {
+      mesh: { radius: 260, center: [0, 0, 0], positions: new Float32Array() },
+      kind: 'material',
+      kernel,
+      centroid: [0, 0, 60],
+    },
 }));
 /** The worker's GPU answer: yes unless a test says otherwise (jsdom has no worker, which answers no). */
 const gpu = vi.hoisted(() => ({ support: true as boolean | null, asked: [] as boolean[] }));
@@ -972,7 +987,7 @@ describe('useFoldPlacedPane', () => {
           cell_points: [-200, 200, 0, 200, -200, 0, 2 * centroid[0], 0, 2 * centroid[2]],
         };
         meshes.byRender.set(render, {
-          mesh: { radius, center: [0, 0, 0] },
+          mesh: { radius, center: [0, 0, 0], positions: new Float32Array() },
           kind: 'material',
           kernel,
           centroid,
@@ -1063,7 +1078,7 @@ describe('useFoldPlacedPane', () => {
       const sceneAt = (centroid: Vec3, radius: number) => {
         const render = { cell_points: [-200, 200, 0, 200, -200, 0] };
         meshes.byRender.set(render, {
-          mesh: { radius, center: [0, 0, 0] },
+          mesh: { radius, center: [0, 0, 0], positions: new Float32Array() },
           kind: 'material',
           kernel,
           centroid,
@@ -2211,6 +2226,224 @@ describe('useFoldPlacedPane', () => {
       expect(Math.abs(dot(foldEyeDirection(faced), standing))).toBeCloseTo(1, 9);
       expect(faced.pitch).toBeCloseTo(-Math.PI / 2, 9);
       expect(faced.roll).toBe(0);
+    });
+
+    describe('the floor (fold-3d-hold-still.md L31–L34)', () => {
+      /** From the side where hinge_90's standing face hangs below the table's edge: its floor is under that edge. */
+      const BELOW_THE_EDGE = { yaw: -2.3, pitch: -0.6, roll: 0 };
+      /** The room a camera asked with `view` is turned in: its orbit's angles, the 2D camera's roll included. */
+      const roomOf = (v: OrbitView) => foldOrbitRotation(foldOrbitAnglesOfView(v));
+      /** A frame of the worker's, painted at `camera`. */
+      const bitmapOf = (camera: CameraUniforms) =>
+        ({
+          width: camera.width,
+          height: camera.height,
+          close: () => undefined,
+        }) as unknown as ImageBitmap;
+      /**
+       * The floor a frame shows lies under the paper it shows (L32): the paper's lowest point in `room`, as
+       * `camera` draws it, is on the floor. The square's point under it — (0, 0) at the room's −x and +y,
+       * 1.6 radii either side of the pivot (`FoldFloorPlacement`) — is drawn where that vertex is drawn.
+       */
+      function expectFloorUnderPaper(
+        floor: FoldFloorPlacement | null,
+        positions: Float32Array,
+        camera: CameraUniforms,
+        room: Mat3
+      ) {
+        expect(floor).not.toBeNull();
+        const back = transposeMat3(room);
+        let lowest: { view: [number, number, number]; room: Vec3 } | null = null;
+        for (let at = 0; at + 2 < positions.length; at += 3) {
+          const inView = toViewSpace(
+            positions[at]!,
+            positions[at + 1]!,
+            positions[at + 2]!,
+            camera
+          );
+          const inRoom = applyMat3(back, inView);
+          if (!lowest || inRoom[2] < lowest.room[2]) lowest = { view: inView, room: inRoom };
+        }
+        const half = (FOLD_FLOOR_EXTENT * camera.camDist) / FOLDED_3D_CAMERA_DISTANCE_FACTOR;
+        const [x, y] = applyHomography(
+          floor!.homography,
+          (lowest!.room[0] + half) / (2 * half),
+          (half - lowest!.room[1]) / (2 * half)
+        );
+        const [vx, vy] = projectViewPoint(lowest!.view, camera);
+        expect(Math.abs(x - vx)).toBeLessThan(1e-6);
+        expect(Math.abs(y - vy)).toBeLessThan(1e-6);
+      }
+
+      it('lies under the paper of each frame painted, at its camera, from what was asked with it: never ahead of the paper, a model turned over included (L31, L32)', () => {
+        const state = realState('hinge_90');
+        setFoldOrbit('fold-test', BELOW_THE_EDGE);
+        const { result, rerender } = render({ view: state.view, flat: null });
+        const layer = () => result.current!.layer!;
+        const setCamera = vi.fn();
+        act(() => layer().attach({ setCamera, invalidate: () => undefined }));
+        (layer().canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
+        const floor = layer().floor;
+        let told = 0;
+        const stop = floor.subscribe(() => {
+          told += 1;
+        });
+        act(() => layer().onFrame(frameAt(400, 300)));
+        // The camera last asked of the worker, as it draws a frame with it, and the room its orbit turns.
+        const asked = () => {
+          const [v, width, height, principal] = setCamera.mock.calls.at(-1)! as [
+            OrbitView,
+            number,
+            number,
+            [number, number],
+          ];
+          const mesh = state.rest;
+          return {
+            camera: drawnCamera(
+              { view: v, center: mesh.center, radius: mesh.radius, width, height, principal },
+              width,
+              height
+            ),
+            room: roomOf(v),
+          };
+        };
+        const paintAt = (camera: CameraUniforms) =>
+          act(() => layer().paint(bitmapOf(camera), camera));
+        // Asked, not yet painted: no floor before the paper on it.
+        const first = asked();
+        expect(floor.shown()).toBeNull();
+        paintAt(first.camera);
+        expectFloorUnderPaper(floor.shown(), state.rest.positions, first.camera, first.room);
+        const firstFloor = floor.shown();
+        expect(told).toBe(1);
+        // A drag asks for the next camera: the floor stays with the frame on screen until that camera's frame
+        // is painted, and the first camera's frame, late, leaves it where it is.
+        const orbit = result.current!.orbit()!;
+        act(() => {
+          orbit.down(at(100, 100));
+          orbit.move(at(160, 120));
+        });
+        const second = asked();
+        expect(second.room).not.toEqual(first.room);
+        expect(floor.shown()).toBe(firstFloor);
+        paintAt(first.camera);
+        expect(floor.shown()).toBe(firstFloor);
+        paintAt(second.camera);
+        expectFloorUnderPaper(floor.shown(), state.rest.positions, second.camera, second.room);
+        expect(told).toBe(2);
+        act(() => {
+          orbit.up(at(160, 120));
+        });
+        // Turned over: the orient the camera carries turns the paper, and so its lowest point.
+        rerender({
+          view: {
+            ...state.view,
+            cursorId: 's5',
+            shown: { cursor: 's5', preview: null, report: null },
+            summary: { ...summary(true), view: { flipped: true, rotation: 0 } },
+          },
+          flat: null,
+        });
+        const third = asked();
+        paintAt(third.camera);
+        expectFloorUnderPaper(floor.shown(), state.rest.positions, third.camera, third.room);
+        stop();
+      });
+
+      it('lies under the pane’s own picture at the camera that picture was built at, not while a build waits for the next frame (L31)', async () => {
+        const state = realState('hinge_90');
+        gpu.support = false;
+        setFoldOrbit('fold-test', BELOW_THE_EDGE);
+        const frame = frameAt(400, 300);
+        const { result } = render({ view: state.view, flat: null });
+        const layer = result.current!.layer!;
+        expect(layer.drawer).toBe('cpu');
+        const shownNow = () => ({
+          camera: gpuCamera(state.rest, frame),
+          room: foldOrbitRotation(foldOrbitOf('fold-test')!),
+        });
+        const before = shownNow();
+        const orbit = result.current!.orbit()!;
+        // The first picture is built at once; a drag's, asked within a frame of it, waits for the next frame.
+        act(() => {
+          layer.onFrame(frame);
+          orbit.down(at(100, 100));
+          orbit.move(at(160, 120));
+        });
+        expectFloorUnderPaper(
+          layer.floor.shown(),
+          state.rest.positions,
+          before.camera,
+          before.room
+        );
+        await nextFrame();
+        const after = shownNow();
+        expect(after.room).not.toEqual(before.room);
+        expectFloorUnderPaper(layer.floor.shown(), state.rest.positions, after.camera, after.room);
+        act(() => {
+          orbit.up(at(160, 120));
+        });
+      });
+
+      it('lies on the table under a flat state a preview keeps 3D, where the same camera turns its picture; none once the pane is flat (L31)', () => {
+        const state = realState('hinge_90');
+        setFoldOrbit('fold-test', BELOW_THE_EDGE);
+        const frame = frameAt(400, 300);
+        const { result, rerender } = render({ view: state.view, flat: null });
+        const floor = result.current!.layer!.floor;
+        act(() => result.current!.layer!.onFrame(frame));
+        const returnOp: FoldReturnOp = {
+          kind: 'unfold-to',
+          target: null,
+          source: { path: 'p', state: 'a', targetState: 'b' },
+        };
+        rerender({
+          view: {
+            ...view('s1', 'flat'),
+            placed: true,
+            shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null },
+          },
+          flat: flatPaper,
+        });
+        expect(result.current!.layer).not.toBeNull();
+        const placed = floor.shown();
+        expect(placed).not.toBeNull();
+        // A point of the table, drawn by the flat picture turned (`foldFlatHomography`) and by the floor: one place.
+        const pivot = foldMeshPivot(meshes.built as Parameters<typeof foldMeshPivot>[0], IDENTITY);
+        const turned = foldFlatHomography(
+          frame,
+          pivot,
+          foldOrbitView(foldOrbitOf('fold-test')!, foldHomeOrient(IDENTITY, KERNEL))
+        );
+        const half = FOLD_FLOOR_EXTENT * pivot.radius;
+        for (const [x, y] of [
+          [0, 0],
+          [1, 1],
+          [0.25, 0.8],
+          [0.6, 0.1],
+        ] as const) {
+          const [qx, qy] = [
+            frame.view.origin[0] + x * frame.view.ex[0] + y * frame.view.ey[0],
+            frame.view.origin[1] + x * frame.view.ex[1] + y * frame.view.ey[1],
+          ];
+          const picture = applyHomography(turned, qx, qy);
+          const room = [
+            pivot.kernelPerUnit * (x - pivot.display[0]),
+            pivot.kernelPerUnit * (y - pivot.display[1]),
+          ];
+          const onFloor = applyHomography(
+            placed!.homography,
+            (room[0]! + half) / (2 * half),
+            (half - room[1]!) / (2 * half)
+          );
+          expect(Math.abs(onFloor[0] - picture[0])).toBeLessThan(1e-6);
+          expect(Math.abs(onFloor[1] - picture[1])).toBeLessThan(1e-6);
+        }
+        // Back to 2D: the flat picture carries its own ground, and no floor is left for the next 3D state.
+        rerender({ view: view('s2', 'flat'), flat: flatPaper });
+        expect(result.current!.layer).toBeNull();
+        expect(floor.shown()).toBeNull();
+      });
     });
   });
 });

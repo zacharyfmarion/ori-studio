@@ -7,7 +7,7 @@
   background: var(--bg-primary);
 }
 
-/* Clear where there is no paper: what is under it shows (the Rotate tool's far rings, on the ground). */
+/* Clear where there is no paper: what is under it shows (the 3D pane's floor, on the ground, and the far rings). */
 .paper[data-ground='none'] {
   background: transparent;
 }

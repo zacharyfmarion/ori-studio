@@ -23,11 +23,6 @@
   pointer-events: none;
 }
 
-/* Under the paper, the pane's ground: the paper's own canvas is clear over it while the rings are up. */
-.rings[data-half='far'] {
-  background: var(--bg-primary);
-}
-
 .pill {
   position: absolute;
   top: 0;

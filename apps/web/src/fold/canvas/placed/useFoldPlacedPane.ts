@@ -89,6 +89,7 @@ import {
   type FoldKernelFrame,
   type FoldOrbitAngles,
   type FoldPaneFrame,
+  type FoldPlacedCameraRequest,
   type FoldPlacedPivot,
   type Vec3,
 } from './foldPlacedCamera';
@@ -100,6 +101,7 @@ import {
   type FoldPlacedCpuInputs,
 } from './foldPlacedCpuScene';
 import { foldFramePivot, foldFramedMesh, foldFrameReach } from './foldCameraFrame';
+import { foldFloorHeight, foldFloorSource, foldFloorUp, type FoldFloorBinding } from './foldFloor';
 import { foldPlacedMesh } from './foldPlacedMesh';
 import { foldPosedMesh } from './foldPlacedSpread';
 import {
@@ -176,6 +178,12 @@ export interface FoldPlacedLayer {
    * refused ink. Kept while the camera turns, so it turns with the model.
    */
   fills: SpatialFaceFills | null;
+  /**
+   * The floor under the paper (`implementation-plans/fold-3d-hold-still.md`,
+   * L31), as the frame on screen shows it: the 3D state's, at the paper's
+   * lowest point, or the table under a flat state a preview keeps 3D. Stable.
+   */
+  floor: FoldFloorBinding;
 }
 
 /**
@@ -279,6 +287,10 @@ function paneDevice(frame: FoldPaneFrame, point: Vec3): [number, number] {
 
 const pivotDevice = (frame: FoldPaneFrame, end: PivotEnd): readonly [number, number] =>
   'device' in end ? end.device : paneDevice(frame, end.display);
+
+/** The room a camera is turned in: its orbit's angles alone, the 2D camera's roll included (`foldOrbitRotation`). */
+const roomOf = ({ view }: FoldPlacedCameraRequest): Mat3 =>
+  foldOrbitRotation({ yaw: view.yaw, pitch: view.pitch, roll: view.roll ?? 0 });
 
 /** The newest value that was not null, kept across renders where it is, as of the last commit. */
 function useLastPresent<T>(value: T | null): T | null {
@@ -670,6 +682,8 @@ export function useFoldPlacedPane(options: {
   const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
   /** The Rotate tool's rings as each frame on screen shows them: told every camera asked for and painted. */
   const ringsSource = useMemo(() => foldRingsSource(), []);
+  /** The floor (L31) as each frame on screen shows it: told, as the rings are, every camera asked for and painted. */
+  const floorSource = useMemo(() => foldFloorSource(), []);
   const paint = useCallback(
     (bitmap: ImageBitmap, camera: CameraUniforms) => {
       const canvas = bitmapRef.current;
@@ -689,10 +703,11 @@ export function useFoldPlacedPane(options: {
       bitmap.close();
       drawnRef.current = camera;
       checkSettled();
-      // The rings with every frame, turning or not: they stay on the model while it turns (§5).
+      // The rings and the floor with every frame, turning or not: they stay with the model while it turns (§5, L31).
       ringsSource.painted(camera);
+      floorSource.painted(camera);
     },
-    [checkSettled, ringsSource]
+    [checkSettled, ringsSource, floorSource]
   );
   // The style's light, as Edit's folded figure and the Diagram's 3D pictures are lit (D14);
   // the spread a uniform on the mesh, as Pose poses it (D17). Set always: the core reads none as 1.
@@ -726,15 +741,18 @@ export function useFoldPlacedPane(options: {
    * once at the next animation frame, at the newest camera. An orbit reports
    * every pointer move, and near the face cap a build takes most of a second
    * (the PR's measurement), so a drag never queues one build a move behind it.
+   *
+   * Whether the picture on screen is this camera's: built now, or the same
+   * picture carried to it (a pan, a zoom); not while one waits to be built.
    */
   const paintCpu = useCallback(
     (
       frame: FoldPaneFrame & { userView: ViewTransform },
       request: ReturnType<typeof foldPlacedCamera>,
       orbitView: SimulatorOrbitView
-    ) => {
+    ): boolean => {
       const { mesh, amount, render, style: shownStyle } = live.current;
-      if (!mesh || !render) return;
+      if (!mesh || !render) return false;
       const posed = posedMesh(mesh, amount);
       const camera = foldPlacedCameraUniforms(request, posed);
       drawnRef.current = camera;
@@ -751,11 +769,8 @@ export function useFoldPlacedPane(options: {
         pivotAt,
         cuts,
       };
-      if (
-        cpuDeferredRef.current !== null ||
-        sameFoldPlacedCpuPicture(cpuRef.current?.inputs ?? null, inputs)
-      )
-        return;
+      if (cpuDeferredRef.current !== null) return false;
+      if (sameFoldPlacedCpuPicture(cpuRef.current?.inputs ?? null, inputs)) return true;
       if (performance.now() - cpuBuiltAtRef.current < FOLD_CPU_FRAME_MS) {
         cpuDeferredRef.current = requestAnimationFrame(() => {
           cpuDeferredRef.current = null;
@@ -763,7 +778,7 @@ export function useFoldPlacedPane(options: {
           cpuBuiltAtRef.current = -Infinity;
           pushRef.current();
         });
-        return;
+        return false;
       }
       let scene: PaperScene | null = null;
       try {
@@ -781,9 +796,24 @@ export function useFoldPlacedPane(options: {
       cpuRef.current = { inputs, shown: { scene } };
       cpuBuiltAtRef.current = performance.now();
       for (const listener of cpuListeners.current) listener();
+      return true;
     },
     [posedMesh]
   );
+  /** The floor's height (L32) for the paper as drawn, kept until the mesh, its pose or the orient moves. */
+  const floorHeightRef = useRef<{ mesh: Folded3dMesh; up: Vec3; height: number | null } | null>(
+    null
+  );
+  const floorHeight = useCallback((posed: Folded3dMesh, orient: Mat3): number | null => {
+    const up = foldFloorUp(orient);
+    const kept = floorHeightRef.current;
+    if (kept && kept.mesh === posed && kept.up.every((value, k) => value === up[k]))
+      return kept.height;
+    // One pass over the vertices, never one a frame: an orbit moves neither.
+    const height = foldFloorHeight(posed, up);
+    floorHeightRef.current = { mesh: posed, up, height };
+    return height;
+  }, []);
   useEffect(
     () => () => {
       if (cpuDeferredRef.current !== null) cancelAnimationFrame(cpuDeferredRef.current);
@@ -815,23 +845,42 @@ export function useFoldPlacedPane(options: {
           }
         : null
     );
-    const { pivot: meshPivot, on: is3d, flatShown: flat, drawer: by } = live.current;
-    if (!is3d || flat || !meshPivot) return;
+    const {
+      pivot: meshPivot,
+      on: is3d,
+      flatShown: flat,
+      drawer: by,
+      mesh: shownMesh,
+      amount,
+    } = live.current;
+    // No 3D layer, and so no floor: the flat pane, and the way back to it, whose picture carries its own ground.
+    if (!is3d) {
+      floorSource.clear();
+      return;
+    }
+    if (flat || !meshPivot) {
+      // A flat state a preview keeps 3D: the floor is the table, under its picture turned by the same camera.
+      if (warp) {
+        const request = foldPlacedCamera(frame, warp, orbitView, pivotAtRef.current);
+        floorSource.placed(
+          foldPlacedCameraUniforms(request, { center: [0, 0, 0], radius: warp.radius }),
+          roomOf(request),
+          -warp.kernelPerUnit * warp.display[2]
+        );
+      } else if (flat) floorSource.clear();
+      return;
+    }
     const request = foldPlacedCamera(frame, meshPivot, orbitView, pivotAtRef.current);
     lastPivotRef.current = [
       request.width / 2 + request.principal[0],
       request.height / 2 + request.principal[1],
     ];
     const rotation = viewRotationFor(request.view);
+    // The room, which the orbit alone turns (the 2D camera's roll included), never the turn the model is shown with.
+    const room = roomOf(request);
     const { ringsUp: rings, ringTurn } = live.current;
     if (rings) {
-      // The rings sit in the room, which the orbit alone turns (the 2D camera's roll included), never the turn
-      // the model is shown with; the fields' turn nests them (§5).
-      const room = foldOrbitRotation({
-        yaw: request.view.yaw,
-        pitch: request.view.pitch,
-        roll: request.view.roll ?? 0,
-      });
+      // The rings sit in the room; the fields' turn nests them (§5).
       ringsSource.asked(
         rotation,
         room,
@@ -839,22 +888,29 @@ export function useFoldPlacedPane(options: {
         FOLD_RING_RADIUS * meshPivot.radius
       );
     }
+    // The floor at the lowest point of the paper as this camera draws it: its orient carries the shown turn (L32).
+    const floor = shownMesh
+      ? floorHeight(posedMesh(shownMesh, amount), request.view.orient ?? IDENTITY)
+      : null;
     if (by === 'cpu') {
       // The pane's own picture is drawn at this camera now: its frame settles as a GPU frame does, for the picks' map.
       requestRef.current = { rotation, pivot: meshPivot };
-      paintCpu(frame, request, orbitView);
+      const onScreen = paintCpu(frame, request, orbitView);
       checkSettled();
       if (rings && drawnRef.current) ringsSource.painted(drawnRef.current);
+      // The floor with the picture on screen: one still to be built leaves it at the last one's camera.
+      if (onScreen && drawnRef.current) floorSource.placed(drawnRef.current, room, floor);
       return;
     }
     const runtime = runtimeRef.current;
     if (!runtime) return;
-    // The camera asked of the runtime: the frame it paints back settles when it shows this camera.
+    // The camera asked of the runtime: the frame it paints back settles when it shows this camera, and shows this floor.
     requestRef.current = { rotation, pivot: meshPivot };
+    floorSource.asked(rotation, room, floor);
     runtime.setCamera(request.view, request.width, request.height, request.principal);
     // The frame on screen, when it is of this camera's turn already (rings just up, a pan): the rings at once.
     if (rings && drawnRef.current) ringsSource.painted(drawnRef.current);
-  }, [paintCpu, checkSettled, ringsSource]);
+  }, [paintCpu, checkSettled, ringsSource, floorSource, floorHeight, posedMesh]);
   useLayoutEffect(() => {
     pushRef.current = push;
   }, [push]);
@@ -1391,9 +1447,10 @@ export function useFoldPlacedPane(options: {
             cpu,
             failed,
             fills,
+            floor: floorSource,
           }
         : null,
-    [mesh, onFrame, settings, paint, attach, drawer, cpu, failed, fills]
+    [mesh, onFrame, settings, paint, attach, drawer, cpu, failed, fills, floorSource]
   );
   const contentBounds = useMemo(
     () => (drawn3d && pivot && offset ? foldPlacedBounds(pivot, offset, reach) : null),

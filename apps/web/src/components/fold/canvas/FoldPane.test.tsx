@@ -117,6 +117,7 @@ function cpuLayer(
     cpu: { subscribe: () => () => undefined, shown: () => shown },
     failed: () => undefined,
     fills: null,
+    floor: { subscribe: () => () => undefined, shown: () => null },
   };
 }
 
