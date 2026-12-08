@@ -3,10 +3,10 @@
 The before/after bench for `implementation-plans/3d-view-performance.md`: what
 a 3D Fold state costs, in Node (counts and CPU) and in a browser (frames, the
 main thread, pixels), on any checkout and any model. Local and on demand,
-never in CI (CI runs only `png.test.mjs` and `trace.test.mjs`, through `npm
-run test:scripts`), no
-goldens: each side's results are saved under `artifacts/perf/<label>/`
-(ignored by git) and `compare.mjs` prints two labels side by side.
+never in CI (CI runs only the unit tests, `*.test.mjs`, through `npm run
+test:scripts`), no goldens: each side's results are saved under
+`artifacts/perf/<label>/` (ignored by git) and `compare.mjs` prints two
+labels side by side.
 
 Node 22 throughout (`~/.nvm/versions/node/v22.14.0/bin/node`; vitest and these
 scripts are not run on 26 here). Paths below are from the repository root.
@@ -112,7 +112,8 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
   both sides. Service workers are blocked, so a build cannot be served from
   another build's cache.
 - Phases (`--only a,b`): `open`, `orbit`, `zoom`, `pan`, `gl`, `trace`,
-  `settle`, `pick`, `hover`, `switch`, `pixels`, `diagram`. The header of
+  `settle`, `pick`, `hover`, `switch`, `rings` (below), `pixels`, `diagram`.
+  The header of
   `browser.mjs` says what each measures; input is synthetic pointer and wheel
   events dispatched on the pane at 120 Hz from a worker timer. `settle`,
   `pick` and `hover` aim at the paper, so they start from the fitted default
@@ -126,10 +127,12 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
   frame, and on request every call, the GPU timer (Chromium only: WebKit has
   no `EXT_disjoint_timer_query_webgl2`), draws as no-ops, or a readback;
   main-thread blocks from the gaps of a 4 ms worker ticker (WebKit has no Long
-  Tasks API; Chromium's `longtask` entries are kept beside them); and the rAF
-  cadence. A timing run wraps only draws and clears; `--no-shim` serves the
-  worker unchanged through the same route (results under `<model>-noshim/`),
-  to show what the wrapper costs. The route stays either way: loaded straight
+  Tasks API; Chromium's `longtask` entries are kept beside them); the rAF
+  cadence; and, in the `rings` phase only, the clears of 2D canvases
+  (`watchOverlays`). A timing run's WebGL wrapper wraps only draws and
+  clears; `--no-shim` serves the worker unchanged through the same route
+  (results under `<model>-noshim/`), to show what the wrapper costs. The
+  route stays either way: loaded straight
   from `vite preview`, WebKit refused the simulator worker under the page's
   COEP and the 3D view drew nothing.
 - The worker's frames are placed on the page's clock by their arrival
@@ -246,6 +249,73 @@ branch with Facing you merged, not main
 (`implementation-plans/fold-3d-hold-still.md`, Lane 7). Main's figures are a
 reference only.
 
+### Rotate in hand: `rings`
+
+The `rings` phase takes Rotate in hand on the 3D step (`r`, as a user does)
+and times what it costs there. Which Rotate the build has is read from the
+page: the 3D window with the rings' two canvases
+(`canvas[data-fold-rings="near"]` over the paper, `"far"` under it), or, on a
+build from before the rings, the 2D Rotate window. The checkout given to
+`--repo` must agree (it has `FoldRotateRings.tsx` or not), or the run is
+refused (`rings.mjs`, `ringsBuildOf`). Every row starts from one camera,
+`RINGS_CAMERA` (30° round from the front view and 20° above it, a raised
+flap's default view), set through the set-orbit route; a build without the
+route starts each row from its default view instead.
+
+- **Orbit with Rotate in hand**, 3 times: the orbit phase's 3 s drag,
+  pressed where no ring is (the pane's middle on a build without the rings).
+  The same figures as `orbit`; on a build with the rings, that no turn is
+  pending after it, and how often each rings canvas was redrawn.
+- **Ring drag**, after each orbit: the same 3 s path pressed on one ring, at
+  a point clear of the other rings and of every far half. The same figures,
+  the ring the pill names, and that a turn is pending; Esc puts the turn back
+  before the next row. A ring turns the model by whole degrees, so it presents
+  fewer frames than an orbit of the same path: compare the worker's frame,
+  the present gaps and a move's cost, not frames a second.
+- **Hover on that ring**, 3 times: 3 s of hover moves in a 3 px figure about
+  the point. The 3D view's frames (`frames3d`: presented, the worker's
+  renders, its frame records), which should be none; each rings canvas's
+  redraws; and clears of any other 2D canvas (`overlays.other`), which should
+  be none too.
+- **The far-half test** (`farTest`): hover moves at fixed points of six kinds
+  (`FAR_TEST_CLASSES`): empty, on a near half and on a far half, each off the
+  paper and over it, up to 4 points of each. Each point takes one move alone,
+  timed (`firstMovesMs`; the first on a far half readies the pose for the
+  test), then 5 rounds of 50 moves back to back, timed together
+  (`browser/inject.js`, `hoverBatches`). A move where the last one was
+  changes nothing on screen, so a batch is the app's work for a move. The
+  test's cost is a far half's move less a near half's, off the paper and over
+  it (`rings.mjs`, `farTestSummary`).
+
+The app gets no hook for this. The rings are found in what the page draws:
+their canvases are copied and the copies read, never the page's own canvases
+(`ringsSnapshot` in `browser.mjs`); each painted pixel is given the ring whose
+ink it wears, and the paper's bitmap says where the paper covers
+(`ringsLayout` in `rings.mjs`). Redraws are counted by wrapping
+`clearRect` while the phase runs (`watchOverlays`), on both sides alike: the
+rings clear a canvas before each draw. A canvas drawn without a clear, or a
+WebGL one, is not counted that way; the 3D view's are counted as frames.
+
+What it cannot measure:
+
+- the time from a pointer move to its picture on screen. The instruments see
+  a frame handed to a canvas, not displayed, and Event Timing reports neither
+  `pointermove` nor synthetic events, which are all the bench dispatches;
+- what React's share of a move is: a timed move is all its synchronous work;
+- the far-half test by itself: only as the difference of two kinds of point.
+  Every move also pays the pane's other handlers, so where the paper is small
+  the difference can be within the batches' spread: read it on the 956-face
+  model, beside each kind's spread (`farTest.classes`; the timer's step is
+  recorded, `timerResolutionMs`);
+- the compositor's work to show the two rings canvases, and in WebKit the
+  GPU's time at all (no timer query);
+- the desktop app: WebKit stands in for its engine, and Lane 7's desktop pass
+  is by hand.
+
+On a build without the rings, the orbit rows time another picture: Rotate in
+hand there shows the model turned an eighth of a turn, the tool's preview
+of its default amount.
+
 ## Campaign records: the face-cap states
 
 States no document opens, such as the 3D plan's face-cap states (4,096 faces,
@@ -301,6 +371,77 @@ another variant of a label, say what the WebGL wrapper costs:
 $NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model name> --after-model <model name>-noshim --engine chromium
 ```
 
+The `rings` phase's rows are under "Rotate in hand". A build without the
+rings has only its orbit rows there.
+
+## Lane 7: Hold still on 3D models
+
+The performance lane of `implementation-plans/fold-3d-hold-still.md` (§9),
+on the 956-face model read in place. Two comparisons, each against its own
+base:
+
+- **Browser**, Chromium and WebKit: the stage-1 feature tree (Facing you,
+  before the rings) against the branch. Both are in the facing convention,
+  so the timing phases time the same camera paths (Cameras, above). The
+  phases with no tool in hand (`open`, `orbit`, `zoom`, `pan`, `pick`,
+  `hover`, `switch`) should be within noise of the base; `rings` times Rotate
+  in hand.
+- **Node**: main against the branch, where the plan reads what the feature
+  costs against main across the two conventions: `engine.mjs`, and
+  `client.mjs` at the 12 cameras converted to each convention.
+
+The noise rule is the one under Load, above: foreground, `uptime` before
+each run, `--max-load 4`, base and after interleaved, and no lane while
+another measured bench runs on the machine. Three browser runs a side and
+engine; the Node scripts take `--reps 5`.
+
+```sh
+NODE=~/.nvm/versions/node/v22.14.0/bin/node
+MODEL="/path/to/the-956-face-model.osf"   # read in place
+BASE=<checkout at the stage-1 feature tree>
+AFTER=<checkout at the branch>
+MAIN=<checkout at main>
+OUT=<a folder outside every checkout>
+```
+
+Each checkout's wasm and packages are built from its own source first (Each
+side, above). The two browser builds go to folders of their own, never a
+checkout's `apps/web/dist`. `npm --prefix <checkout> --workspace
+@treemaker/web exec` runs vite in that checkout's `apps/web`, so each build is
+stamped with its own commit, which is its label:
+
+```sh
+npm --prefix "$BASE" --workspace @treemaker/web exec -- vite build --outDir "$OUT/dist-base" --emptyOutDir
+npm --prefix "$AFTER" --workspace @treemaker/web exec -- vite build --outDir "$OUT/dist-after" --emptyOutDir
+npm --prefix "$BASE" --workspace @treemaker/web exec -- vite preview --outDir "$OUT/dist-base" --port 5363 --strictPort    # in the background; kill it after
+npm --prefix "$AFTER" --workspace @treemaker/web exec -- vite preview --outDir "$OUT/dist-after" --port 5364 --strictPort  # in the background; kill it after
+```
+
+Then, from this checkout, base and after in turn, `uptime` before each:
+
+```sh
+PHASES=open,orbit,zoom,pan,pick,hover,switch,rings
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5363/ --osf "$MODEL" --engine chromium --run 1 --only $PHASES --max-load 4 --dist "$OUT/dist-base" --repo "$BASE"
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5364/ --osf "$MODEL" --engine chromium --run 1 --only $PHASES --max-load 4 --dist "$OUT/dist-after" --repo "$AFTER"
+# ... --run 2 and --run 3, base then after; then all six again with --engine webkit
+$NODE scripts/perf-3d/compare.mjs --base <base label> --after <after label> --model <model name>
+```
+
+The Node bench, base and after in turn, `uptime` before each:
+
+```sh
+$NODE scripts/perf-3d/setup.mjs --repo "$MAIN" --label <main label>
+$NODE scripts/perf-3d/setup.mjs --repo "$AFTER" --label <after label>
+$NODE scripts/perf-3d/engine.mjs --label <main label> --osf "$MODEL" --reps 5 --landmarks
+$NODE scripts/perf-3d/engine.mjs --label <after label> --osf "$MODEL" --reps 5 --landmarks
+$NODE scripts/perf-3d/client.mjs --label <main label> --model <model name> --reps 5
+$NODE scripts/perf-3d/client.mjs --label <after label> --model <model name> --reps 5
+$NODE scripts/perf-3d/compare.mjs --base <main label> --after <after label> --model <model name>
+```
+
+The plan's one desktop pass is by hand (`npm run dev:desktop`), on the same
+model: no script drives the desktop shell.
+
 ## Files
 
 | File | What |
@@ -309,8 +450,9 @@ $NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model 
 | `cameras.mjs` | The 12 fixed cameras as rotations, and their orbit angles in each convention |
 | `setup.mjs`, `engine.mjs`, `client.mjs` | The Node bench |
 | `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
+| `rings.mjs` | The `rings` phase's pure parts: which Rotate a build shows, where the rings lie on screen, the far-half test's cost |
 | `trace.mjs` | Busy time per thread of a Chrome trace (`browser.mjs`'s `trace` phase) |
 | `records.mjs`, `browser/records-page.js` | Campaign records (the face-cap states) drawn in a browser |
 | `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |
 | `compare.mjs` | Two labels side by side |
-| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs` | Unit tests for the codec, the diff, the statistics, the trace's busy time and the cameras in both conventions |
+| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs`, `rings.test.mjs` | Unit tests for the codec, the diff, the statistics, the trace's busy time, the cameras in both conventions, and the rings' layout and far-half summary on synthetic pictures |

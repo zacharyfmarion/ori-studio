@@ -33,6 +33,9 @@ const rows = (r, phase) => r.phases?.[phase]?.rows ?? [];
 const diagram = (r) => r.phases?.diagram ?? {};
 const perSecond = (row) => (row.frames ? (row.frames.during / row.activeMs) * 1000 : 0);
 const glRow = (r, k) => rows(r, 'gl')[k];
+/** The `rings` phase's rows of one kind: `orbit`, `ringDrag` or `hover` (none of the last two on a build without the rings). */
+const rings = (r, kind) => r.phases?.rings?.[kind] ?? [];
+const farTest = (r) => r.phases?.rings?.farTest;
 
 /** [section, metric, unit, value of one run] */
 const BROWSER = [
@@ -185,6 +188,107 @@ const BROWSER = [
           .filter((x) => x.to === '3D step')
           .map((x) => max(x.blocksOver50.map((b) => b[1])) ?? 0)
       ),
+  ],
+  // Rotate in hand (the `rings` phase), every row from one camera. A build
+  // without the rings has only the orbit rows, beside its 2D window.
+  [
+    'Rotate in hand',
+    'Orbit: presented frames a second',
+    'fps',
+    (r) => median(rings(r, 'orbit').map((x) => x.present.fps)),
+  ],
+  [
+    'Rotate in hand',
+    'Orbit: worker frame',
+    'ms',
+    (r) => median(rings(r, 'orbit').map((x) => x.worker?.renderAvgMs)),
+  ],
+  [
+    'Rotate in hand',
+    'Orbit: present gap p95',
+    'ms',
+    (r) => median(rings(r, 'orbit').map((x) => x.present.gapMs?.p95)),
+  ],
+  [
+    'Rotate in hand',
+    'Orbit: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(rings(r, 'orbit').map((x) => x.driver?.moveCost?.mean)),
+  ],
+  // A ring turns the model by whole degrees, so it presents fewer frames than an orbit of the same path.
+  [
+    'Rotate in hand',
+    'Ring drag: presented frames a second',
+    'fps',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.present.fps)),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: worker frame',
+    'ms',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.worker?.renderAvgMs)),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: present gap p95',
+    'ms',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.present.gapMs?.p95)),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: longest main-thread block during the drag',
+    'ms',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.main.blocksDuring.longestMs)),
+  ],
+  // Any frame of the 3D view during a hover on a ring is one too many: the worst of three.
+  [
+    'Rotate in hand',
+    'Hover on a ring: 3D frames presented, worst of 3',
+    '',
+    (r) => max(rings(r, 'hover').map((x) => x.frames3d?.presented)),
+  ],
+  [
+    'Rotate in hand',
+    'Hover on a ring: other 2D canvases cleared, worst of 3',
+    '',
+    (r) => max(rings(r, 'hover').map((x) => x.overlays?.other?.during)),
+  ],
+  [
+    'Rotate in hand',
+    "Hover on a ring: the near rings canvas's redraws a second",
+    '/s',
+    (r) => median(rings(r, 'hover').map((x) => (x.overlays?.near.during / x.activeMs) * 1000)),
+  ],
+  [
+    'Rotate in hand',
+    'Hover on a ring: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(rings(r, 'hover').map((x) => x.driver?.moveCost?.mean)),
+  ],
+  // The far-half test's own cost: a hover move on a far half less one on a near half (rings.mjs, `farTestSummary`).
+  [
+    'Rotate in hand',
+    'Far-half test off the paper (far half less near half, a move)',
+    'µs',
+    (r) => farTest(r)?.testCost.open,
+  ],
+  [
+    'Rotate in hand',
+    'Far-half test over the paper (far half less near half, a move)',
+    'µs',
+    (r) => farTest(r)?.testCost.covered,
+  ],
+  [
+    'Rotate in hand',
+    'Far-half test: first move on a far half (readies the pose)',
+    'ms',
+    (r) => farTest(r)?.firstFarMoveMs,
   ],
   [
     'Diagram',
