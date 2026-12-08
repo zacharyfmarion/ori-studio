@@ -820,7 +820,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 - [x] Snap branch pushed with its review fixed (d7a8e270f), as draft PR #751 into main.
 - [x] `claude/fold-3d-hold-still`: main and the snap branch merged in; this plan replaces the old one in `implementation-plans/fold-3d-hold-still.md`; pushed without force.
-- [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Rust disk rules, Node 22 vitest, owner models in place.
+- [x] Agent briefs follow section 11: worktree, setup, forbidden commands, Rust disk rules, Node 22 vitest, owner models in place.
 
 ### Wave 1, stage 1
 
@@ -889,12 +889,12 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [x] Absolute `CAMERA_ORBITS`.
   - [x] Angles per checkout.
   - [x] A camera-by-rotation path for the pixels phase.
-- [ ] Tests.
+- [x] Tests.
   - [x] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
   - [x] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
   - [x] The switch enters from and leaves to the front view.
   - [x] A re-base keeps the eye with display y up.
-  - [ ] Re-pinned tests are listed in the PR, with the reason for each.
+  - [x] Re-pinned tests are listed in the PR, with the reason for each: #760's body, "Re-pinned tests, with reasons".
 - [x] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
 - [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-facing`, fb3cafb4c). The fix round's sync first merged the feature branch at 7bd0734d2; its conflicts were #755's formatting and `.hashes.json`, regenerated with `i18n:stamp`. The review had no must-fix; its four should-fixes are in:
   - [x] The bench's README and Lane 6 say that across the two conventions only the 12 `fold-camera-*.png` compare; the Diagram Pose picture and `captures.mjs` scenes compare within one convention.
@@ -910,7 +910,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Stage-1 proof, against the feature branch's head before the merge (7bd0734d2), not main:
   - Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`.
   - Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side). Every row is identical, the 687 3D Repeats and each run's own checks included. The default eye the harness sends moved by 10° to 54° at every one of the 77 landed 3D states, so the new default view changed no 3D Repeat answer in these files.
-- [ ] Integration PR into the feature branch, merged.
+- [x] Integration PR into the feature branch, merged: #760, as 5fe953a08.
 - Until C lands, the pane shows a stored `rotate-3d` state untilted (section 4, "Wire"), while the card and Diagram cameras and the FOLD export already compose the tilt. Only a file can hold such a step before C, since no tool makes one.
 
 ### Wave 1, stage 2
@@ -1019,8 +1019,20 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 #### Stage 2 integration
 
-- [ ] C and D merged into the feature branch on local green.
-- [ ] Check: for the fold after a `rotate-3d`, the strip's words and its "before" card say the same letters. Both must read the view `foldStepLandsStraightOn` gives: C's default view and D's cards.
+- [x] C and D merged into the feature branch on local green. Merged on `claude/fold-3d-hold-still-s2`, which the integration PR brings into the feature branch: C at 62a5711a2, then D at 6738d6a18, each with `--no-ff`, from the stage-1 head 5fe953a08.
+  - C merged without a conflict. D had two. In `.hashes.json` both sides appended keys to each target locale; it was regenerated with `i18n:stamp` over the merged catalogs, and equals the three-way union of both sides' hashes, key for key. In `useFoldCanvasVerbs.ts` both sides added `rotate-3d` to the pick depth's turns, C as a third kind check and D as `isFoldTurnOp`; D's predicate is kept. This plan merged without a conflict.
+  - Green: typecheck, eslint on every changed file, vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram`, `src/components/ui`, `src/keyboard`, `src/analytics`, `src/i18n` and `src/lib/steps` (664 files, 7,997 tests), `i18n:check`, `format:check`, and `test:scripts` (107). No crate changed, and the wasm bridges are byte-identical to the stage-1 head's.
+- [x] Check: for the fold after a `rotate-3d`, the strip's words and its "before" card say the same letters. Both must read the view `foldStepLandsStraightOn` gives: C's default view and D's cards. On the merge they did not: C's pane and D's Diagram card saw such a state straight on, but the strip's words, its card picture and Repeat's eye still read L9's default view, so the fold after a turn could be a Mountain in the strip and a Valley on its card. Every reader now asks `foldStepLandsStraightOn`:
+  - the strip's sides (`useFoldPlacedSides` keeps a state's sides at both of its card's eyes, `foldCardEye`);
+  - its card picture, whose source says `straightOn` and whose key names it;
+  - `foldPlacedCardCamera` and `foldStateDefaultView`;
+  - Repeat's eye, and its preview creases' letters;
+  - C's pane and Import CP, through `foldLandedDefaultView`, which takes the predicate's answer instead of an op kind.
+
+  `useFoldSequenceView.wasm.test.tsx` pins it ("says the fold after a 3D turn by the letters its Diagram card reads"): it failed on the merge and passes now.
+- Stage-2 proof, against the stage-1 head (5fe953a08):
+  - Bench pixels (`scripts/perf-3d`, `--only pixels`, Chromium): 0 of 12 captures differ on `raise-flap-3d.osf`, the bench model and the penguin.
+  - A browser pass of the merged build (Chromium) on `raise-flap-3d.osf` and the penguin, with no console errors. A ring drag and Apply add one `rotate-3d` step, which the strip and the Step pane say, and on the penguin it lands as previewed, pixel for pixel. Set upright, Apply, then Undo puts the eye back, and Reset view after Set upright goes to the new upright, both with 0 pixels changed. Repeat over the turn is refused with its notice; where the range's start has no matching pair of sides, the window says that first. The Diagram's Add from Fold shows the turn as a picture-and-words card. A fold after the turn keeps the model turned, on `raise-flap-3d.osf`.
 - [ ] Integration PR into the feature branch, merged.
 
 ### Wave 1, stage 3 — proof and the final PR (≈2 agent-days)
