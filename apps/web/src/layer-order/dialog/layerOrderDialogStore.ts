@@ -22,8 +22,12 @@ import { dialogOpener } from '../../components/ui/useModalDialog';
 import type {
   LayerOrderApplied,
   LayerOrderHeldAnswer,
+  LayerOrderLook,
   LayerOrderRequest,
 } from '../../lib/layerOrder/layerOrderRequest';
+
+/** A side of the paper, as the request's look names one. */
+type LayerOrderSide = LayerOrderLook['side'];
 
 /**
  * How a Layer order dialog ended, as its host hears it. **Only `applied`
@@ -39,6 +43,14 @@ import type {
  * Apply that only turned is still `unchanged` (D16). Left out when the turn is
  * the request's; never on any other outcome.
  *
+ * **The side.** `applied` and `unchanged` carry `side` when the folded pane
+ * shows the other side of the paper at Apply than the request's `look.side`
+ * (`implementation-plans/fold-import-dialog-side.md`). A host that can shows
+ * its picture from it, turned over after the turn (the dialog draws the other
+ * side as that side's picture turned, then mirrored); Fold's Import CP stores
+ * it on the import. A side alone writes no record either. Left out for the
+ * request's side.
+ *
  * **The held face** (`LayerOrderRequest.held`). When the Hold still pin moved
  * it, Apply always writes, so it answers `applied` even with no constraint
  * changed (the plan's build decision 8), with `held`: the host folds again
@@ -46,7 +58,8 @@ import type {
  * when `held.sideChanged`), shows the new fold from its rest side
  * (`LayerOrderHeld.restSide`, its front unless the host said otherwise, D5),
  * and turns it to `turnDeg`, which is then always set and in the new fold's
- * terms: clockwise on screen from that side.
+ * terms: clockwise on screen from that side. Its `side`, then in the new
+ * fold's terms too, is there when the Side control left the other side.
  */
 export type LayerOrderDialogOutcome =
   /** Apply, with something to write. */
@@ -54,6 +67,7 @@ export type LayerOrderDialogOutcome =
       readonly kind: 'applied';
       readonly applied: LayerOrderApplied;
       readonly turnDeg?: number;
+      readonly side?: LayerOrderSide;
       readonly held?: undefined;
     }
   /**
@@ -64,10 +78,11 @@ export type LayerOrderDialogOutcome =
       readonly kind: 'applied';
       readonly applied: LayerOrderApplied;
       readonly turnDeg: number;
+      readonly side?: LayerOrderSide;
       readonly held: LayerOrderHeldAnswer;
     }
-  /** Apply that changed no order: the host writes no layer order (D16), only the turn when there is one. */
-  | { readonly kind: 'unchanged'; readonly turnDeg?: number }
+  /** Apply that changed no order: the host writes no layer order (D16), only the turn and the side when there are. */
+  | { readonly kind: 'unchanged'; readonly turnDeg?: number; readonly side?: LayerOrderSide }
   /** Cancel, the close button, Escape, a press on the backdrop, or the app letting go of the dialog. */
   | { readonly kind: 'cancelled' }
   /** Another Layer order dialog is open; this ask never opened one. */

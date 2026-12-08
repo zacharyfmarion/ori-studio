@@ -167,6 +167,7 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
         spot: [0.25, 0.25],
         turn_deg: 0.0,
         starting_face_id: 1,
+        side: None,
     };
     assert!(
         imports

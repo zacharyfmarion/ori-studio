@@ -59,6 +59,20 @@ export function stats(runs) {
 }
 
 /**
+ * Whether two sides' runs are within noise of each other, by the bench's
+ * coarse rule: their ranges across runs, [min, max], overlap ('within'), or
+ * one side's every run lies past the other's ('beyond'). With three runs a
+ * side it is a generous rule: 'beyond' says no run of one side came near the
+ * other. Null when a side has no value.
+ */
+export function noise(base, after) {
+  const a = stats(base);
+  const b = stats(after);
+  if (!a.n || !b.n) return null;
+  return a.min <= b.max && b.min <= a.max ? 'within' : 'beyond';
+}
+
+/**
  * Run `f` `reps` times (after `warm` untimed runs), each with a fresh input
  * from `setup` when given. A run longer than `stopAfterMs` ends the
  * repetitions there (`truncated`), so one pathological run cannot hold the
@@ -96,13 +110,13 @@ export function machine() {
 /** The 1, 5 and 15 minute load averages, as `uptime` prints them. */
 export const load = () => loadavg().map((x) => Math.round(x * 100) / 100);
 
-/** Milliseconds for a table: two decimals under 10, one under 100, none above. */
+/** Milliseconds for a table: two decimals under 10, one under 100, none above (a difference may be negative). */
 export const fmt = (ms) =>
   ms === undefined || ms === null
     ? '-'
-    : ms < 10
+    : Math.abs(ms) < 10
       ? ms.toFixed(2)
-      : ms < 100
+      : Math.abs(ms) < 100
         ? ms.toFixed(1)
         : ms.toFixed(0);
 

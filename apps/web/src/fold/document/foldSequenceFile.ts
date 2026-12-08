@@ -428,7 +428,8 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   // before it knew the kind, so it locks the step and its subtree.
   ['rotate-3d', new Set(['kind', 'turn'])],
   // `heldAt`, which no build before it knew: the face a first import holds still;
-  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state.
+  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state;
+  // `turnedOver`, one the Layer order dialog showed from the other side.
   [
     'cp-jump',
     new Set([
@@ -438,6 +439,7 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
       'origin',
       'source',
       'turnDeg',
+      'turnedOver',
       'heldAt',
       'up',
       'spatial',
@@ -686,6 +688,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       ) {
         return null;
       }
+      // The dialog's Side on the import: turned over says so with `true` alone.
+      const { turnedOver } = value;
+      if (turnedOver !== undefined && turnedOver !== true) return null;
       // The face it holds still: a sheet point, two finite numbers. One that does not read
       // would land the step from another face than its author's, so the step locks instead.
       const heldAt = value.heldAt === undefined ? undefined : readPoint(value.heldAt);
@@ -693,9 +698,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // After a 3D state, the side of the root face that faces the viewer.
       const up = value.up === undefined ? undefined : readPaperSide(value.up);
       if (up === null) return null;
-      // A step that lands a 3D state says so with `true` alone, and is never turned.
+      // A step that lands a 3D state says so with `true` alone, and is never turned, nor turned over.
       const { spatial } = value;
-      if (spatial !== undefined && (spatial !== true || turnDeg)) return null;
+      if (spatial !== undefined && (spatial !== true || turnDeg || turnedOver)) return null;
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
         ? {
             kind,
@@ -712,6 +717,7 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
                 }
               : {}),
             ...(turnDeg ? { turnDeg } : {}),
+            ...(turnedOver ? { turnedOver } : {}),
             ...(heldAt ? { heldAt } : {}),
             ...(up ? { up } : {}),
             ...(spatial ? { spatial } : {}),
@@ -1588,6 +1594,7 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         origin: op.origin,
         ...(op.source ? { source: { ...op.source } } : {}),
         ...(op.turnDeg ? { turnDeg: op.turnDeg } : {}),
+        ...(op.turnedOver ? { turnedOver: true } : {}),
         ...(op.heldAt ? { heldAt: writePoint(op.heldAt) } : {}),
         ...(op.up ? { up: op.up } : {}),
         ...(op.spatial ? { spatial: true } : {}),

@@ -248,24 +248,80 @@ describe('NumberField', () => {
     expect(field(stepped).input.hasAttribute('data-number-field')).toBe(true);
   });
 
-  // A number input's own width ignores its value, so a hidden copy of the
-  // draft sizes the number: the field is as wide as what it shows.
-  it('sizes the number to its draft, and to two digits at least', () => {
+  // A number input's own width ignores its value, so a hidden sizer sets the
+  // number's: two digits of room at least, and the draft's own past that.
+  it('sizes the number to two digits at least, and to a longer draft', () => {
     const view = render(
       <Harness initial={2} min={undefined} max={undefined} normalize={undefined} />
     );
     const { input } = field(view);
     const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
-    expect(sizer()?.textContent).toBe('02');
+    expect(sizer()?.textContent).toBe('00');
 
     type(input, '4096');
     expect(sizer()?.textContent).toBe('4096');
   });
 
-  it('makes room for minChars digits when asked', () => {
-    const view = render(<Harness initial={5} minChars={4} />);
-    const sizer = field(view).input.parentElement?.querySelector('[aria-hidden="true"]');
-    expect(sizer?.textContent).toBe('0005');
+  // A point is narrower than a digit: sized by its draft, 0.25 would sit in a
+  // narrower field than 1 does, and the buttons would move as it stepped.
+  it('makes room for minChars digits when asked, whatever the number holds', () => {
+    const view = render(
+      <Harness initial={5} min={undefined} max={undefined} normalize={undefined} minChars={4} />
+    );
+    const { input } = field(view);
+    const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
+    expect(sizer()?.textContent).toBe('0000');
+
+    type(input, '0.25');
+    expect(sizer()?.textContent).toBe('0000');
+
+    type(input, '1.125');
+    expect(sizer()?.textContent).toBe('1.125');
+  });
+
+  // Shift's big step and the room for minChars digits meet on a fractional
+  // field: stepped a quarter at a time, or a whole one with Shift, it keeps
+  // its room whatever point the value holds, so its buttons never move.
+  it('keeps its room while Shift steps a fractional field by its big step', () => {
+    const onCommit = vi.fn();
+    const view = render(
+      <Harness
+        initial={0.25}
+        step={0.25}
+        bigStep={1}
+        minChars={4}
+        min={undefined}
+        max={undefined}
+        normalize={undefined}
+        onCommit={onCommit}
+      />
+    );
+    const { input, up, down } = field(view);
+    const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]')?.textContent;
+    expect(sizer()).toBe('0000');
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(1.25);
+    expect(sizer()).toBe('0000');
+    press(input, 'ArrowUp');
+    expect(onCommit).toHaveBeenLastCalledWith(1.5);
+    expect(sizer()).toBe('0000');
+    act(() => down?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(0.5);
+    expect(sizer()).toBe('0000');
+    for (let k = 0; k < 10; k += 1) {
+      act(() => up?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    }
+    expect(onCommit).toHaveBeenLastCalledWith(10.5);
+    expect(sizer()).toBe('0000');
+    // Longer than that room, the field widens to the number, as it always has.
+    act(() => up?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(10.75);
+    expect(sizer()).toBe('10.75');
   });
 
   it('shows the unit inside the field, after the number', () => {

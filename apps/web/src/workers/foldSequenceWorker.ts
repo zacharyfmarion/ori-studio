@@ -569,9 +569,16 @@ const api = {
     return changing((calls) => calls.importPickLayerOrder(importHandle, digest, relations, held));
   },
 
-  /** Turn an import opened onto the Layer order dialog (its Rotate): every step it lands stores the turn. */
-  async importTurn(importHandle: number, turnDeg: number): Promise<FoldImportLayerOpening['look']> {
-    return changing((calls) => calls.importTurn(importHandle, turnDeg));
+  /**
+   * Show an import opened onto the Layer order dialog as the dialog showed it at Apply (its Rotate,
+   * and its Side: `side` undefined for the side it opened on): every step it lands stores both.
+   */
+  async importTurn(
+    importHandle: number,
+    turnDeg: number,
+    side?: FoldPaperSide
+  ): Promise<FoldImportLayerOpening['look']> {
+    return changing((calls) => calls.importTurn(importHandle, turnDeg, side));
   },
 
   /** Adjust order: the Layer order dialog's opening on a held state's own paper, its order drawn over Edit's faces. */

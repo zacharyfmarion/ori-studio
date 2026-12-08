@@ -403,6 +403,7 @@
       "crimpFlap": "Hacer crimp solo en la solapa {{number}}",
       "crimpThisFlap": "Hacer crimp solo en esta solapa",
       "foldOntoLine": "Plegar el borde sobre la línea en su lugar",
+      "foldThroughPoint": "Plegar pasando por el punto",
       "foldTo": "Plegar hasta {{angle}}, donde toca",
       "includeFlap": "Incluir la solapa {{number}}",
       "includeFlaps_one": "Incluir {{count}} solapa",
@@ -731,8 +732,16 @@
         "title": "Demasiado cerca de plano"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "La línea pasa por puntos del papel que no están del todo en línea recta, así que no puede pasar exactamente por todos ellos.",
+          "title": "Puntos no del todo alineados"
+        },
         "text": "La línea pasa justo al lado de un punto del papel: demasiado cerca para plegar limpiamente, demasiado lejos para pasar por él.",
-        "title": "Demasiado cerca de un punto"
+        "title": "Demasiado cerca de un punto",
+        "tooClose": {
+          "text": "Los puntos por los que pasa esta línea están demasiado juntos para fijar su dirección: alineada exactamente con ellos, giraría más allá de otro punto del papel.",
+          "title": "Puntos demasiado juntos"
+        }
       },
       "needsUp": {
         "text": "Este pliegue deja el papel plano en otro sitio, y nada indica qué cara debe quedar arriba.",

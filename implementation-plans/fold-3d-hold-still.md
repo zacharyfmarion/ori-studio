@@ -94,7 +94,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L10 — Set upright, in the Rotate window (from the owner's 2026-12-03 note).**
   - The picture does not move at the press. The press folds the eye's turn, and any pending ring turn, into the pending turn, resets the three fields to 0, and brings the eye level at yaw 0.
   - It records nothing by itself. Apply records the whole pending turn as one `rotate-3d` step, so Set upright followed by a ring tweak is one step.
-  - It announces on every press, as Edit's surfaces do.
+  - It counts every press, as Edit's surfaces do, but shows no toast (L29).
   - Until the user next moves the eye, Cancel, or Undo right after the Apply, puts the eye back where it was before the press, so the picture returns exactly (Q5, built as mockup v3 did it).
 - **L11 — Answered (Q1): a turn right after a spatial Import CP is a step of its own** (owner, 2026-12-03). Joining it into the import step is deferred.
 - **L12 — The stored form.**
@@ -115,7 +115,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L16 — Analytics.**
   - A new event, `fold model turned`, with the enum properties `input` and `axes`.
   - `fold step added` gains `rotate_3d`.
-  - Set upright reuses `announceUprightSet`.
+  - Set upright sends `model upright set` through `countUprightSet`, the count half of `announceUprightSet`, without its toast (L29).
 - **L17 — Names (provisional).** The op kind is `rotate-3d` and its payload `turn`.
 - **L18 — The flat Rotate window steps like the 3D one (Q6).** Its degrees field steps by 1°, and by 15° with Shift, so one tool has one set of keys. The Diagram's Rotation slider keeps its steps.
 - **L19 — Diagram cards for turns.**
@@ -135,6 +135,11 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L28 — A turn is seen straight on (from the owner's 2026-12-03 note).**
   - Reset view on a `rotate-3d` state goes to the front view: the turn chose the model's front. So does Reset view while a turn is pending, so after Set upright it comes back to the new upright.
   - Every other state keeps L9's default view, read from the home after earlier turns.
+- **L29 — No toast for Set upright in Fold's 3D Rotate window (stage 3, 2026-12-07).**
+  - The shared toast, "Up direction set — drag to turn around it", comes up bottom-right (`App.tsx:245`) for 4 s. There it covered the window's own Set upright, Cancel and Apply row, as branch C's screenshot after a press on the penguin showed.
+  - The window answers the press itself: the three fields read 0 from the new up, and the rings are drawn as the eye now sees them, straight on.
+  - So the press is counted without the toast. `apps/web/src/lib/uprightFeedback.ts` splits `countUprightSet()` out of `announceUprightSet(t)`, which calls it. The window's verb calls only the count (`useFoldPlacedTurn.ts`). Every other surface keeps its toast, and every press on every surface still sends `model upright set` once.
+  - The toaster does not move, no other toast changes, and nothing is restyled.
 
 ### 3. Facing you (Wave 1, branch B)
 
@@ -412,7 +417,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
   - The fields go to 0, so they and the rings measure from the new upright.
   - In the same frame the orbit becomes `FOLD_FRONT_VIEW`, so the picture does not move.
   - A second press composes again in the same way.
-  - Every press calls `announceUprightSet(t)` (`apps/web/src/lib/uprightFeedback.ts:23`). That shows the toast `toasts:upright.set` ("Up direction set — drag to turn around it") and sends `model upright set`, as Edit's surfaces do (`useInlineSimulations.ts:222`, `useFoldedFigures.ts:929`, `SimulatorPanel.tsx:417`, `useDiagramLinkedPose.ts:335`). It happens even when nothing turns.
+  - Every press calls `countUprightSet()` (`apps/web/src/lib/uprightFeedback.ts:43`, from `useFoldPlacedTurn.ts:222`). That sends `model upright set`, as Edit's surfaces do (`useInlineSimulations.ts:222`, `useFoldedFigures.ts:929`, `SimulatorPanel.tsx:417`, `useDiagramLinkedPose.ts:335`). It happens even when nothing turns. Edit's surfaces call `announceUprightSet(t)`, which also shows the toast `toasts:upright.set`; this window shows none, because the toast covered its own Set upright, Cancel and Apply (L29). Built through stage 2 with the toast; stage 3 took it out.
   - Example: the penguin seen from about 80° above gives P with frontBack 80.18°, leftRight −10.13° and spin 1.74°.
 - **Apply.**
   - It records one `rotate-3d` step with `foldTurnOf(T·P)`, only when T·P is more than 1e-7 rad from the identity. Otherwise Apply is disabled.
@@ -526,13 +531,15 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
    - Also capture the folded pane at every step of three sequences: flat-only, mixed, and the penguin (in place). Flat steps, and 3D steps at the front view, must be identical.
 7. **Performance.** Use the 956-face model, read in place, in Chrome and WebKit, base against branch.
    - The base is the stage-1 feature tree (the feature branch with A and B merged), not main. The bench's timing phases start from each build's own default view, and a drag turns the eye about the paper's normal in main's table convention but about the paper's up under Facing you. So main against the branch would time different camera paths over different pictures (`scripts/perf-3d/README.md`, Cameras).
-   - What stage 1 itself costs against main is read from the Node bench, which compares across conventions: `engine.mjs`, and `client.mjs` at its 12 converted cameras.
+   - Both browser sides carry the same main. The stage-1 tree sits on main c60ce1c75, and a later main replays this model to other states (at b4e6cbdd7 both steps come out `changed`, with 400 crease marks against 414). So the branch is measured at stage 2's merge, 9411f58c8, on the same main, not at a head with a later main merged in. Before any browser run, `same-state.mjs` must find both sides replaying the model to the same states: the same step statuses, crease marks and aux pieces, and every 3D scene byte for byte (`engine.mjs --reps 1` on each side; README, Lane 7).
+   - What stages 1 and 2 cost against main is read from the Node bench, which compares across conventions: main against the branch with main merged, its fold bridge built from its own crates; `engine.mjs`, and `client.mjs` at its 12 converted cameras.
    - The bench's phases with no tool in hand: open, orbit, zoom, pan, pick, hover and switch.
-   - A new `rings` phase:
-     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on the base;
-     - 3D frames per second while hovering the rings, which must stay 0;
-     - ring-drag frame time against an orbit drag of the same length;
+   - A new `rings` phase, every row from one camera and one press point:
+     - orbit frames per second, worker frame, a move's cost, the main thread's blocks and the present gaps with Rotate in hand, each beside the same orbit with no tool in hand. What the rings cost an orbit is the branch's in hand less its control, read on the main thread as well as in the worker (in Chromium a frame can be bound by the GPU process rather than the worker). The base's Rotate in hand shows the model turned an eighth, its 2D preview (in a taller frame on the raised flap), so its rows in hand are not set against the branch's;
+     - 3D frames while hovering the rings, and across the far-half test's batches, which must stay 0;
+     - ring-drag frame time against an orbit drag of the same length: the worker's frame and a move's cost, since the whole-degree steps set a ring drag's frames per second and present gaps;
      - the far-half test's cost per pointer move.
+   - Base and after interleaved with the order turning about (base then after, after then base, base then after), from the measuring agent's own checkouts.
    - One manual pass in the desktop app (`npm run dev:desktop`).
    - Today's figures for reference, main's in the table convention: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move the base's numbers beyond noise.
 8. **QA.**
@@ -563,9 +570,9 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
   - `input`: what made the turn: 'rings', 'fields', 'set_upright', or 'mixed' for more than one of them;
   - `axes`: 'front_back', 'left_right', 'spin' or 'several', read from the recorded turn.
 
-  It carries no angles: an orientation is a measured value about someone's design (`uprightFeedback.ts:20-21`).
+  It carries no angles: an orientation is a measured value about someone's design (`uprightFeedback.ts:30-31`).
 - **`fold step added`** (`trackFoldStepAdded`, `trackFold.ts:94`). `FoldStepAddedOpKind` (`events.ts:36-65`) gains `rotate_3d`. `foldTurnCommit.ts` fires it when it adds a step, as `foldCommands.ts:162-163` and `useFoldCanvasVerbs.ts:420` do.
-- **`model upright set`** (`events.ts:1751`) is sent through `announceUprightSet(t)` on every press. It gets no new property.
+- **`model upright set`** (`events.ts:1678`) is sent through `countUprightSet()` on every press, with no toast (L29). It gets no new property.
 - **`fold view orbited`** is unchanged.
 - **`docs/analytics.md`** lists the new event and the new op kind.
 
@@ -579,7 +586,7 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
 - The Repeat refusal.
 - The Pose label, per Q7.
 
-The toast reuses `toasts:upright.set`. `npm run i18n:check` must pass.
+Set upright in the window shows no toast (L29), so it adds no toast string. `npm run i18n:check` must pass.
 
 **Keyboard.** Everything goes through the registry.
 
@@ -725,6 +732,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Q6. The flat Rotate window's degrees field steps by 1°, and 15° with Shift, like the 3D one. The Diagram's Rotation slider is unchanged (L18).
 - Q7. "Front view" for Home, Edit's "Set upright", and "Front view" for the Fold-step Pose's "from above" (L15).
 - Q8. A general 3D turn's Diagram card has its picture and words and no symbol (L19).
+- L29. Set upright in Fold's 3D Rotate window counts the press and shows no toast, because the toast covered the window's own Set upright, Cancel and Apply. Every other surface keeps its toast (section 2).
 
 **Open, for the owner.**
 
@@ -1033,18 +1041,54 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Stage-2 proof, against the stage-1 head (5fe953a08):
   - Bench pixels (`scripts/perf-3d`, `--only pixels`, Chromium): 0 of 12 captures differ on `raise-flap-3d.osf`, the bench model and the penguin.
   - A browser pass of the merged build (Chromium) on `raise-flap-3d.osf` and the penguin, with no console errors. A ring drag and Apply add one `rotate-3d` step, which the strip and the Step pane say, and on the penguin it lands as previewed, pixel for pixel. Set upright, Apply, then Undo puts the eye back, and Reset view after Set upright goes to the new upright, both with 0 pixels changed. Repeat over the turn is refused with its notice; where the range's start has no matching pair of sides, the window says that first. The Diagram's Add from Fold shows the turn as a picture-and-words card. A fold after the turn keeps the model turned, on `raise-flap-3d.osf`.
-- [ ] Integration PR into the feature branch, merged.
+- [x] Integration PR into the feature branch, merged: #770, as 9411f58c8.
 
 ### Wave 1, stage 3 — proof and the final PR (≈2 agent-days)
 
-- [ ] Lane 1: diagram corpus, 0 changed; its one-line summary is ready for the PR.
-- [ ] Lane 2: Fold-linked cards, 0 changed.
-- [ ] Lane 3: the Repeat harness exits 0; 3D rows listed.
-- [ ] Lane 4: changed 3D letters listed.
-- [ ] Lane 5: FOLD export text byte-identical.
-- [ ] Lane 6: pixels identical at the converted cameras and at the front view; flat steps identical.
+- [x] The perf bench's `rings` phase and Lane 7's runbook (`claude/fold-3d-hold-still-perf`, 18acf79d4), merged into `claude/fold-3d-hold-still-s3`; only `scripts/perf-3d` and this plan.
+
+- [x] Main merged into the feature at b4e6cbdd7, with `--no-ff`, on `claude/fold-3d-hold-still-s3` (188bdb55c). One file conflicted, `.hashes.json`, where both sides appended keys to each target locale. It was regenerated with `i18n:stamp` over the merged catalogs, and equals the three-way union of both sides' hashes, key for key (55,767 keys).
+  - Where main's PRs meet stages 1 and 2, tests run both sides' code (bdd5e6870, c00f3ee12):
+    - #759's Import CP Side, with stage 1's `rotate-3d` and Facing you: "Import CP’s dialog Side where 3D models face you" in `foldImportLayerOrder.wasm.test.ts`. After the sheet, a flat fold, a 3D fold and a 3D turn, an Apply showing the back lands showing the back, and the front the front; only the import whose Side was pressed stores `turnedOver`. After a standing root, the import keeps the side the folder sees, the turned model's after a turn, as stage 2's `foldImportUp.wasm.test.ts` asks of a turned model seen straight on. A sequence holding an import turned over and a `rotate-3d` step saves, reads back byte for byte, and replays to the same states.
+      - After review, the Side test and the save, read and replay test also run after a 3D turn that shows the table's underside: spin 150°, with the root on the table and with it standing. There the import lays back face on from below (L13), so its Side composes with a view turned over. The quarter turns leave the table edge on, and the lay-back keeps the unturned view, so before this no test ran both sides' code on a lay-back turned over. Each import, with its Side undone, must land turned over in exactly these two cases. A mutation, since reverted, made `jump::land_after` read a stored turn-over as a side instead of a turn; an import's own landing and its replay both run that function. The two new cases failed and the file's 21 other tests passed.
+    - #761's near miss, with stage 2's canvas verbs and Repeat: both sides' tests pass unchanged, among them "a near miss’s fix" and "never takes Rotate’s Enter on a 3D state down the flat path" (`useFoldCanvasVerbs.test.tsx`), `src/fold/repeat`, and `near_miss_scope.rs`.
+    - #762's squash: the crate tests, `squash_drawn_plies.rs` among them.
+    - #758's `NumberField` width, with stage 2's `bigStep`: "keeps its room while Shift steps a fractional field by its big step" (`NumberField.test.tsx`). `globalStylesheets.test.ts` and `liveSelectors.test.ts` pass, and `docs/analytics.md` lists both PRs' events.
+    - #757's menu-bar text editing, with Enter and Esc in the 3D Rotate window: a focused angle field owns the menu bar's text editing and its own Enter and Escape; blurred, both keys are the window's (`useFoldCanvasShortcuts.test.ts`).
+  - Green: `cargo fmt --check`; clippy with `-D warnings` and the tests of `oristudio-fold` and `oristudio-fold-wasm` (1,192 passed, 27 ignored); the fold bridge rebuilt; typecheck; eslint on the 186 `.ts`/`.tsx` files that differ from either parent; vitest over `src/fold`, `src/diagram`, `src/layer-order`, `src/components/fold`, `src/components/diagram`, `src/components/ui`, `src/keyboard`, `src/menus`, `src/analytics`, `src/i18n`, `src/lib`, `src/styles` and `src/workers` (888 files, 11,045 tests), and after L29 again with `SimulatorPanel.test.tsx`, `src/cp-workspace/folded` and `src/cp-workspace/inlineSimulation` added, Edit's surfaces that keep the toast (963 files, 12,059 tests); `i18n:check`; `format:check`; `test:scripts` (107).
+- [x] L29: Set upright in Fold's 3D Rotate window counts the press and shows no toast (`countUprightSet`, 65e24af66). Every other surface keeps its toast.
+- [x] Checked, not changed: stage 2's Valley fold by Axiom 2 on the last state of the penguin and of `raise-flap-3d.osf`, the paper's bottom-left corner onto the bottom edge's midpoint, both clicked on the crease-pattern pane. Main (b4e6cbdd7) does the same as the feature, so it is not this branch's to fix.
+  - This is a different state from stage 2's proof line "A fold after the turn keeps the model turned, on `raise-flap-3d.osf`", and that proof stands. There, the model was turned 17° toward the back from step 1. The Valley fold by Axiom 2 after the turn committed: the strip read Sheet, Valley 90°, Rotate, 2 Valley, and the screenshot keeps the turned camera, its view cube as it was after the turn. That evidence is stage 2's browser record `s2-raise-b-record.json` and its screenshots, none committed. The engine pins keeping the tilt in `a_fold_from_a_state_turned_in_3d_that_stays_3d_keeps_the_tilt` (`spatial_return_import.rs`). Here, on the last state, the two picks lie on different planes, and stage 2's record of the last state with no turn (`s2-raise-noturn-record.json`) shows the same fold not taken there either.
+  - The first pick is taken. The second, where the corner should land, is never offered: the pointer does not light over it, and neither a click nor an Option-click is taken. Nothing is said, and Enter adds nothing.
+  - Why: the first pick fixes the plane (`foldPlacedPicking.ts:230-231`). After it, only planes whose paper touches every pick stay open (`foldPlacedOpenPlanes`, :378-412, asked at :529-534). On `raise-flap-3d.osf` the corner stands on the raised corner flap and the midpoint lies on the hinge between the halves, so no open plane has paper there. The hit then has no pick (:535-549), and the canvas's click returns without a word (`useFoldCanvasVerbs.ts:1127`; main's :1106). No refusal is made, so none is swallowed.
+  - Picked the other way round, the midpoint first, on main's build: on `raise-flap-3d.osf` the corner is not offered either. On the penguin it is, and the line is refused with "This part is still joined along the marked crease, so it can’t fold on this line."
+  - Open, for the lead: whether a click on paper no open plane holds should say so, as `fold-tools-on-3d-steps.md` asks of the 3D compound tools ("A later pick on another plane explains which pick to change", line 56).
+
+Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which also passed `lint:web`, every web unit test (1,611 files; 20,462 tests passed, 1 expected failure, 30 skipped) and `build:web` with its scripts.
+
+- [x] Lane 1: diagram corpus, 0 changed: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`. The 9 are one kind, on both sides: an aux line added inside its sheet leaves the picture as it was, but the step reads out of date. The corpus skips Fold-linked steps (235 here), which Lane 2 covers.
+- [x] Lane 2: Fold-linked cards, 0 changed. 235 cards in 13 files, all folded flat, the only kind the inputs hold: 0 pictures changed (every bitmap and screenshot byte-identical) and 0 outdated flags; both builds show the same 3 cards out of date. Chromium at DPR 1. No input holds a Fold-linked 3D card, so section 8's changes to 3D cards and Pose rest on Lane 8 and the unit tests.
+- [x] Lane 3: the Repeat harness exits 0, over the fixtures and the external corpus (152 files): 123,053 rows a side, every one identical. 3D rows: 687, all from `tests/fixtures/fold-examples`, 29 ready and 658 blocked on both sides, 0 differ, and the 29 ready recipes replay and land.
+  - The default eye differs at all 77 3D parent states (Q2). A Repeat reads it only in R8, which sets an `up` in one recipe on each side (`raise-flap-3d.osf`, steps 1..1), and both sides set the same one.
+  - No input holds a tilt, so the changes that act only on a tilt (`throughTilt`, `repeat_turn_3d`, the tilt-aware eye) rest on their unit tests.
+  - The harness sets its exit code from `identical` alone, though its header also asks for `replaysLand`. Main has the same gap, and it made no difference here.
+- [x] Lane 4: changed 3D letters listed: none. 81 3D steps (79 in nine fixtures, plus the penguin's Collapse and the bench model's fold) were compared on the letter, the strip's and the Step pane's sentences, the badge, the Operation row, the card sentence and the card words: 0 differ.
+  - Only 3 letters depend on the view, all on one state of `raise-flap-3d.osf` (steps 2–4), and that face is seen from the front at both default views. Across the 34 3D states the default eye moved 15–54° (median 20°).
+  - The inputs cannot show a letter changing: none holds a 3D Rotate step, and the external corpus has no 3D step.
+- [x] Lane 5: FOLD export text byte-identical: 192 of 192 exports from 150 files (3,567 path steps; 45 exports have frames off the plane), and 2 of 2 for the owner models.
+- [x] Lane 6: pixels identical at the converted cameras: 0 of 12 differ on `raise-flap-3d.osf`, the bench model and the penguin, at threshold 0. At the front view, every 3D card's bitmap and pane are identical after Home and Fit. Flat steps are identical, 22 of 22 across the flat-only, mixed and penguin sequences and `raise-flap-3d.osf`. Only the 3D default views differ, on purpose (L9).
 - [ ] Lane 7: performance table against the stage-1 feature tree, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
-- [ ] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item.
+  - Measured with 18acf79d4's bench: base 5fe953a08 against 9411f58c8, both on main c60ce1c75 (`same-state.mjs` passed), 3 runs a side in ABBA order. Every phase with no tool in hand is within noise in both engines, except Chromium's switch back to 3D: +3 ms, with the two ranges 1 ms apart. The rings' control rows match the base.
+  - Not met: in Chromium, an orbit of the bench model with Rotate in hand blocks the main thread for 627 ms a second more than the same orbit with no tool, with blocks up to 69 ms, and its present gap p95 is 67 ms against 21 ms. WebKit shows neither. Hover on a ring and the far-half batches draw no 3D frame in either engine. The rings redraw about twice per painted frame. Stage 4, below, fixes it.
+  - The Node bench, main b4e6cbdd7 against b8723d427: the same states (the 3D scene byte for byte) and every timing's range overlaps. The Diagram capture's item count differs (94,151 against 94,127); each build takes its camera from its own default view, so stage 4 checks it at one camera.
+  - The desktop pass is the owner's.
+- [x] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item. 15 items, none failed, in Chromium, WebKit, WebKit with the iPhone 14 profile, and Chromium with real touch: 180 pictures on a private page. No uncaught page errors; the only console error, on main too, is the update check's 403 from GitHub's rate limit.
+- [ ] Stage 4: the rings' cost on an orbit in Chromium.
+  - [ ] A Chrome trace of the orbit with Rotate in hand finds where the main thread's time goes.
+  - [ ] The fix leaves every picture and every ring behaviour as it is.
+  - [ ] One review, one fix.
+  - [ ] Measured again: in hand less the control within noise in Chromium and WebKit, and no phase with no tool in hand moved. The Diagram capture compared at one camera.
+  - [ ] Integration PR into the feature branch.
 - [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
   - [ ] the corpus line;
   - [ ] the harness result;

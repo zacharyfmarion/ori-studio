@@ -318,6 +318,7 @@ describe('the Hold still pin', () => {
         type: 'apply',
         result: { kind: 'changed', constraints: [], keepCarried: [], held: move },
         turnDeg: 30,
+        side: null,
       });
       expect(lastOf(effects, 'track').fact).toMatchObject({
         event: 'layer order dialog closed',
@@ -350,6 +351,35 @@ describe('the Hold still pin', () => {
       ).toBe(15);
     });
 
+    it('after a pick and Side, hands on the side the pane shows in the new fold’s terms, and none from its rest side', () => {
+      const held = dispatch(armed(withPin().state), {
+        type: 'face_picked',
+        face: 1,
+        origin: 'pattern',
+      }).state;
+      // Picked, the pane shows the new fold from the side it rests on.
+      expect(lastOf(applied(held), 'apply').side).toBeNull();
+      const over = dispatch(held, { type: 'side_set', side: 'front' }).state;
+      expect(seenSide(over)).toBe('back');
+      expect(lastOf(applied(over), 'apply')).toMatchObject({
+        result: { kind: 'changed', held: { face: 1, sideChanged: true, turnDeg: 30 } },
+        side: 'back',
+      });
+      const backOver = dispatch(over, { type: 'side_set', side: 'back' }).state;
+      expect(lastOf(applied(backOver), 'apply').side).toBeNull();
+      // A fold that rests on its back hears of its front.
+      const fromFront = dispatch(
+        dispatch(armed(withPin(BACK_PIN).state), {
+          type: 'face_picked',
+          face: 1,
+          origin: 'pattern',
+        }).state,
+        { type: 'side_set', side: 'back' }
+      ).state;
+      expect(seenSide(fromFront)).toBe('front');
+      expect(lastOf(applied(fromFront), 'apply').side).toBe('front');
+    });
+
     it('on the same side of the paper, says so', () => {
       const held = dispatch(armed(withPin().state), {
         type: 'face_picked',
@@ -373,6 +403,7 @@ describe('the Hold still pin', () => {
         type: 'apply',
         result: { kind: 'no_change' },
         turnDeg: null,
+        side: null,
       });
     });
 
@@ -382,6 +413,7 @@ describe('the Hold still pin', () => {
         type: 'apply',
         result: { kind: 'no_change' },
         turnDeg: null,
+        side: null,
       });
     });
   });
@@ -416,6 +448,7 @@ describe('a host that shows a fold held anew from its back (`LayerOrderHeld.rest
       type: 'apply',
       result: { kind: 'changed', constraints: [], keepCarried: [], held: move },
       turnDeg: 30,
+      side: null,
     });
     expect(lastOf(effects, 'track').fact).toMatchObject({
       properties: { outcome: 'applied', rotated: false },
@@ -590,7 +623,12 @@ describe('an open or a restore answered after a pick, which empties the history'
     // The stepper starts again on the host's side, and Apply hands on no face.
     expect(lastOf(restored.effects, 'solutions_restart').by).toEqual(currentStepBy(start));
     expect(heldMoveOf(state)).toBeNull();
-    expect(applied(state)).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
+    expect(applied(state)).toEqual({
+      type: 'apply',
+      result: { kind: 'no_change' },
+      turnDeg: null,
+      side: null,
+    });
   });
 
   it('Try again after a lost engine puts it back too: an untouched Apply writes nothing (D16)', () => {
@@ -610,6 +648,7 @@ describe('an open or a restore answered after a pick, which empties the history'
       type: 'apply',
       result: { kind: 'no_change' },
       turnDeg: null,
+      side: null,
     });
   });
 });

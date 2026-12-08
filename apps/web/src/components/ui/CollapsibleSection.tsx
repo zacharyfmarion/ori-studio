@@ -22,6 +22,8 @@ export function CollapsibleSection({
   action,
   collapsible = false,
   defaultOpen = false,
+  open: openProp,
+  onOpenChange,
   bodyLabel,
   className,
   children,
@@ -31,12 +33,21 @@ export function CollapsibleSection({
   action?: ReactNode;
   collapsible?: boolean;
   defaultOpen?: boolean;
+  /**
+   * Open or closed from outside, for a surface that opens a section itself:
+   * the crease export dialog opens Folded figure as its switch turns on.
+   * Left out, the section keeps its own state, starting at `defaultOpen`.
+   */
+  open?: boolean;
+  /** Each click on the title, with the state it asks for. */
+  onOpenChange?: (open: boolean) => void;
   /** Accessible name for the body group, when the title alone would not do. */
   bodyLabel?: string;
   className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const open = openProp ?? ownOpen;
   const bodyId = useId();
   const shown = !collapsible || open;
   const classes = ['collapsible-section', className].filter(Boolean).join(' ');
@@ -61,7 +72,10 @@ export function CollapsibleSection({
             className="collapsible-section__toggle"
             aria-expanded={open}
             aria-controls={bodyId}
-            onClick={() => setOpen((current) => !current)}
+            onClick={() => {
+              if (openProp === undefined) setOwnOpen(!open);
+              onOpenChange?.(!open);
+            }}
           >
             <ChevronRight size={13} className="collapsible-section__chevron" aria-hidden="true" />
             <span className="collapsible-section__title">{title}</span>

@@ -20,7 +20,10 @@
 //!   an import landing on the flat sheet opens from the face it holds and
 //!   offers the pin, after a step it offers none; a face the pin picks across
 //!   the paper lands held, keeping its point, in the order the dialog chose,
-//!   and replays so; a pin the import cannot hold leaves it as it was.
+//!   and replays so; a pin the import cannot hold leaves it as it was;
+//! - the dialog's Side and Rotate (`implementation-plans/fold-import-dialog-side.md`):
+//!   an import the dialog showed from the other side lands turned over, with
+//!   the pin or without, and replays so; its look reads the side and turn.
 //!
 //! With `H10_IMPORT_CORPUS_DIR` set, every `<case>/truth.fold` under it (the
 //! cpoogle layout) that imports with more than one order is opened onto the
@@ -51,13 +54,13 @@ use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
 use oristudio_fold_wasm::io::kernel::input_of_cp_json;
 use oristudio_fold_wasm::io::{
-    CpFile, CpFormat, HeldMove, Imports, IoCallError, JumpOp, Landed, LayerHold, LayerOpening,
-    Limits, Opened, Target,
+    CpFile, CpFormat, CpJump, HeldMove, Imports, IoCallError, JumpOp, Landed, LayerHold,
+    LayerOpening, Limits, Opened, Target,
 };
 use oristudio_fold_wasm::steer::{
     LayerLimits, LayerSessions, LayerSolutionCaps, OpenedOnWire, Opening, Stepping,
 };
-use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
+use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper, PaperSide};
 use serde_json::json;
 
 fn repo(relative: &str) -> std::path::PathBuf {
@@ -644,7 +647,7 @@ fn a_turned_import_lands_turned_and_its_look_reads_the_turn_back() {
             let handle = imported.opened.import;
             // Rotate Right three times, from the side the dialog opened on.
             let want = (opening.look.turn_deg + 45.0) % 360.0;
-            let look = imported.imports.turn(handle, want).expect("turned");
+            let look = imported.imports.turn(handle, want, None).expect("turned");
             assert_eq!(look.side, opening.look.side, "{relative} {start:?}");
             assert!(
                 (look.turn_deg - want).abs() < 1e-9,
@@ -700,7 +703,7 @@ fn a_turned_import_lands_turned_and_its_look_reads_the_turn_back() {
             // Back to where it opened: no turn is stored.
             imported
                 .imports
-                .turn(handle, opening.look.turn_deg)
+                .turn(handle, opening.look.turn_deg, None)
                 .expect("turned back");
             let JumpOp::CpJump(jump) = imported.pick(&imported.first_choice()).op else {
                 panic!("an import lands a cp-jump")
@@ -711,9 +714,268 @@ fn a_turned_import_lands_turned_and_its_look_reads_the_turn_back() {
     // Only an import opened onto the dialog turns, and only by a number.
     let mut imported = import(KABUTO, StartSide::Front);
     let handle = imported.opened.import;
-    assert!(imported.imports.turn(handle, 15.0).is_err());
+    assert!(imported.imports.turn(handle, 15.0, None).is_err());
     imported.opening();
-    assert!(imported.imports.turn(handle, f64::NAN).is_err());
+    assert!(imported.imports.turn(handle, f64::NAN, None).is_err());
+}
+
+fn other(side: ViewSide) -> ViewSide {
+    match side {
+        ViewSide::Front => ViewSide::Back,
+        ViewSide::Back => ViewSide::Front,
+    }
+}
+
+/// A side as the dialog's Apply hands it back.
+fn paper_side(side: ViewSide) -> PaperSide {
+    match side {
+        ViewSide::Front => PaperSide::Front,
+        ViewSide::Back => PaperSide::Back,
+    }
+}
+
+/// Two turns in degrees the same, to a hair, whole turns apart or not.
+fn same_turn(a: f64, b: f64) -> bool {
+    let apart = (a - b).rem_euclid(360.0);
+    apart.min(360.0 - apart) < 1e-9
+}
+
+/// Two views the same: the same side up, turned the same to a hair.
+fn same_view(a: &oristudio_fold::View, b: &oristudio_fold::View) -> bool {
+    a.flipped == b.flipped && same_turn(a.rotation.to_degrees(), b.rotation.to_degrees())
+}
+
+/// The `cp-jump` a step landed.
+fn jump_of(landed: &Landed) -> &CpJump {
+    let JumpOp::CpJump(jump) = &landed.op else {
+        panic!("an import lands a cp-jump")
+    };
+    jump
+}
+
+#[test]
+fn an_import_the_dialog_showed_from_the_other_side_lands_turned_over_and_replays() {
+    // The dialog's Side at Apply (`implementation-plans/fold-import-dialog-side.md`):
+    // the imported step itself is stored turned over, so no Turn over step
+    // need follow it.
+    for relative in [KABUTO, SAMPLE_1] {
+        for start in [StartSide::Front, StartSide::Back] {
+            let what = format!("{relative} {start:?}");
+            let mut imported = import(relative, start);
+            let opening = imported.opening();
+            let host = opening.look;
+            let plain = imported.pick(&imported.first_choice());
+            let handle = imported.opened.import;
+            let flipped = other(host.side);
+
+            // From the other side, unturned: the dialog draws it as the
+            // picture of the side it opened on mirrored, so its turn reads
+            // the other way round.
+            let look = imported
+                .imports
+                .turn(handle, host.turn_deg, Some(flipped))
+                .expect("turned over");
+            assert_eq!(look.side, flipped, "{what}");
+            assert!(same_turn(look.turn_deg, -host.turn_deg), "{what}: {look:?}");
+            // The same call again changes nothing.
+            let again = imported
+                .imports
+                .turn(handle, host.turn_deg, Some(flipped))
+                .expect("again");
+            assert_eq!(again.side, look.side, "{what}");
+            assert!(same_turn(again.turn_deg, look.turn_deg), "{what}");
+
+            // An untouched Apply's pick and the dialog's own Apply both store
+            // the turn-over and no turn, and land the plain pick seen from the
+            // other side; replayed as the document stores it, each lands so.
+            let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+            let digest = opening.source.digest.clone();
+            for landed in [
+                imported.pick(&imported.first_choice()),
+                match imported.pick_layer_order(&digest, &shown) {
+                    Outcome::Ok(landed) => landed,
+                    Outcome::Refused(refusal) => panic!("{what}: {refusal:?}"),
+                },
+            ] {
+                let jump = jump_of(&landed);
+                assert!(jump.turned_over, "{what}");
+                assert_eq!(jump.turn_deg, 0.0, "{what}");
+                let (was, now) = (imported.state(&plain), imported.state(&landed));
+                assert!(
+                    same_view(&now.view(), &was.view().turned_over()),
+                    "{what}: {:?} {:?}",
+                    was.view(),
+                    now.view()
+                );
+                assert_eq!(
+                    unviewed(now),
+                    unviewed(was),
+                    "{what}: only the view turns over"
+                );
+                assert_ne!(keys(now), keys(was), "{what}: the view's key says so");
+                let want = keys(now);
+                let sheet = imported.sheet(start);
+                let replayed = imported.replay(sheet, &landed);
+                assert_eq!(
+                    keys(imported.bridge.flat_state(replayed).expect("held")),
+                    want,
+                    "{what}: replayed"
+                );
+            }
+
+            // Turned as well: the dialog's Rotate turns the picture of the
+            // side it opened on, and the step turns over first, so from the
+            // other side a quarter turn clockwise reads the other way round.
+            let look = imported
+                .imports
+                .turn(handle, host.turn_deg + 90.0, Some(flipped))
+                .expect("turned");
+            assert_eq!(look.side, flipped, "{what}");
+            assert!(
+                same_turn(look.turn_deg, -(host.turn_deg + 90.0)),
+                "{what}: {look:?}"
+            );
+            let landed = imported.pick(&imported.first_choice());
+            let jump = jump_of(&landed);
+            assert!(jump.turned_over, "{what}");
+            assert!(
+                (jump.turn_deg + 90.0).abs() < 1e-9,
+                "{what}: {}",
+                jump.turn_deg
+            );
+            let want = imported
+                .state(&plain)
+                .view()
+                .turned_over()
+                .rotated(90f64.to_radians());
+            assert!(
+                same_view(&imported.state(&landed).view(), &want),
+                "{what}: {:?}",
+                imported.state(&landed).view()
+            );
+
+            // Back to the side and the turn it opened on, named or not:
+            // nothing is stored.
+            for side in [Some(host.side), None] {
+                imported
+                    .imports
+                    .turn(handle, host.turn_deg, Some(flipped))
+                    .expect("over");
+                imported
+                    .imports
+                    .turn(handle, host.turn_deg, side)
+                    .expect("back");
+                let landed = imported.pick(&imported.first_choice());
+                let jump = jump_of(&landed);
+                assert!(!jump.turned_over, "{what} {side:?}");
+                assert_eq!(jump.turn_deg, 0.0, "{what} {side:?}");
+                assert_eq!(landed.op, plain.op, "{what} {side:?}");
+            }
+
+            // Opened again once turned over, it opens on the side it lands
+            // from, and reads the dialog's turns from there; the pin's rest
+            // is still the side the sequence starts from, unturned, where a
+            // pick starts the pose over.
+            imported
+                .imports
+                .turn(handle, host.turn_deg, Some(flipped))
+                .expect("over");
+            let reopened = imported.opening();
+            assert_eq!(reopened.look.side, flipped, "{what}");
+            assert!(
+                same_turn(reopened.look.turn_deg, -host.turn_deg),
+                "{what}: {:?}",
+                reopened.look
+            );
+            let rest = reopened
+                .held
+                .unwrap_or_else(|| panic!("{what}: the pin is offered"));
+            assert_eq!(rest.rest_side, host.side, "{what}");
+            assert!(same_turn(rest.rest_turn_deg, host.turn_deg), "{what}");
+            imported
+                .imports
+                .turn(handle, reopened.look.turn_deg, None)
+                .expect("as opened");
+            let jump = jump_of(&imported.pick(&imported.first_choice())).clone();
+            assert!(jump.turned_over, "{what}: the side it opened on");
+            assert_eq!(jump.turn_deg, 0.0, "{what}");
+            imported
+                .imports
+                .turn(handle, reopened.look.turn_deg, Some(host.side))
+                .expect("the other side of this opening");
+            let landed = imported.pick(&imported.first_choice());
+            assert_eq!(landed.op, plain.op, "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_face_the_pin_holds_seen_from_the_other_side_lands_turned_over_and_replays() {
+    for relative in [KABUTO, SAMPLE_1] {
+        for start in [StartSide::Front, StartSide::Back] {
+            let what = format!("{relative} {start:?}");
+            let mut imported = import(relative, start);
+            let opening = imported.opening();
+            let hold = opening
+                .held
+                .unwrap_or_else(|| panic!("{what}: the pin is offered"));
+            let layer = LayerSource::from_oriedita(&opening.source).expect("source");
+            let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+            let digest = opening.source.digest.clone();
+            let (face, spot) = face_across(&opening, &layer);
+            let moved = HeldMove {
+                spot,
+                turn_deg: hold.rest_turn_deg,
+                starting_face_id: face + 1,
+                side: None,
+            };
+            let mut land =
+                |moved: HeldMove| match imported.pick_holding(&digest, &shown, Some(moved)) {
+                    Ok(Outcome::Ok(landed)) => landed,
+                    other => panic!("{what}: {other:?}"),
+                };
+            let rest = land(moved);
+            // The rest side named outright is the same Apply.
+            let named = land(HeldMove {
+                side: Some(paper_side(hold.rest_side)),
+                ..moved
+            });
+            assert_eq!(named.op, rest.op, "{what}");
+            // Seen from the other side: the face held, turned over.
+            let over = land(HeldMove {
+                side: Some(paper_side(other(hold.rest_side))),
+                ..moved
+            });
+            let jump = jump_of(&over);
+            assert!(jump.turned_over, "{what}");
+            assert_eq!(jump.turn_deg, 0.0, "{what}");
+            assert_eq!(
+                jump.held_at,
+                jump_of(&rest).held_at,
+                "{what}: the same spot"
+            );
+            let (was, now) = (imported.state(&rest), imported.state(&over));
+            assert!(
+                same_view(&now.view(), &was.view().turned_over()),
+                "{what}: {:?} {:?}",
+                was.view(),
+                now.view()
+            );
+            assert_eq!(
+                unviewed(now),
+                unviewed(was),
+                "{what}: only the view turns over"
+            );
+            let want = keys(now);
+            let sheet = imported.sheet(start);
+            let replayed = imported.replay(sheet, &over);
+            assert_eq!(
+                keys(imported.bridge.flat_state(replayed).expect("held")),
+                want,
+                "{what}: replayed"
+            );
+        }
+    }
 }
 
 #[test]
@@ -808,6 +1070,7 @@ fn the_pin_is_offered_only_where_the_import_lands_on_the_flat_sheet() {
             spot: [0.0, 0.0],
             turn_deg: opening.look.turn_deg,
             starting_face_id: opening.source.starting_face_id as u32,
+            side: None,
         };
         let digest = &opening.source.digest;
         let mut pick = |held| {
@@ -861,6 +1124,7 @@ fn a_face_the_pin_holds_across_the_paper_lands_held_in_the_dialogs_order_and_rep
                 spot,
                 turn_deg: hold.rest_turn_deg,
                 starting_face_id: face + 1,
+                side: None,
             };
             let landed = match imported.pick_holding(&opening.source.digest, &chosen, Some(moved)) {
                 Ok(Outcome::Ok(landed)) => landed,
@@ -919,6 +1183,7 @@ fn a_pin_the_import_cannot_hold_is_refused_and_leaves_the_import_as_it_was() {
         spot,
         turn_deg: hold.rest_turn_deg,
         starting_face_id: face + 1,
+        side: None,
     };
     let another = (0..opening.shown.faces.len() as u32)
         .find(|&k| k != face)

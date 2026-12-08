@@ -4,9 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { multiplyMat3, viewRotationFor, type Mat3 } from '@treemaker/origami-simulator';
 import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 
-const announced = vi.hoisted(() => vi.fn());
-vi.mock('../../../lib/uprightFeedback', () => ({ announceUprightSet: announced }));
+// The press's feedback as it really runs (`lib/uprightFeedback`), the toast and the event seen where they leave.
+const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toasts }));
+const analytics = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('../../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../analytics')>()),
+  ...analytics,
+}));
 
+import { ANALYTICS_EVENTS } from '../../../analytics/events';
 import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
 import type { FoldCommitOutcome } from '../../session/foldSession';
@@ -118,8 +125,18 @@ beforeEach(() => {
   result = null;
   resetFoldOrbits();
   dropFoldTurn();
-  announced.mockClear();
+  toasts.success.mockClear();
+  toasts.message.mockClear();
+  toasts.error.mockClear();
+  analytics.track.mockClear();
 });
+
+/** The `model upright set` events sent so far. */
+const uprightCounted = () =>
+  analytics.track.mock.calls.filter(([event]) => event === ANALYTICS_EVENTS.modelUprightSet).length;
+/** Whether any toast came up. */
+const toasted = () =>
+  [toasts.success, toasts.message, toasts.error].some((shown) => shown.mock.calls.length > 0);
 
 afterEach(() => {
   act(() => root.unmount());
@@ -155,7 +172,9 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     ).toBe(0);
     expect(result!.window?.turn).toEqual(FOLD_TURN_NONE);
     expect(result!.window?.applicable).toBe(true);
-    expect(announced).toHaveBeenCalledTimes(1);
+    // Counted once, with no toast over the window's own buttons (L29).
+    expect(uprightCounted()).toBe(1);
+    expect(toasted()).toBe(false);
     expect(foldEyeMemo()).toEqual({
       sequence: SEQUENCE,
       node: 'fstep-1',
@@ -163,12 +182,25 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
       at: FOLD_FRONT_VIEW,
     });
 
-    // A second press composes again, keeps the first press's eye, and announces again.
+    // A second press composes again, keeps the first press's eye, and is counted again, still with no toast.
     act(() => setFoldTurnRing(PICTURE, 'frontBack', -15, 'fields'));
     act(() => void foldTurnVerbs()!.setUpright());
-    expect(announced).toHaveBeenCalledTimes(2);
+    expect(uprightCounted()).toBe(2);
+    expect(toasted()).toBe(false);
     expect(foldEyeMemo()?.orbit).toEqual(EYE);
     expect(foldTurnPending().getState().inputs).toEqual(['rings', 'set_upright', 'fields']);
+  });
+
+  it('counts each press of the window’s button once, and shows no toast (L29)', () => {
+    const orbit = orbitAt(EYE);
+    render(options(orbit.camera));
+    expect(result!.window?.uprightOffered).toBe(true);
+    for (let press = 1; press <= 3; press += 1) {
+      act(() => result!.window!.setUpright());
+      expect(uprightCounted()).toBe(press);
+    }
+    expect(analytics.track).toHaveBeenCalledTimes(3);
+    expect(toasted()).toBe(false);
   });
 
   it('waits while a ring is in hand', () => {
@@ -178,6 +210,8 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     expect(result!.window?.dragging).toBe(true);
     expect(foldTurnVerbs()!.setUpright()).toBe(false);
     expect(orbit.setView).not.toHaveBeenCalled();
+    // A press refused is not a press: nothing is counted.
+    expect(uprightCounted()).toBe(0);
   });
 
   it('is not offered before the rings are up, while Cancel and Apply answer already (the turn into 3D, a scene loading)', () => {
@@ -189,7 +223,8 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     // Set upright reads the eye the rings are drawn for: it waits for them, the key falling through.
     expect(foldTurnVerbs()!.setUpright()).toBe(false);
     expect(orbit.setView).not.toHaveBeenCalled();
-    expect(announced).not.toHaveBeenCalled();
+    expect(uprightCounted()).toBe(0);
+    expect(toasted()).toBe(false);
     expect(foldEyeMemo()).toBeNull();
     // A turn typed in the meantime: Esc drops it, and Enter adds it, as with the rings up.
     act(() => setFoldTurnRing(PICTURE, 'spin', 30, 'fields'));
