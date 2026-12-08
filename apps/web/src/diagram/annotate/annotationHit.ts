@@ -232,9 +232,14 @@ function distanceToPolyline(point: PicturePoint, line: readonly PicturePoint[]):
 const up = ([u, v]: PicturePoint): [number, number] => [u, -v];
 const down = ([x, y]: readonly [number, number]): PicturePoint => [x, -y];
 
-/** A head's length: the drawing's, but never more than a share of the arrow's chord (`inkUpToChord`). */
-function headLength(chord: number, ink: number): number {
-  return Math.min(DIAGRAM_ARROWHEAD_INK.length * ink, DIAGRAM_ARROWHEAD_INK.ofChord * chord);
+/**
+ * A head's length: the drawing's, but never more than a share of the arrow's
+ * chord (`inkUpToChord`) — unless the arrow keeps its head's size however
+ * short it is (`constantHead`).
+ */
+function headLength(chord: number, ink: number, constant: boolean): number {
+  const full = DIAGRAM_ARROWHEAD_INK.length * ink;
+  return constant ? full : Math.min(full, DIAGRAM_ARROWHEAD_INK.ofChord * chord);
 }
 
 /**
@@ -253,6 +258,7 @@ function arrowDistance(
   if (shape.kind === 'path') return pathArrowDistance(annotation, shape.path, point, ink, marks);
   const { from, to } = annotation;
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const constant = annotation.constantHead === true;
   const outgoing = arrowPolyline(annotation);
   let distance = distanceToPolyline(point, outgoing);
   let carrier: readonly PicturePoint[] = outgoing;
@@ -260,11 +266,7 @@ function arrowDistance(
     annotation.kind === 'fold-unfold-arrow' ? to : landedTip(outgoing, marks, circleRadius(ink));
   if (annotation.kind === 'fold-unfold-arrow') {
     const out = arcThroughPoints(up(from), up(arrowApex(from, to, shape.bend)), up(to));
-    const offset = Math.min(
-      DIAGRAM_FOLD_RETURN_INK.offset * ink,
-      DIAGRAM_FOLD_RETURN_INK.ofChord * chord
-    );
-    const back = out ? returnStroke(out, offset) : null;
+    const back = out ? returnStroke(out, returnOffset(chord, ink, constant)) : null;
     if (back) {
       const returning = arcPolyline(back).map(down);
       distance = Math.min(distance, distanceToPolyline(point, returning));
@@ -274,7 +276,7 @@ function arrowDistance(
   }
   return Math.min(
     distance,
-    headDistance(point, tip, headingInto(carrier, tip), headLength(chord, ink))
+    headDistance(point, tip, headingInto(carrier, tip), headLength(chord, ink, constant))
   );
 }
 
@@ -356,12 +358,13 @@ function pathArrowAt(
   const known = byInk.get(key);
   if (known !== undefined) return known;
   const fold = annotation.kind === 'fold-unfold-arrow' ? 'fold-unfold' : 'valley';
+  const constant = annotation.constantHead === true;
   const geometry = pathArrowGeometry(
     pathCubics(path),
     fold,
     (length) => ({
-      head: headLength(length, ink),
-      offset: returnOffset(length, ink),
+      head: headLength(length, ink, constant),
+      offset: returnOffset(length, ink, constant),
       rim: circleRadius(ink),
     }),
     marks,
@@ -369,14 +372,15 @@ function pathArrowAt(
     // A return shaped by hand, where it is drawn.
     annotation.kind === 'fold-unfold-arrow' && annotation.back
       ? pathCubics(annotation.back)
-      : undefined
+      : undefined,
+    constant
   );
   const found = geometry && {
     back: (geometry.back ?? []).map(([x, y]): PicturePoint => [x, y]),
     tip: [geometry.head.tip.x, geometry.head.tip.y] as PicturePoint,
     // The way it points: notch to tip.
     direction: unitFrom(geometry.head.notch, geometry.head.tip),
-    head: headLength(pathLength(path), ink),
+    head: headLength(pathLength(path), ink, constant),
   };
   byInk.set(key, found);
   return found;
@@ -437,9 +441,13 @@ function pathArrowDistance(
   return Math.min(distance, back, headDistance(point, drawn.tip, drawn.direction, drawn.head));
 }
 
-/** How far a fold-and-unfold arrow's return opens: the drawing's, capped by a share of the arrow (`foldReturnOffset`). */
-function returnOffset(span: number, ink: number): number {
-  return Math.min(DIAGRAM_FOLD_RETURN_INK.offset * ink, DIAGRAM_FOLD_RETURN_INK.ofChord * span);
+/**
+ * How far a fold-and-unfold arrow's return opens: the drawing's, capped by a
+ * share of the arrow (`foldReturnOffset`) unless it keeps its head's size.
+ */
+function returnOffset(span: number, ink: number, constant: boolean): number {
+  const full = DIAGRAM_FOLD_RETURN_INK.offset * ink;
+  return constant ? full : Math.min(full, DIAGRAM_FOLD_RETURN_INK.ofChord * span);
 }
 
 /** How far a press is from a push arrow's hollow outline: 0 inside it. */
@@ -467,10 +475,11 @@ function pushDistance(
 /**
  * A pleat arrow as the canvas draws it, in picture units: its bolt and its
  * head at the size its ink gives them (`pleatArrowShape`), the head capped by
- * its chord as a fold arrow's is. Null for one whose ends meet.
+ * its chord as a fold arrow's is, unless it keeps its size (`constantHead`).
+ * Null for one whose ends meet.
  */
 export function pleatArrowInPicture(
-  annotation: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'kinks' | 'mirrored'>,
+  annotation: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'kinks' | 'mirrored' | 'constantHead'>,
   ink: number
 ): PleatArrowShape | null {
   const { from, to } = annotation;
@@ -485,7 +494,8 @@ export function pleatArrowInPicture(
       gap: DIAGRAM_PLEAT_INK.gap * ink,
       head: DIAGRAM_ARROWHEAD_INK.length * ink,
     },
-    headLength(Math.hypot(to[0] - from[0], to[1] - from[1]), ink)
+    headLength(Math.hypot(to[0] - from[0], to[1] - from[1]), ink, annotation.constantHead === true),
+    annotation.constantHead === true
   );
 }
 

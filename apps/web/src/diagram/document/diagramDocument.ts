@@ -1296,6 +1296,16 @@ export interface KnownDiagramAnnotation {
    * follows it until the arrow's next edit writes it.
    */
   back?: DiagramPathNode[];
+  /**
+   * A fold or pleat arrow whose head keeps its full size however short the
+   * arrow is — and a fold-and-unfold arrow's return its full opening beside
+   * the mark. Unsaid, both shrink with a short arrow, capped at a share of
+   * its length, as every arrow did before the choice: so a diagram saved
+   * then draws as it did. Every arrow the Diagram draws from now on is laid
+   * with it (`createAnnotation`); a mark lifted from a References card is
+   * not, so it still draws as the card does. Only ever written true.
+   */
+  constantHead?: true;
   /** A white arrow's width: one of three print sizes, in ink, as every mark's is (decision 14). */
   width?: DiagramWhiteArrowWidth;
   /** A white arrow's tail: drawn to a point, cut square, or cleft in a V. */

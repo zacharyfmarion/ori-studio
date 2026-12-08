@@ -44,6 +44,7 @@ import {
   withBehindLayers,
   withCloseUpScale,
   withColor,
+  withConstantHead,
   withDivisionsOffset,
   withNumbered,
   withParts,
@@ -279,6 +280,22 @@ export function useStepAnnotations(step: DiagramStep | null) {
         const after = current(id);
         if (!before || !after || before.angle === after.angle) return;
         trackDiagramMarkStyled(annotationEventKind(after), 'rotation', 'field');
+      },
+      /**
+       * Whether a fold or pleat arrow's head keeps its size however short the
+       * arrow is, or shrinks with it as an arrow saved before the choice does,
+       * as one undo step, counted when it changes it.
+       */
+      setConstantHead: (id: string, constant: boolean) => {
+        const before = current(id);
+        change(id, 'Change arrowhead', (annotation) => withConstantHead(annotation, constant));
+        const after = current(id);
+        if (!before || !after || before.constantHead === after.constantHead) return;
+        trackDiagramMarkStyled(
+          annotationEventKind(after),
+          'constant_head',
+          after.constantHead ? 'on' : 'off'
+        );
       },
       /** A pleat arrow's Zs (15c), as one undo step. */
       setKinks: (id: string, kinks: DiagramPleatKinks) =>
