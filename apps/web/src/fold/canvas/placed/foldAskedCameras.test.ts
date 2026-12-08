@@ -21,6 +21,22 @@ describe('foldAskedCameras', () => {
     expect(asks.painted(turned(0.1))).toBeUndefined();
   });
 
+  it('answers a frame that says what it was drawn from with the newest ask of its camera that takes it', () => {
+    const asks = foldAskedCameras<{ scene: string; floor: number }>();
+    // One camera asked for twice, the second time for another scene (a spread changed, the orbit did not).
+    asks.ask(turned(0.1), { scene: 'last', floor: -100 });
+    asks.ask(turned(0.1), { scene: 'next', floor: -50 });
+    const of = (scene: string) => (asked: { scene: string }) => asked.scene === scene;
+    // The last scene's frame, painted after the next was asked for: what was asked with it, not the newest.
+    expect(asks.painted(turned(0.1), of('last'))?.floor).toBe(-100);
+    // The next scene's frame: its own, which was asked after, and so is kept.
+    expect(asks.painted(turned(0.1), of('next'))?.floor).toBe(-50);
+    // Once the next scene's frame is painted, the last scene's ask is never painted now.
+    expect(asks.painted(turned(0.1), of('last'))).toBeUndefined();
+    // A frame that says nothing takes the newest ask of its camera.
+    expect(asks.painted(turned(0.1))?.floor).toBe(-50);
+  });
+
   it('keeps the last eight asked: the worker is never more than a few behind', () => {
     const asks = foldAskedCameras<number>();
     for (let k = 0; k < 9; k += 1) asks.ask(turned(k / 10), k);

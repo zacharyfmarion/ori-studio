@@ -6,6 +6,13 @@
  * a frame painted is matched to its ask by the camera's rotation, to 1e-12,
  * the newest ask first, so what is drawn with it is what was asked with it.
  *
+ * The rotation alone cannot tell two asks apart that turn the model the same
+ * way but draw something else: a step at an unchanged orbit, or another
+ * spread of the same mesh, whose paper reaches another height. So a frame
+ * that says what it was drawn from is matched only to an ask that takes it
+ * (`painted`'s `takes`): a frame of the last state, painted after the next
+ * state's camera was asked for, keeps what was asked with its own.
+ *
  * Outside React: the frames come in at the worker's rate.
  */
 
@@ -27,11 +34,12 @@ export interface FoldAskedCameras<T> {
   ask: (rotation: readonly number[], asked: T) => void;
   /**
    * A frame was painted with a camera of `rotation`: what was asked with it,
-   * or undefined for a camera never asked for (or asked before the last
+   * the newest ask of that rotation that `takes` it (every one, without), or
+   * undefined for a camera never asked for (or asked before the last
    * {@link clear}). The cameras asked for before it are dropped, as they are
    * never painted now; it is kept, as it may be painted again (a pan).
    */
-  painted: (rotation: readonly number[]) => T | undefined;
+  painted: (rotation: readonly number[], takes?: (asked: T) => boolean) => T | undefined;
   /** Nothing asked for is drawn. */
   clear: () => void;
 }
@@ -43,10 +51,10 @@ export function foldAskedCameras<T>(): FoldAskedCameras<T> {
       queue.push({ rotation: [...rotation], asked });
       if (queue.length > KEPT) queue = queue.slice(queue.length - KEPT);
     },
-    painted: (rotation) => {
+    painted: (rotation, takes) => {
       for (let i = queue.length - 1; i >= 0; i -= 1) {
-        if (sameRotation(queue[i]!.rotation, rotation)) {
-          const { asked } = queue[i]!;
+        const { rotation: askedRotation, asked } = queue[i]!;
+        if (sameRotation(askedRotation, rotation) && (!takes || takes(asked))) {
           queue = queue.slice(i);
           return asked;
         }

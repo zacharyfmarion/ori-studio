@@ -35,7 +35,10 @@ import { folded3dWindowRenderSettings } from '../../../paper3d/folded3dWindow';
 import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 import { useOrbitCamera, type OrbitViewCubeBinding } from '../../../paper3d/orbit/useOrbitCamera';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
-import type { Folded3dMeshRuntime } from '../../../paper3d/useFolded3dMeshRuntime';
+import type {
+  Folded3dMeshFrameSource,
+  Folded3dMeshRuntime,
+} from '../../../paper3d/useFolded3dMeshRuntime';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldPlacedDrawn } from './foldPlacedMap';
@@ -165,7 +168,8 @@ export interface FoldPlacedLayer {
   onFrame: (frame: CpSurfacePaperFrame) => void;
   mesh: Folded3dMesh;
   settings: RenderSettings;
-  paint: (bitmap: ImageBitmap, camera: CameraUniforms) => void;
+  /** A frame of the runtime's, with the camera it was drawn at and the mesh and settings it was drawn from. */
+  paint: (bitmap: ImageBitmap, camera: CameraUniforms, drawn?: Folded3dMeshFrameSource) => void;
   attach: (runtime: FoldPlacedRuntime | null) => void;
   drawer: FoldPlacedDrawer;
   cpu: FoldPlacedCpuPicture;
@@ -685,7 +689,7 @@ export function useFoldPlacedPane(options: {
   /** The floor (L31) as each frame on screen shows it: told, as the rings are, every camera asked for and painted. */
   const floorSource = useMemo(() => foldFloorSource(), []);
   const paint = useCallback(
-    (bitmap: ImageBitmap, camera: CameraUniforms) => {
+    (bitmap: ImageBitmap, camera: CameraUniforms, drawn?: Folded3dMeshFrameSource) => {
       const canvas = bitmapRef.current;
       const context = canvas && !live.current.flatShown ? canvas.getContext('2d') : null;
       // A flat state a preview keeps 3D is the flat picture's, turned: a 3D frame still on its way is
@@ -704,8 +708,12 @@ export function useFoldPlacedPane(options: {
       drawnRef.current = camera;
       checkSettled();
       // The rings and the floor with every frame, turning or not: they stay with the model while it turns (§5, L31).
+      // The floor at the height asked for the mesh and spread this frame shows: one camera can draw two.
       ringsSource.painted(camera);
-      floorSource.painted(camera);
+      floorSource.painted(
+        camera,
+        drawn ? { mesh: drawn.mesh, amount: drawn.settings?.displacementScale } : null
+      );
     },
     [checkSettled, ringsSource, floorSource]
   );
@@ -906,7 +914,7 @@ export function useFoldPlacedPane(options: {
     if (!runtime) return;
     // The camera asked of the runtime: the frame it paints back settles when it shows this camera, and shows this floor.
     requestRef.current = { rotation, pivot: meshPivot };
-    floorSource.asked(rotation, room, floor);
+    floorSource.asked(rotation, room, floor, shownMesh ? { mesh: shownMesh, amount } : null);
     runtime.setCamera(request.view, request.width, request.height, request.principal);
     // The frame on screen, when it is of this camera's turn already (rings just up, a pan): the rings at once.
     if (rings && drawnRef.current) ringsSource.painted(drawnRef.current);

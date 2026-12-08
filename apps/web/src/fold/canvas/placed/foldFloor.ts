@@ -221,28 +221,53 @@ function samePlacement(a: FoldFloorPlacement | null, b: FoldFloorPlacement | nul
   );
 }
 
+/**
+ * What a frame draws that sets the floor's height besides its camera: the
+ * mesh, by identity, and the spread it is posed at. Two frames of one
+ * rotation can differ in it (a step at an unchanged orbit, another spread),
+ * so a frame that says it is matched to the camera asked for with it.
+ */
+export interface FoldFloorScene {
+  mesh: object;
+  amount: number | undefined;
+}
+
 /** What a frame painted with a camera asked for shows the floor with. */
 interface FoldFloorAsked {
   room: Mat3;
   floor: number | null;
+  scene: FoldFloorScene | null;
 }
 
 /**
  * The floor as the frame on screen shows it (L31): fed by the pane, read by
  * the floor's layer. On the worker's drawer the pane says, with each camera
- * it asks for, the room and the floor's height a frame painted with it shows,
- * and the floor follows each frame painted, at the camera it was painted with
- * (`foldAskedCameras`, as the rings do): never ahead of the paper. A picture
- * on screen at once (the main-thread picture, a flat picture turned) places
- * it at once. The layer is told only when the floor moves.
+ * it asks for, the room, the floor's height a frame painted with it shows and
+ * the scene it is drawn from, and the floor follows each frame painted, at
+ * the camera it was painted with, from the ask of that camera and scene
+ * (`foldAskedCameras`, as the rings do): never ahead of the paper, nor at the
+ * next state's height under the last state's frame. A picture on screen at
+ * once (the main-thread picture, a flat picture turned) places it at once.
+ * The layer is told only when the floor moves.
  *
  * Outside React: the frames come in at the worker's rate.
  */
 export interface FoldFloorSource {
-  /** A camera was asked of the worker: a frame painted with it shows the floor in `room`, `floor` above its centre. */
-  asked: (rotation: readonly number[], room: Mat3, floor: number | null) => void;
-  /** A frame was painted with `camera`: the floor at it, from what was asked with it. */
-  painted: (camera: CameraUniforms) => void;
+  /**
+   * A camera was asked of the worker: a frame painted with it from `scene`
+   * shows the floor in `room`, `floor` above its centre.
+   */
+  asked: (
+    rotation: readonly number[],
+    room: Mat3,
+    floor: number | null,
+    scene?: FoldFloorScene | null
+  ) => void;
+  /**
+   * A frame was painted with `camera`, from `scene` when the worker says: the
+   * floor at it, from what was asked with that camera for that scene.
+   */
+  painted: (camera: CameraUniforms, scene?: FoldFloorScene | null) => void;
   /** A picture on screen now, drawn at `camera`: the floor with it. */
   placed: (camera: FoldFloorCamera, room: Mat3, floor: number | null) => void;
   /** No picture over the floor: none is shown, and nothing asked for is drawn. */
@@ -255,6 +280,10 @@ export interface FoldFloorSource {
 /** What the floor's layer reads: the floor as the frame on screen shows it. */
 export type FoldFloorBinding = Pick<FoldFloorSource, 'shown' | 'subscribe'>;
 
+/** Whether a frame drawn from `drawn` is one asked for from `asked`: the same mesh, at the same spread. */
+const sameFloorScene = (asked: FoldFloorScene, drawn: FoldFloorScene) =>
+  asked.mesh === drawn.mesh && asked.amount === drawn.amount;
+
 export function foldFloorSource(): FoldFloorSource {
   const asks = foldAskedCameras<FoldFloorAsked>();
   let shown: FoldFloorPlacement | null = null;
@@ -265,9 +294,13 @@ export function foldFloorSource(): FoldFloorSource {
     for (const listener of listeners) listener();
   };
   return {
-    asked: (rotation, room, floor) => asks.ask(rotation, { room, floor }),
-    painted: (camera) => {
-      const asked = asks.painted(camera.rotation);
+    asked: (rotation, room, floor, scene = null) => asks.ask(rotation, { room, floor, scene }),
+    painted: (camera, scene = null) => {
+      // A frame that says what it was drawn from takes only an ask for that, or one that named nothing.
+      const asked = asks.painted(
+        camera.rotation,
+        scene ? (ask) => ask.scene === null || sameFloorScene(ask.scene, scene) : undefined
+      );
       if (asked) show(foldFloorPlacement(camera, asked.room, asked.floor));
     },
     placed: (camera, room, floor) => show(foldFloorPlacement(camera, room, floor)),

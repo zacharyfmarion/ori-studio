@@ -313,6 +313,32 @@ describe('the floor with each frame painted (L31)', () => {
     expect(told).toBe(3);
   });
 
+  it('tells two asks of one camera apart by the mesh and spread drawn: the earlier frame at the earlier height', () => {
+    const source = foldFloorSource();
+    const mesh = {};
+    const other = {};
+    // One camera, asked for at one spread, then at another (the paper reaches lower), then for the next step's mesh.
+    source.asked(A.camera.rotation, A.room, -100, { mesh, amount: 1 });
+    source.asked(A.camera.rotation, A.room, -140, { mesh, amount: 2 });
+    source.asked(A.camera.rotation, A.room, -60, { mesh: other, amount: 2 });
+    // The worker was a frame behind: the first spread's frame comes in after both were asked for.
+    source.painted(A.camera, { mesh, amount: 1 });
+    expect(source.shown()).toEqual(foldFloorPlacement(A.camera, A.room, -100));
+    source.painted(A.camera, { mesh, amount: 2 });
+    expect(source.shown()).toEqual(foldFloorPlacement(A.camera, A.room, -140));
+    source.painted(A.camera, { mesh: other, amount: 2 });
+    expect(source.shown()).toEqual(foldFloorPlacement(A.camera, A.room, -60));
+    // A frame of a scene never asked for at that camera moves nothing.
+    source.painted(A.camera, { mesh, amount: 1 });
+    expect(source.shown()).toEqual(foldFloorPlacement(A.camera, A.room, -60));
+    // A frame that says nothing of its scene takes the newest ask of its camera, as before.
+    const unsaid = foldFloorSource();
+    unsaid.asked(A.camera.rotation, A.room, -100, { mesh, amount: 1 });
+    unsaid.asked(A.camera.rotation, A.room, -140, { mesh, amount: 2 });
+    unsaid.painted(A.camera);
+    expect(unsaid.shown()).toEqual(foldFloorPlacement(A.camera, A.room, -140));
+  });
+
   it('tells no one when a frame shows the floor where it is, and goes with the 3D picture', () => {
     const source = foldFloorSource();
     let told = 0;

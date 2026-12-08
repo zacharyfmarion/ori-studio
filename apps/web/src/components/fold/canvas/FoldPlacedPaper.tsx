@@ -11,6 +11,7 @@ import { useFold3dViewShownEvent } from '../../../analytics/useFold3dViewShownEv
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import {
   useFolded3dMeshRuntime,
+  type Folded3dMeshFrameSource,
   type Folded3dMeshStatus,
 } from '../../../paper3d/useFolded3dMeshRuntime';
 import { FoldFloor } from './FoldFloor';
@@ -98,9 +99,9 @@ function FoldPlacedGpuRuntime({
   const { attach, settings, paint, failed, fills, canvasRef } = layer;
   const painted = useRef(false);
   const onFrame = useCallback(
-    (bitmap: ImageBitmap, camera: CameraUniforms) => {
+    (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => {
       painted.current = true;
-      paint(bitmap, camera);
+      paint(bitmap, camera, drawn);
     },
     [paint]
   );
