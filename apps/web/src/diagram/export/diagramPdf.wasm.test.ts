@@ -281,10 +281,12 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), steps, 0);
     const input = diagramPdfInput(document, FONTS, subsetter, 'home');
     const pages = input.pages.join('');
-    // Four windows, each its own clip on the page; the enlarged step's held to its frame too.
+    // Four windows and, inside the marked step's close-up, the one its area takes in drawn again (R3-20 A): five,
+    // each its own clip on the page; the enlarged step's held to its frame too.
     const clips = pages.match(/<clipPath id="[^"]*annotation-x-ray-\d-clip">/g)!;
-    expect(clips).toHaveLength(4);
-    expect(new Set(clips).size).toBe(4);
+    expect(clips).toHaveLength(5);
+    expect(new Set(clips).size).toBe(5);
+    expect(clips.filter((clip) => clip.includes('annotation-close-up-'))).toHaveLength(1);
     expect(pages.match(/<clipPath id="[^"]*annotation-x-ray-\d-bound"><polygon /g)).toHaveLength(1);
     // The writer takes the page whole: its clips are SVG it already prints (15f's close-ups).
     const pdf = await write(input.pages, input.fonts, input.options);

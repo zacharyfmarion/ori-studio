@@ -3094,6 +3094,45 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
     expect(overlay().querySelector('[data-x-ray-anchor]')).toBeNull();
   });
 
+  it('is drawn again inside a close-up whose area takes it in, twice as large, over the picture there and under the marks — and not in one whose area does not (R3-20 A)', () => {
+    const line: KnownDiagramAnnotation = {
+      id: 'line',
+      kind: 'valley-line',
+      from: [0.4, 0.6],
+      to: [0.5, 0.6],
+    };
+    const closeUp: KnownDiagramAnnotation = {
+      id: 'close-up',
+      kind: 'close-up',
+      from: [0.45, 0.6],
+      to: [-0.2, 0.6],
+      radius: 0.1,
+      scale: 2,
+    };
+    crane([xray, line, closeUp]);
+    // The picture's window, named by its x-ray.
+    expect(windows()).toHaveLength(1);
+    const radius = (window: Element) =>
+      Number(window.querySelector('clipPath circle')!.getAttribute('r'));
+    // Inside the close-up, the same window at its scale, over the picture painted again and under the marks there, and
+    // named by nothing: a press there finds the close-up.
+    const inside = overlay().querySelector('[data-close-up-inside="close-up"]')!;
+    const again = inside.querySelector('[data-x-ray-insides] > g')!;
+    expect(again).not.toBeNull();
+    expect(again.hasAttribute('data-x-ray-inside')).toBe(false);
+    expect(radius(again)).toBeCloseTo(2 * radius(windows()[0]!), 3);
+    const after = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(inside.querySelector('image')!, again)).toBe(true);
+    expect(after(again, inside.querySelector('[stroke-dasharray]')!)).toBe(true);
+    // A close-up whose area takes the window in nowhere draws none.
+    crane([xray, line, { ...closeUp, from: [0.2, 0.2], to: [-0.2, 0.2] }]);
+    expect(windows()).toHaveLength(1);
+    const away = overlay().querySelector('[data-close-up-inside="close-up"]')!;
+    expect(away.querySelector('image')).not.toBeNull();
+    expect(away.querySelector('[data-x-ray-insides]')).toBeNull();
+  });
+
   it('is kept, but drawn nowhere, while its step shows its crease pattern; drawn again as a flat fold (R3-18b A)', () => {
     const stepId = crane([xray]);
     expect(windows()).toHaveLength(1);
