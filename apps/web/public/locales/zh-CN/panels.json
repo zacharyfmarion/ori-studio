@@ -893,6 +893,8 @@
       "colorPurple": "紫色",
       "colorRed": "红色",
       "colorReference": "参考",
+      "constantHead": "固定箭头大小",
+      "constantHeadHelp": "无论箭头多短，都保持箭头头部的完整大小。",
       "corner": "尖角",
       "count_other": "{{count}} 个标注",
       "counterclockwise": "逆时针",

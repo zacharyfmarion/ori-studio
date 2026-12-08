@@ -471,6 +471,11 @@ const PATH_FOLD = {
 /** Picture units to the primitives' y-up space, as References' unit frame is. */
 const up = ([u, v]: readonly [number, number]): [number, number] => [u, -v];
 
+/** An arrow's head kept its size however short it is, as its primitive carries it: nothing for one that shrinks. */
+function constantHeadOf(annotation: KnownDiagramAnnotation): { constantHead?: true } {
+  return annotation.constantHead === true ? { constantHead: true } : {};
+}
+
 /**
  * What an annotation is drawn as, or null when it draws nothing: an arrow too
  * short to have an arc, a label or a callout with no text. Every kind says which (a
@@ -533,6 +538,7 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
             path: cubics(shape.path),
             fold: PATH_FOLD[annotation.kind],
             ...back,
+            ...constantHeadOf(annotation),
           },
         };
       }
@@ -542,11 +548,12 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         kind: 'mark',
         primitive:
           annotation.kind === 'fold-unfold-arrow'
-            ? { kind: 'fold-arrow', out }
+            ? { kind: 'fold-arrow', out, ...constantHeadOf(annotation) }
             : {
                 kind: 'one-way-arrow',
                 out,
                 fold: annotation.kind === 'valley-arrow' ? 'valley' : 'mountain',
+                ...constantHeadOf(annotation),
               },
       };
     }
@@ -563,6 +570,7 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
           to: up(to),
           kinks: annotation.kinks ?? DEFAULT_PLEAT_KINKS,
           mirrored: annotation.mirrored === true,
+          ...constantHeadOf(annotation),
         },
       };
     case 'white-arrow': {
@@ -1098,12 +1106,28 @@ export function divisionsCrowded(
 }
 
 /**
- * The annotations a close-up draws again inside it (15f): every one but the
- * close-ups, which never show in each other.
+ * The annotations `closeUp` draws again inside it (15f): every one but the
+ * close-ups, which never show in each other, and the x-rays whose window —
+ * as `drawing`, the step's, draws it, rim and all — lies wholly off its area
+ * (R3-20 A): a surface would paint one only for the ring to clip it away.
  */
-export function closeUpMarks(annotations: readonly DiagramAnnotation[]): DiagramAnnotation[] {
+export function closeUpMarks(
+  annotations: readonly DiagramAnnotation[],
+  drawing: AnnotationDrawing,
+  closeUp: AnnotationCloseUp
+): DiagramAnnotation[] {
+  const { area } = closeUp;
+  const off = new Set(
+    drawing.xRays
+      .filter(
+        ({ window, rim }) =>
+          Math.hypot(window.x - area.x, window.y - area.y) >= window.r + rim.width / 2 + area.r
+      )
+      .map(({ id }) => id)
+  );
   return annotations.filter(
-    (annotation) => !isKnownAnnotation(annotation) || annotation.kind !== 'close-up'
+    (annotation) =>
+      !isKnownAnnotation(annotation) || (annotation.kind !== 'close-up' && !off.has(annotation.id))
   );
 }
 

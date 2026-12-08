@@ -44,6 +44,7 @@ import {
   arrowShape,
   calloutHalfBox,
   calloutShape,
+  carriesConstantHead,
   carriesText,
   carryAnnotation,
   cleanAnnotation,
@@ -64,6 +65,7 @@ import {
   RIGHT_ANGLE_DIAGONAL,
   SOLID_ARROW_LOOK,
   isSolidArrow,
+  withConstantHead,
   withWhiteArrowLook,
   rightAngleAt,
   rightAngleDiagonal,
@@ -150,6 +152,47 @@ describe('a new annotation', () => {
     expect(arrowApex(left.from, left.to, left.bend!)[0]).toBeLessThan(0.1);
     const right = createAnnotation('fold-unfold-arrow', [0.9, 0.7], [0.9, 0.3], SQUARE, id);
     expect(arrowApex(right.from, right.to, right.bend!)[0]).toBeGreaterThan(0.9);
+  });
+});
+
+describe('an arrow whose head keeps its size however short it is', () => {
+  const HEADED = ['valley-arrow', 'mountain-arrow', 'fold-unfold-arrow', 'pleat-arrow'] as const;
+
+  it('is every fold and pleat arrow laid from now on, and no other mark', () => {
+    for (const kind of ANNOTATION_KINDS) {
+      const laid = createAnnotation(kind, [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+      const headed = (HEADED as readonly string[]).includes(kind);
+      expect(carriesConstantHead(kind), kind).toBe(headed);
+      if (headed) expect(laid.constantHead, kind).toBe(true);
+      else expect(Object.hasOwn(laid, 'constantHead'), kind).toBe(false);
+    }
+  });
+
+  it('is switched off by leaving it unsaid, as an arrow saved before the choice has it', () => {
+    const arrow = createAnnotation('valley-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    const off = withConstantHead(arrow, false);
+    expect(Object.hasOwn(off, 'constantHead')).toBe(false);
+    expect(withConstantHead(off, true)).toEqual(arrow);
+    // A kind with no such head never takes it.
+    const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(withConstantHead(push, true)).toEqual(push);
+  });
+
+  it('is kept by a carry and a flip, which change where the arrow is, not how its head is sized', () => {
+    const arrow = createAnnotation('pleat-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(carryAnnotation(arrow, mirrorMove(SQUARE)).constantHead).toBe(true);
+    expect(flipAnnotationArc(arrow).constantHead).toBe(true);
+  });
+
+  it('is written only true, and only on a kind that has one', () => {
+    const arrow = createAnnotation('fold-unfold-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(cleanAnnotation(arrow)).toBe(arrow);
+    const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(Object.hasOwn(cleanAnnotation({ ...push, constantHead: true }), 'constantHead')).toBe(
+      false
+    );
+    const unsure = { ...arrow, constantHead: false } as unknown as KnownDiagramAnnotation;
+    expect(Object.hasOwn(cleanAnnotation(unsure), 'constantHead')).toBe(false);
   });
 });
 
@@ -1399,10 +1442,11 @@ describe('a pleat arrow (15c)', () => {
     to: [0.75, 0.375],
   };
 
-  it('is laid straight from tail to tip — one Z, stepping right, unsaid — and is never shaped, nor has words', () => {
+  it('is laid straight from tail to tip — one Z, stepping right, unsaid, its head full size however short — and is never shaped, nor has words', () => {
     expect(createAnnotation('pleat-arrow', [0.25, 0.5], [0.75, 0.375], SQUARE, id)).toEqual({
       ...arrow,
       id: 'annotation-1',
+      constantHead: true,
     });
     expect(DEFAULT_PLEAT_KINKS).toBe(1);
     expect(canBeShaped('pleat-arrow')).toBe(false);

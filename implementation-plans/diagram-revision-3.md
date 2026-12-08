@@ -1394,8 +1394,16 @@ the live fold at 0.3 opacity, and a close-up there shows only its ring.
 - **Recommended: A.** Its inside is the stored picture's, which a live pose
   is not, and A treats it as a close-up is treated there.
 
-**R3-20. A close-up whose area takes in a window. DECIDED: B**, under the
-standing instruction (2026-10-08).
+**R3-20. A close-up whose area takes in a window. DECIDED: A**
+(reopened 2026-12-08; B from 2026-10-08, under the standing instruction).
+Zach, on a close-up over a window three layers deep that showed the top
+layer: "x ray doesn't now show up inside of the close-up view, and it
+should". As built (`implementation-plans/xray-in-close-ups.md`): every
+surface's close-up paints the windows its area takes in, through the painter
+that surface hands `paintAnnotations` — the canvas through `useCloseUpInsides`
+— larger, its pens at their print weight, over the picture painted again and
+under the marks; a window wholly off its area is not painted there. Pose is
+unchanged: a close-up there is its rings.
 - A. Its inside is x-rayed too: the picture as the step draws it, window
   and all. That is X-ray in three more painters (the card's, the page's and
   the canvas's close-up insides).

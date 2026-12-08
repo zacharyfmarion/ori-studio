@@ -893,6 +893,8 @@
       "colorPurple": "보라색",
       "colorRed": "빨간색",
       "colorReference": "참조",
+      "constantHead": "화살촉 크기 고정",
+      "constantHeadHelp": "화살표가 아무리 짧아도 화살촉을 원래 크기로 유지합니다.",
       "corner": "모서리",
       "count_other": "주석 {{count}}개",
       "counterclockwise": "시계 반대 방향",

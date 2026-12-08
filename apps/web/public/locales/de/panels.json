@@ -930,6 +930,8 @@
       "colorPurple": "Violett",
       "colorRed": "Rot",
       "colorReference": "Referenz",
+      "constantHead": "Konstante Pfeilspitzengröße",
+      "constantHeadHelp": "Hält die Pfeilspitze in voller Größe, wie kurz der Pfeil auch ist.",
       "corner": "Ecke",
       "count_one": "{{count}} Annotation",
       "count_other": "{{count}} Annotationen",

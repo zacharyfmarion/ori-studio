@@ -967,6 +967,8 @@
       "colorPurple": "Violet",
       "colorRed": "Rouge",
       "colorReference": "Référence",
+      "constantHead": "Taille de pointe de flèche constante",
+      "constantHeadHelp": "Garde la pointe de flèche à pleine taille, aussi courte que soit la flèche.",
       "corner": "Angle",
       "count_one": "{{count}} annotation",
       "count_many": "{{count}} annotations",

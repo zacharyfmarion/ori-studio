@@ -893,6 +893,8 @@
       "colorPurple": "紫",
       "colorRed": "赤",
       "colorReference": "リファレンス",
+      "constantHead": "矢じりのサイズを固定",
+      "constantHeadHelp": "矢印がどれほど短くても、矢じりを元の大きさのまま保ちます。",
       "corner": "角",
       "count_other": "注記 {{count}} 件",
       "counterclockwise": "反時計回り",
