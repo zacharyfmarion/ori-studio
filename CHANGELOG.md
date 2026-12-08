@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-08
+
+The compound folds and Repeat on 3D models in Fold, diagrams that run down stacked PDF pages, Diagram steps that start where the step before left the paper, and larger crease pattern PNGs.
+
+Earlier versions open these locked: Fold swivels read with the valley on the layer behind, and Import CP steps landed from the back. They keep arrows drawn with **Constant Arrowhead Size** without drawing them, and show a Diagram step refreshed in this version as **Out of date**.
+
+### Added
+
+- Use the compound folds on 3D models in Fold. Reverse, Crimp, Squash, Petal, Rabbit ear, Swivel, Tuck, Pleat, Open sink, Closed sink and Unsink work on a panel of paper standing off the table, upright or lying beside a standing flap: the first pick sets the panel and the side you fold it from. Import CP lands on a standing panel too, and offers **Front up** and **Back up** where the panel is seen edge-on. Adjust order and Collapse still need a flat step.
+- Repeat on 3D models in Fold. A range can start on, pass through or end on 3D steps, and be repeated onto a 3D model: raise one wing to 90° and repeat it across the centre line, or raise one wall of a box and repeat it onto the others. On the 3D pane, Repeat draws its axes on the paper, and Locate line draws your own there. In the Diagram, a Repeat on 3D paper is a 3D picture captioned "Repeat on the other side."
+- Run a diagram down stacked PDF pages. New diagrams use **Stacked pages (PDF)**: the ribbon leaves the foot of a page on the side its last row reads toward, and the next page takes it up at the same place on its top edge. **Facing pages (print)** in the Page inspector lays out spreads as before, and diagrams saved before keep it.
+- Turn a Diagram step to any angle with the Step pane's **Rotation** slider. It stops where one of the model's long edges stands straight, its readout takes a typed angle, and the arrow keys turn it a degree, or 15° with Shift. The Pages view's inspector has it too.
+- Keep a short arrow's head full size with **Constant Arrowhead Size**, a switch in the Diagram's Layers pane for valley, mountain, fold-and-unfold and pleat arrows. Heads shrank with the arrow, so every arrow under about 11 mm at print size drew a smaller one. The switch is on for every arrow drawn from now on; arrows already saved keep the head they had.
+- Export a crease pattern PNG at up to 4× with the new **Resolution** row, which names each size in pixels: up to 4096 × 4096 px for a plain pattern. A PNG still saves at 1024 px unless you pick a larger size. **Line width** and **Point size** step by a quarter, so lines can be thinner than 1.
+- Read a swivel's valley on the layer behind in Fold, as a diagram draws it: the front layer's hinge, and the valley where it shows past the front layer's edge. Where the two lines can be read either way, a **Valley on** row offers **Front layer** and **Layer behind**, and the tool starts on the layer your picks lie on. Picked as drawn, the swivel creased the front layer and landed a different fold.
+- On the website, a page about making origami diagrams, with the boat, box and crane to print as PDFs and the getting-started video.
+
+### Improved
+
+- Start a Diagram step where the step before left the paper. **Link Pattern…**, **Show as Folded** and **Import steps** take the pose that keeps the most paper where the step before showed it, after any Turn Over and Rotate between them, so a diagram imported one crease pattern per step no longer needs every step turned by hand. Refresh, Relink and Pose keep a step's own pose.
+- Orbit, zoom and pan a large 3D model in Fold about four times as fast in Chrome, and five times in Safari and the macOS app, with every picture the same.
+- On a 3D model in Fold, snap a located line's next pick to any face that meets the points already picked, not only the first pick's face. After a line is refused, click another point to replace the last pick and try again; Esc still clears them all.
+- Start Fold's Rotate at an eighth turn clockwise, 45°. An angle you choose still carries to the next rotation.
+- Show an X-ray window inside a Diagram close-up that takes it in, enlarged with the rest: in Annotate, on step cards, in the Pages view and in every export. A close-up showed the top layer the X-ray peeled away.
+- Round the ribbon's turn toward a page break while it is still under a page's last picture, in the Pages view and the PDF.
+- Place Turn Over and Rotate between steps on different pages on the longer part of the ribbon: before or after a stacked page break, either side of the spine, or at the edges when turning to the next spread.
+
+### Fixed
+
+- In Fold, make folds that were refused with "Too close to a point": through points a crease pattern lines up only nearly, and between points close together on complex models. A fold that is still refused says why, as "Points not quite in line" or "Points too close together".
+- In Fold, squash a flap of several plies about a drawn **Line** hinge, such as a corner flap doubled by a later fold through every layer. It was refused with "The flap is held elsewhere".
+- In Fold, petal-fold a flap whose top layer is wrapped round the paper under it, as after squashing that doubled corner. It was refused with "This fold cannot be made".
+- In Fold's Import CP, land the pattern seen from the back when **Back** is chosen in the Layer order dialog's Side control. Apply always landed the front.
+- In Fold, solve the layers of a 3D model whichever face is held. Holding a face that shows the back of the paper could cut the model into different pieces and refuse its layers.
+- Stop Diagram steps linked to an Edit sheet reading **Out of date** when the drawing is unchanged. Drawing a line and deleting it again, or **Delete Extra Vertices**, cut the sheet's lines differently, and that alone made the step stale.
+- In the macOS app, paste into a text field with ⌘V, and copy, cut, select all, undo and redo there with their shortcuts. They did nothing, or with crease lines copied, ⌘V pasted the lines into the pattern.
+- Show the Linux AppImage's window on Wayland. It opened blank on some systems, such as Fedora's KDE.
+
 ## [0.12.2] - 2026-12-03
 
 Valley and Mountain folds to any angle in Fold, a choice of the face every fold holds still, precreases through only the layers you pick, and a Solve Fold Angles mode that adds a crease.
