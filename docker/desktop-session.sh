@@ -10,9 +10,7 @@ fluxbox >/dev/null 2>&1 &
 x11vnc -display :99 -forever -shared -nopw -localhost -quiet >/dev/null 2>&1 &
 websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
 
-# Start Vite ourselves rather than through `tauri dev`: Tauri gives the dev server
-# 180s, and the first in-container wasm build takes longer than that.
-npm --workspace @treemaker/web run dev &
-until curl -fsS -o /dev/null http://localhost:5173/; do sleep 2; done
-dbus-run-session -- npm --workspace @treemaker/tauri run tauri -- dev \
-  --config '{"build":{"beforeDevCommand":""}}'
+# Same as `npm run dev:desktop`, but the Vite it starts skips the predev hook:
+# compose.yaml has already rebuilt whichever wasm units were stale.
+exec dbus-run-session -- npm --workspace @treemaker/tauri run tauri -- dev \
+  --config '{"build":{"beforeDevCommand":{"script":"npm run dev --ignore-scripts","cwd":"../../web"}}}'

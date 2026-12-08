@@ -1,3 +1,4 @@
-# The images only need the toolchain file; the repo is bind-mounted at run time.
+# The images only need the toolchain pins; the repo is bind-mounted at run time.
 *
 !rust-toolchain.toml
+!scripts/reference-finder-emsdk.json
