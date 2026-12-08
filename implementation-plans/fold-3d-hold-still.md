@@ -1081,9 +1081,10 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
   - Measured with 18acf79d4's bench: base 5fe953a08 against 9411f58c8, both on main c60ce1c75 (`same-state.mjs` passed), 3 runs a side in ABBA order. Every phase with no tool in hand is within noise in both engines, except Chromium's switch back to 3D: +3 ms, with the two ranges 1 ms apart. The rings' control rows match the base.
   - Not met: in Chromium, an orbit of the bench model with Rotate in hand blocks the main thread for 627 ms a second more than the same orbit with no tool, with blocks up to 69 ms, and its present gap p95 is 67 ms against 21 ms. WebKit shows neither. Hover on a ring and the far-half batches draw no 3D frame in either engine. The rings redraw about twice per painted frame. Stage 4, below, fixes it.
   - The Node bench, main b4e6cbdd7 against b8723d427: the same states (the 3D scene byte for byte) and every timing's range overlaps. The Diagram capture's item count differs (94,151 against 94,127); each build takes its camera from its own default view, so stage 4 checks it at one camera.
+  - Met after stage 4 (#772), in Chromium and WebKit: see its measurement below. What keeps this lane open is the desktop pass.
   - The desktop pass is the owner's.
 - [x] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item. 15 items, none failed, in Chromium, WebKit, WebKit with the iPhone 14 profile, and Chromium with real touch: 180 pictures on a private page. No uncaught page errors; the only console error, on main too, is the update check's 403 from GitHub's rate limit.
-- [ ] Stage 4: the rings' cost on an orbit in Chromium.
+- [x] Stage 4: the rings' cost on an orbit in Chromium.
   - [x] A Chrome trace of the orbit with Rotate in hand finds where the main thread's time goes: 2,063 ms of a 2,952 ms drag waiting on the GPU process inside the 2D canvases' flushes (1,124 flushes against 148 with no tool), as both rings canvases were drawn again the same at every pointer move besides once a frame (`--trace-rings`).
   - [x] The fix: the rings are drawn only when what they show changes (`foldRingsSource`, `FoldRotateRings`). What was run against 62466f666, every picture diff at threshold 0:
     - The implementer's run, at 980c7c2c8: 5 states (straight on, orbited, a ring hovered with its pill, a far half lit, a ring mid-drag with its glow) on the raise flap and the bench model, in Chromium and WebKit. The pane is byte-identical in all 20 pairs, and the pill (its ring, text, box and transform), the cursor and the window's field values are equal. The whole page is identical in WebKit. In Chromium it differs only inside two of the Rotate window's field rows, which differ between two runs of one build as well.
@@ -1098,14 +1099,14 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
     - The lead decides whether a ring drag should, like an orbit, wait for release before its frame settles. This goes into the final PR's open questions, and the performance table does not list the ring drag as fixed.
   - [x] Measured again: in hand less the control within noise in Chromium and WebKit, and no phase with no tool in hand moved. The Diagram capture compared at one camera.
     - 62466f666 against 42077412e, both on main b4e6cbdd7 (`same-state.mjs` passed), 3 runs a side in ABBA order, the 1-minute load 0.96–2.95 at each run's start. In Chromium the orbit with Rotate in hand blocks the main thread 0 ms a second, as its control does (613 before), and its present gap p95 is 21.1 ms against the control's 21.2 (68.2 before); in WebKit both stay within noise of the control. Every phase with no tool in hand is within noise in both engines. The ring drag in Chromium, still open: 99.5 ms a second in blocks over 12 ms (410 before), the longest 19.4 ms (53). The Diagram capture is identical to main's, items and digest, at each of three cameras (main's default view, the head's, and main's top view); each build at its own default differs, as the default view does (L9).
-  - [ ] Integration PR into the feature branch.
-- [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
-  - [ ] the corpus line;
-  - [ ] the harness result;
-  - [ ] the letters list;
-  - [ ] the performance table, with the ring drag in Chromium as open, not fixed (stage 4);
-  - [ ] the screenshots;
-  - [ ] the open questions, stage 4's ring drag among them.
+  - [x] Integration PR into the feature branch, merged: #772, as d71b8451c.
+- [x] Final draft PR from `claude/fold-3d-hold-still` into main, with:
+  - [x] the corpus line;
+  - [x] the harness result;
+  - [x] the letters list: none changed (Lane 4), so Q2 is asked without a changed case;
+  - [x] the performance table, with the ring drag in Chromium as open, not fixed (stage 4);
+  - [x] the screenshots;
+  - [x] the open questions, stage 4's ring drag among them.
 - [ ] The owner QAs it; `build:wasm` runs before any URL is shared.
 
 ### Wave 2
