@@ -4,16 +4,17 @@
  * upright, which reads the eye and moves it in the same frame; Cancel, which
  * puts a ring in hand back or puts the eye back; and Apply, which records the
  * turn pending on the picture the pane shows. The pane registers them while
- * the rings are up on a 3D state; the window's buttons, the canvas's Escape
- * and Enter (`useFoldCanvasVerbs`) and the `fold.setUpright` key reach them
- * here, as the view keys reach `foldViewVerbs`, so none of them depends on
- * where focus is.
+ * Rotate is in hand on a 3D state, the rings up or not; Set upright refuses
+ * until they are. The window's buttons, the canvas's Escape and Enter
+ * (`useFoldCanvasVerbs`) and the `fold.setUpright` key reach them here, as
+ * the view keys reach `foldViewVerbs`, so none of them depends on where focus
+ * is.
  */
 import type { FoldRotate3dOp } from '../../document/foldSequenceDocument';
 import type { FoldCommitOutcome } from '../../session/foldSession';
 
 export interface FoldTurnVerbs {
-  /** Take the direction pointing up on screen as the model's up (section 6). Whether it did. */
+  /** Take the direction pointing up on screen as the model's up (section 6). Whether it did: not before the rings are up. */
   setUpright: () => boolean;
   /**
    * Esc or Cancel (L7): the ring in hand back where its drag began; else the
@@ -35,7 +36,7 @@ export function registerFoldTurnVerbs(verbs: FoldTurnVerbs): () => void {
   };
 }
 
-/** The 3D Rotate tool's verbs, while its rings are up; null otherwise. */
+/** The 3D Rotate tool's verbs, while Rotate is in hand on a 3D state; null otherwise. */
 export function foldTurnVerbs(): FoldTurnVerbs | null {
   return registered;
 }

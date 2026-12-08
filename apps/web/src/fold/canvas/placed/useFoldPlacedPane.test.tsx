@@ -29,8 +29,12 @@ import type { PaperPanePictureShown } from '../../../cp-workspace/surface/PaperP
 import type { FoldPlainOp, FoldReturnOp, FoldStep } from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene, FoldStateSummary } from '../../engine/foldEngineWire';
+import type { FoldCommitOutcome } from '../../session/foldSession';
+import type { FoldSessionSurface } from '../../session/useFoldSession';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
+import { useFoldCanvasVerbs, type FoldCanvasVerbBinding } from '../useFoldCanvasVerbs';
 import type { FoldStateView } from '../useFoldStateView';
+import type { FoldToolPreview } from '../useFoldToolPreview';
 import { foldTools } from '../../tools/foldToolState';
 import { dropFoldTurn, setFoldTurnRing } from '../../tools/rotate/foldTurnPending';
 import {
@@ -877,6 +881,82 @@ describe('useFoldPlacedPane', () => {
         const moved = foldOrbitOf('fold-test')!;
         rerender({ view: view('s1', '3d'), flat: null });
         sameEye(foldOrbitOf('fold-test'), moved);
+      });
+
+      it('adds nothing for an Enter during the scene load after an Apply: the turn’s verbs take it, and nothing is queued for later', async () => {
+        session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
+        const commitStep = vi.fn(() =>
+          Promise.resolve({
+            status: 'committed',
+            stepId: 's2',
+            fingerprint: 'fs1:0',
+          } as unknown as FoldCommitOutcome)
+        );
+        const surfaceAt = (cursorId: string | null) =>
+          ({
+            cursorId,
+            readOnly: false,
+            commitStep,
+            cancel: vi.fn(),
+          }) as unknown as FoldSessionSurface;
+        // Rotate on a 3D state has no step of its own to preview: the pane shows the turn.
+        const noStep = { step: null, landing: false, refused: null } as unknown as FoldToolPreview;
+        let bound: FoldCanvasVerbBinding | null = null;
+        // The canvas as far as Enter goes: the folded pane, which registers the turn's verbs, and the canvas's verbs.
+        function Canvas({ shown }: { shown: FoldStateView }) {
+          useFoldPlacedPane({
+            view: shown,
+            sequenceId: 'fold-test',
+            style: DEFAULT_PAPER_STYLE,
+            flatScene: null,
+            phone: false,
+            spread: 0,
+          });
+          const binding = useFoldCanvasVerbs(surfaceAt(shown.cursorId), foldTools(), shown, noStep);
+          useLayoutEffect(() => {
+            bound = binding;
+          });
+          return null;
+        }
+        const show = (shown: FoldStateView) => act(() => root?.render(<Canvas shown={shown} />));
+        const enter = () => {
+          let claimed = false;
+          act(() => {
+            claimed = bound!.verbs.commit();
+          });
+          return claimed;
+        };
+
+        const s1 = view('s1', '3d');
+        act(() => foldTools().selectTool('rotate'));
+        show(s1);
+        act(() =>
+          setFoldTurnRing(
+            { sequence: 'fold-test', cursor: 's1', summary: s1.summary! },
+            'frontBack',
+            30,
+            'fields'
+          )
+        );
+        await act(async () => {
+          expect(bound!.verbs.commit()).toBe(true);
+          await Promise.resolve();
+        });
+        expect(commitStep).toHaveBeenCalledTimes(1);
+        expect(commitStep).toHaveBeenCalledWith({
+          kind: 'rotate-3d',
+          turn: { frontBack: 30, leftRight: 0, spin: 0 },
+        });
+
+        // The step added is on screen, its scene still loading: the last picture stays up, and no rings.
+        show({ ...view('s2', '3d'), summary: s1.summary, placedShown: false });
+        expect(enter()).toBe(false);
+        expect(bound!.queued).toBe(false);
+        // Its own picture in, the turn landed: still nothing to add, and nothing was waiting.
+        show(turnedView());
+        expect(enter()).toBe(false);
+        expect(commitStep).toHaveBeenCalledTimes(1);
+        expect(foldTools().store.getState().tool).toBe('rotate');
       });
     });
 

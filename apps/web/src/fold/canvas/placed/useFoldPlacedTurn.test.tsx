@@ -180,11 +180,38 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     expect(orbit.setView).not.toHaveBeenCalled();
   });
 
-  it('is not offered before the rings are up: the window is there, the verbs are not', () => {
+  it('is not offered before the rings are up, while Cancel and Apply answer already (the turn into 3D, a scene loading)', () => {
     const orbit = orbitAt(EYE);
-    render(options(orbit.camera, { offered: false }));
+    const props = options(orbit.camera, { offered: false });
+    render(props);
     expect(result!.window).not.toBeNull();
     expect(result!.window?.uprightOffered).toBe(false);
+    // Set upright reads the eye the rings are drawn for: it waits for them, the key falling through.
+    expect(foldTurnVerbs()!.setUpright()).toBe(false);
+    expect(orbit.setView).not.toHaveBeenCalled();
+    expect(announced).not.toHaveBeenCalled();
+    expect(foldEyeMemo()).toBeNull();
+    // A turn typed in the meantime: Esc drops it, and Enter adds it, as with the rings up.
+    act(() => setFoldTurnRing(PICTURE, 'spin', 30, 'fields'));
+    let cancelled = false;
+    act(() => {
+      cancelled = foldTurnVerbs()!.cancel();
+    });
+    expect(cancelled).toBe(true);
+    expect(foldTurnPending().getState().on).toBeNull();
+    act(() => setFoldTurnRing(PICTURE, 'spin', 30, 'fields'));
+    const commit = vi.fn(() => new Promise<FoldCommitOutcome>(() => undefined));
+    let applied = false;
+    act(() => {
+      applied = foldTurnVerbs()!.apply(commit);
+    });
+    expect(applied).toBe(true);
+    expect(commit).toHaveBeenCalledWith({
+      kind: 'rotate-3d',
+      turn: { frontBack: 0, leftRight: 0, spin: 30 },
+    });
+    // Rotate put down: nothing is registered.
+    render({ ...props, rotating: false });
     expect(foldTurnVerbs()).toBeNull();
   });
 });

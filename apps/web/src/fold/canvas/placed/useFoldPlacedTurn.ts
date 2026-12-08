@@ -112,7 +112,7 @@ const memoOf = (on: FoldTurnPicture) => {
 export function useFoldPlacedTurn(options: {
   /** Rotate is in hand on a 3D state (the window is the 3D one). */
   rotating: boolean;
-  /** Its own 3D picture is up and drawn, the camera settled into 3D: the rings and the verbs are offered. */
+  /** Its own 3D picture is up and drawn, the camera settled into 3D: the rings and Set upright are offered. */
   offered: boolean;
   /** The picture on screen; null while none is. */
   picture: FoldTurnPicture | null;
@@ -187,16 +187,19 @@ export function useFoldPlacedTurn(options: {
     []
   );
 
-  // --- The verbs only the pane can run, while the rings are up.
+  // --- The verbs only the pane can run, whenever Rotate is in hand on a 3D state. Apply and Cancel need only
+  // the picture shown and the orbit, so they answer before the rings are up too (the turn into 3D, a state's
+  // scene loading): Enter and Esc there never reach the flat Rotate's. Set upright reads the eye the rings are
+  // drawn for, so it waits for them.
   const verbs = useMemo<FoldTurnVerbs | null>(() => {
-    if (!offered) return null;
+    if (!rotating) return null;
     const pictureNow = () => live.current.picture;
     return {
       setUpright: () => {
         const shown = pictureNow();
         const { home, kernel } = live.current.frame();
         const now = foldTurnPending().getState();
-        if (!shown || !kernel || now.dragging) return false;
+        if (!live.current.offered || !shown || !kernel || now.dragging) return false;
         const on = foldTurnPendingOn(now, shown);
         // Asked for: the turn is on its way to being a step, and holds as it is.
         if (on?.applied) return false;
@@ -230,7 +233,7 @@ export function useFoldPlacedTurn(options: {
       },
       apply: (commitStep) => !live.current.readOnly && applyFoldTurn(commitStep, pictureNow()),
     };
-  }, [offered, orbit, settle, restoreEye, t]);
+  }, [rotating, orbit, settle, restoreEye, t]);
   useEffect(() => (verbs ? registerFoldTurnVerbs(verbs) : undefined), [verbs]);
 
   // --- The rings: what they show is the source's; a drag sets the turn on the picture shown.
@@ -274,7 +277,7 @@ export function useFoldPlacedTurn(options: {
               const shown = live.current.picture;
               if (shown) setFoldTurnRing(shown, ring, degrees, 'fields');
             },
-            // The verbs registered while the rings are up, as the key reaches them.
+            // The verb registered while Rotate is in hand, as the key reaches it; it waits for the rings.
             setUpright: () => {
               foldTurnVerbs()?.setUpright();
             },
