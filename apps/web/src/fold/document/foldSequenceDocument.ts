@@ -46,6 +46,8 @@ import {
 } from '../../lib/oristudioCpToolSettings';
 import {
   isTurnDegreesPrecise,
+  roundTurnDegrees,
+  turnRotationOfDegrees,
   type TurnKind,
   type TurnOverAxis,
   type TurnRotation,
@@ -1088,6 +1090,86 @@ export function turnKindOf(op: FoldTurnOp | FoldRotateOp): TurnKind {
   return op.kind === 'turn'
     ? { kind: 'turn-over', axis: op.axis }
     : { kind: 'rotate', rotate: op.rotate };
+}
+
+/** A step that turns the whole model and moves no paper: Turn over, Rotate, or a 3D turn. */
+export type FoldModelTurnOp = FoldTurnOp | FoldRotateOp | FoldRotate3dOp;
+
+/**
+ * Whether `op` turns the whole model rather than folding paper. A turn has no
+ * line, no number, no page of its own and no place among steps drawn as one,
+ * and the Diagram draws it between steps. This is the one question the path,
+ * the step pages, the engine's preview and the Diagram's cards and merges ask,
+ * so a new kind of turn is a turn to every one of them at once.
+ */
+export function isFoldTurnOp<Op extends { readonly kind: string }>(
+  op: Op
+): op is Op & FoldModelTurnOp {
+  return op.kind === 'turn' || op.kind === 'rotate' || op.kind === 'rotate-3d';
+}
+
+/**
+ * Whether the state step `landedBy` lands is seen straight on by default: a
+ * 3D turn's, since the turn chose the model's front
+ * (`implementation-plans/fold-3d-hold-still.md`, L28). Every other state is
+ * seen at its default view (L9), read from the home after earlier turns.
+ * Every view that starts there — Fold's default view and Reset view, a
+ * Diagram card's camera and its Pose's Reset (`foldStateHomeView`) — and the
+ * letters each reads ask it here, never by an op's kind, so a strip card and
+ * its Diagram card see one state one way.
+ */
+export function foldStepLandsStraightOn(landedBy: FoldStepNode | null | undefined): boolean {
+  return !!landedBy && !isLockedStep(landedBy) && landedBy.op.kind === 'rotate-3d';
+}
+
+/**
+ * A 3D turn's parts as its words say them (`formatTurnDegrees`): each to a
+ * hundredth of a degree, −0 as 0, and −180 — the same turn as 180, which a
+ * part that rounds there must read as — as 180, the one a turn stores.
+ */
+export function foldTurn3dAsSaid(turn: FoldTurn3d): FoldTurn3d {
+  const said = (degrees: number): number => {
+    const rounded = roundTurnDegrees(degrees);
+    return rounded === -180 ? 180 : rounded === 0 ? 0 : rounded;
+  };
+  return {
+    frontBack: said(turn.frontBack),
+    leftRight: said(turn.leftRight),
+    spin: said(turn.spin),
+  };
+}
+
+/**
+ * A 3D turn that is a 2D turn, as that turn, or null for one that is not
+ * (`implementation-plans/fold-3d-hold-still.md`, section 8). Only a turn of
+ * one part is one: spin 180 turns the model over side to side, about the
+ * vertical; front/back 180 turns it over top to bottom; left/right alone
+ * rotates it clockwise by its angle. A turn of two parts, or of front/back or
+ * spin by another angle, has no 2D symbol and is drawn and said as itself.
+ *
+ * Read as its words say it ({@link foldTurn3dAsSaid}), so a turn whose
+ * sentence is a 2D turn's is one to every surface — its label, its badge,
+ * its Diagram card — and never a 2D turn in words and a picture on a card.
+ */
+export function foldTurn3dKind(turn: FoldTurn3d): TurnKind | null {
+  const { frontBack, leftRight, spin } = foldTurn3dAsSaid(turn);
+  if (frontBack === 0 && leftRight === 0)
+    return spin === 180 ? { kind: 'turn-over', axis: 'vertical' } : null;
+  if (leftRight === 0 && spin === 0)
+    return frontBack === 180 ? { kind: 'turn-over', axis: 'horizontal' } : null;
+  if (frontBack !== 0 || spin !== 0) return null;
+  const rotate = turnRotationOfDegrees(leftRight, 'cw');
+  return rotate ? { kind: 'rotate', rotate } : null;
+}
+
+/**
+ * The 2D turn a turn step draws as, as the Diagram's turn entries spell it:
+ * Turn over's and Rotate's always, and a 3D turn's when it is one
+ * ({@link foldTurn3dKind}); null for any other 3D turn, which the Diagram
+ * draws as a picture and words, not a symbol (L19).
+ */
+export function foldTurnKind(op: FoldModelTurnOp): TurnKind | null {
+  return op.kind === 'rotate-3d' ? foldTurn3dKind(op.turn) : turnKindOf(op);
 }
 
 // ---------------------------------------------------------------------------

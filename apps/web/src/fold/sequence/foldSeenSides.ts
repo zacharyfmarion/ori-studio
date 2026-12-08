@@ -28,6 +28,7 @@ import {
 import {
   applyMat3,
   dot,
+  FOLD_FRONT_VIEW,
   foldHomeRotation,
   foldKernelFrame,
   kernelDirectionToModel,
@@ -63,18 +64,28 @@ export function flatSeenSide(frame: FoldStateFrame, on: SheetPoint): FoldPaperSi
 }
 
 /**
- * A 3D state's faces at its default view: each face's ring in Fold's sheet
- * points (the picture's material, through the payload's frame) and whether
- * the eye there sees its front (its normal toward the eye) or its back. Null
- * where the picture carries no material.
+ * Where the front view looks from, straight at the held face
+ * (`FOLD_FRONT_VIEW`), in the display frame: the eye of a card drawn straight
+ * on, which reads its letters there (`implementation-plans/fold-3d-hold-still.md`, L20).
  */
-export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null {
+export const FOLD_FRONT_EYE: Vec3 = foldEyeDirection(FOLD_FRONT_VIEW);
+
+/**
+ * A 3D state's faces as an eye sees them — by default its default view's,
+ * the view its card is drawn at; a card drawn elsewhere passes its own, as one
+ * drawn straight on does ({@link FOLD_FRONT_EYE}). Each face's ring in Fold's
+ * sheet points (the picture's material, through the payload's frame) and
+ * whether the eye sees its front (its normal toward the eye) or its back. The
+ * eye is in the display frame (`foldEyeDirection`). Null where the picture
+ * carries no material.
+ */
+export function foldPlacedSides(scene: FoldPlacedScene, eye?: Vec3): FoldPlacedSides | null {
   const { render } = scene.spatial;
   const material = render.material;
   if (!material) return null;
   const kernel = foldKernelFrame(scene.spatial);
   const home = foldHomeRotation(scene.view);
-  const eye = foldEyeDirection(foldStateDefaultView(scene, home));
+  const seenFrom = eye ?? foldEyeDirection(foldStateDefaultView(scene, home));
   const faces = material.faces.map((ring, face) => {
     const sheet = ring.map((v): SheetPoint => {
       const [x, y] = material.sheet[v] ?? [0, 0];
@@ -89,7 +100,7 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
         render.face_normals[face * 3 + 2] ?? 0,
       ])
     );
-    return { sheet, seen: foldFacingSide(normal, eye) };
+    return { sheet, seen: foldFacingSide(normal, seenFrom) };
   });
   return { faces };
 }

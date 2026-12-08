@@ -76,8 +76,15 @@ import {
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { capturedSpreadFailed } from '../capture/captureFolded';
-import { captureFoldStep, PLACED, readFoldStepCapture } from './foldStepCapture';
+import {
+  captureFoldStep,
+  foldStepCapturedSentence,
+  PLACED,
+  readFoldStepCapture,
+} from './foldStepCapture';
 import { readFoldStep3dView } from './foldStep3dView';
+import type { FoldStepPictureInput } from './foldStepPicture';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 
 // A Default spread's solve, failing as one over its resource limit does: no step here is captured spread otherwise.
 const spreadSolve = vi.hoisted(() => ({ released: 0 }));
@@ -404,14 +411,15 @@ function standingScene(): FoldPlacedScene {
   };
 }
 
-/** A fold short of flat, or a Repeat of one, which the bridge lands as a 3D state. */
+/** A fold short of flat, or a Repeat of one, which the bridge lands as a 3D state; or a 3D turn, which only a 3D state takes. */
 const standsOut = (op: FoldEngineOp): boolean =>
-  op.kind === 'repeat'
+  op.kind === 'rotate-3d' ||
+  (op.kind === 'repeat'
     ? op.steps.some((entry) => standsOut(entry.op))
     : (op.kind === 'valley' || op.kind === 'mountain') &&
       op.angle !== undefined &&
       op.angle > 0 &&
-      op.angle < 180;
+      op.angle < 180);
 
 /** Each state the standing sessions' engines were asked the scene of, in order, and each it was asked its step's action. */
 const asked = { scenes: [] as number[], actions: [] as number[] };
@@ -605,6 +613,77 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
       { t }
     );
     expect(kept).toMatchObject({ status: 'captured', source: { render: posed } });
+  });
+
+  it('pictures a 3D turn’s state straight on, in the turn’s words, and the fold after it straight on too (L19, L28)', async () => {
+    const TURN_3D: FoldOp = {
+      kind: 'rotate-3d',
+      turn: { frontBack: 20, leftRight: 0, spin: 30 },
+    };
+    const session = await standingSessionOf([
+      step('fstep-1', null, RAISE),
+      step('fstep-2', 'fstep-1', TURN_3D),
+      step('fstep-3', 'fstep-2', LAY_FLAT),
+    ]);
+    const turned = await read(session, { step: 'fstep-2', moment: 'after' });
+    if (turned.status !== 'ready' || !turned.input.picture.shown.spatial) throw new Error('not 3D');
+    const shown = turned.input.picture.shown;
+    expect(turned.input.home).toBe('top');
+    expect(turned.input.sentence).toBe(
+      'Rotate: tilt 20° toward the front, spin 30° counterclockwise.'
+    );
+    const straightOn = foldStateDiagramCamera(shown, 'top');
+    expect(await capture(session, { step: 'fstep-2', moment: 'after' })).toMatchObject({
+      status: 'captured',
+      source: {
+        render: { mode: 'folded-3d', side: 'front', camera: straightOn },
+        sentence: 'Rotate: tilt 20° toward the front, spin 30° counterclockwise.',
+      },
+    });
+    // The fold after it starts on the state the turn left, straight on, its letters read there already.
+    const next = await read(session, { step: 'fstep-3', moment: 'before' });
+    if (next.status !== 'ready') throw new Error('not ready');
+    expect(next.input.home).toBe('top');
+    expect(next.input.straightOnSentence).toBeUndefined();
+    expect(await capture(session, { step: 'fstep-3', moment: 'before' })).toMatchObject({
+      status: 'captured',
+      source: { render: { mode: 'folded-3d', camera: straightOn } },
+    });
+    // Its Pose's Reset returns there too.
+    expect(
+      await readFoldStep3dView(
+        session,
+        { sequence: 'fold-a', step: 'fstep-3', moment: 'before' },
+        t
+      )
+    ).toMatchObject({ home: straightOn });
+  });
+
+  it('reads a 3D parent’s letters at its default view, and straight on as well for a card turned to face it (L20)', async () => {
+    const session = await standingSessionOf([
+      step('fstep-1', null, RAISE),
+      step('fstep-2', 'fstep-1', LAY_FLAT),
+    ]);
+    const before = await read(session, { step: 'fstep-2', moment: 'before' });
+    if (before.status !== 'ready') throw new Error('not ready');
+    expect(before.input.home).toBe('default');
+    expect(before.input.straightOnSentence).toBeDefined();
+
+    // Which a capture keeps: the straight-on words for a card drawn straight on, from either side.
+    const shown = standingScene();
+    const input = {
+      picture: { shown } as unknown as FoldStepPictureInput,
+      sentence: 'At its default view.',
+      straightOnSentence: 'Straight on.',
+    };
+    const drawn = (camera: FoldedFigureCamera, side: 'front' | 'back' = 'front') =>
+      foldStepCapturedSentence(input, { mode: 'folded-3d', side, camera });
+    expect(drawn(foldStateDiagramCamera(shown, 'top'))).toBe('Straight on.');
+    expect(drawn({ ...foldStateDiagramCamera(shown, 'top'), zoom: 2 })).toBe('Straight on.');
+    expect(drawn(foldStateDiagramCamera(shown, 'top', 'back'), 'back')).toBe('Straight on.');
+    expect(drawn(foldStateDiagramCamera(shown))).toBe('At its default view.');
+    expect(drawn({ yaw: 0.3, pitch: -0.2, zoom: 1 })).toBe('At its default view.');
+    expect(foldStepCapturedSentence(input, FOLD_PULL_RENDER)).toBe('At its default view.');
   });
 
   it('pictures a Repeat from flat paper that lands 3D without its callout when the creases it changed cannot be read', async () => {

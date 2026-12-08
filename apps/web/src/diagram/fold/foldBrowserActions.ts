@@ -17,8 +17,8 @@ import { trackDiagramStepAdded, trackDiagramTurnAdded } from '../../analytics';
 import { trackFoldStepSentToDiagram, type FoldSentToDiagramVia } from '../../analytics/trackFoldIo';
 import { foldStepTree, pathBetween, pathTo } from '../../fold/document/foldStepTree';
 import {
+  isFoldTurnOp,
   isLockedStep,
-  turnKindOf,
   type FoldSequenceDocument,
   type FoldStepNode,
 } from '../../fold/document/foldSequenceDocument';
@@ -41,6 +41,7 @@ import { formatStepRuns } from '../stepNumberList';
 import { mergedPullTargets } from './foldPrecreaseMerge';
 import type { FoldPullStepTarget, FoldPullTarget } from './foldPull';
 import type { FoldMergedRun } from './foldStepMerge';
+import { foldTurnTarget, picturesItsTurn } from './foldTurnTarget';
 
 /** From Fold… for the diagram, by the insertion rule: an empty selected step takes the first step, the rest after it. */
 export function openFoldBrowser(): void {
@@ -223,18 +224,17 @@ function trackPulledEntries(
 /** What Send to Diagram sends from Fold: the step on screen, or the active path from the first step to it. */
 export type FoldSendToDiagramScope = 'step' | 'path';
 
-/** A Fold node as a pull target: a turn as a turn, anything else as the state before it with its marks. */
+/** A Fold node as a pull target: a turn as the pull adds one (`foldTurnTarget`), anything else as the state before it with its marks. */
 function targetOf(node: FoldStepNode): FoldPullTarget {
-  if (!isLockedStep(node) && (node.op.kind === 'turn' || node.op.kind === 'rotate')) {
-    return { kind: 'turn', turn: turnKindOf(node.op) };
-  }
+  if (!isLockedStep(node) && isFoldTurnOp(node.op)) return foldTurnTarget(node.id, node.op);
   return { kind: 'step', step: node.id, moment: 'before' };
 }
 
 /**
  * What Send to Diagram sends for the step on screen: that step alone, or
  * every step from the first to it — then Finished, the state it leaves, when
- * the steps fold at all. Nothing for the flat sheet.
+ * the steps fold at all and the last does not picture it already (a 3D
+ * turn's, `picturesItsTurn`). Nothing for the flat sheet.
  */
 export function foldSendTargets(
   path: readonly FoldStepNode[],
@@ -244,7 +244,7 @@ export function foldSendTargets(
   if (!last) return [];
   if (scope === 'step') return [targetOf(last)];
   const targets = path.map(targetOf);
-  return targets.some((target) => target.kind === 'step')
+  return targets.some((target) => target.kind === 'step') && !picturesItsTurn(last)
     ? [...targets, { kind: 'step', step: last.id, moment: 'after' }]
     : targets;
 }

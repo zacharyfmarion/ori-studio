@@ -2,6 +2,7 @@ import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
+import { announceUprightSet } from '../../lib/uprightFeedback';
 import {
   antipodalCamera,
   DEFAULT_FOLDED_3D_CAMERA,
@@ -93,7 +94,12 @@ export function useFoldSpreadCamera(step: DiagramStep | null, live: boolean) {
       },
       {
         t,
-        setUpright: () => view?.setUpright(),
+        // Said and counted as every surface's Set Upright is: the view itself does neither.
+        setUpright: () => {
+          if (!view) return;
+          view.setUpright();
+          announceUprightSet(t);
+        },
         pose: (verb) => {
           queue.cancel();
           if (verb === 'spread-layers') {

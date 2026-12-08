@@ -34,7 +34,7 @@ import type {
   StepDiagramPrimitive,
 } from '../../lib/stepDiagram/stepDiagramModel';
 import { madeByStep } from '../canvas/foldPaneScenes';
-import type { FoldOp } from '../document/foldSequenceDocument';
+import { isFoldTurnOp, type FoldOp } from '../document/foldSequenceDocument';
 import type { FoldSceneCrease } from '../engine/foldEngineWire';
 
 /** A crease's role on its step's page: its letter when it is the step's own, its instruction. */
@@ -107,9 +107,9 @@ export function foldStepCreaseDiagram(
   return { sheet, primitives: [...primitives, ...lines, ...instructions] };
 }
 
-/** Whether a step gets a page, and a number: everything but a turn over, a rotation or a 3D turn. */
+/** Whether a step gets a page, and a number: everything but a turn (`isFoldTurnOp`). */
 export function foldStepIsNumbered(op: FoldOp): boolean {
-  return op.kind !== 'turn' && op.kind !== 'rotate' && op.kind !== 'rotate-3d';
+  return !isFoldTurnOp(op);
 }
 
 /** One page: its diagram, and the step's number on the active path. */

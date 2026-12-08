@@ -608,6 +608,12 @@ export function* prepareRepeatSearch(
   try {
     if (!request.steps.length || request.steps.length > 128)
       throw new RepeatFailure('repeat_limit');
+    // A 3D turn of the view has no mirror yet (L21): refused at the turn, before anything is folded.
+    const turn3d = request.steps.findIndex((step) => step.op.kind === 'rotate-3d');
+    if (turn3d >= 0) {
+      index = turn3d;
+      throw new RepeatFailure('repeat_turn_3d');
+    }
     const reader = options?.reader ?? repeatReader(engine, request);
     const read = new Map<number, RepeatState>();
     // Each state once: handles are never reused while the preparation holds them.

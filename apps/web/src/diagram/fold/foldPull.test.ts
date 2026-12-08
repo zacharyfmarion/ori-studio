@@ -490,3 +490,80 @@ describe('Send to Diagram from Fold (D17)', () => {
     expect(foldSendTargets([], 'path')).toEqual([]);
   });
 });
+
+/**
+ * A 3D turn (`rotate-3d`) as the Diagram draws it (`implementation-plans/fold-3d-hold-still.md`,
+ * L19, L28): a turn, unnumbered, ending any merge as Turn over and Rotate do;
+ * one that is a 2D turn draws that turn's symbol, and any other its own
+ * state, with its words.
+ */
+describe('a 3D turn’s card', () => {
+  const PURE = step('fstep-2', 'fstep-1', {
+    kind: 'rotate-3d',
+    turn: { frontBack: 0, leftRight: 0, spin: 180 },
+  });
+  const TILT = step('fstep-4', 'fstep-3', {
+    kind: 'rotate-3d',
+    turn: { frontBack: 20, leftRight: 0, spin: -30 },
+  });
+  const TURNED = [step('fstep-1', null, valleyAt(0.5)), PURE, step('fstep-3', 'fstep-2'), TILT];
+  const turned = sequenceOf(TURNED);
+
+  function turnedView(nodes: readonly FoldStepNode[] = TURNED) {
+    const entries = foldPathEntries(
+      turned,
+      nodes.map((node) => node.id),
+      landed(0),
+      new Map(nodes.map((node, at) => [node.id, landed(at + 1)])),
+      FOLD_PENDING_NODE
+    );
+    return {
+      entries,
+      frames: entries.map(() => null),
+      document: turned,
+      words: entries.map((entry) =>
+        entry.node
+          ? foldNodeSentenceStep(entry.node, { parent: null, child: null, report: null })
+          : { op: 'unknown' as const }
+      ),
+      failed: false,
+    };
+  }
+
+  it('is a turn: a 2D one’s symbol, any other its state after it in words — and no Finished after that', () => {
+    const cards = foldBrowserCards(t, turnedView());
+    expect(cards.map((card) => [card.kind, card.number, card.step])).toEqual([
+      ['fold', 1, { kind: 'step', step: 'fstep-1', moment: 'before' }],
+      ['turn-over', null, { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } }],
+      ['fold', 2, { kind: 'step', step: 'fstep-3', moment: 'before' }],
+      ['turn-over', null, { kind: 'step', step: 'fstep-4', moment: 'after' }],
+    ]);
+    expect(cards[1]!.sentence).toBe('Turn over, side to side');
+    expect(cards[3]!.sentence).toBe('Rotate: tilt 20° toward the front, spin 30° clockwise.');
+  });
+
+  it('still ends a path that folds after it with Finished', () => {
+    const cards = foldBrowserCards(t, turnedView(TURNED.slice(0, 3)));
+    expect(cards.map((card) => [card.kind, card.step])).toEqual([
+      ['fold', { kind: 'step', step: 'fstep-1', moment: 'before' }],
+      ['turn-over', { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } }],
+      ['fold', { kind: 'step', step: 'fstep-3', moment: 'before' }],
+      ['done', { kind: 'step', step: 'fstep-3', moment: 'after' }],
+    ]);
+  });
+
+  it('is sent to the Diagram as the pull draws it, with no second card for the same state', () => {
+    expect(foldSendTargets(TURNED.slice(0, 2), 'step')).toEqual([
+      { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } },
+    ]);
+    expect(foldSendTargets(TURNED, 'step')).toEqual([
+      { kind: 'step', step: 'fstep-4', moment: 'after' },
+    ]);
+    expect(foldSendTargets(TURNED, 'path')).toEqual([
+      { kind: 'step', step: 'fstep-1', moment: 'before' },
+      { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } },
+      { kind: 'step', step: 'fstep-3', moment: 'before' },
+      { kind: 'step', step: 'fstep-4', moment: 'after' },
+    ]);
+  });
+});

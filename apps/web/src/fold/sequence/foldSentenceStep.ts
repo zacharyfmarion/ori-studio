@@ -38,6 +38,7 @@
  */
 import type { SheetCorner, SheetDiagonal, SheetSide } from '../../lib/foldSentences';
 import {
+  foldTurn3dKind,
   isLockedStep,
   turnKindOf,
   type FoldLineInput,
@@ -197,11 +198,11 @@ export function foldSentenceStepOf(
     case 'turn':
     case 'rotate':
       return { op: 'turn', turn: turnKindOf(op) };
-    // A 3D turn has no words yet: they come with its Diagram card
-    // (`implementation-plans/fold-3d-hold-still.md`, L19). Until then it
-    // reads as a step this build does not describe.
-    case 'rotate-3d':
-      return { op: 'unknown' };
+    case 'rotate-3d': {
+      // A 3D turn that is a 2D turn reads as that turn; any other names its parts (`stepSentenceTurn3d`).
+      const turn = foldTurn3dKind(op.turn);
+      return turn ? { op: 'turn', turn } : { op: 'turn-3d', turn: op.turn };
+    }
     case 'repeat':
       return {
         op: 'repeat',
