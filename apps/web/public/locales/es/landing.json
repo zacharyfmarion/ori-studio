@@ -38,6 +38,7 @@
     "carouselLabel": "Funciones de Diagrama",
     "eyebrow": "Diagrama",
     "lead": "Importa desde los espacios de trabajo de edición, plegado y referencias para crear un diagrama completo de un modelo. La imagen de cada paso se dibuja a partir de tu patrón de pliegues o de un paso de Plegar, así que se mantiene fiel al modelo, y las páginas terminadas se exportan como un PDF listo para imprimir.",
+    "learnMore": "Más información",
     "pages": {
       "body": "Coloca los pasos en páginas A4, A5, B5 o Carta, en cuadrícula o en un flujo serpenteante, con un bloque de título en la primera página. Exporta un PDF o un ZIP con las imágenes de los pasos.",
       "figureAlt": "Primera página del diagrama de una grulla: un bloque de título con el patrón de pliegues y el modelo terminado sobre los pasos numerados.",

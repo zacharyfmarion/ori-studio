@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useSitePageViewedEvent } from '../analytics';
 import { SITE_PAGE_CONTENT } from './sitePageContent';
 import type { ContentPageId, SitePage } from './sitePages';
@@ -12,6 +14,11 @@ import type { ContentPageId, SitePage } from './sitePages';
  */
 export function SitePageRoute({ page }: { page: SitePage<ContentPageId> }) {
   useSitePageViewedEvent(page.id);
+  const { hash } = useLocation();
+  useEffect(() => {
+    // On a direct visit the browser looks for the fragment before the site page mounts.
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [page.id, hash]);
   const Content = SITE_PAGE_CONTENT[page.id];
   return <Content />;
 }
