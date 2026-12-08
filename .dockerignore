@@ -1,6 +1,3 @@
-# The dev images hold the toolchain only; the source is bind-mounted at run time
-# (compose.yaml). Sending nothing else keeps the build context a few KB instead of
-# the whole checkout with its node_modules and target/.
+# The images only need the toolchain file; the repo is bind-mounted at run time.
 *
 !rust-toolchain.toml
-!docker/

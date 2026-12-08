@@ -212,77 +212,67 @@ live in the workspace alongside the TreeMaker engine.
 
 ## Getting Started
 
-The app is a React frontend over Rust engines compiled to WebAssembly, so a
-development setup needs Node, Rust and wasm-pack. Docker brings all of them;
-without Docker, one script installs them.
+### Prerequisites
 
-### With Docker (recommended)
+- [Node.js 22](https://nodejs.org/)
+- Rust, installed with [rustup](https://rustup.rs/). `rust-toolchain.toml`
+  pins the version and the WebAssembly target, and rustup installs them on
+  first use:
 
-Needs only [Docker](https://docs.docker.com/get-docker/) with Compose (Docker
-Desktop on macOS and Windows).
+  ```sh
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  ```
 
-Run the web app, then open <http://localhost:5173>:
+- [wasm-pack](https://rustwasm.github.io/wasm-pack/), which compiles the Rust
+  engines to WebAssembly:
 
-```sh
-docker compose up web
-```
+  ```sh
+  cargo install wasm-pack --version 0.13.1 --locked
+  ```
 
-Run the desktop app, then open
-<http://localhost:6080/vnc.html?autoconnect=1&resize=scale>:
+- For the desktop app only, your platform's
+  [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (on macOS,
+  `xcode-select --install`).
 
-```sh
-docker compose up desktop
-```
+[Emscripten](https://emscripten.org/) is optional: without it, the
+ReferenceFinder engine is downloaded prebuilt instead of compiled.
 
-The desktop container runs the **Linux** build of the desktop app on a virtual
-display and shows it in your browser, so it works the same on every host. Use
-it to work on the app; to check behavior specific to macOS or Windows (native
-menus, file dialogs, signing), run the desktop app natively as below.
+### Run the app
 
-The first start builds the image, installs the npm dependencies and compiles
-every Rust engine, which takes several minutes (more for the desktop app). Later
-starts reuse all of it. Edits on your machine reach the running app; stop it
-with `Ctrl+C` or `docker compose down`. [`docs/docker.md`](docs/docker.md)
-covers how the containers are laid out and how to reset them.
-
-### Without Docker
-
-Install [Node.js 22](https://nodejs.org/), then run the setup script from the
-repo root. It installs Rust through [rustup](https://rustup.rs/) (asking first),
-the toolchain pinned in `rust-toolchain.toml`, wasm-pack and the npm
-dependencies, and is safe to re-run:
+Install dependencies:
 
 ```sh
-npm run setup
+npm ci
 ```
 
-`npm ci` alone is not enough: every `dev`, `build` and `test` script compiles
-the Rust engines with wasm-pack first, and stops with instructions if Rust or
-wasm-pack is missing.
-
-Then run the web app (<http://localhost:5173>):
+Run the web app (<http://localhost:5173>):
 
 ```sh
 npm run dev:web
 ```
 
-or the desktop app:
+Run the desktop app:
 
 ```sh
 npm run dev:desktop
 ```
 
-The desktop app also needs your platform's native build tools: Xcode Command
-Line Tools on macOS (`xcode-select --install`), the WebKitGTK packages on Linux,
-and the Microsoft C++ Build Tools and WebView2 on Windows. The setup script
-checks for them on macOS and Linux; the full list is in Tauri's
-[prerequisites](https://v2.tauri.app/start/prerequisites/). On Windows, install
-Rust from <https://rustup.rs/> and run `cargo install wasm-pack --version 0.13.1
---locked` and `npm ci` yourself, since the setup script needs a Unix shell.
+The first run compiles every Rust engine to WebAssembly and takes a few minutes.
 
-[Emscripten](https://emscripten.org/) is optional. Without `em++` on your
-`PATH`, the ReferenceFinder engine is downloaded as a prebuilt, checksum-verified
-file instead of compiled from source; see `scripts/build-reference-finder.mjs`.
+### Run the app in Docker
+
+If you would rather not install the prerequisites, Docker with Compose can run
+either app instead (one at a time, and not alongside the native dev server):
+
+```sh
+docker compose up web       # http://localhost:5173
+docker compose up desktop   # http://localhost:6080/vnc.html?autoconnect=1&resize=scale
+```
+
+The desktop container runs the Linux build of the app on a virtual display and
+shows it in your browser, so it cannot check macOS- or Windows-specific
+behavior. The first start takes several minutes; after changing `docker/` or
+`rust-toolchain.toml`, rebuild with `docker compose build`.
 
 ### Use the engines from your own code
 

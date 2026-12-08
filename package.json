@@ -9,7 +9,6 @@
     "apps/cp-detect-architecture-inspector"
   ],
   "scripts": {
-    "setup": "bash scripts/setup-dev.sh",
     "format": "cargo fmt --all && node scripts/format-changed.mjs --write",
     "format:check": "cargo fmt --all --check && node scripts/format-changed.mjs --check",
     "dev:web": "npm --workspace @treemaker/web run dev",
