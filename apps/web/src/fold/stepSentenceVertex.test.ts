@@ -100,7 +100,7 @@ describe('a vertex fold’s words', () => {
       const rows = vertexRows(t, behind.form);
       expect(rows.at(-1)).toEqual({
         label: 'Valley on',
-        value: 'Layer behind',
+        value: 'Behind',
         help: 'The valley is the crease on the layer behind the flap, as a diagram draws it past the front layer’s edge. The crease on the layer you see follows from it and the mountain.',
       });
     }
