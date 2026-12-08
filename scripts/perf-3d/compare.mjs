@@ -46,6 +46,8 @@ const less = (a, b, f) => {
   const y = median(b.map(f));
   return x === null || y === null ? null : Math.round((x - y) * 100) / 100;
 };
+/** A row's main thread in blocks over 12 ms while it was active, ms a second. */
+const blockedPerSecond = (row) => (row.main.blocksDuring.busyMs / row.activeMs) * 1000;
 /** The frame sizes the rows presented, in device px (`present.size`). */
 const sizes = (list) => {
   const seen = [...new Set(list.map((x) => x.present?.size?.join('x')).filter(Boolean))];
@@ -185,7 +187,7 @@ const BROWSER = [
     'Fold',
     'Hover over the paper: main thread in blocks over 12 ms',
     'ms/s',
-    (r) => median(rows(r, 'hover').map((x) => (x.main.blocksDuring.busyMs / x.activeMs) * 1000)),
+    (r) => median(rows(r, 'hover').map(blockedPerSecond)),
   ],
   [
     'Fold',
@@ -211,9 +213,11 @@ const BROWSER = [
   ],
   // Rotate in hand (the `rings` phase), every row from one camera and one press point. The
   // control is the same orbit with no tool in hand, beside each orbit in hand. On a build with
-  // the rings, in hand less the control is what the rings cost an orbit. On one without them,
-  // Rotate in hand shows the model turned an eighth: another picture, in another frame, so the
-  // rows in hand are not compared across the builds (`across: false`).
+  // the rings, in hand less the control is what the rings cost an orbit: read it on the main
+  // thread and in the present gaps as well as in the worker, since in Chromium a frame can be
+  // bound by the GPU process rather than the worker (trace.mjs). On a build without the rings,
+  // Rotate in hand shows the model turned an eighth: another picture (on some models in another
+  // frame too), so the rows in hand are not compared across the builds (`across: false`).
   [
     'Rotate in hand',
     'Control, no tool in hand: presented frames a second',
@@ -231,6 +235,18 @@ const BROWSER = [
     'Control: a pointer move on the main thread (mean)',
     'ms',
     (r) => median(rings(r, 'noTool').map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Rotate in hand',
+    'Control: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(rings(r, 'noTool').map(blockedPerSecond)),
+  ],
+  [
+    'Rotate in hand',
+    'Control: present gap p95',
+    'ms',
+    (r) => median(rings(r, 'noTool').map((x) => x.present.gapMs?.p95)),
   ],
   [
     'Rotate in hand',
@@ -269,6 +285,20 @@ const BROWSER = [
   ],
   [
     'Rotate in hand',
+    'Orbit in hand: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(rings(r, 'orbit').map(blockedPerSecond)),
+    { across: false },
+  ],
+  [
+    'Rotate in hand',
+    'Orbit in hand: longest main-thread block during the drag',
+    'ms',
+    (r) => median(rings(r, 'orbit').map((x) => x.main.blocksDuring.longestMs)),
+    { across: false },
+  ],
+  [
+    'Rotate in hand',
     'Orbit in hand: frame presented',
     'px',
     (r) => sizes(rings(r, 'orbit')),
@@ -295,6 +325,20 @@ const BROWSER = [
     (r) => less(rings(r, 'orbit'), rings(r, 'noTool'), (x) => x.driver?.moveCost?.mean),
     { across: false },
   ],
+  [
+    'Rotate in hand',
+    'Orbit, in hand less the control: main-thread blocks over 12 ms',
+    'ms/s',
+    (r) => less(rings(r, 'orbit'), rings(r, 'noTool'), blockedPerSecond),
+    { across: false },
+  ],
+  [
+    'Rotate in hand',
+    'Orbit, in hand less the control: present gap p95',
+    'ms',
+    (r) => less(rings(r, 'orbit'), rings(r, 'noTool'), (x) => x.present.gapMs?.p95),
+    { across: false },
+  ],
   // A ring turns the model by whole degrees, so the steps set when a ring drag presents a frame:
   // its frames a second and its present gaps are not a frame's cost. A ring drag is set beside
   // its orbit by the worker's frame and a move's cost.
@@ -309,6 +353,12 @@ const BROWSER = [
     'Ring drag: a pointer move on the main thread (mean)',
     'ms',
     (r) => median(rings(r, 'ringDrag').map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(rings(r, 'ringDrag').map(blockedPerSecond)),
   ],
   [
     'Rotate in hand',

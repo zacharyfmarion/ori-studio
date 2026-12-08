@@ -530,7 +530,7 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
    - What stages 1 and 2 cost against main is read from the Node bench, which compares across conventions: main against the branch with main merged, its fold bridge built from its own crates; `engine.mjs`, and `client.mjs` at its 12 converted cameras.
    - The bench's phases with no tool in hand: open, orbit, zoom, pan, pick, hover and switch.
    - A new `rings` phase, every row from one camera and one press point:
-     - orbit frames per second, worker frame and a move's cost with Rotate in hand, each beside the same orbit with no tool in hand. What the rings cost an orbit is the branch's in hand less its control. The base's Rotate in hand shows the model turned an eighth, its 2D preview, in a taller frame, so its rows in hand are not set against the branch's;
+     - orbit frames per second, worker frame, a move's cost, the main thread's blocks and the present gaps with Rotate in hand, each beside the same orbit with no tool in hand. What the rings cost an orbit is the branch's in hand less its control, read on the main thread as well as in the worker (in Chromium a frame can be bound by the GPU process rather than the worker). The base's Rotate in hand shows the model turned an eighth, its 2D preview (in a taller frame on the raised flap), so its rows in hand are not set against the branch's;
      - 3D frames while hovering the rings, and across the far-half test's batches, which must stay 0;
      - ring-drag frame time against an orbit drag of the same length: the worker's frame and a move's cost, since the whole-degree steps set a ring drag's frames per second and present gaps;
      - the far-half test's cost per pointer move.

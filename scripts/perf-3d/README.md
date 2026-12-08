@@ -272,11 +272,14 @@ Three rounds, each of these rows in turn:
   middle on a build without the rings). The same figures; on a build with
   the rings, how often each rings canvas was redrawn. On the branch, this row
   less the control is what the rings cost an orbit: frames a second, the
-  worker's frame and a move's cost, read within the one build. On a build
-  without the rings, Rotate in hand shows the model turned an eighth of a
-  turn, the tool's preview of its default amount, in a taller frame: another
-  picture, so its rows in hand are not set against the branch's (each row
-  records the frame it presented, `present.size`).
+  worker's frame, a move's cost, the main thread's blocks and the present
+  gaps, read within the one build. Read it on the main thread too, not in
+  the worker's frame alone: in Chromium a frame can be bound by the GPU
+  process rather than the worker (`trace.mjs`). On a build without the
+  rings, Rotate in hand shows the model turned an eighth of a turn, the
+  tool's preview of its default amount (on the raised flap, in a taller
+  frame too): another picture, so its rows in hand are not set against the
+  branch's (each row records the frame it presented, `present.size`).
 - **Ring drag** (`ringDrag`, a build with the rings): the same 3 s path
   pressed on one ring, at a point clear of the other rings and of every far
   half. The same figures, the ring the pill names, and that a turn is
