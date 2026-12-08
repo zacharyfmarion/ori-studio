@@ -1,0 +1,53 @@
+# Ori Studio development containers. See docs/docker.md.
+#
+#   docker compose up web        # browser app → http://localhost:5173
+#   docker compose up desktop    # desktop app → http://localhost:6080/vnc.html?autoconnect=1&resize=scale
+#
+# The first start builds the image, installs npm dependencies and compiles every
+# wasm kernel, so it takes several minutes. Later starts reuse all of that from
+# the named volumes below.
+name: ori-studio
+
+x-dev: &dev
+  volumes:
+    # The checkout itself, so edits on the host reach the dev server.
+    - .:/workspace
+    # Linux-only state kept out of the checkout: the host's node_modules and
+    # target/ hold binaries for the host's OS, and sharing target/ would make
+    # cargo rebuild everything each time you switched between host and Docker.
+    - node_modules:/workspace/node_modules
+    - web_node_modules:/workspace/apps/web/node_modules
+    - target:/workspace/target
+    - cargo_registry:/usr/local/cargo/registry
+    - cargo_git:/usr/local/cargo/git
+
+services:
+  web:
+    <<: *dev
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: web
+    image: ori-studio-dev:web
+    ports:
+      - '127.0.0.1:5173:5173'
+
+  desktop:
+    <<: *dev
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: desktop
+    image: ori-studio-dev:desktop
+    ports:
+      - '127.0.0.1:6080:6080'
+    # WebKitGTK keeps its rendering buffers in shared memory; Docker's 64 MB
+    # default is not enough for the app's canvases.
+    shm_size: 2gb
+
+volumes:
+  node_modules:
+  web_node_modules:
+  target:
+  cargo_registry:
+  cargo_git:

@@ -46,3 +46,7 @@ implementation-plans/webgl-phase8-execution-plan.md
 
 # Local `wrangler pages dev` state: emulated KV and R2 for share-link testing.
 apps/web/.wrangler/
+
+# Written by `tauri dev` on Linux (e.g. `docker compose up desktop`). Only the
+# macOS schema is tracked; the Linux one is regenerated on every Linux build.
+apps/tauri/src-tauri/gen/schemas/linux-schema.json

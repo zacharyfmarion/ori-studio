@@ -1,0 +1,6 @@
+# The dev images hold the toolchain only; the source is bind-mounted at run time
+# (compose.yaml). Sending nothing else keeps the build context a few KB instead of
+# the whole checkout with its node_modules and target/.
+*
+!rust-toolchain.toml
+!docker/
