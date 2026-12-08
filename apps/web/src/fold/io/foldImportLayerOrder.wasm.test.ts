@@ -64,11 +64,12 @@ import { foldCursorReady } from './foldSessionWaits';
  *
  * And the dialog's Side where Fold shows 3D models facing you
  * (`implementation-plans/fold-3d-hold-still.md`): after the sheet, a flat
- * fold, a 3D fold and a 3D turn, an Apply from the other side lands showing
- * that side, after a 3D state keeping the side of its root the folder sees
- * (`foldImportViewedSide`, the turned model's after a turn); and a sequence
- * holding such an import and a 3D turn saves, reopens and replays to the
- * same states.
+ * fold, a 3D fold, a 3D turn, and a 3D turn that shows the eye the table's
+ * underside, so that the import lays back face on from below (L13), an
+ * Apply from the other side lands showing that side, after a 3D state
+ * keeping the side of its root the folder sees (`foldImportViewedSide`, the
+ * turned model's after a turn); and a sequence holding such an import after
+ * either turn saves, reopens and replays to the same states.
  *
  * Skipped when the Fold bridge has not been built.
  */
@@ -570,11 +571,7 @@ const LIFT: FoldPlainOp = {
   angle: 45,
 };
 
-/**
- * The model turned a quarter round about the paper's up, one way or the
- * other: seen straight on, as a turned state is (L28), the standing root
- * that was edge on to the eye then faces it with one side or the other.
- */
+/** The model turned `spin` degrees about the display's vertical. */
 const spun = (spin: number): FoldRotate3dOp => ({
   kind: 'rotate-3d',
   turn: { frontBack: 0, leftRight: 0, spin },
@@ -582,17 +579,50 @@ const spun = (spin: number): FoldRotate3dOp => ({
 
 const raised = step('fstep-1', null, RAISE);
 const lifted = step('fstep-2', 'fstep-1', LIFT);
+/**
+ * A quarter turn, one way or the other: seen straight on, as a turned state
+ * is (L28), the standing root that was edge on to the eye then faces it with
+ * one side or the other. The table is then edge on to the eye, so an import
+ * after it lays back to the view the model had before the turn (L13's tie),
+ * never turned over.
+ */
 const turnedLeft = step('fstep-3', 'fstep-2', spun(90));
 const turnedRight = step('fstep-3', 'fstep-2', spun(-90));
+/**
+ * Turned past a quarter, the model shows the eye the table's underside, so
+ * an import after it lays back face on from below, turned over (L13): the
+ * engine's own case (`after_a_state_turned_in_3d_the_import_is_seen_face_on`
+ * in `spatial_return_import.rs`).
+ */
+const UNDERSIDE = 150;
 
 /** What an import goes after, on screen at its last step (the sheet when there is none). */
-const AFTER: readonly { readonly name: string; readonly steps: readonly FoldStepNode[] }[] = [
+const AFTER: readonly {
+  readonly name: string;
+  readonly steps: readonly FoldStepNode[];
+  /** The model on screen shows the eye the table's underside: an import lays back from below. */
+  readonly fromBelow?: boolean;
+}[] = [
   { name: 'the sheet', steps: [] },
   { name: 'a flat fold', steps: [step('fstep-1', null, valleyAt(0.5))] },
   { name: 'a 3D fold, its root on the table', steps: [raised] },
   { name: 'a 3D fold, its root standing', steps: [raised, lifted] },
   { name: 'a 3D turn', steps: [raised, lifted, turnedLeft] },
+  {
+    name: 'a 3D turn showing the underside',
+    steps: [raised, step('fstep-2', 'fstep-1', spun(UNDERSIDE))],
+    fromBelow: true,
+  },
+  {
+    name: 'a 3D turn showing the underside, its root standing',
+    steps: [raised, lifted, step('fstep-3', 'fstep-2', spun(UNDERSIDE))],
+    fromBelow: true,
+  },
 ];
+
+/** Whether `steps` hold a 3D turn. */
+const turnsIn3d = (steps: readonly FoldStepNode[]) =>
+  steps.some((node) => !isLockedStep(node) && node.op.kind === 'rotate-3d');
 
 type MemoryDocument = ReturnType<typeof memoryFoldDocument>;
 
@@ -672,6 +702,13 @@ async function sideOnScreen(session: FoldSession): Promise<FoldPaperSide> {
   return asked.value.look.side;
 }
 
+/** Whether Fold shows the step on screen turned over: seen from −z. */
+function flippedOnScreen(session: FoldSession): boolean {
+  const { summary, status } = selectFoldCursorNode(session.store.getState());
+  if (!summary) throw new Error(`nothing on screen: ${status}`);
+  return summary.view.flipped;
+}
+
 /**
  * The side of a standing root Import CP keeps after the step on screen, seen
  * at `orbit`; with none, before the first orbit, at the pane's default view.
@@ -693,17 +730,17 @@ async function viewedSide(
 describe.skipIf(!available)(
   'Import CP’s dialog Side where 3D models face you, over the built bridge',
   () => {
-    for (const { name, steps } of AFTER) {
+    for (const { name, steps, fromBelow = false } of AFTER) {
       it(`after ${name}: the dialog showing the back lands showing the back, and the front the front`, async () => {
         const wasm = await bridge();
-        const landed: { op: FoldCpJumpOp; opened: FoldPaperSide }[] = [];
+        const landed: { op: FoldCpJumpOp; opened: FoldPaperSide; flipped: boolean }[] = [];
         for (const shows of ['back', 'front'] as const) {
           const { source, session } = sessionAfter(wasm, steps);
           const look = await importAfter(session, () => shows);
           const op = importOp(source, steps.length + 1);
           expect(op).not.toHaveProperty('turnDeg');
           expect(await sideOnScreen(session), `showing the ${shows}`).toBe(shows);
-          landed.push({ op, opened: look.side });
+          landed.push({ op, opened: look.side, flipped: flippedOnScreen(session) });
         }
         // The dialog opened on one side, so one of the two pressed its Side: that step alone is turned over.
         const [back, front] = landed;
@@ -712,6 +749,13 @@ describe.skipIf(!available)(
           back!.opened === 'front',
           back!.opened === 'back',
         ]);
+        // Its Side undone, each is seen as the model it goes after lays back face on (L13): from
+        // below exactly when that model shows the table's underside. That is the view its Side
+        // composed with.
+        expect(
+          landed.map(({ op, flipped }) => flipped !== (op.turnedOver ?? false)),
+          'laid back from below'
+        ).toEqual([fromBelow, fromBelow]);
         // The side of a standing root kept up is chosen before the dialog opens: its Side leaves it.
         expect(back!.op.up).toBe(front!.op.up);
       });
@@ -744,54 +788,56 @@ describe.skipIf(!available)(
       expect(ups[2]).toBe(otherSide(ups[1]!));
     });
 
-    it('a sequence holding an import turned over and a 3D turn saves, reopens and replays to the same states', async () => {
-      const wasm = await bridge();
-      const steps = AFTER[4]!.steps;
-      const { source, session } = sessionAfter(wasm, steps);
-      await importAfter(session, otherSide);
-      expect(importOp(source, steps.length + 1)).toMatchObject({ turnedOver: true });
-      const document = source.read().held!.document;
-      const made = session.store.getState();
+    for (const { name, steps } of AFTER.filter(({ steps }) => turnsIn3d(steps))) {
+      it(`after ${name}: a sequence holding an import turned over saves, reopens and replays to the same states`, async () => {
+        const wasm = await bridge();
+        const { source, session } = sessionAfter(wasm, steps);
+        await importAfter(session, otherSide);
+        expect(importOp(source, steps.length + 1)).toMatchObject({ turnedOver: true });
+        const document = source.read().held!.document;
+        const made = session.store.getState();
+        const kinds = (nodes: readonly FoldStepNode[]) =>
+          nodes.map((node) => (isLockedStep(node) ? 'locked' : node.op.kind));
 
-      // Saved as a file and read back: the same sequence, written again byte for byte.
-      const written = JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }));
-      const read = readFoldSequence(JSON.parse(written));
-      if (!read) throw new Error('the file did not read');
-      expect(read.readOnlyRaw).toBeNull();
-      expect(read.document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))).toEqual(
-        document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))
-      );
-      expect(
-        read.document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op.kind))
-      ).toEqual(['valley', 'valley', 'rotate-3d', 'cp-jump']);
-      expect(JSON.stringify(writeFoldSequence(read))).toBe(written);
+        // Saved as a file and read back: the same sequence, written again byte for byte.
+        const written = JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }));
+        const read = readFoldSequence(JSON.parse(written));
+        if (!read) throw new Error('the file did not read');
+        expect(read.readOnlyRaw).toBeNull();
+        expect(
+          read.document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))
+        ).toEqual(document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op)));
+        expect(kinds(read.document.steps)).toEqual([...kinds(steps), 'cp-jump']);
+        expect(JSON.stringify(writeFoldSequence(read))).toBe(written);
 
-      // Reopened: every step replays to the state it landed when it was made.
-      const last = document.steps.at(-1)!;
-      const reopened = sessionOver(wasm, read.document, last.id);
-      const release = reopened.session.retain();
-      try {
-        for (
-          let round = 0;
-          round < 400 && !reopened.session.store.getState().progress.done;
-          round += 1
-        ) {
-          await settle(1);
+        // Reopened: every step replays to the state it landed when it was made.
+        const last = document.steps.at(-1)!;
+        const reopened = sessionOver(wasm, read.document, last.id);
+        const release = reopened.session.retain();
+        try {
+          for (
+            let round = 0;
+            round < 400 && !reopened.session.store.getState().progress.done;
+            round += 1
+          ) {
+            await settle(1);
+          }
+          const replayed = reopened.session.store.getState();
+          expect(replayed.progress.done).toBe(true);
+          for (const { id } of document.steps) {
+            const before = made.nodes.get(id);
+            const after = replayed.nodes.get(id);
+            expect(after?.status, id).toBe('ok');
+            expect(after?.fingerprint, id).toBe(before?.fingerprint);
+            expect(after?.path, id).toBe(before?.path);
+          }
+          expect('expect' in last && last.expect).toBe(replayed.nodes.get(last.id)?.fingerprint);
+          expect(await sideOnScreen(reopened.session)).toBe(await sideOnScreen(session));
+          expect(flippedOnScreen(reopened.session)).toBe(flippedOnScreen(session));
+        } finally {
+          release();
         }
-        const replayed = reopened.session.store.getState();
-        expect(replayed.progress.done).toBe(true);
-        for (const { id } of document.steps) {
-          const before = made.nodes.get(id);
-          const after = replayed.nodes.get(id);
-          expect(after?.status, id).toBe('ok');
-          expect(after?.fingerprint, id).toBe(before?.fingerprint);
-          expect(after?.path, id).toBe(before?.path);
-        }
-        expect('expect' in last && last.expect).toBe(replayed.nodes.get(last.id)?.fingerprint);
-        expect(await sideOnScreen(reopened.session)).toBe(await sideOnScreen(session));
-      } finally {
-        release();
-      }
-    });
+      });
+    }
   }
 );
