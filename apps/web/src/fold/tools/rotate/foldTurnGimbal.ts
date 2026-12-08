@@ -77,29 +77,37 @@ export function foldTurnMatrix(turn: FoldTurn3d): Mat3 {
   );
 }
 
-/** Below this, cos(leftRight) is 0: the tilt is a quarter turn and front/back and spin turn about one axis. */
-const LOCK = 1e-9;
+/**
+ * At or below this, cos(leftRight) is 0: the tilt is a quarter turn, and
+ * front/back and spin turn about one axis. Only a quarter turn itself: a typed
+ * left/right a millionth of a degree short of one has cos 1.7e-8, and keeps
+ * its front/back.
+ */
+const LOCK = 1e-12;
 
 /**
  * The angles of a rotation of the display axes: the inverse of
  * {@link foldTurnMatrix}, each kept as a file keeps it. At gimbal lock —
  * left/right a quarter turn either way — front/back and spin turn about the
  * same axis, and front/back is 0, spin taking the whole turn.
+ *
+ * Left/right is read from its cosine and sine both, as asin is coarse near a
+ * quarter turn. Spin is read from what is left once front/back and left/right
+ * are undone: near the lock front/back comes from entries as small as
+ * cos(leftRight), so coarsely, and a spin read this way takes up its error,
+ * so the three angles still make the rotation.
  */
 export function foldTurnOf(rotation: Mat3): FoldTurn3d {
-  const sinLeftRight = Math.max(-1, Math.min(1, -rotation[3]!));
-  const leftRight = Math.asin(sinLeftRight);
-  let frontBack: number;
-  let spin: number;
-  if (Math.abs(sinLeftRight) < 1 - LOCK) {
-    // G[1][1] = cos b·cos a, G[1][2] = −cos b·sin a; G[0][0] = cos s·cos b, G[2][0] = −sin s·cos b.
-    frontBack = Math.atan2(-rotation[5]!, rotation[4]!);
-    spin = Math.atan2(-rotation[6]!, rotation[0]!);
-  } else {
-    // With front/back 0: G[0][2] = sin s, G[2][2] = cos s.
-    frontBack = 0;
-    spin = Math.atan2(rotation[2]!, rotation[8]!);
-  }
+  // G's middle row: −sin b, cos b·cos a, −cos b·sin a.
+  const cosLeftRight = Math.hypot(rotation[4]!, rotation[5]!);
+  const leftRight = Math.atan2(-rotation[3]!, cosLeftRight);
+  const frontBack = cosLeftRight > LOCK ? Math.atan2(-rotation[5]!, rotation[4]!) : 0;
+  // Ry(spin) = G·Rx(−frontBack)·Rz(leftRight).
+  const spun = multiplyMat3(
+    rotation,
+    multiplyMat3(rotationAbout([1, 0, 0], -frontBack), rotationAbout([0, 0, 1], leftRight))
+  );
+  const spin = Math.atan2(spun[2]! - spun[6]!, spun[0]! + spun[8]!);
   return {
     frontBack: foldTurnKept(frontBack / DEGREE),
     leftRight: foldTurnKept(leftRight / DEGREE),

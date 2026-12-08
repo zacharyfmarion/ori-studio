@@ -1,4 +1,4 @@
-import { multiplyMat3, type Mat3 } from '@treemaker/origami-simulator';
+import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { isFoldTurn3dAngle, type FoldTurn3d } from '../../document/foldSequenceDocument';
 import { applyMat3, normalize, rotationAbout } from '../../canvas/placed/foldPlacedCamera';
@@ -21,6 +21,11 @@ const DEGREE = Math.PI / 180;
 
 function expectMat3Close(actual: Mat3, expected: Mat3, digits = 12) {
   for (let i = 0; i < 9; i += 1) expect(actual[i]).toBeCloseTo(expected[i]!, digits);
+}
+
+/** How far, in radians, a stored turn lands from the rotation it was read from. */
+function landedOff(turn: FoldTurn3d, rotation: Mat3): number {
+  return foldTurnAngle(multiplyMat3(transposeMat3(foldTurnMatrix(turn)), rotation));
 }
 
 /** A seeded generator, so a failure names the same turns every run. */
@@ -89,6 +94,56 @@ describe('the gimbal (L1)', () => {
       expect(back.frontBack).toBe(0);
       expect(back.leftRight).toBe(leftRight);
       expectMat3Close(foldTurnMatrix(back), rotation, 9);
+    }
+  });
+
+  it('keeps a typed front/back a hair short of the lock: the turn reads back as typed', () => {
+    // A typed angle keeps a millionth of a degree, so 89.999999 is as near a quarter turn as one comes.
+    const next = random(13);
+    for (const leftRight of [89.999, 89.999999, -89.999, -89.999999]) {
+      expect(foldTurnOf(foldTurnMatrix({ frontBack: 30, leftRight, spin: 0 }))).toEqual({
+        frontBack: 30,
+        leftRight,
+        spin: 0,
+      });
+      for (let i = 0; i < 50; i += 1) {
+        const turn = {
+          frontBack: foldTurnKept((next() - 0.5) * 360),
+          leftRight,
+          spin: foldTurnKept((next() - 0.5) * 360),
+        };
+        expect(foldTurnOf(foldTurnMatrix(turn))).toEqual(turn);
+      }
+    }
+    // Finer than a field keeps, 1e-9° short: still clear of the lock, so front/back stays front/back.
+    const hair = foldTurnMatrix({ frontBack: 30, leftRight: 90 - 1e-9, spin: 0 });
+    const back = foldTurnOf(hair);
+    expect(back).toEqual({ frontBack: 30, leftRight: 90, spin: 0 });
+    expect(landedOff(back, hair)).toBeLessThan(1e-10);
+  });
+
+  it('lands a turn made near the lock where it was made, to the angles’ kept precision', () => {
+    // As a turn after a Set upright press is made: a product, carrying its rounding. Near the lock
+    // front/back is read from entries as small as cos(left/right); spin takes up the error.
+    const next = random(19);
+    for (const shortBy of [1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5]) {
+      for (let i = 0; i < 50; i += 1) {
+        const sign = next() < 0.5 ? -1 : 1;
+        const made = multiplyMat3(
+          rotationAbout([0, 1, 0], (next() - 0.5) * 2 * Math.PI),
+          multiplyMat3(
+            rotationAbout([0, 0, 1], -sign * (Math.PI / 2 - shortBy)),
+            rotationAbout([1, 0, 0], (next() - 0.5) * 2 * Math.PI)
+          )
+        );
+        const q = rotationAbout(
+          normalize([next() - 0.5, next() - 0.5, next() - 0.5])!,
+          next() * Math.PI
+        );
+        const rotation = multiplyMat3(multiplyMat3(made, q), transposeMat3(q));
+        // Three angles, each kept to half a millionth of a degree: 2.6e-8 rad at most.
+        expect(landedOff(foldTurnOf(rotation), rotation)).toBeLessThan(3e-8);
+      }
     }
   });
 });
