@@ -10,6 +10,7 @@ import {
   projectViewPoint,
   toViewSpace,
   transposeMat3,
+  viewRotationFor,
   type CameraUniforms,
   type Mat3,
   type OrbitView,
@@ -893,28 +894,23 @@ describe('useFoldPlacedPane', () => {
         sameEye(foldOrbitOf('fold-test'), moved);
       });
 
-      it('puts Rotate down at an Apply by Enter, and adds nothing for an Enter during the scene load after it (L30)', async () => {
+      it('puts Rotate down at an Apply by Enter, the picture unchanged at the put-down and at the landing, and adds nothing for an Enter during the scene load after it (L30, §15)', async () => {
         session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
-        const commitStep = vi.fn(() =>
-          Promise.resolve({
-            status: 'committed',
-            stepId: 's2',
-            fingerprint: 'fs1:0',
-          } as unknown as FoldCommitOutcome)
-        );
-        const surfaceAt = (cursorId: string | null) =>
-          ({
-            cursorId,
-            readOnly: false,
-            commitStep,
-            cancel: vi.fn(),
-          }) as unknown as FoldSessionSurface;
+        const s1 = view('s1', '3d');
+        // The step added, on screen as the session publishes it with the commit: its scene still loading,
+        // so the last picture stays up, drawn from s1's summary.
+        const adding: FoldStateView = {
+          ...view('s2', '3d'),
+          summary: s1.summary,
+          placedShown: false,
+        };
         // Rotate on a 3D state has no step of its own to preview: the pane shows the turn.
         const noStep = { step: null, landing: false, refused: null } as unknown as FoldToolPreview;
         let bound: FoldCanvasVerbBinding | null = null;
+        let pane: FoldPlacedPane | null = null;
         // The canvas as far as Enter goes: the folded pane, which registers the turn's verbs, and the canvas's verbs.
         function Canvas({ shown }: { shown: FoldStateView }) {
-          useFoldPlacedPane({
+          const placedPane = useFoldPlacedPane({
             view: shown,
             sequenceId: 'fold-test',
             style: DEFAULT_PAPER_STYLE,
@@ -924,11 +920,28 @@ describe('useFoldPlacedPane', () => {
           });
           const binding = useFoldCanvasVerbs(surfaceAt(shown.cursorId), foldTools(), shown, noStep);
           useLayoutEffect(() => {
+            pane = placedPane;
             bound = binding;
           });
           return null;
         }
         const show = (shown: FoldStateView) => act(() => root?.render(<Canvas shown={shown} />));
+        // As the session commits (`foldSession`'s commit): the step is published with the cursor on it, then the commit resolves.
+        const commitStep = vi.fn(() => {
+          root?.render(<Canvas shown={adding} />);
+          return Promise.resolve({
+            status: 'committed',
+            stepId: 's2',
+            fingerprint: 'fs1:0',
+          } as unknown as FoldCommitOutcome);
+        });
+        const surfaceAt = (cursorId: string | null) =>
+          ({
+            cursorId,
+            readOnly: false,
+            commitStep,
+            cancel: vi.fn(),
+          }) as unknown as FoldSessionSurface;
         const enter = () => {
           let claimed = false;
           act(() => {
@@ -936,10 +949,32 @@ describe('useFoldPlacedPane', () => {
           });
           return claimed;
         };
+        const setCamera = vi.fn();
+        /** The camera the pane last asked of the worker: the user's orbit, the turn shown in its orient. */
+        const asked = () => (setCamera.mock.calls.at(-1) as [OrbitView])[0];
+        const rotationOf = (camera: OrbitView) => viewRotationFor(camera);
+        /** The angle between the turns two cameras draw the model at, radians (exact for small angles too). */
+        const angleBetween = (a: OrbitView, b: OrbitView) => {
+          const ra = rotationOf(a);
+          const rb = rotationOf(b);
+          const apart = Math.hypot(...ra.map((value, k) => value - rb[k]!));
+          return 2 * Math.asin(Math.min(1, apart / (2 * Math.SQRT2)));
+        };
+        const sameCamera = (actual: OrbitView, expected: OrbitView) => {
+          (['yaw', 'pitch', 'roll'] as const).forEach((key) =>
+            expect(Math.abs((actual[key] ?? 0) - (expected[key] ?? 0))).toBeLessThanOrEqual(1e-12)
+          );
+          const ra = rotationOf(actual);
+          rotationOf(expected).forEach((value, k) =>
+            expect(Math.abs(ra[k]! - value)).toBeLessThanOrEqual(1e-12)
+          );
+        };
 
-        const s1 = view('s1', '3d');
         act(() => foldTools().selectTool('rotate'));
         show(s1);
+        act(() => pane!.layer!.attach({ setCamera, invalidate: () => undefined }));
+        act(() => pane!.layer!.onFrame(FRAME));
+        const unturned = asked();
         act(() =>
           setFoldTurnRing(
             { sequence: 'fold-test', cursor: 's1', summary: s1.summary! },
@@ -948,6 +983,10 @@ describe('useFoldPlacedPane', () => {
             'fields'
           )
         );
+        // Before Enter: the pending turn is composed into the camera, 30° from the model as it lies.
+        const beforeEnter = asked();
+        expect(angleBetween(unturned, beforeEnter)).toBeCloseTo(Math.PI / 6, 12);
+        const askedBeforeEnter = setCamera.mock.calls.length;
         await act(async () => {
           expect(bound!.verbs.commit()).toBe(true);
           await Promise.resolve();
@@ -959,13 +998,31 @@ describe('useFoldPlacedPane', () => {
         });
         // Applied, Rotate is down: the tool it was picked up over is in hand again, as after the flat Apply.
         expect(foldTools().store.getState().tool).toBe('valley');
-
-        // The step added is on screen, its scene still loading: the last picture stays up.
-        show({ ...view('s2', '3d'), summary: s1.summary, placedShown: false });
+        // The put-down: the step added on screen, its scene still loading, the tool down. The applied turn stays
+        // composed on the picture it was made on, so no camera asked since moved it.
+        for (const [camera] of setCamera.mock.calls.slice(askedBeforeEnter) as [OrbitView][])
+          sameCamera(camera, beforeEnter);
+        const putDown = asked();
+        sameCamera(putDown, beforeEnter);
         expect(enter()).toBe(false);
         expect(bound!.queued).toBe(false);
-        // Its own picture in, the turn landed: still nothing to add, and nothing was waiting.
-        show(turnedView());
+        sameCamera(asked(), beforeEnter);
+
+        // Its own picture in, the turn landed with the tool down: the landed camera is the composed one, to the
+        // stored angles' rounding; still nothing to add, and nothing was waiting.
+        const landedView = turnedView();
+        show(landedView);
+        expect(foldTools().store.getState().tool).toBe('valley');
+        const landed = asked();
+        expect(angleBetween(putDown, landed)).toBeLessThan(3e-8);
+        // And it is the landed state's own camera: its home tilted by the stored turn, nothing composed into it.
+        const landedOrient = foldHomeOrient(
+          foldHomeRotation(landedView.summary!.view),
+          kernel as unknown as FoldKernelFrame
+        );
+        landedOrient.forEach((value, k) =>
+          expect(Math.abs(landed.orient![k]! - value)).toBeLessThanOrEqual(1e-12)
+        );
         expect(enter()).toBe(false);
         expect(commitStep).toHaveBeenCalledTimes(1);
         expect(foldTools().store.getState().tool).toBe('valley');
