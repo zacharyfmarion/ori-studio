@@ -167,6 +167,11 @@ describe.skipIf(!available)('a 3D state’s card (plan §4, D8)', () => {
     expect(eye[0]).toBeCloseTo(-Math.cos((20 * Math.PI) / 180) * Math.sin((30 * Math.PI) / 180), 9);
     expect(eye[1]).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 9);
     expect(eye[2]).toBeCloseTo(Math.cos((20 * Math.PI) / 180) * Math.cos((30 * Math.PI) / 180), 9);
+    // A state a 3D turn landed is drawn straight on (L28): the front view's eye, the pane's after the turn.
+    expect(eyeOf(foldPlacedCardCamera(scene, built, built.mesh, true))).toEqual(
+      eyeOf(front).map((v) => expect.closeTo(v, 9))
+    );
+    expect(foldStateDefaultView(scene, home, true)).toEqual(FOLD_FRONT_VIEW);
   });
 
   it('names one picture per state: the same state landed another way draws the same card', async () => {

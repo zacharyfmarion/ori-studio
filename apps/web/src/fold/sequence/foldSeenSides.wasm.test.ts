@@ -17,6 +17,7 @@ import { operationBadge } from '../stepWords';
 import {
   flatSeenSide,
   FOLD_FRONT_EYE,
+  foldCardEye,
   foldDefaultEye,
   foldPlacedSides,
   placedSeenSide,
@@ -81,6 +82,21 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     expect(eye[0]).toBeLessThan(0);
     const e = await engine();
     expect(foldDefaultEye(e.calls.scene(landed(e.calls.sheet(SQUARE)).state))).toBeNull();
+  });
+
+  it('looks straight on for a state a 3D turn landed (L28), at the card’s eye, where its sides are read', async () => {
+    const { scene } = await raised([], { ...RAISE, angle: 105 });
+    const eye = foldDefaultEye(scene, true)!;
+    expect(Math.hypot(...eye)).toBeCloseTo(1, 12);
+    // Straight on is not the default view's eye on this state, which leans over the table half.
+    const atDefault = foldDefaultEye(scene)!;
+    expect(
+      Math.hypot(eye[0] - atDefault[0], eye[1] - atDefault[1], eye[2] - atDefault[2])
+    ).toBeGreaterThan(0.1);
+    // The card's eye: the front eye straight on (`foldCardEye`), so its letters are read as its picture shows.
+    expect(foldCardEye(true)).toBe(FOLD_FRONT_EYE);
+    expect(foldCardEye(false)).toBeUndefined();
+    expect(placedSeenSide(foldPlacedSides(scene, foldCardEye(true))!, STANDING_POINT)).toBe('back');
   });
 
   it('says a Valley raised from a turned-over sheet as the Valley the folder saw, though it is stored as a Mountain from the front', async () => {

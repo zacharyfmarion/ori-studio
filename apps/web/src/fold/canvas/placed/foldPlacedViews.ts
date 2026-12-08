@@ -12,7 +12,6 @@ import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simul
 import { FOLDED_3D_EDGE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import type { Point } from '../../../lib/geometry';
 import { viewCubeSnapAt } from '../../../paper3d/orbit/viewCube/viewCubeTween';
-import type { FoldOp } from '../../document/foldSequenceDocument';
 import type {
   FoldRigidMotion,
   FoldSpatialFoldReport,
@@ -253,18 +252,19 @@ export function foldDefaultView(hinge: FoldRaisedHinge | null): FoldOrbitAngles 
 
 /**
  * The view a state is seen at by default (`implementation-plans/fold-3d-hold-still.md`,
- * L9, L28): the front view, straight on, for a state a 3D turn landed (`landedBy`
- * `rotate-3d`) — the turn chose the model's front — and otherwise L9's view of
- * its newest raised flap ({@link foldDefaultView}), read from the home after
- * any earlier turn, `hinge` asked only then. The one answer the folded pane
- * turns to the first time a sequence is 3D and on Reset view, and that
- * Import CP reads the side seen from before the first orbit.
+ * L9, L28): the front view, straight on, for a state a 3D turn landed
+ * (`straightOn`, which only `foldStepLandsStraightOn` answers) — the turn
+ * chose the model's front — and otherwise L9's view of its newest raised flap
+ * ({@link foldDefaultView}), read from the home after any earlier turn,
+ * `hinge` asked only then. The one answer the folded pane turns to the first
+ * time a sequence is 3D and on Reset view, and that Import CP reads the side
+ * seen from before the first orbit.
  */
 export function foldLandedDefaultView(
-  landedBy: FoldOp['kind'] | null,
+  straightOn: boolean,
   hinge: () => FoldRaisedHinge | null
 ): FoldOrbitAngles {
-  return landedBy === 'rotate-3d' ? { ...FOLD_FRONT_VIEW } : foldDefaultView(hinge());
+  return straightOn ? { ...FOLD_FRONT_VIEW } : foldDefaultView(hinge());
 }
 
 /**
@@ -304,13 +304,18 @@ export function foldStateHinge(
  * have turned different paper, so the pane's view after a step may differ;
  * this one is the state's, which its card is drawn at and its words are read
  * from (`implementation-plans/fold-3d-folds.md` §4: the card key names one
- * picture).
+ * picture, with whether it is seen straight on).
+ *
+ * `straightOn`: a 3D turn landed the state (`foldStepLandsStraightOn`), so it
+ * is seen straight on, at the front view (L28), as the pane sees it
+ * ({@link foldLandedDefaultView}) and the Diagram draws it.
  */
 export function foldStateDefaultView(
   scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>,
-  home: Mat3
+  home: Mat3,
+  straightOn = false
 ): FoldOrbitAngles {
-  return foldDefaultView(foldStateHinge(scene, home));
+  return straightOn ? { ...FOLD_FRONT_VIEW } : foldDefaultView(foldStateHinge(scene, home));
 }
 
 /** The eye direction an orbit looks from, in the display frame. */

@@ -29,8 +29,9 @@ export { foldCardPictureSource, type FoldCardPictureSource } from './foldCardPic
 /**
  * The step strip's card pictures (plan D14): each step's folded state as the
  * folded pane paints it, in the user's paper style (`foldStatePicture`); a
- * 3D state as the 3D paper core draws it, at the state's default view, never
- * the live orbit (`foldPlacedPicture`, `implementation-plans/fold-3d-folds.md` §4).
+ * 3D state as the 3D paper core draws it, at the state's default view —
+ * straight on where a 3D turn landed it — never the live orbit
+ * (`foldPlacedPicture`, `implementation-plans/fold-3d-folds.md` §4).
  *
  * A picture costs a scene and a paint, so:
  *
@@ -38,8 +39,9 @@ export { foldCardPictureSource, type FoldCardPictureSource } from './foldCardPic
  *   a new worker hands out new handles for the same states, and two branches
  *   that land the same state share a picture. A state with no fingerprint
  *   yet — the step a tool is folding — is kept by its handle. Beside the
- *   state, the key is the card's layer spread (`foldSpreadPictureKey`) and
- *   the look (`foldStatePictureKey`): the style and the display switches.
+ *   state, the key is whether it is seen straight on, the card's layer
+ *   spread (`foldSpreadPictureKey`) and the look (`foldStatePictureKey`): the
+ *   style and the display switches.
  * - **Asked only for the cards in view.** The strip is windowed; a card
  *   asks for its picture as it mounts. The scene is the one every Fold
  *   surface asks for (`FOLD_SCENE_QUERY`), so a state the canvas or the
@@ -87,6 +89,8 @@ interface PaintJob {
   style: PaperStyle;
   display: FoldPaneDisplay;
   spread: LayerSpreadOptions | null;
+  /** A 3D state drawn straight on: a 3D turn landed it (`FoldCardPictureSource.straightOn`). */
+  straightOn: boolean;
 }
 
 /** Asked and not yet painted: a scene on its way, or a job in the queue. */
@@ -102,11 +106,12 @@ const wanted = new Map<string, number>();
 const carded = new Set<string>();
 
 /**
- * A picture's key: the state, the look, then the spread — so the pictures of
- * one state in one look, whatever their spread, share {@link stateLookOf}.
+ * A picture's key: the state and whether it is seen straight on, the look,
+ * then the spread — so the pictures of one state seen one way in one look,
+ * whatever their spread, share {@link stateLookOf}.
  */
 const pictureKey = (source: FoldCardPictureSource, look: string) =>
-  `${source.key}|${look}#${foldSpreadPictureKey(source.spread)}`;
+  `${source.key}${source.straightOn ? '@front' : ''}|${look}#${foldSpreadPictureKey(source.spread)}`;
 
 /** The state and the look a picture's key names, without its spread. */
 const stateLookOf = (key: string) => key.slice(0, key.lastIndexOf('#'));
@@ -189,16 +194,19 @@ function keep(painted: readonly { key: string; url: string | null }[]): void {
 
 /**
  * A job's picture: a 3D state's by the 3D paper core's builder at its default
- * view, its spread solved first when it has one (`foldPlacedPicture`); a flat
- * state's by the flat painter, a connected spread's settled first. Undefined
- * when the job was let go of while its solve ran.
+ * view — straight on where a 3D turn landed it — its spread solved first when
+ * it has one (`foldPlacedPicture`); a flat state's by the flat painter, a
+ * connected spread's settled first. Undefined when the job was let go of
+ * while its solve ran.
  */
 async function paint(job: PaintJob): Promise<string | null | undefined> {
-  const { scene, spread, style, display } = job;
+  const { scene, spread, style, display, straightOn } = job;
   if (isPlacedFoldScene(scene)) {
     const amount = foldPlacedSpreadAmount(spread);
-    if (!(amount > 0)) return foldPlacedPictureUrl(scene, style);
-    return settled(job, (signal) => spreadFoldPlacedPictureUrl(scene, style, amount, signal));
+    if (!(amount > 0)) return foldPlacedPictureUrl(scene, style, straightOn);
+    return settled(job, (signal) =>
+      spreadFoldPlacedPictureUrl(scene, style, amount, signal, straightOn)
+    );
   }
   if (spread?.kind !== 'connected') return foldStatePictureUrl(scene, style, display, spread);
   return settled(job, (signal) =>
@@ -274,11 +282,11 @@ export function requestFoldCardPicture(
   const key = pictureKey(source, look);
   if (pictures.getState().byKey.has(key) || asked.has(key)) return;
   asked.add(key);
-  const { spread } = source;
+  const { spread, straightOn } = source;
   // A 3D state's card is the 3D paper core's to draw (plan D8), never the flat painter's (`paint`).
   const held = session.peek(source.state, FOLD_SCENE_QUERY);
   if (held) {
-    enqueue({ key, look, scene: held.value, style, display, spread });
+    enqueue({ key, look, scene: held.value, style, display, spread, straightOn });
     return;
   }
   session.query(source.state, FOLD_SCENE_QUERY).then(
@@ -286,7 +294,7 @@ export function requestFoldCardPicture(
       // A state that went with its engine is asked again under its next handle;
       // one no card wants any more, when a card wants it again.
       if (answer.status === 'answered' && !unwanted(key)) {
-        enqueue({ key, look, scene: answer.value, style, display, spread });
+        enqueue({ key, look, scene: answer.value, style, display, spread, straightOn });
         return;
       }
       asked.delete(key);

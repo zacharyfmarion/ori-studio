@@ -11,9 +11,11 @@
  * towards you"): the stored letter where the picture shows the face's front,
  * the other where it shows its back. The picture is the parent's — the state
  * the fold is made on — in its view on flat paper, at its default view in 3D
- * (`foldStateDefaultView`, the view its card is drawn at). So a flat sheet
- * turned over reads a Valley raised from it as a Valley, as its flat fold
- * would read, not as the Mountain it is from the front.
+ * (`foldStateDefaultView`, the view its card is drawn at), which is straight
+ * on for a state a 3D turn landed (`implementation-plans/fold-3d-hold-still.md`,
+ * L28; {@link foldCardEye}). So a flat sheet turned over reads a Valley
+ * raised from it as a Valley, as its flat fold would read, not as the
+ * Mountain it is from the front.
  *
  * Pure: no React, no store, no engine.
  */
@@ -106,15 +108,30 @@ export function foldPlacedSides(scene: FoldPlacedScene, eye?: Vec3): FoldPlacedS
 }
 
 /**
+ * The eye a 3D state's card is drawn from, and its letters read at, in the
+ * display frame: straight on ({@link FOLD_FRONT_EYE}) for a state a 3D turn
+ * landed (`straightOn`, `foldStepLandsStraightOn`; L28), else its default
+ * view's, which {@link foldPlacedSides} takes by default.
+ */
+export function foldCardEye(straightOn: boolean): Vec3 | undefined {
+  return straightOn ? FOLD_FRONT_EYE : undefined;
+}
+
+/**
  * Where a 3D state's default view — its card's camera — looks from, in the
  * model frame the engine places its faces in; null for a flat state, whose
  * card looks straight down its view. What a Repeat onto the state reads the
  * side a fold laying the model flat lies up by (`RepeatRequest.eye`, R8).
+ * `straightOn`: a 3D turn landed the state, so its card is drawn straight on
+ * (`foldStateDefaultView`).
  */
-export function foldDefaultEye(scene: FoldStateScene): FoldVec3 | null {
+export function foldDefaultEye(scene: FoldStateScene, straightOn = false): FoldVec3 | null {
   if (!isPlacedFoldScene(scene)) return null;
   const home = foldHomeRotation(scene.view);
-  return applyMat3(transposeMat3(home), foldEyeDirection(foldStateDefaultView(scene, home)));
+  return applyMat3(
+    transposeMat3(home),
+    foldEyeDirection(foldStateDefaultView(scene, home, straightOn))
+  );
 }
 
 /** The side of the face at `on` a 3D state's default view shows; null off its paper or edge on. */

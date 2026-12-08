@@ -15,11 +15,13 @@ import { resolve } from 'node:path';
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFoldStepCapture } from '../../diagram/fold/foldStepCapture';
 import i18n from '../../i18n';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
+import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import type { FoldPlainOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
@@ -155,6 +157,52 @@ const TURNED_RAISED: FoldSequenceDocument = {
   ],
 };
 
+/**
+ * The right half raised to 90°, then the model tipped toward the eye nearly
+ * onto its edge by a 3D turn, then the half on the table's corner raised. A
+ * state a 3D turn landed is seen straight on
+ * (`implementation-plans/fold-3d-hold-still.md`, L28), where the table half
+ * still shows its top; an eye raised to look over the flap, as a state's own
+ * default view is, would see its underside (`foldImportUp.wasm.test.ts`).
+ */
+const TIPPED: FoldSequenceDocument = sequenceOf(
+  [
+    step('raise', null, {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
+      moving: [0.75, 0.5],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      angle: 90,
+      on: [0.75, 0.5],
+    }),
+    step('tip', 'raise', { kind: 'rotate-3d', turn: { frontBack: 85, leftRight: 0, spin: 0 } }),
+    step('corner', 'tip', {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.25],
+          [0.25, 0],
+        ],
+      },
+      moving: [0.05, 0.05],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      angle: 90,
+      on: [0.05, 0.05],
+    }),
+  ],
+  undefined,
+  'fold-tipped'
+);
+
 /** A corner of the half on the table raised, stored as a Mountain on the front of paper whose back is shown. */
 const CORNER: FoldPlainOp = {
   kind: 'mountain',
@@ -260,5 +308,29 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
       () => wordsOf(committed)
     );
     expect(operationBadge(t, words)).toBe('Valley 90°');
+  });
+
+  it('says the fold after a 3D turn by the letters its Diagram card reads, both straight on (L20, L28)', async () => {
+    await open(TIPPED, 'corner');
+    const words = await until(
+      () => {
+        const each = wordsOf('corner');
+        return each?.op === 'fold' && each.direction ? each : null;
+      },
+      'the corner fold’s words',
+      () => wordsOf('corner')
+    );
+    // The Diagram's card of the state the fold is made on, as Send to Diagram draws it: straight on.
+    const card = await readFoldStepCapture(
+      session,
+      { sequence: TIPPED.id, step: 'corner', moment: 'before' },
+      t
+    );
+    if (card.status !== 'ready') throw new Error(card.status);
+    expect(card.input.home).toBe('top');
+    // Straight on the table half shows its top, so the Valley stored on its front reads as a Valley.
+    expect(card.input.sentence).toMatch(/^Valley fold/);
+    expect(words.direction).toBe('valley');
+    expect(sentenceOf(words)).toMatch(/^Valley fold/);
   });
 });

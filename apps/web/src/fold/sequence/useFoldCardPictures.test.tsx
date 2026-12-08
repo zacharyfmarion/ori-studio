@@ -38,10 +38,18 @@ vi.mock('../../store/workspaceStore/foldSession', () => ({
 
 /** The 3D paper core's card builder, standing in: what a 3D state's card is drawn by (plan D8). */
 const placed = vi.hoisted(() => ({
-  url: vi.fn((_scene: unknown, _style: unknown) => 'data:image/svg+xml;charset=utf-8,placed'),
+  url: vi.fn(
+    (_scene: unknown, _style: unknown, straightOn?: boolean) =>
+      `data:image/svg+xml;charset=utf-8,placed${straightOn ? '-front' : ''}`
+  ),
   spread: vi.fn(
-    async (_scene: unknown, _style: unknown, amount: number, _signal: AbortSignal) =>
-      `data:image/svg+xml;charset=utf-8,spread-${amount}`
+    async (
+      _scene: unknown,
+      _style: unknown,
+      amount: number,
+      _signal: AbortSignal,
+      straightOn?: boolean
+    ) => `data:image/svg+xml;charset=utf-8,spread-${amount}${straightOn ? '-front' : ''}`
   ),
 }));
 vi.mock('../canvas/placed/foldPlacedPicture', () => ({
@@ -108,13 +116,45 @@ describe('the step strip’s card pictures', () => {
     expect(heldFoldCardPicture(atRest, FOLD_STYLE, DISPLAY)).toBe(
       'data:image/svg+xml;charset=utf-8,placed'
     );
-    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE);
+    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, false);
     // The step's spread, read at the same percentage of the 3D control as the pane reads it (7% → 0.28).
     expect(placed.spread).toHaveBeenCalledTimes(1);
     expect(placed.spread.mock.calls[0]![2]).toBeCloseTo(0.28, 9);
     expect(heldFoldCardPicture(spread, FOLD_STYLE, DISPLAY)).toMatch(
       /^data:image\/svg\+xml;charset=utf-8,spread-0\.28/
     );
+  });
+
+  it('draws the card of a state a 3D turn landed straight on, kept apart from its default view’s (L28)', async () => {
+    placed.url.mockClear();
+    placed.spread.mockClear();
+    const scene = placedBook();
+    const { session } = fakeSession(new Map([[3, scene]]), new Set([3]));
+    const atDefault = foldCardPictureSource(handle(3), 'fs1:turned');
+    const straightOn = foldCardPictureSource(handle(3), 'fs1:turned', null, true);
+    const spreadOn = foldCardPictureSource(
+      handle(3),
+      'fs1:turned',
+      { kind: 'depth', amount: 0.07, toward: 'down' },
+      true
+    );
+    if (!atDefault || !straightOn || !spreadOn) throw new Error('no source');
+    expect(straightOn.straightOn).toBe(true);
+    expect(atDefault.straightOn).toBe(false);
+    requestFoldCardPicture(session, atDefault, FOLD_STYLE, DISPLAY);
+    requestFoldCardPicture(session, straightOn, FOLD_STYLE, DISPLAY);
+    requestFoldCardPicture(session, spreadOn, FOLD_STYLE, DISPLAY);
+    await settle();
+    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, false);
+    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, true);
+    expect(placed.spread.mock.calls[0]![4]).toBe(true);
+    expect(heldFoldCardPicture(atDefault, FOLD_STYLE, DISPLAY)).toBe(
+      'data:image/svg+xml;charset=utf-8,placed'
+    );
+    expect(heldFoldCardPicture(straightOn, FOLD_STYLE, DISPLAY)).toBe(
+      'data:image/svg+xml;charset=utf-8,placed-front'
+    );
+    expect(heldFoldCardPicture(spreadOn, FOLD_STYLE, DISPLAY)).toMatch(/spread-0\.28\d*-front$/);
   });
 
   it('paints a 3D state’s card again when the style’s light changes, which lights it', async () => {

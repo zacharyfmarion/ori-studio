@@ -47,7 +47,7 @@ import {
   releaseSimulatorClient,
   retainSimulatorClient,
 } from '../../../store/workspaceStore/simulatorRuntime';
-import { isLockedStep } from '../../document/foldSequenceDocument';
+import { foldStepLandsStraightOn } from '../../document/foldSequenceDocument';
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { useFoldTools } from '../../tools/foldToolState';
 import { foldRingsSource, type FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
@@ -442,20 +442,22 @@ export function useFoldPlacedPane(options: {
     [scene3d, sheet]
   );
   const report = view.shown?.report ?? null;
-  // What landed the state shown: the preview's op, or the step on screen's.
-  const landedBy = useMemo(() => {
-    if (shownPreview) return shownPreview.op.kind;
-    const step =
-      shownCursor === null ? undefined : steps?.find((entry) => entry.id === shownCursor);
-    return step && !isLockedStep(step) ? step.op.kind : null;
-  }, [shownPreview, shownCursor, steps]);
+  // Whether what landed the state shown — the preview, or the step on screen — has it seen straight on.
+  const straightOn = useMemo(
+    () =>
+      foldStepLandsStraightOn(
+        shownPreview ??
+          (shownCursor === null ? null : steps?.find((entry) => entry.id === shownCursor))
+      ),
+    [shownPreview, shownCursor, steps]
+  );
   // The one default view (L9, L28): straight on after a 3D turn, as Import CP reads it too (`foldImportUp`).
   const defaultView = useMemo(
     () =>
-      foldLandedDefaultView(landedBy, () =>
+      foldLandedDefaultView(straightOn, () =>
         scene3d ? foldRaisedHinge(scene3d.spatial, home, report) : null
       ),
-    [landedBy, scene3d, home, report]
+    [straightOn, scene3d, home, report]
   );
   // The last flat picture shown, for the crossfade into 3D.
   const lastFlat = useLastPresent<PaperScene>(on ? null : flatScene);

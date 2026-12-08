@@ -1109,17 +1109,27 @@ export function isFoldTurnOp<Op extends { readonly kind: string }>(
 }
 
 /**
+ * What landed a state, as {@link foldStepLandsStraightOn} reads it: a step
+ * (`FoldStepNode`), or the step a tool is folding (its preview's op). A locked
+ * step has no op: this build cannot read it, so it lands nothing straight on.
+ */
+export interface FoldStateLanding {
+  readonly op?: { readonly kind: FoldOp['kind'] };
+}
+
+/**
  * Whether the state step `landedBy` lands is seen straight on by default: a
  * 3D turn's, since the turn chose the model's front
  * (`implementation-plans/fold-3d-hold-still.md`, L28). Every other state is
  * seen at its default view (L9), read from the home after earlier turns.
- * Every view that starts there — Fold's default view and Reset view, a
- * Diagram card's camera and its Pose's Reset (`foldStateHomeView`) — and the
- * letters each reads ask it here, never by an op's kind, so a strip card and
- * its Diagram card see one state one way.
+ * Every view that starts there — Fold's default view and Reset view, the
+ * strip's card of the state, Repeat's eye on it, a Diagram card's camera and
+ * its Pose's Reset (`foldStateHomeView`) — and the letters each reads ask it
+ * here, never by an op's kind, so a strip card and its Diagram card see one
+ * state one way.
  */
-export function foldStepLandsStraightOn(landedBy: FoldStepNode | null | undefined): boolean {
-  return !!landedBy && !isLockedStep(landedBy) && landedBy.op.kind === 'rotate-3d';
+export function foldStepLandsStraightOn(landedBy: FoldStateLanding | null | undefined): boolean {
+  return landedBy?.op?.kind === 'rotate-3d';
 }
 
 /**

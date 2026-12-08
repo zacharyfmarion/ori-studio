@@ -14,6 +14,7 @@ import {
   regularPolygonShape,
   turnKindOf,
   type FoldOp,
+  type FoldStepNode,
   type SheetPoint,
 } from './foldSequenceDocument';
 import { sequentialIds } from './foldSequence.fixtures';
@@ -180,9 +181,16 @@ describe('the rest of the vocabulary', () => {
         at({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })
       )
     ).toBe(false);
+    const locked: FoldStepNode = { id: 's', parent: 'p', unknown: { op: { kind: 'rotate-3d' } } };
+    expect(foldStepLandsStraightOn(locked)).toBe(false);
+    // The step a tool is folding lands by its preview's op, which is asked the same way.
+    const previewed = (op: FoldOp) => ({ op });
     expect(
-      foldStepLandsStraightOn({ id: 's', parent: 'p', unknown: { op: { kind: 'rotate-3d' } } })
-    ).toBe(false);
+      foldStepLandsStraightOn(
+        previewed({ kind: 'rotate-3d', turn: { frontBack: 20, leftRight: 0, spin: 0 } })
+      )
+    ).toBe(true);
+    expect(foldStepLandsStraightOn(previewed({ kind: 'turn', axis: 'vertical' }))).toBe(false);
     expect(foldStepLandsStraightOn(null)).toBe(false);
     expect(foldStepLandsStraightOn(undefined)).toBe(false);
   });

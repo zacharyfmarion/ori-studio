@@ -5,6 +5,10 @@ import {
   VIEW_CUBE_FACES,
   type ViewCubeFaceId,
 } from '../../../paper3d/orbit/viewCube/viewCubeGeometry';
+import {
+  foldStepLandsStraightOn,
+  type FoldStateLanding,
+} from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import {
   FOLD_FRONT_VIEW,
@@ -156,13 +160,16 @@ describe('foldDefaultView (L9, the mockup’s facingDefault)', () => {
 });
 
 describe('foldLandedDefaultView (L9, L28): the one default view a state has', () => {
+  /** What landed the state, asked as every view of it asks (`foldStepLandsStraightOn`). */
+  const landedBy = (landing: FoldStateLanding | null) => foldStepLandsStraightOn(landing);
+
   it('is straight on after a 3D turn, the raised hinge never read', () => {
     let read = 0;
     const hinge = () => {
       read += 1;
       return raised([1, 0, 0]);
     };
-    const view = foldLandedDefaultView('rotate-3d', hinge);
+    const view = foldLandedDefaultView(landedBy({ op: { kind: 'rotate-3d' } }), hinge);
     expect(view).toEqual(FOLD_FRONT_VIEW);
     // A copy, so a caller that keeps it never holds the shared constant.
     expect(view).not.toBe(FOLD_FRONT_VIEW);
@@ -170,16 +177,26 @@ describe('foldLandedDefaultView (L9, L28): the one default view a state has', ()
   });
 
   it('is L9’s view after anything else, and with nothing landed', () => {
-    for (const landedBy of ['valley', 'rotate', 'turn', 'cp-jump', null] as const) {
+    const landings: (FoldStateLanding | null)[] = [
+      { op: { kind: 'valley' } },
+      { op: { kind: 'rotate' } },
+      { op: { kind: 'turn' } },
+      { op: { kind: 'cp-jump' } },
+      // A 3D turn this build cannot read is locked: it lands nothing.
+      { op: undefined },
+      null,
+    ];
+    for (const landing of landings) {
+      const straightOn = landedBy(landing);
       sameView(
-        foldLandedDefaultView(landedBy, () => raised([1, 0, 0])),
+        foldLandedDefaultView(straightOn, () => raised([1, 0, 0])),
         mockup(1, 1)
       );
       sameView(
-        foldLandedDefaultView(landedBy, () => raised([-0.6, -0.8, 0])),
+        foldLandedDefaultView(straightOn, () => raised([-0.6, -0.8, 0])),
         mockup(-1, -1)
       );
-      expect(foldLandedDefaultView(landedBy, () => null)).toEqual(FOLD_FRONT_VIEW);
+      expect(foldLandedDefaultView(straightOn, () => null)).toEqual(FOLD_FRONT_VIEW);
     }
   });
 });
