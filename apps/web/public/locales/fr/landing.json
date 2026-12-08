@@ -38,6 +38,7 @@
     "carouselLabel": "Fonctions du Diagramme",
     "eyebrow": "Diagramme",
     "lead": "Importez depuis les espaces de travail Édition, Plier et Références pour créer le diagramme complet d’un modèle. L’image de chaque étape est tirée de votre patron de pliage ou d’une étape de Plier, elle reste donc fidèle au modèle, et les pages terminées s’exportent en PDF prêt à imprimer.",
+    "learnMore": "En savoir plus",
     "pages": {
       "body": "Disposez les étapes sur des pages A4, A5, B5 ou Lettre, en grille ou en flux sinueux, avec un bloc titre en première page. Exportez un PDF, ou un ZIP des images des étapes.",
       "figureAlt": "Première page d’un diagramme de grue : un bloc titre avec le patron de pliage et le modèle fini, au-dessus des étapes numérotées.",

@@ -930,6 +930,8 @@
       "colorPurple": "Purple",
       "colorRed": "Red",
       "colorReference": "Reference",
+      "constantHead": "Constant Arrowhead Size",
+      "constantHeadHelp": "Keep the arrowhead full size, however short the arrow.",
       "corner": "Corner",
       "count_one": "{{count}} annotation",
       "count_other": "{{count}} annotations",

@@ -15,7 +15,8 @@
  * An x-ray's window (Revision 3) is the step's picture without its top
  * layers: only a step whose picture has layers can draw one, so a surface
  * that has them hands its painter in (`XRayPainter`, made by
- * `xray/xrayPaint.ts`), and its windows are drawn here under everything else.
+ * `xray/xrayPaint.ts`), and its windows are drawn here under everything else
+ * — inside a close-up too, larger, where its area takes one in (R3-20 A).
  * Without one, no x-ray is drawn, rim included, nor counted in the reach
  * (R3-18b A).
  *
@@ -190,29 +191,37 @@ export function placeAnnotations(
         ? windows(drawing, annotations, { box, framePx }, 'annotation-x-ray-')
         : '';
       const insides = paint.closeUpPicture
-        ? closeUpInsides(
-            drawing,
-            annotations,
-            { box, framePx, k },
-            style,
-            layers,
-            paint.closeUpPicture,
+        ? closeUpInsides(drawing, annotations, { box, framePx, k }, style, layers, {
+            picture: paint.closeUpPicture,
             setText,
-            paper
-          )
+            paper,
+            xRays: windows,
+          })
         : '';
       return `<g stroke-linejoin="round">\n${xrays}${insides}${setText(body)}\n</g>`;
     },
   };
 }
 
+/** What a surface paints a close-up's inside with, beyond its marks: as {@link AnnotationPaint} says. */
+interface CloseUpPaint {
+  /** The picture painted again, larger. */
+  picture: CloseUpPicture;
+  /** How the marks' text is set. */
+  setText: (markup: string) => string;
+  /** A References picture's sheet. */
+  paper: AnnotationPaper | null;
+  /** The step's x-rays' windows, where the surface draws them. */
+  xRays: XRayPainter | null;
+}
+
 /**
  * Each close-up's inside (15f), in the target's units, for the marks to be
  * drawn over: the page's white, the picture painted again by the surface,
  * and the step's other marks drawn with it, larger — their pens and heads
- * at their print weight — all clipped to the close-up's ring, whose pen the
- * marks draw over its edge. An x-ray's window is not drawn there: a close-up
- * over one shows the picture plain (Revision 3, R3-20 B), as on the canvas.
+ * at their print weight — under them each x-ray's window its area takes in,
+ * where the surface draws windows (Revision 3, R3-20 A), as on the canvas —
+ * all clipped to the close-up's ring, whose pen the marks draw over its edge.
  */
 function closeUpInsides(
   drawing: AnnotationDrawing,
@@ -220,12 +229,9 @@ function closeUpInsides(
   { box, framePx, k }: { box: PictureBox; framePx: number; k: number },
   style: DiagramStyle,
   layers: PictureLayers | null,
-  picture: CloseUpPicture,
-  setText: (markup: string) => string,
-  paper: AnnotationPaper | null
+  { picture, setText, paper, xRays }: CloseUpPaint
 ): string {
   if (drawing.closeUps.length === 0) return '';
-  const others = closeUpMarks(annotations);
   return drawing.closeUps
     .map((closeUp, index) => {
       const id = `annotation-close-up-${index}`;
@@ -240,10 +246,13 @@ function closeUpInsides(
         width: closeUp.frame.width * k,
         height: closeUp.frame.height * k,
       };
-      // The marks at `scale` times the frame, in the same pens: a target unit per drawing px as here.
+      // The marks at `scale` times the frame, the windows its area takes in among them, in the same pens: a target
+      // unit per drawing px as here.
+      const others = closeUpMarks(annotations, drawing, closeUp);
       const marks = paintAnnotations(others, frame, framePx * closeUp.scale, style, layers, {
         setText,
         paper,
+        xRays,
       });
       const ring = `cx="${num(x)}" cy="${num(y)}" r="${num(r)}"`;
       return (
