@@ -2,6 +2,7 @@ import { Play } from 'lucide-react';
 import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { trackDiagramTutorialOpened } from '../../analytics';
+import { ExternalAnchor } from '../../components/ui/ExternalAnchor';
 import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramTutorial';
 import styles from './DiagramTutorialVideo.module.css';
 
@@ -59,7 +60,7 @@ export function DiagramTutorialVideo() {
           {...{ credentialless: '' }}
         />
       ) : (
-        <a href={DIAGRAM_TUTORIAL_URL} target="_blank" rel="noopener noreferrer" onClick={play}>
+        <ExternalAnchor href={DIAGRAM_TUTORIAL_URL} onClick={play}>
           <img
             src="/diagram-samples/tutorial-poster.webp"
             alt=""
@@ -74,7 +75,7 @@ export function DiagramTutorialVideo() {
           <span className={styles.label}>
             {t('site:diagrams.tutorial.play', 'Play the tutorial: {{title}}', { title: TITLE })}
           </span>
-        </a>
+        </ExternalAnchor>
       )}
     </div>
   );
