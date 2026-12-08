@@ -2102,7 +2102,71 @@ describe('turns between steps on the page (D22)', () => {
     expect(homeInTheWay).toBeGreaterThan(0);
   });
 
-  it('prints one before a flow page’s first step at its leading edge, half a turn’s gutter out, as on the page before there is no row to turn from', () => {
+  it.each([
+    { side: 'outgoing', movedStep: 2, dy: -55, owner: 0 },
+    { side: 'incoming', movedStep: 3, dy: 65, owner: 1 },
+  ])(
+    'places a page-break turnover on the longer $side ribbon in the default flow',
+    ({ movedStep, dy, owner }) => {
+      const list = steps(6, (index) => ({
+        text: '',
+        turnsBefore: index === 3 ? [over('flip')] : [],
+        ...(index === movedStep ? { place: { frame: [0, dy] } } : {}),
+      }));
+      const setup = {
+        ...DEFAULT_PAGE_SETUP,
+        stepsPerPage: 3,
+        titleBlock: NO_BLOCK_SETUP.titleBlock,
+      };
+      const result = layoutDiagramPages(list, setup, CRANE, estimateTextSetter);
+      // Walk from each paper edge toward its picture, measuring the visible part of the printed curve.
+      const sections = result.pages.map((page, index) => {
+        const band = page.band!;
+        const outgoing = index === 0;
+        const picture = partBox(outgoing ? page.cells.at(-1)! : page.cells[0]!, 'picture');
+        const curve = outgoing ? band.curves.length - 2 : 1; // Skip the bleed beyond the paper.
+        const from = curveStart(band, curve);
+        const samples: { x: number; y: number; length: number }[] = [];
+        let length = 0;
+        for (let n = 0; n <= 2000; n++) {
+          const p = curvePoint(from, band.curves[curve]!, outgoing ? 1 - n / 2000 : n / 2000);
+          if (
+            p.x >= picture.x &&
+            p.x <= picture.x + picture.w &&
+            p.y >= picture.y &&
+            p.y <= picture.y + picture.h
+          )
+            break;
+          const prev = samples.at(-1);
+          if (prev) length += Math.hypot(p.x - prev.x, p.y - prev.y);
+          samples.push({ ...p, length });
+        }
+        return { length, middle: samples.find((p) => p.length >= length / 2)! };
+      });
+      expect(sections[owner]!.length).toBeGreaterThan(sections[1 - owner]!.length);
+      expect(result.pages.flatMap((page) => page.turns)).toHaveLength(1);
+      const page = result.pages[owner]!;
+      const [turn] = page.turns;
+      expect(turn).toMatchObject({
+        id: 'flip',
+        beforeStepId: 'step-3',
+        rightToLeft: (owner === 0 ? page.cells.at(-1)! : page.cells[0]!).rightToLeft,
+      });
+      const { middle } = sections[owner]!;
+      expect(Math.hypot(turn!.at.x - middle.x, turn!.at.y - middle.y)).toBeLessThan(0.15);
+      const hidden = layoutDiagramPages(
+        list,
+        { ...setup, showPath: false },
+        CRANE,
+        estimateTextSetter
+      );
+      expect(hidden.pages.map((page) => page.turns)).toEqual(
+        result.pages.map((page) => page.turns)
+      );
+    }
+  );
+
+  it('prints one before a spread page’s first step at its leading edge, half a turn’s gutter out', () => {
     const list = steps(11, (index) =>
       index === 0 || index === 9 ? { turnsBefore: [over(`turn-${index}`)] } : {}
     );

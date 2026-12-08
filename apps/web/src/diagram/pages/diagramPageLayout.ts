@@ -41,8 +41,9 @@
  *
  * A turn between two steps (D22) has no cell: its glyph prints in the gutter
  * between the two pictures — midway on a row; across a flow page's bend, on
- * the lane there; at the next picture's leading edge across a grid's row or a
- * page; at the last picture's trailing edge after it. A grid with any turn
+ * the lane there; across stacked pages, on the longer section from picture to
+ * paper edge; across a grid's row or a spread page break, at the next picture's
+ * leading edge; at the last picture's trailing edge after it. A grid with any turn
  * keeps a gutter wide enough between all its pictures, so its one paper scale
  * stays one scale; a flow page keeps one before each step a turn comes
  * before.
@@ -89,6 +90,7 @@ import {
   pageSide,
   rowRightToLeft,
   spotAlong,
+  stackedBreakStretch,
   type FlowPagePlan,
   type Lane,
   type LaneSpot,
@@ -1577,16 +1579,13 @@ export function layoutDiagramPages(
       : null;
   };
 
-  const pages: LayoutPage[] = placedPages.map((placed, pageIndex) => {
-    const number = setup.pageNumbers.first + pageIndex;
-    const cells = cellPages[pageIndex]!;
+  const halfWidth = bandWidthMm / 2;
+  const ribbons = cellPages.map((cells, pageIndex) => {
     const basePlan = plans[pageIndex]!;
     const plan =
       basePlan.entry === 'top'
         ? { ...basePlan, firstRightToLeft: Boolean(cells[0]?.rightToLeft) }
         : basePlan;
-    const cut = cuts[pageIndex]!;
-    const halfWidth = bandWidthMm / 2;
     const last = cells.at(-1);
     const flowInput: Parameters<typeof flowLane>[0] | null =
       flow && last
@@ -1605,13 +1604,40 @@ export function layoutDiagramPages(
             tail: plan.exit === 'none' ? Math.max(0, last.cellMm.w / 2 - halfWidth) : 0,
           }
         : null;
-    const lane = flowInput ? flowLane(flowInput) : null;
+    return { plan, flowInput, lane: flowInput ? flowLane(flowInput) : null };
+  });
+
+  const breaks = ribbons.map(({ plan, lane }, index) => {
+    const step = placedPages[index]![0]?.step;
+    const previous = ribbons[index - 1]?.lane;
+    if (plan.entry !== 'top' || !previous || !lane || !step?.turnsBefore.length) return null;
+    const section = stackedBreakStretch(
+      previous,
+      lanePicture(cellPages[index - 1]!.at(-1)!),
+      lane,
+      lanePicture(cellPages[index]![0]!)
+    );
+    return section && { ...section, step };
+  });
+  const pages: LayoutPage[] = placedPages.map((placed, pageIndex) => {
+    const { plan, flowInput, lane } = ribbons[pageIndex]!;
+    const number = setup.pageNumbers.first + pageIndex;
+    const cells = cellPages[pageIndex]!;
+    const cut = cuts[pageIndex]!;
     const band = setup.showPath ? (lane?.lane ?? null) : null;
     const { turns, zoomArrows } = placeTurns(
       placed.map(({ step }) => step),
       cells,
       flow ? (k) => cells[k]!.band ?? 0 : (k) => cut.slots[k]!.row,
-      flow ? { plan, lane, bendInset: m + halfWidth } : null,
+      flow
+        ? {
+            plan,
+            lane,
+            bendInset: m + halfWidth,
+            before: breaks[pageIndex],
+            after: breaks[pageIndex + 1],
+          }
+        : null,
       W,
       H
     );
@@ -2412,9 +2438,9 @@ function laneCentre(cell: LayoutCell): { x: number; y: number } {
  * ({@link laneStretch}); where nowhere along it is clear, on its middle all
  * the same, over what they overlap. On a grid, between two pictures on one
  * row, midway between them at their centres' height. Before a picture that
- * starts a grid's row or the page, at its leading edge — a page's first step
- * has no row on the page to turn from, and the lane comes in at its leading
- * side; after the last picture, at its trailing edge. Several in one place
+ * starts a grid's row or a spread page, at its leading edge. Between stacked
+ * pages a turn stands on the longer visible section of the ribbon. After
+ * the last picture, at its trailing edge. Several in one place
  * stand one above another, each glyph clear of the next, the stack centred on
  * the place. Kept on the paper, and those at a flow page's first or last step
  * clear of every step's number, picture and caption, moved the least way off
@@ -2432,7 +2458,13 @@ function placeTurns(
   steps: readonly LayoutStep[],
   cells: readonly LayoutCell[],
   rowOf: (k: number) => number,
-  flow: { plan: FlowPagePlan; lane: ReturnType<typeof flowLane>; bendInset: number } | null,
+  flow: {
+    plan: FlowPagePlan;
+    lane: ReturnType<typeof flowLane>;
+    bendInset: number;
+    before?: PageBreakGlyphs | null;
+    after?: PageBreakGlyphs | null;
+  } | null,
   pageWidth: number,
   pageHeight: number
 ): Pick<LayoutPage, 'turns' | 'zoomArrows'> {
@@ -2643,7 +2675,10 @@ function placeTurns(
   };
   steps.forEach((step, k) => {
     const before = glyphsBefore(step);
-    if (before.length > 0) {
+    if (k === 0 && flow?.before) {
+      if (flow.before.side === 'entry')
+        stack(before, edge(k, true), k, step.id, { stretch: flow.before.stretch });
+    } else if (before.length > 0) {
       // A step in a bend has no row it shares with its neighbours.
       const inBend = flow !== null && k > 0 && Boolean(cells[k - 1]!.bend || cells[k]!.bend);
       // On a flow page, on the lane, midway along it between where it leaves the one picture and reaches the other
@@ -2691,5 +2726,12 @@ function placeTurns(
       );
     }
   });
+  if (flow?.after?.side === 'exit') {
+    const { step, stretch } = flow.after;
+    const k = cells.length - 1;
+    stack(glyphsBefore(step), edge(k, false), k, step.id, { stretch });
+  }
   return { turns: placed, zoomArrows };
 }
+
+type PageBreakGlyphs = NonNullable<ReturnType<typeof stackedBreakStretch>> & { step: LayoutStep };
