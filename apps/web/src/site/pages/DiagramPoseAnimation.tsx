@@ -43,8 +43,8 @@ export function DiagramPoseAnimation({
         <img
           src={src + (playback === false ? '.webp' : '.gif')}
           alt={alt}
-          width="740"
-          height="400"
+          width="1480"
+          height="800"
           loading="lazy"
         />
       </picture>
