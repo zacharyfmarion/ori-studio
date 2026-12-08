@@ -11,13 +11,15 @@
  *   belong to — is seen through the orbit alone (`foldOrbitRotation`), never
  *   through the turn the model is shown with, so the rings stay where they
  *   are while the model turns inside them. A sample is on the ring's near
- *   half when it is no farther from the eye than the centre.
+ *   half when it is no farther from the eye than the centre, and a segment
+ *   is on the half its first sample is on ({@link isFoldRingSegmentFar}),
+ *   both where it is drawn and where it grabs.
  * - **Grab (L4, L5).** A press grabs the ring nearest it within
- *   {@link FOLD_RING_GRAB_PX} px, {@link FOLD_RING_GRAB_TOUCH_PX} for a
- *   finger. A far half scores {@link FOLD_RING_FAR_PX} px more, so a near half
- *   wins a tie; and where the paper covers the press, a far half, drawn under
- *   the paper, is not there to grab. The paper is asked once at most, and only
- *   when a far half would win.
+ *   {@link FOLD_RING_GRAB_PX} CSS px, {@link FOLD_RING_GRAB_TOUCH_PX} for a
+ *   finger. A far half scores {@link FOLD_RING_FAR_PX} CSS px more, so a near
+ *   half wins a tie; and where the paper covers the press, a far half, drawn
+ *   under the paper, is not there to grab. The paper is asked once at most,
+ *   and only when a far half would win.
  * - **Drag.** The sweep about the ring's axis, measured where the line of sight
  *   through the pointer meets the ring's plane; a ring seen nearly edge-on
  *   (|eye·axis| < {@link FOLD_RING_GRAZING}) is dragged along its screen
@@ -41,7 +43,7 @@ export const FOLD_RING_RADIUS = 1.12;
 export const FOLD_RING_GRAB_PX = 6;
 /** The same for a finger (L4). */
 export const FOLD_RING_GRAB_TOUCH_PX = 22;
-/** What a far half adds to its distance: a near half wins a tie (L5). */
+/** What a far half adds to its distance, CSS px: a near half wins a tie (L5). */
 export const FOLD_RING_FAR_PX = 3;
 /** Below this |eye·axis| a ring is seen nearly edge-on, and dragged along its tangent (L5). */
 export const FOLD_RING_GRAZING = 0.22;
@@ -117,6 +119,16 @@ export function foldRingsDrawn(
   };
 }
 
+/**
+ * Whether the segment from sample `i` to the next is on the far half. One
+ * that crosses between the halves goes with its first sample, so the far and
+ * near canvases each draw it or not, never both, and a press grabs it as the
+ * half it is drawn on.
+ */
+export function isFoldRingSegmentFar(samples: readonly FoldRingSample[], i: number): boolean {
+  return !samples[i]!.front;
+}
+
 function distanceToSegment(
   point: readonly [number, number],
   a: FoldRingSample,
@@ -140,29 +152,31 @@ export interface FoldRingHit {
 }
 
 /**
- * The ring a press at `point` grabs, within `grab` px of the drawn frame;
- * null where it grabs none, and the press orbits. `covered` says whether the
- * paper is drawn at `point`: asked once at most, only when a far half would
- * win.
+ * The ring a press at `point` grabs, within `grab` CSS px; null where it grabs
+ * none, and the press orbits. `cssPx` is the drawn frame's px per CSS px, as
+ * the reach and a far half's handicap are given in CSS px and `point` in the
+ * frame's px. `covered` says whether the paper is drawn at `point`: asked once
+ * at most, only when a far half would win.
  */
 export function foldRingAt(
   drawn: FoldRingsDrawn,
   point: readonly [number, number],
   grab: number,
+  cssPx: number,
   covered: () => boolean
 ): FoldRingHit | null {
+  const reach = grab * cssPx;
+  const handicap = FOLD_RING_FAR_PX * cssPx;
   const best = (skipFar: boolean) => {
     let found: (FoldRingHit & { score: number; far: boolean }) | null = null;
     for (const ring of FOLD_RINGS) {
       const samples = drawn.rings[ring].samples;
       for (let i = 0; i + 1 < samples.length; i += 1) {
-        const a = samples[i]!;
-        const b = samples[i + 1]!;
-        const far = !a.front && !b.front;
+        const far = isFoldRingSegmentFar(samples, i);
         if (skipFar && far) continue;
-        const distance = distanceToSegment(point, a, b);
-        if (distance > grab) continue;
-        const score = distance + (far ? FOLD_RING_FAR_PX : 0);
+        const distance = distanceToSegment(point, samples[i]!, samples[i + 1]!);
+        if (distance > reach) continue;
+        const score = distance + (far ? handicap : 0);
         if (!found || score < found.score) found = { ring, sample: i, score, far };
       }
     }

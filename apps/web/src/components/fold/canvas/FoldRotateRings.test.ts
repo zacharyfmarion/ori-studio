@@ -1,7 +1,7 @@
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { foldOrbitRotation } from '../../../fold/canvas/placed/foldPlacedCamera';
-import { foldRingsDrawn } from '../../../fold/tools/rotate/foldRotateRings';
+import { foldRingsDrawn, type FoldRingsDrawn } from '../../../fold/tools/rotate/foldRotateRings';
 import { FOLD_RINGS, type FoldRing } from '../../../fold/tools/rotate/foldTurnGimbal';
 import { drawFoldRingsHalf, type FoldRingInks } from './FoldRotateRings';
 
@@ -85,10 +85,11 @@ const drawn = foldRingsDrawn(
 const paint = (
   half: 'near' | 'far',
   focus: { ring: FoldRing; dragging: boolean } | null,
-  cssPx = 2
+  cssPx = 2,
+  rings: FoldRingsDrawn = drawn
 ) => {
   const { context, strokes } = recorder();
-  drawFoldRingsHalf(context, drawn, half, focus ? { ...focus, x: 0, y: 0 } : null, INKS, cssPx);
+  drawFoldRingsHalf(context, rings, half, focus ? { ...focus, x: 0, y: 0 } : null, INKS, cssPx);
   return strokes;
 };
 
@@ -97,8 +98,12 @@ const paint = (
  * samples in order from where it starts, which is checked point by point (the last sample is the first
  * again, so a point alone cannot say which of the two it is).
  */
-function segmentsOf(strokes: readonly Stroke[], ring: FoldRing): Set<string> {
-  const samples = drawn.rings[ring].samples;
+function segmentsOf(
+  strokes: readonly Stroke[],
+  ring: FoldRing,
+  rings: FoldRingsDrawn = drawn
+): Set<string> {
+  const samples = rings.rings[ring].samples;
   const covered = new Set<string>();
   for (const stroke of strokes.filter((entry) => entry.ink === INKS[ring])) {
     for (const run of stroke.runs) {
@@ -162,5 +167,20 @@ describe('drawFoldRingsHalf', () => {
         expect(far.has(segment), `${ring} ${segment}`).toBe(!samples[i - 1]!.front);
       }
     }
+  });
+
+  it('draws a lone sample’s segment once: on the half the sample is on, not on both', () => {
+    // Near, near, far alone, near, near.
+    const samples = [true, true, false, true, true].map((front, i) => ({ x: 10 * i, y: 0, front }));
+    const lone: FoldRingsDrawn = {
+      ...drawn,
+      rings: { ...drawn.rings, spin: { frame: drawn.rings.spin.frame, samples } },
+    };
+    expect([...segmentsOf(paint('near', null, 2, lone), 'spin', lone)].sort()).toEqual([
+      '0-1',
+      '1-2',
+      '3-4',
+    ]);
+    expect([...segmentsOf(paint('far', null, 2, lone), 'spin', lone)]).toEqual(['2-3']);
   });
 });

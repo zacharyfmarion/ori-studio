@@ -78,6 +78,7 @@ function pointer(
     buttons: number;
     shiftKey: boolean;
     type: string;
+    currentTarget: typeof target;
   }> = {}
 ): PointerEvent {
   return {
@@ -145,6 +146,26 @@ describe('the rings under the pointer (L3–L5)', () => {
     expect(rings.focus.focus()).toBeNull();
     // Only the primary button takes a ring.
     expect(gesture.down(pointer(onCircle(45), { type: 'pointerdown', button: 2 }))).toBe(false);
+  });
+
+  it('reaches 6 CSS px on a pane half the frame’s size: two drawn px a CSS px', () => {
+    mount(binding());
+    const gesture = rings.gesture!;
+    const half = {
+      ...target,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
+    };
+    // `out` CSS px outside left/right's circle, which is 56 CSS px about (200, 150) on this pane.
+    const at = (out: number): [number, number] => {
+      const [x, y] = onCircle(45, out * 2);
+      return [x / 2, y / 2];
+    };
+    const press = (out: number) =>
+      gesture.down(pointer(at(out), { type: 'pointerdown', currentTarget: half }));
+    expect(press(7)).toBe(false);
+    expect(press(5)).toBe(true);
+    expect(rings.focus.focus()).toMatchObject({ ring: 'leftRight', dragging: true });
+    gesture.end(pointer(at(5), { type: 'pointerup', currentTarget: half }));
   });
 
   it('sets the ring to where it was taken plus the sweep, in whole degrees, or 15° steps with Shift', () => {

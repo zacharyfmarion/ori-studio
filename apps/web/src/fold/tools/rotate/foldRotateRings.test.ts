@@ -116,11 +116,11 @@ describe('the rings on screen', () => {
   });
 });
 
-/** A ring drawn as one straight segment, all of it on one half. */
-function line(y: number, front: boolean): FoldRingDrawn {
+/** A ring drawn as one straight segment, its ends on the halves given: both on one, unless told. */
+function line(y: number, front: boolean, frontEnd = front): FoldRingDrawn {
   const samples: FoldRingSample[] = [
     { x: 0, y, front },
-    { x: 200, y, front },
+    { x: 200, y, front: frontEnd },
   ];
   return { frame: foldRingFrame(FOLD_TURN_NONE, 'spin'), samples };
 }
@@ -162,17 +162,17 @@ describe('which ring a press grabs (L4, L5)', () => {
     const never = () => {
       throw new Error('a near half needs no coverage');
     };
-    expect(foldRingAt(drawn, out(5.9), FOLD_RING_GRAB_PX, never)?.ring).toBe('leftRight');
-    expect(foldRingAt(drawn, out(6.1), FOLD_RING_GRAB_PX, never)).toBeNull();
-    expect(foldRingAt(drawn, out(21.9), FOLD_RING_GRAB_TOUCH_PX, never)?.ring).toBe('leftRight');
-    expect(foldRingAt(drawn, out(22.1), FOLD_RING_GRAB_TOUCH_PX, never)).toBeNull();
+    expect(foldRingAt(drawn, out(5.9), FOLD_RING_GRAB_PX, 1, never)?.ring).toBe('leftRight');
+    expect(foldRingAt(drawn, out(6.1), FOLD_RING_GRAB_PX, 1, never)).toBeNull();
+    expect(foldRingAt(drawn, out(21.9), FOLD_RING_GRAB_TOUCH_PX, 1, never)?.ring).toBe('leftRight');
+    expect(foldRingAt(drawn, out(22.1), FOLD_RING_GRAB_TOUCH_PX, 1, never)).toBeNull();
   });
 
   it('gives a tie to the near half, whichever ring is listed first', () => {
     // Front/back is listed before spin; its far half is as near the press as spin's near half.
     const drawn = lines({ frontBack: line(0, false), spin: line(6, true) });
     const { asked, covered } = coverage(false);
-    expect(foldRingAt(drawn, [100, 3], FOLD_RING_GRAB_PX, covered)?.ring).toBe('spin');
+    expect(foldRingAt(drawn, [100, 3], FOLD_RING_GRAB_PX, 1, covered)?.ring).toBe('spin');
     expect(asked.count).toBe(0);
   });
 
@@ -181,30 +181,68 @@ describe('which ring a press grabs (L4, L5)', () => {
     const drawn = lines({ frontBack: line(0, false), spin: line(6, true) });
     // 1 px from the far half, 5 from the near: 1 + 3 < 5.
     const bare = coverage(false);
-    expect(foldRingAt(drawn, [100, 1], FOLD_RING_GRAB_PX, bare.covered)?.ring).toBe('frontBack');
+    expect(foldRingAt(drawn, [100, 1], FOLD_RING_GRAB_PX, 1, bare.covered)?.ring).toBe('frontBack');
     expect(bare.asked.count).toBe(1);
     // 2 px from the far half, 4 from the near: 2 + 3 > 4.
     const near = coverage(false);
-    expect(foldRingAt(drawn, [100, 2], FOLD_RING_GRAB_PX, near.covered)?.ring).toBe('spin');
+    expect(foldRingAt(drawn, [100, 2], FOLD_RING_GRAB_PX, 1, near.covered)?.ring).toBe('spin');
     expect(near.asked.count).toBe(0);
+  });
+
+  it('gives the reach and a far half’s 3 px in CSS px, on a frame drawn at 2×', () => {
+    // Two drawn px a CSS px: the far half and the near one 6 CSS px apart, as above.
+    const drawn = lines({ frontBack: line(0, false), spin: line(12, true) });
+    // 1 CSS px from the far half, 5 from the near: 1 + 3 < 5.
+    expect(foldRingAt(drawn, [100, 2], FOLD_RING_GRAB_PX, 2, coverage(false).covered)?.ring).toBe(
+      'frontBack'
+    );
+    // 2 CSS px from the far half, 4 from the near: 2 + 3 > 4, though 4 + 3 drawn px would be under 8.
+    expect(foldRingAt(drawn, [100, 4], FOLD_RING_GRAB_PX, 2, coverage(false).covered)?.ring).toBe(
+      'spin'
+    );
+    // 6 CSS px is 12 drawn px.
+    const alone = lines({ spin: line(0, true) });
+    const bare = coverage(false).covered;
+    expect(foldRingAt(alone, [100, 11.8], FOLD_RING_GRAB_PX, 2, bare)?.ring).toBe('spin');
+    expect(foldRingAt(alone, [100, 12.2], FOLD_RING_GRAB_PX, 2, bare)).toBeNull();
+  });
+
+  it('takes a segment crossing between the halves as the half its first end is on, as it is drawn', () => {
+    // From behind to in front: drawn on the far canvas, under the paper, so the paper covering it hides it.
+    const rising = lines({ frontBack: line(0, false, true) });
+    const under = coverage(true);
+    expect(foldRingAt(rising, [100, 1], FOLD_RING_GRAB_PX, 1, under.covered)).toBeNull();
+    expect(under.asked.count).toBe(1);
+    // And scored as a far half: 1 + 3 px loses to a near half 3 px away.
+    const beside = lines({ frontBack: line(0, false, true), spin: line(4, true) });
+    expect(foldRingAt(beside, [100, 1], FOLD_RING_GRAB_PX, 1, coverage(false).covered)?.ring).toBe(
+      'spin'
+    );
+    // From in front to behind: drawn over the paper, and grabbed without asking it.
+    const sinking = lines({ frontBack: line(0, true, false) });
+    const never = coverage(true);
+    expect(foldRingAt(sinking, [100, 1], FOLD_RING_GRAB_PX, 1, never.covered)?.ring).toBe(
+      'frontBack'
+    );
+    expect(never.asked.count).toBe(0);
   });
 
   it('does not grab a far half the paper covers: the near half within reach grabs, or nothing does', () => {
     const drawn = lines({ frontBack: line(0, false), spin: line(6, true) });
     const paper = coverage(true);
-    expect(foldRingAt(drawn, [100, 1], FOLD_RING_GRAB_PX, paper.covered)?.ring).toBe('spin');
+    expect(foldRingAt(drawn, [100, 1], FOLD_RING_GRAB_PX, 1, paper.covered)?.ring).toBe('spin');
     expect(paper.asked.count).toBe(1);
 
     const alone = lines({ frontBack: line(0, false), spin: line(9, true) });
     const under = coverage(true);
-    expect(foldRingAt(alone, [100, 1], FOLD_RING_GRAB_PX, under.covered)).toBeNull();
+    expect(foldRingAt(alone, [100, 1], FOLD_RING_GRAB_PX, 1, under.covered)).toBeNull();
     expect(under.asked.count).toBe(1);
   });
 
   it('asks the paper nothing where no ring is within reach', () => {
     const drawn = lines({ frontBack: line(0, false) });
     const { asked, covered } = coverage(true);
-    expect(foldRingAt(drawn, [100, 40], FOLD_RING_GRAB_PX, covered)).toBeNull();
+    expect(foldRingAt(drawn, [100, 40], FOLD_RING_GRAB_PX, 1, covered)).toBeNull();
     expect(asked.count).toBe(0);
   });
 });

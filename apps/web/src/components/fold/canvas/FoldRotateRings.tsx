@@ -5,7 +5,11 @@ import type {
   FoldRingFocusStore,
 } from '../../../fold/canvas/placed/useFoldRotateRings';
 import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
-import type { FoldRingSample, FoldRingsDrawn } from '../../../fold/tools/rotate/foldRotateRings';
+import {
+  isFoldRingSegmentFar,
+  type FoldRingSample,
+  type FoldRingsDrawn,
+} from '../../../fold/tools/rotate/foldRotateRings';
 import type { FoldRing } from '../../../fold/tools/rotate/foldTurnGimbal';
 import { useFoldTurnPending } from '../../../fold/tools/rotate/foldTurnPending';
 import { foldRingLabel } from '../../../fold/tools/rotate/rotate3dToolWindow';
@@ -39,9 +43,9 @@ function inksOf(element: Element): FoldRingInks {
 }
 
 /**
- * One half of a ring, as runs of its polyline. A segment whose ends lie on
- * different halves is drawn with the half its first end leaves: each is drawn
- * once, by one canvas or the other, so the two halves meet without a gap.
+ * One half of a ring, as runs of its polyline: the segments on that half
+ * ({@link isFoldRingSegmentFar}, which the grab reads too). Each segment is
+ * drawn once, by one canvas or the other, so the two halves meet without a gap.
  */
 function strokeRuns(
   context: CanvasRenderingContext2D,
@@ -50,15 +54,15 @@ function strokeRuns(
 ): void {
   context.beginPath();
   let pen = false;
-  for (let i = 0; i < samples.length; i += 1) {
-    const sample = samples[i]!;
-    const inRun = sample.front === near || (i > 0 && samples[i - 1]!.front === near);
-    if (!inRun) {
+  for (let i = 0; i + 1 < samples.length; i += 1) {
+    if (isFoldRingSegmentFar(samples, i) === near) {
       pen = false;
       continue;
     }
-    if (pen) context.lineTo(sample.x, sample.y);
-    else context.moveTo(sample.x, sample.y);
+    const from = samples[i]!;
+    const to = samples[i + 1]!;
+    if (!pen) context.moveTo(from.x, from.y);
+    context.lineTo(to.x, to.y);
     pen = true;
   }
   context.stroke();

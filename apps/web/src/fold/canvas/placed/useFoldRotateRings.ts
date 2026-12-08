@@ -132,7 +132,7 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
       if (!drawn) return null;
       const place = placeIn(drawn, event);
       if (!place) return null;
-      const hit = foldRingAt(drawn, place.point, reach(event) * place.scale, () =>
+      const hit = foldRingAt(drawn, place.point, reach(event), place.scale, () =>
         binding.covered(drawn, place.point)
       );
       return hit ? { drawn, hit, place } : null;
