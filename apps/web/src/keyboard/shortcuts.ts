@@ -247,7 +247,9 @@ export type FoldShortcutId =
   // The folded pane's 3D views, on a 3D state: Front view (the id keeps its old name), Reset view, Face this paper.
   | 'fold.topView'
   | 'fold.resetView'
-  | 'fold.facePaper';
+  | 'fold.facePaper'
+  // The 3D Rotate window's Set upright, while that window is open.
+  | 'fold.setUpright';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -1021,6 +1023,9 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.topView', 'Front View', { key: 'home' }),
   foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
   foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
+  // The 3D Rotate window's Set upright (fold-3d-hold-still.md §6): bindable, with no
+  // default key, as the simulator's is; it acts only while that window is open.
+  foldShortcut('fold.setUpright', 'Set upright', null),
 ];
 
 /**

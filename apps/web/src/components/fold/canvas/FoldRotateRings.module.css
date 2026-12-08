@@ -1,0 +1,84 @@
+/*
+ * The Rotate tool's rings on a 3D state (FoldRotateRings.tsx): each half of
+ * the rings on a canvas of its own the size of the pane, the far halves under
+ * the paper and the near halves over it; the pill that names the ring under
+ * the pointer; and the swatch the window's fields wear in the same colours.
+ */
+.rings,
+.pill,
+.swatch {
+  /* One colour per ring, the same on the pane and in the window: the canvas reads them. */
+  --ring-front-back: var(--status-success);
+  --ring-left-right: var(--cp-color-purple);
+  --ring-spin: var(--status-warning);
+  /* The line down the middle of the ring in hand, or under the pointer. */
+  --ring-core: var(--bg-paper);
+}
+
+.rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Under the paper, the pane's ground: the paper's own canvas is clear over it while the rings are up. */
+.rings[data-half='far'] {
+  background: var(--bg-primary);
+}
+
+.pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--pill-ring);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-context-menu);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pill[data-ring='frontBack'] {
+  --pill-ring: var(--ring-front-back);
+}
+
+.pill[data-ring='leftRight'] {
+  --pill-ring: var(--ring-left-right);
+}
+
+.pill[data-ring='spin'] {
+  --pill-ring: var(--ring-spin);
+}
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--shadow-overlay);
+  vertical-align: -1px;
+}
+
+.swatch[data-ring='frontBack'] {
+  background: var(--ring-front-back);
+}
+
+.swatch[data-ring='leftRight'] {
+  background: var(--ring-left-right);
+}
+
+.swatch[data-ring='spin'] {
+  background: var(--ring-spin);
+}

@@ -12,6 +12,7 @@ import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simul
 import { FOLDED_3D_EDGE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import type { Point } from '../../../lib/geometry';
 import { viewCubeSnapAt } from '../../../paper3d/orbit/viewCube/viewCubeTween';
+import type { FoldOp } from '../../document/foldSequenceDocument';
 import type {
   FoldRigidMotion,
   FoldSpatialFoldReport,
@@ -248,6 +249,22 @@ export function foldDefaultView(hinge: FoldRaisedHinge | null): FoldOrbitAngles 
   const rise = y < LOOKS_DOWN ? -FOLD_DEFAULT_RISE : FOLD_DEFAULT_RISE;
   // Pitch 0 is above the paper's top edge, so a rise brings the pitch up from the front view's.
   return { yaw, pitch: FOLD_FRONT_VIEW.pitch + rise, roll: 0 };
+}
+
+/**
+ * The view a state is seen at by default (`implementation-plans/fold-3d-hold-still.md`,
+ * L9, L28): the front view, straight on, for a state a 3D turn landed (`landedBy`
+ * `rotate-3d`) — the turn chose the model's front — and otherwise L9's view of
+ * its newest raised flap ({@link foldDefaultView}), read from the home after
+ * any earlier turn, `hinge` asked only then. The one answer the folded pane
+ * turns to the first time a sequence is 3D and on Reset view, and that
+ * Import CP reads the side seen from before the first orbit.
+ */
+export function foldLandedDefaultView(
+  landedBy: FoldOp['kind'] | null,
+  hinge: () => FoldRaisedHinge | null
+): FoldOrbitAngles {
+  return landedBy === 'rotate-3d' ? { ...FOLD_FRONT_VIEW } : foldDefaultView(hinge());
 }
 
 /**
@@ -511,4 +528,17 @@ export function foldOrbitTurnAt(
   if (!turn) return from;
   const t = 0.5 - Math.cos(Math.PI * Math.max(0, progress)) / 2;
   return foldOrbitAnglesOf(multiplyMat3(rotationAbout(turn.axis, turn.angle * t), start));
+}
+
+/**
+ * Whether `from` and `to` (both under one home camera) show the model the
+ * same way to within rounding, so {@link foldOrbitTurnAt} has no turn to make
+ * between them. A 3D turn's step lands the picture its preview already showed
+ * (`implementation-plans/fold-3d-hold-still.md` §5), with the angles it
+ * records kept to a millionth of a degree, so the switch reads the turn left
+ * over as none and lands at once rather than tweening a few 1e-8 rad.
+ */
+export function isFoldOrbitStill(from: FoldOrbitAngles, to: FoldOrbitAngles): boolean {
+  const between = multiplyMat3(foldOrbitRotation(to), transposeMat3(foldOrbitRotation(from)));
+  return axisAngle(between) === null;
 }

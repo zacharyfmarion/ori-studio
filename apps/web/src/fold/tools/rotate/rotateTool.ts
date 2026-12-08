@@ -17,8 +17,14 @@ import type { FoldRotateOp } from '../../document/foldSequenceDocument';
 
 export const FOLD_ROTATION_DEFAULT: TurnRotation = { amount: 'eighth', direction: 'cw' };
 
-/** How far the angle field's arrows and its − / + step it: a twenty-fourth of a turn. */
-export const FOLD_ROTATE_DEGREES_STEP = 15;
+/** How far an angle field's arrows and its − / + step it: a degree (L18). */
+export const FOLD_ROTATE_DEGREES_STEP = 1;
+
+/**
+ * How far they step it with Shift held, and what Shift snaps a ring's angle
+ * to on a 3D state: a twenty-fourth of a turn (L2, L3, L18).
+ */
+export const FOLD_ROTATE_DEGREES_BIG_STEP = 15;
 
 /** The step the tool adds. */
 export function rotateStepOp(rotation: TurnRotation): FoldRotateOp {

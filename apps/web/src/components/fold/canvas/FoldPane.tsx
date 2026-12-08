@@ -8,7 +8,10 @@ import {
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
+import { FoldRotateRingsOver } from './FoldRotateRings';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import { useFoldRotateRings } from '../../../fold/canvas/placed/useFoldRotateRings';
+import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
 import { foldPlacedCpuFaceInks } from '../../../fold/canvas/placed/foldPlacedCpuScene';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
@@ -21,6 +24,7 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
@@ -126,6 +130,12 @@ export interface FoldPaneProps {
     orbit: () => CpSurfaceOrbit | null;
     onCanvas: (canvas: HTMLCanvasElement | null) => void;
     picture: PaperPanePictureHost;
+    /**
+     * The Rotate tool's rings on a 3D state (`useFoldPlacedPane`), while they
+     * are up: drawn about the model, and taken in hand before the pane's own
+     * picks and orbit.
+     */
+    rings?: FoldRingsBinding | null;
     chrome?: ReactNode;
   };
 }
@@ -195,11 +205,18 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
   const placedLayer = placed?.layer ?? null;
   const [placedStatus, setPlacedStatus] = useState<Folded3dMeshStatus>('idle');
   const { bitmapRef } = paper;
+  // The Rotate tool's rings, while they are up: their far halves under the paper, their near halves over it.
+  const ringsBinding = placedLayer ? (placed?.rings ?? null) : null;
+  const ringsInput = useFoldRotateRings(ringsBinding);
+  const rings = useMemo(
+    () => (ringsBinding ? { binding: ringsBinding, focus: ringsInput.focus, inkKey } : null),
+    [ringsBinding, ringsInput.focus, inkKey]
+  );
   const externalPaper = useMemo(
     () =>
       placedLayer
         ? {
-            layer: <FoldPlacedPaper layer={placedLayer} onStatus={setPlacedStatus} />,
+            layer: <FoldPlacedPaper layer={placedLayer} rings={rings} onStatus={setPlacedStatus} />,
             onFrame: placedLayer.onFrame,
             presentedFrame: NO_FRAME,
             registerRedraw: NO_REDRAW,
@@ -214,8 +231,36 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
               picture: () => bitmapRef.current,
             }
           : undefined,
-    [placedLayer, spreadRenderer, bitmapRef, paper.onFrame, paper.presentedFrame, registerRedraw]
+    [
+      placedLayer,
+      rings,
+      spreadRenderer,
+      bitmapRef,
+      paper.onFrame,
+      paper.presentedFrame,
+      registerRedraw,
+    ]
   );
+  // A ring grabbed takes the press before the reveal, the picks and the orbit; one grabbed is a
+  // press on the pane like any other, so the pane takes the focus, and Escape and Enter are the canvas's.
+  const { onActivate } = surface;
+  const ringsGesture = ringsInput.gesture;
+  const gesture = useMemo(() => {
+    if (!ringsGesture) return revealGesture;
+    return {
+      down: (event: PointerEvent) => {
+        if (!ringsGesture.down(event)) return revealGesture?.down(event) ?? false;
+        onActivate?.();
+        const pane = event.currentTarget;
+        if (pane instanceof HTMLElement && document.activeElement !== pane)
+          pane.focus({ preventScroll: true });
+        return true;
+      },
+      move: (event: PointerEvent) =>
+        ringsGesture.move(event) || (revealGesture?.move(event) ?? false),
+      end: (event: PointerEvent) => ringsGesture.end(event) || (revealGesture?.end(event) ?? false),
+    };
+  }, [ringsGesture, revealGesture, onActivate]);
   // Where the worker cannot draw, the 3D state is the core's vector scene, painted here as the pane's own paper.
   const cpu = placedLayer?.drawer === 'cpu' ? placedLayer.cpu : null;
   const cpuShown = useSyncExternalStore(cpu?.subscribe ?? NO_SUBSCRIBE, cpu?.shown ?? NO_SHOWN);
@@ -246,7 +291,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
     <PaperPane<FoldHit>
       {...surface}
       ref={ref}
-      gesture={revealGesture}
+      gesture={gesture}
       blocked={blocked}
       externalPaper={externalPaper}
       {...(placed
@@ -269,6 +314,8 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
               )}
             </ViewportStatusReadout>
           )}
+          {/* Over the paper and the tools' canvas, under the view cube. */}
+          {rings && <FoldRotateRingsOver {...rings} />}
           {placed?.chrome}
         </>
       }

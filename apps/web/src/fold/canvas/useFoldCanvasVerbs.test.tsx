@@ -24,7 +24,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
 
 import { toast } from 'sonner';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldOp } from '../document/foldSequenceDocument';
+import type { FoldOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
@@ -32,11 +32,13 @@ import {
   createFoldTools,
   FOLD_COMPOUND_CHOICES_INITIAL,
   FOLD_TOOL_INITIAL,
+  foldToolInputKey,
   foldToolLineKey,
   type FoldToolState,
   type FoldTools,
 } from '../tools/foldToolState';
 import { buildReverseStep } from '../tools/reverse/reverseStep';
+import { registerFoldTurnVerbs, type FoldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import { seedForTool } from '../tools/topFlapSeed';
 import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldAlongLine } from './foldAlongLine';
@@ -73,6 +75,12 @@ const BOOK: FoldOp = {
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
 };
+
+/** The flat Rotate's default turn: an eighth clockwise. */
+const EIGHTH_CW: FoldOp = { kind: 'rotate', rotate: { amount: 'eighth', direction: 'cw' } };
+
+/** A 3D state on screen, as far as the verbs read it. */
+const ON_3D = { placed: true } as FoldStateView;
 
 function preview(extra: Partial<FoldToolPreview> = {}): FoldToolPreview {
   return {
@@ -366,6 +374,160 @@ describe('the Fold canvas’s commit', () => {
     );
     await act(async () => void bound!.verbs.commit());
     expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' });
+  });
+
+  it('hands Rotate’s Enter and Escape on a 3D state to its rings: Apply adds the turn and Rotate stays in hand; Escape cancels the turn before it puts Rotate down', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-3d',
+        fingerprint: 'fs1:0',
+      } as never)
+    );
+    const surface = session(commitStep);
+    const tools = createFoldTools();
+    act(() => tools.selectTool('precrease'));
+    act(() => tools.selectTool('rotate'));
+    const op: FoldRotate3dOp = {
+      kind: 'rotate-3d',
+      turn: { frontBack: 30, leftRight: 0, spin: 0 },
+    };
+    // The rings' verbs as the pane registers them: one turn pending until it is cancelled.
+    let pending = true;
+    const rings: FoldTurnVerbs = {
+      setUpright: vi.fn(() => true),
+      cancel: vi.fn(() => {
+        const was = pending;
+        pending = false;
+        return was;
+      }),
+      apply: vi.fn((add: (turn: FoldRotate3dOp) => Promise<unknown>) => {
+        void add(op);
+        return true;
+      }),
+    };
+    const unregister = registerFoldTurnVerbs(rings);
+    try {
+      act(() =>
+        root.render(
+          <Harness session={surface} tools={tools} view={ON_3D} preview={preview({ step: null })} />
+        )
+      );
+      tracked.added.mockClear();
+      let applied = false;
+      await act(async () => {
+        applied = bound!.verbs.commit();
+      });
+      expect(applied).toBe(true);
+      expect(rings.apply).toHaveBeenCalledTimes(1);
+      expect(commitStep).toHaveBeenCalledWith(op);
+      // Counted by the rings as `fold model turned`, never as a flat Rotate's step.
+      expect(tracked.added).not.toHaveBeenCalled();
+      // In hand still: the model can be turned again from the new step.
+      expect(tools.store.getState().tool).toBe('rotate');
+
+      // Escape takes the turn back first, and leaves the session's preview alone.
+      let cancelled = false;
+      act(() => {
+        cancelled = bound!.verbs.cancel();
+      });
+      expect(cancelled).toBe(true);
+      expect(rings.cancel).toHaveBeenCalledTimes(1);
+      expect(surface.cancel).not.toHaveBeenCalled();
+      expect(tools.store.getState().tool).toBe('rotate');
+      // With nothing left to cancel, the next Escape puts Rotate down as on a flat state.
+      act(() => {
+        cancelled = bound!.verbs.cancel();
+      });
+      expect(cancelled).toBe(true);
+      expect(surface.cancel).toHaveBeenCalled();
+      expect(tools.store.getState().tool).toBe('precrease');
+
+      // Read-only, Enter adds nothing.
+      act(() => tools.selectTool('rotate'));
+      const reading = { ...session(commitStep), readOnly: true } as FoldSessionSurface;
+      act(() =>
+        root.render(
+          <Harness session={reading} tools={tools} view={ON_3D} preview={preview({ step: null })} />
+        )
+      );
+      commitStep.mockClear();
+      act(() => {
+        applied = bound!.verbs.commit();
+      });
+      expect(applied).toBe(false);
+      expect(commitStep).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
+  });
+
+  it('never takes Rotate’s Enter on a 3D state down the flat path: with no turn verbs it queues nothing, and no flat Rotate is added later', () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
+    const tools = createFoldTools();
+    act(() => tools.selectTool('rotate'));
+    // A 3D state before the pane offers the turn (no verbs registered): the flat Rotate has no step here.
+    act(() =>
+      root.render(
+        <Harness
+          session={{ ...session(commitStep), cursorId: 'fstep-3d' } as FoldSessionSurface}
+          tools={tools}
+          view={ON_3D}
+          preview={preview({ step: null })}
+        />
+      )
+    );
+    let claimed = true;
+    act(() => {
+      claimed = bound!.verbs.commit();
+    });
+    expect(claimed).toBe(false);
+    expect(bound!.queued).toBe(false);
+    // Later a flat state is on screen with Rotate still in hand, and its own Rotate lands: nothing was asked for there.
+    act(() =>
+      root.render(
+        <Harness
+          session={{ ...session(commitStep), cursorId: 'fstep-flat' } as FoldSessionSurface}
+          tools={tools}
+          view={{ placed: false } as FoldStateView}
+          preview={preview({ step: { op: EIGHTH_CW, key: 'eighth' } })}
+        />
+      )
+    );
+    expect(commitStep).not.toHaveBeenCalled();
+    expect(tools.store.getState().tool).toBe('rotate');
+  });
+
+  it('lets a commit queued on one step go when another comes on screen, though Rotate’s input outlives the change', () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
+    const tools = createFoldTools();
+    act(() => tools.selectTool('rotate'));
+    const at = (cursorId: string, landing: boolean) =>
+      act(() =>
+        root.render(
+          <Harness
+            session={{ ...session(commitStep), cursorId } as FoldSessionSurface}
+            tools={tools}
+            preview={preview({ step: { op: EIGHTH_CW, key: 'eighth' }, landing })}
+          />
+        )
+      );
+    at('fstep-2', true);
+    act(() => void bound!.verbs.commit());
+    expect(bound!.queued).toBe(true);
+    const input = foldToolInputKey(tools.store.getState());
+    // An undo: the step before is on screen, its own Rotate landed in the same render, the tools' input unchanged.
+    at('fstep-1', false);
+    expect(foldToolInputKey(tools.store.getState())).toBe(input);
+    expect(bound!.queued).toBe(false);
+    expect(commitStep).not.toHaveBeenCalled();
+    // Back where it was asked, nothing is waiting either.
+    at('fstep-2', false);
+    expect(commitStep).not.toHaveBeenCalled();
   });
 
   it('lets a queued commit go when the preview is refused, or the tools are asked for another fold', () => {

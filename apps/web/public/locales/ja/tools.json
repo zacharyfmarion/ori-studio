@@ -481,6 +481,8 @@
       "freeTouch": "スナップなし：線はタップした点をそのまま通ります。",
       "openSinkSquare": "角を横切る線で沈める深さが決まり、その線は角の中心線に正確に直角でなければなりません。公理 4 で引けます。",
       "queued": "プレビューの準備ができしだい折ります…",
+      "rotate3dCancel": "Esc で、回転を追加せずにモデルを元に戻します。",
+      "rotate3dSteps": "リング、− / +、矢印キーは 1° ずつ回します。Shift を押すと 15° ずつ動きます。",
       "rotateCancel": "Esc で、回転を追加せずに回転ツールを置きます。",
       "rotatePreview": "折った形のペインに、回したあとのモデルが表示されます。",
       "rotateRefused": "この回転はここには追加できません。",
@@ -896,9 +898,18 @@
     },
     "rotate": {
       "amount": "回転量",
+      "apply": "適用",
       "degrees": "正確な角度",
       "direction": "向き",
-      "presetTooltip": "{{fraction}}回転、{{degrees}}°"
+      "frontBack": "前後に傾ける",
+      "frontBackTitle": "上部を手前 (+) または奥 (−) に傾けます",
+      "leftRight": "左右に傾ける",
+      "leftRightTitle": "上部を右 (+) または左 (−) に傾けます",
+      "presetTooltip": "{{fraction}}回転、{{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "画面の上を指す方向をモデルの上にします",
+      "spin": "水平に回す",
+      "spinTitle": "鉛直軸のまわりにモデルを回します: 上から見て反時計回り (+) または時計回り (−)"
     },
     "scopeLabel": "折り",
     "section": {
@@ -997,6 +1008,8 @@
       "repeatRange": "繰り返す最初と最後のステップを選びます。繰り返しは表示中のステップの後に追加されます。",
       "reverseFinish": "反転させるフラップを選んでから Enter を押します。",
       "reverseFinishTouch": "反転させるフラップを選んでから「{{action}}」をタップします。",
+      "rotate3dLook": "何もないところをドラッグすると、周りから見られます。",
+      "rotate3dTurn": "リングをドラッグするか角度を入力して、モデルを回します。",
       "rotateCommit": "Enter を押すと回転を追加します。",
       "rotateCommitTouch": "「{{action}}」をタップすると回転を追加します。",
       "rotateDirection": "回す向きを選びます。",
