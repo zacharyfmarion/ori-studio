@@ -7132,7 +7132,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14267,7 +14278,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21404,7 +21426,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28106,7 +28139,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34808,7 +34852,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41943,7 +41998,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -49078,7 +49144,18 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -55780,6 +55857,17 @@
     "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
     "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
     "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
-    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8"
   }
 }

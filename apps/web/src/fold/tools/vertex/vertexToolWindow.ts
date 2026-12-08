@@ -43,6 +43,8 @@
  *   click fixes its hinge crease; no separate crease selector is offered;
  * - a swivel's **ridge**, the crease of its four that folds the other way:
  *   square to the edge, or toward its end — by name, only when both land;
+ * - a swivel by its valley and mountain's **valley**, on the layer in front
+ *   or the crease on the layer behind, where both land;
  * - a petal fold's note: what the fold creases itself, the hinge and the
  *   kite creases, when they are not there already; a swivel's, how to read
  *   its picture;
@@ -55,8 +57,10 @@
 import type { TFunction } from 'i18next';
 import {
   FOLD_SWIVEL_KINDS,
+  FOLD_SWIVEL_VALLEYS,
   type FoldDirection,
   type FoldSwivelKind,
+  type FoldSwivelValleyOn,
 } from '../../document/foldSequenceDocument';
 import type { FoldSwivelShared } from '../../engine/foldEngineSquashWire';
 import type { FoldModelPoint } from '../../engine/foldEngineWire';
@@ -91,6 +95,7 @@ import {
   type FoldSquashHinge,
   type FoldSwivelInput,
 } from './vertexInputs';
+import type { FoldSwivelValleyView } from './vertexStep';
 
 /** Which of a swivel's two creases rises as its ridge: square to the edge, or toward its far end. */
 export type FoldSwivelRidge = 'foot' | 'end';
@@ -182,6 +187,12 @@ export interface FoldVertexWindowView {
   swivelKind?: FoldSwivelKind;
   /** The kinds a swivel on a folded edge lands one way or the other, once known: the others are offered disabled. */
   swivelKinds?: readonly FoldSwivelKind[];
+  /**
+   * A swivel by its valley and mountain whose valley reads two ways: the
+   * layer it is read on, which land, and the one its picks name. Absent
+   * while it reads one way, and for every other fold.
+   */
+  swivelValley?: FoldSwivelValleyView;
   /** What a petal fold creases itself, once the engine has described its flap. */
   petalScores?: FoldPetalScores | null;
   /** A swivel's meeting point from which no edge can swing: its next click picks another point. */
@@ -196,6 +207,8 @@ export interface FoldVertexWindowVerbs {
   setVertexDirection?: (direction: FoldDirection) => void;
   /** A swivel on a folded edge's kind: its strip on top, or tucked between the layers. */
   setSwivelKind?: (kind: FoldSwivelKind) => void;
+  /** The layer a swivel's valley is on, where it reads two ways. */
+  setSwivelValleyOn?: (valleyOn: FoldSwivelValleyOn) => void;
   /** Take the swivel previewed as the first of two, and locate the one at the other end of the crease they share. */
   swivelOtherEnd?: () => void;
   stepEmergent?: (delta: number) => void;
@@ -217,6 +230,12 @@ export interface FoldVertexControls {
    * the one that lands taken otherwise. Null for the other folds.
    */
   kind: FoldKindChoice<FoldSwivelKind> | null;
+  /**
+   * A swivel by its valley and mountain's valley, on the layer in front or
+   * the crease on the layer behind: only where it reads two ways, and both
+   * land or the layer its picks name does not. Null otherwise.
+   */
+  valley?: FoldKindChoice<FoldSwivelValleyOn> | null;
   /**
    * Valley or Mountain. Null for a swivel while its clicks are made, and
    * once previewed unless it lands both ways: it folds the way that lands.
@@ -601,10 +620,15 @@ function valleyMountainInstructions(
             'tools:fold.vertex.valleyMountain.pickValley',
             'Pick the valley line: the flap’s hinge, on the layer you see, from a point on a folded edge into the paper.'
           )
-      : t(
-          'tools:fold.vertex.valleyMountain.pickMountain',
-          'Pick the mountain line, from the same point on the folded edge. The crease on the layer behind follows, dotted where it is hidden.'
-        ),
+      : vertex.swivelValley?.on === 'behind'
+        ? t(
+            'tools:fold.vertex.valleyMountain.pickMountainValleyBehind',
+            'Pick the mountain line, from the same point on the folded edge. The valley is the crease on the layer behind, dotted where it is hidden; the crease on the layer you see follows.'
+          )
+        : t(
+            'tools:fold.vertex.valleyMountain.pickMountain',
+            'Pick the mountain line, from the same point on the folded edge. The crease on the layer behind follows, dotted where it is hidden.'
+          ),
     items,
     current: Math.min(view.picks, items.length - 1),
     notes: lineModeNotes(t, view.lineMode, host, view.freeLineSnap),
@@ -768,8 +792,8 @@ function previewInstructions(
   }
   const queued = view.preview ? queuedNote(t, view.preview) : [];
   if (isValleyMountain(vertex)) {
-    // The kind or the order to choose sits above the button, which may hold the focus.
-    const choice = controls.kind !== null || controls.order !== null;
+    // The kind, the valley's layer or the order to choose sits above the button, which may hold the focus.
+    const choice = controls.kind !== null || controls.valley != null || controls.order !== null;
     const steps = valleyMountainInstructions(
       t,
       view,
@@ -956,12 +980,17 @@ function previewNote(t: TFunction, vertex: FoldVertexWindowView): string | null 
   if (vertex.tool === 'petal')
     return vertex.petalScores ? petalScoresNote(t, vertex.petalScores) : null;
   if (isValleyMountain(vertex)) {
-    return vertex.described
+    if (!vertex.described) return null;
+    // Read behind, the dotted crease is the valley, and the one in front follows.
+    return vertex.swivelValley?.on === 'behind'
       ? t(
+          'tools:fold.vertex.note.swivelValleyBehindPicture',
+          'The creases meet at the dot. The valley is the dotted crease, on the layer behind; the crease on the layer you see follows from it and the mountain, and the lit paper moves.'
+        )
+      : t(
           'tools:fold.vertex.note.swivelValleyMountainPicture',
           'The creases meet at the dot. The dotted crease is on the layer behind, and follows from the valley and the mountain; the lit paper moves.'
-        )
-      : null;
+        );
   }
   if (vertex.tool === 'swivel') {
     return vertex.described
@@ -1044,6 +1073,62 @@ function swivelKindControl(
     disabled: readOnly || !verbs.setSwivelKind,
     note: null,
     set: (kind) => verbs.setSwivelKind?.(kind),
+  };
+}
+
+/**
+ * A swivel by its valley and mountain's valley, where its line reads two
+ * ways (owner feedback, 2026-12-07): the crease on the layer in front, or
+ * the crease on the layer behind the flap, as a diagram draws the swivel's
+ * valley where it shows past the front layer's edge. Offered once it is
+ * previewed, when both readings land, or when only the one its picks do
+ * not name lands — that one disabled, its tooltip saying why (owner
+ * feedback, 2026-10-12: offer only what lands, and no control without a
+ * choice in it). Null otherwise: it is read the one way it lands.
+ */
+function swivelValleyControl(
+  t: TFunction,
+  vertex: FoldVertexWindowView,
+  verbs: FoldToolWindowVerbs,
+  readOnly: boolean
+): FoldKindChoice<FoldSwivelValleyOn> | null {
+  const valley = vertex.swivelValley;
+  if (!valley) return null;
+  const lands = (on: FoldSwivelValleyOn) => valley.lands[FOLD_SWIVEL_VALLEYS.indexOf(on)] === true;
+  const landing = FOLD_SWIVEL_VALLEYS.filter(lands).length;
+  // Neither lands: the refusal says why, and there is nothing to choose.
+  const choice =
+    landing === 2 || (landing === 1 && valley.picked !== null && !lands(valley.picked));
+  if (!choice) return null;
+  const cannot = t(
+    'tools:fold.vertex.swivelValleyCannot',
+    'Read on this layer, it cannot fold flat here.'
+  );
+  return {
+    label: t('tools:fold.vertex.swivelValley', 'Valley on'),
+    value: valley.on,
+    options: FOLD_SWIVEL_VALLEYS.map((value) => ({
+      value,
+      short:
+        value === 'front'
+          ? t('tools:fold.vertex.swivelValleyFront', 'Front layer')
+          : t('tools:fold.vertex.swivelValleyBehind', 'Layer behind'),
+      label:
+        value === 'front'
+          ? t(
+              'tools:fold.vertex.swivelValleyFrontHelp',
+              'The valley creases the layer you see; the crease on the layer behind follows'
+            )
+          : t(
+              'tools:fold.vertex.swivelValleyBehindHelp',
+              'The valley is the crease on the layer behind the flap; the crease on the layer you see follows'
+            ),
+      disabled: !lands(value),
+      reason: lands(value) ? null : cannot,
+    })),
+    disabled: readOnly || !verbs.setSwivelValleyOn,
+    note: null,
+    set: (valleyOn) => verbs.setSwivelValleyOn?.(valleyOn),
   };
 }
 
@@ -1139,6 +1224,7 @@ export function vertexControls(
         : null,
     hinge: squashHingeControl(t, vertex, verbs, readOnly),
     kind: swivelKindControl(t, vertex, verbs, readOnly, located),
+    valley: located ? swivelValleyControl(t, vertex, verbs, readOnly) : null,
     direction: offersDirection(vertex, clicked)
       ? {
           label: t('tools:fold.vertex.direction', 'Direction'),
@@ -1312,6 +1398,7 @@ export function vertexToolWindow(
   const controls = vertexControls(t, vertex, verbs, readOnly, host, true);
   const settings = [
     controls.kind,
+    controls.valley,
     controls.direction,
     controls.lineBy,
     controls.input,

@@ -692,7 +692,7 @@ it('holds a swivel taken as the first of two while its other end is located, the
     tools.setSwivelInput('valley-mountain');
     tools.setSwivelKind('inside');
     tools.takeLine(valley);
-    tools.takeOtherEnd({ valley, mountain, shared, meetingLine });
+    tools.takeOtherEnd({ valley, mountain, valleyOn: 'front', shared, meetingLine });
     const state = tools.store.getState();
     expect(state.otherEnd).toMatchObject({ shared, meetingLine });
     // The shared valley is the other end's valley, taken; otherwise it is located next.

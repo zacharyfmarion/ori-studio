@@ -15,8 +15,8 @@
 //! the ones it stores for the client alone, a `cp-jump`'s `source` and an
 //! older rabbit ear's `ridge`, which replay never reads) and the tools'
 //! additions this bridge reads (`side` beside a model line, a fold's
-//! `placement` and `closure`). Only an op's own keys are checked, not those
-//! of the objects inside it.
+//! `placement` and `closure`, a swivel's `valleyPicks`). Only an op's own
+//! keys are checked, not those of the objects inside it.
 //!
 //! A key whose value is `null` or `undefined` is no key: JavaScript spreads
 //! leave such keys, and serde reads them as absent.
@@ -219,8 +219,17 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
                 "stayer",
                 "direction",
             ]],
+            // With the tools' addition, the points its valley was clicked through.
             Some("valley-mountain") => &[&[
-                "plane", "kind", "via", "valley", "mountain", "swivel", "otherEnd",
+                "plane",
+                "kind",
+                "via",
+                "valley",
+                "mountain",
+                "swivel",
+                "valleyOn",
+                "otherEnd",
+                "valleyPicks",
             ]],
             Some(_) => &[&[
                 "kind",
@@ -350,6 +359,8 @@ mod tests {
             json!({ "kind": "rabbit-ear", "corners": [], "emergent": [0.0, 1.0], "seed": seed, "stayer": [0.1, 0.1], "direction": "valley", "ridge": [0.0, 1.0] }),
             json!({ "kind": "swivel", "via": "edge", "edge": [0.5, 0.0], "target": line, "direction": "valley", "fold": [0.5, 0.5] }),
             json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "otherEnd": {} }),
+            json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyOn": "behind" }),
+            json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyPicks": [[0.25, 0.25]] }),
         ] {
             assert_eq!(checked(op.clone()), Ok(()), "{op}");
         }

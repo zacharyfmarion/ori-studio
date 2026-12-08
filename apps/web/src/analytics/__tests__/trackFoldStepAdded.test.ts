@@ -158,24 +158,47 @@ describe('trackFoldStepAdded for a swivel', () => {
       op_kind: 'swivel',
       swivel_form: 'rays',
     });
-    // By its valley and mountain: no target, and its kind.
+    // By its valley and mountain: no target, its kind, and its valley's layer.
     trackFoldStepAdded('swivel', {
-      vertex: { swivelForm: 'valley_mountain', swivelKind: 'inside' },
+      vertex: { swivelForm: 'valley_mountain', swivelKind: 'inside', swivelValley: 'front' },
     });
     expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
       op_kind: 'swivel',
       swivel_form: 'valley_mountain',
       swivel_kind: 'inside',
+      swivel_valley: 'front',
     });
     // Made with its other end: the crease the two share.
     trackFoldStepAdded('swivel', {
-      vertex: { swivelForm: 'valley_mountain', swivelKind: 'open', swivelShared: 'behind' },
+      vertex: {
+        swivelForm: 'valley_mountain',
+        swivelKind: 'open',
+        swivelShared: 'behind',
+        swivelValley: 'behind',
+      },
     });
     expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
       op_kind: 'swivel',
       swivel_form: 'valley_mountain',
       swivel_kind: 'open',
       swivel_shared: 'behind',
+      swivel_valley: 'behind',
+    });
+    // Its valley read two ways: how the layer it folds on was settled.
+    trackFoldStepAdded('swivel', {
+      vertex: {
+        swivelForm: 'valley_mountain',
+        swivelKind: 'inside',
+        swivelValley: 'behind',
+        swivelValleyFrom: 'picks',
+      },
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'swivel',
+      swivel_form: 'valley_mountain',
+      swivel_kind: 'inside',
+      swivel_valley: 'behind',
+      swivel_valley_from: 'picks',
     });
   });
 });

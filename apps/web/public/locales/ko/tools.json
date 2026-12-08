@@ -1136,6 +1136,7 @@
         "snapOrFreeTouch": "점은 모서리, 교차점, 표시, 중점에 스냅됩니다. '자유 점'을 켜면 아무 곳에나 놓을 수 있습니다.",
         "squashFlap": "플랩은 두 겹이 경첩으로만 이어져 있고 그 위에 아무것도 없을 때 눌러 접을 수 있습니다.",
         "swivelPicture": "접는 선들은 점에서 만나고, 변은 굵은 선 위에 놓이며, 강조된 종이가 움직입니다.",
+        "swivelValleyBehindPicture": "접는 선들은 점에서 만납니다. 골은 뒤쪽 층에 있는 점선 접는 선이고, 보이는 층의 접는 선은 그것과 산에 따라 정해지며, 강조된 종이가 움직입니다.",
         "swivelValleyMountainPicture": "접는 선들은 점에서 만납니다. 점선으로 된 접는 선은 뒤쪽 층에 있으며 골과 산에 따라 정해지고, 강조된 종이가 움직입니다."
       },
       "otherEnd": {
@@ -1360,6 +1361,12 @@
       "swivelKindCannot": "이 종류는 여기서 평평하게 접을 수 없습니다.",
       "swivelOpen": "열림",
       "swivelOpenHelp": "열린 회전 접기: 띠가 위로 접힙니다",
+      "swivelValley": "골 위치",
+      "swivelValleyBehind": "뒤쪽 층",
+      "swivelValleyBehindHelp": "골은 플랩 뒤쪽 층의 접는 선입니다. 보이는 층의 접는 선은 그에 따라 정해집니다",
+      "swivelValleyCannot": "이 층으로 읽으면 여기서 평평하게 접을 수 없습니다.",
+      "swivelValleyFront": "앞쪽 층",
+      "swivelValleyFrontHelp": "골이 보이는 층을 접습니다. 뒤쪽 층의 접는 선은 그에 따라 정해집니다",
       "target": "등의 위치",
       "targetHinge": "경첩 선",
       "targetPoint": "클릭한 점",
@@ -1368,6 +1375,7 @@
         "mountainLine": "산선",
         "mountainStep": "산선: {{instruction}}",
         "pickMountain": "접힌 변 위의 같은 점에서 산선을 고르세요. 뒤쪽 층의 접는 선은 그에 따라 정해지며, 가려진 곳은 점선으로 표시됩니다.",
+        "pickMountainValleyBehind": "접힌 변 위의 같은 점에서 산선을 고르세요. 골은 뒤쪽 층의 접는 선이며, 가려진 곳은 점선으로 표시됩니다. 보이는 층의 접는 선은 그에 따라 정해집니다.",
         "pickValley": "골선을 고르세요. 플랩의 경첩으로, 보이는 층에서 접힌 변 위의 점에서 종이 안쪽으로 이어지는 선입니다.",
         "pickValleyInside": "골선을 고르세요. 보이는 층에서 접힌 변 위의 점에서 종이 안쪽으로 이어지는 선입니다.",
         "takeValley": "Enter 키를 눌러 골로 사용하세요.",
