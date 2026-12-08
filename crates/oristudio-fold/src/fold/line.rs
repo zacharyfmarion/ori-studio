@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_vertex_inside_the_minimum_feature_is_a_near_miss_with_its_landmark() {
-        let near = x_eq(1.0 - 1e-4);
+        let near = x_eq(1.0 - 0.5 * MIN_FEATURE);
         let Err(refused) = classify(&square(), near) else {
             panic!("a near miss folded");
         };
@@ -419,8 +419,9 @@ mod tests {
         };
         assert!(line.approx_eq(&Line::new([1.0, 0.0], 1.0).unwrap_or(*line)));
         assert_eq!(*side, Side::Positive);
-        // Just outside the band is a clean fold.
-        assert!(classify(&square(), x_eq(1.0 - MIN_FEATURE)).is_ok());
+        // Just outside the band is a clean fold. (`1.0 - MIN_FEATURE` itself
+        // rounds to a hair inside it.)
+        assert!(classify(&square(), x_eq(1.0 - 1.5 * MIN_FEATURE)).is_ok());
     }
 
     #[test]

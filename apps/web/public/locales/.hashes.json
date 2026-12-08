@@ -1315,7 +1315,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -7125,7 +7125,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -8443,7 +8450,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -14253,7 +14260,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -15571,7 +15585,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -21383,7 +21397,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -22696,7 +22717,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -28078,7 +28099,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -29391,7 +29419,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -34773,7 +34801,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -36091,7 +36126,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -41901,7 +41936,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -43219,7 +43261,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -49029,7 +49071,14 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -50342,7 +50391,7 @@
     "dialogs:export.subtitle": "383cd6c0b871",
     "dialogs:export.subtitlePlaceholder": "59be71333c96",
     "dialogs:export.textSection": "71988c4d8e08",
-    "dialogs:export.theme": "3907fa7f8072",
+    "dialogs:export.theme": "efb52e7172b7",
     "dialogs:export.themeDark": "60acc53f13a5",
     "dialogs:export.themeLight": "dbcd5e7bb7a0",
     "dialogs:export.title": "7e8cd2056da7",
@@ -55724,6 +55773,13 @@
     "panels:fold.sentence.turn3d.rightCcw": "56587e8f6b02",
     "panels:fold.sentence.turn3d.rightCw": "0ceebf0eb273",
     "panels:fold.sentence.turn3d.slight": "931ab5237a0b",
-    "panels:fold.words.rotate3d": "fd8a50c75320"
+    "panels:fold.words.rotate3d": "fd8a50c75320",
+    "dialogs:export.resolution": "d4055fafa379",
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   }
 }

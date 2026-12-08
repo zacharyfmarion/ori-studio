@@ -20,6 +20,7 @@ import type {
   FoldEngineRefused,
   FoldFix,
   FoldFlap,
+  FoldNearMissCause,
   FoldRefusalCode,
 } from '../engine/foldEngineWire';
 import { FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
@@ -214,13 +215,7 @@ function words(
         ),
       };
     case 'near_miss':
-      return {
-        title: t('tools:fold.refusal.nearMiss.title', 'Too close to a point'),
-        text: t(
-          'tools:fold.refusal.nearMiss.text',
-          'The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.'
-        ),
-      };
+      return nearMissWords(t, refusal.cause);
     // A 3D fold's pick on paper outside the plane it folds in: the plane of
     // the paper its line was picked on (plan, "Folding a 3D model").
     case 'compound_working_plane':
@@ -1065,6 +1060,41 @@ function sinkWords(
 }
 
 /**
+ * Why a line that nearly runs through points cannot fold (`NearMissCause`),
+ * in a folder's words. Only a `band` near miss passes beside a point; the
+ * other two run through points the line cannot be lined up with exactly.
+ */
+function nearMissWords(t: TFunction, cause: FoldNearMissCause): { title: string; text: string } {
+  switch (cause) {
+    case 'snap_ambiguous':
+      return {
+        title: t('tools:fold.refusal.nearMiss.notInLine.title', 'Points not quite in line'),
+        text: t(
+          'tools:fold.refusal.nearMiss.notInLine.text',
+          'The line runs through points of the paper that are not quite in a straight line, so it cannot go through all of them exactly.'
+        ),
+      };
+    case 'snap_changes_side':
+      return {
+        title: t('tools:fold.refusal.nearMiss.tooClose.title', 'Points too close together'),
+        text: t(
+          'tools:fold.refusal.nearMiss.tooClose.text',
+          'The points this line runs through are too close together to set its direction: lined up with them exactly, it would swing past another point of the paper.'
+        ),
+      };
+    // `band`: the line passes beside a point.
+    default:
+      return {
+        title: t('tools:fold.refusal.nearMiss.title', 'Too close to a point'),
+        text: t(
+          'tools:fold.refusal.nearMiss.text',
+          'The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.'
+        ),
+      };
+  }
+}
+
+/**
  * Why a flap of a reverse fold's tip has no opening (`NoOpening`), in a
  * folder's words. A crimp's tip opens as a reverse fold's does at its first
  * line, so it is refused for the same reasons, named as a crimp.
@@ -1198,7 +1228,14 @@ function tuckTargetLabel(t: TFunction, context: FoldRefusalContext, face: number
  * stays square to (O7) until the point lands exactly on the edge. A sink's
  * is the line square to its point's centre line, at the same depth.
  */
-function lineFixLabel(t: TFunction, fix: FoldUseLineFix, kind: FoldRefusalContext['kind']): string {
+function lineFixLabel(
+  t: TFunction,
+  fix: FoldUseLineFix,
+  kind: FoldRefusalContext['kind'],
+  code: FoldRefusalCode
+): string {
+  // A near miss's landmark: the line moved through the point it passes beside.
+  if (code === 'near_miss') return t('tools:fold.fix.foldThroughPoint', 'Fold through the point');
   if (kind === 'sink' && !fix.step) return t('tools:fold.fix.useSquareLine', 'Use the square line');
   // A swivel whose edge ends before it would turn: the plain fold along the bisector lays it on the line.
   if (kind === 'vertex' && !fix.step)
@@ -1214,6 +1251,7 @@ function fixActions(
   t: TFunction,
   fix: FoldFix,
   position: number,
+  code: FoldRefusalCode,
   context: FoldRefusalContext,
   verbs: FoldFixVerbs
 ): NoticeAction[] {
@@ -1295,7 +1333,7 @@ function fixActions(
       return [
         {
           id: `line-${position}`,
-          label: lineFixLabel(t, fix, context.kind),
+          label: lineFixLabel(t, fix, context.kind, code),
           run: () => verbs.useLine(fix),
           disabled,
         },
@@ -1399,7 +1437,9 @@ export function foldRefusalNotice(
     code: refused.refusal.code,
     ...words(t, refused, context),
     actions: [
-      ...refused.fixes.flatMap((fix, position) => fixActions(t, fix, position, context, verbs)),
+      ...refused.fixes.flatMap((fix, position) =>
+        fixActions(t, fix, position, refused.refusal.code, context, verbs)
+      ),
       // What a vertex fold's tools can do where the engine offers no fix.
       ...(context.vertex
         ? vertexExtraActions(t, refused.refusal, context.readOnly, context.vertex, verbs)

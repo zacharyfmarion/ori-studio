@@ -466,6 +466,7 @@ fn the_layer_order_pin_holds_edits_spot_and_lands_a_face_it_picks_across_the_pap
             spot: picked,
             turn_deg: hold.rest_turn_deg,
             starting_face_id: face + 1,
+            side: None,
         };
         let landed = match imports.pick_layer_order(
             &mut bridge,

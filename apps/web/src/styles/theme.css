@@ -1180,42 +1180,6 @@
   border-bottom: none;
 }
 
-.export-modal__section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.export-modal__section-toggle .export-modal__section-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.export-modal__section-toggle:hover {
-  color: var(--text-secondary);
-}
-
-.export-modal__section-chevron {
-  transition: transform 120ms ease;
-}
-
-.export-modal__section-chevron--open {
-  transform: rotate(90deg);
-}
-
-.export-modal__section-body {
-  display: grid;
-  gap: var(--space-4);
-}
-
 .export-modal__hint {
   color: var(--text-tertiary);
   font-size: 0.68rem;
@@ -1227,27 +1191,6 @@
 
 .export-modal__hint--error {
   color: var(--status-danger);
-}
-
-.export-modal__input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.78rem;
-}
-
-.export-modal__input:focus-visible {
-  border-color: var(--accent-primary);
-  outline: none;
-}
-
-.export-modal__textarea {
-  resize: vertical;
-  line-height: 1.45;
 }
 
 .export-modal__control-group {
@@ -1270,20 +1213,6 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 0.78rem;
-}
-
-.export-modal__slider-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.export-modal__slider-row output {
-  min-width: 1.4ch;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .ui-slider {
@@ -5887,7 +5816,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   .control-row__input,
-  .export-modal__input,
   .export-modal__select,
   .field-row input,
   .settings-shortcuts__toolbar input[type='search'],

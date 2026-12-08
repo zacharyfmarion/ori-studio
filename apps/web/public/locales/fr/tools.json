@@ -403,6 +403,7 @@
       "crimpFlap": "Faire le crimp seulement sur le rabat {{number}}",
       "crimpThisFlap": "Faire le crimp seulement sur ce rabat",
       "foldOntoLine": "Plier plutôt le bord sur la ligne",
+      "foldThroughPoint": "Plier en passant par le point",
       "foldTo": "Plier jusqu’à {{angle}}, au contact",
       "includeFlap": "Inclure le rabat {{number}}",
       "includeFlaps_one": "Inclure {{count}} rabat",
@@ -731,8 +732,16 @@
         "title": "Trop près du plat"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "La ligne passe par des points du papier qui ne sont pas tout à fait en ligne droite : elle ne peut donc pas passer exactement par tous.",
+          "title": "Points pas tout à fait alignés"
+        },
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
-        "title": "Trop près d’un point"
+        "title": "Trop près d’un point",
+        "tooClose": {
+          "text": "Les points par lesquels passe cette ligne sont trop rapprochés pour fixer sa direction : alignée exactement sur eux, elle pivoterait au-delà d’un autre point du papier.",
+          "title": "Points trop rapprochés"
+        }
       },
       "needsUp": {
         "text": "Ce pli pose le papier à plat ailleurs, et rien n’indique quelle face doit être en haut.",

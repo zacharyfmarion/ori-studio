@@ -241,10 +241,11 @@ fn campaign(
 #[test]
 fn campaign_motions_agree_with_sampling() {
     // Campaign states of 10 to 32 faces, so a debug build samples them in
-    // seconds; the ignored campaign goes to 96. A flat parent's fold is the
-    // same in either band (every face is in a plane through the fold line),
-    // so it runs in Fold's alone.
-    let parents = campaign_parents(4, 10, 32, 10);
+    // seconds; the ignored campaign goes to 96. Its draws decide whether a
+    // raised flap crosses, which is rare: these four motions hold one that
+    // does. A flat parent's fold is the same in either band (every face is
+    // in a plane through the fold line), so it runs in Fold's alone.
+    let parents = campaign_parents(6, 8, 32, 10);
     let (flat, built) = campaign("Fold's band, flat parent", &parents, &FLAT_PARENT, &FOLD);
     assert_no_bugs(&flat, "flat parent");
     assert!(built >= 4, "{built} flat motions");

@@ -646,8 +646,12 @@ function alongTheAxis(
   };
 }
 
-/** How far off a crease `besideTheCrease` looks for the face beside it: well inside any face a fold makes. */
-const BESIDE = 1e-4;
+/**
+ * How far off a crease `besideTheCrease` looks for the face beside it: inside
+ * any face a fold makes, the thinnest half the engine's minimum feature
+ * (5e-5), and well clear of its tolerance (1e-6).
+ */
+const BESIDE = 2e-5;
 
 /**
  * A point inside the face of `state` beside `crease` at sheet point `at`, on

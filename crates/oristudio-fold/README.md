@@ -36,10 +36,12 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   and the FOLD export write them as auxiliary lines.
 - `sheet`: convex sheets only — square, rectangle, regular polygon with its
   first vertex at −π/2, or a convex outline in the unit frame.
-- `numerics`: tol = 1e-6 of the sheet (the shared `TOL`) and the minimum
-  material feature μ = 1e-3, refusing near misses, short creases and thin
-  pieces. Narrow image overlaps are admitted when the full arrangement agrees
-  at tol; ambiguous geometry and invalid layer orders are refused.
+- `numerics`: tol = 1e-6 of the sheet (the shared `TOL`), the minimum
+  material feature μ = 1e-4, refusing near misses, short creases and thin
+  pieces, and `EXACT` = 1e-8, how exactly a snapped line must pass through
+  the points it is snapped through. Narrow image overlaps are admitted when
+  the full arrangement agrees at tol; ambiguous geometry and invalid layer
+  orders are refused.
 - `refusal`: typed refusals with stable codes and the fixes the engine can offer
   (include the flaps the closure adds, fold the other way, pick a flap, fold
   along the landmark line).

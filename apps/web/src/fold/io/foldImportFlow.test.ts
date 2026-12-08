@@ -10,7 +10,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldCpJumpOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import type {
+  FoldCpJumpOp,
+  FoldPaperSide,
+  FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import type {
   FoldImportHeldMove,
   FoldImportLayerOpening,
@@ -194,8 +198,8 @@ function fakeIo({
           ...(onSheet(import_.parent) ? { held: PIN } : {}),
         };
       },
-      importTurn(handle: number, turnDeg: number) {
-        calls.push(`importTurn:${turnDeg}`);
+      importTurn(handle: number, turnDeg: number, side?: FoldPaperSide) {
+        calls.push(`importTurn:${turnDeg}${side ? `:${side}` : ''}`);
         if (!held.has(handle)) throw { code: 'unknown_import', message: 'gone' };
         return { side: 'back' as const, turn_deg: turnDeg };
       },
@@ -206,7 +210,7 @@ function fakeIo({
         moved?: FoldImportHeldMove
       ) {
         const pin = moved
-          ? `:held:${moved.spot.join(',')}:${moved.turnDeg}:${moved.startingFaceId}`
+          ? `:held:${moved.spot.join(',')}:${moved.turnDeg}:${moved.startingFaceId}${moved.side ? `:${moved.side}` : ''}`
           : '';
         calls.push(`importPickLayerOrder:${digest}:${[...relations].join(',')}${pin}`);
         const import_ = opened.get(handle);
@@ -1063,6 +1067,52 @@ describe('Import CP’s order chosen in the Layer order dialog (row H10)', () =>
     }
   );
 
+  it.each([
+    [
+      'an Apply',
+      { kind: 'applied', relations: PICKED, digest: DIGEST, side: 'front' },
+      'importTurn:90:front',
+      `importPickLayerOrder:${DIGEST}:3,1,4,1`,
+    ],
+    [
+      'an Apply that only turned it over',
+      { kind: 'unchanged', side: 'front' },
+      'importTurn:90:front',
+      'importPick:0,0',
+    ],
+    [
+      'an Apply that turned it and turned it over',
+      { kind: 'unchanged', turnDeg: 120, side: 'front' },
+      'importTurn:120:front',
+      'importPick:0,0',
+    ],
+  ] as const)(
+    'turns the import over to the side the dialog showed before it lands, at the dialog’s turn or the look’s: %s',
+    async (_what, answer, turn, pick) => {
+      const { choose } = dialog(answer);
+      const { flow, source, io } = setup(
+        sequenceOf([step('a', null)]),
+        'a',
+        { orders: [3, 2] },
+        undefined,
+        undefined,
+        choose
+      );
+      await flow.open(FILE);
+      await settle(10);
+      expect(flow.store.getState()).toMatchObject({ phase: 'done' });
+      expect(io().calls).toEqual([
+        'importCp:after',
+        'importLayerOpening:0,0',
+        turn,
+        pick,
+        'releaseImports:101',
+      ]);
+      // One step, as ever: no Turn over step after it.
+      expect(source.commits).toHaveLength(1);
+    }
+  );
+
   it('cancels the import on Cancel: nothing committed, the import let go', async () => {
     const { choose } = dialog({ kind: 'cancelled' });
     const { flow, source, io, imported, session } = setup(
@@ -1332,6 +1382,27 @@ describe('Import CP’s Hold still pin, in the Layer order dialog (hold-still-fa
     ]);
     expect(imported).toHaveBeenCalledExactlyOnceWith('cp', 'insert', { state: 'flat' });
     expect(heldChanged).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('hands the side the dialog showed to the pick with the turn, in the new face’s terms', async () => {
+    const { choose } = dialog({
+      kind: 'applied',
+      relations: PICKED,
+      digest: DIGEST,
+      turnDeg: 270,
+      side: 'back',
+      held: HELD,
+    });
+    const { flow, io } = setup(null, null, { orders: [3, 2] }, undefined, undefined, choose);
+    await flow.open(FILE);
+    await settle(10);
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', origin: 'cp' });
+    expect(io().calls).toEqual([
+      'importCp:empty',
+      'importLayerOpening:0,0',
+      `importPickLayerOrder:${DIGEST}:3,1,4,1:held:12.5,-40:270:4:back`,
+      'releaseImports:101',
+    ]);
   });
 
   it('offers the pin on a branch from the sheet too, and counts a face on the same side as no side change', async () => {

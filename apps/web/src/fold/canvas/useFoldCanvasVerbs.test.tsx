@@ -917,6 +917,55 @@ describe('a near miss’s fix', () => {
     expect(override.moving?.[0]).toBeGreaterThan(0.5);
   });
 
+  it('puts the landmark line in place of a free line its layer orders refused, which hands on no step', () => {
+    const surface = session(vi.fn());
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'valley', lineMode: 'free' });
+    const view = {
+      index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+    } as unknown as FoldStateView;
+    // A free line drawn just beside the middle.
+    const beside = 0.5 + 5e-5;
+    const drawn: FoldOp = {
+      ...BOOK,
+      line: {
+        via: 'free',
+        through: [
+          [beside, 0.2],
+          [beside, 0.8],
+        ],
+      },
+    };
+    act(() =>
+      root.render(
+        <Harness
+          session={surface}
+          tools={tools}
+          preview={preview({
+            step: null,
+            build: {
+              status: 'built',
+              op: drawn,
+              sceneLine: { n: [1, 0], d: beside },
+              movingSign: 1,
+              via: 'free',
+              scope: 'all',
+            },
+          })}
+          view={view}
+        />
+      )
+    );
+    act(() =>
+      bound!.verbs.useLine({ fix: 'use_line', line: { n: [1, 0], d: 0.5 }, side: 'positive' })
+    );
+    const override = tools.store.getState().override?.op;
+    if (override?.kind !== 'valley' || override.line.via !== 'free')
+      throw new Error('no landmark line');
+    // On x = ½ exactly, the side x > ½ moving.
+    for (const [x] of override.line.through) expect(x).toBeCloseTo(0.5, 9);
+    expect(override.moving?.[0]).toBeGreaterThan(0.5);
+  });
+
   it('locates the landmark line as a free line when an axiom’s roots were refused, and there is no step to put it in', () => {
     const surface = session(vi.fn());
     const tools = createFoldTools({

@@ -496,7 +496,7 @@ export function locateSecondLine(
  * minimum feature, the thinnest a piece is let be — and well clear of the
  * tolerance, so it is off the bend itself.
  */
-const BESIDE_BEND = 2e-4;
+const BESIDE_BEND = 2e-5;
 
 /** What every fold along a located line stores, beside its kind: the line, the moving side and the seed. */
 export interface FoldAlongLocated {

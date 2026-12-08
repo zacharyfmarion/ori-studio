@@ -1456,8 +1456,11 @@ export function useFoldCanvasVerbs(
         // keeps choosing the rest along it (`useFoldReverseStep`,
         // `useFoldCrimpStep`, `useFoldTuckStep`); and a tilted open sink's
         // square line, its pocket and order chosen along it
-        // (`useFoldSinkStep`).
-        const op = previewed.step?.op;
+        // (`useFoldSinkStep`). A fold the engine refused while resolving its
+        // layer orders hands on no step (`useFoldOrderResolution`), so its
+        // step is the one its picks built.
+        const built = previewed.build.status === 'built' ? previewed.build.op : undefined;
+        const op = previewed.step?.op ?? built;
         const index = shown.index;
         if (!index) return;
         const sceneLine = transformLine(index.scene.view_transform, fix.line);

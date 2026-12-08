@@ -147,13 +147,23 @@ function foldedSnapshot(): OristudioCpFoldedRenderSnapshot {
   };
 }
 
-/** Expand a collapsed controls section by clicking its caret. */
+/** Expand a collapsed controls section by clicking its title. */
 function openSection(container: HTMLElement, title: string) {
   const toggle = Array.from(
-    container.querySelectorAll<HTMLButtonElement>('.export-modal__section-toggle')
+    container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')
   ).find((button) => button.textContent === title);
   expect(toggle).toBeDefined();
   if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+}
+
+/** The text field a row's label names. */
+function labelledField(container: HTMLElement, label: string): HTMLTextAreaElement {
+  const element = Array.from(container.querySelectorAll('label')).find(
+    (candidate) => candidate.textContent === label
+  );
+  const field = document.getElementById(element?.htmlFor ?? '');
+  expect(field).toBeInstanceOf(HTMLTextAreaElement);
+  return field as HTMLTextAreaElement;
 }
 
 /** Set a controlled input's value the way React's onChange expects. */
@@ -454,12 +464,11 @@ describe('CommandDialogModal', () => {
       findButton('Dark').click();
     });
     await act(async () => {
-      setFieldValue(rendered.querySelector('#export-title') as HTMLInputElement, 'Crane');
-      setFieldValue(rendered.querySelector('#export-subtitle') as HTMLInputElement, 'Traditional');
-      setFieldValue(
-        rendered.querySelector('#export-description') as HTMLTextAreaElement,
-        'Folded from a square.'
-      );
+      setFieldValue(labelledField(rendered, 'Title'), 'Crane');
+      setFieldValue(labelledField(rendered, 'Subtitle'), 'Traditional');
+      setFieldValue(labelledField(rendered, 'Description'), 'Folded from a square.');
+      // Each field commits on the next tick after a keystroke, as text rows do.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
       findButton('Export PNG').click();
@@ -472,6 +481,117 @@ describe('CommandDialogModal', () => {
         caption: { title: 'Crane', subtitle: 'Traditional', description: 'Folded from a square.' },
       },
     });
+  });
+
+  function openPngExport(fold: FoldDocument = exportFold()) {
+    let result = Promise.resolve<CreaseExportDialogResult | null>(null);
+    act(() => {
+      result = requestCreasePatternExportOptions({
+        title: 'Export PNG',
+        format: 'png',
+        fold,
+        segments: segmentFoldDocument(fold),
+        initialOptions: { ...DEFAULT_CREASE_EXPORT_OPTIONS },
+        grid: null,
+        foldSegment: null,
+        confirmLabel: 'Export PNG',
+      });
+    });
+    return () => result;
+  }
+
+  function stepper(rendered: HTMLElement, label: string) {
+    return {
+      field: rendered.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement,
+      down: rendered.querySelector(`button[aria-label="Decrease ${label}"]`) as HTMLButtonElement,
+      up: rendered.querySelector(`button[aria-label="Increase ${label}"]`) as HTMLButtonElement,
+    };
+  }
+
+  function press(button: HTMLButtonElement, field: HTMLInputElement, times: number): string[] {
+    const shown: string[] = [];
+    for (let count = 0; count < times; count += 1) {
+      act(() => button.click());
+      shown.push(field.value);
+    }
+    return shown;
+  }
+
+  it('steps the line width and the point size by quarters, and exports what they show', async () => {
+    const rendered = renderModalHost();
+    const result = openPngExport();
+    act(() => openSection(rendered, 'Appearance'));
+
+    const width = stepper(rendered, 'Line width');
+    expect(width.field.value).toBe('1');
+    expect(press(width.down, width.field, 3)).toEqual(['0.75', '0.5', '0.25']);
+    expect(width.down.disabled).toBe(true);
+    // Past 1 too: a quarter at a time, all the way up.
+    expect(press(width.up, width.field, 6)).toEqual(['0.5', '0.75', '1', '1.25', '1.5', '1.75']);
+
+    const points = stepper(rendered, 'Point size');
+    expect(points.field.value).toBe('0');
+    expect(points.down.disabled).toBe(true);
+    expect(press(points.up, points.field, 5)).toEqual(['0.25', '0.5', '0.75', '1', '1.25']);
+    expect(press(points.down, points.field, 1)).toEqual(['1']);
+
+    await act(async () => {
+      findButton('Export PNG').click();
+      await result();
+    });
+    await expect(result()).resolves.toMatchObject({ options: { lineWidth: 1.75, pointSize: 1 } });
+  });
+
+  it('saves a PNG at the page’s own size, or a larger one picked from Resolution', async () => {
+    const rendered = renderModalHost();
+    const result = openPngExport();
+    act(() => openSection(rendered, 'Appearance'));
+
+    const trigger = rendered.querySelector<HTMLElement>('[aria-label="Resolution"]');
+    expect(trigger?.textContent).toBe('1024 × 1024 px');
+    // Enter opens the Select without a pointer, which jsdom cannot aim.
+    await act(async () => {
+      trigger?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      );
+    });
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      '1024 × 1024 px',
+      '2048 × 2048 px',
+      '3072 × 3072 px',
+      '4096 × 4096 px',
+    ]);
+    await act(async () => {
+      options[3]?.click();
+    });
+    expect(trigger?.textContent).toBe('4096 × 4096 px');
+
+    await act(async () => {
+      findButton('Export PNG').click();
+      await result();
+    });
+    await expect(result()).resolves.toMatchObject({ options: { pngScale: 4 } });
+  });
+
+  it('offers no resolution for an SVG, which has no pixels', () => {
+    const rendered = renderModalHost();
+    const fold = exportFold();
+    act(() => {
+      void requestCreasePatternExportOptions({
+        title: 'Export SVG',
+        format: 'svg',
+        fold,
+        segments: segmentFoldDocument(fold),
+        initialOptions: { ...DEFAULT_CREASE_EXPORT_OPTIONS },
+        grid: null,
+        foldSegment: null,
+        confirmLabel: 'Export SVG',
+      });
+    });
+    act(() => openSection(rendered, 'Appearance'));
+    expect(rendered.querySelector('[aria-label="Line width"]')).not.toBeNull();
+    expect(rendered.querySelector('[aria-label="Resolution"]')).toBeNull();
   });
 
   it('folds the selected pattern and resolves the previewed figure', async () => {
@@ -801,7 +921,8 @@ describe('CommandDialogModal', () => {
       (rendered.querySelector('[aria-label="Include folded figure"]') as HTMLButtonElement).click();
     });
 
-    expect(rendered.textContent).toContain('no foldable creases');
+    // Said as an alert, under the switch that asked for the figure.
+    expect(rendered.querySelector('[role="alert"]')?.textContent).toContain('no foldable creases');
     await act(async () => {
       findButton('Export SVG').click();
       await result;
@@ -953,10 +1074,8 @@ describe('CommandDialogModal', () => {
       useSettingsStore.setState({ creasePatternFoldedFigureStyle: 'builtin:diagram' });
       const { result } = await openWithFigure();
 
-      const section = styleTrigger()?.closest('.export-modal__section');
-      expect(section?.querySelector('.export-modal__section-toggle')?.textContent).toBe(
-        'Folded figure'
-      );
+      const section = styleTrigger()?.closest('[role="group"][aria-label="Folded figure"]');
+      expect(section).not.toBeNull();
       expect(section?.querySelector('[data-field-label]')?.textContent).toBe('Style');
       expect(styleTrigger()?.textContent).toBe('Diagram');
       expect(colourField('Front')?.value).toBe(diagram.paper.front);
@@ -1019,8 +1138,9 @@ describe('CommandDialogModal', () => {
       );
     const rowLabels = () =>
       Array.from(
-        spreadSwitch()?.closest('.export-modal__section')?.querySelectorAll('[data-field-label]') ??
-          []
+        spreadSwitch()
+          ?.closest('[role="group"][aria-label="Folded figure"]')
+          ?.querySelectorAll('[data-field-label]') ?? []
       ).map((label) => label.textContent);
 
     afterEach(() => {

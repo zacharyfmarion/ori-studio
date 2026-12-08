@@ -169,6 +169,13 @@ impl Unordered {
         self.parts.view = self.parts.view.rotated(angle);
     }
 
+    /// Turn the view every state of these parts is seen in over, side to
+    /// side, as a Turn over step turns it ([`crate::view::View::turned_over`]).
+    /// Only the view: no face, crease, letter or constraint moves.
+    pub(crate) fn turn_over_view(&mut self) {
+        self.parts.view = self.parts.view.turned_over();
+    }
+
     /// Set the step each crease was made at, by its sheet ends and kind.
     /// Nothing is derived from it: no face, letter or constraint moves
     /// (Collapse keeps the parent's dates for the creases it leaves alone).
