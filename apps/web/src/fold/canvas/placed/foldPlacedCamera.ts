@@ -597,18 +597,22 @@ export function isIdentityHomography(
  */
 export function foldHomographyCss(h: FoldHomography, dpr: number): string {
   // D⁻¹ · H · D, D = diag(dpr, dpr, 1).
-  const m = [h[0], h[1], h[2] / dpr, h[3], h[4], h[5] / dpr, h[6] * dpr, h[7] * dpr, h[8]];
-  const [a, b, c, d, e, f, g, i, j] = m as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
+  return foldHomographyMatrix3d([
+    h[0],
+    h[1],
+    h[2] / dpr,
+    h[3],
+    h[4],
+    h[5] / dpr,
+    h[6] * dpr,
+    h[7] * dpr,
+    h[8],
+  ]);
+}
+
+/** A homography of CSS px as the `matrix3d` that applies it to an element, origin at its top left. */
+export function foldHomographyMatrix3d(m: FoldHomography): string {
+  const [a, b, c, d, e, f, g, i, j] = m;
   return `matrix3d(${a}, ${d}, 0, ${g}, ${b}, ${e}, 0, ${i}, 0, 0, 1, 0, ${c}, ${f}, 0, ${j})`;
 }
 
