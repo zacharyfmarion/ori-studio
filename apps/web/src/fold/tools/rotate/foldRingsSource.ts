@@ -13,6 +13,16 @@
  * (matched by its rotation, to 1e-12). A frame of a camera asked for before
  * the rings were up draws none.
  *
+ * The rings are told only when they would be drawn differently: a frame
+ * painted at the camera they were drawn at, from an ask equal to theirs, tells
+ * no one. With every camera it asks for, the pane says the frame on screen
+ * was painted again, so the rings come up at once and follow a Set upright;
+ * during an orbit that frame is the one they are drawn at already. Chromium
+ * flushes a 2D canvas to the GPU process after every task that draws on it,
+ * and the two rings canvases drawn again the same at every pointer move made
+ * the main thread wait on that process while the simulator kept it busy
+ * (`implementation-plans/fold-3d-hold-still.md`, stage 4).
+ *
  * Outside React: the frames come in at the worker's rate.
  */
 import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
@@ -40,6 +50,28 @@ function sameRotation(a: readonly number[], b: readonly number[]): boolean {
     if (!(Math.abs(a[i]! - b[i]!) <= SAME_ROTATION)) return false;
   }
   return true;
+}
+
+/** Equal exactly: a number, or an array of numbers element for element. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Equal exactly, field for field, every field a number or an array of them (a
+ * camera, a turn): drawn from either, the rings are the same. Every field, so
+ * one the projection reads later cannot be missed.
+ */
+function sameFields(a: object, b: object): boolean {
+  if (a === b) return true;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
 }
 
 /** The rings' frames, as the pane feeds them and the rings read them. */
@@ -79,6 +111,15 @@ export function foldRingsSource(): FoldRingsSource {
       const asked = queue[at]!;
       // Cameras asked for before this one are never painted now; this one may be again (a pan).
       queue = queue.slice(at);
+      // Drawn already, at this camera from this ask: drawing again would change nothing.
+      if (
+        drawn &&
+        sameFields(drawn.camera, camera) &&
+        sameValue(drawn.room, asked.room) &&
+        sameFields(drawn.turn, asked.turn) &&
+        drawn.radius === asked.radius
+      )
+        return;
       drawn = foldRingsDrawn(camera, asked.room, asked.radius, asked.turn);
       tell();
     },
