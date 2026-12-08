@@ -176,6 +176,7 @@ pub use compound::swivel::{
 pub use compound::swivel_pair::SwivelPair;
 pub use compound::swivel_valley_mountain::{
     SwivelOtherEnd, SwivelShared, SwivelValleyMountain, SwivelValleyMountainAnalysis,
+    SwivelValleyOn, SwivelValleyReadings,
 };
 pub use compound::tuck::{
     TuckAnalysis, TuckChoice, TuckChoices, TuckFold, TuckFolded, TuckOutcome, TuckReport, TuckSide,

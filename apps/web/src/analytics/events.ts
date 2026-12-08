@@ -119,7 +119,12 @@ export type FoldRepeatPaper = 'flat' | '3d';
  * folded edge it infers or a line drawn (`squash_hinge`, since 2026-10-21).
  * A swivel by its valley and mountain made with its other end says which
  * crease the two share (`swivel_shared`, since 2026-11-03): the valley or
- * the mountain in front, or the crease behind.
+ * the mountain in front, or the crease behind. A swivel by its valley and
+ * mountain says which layer its valley was read on (`swivel_valley`, since
+ * 2026-12-07): the one in front, or the one behind — either swivel's, made
+ * with its other end; and where it read two ways, how that layer was settled
+ * (`swivel_valley_from`): the only one that lands, the one its picks lay on,
+ * in front when they named none, or the other one, switched to.
  */
 export type FoldStepVertexForm =
   | { hinge: 'crease' | 'points' }
@@ -131,6 +136,8 @@ export type FoldStepVertexForm =
       swivelForm: 'valley_mountain';
       swivelKind: 'open' | 'inside';
       swivelShared?: 'valley' | 'mountain' | 'behind';
+      swivelValley: 'front' | 'behind';
+      swivelValleyFrom?: 'picks' | 'fallback' | 'only' | 'switched';
     };
 
 /**
@@ -150,7 +157,9 @@ export type FoldStepPlayVia = 'space' | 'button' | 'replay';
  * crease (`emergent`), and a swivel's ridge — the crease of its four that
  * folds the other way (`ridge`); the pockets a closed sink's point can go
  * into (`pocket`). A rabbit ear's ridge was offered as `ridge` until its
- * fourth crease became its ridge.
+ * fourth crease became its ridge. A swivel by its valley and mountain whose
+ * valley lands read on either layer, the one in front or the one behind
+ * (`swivel_valley`, since 2026-12-07).
  */
 export type FoldChoiceKind =
   | 'placement'
@@ -164,6 +173,7 @@ export type FoldChoiceKind =
   | 'emergent'
   | 'ridge'
   | 'squash_opening'
+  | 'swivel_valley'
   // The sinks.
   | 'pocket';
 

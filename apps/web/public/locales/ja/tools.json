@@ -1116,6 +1116,7 @@
         "snapOrFreeTouch": "点は角、交点、マーク、中点にスナップします。「自由な点」をオンにすると、どこにでも置けます。",
         "squashFlap": "フラップは、2 層が蝶番だけでつながり、上に何も重なっていないときにつぶせます。",
         "swivelPicture": "折り線は点で交わり、辺は太線の上に重なり、強調された紙が動きます。",
+        "swivelValleyBehindPicture": "折り線は点で交わります。谷は後ろの層にある点線の折り線で、見えている層の折り線はそれと山から決まります。強調された紙が動きます。",
         "swivelValleyMountainPicture": "折り線は点で交わります。点線の折り線は後ろの層にあり、谷と山から決まります。強調された紙が動きます。"
       },
       "otherEnd": {
@@ -1340,6 +1341,12 @@
       "swivelKindCannot": "この種類はここでは平らに折れません。",
       "swivelOpen": "開き",
       "swivelOpenHelp": "開いたスイベル折り: 帯を上へ折り返します",
+      "swivelValley": "谷の層",
+      "swivelValleyBehind": "後ろの層",
+      "swivelValleyBehindHelp": "谷はフラップの後ろの層の折り線です。見えている層の折り線はそこから決まります",
+      "swivelValleyCannot": "この層で読むと、ここでは平らに折れません。",
+      "swivelValleyFront": "手前の層",
+      "swivelValleyFrontHelp": "谷は見えている層を折ります。後ろの層の折り線はそこから決まります",
       "target": "背の位置",
       "targetHinge": "蝶番の線",
       "targetPoint": "クリックした点",
@@ -1348,6 +1355,7 @@
         "mountainLine": "山の線",
         "mountainStep": "山の線: {{instruction}}",
         "pickMountain": "同じ折られた辺の上の点から、山の線を選びます。後ろの層の折り線はそこから決まり、隠れている部分は点線で示されます。",
+        "pickMountainValleyBehind": "同じ折られた辺の上の点から、山の線を選びます。谷は後ろの層の折り線で、隠れている部分は点線で示されます。見えている層の折り線はそこから決まります。",
         "pickValley": "谷の線を選びます。フラップの蝶番で、見えている層の上を、折られた辺の上の点から紙の内側へ向かう線です。",
         "pickValleyInside": "谷の線を選びます。見えている層の上を、折られた辺の上の点から紙の内側へ向かう線です。",
         "takeValley": "Enter キーを押して谷として使います。",

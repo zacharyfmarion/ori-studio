@@ -402,6 +402,18 @@ export interface Located {
   choices?: FoldChoices;
   crease?: FoldSegmentPick;
   acrossLayers?: true;
+  /**
+   * A free line's clicks on the sheet, which `line` does not keep — it is
+   * stored by its ends on the paper — and which name the layer it was drawn
+   * on. Absent for every other line, which keeps its picks, and for clicks
+   * off the paper.
+   */
+  picked?: readonly SheetPoint[];
+}
+
+/** The sheet points under a free line's clicks: none off the paper (`Located.picked`). */
+export function freeLineClicks(picks: readonly FoldPick[]): SheetPoint[] {
+  return picks.flatMap((pick) => (pick.kind === 'free' && pick.sheet ? [pick.sheet] : []));
 }
 
 /**
@@ -444,11 +456,13 @@ export function locate(
       p.sheet !== null &&
       q.sheet !== null &&
       !freeLineAsDrawn(index.scene, sceneLine, p.sheet, q.sheet);
+    const picked = freeLineClicks([p, q]);
     return {
       line: { via: 'free', through },
       sceneLine,
       implied: null,
       ...(acrossLayers ? { acrossLayers: true } : {}),
+      ...(picked.length > 0 ? { picked } : {}),
     };
   }
   const [crease] = intent.picks;

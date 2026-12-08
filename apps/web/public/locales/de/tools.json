@@ -1142,6 +1142,7 @@
         "snapOrFreeTouch": "Punkte rasten an Ecken, Kreuzungen, Markierungen und Mittelpunkten ein: Schalte Freier Punkt ein, um einen beliebig zu setzen.",
         "squashFlap": "Eine Lasche lässt sich quetschen, wenn ihre beiden Lagen nur an ihrem Scharnier verbunden sind und nichts auf ihr liegt.",
         "swivelPicture": "Die Faltlinien treffen sich am Punkt, die Kante landet auf der fetten Linie, und das hervorgehobene Papier bewegt sich.",
+        "swivelValleyBehindPicture": "Die Faltlinien treffen sich am Punkt. Das Tal ist die gepunktete Faltlinie auf der Lage dahinter; die Faltlinie auf der sichtbaren Lage ergibt sich aus ihr und dem Berg, und das hervorgehobene Papier bewegt sich.",
         "swivelValleyMountainPicture": "Die Faltlinien treffen sich am Punkt. Die gepunktete Faltlinie liegt auf der Lage dahinter und ergibt sich aus Tal und Berg; das hervorgehobene Papier bewegt sich."
       },
       "otherEnd": {
@@ -1366,6 +1367,12 @@
       "swivelKindCannot": "Diese Art lässt sich hier nicht flach falten.",
       "swivelOpen": "Offen",
       "swivelOpenHelp": "Offene Drehfalte: der Streifen faltet sich obenauf",
+      "swivelValley": "Tal auf",
+      "swivelValleyBehind": "Lage dahinter",
+      "swivelValleyBehindHelp": "Das Tal ist die Faltlinie auf der Lage hinter der Klappe; die Faltlinie auf der sichtbaren Lage ergibt sich daraus",
+      "swivelValleyCannot": "Auf dieser Lage gelesen, lässt es sich hier nicht flach falten.",
+      "swivelValleyFront": "Vordere Lage",
+      "swivelValleyFrontHelp": "Das Tal faltet die sichtbare Lage; die Faltlinie auf der Lage dahinter ergibt sich daraus",
       "target": "Rücken landet auf",
       "targetHinge": "Der Scharnierlinie",
       "targetPoint": "Dem geklickten Punkt",
@@ -1374,6 +1381,7 @@
         "mountainLine": "Berglinie",
         "mountainStep": "Berglinie: {{instruction}}",
         "pickMountain": "Wähle die Berglinie, vom selben Punkt auf der gefalteten Kante aus. Die Faltlinie auf der Lage dahinter ergibt sich daraus, gepunktet, wo sie verdeckt ist.",
+        "pickMountainValleyBehind": "Wähle die Berglinie, vom selben Punkt auf der gefalteten Kante aus. Das Tal ist die Faltlinie auf der Lage dahinter, gepunktet, wo sie verdeckt ist; die Faltlinie auf der sichtbaren Lage ergibt sich daraus.",
         "pickValley": "Wähle die Tallinie: das Scharnier der Lasche, auf der sichtbaren Lage, von einem Punkt auf einer gefalteten Kante ins Papier.",
         "pickValleyInside": "Wähle die Tallinie: auf der sichtbaren Lage, von einem Punkt auf einer gefalteten Kante ins Papier.",
         "takeValley": "Drücke Enter, um sie als Tal zu übernehmen.",

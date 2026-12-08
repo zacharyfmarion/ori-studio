@@ -34,11 +34,17 @@ import {
   swivelFoldPick,
   swivelKindsLanding,
   swivelLinesOf,
+  swivelValleyFrom,
+  swivelValleyOnToFold,
+  swivelValleyPicks,
+  swivelValleysLanding,
   vertexAskedOp,
   vertexChosenOp,
   vertexStepFrom,
+  withAskedValleyOn,
   withEmergent,
   withOpening,
+  withValleyPicks,
   type FoldVertexIntent,
   type FoldVertexTaken,
 } from './vertexStep';
@@ -257,14 +263,33 @@ describe('a swivel by its valley and mountain', () => {
       otherEnd,
       swivel: 'inside',
     });
+    // The first folded with its valley on the layer behind: asked so at its other end; in
+    // front, nothing written.
+    expect(
+      vertexAskedOp(intent({ ...first, swivelOtherEnd: otherEnd, swivelValleyOn: 'behind' }), index)
+    ).toEqual({
+      kind: 'swivel',
+      via: 'valley-mountain',
+      valley,
+      mountain,
+      valleyOn: 'behind',
+      otherEnd,
+    });
+    expect(
+      vertexAskedOp(intent({ ...first, swivelOtherEnd: otherEnd, swivelValleyOn: 'front' }), index)
+    ).not.toHaveProperty('valleyOn');
   });
 
   it('reads both swivels’ lines from the tools, by the crease they share', () => {
     const scene = { sceneLine: { n: [1, 0] as [number, number], d: 0.5 } };
     const taken = { ...valley, ...scene };
-    const held = (shared: 'valley' | 'mountain' | 'behind') => ({
+    const held = (
+      shared: 'valley' | 'mountain' | 'behind',
+      valleyOn: 'front' | 'behind' = 'front'
+    ) => ({
       valley: taken,
       mountain: { ...mountain, ...scene },
+      valleyOn,
       shared,
       meetingLine: scene.sceneLine,
     });
@@ -286,8 +311,13 @@ describe('a swivel by its valley and mountain', () => {
       swivelValley: valley,
       swivelMountain: mountain,
     });
-    // At its other end: the first's two, and the second's once in.
-    const pairing = { swivelValley: valley, swivelMountain: mountain, swivelPairing: true };
+    // At its other end: the first's two, its valley's layer, and the second's once in.
+    const pairing = {
+      swivelValley: valley,
+      swivelMountain: mountain,
+      swivelPairing: true,
+      swivelValleyOn: 'front',
+    };
     expect(swivelLinesOf(held('behind'), undefined, other)).toEqual(pairing);
     expect(swivelLinesOf(held('behind'), other, valley)).toEqual({
       ...pairing,
@@ -301,6 +331,17 @@ describe('a swivel by its valley and mountain', () => {
     expect(swivelLinesOf(held('mountain'), undefined, other)).toEqual({
       ...pairing,
       swivelOtherEnd: { valley: other, mountain },
+    });
+    // The first's valley on the layer behind: the shared valley is the second's on that layer
+    // too; any other second valley is read as its own answer says.
+    const behind = { ...pairing, swivelValleyOn: 'behind' };
+    expect(swivelLinesOf(held('valley', 'behind'), valley, other)).toEqual({
+      ...behind,
+      swivelOtherEnd: { valley, mountain: other, valleyOn: 'behind' },
+    });
+    expect(swivelLinesOf(held('behind', 'behind'), other, valley)).toEqual({
+      ...behind,
+      swivelOtherEnd: { valley: other, mountain: valley },
     });
   });
 });
@@ -744,6 +785,145 @@ describe('the choices a vertex fold takes of what the engine lists', () => {
     expect(swivelDirectionsOf({ ...both, kinds: undefined }, 'inside', 'open')).toBeNull();
     // Any other fold has no kind.
     expect(swivelKindsLanding(null)).toBeNull();
+  });
+
+  it('reads a swivel’s valley on the layer the folder meant, where it reads two ways', () => {
+    const valley = { line: { via: 'crease' as const, at: [0.3, 0.6] as const } };
+    const mountain = { line: { via: 'crease' as const, at: [0.05, 0.1] as const } };
+    const swivel = { kind: 'swivel' as const, via: 'valley-mountain' as const, valley, mountain };
+    const answer = (
+      valleys: [boolean, boolean] | null,
+      picked: 'front' | 'behind' | null = null,
+      valleyOn: 'front' | 'behind' = 'front'
+    ): FoldVertexAnalysed => ({
+      analysis: { kind: 'squash' } as unknown as FoldVertexAnalysed['analysis'],
+      emergents: [],
+      orders: null,
+      ...(valleys ? { valleys, valley_on: valleyOn } : {}),
+      ...(picked ? { valley_picked: picked } : {}),
+    });
+    // Read one way: nothing to choose, the op as asked.
+    const one = answer(null);
+    expect(swivelValleysLanding(one)).toBeNull();
+    expect(swivelValleyOnToFold('behind', one)).toBeNull();
+    const asked = vertexChosenOp(swivel, one, NONE);
+    expect(asked).toMatchObject({ op: swivel, again: false });
+    expect(asked).not.toHaveProperty('valleyOn');
+    // Both land: the folder's, else the layer its picks lie on, else in front.
+    const both = answer([true, true], 'behind');
+    expect(swivelValleysLanding(both)).toEqual([true, true]);
+    expect(swivelValleyOnToFold(null, both)).toBe('behind');
+    expect(swivelValleyOnToFold('front', both)).toBe('front');
+    expect(swivelValleyOnToFold(null, answer([true, true]))).toBe('front');
+    // The picks' layer, behind: the op says so, and its orders are asked of it again.
+    expect(vertexChosenOp(swivel, both, NONE)).toMatchObject({
+      op: { ...swivel, valleyOn: 'behind' },
+      valleyOn: 'behind',
+      again: true,
+    });
+    // In front, as first answered: nothing written, nothing asked again.
+    const front = vertexChosenOp(swivel, both, { ...NONE, swivelValleyOn: 'front' });
+    expect(front).toMatchObject({ op: swivel, valleyOn: 'front', again: false });
+    expect(front?.op).not.toHaveProperty('valleyOn');
+    // A layer that does not land is never taken, the folder's nor the picks'.
+    expect(swivelValleyOnToFold('behind', answer([true, false], 'behind'))).toBe('front');
+    // Answered for the layer behind, the one asked refused: read behind as answered, no second ask.
+    const onlyBehind = answer([false, true], 'front', 'behind');
+    expect(swivelValleyOnToFold(null, onlyBehind)).toBe('behind');
+    expect(vertexChosenOp(swivel, onlyBehind, NONE)).toMatchObject({
+      op: { ...swivel, valleyOn: 'behind' },
+      valleyOn: 'behind',
+      again: false,
+    });
+    // Neither lands: the one answered for, which the engine refuses in its own words.
+    expect(swivelValleyOnToFold(null, answer([false, false], 'behind'))).toBe('front');
+    expect(swivelValleyOnToFold(null, answer([false, false], null, 'behind'))).toBe('behind');
+    // With its other end, the valley asked about is the second swivel's.
+    const otherEnd = { valley: mountain, mountain: valley };
+    const paired = { ...swivel, otherEnd };
+    expect(withAskedValleyOn(paired, 'behind')).toEqual({
+      ...swivel,
+      otherEnd: { ...otherEnd, valleyOn: 'behind' },
+    });
+    expect(
+      withAskedValleyOn({ ...paired, otherEnd: { ...otherEnd, valleyOn: 'behind' } }, 'front')
+    ).toEqual(paired);
+    expect(withAskedValleyOn(paired, null)).toBe(paired);
+    // Any other fold is unchanged.
+    const squash = {
+      kind: 'squash' as const,
+      flap: [0.75, 0.5] as const,
+      direction: 'valley' as const,
+    };
+    expect(withAskedValleyOn(squash, 'behind')).toBe(squash);
+  });
+
+  it('says how the layer a swivel folds its valley on was settled, for the step added', () => {
+    const view = (
+      on: 'front' | 'behind',
+      lands: readonly [boolean, boolean],
+      picked: 'front' | 'behind' | null
+    ) => ({ on, lands, picked });
+    // One reading lands: nothing was chosen.
+    expect(swivelValleyFrom(view('front', [true, false], 'behind'))).toBe('only');
+    expect(swivelValleyFrom(view('behind', [false, true], null))).toBe('only');
+    // Both land: the one its picks lie on, kept or switched from.
+    expect(swivelValleyFrom(view('behind', [true, true], 'behind'))).toBe('picks');
+    expect(swivelValleyFrom(view('front', [true, true], 'front'))).toBe('picks');
+    expect(swivelValleyFrom(view('front', [true, true], 'behind'))).toBe('switched');
+    // Picks that name no layer: in front, kept or switched from.
+    expect(swivelValleyFrom(view('front', [true, true], null))).toBe('fallback');
+    expect(swivelValleyFrom(view('behind', [true, true], null))).toBe('switched');
+  });
+
+  it('asks about a swivel with the points its valley was clicked through, which the step never stores', () => {
+    const valley = {
+      line: {
+        via: 'free' as const,
+        through: [
+          [0, 0.2],
+          [1, 0.4],
+        ] as const,
+      },
+    };
+    const mountain = { line: { via: 'crease' as const, at: [0.05, 0.1] as const } };
+    const swivel = { kind: 'swivel' as const, via: 'valley-mountain' as const, valley, mountain };
+    const clicked = [
+      [0.3, 0.26],
+      [0.6, 0.32],
+    ] as const;
+    const taken = { ...valley, sceneLine: { n: [0, 1], d: 0.2 } as const, picked: clicked };
+    const free = (sheet: readonly [number, number] | null): FoldPick => ({
+      kind: 'free',
+      pane: 'crease-pattern',
+      scene: { x: 0, y: 0 },
+      sheet,
+    });
+    // The valley taken: its own clicks.
+    expect(swivelValleyPicks(undefined, taken, [])).toBe(clicked);
+    expect(swivelValleyPicks(undefined, undefined, [])).toBeUndefined();
+    // At an other end that shares the mountain, the valley the picks locate now: clicks on the paper alone.
+    const sharing = (shared: 'valley' | 'mountain' | 'behind') => ({
+      valley: taken,
+      mountain: taken,
+      valleyOn: 'front' as const,
+      shared,
+      meetingLine: { n: [0, 1], d: 0.2 } as const,
+    });
+    expect(
+      swivelValleyPicks(sharing('mountain'), undefined, [free([0.8, 0.36]), free(null)])
+    ).toEqual([[0.8, 0.36]]);
+    expect(swivelValleyPicks(sharing('mountain'), undefined, [free(null)])).toBeUndefined();
+    expect(swivelValleyPicks(sharing('behind'), taken, [free([0.8, 0.36])])).toBe(clicked);
+    // Sent with a swivel by its valley and mountain alone, and only when there are clicks.
+    expect(withValleyPicks(swivel, clicked)).toEqual({ ...swivel, valleyPicks: clicked });
+    expect(withValleyPicks(swivel, undefined)).toBe(swivel);
+    const squash = {
+      kind: 'squash' as const,
+      flap: [0.75, 0.5] as const,
+      direction: 'valley' as const,
+    };
+    expect(withValleyPicks(squash, clicked)).toBe(squash);
   });
 
   it('steps through the fourth rays that land, round and round', () => {

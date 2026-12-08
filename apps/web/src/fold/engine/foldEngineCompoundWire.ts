@@ -24,7 +24,7 @@
  * Pure types, one table and accessors: no React, no store, no wasm.
  */
 
-import type { FoldChoices, FoldVertexOp } from '../document/foldSequenceDocument';
+import type { FoldChoices } from '../document/foldSequenceDocument';
 import type {
   FoldCrimpAnalysed,
   FoldCrimpReport,
@@ -44,7 +44,11 @@ import {
   type FoldSinkAnalysed,
   type FoldSinkReport,
 } from './foldEngineSinkWire';
-import type { FoldVertexAnalysed, FoldVertexReport } from './foldEngineSquashWire';
+import type {
+  FoldEngineVertexOp,
+  FoldVertexAnalysed,
+  FoldVertexReport,
+} from './foldEngineSquashWire';
 import type {
   FoldRefold,
   FoldReport,
@@ -58,7 +62,11 @@ export type FoldCompoundFamily = 'reverse' | 'crimp' | 'tuck' | 'vertex' | 'sink
 
 /** A compound op as the bridge folds it: the document's, with the tools' additions per family. */
 export type FoldEngineCompoundOp =
-  FoldEngineReverseOp | FoldEngineCrimpOp | FoldEngineTuckOp | FoldVertexOp | FoldEngineSinkOp;
+  | FoldEngineReverseOp
+  | FoldEngineCrimpOp
+  | FoldEngineTuckOp
+  | FoldEngineVertexOp
+  | FoldEngineSinkOp;
 
 export type FoldCompoundOpKind = FoldEngineCompoundOp['kind'];
 
