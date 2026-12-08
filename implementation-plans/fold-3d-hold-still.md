@@ -1045,6 +1045,8 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 ### Wave 1, stage 3 — proof and the final PR (≈2 agent-days)
 
+- [x] The perf bench's `rings` phase and Lane 7's runbook (`claude/fold-3d-hold-still-perf`, 18acf79d4), merged into `claude/fold-3d-hold-still-s3`; only `scripts/perf-3d` and this plan.
+
 - [x] Main merged into the feature at b4e6cbdd7, with `--no-ff`, on `claude/fold-3d-hold-still-s3` (188bdb55c). One file conflicted, `.hashes.json`, where both sides appended keys to each target locale. It was regenerated with `i18n:stamp` over the merged catalogs, and equals the three-way union of both sides' hashes, key for key (55,767 keys).
   - Where main's PRs meet stages 1 and 2, tests run both sides' code (bdd5e6870, c00f3ee12):
     - #759's Import CP Side, with stage 1's `rotate-3d` and Facing you: "Import CP’s dialog Side where 3D models face you" in `foldImportLayerOrder.wasm.test.ts`. After the sheet, a flat fold, a 3D fold and a 3D turn, an Apply showing the back lands showing the back, and the front the front; only the import whose Side was pressed stores `turnedOver`. After a standing root, the import keeps the side the folder sees, the turned model's after a turn, as stage 2's `foldImportUp.wasm.test.ts` asks of a turned model seen straight on. A sequence holding an import turned over and a `rotate-3d` step saves, reads back byte for byte, and replays to the same states.
@@ -1062,14 +1064,31 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - Picked the other way round, the midpoint first, on main's build: on `raise-flap-3d.osf` the corner is not offered either. On the penguin it is, and the line is refused with "This part is still joined along the marked crease, so it can’t fold on this line."
   - Open, for the lead: whether a click on paper no open plane holds should say so, as `fold-tools-on-3d-steps.md` asks of the 3D compound tools ("A later pick on another plane explains which pick to change", line 56).
 
-- [ ] Lane 1: diagram corpus, 0 changed; its one-line summary is ready for the PR.
-- [ ] Lane 2: Fold-linked cards, 0 changed.
-- [ ] Lane 3: the Repeat harness exits 0; 3D rows listed.
-- [ ] Lane 4: changed 3D letters listed.
-- [ ] Lane 5: FOLD export text byte-identical.
-- [ ] Lane 6: pixels identical at the converted cameras and at the front view; flat steps identical.
+Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which also passed `lint:web`, every web unit test (1,611 files; 20,462 tests passed, 1 expected failure, 30 skipped) and `build:web` with its scripts.
+
+- [x] Lane 1: diagram corpus, 0 changed: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`. The 9 are one kind, on both sides: an aux line added inside its sheet leaves the picture as it was, but the step reads out of date. The corpus skips Fold-linked steps (235 here), which Lane 2 covers.
+- [x] Lane 2: Fold-linked cards, 0 changed. 235 cards in 13 files, all folded flat, the only kind the inputs hold: 0 pictures changed (every bitmap and screenshot byte-identical) and 0 outdated flags; both builds show the same 3 cards out of date. Chromium at DPR 1. No input holds a Fold-linked 3D card, so section 8's changes to 3D cards and Pose rest on Lane 8 and the unit tests.
+- [x] Lane 3: the Repeat harness exits 0, over the fixtures and the external corpus (152 files): 123,053 rows a side, every one identical. 3D rows: 687, all from `tests/fixtures/fold-examples`, 29 ready and 658 blocked on both sides, 0 differ, and the 29 ready recipes replay and land.
+  - The default eye differs at all 77 3D parent states (Q2). A Repeat reads it only in R8, which sets an `up` in one recipe on each side (`raise-flap-3d.osf`, steps 1..1), and both sides set the same one.
+  - No input holds a tilt, so the changes that act only on a tilt (`throughTilt`, `repeat_turn_3d`, the tilt-aware eye) rest on their unit tests.
+  - The harness sets its exit code from `identical` alone, though its header also asks for `replaysLand`. Main has the same gap, and it made no difference here.
+- [x] Lane 4: changed 3D letters listed: none. 81 3D steps (79 in nine fixtures, plus the penguin's Collapse and the bench model's fold) were compared on the letter, the strip's and the Step pane's sentences, the badge, the Operation row, the card sentence and the card words: 0 differ.
+  - Only 3 letters depend on the view, all on one state of `raise-flap-3d.osf` (steps 2–4), and that face is seen from the front at both default views. Across the 34 3D states the default eye moved 15–54° (median 20°).
+  - The inputs cannot show a letter changing: none holds a 3D Rotate step, and the external corpus has no 3D step.
+- [x] Lane 5: FOLD export text byte-identical: 192 of 192 exports from 150 files (3,567 path steps; 45 exports have frames off the plane), and 2 of 2 for the owner models.
+- [x] Lane 6: pixels identical at the converted cameras: 0 of 12 differ on `raise-flap-3d.osf`, the bench model and the penguin, at threshold 0. At the front view, every 3D card's bitmap and pane are identical after Home and Fit. Flat steps are identical, 22 of 22 across the flat-only, mixed and penguin sequences and `raise-flap-3d.osf`. Only the 3D default views differ, on purpose (L9).
 - [ ] Lane 7: performance table against the stage-1 feature tree, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
-- [ ] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item.
+  - Measured with 18acf79d4's bench: base 5fe953a08 against 9411f58c8, both on main c60ce1c75 (`same-state.mjs` passed), 3 runs a side in ABBA order. Every phase with no tool in hand is within noise in both engines, except Chromium's switch back to 3D: +3 ms, with the two ranges 1 ms apart. The rings' control rows match the base.
+  - Not met: in Chromium, an orbit of the bench model with Rotate in hand blocks the main thread for 627 ms a second more than the same orbit with no tool, with blocks up to 69 ms, and its present gap p95 is 67 ms against 21 ms. WebKit shows neither. Hover on a ring and the far-half batches draw no 3D frame in either engine. The rings redraw about twice per painted frame. Stage 4, below, fixes it.
+  - The Node bench, main b4e6cbdd7 against b8723d427: the same states (the 3D scene byte for byte) and every timing's range overlaps. The Diagram capture's item count differs (94,151 against 94,127); each build takes its camera from its own default view, so stage 4 checks it at one camera.
+  - The desktop pass is the owner's.
+- [x] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item. 15 items, none failed, in Chromium, WebKit, WebKit with the iPhone 14 profile, and Chromium with real touch: 180 pictures on a private page. No uncaught page errors; the only console error, on main too, is the update check's 403 from GitHub's rate limit.
+- [ ] Stage 4: the rings' cost on an orbit in Chromium.
+  - [ ] A Chrome trace of the orbit with Rotate in hand finds where the main thread's time goes.
+  - [ ] The fix leaves every picture and every ring behaviour as it is.
+  - [ ] One review, one fix.
+  - [ ] Measured again: in hand less the control within noise in Chromium and WebKit, and no phase with no tool in hand moved. The Diagram capture compared at one camera.
+  - [ ] Integration PR into the feature branch.
 - [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
   - [ ] the corpus line;
   - [ ] the harness result;
