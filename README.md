@@ -271,7 +271,11 @@ docker compose up desktop   # http://localhost:6080/vnc.html?autoconnect=1&resiz
 
 The desktop container runs the Linux build of the app on a virtual display and
 shows it in your browser, so it cannot check macOS- or Windows-specific
-behavior. The first start takes several minutes; after changing `docker/` or
+behavior.
+
+Every start compiles the Rust engines before the server comes up, which takes
+several minutes the first time. Until the `VITE … ready` line appears in the
+logs, the browser shows "the page isn't working". After changing `docker/` or
 `rust-toolchain.toml`, rebuild with `docker compose build`.
 
 ### Use the engines from your own code
