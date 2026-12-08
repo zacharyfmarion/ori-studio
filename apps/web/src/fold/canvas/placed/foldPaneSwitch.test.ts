@@ -394,6 +394,37 @@ describe('across 3D states', () => {
     if (shifted.change.kind === 'stay') expect(shifted.change.orbit.roll).toBe(0);
   });
 
+  it('turns on across a re-base from a picture kept a hair off the turntable: a 3D turn’s landing rule is not a re-base’s', () => {
+    // A roll of 1e-7 rad: off the turntable (past 1e-9), and under the 1e-6 rad a 3D turn lands at once within.
+    const motion = foldFrameMotionOf({
+      r: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      t: [0.25, 0, 0],
+    });
+    const orbit = { yaw: 0.8, pitch: -0.7, roll: 1e-7 };
+    const shifted = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        motion: () => motion,
+      })
+    );
+    expect(shifted.change).toMatchObject({
+      kind: 'stay',
+      rebased: true,
+      turnFrom: foldFollowingOrbit(orbit, home, home, motion),
+    });
+    if (shifted.change.kind === 'stay') expect(shifted.change.orbit.roll).toBe(0);
+  });
+
   it('waits for the next state’s own scene before it turns anything', () => {
     expect(
       foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: false, orbit }))

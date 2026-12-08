@@ -291,11 +291,12 @@ export function foldPaneSwitch(
   }
   // The home camera turned with nothing re-based (Turn over, Rotate): turn from the picture on screen.
   // A 3D turn's preview showed the picture its step lands, so the turn left over is none and is not made.
+  // Across a re-base the picture kept turns on to the turntable's view, however little it rolls.
   const turned =
     !rebased && last.homeKey !== input.homeKey
       ? foldPictureKeptOrbit(input.shownOrbit ?? input.orbit, last.home, input.home)
-      : kept;
-  const turnFrom = turned && !isFoldOrbitStill(turned, orbit) ? turned : null;
+      : null;
+  const turnFrom = turned ? (isFoldOrbitStill(turned, orbit) ? null : turned) : kept;
   return {
     next: record(input.pivot),
     change: { kind: 'stay', orbit, rebased, warp: null, turnFrom },
