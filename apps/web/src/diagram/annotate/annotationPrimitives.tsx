@@ -1098,12 +1098,28 @@ export function divisionsCrowded(
 }
 
 /**
- * The annotations a close-up draws again inside it (15f): every one but the
- * close-ups, which never show in each other.
+ * The annotations `closeUp` draws again inside it (15f): every one but the
+ * close-ups, which never show in each other, and the x-rays whose window —
+ * as `drawing`, the step's, draws it, rim and all — lies wholly off its area
+ * (R3-20 A): a surface would paint one only for the ring to clip it away.
  */
-export function closeUpMarks(annotations: readonly DiagramAnnotation[]): DiagramAnnotation[] {
+export function closeUpMarks(
+  annotations: readonly DiagramAnnotation[],
+  drawing: AnnotationDrawing,
+  closeUp: AnnotationCloseUp
+): DiagramAnnotation[] {
+  const { area } = closeUp;
+  const off = new Set(
+    drawing.xRays
+      .filter(
+        ({ window, rim }) =>
+          Math.hypot(window.x - area.x, window.y - area.y) >= window.r + rim.width / 2 + area.r
+      )
+      .map(({ id }) => id)
+  );
   return annotations.filter(
-    (annotation) => !isKnownAnnotation(annotation) || annotation.kind !== 'close-up'
+    (annotation) =>
+      !isKnownAnnotation(annotation) || (annotation.kind !== 'close-up' && !off.has(annotation.id))
   );
 }
 

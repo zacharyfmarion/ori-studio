@@ -1,12 +1,6 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { createElement } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DiagramCloseUpInsides } from '../../components/diagram/DiagramCloseUpInsides';
 import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { PT_PER_MM } from '../../lib/paper/paperSvg';
-import { annotationDrawing } from '../annotate/annotationPrimitives';
-import { CARD_FRAME_PX } from '../annotate/canvasInk';
-import { closeUpInsides } from '../annotate/useCloseUpInsides';
 import {
   createDiagram,
   DEFAULT_DIAGRAM_STYLE,
@@ -19,12 +13,17 @@ import type { FontSubsetter } from '../fonts/fontSubset';
 import { PAD_MM } from '../export/stepFileGeometry';
 import { prepareStepFiles } from '../export/stepFiles';
 import { layoutPicture } from '../pages/pagePictures';
-import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { poseGhostMarkup } from '../zoom/paintZoomed';
-import { markGeometry, viewFrame, viewOfStep } from '../zoom/stepView';
+import { viewOfStep } from '../zoom/stepView';
 import { fromBox, outlineIntoBox } from '../zoom/zoomFrames';
 import { XRAY_CASES, xrayCase } from './xray.cases';
-import { groupsIn, xraySurfaces, xrayWindowsIn, type XRaySurfaceDrawn } from './xray.surfaces';
+import {
+  closeUpsIn,
+  groupsIn,
+  xraySurfaces,
+  xrayWindowsIn,
+  type XRaySurfaceDrawn,
+} from './xray.surfaces';
 import { xraySurfaceOf } from './xrayPaint';
 
 const style = DEFAULT_DIAGRAM_STYLE;
@@ -330,44 +329,75 @@ describe('an x-ray on every surface (Revision 3, 18f)', () => {
     }
   });
 
-  it('is drawn under the step’s marks, and a close-up whose area takes one in shows the picture plain there (R3-20 B)', () => {
+  it('is drawn under the step’s marks, and again inside a close-up whose area takes it in, larger, under the marks there (R3-20 A)', () => {
     const step = xrayCase('crane-marks');
-    const { card, page } = xraySurfaces(step);
+    const { canvas, card, page } = xraySurfaces(step);
     for (const markup of [card.markup, page.markup]) {
-      const windowsEnd = markup.lastIndexOf('data-x-ray-window');
-      // The valley line drawn over the windows, its dashes after them.
-      expect(markup.indexOf('stroke-dasharray')).toBeGreaterThan(windowsEnd);
-      // The close-up's inside, after the windows, draws none of them: no window, no rim.
-      const [closeUp, ...more] = groupsIn(
-        markup,
-        markup.includes('c0-')
-          ? '<g clip-path="url(#c0-annotation-close-up-0)">'
-          : '<g clip-path="url(#annotation-close-up-0)">'
-      );
+      const [inside, ...more] = closeUpsIn(markup);
       expect(more).toEqual([]);
-      expect(markup.indexOf('annotation-close-up-0')).toBeGreaterThan(windowsEnd);
-      // The picture painted again, plain: its faces.
-      expect(closeUp).toMatch(/<path d="M/);
-      expect(closeUp).not.toContain('x-ray');
+      const start = markup.indexOf(inside!);
+      const end = start + inside!.length;
+      // The picture's windows, then the close-up's inside, then the step's marks over both: the valley line's dashes.
+      expect(markup.lastIndexOf('<g data-x-ray-window', start)).toBeGreaterThan(-1);
+      expect(markup.indexOf('stroke-dasharray', end)).toBeGreaterThan(end);
+      // Inside it the picture painted again, its faces; over them the window its area takes in; the marks over that.
+      const window = inside!.indexOf('<g data-x-ray-window');
+      expect(inside!.slice(0, window)).toMatch(/<path d="M/);
+      expect(inside!.indexOf('stroke-dasharray')).toBeGreaterThan(window);
     }
-    // The canvas's close-up draws the step's other marks inside it, and no x-ray among them.
-    const frame = viewFrame(viewOfStep(step), {})!;
-    const layers = markGeometry(step, {}, style).layers;
-    const drawing = annotationDrawing(step.annotations, frame, CARD_FRAME_PX, style, layers);
-    const insides = closeUpInsides({
-      drawing,
-      shown: step.annotations,
-      committed: step.annotations,
-      source: stepPictureSource(step, {}),
-      style,
-      layers,
-      pictureFrame: frame,
-      framePx: CARD_FRAME_PX,
-    });
-    expect(insides).toHaveLength(1);
-    expect(
-      renderToStaticMarkup(createElement(DiagramCloseUpInsides, { insides, style }))
-    ).not.toContain('x-ray');
+    // On every surface, one window inside the close-up: the one its area takes in (`x-2`), not the one off it. Read on
+    // the close-up's frame it is the picture's, in picture units — `scale` times larger — its pens at their print
+    // weight there, as every mark in a close-up is.
+    const picture = readWindow(canvas.windows[1]!, canvas);
+    for (const [where, surface] of [
+      ['canvas', canvas],
+      ['card', card],
+      ['page', page],
+    ] as const) {
+      expect(surface.closeUps, where).toHaveLength(1);
+      const [closeUp] = surface.closeUps;
+      expect(closeUp!.windows, where).toHaveLength(1);
+      expectSameWindow(
+        readWindow(closeUp!.windows[0]!, { frame: closeUp!.frame, unitsPerPt: surface.unitsPerPt }),
+        picture,
+        `${where}’s close-up`
+      );
+    }
+    // The canvas's close-up draws it over the picture and under the marks there, as a page does, and names neither by
+    // an annotation's id: a press there finds the close-up, not what it shows.
+    const [onCanvas] = groupsIn(canvas.markup, '<g data-close-up-inside="close-up">');
+    const image = onCanvas!.indexOf('<image');
+    const window = onCanvas!.indexOf('<g data-x-ray-insides');
+    expect(image).toBeGreaterThan(-1);
+    expect(window).toBeGreaterThan(image);
+    expect(onCanvas!.indexOf('stroke-dasharray')).toBeGreaterThan(window);
+    expect(onCanvas).not.toContain('data-x-ray-inside=');
+    expect(onCanvas).not.toContain('data-annotation-id');
+  });
+
+  it('draws no window inside a close-up whose area takes none in, nor any on a picture with no layers (R3-20 A, R3-18b A)', () => {
+    const step = xrayCase('crane-marks');
+    // The close-up moved off both windows: its inside draws neither.
+    const away: DiagramStep = {
+      ...step,
+      annotations: step.annotations.map((annotation) =>
+        annotation.id === 'close-up'
+          ? { ...(annotation as KnownDiagramAnnotation), from: [0.7, 0.2], to: [1.3, 0.2] }
+          : annotation
+      ),
+    };
+    for (const surface of ['canvas', 'card', 'page'] as const) {
+      const drawn = xraySurfaces(away)[surface];
+      expect(drawn.windows, surface).toHaveLength(2);
+      expect(drawn.closeUps, surface).toHaveLength(1);
+      expect(drawn.closeUps[0]!.windows, surface).toEqual([]);
+    }
+    // Shown as its crease pattern, the close-up shows the picture with no window, as the picture does.
+    const pattern = xraySurfaces(asPattern(step));
+    for (const surface of ['canvas', 'card', 'page'] as const) {
+      expect(pattern[surface].windows, surface).toEqual([]);
+      expect(pattern[surface].closeUps[0]!.windows, surface).toEqual([]);
+    }
   });
 
   it('on an enlarged step, holds its inside to the frame within the frame’s cut, half the cut’s pen in, on every surface', () => {
@@ -389,11 +419,12 @@ describe('an x-ray on every surface (Revision 3, 18f)', () => {
     }
   });
 
-  it('gives every window ids of its own on a page: two windows, two clips', () => {
+  it('gives every window ids of its own on a page: two windows, two clips, and the close-up’s window its own', () => {
     const { page } = xraySurfaces(xrayCase('crane-marks'));
     const ids = [...page.markup.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
     expect(ids).toContain('c0-annotation-x-ray-0-clip');
     expect(ids).toContain('c0-annotation-x-ray-1-clip');
+    expect(ids).toContain('c0-annotation-close-up-0-annotation-x-ray-0-clip');
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -636,10 +667,17 @@ describe('an x-ray off the paper (review of 18f)', () => {
     }).compose(0).svg;
   };
 
-  /** The windows of a surface's markup, each with the picture drawn under it: its faces, in the same units. */
+  /**
+   * The windows of a surface's markup, each with the picture drawn under it:
+   * its faces, in the same units — a close-up's window over the picture the
+   * close-up paints again (R3-20 A).
+   */
   const windowsOver = (markup: string) => {
-    const picture = facePaths(markup.slice(0, markup.indexOf('<g data-x-ray-window')));
-    return xrayWindowsIn(markup).map((window) => offPaper(window, picture));
+    const over = (part: string) => {
+      const picture = facePaths(part.slice(0, part.indexOf('<g data-x-ray-window')));
+      return xrayWindowsIn(part).map((window) => offPaper(window, picture));
+    };
+    return [markup, ...closeUpsIn(markup)].flatMap(over);
   };
 
   it.each(XRAY_CASES.map((entry) => [entry.id, entry.step] as const))(

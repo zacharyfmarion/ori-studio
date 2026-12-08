@@ -2,14 +2,16 @@ import { useId } from 'react';
 import type { CloseUpInside } from '../../diagram/annotate/useCloseUpInsides';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { DiagramAnnotationLayer } from './DiagramAnnotationLayer';
+import { DiagramXRayInsides } from './DiagramXRayInsides';
 
 /**
  * The close-ups' insides on the Annotate canvas (15f), under the marks, as a
  * page paints them (`paintAnnotations`): the page's white, the picture
- * painted again, larger, and the step's other marks with it, clipped to the
- * close-up's ring, which the marks draw over its edge. In the drawing's px,
- * as the marks are. Nothing here is named by an annotation's id: a press
- * finds a close-up by where it is, not by what it shows.
+ * painted again, larger, and the step's other marks with it, over the x-rays'
+ * windows its area takes in (R3-20 A), clipped to the close-up's ring, which
+ * the marks draw over its edge. In the drawing's px, as the marks are.
+ * Nothing here is named by an annotation's id: a press finds a close-up by
+ * where it is, not by what it shows.
  */
 export function DiagramCloseUpInsides({
   insides,
@@ -43,6 +45,7 @@ export function DiagramCloseUpInsides({
                 />
               )}
               <g transform={`translate(${marks.x} ${marks.y})`}>
+                <DiagramXRayInsides insides={inside.xRays} named={false} />
                 <DiagramAnnotationLayer drawing={marks.drawing} style={style} named={false} />
               </g>
             </g>
