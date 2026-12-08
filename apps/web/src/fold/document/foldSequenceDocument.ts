@@ -1149,26 +1149,27 @@ export function isFoldTurnOp<Op extends { readonly kind: string }>(
 }
 
 /**
- * What landed a state, as {@link foldStepLandsStraightOn} reads it: a step
+ * What landed a state, as {@link foldStepLandsAtTurnView} reads it: a step
  * (`FoldStepNode`), or the step a tool is folding (its preview's op). A locked
- * step has no op: this build cannot read it, so it lands nothing straight on.
+ * step has no op: this build cannot read it, so it lands nothing at the turn
+ * view.
  */
 export interface FoldStateLanding {
   readonly op?: { readonly kind: FoldOp['kind'] };
 }
 
 /**
- * Whether the state step `landedBy` lands is seen straight on by default: a
- * 3D turn's, since the turn chose the model's front
- * (`implementation-plans/fold-3d-hold-still.md`, L28). Every other state is
- * seen at its default view (L9), read from the home after earlier turns.
- * Every view that starts there — Fold's default view and Reset view, the
- * strip's card of the state, Repeat's eye on it, a Diagram card's camera and
- * its Pose's Reset (`foldStateHomeView`) — and the letters each reads ask it
- * here, never by an op's kind, so a strip card and its Diagram card see one
- * state one way.
+ * Whether the state step `landedBy` lands is seen at the turn view by default
+ * (`FOLD_TURN_VIEW`: from the front, 50° up, no lean): a 3D turn's, since the
+ * turn chose the model's front (`implementation-plans/fold-3d-hold-still.md`,
+ * L28). Every other state is seen at its default view (D9), read from the
+ * home after earlier turns. Every view that starts there — Fold's default
+ * view and Reset view, the strip's card of the state, Repeat's eye on it, a
+ * Diagram card's camera and its Pose's Reset (`foldStateHomeView`) — and the
+ * letters each reads ask it here, never by an op's kind, so a strip card and
+ * its Diagram card see one state one way.
  */
-export function foldStepLandsStraightOn(landedBy: FoldStateLanding | null | undefined): boolean {
+export function foldStepLandsAtTurnView(landedBy: FoldStateLanding | null | undefined): boolean {
   return landedBy?.op?.kind === 'rotate-3d';
 }
 
@@ -1191,11 +1192,13 @@ export function foldTurn3dAsSaid(turn: FoldTurn3d): FoldTurn3d {
 
 /**
  * A 3D turn that is a 2D turn, as that turn, or null for one that is not
- * (`implementation-plans/fold-3d-hold-still.md`, section 8). Only a turn of
- * one part is one: spin 180 turns the model over side to side, about the
- * vertical; front/back 180 turns it over top to bottom; left/right alone
- * rotates it clockwise by its angle. A turn of two parts, or of front/back or
- * spin by another angle, has no 2D symbol and is drawn and said as itself.
+ * (`implementation-plans/fold-3d-hold-still.md`, section 8, L19). Only a turn
+ * of one part is one, about the table's axes: spin alone rotates the model
+ * counterclockwise by its angle, seen from above, as a 2D Rotate turns the
+ * sheet on the table; left/right 180 turns it over side to side, about the
+ * vertical; front/back 180 turns it over top to bottom. A turn of two parts,
+ * or a tilt by another angle, has no 2D symbol and is drawn and said as
+ * itself.
  *
  * Read as its words say it ({@link foldTurn3dAsSaid}), so a turn whose
  * sentence is a 2D turn's is one to every surface — its label, its badge,
@@ -1203,13 +1206,15 @@ export function foldTurn3dAsSaid(turn: FoldTurn3d): FoldTurn3d {
  */
 export function foldTurn3dKind(turn: FoldTurn3d): TurnKind | null {
   const { frontBack, leftRight, spin } = foldTurn3dAsSaid(turn);
-  if (frontBack === 0 && leftRight === 0)
-    return spin === 180 ? { kind: 'turn-over', axis: 'vertical' } : null;
+  if (frontBack === 0 && leftRight === 0) {
+    const rotate = turnRotationOfDegrees(spin, 'ccw');
+    return rotate ? { kind: 'rotate', rotate } : null;
+  }
+  if (frontBack === 0 && spin === 0)
+    return leftRight === 180 ? { kind: 'turn-over', axis: 'vertical' } : null;
   if (leftRight === 0 && spin === 0)
     return frontBack === 180 ? { kind: 'turn-over', axis: 'horizontal' } : null;
-  if (frontBack !== 0 || spin !== 0) return null;
-  const rotate = turnRotationOfDegrees(leftRight, 'cw');
-  return rotate ? { kind: 'rotate', rotate } : null;
+  return null;
 }
 
 /**

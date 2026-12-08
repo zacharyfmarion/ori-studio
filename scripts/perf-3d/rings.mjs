@@ -41,12 +41,14 @@ export const RING_INK_PROPERTIES = Object.freeze({
 const DEGREE = Math.PI / 180;
 
 /**
- * The camera every row of the phase starts from, set through the pane's
- * set-orbit route (`foldOrbitBenchRoute.ts`) in the facing convention's
- * angles: the default view a state with a raised flap is given
- * (`foldDefaultView`: 30° round from the front view and 20° above it). No ring
- * is edge-on there, so each shows a near half and a far half apart, and the
- * far halves pass behind the paper as well as beside it.
+ * The camera every row of the phase starts from on a facing build (Hold
+ * still's stages 1–4), set through its set-orbit route
+ * (`foldOrbitBenchRoute.ts` there) in that convention's angles: the default
+ * view a state with a raised flap was given there (`foldDefaultView`: 30°
+ * round from the front view and 20° above it). No ring is edge-on there, so
+ * each shows a near half and a far half apart, and the far halves pass behind
+ * the paper as well as beside it. A table build has no route: each row starts
+ * from its default view (`browser.mjs`).
  */
 export const RINGS_CAMERA = Object.freeze({
   yaw: 30 * DEGREE,

@@ -1617,12 +1617,18 @@ export function useFoldCanvasVerbs(
         const current = state();
         // Rotate on a 3D state adds the turn pending on the picture shown, as one step (fold-3d-hold-still.md §5),
         // and nothing else: the flat Rotate's path has no step here, and would queue one for a flat state later.
+        // Once the step is added Rotate is put down, as the flat Rotate's Apply puts it down (L30).
         if (current.tool === 'rotate' && live.current.view.placed) {
           const turn = foldTurnVerbs();
           return (
             turn !== null &&
             !live.current.session.readOnly &&
-            turn.apply((op) => live.current.session.commitStep(op))
+            turn.apply(
+              (op) => live.current.session.commitStep(op),
+              () => {
+                tools.putDown();
+              }
+            )
           );
         }
         // The sequence tools commit their own steps: Repeat prepares, chooses

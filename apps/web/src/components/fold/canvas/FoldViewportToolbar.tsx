@@ -1,18 +1,17 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
+import { ArrowDownToDot, Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
 import type { LayerSpreadToggle } from '../../../cp-workspace/folded/layerSpreadControls';
 import type { FoldPaneDisplay } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldViewAction } from '../../../fold/canvas/placed/foldViewVerbs';
 import { ViewportToolbar, type ViewportToolbarGroupSpec } from '../../panels/ViewportToolbar';
 import { ViewportToolbarOverflowMenu } from '../../panels/ViewportToolbarOverflowMenu';
 import type { ViewportToolbarAction } from '../../panels/viewportToolbarLayout';
-import { FrontViewIcon } from '../../ui/FrontViewIcon';
 import { FoldFlatCreasesIcon } from './FoldFlatCreasesIcon';
 
 const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
-  // Front view, by its old id: a Fold step's Pose draws the same mark for it.
-  'top-view': <FrontViewIcon size={14} />,
+  // The mark a Fold step's Pose draws for View From Above (`DiagramLinkedPoseControls`): one concept, one mark.
+  'top-view': <ArrowDownToDot size={14} />,
   'reset-view': <RotateCcw size={14} />,
   'face-paper': <Focus size={14} />,
 };
@@ -31,7 +30,7 @@ const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
  * starred tools and the pane switch); the display switches and Fit are in its
  * `⋯` menu, the zoom left to a pinch.
  *
- * On a 3D state the 3D views (`views`: Front view, Reset view, Face this paper,
+ * On a 3D state the 3D views (`views`: Top view, Reset view, Face this paper,
  * `foldViewActions`) are in a `⋯` menu of their own at the bar's end; on touch,
  * in the bar's own `⋯` menu with what else collapsed.
  */

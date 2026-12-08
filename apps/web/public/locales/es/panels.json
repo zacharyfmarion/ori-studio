@@ -1646,7 +1646,6 @@
       "foldPercent": "Porcentaje de plegado",
       "foldStep": "Plegar un paso",
       "front": "Anverso",
-      "frontView": "Ver de frente",
       "heldFace": "Cara fija",
       "heldFaceAutoHint": "Fija la misma cara que en Editar",
       "heldFacePick": "Elegir",
@@ -2021,11 +2020,11 @@
       "view3d": {
         "facePaper": "Mirar este papel de frente",
         "facePaperTitle": "Girar para mirar de frente el papel bajo el puntero",
-        "front": "Vista frontal",
-        "frontTitle": "Mirar de frente la cara fija, tal como la muestra el paso",
         "menu": "Vista 3D",
         "reset": "Restablecer vista",
-        "resetTitle": "Girar a la vista propia del paso: de frente, o inclinada hacia su última solapa levantada"
+        "resetTitle": "Volver a la vista propia del paso, inclinada hacia su última solapa levantada",
+        "top": "Vista superior",
+        "topTitle": "Mirar el modelo desde arriba, tal como lo muestra el paso"
       },
       "view3dUnavailable": "Este navegador no puede dibujar el modelo en 3D"
     },
@@ -3093,8 +3092,6 @@
         "backRight": "Girar: inclinar {{frontBack}}° hacia atrás y {{leftRight}}° hacia la derecha.",
         "backRightCcw": "Girar: inclinar {{frontBack}}° hacia atrás y {{leftRight}}° hacia la derecha, y rotar {{spin}}° en sentido antihorario.",
         "backRightCw": "Girar: inclinar {{frontBack}}° hacia atrás y {{leftRight}}° hacia la derecha, y rotar {{spin}}° en sentido horario.",
-        "ccw": "Girar: rotar {{spin}}° en sentido antihorario.",
-        "cw": "Girar: rotar {{spin}}° en sentido horario.",
         "front": "Girar: inclinar {{frontBack}}° hacia delante.",
         "frontCcw": "Girar: inclinar {{frontBack}}° hacia delante y rotar {{spin}}° en sentido antihorario.",
         "frontCw": "Girar: inclinar {{frontBack}}° hacia delante y rotar {{spin}}° en sentido horario.",
@@ -3104,8 +3101,10 @@
         "frontRight": "Girar: inclinar {{frontBack}}° hacia delante y {{leftRight}}° hacia la derecha.",
         "frontRightCcw": "Girar: inclinar {{frontBack}}° hacia delante y {{leftRight}}° hacia la derecha, y rotar {{spin}}° en sentido antihorario.",
         "frontRightCw": "Girar: inclinar {{frontBack}}° hacia delante y {{leftRight}}° hacia la derecha, y rotar {{spin}}° en sentido horario.",
+        "left": "Girar: inclinar {{leftRight}}° hacia la izquierda.",
         "leftCcw": "Girar: inclinar {{leftRight}}° hacia la izquierda y rotar {{spin}}° en sentido antihorario.",
         "leftCw": "Girar: inclinar {{leftRight}}° hacia la izquierda y rotar {{spin}}° en sentido horario.",
+        "right": "Girar: inclinar {{leftRight}}° hacia la derecha.",
         "rightCcw": "Girar: inclinar {{leftRight}}° hacia la derecha y rotar {{spin}}° en sentido antihorario.",
         "rightCw": "Girar: inclinar {{leftRight}}° hacia la derecha y rotar {{spin}}° en sentido horario.",
         "slight": "Girar ligeramente."

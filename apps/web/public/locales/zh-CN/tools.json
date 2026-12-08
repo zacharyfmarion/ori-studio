@@ -444,12 +444,12 @@
     },
     "keys": {
       "facePaper": "正对此纸面",
-      "frontView": "正视图",
       "nextBranch": "下一个分支",
       "nextStep": "下一步",
       "previousBranch": "上一个分支",
       "previousStep": "上一步",
-      "resetView": "重置 3D 视图"
+      "resetView": "重置 3D 视图",
+      "topView": "俯视图"
     },
     "latch": {
       "freePoint": "自由点"

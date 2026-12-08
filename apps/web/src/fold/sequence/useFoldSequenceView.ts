@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useKeptAtCommit } from '../../hooks/useKeptAtCommit';
 import {
-  foldStepLandsStraightOn,
+  foldStepLandsAtTurnView,
   type FoldPaper,
   type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
@@ -80,12 +80,12 @@ export function useFoldSequenceView(): FoldSequenceView {
   const frames = useMemo(() => allFrames.slice(0, entries.length), [allFrames, entries.length]);
   const pendingFrame = allFrames[entries.length] ?? null;
   // The 3D states' faces as their pictures show them: what a 3D step's letter is said by. A state a 3D turn
-  // landed is pictured straight on (L28). The pending state's are read by no step: it is no step's parent.
-  const straightOn = useMemo(
-    () => entries.map((entry) => foldStepLandsStraightOn(entry.node)),
+  // landed is pictured at the turn view (L28). The pending state's are read by no step: it is no step's parent.
+  const atTurnView = useMemo(
+    () => entries.map((entry) => foldStepLandsAtTurnView(entry.node)),
     [entries]
   );
-  const sides = useFoldPlacedSides(states, straightOn);
+  const sides = useFoldPlacedSides(states, atTurnView);
 
   const words = useMemo(
     () =>

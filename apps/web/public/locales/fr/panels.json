@@ -1646,7 +1646,6 @@
       "foldPercent": "Pourcentage de pliage",
       "foldStep": "Plier d’un pas",
       "front": "Recto",
-      "frontView": "Voir de face",
       "heldFace": "Face immobile",
       "heldFaceAutoHint": "Immobilise la même face que dans Édition",
       "heldFacePick": "Choisir",
@@ -2021,11 +2020,11 @@
       "view3d": {
         "facePaper": "Voir ce papier de face",
         "facePaperTitle": "Tourner pour regarder de face le papier sous le pointeur",
-        "front": "Vue de face",
-        "frontTitle": "Regarder la face immobile de face, telle que l’étape la montre",
         "menu": "Vue 3D",
         "reset": "Réinitialiser la vue",
-        "resetTitle": "Tourner vers la vue propre à l’étape : de face, ou inclinée vers son dernier rabat relevé"
+        "resetTitle": "Revenir à la vue propre à l’étape, inclinée vers son dernier rabat relevé",
+        "top": "Vue de dessus",
+        "topTitle": "Regarder le modèle d’en haut, tel que l’étape le montre"
       },
       "view3dUnavailable": "Ce navigateur ne peut pas dessiner le modèle en 3D"
     },
@@ -3093,8 +3092,6 @@
         "backRight": "Tourner : incliner de {{frontBack}}° vers l’arrière et de {{leftRight}}° vers la droite.",
         "backRightCcw": "Tourner : incliner de {{frontBack}}° vers l’arrière et de {{leftRight}}° vers la droite, pivoter de {{spin}}° dans le sens antihoraire.",
         "backRightCw": "Tourner : incliner de {{frontBack}}° vers l’arrière et de {{leftRight}}° vers la droite, pivoter de {{spin}}° dans le sens horaire.",
-        "ccw": "Tourner : pivoter de {{spin}}° dans le sens antihoraire.",
-        "cw": "Tourner : pivoter de {{spin}}° dans le sens horaire.",
         "front": "Tourner : incliner de {{frontBack}}° vers l’avant.",
         "frontCcw": "Tourner : incliner de {{frontBack}}° vers l’avant, pivoter de {{spin}}° dans le sens antihoraire.",
         "frontCw": "Tourner : incliner de {{frontBack}}° vers l’avant, pivoter de {{spin}}° dans le sens horaire.",
@@ -3104,8 +3101,10 @@
         "frontRight": "Tourner : incliner de {{frontBack}}° vers l’avant et de {{leftRight}}° vers la droite.",
         "frontRightCcw": "Tourner : incliner de {{frontBack}}° vers l’avant et de {{leftRight}}° vers la droite, pivoter de {{spin}}° dans le sens antihoraire.",
         "frontRightCw": "Tourner : incliner de {{frontBack}}° vers l’avant et de {{leftRight}}° vers la droite, pivoter de {{spin}}° dans le sens horaire.",
+        "left": "Tourner : incliner de {{leftRight}}° vers la gauche.",
         "leftCcw": "Tourner : incliner de {{leftRight}}° vers la gauche, pivoter de {{spin}}° dans le sens antihoraire.",
         "leftCw": "Tourner : incliner de {{leftRight}}° vers la gauche, pivoter de {{spin}}° dans le sens horaire.",
+        "right": "Tourner : incliner de {{leftRight}}° vers la droite.",
         "rightCcw": "Tourner : incliner de {{leftRight}}° vers la droite, pivoter de {{spin}}° dans le sens antihoraire.",
         "rightCw": "Tourner : incliner de {{leftRight}}° vers la droite, pivoter de {{spin}}° dans le sens horaire.",
         "slight": "Tourner légèrement."

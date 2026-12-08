@@ -54,10 +54,11 @@
 //             tool, one with Rotate in hand and one ring drag, each under a
 //             Chrome trace (rings-trace-<kind>.json), and where the page's
 //             main thread spent each (trace.mjs, `traceMainThread`)
-//   pixels    the 3D layer's bitmap at the 12 fixed cameras (cameras.mjs), each
-//             set through the pane's set-orbit route (`foldOrbitBenchRoute.ts`,
-//             armed by the `oristudio:perf-3d` switch this driver sets); a
-//             build from before the route reaches them by a drag
+//   pixels    the 3D layer's bitmap at the 12 fixed cameras (cameras.mjs): a
+//             table build (main's frame) dragged to each from Top view; a
+//             facing build (Hold still's stages 1–4) set to each through its
+//             set-orbit route (`foldOrbitBenchRoute.ts` there, armed by the
+//             `oristudio:perf-3d` switch this driver sets)
 //   diagram   From Fold... -> Finished -> Add step (3 times); Pose open; Pose
 //             orbit (3 s); a drag that rests with the button down; release;
 //             the stored picture after a fixed Pose drag; Pages zoom and scroll
@@ -207,8 +208,9 @@ const context = await browser.newContext({
   serviceWorkers: 'block',
 });
 await context.addInitScript({ path: join(here, 'browser', 'inject.js') });
-// The switch that arms the pane's set-orbit route (`foldOrbitBenchRoute.ts`),
-// before the app reads it; a build from before the route ignores it.
+// The switch that arms a facing build's set-orbit route (Hold still's stages
+// 1–4, `foldOrbitBenchRoute.ts` there), before the app reads it; a table build
+// has no route and ignores it.
 await context.addInitScript(() => {
   try {
     localStorage.setItem('oristudio:perf-3d', '1');
@@ -1093,7 +1095,7 @@ await phase('pixels', async (entry) => {
     });
   const rows = (entry.rows = []);
   // The same 2D frame whatever ran before (zoom and pan move it): the held
-  // face straight on (Home: Front view, before Facing you Top view, the same
+  // face straight on (Home: Top view; a facing build's Front view, the same
   // camera), then Fit.
   await pressKey('Home');
   await settle(800, 1500);

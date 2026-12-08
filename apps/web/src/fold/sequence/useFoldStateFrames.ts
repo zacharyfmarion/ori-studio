@@ -32,13 +32,13 @@ const MAX_FRAMES = 192;
 
 /**
  * A 3D state's sides at each eye its card can be drawn from (`foldCardEye`):
- * its default view's, and straight on, where a state a 3D turn landed is seen
- * (`implementation-plans/fold-3d-hold-still.md`, L28). A handle names a state,
- * not the step that landed it, so both are kept and the step picks.
+ * its default view's, and the turn view's, where a state a 3D turn landed is
+ * seen (`implementation-plans/fold-3d-hold-still.md`, L28). A handle names a
+ * state, not the step that landed it, so both are kept and the step picks.
  */
 interface FoldPlacedSidesByEye {
   readonly atDefault: FoldPlacedSides;
-  readonly straightOn: FoldPlacedSides;
+  readonly atTurnView: FoldPlacedSides;
 }
 
 /**
@@ -70,19 +70,19 @@ function sidesOf(scene: FoldStateScene): FoldPlacedSidesByEye | null {
   let sides = sidesFrom.get(scene);
   if (sides === undefined) {
     const atDefault = foldPlacedSides(scene, foldCardEye(false));
-    const straightOn = foldPlacedSides(scene, foldCardEye(true));
-    sides = atDefault && straightOn ? { atDefault, straightOn } : null;
+    const atTurnView = foldPlacedSides(scene, foldCardEye(true));
+    sides = atDefault && atTurnView ? { atDefault, atTurnView } : null;
     sidesFrom.set(scene, sides);
   }
   return sides;
 }
 
-/** The sides a state's card shows: straight on for a state a 3D turn landed (`foldStepLandsStraightOn`). */
-const seenBy = (sides: FoldPlacedSidesByEye | null, straightOn: boolean | undefined) =>
-  sides ? (straightOn ? sides.straightOn : sides.atDefault) : null;
+/** The sides a state's card shows: the turn view's for a state a 3D turn landed (`foldStepLandsAtTurnView`). */
+const seenBy = (sides: FoldPlacedSidesByEye | null, atTurnView: boolean | undefined) =>
+  sides ? (atTurnView ? sides.atTurnView : sides.atDefault) : null;
 
-/** No state seen straight on: one array for every caller that says none, so a memo keeps. */
-const NONE_STRAIGHT_ON: readonly boolean[] = [];
+/** No state seen at the turn view: one array for every caller that says none, so a memo keeps. */
+const NONE_AT_TURN_VIEW: readonly boolean[] = [];
 
 /**
  * A flat state's frame. A 3D state has none: a frame reads its paper on the
@@ -189,14 +189,14 @@ export function useFoldStateFrames(
 
 /**
  * The sides of these states as their cards show them, in order: a 3D state's
- * (`foldPlacedSides`) at its default view, or straight on where `straightOn`
- * says a 3D turn landed it (`foldStepLandsStraightOn`, L28); null for a flat
- * state, one not held yet — it is asked for, as its frame would be — and for
- * no state.
+ * (`foldPlacedSides`) at its default view, or at the turn view where
+ * `atTurnView` says a 3D turn landed it (`foldStepLandsAtTurnView`, L28); null
+ * for a flat state, one not held yet — it is asked for, as its frame would
+ * be — and for no state.
  */
 export function useFoldPlacedSides(
   states: readonly (FoldEngineStateHandle | null)[],
-  straightOn: readonly boolean[] = NONE_STRAIGHT_ON
+  atTurnView: readonly boolean[] = NONE_AT_TURN_VIEW
 ): (FoldPlacedSides | null)[] {
   const session = foldSession();
   const placed = useStore(frames, (snapshot) => snapshot.placed);
@@ -208,10 +208,10 @@ export function useFoldPlacedSides(
       states.map((state, index) => {
         if (!state) return null;
         const held = placed.get(handleKey(state));
-        if (held) return seenBy(held, straightOn[index]);
+        if (held) return seenBy(held, atTurnView[index]);
         const scene = session.peek(state, FOLD_SCENE_QUERY);
-        return scene ? seenBy(sidesOf(scene.value), straightOn[index]) : null;
+        return scene ? seenBy(sidesOf(scene.value), atTurnView[index]) : null;
       }),
-    [session, placed, states, straightOn]
+    [session, placed, states, atTurnView]
   );
 }

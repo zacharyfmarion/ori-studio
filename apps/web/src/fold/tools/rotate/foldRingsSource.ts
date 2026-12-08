@@ -10,8 +10,9 @@
  * (the orbit's turn alone, `foldOrbitRotation`), the fields' turn that nests
  * them, and their radius — and when a frame is painted, the rings are drawn
  * at the camera it was painted with, from what was said with that camera
- * (matched by its rotation, to 1e-12). A frame of a camera asked for before
- * the rings were up draws none.
+ * (matched by its rotation, to 1e-12: `foldAskedCameras`, which the floor's
+ * frames take too). A frame of a camera asked for before the rings were up
+ * draws none.
  *
  * The rings are told only when they would be drawn differently: a frame
  * painted at the camera they were drawn at, from an ask equal to theirs, tells
@@ -26,30 +27,16 @@
  * Outside React: the frames come in at the worker's rate.
  */
 import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
+import { foldAskedCameras } from '../../canvas/placed/foldAskedCameras';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import type { FoldRing } from './foldTurnGimbal';
 import { foldRingsDrawn, type FoldRingsDrawn } from './foldRotateRings';
 
 /** What the rings need of a camera the pane asked for, beyond the camera. */
 interface FoldRingsAsked {
-  /** The camera's rotation, as the frame painted with it reports it. */
-  rotation: readonly number[];
   room: Mat3;
   turn: FoldTurn3d;
   radius: number;
-}
-
-/** How many cameras asked for, not yet painted, are kept: the worker is never more than a few behind. */
-const KEPT = 8;
-
-const SAME_ROTATION = 1e-12;
-
-function sameRotation(a: readonly number[], b: readonly number[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (!(Math.abs(a[i]! - b[i]!) <= SAME_ROTATION)) return false;
-  }
-  return true;
 }
 
 /** Equal exactly: a number, or an array of numbers element for element. */
@@ -88,29 +75,17 @@ export interface FoldRingsSource {
 }
 
 export function foldRingsSource(): FoldRingsSource {
-  let queue: FoldRingsAsked[] = [];
+  const asks = foldAskedCameras<FoldRingsAsked>();
   let drawn: FoldRingsDrawn | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of listeners) listener();
   };
   return {
-    asked: (rotation, room, turn, radius) => {
-      queue.push({ rotation: [...rotation], room, turn, radius });
-      if (queue.length > KEPT) queue = queue.slice(queue.length - KEPT);
-    },
+    asked: (rotation, room, turn, radius) => asks.ask(rotation, { room, turn, radius }),
     painted: (camera) => {
-      let at = -1;
-      for (let i = queue.length - 1; i >= 0; i -= 1) {
-        if (sameRotation(queue[i]!.rotation, camera.rotation)) {
-          at = i;
-          break;
-        }
-      }
-      if (at < 0) return;
-      const asked = queue[at]!;
-      // Cameras asked for before this one are never painted now; this one may be again (a pan).
-      queue = queue.slice(at);
+      const asked = asks.painted(camera.rotation);
+      if (!asked) return;
       // Drawn already, at this camera from this ask: drawing again would change nothing.
       if (
         drawn &&
@@ -124,7 +99,7 @@ export function foldRingsSource(): FoldRingsSource {
       tell();
     },
     clear: () => {
-      queue = [];
+      asks.clear();
       if (drawn === null) return;
       drawn = null;
       tell();

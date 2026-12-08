@@ -11,7 +11,8 @@ import type {
   LayerOpenOutcome,
   LayerStacks,
 } from '../../layer-order/engine/layerOrderWire';
-import { FOLD_FRONT_VIEW, type FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
+import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
+import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import {
@@ -62,7 +63,7 @@ import { foldCursorReady } from './foldSessionWaits';
  * that spot lands for one of its orders, keeping the spot; after a step the
  * opening offers no pin.
  *
- * And the dialog's Side where Fold shows 3D models facing you
+ * And the dialog's Side after 3D models and 3D turns
  * (`implementation-plans/fold-3d-hold-still.md`): after the sheet, a flat
  * fold, a 3D fold, a 3D turn, and a 3D turn that shows the eye the table's
  * underside, so that the import lays back face on from below (L13), an
@@ -571,25 +572,29 @@ const LIFT: FoldPlainOp = {
   angle: 45,
 };
 
-/** The model turned `spin` degrees about the display's vertical. */
-const spun = (spin: number): FoldRotate3dOp => ({
+/**
+ * The model tilted `degrees` to the right, about the table's front-to-back
+ * line: stage 1–4's spin about the display's vertical, re-expressed in the
+ * table's angles (section 15), so the same turn of the model.
+ */
+const tilted = (degrees: number): FoldRotate3dOp => ({
   kind: 'rotate-3d',
-  turn: { frontBack: 0, leftRight: 0, spin },
+  turn: { frontBack: 0, leftRight: degrees, spin: 0 },
 });
 
 const raised = step('fstep-1', null, RAISE);
 const lifted = step('fstep-2', 'fstep-1', LIFT);
 /**
- * A quarter turn, one way or the other: seen straight on, as a turned state
- * is (L28), the standing root that was edge on to the eye then faces it with
- * one side or the other. The table is then edge on to the eye, so an import
- * after it lays back to the view the model had before the turn (L13's tie),
- * never turned over.
+ * A quarter tilt, one way or the other: seen at the turn view, as a turned
+ * state is (L28), the standing root that was edge on to the eye then faces it
+ * with one side or the other. The table is then edge on to the eye, so an
+ * import after it lays back to the view the model had before the turn (L13's
+ * tie), never turned over.
  */
-const turnedLeft = step('fstep-3', 'fstep-2', spun(90));
-const turnedRight = step('fstep-3', 'fstep-2', spun(-90));
+const tiltedRight = step('fstep-3', 'fstep-2', tilted(90));
+const tiltedLeft = step('fstep-3', 'fstep-2', tilted(-90));
 /**
- * Turned past a quarter, the model shows the eye the table's underside, so
+ * Tilted past a quarter, the model shows the eye the table's underside, so
  * an import after it lays back face on from below, turned over (L13): the
  * engine's own case (`after_a_state_turned_in_3d_the_import_is_seen_face_on`
  * in `spatial_return_import.rs`).
@@ -607,15 +612,15 @@ const AFTER: readonly {
   { name: 'a flat fold', steps: [step('fstep-1', null, valleyAt(0.5))] },
   { name: 'a 3D fold, its root on the table', steps: [raised] },
   { name: 'a 3D fold, its root standing', steps: [raised, lifted] },
-  { name: 'a 3D turn', steps: [raised, lifted, turnedLeft] },
+  { name: 'a 3D turn', steps: [raised, lifted, tiltedRight] },
   {
     name: 'a 3D turn showing the underside',
-    steps: [raised, step('fstep-2', 'fstep-1', spun(UNDERSIDE))],
+    steps: [raised, step('fstep-2', 'fstep-1', tilted(UNDERSIDE))],
     fromBelow: true,
   },
   {
     name: 'a 3D turn showing the underside, its root standing',
-    steps: [raised, lifted, step('fstep-3', 'fstep-2', spun(UNDERSIDE))],
+    steps: [raised, lifted, step('fstep-3', 'fstep-2', tilted(UNDERSIDE))],
     fromBelow: true,
   },
 ];
@@ -728,7 +733,7 @@ async function viewedSide(
 }
 
 describe.skipIf(!available)(
-  'Import CP’s dialog Side where 3D models face you, over the built bridge',
+  'Import CP’s dialog Side after 3D models and 3D turns, over the built bridge',
   () => {
     for (const { name, steps, fromBelow = false } of AFTER) {
       it(`after ${name}: the dialog showing the back lands showing the back, and the front the front`, async () => {
@@ -768,23 +773,23 @@ describe.skipIf(!available)(
       const flat = sessionAfter(wasm, onTable);
       await importAfter(flat.session, otherSide);
       expect(importOp(flat.source, onTable.length + 1)).not.toHaveProperty('up');
-      // Straight on and not turned, the standing root is edge on to the eye: no side to keep.
+      // At the turn view and not turned, the standing root is edge on to the eye: no side to keep.
       const standing = [raised, lifted];
-      expect(await viewedSide(sessionAfter(wasm, standing).session, { ...FOLD_FRONT_VIEW })).toBe(
+      expect(await viewedSide(sessionAfter(wasm, standing).session, { ...FOLD_TURN_VIEW })).toBe(
         null
       );
       const ups: FoldPaperSide[] = [];
-      for (const steps of [standing, [...standing, turnedLeft], [...standing, turnedRight]]) {
+      for (const steps of [standing, [...standing, tiltedRight], [...standing, tiltedLeft]]) {
         const { source, session } = sessionAfter(wasm, steps);
         // Before the first orbit, the side the pane's own default view sees: L9's view of the
-        // standing root, and straight on at a turned model.
+        // standing root, and the turn view at a turned model.
         const seen = await viewedSide(session);
         if (!seen) throw new Error(`after ${steps.length} steps: no side seen`);
         await importAfter(session, otherSide);
         expect(importOp(source, steps.length + 1)).toMatchObject({ up: seen, turnedOver: true });
         ups.push(seen);
       }
-      // Turned a quarter one way or the other, the model shows the eye the root's two sides.
+      // Tilted a quarter one way or the other, the model shows the eye the root's two sides.
       expect(ups[2]).toBe(otherSide(ups[1]!));
     });
 

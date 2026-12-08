@@ -6,8 +6,9 @@
  * left/right toward the left, a negative spin clockwise.
  *
  * - **A 2D turn reads as one.** A turn that is a turn over or a rotation
- *   (`foldTurn3dKind`) says that turn's name, as its Diagram card draws its
- *   symbol: "Turn over, side to side." That reading is made as near as the
+ *   (`foldTurn3dKind`: spin alone, or a tilt of 180° alone) says that turn's
+ *   name, as its Diagram card draws its symbol: "Turn over, side to side."
+ *   So spin alone has no sentence here. That reading is made as near as the
  *   words say angles, to a hundredth of a degree (`foldTurn3dAsSaid`), for
  *   the sentence, the label, the badge and the card alike: a part that rounds
  *   to 0° is not named.
@@ -63,14 +64,18 @@ export function turn3dSentence(t: TFunction, turn: FoldTurn3d): string {
         'Rotate: tilt {{frontBack}}° toward the back.',
         angles
       );
-    case 'ccw':
+    case 'left':
       return t(
-        'panels:fold.sentence.turn3d.ccw',
-        'Rotate: spin {{spin}}° counterclockwise.',
+        'panels:fold.sentence.turn3d.left',
+        'Rotate: tilt {{leftRight}}° toward the left.',
         angles
       );
-    case 'cw':
-      return t('panels:fold.sentence.turn3d.cw', 'Rotate: spin {{spin}}° clockwise.', angles);
+    case 'right':
+      return t(
+        'panels:fold.sentence.turn3d.right',
+        'Rotate: tilt {{leftRight}}° toward the right.',
+        angles
+      );
     case 'frontLeft':
       return t(
         'panels:fold.sentence.turn3d.frontLeft',
@@ -192,7 +197,7 @@ export function turn3dSentence(t: TFunction, turn: FoldTurn3d): string {
         angles
       );
     default:
-      // Left/right alone is a rotation, said above; no part at all turns by less than the words say.
+      // Spin alone is a rotation, said above; no part at all turns by less than the words say.
       return t('panels:fold.sentence.turn3d.slight', 'Rotate slightly.');
   }
 }

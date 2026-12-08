@@ -214,11 +214,12 @@ engine.
 The 12 fixed cameras (`cameras.mjs`) are rotations of the display frame:
 eight around from above the table at two tilts and four from below, as the
 bench first set them. A checkout's Fold orbit angles mean one of two things.
-Before Facing you (`implementation-plans/fold-3d-hold-still.md`) the orbit
-turned from the top view (`FACE_ON`, the "table" convention); since then it
-turns from the front view, the held face upright (`FACING`, "facing"). The
-same angles are another camera in each, so every script gives a checkout the
-angles that draw the 12 rotations in its own convention, read from whether its
+Main's orbit turns from the top view (`FACE_ON`, the "table" convention). Hold
+still's stages 1–4 (`implementation-plans/fold-3d-hold-still.md`, "Facing
+you") turned it from the front view, the held face upright (`FACING`,
+"facing"); stage 5 went back to the table (section 15). The same angles are
+another camera in each, so every script gives a checkout the angles that draw
+the 12 rotations in its own convention, read from whether its
 `foldPlacedCamera.ts` has `FACING` (`lib.mjs`, `orbitConvention`). Two
 checkouts' 3D-layer pictures, and `client.mjs`'s frames, then compare at the
 same cameras.
@@ -226,13 +227,13 @@ same cameras.
 - `client.mjs` and `engine.mjs` read the convention from `build.json`; run
   `setup.mjs` again for a build that has none.
 - `records.mjs` hands the angles to the records page's `capture`.
-- `browser.mjs` sets the live pane through its set-orbit route
-  (`window.__oriFoldOrbit`, `foldOrbitBenchRoute.ts`). The route exists only
-  while localStorage's `oristudio:perf-3d` is `1`, which the driver sets
-  before the app loads. A build from before the route is in the table
-  convention, where none of the cameras rolls, and is dragged to each from
-  Top view (`-yaw/0.01` by `pitch/0.01` CSS px, the orbit's sensitivity); in
-  the facing convention ten of the twelve roll, which no drag reaches.
+- `browser.mjs` drags a table build to each camera from Top view (`-yaw/0.01`
+  by `pitch/0.01` CSS px, the orbit's sensitivity): none of them rolls in
+  that convention. In the facing convention ten of the twelve roll, which no
+  drag reaches, so a facing build is set through its set-orbit route
+  (`window.__oriFoldOrbit`, that build's `foldOrbitBenchRoute.ts`, which went
+  with Facing you, L36). The route exists only while localStorage's
+  `oristudio:perf-3d` is `1`, which the driver sets before the app loads.
 - A build kept outside `<checkout>/apps/web/dist` takes `--repo <checkout>`,
   the checkout it was built from. A build whose route does not match its
   checkout's convention is refused.
@@ -247,10 +248,10 @@ capture draws one there too. A drag is the same pointer move on both sides,
 but it turns the eye about the paper's normal in a table build and about the
 paper's up in a facing one. So between a table build and a facing build these
 phases time different camera paths over different pictures. Measure a change
-against a base in its own convention: for Hold still on 3D models, the feature
-branch with Facing you merged, not main
-(`implementation-plans/fold-3d-hold-still.md`, Lane 7). Main's figures are a
-reference only.
+against a base in its own convention: for Hold still on 3D models, stages 1–4
+against the feature branch with Facing you merged, and from stage 5, in main's
+frame again, against main (`implementation-plans/fold-3d-hold-still.md`, Lane
+7 and L36).
 
 ### Rotate in hand: `rings`
 
@@ -260,10 +261,10 @@ page: the 3D window with the rings' two canvases
 (`canvas[data-fold-rings="near"]` over the paper, `"far"` under it), or, on a
 build from before the rings, the 2D Rotate window. The checkout given to
 `--repo` must agree (it has `FoldRotateRings.tsx` or not), or the run is
-refused (`rings.mjs`, `ringsBuildOf`). Every row starts from one camera,
-`RINGS_CAMERA` (30° round from the front view and 20° above it, a raised
-flap's default view), set through the set-orbit route; a build without the
-route starts each row from its default view instead.
+refused (`rings.mjs`, `ringsBuildOf`). On a facing build every row starts
+from one camera, `RINGS_CAMERA` (30° round from the front view and 20° above
+it, a raised flap's default view there), set through the set-orbit route; a
+table build has no route, and starts each row from its default view instead.
 
 Three rounds, each of these rows in turn:
 

@@ -4,17 +4,30 @@
  * rotation they make, the angles of a rotation, and the rings they are turned
  * by.
  *
- * Everything is in the display axes of the state turned — x right, y up, z
- * toward the eye at the front view — and in degrees where a person reads it:
+ * Everything is in the table's axes, the display axes of the state turned as
+ * main's frame lays its held face on the table (section 15): x to the right,
+ * y away from you across the table, z up off it. Degrees are where a person
+ * reads them:
  *
- *   G = Ry(spin) · Rz(−leftRight) · Rx(frontBack)
+ *   G = Rz(spin) · Ry(leftRight) · Rx(frontBack)
  *
- * Tilt front/back first, about the room's horizontal; then tilt left/right,
- * about the line of sight; then spin, about the vertical. Each is about the
- * room's fixed axes, so the rings nest as G is composed: spin is about y and
- * never moves, left/right is about y spun, and front/back is about x spun and
- * tilted. Turning a ring by δ turns the model by δ about that ring's axis, and
- * adds δ to that ring's angle and to no other.
+ * Tilt front/back first, about the table's left-to-right line, the top coming
+ * toward you as it grows; then tilt left/right, about its front-to-back line,
+ * the top going to the right; then spin, about the table's normal,
+ * counterclockwise seen from above. Each is about the room's fixed axes, so
+ * the rings nest as G is composed: spin is about z and never moves, left/right
+ * is about y spun, and front/back is about x spun and tilted. Turning a ring
+ * by δ turns the model by δ about that ring's axis, and adds δ to that ring's
+ * angle and to no other.
+ *
+ * Stages 1–4 stood the held face up, facing you, and composed
+ * G₁₋₄ = `Ry(spin) · Rz(−leftRight) · Rx(frontBack)` in those axes. The
+ * table's are those turned by M = Rx(90°), so {@link foldTurnMatrix} is
+ * `M · G₁₋₄ · Mᵀ` of the same angles, and {@link foldTurnOf} of G is the old
+ * reading of `Mᵀ · G · M`. M is a signed permutation, so written out directly,
+ * as here, each moves entries and flips signs and no more, and stage 2's
+ * handling of the lock carries over (the tests pin both). A turn saved by a
+ * stage 1–4 build is read in these axes, not converted (L35).
  *
  * Pure.
  */
@@ -66,12 +79,12 @@ export function foldTurnSnap(degrees: number, shift: boolean): number {
   return foldTurnWrap(Math.round(degrees / step) * step);
 }
 
-/** G, the rotation a turn makes, in the display axes. */
+/** G, the rotation a turn makes, in the table's axes. */
 export function foldTurnMatrix(turn: FoldTurn3d): Mat3 {
   return multiplyMat3(
-    rotationAbout([0, 1, 0], turn.spin * DEGREE),
+    rotationAbout([0, 0, 1], turn.spin * DEGREE),
     multiplyMat3(
-      rotationAbout([0, 0, 1], -turn.leftRight * DEGREE),
+      rotationAbout([0, 1, 0], turn.leftRight * DEGREE),
       rotationAbout([1, 0, 0], turn.frontBack * DEGREE)
     )
   );
@@ -86,7 +99,7 @@ export function foldTurnMatrix(turn: FoldTurn3d): Mat3 {
 const LOCK = 1e-12;
 
 /**
- * The angles of a rotation of the display axes: the inverse of
+ * The angles of a rotation of the table's axes: the inverse of
  * {@link foldTurnMatrix}, each kept as a file keeps it. At gimbal lock —
  * left/right a quarter turn either way — front/back and spin turn about the
  * same axis, and front/back is 0, spin taking the whole turn.
@@ -98,16 +111,16 @@ const LOCK = 1e-12;
  * so the three angles still make the rotation.
  */
 export function foldTurnOf(rotation: Mat3): FoldTurn3d {
-  // G's middle row: −sin b, cos b·cos a, −cos b·sin a.
-  const cosLeftRight = Math.hypot(rotation[4]!, rotation[5]!);
-  const leftRight = Math.atan2(-rotation[3]!, cosLeftRight);
-  const frontBack = cosLeftRight > LOCK ? Math.atan2(-rotation[5]!, rotation[4]!) : 0;
-  // Ry(spin) = G·Rx(−frontBack)·Rz(leftRight).
+  // G's bottom row: −sin b, cos b·sin a, cos b·cos a.
+  const cosLeftRight = Math.hypot(rotation[7]!, rotation[8]!);
+  const leftRight = Math.atan2(-rotation[6]!, cosLeftRight);
+  const frontBack = cosLeftRight > LOCK ? Math.atan2(rotation[7]!, rotation[8]!) : 0;
+  // Rz(spin) = G·Rx(−frontBack)·Ry(−leftRight).
   const spun = multiplyMat3(
     rotation,
-    multiplyMat3(rotationAbout([1, 0, 0], -frontBack), rotationAbout([0, 0, 1], leftRight))
+    multiplyMat3(rotationAbout([1, 0, 0], -frontBack), rotationAbout([0, 1, 0], -leftRight))
   );
-  const spin = Math.atan2(spun[2]! - spun[6]!, spun[0]! + spun[8]!);
+  const spin = Math.atan2(spun[3]! - spun[1]!, spun[0]! + spun[4]!);
   return {
     frontBack: foldTurnKept(frontBack / DEGREE),
     leftRight: foldTurnKept(leftRight / DEGREE),
@@ -143,7 +156,7 @@ export function isFoldTurnZero(turn: FoldTurn3d): boolean {
 }
 
 /**
- * A ring's plane, in the display axes: the axis it turns the model about,
+ * A ring's plane, in the table's axes: the axis it turns the model about,
  * right-handed for a growing angle, and two unit directions in its plane,
  * `w = axis × u`, so an angle measured `atan2(p·w, p·u)` grows as the ring's
  * angle does.
@@ -154,19 +167,22 @@ export interface FoldRingFrame {
   w: Vec3;
 }
 
-/** The ring's frame for a turn: spin's never moves, left/right's is spun, front/back's spun and tilted. */
+/**
+ * The ring's frame for a turn: spin's never moves, left/right's is spun,
+ * front/back's spun and tilted. Each is stage 1–4's frame turned by M.
+ */
 export function foldRingFrame(turn: FoldTurn3d, ring: FoldRing): FoldRingFrame {
-  const spun = rotationAbout([0, 1, 0], turn.spin * DEGREE);
+  const spun = rotationAbout([0, 0, 1], turn.spin * DEGREE);
   const frame = (axis: Vec3, u: Vec3): FoldRingFrame => ({ axis, u, w: cross(axis, u) });
   switch (ring) {
     case 'spin':
-      return frame([0, 1, 0], [1, 0, 0]);
+      return frame([0, 0, 1], [1, 0, 0]);
     case 'leftRight':
-      // Rz(−b): a growing angle turns about −z, spun.
-      return frame(applyMat3(spun, [0, 0, -1]), [0, 1, 0]);
+      // Ry(b), spun: the top, z, goes to the right as the angle grows.
+      return frame(applyMat3(spun, [0, 1, 0]), [0, 0, 1]);
     case 'frontBack': {
-      const tilted = multiplyMat3(spun, rotationAbout([0, 0, 1], -turn.leftRight * DEGREE));
-      return frame(applyMat3(tilted, [1, 0, 0]), applyMat3(tilted, [0, 0, -1]));
+      const tilted = multiplyMat3(spun, rotationAbout([0, 1, 0], turn.leftRight * DEGREE));
+      return frame(applyMat3(tilted, [1, 0, 0]), applyMat3(tilted, [0, 1, 0]));
     }
   }
 }

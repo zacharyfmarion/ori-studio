@@ -646,6 +646,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               onActivate={placed.settle}
               placed={{
                 layer: placed.layer,
+                floor: placed.floor,
                 orbit: placed.orbit,
                 onCanvas: placed.onCanvas,
                 picture: placed.picture,

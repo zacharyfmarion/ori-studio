@@ -1530,7 +1530,6 @@
       "foldPercent": "折叠百分比",
       "foldStep": "折叠一步",
       "front": "正面",
-      "frontView": "从正面查看",
       "heldFace": "固定面",
       "heldFaceAutoHint": "固定与编辑中相同的面",
       "heldFacePick": "选取",
@@ -1881,11 +1880,11 @@
       "view3d": {
         "facePaper": "正对此纸面",
         "facePaperTitle": "转到正对指针下纸面的视角",
-        "front": "正视图",
-        "frontTitle": "按步骤所示，正对固定面查看",
         "menu": "3D 视图",
         "reset": "重置视图",
-        "resetTitle": "转回此步骤自身的视角：正对，或朝向最新抬起的翻片倾斜"
+        "resetTitle": "倾回此步骤自身的视角，朝向最新抬起的翻片",
+        "top": "俯视图",
+        "topTitle": "按步骤所示，从正上方俯视模型"
       },
       "view3dUnavailable": "此浏览器无法以 3D 绘制模型"
     },
@@ -2577,8 +2576,6 @@
         "backRight": "旋转：向后倾斜 {{frontBack}}°，向右倾斜 {{leftRight}}°。",
         "backRightCcw": "旋转：向后倾斜 {{frontBack}}°，向右倾斜 {{leftRight}}°，逆时针转动 {{spin}}°。",
         "backRightCw": "旋转：向后倾斜 {{frontBack}}°，向右倾斜 {{leftRight}}°，顺时针转动 {{spin}}°。",
-        "ccw": "旋转：逆时针转动 {{spin}}°。",
-        "cw": "旋转：顺时针转动 {{spin}}°。",
         "front": "旋转：向前倾斜 {{frontBack}}°。",
         "frontCcw": "旋转：向前倾斜 {{frontBack}}°，逆时针转动 {{spin}}°。",
         "frontCw": "旋转：向前倾斜 {{frontBack}}°，顺时针转动 {{spin}}°。",
@@ -2588,8 +2585,10 @@
         "frontRight": "旋转：向前倾斜 {{frontBack}}°，向右倾斜 {{leftRight}}°。",
         "frontRightCcw": "旋转：向前倾斜 {{frontBack}}°，向右倾斜 {{leftRight}}°，逆时针转动 {{spin}}°。",
         "frontRightCw": "旋转：向前倾斜 {{frontBack}}°，向右倾斜 {{leftRight}}°，顺时针转动 {{spin}}°。",
+        "left": "旋转：向左倾斜 {{leftRight}}°。",
         "leftCcw": "旋转：向左倾斜 {{leftRight}}°，逆时针转动 {{spin}}°。",
         "leftCw": "旋转：向左倾斜 {{leftRight}}°，顺时针转动 {{spin}}°。",
+        "right": "旋转：向右倾斜 {{leftRight}}°。",
         "rightCcw": "旋转：向右倾斜 {{leftRight}}°，逆时针转动 {{spin}}°。",
         "rightCw": "旋转：向右倾斜 {{leftRight}}°，顺时针转动 {{spin}}°。",
         "slight": "稍微旋转。"

@@ -2,7 +2,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
+import type { FoldFloorPlacement } from '../../../fold/canvas/placed/foldFloor';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
 
 /**
@@ -79,8 +81,33 @@ function layerOf(
     cpu: { subscribe: () => () => undefined, shown: () => null },
     failed,
     fills: null,
+    floor: { subscribe: () => () => undefined, shown: () => null },
   };
 }
+
+/** A floor as the pane's source tells it: `show` moves it, or hides it with null. */
+function floorOf() {
+  let shown: FoldFloorPlacement | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    shown: () => shown,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    show: (next: FoldFloorPlacement | null) => {
+      shown = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const PLACEMENT: FoldFloorPlacement = {
+  homography: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  width: 100,
+  height: 100,
+  opacity: 1,
+};
 
 function mount(layer: FoldPlacedLayer) {
   const statuses: Folded3dMeshStatus[] = [];
@@ -140,6 +167,51 @@ describe('FoldPlacedPaper', () => {
       layer.canvasRef.current!.dispatchEvent(new Event('contextrestored'));
     });
     expect(runtime.invalidate).toHaveBeenCalledOnce();
+  });
+
+  it('lays the floor, which carries the pane’s ground, under the paper, whose canvas is clear over it while it is drawn, on either drawer (L31, L33)', () => {
+    for (const drawer of ['gpu', 'cpu'] as const) {
+      runtime.status = 'ready';
+      const floor = floorOf();
+      mount({ ...layerOf(drawer), floor });
+      const layer = host!.querySelector('[data-fold-floor]')!;
+      const paper = host!.querySelector('[data-fold-paper-bitmap]')!;
+      expect(layer.compareDocumentPosition(paper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Not drawn (the top view): the canvas on its own ground, as with no floor, so that view is main's to the pixel.
+      expect(paper.hasAttribute('data-ground')).toBe(false);
+      act(() => floor.show(PLACEMENT));
+      expect(paper.getAttribute('data-ground')).toBe('none');
+      act(() => floor.show(null));
+      expect(paper.hasAttribute('data-ground')).toBe(false);
+    }
+  });
+
+  it('keeps the paper’s canvas clear over the Rotate tool’s far rings, the floor drawn or not', () => {
+    runtime.status = 'ready';
+    const floor = floorOf();
+    const rings = {
+      binding: {
+        drawn: () => null,
+        subscribe: () => () => undefined,
+      } as unknown as FoldRingsBinding,
+      focus: { focus: () => null, subscribe: () => () => undefined, leave: () => undefined },
+      inkKey: '',
+    };
+    act(() =>
+      root?.render(
+        <FoldPlacedPaper
+          layer={{ ...layerOf('gpu'), floor }}
+          rings={rings}
+          onStatus={() => undefined}
+        />
+      )
+    );
+    const far = host!.querySelector('[data-fold-rings="far"]')!;
+    const paper = host!.querySelector('[data-fold-paper-bitmap]')!;
+    expect(far.compareDocumentPosition(paper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(paper.getAttribute('data-ground')).toBe('none');
+    act(() => floor.show(PLACEMENT));
+    expect(paper.getAttribute('data-ground')).toBe('none');
   });
 
   it('hands a mesh the worker cannot load to the main-thread drawer, showing no error', () => {

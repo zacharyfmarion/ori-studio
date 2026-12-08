@@ -9,7 +9,7 @@ import {
   foldLandedDefaultView,
   foldRaisedHinge,
 } from '../canvas/placed/foldPlacedViews';
-import { foldStepLandsStraightOn, type FoldPaperSide } from '../document/foldSequenceDocument';
+import { foldStepLandsAtTurnView, type FoldPaperSide } from '../document/foldSequenceDocument';
 import { isPlacedFoldScene } from '../engine/foldEngineWire';
 import { foldFacingSide } from '../sequence/foldSeenSides';
 import type { FoldSession, FoldStateCall } from '../session/foldSession';
@@ -26,7 +26,7 @@ const rootNormal: FoldStateCall<Vec3 | null> = async (engine, state) => {
 
 /** When an imported step lands on its raised anchor, keep the side of that face
  * the folder sees. Before the first orbit, use the same default as the pane
- * (`foldLandedDefaultView`): straight on after a 3D turn (L28). */
+ * (`foldLandedDefaultView`): the turn view after a 3D turn (L28). */
 export async function foldImportViewedSide(
   session: FoldSession,
   where: FoldCursorReady,
@@ -43,7 +43,7 @@ export async function foldImportViewedSide(
     if (scene.status !== 'answered' || !isPlacedFoldScene(scene.value)) return null;
     const { spatial } = scene.value;
     const step = snapshot.sequence.steps.find((entry) => entry.id === where.cursor);
-    orbit = foldLandedDefaultView(foldStepLandsStraightOn(step), () =>
+    orbit = foldLandedDefaultView(foldStepLandsAtTurnView(step), () =>
       foldRaisedHinge(spatial, home, node.spatial)
     );
   }

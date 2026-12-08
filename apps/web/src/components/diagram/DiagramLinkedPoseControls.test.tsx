@@ -12,7 +12,6 @@ import {
 } from '../../diagram/actions/diagramStepLayerOrderActions';
 import type { DiagramCpRender } from '../../diagram/document/diagramDocument';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
-import { FrontViewIcon } from '../ui/FrontViewIcon';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
 
@@ -313,46 +312,5 @@ describe('DiagramLinkedPoseControls', () => {
     expect(button().getAttribute('aria-pressed')).toBe('true');
     act(() => button().click());
     expect(pose.mock.calls).toEqual([['spread-layers'], ['spread-layers']]);
-  });
-
-  // One concept, one mark (L15): a Fold step's View From Above is Fold's Front view, and wears its icon,
-  // which Fold's 3D view menu draws too; a linked pattern's View From Above keeps its own.
-  it('draws a verb with the mark it names in place of its id’s, and runs it as its id', () => {
-    host = document.createElement('div');
-    document.body.append(host);
-    root = createRoot(host);
-    const pose = vi.fn();
-    const actions = buildDiagramLinkedPoseActions(
-      {
-        render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } },
-        readOnly: false,
-        busy: false,
-        solutions: null,
-      },
-      { t, pose }
-    );
-    const fromAbove = actions.find((action) => action.id === 'view-top')!;
-    const front = { ...fromAbove, label: 'Front View', icon: 'front-view' as const };
-    act(() =>
-      root!.render(
-        <TooltipProvider>
-          <DiagramLinkedPoseControls actions={[fromAbove]} keep={(run) => run()} />
-          <DiagramLinkedPoseControls actions={[front]} keep={(run) => run()} />
-          <span data-mark="front-view">
-            <FrontViewIcon size={15} />
-          </span>
-        </TooltipProvider>
-      )
-    );
-    const shapes = (svg: Element | null) =>
-      [...(svg?.children ?? [])].map((shape) => shape.outerHTML);
-    const mark = shapes(host!.querySelector('[data-mark="front-view"] svg'));
-    const drawn = (name: string) => shapes(host!.querySelector(`button[aria-label="${name}"] svg`));
-    expect(mark.length).toBeGreaterThan(0);
-    expect(drawn('Front View')).toEqual(mark);
-    expect(drawn('View From Above').length).toBeGreaterThan(0);
-    expect(drawn('View From Above')).not.toEqual(mark);
-    act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Front View"]')!.click());
-    expect(pose.mock.calls).toEqual([['view-top']]);
   });
 });

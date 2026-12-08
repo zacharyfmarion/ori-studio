@@ -1588,7 +1588,6 @@
       "foldPercent": "Faltprozentsatz",
       "foldStep": "Einen Schritt falten",
       "front": "Vorderseite",
-      "frontView": "Von vorne ansehen",
       "heldFace": "Feste Fläche",
       "heldFaceAutoHint": "Hält dieselbe Fläche fest wie Bearbeiten",
       "heldFacePick": "Wählen",
@@ -1950,11 +1949,11 @@
       "view3d": {
         "facePaper": "Dieses Papier frontal ansehen",
         "facePaperTitle": "Drehen, bis das Papier unter dem Zeiger frontal zu sehen ist",
-        "front": "Vorderansicht",
-        "frontTitle": "Die feste Fläche frontal ansehen, wie der Schritt sie zeigt",
         "menu": "3D-Ansicht",
         "reset": "Ansicht zurücksetzen",
-        "resetTitle": "Zur eigenen Ansicht des Schritts drehen: frontal oder zur zuletzt aufgestellten Klappe geneigt"
+        "resetTitle": "Zurück zur eigenen Ansicht des Schritts, zur zuletzt aufgestellten Klappe geneigt",
+        "top": "Draufsicht",
+        "topTitle": "Das Modell von oben ansehen, wie der Schritt es zeigt"
       },
       "view3dUnavailable": "Dieser Browser kann das Modell nicht in 3D darstellen"
     },
@@ -2834,8 +2833,6 @@
         "backRight": "Drehen: um {{frontBack}}° nach hinten und um {{leftRight}}° nach rechts kippen.",
         "backRightCcw": "Drehen: um {{frontBack}}° nach hinten und um {{leftRight}}° nach rechts kippen, um {{spin}}° gegen den Uhrzeigersinn drehen.",
         "backRightCw": "Drehen: um {{frontBack}}° nach hinten und um {{leftRight}}° nach rechts kippen, um {{spin}}° im Uhrzeigersinn drehen.",
-        "ccw": "Drehen: um {{spin}}° gegen den Uhrzeigersinn drehen.",
-        "cw": "Drehen: um {{spin}}° im Uhrzeigersinn drehen.",
         "front": "Drehen: um {{frontBack}}° nach vorne kippen.",
         "frontCcw": "Drehen: um {{frontBack}}° nach vorne kippen, um {{spin}}° gegen den Uhrzeigersinn drehen.",
         "frontCw": "Drehen: um {{frontBack}}° nach vorne kippen, um {{spin}}° im Uhrzeigersinn drehen.",
@@ -2845,8 +2842,10 @@
         "frontRight": "Drehen: um {{frontBack}}° nach vorne und um {{leftRight}}° nach rechts kippen.",
         "frontRightCcw": "Drehen: um {{frontBack}}° nach vorne und um {{leftRight}}° nach rechts kippen, um {{spin}}° gegen den Uhrzeigersinn drehen.",
         "frontRightCw": "Drehen: um {{frontBack}}° nach vorne und um {{leftRight}}° nach rechts kippen, um {{spin}}° im Uhrzeigersinn drehen.",
+        "left": "Drehen: um {{leftRight}}° nach links kippen.",
         "leftCcw": "Drehen: um {{leftRight}}° nach links kippen, um {{spin}}° gegen den Uhrzeigersinn drehen.",
         "leftCw": "Drehen: um {{leftRight}}° nach links kippen, um {{spin}}° im Uhrzeigersinn drehen.",
+        "right": "Drehen: um {{leftRight}}° nach rechts kippen.",
         "rightCcw": "Drehen: um {{leftRight}}° nach rechts kippen, um {{spin}}° gegen den Uhrzeigersinn drehen.",
         "rightCw": "Drehen: um {{leftRight}}° nach rechts kippen, um {{spin}}° im Uhrzeigersinn drehen.",
         "slight": "Leicht drehen."

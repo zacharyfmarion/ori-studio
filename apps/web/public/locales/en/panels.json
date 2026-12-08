@@ -1588,7 +1588,6 @@
       "foldPercent": "Fold percent",
       "foldStep": "Fold a Step",
       "front": "Front",
-      "frontView": "Front View",
       "heldFace": "Held face",
       "heldFaceAutoHint": "Holds the same face as Edit",
       "heldFacePick": "Pick",
@@ -1950,11 +1949,11 @@
       "view3d": {
         "facePaper": "Face this paper",
         "facePaperTitle": "Turn to look straight at the paper under the pointer",
-        "front": "Front view",
-        "frontTitle": "Look straight at the held face, as the step shows it",
         "menu": "3D view",
         "reset": "Reset view",
-        "resetTitle": "Turn to the step’s own view: straight on, or angled toward its newest raised flap"
+        "resetTitle": "Tilt back to the step’s own view, toward its newest raised flap",
+        "top": "Top view",
+        "topTitle": "Look straight down at the model, as the step shows it"
       },
       "view3dUnavailable": "This browser cannot draw the model in 3D"
     },
@@ -2834,8 +2833,6 @@
         "backRight": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the right.",
         "backRightCcw": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the right, spin {{spin}}° counterclockwise.",
         "backRightCw": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the right, spin {{spin}}° clockwise.",
-        "ccw": "Rotate: spin {{spin}}° counterclockwise.",
-        "cw": "Rotate: spin {{spin}}° clockwise.",
         "front": "Rotate: tilt {{frontBack}}° toward the front.",
         "frontCcw": "Rotate: tilt {{frontBack}}° toward the front, spin {{spin}}° counterclockwise.",
         "frontCw": "Rotate: tilt {{frontBack}}° toward the front, spin {{spin}}° clockwise.",
@@ -2845,8 +2842,10 @@
         "frontRight": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the right.",
         "frontRightCcw": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the right, spin {{spin}}° counterclockwise.",
         "frontRightCw": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the right, spin {{spin}}° clockwise.",
+        "left": "Rotate: tilt {{leftRight}}° toward the left.",
         "leftCcw": "Rotate: tilt {{leftRight}}° toward the left, spin {{spin}}° counterclockwise.",
         "leftCw": "Rotate: tilt {{leftRight}}° toward the left, spin {{spin}}° clockwise.",
+        "right": "Rotate: tilt {{leftRight}}° toward the right.",
         "rightCcw": "Rotate: tilt {{leftRight}}° toward the right, spin {{spin}}° counterclockwise.",
         "rightCw": "Rotate: tilt {{leftRight}}° toward the right, spin {{spin}}° clockwise.",
         "slight": "Rotate slightly."

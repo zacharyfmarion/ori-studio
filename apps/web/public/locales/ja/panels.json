@@ -1530,7 +1530,6 @@
       "foldPercent": "折りの割合",
       "foldStep": "1ステップ折る",
       "front": "表",
-      "frontView": "正面から見る",
       "heldFace": "固定面",
       "heldFaceAutoHint": "編集と同じ面を固定します",
       "heldFacePick": "選択",
@@ -1881,11 +1880,11 @@
       "view3d": {
         "facePaper": "この紙を正面に",
         "facePaperTitle": "ポインターの下の紙をまっすぐ見る向きに回す",
-        "front": "正面から見る",
-        "frontTitle": "ステップの表示どおり、固定面を正面から見る",
         "menu": "3D表示",
         "reset": "表示をリセット",
-        "resetTitle": "このステップ本来の視点に戻す（正面から、または最後に立てたフラップの方へ傾けて）"
+        "resetTitle": "このステップ本来の視点に傾け直す（最後に立てたフラップの方へ）",
+        "top": "上から見る",
+        "topTitle": "ステップの表示どおり、形を真上から見下ろす"
       },
       "view3dUnavailable": "このブラウザーでは3Dで描けません"
     },
@@ -2577,8 +2576,6 @@
         "backRight": "回転：奥に{{frontBack}}°、右に{{leftRight}}°傾ける。",
         "backRightCcw": "回転：奥に{{frontBack}}°、右に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
         "backRightCw": "回転：奥に{{frontBack}}°、右に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
-        "ccw": "回転：反時計回りに{{spin}}°回す。",
-        "cw": "回転：時計回りに{{spin}}°回す。",
         "front": "回転：手前に{{frontBack}}°傾ける。",
         "frontCcw": "回転：手前に{{frontBack}}°傾け、反時計回りに{{spin}}°回す。",
         "frontCw": "回転：手前に{{frontBack}}°傾け、時計回りに{{spin}}°回す。",
@@ -2588,8 +2585,10 @@
         "frontRight": "回転：手前に{{frontBack}}°、右に{{leftRight}}°傾ける。",
         "frontRightCcw": "回転：手前に{{frontBack}}°、右に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
         "frontRightCw": "回転：手前に{{frontBack}}°、右に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "left": "回転：左に{{leftRight}}°傾ける。",
         "leftCcw": "回転：左に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
         "leftCw": "回転：左に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "right": "回転：右に{{leftRight}}°傾ける。",
         "rightCcw": "回転：右に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
         "rightCw": "回転：右に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
         "slight": "わずかに回転する。"

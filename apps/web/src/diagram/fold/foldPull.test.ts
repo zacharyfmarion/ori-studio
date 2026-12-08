@@ -498,13 +498,14 @@ describe('Send to Diagram from Fold (D17)', () => {
  * state, with its words.
  */
 describe('a 3D turn’s card', () => {
+  // Stage 4's {0, 0, 180} and {20, 0, −30}, re-expressed in the table's axes (section 15): the same rotations.
   const PURE = step('fstep-2', 'fstep-1', {
     kind: 'rotate-3d',
-    turn: { frontBack: 0, leftRight: 0, spin: 180 },
+    turn: { frontBack: 0, leftRight: 180, spin: 0 },
   });
   const TILT = step('fstep-4', 'fstep-3', {
     kind: 'rotate-3d',
-    turn: { frontBack: 20, leftRight: 0, spin: -30 },
+    turn: { frontBack: 20, leftRight: -30, spin: 0 },
   });
   const TURNED = [step('fstep-1', null, valleyAt(0.5)), PURE, step('fstep-3', 'fstep-2'), TILT];
   const turned = sequenceOf(TURNED);
@@ -539,7 +540,7 @@ describe('a 3D turn’s card', () => {
       ['turn-over', null, { kind: 'step', step: 'fstep-4', moment: 'after' }],
     ]);
     expect(cards[1]!.sentence).toBe('Turn over, side to side');
-    expect(cards[3]!.sentence).toBe('Rotate: tilt 20° toward the front, spin 30° clockwise.');
+    expect(cards[3]!.sentence).toBe('Rotate: tilt 20° toward the front, 30° toward the left.');
   });
 
   it('still ends a path that folds after it with Finished', () => {

@@ -349,7 +349,10 @@ fn turn_over_and_rotate_turn_a_3d_states_home_camera() {
     assert!(differ.iter().all(|k| k.starts_with("v:")), "{differ:?}");
 }
 
-/// A 3D turn, as the document stores one.
+/// A 3D turn, as the document stores one, in the table's angles. The turns
+/// below are stage 1–4's re-expressed in them
+/// (`implementation-plans/fold-3d-hold-still.md` §15), so each is the
+/// rotation it was: spin a is left/right a, and left/right a is spin −a.
 fn rotate_3d(front_back: f64, left_right: f64, spin: f64) -> Value {
     json!({
         "kind": "rotate-3d",
@@ -366,7 +369,7 @@ fn rotate_3d(front_back: f64, left_right: f64, spin: f64) -> Value {
 fn a_3d_turn_tilts_a_3d_states_home_camera() {
     let mut bridge = Bridge::new();
     let (sheet, raised) = raised(&mut bridge);
-    let tilted = land(&mut bridge, raised, rotate_3d(30.0, 0.0, 20.0));
+    let tilted = land(&mut bridge, raised, rotate_3d(30.0, 20.0, 0.0));
     let seen = summary(&bridge, tilted);
     assert_eq!(seen["spatial"], json!(true));
     assert_eq!(seen["step"], json!(2));
@@ -402,7 +405,7 @@ fn a_3d_turn_tilts_a_3d_states_home_camera() {
     assert_eq!(summarised["summary"]["diff"]["added"], json!([]));
 
     // Turned again, the turns compose: a second state, the paper the same.
-    let twice = land(&mut bridge, tilted, rotate_3d(0.0, -15.0, 0.0));
+    let twice = land(&mut bridge, tilted, rotate_3d(0.0, 0.0, 15.0));
     assert_eq!(summary(&bridge, twice)["step"], json!(3));
     assert_ne!(summary(&bridge, twice)["view"]["tilt"], tilt);
 
@@ -416,9 +419,9 @@ fn a_3d_turn_tilts_a_3d_states_home_camera() {
     assert_eq!(keys(&bridge, again), keys(&bridge, tilted));
 }
 
-/// Folded flat, a turned state lands seen face-on (L13): a turn about the
-/// eye's axis lands as the Rotate it amounts to, and a turn past edge-on as
-/// Turn over, `fs1` and all, with no tilt left.
+/// Folded flat, a turned state lands seen face-on (L13): a spin, about the
+/// table's normal, lands as the Rotate it amounts to, and a turn past
+/// edge-on as Turn over, `fs1` and all, with no tilt left.
 #[test]
 fn a_turned_state_folded_flat_lands_face_on() {
     let mut bridge = Bridge::new();
@@ -432,11 +435,11 @@ fn a_turned_state_folded_flat_lands_face_on() {
     };
     for (turn, same) in [
         (
-            rotate_3d(0.0, 30.0, 0.0),
+            rotate_3d(0.0, 0.0, -30.0),
             json!({ "kind": "rotate", "rotate": { "amount": "degrees", "degrees": 30.0, "direction": "cw" } }),
         ),
         (
-            rotate_3d(0.0, 0.0, 150.0),
+            rotate_3d(0.0, 150.0, 0.0),
             json!({ "kind": "turn", "axis": "vertical" }),
         ),
     ] {
@@ -730,8 +733,8 @@ fn a_path_through_3d_states_exports_3d_frames() {
         }),
     );
     let book = land(&mut bridge, raised, stands("valley", [0.75, 0.5], 180.0));
-    // The raised half turned in 3D: a quarter turn about the eye's axis.
-    let turned = land(&mut bridge, raised, rotate_3d(0.0, 90.0, 0.0));
+    // The raised half turned in 3D: a quarter turn about the table's normal.
+    let turned = land(&mut bridge, raised, rotate_3d(0.0, 0.0, -90.0));
     let frames = |states: &[u32]| -> (Value, Vec<Value>) {
         let Ok(Outcome::Ok(exported)) = io::export_fold(&bridge, states, Some("Raise a flap"))
         else {

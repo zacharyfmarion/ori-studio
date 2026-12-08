@@ -39,8 +39,8 @@ vi.mock('../../store/workspaceStore/foldSession', () => ({
 /** The 3D paper core's card builder, standing in: what a 3D state's card is drawn by (plan D8). */
 const placed = vi.hoisted(() => ({
   url: vi.fn(
-    (_scene: unknown, _style: unknown, straightOn?: boolean) =>
-      `data:image/svg+xml;charset=utf-8,placed${straightOn ? '-front' : ''}`
+    (_scene: unknown, _style: unknown, atTurnView?: boolean) =>
+      `data:image/svg+xml;charset=utf-8,placed${atTurnView ? '-turn' : ''}`
   ),
   spread: vi.fn(
     async (
@@ -48,8 +48,8 @@ const placed = vi.hoisted(() => ({
       _style: unknown,
       amount: number,
       _signal: AbortSignal,
-      straightOn?: boolean
-    ) => `data:image/svg+xml;charset=utf-8,spread-${amount}${straightOn ? '-front' : ''}`
+      atTurnView?: boolean
+    ) => `data:image/svg+xml;charset=utf-8,spread-${amount}${atTurnView ? '-turn' : ''}`
   ),
 }));
 vi.mock('../canvas/placed/foldPlacedPicture', () => ({
@@ -125,24 +125,24 @@ describe('the step strip’s card pictures', () => {
     );
   });
 
-  it('draws the card of a state a 3D turn landed straight on, kept apart from its default view’s (L28)', async () => {
+  it('draws the card of a state a 3D turn landed at the turn view, kept apart from its default view’s (L28)', async () => {
     placed.url.mockClear();
     placed.spread.mockClear();
     const scene = placedBook();
     const { session } = fakeSession(new Map([[3, scene]]), new Set([3]));
     const atDefault = foldCardPictureSource(handle(3), 'fs1:turned');
-    const straightOn = foldCardPictureSource(handle(3), 'fs1:turned', null, true);
+    const atTurnView = foldCardPictureSource(handle(3), 'fs1:turned', null, true);
     const spreadOn = foldCardPictureSource(
       handle(3),
       'fs1:turned',
       { kind: 'depth', amount: 0.07, toward: 'down' },
       true
     );
-    if (!atDefault || !straightOn || !spreadOn) throw new Error('no source');
-    expect(straightOn.straightOn).toBe(true);
-    expect(atDefault.straightOn).toBe(false);
+    if (!atDefault || !atTurnView || !spreadOn) throw new Error('no source');
+    expect(atTurnView.atTurnView).toBe(true);
+    expect(atDefault.atTurnView).toBe(false);
     requestFoldCardPicture(session, atDefault, FOLD_STYLE, DISPLAY);
-    requestFoldCardPicture(session, straightOn, FOLD_STYLE, DISPLAY);
+    requestFoldCardPicture(session, atTurnView, FOLD_STYLE, DISPLAY);
     requestFoldCardPicture(session, spreadOn, FOLD_STYLE, DISPLAY);
     await settle();
     expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, false);
@@ -151,10 +151,10 @@ describe('the step strip’s card pictures', () => {
     expect(heldFoldCardPicture(atDefault, FOLD_STYLE, DISPLAY)).toBe(
       'data:image/svg+xml;charset=utf-8,placed'
     );
-    expect(heldFoldCardPicture(straightOn, FOLD_STYLE, DISPLAY)).toBe(
-      'data:image/svg+xml;charset=utf-8,placed-front'
+    expect(heldFoldCardPicture(atTurnView, FOLD_STYLE, DISPLAY)).toBe(
+      'data:image/svg+xml;charset=utf-8,placed-turn'
     );
-    expect(heldFoldCardPicture(spreadOn, FOLD_STYLE, DISPLAY)).toMatch(/spread-0\.28\d*-front$/);
+    expect(heldFoldCardPicture(spreadOn, FOLD_STYLE, DISPLAY)).toMatch(/spread-0\.28\d*-turn$/);
   });
 
   it('paints a 3D state’s card again when the style’s light changes, which lights it', async () => {

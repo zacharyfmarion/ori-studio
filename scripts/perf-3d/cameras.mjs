@@ -3,19 +3,21 @@
 // with the orbit angles that draw it in a checkout's own convention.
 //
 // A Fold orbit is a yaw, pitch and roll relative to the state's home camera
-// (`foldPlacedCamera.ts`), and Facing you changed what the angles mean
-// (`implementation-plans/fold-3d-hold-still.md`, "Facing you"). Before it the
-// orbit turned from `viewRotation(0, 0)`, so angles 0 looked down on the
-// table ("table"). Since then it turns from `FACING = viewRotation(0, −π/2)`,
-// so pitch −π/2 is straight on, the old top view's camera ("facing"). The
-// same angles are another camera in each, and in the facing convention most
-// of the bench's cameras roll, which no turntable drag reaches. So the
-// cameras are rotations here, and a checkout is given the angles that draw
-// them in its own convention (`orbitConvention` in lib.mjs reads which): two
-// checkouts' pixels compare at the same cameras. client.mjs counts a frame
-// at each, records.mjs draws each through the records page's `capture`, and
-// browser.mjs sets the live pane to each through its set-orbit route
-// (`foldOrbitBenchRoute.ts`), or on a checkout from before it by a drag.
+// (`foldPlacedCamera.ts`), and what the angles mean is one of two things
+// (`implementation-plans/fold-3d-hold-still.md`, "Facing you" and section 15).
+// Main's orbit turns from `viewRotation(0, 0)`, so angles 0 look down on the
+// table ("table"). Hold still's stages 1–4 turned it from
+// `FACING = viewRotation(0, −π/2)`, so pitch −π/2 was straight on, the top
+// view's camera ("facing"); stage 5 went back to the table. The same angles
+// are another camera in each, and in the facing convention most of the
+// bench's cameras roll, which no turntable drag reaches. So the cameras are
+// rotations here, and a checkout is given the angles that draw them in its
+// own convention (`orbitConvention` in lib.mjs reads which): two checkouts'
+// pixels compare at the same cameras. client.mjs counts a frame at each,
+// records.mjs draws each through the records page's `capture`, and
+// browser.mjs drags a table build to each from Top view, or sets a facing
+// build to each through that build's set-orbit route (its
+// `foldOrbitBenchRoute.ts`, which went with Facing you).
 //
 // Pure: no Node, no browser.
 
@@ -65,8 +67,8 @@ function baseOf(convention) {
 /**
  * The convention of a checkout's orbit angles, from the text of its
  * `foldPlacedCamera.ts`: Facing you named the camera its orbit turns from
- * `FACING`, and before it that camera was `FACE_ON`. Text that names
- * neither is refused rather than guessed.
+ * `FACING`, and main, before it and again from stage 5, names it `FACE_ON`.
+ * Text that names neither is refused rather than guessed.
  */
 export function orbitConventionOf(source) {
   if (/\bconst FACING\b/.test(source)) return 'facing';
@@ -128,9 +130,8 @@ export const CAMERA_ORBITS = Object.freeze(
 
 /**
  * The orbit angles that draw the 12 cameras in a convention. The table's are
- * the angles the cameras were set with, exactly, so a checkout from before
- * Facing you is driven as it always was; the facing ones are read off the
- * rotations.
+ * the angles the cameras were set with, exactly, so a table checkout is
+ * driven as it always was; the facing ones are read off the rotations.
  */
 export function cameraAngles(convention) {
   baseOf(convention);

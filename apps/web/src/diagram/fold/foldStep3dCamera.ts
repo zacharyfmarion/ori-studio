@@ -9,14 +9,13 @@
  * - **Default:** the state's default view (`foldStateDefaultView`), the one
  *   its card in Fold's strip is drawn at, so a pulled step shows what its
  *   card showed.
- * - **Top:** the step's own view, straight at the held face (Fold's front
- *   view, `FOLD_FRONT_VIEW`), from the front or, seen from the back, from
- *   behind. It keeps the name it had when the held face lay on a table and
- *   this looked down on it: the picture is the same absolute camera.
- * - **A 3D turn's state** starts straight on, and Reset Pose returns there:
- *   the turn chose the model's front (`foldStateHomeView`,
- *   `implementation-plans/fold-3d-hold-still.md`, L28). A card drawn straight
- *   on reads its letters there too (`foldStateSeenStraightOn`, L20).
+ * - **Top:** the step's own view, looking down on the table (Fold's top
+ *   view), from above or, seen from the back, from below. A card posed so
+ *   reads its letters there (`foldStateSeenFromAbove`,
+ *   `implementation-plans/fold-3d-hold-still.md`, L20).
+ * - **Turn:** where a 3D turn's state starts, and Reset Pose returns: Fold's
+ *   turn view, from the front and 50° up, since the turn chose how the model
+ *   stands (`foldStateHomeView`, L28).
  *
  * A stored camera has yaw, pitch, zoom and an orientation; Fold's views also
  * roll, which goes into the orientation (`withRollAbsorbed`), the picture
@@ -26,12 +25,12 @@
  * Pure: no React, no store, no engine.
  */
 import {
-  foldStepLandsStraightOn,
+  foldStepLandsAtTurnView,
   type FoldStepNode,
 } from '../../fold/document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import {
-  FOLD_FRONT_VIEW,
+  FOLD_TOP_VIEW,
   foldHomeOrient,
   foldHomeRotation,
   foldKernelFrame,
@@ -45,8 +44,8 @@ import {
 } from '../../paper3d/folded3dCamera';
 import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 
-/** A view of a 3D state Fold names: its default view, or straight at the held face (its front view). */
-export type FoldStateView = 'default' | 'top';
+/** A view of a 3D state Fold names: its default view, straight down on the table, or a turned state's turn view. */
+export type FoldStateView = 'default' | 'top' | 'turn';
 
 /**
  * The camera a step shows a 3D state from at a named view, from the side
@@ -59,7 +58,9 @@ export function foldStateDiagramCamera(
   side: 'front' | 'back' = 'front'
 ): FoldedFigureCamera {
   const home = foldHomeRotation(scene.view);
-  const angles = view === 'top' ? FOLD_FRONT_VIEW : foldStateDefaultView(scene, home);
+  // The turn view is the one Fold's own default view gives a turned state, so it is asked of it.
+  const angles =
+    view === 'top' ? FOLD_TOP_VIEW : foldStateDefaultView(scene, home, view === 'turn');
   const orbit = withRollAbsorbed(
     foldOrbitView(angles, foldHomeOrient(home, foldKernelFrame(scene.spatial)))
   );
@@ -71,28 +72,28 @@ export function foldStateDiagramCamera(
 
 /**
  * The view a state's card starts at, and that Reset Pose returns to, by the
- * step that landed the state: straight on (`'top'`) for a 3D turn's, since the
- * turn chose the model's front (L28, `foldStepLandsStraightOn`); every other
- * state's default view, read from the home after earlier turns.
+ * step that landed the state: the turn view (`'turn'`) for a 3D turn's, since
+ * the turn chose how the model stands (L28, `foldStepLandsAtTurnView`); every
+ * other state's default view, read from the home after earlier turns.
  */
 export function foldStateHomeView(landedBy: FoldStepNode | null | undefined): FoldStateView {
-  return foldStepLandsStraightOn(landedBy) ? 'top' : 'default';
+  return foldStepLandsAtTurnView(landedBy) ? 'turn' : 'default';
 }
 
-/** How far from the front view's eye a camera may look and still be straight on: float noise, no more. */
-const STRAIGHT_ON = 1e-9;
+/** How far from the top view's eye a camera may look and still be from above: float noise, no more. */
+const FROM_ABOVE = 1e-9;
 
 /**
- * Whether `camera` looks at a 3D state straight on from `side`: along the
- * front view's eye, at any zoom and any roll about that eye. A card drawn so
- * reads its letters there (L20).
+ * Whether `camera` looks at a 3D state from above on `side`: along the top
+ * view's eye (from below, seen from the back), at any zoom and any roll about
+ * that eye. A card drawn so reads its letters there (L20).
  */
-export function foldStateSeenStraightOn(
+export function foldStateSeenFromAbove(
   scene: Pick<FoldPlacedScene, 'spatial' | 'creases' | 'view'>,
   camera: FoldedFigureCamera,
   side: 'front' | 'back'
 ): boolean {
   const [a, b, c] = folded3dEyeDirection(camera);
   const [x, y, z] = folded3dEyeDirection(foldStateDiagramCamera(scene, 'top', side));
-  return a * x + b * y + c * z > 1 - STRAIGHT_ON;
+  return a * x + b * y + c * z > 1 - FROM_ABOVE;
 }

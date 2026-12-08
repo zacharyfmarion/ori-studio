@@ -1,7 +1,17 @@
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { isFoldTurn3dAngle, type FoldTurn3d } from '../../document/foldSequenceDocument';
-import { applyMat3, normalize, rotationAbout } from '../../canvas/placed/foldPlacedCamera';
+import {
+  FOLD_FRONT_VIEW,
+  FOLD_TOP_VIEW,
+  applyMat3,
+  cross,
+  dot,
+  normalize,
+  rotationAbout,
+  type Vec3,
+} from '../../canvas/placed/foldPlacedCamera';
+import { foldEyeDirection } from '../../canvas/placed/foldPlacedViews';
 import {
   FOLD_RINGS,
   FOLD_TURN_NONE,
@@ -15,12 +25,19 @@ import {
   foldTurnWrap,
   isFoldTurnNone,
   withFoldRing,
+  type FoldRing,
+  type FoldRingFrame,
 } from './foldTurnGimbal';
 
 const DEGREE = Math.PI / 180;
 
 function expectMat3Close(actual: Mat3, expected: Mat3, digits = 12) {
   for (let i = 0; i < 9; i += 1) expect(actual[i]).toBeCloseTo(expected[i]!, digits);
+}
+
+/** The largest difference between two matrices or vectors, entry by entry. */
+function apart(a: readonly number[], b: readonly number[]): number {
+  return Math.max(...a.map((x, i) => Math.abs(x - b[i]!)));
 }
 
 /** How far, in radians, a stored turn lands from the rotation it was read from. */
@@ -37,27 +54,131 @@ function random(seed: number): () => number {
   };
 }
 
-describe('the gimbal (L1)', () => {
+/** A turn of three random angles, each kept as a file keeps one. */
+function randomTurn(next: () => number): FoldTurn3d {
+  return {
+    frontBack: foldTurnKept((next() - 0.5) * 360),
+    leftRight: foldTurnKept((next() - 0.5) * 360),
+    spin: foldTurnKept((next() - 0.5) * 360),
+  };
+}
+
+/*
+ * Stages 1–4's gimbal, as it was at ceb6b41e9: the held face stood up, facing
+ * you, x right, y up, z toward the eye. The table's axes are those turned by
+ * M = Rx(90°) (section 15), and the gimbal is pinned to these through M.
+ */
+const M: Mat3 = [1, 0, 0, 0, 0, -1, 0, 1, 0];
+const onTable = (g: Mat3): Mat3 => multiplyMat3(M, multiplyMat3(g, transposeMat3(M)));
+const standingUp = (g: Mat3): Mat3 => multiplyMat3(transposeMat3(M), multiplyMat3(g, M));
+
+/** Stages 1–4's G: Ry(spin) · Rz(−leftRight) · Rx(frontBack). */
+function standingMatrix(turn: FoldTurn3d): Mat3 {
+  return multiplyMat3(
+    rotationAbout([0, 1, 0], turn.spin * DEGREE),
+    multiplyMat3(
+      rotationAbout([0, 0, 1], -turn.leftRight * DEGREE),
+      rotationAbout([1, 0, 0], turn.frontBack * DEGREE)
+    )
+  );
+}
+
+/** Stages 1–4's reading of a rotation, its lock at 1e-12 included. */
+function standingTurnOf(rotation: Mat3): FoldTurn3d {
+  const cosLeftRight = Math.hypot(rotation[4]!, rotation[5]!);
+  const leftRight = Math.atan2(-rotation[3]!, cosLeftRight);
+  const frontBack = cosLeftRight > 1e-12 ? Math.atan2(-rotation[5]!, rotation[4]!) : 0;
+  const spun = multiplyMat3(
+    rotation,
+    multiplyMat3(rotationAbout([1, 0, 0], -frontBack), rotationAbout([0, 0, 1], leftRight))
+  );
+  const spin = Math.atan2(spun[2]! - spun[6]!, spun[0]! + spun[8]!);
+  return {
+    frontBack: foldTurnKept(frontBack / DEGREE),
+    leftRight: foldTurnKept(leftRight / DEGREE),
+    spin: foldTurnKept(spin / DEGREE),
+  };
+}
+
+/** Stages 1–4's ring frames. */
+function standingRingFrame(turn: FoldTurn3d, ring: FoldRing): FoldRingFrame {
+  const spun = rotationAbout([0, 1, 0], turn.spin * DEGREE);
+  const frame = (axis: Vec3, u: Vec3): FoldRingFrame => ({ axis, u, w: cross(axis, u) });
+  switch (ring) {
+    case 'spin':
+      return frame([0, 1, 0], [1, 0, 0]);
+    case 'leftRight':
+      return frame(applyMat3(spun, [0, 0, -1]), [0, 1, 0]);
+    case 'frontBack': {
+      const tilted = multiplyMat3(spun, rotationAbout([0, 0, 1], -turn.leftRight * DEGREE));
+      return frame(applyMat3(tilted, [1, 0, 0]), applyMat3(tilted, [0, 0, -1]));
+    }
+  }
+}
+
+describe('the gimbal (L1), about the table’s axes (section 15)', () => {
   it('turns front/back, then left/right, then spin, about the room’s fixed axes', () => {
     const turn = { frontBack: 20, leftRight: -35, spin: 110 };
     expectMat3Close(
       foldTurnMatrix(turn),
       multiplyMat3(
-        rotationAbout([0, 1, 0], 110 * DEGREE),
-        multiplyMat3(rotationAbout([0, 0, 1], 35 * DEGREE), rotationAbout([1, 0, 0], 20 * DEGREE))
+        rotationAbout([0, 0, 1], 110 * DEGREE),
+        multiplyMat3(rotationAbout([0, 1, 0], -35 * DEGREE), rotationAbout([1, 0, 0], 20 * DEGREE))
       )
     );
   });
 
-  it('tips the top toward the eye for +front/back, to the right for +left/right, and spins counterclockwise from above', () => {
-    const up = (turn: FoldTurn3d) => applyMat3(foldTurnMatrix(turn), [0, 1, 0]);
-    // +z is toward the eye at the front view.
-    expect(up({ ...FOLD_TURN_NONE, frontBack: 30 })[2]).toBeGreaterThan(0.49);
-    // +x is right on screen: clockwise on screen, as a flat Rotate's 'cw' is.
+  it('tips the top toward the front for +front/back, to the right for +left/right, and spins counterclockwise from above', () => {
+    // The top is the table's normal, where the top view's eye is; the front, where the level front view's is.
+    const top = foldEyeDirection(FOLD_TOP_VIEW);
+    const front = foldEyeDirection(FOLD_FRONT_VIEW);
+    expect(apart(top, [0, 0, 1])).toBeLessThan(1e-15);
+    expect(apart(front, [0, -1, 0])).toBeLessThan(1e-15);
+    const up = (turn: FoldTurn3d) => applyMat3(foldTurnMatrix(turn), top);
+    expect(dot(up({ ...FOLD_TURN_NONE, frontBack: 30 }), front)).toBeGreaterThan(0.49);
+    expect(dot(up({ ...FOLD_TURN_NONE, frontBack: -30 }), front)).toBeLessThan(-0.49);
+    // +x is right on screen at both views.
     expect(up({ ...FOLD_TURN_NONE, leftRight: 30 })[0]).toBeGreaterThan(0.49);
-    // Seen from above (down −y, the far side −z up the page), x turns toward −z: counterclockwise.
+    expect(up({ ...FOLD_TURN_NONE, leftRight: -30 })[0]).toBeLessThan(-0.49);
+    // Seen from above (down −z, y up the page), x turns toward +y: counterclockwise, as a flat Rotate's 'ccw'.
     const right = applyMat3(foldTurnMatrix({ ...FOLD_TURN_NONE, spin: 30 }), [1, 0, 0]);
-    expect(right[2]).toBeLessThan(-0.49);
+    expect(right[1]).toBeGreaterThan(0.49);
+    expectMat3Close(
+      foldTurnMatrix({ ...FOLD_TURN_NONE, spin: 30 }),
+      rotationAbout([0, 0, 1], 30 * DEGREE),
+      15
+    );
+  });
+
+  it('is stages 1–4’s G conjugated by M, from the same angles', () => {
+    const next = random(23);
+    const turns = Array.from({ length: 2000 }, () => randomTurn(next));
+    // Quarter and half turns, and the lock, among them.
+    for (const frontBack of [-90, 0, 90, 180])
+      for (const leftRight of [-90, 0, 90, 180])
+        for (const spin of [-90, 0, 90, 180]) turns.push({ frontBack, leftRight, spin });
+    for (const turn of turns)
+      expect(apart(foldTurnMatrix(turn), onTable(standingMatrix(turn)))).toBeLessThanOrEqual(1e-15);
+  });
+
+  it('reads a rotation as stages 1–4 read it turned by Mᵀ, the lock included', () => {
+    const next = random(29);
+    const rotations: Mat3[] = [];
+    for (let i = 0; i < 2000; i += 1) {
+      const axis = normalize([next() - 0.5, next() - 0.5, next() - 0.5]) ?? [0, 0, 1];
+      rotations.push(rotationAbout(axis, (next() - 0.5) * 2 * Math.PI));
+    }
+    for (const leftRight of [90, -90, 89.999999, -89.999999])
+      rotations.push(foldTurnMatrix({ frontBack: 25, leftRight, spin: 40 }));
+    for (const rotation of rotations) {
+      const table = foldTurnOf(rotation);
+      const standing = standingTurnOf(standingUp(rotation));
+      // To the last kept digit: the two read the same entries, summed in another order at most.
+      for (const ring of FOLD_RINGS)
+        expect(Math.abs(foldTurnWrap(table[ring] - standing[ring]))).toBeLessThanOrEqual(
+          1.000001e-6
+        );
+    }
   });
 
   it('reads back the angles a turn was made of, each kept as a file keeps it', () => {
@@ -130,9 +251,9 @@ describe('the gimbal (L1)', () => {
       for (let i = 0; i < 50; i += 1) {
         const sign = next() < 0.5 ? -1 : 1;
         const made = multiplyMat3(
-          rotationAbout([0, 1, 0], (next() - 0.5) * 2 * Math.PI),
+          rotationAbout([0, 0, 1], (next() - 0.5) * 2 * Math.PI),
           multiplyMat3(
-            rotationAbout([0, 0, 1], -sign * (Math.PI / 2 - shortBy)),
+            rotationAbout([0, 1, 0], sign * (Math.PI / 2 - shortBy)),
             rotationAbout([1, 0, 0], (next() - 0.5) * 2 * Math.PI)
           )
         );
@@ -173,17 +294,31 @@ describe('ring frames', () => {
 
   it('nests the rings as G is composed: spin never moves, left/right is spun, front/back spun and tilted', () => {
     const turn = { frontBack: 10, leftRight: 30, spin: 90 };
-    expect(foldRingFrame(turn, 'spin').axis).toEqual([0, 1, 0]);
+    expect(foldRingFrame(turn, 'spin').axis).toEqual([0, 0, 1]);
     const leftRight = foldRingFrame(turn, 'leftRight').axis;
-    // Rz(−b) about −z, spun a quarter turn about y: −z goes to −x.
+    // Ry(b) about y, spun a quarter turn about z: y goes to −x.
     expect(leftRight[0]).toBeCloseTo(-1, 12);
+    expect(leftRight[1]).toBeCloseTo(0, 12);
     expect(leftRight[2]).toBeCloseTo(0, 12);
     const frontBack = foldRingFrame(turn, 'frontBack').axis;
     const expected = applyMat3(
-      multiplyMat3(rotationAbout([0, 1, 0], 90 * DEGREE), rotationAbout([0, 0, 1], -30 * DEGREE)),
+      multiplyMat3(rotationAbout([0, 0, 1], 90 * DEGREE), rotationAbout([0, 1, 0], 30 * DEGREE)),
       [1, 0, 0]
     );
     for (let k = 0; k < 3; k += 1) expect(frontBack[k]).toBeCloseTo(expected[k]!, 12);
+  });
+
+  it('is stages 1–4’s frame turned by M, ring by ring', () => {
+    const next = random(31);
+    for (let i = 0; i < 200; i += 1) {
+      const turn = randomTurn(next);
+      for (const ring of FOLD_RINGS) {
+        const frame = foldRingFrame(turn, ring);
+        const standing = standingRingFrame(turn, ring);
+        for (const part of ['axis', 'u', 'w'] as const)
+          expect(apart(frame[part], applyMat3(M, standing[part]))).toBeLessThanOrEqual(1e-15);
+      }
+    }
   });
 });
 
@@ -233,7 +368,8 @@ describe('no turn (section 6)', () => {
 
   it('shows a pending turn as the fields’ turn after Set upright’s', () => {
     const upright = rotationAbout([1, 0, 0], 0.3);
-    const turn = { frontBack: 0, leftRight: 0, spin: 12 };
+    // Stages 1–4's spin 12, re-expressed in the table's angles (section 15).
+    const turn = { frontBack: 0, leftRight: 12, spin: 0 };
     expectMat3Close(
       foldPendingRotation(turn, upright),
       multiplyMat3(foldTurnMatrix(turn), upright)
