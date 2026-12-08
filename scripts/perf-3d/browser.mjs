@@ -41,13 +41,15 @@
 //   hover     3 s of hover over the paper with the tool in hand and no picks
 //   switch    the card before the 3D step, then the 3D step: its first frame
 //   rings     Rotate in hand (`r`), every row from one camera (rings.mjs,
-//             `RINGS_CAMERA`): 3 s orbits pressed where no ring is; on a
+//             `RINGS_CAMERA`): 3 s orbits pressed where no ring is, each
+//             beside the same orbit with no tool in hand (the control); on a
 //             build with the rings, a 3 s drag of one ring along the same
 //             path beside each orbit, 3 s of hover on that ring (the 3D
 //             view's frames, which should be none, and the rings' redraws),
-//             and the far-half test's cost per pointer move. Which build it
-//             is (the rings and the 3D window, or the 2D window) is read
-//             from the page and checked against --repo
+//             and the far-half test's cost per pointer move (its 3D frames
+//             counted too). Which build it is (the rings and the 3D window,
+//             or the 2D window) is read from the page and checked against
+//             --repo; a row that fails its checks is dropped with its reasons
 //   pixels    the 3D layer's bitmap at the 12 fixed cameras (cameras.mjs), each
 //             set through the pane's set-orbit route (`foldOrbitBenchRoute.ts`,
 //             armed by the `oristudio:perf-3d` switch this driver sets); a
@@ -80,11 +82,14 @@ import {
 } from './lib.mjs';
 import {
   farTestSummary,
+  frames3dOf,
   RING_INK_PROPERTIES,
   RINGS_CAMERA,
   RINGS_SOURCE,
   ringsBuildOf,
   ringsLayout,
+  ringsLayoutMoved,
+  ringsRowProblems,
 } from './rings.mjs';
 import { traceBusy, traceSummary } from './trace.mjs';
 
@@ -676,6 +681,20 @@ const turnPending = () =>
 /** The ring the pill names: lit under the pointer or in hand; null when none is. */
 const pillRing = () =>
   page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-ring') ?? null, RING_PILL);
+/** Rotate taken in hand as a user takes it (`r`), its window up and the pane quiet. */
+const takeRotate = async () => {
+  await pressKey('r');
+  await page.waitForSelector(`${ROTATE_3D}, ${ROTATE_2D}`, { timeout: 30_000 });
+  await settle(1000, 2000);
+};
+/** Rotate put down: Esc puts back a pending turn first, then the tool. Whether it went down. */
+const putRotateDown = async () => {
+  for (let i = 0; i < 3 && (await rotateInHand()); i++) {
+    await pressKey('Escape');
+    await settle(800, 1200);
+  }
+  return !(await rotateInHand());
+};
 /** The pointer leaves the pane, which lights no ring (`FoldRotateRingsOver` listens for it). */
 const leavePane = async () => {
   await page.evaluate((sel) => {
@@ -793,9 +812,7 @@ const ringsSnapshot = () =>
 await phase('rings', async (entry) => {
   // From the fitted default view, Rotate taken in hand as a user takes it.
   await fitView();
-  await pressKey('r');
-  await page.waitForSelector(`${ROTATE_3D}, ${ROTATE_2D}`, { timeout: 30_000 });
-  await settle(1000, 2000);
+  await takeRotate();
   try {
     // Which build this is, as the page shows it, and its checkout must agree (rings.mjs, `ringsBuildOf`).
     const dom = await rotateShown();
@@ -828,8 +845,7 @@ await phase('rings', async (entry) => {
     await toCamera();
 
     // Where the rings are, from their own canvases (a frame painted with them up draws them).
-    let layout = null;
-    if (build.rings) {
+    const findLayout = async () => {
       await leavePane();
       let snapshot = null;
       for (let i = 0; i < 20 && !(snapshot?.near.length > 0); i++) {
@@ -838,8 +854,13 @@ await phase('rings', async (entry) => {
       }
       if (!(snapshot?.near.length > 0))
         throw new Error('the rings are up but nothing is drawn on them');
-      layout = ringsLayout(snapshot);
-      entry.layout = { ...layout, inks: snapshot.inks };
+      return { layout: ringsLayout(snapshot), inks: snapshot.inks };
+    };
+    let layout = null;
+    if (build.rings) {
+      const found = await findLayout();
+      layout = found.layout;
+      entry.layout = { ...layout, inks: found.inks };
       if (!layout.pressAt) throw new Error('no point clear of every ring to orbit from');
       if (!layout.ring) throw new Error('no ring clear enough of the others to take in hand');
       log(`rings: orbit from ${layout.pressAt}, the ${layout.ring.name} ring at ${layout.ring.at}`);
@@ -852,39 +873,98 @@ await phase('rings', async (entry) => {
       }));
     entry.pressAt = pressAt;
     // The rings' redraws, and any other 2D canvas cleared (`other`: a hover on a ring should clear
-    // none). Watched on a build without the rings too, where they count none, so both sides' rows
-    // run through the same wrapper.
+    // none). Watched on a build without the rings too, where they count none, and over the no-tool
+    // rows as well, so every row of both sides runs through the same wrapper.
     const overlays = { near: RINGS_NEAR, far: RINGS_FAR, other: 'canvas' };
     await page.evaluate((o) => window.__perf3d.watchOverlays(o), overlays);
     const opts = (tailMs) => ({ canvas: FOLD_3D, tailMs, overlays: Object.keys(overlays) });
-    // The same drag for both: 3 s at 120 Hz on the orbit phase's path, pressed where no ring is
+    // The same drag for all: 3 s at 120 Hz on the orbit phase's path, pressed where no ring is
     // (it orbits) or on the ring (it turns the model).
     const drag = (at) => ({ fn: 'drag', args: { ...fold, ms: 3000, at } });
 
+    // A row that did not do what its label says (rings.mjs, `ringsRowProblems`) is kept aside
+    // with its reasons, out of the medians; compare.mjs counts them.
+    entry.dropped = [];
+    const keep = (list, kind, row, problems) => {
+      if (!problems.length) {
+        list.push(row);
+        return;
+      }
+      entry.dropped.push({ kind, name: row.name, problems, row });
+      log(`rings: ${row.name} dropped: ${problems.join('; ')}`);
+    };
+    // Every row with Rotate in hand starts with no ring lit and no turn pending, or is refused:
+    // the end of a ring drag leaves its ring lit (`useFoldRotateRings`), which neither Esc nor the
+    // route's camera clears, and the pointer leaving the pane does.
+    const startsClean = async (what) => {
+      if (!build.rings) return;
+      await leavePane();
+      const pill = await pillRing();
+      const pending = await turnPending();
+      if (pill !== null || pending)
+        throw new Error(
+          `${what} would start with ${pill !== null ? `the ${pill} ring lit` : 'a turn pending'}: refused`
+        );
+    };
+    /** Esc puts back the turn a row left pending, and leaves Rotate in hand with its rings. */
+    const putTurnBack = async () => {
+      await pressKey('Escape');
+      await settle(800, 1200);
+      if (await turnPending()) throw new Error('a turn is still pending after Esc');
+      if (!(await rotateShown()).near) throw new Error('Esc put the rings down with the turn');
+    };
+
+    // Each round: the control (no tool in hand), then Rotate in hand from the same camera, press
+    // and drag; on a build with the rings, a drag of the ring after. The control and the orbit in
+    // hand are interleaved, so drift over the phase falls on both; their difference on a build
+    // with the rings is what the rings cost an orbit. On a build without them, Rotate in hand
+    // shows the model turned an eighth (its preview), another picture.
+    entry.noTool = [];
     entry.orbit = [];
     entry.ringDrag = [];
     for (let k = 1; k <= 3; k++) {
+      if (!(await putRotateDown())) throw new Error('Rotate would not go down for the control');
       await toCamera();
-      const orbitRow = await measure(`orbit with Rotate in hand ${k}`, drag(pressAt), opts(1500));
-      // The press grabbed no ring: no turn is pending.
-      if (build.rings) orbitRow.turnPending = await turnPending();
-      entry.orbit.push(orbitRow);
+      const control = await measure(`orbit with no tool ${k}`, drag(pressAt), opts(1500));
+      if (await rotateInHand()) throw new Error('the control orbit took a tool in hand');
+      entry.noTool.push(control);
       await settle();
-      if (!layout) continue;
+
+      await takeRotate();
+      const shown = await rotateShown();
+      if (JSON.stringify(shown) !== JSON.stringify(dom))
+        throw new Error(
+          `Rotate came back otherwise: ${JSON.stringify(dom)}, then ${JSON.stringify(shown)}`
+        );
       await toCamera();
-      await leavePane();
+      if (layout) {
+        const moved = ringsLayoutMoved(layout, (await findLayout()).layout);
+        if (moved) throw new Error(moved);
+        await settle();
+      }
+      await startsClean(`orbit with Rotate in hand ${k}`);
+      const orbitRow = await measure(`orbit with Rotate in hand ${k}`, drag(pressAt), opts(1500));
+      if (build.rings) {
+        orbitRow.pill = await pillRing();
+        orbitRow.turnPending = await turnPending();
+      }
+      await settle();
+      if (build.rings) {
+        keep(entry.orbit, 'orbit', orbitRow, ringsRowProblems('orbit', orbitRow));
+        if (orbitRow.turnPending) await putTurnBack();
+      } else entry.orbit.push(orbitRow);
+      if (!layout) continue;
+
+      await toCamera();
+      await startsClean(`ring drag ${k}`);
       const row = await measure(`ring drag ${k}`, drag(layout.ring.at), opts(1500));
       row.ring = layout.ring.name;
       row.pill = await pillRing();
       row.turnPending = await turnPending();
       await settle();
       // Esc puts the turn back and leaves Rotate in hand; with no turn pending it would put Rotate down.
-      if (row.turnPending) {
-        await pressKey('Escape');
-        await settle(800, 1200);
-      }
-      row.turnPendingAfterEscape = await turnPending();
-      entry.ringDrag.push(row);
+      if (row.turnPending) await putTurnBack();
+      keep(entry.ringDrag, 'ringDrag', row, ringsRowProblems('ringDrag', row, layout.ring.name));
       if (!(await rotateShown()).near) throw new Error('the rings went down after a ring drag');
     }
 
@@ -893,7 +973,7 @@ await phase('rings', async (entry) => {
       entry.hover = [];
       for (let k = 1; k <= 3; k++) {
         await toCamera();
-        await leavePane();
+        await startsClean(`hover on the ${layout.ring.name} ring ${k}`);
         const row = await measure(
           `hover on the ${layout.ring.name} ring ${k}`,
           {
@@ -913,24 +993,25 @@ await phase('rings', async (entry) => {
         );
         row.pill = await pillRing();
         // Should be none: a hover redraws the rings' canvases, and asks nothing of the 3D view.
-        row.frames3d = {
-          presented: row.present.count + row.present.after,
-          workerRenders: row.worker?.renders ?? null,
-          workerFrames: row.frames?.n ?? 0,
-        };
-        entry.hover.push(row);
+        row.frames3d = frames3dOf(row);
+        keep(entry.hover, 'hover', row, ringsRowProblems('hover', row, layout.ring.name));
         await settle();
       }
 
-      // The far-half test: hover batches at points that take each path of the hit test (rings.mjs).
+      // The far-half test: hover batches at points that take each path of the hit test (rings.mjs),
+      // measured as a row is, so the 3D view's frames across them are counted too: the coverage
+      // test and a far half lit should cost none, as a hover on a near half costs none.
       await toCamera();
-      await leavePane();
-      const batches = await page.evaluate((args) => window.__perf3d.hoverBatches(args), {
-        selector: FOLD_INPUT,
-        classes: layout.classes,
-        rounds: 5,
-        moves: 50,
-      });
+      await startsClean('the far-half test');
+      const run = await measure(
+        'far-half test',
+        {
+          fn: 'hoverBatches',
+          args: { selector: FOLD_INPUT, classes: layout.classes, rounds: 5, moves: 50 },
+        },
+        opts(500)
+      );
+      const batches = run.driver;
       const round3 = (x) => Math.round(x * 1000) / 1000;
       const firstFar = batches.first.find((f) => f.cls.startsWith('far'));
       entry.farTest = {
@@ -942,6 +1023,9 @@ await phase('rings', async (entry) => {
         // The first move on a far half asks the paper for the first time: its triangles are built then.
         firstFarMoveMs: firstFar ? round3(firstFar.ms) : null,
         firstMovesMs: batches.first.map((f) => [f.cls, round3(f.ms)]),
+        activeMs: run.activeMs,
+        frames3d: frames3dOf(run),
+        overlays: run.overlays,
       };
       await leavePane();
     }
@@ -949,11 +1033,7 @@ await phase('rings', async (entry) => {
   } finally {
     // Rotate down again: Esc puts back a pending turn first, then the tool.
     await page.evaluate(() => window.__perf3d.watchOverlays(null)).catch(() => undefined);
-    for (let i = 0; i < 3 && (await rotateInHand()); i++) {
-      await pressKey('Escape');
-      await settle(800, 1200);
-    }
-    entry.rotatePutDown = !(await rotateInHand());
+    entry.rotatePutDown = await putRotateDown();
     await fitView();
   }
 });

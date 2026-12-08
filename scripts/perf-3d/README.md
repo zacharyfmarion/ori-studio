@@ -262,16 +262,31 @@ refused (`rings.mjs`, `ringsBuildOf`). Every row starts from one camera,
 flap's default view), set through the set-orbit route; a build without the
 route starts each row from its default view instead.
 
-- **Orbit with Rotate in hand**, 3 times: the orbit phase's 3 s drag,
-  pressed where no ring is (the pane's middle on a build without the rings).
-  The same figures as `orbit`; on a build with the rings, that no turn is
-  pending after it, and how often each rings canvas was redrawn.
-- **Ring drag**, after each orbit: the same 3 s path pressed on one ring, at
-  a point clear of the other rings and of every far half. The same figures,
-  the ring the pill names, and that a turn is pending; Esc puts the turn back
-  before the next row. A ring turns the model by whole degrees, so it presents
-  fewer frames than an orbit of the same path: compare the worker's frame,
-  the present gaps and a move's cost, not frames a second.
+Three rounds, each of these rows in turn:
+
+- **The control** (`noTool`): Rotate put down, then the orbit phase's 3 s
+  drag from that camera, pressed where the next row presses. The same
+  figures as `orbit`.
+- **Orbit with Rotate in hand** (`orbit`): Rotate taken in hand again, then
+  the same drag from the same camera and point, where no ring is (the pane's
+  middle on a build without the rings). The same figures; on a build with
+  the rings, how often each rings canvas was redrawn. On the branch, this row
+  less the control is what the rings cost an orbit: frames a second, the
+  worker's frame and a move's cost, read within the one build. On a build
+  without the rings, Rotate in hand shows the model turned an eighth of a
+  turn, the tool's preview of its default amount, in a taller frame: another
+  picture, so its rows in hand are not set against the branch's (each row
+  records the frame it presented, `present.size`).
+- **Ring drag** (`ringDrag`, a build with the rings): the same 3 s path
+  pressed on one ring, at a point clear of the other rings and of every far
+  half. The same figures, the ring the pill names, and that a turn is
+  pending; Esc puts the turn back before the next round. A ring turns the
+  model by whole degrees, and those steps set when a frame is presented:
+  compare a ring drag with its orbit by the worker's frame and a move's
+  cost, not by frames a second or the present gaps.
+
+Then, on a build with the rings:
+
 - **Hover on that ring**, 3 times: 3 s of hover moves in a 3 px figure about
   the point. The 3D view's frames (`frames3d`: presented, the worker's
   renders, its frame records), which should be none; each rings canvas's
@@ -285,7 +300,22 @@ route starts each row from its default view instead.
   (`browser/inject.js`, `hoverBatches`). A move where the last one was
   changes nothing on screen, so a batch is the app's work for a move. The
   test's cost is a far half's move less a near half's, off the paper and over
-  it (`rings.mjs`, `farTestSummary`).
+  it (`rings.mjs`, `farTestSummary`). The batches are measured as a row is,
+  so the 3D view's frames across them are counted as for a hover
+  (`farTest.frames3d`): the coverage test and a far half lit should cost
+  none.
+
+Each row is checked, as the build is. With Rotate in hand a row starts with
+no ring lit and no turn pending: the end of a ring drag leaves its ring lit,
+which neither Esc nor the route's camera clears, so the pointer leaves the
+pane first, and a row that would still start otherwise refuses the run. The
+rings must lie where they first lay each time Rotate is taken in hand again.
+A row that did not do what its label says is dropped with its reasons
+(`phases.rings.dropped`; `rings.mjs`, `ringsRowProblems`): an orbit after
+which a turn is pending (its press took a ring), a ring drag whose pill names
+another ring or after which no turn is pending, a hover that lit no ring.
+compare.mjs counts the dropped rows; a turn still pending after Esc, which
+would carry into the next row, refuses the run.
 
 The app gets no hook for this. The rings are found in what the page draws:
 their canvases are copied and the copies read, never the page's own canvases
@@ -311,10 +341,6 @@ What it cannot measure:
   GPU's time at all (no timer query);
 - the desktop app: WebKit stands in for its engine, and Lane 7's desktop pass
   is by hand.
-
-On a build without the rings, the orbit rows time another picture: Rotate in
-hand there shows the model turned an eighth of a turn, the tool's preview
-of its default amount.
 
 ## Campaign records: the face-cap states
 
@@ -362,7 +388,11 @@ $NODE scripts/perf-3d/compare.mjs --base <base label> --after <after label> --mo
 Browser rows: each run's value is the median of its repetitions (the first
 pick after an orbit: the worst of three, beside how many blocked, since some
 repetitions do not block at all); a side shows the median of its runs and
-[min-max] across them, with each run's load. Node
+[min-max] across them, with each run's load. Then the change of the medians,
+and the noise verdict (`lib.mjs`, `noise`): `within` when the two sides'
+ranges over their runs overlap, `beyond` when every run of one side lies past
+every run of the other. With three runs a side that is a coarse rule and a
+generous one; read a `beyond` beside the load of each run. Node
 rows: the medians each script saved, the exact counts, and the digests. With
 `--base` alone it prints one side. `--after-model` reads the after side from
 another variant of a label, say what the WebGL wrapper costs:
@@ -372,7 +402,12 @@ $NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model 
 ```
 
 The `rings` phase's rows are under "Rotate in hand". A build without the
-rings has only its orbit rows there.
+rings has only its control and orbit rows there. The rows in hand, and in
+hand less the control, show each build's own value with no change and no
+verdict (`n/a`): the two builds' Rotate shows different pictures. The rings'
+cost is the branch's in hand less its control. The frame each kind of row
+presented is printed beside it, and the rows dropped by a failed check are
+counted over every run.
 
 ## Lane 7: Hold still on 3D models
 
@@ -382,24 +417,44 @@ base:
 
 - **Browser**, Chromium and WebKit: the stage-1 feature tree (Facing you,
   before the rings) against the branch. Both are in the facing convention,
-  so the timing phases time the same camera paths (Cameras, above). The
-  phases with no tool in hand (`open`, `orbit`, `zoom`, `pan`, `pick`,
-  `hover`, `switch`) should be within noise of the base; `rings` times Rotate
-  in hand.
-- **Node**: main against the branch, where the plan reads what the feature
-  costs against main across the two conventions: `engine.mjs`, and
-  `client.mjs` at the 12 cameras converted to each convention.
+  so the timing phases time the same camera paths (Cameras, above).
+  - **Both carry the same main.** A branch that has merged a later main can
+    replay a model to other states through main's own engine changes; the
+    timing phases would then time different work on another picture and lay
+    main's change at the branch's door. So the branch is measured at a
+    commit of its own on the base's main (for Hold still, stage 2's merge,
+    whose main is the stage-1 tree's), and before any browser run
+    `same-state.mjs` must find both sides replaying the model to the same
+    states: the same step statuses, crease marks and aux pieces, and every
+    3D scene byte for byte.
+  - The phases with no tool in hand (`open`, `orbit`, `zoom`, `pan`, `pick`,
+    `hover`, `switch`) should be within noise of the base. `rings` times
+    Rotate in hand: what the rings cost an orbit is read on the branch alone,
+    its orbit in hand less its control, since the base's Rotate shows
+    another picture (Rotate in hand, above).
+- **Node**: main against the branch with main merged (its fold bridge built
+  from its own crates), where the plan reads what the feature costs against
+  main across the two conventions: `engine.mjs`, and `client.mjs` at the 12
+  cameras converted to each convention.
 
 The noise rule is the one under Load, above: foreground, `uptime` before
-each run, `--max-load 4`, base and after interleaved, and no lane while
-another measured bench runs on the machine. Three browser runs a side and
-engine; the Node scripts take `--reps 5`.
+each run, `--max-load 4`, and no lane while another measured bench runs on
+the machine. Base and after are interleaved, and their order turns about
+from pair to pair (base then after, after then base, base then after), so
+drift over the session (heat, caches, load) does not land on one side. Three
+browser runs a side and engine; the Node scripts take `--reps 5`.
+
+Run every side from checkouts of the measuring agent's own: a worktree
+another agent works in can change or go away under the runs, and
+`artifacts/perf/`, which git ignores, goes with its checkout. Copy each
+label's `artifacts/perf/<label>/` to a folder that is kept after its runs.
 
 ```sh
 NODE=~/.nvm/versions/node/v22.14.0/bin/node
 MODEL="/path/to/the-956-face-model.osf"   # read in place
 BASE=<checkout at the stage-1 feature tree>
-AFTER=<checkout at the branch>
+AFTER=<checkout of the branch on the base's main>
+MERGED=<checkout of the branch with main merged>
 MAIN=<checkout at main>
 OUT=<a folder outside every checkout>
 ```
@@ -408,7 +463,9 @@ Each checkout's wasm and packages are built from its own source first (Each
 side, above). The two browser builds go to folders of their own, never a
 checkout's `apps/web/dist`. `npm --prefix <checkout> --workspace
 @treemaker/web exec` runs vite in that checkout's `apps/web`, so each build is
-stamped with its own commit, which is its label:
+stamped with its own commit, which is its label (a commit that only adds
+scripts to the app code measured takes `--label` with that app code's
+commit):
 
 ```sh
 npm --prefix "$BASE" --workspace @treemaker/web exec -- vite build --outDir "$OUT/dist-base" --emptyOutDir
@@ -417,26 +474,38 @@ npm --prefix "$BASE" --workspace @treemaker/web exec -- vite preview --outDir "$
 npm --prefix "$AFTER" --workspace @treemaker/web exec -- vite preview --outDir "$OUT/dist-after" --port 5364 --strictPort  # in the background; kill it after
 ```
 
-Then, from this checkout, base and after in turn, `uptime` before each:
+The check before any browser run: both sides replay the model to the same
+states. It exits 1, listing each difference, when they do not:
+
+```sh
+$NODE scripts/perf-3d/setup.mjs --repo "$BASE" --label <base label>
+$NODE scripts/perf-3d/setup.mjs --repo "$AFTER" --label <after label>
+$NODE scripts/perf-3d/engine.mjs --label <base label> --osf "$MODEL" --reps 1
+$NODE scripts/perf-3d/engine.mjs --label <after label> --osf "$MODEL" --reps 1
+$NODE scripts/perf-3d/same-state.mjs --base <base label> --after <after label> --model <model name>
+```
+
+Then, from this checkout, base and after in turn order, `uptime` before each:
 
 ```sh
 PHASES=open,orbit,zoom,pan,pick,hover,switch,rings
 $NODE scripts/perf-3d/browser.mjs --url http://localhost:5363/ --osf "$MODEL" --engine chromium --run 1 --only $PHASES --max-load 4 --dist "$OUT/dist-base" --repo "$BASE"
 $NODE scripts/perf-3d/browser.mjs --url http://localhost:5364/ --osf "$MODEL" --engine chromium --run 1 --only $PHASES --max-load 4 --dist "$OUT/dist-after" --repo "$AFTER"
-# ... --run 2 and --run 3, base then after; then all six again with --engine webkit
+# --run 2 after then base; --run 3 base then after; then all six again, in that order, with --engine webkit
 $NODE scripts/perf-3d/compare.mjs --base <base label> --after <after label> --model <model name>
 ```
 
-The Node bench, base and after in turn, `uptime` before each:
+The Node bench, main against the branch with main merged, in the same
+turning order, `uptime` before each:
 
 ```sh
 $NODE scripts/perf-3d/setup.mjs --repo "$MAIN" --label <main label>
-$NODE scripts/perf-3d/setup.mjs --repo "$AFTER" --label <after label>
+$NODE scripts/perf-3d/setup.mjs --repo "$MERGED" --label <merged label>
 $NODE scripts/perf-3d/engine.mjs --label <main label> --osf "$MODEL" --reps 5 --landmarks
-$NODE scripts/perf-3d/engine.mjs --label <after label> --osf "$MODEL" --reps 5 --landmarks
+$NODE scripts/perf-3d/engine.mjs --label <merged label> --osf "$MODEL" --reps 5 --landmarks
+$NODE scripts/perf-3d/client.mjs --label <merged label> --model <model name> --reps 5
 $NODE scripts/perf-3d/client.mjs --label <main label> --model <model name> --reps 5
-$NODE scripts/perf-3d/client.mjs --label <after label> --model <model name> --reps 5
-$NODE scripts/perf-3d/compare.mjs --base <main label> --after <after label> --model <model name>
+$NODE scripts/perf-3d/compare.mjs --base <main label> --after <merged label> --model <model name>
 ```
 
 The plan's one desktop pass is by hand (`npm run dev:desktop`), on the same
@@ -450,9 +519,10 @@ model: no script drives the desktop shell.
 | `cameras.mjs` | The 12 fixed cameras as rotations, and their orbit angles in each convention |
 | `setup.mjs`, `engine.mjs`, `client.mjs` | The Node bench |
 | `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
-| `rings.mjs` | The `rings` phase's pure parts: which Rotate a build shows, where the rings lie on screen, the far-half test's cost |
+| `rings.mjs` | The `rings` phase's pure parts: which Rotate a build shows, where the rings lie on screen, a row's checks and its 3D frames, the far-half test's cost |
+| `same-state.mjs` | Lane 7's check that two sides replay the model to the same states |
 | `trace.mjs` | Busy time per thread of a Chrome trace (`browser.mjs`'s `trace` phase) |
 | `records.mjs`, `browser/records-page.js` | Campaign records (the face-cap states) drawn in a browser |
 | `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |
 | `compare.mjs` | Two labels side by side |
-| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs`, `rings.test.mjs` | Unit tests for the codec, the diff, the statistics, the trace's busy time, the cameras in both conventions, and the rings' layout and far-half summary on synthetic pictures |
+| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs`, `rings.test.mjs`, `same-state.test.mjs` | Unit tests for the codec, the diff, the statistics and the noise rule, the trace's busy time, the cameras in both conventions, the rings' layout, row checks and far-half summary on synthetic pictures, and the same-state check |

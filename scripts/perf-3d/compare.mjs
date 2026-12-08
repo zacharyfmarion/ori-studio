@@ -5,14 +5,18 @@
 //
 // Browser: each run's value is the median of its repetitions; a side shows
 // the median of its runs, [min-max] of the runs, and the 1-minute load of
-// each run. Compare only at a similar load. Node: medians as each script
-// wrote them, and the exact counts, which do not depend on the machine.
+// each run, then the change of the medians and whether it is within noise:
+// 'within' when the two sides' ranges over their runs overlap, 'beyond' when
+// they do not (lib.mjs, `noise`). Compare only at a similar load. Node:
+// medians as each script wrote them, and the exact counts, which do not
+// depend on the machine.
 // With --base alone it prints the base. --after-model reads the after side
 // from another variant (say `bodo_slow-noshim` beside `bodo_slow`, with
 // --after the same label as --base).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fmt, options, perfDir, stats } from './lib.mjs';
+import { fmt, noise, options, perfDir, stats } from './lib.mjs';
+import { frames3dWorst } from './rings.mjs';
 
 const opt = options();
 if (!opt.get('base'))
@@ -33,11 +37,27 @@ const rows = (r, phase) => r.phases?.[phase]?.rows ?? [];
 const diagram = (r) => r.phases?.diagram ?? {};
 const perSecond = (row) => (row.frames ? (row.frames.during / row.activeMs) * 1000 : 0);
 const glRow = (r, k) => rows(r, 'gl')[k];
-/** The `rings` phase's rows of one kind: `orbit`, `ringDrag` or `hover` (none of the last two on a build without the rings). */
+/** The `rings` phase's rows of one kind: `noTool`, `orbit`, `ringDrag` or `hover` (none of the last two on a build without the rings). */
 const rings = (r, kind) => r.phases?.rings?.[kind] ?? [];
 const farTest = (r) => r.phases?.rings?.farTest;
+/** One run's median of `f` over rows `a` less its median over rows `b`: what `a` adds to `b`. */
+const less = (a, b, f) => {
+  const x = median(a.map(f));
+  const y = median(b.map(f));
+  return x === null || y === null ? null : Math.round((x - y) * 100) / 100;
+};
+/** The frame sizes the rows presented, in device px (`present.size`). */
+const sizes = (list) => {
+  const seen = [...new Set(list.map((x) => x.present?.size?.join('x')).filter(Boolean))];
+  return seen.length ? seen.join(', ') : null;
+};
 
-/** [section, metric, unit, value of one run] */
+/**
+ * [section, metric, unit, value of one run, options]. Options: `across: false`
+ * for a row whose two builds show different things, printed without a change
+ * or a noise verdict; `text` for a value that is words, not a number; `sum` for
+ * a count added up over every run.
+ */
 const BROWSER = [
   [
     'Fold',
@@ -189,50 +209,100 @@ const BROWSER = [
           .map((x) => max(x.blocksOver50.map((b) => b[1])) ?? 0)
       ),
   ],
-  // Rotate in hand (the `rings` phase), every row from one camera. A build
-  // without the rings has only the orbit rows, beside its 2D window.
+  // Rotate in hand (the `rings` phase), every row from one camera and one press point. The
+  // control is the same orbit with no tool in hand, beside each orbit in hand. On a build with
+  // the rings, in hand less the control is what the rings cost an orbit. On one without them,
+  // Rotate in hand shows the model turned an eighth: another picture, in another frame, so the
+  // rows in hand are not compared across the builds (`across: false`).
   [
     'Rotate in hand',
-    'Orbit: presented frames a second',
+    'Control, no tool in hand: presented frames a second',
+    'fps',
+    (r) => median(rings(r, 'noTool').map((x) => x.present.fps)),
+  ],
+  [
+    'Rotate in hand',
+    'Control: worker frame',
+    'ms',
+    (r) => median(rings(r, 'noTool').map((x) => x.worker?.renderAvgMs)),
+  ],
+  [
+    'Rotate in hand',
+    'Control: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(rings(r, 'noTool').map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Rotate in hand',
+    'Control: frame presented',
+    'px',
+    (r) => sizes(rings(r, 'noTool')),
+    { text: true },
+  ],
+  [
+    'Rotate in hand',
+    'Orbit in hand: presented frames a second',
     'fps',
     (r) => median(rings(r, 'orbit').map((x) => x.present.fps)),
+    { across: false },
   ],
   [
     'Rotate in hand',
-    'Orbit: worker frame',
+    'Orbit in hand: worker frame',
     'ms',
     (r) => median(rings(r, 'orbit').map((x) => x.worker?.renderAvgMs)),
+    { across: false },
   ],
   [
     'Rotate in hand',
-    'Orbit: present gap p95',
+    'Orbit in hand: present gap p95',
     'ms',
     (r) => median(rings(r, 'orbit').map((x) => x.present.gapMs?.p95)),
+    { across: false },
   ],
   [
     'Rotate in hand',
-    'Orbit: a pointer move on the main thread (mean)',
+    'Orbit in hand: a pointer move on the main thread (mean)',
     'ms',
     (r) => median(rings(r, 'orbit').map((x) => x.driver?.moveCost?.mean)),
+    { across: false },
   ],
-  // A ring turns the model by whole degrees, so it presents fewer frames than an orbit of the same path.
   [
     'Rotate in hand',
-    'Ring drag: presented frames a second',
-    'fps',
-    (r) => median(rings(r, 'ringDrag').map((x) => x.present.fps)),
+    'Orbit in hand: frame presented',
+    'px',
+    (r) => sizes(rings(r, 'orbit')),
+    { text: true },
   ],
+  [
+    'Rotate in hand',
+    'Orbit, in hand less the control: frames a second',
+    'fps',
+    (r) => less(rings(r, 'orbit'), rings(r, 'noTool'), (x) => x.present.fps),
+    { across: false },
+  ],
+  [
+    'Rotate in hand',
+    'Orbit, in hand less the control: worker frame',
+    'ms',
+    (r) => less(rings(r, 'orbit'), rings(r, 'noTool'), (x) => x.worker?.renderAvgMs),
+    { across: false },
+  ],
+  [
+    'Rotate in hand',
+    'Orbit, in hand less the control: a pointer move (mean)',
+    'ms',
+    (r) => less(rings(r, 'orbit'), rings(r, 'noTool'), (x) => x.driver?.moveCost?.mean),
+    { across: false },
+  ],
+  // A ring turns the model by whole degrees, so the steps set when a ring drag presents a frame:
+  // its frames a second and its present gaps are not a frame's cost. A ring drag is set beside
+  // its orbit by the worker's frame and a move's cost.
   [
     'Rotate in hand',
     'Ring drag: worker frame',
     'ms',
     (r) => median(rings(r, 'ringDrag').map((x) => x.worker?.renderAvgMs)),
-  ],
-  [
-    'Rotate in hand',
-    'Ring drag: present gap p95',
-    'ms',
-    (r) => median(rings(r, 'ringDrag').map((x) => x.present.gapMs?.p95)),
   ],
   [
     'Rotate in hand',
@@ -246,12 +316,37 @@ const BROWSER = [
     'ms',
     (r) => median(rings(r, 'ringDrag').map((x) => x.main.blocksDuring.longestMs)),
   ],
-  // Any frame of the 3D view during a hover on a ring is one too many: the worst of three.
   [
     'Rotate in hand',
-    'Hover on a ring: 3D frames presented, worst of 3',
+    'Ring drag less the orbit in hand: worker frame',
+    'ms',
+    (r) => less(rings(r, 'ringDrag'), rings(r, 'orbit'), (x) => x.worker?.renderAvgMs),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag less the orbit in hand: a pointer move (mean)',
+    'ms',
+    (r) => less(rings(r, 'ringDrag'), rings(r, 'orbit'), (x) => x.driver?.moveCost?.mean),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: frames a second (set by its whole-degree steps)',
+    'fps',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.present.fps)),
+  ],
+  [
+    'Rotate in hand',
+    'Ring drag: present gap p95 (set by its whole-degree steps)',
+    'ms',
+    (r) => median(rings(r, 'ringDrag').map((x) => x.present.gapMs?.p95)),
+  ],
+  // Any frame of the 3D view during a hover on a ring is one too many: the most of its frames
+  // presented, the worker's renders and its frame records, worst of three.
+  [
+    'Rotate in hand',
+    'Hover on a ring: 3D frames, renders or frame records, worst of 3',
     '',
-    (r) => max(rings(r, 'hover').map((x) => x.frames3d?.presented)),
+    (r) => max(rings(r, 'hover').map((x) => frames3dWorst(x.frames3d))),
   ],
   [
     'Rotate in hand',
@@ -289,6 +384,22 @@ const BROWSER = [
     'Far-half test: first move on a far half (readies the pose)',
     'ms',
     (r) => farTest(r)?.firstFarMoveMs,
+  ],
+  // The batches pass the coverage test and light far halves: as for a hover on a ring, none.
+  [
+    'Rotate in hand',
+    'Far-half test: 3D frames, renders or frame records',
+    '',
+    (r) => frames3dWorst(farTest(r)?.frames3d),
+  ],
+  // A row that failed its checks (browser.mjs, rings.mjs `ringsRowProblems`) is out of every
+  // median above; the reasons are in each run's `phases.rings.dropped`.
+  [
+    'Rotate in hand',
+    'Rows dropped by a failed check, every run',
+    '',
+    (r) => (r.phases?.rings ? (r.phases.rings.dropped ?? []).length : null),
+    { sum: true },
   ],
   [
     'Diagram',
@@ -380,6 +491,16 @@ const cell = (values) => {
   if (!s.n) return '-';
   return s.n === 1 ? fmt(s.median) : `${fmt(s.median)} [${fmt(s.min)}-${fmt(s.max)}]`;
 };
+/** Words: each run's, once each. */
+const textCell = (values) => {
+  const seen = [...new Set(values.filter((v) => typeof v === 'string'))];
+  return seen.length ? seen.join(' / ') : '-';
+};
+/** A count added up over every run. */
+const sumCell = (values) => {
+  const counted = values.filter((v) => typeof v === 'number');
+  return counted.length ? `${counted.reduce((a, b) => a + b, 0)} in ${counted.length} runs` : '-';
+};
 const change = (a, b) => {
   const x = stats(a).median;
   const y = stats(b).median;
@@ -389,6 +510,11 @@ const change = (a, b) => {
 };
 const pad = (text, width) => String(text).padEnd(width);
 const LABEL = 72;
+const NOTES = {
+  'Rotate in hand':
+    '  (n/a: not compared across builds. Without the rings, Rotate in hand shows the model turned an eighth;\n' +
+    '   with them, in hand less the control is what the rings cost an orbit.)',
+};
 
 for (const engine of engines) {
   const runs = sides.map((label, k) => browserRuns(label, engine, models[k]));
@@ -405,20 +531,13 @@ for (const engine of engines) {
     );
   }
   let section = null;
-  const header = [
-    'metric',
-    ...sides.map((label, k) => `${k ? 'after' : 'base'} (${label})`),
-    sides.length > 1 ? 'change' : null,
-  ].filter(Boolean);
-  for (const [group, name, unit, value] of BROWSER) {
+  const two = sides.length > 1;
+  const header = `${sides.map((label, k) => pad(`${k ? 'after' : 'base'} (${label})`, 26)).join('')}${two ? `${pad('change', 8)}noise` : ''}`;
+  for (const [group, name, unit, value, how = {}] of BROWSER) {
     if (group !== section) {
       section = group;
-      console.log(
-        `\n${pad(`${group}`, LABEL)}${header
-          .slice(1)
-          .map((h) => pad(h, 26))
-          .join('')}`
-      );
+      console.log(`\n${pad(`${group}`, LABEL)}${header}`);
+      if (NOTES[group] && two) console.log(NOTES[group]);
     }
     const values = runs.map((list) =>
       list.map((r) => {
@@ -429,9 +548,17 @@ for (const engine of engines) {
         }
       })
     );
-    console.log(
-      `${pad(`  ${name}${unit ? ` (${unit})` : ''}`, LABEL)}${values.map((v) => pad(cell(v), 26)).join('')}${sides.length > 1 ? change(values[0], values[1]) : ''}`
+    const cells = values.map((v) =>
+      pad(how.text ? textCell(v) : how.sum ? sumCell(v) : cell(v), 26)
     );
+    // Noise (lib.mjs, `noise`): whether the two sides' ranges over their runs overlap.
+    const verdict =
+      !two || how.text || how.sum
+        ? ''
+        : how.across === false
+          ? pad('n/a', 8)
+          : `${pad(change(values[0], values[1]), 8)}${noise(values[0], values[1]) ?? ''}`;
+    console.log(`${pad(`  ${name}${unit ? ` (${unit})` : ''}`, LABEL)}${cells.join('')}${verdict}`);
   }
 }
 

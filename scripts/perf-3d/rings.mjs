@@ -18,7 +18,9 @@
 //   each over the paper and off it, and empty points.
 //
 // Distances are in CSS px, as the app's reach is (6 px for a mouse); points
-// are found in the rings canvases' px and handed back in client px.
+// are found in the rings canvases' px and handed back in client px. Beside
+// them, the checks a row must pass to be counted, and the 3D view's frames
+// during a row, which a hover on the rings should not cost.
 //
 // Pure functions: no I/O, no page. Tested in rings.test.mjs (`npm run test:scripts`).
 import { stats } from './lib.mjs';
@@ -338,6 +340,64 @@ export function ringsLayout(snapshot) {
     classes,
     candidates: Object.fromEntries(FAR_TEST_CLASSES.map((name) => [name, candidates[name].length])),
   };
+}
+
+/**
+ * Whether the rings lie where they lay when the phase first found them: the
+ * orbit's press and the ring point, after Rotate was put down and taken in
+ * hand again at the same camera. A reason when they moved, so the rows that
+ * follow would press elsewhere than the first ones did; null when they did not.
+ */
+export function ringsLayoutMoved(first, again) {
+  const where = (layout) => JSON.stringify({ pressAt: layout?.pressAt, ring: layout?.ring });
+  return where(first) === where(again)
+    ? null
+    : `the rings moved after Rotate was taken in hand again: ${where(first)}, then ${where(again)}`;
+}
+
+/**
+ * What is wrong with one row of the phase on a build with the rings, from
+ * what the page showed after it (`seen`: the ring the pill names, or null, and
+ * whether a turn is pending). A row that did not do what its label says is
+ * dropped with these reasons rather than counted in the medians; an empty
+ * list keeps it.
+ *
+ * - `orbit`, pressed where no ring is: no turn is pending, or the press took a ring;
+ * - `ringDrag`, pressed on `ring`: the pill names that ring and a turn is pending;
+ * - `hover` on `ring`: the pill names that ring.
+ */
+export function ringsRowProblems(kind, seen, ring = null) {
+  const problems = [];
+  if (kind === 'orbit') {
+    if (seen.turnPending) problems.push('a turn is pending: the press took a ring');
+    return problems;
+  }
+  if (kind !== 'ringDrag' && kind !== 'hover') throw new Error(`no checks for a ${kind} row`);
+  if (seen.pill !== ring)
+    problems.push(`the pill names ${seen.pill ?? 'no ring'}, not the ${ring} ring aimed at`);
+  if (kind === 'ringDrag' && !seen.turnPending)
+    problems.push('no turn is pending: the press took no ring');
+  return problems;
+}
+
+/**
+ * The 3D view's work during one measured row (`browser/inject.js`,
+ * `measure`): frames presented to its canvas during the input and after it,
+ * the simulator worker's renders, and its frame records. A hover on the rings
+ * should cost none of them.
+ */
+export function frames3dOf(row) {
+  return {
+    presented: (row.present?.count ?? 0) + (row.present?.after ?? 0),
+    workerRenders: row.worker?.renders ?? null,
+    workerFrames: row.frames?.n ?? 0,
+  };
+}
+
+/** The most of {@link frames3dOf}'s three counts; null for no record. */
+export function frames3dWorst(frames) {
+  if (!frames) return null;
+  return Math.max(frames.presented ?? 0, frames.workerRenders ?? 0, frames.workerFrames ?? 0);
 }
 
 /**

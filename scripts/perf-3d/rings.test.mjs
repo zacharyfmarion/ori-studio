@@ -10,12 +10,16 @@ import {
   EMPTY_CSS,
   FAR_TEST_CLASSES,
   farTestSummary,
+  frames3dOf,
+  frames3dWorst,
   ISOLATED_CSS,
   PAPER,
   RINGS_CAMERA,
   ringOfInk,
   ringsBuildOf,
   ringsLayout,
+  ringsLayoutMoved,
+  ringsRowProblems,
   spreadPoints,
 } from './rings.mjs';
 
@@ -240,6 +244,48 @@ test('the far-half test costs a far move less a near one, per kind of ground', (
     open: 200,
     covered: null,
   });
+});
+
+test('a row that did not do what its label says is told by what the page showed after it', () => {
+  // An orbit pressed where no ring is leaves no turn pending.
+  assert.deepEqual(ringsRowProblems('orbit', { pill: null, turnPending: false }), []);
+  assert.deepEqual(ringsRowProblems('orbit', { pill: 'spin', turnPending: true }), [
+    'a turn is pending: the press took a ring',
+  ]);
+  // A ring drag names its ring and leaves a turn pending.
+  assert.deepEqual(ringsRowProblems('ringDrag', { pill: 'spin', turnPending: true }, 'spin'), []);
+  assert.deepEqual(ringsRowProblems('ringDrag', { pill: 'leftRight', turnPending: true }, 'spin'), [
+    'the pill names leftRight, not the spin ring aimed at',
+  ]);
+  assert.deepEqual(ringsRowProblems('ringDrag', { pill: null, turnPending: false }, 'spin'), [
+    'the pill names no ring, not the spin ring aimed at',
+    'no turn is pending: the press took no ring',
+  ]);
+  // A hover lights its ring, and turns nothing.
+  assert.deepEqual(ringsRowProblems('hover', { pill: 'spin', turnPending: false }, 'spin'), []);
+  assert.deepEqual(ringsRowProblems('hover', { pill: null, turnPending: false }, 'spin'), [
+    'the pill names no ring, not the spin ring aimed at',
+  ]);
+  assert.throws(() => ringsRowProblems('pan', {}), /no checks/);
+});
+
+test('the rings found again must lie where they lay', () => {
+  const layout = ringsLayout(SCENE);
+  assert.equal(ringsLayoutMoved(layout, ringsLayout(SCENE)), null);
+  const moved = { ...layout, ring: { ...layout.ring, at: [0, 0] } };
+  assert.match(ringsLayoutMoved(layout, moved), /the rings moved/);
+  assert.match(ringsLayoutMoved(layout, { ...layout, pressAt: null }), /the rings moved/);
+});
+
+test("a row's 3D frames are its presents, the worker's renders and its frame records", () => {
+  const row = { present: { count: 2, after: 1 }, worker: { renders: 4 }, frames: { n: 5 } };
+  assert.deepEqual(frames3dOf(row), { presented: 3, workerRenders: 4, workerFrames: 5 });
+  assert.equal(frames3dWorst(frames3dOf(row)), 5);
+  // A quiet hover: nothing at all, and no worker stats to read is no render counted.
+  const quiet = frames3dOf({ present: { count: 0, after: 0 }, worker: null, frames: null });
+  assert.deepEqual(quiet, { presented: 0, workerRenders: null, workerFrames: 0 });
+  assert.equal(frames3dWorst(quiet), 0);
+  assert.equal(frames3dWorst(undefined), null);
 });
 
 test('the camera every row starts from is 30° round and 20° above the front view', () => {
