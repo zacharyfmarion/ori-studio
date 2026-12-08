@@ -677,7 +677,7 @@ Stage 5, in all 9 locales (section 15, "Words"):
 - If no existing token fits, add light and dark tokens to `theme.css`, and raise the ceiling in `globalStylesheets.test.ts` (4769 code lines) with the reason in the PR.
 - If `FoldPlacedPaper.tsx`'s global CSS, or the view bar's, needs a rule changed, move that block first, as its own commit with no visual change.
 - Tests find elements by role, name or data attribute.
-- Stage 5: `FoldFloor.module.css` beside `FoldFloor.tsx`. Its fill and grid are module-local custom properties mixed from `--text-primary` (`color-mix`), so no token is added and the global ratchet does not move. The pane's ground (`--bg-primary`) moves into the floor layer, under the floor and the rings' far halves: `.rings[data-half='far']` loses its background (`FoldRotateRings.module.css:27-29`), and the paper's canvas is clear (`data-ground='none'`, `FoldPaperBitmap.module.css:11-13`) whenever the floor layer is mounted. Both are one-owner modules already, so nothing moves out of global CSS.
+- Stage 5: `FoldFloor.module.css` beside `FoldFloor.tsx`. Its fill and grid are module-local custom properties mixed from `--text-primary` (`color-mix`), so no token is added and the global ratchet does not move. The pane's ground (`--bg-primary`) moves into the floor layer, under the floor and the rings' far halves: `.rings[data-half='far']` loses its background (`FoldRotateRings.module.css:27-29`), and the paper's canvas is clear (`data-ground='none'`, `FoldPaperBitmap.module.css:11-13`) whenever the floor or the far rings are drawn under it; while neither is (the top view), it keeps its own ground, so that view stays main's to the pixel (Agent B). Both are one-owner modules already, so nothing moves out of global CSS.
 
 **Where code lives.**
 
@@ -1405,19 +1405,19 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
 
 #### Agent B — the floor (≈2 agent-days, on A's head)
 
-- [ ] `foldFloor.ts`: the height (L32), the plane homography, the extent and the corner guard, the fade (L33). Unit tests as section 15's "Proof".
-- [ ] `FoldFloor.tsx` and `FoldFloor.module.css`:
-  - [ ] the ground moved into it;
-  - [ ] the far rings' background and the paper canvas's ground off while it is mounted;
-  - [ ] `pointer-events: none`.
-- [ ] The pane's wiring: the camera asked and painted, as the rings'; `push` on the way back to 2D; the CPU drawer's camera.
-- [ ] Check: no capture, card, Pose picture, OBJ export or bench paper capture contains the floor; `frontmostFaceAt` and the picks' map are unchanged.
-- [ ] Check: one floor style write per painted frame (a counter in a test, not in the app).
-- [ ] Validation:
-  - [ ] lint, typecheck, vitest;
-  - [ ] `globalStylesheets.test.ts` and `liveSelectors.test.ts`;
-  - [ ] screenshots in light and dark: the default view, an orbit, Set upright, a ring drag.
-- [ ] Pushed to `claude/fold-3d-hold-still-s5`.
+- [x] `foldFloor.ts`: the height (L32), the plane homography, the extent and the corner guard, the fade (L33). Unit tests as section 15's "Proof" (`foldFloor.test.ts`). The rings' queue of asked cameras is shared as `foldAskedCameras.ts`, and `foldHomographyCss`'s `matrix3d` as `foldHomographyMatrix3d`.
+- [x] `FoldFloor.tsx` and `FoldFloor.module.css`:
+  - [x] the ground moved into it;
+  - [x] the far rings' background and the paper canvas's ground off while it is mounted. One change: the paper's canvas keeps its own ground while neither the floor nor the far rings are drawn under it (the top view, `FoldPlacedBitmap`). A clear canvas over the floor's ground made the penguin's top view differ from A's head by 2 px, one level each; with this, 0.
+  - [x] `pointer-events: none`.
+- [x] The pane's wiring: the camera asked and painted, as the rings'; the CPU drawer's camera; a flat state a preview keeps 3D at the table's height. Not done: `push` on the way back to 2D. The 3D layer is unmounted for the whole leave (`keptMesh` is null once the phase is `leaving`), so the floor goes at the press of 2D, the flat picture carrying the ground, rather than fading with the eased orbit. Drawing it there needs the floor mounted outside the 3D layer; left for the review.
+- [x] Check: no capture, card, Pose picture, OBJ export or bench paper capture contains the floor; `frontmostFaceAt` and the picks' map are unchanged. The floor is a DOM layer of CSS gradients; nothing in `apps/web/src` captures the DOM, and the bench reads the pixels of `canvas[data-fold-paper-bitmap]` (`getImageData`, `toDataURL`), which the floor never draws into. That canvas's digest equals A's head at the default and top views on raise-flap-3d and the penguin. The branch's diff touches neither `frontmostFaceAt` nor the picks' map.
+- [x] Check: one floor style write per painted frame (`FoldFloor.test.tsx`, a `MutationObserver` in the test: 5 frames, 5 writes; a frame repeated, late or never asked for, none; the top view, one write that hides it).
+- [x] Validation:
+  - [x] lint, typecheck, vitest (`src/fold`, `src/components`, `src/styles`);
+  - [x] `globalStylesheets.test.ts` and `liveSelectors.test.ts`;
+  - [x] screenshots in light and dark: the default view, an orbit, Set upright before and after, a ring drag, Reset view after Set upright (`s5-b-{light,dark}-*`).
+- [x] Pushed to `claude/fold-3d-hold-still-s5`.
 
 #### Stage 5 review, fix and proof
 
