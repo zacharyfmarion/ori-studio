@@ -1,0 +1,77 @@
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  margin-top: 24px;
+  font-size: 0.88rem;
+  font-weight: 640;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.slider input:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+/* As wide as "100%" at every value, so the label beside it never moves. */
+.slider output {
+  min-width: 3.2em;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.figure {
+  min-width: 0;
+  margin: 0;
+}
+
+/* Paper in every theme: the simulation is drawn for a white page. */
+.stage {
+  position: relative;
+  aspect-ratio: 1.85;
+  overflow: hidden;
+  border: 1px solid #ddd8ce;
+  border-radius: var(--radius);
+  background: #f9f5f0;
+  box-shadow: 0 24px 48px -32px var(--shadow-overlay);
+}
+
+.stage img {
+  position: absolute;
+  max-width: none;
+}
+
+/* Every caption in one cell: the figure is as tall as the longest, whichever shows. */
+.figure figcaption {
+  display: grid;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.figure figcaption span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.figure figcaption span[data-current] {
+  visibility: visible;
+}
+
+@media (max-width: 720px) {
+  .slider {
+    margin-top: 14px;
+  }
+}

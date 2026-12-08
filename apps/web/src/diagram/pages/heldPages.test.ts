@@ -29,7 +29,7 @@ import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
 import { PACKER_VERSION } from './flowArrangement';
 import { FIXTURE_FONTS } from '../fonts/diagramFonts.fixtures';
 import type { LayoutCell, LayoutPage } from './diagramPageLayout';
-import { layoutDiagram } from './diagramPages';
+import { diagramLayoutSteps, layoutDiagram } from './diagramPages';
 import { fontTextSetter } from './fontTextSetter';
 import { setFrameScale } from '../zoom/zoomFrames';
 import { zoomReadout } from '../zoom/zoomActions';
@@ -691,6 +691,15 @@ describe('a structural edit', () => {
         // The pages it changed: a page that starts with another step, or holds another structure.
         const changed = signed(landed).map((page) => !kept.has(page));
         const layout = layOut(landed);
+        // A page-break turn can switch pages as the ribbon changes. It still prints once, in order.
+        expect(
+          layout.pages.flatMap((page) => page.turns.map((turn) => [turn.id, turn.beforeStepId])),
+          label
+        ).toEqual(
+          diagramLayoutSteps(landed).flatMap((step) =>
+            step.turnsBefore.map((turn) => [turn.id, step.id])
+          )
+        );
         expect(
           layout.pages.map((page) => page.packing!.packed),
           label
@@ -715,21 +724,18 @@ describe('a structural edit', () => {
           // Beside a page packed again, the lane leaving it or coming into it may meet the other page's at another
           // height over their spine or page turn (halfway between the two, `handoverHeight`). Through the same stops as before, it
           // is one curve (`flowLane.ts`, "(b4)"), so all of it is drawn again — and a glyph standing on it between
-          // two steps, midway along it between their pictures, with it. A glyph at the page's first or last step
-          // stands as it was.
+          // two steps, midway along it between their pictures, with it. A page-break glyph can move to either side.
           const stopsOf = ({
             handoverIn: _in,
             handoverOut: _out,
             ...rest
           }: NonNullable<LayoutPage['flow']>) => rest;
           expect(stopsOf(page.flow!), at).toEqual(stopsOf(was.flow!));
-          page.turns.forEach((turn, t) => {
-            const old = was.turns[t]!;
-            expect({ ...turn, at: old.at }, at).toEqual(old);
-            if (turn.at.x === old.at.x && turn.at.y === old.at.y) return;
-            const k = page.cells.findIndex((cell) => cell.stepId === turn.beforeStepId);
-            expect(k, `${at}, ${turn.id}`).toBeGreaterThan(0);
-          });
+          const interiorTurns = (p: LayoutPage) =>
+            p.turns
+              .filter((turn) => p.cells.slice(1).some((cell) => cell.stepId === turn.beforeStepId))
+              .map(({ at: _position, ...turn }) => turn);
+          expect(interiorTurns(page), at).toEqual(interiorTurns(was));
         });
       }
     }

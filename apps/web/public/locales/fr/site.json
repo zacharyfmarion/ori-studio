@@ -1,4 +1,161 @@
 {
+  "diagrams": {
+    "annotate": {
+      "arrows": {
+        "alt": "Une étape de la grue dans Annoter : des flèches de poussée des deux côtés, des flèches de pli courbes et des lignes montagne et vallée sur le papier, avec la barre d’outils à gauche.",
+        "body": "Un pli inversé intérieur sur les deux rabats. Les flèches de poussée montrent où appuyer, et les lignes montagne et vallée indiquent le sens de chaque pli.",
+        "title": "Flèches et lignes"
+      },
+      "callouts": {
+        "alt": "Une étape dans Annoter, avec une bulle encadrée indiquant 5-8, reliée à un rabat par un trait.",
+        "body": "Une bulle pointe vers un rabat et indique les étapes à répéter derrière lui.",
+        "title": "Bulles"
+      },
+      "enlarge": {
+        "alt": "Une étape dans Annoter, avec un grand cercle tracé autour de la tête de la grue.",
+        "body": "Entourez une petite partie du modèle. Les étapes suivantes montrent cette zone en plus grand.",
+        "title": "Marquez une zone"
+      },
+      "enlarged": {
+        "alt": "Une étape agrandie dans Annoter : la pointe de la tête de la grue, avec une ligne de pli en tirets et une flèche plier-déplier courbe.",
+        "body": "La tête de la grue, agrandie à partir de la zone marquée à l’étape précédente. La ligne de pli et sa flèche ont la place de rester lisibles à taille d’impression.",
+        "title": "Étapes agrandies"
+      },
+      "hidden": {
+        "alt": "Une étape dans Annoter où un rabat se plie vers le haut : un contour en pointillé au-dessus du papier marque l’endroit où le rabat arrive.",
+        "body": "Un contour en pointillé montre où le rabat va arriver : le lecteur voit le résultat avant de faire le pli.",
+        "title": "Lignes cachées"
+      },
+      "label": "Exemples d’annotations",
+      "marks": {
+        "alt": "La première étape dans Annoter : un carré avec deux flèches plier-déplier, des lignes de pli en tirets et des cercles sur trois coins.",
+        "body": "La première étape de la grue. Les flèches plier-déplier marquent les deux plis, et des cercles signalent les coins qui se rejoignent.",
+        "title": "Repères"
+      }
+    },
+    "annotateBody": "Donnez au lecteur à la fois une direction et une destination. Aimantez au papier une flèche de pli vallée ou montagne, marquez l’emplacement du pli et agrandissez un petit détail. Pour un rabat caché sous une autre couche, ajoutez une fenêtre en rayons X.",
+    "annotateTitle": "Annotez une étape",
+    "boat": "Bateau en papier",
+    "boatDetail": "Il suffit de tirer une dernière fois sur les pointes pour que le rectangle s’ouvre en bateau.",
+    "box": "Boîte en origami",
+    "boxDetail": "Les plis à plat forment la base. Les vues en perspective montrent comment relever les parois.",
+    "crane": "Grue traditionnelle",
+    "craneAlt": "La dernière étape montre une grue en papier rose, les ailes déployées.",
+    "craneDetail": "Suivez les plis inversés qui dessinent le cou, la queue et le bec.",
+    "craneStep": "Étape 28 sur 28",
+    "description": "Créez des diagrammes d’origami dans votre navigateur. Écartez les couches, annotez les plis et illustrez des étapes en 3D. Imprimez les diagrammes du bateau, de la boîte et de la grue.",
+    "details": {
+      "formatsLabel": "Formats d’export",
+      "layout": {
+        "body": "Les étapes suivent un ruban le long de la page, ou se rangent en grille. Faites glisser n’importe laquelle pour l’ajuster.",
+        "title": "La mise en page se fait toute seule"
+      },
+      "lead": "Les étapes se disposent d’elles-mêmes sur la page. Ajustez ce que vous voulez, puis imprimez ou exportez.",
+      "pagesAlt": "La vue Pages : la première page du diagramme de la grue, avec son bloc titre et ses étapes le long d’un ruban, à côté des réglages de mise en page.",
+      "paper": {
+        "body": "A4, A5, B5 ou Lettre US, avec le titre, les crédits et le canevas de plis en première page.",
+        "title": "Papier et bloc titre"
+      },
+      "pdf": "Pour imprimer à la maison, ou avec 3 mm de fond perdu et des traits de coupe pour un imprimeur.",
+      "png": "Chaque étape en image séparée, à 300 ou 600 ppp.",
+      "print": {
+        "body": "Directement depuis l’éditeur, sur les mêmes pages que le PDF.",
+        "title": "Impression"
+      },
+      "script": {
+        "body": "Le latin, le cyrillique et le grec sont intégrés. Les polices chinoises, japonaises et coréennes se chargent au besoin.",
+        "title": "Des légendes dans votre écriture"
+      },
+      "svg": "Toutes les pages sur une seule feuille, avec un texte qui reste du texte.",
+      "title": "De la première flèche au fichier d’impression",
+      "turns": {
+        "body": "Ces mouvements se placent entre les étapes, et leur symbole s’imprime dans l’intervalle.",
+        "title": "Retourner et tourner"
+      }
+    },
+    "examples": "Exemples de diagrammes à imprimer",
+    "examplesLead": "Trois diagrammes mis en page et exportés avec Ori Studio. Ouvrez-en un pour voir le résultat à taille d’impression.",
+    "eyebrow": "Logiciel gratuit de diagrammes d’origami",
+    "features": "Fonctions de l’éditeur de diagrammes",
+    "featuresLead": "Toutes les images ci-dessous sont des captures de l’éditeur.",
+    "fileDetails": "{{steps}} étapes · {{pages}} pages · PDF",
+    "fold": {
+      "body": "Mettez la séquence au point dans l’espace de travail Plier, sur un papier que vous pliez avec le pointeur : plis vallée et montagne, plis inversés, plis écrasés, plis pétale. Chaque étape conserve sa forme pliée et son canevas de plis, et chacune est une étape de diagramme qui n’attend que d’être choisie.",
+      "import": {
+        "alt": "La fenêtre Ajouter depuis Plier de Diagramme : une carte pour chaque pli de la base de l’oiseau, avec ses flèches et son instruction, les trois premières étant sélectionnées.",
+        "body": "Dans Diagramme, choisissez les plis à reprendre. Chacun arrive déjà dessiné, avec ses lignes de pli, ses flèches et son instruction. Diagramme importe aussi les fichiers de canevas de plis et les projets Defox.",
+        "title": "Importez les étapes"
+      },
+      "label": "De Plier à Diagramme",
+      "sequence": {
+        "alt": "L’espace de travail Plier : une bande de dix étapes de pliage au-dessus d’un rabat jaune plié en pétale et de son canevas de plis, avec les outils de pliage à gauche.",
+        "body": "Une base de l’oiseau dans l’espace de travail Plier, encore en bêta. Les étapes s’alignent en haut ; en dessous, le papier tel qu’il est à l’étape 7 et les plis qui l’y ont amené.",
+        "title": "Pliez le modèle"
+      },
+      "title": "Pliez d’abord le modèle à l’écran"
+    },
+    "lead": "Partez d’un canevas de plis ou d’une séquence de pliage. Ori Studio dessine chaque étape à partir du modèle. Choisissez le point de vue, ajoutez des flèches et des légendes, puis exportez un PDF à imprimer.",
+    "openWeb": "Ouvrir dans le navigateur",
+    "pageTitle": "Logiciel gratuit de diagrammes d’origami | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "Les couches pointues d’une grue rose à plat s’écartent en éventail, d’un côté puis de l’autre.",
+        "body": "Dans un dessin à plat, les deux ailes de la grue se superposent. Changez la direction de l’écart pour faire apparaître l’une ou l’autre.",
+        "title": "Grue · 2D"
+      },
+      "fan": {
+        "alt": "Une pile de plis à plat s’ouvre, puis se tourne sur la tranche pour montrer les plis en zigzag de l’éventail.",
+        "body": "Ouvrez une pile de plis en accordéon, puis tournez en perspective l’éventail plié à plat. Vu en bout, on peut compter les plis et suivre leur zigzag.",
+        "title": "Éventail plissé · 2D"
+      },
+      "label": "Exemples de pose",
+      "penguin": {
+        "alt": "Les ailerons du manchot s’écartent de son corps tandis que la vue tourne vers son flanc.",
+        "body": "Regardez sous l’aileron du manchot. Un léger écart entre les couches révèle son bord inférieur. En tournant le modèle, on voit où il rejoint le corps.",
+        "title": "Manchot · 3D"
+      },
+      "play": "Lire l’animation",
+      "still": "Afficher l’image fixe"
+    },
+    "simulate": {
+      "alt": "Rose de Kawasaki, étape 16, simulée, pliée à {{amount}} %.",
+      "amount": "Degré de pliage",
+      "folded": "Les quatre arêtes forment un moulin à vent autour du centre. La face blanche du papier se devine par les ouvertures.",
+      "half": "Quatre arêtes s’élèvent autour du centre. On peut encore relier chacune à son pli sur la feuille ouverte.",
+      "open": "Partez du canevas de plis de la rose, encore ouvert. Quatre groupes de plis se rejoignent autour du petit carré central.",
+      "quarter": "Les coins se soulèvent de la table tandis que le papier commence à se courber autour du centre.",
+      "threeQuarters": "Le dessous blanc apparaît entre les arêtes à mesure que les coins se rentrent."
+    },
+    "simulateBody": "À l’étape 16 de la rose de Kawasaki, les quatre coins sont poussés vers l’intérieur autour du centre. Faites défiler la mise en volume avec le curseur pour voir où le papier se soulève. Dans l’éditeur, vous pouvez tourner la simulation et enregistrer l’angle et le degré de pliage comme étape du diagramme.",
+    "simulateTitle": "Capturez un pli simulé",
+    "spatial": {
+      "box": {
+        "alt": "Une vue en perspective de la boîte pendant qu’un rabat se replie par-dessus la paroi, à côté de la boîte ouverte terminée.",
+        "body": "Une vue en perspective montre comment le rabat passe par-dessus la paroi et se glisse à l’intérieur de la boîte.",
+        "title": "Boîte en origami"
+      },
+      "label": "Exemples en 3D",
+      "rose": {
+        "body": "Deux étapes du diagramme en cours de la rose de Kawasaki montrent comment le centre se tord pendant la mise en volume.",
+        "title": "Rose de Kawasaki"
+      }
+    },
+    "spatialAlt": "Deux vues de la rose de Kawasaki montrent comment son centre se tord et ses côtés se soulèvent.",
+    "spatialBody": "Une vue de dessus montre où tombe un pli. Un angle plus bas montre la hauteur d’une paroi ou le sens d’ouverture d’une poche. Choisissez l’angle de chaque étape, surtout quand une feuille plate commence à prendre du volume.",
+    "spatialTitle": "Montrez un pli en 3D",
+    "spreadBody": "Quand deux rabats ont le même contour, lequel le plieur doit-il soulever ? Écartez les couches d’un pliage à plat pour les montrer séparément, ou tournez un modèle 3D jusqu’à ce que le rabat soit bien visible.",
+    "spreadTitle": "Orientez la figure pliée",
+    "start": {
+      "body": "L’éditeur s’ouvre dans votre navigateur, sans rien installer. Un diagramme vide propose d’ouvrir une grue terminée, si vous préférez partir d’un exemple.",
+      "title": "Commencez votre premier diagramme"
+    },
+    "title": "Créez des diagrammes d’origami",
+    "tutorial": {
+      "lead": "Le tutoriel de prise en main, du début à la fin. Il montre une version antérieure de l’éditeur.",
+      "play": "Lire le tutoriel : {{title}}",
+      "title": "Regardez un diagramme prendre forme"
+    }
+  },
   "download": {
     "builds": {
       "allReleases": "Toutes les versions, avec leurs notes, sur GitHub",
@@ -91,6 +248,7 @@
     "title": "Ori Studio — Espace de travail pour la conception d’origami"
   },
   "nav": {
+    "diagrams": "Diagrammes d’origami",
     "download": "Télécharger",
     "faq": "FAQ",
     "home": "Accueil",

@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { track, type LandingCta, type LandingSectionId } from '../../analytics';
 import { DISCORD_URL, REPOSITORY_URL } from '../../constants/release';
+import { isWebRuntime } from '../../platform/runtime';
+import { DIAGRAMS_PAGE, pagePath } from '../../site/sitePages';
+import { useSitePage } from '../../site/useSitePage';
 import { EDIT_PATH } from '../../routing/paths';
 import { buttonClassName, ButtonLink } from '../ui/Button';
 import { externalAnchorProps } from '../ui/ExternalAnchor';
@@ -55,6 +58,7 @@ export const LANDING_SECTIONS = [
 export function WelcomeLanding() {
   const { t } = useTranslation();
   const phone = useIsPhoneSurface();
+  const { locale } = useSitePage();
 
   return (
     <div className="welcome-landing">
@@ -256,6 +260,14 @@ export function WelcomeLanding() {
           'landing:diagram.lead',
           'Import from the Edit, Fold and References workspaces to create a complete diagram of a model. Each step’s picture is drawn from your crease pattern or a Fold step, so it stays true to the model, and the finished pages export as a PDF ready to print.'
         )}
+        leadLink={
+          // The site pages are the web's: the desktop app has no `/origami-diagrams/`.
+          isWebRuntime() ? (
+            <Link className="landing-section__link" to={pagePath(DIAGRAMS_PAGE, locale)}>
+              {t('landing:diagram.learnMore', 'Learn more')}
+            </Link>
+          ) : null
+        }
       >
         <LandingSwipeCarousel
           showTabs={!phone}

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramExample';
+import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramTutorial';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CommandDialogModal } from '../CommandDialogModal';

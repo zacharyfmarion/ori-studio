@@ -30,7 +30,7 @@ const SRC = resolve(process.cwd(), 'src');
 const CEILINGS: Record<string, number> = {
   'App.css': 790,
   'components/CpDetectImportModal.css': 399,
-  'components/landing/WelcomeLanding.css': 604,
+  'components/landing/WelcomeLanding.css': 614,
   'index.css': 67,
   'site/site.css': 306,
   'styles/sonner.css': 55,
