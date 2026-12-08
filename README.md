@@ -262,7 +262,7 @@ The first run compiles every Rust engine to WebAssembly and takes a few minutes.
 ### Run the app in Docker
 
 If you would rather not install the prerequisites, Docker with Compose can run
-either app instead (one at a time, and not alongside the native dev server):
+either app instead:
 
 ```sh
 docker compose up web       # http://localhost:5173
