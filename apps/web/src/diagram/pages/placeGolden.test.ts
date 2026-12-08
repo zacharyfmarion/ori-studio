@@ -235,6 +235,7 @@ describe('pages as they printed before placement came', () => {
     // (4→5, 7.1 mm), and the enlarged steps' page 1, whose arrow beside its
     // area moved 0.05 mm across before it is lifted to the area. No home, band
     // or grid page moved.
+    // The turnover before step-c in the enlarged-steps fixture now prints on page 1's longer ribbon.
     const digests = Object.fromEntries(
       pageLayoutFixtures().flatMap(({ name, document }) =>
         printed(document).pages.map((page, index) => [
@@ -247,8 +248,8 @@ describe('pages as they printed before placement came', () => {
       {
         "a newer build’s steps and turns · page 1": "f803ef9681c5a607 f803ef9681c5a607 4f53cda18c2baa0c",
         "a newer build’s steps and turns · page 2": "85e09522e6de28d1 85e09522e6de28d1 4f53cda18c2baa0c",
-        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 1": "69c0bd25631007ce 89514ea704cdd27a e264fc6f3bfa35c3",
-        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 2": "6f0a09122da36e45 ac52759daf91f1bb 4f53cda18c2baa0c",
+        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 1": "43c5c1965f5ea11b 88a0be54aa4cdca6 e264fc6f3bfa35c3",
+        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 2": "4fbc25ed97601cac 468147300a9bd9a2 4f53cda18c2baa0c",
         "flow from the right, across spreads, rows read upward · page 1": "112071bbf0ef8d2a a17ea0be4c9ff643 4f53cda18c2baa0c",
         "flow from the right, across spreads, rows read upward · page 2": "3806a26235e98c81 1a2ba3bcdc4a97af 4f53cda18c2baa0c",
         "flow from the right, across spreads, rows read upward · page 3": "4ffec0e00275d974 4e556a1f96e3d587 4f53cda18c2baa0c",

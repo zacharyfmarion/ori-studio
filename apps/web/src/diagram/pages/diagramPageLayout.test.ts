@@ -2102,88 +2102,144 @@ describe('turns between steps on the page (D22)', () => {
     expect(homeInTheWay).toBeGreaterThan(0);
   });
 
-  it.each([
-    { side: 'outgoing', movedStep: 2, dy: -55, owner: 0 },
-    { side: 'incoming', movedStep: 3, dy: 65, owner: 1 },
-  ])(
-    'places a page-break turnover on the longer $side ribbon in the default flow',
-    ({ movedStep, dy, owner }) => {
-      const list = steps(6, (index) => ({
-        text: '',
-        turnsBefore: index === 3 ? [over('flip')] : [],
-        ...(index === movedStep ? { place: { frame: [0, dy] } } : {}),
-      }));
-      const setup = {
-        ...DEFAULT_PAGE_SETUP,
+  describe.each(['stacked', 'spine', 'outer edge'] as const)(
+    'a page break at the %s',
+    (boundary) => {
+      const stacked = boundary === 'stacked';
+      const count = stacked ? 3 : 1;
+      const setup: DiagramPageSetup = {
+        ...NO_BLOCK_SETUP,
+        layout: 'flow',
+        flowContinuation: stacked ? 'stacked' : 'spread',
+        firstPageSide: boundary === 'spine' ? 'left' : 'right',
         stepsPerPage: 3,
-        titleBlock: NO_BLOCK_SETUP.titleBlock,
       };
-      const result = layoutDiagramPages(list, setup, CRANE, estimateTextSetter);
-      // Walk from each paper edge toward its picture, measuring the visible part of the printed curve.
-      const sections = result.pages.map((page, index) => {
-        const band = page.band!;
-        const outgoing = index === 0;
-        const picture = partBox(outgoing ? page.cells.at(-1)! : page.cells[0]!, 'picture');
-        const curve = outgoing ? band.curves.length - 2 : 1; // Skip the bleed beyond the paper.
-        const from = curveStart(band, curve);
-        const samples: { x: number; y: number; length: number }[] = [];
-        let length = 0;
-        for (let n = 0; n <= 2000; n++) {
-          const p = curvePoint(from, band.curves[curve]!, outgoing ? 1 - n / 2000 : n / 2000);
-          if (
-            p.x >= picture.x &&
-            p.x <= picture.x + picture.w &&
-            p.y >= picture.y &&
-            p.y <= picture.y + picture.h
-          )
-            break;
-          const prev = samples.at(-1);
-          if (prev) length += Math.hypot(p.x - prev.x, p.y - prev.y);
-          samples.push({ ...p, length });
-        }
-        return { length, middle: samples.find((p) => p.length >= length / 2)! };
+      const rotation: LayoutTurn = {
+        id: 'rotate',
+        turn: { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } },
+      };
+      describe.each([over('flip'), rotation])('$turn.kind', (glyph) => {
+        it.each([
+          { side: 'outgoing', owner: 0 },
+          { side: 'incoming', owner: 1 },
+        ])('prints once on the longer $side ribbon', ({ owner }) => {
+          const moved = owner === 0 ? count - 1 : count;
+          const offset = owner === 0 ? -55 : 65;
+          const list = steps(count * 2, (index) => ({
+            text: '',
+            turnsBefore: index === count ? [glyph] : [],
+            ...(stacked ? {} : { pageSteps: count }),
+            place: stacked
+              ? { frame: [0, index === moved ? offset : 0] }
+              : { scale: { mmPerUnit: 0.06 }, frame: [owner === 0 ? 45 : 115, 0] },
+          }));
+          const result = layoutDiagramPages(list, setup, CRANE, estimateTextSetter);
+          // Walk from each paper edge toward its picture, measuring the visible part of the printed curve.
+          const sections = result.pages.map((page, index) => {
+            const band = page.band!;
+            const outgoing = index === 0;
+            const picture = partBox(outgoing ? page.cells.at(-1)! : page.cells[0]!, 'picture');
+            const curve = outgoing ? band.curves.length - 2 : 1; // Skip the bleed beyond the paper.
+            const from = curveStart(band, curve);
+            const samples: { x: number; y: number; length: number }[] = [];
+            let length = 0;
+            for (let n = 0; n <= 2000; n++) {
+              const p = curvePoint(from, band.curves[curve]!, outgoing ? 1 - n / 2000 : n / 2000);
+              if (
+                p.x >= picture.x &&
+                p.x <= picture.x + picture.w &&
+                p.y >= picture.y &&
+                p.y <= picture.y + picture.h
+              )
+                break;
+              const prev = samples.at(-1);
+              if (prev) length += Math.hypot(p.x - prev.x, p.y - prev.y);
+              samples.push({ ...p, length });
+            }
+            return { length, middle: samples.find((p) => p.length >= length / 2)! };
+          });
+          expect(sections[owner]!.length).toBeGreaterThan(sections[1 - owner]!.length);
+          expect(result.pages.flatMap((page) => page.turns)).toHaveLength(1);
+          const page = result.pages[owner]!;
+          const [turn] = page.turns;
+          expect(turn).toMatchObject({
+            ...glyph,
+            beforeStepId: `step-${count}`,
+            rightToLeft: (owner === 0 ? page.cells.at(-1)! : page.cells[0]!).rightToLeft,
+          });
+          const { middle } = sections[owner]!;
+          expect(Math.hypot(turn!.at.x - middle.x, turn!.at.y - middle.y)).toBeLessThan(0.15);
+          const hidden = layoutDiagramPages(
+            list,
+            { ...setup, showPath: false },
+            CRANE,
+            estimateTextSetter
+          );
+          expect(hidden.pages.map((page) => page.turns)).toEqual(
+            result.pages.map((page) => page.turns)
+          );
+        });
       });
-      expect(sections[owner]!.length).toBeGreaterThan(sections[1 - owner]!.length);
-      expect(result.pages.flatMap((page) => page.turns)).toHaveLength(1);
-      const page = result.pages[owner]!;
-      const [turn] = page.turns;
-      expect(turn).toMatchObject({
-        id: 'flip',
-        beforeStepId: 'step-3',
-        rightToLeft: (owner === 0 ? page.cells.at(-1)! : page.cells[0]!).rightToLeft,
-      });
-      const { middle } = sections[owner]!;
-      expect(Math.hypot(turn!.at.x - middle.x, turn!.at.y - middle.y)).toBeLessThan(0.15);
-      const hidden = layoutDiagramPages(
-        list,
-        { ...setup, showPath: false },
-        CRANE,
-        estimateTextSetter
-      );
-      expect(hidden.pages.map((page) => page.turns)).toEqual(
-        result.pages.map((page) => page.turns)
-      );
     }
   );
 
-  it('prints one before a spread page’s first step at its leading edge, half a turn’s gutter out', () => {
-    const list = steps(11, (index) =>
-      index === 0 || index === 9 ? { turnsBefore: [over(`turn-${index}`)] } : {}
-    );
-    const result = layout(list, { layout: 'flow', stepsPerPage: 9 });
-    for (const [pageIndex, id] of [
-      [0, 'turn-0'],
-      [1, 'turn-9'],
-    ] as const) {
-      const page = result.pages[pageIndex]!;
-      const first = page.cells[0]!;
-      const turn = page.turns.find((each) => each.id === id)!;
-      expect(turn.at.x, id).toBeCloseTo(
-        Math.max(TURN_GUTTER_MM / 2, first.cellMm.x - PACKED_TURN_GUTTER_MM / 2),
-        6
-      );
-      expect(turn.at.y, id).toBeCloseTo(first.drawMm.y + first.drawMm.h / 2, 6);
+  it.each([
+    { outgoingX: 161, incomingX: -8, dy: 25, room: 'a narrow gap' },
+    { outgoingX: 170, incomingX: -12, dy: 4, room: 'less than half a glyph' },
+  ])(
+    'keeps the whole symbol on the printed curve when the spine leaves $room',
+    ({ outgoingX, incomingX, dy }) => {
+      const list = steps(2, (index) => ({
+        text: '',
+        pageSteps: 1,
+        turnsBefore: index === 1 ? [over('flip')] : [],
+        place: {
+          scale: { mmPerUnit: 0.06 },
+          frame: index === 0 ? [outgoingX, 0] : [incomingX, dy],
+        },
+      }));
+      const result = layout(list, {
+        layout: 'flow',
+        firstPageSide: 'left',
+        flowContinuation: 'spread',
+      });
+      const page = result.pages.find((p) => p.turns.length)!;
+      const [turn] = page.turns;
+      expect(turn!.at.x - turn!.box.w / 2).toBeGreaterThanOrEqual(0);
+      expect(turn!.at.x + turn!.box.w / 2).toBeLessThanOrEqual(result.paper.widthMm);
+      expect(laneDistance(page.band!, turn!.at)).toBeLessThan(0.05);
     }
+  );
+
+  it('uses the incoming ribbon when the last row runs away from the outer edge', () => {
+    const list = steps(12, (index) => (index === 6 ? { turnsBefore: [over('flip')] } : {}));
+    const result = layout(list, {
+      layout: 'flow',
+      flowContinuation: 'spread',
+      firstPageSide: 'right',
+      stepsPerPage: 6,
+      orientation: 'landscape',
+    });
+    const [outgoing, incoming] = result.pages;
+    expect(outgoing!.cells.at(-1)!.rightToLeft).toBe(true);
+    expect(outgoing!.band!.curves.at(-1)!.to.x).toBeLessThan(result.paper.widthMm);
+    expect(outgoing!.turns).toEqual([]);
+    const [turn] = incoming!.turns;
+    expect(turn).toMatchObject({ id: 'flip', beforeStepId: 'step-6' });
+    expect(laneDistance(incoming!.band!, turn!.at)).toBeLessThan(0.05);
+    expect(turn!.at.x).toBeLessThan(partBox(incoming!.cells[0]!, 'picture').x);
+  });
+
+  it('prints a turn before the very first step at its leading edge', () => {
+    const result = layout([step(0, { turnsBefore: [over('first')] })], { layout: 'flow' });
+    const page = result.pages[0]!;
+    const first = page.cells[0]!;
+    const [turn] = page.turns;
+    expect(turn!.at.x).toBeCloseTo(
+      Math.max(TURN_GUTTER_MM / 2, first.cellMm.x - PACKED_TURN_GUTTER_MM / 2),
+      6
+    );
+    expect(turn!.at.y).toBeCloseTo(first.drawMm.y + first.drawMm.h / 2, 6);
   });
 
   it('reads a flow band that runs right to left from its right, and says which way each turn’s band reads', () => {

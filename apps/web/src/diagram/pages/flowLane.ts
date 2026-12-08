@@ -1068,22 +1068,27 @@ export function laneStretch(
   return clippedStretch(lane, into[from]! + 1, into[to]!, leave, reach);
 }
 
-/** The longer visible ribbon between two pictures on stacked pages. A tie stays with the next step. */
-export function stackedBreakStretch(
+/** The edge-to-stop curves on the paper, optionally clipped to the visible ribbon outside the picture. */
+export function pageEdgeStretch(
+  page: NonNullable<ReturnType<typeof flowLane>>,
+  side: 'entry' | 'exit',
+  picture: LaneBox | null
+): LaneSpot[] | null {
+  // Omit the bleed stub. If the row faces away from the outer edge, there are no curves on that side.
+  return side === 'exit'
+    ? clippedStretch(page.lane, page.into.at(-1)! + 1, page.lane.curves.length - 2, picture, null)
+    : clippedStretch(page.lane, 1, page.into[0]!, null, picture);
+}
+
+/** The longer visible ribbon between two pictures across a flow page break. A tie stays with the next step. */
+export function pageBreakStretch(
   outgoing: NonNullable<ReturnType<typeof flowLane>>,
   leave: LaneBox,
   incoming: NonNullable<ReturnType<typeof flowLane>>,
   reach: LaneBox
 ): { side: 'exit' | 'entry'; stretch: LaneSpot[] } | null {
-  // The first incoming and last outgoing curves are bleed, beyond the paper.
-  const exit = clippedStretch(
-    outgoing.lane,
-    outgoing.into.at(-1)! + 1,
-    outgoing.lane.curves.length - 2,
-    leave,
-    null
-  );
-  const entry = clippedStretch(incoming.lane, 1, incoming.into[0]!, null, reach);
+  const exit = pageEdgeStretch(outgoing, 'exit', leave);
+  const entry = pageEdgeStretch(incoming, 'entry', reach);
   if (exit && (!entry || exit.at(-1)!.s > entry.at(-1)!.s + 1e-6))
     return { side: 'exit', stretch: exit };
   return entry ? { side: 'entry', stretch: entry } : null;
