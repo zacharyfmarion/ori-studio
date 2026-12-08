@@ -1084,8 +1084,8 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
   - The desktop pass is the owner's.
 - [x] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item. 15 items, none failed, in Chromium, WebKit, WebKit with the iPhone 14 profile, and Chromium with real touch: 180 pictures on a private page. No uncaught page errors; the only console error, on main too, is the update check's 403 from GitHub's rate limit.
 - [ ] Stage 4: the rings' cost on an orbit in Chromium.
-  - [ ] A Chrome trace of the orbit with Rotate in hand finds where the main thread's time goes.
-  - [ ] The fix leaves every picture and every ring behaviour as it is.
+  - [x] A Chrome trace of the orbit with Rotate in hand finds where the main thread's time goes: 2,063 ms of a 2,952 ms drag waiting on the GPU process inside the 2D canvases' flushes (1,124 flushes against 148 with no tool), as both rings canvases were drawn again the same at every pointer move besides once a frame (`--trace-rings`).
+  - [x] The fix leaves every picture and every ring behaviour as it is: the rings are drawn only when what they show changes (`foldRingsSource`, `FoldRotateRings`). The pane byte-identical before and after in all 20 pairs (5 states, Chromium and WebKit, the raise flap and the bench model); the whole page too in WebKit, and in Chromium but for two of the Rotate window's field rows, which differ between two runs of one build as well.
   - [ ] One review, one fix.
   - [ ] Measured again: in hand less the control within noise in Chromium and WebKit, and no phase with no tool in hand moved. The Diagram capture compared at one camera.
   - [ ] Integration PR into the feature branch.
