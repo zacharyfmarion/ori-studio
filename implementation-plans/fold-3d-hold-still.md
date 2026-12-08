@@ -372,7 +372,7 @@ It replaces (view, tilt) with the nearest face-on view:
 
 **Apply.**
 
-1. Enter (`fold.commit`, `shortcuts.ts:929`) or Apply builds the engine step once.
+1. Enter (`fold.commit`, `shortcuts.ts:929`) or Apply builds the engine step once. On a 3D state, Enter with Rotate in hand is the 3D window's Apply alone, the rings up or not (the turn into 3D, a state's scene loading): it never falls to the flat Rotate's commit. Esc there cancels a pending turn, rings up or not, and with none pending puts Rotate down.
 2. T stays composed until the new state's scene is in.
 3. In that same frame, T clears and the pane passes `shownOrbit = foldOrbitAnglesOf(foldOrbitRotation(O)·T)`. The switch's `turnFrom` (`foldPaneSwitch.ts:237-238`) is then O, and nothing moves.
 4. The switch drops a `turnFrom` within 1e-9 of its target, rather than running an empty tween.
@@ -404,7 +404,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 - **Where it lives.**
   - A button in the 3D Rotate window, beside Cancel and Apply, with Edit's icon (Axis3d) and label ("Set upright"), titled "Take the direction pointing up on screen as the model's up".
-  - A registry shortcut, `fold.setUpright`, with no default key, as `simulator.setUpright` has (`shortcuts.ts:110, 594`). It acts only while the 3D Rotate window is open.
+  - A registry shortcut, `fold.setUpright`, with no default key, as `simulator.setUpright` has (`shortcuts.ts:110, 594`). It acts only while the 3D Rotate window is open and its rings are up.
   - Not in the view bar.
 - **The pending turn has two parts.** P is what Set upright presses made, and T is the fields' turn on top of it. The model is shown turned by T·P, and everything in section 5 that says T means T·P.
 - **A press.**
@@ -581,7 +581,7 @@ The toast reuses `toasts:upright.set`. `npm run i18n:check` must pass.
 
 **Keyboard.** Everything goes through the registry.
 
-- `fold.setUpright` (no default key) sits beside `fold.facePaper` (`shortcuts.ts:937`; ids at :248-250), and acts only while the 3D Rotate window is open.
+- `fold.setUpright` (no default key) sits beside `fold.facePaper` (`shortcuts.ts:937`; ids at :248-250), and acts only while the 3D Rotate window is open and its rings are up.
 - Enter applies through `fold.commit` (:929), and Esc cancels through `viewport.cancel`. Both are in the Rotate executor.
 - The arrow keys and the − / + steppers belong to the fields (`isShortcutEditingTarget`).
 - Shift during a drag is read from the pointer event.
@@ -916,20 +916,20 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 #### Branch C — Rotate on 3D and Set upright (≈4.5 agent-days)
 
 - [x] Check: the paper layers under `FoldPlacedPaper.tsx` clear transparent. The worker's frames do; the bitmap's canvas carried the ground, so while the rings are up the under canvas carries it and the bitmap's is off.
-- [x] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera. Median 0.13 ms in Chromium and 0.08 ms in WebKit on a larger model (1543 triangles), 3600 calls each: no grid.
+- [x] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera. Median 0.13 ms in Chromium and 0.08 ms in WebKit, 3600 calls each: no grid. That was the 956-face model itself, not a larger one: its 956 faces are 1,543 triangles (the bench's record of that state, `restMesh.triangles`), and the cost runs with the triangles. Not timed again in the fix round.
 - [x] Check: how the placed overlays stay in step with the worker's frames; the rings use the same route. The pane's `paint`; the rings through `foldRingsSource`, matched to the camera asked for.
 - [x] Check: whether Fold's pane turns its 2D camera. It does not.
 - [x] Check: what `viewport.cancel` does for Rotate today. It puts Rotate down and cancels the session's preview.
 - [x] `foldTurnGimbal.ts`.
   - [x] `foldTurnMatrix`.
-  - [x] `foldTurnOf`: at gimbal lock, frontBack is 0.
+  - [x] `foldTurnOf`: at gimbal lock, frontBack is 0. Only at the lock itself, cos(leftRight) ≤ 1e-12; spin is read once front/back and left/right are undone, so a turn near the lock still lands where it was made.
   - [x] Ring frames.
   - [x] Snap: whole degrees, or 15° with Shift.
   - [x] Wrap into (−180, 180].
 - [x] `foldRotateRings.ts`.
   - [x] Screen polylines.
   - [x] Hit test at 6 px and 22 px.
-  - [x] Far halves score +3 px.
+  - [x] Far halves score +3 px. The reach and the 3 px are CSS px at any DPR; a segment crossing between the halves is on its first sample's, where it is drawn and where it grabs.
   - [x] The coverage callback.
   - [x] Tangent mode.
 - [x] `useFoldRotateRings.ts`: gestures, `pointerType`, Shift, the pending turn T, drag start and drag cancel.
@@ -945,7 +945,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [x] Pivot from E.
   - [x] T composed on both the GPU path and the CPU path.
   - [x] The landing hand-off (`shownOrbit`).
-  - [x] The switch drops a `turnFrom` within 1e-9 of its target. As `isFoldOrbitStill`: no turn left over past 1e-6 rad, the threshold the turn's own axis is read to.
+  - [x] The switch drops a `turnFrom` within 1e-9 of its target. As `isFoldOrbitStill`: no turn left over past 1e-6 rad, the threshold the turn's own axis is read to. Only where the home camera turned: across a re-base, a picture kept off the turntable turns on to it as before, however little it rolls.
 - [x] `foldTurnCommit.ts`: one `rotate-3d` step for T·P, as one undo entry, with analytics.
 - [x] Set upright (section 6).
   - [x] `foldUpright.ts`: P from the orbit, T and P.
@@ -957,7 +957,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [x] Analytics: `fold model turned`; `rotate_3d` added to the op kind; `docs/analytics.md`.
 - [x] i18n in 9 locales.
 - [x] Tests.
-  - [x] Gimbal round trips, and the gimbal-lock case.
+  - [x] Gimbal round trips, and the gimbal-lock case. Near the lock: a typed turn a millionth of a degree short reads back as typed, and a turn made near it lands within 3e-8 rad.
   - [x] Signs: top toward the eye, top to the right, counterclockwise from above.
   - [x] Snap and wrap.
   - [x] Hit-test boundaries.
@@ -971,7 +971,12 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [x] Reset view: the front view on a `rotate-3d` state and while a turn is pending; L9's view elsewhere.
   - [x] Esc and Enter route through the registry with focus in a field, on a button, and in a portalled menu.
 - [x] Validation: lint, typecheck, vitest, `npm run i18n:check`, `build:wasm`, and one screenshot per behaviour. `build:wasm` was not needed: no crate changed, and the fold, CP and layer-spread bridges hash the same as the base's. Bench pixels against the base: 0 of 12 cameras differ on two models. The flat Rotate window matches the base in 112 views but for its step.
-- [ ] One review, one fix; branch pushed.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-rotate`). The feature branch had not moved past 5fe953a08, so nothing was merged. The review's must-fix and its four should-fixes are in:
+  - [x] Enter with Rotate in hand on a 3D state before the rings were up (the turn into 3D, a state's scene loading after an Apply or a step picked) queued the flat Rotate's commit, which then added a flat Rotate. Apply and Cancel are now registered whenever Rotate is in hand on a 3D state, and Set upright refuses until the rings are up, so Enter there never takes the flat path. A commit queued before its preview landed is let go when another step comes on screen, since Rotate's input outlives the change.
+  - [x] `foldTurnOf` locks only at a quarter turn itself, cos(leftRight) ≤ 1e-12 read with `hypot`, and reads spin once front/back and left/right are undone. A typed {30, 89.999, 0} was stored as {0, 89.999, −30}, 9e-6 rad off; it now reads back as typed. With the lock that narrow, spin read from its own entries would land a turn made near the lock, cos(leftRight) between 1e-12 and 1e-8, up to 9.5e-4 rad off (measured on products, as after a press); read this way the worst left is the angles' rounding, under 3e-8 rad.
+  - [x] The rings' reach and a far half's 3 px are CSS px at any DPR; the 3 px were drawn px, 1.5 CSS px at 2×. A segment crossing between the halves is grabbed as the half that draws it, its first sample's, and a lone sample's segment is drawn once.
+  - [x] The switch lets a still `turnFrom` go only where the home camera turned; across a re-base the picture kept turns on as on the base.
+  - [x] The far-half cost check: its 1,543 triangles are the 956-face model's own (corrected above).
 
 #### Branch D — downstream (≈2.5 agent-days)
 
