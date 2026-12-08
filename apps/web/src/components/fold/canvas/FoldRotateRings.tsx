@@ -127,10 +127,30 @@ export function drawFoldRingsHalf(
   context.globalAlpha = 1;
 }
 
+/** What a rings canvas shows: everything {@link drawFoldRingsHalf} draws from, but the theme's inks. */
+interface RingsShown {
+  drawn: FoldRingsDrawn | null;
+  ring: FoldRing | null;
+  dragging: boolean;
+  /** The canvas's width on screen, CSS px, which the widths are given in. */
+  box: number;
+}
+
+function sameRingsShown(a: RingsShown, b: RingsShown): boolean {
+  return a.drawn === b.drawn && a.ring === b.ring && a.dragging === b.dragging && a.box === b.box;
+}
+
 /**
  * A half of the rings on its canvas, drawn when a frame is painted and when
  * the ring lit changes: outside React, at the worker's rate. The canvas is
  * the drawn frame's size, so the rings sit on the picture px for px.
+ *
+ * Drawn only when what it shows changes ({@link RingsShown}): the pointer
+ * moving along a ring moves the pill alone. Chromium flushes a 2D canvas to
+ * the GPU process after every task that draws on it, and waits on that
+ * process when the canvases are drawn more often than the page is; with the
+ * simulator keeping it busy, the same rings drawn again blocked the main
+ * thread (`implementation-plans/fold-3d-hold-still.md`, stage 4).
  */
 function useRingsCanvas(
   canvasRef: RefObject<HTMLCanvasElement | null>,
@@ -145,8 +165,18 @@ function useRingsCanvas(
     if (!canvas || !context) return;
     // Read again when the theme changes (`inkKey`).
     const inks = inksOf(canvas);
+    let shown: RingsShown | null = null;
     const draw = () => {
       const drawn = binding.drawn();
+      const lit = focus.focus();
+      const next: RingsShown = {
+        drawn,
+        ring: lit?.ring ?? null,
+        dragging: lit?.dragging ?? false,
+        box: drawn ? canvas.clientWidth : 0,
+      };
+      if (shown && sameRingsShown(shown, next)) return;
+      shown = next;
       if (!drawn) {
         context.clearRect(0, 0, canvas.width, canvas.height);
         return;
@@ -155,15 +185,21 @@ function useRingsCanvas(
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
-      const box = canvas.clientWidth;
-      drawFoldRingsHalf(context, drawn, half, focus.focus(), inks, box > 0 ? width / box : 1);
+      drawFoldRingsHalf(context, drawn, half, lit, inks, next.box > 0 ? width / next.box : 1);
+    };
+    // A context the browser lost comes back blank: drawn again, though nothing else changed.
+    const restored = () => {
+      shown = null;
+      draw();
     };
     draw();
     const stopDrawn = binding.subscribe(draw);
     const stopFocus = focus.subscribe(draw);
+    canvas.addEventListener('contextrestored', restored);
     return () => {
       stopDrawn();
       stopFocus();
+      canvas.removeEventListener('contextrestored', restored);
     };
   }, [canvasRef, half, binding, focus, inkKey]);
 }
