@@ -823,7 +823,8 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 **Open, for the owner.**
 
 - Q4. Wave 2: does picking a face also make it the face that holds still in later folds? Stage 5: the picked face lies on the table rather than facing you (section 12). Asked before Wave 2 starts.
-- Stage 5 raises no new question for him: each of its calls is listed above, for him to overrule at QA.
+- Stage 5, from its review: Reset view's title. It is main's, "Tilt back to the step’s own view, toward its newest raised flap" (`panels.json:1954` in the 9 locales, shown at `foldViewVerbs.ts:62-63`), kept with main's words (L15, his third note). Since L28 it is not true everywhere: at a state a 3D turn landed, and while a turn is pending, Reset view goes to the turn view (`useFoldPlacedPane.ts:1409-1418`), which leans toward no flap. Keep main's words, or say what it does in each case?
+- Every other stage 5 call is listed above, for him to overrule at QA.
 
 ### 15. Stage 5: the table again, its floor, and Apply putting Rotate down
 
@@ -901,10 +902,10 @@ As in Edit, a drag after it turns the model about the new up, the table's normal
 
 - **Renderer.** `FoldFloor` mounts in `FoldPlacedPaper.tsx` under the rings' far halves and the paper's canvas. It is a full-pane element carrying the pane's ground, holding one square element placed by `matrix3d`.
   - The matrix is the homography from the square to the screen at the camera of the frame on screen. It is `foldFlatHomography`'s construction (`foldPlacedCamera.ts:521-627`) for the floor's plane rather than the flat picture's.
-  - On the CPU drawer, the pane's own canvas is transparent over this layer (`PaperPane.tsx:358`), so the floor shows the same there. It follows the camera that path's picture was built at.
+  - On the CPU drawer, the pane's own canvas is transparent over this layer (`PaperPane.tsx:365`), so the floor shows the same there. It follows the camera that path's picture was built at.
 - **Paint path.**
-  - The pane's `push` tells the floor the camera it asks, and its `paint` the camera painted, as the rings are told (`useFoldPlacedPane.ts:671-694`, :798-856). So the floor moves with the frame on screen, never ahead of the paper.
-  - On the way back to 2D, the flat picture is moved by its homography and no 3D frame is drawn, so the floor follows `push`'s orbit, which is the flat picture's.
+  - The pane's `push` tells the floor the camera it asks, and its `paint` the camera painted, as the rings are told (`useFoldPlacedPane.ts:699-727`, :845-934). So the floor moves with the frame on screen, never ahead of the paper. A frame takes the ask of its rotation for the mesh and spread it was drawn from, so a spread changed at an unchanged orbit never puts the next spread's floor under the last spread's picture (the review's fix).
+  - On the way back to 2D, the flat picture is moved by its homography and no 3D frame is drawn, so the floor follows `push`'s orbit, which is the flat picture's. The 3D layer is unmounted then, so the paper pane mounts the floor as its external layer, under the moved picture, which then carries no ground of its own (`useFoldPlacedPane`'s `floor`, `FoldPane.tsx`, `PaperPane`'s `ground`; the review's fix).
   - The cost is one style write, transform and opacity, per painted frame: no canvas, no shader and no mesh work.
 - **Height (L32).** Read on the main thread from the posed mesh (`posedMesh`, the spread included), through the home and the shown turn. It is one pass over the vertices when the mesh, the spread, the home or the turn changes, never per frame: the bench model has under 1,000 vertices.
 - **Extent, fade and look (L33).** A disc of radius 1.6 r in a square of half-side 1.6 r. Node check 8: the least corner depth is 0.734 r over random orbits and heights; at half-side 2 r it is 0.21 r, and at 2.2 r a corner goes behind the eye. Its grid lines are a quarter of r apart, a starting value B may tune.
@@ -1410,7 +1411,7 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
   - [x] the ground moved into it;
   - [x] the far rings' background and the paper canvas's ground off while it is mounted. One change: the paper's canvas keeps its own ground while neither the floor nor the far rings are drawn under it (the top view, `FoldPlacedBitmap`). A clear canvas over the floor's ground made the penguin's top view differ from A's head by 2 px, one level each; with this, 0.
   - [x] `pointer-events: none`.
-- [x] The pane's wiring: the camera asked and painted, as the rings'; the CPU drawer's camera; a flat state a preview keeps 3D at the table's height. Not done: `push` on the way back to 2D. The 3D layer is unmounted for the whole leave (`keptMesh` is null once the phase is `leaving`), so the floor goes at the press of 2D, the flat picture carrying the ground, rather than fading with the eased orbit. Drawing it there needs the floor mounted outside the 3D layer; left for the review.
+- [x] The pane's wiring: the camera asked and painted, as the rings'; the CPU drawer's camera; a flat state a preview keeps 3D at the table's height. Not done: `push` on the way back to 2D. The 3D layer is unmounted for the whole leave (`keptMesh` is null once the phase is `leaving`), so the floor goes at the press of 2D, the flat picture carrying the ground, rather than fading with the eased orbit. Drawing it there needs the floor mounted outside the 3D layer; left for the review, and done in its fix (below).
 - [x] Check: no capture, card, Pose picture, OBJ export or bench paper capture contains the floor; `frontmostFaceAt` and the picks' map are unchanged. The floor is a DOM layer of CSS gradients; nothing in `apps/web/src` captures the DOM, and the bench reads the pixels of `canvas[data-fold-paper-bitmap]` (`getImageData`, `toDataURL`), which the floor never draws into. That canvas's digest equals A's head at the default and top views on raise-flap-3d and the penguin. The branch's diff touches neither `frontmostFaceAt` nor the picks' map.
 - [x] Check: one floor style write per painted frame (`FoldFloor.test.tsx`, a `MutationObserver` in the test: 5 frames, 5 writes; a frame repeated, late or never asked for, none; the top view, one write that hides it).
 - [x] Validation:
@@ -1421,12 +1422,16 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
 
 #### Stage 5 review, fix and proof
 
-- [ ] One review of A and B together, one fix, no loops.
+- [x] One review of A and B together, one fix, no loops. The review found nothing that must be fixed and four things that should be; the fix took all four, the third as a question for the owner.
+  - [x] L30's picture: "puts Rotate down at an Apply by Enter" checks the camera asked from Enter through the put-down against the one before Enter, to 1e-12, and the landing to 3e-8 rad, Valley in hand after the put-down. It fails with the clause that keeps an applied turn composed removed (a074c16b0).
+  - [x] The floor on the way back to 2D (L31, L33): mounted under the moved picture once the 3D layer is gone, carrying the ground, and drawn again with the canvas in the commit it goes (4eb1c6fcc). Chromium, `raise-flap-3d.osf` from the default view to card 0: whole to 125 ms, fading from 150 ms, hidden from 225 ms (200 ms dark); from 275 ms the pane equals main's to 0 px, light and dark. The default, top and default views again: pages and the paper's canvas equal the reviewed build's to 0 px.
+  - [x] The floor matches each frame by its mesh and spread, not its rotation alone (6c98cfb00).
+  - [x] Reset view's title: main's words kept, and asked of the owner (section 14).
 - [ ] Lanes 1–6 against main (section 15, "Proof"): 0 changed, exit 0, identical rows and letters, byte-identical exports, the paper's canvas identical at the 12 cameras by main's drags, the page identical outside the floor.
 - [ ] Lane 7: main against the branch, Chrome and WebKit, `same-state.mjs` first, 3 runs a side in ABBA order: no phase with no tool in hand beyond noise, with the floor in view; the `rings` rows as stage 4's.
 - [ ] Lane 8: the pictures in section 15, each with a confidence level; `build:wasm` before any URL.
 - [ ] Integration PR into the feature branch, merged on local green.
-- [ ] #773 updated: the corpus line, the harness, the letters, the performance table with the floor, the pictures, and the open questions, stage 4's ring drag among them.
+- [ ] #773 updated: the corpus line, the harness, the letters, the performance table with the floor, the pictures, and the open questions, stage 4's ring drag and Reset view's title (section 14) among them.
 - [ ] The owner QAs stage 5.
 
 ### Wave 2
