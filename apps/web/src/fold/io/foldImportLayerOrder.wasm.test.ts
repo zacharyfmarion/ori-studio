@@ -761,12 +761,9 @@ describe.skipIf(!available)(
       expect(read.document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))).toEqual(
         document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))
       );
-      expect(read.document.steps.map((node) => ('op' in node ? node.op.kind : null))).toEqual([
-        'valley',
-        'valley',
-        'rotate-3d',
-        'cp-jump',
-      ]);
+      expect(
+        read.document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op.kind))
+      ).toEqual(['valley', 'valley', 'rotate-3d', 'cp-jump']);
       expect(JSON.stringify(writeFoldSequence(read))).toBe(written);
 
       // Reopened: every step replays to the state it landed when it was made.
