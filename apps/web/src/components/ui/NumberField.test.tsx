@@ -279,6 +279,51 @@ describe('NumberField', () => {
     expect(sizer()?.textContent).toBe('1.125');
   });
 
+  // Shift's big step and the room for minChars digits meet on a fractional
+  // field: stepped a quarter at a time, or a whole one with Shift, it keeps
+  // its room whatever point the value holds, so its buttons never move.
+  it('keeps its room while Shift steps a fractional field by its big step', () => {
+    const onCommit = vi.fn();
+    const view = render(
+      <Harness
+        initial={0.25}
+        step={0.25}
+        bigStep={1}
+        minChars={4}
+        min={undefined}
+        max={undefined}
+        normalize={undefined}
+        onCommit={onCommit}
+      />
+    );
+    const { input, up, down } = field(view);
+    const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]')?.textContent;
+    expect(sizer()).toBe('0000');
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(1.25);
+    expect(sizer()).toBe('0000');
+    press(input, 'ArrowUp');
+    expect(onCommit).toHaveBeenLastCalledWith(1.5);
+    expect(sizer()).toBe('0000');
+    act(() => down?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(0.5);
+    expect(sizer()).toBe('0000');
+    for (let k = 0; k < 10; k += 1) {
+      act(() => up?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    }
+    expect(onCommit).toHaveBeenLastCalledWith(10.5);
+    expect(sizer()).toBe('0000');
+    // Longer than that room, the field widens to the number, as it always has.
+    act(() => up?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(10.75);
+    expect(sizer()).toBe('10.75');
+  });
+
   it('shows the unit inside the field, after the number', () => {
     const view = render(<Harness initial={90} min={1} max={179} suffix="°" />);
     const { input, up } = field(view);

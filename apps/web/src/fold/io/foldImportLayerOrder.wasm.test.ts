@@ -11,12 +11,20 @@ import type {
   LayerOpenOutcome,
   LayerStacks,
 } from '../../layer-order/engine/layerOrderWire';
+import { FOLD_FRONT_VIEW, type FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import {
   createFoldSequence,
+  isLockedStep,
+  type FoldCpJumpOp,
   type FoldPaperSide,
+  type FoldPlainOp,
+  type FoldRotate3dOp,
   type FoldSequenceDocument,
+  type FoldStepNode,
 } from '../document/foldSequenceDocument';
+import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldHeldOnPaper, FoldImportLayerOpening } from '../engine/foldEngineIoWire';
@@ -31,6 +39,8 @@ import {
   type FoldImportLayerOrderAnswer,
   type FoldImportLayerOrderAsk,
 } from './foldImportFlow';
+import { foldImportViewedSide } from './foldImportUp';
+import { foldCursorReady } from './foldSessionWaits';
 
 /**
  * Import CP choosing its order in the Layer order dialog over the built
@@ -51,6 +61,14 @@ import {
  * the paper lands the state a fresh import into an empty sequence holding
  * that spot lands for one of its orders, keeping the spot; after a step the
  * opening offers no pin.
+ *
+ * And the dialog's Side where Fold shows 3D models facing you
+ * (`implementation-plans/fold-3d-hold-still.md`): after the sheet, a flat
+ * fold, a 3D fold and a 3D turn, an Apply from the other side lands showing
+ * that side, after a 3D state keeping the side of its root the folder sees
+ * (`foldImportViewedSide`, the turned model's after a turn); and a sequence
+ * holding such an import and a 3D turn saves, reopens and replays to the
+ * same states.
  *
  * Skipped when the Fold bridge has not been built.
  */
@@ -513,3 +531,270 @@ describe.skipIf(!available)('Import CP’s Hold still pin, over the built bridge
     });
   }
 });
+
+/** The book fold's right half raised to stand at 90°: the left half stays on the table. */
+const RAISE: FoldPlainOp = {
+  kind: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
+  moving: [0.75, 0.5],
+  seed: { scope: 'all' },
+  landing: { kind: 'outer' },
+  angle: 90,
+  on: [0.75, 0.5],
+};
+
+/**
+ * Then the left half folded part way up toward it: the half that stays, the
+ * standing one, is off the table, so an import after it asks which side of
+ * that root faces the folder (`import_needs_up`).
+ */
+const LIFT: FoldPlainOp = {
+  kind: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
+  moving: [0.25, 0.5],
+  seed: { scope: 'all' },
+  landing: { kind: 'outer' },
+  on: [0.25, 0.5],
+  angle: 45,
+};
+
+/**
+ * The model turned a quarter round about the paper's up, one way or the
+ * other: seen straight on, as a turned state is (L28), the standing root
+ * that was edge on to the eye then faces it with one side or the other.
+ */
+const spun = (spin: number): FoldRotate3dOp => ({
+  kind: 'rotate-3d',
+  turn: { frontBack: 0, leftRight: 0, spin },
+});
+
+const raised = step('fstep-1', null, RAISE);
+const lifted = step('fstep-2', 'fstep-1', LIFT);
+const turnedLeft = step('fstep-3', 'fstep-2', spun(90));
+const turnedRight = step('fstep-3', 'fstep-2', spun(-90));
+
+/** What an import goes after, on screen at its last step (the sheet when there is none). */
+const AFTER: readonly { readonly name: string; readonly steps: readonly FoldStepNode[] }[] = [
+  { name: 'the sheet', steps: [] },
+  { name: 'a flat fold', steps: [step('fstep-1', null, valleyAt(0.5))] },
+  { name: 'a 3D fold, its root on the table', steps: [raised] },
+  { name: 'a 3D fold, its root standing', steps: [raised, lifted] },
+  { name: 'a 3D turn', steps: [raised, lifted, turnedLeft] },
+];
+
+type MemoryDocument = ReturnType<typeof memoryFoldDocument>;
+
+/** A session over the sequence `document`, on screen at `cursor` (the sheet for null). */
+function sessionOver(
+  wasm: Wasm,
+  document: FoldSequenceDocument,
+  cursor: string | null
+): { source: MemoryDocument; session: FoldSession } {
+  const source = memoryFoldDocument({
+    held: { document, readOnlyRaw: null },
+    reader: withFoldCursor(initialFoldReaderState(document.id), document, cursor),
+  });
+  const session = createFoldSession({ document: source, runtime: runtimeOf(wasm) });
+  sessions.push(session);
+  return { source, session };
+}
+
+/** A session over a square folded by `steps`, on screen at the last. */
+const sessionAfter = (wasm: Wasm, steps: readonly FoldStepNode[]) =>
+  sessionOver(wasm, sequenceOf(steps), steps.at(-1)?.id ?? null);
+
+/**
+ * Import kabuto after the step on screen through the dialog, its Apply
+ * pressed with the Side showing the side `shows` picks from the one it
+ * opened on: the Side is pressed when that is the other side, as the dialog
+ * answers (`side` only then). Answers the look the dialog opened on.
+ */
+async function importAfter(
+  session: FoldSession,
+  shows: (opened: FoldPaperSide) => FoldPaperSide
+): Promise<FoldImportLayerOpening['look']> {
+  let look: FoldImportLayerOpening['look'] | undefined;
+  const flow = createFoldImportFlow({
+    session,
+    editFoldedFigure: async () => null,
+    chooseLayerOrder: async ({ opening }) => {
+      look = opening.look;
+      const side = shows(opening.look.side);
+      return side === opening.look.side ? { kind: 'unchanged' } : { kind: 'unchanged', side };
+    },
+  });
+  flows.push(flow);
+  await flow.open(file('flat-folder/kabuto.fold'));
+  const state = await settled(flow);
+  if (state.phase !== 'done') {
+    const why = 'refusal' in state ? state.refusal : 'error' in state ? state.error : state.phase;
+    throw new Error(`not imported: ${JSON.stringify(why)}`);
+  }
+  if (!look) throw new Error('the dialog was not asked');
+  return look;
+}
+
+/** The import a sequence of `steps` steps ends with, as it stores it. */
+function importOp(source: MemoryDocument, steps: number): FoldCpJumpOp {
+  const document = source.read().held?.document;
+  expect(document?.steps).toHaveLength(steps);
+  const last = document?.steps.at(-1);
+  if (!last || isLockedStep(last) || last.op.kind !== 'cp-jump') throw new Error('no import last');
+  return last.op;
+}
+
+/**
+ * The side Fold shows the step on screen from, as the Layer order dialog
+ * reads it: Adjust order's opening, which opens on a state's paper from the
+ * side Fold shows it.
+ */
+async function sideOnScreen(session: FoldSession): Promise<FoldPaperSide> {
+  const node = selectFoldCursorNode(session.store.getState());
+  if (!node.state) throw new Error(`nothing on screen: ${node.status}`);
+  const asked = await session.withState(node.state, (engine, state) =>
+    engine.adjustOrderOpening(state)
+  );
+  if (asked.status !== 'answered' || asked.value.status !== 'ok') {
+    throw new Error(`no opening: ${JSON.stringify(asked)}`);
+  }
+  return asked.value.look.side;
+}
+
+/**
+ * The side of a standing root Import CP keeps after the step on screen, seen
+ * at `orbit`; with none, before the first orbit, at the pane's default view.
+ */
+async function viewedSide(
+  session: FoldSession,
+  orbit?: FoldOrbitAngles
+): Promise<FoldPaperSide | null> {
+  const release = session.retain();
+  try {
+    const ready = await foldCursorReady(session);
+    if (ready.status !== 'ready') throw new Error(ready.status);
+    return await foldImportViewedSide(session, ready, orbit && (() => orbit));
+  } finally {
+    release();
+  }
+}
+
+describe.skipIf(!available)(
+  'Import CP’s dialog Side where 3D models face you, over the built bridge',
+  () => {
+    for (const { name, steps } of AFTER) {
+      it(`after ${name}: the dialog showing the back lands showing the back, and the front the front`, async () => {
+        const wasm = await bridge();
+        const landed: { op: FoldCpJumpOp; opened: FoldPaperSide }[] = [];
+        for (const shows of ['back', 'front'] as const) {
+          const { source, session } = sessionAfter(wasm, steps);
+          const look = await importAfter(session, () => shows);
+          const op = importOp(source, steps.length + 1);
+          expect(op).not.toHaveProperty('turnDeg');
+          expect(await sideOnScreen(session), `showing the ${shows}`).toBe(shows);
+          landed.push({ op, opened: look.side });
+        }
+        // The dialog opened on one side, so one of the two pressed its Side: that step alone is turned over.
+        const [back, front] = landed;
+        expect(back!.opened).toBe(front!.opened);
+        expect(landed.map(({ op }) => op.turnedOver ?? false)).toEqual([
+          back!.opened === 'front',
+          back!.opened === 'back',
+        ]);
+        // The side of a standing root kept up is chosen before the dialog opens: its Side leaves it.
+        expect(back!.op.up).toBe(front!.op.up);
+      });
+    }
+
+    it('after a standing root, keeps the side of it the folder sees facing it, the turned model’s after a 3D turn', async () => {
+      const wasm = await bridge();
+      // A root on the table asks no side.
+      const onTable = AFTER[2]!.steps;
+      const flat = sessionAfter(wasm, onTable);
+      await importAfter(flat.session, otherSide);
+      expect(importOp(flat.source, onTable.length + 1)).not.toHaveProperty('up');
+      // Straight on and not turned, the standing root is edge on to the eye: no side to keep.
+      const standing = [raised, lifted];
+      expect(await viewedSide(sessionAfter(wasm, standing).session, { ...FOLD_FRONT_VIEW })).toBe(
+        null
+      );
+      const ups: FoldPaperSide[] = [];
+      for (const steps of [standing, [...standing, turnedLeft], [...standing, turnedRight]]) {
+        const { source, session } = sessionAfter(wasm, steps);
+        // Before the first orbit, the side the pane's own default view sees: L9's view of the
+        // standing root, and straight on at a turned model.
+        const seen = await viewedSide(session);
+        if (!seen) throw new Error(`after ${steps.length} steps: no side seen`);
+        await importAfter(session, otherSide);
+        expect(importOp(source, steps.length + 1)).toMatchObject({ up: seen, turnedOver: true });
+        ups.push(seen);
+      }
+      // Turned a quarter one way or the other, the model shows the eye the root's two sides.
+      expect(ups[2]).toBe(otherSide(ups[1]!));
+    });
+
+    it('a sequence holding an import turned over and a 3D turn saves, reopens and replays to the same states', async () => {
+      const wasm = await bridge();
+      const steps = AFTER[4]!.steps;
+      const { source, session } = sessionAfter(wasm, steps);
+      await importAfter(session, otherSide);
+      expect(importOp(source, steps.length + 1)).toMatchObject({ turnedOver: true });
+      const document = source.read().held!.document;
+      const made = session.store.getState();
+
+      // Saved as a file and read back: the same sequence, written again byte for byte.
+      const written = JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }));
+      const read = readFoldSequence(JSON.parse(written));
+      if (!read) throw new Error('the file did not read');
+      expect(read.readOnlyRaw).toBeNull();
+      expect(read.document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))).toEqual(
+        document.steps.map((node) => (isLockedStep(node) ? 'locked' : node.op))
+      );
+      expect(read.document.steps.map((node) => ('op' in node ? node.op.kind : null))).toEqual([
+        'valley',
+        'valley',
+        'rotate-3d',
+        'cp-jump',
+      ]);
+      expect(JSON.stringify(writeFoldSequence(read))).toBe(written);
+
+      // Reopened: every step replays to the state it landed when it was made.
+      const last = document.steps.at(-1)!;
+      const reopened = sessionOver(wasm, read.document, last.id);
+      const release = reopened.session.retain();
+      try {
+        for (
+          let round = 0;
+          round < 400 && !reopened.session.store.getState().progress.done;
+          round += 1
+        ) {
+          await settle(1);
+        }
+        const replayed = reopened.session.store.getState();
+        expect(replayed.progress.done).toBe(true);
+        for (const { id } of document.steps) {
+          const before = made.nodes.get(id);
+          const after = replayed.nodes.get(id);
+          expect(after?.status, id).toBe('ok');
+          expect(after?.fingerprint, id).toBe(before?.fingerprint);
+          expect(after?.path, id).toBe(before?.path);
+        }
+        expect('expect' in last && last.expect).toBe(replayed.nodes.get(last.id)?.fingerprint);
+        expect(await sideOnScreen(reopened.session)).toBe(await sideOnScreen(session));
+      } finally {
+        release();
+      }
+    });
+  }
+);

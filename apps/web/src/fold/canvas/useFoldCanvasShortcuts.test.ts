@@ -11,6 +11,7 @@ import {
   shortcutLabelForAction,
   SHORTCUT_DEFINITIONS,
 } from '../../keyboard/shortcuts';
+import { focusOwnsTextEditing } from '../../menus/textEditingFocus';
 import { FOLD_LINE_MODE_SHORTCUTS, FOLD_TOOL_SHORTCUTS } from '../tools/foldToolCatalog';
 import { registerFoldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import {
@@ -353,6 +354,28 @@ describe('the 3D Rotate window’s keys, through the registry (fold-3d-hold-stil
     expect(bound.cancel).toHaveBeenCalledTimes(1);
     expect(pressOn(document.body, 'Enter')).toBe(true);
     expect(bound.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives an angle field, a number input as NumberField renders it, the macOS menu bar’s text editing and its own Enter and Escape; blurred, both keys are the window’s', () => {
+    const bound = verbs();
+    release = mount(bound);
+    const field = document.createElement('input');
+    field.type = 'number';
+    document.body.append(field);
+    field.focus();
+    // The menu bar's Undo, Paste and the rest act on the field's text (`menus/textEditingFocus.ts`) …
+    expect(focusOwnsTextEditing()).toBe(true);
+    // … and the field settles or puts back what was typed on Enter and Escape: neither applies nor cancels.
+    expect(pressOn(field, 'Enter')).toBe(false);
+    expect(pressOn(field, 'Escape')).toBe(false);
+    expect(bound.commit).not.toHaveBeenCalled();
+    expect(bound.cancel).not.toHaveBeenCalled();
+    field.blur();
+    expect(focusOwnsTextEditing()).toBe(false);
+    expect(pressOn(document.body, 'Enter')).toBe(true);
+    expect(bound.commit).toHaveBeenCalledTimes(1);
+    expect(pressOn(document.body, 'Escape')).toBe(true);
+    expect(bound.cancel).toHaveBeenCalledTimes(1);
   });
 
   it('cancels on Escape from a button, and applies on Enter from one a pointer pressed; a button the keyboard reached keeps its Enter', () => {
