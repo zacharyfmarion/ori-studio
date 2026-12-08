@@ -6,7 +6,7 @@
 //   node scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf <model.osf> --engine chromium|webkit
 //     [--run 1] [--label <label>] [--dist apps/web/dist] [--repo <checkout>] [--only <phases>] [--control <group>]
 //     [--control-draw <k>] [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
-//     [--import]
+//     [--import] [--trace-rings]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
 // `vite preview` serves). --repo is the checkout that build was made from,
@@ -49,7 +49,11 @@
 //             and the far-half test's cost per pointer move (its 3D frames
 //             counted too). Which build it is (the rings and the 3D window,
 //             or the 2D window) is read from the page and checked against
-//             --repo; a row that fails its checks is dropped with its reasons
+//             --repo; a row that fails its checks is dropped with its reasons.
+//             With --trace-rings (Chromium only), then one more orbit with no
+//             tool, one with Rotate in hand and one ring drag, each under a
+//             Chrome trace (rings-trace-<kind>.json), and where the page's
+//             main thread spent each (trace.mjs, `traceMainThread`)
 //   pixels    the 3D layer's bitmap at the 12 fixed cameras (cameras.mjs), each
 //             set through the pane's set-orbit route (`foldOrbitBenchRoute.ts`,
 //             armed by the `oristudio:perf-3d` switch this driver sets); a
@@ -91,7 +95,7 @@ import {
   ringsLayoutMoved,
   ringsRowProblems,
 } from './rings.mjs';
-import { traceBusy, traceSummary } from './trace.mjs';
+import { RINGS_TRACE_CATEGORIES, traceBusy, traceMainThread, traceSummary } from './trace.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -128,6 +132,7 @@ const control = opt.has('control') ? Number(opt.get('control')) : -1;
 const controlDraw = opt.has('control-draw') ? Number(opt.get('control-draw')) : -1;
 const controlled = control >= 0 || controlDraw >= 0;
 const importing = opt.has('import');
+const traceRings = opt.has('trace-rings') && engine === 'chromium';
 const model = readModel(opt.get('osf'));
 const modelName = basename(model.file, extname(model.file));
 const dist = resolve(opt.get('dist', join(REPO_ROOT, 'apps/web/dist')));
@@ -1028,6 +1033,49 @@ await phase('rings', async (entry) => {
         overlays: run.overlays,
       };
       await leavePane();
+    }
+
+    // With --trace-rings (Chromium only): one more orbit with no tool, one with Rotate in hand and,
+    // on a build with the rings, one ring drag, each from the same camera and press as the rows
+    // above, under a Chrome trace of every process (`rings-trace-<kind>.json` beside the results).
+    // Kept apart from the measured rows: a trace slows what it records.
+    if (traceRings) {
+      entry.traced = {};
+      const traced = async (kind, name, at) => {
+        const path = join(out, `rings-trace-${kind}.json`);
+        await browser.startTracing(page, { path, categories: RINGS_TRACE_CATEGORIES });
+        const row = await measure(name, drag(at), opts(300));
+        await browser.stopTracing();
+        const trace = JSON.parse(readFileSync(path, 'utf8'));
+        entry.traced[kind] = {
+          file: path,
+          row,
+          busy: traceSummary(traceBusy(trace)),
+          main: traceMainThread(trace),
+        };
+        await settle();
+        return row;
+      };
+      if (!(await putRotateDown()))
+        throw new Error('Rotate would not go down for the traced control');
+      await toCamera();
+      await traced('control', 'traced orbit with no tool', pressAt);
+      await takeRotate();
+      await toCamera();
+      await startsClean('the traced orbit with Rotate in hand');
+      const inHand = await traced('inHand', 'traced orbit with Rotate in hand', pressAt);
+      if (build.rings && (await turnPending())) {
+        inHand.turnPending = true;
+        await putTurnBack();
+      }
+      if (layout) {
+        await toCamera();
+        await startsClean('the traced ring drag');
+        const row = await traced('ringDrag', 'traced ring drag', layout.ring.at);
+        row.pill = await pillRing();
+        row.turnPending = await turnPending();
+        if (row.turnPending) await putTurnBack();
+      }
     }
     return {};
   } finally {

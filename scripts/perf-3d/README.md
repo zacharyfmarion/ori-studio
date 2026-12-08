@@ -144,7 +144,10 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
   In Chromium the GPU process's main thread (`CrGpuMain`) runs again every
   WebGL call the simulator worker issues, so the two busy times say which of
   them a frame waits on. `node scripts/perf-3d/trace.mjs <trace.json>` prints
-  the busiest threads of any trace.
+  the busiest threads of any trace. A top-level task misses what the page's
+  main thread does after it, in the task observers: a 2D canvas's flush to
+  the GPU process and any wait there. The `rings` phase's traces
+  (`--trace-rings`, below) are read for those too.
 - Output: `artifacts/perf/<label>/<engine>/<model>/run-<n>/results.json`,
   `pixels/*.png` and a screenshot per phase.
 
@@ -319,6 +322,25 @@ which a turn is pending (its press took a ring), a ring drag whose pill names
 another ring or after which no turn is pending, a hover that lit no ring.
 compare.mjs counts the dropped rows; a turn still pending after Esc, which
 would carry into the next row, refuses the run.
+
+With `--trace-rings` (Chromium only), the phase ends with three more drags
+from the same camera and press: an orbit with no tool, an orbit with Rotate
+in hand and, on a build with the rings, a ring drag, each under a Chrome trace
+of every process (`rings-trace-control.json`, `-inHand`, `-ringDrag` beside
+the results, tens of MB each). They are kept apart from the measured rows, in
+`phases.rings.traced`, since a trace slows what it records. Each keeps the
+threads' busy time, as `trace` does, and where the page's main thread spent
+the drag, from its first pointer move to the end of its last (`trace.mjs`,
+`traceMainThread`): every event's self time once, by the kind of work its
+name says (`TRACE_KINDS`: script, style, layout, paint, compositing, raster,
+image, GC, a 2D canvas's flush, a wait on the GPU process); by what ran each
+task (a pointer move, a message such as the worker's frame, the page's frame),
+with the canvas flushes in them; the canvas flushes between two of the page's
+frames; style and layout run inside script, by the script that ran them; each
+thread's time waiting on the GPU process; and the long tasks. The bench's
+pointer moves are dispatched from its ticker (`inject.js`), so a style or
+layout a move's handlers force is laid to the ticker's script unless the
+trace has the stack.
 
 The app gets no hook for this. The rings are found in what the page draws:
 their canvases are copied and the copies read, never the page's own canvases
@@ -524,8 +546,8 @@ model: no script drives the desktop shell.
 | `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
 | `rings.mjs` | The `rings` phase's pure parts: which Rotate a build shows, where the rings lie on screen, a row's checks and its 3D frames, the far-half test's cost |
 | `same-state.mjs` | Lane 7's check that two sides replay the model to the same states |
-| `trace.mjs` | Busy time per thread of a Chrome trace (`browser.mjs`'s `trace` phase) |
+| `trace.mjs` | Busy time per thread of a Chrome trace (`browser.mjs`'s `trace` phase), and where the page's main thread spent a traced drag (`--trace-rings`) |
 | `records.mjs`, `browser/records-page.js` | Campaign records (the face-cap states) drawn in a browser |
 | `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |
 | `compare.mjs` | Two labels side by side |
-| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs`, `rings.test.mjs`, `same-state.test.mjs` | Unit tests for the codec, the diff, the statistics and the noise rule, the trace's busy time, the cameras in both conventions, the rings' layout, row checks and far-half summary on synthetic pictures, and the same-state check |
+| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs`, `rings.test.mjs`, `same-state.test.mjs` | Unit tests for the codec, the diff, the statistics and the noise rule, the trace's busy time and main thread, the cameras in both conventions, the rings' layout, row checks and far-half summary on synthetic pictures, and the same-state check |
