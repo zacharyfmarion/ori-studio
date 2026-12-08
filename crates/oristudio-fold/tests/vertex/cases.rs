@@ -1240,3 +1240,14 @@ pub fn doubled_corner(mirror: bool) -> State {
         Seed::All,
     )
 }
+
+/// The valley squash of [`doubled_corner`]'s flap, named at `at` (a point of
+/// the unmirrored flap), about the hinge a folder draws along its raw edge
+/// ([`CORNER_HINGE`]).
+pub fn drawn_corner_squash(state: &State, mirror: bool, at: Point) -> Squash {
+    let [p, q] = CORNER_HINGE.map(|p| m(mirror, p));
+    Squash {
+        hinge: Some(line(p, q)),
+        ..squash_op(state, m(mirror, at), None)
+    }
+}
