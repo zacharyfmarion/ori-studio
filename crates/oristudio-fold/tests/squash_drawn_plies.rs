@@ -13,8 +13,7 @@ mod vertex;
 use std::f64::consts::PI;
 
 use oristudio_fold::{CompoundRefused, FoldRefusal, Squash, State, VertexChoices, VertexFolded};
-use oristudio_geometry::Line;
-use vertex::cases::{CORNER_HINGE, CORNER_VERTEX, doubled_corner, landed, m, squash_op};
+use vertex::cases::{CORNER_VERTEX, doubled_corner, drawn_corner_squash, landed, m, squash_op};
 use vertex::{check, folded_segments, symmetries_between};
 
 type Point = [f64; 2];
@@ -77,23 +76,13 @@ fn refused(state: &State, op: &Squash) -> FoldRefusal {
 const SPINE_SIDE: Point = [0.65, 0.25];
 const HINGE_SIDE: Point = [0.55, 0.2];
 
-/// The valley squash of [`doubled_corner`]'s flap, named at `at`, about the
-/// hinge drawn along the flap's raw edge.
-fn drawn(state: &State, mirror: bool, at: Point) -> Squash {
-    let [p, q] = CORNER_HINGE.map(|p| m(mirror, p));
-    Squash {
-        hinge: Some(Line::from_points(p, q).unwrap_or_else(|| panic!("{p:?} = {q:?}"))),
-        ..squash_op(state, m(mirror, at), None)
-    }
-}
-
 #[test]
 fn a_drawn_hinge_squashes_a_corner_flap_doubled_behind_through_its_four_plies() {
     let mut landed_states = Vec::new();
     for mirror in [false, true] {
         let parent = doubled_corner(mirror);
         let at = |p: Point| m(mirror, p);
-        let op = drawn(&parent, mirror, SPINE_SIDE);
+        let op = drawn_corner_squash(&parent, mirror, SPINE_SIDE);
         // Its walls: the flap and the paper under it, opened from their
         // halves behind on the anti-diagonal; the vertex is the flap's apex,
         // 45° from the hinge.
@@ -148,7 +137,7 @@ fn a_drawn_hinge_squashes_a_corner_flap_doubled_behind_through_its_four_plies() 
         assert!(!folded_at(&folded.state, on_hinge(2)), "{mirror} lower");
         // Named on the hinge's side of the crease, it is the same squash;
         // asked between its walls, too; it opens nowhere else.
-        let hinge_side = squashed(&parent, &drawn(&parent, mirror, HINGE_SIDE));
+        let hinge_side = squashed(&parent, &drawn_corner_squash(&parent, mirror, HINGE_SIDE));
         assert_eq!(hinge_side.state.parts(), folded.state.parts());
         let asked = squashed(
             &parent,
