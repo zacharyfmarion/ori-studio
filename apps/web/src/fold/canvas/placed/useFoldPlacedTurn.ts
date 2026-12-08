@@ -6,9 +6,8 @@ import {
   useRef,
   type MutableRefObject,
 } from 'react';
-import { useTranslation } from 'react-i18next';
 import { multiplyMat3, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
-import { announceUprightSet } from '../../../lib/uprightFeedback';
+import { countUprightSet } from '../../../lib/uprightFeedback';
 import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import type { FoldRingsBinding, FoldRingsSource } from '../../tools/rotate/foldRingsSource';
@@ -128,7 +127,6 @@ export function useFoldPlacedTurn(options: {
   readOnly: boolean;
 }): FoldPlacedTurn {
   const { rotating, offered, picture, orbit, settle, source } = options;
-  const { t } = useTranslation();
   const state = useFoldTurnPending((now) => now);
   const pending = rotating ? foldTurnPendingOn(state, picture) : null;
   const shownTurnRef = useRef<Mat3 | null>(null);
@@ -219,7 +217,9 @@ export function useFoldPlacedTurn(options: {
           foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(multiplyMat3(upright, home), kernel))
         );
         shownTurnRef.current = upright;
-        announceUprightSet(t);
+        // Counted, with no toast (L29): the window's angles and the rings answer the press, and the toast
+        // would cover the window's own Set upright, Cancel and Apply.
+        countUprightSet();
         return true;
       },
       cancel: () => {
@@ -233,7 +233,7 @@ export function useFoldPlacedTurn(options: {
       },
       apply: (commitStep) => !live.current.readOnly && applyFoldTurn(commitStep, pictureNow()),
     };
-  }, [rotating, orbit, settle, restoreEye, t]);
+  }, [rotating, orbit, settle, restoreEye]);
   useEffect(() => (verbs ? registerFoldTurnVerbs(verbs) : undefined), [verbs]);
 
   // --- The rings: what they show is the source's; a drag sets the turn on the picture shown.

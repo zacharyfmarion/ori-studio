@@ -94,7 +94,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L10 — Set upright, in the Rotate window (from the owner's 2026-12-03 note).**
   - The picture does not move at the press. The press folds the eye's turn, and any pending ring turn, into the pending turn, resets the three fields to 0, and brings the eye level at yaw 0.
   - It records nothing by itself. Apply records the whole pending turn as one `rotate-3d` step, so Set upright followed by a ring tweak is one step.
-  - It announces on every press, as Edit's surfaces do.
+  - It counts every press, as Edit's surfaces do, but shows no toast (L29).
   - Until the user next moves the eye, Cancel, or Undo right after the Apply, puts the eye back where it was before the press, so the picture returns exactly (Q5, built as mockup v3 did it).
 - **L11 — Answered (Q1): a turn right after a spatial Import CP is a step of its own** (owner, 2026-12-03). Joining it into the import step is deferred.
 - **L12 — The stored form.**
@@ -115,7 +115,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L16 — Analytics.**
   - A new event, `fold model turned`, with the enum properties `input` and `axes`.
   - `fold step added` gains `rotate_3d`.
-  - Set upright reuses `announceUprightSet`.
+  - Set upright sends `model upright set` through `countUprightSet`, the count half of `announceUprightSet`, without its toast (L29).
 - **L17 — Names (provisional).** The op kind is `rotate-3d` and its payload `turn`.
 - **L18 — The flat Rotate window steps like the 3D one (Q6).** Its degrees field steps by 1°, and by 15° with Shift, so one tool has one set of keys. The Diagram's Rotation slider keeps its steps.
 - **L19 — Diagram cards for turns.**
@@ -135,6 +135,11 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L28 — A turn is seen straight on (from the owner's 2026-12-03 note).**
   - Reset view on a `rotate-3d` state goes to the front view: the turn chose the model's front. So does Reset view while a turn is pending, so after Set upright it comes back to the new upright.
   - Every other state keeps L9's default view, read from the home after earlier turns.
+- **L29 — No toast for Set upright in Fold's 3D Rotate window (stage 3, 2026-12-07).**
+  - The shared toast, "Up direction set — drag to turn around it", comes up bottom-right (`App.tsx:245`) for 4 s. There it covered the window's own Set upright, Cancel and Apply row, as branch C's screenshot after a press on the penguin showed.
+  - The window answers the press itself: the three fields read 0 from the new up, and the rings are drawn as the eye now sees them, straight on.
+  - So the press is counted without the toast. `apps/web/src/lib/uprightFeedback.ts` splits `countUprightSet()` out of `announceUprightSet(t)`, which calls it. The window's verb calls only the count (`useFoldPlacedTurn.ts`). Every other surface keeps its toast, and every press on every surface still sends `model upright set` once.
+  - The toaster does not move, no other toast changes, and nothing is restyled.
 
 ### 3. Facing you (Wave 1, branch B)
 
@@ -412,7 +417,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
   - The fields go to 0, so they and the rings measure from the new upright.
   - In the same frame the orbit becomes `FOLD_FRONT_VIEW`, so the picture does not move.
   - A second press composes again in the same way.
-  - Every press calls `announceUprightSet(t)` (`apps/web/src/lib/uprightFeedback.ts:23`). That shows the toast `toasts:upright.set` ("Up direction set — drag to turn around it") and sends `model upright set`, as Edit's surfaces do (`useInlineSimulations.ts:222`, `useFoldedFigures.ts:929`, `SimulatorPanel.tsx:417`, `useDiagramLinkedPose.ts:335`). It happens even when nothing turns.
+  - Every press calls `countUprightSet()` (`apps/web/src/lib/uprightFeedback.ts:43`, from `useFoldPlacedTurn.ts:222`). That sends `model upright set`, as Edit's surfaces do (`useInlineSimulations.ts:222`, `useFoldedFigures.ts:929`, `SimulatorPanel.tsx:417`, `useDiagramLinkedPose.ts:335`). It happens even when nothing turns. Edit's surfaces call `announceUprightSet(t)`, which also shows the toast `toasts:upright.set`; this window shows none, because the toast covered its own Set upright, Cancel and Apply (L29). Built through stage 2 with the toast; stage 3 took it out.
   - Example: the penguin seen from about 80° above gives P with frontBack 80.18°, leftRight −10.13° and spin 1.74°.
 - **Apply.**
   - It records one `rotate-3d` step with `foldTurnOf(T·P)`, only when T·P is more than 1e-7 rad from the identity. Otherwise Apply is disabled.
@@ -563,9 +568,9 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
   - `input`: what made the turn: 'rings', 'fields', 'set_upright', or 'mixed' for more than one of them;
   - `axes`: 'front_back', 'left_right', 'spin' or 'several', read from the recorded turn.
 
-  It carries no angles: an orientation is a measured value about someone's design (`uprightFeedback.ts:20-21`).
+  It carries no angles: an orientation is a measured value about someone's design (`uprightFeedback.ts:30-31`).
 - **`fold step added`** (`trackFoldStepAdded`, `trackFold.ts:94`). `FoldStepAddedOpKind` (`events.ts:36-65`) gains `rotate_3d`. `foldTurnCommit.ts` fires it when it adds a step, as `foldCommands.ts:162-163` and `useFoldCanvasVerbs.ts:420` do.
-- **`model upright set`** (`events.ts:1751`) is sent through `announceUprightSet(t)` on every press. It gets no new property.
+- **`model upright set`** (`events.ts:1678`) is sent through `countUprightSet()` on every press, with no toast (L29). It gets no new property.
 - **`fold view orbited`** is unchanged.
 - **`docs/analytics.md`** lists the new event and the new op kind.
 
@@ -579,7 +584,7 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
 - The Repeat refusal.
 - The Pose label, per Q7.
 
-The toast reuses `toasts:upright.set`. `npm run i18n:check` must pass.
+Set upright in the window shows no toast (L29), so it adds no toast string. `npm run i18n:check` must pass.
 
 **Keyboard.** Everything goes through the registry.
 
@@ -725,6 +730,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Q6. The flat Rotate window's degrees field steps by 1°, and 15° with Shift, like the 3D one. The Diagram's Rotation slider is unchanged (L18).
 - Q7. "Front view" for Home, Edit's "Set upright", and "Front view" for the Fold-step Pose's "from above" (L15).
 - Q8. A general 3D turn's Diagram card has its picture and words and no symbol (L19).
+- L29. Set upright in Fold's 3D Rotate window counts the press and shows no toast, because the toast covered the window's own Set upright, Cancel and Apply. Every other surface keeps its toast (section 2).
 
 **Open, for the owner.**
 
