@@ -22,9 +22,10 @@ the top layer instead. This builds R3-20 A.
   as every other mark in a close-up is, and it lands under the marks and over
   the picture painted again.
 - **The canvas** compiles each close-up's marks itself (`useCloseUpInsides`).
-  It now also draws each window from that drawing, through the code that draws
-  the canvas's own windows (`xrayWindowsOn`, split out of `xrayInsides`), and
-  `DiagramCloseUpInsides` lays them between the picture and the marks.
+  It now also draws each window from that drawing, through `xrayInsides`, the
+  code that draws the canvas's own windows, and `DiagramCloseUpInsides` lays
+  them between the picture and the marks, unnamed as the marks there are: a
+  press finds the close-up, not what it shows.
 - **Only windows the area takes in.** A close-up draws again only the x-rays
   whose window, rim and all, meets its area (`closeUpMarks`): any other would
   be painted only for the ring to clip it away, which on a page is markup in
@@ -42,20 +43,25 @@ the top layer instead. This builds R3-20 A.
 - `apps/web/src/diagram/annotate/useCloseUpInsides.ts`,
   `apps/web/src/components/diagram/DiagramCloseUpInsides.tsx`,
   `apps/web/src/components/diagram/DiagramAnnotateCanvas.tsx` — the canvas.
-- `apps/web/src/diagram/xray/useXRayInsides.ts`, `xrayPaint.ts` — the shared
-  window drawing and its docs.
-- Tests: `xraySurfaces.test.ts` (R3-20 A on every surface),
+- `apps/web/src/components/diagram/DiagramXRayInsides.tsx` — windows drawn
+  unnamed inside a close-up.
+- `apps/web/src/diagram/xray/xrayPaint.ts` — its docs.
+- Tests: `xraySurfaces.test.ts` (R3-20 A on every surface, an enlarged step's
+  included), `xray.surfaces.tsx` (each surface's close-ups read apart from the
+  picture's own windows), `xray.cases.ts` (its note on `crane-marks`),
   `xrayGolden.test.ts` and its fixture (each close-up's windows recorded),
-  `diagramSheet.test.ts` (window count), close-up and canvas tests.
+  `diagramSheet.test.ts` (window count), `DiagramAnnotateCanvas.test.tsx`.
 - `implementation-plans/diagram-revision-3.md` — R3-20 reopened to A.
 
 ## Checklist
 
-- [ ] Close-up insides on the paint path draw the windows their area takes in.
-- [ ] The canvas draws them too, between the picture and the marks.
-- [ ] Tests: R3-20 A on the canvas, a card, a page and an enlarged step; the
-      golden re-recorded after looking at what changed; Pose unchanged.
-- [ ] Browser: Zach's file before and after on the canvas, a card and a page.
-- [ ] Lint, typecheck, the touched test directories; `npm run diagram-corpus`.
-- [ ] R3-20 recorded as reopened to A in the Revision 3 plan.
-- [ ] Draft PR.
+- [x] Close-up insides on the paint path draw the windows their area takes in.
+- [x] The canvas draws them too, between the picture and the marks.
+- [x] Tests: R3-20 A on the canvas, a card, a page and an enlarged step; the
+      golden re-recorded after looking at what changed (only `crane-marks`);
+      Pose unchanged.
+- [x] Browser: Zach's file before and after on the canvas, a card and a page.
+- [x] Lint, typecheck, the touched test directories; `npm run diagram-corpus`
+      (0 of 420 steps changed).
+- [x] R3-20 recorded as reopened to A in the Revision 3 plan.
+- [x] Draft PR.

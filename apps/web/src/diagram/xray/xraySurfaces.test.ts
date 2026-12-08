@@ -400,6 +400,37 @@ describe('an x-ray on every surface (Revision 3, 18f)', () => {
     }
   });
 
+  it('on an enlarged step, is drawn inside a close-up whose area takes it in, as its frame draws it, on every surface (R3-20 A)', () => {
+    const enlarged = xrayCase('crane-enlarged');
+    const closeUp: KnownDiagramAnnotation = {
+      id: 'close-up',
+      kind: 'close-up',
+      from: [0.5, 0.2],
+      to: [0.2, 0.75],
+      radius: 0.1,
+      scale: 2,
+    };
+    const { canvas, card, page } = xraySurfaces({
+      ...enlarged,
+      annotations: [...enlarged.annotations, closeUp],
+    });
+    const picture = readWindow(canvas.windows[0]!, canvas);
+    for (const [where, surface] of [
+      ['canvas', canvas],
+      ['card', card],
+      ['page', page],
+    ] as const) {
+      expect(surface.closeUps, where).toHaveLength(1);
+      const [inside] = surface.closeUps;
+      expect(inside!.windows, where).toHaveLength(1);
+      expectSameWindow(
+        readWindow(inside!.windows[0]!, { frame: inside!.frame, unitsPerPt: surface.unitsPerPt }),
+        picture,
+        `${where}’s close-up`
+      );
+    }
+  });
+
   it('on an enlarged step, holds its inside to the frame within the frame’s cut, half the cut’s pen in, on every surface', () => {
     const step = xrayCase('crane-enlarged');
     const view = viewOfStep(step).zoom!;
