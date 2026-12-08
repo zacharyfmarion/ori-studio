@@ -7202,7 +7202,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14407,7 +14409,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21614,7 +21618,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28386,7 +28392,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35158,7 +35166,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -42363,7 +42373,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -49568,7 +49580,9 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -56340,6 +56354,8 @@
     "site:diagrams.tutorial.lead": "f00d5e1c9497",
     "site:diagrams.tutorial.play": "f11fbe09eef2",
     "site:diagrams.tutorial.title": "6a96980dba91",
-    "site:nav.diagrams": "e12fd59c91b4"
+    "site:nav.diagrams": "e12fd59c91b4",
+    "panels:diagram.annotations.constantHead": "aa86a42915cb",
+    "panels:diagram.annotations.constantHeadHelp": "cd4b03f5a9ae"
   }
 }

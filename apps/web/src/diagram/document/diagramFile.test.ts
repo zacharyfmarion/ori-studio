@@ -2546,6 +2546,51 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('an arrow whose head keeps its size however short it is', () => {
+    const short = { from: [0.2, 0.5], to: [0.26, 0.47] };
+    const kept = [
+      { id: 'k-1', kind: 'valley-arrow', ...short, bend: 0.1, constantHead: true },
+      { id: 'k-2', kind: 'mountain-arrow', ...short, bend: -0.1, constantHead: true },
+      { id: 'k-3', kind: 'fold-unfold-arrow', ...short, bend: 0.1, constantHead: true },
+      { id: 'k-4', kind: 'pleat-arrow', ...short, constantHead: true },
+    ];
+
+    it('round-trips on every fold and pleat arrow', () => {
+      const read = withAnnotations(kept);
+      expect(read).toEqual(kept);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(kept);
+    });
+
+    it('stays unsaid on an arrow saved before the choice, read and written again, so it draws as it did', () => {
+      const before = { id: 'k-5', kind: 'valley-arrow', ...short, bend: 0.1 };
+      const read = withAnnotations([before]);
+      expect(read).toEqual([before]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'constantHead')).toBe(false);
+      // Said no: the same as unsaid, and written as nothing.
+      expect(withAnnotations([{ ...before, constantHead: false }])).toEqual([before]);
+    });
+
+    it('carries one on a kind with no such head as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-1', kind: 'push-arrow', from: [0.1, 0.5], to: [0.6, 0.5], constantHead: true },
+        { id: 'n-2', kind: 'valley-line', from: [0.1, 0.5], to: [0.6, 0.5], constantHead: true },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...kept[0], constantHead: 'yes' }])).toEqual([]);
+    });
+  });
+
   describe('equal divisions (Revision 2)', () => {
     const divisions = (more: Record<string, unknown> = {}) => ({
       id: 'e-1',

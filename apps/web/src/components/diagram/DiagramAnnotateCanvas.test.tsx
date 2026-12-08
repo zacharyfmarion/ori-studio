@@ -373,14 +373,14 @@ describe('DiagramAnnotateCanvas', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual(['white_arrow', 'none']);
   });
 
-  it('draws a pleat arrow straight with a drag, one Z unsaid, a bolt with its head, and selects it by its bolt (15c)', () => {
+  it('draws a pleat arrow straight with a drag, one Z unsaid, a bolt with its head full size however short, and selects it by its bolt (15c)', () => {
     mount();
     tool('pleat-arrow');
     drag(at(0.2, 0.3), at(0.6, 0.4));
     expect(annotations()).toHaveLength(1);
     const [pleat] = annotations();
-    expect(Object.keys(pleat!).sort()).toEqual(['from', 'id', 'kind', 'to']);
-    expect(pleat).toMatchObject({ kind: 'pleat-arrow' });
+    expect(Object.keys(pleat!).sort()).toEqual(['constantHead', 'from', 'id', 'kind', 'to']);
+    expect(pleat).toMatchObject({ kind: 'pleat-arrow', constantHead: true });
     expect(pleat!.from[0]).toBeCloseTo(0.2, 3);
     expect(pleat!.to[1]).toBeCloseTo(0.4, 3);
     // Never snapped, as no arrow is.

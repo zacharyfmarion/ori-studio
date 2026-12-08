@@ -967,6 +967,8 @@
       "colorPurple": "Roxo",
       "colorRed": "Vermelho",
       "colorReference": "Referência",
+      "constantHead": "Tamanho constante da ponta da seta",
+      "constantHeadHelp": "Mantém a ponta da seta em tamanho cheio, por mais curta que seja a seta.",
       "corner": "Canto",
       "count_one": "{{count}} anotação",
       "count_many": "{{count}} anotações",

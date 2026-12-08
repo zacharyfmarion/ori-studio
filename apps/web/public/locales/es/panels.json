@@ -967,6 +967,8 @@
       "colorPurple": "Morado",
       "colorRed": "Rojo",
       "colorReference": "Referencia",
+      "constantHead": "Tamaño de punta de flecha constante",
+      "constantHeadHelp": "Mantiene la punta de flecha a tamaño completo, por corta que sea la flecha.",
       "corner": "Esquina",
       "count_one": "{{count}} anotación",
       "count_many": "{{count}} anotaciones",

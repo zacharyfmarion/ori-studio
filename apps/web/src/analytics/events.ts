@@ -329,10 +329,19 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Which of a mark's own options changed (Revision 3): equal divisions' Short
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
- * the Layers pane's Rotation row; and an x-ray's Depth and Anchor.
+ * the Layers pane's Rotation row; an x-ray's Depth and Anchor; and a fold or
+ * pleat arrow's Constant Arrowhead Size.
  */
 export type DiagramMarkStyleOption =
-  'short_dividers' | 'fill' | 'size' | 'rotation' | 'depth' | 'anchor' | 'radius' | 'visibility';
+  | 'short_dividers'
+  | 'fill'
+  | 'size'
+  | 'rotation'
+  | 'depth'
+  | 'anchor'
+  | 'radius'
+  | 'visibility'
+  | 'constant_head';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
