@@ -4,7 +4,7 @@
 use super::compound::PlacedCompound;
 use crate::compound::CompoundAsked;
 use crate::ops_reverse::MAX_ORDERS;
-use crate::ops_squash_family::{VertexAnalysis, VertexOrders};
+use crate::ops_squash_family::{VertexAnalysis, VertexOrders, with_valley_on};
 use crate::order_selection::{OrderQuery, OrderSelection};
 use crate::resolve::Rejection;
 use crate::wire::{Choices, Op, Refusal};
@@ -161,7 +161,10 @@ impl PlacedCompound<'_> {
                 }
             }
             CompoundAsked::Vertex(v) if v.orders.is_some() => {
-                let mut candidate = op.clone();
+                let mut candidate = match v.valley_on {
+                    Some(reading) => with_valley_on(op, reading),
+                    None => op.clone(),
+                };
                 if v.deeper
                     && let (Op::Squash(s), VertexAnalysis::Squash(flap)) =
                         (&mut candidate, &v.analysis)

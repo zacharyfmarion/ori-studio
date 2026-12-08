@@ -140,9 +140,10 @@ should also run the C++ oracle parity tests — see [`AGENTS.md`](AGENTS.md#buil
 
 - Target `main`. Draft PRs are welcome while work is in progress.
 - Describe what changed and why, and note which checks you ran.
-- Make sure CI passes. Two jobs run: `web-client` (web lint, typecheck, tests)
-  and `native-oracle` (Rust format, clippy, workspace tests, and C++ oracle
-  parity). Match your local validation to the surface you changed.
+- Make sure CI passes. The main jobs are `web-client` (formatting, web lint,
+  typecheck, the production build and browser checks), `web-tests` (the web
+  unit tests) and `native-oracle` (Rust format, clippy, workspace tests, and
+  C++ oracle parity). Match your local validation to the surface you changed.
 - A maintainer will review. Expect some back-and-forth on parity-sensitive
   changes — matching the reference implementation is the priority.
 

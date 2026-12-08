@@ -33,13 +33,23 @@ import type {
   FoldCompletionChoice,
   FoldDirection,
   FoldModelLine,
+  FoldSwivelValleyMountainOp,
+  FoldSwivelValleyOn,
+  FoldVertexOp,
 } from '../document/foldSequenceDocument';
 import type {
   FoldCompoundFingerprinted,
   FoldCompoundLanded,
   FoldCompoundReportBase,
 } from './foldEngineCompoundWire';
-import type { FoldLetter, FoldModelPoint } from './foldEngineWire';
+import type { FoldLetter, FoldModelPoint, FoldToolValleyPicks } from './foldEngineWire';
+
+/**
+ * A vertex op as the bridge folds it: the document's, and a swivel by its
+ * valley and mountain as the tools first ask about it, with the points its
+ * valley was clicked through.
+ */
+export type FoldEngineVertexOp = FoldVertexOp | (FoldSwivelValleyMountainOp & FoldToolValleyPicks);
 
 /** Which vertex fold a report is (`VertexFoldKind`). */
 export type FoldVertexFoldKind = 'squash' | 'petal' | 'rabbit_ear' | 'swivel';
@@ -346,6 +356,23 @@ export interface FoldVertexAnalysed {
    * for the other folds.
    */
   kinds?: [boolean, boolean][];
+  /**
+   * A swivel by its valley and mountain whose valley reads two ways — on the
+   * layer that faces the viewer, or as the crease on the layer behind
+   * (`FoldSwivelValleyMountainOp`'s `valleyOn`): per reading, in front then
+   * behind (`FOLD_SWIVEL_VALLEYS`), whether it lands, its kind as answered.
+   * With its other end, the second swivel's, unless its valley is the
+   * first's. Absent otherwise.
+   */
+  valleys?: boolean[];
+  /**
+   * With `valleys`, the reading this answer is for: the one asked, or the
+   * other where the one asked was refused before the engine could describe
+   * it — which the step must store.
+   */
+  valley_on?: FoldSwivelValleyOn;
+  /** With `valleys`, the reading the points the valley was picked by name, when they all name one. */
+  valley_picked?: FoldSwivelValleyOn;
   /** Null when it lands with one order, or is refused (the preview says why). */
   orders: FoldVertexOrders | null;
   /**

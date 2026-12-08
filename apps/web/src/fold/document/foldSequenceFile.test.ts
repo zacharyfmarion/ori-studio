@@ -1027,4 +1027,61 @@ describe('a swivel by its valley and mountain', () => {
       }
     });
   });
+  describe('with its valley on the layer behind', () => {
+    const otherEnd = {
+      valley: { line: { via: 'crease', at: [0.25, 0.75] } },
+      mountain: { line: { via: 'crease', at: [0.1, 0.9] } },
+    };
+    it('preserves the layer behind through save and open, after the kind', () => {
+      const behind = { ...op, valleyOn: 'behind' };
+      const held = readSteps([raw('a', null, { op: behind })]);
+      expect(isLockedStep(held.document.steps[0]!)).toBe(false);
+      const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+      expect(written).toEqual(behind);
+      expect(Object.keys(written)).toEqual([
+        'kind',
+        'via',
+        'valley',
+        'mountain',
+        'swivel',
+        'valleyOn',
+      ]);
+      expect(readFoldSequence(writeFoldSequence(held))!.document).toEqual(held.document);
+    });
+    it('preserves each end’s layer: the other end’s after its two lines', () => {
+      for (const paired of [
+        { ...op, valleyOn: 'behind', otherEnd: { ...otherEnd, valleyOn: 'behind' } },
+        { ...op, otherEnd: { ...otherEnd, valleyOn: 'behind' } },
+        { ...op, valleyOn: 'behind', otherEnd },
+      ]) {
+        const held = readSteps([raw('a', null, { op: paired })]);
+        expect(isLockedStep(held.document.steps[0]!)).toBe(false);
+        const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+        expect(written).toEqual(paired);
+        expect(Object.keys(written).at(-1)).toBe('otherEnd');
+        expect(Object.keys(written.otherEnd as object)).toEqual(Object.keys(paired.otherEnd));
+        expect(readFoldSequence(writeFoldSequence(held))!.document).toEqual(held.document);
+      }
+    });
+    it('writes a valley in front exactly as before: no layer named', () => {
+      const held = readSteps([raw('a', null, { op: { ...op, otherEnd } })]);
+      const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+      expect(written).not.toHaveProperty('valleyOn');
+      expect(written.otherEnd).not.toHaveProperty('valleyOn');
+    });
+    it('locks any layer but the one behind, on either end: front is never written', () => {
+      for (const bad of [
+        { ...op, valleyOn: 'front' },
+        { ...op, valleyOn: 'middle' },
+        { ...op, valleyOn: null },
+        { ...op, valleyOn: true },
+        { ...op, otherEnd: { ...otherEnd, valleyOn: 'front' } },
+        { ...op, valleyOn: 'behind', otherEnd: { ...otherEnd, valleyOn: 'below' } },
+      ]) {
+        const held = readSteps([raw('a', null, { op: bad })]);
+        expect(isLockedStep(held.document.steps[0]!)).toBe(true);
+        expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(bad);
+      }
+    });
+  });
 });

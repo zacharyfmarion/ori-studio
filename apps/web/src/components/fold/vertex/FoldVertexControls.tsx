@@ -1,5 +1,9 @@
 import { Undo2 } from 'lucide-react';
-import type { FoldDirection, FoldSwivelKind } from '../../../fold/document/foldSequenceDocument';
+import type {
+  FoldDirection,
+  FoldSwivelKind,
+  FoldSwivelValleyOn,
+} from '../../../fold/document/foldSequenceDocument';
 import type { FoldVertexControls } from '../../../fold/tools/vertex/vertexToolWindow';
 import { Button } from '../../ui/Button';
 import { FieldRow } from '../../ui/fieldRows/FieldRow';
@@ -9,17 +13,21 @@ import styles from './FoldVertexControls.module.css';
 
 /**
  * A vertex fold's direction in the Fold tool window (`vertexToolWindow`):
- * a swivel on a folded edge's kind, Open or Inside, when both land; Valley
- * and Mountain, each saying in its tooltip which way the paper turns; and
- * under them what the fold needs of the paper — its precondition, said up
- * front — unless the window's instructions already say it above the steps.
+ * a swivel on a folded edge's kind, Open or Inside, when both land; the
+ * layer a swivel by its valley and mountain reads its valley on, in front
+ * or behind, where it reads both ways; Valley and Mountain, each saying in
+ * its tooltip which way the paper turns; and under them what the fold needs
+ * of the paper — its precondition, said up front — unless the window's
+ * instructions already say it above the steps.
  */
 export function FoldVertexDirection({ controls }: { controls: FoldVertexControls }) {
-  const { direction, kind } = controls;
+  const { direction, kind, valley } = controls;
   return (
     <>
       {/* A swivel's kind, only while both kinds land. */}
       {kind && <FoldKindChoiceRow<FoldSwivelKind> kind={kind} />}
+      {/* A swivel's valley's layer, where it reads both ways (`swivelValleyControl`). */}
+      {valley && <FoldKindChoiceRow<FoldSwivelValleyOn> kind={valley} />}
       {/* A swivel's only while it has a way to choose. */}
       {direction && (
         <FieldRow
