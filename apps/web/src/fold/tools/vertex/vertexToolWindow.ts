@@ -1111,8 +1111,8 @@ function swivelValleyControl(
       value,
       short:
         value === 'front'
-          ? t('tools:fold.vertex.swivelValleyFront', 'Front layer')
-          : t('tools:fold.vertex.swivelValleyBehind', 'Layer behind'),
+          ? t('tools:fold.vertex.swivelValleyFront', 'Front')
+          : t('tools:fold.vertex.swivelValleyBehind', 'Behind'),
       label:
         value === 'front'
           ? t(

@@ -92,12 +92,12 @@ where it differs from the proposal, it says so.
   so the clicks travel beside it: `Located.picked`, `FoldTakenLine.picked`,
   `swivelValleyPicks`, then `withValleyPicks` on the first ask only. An other
   end that shares the mountain asks with its own clicks.
-- Window: "Valley on" (Front layer / Layer behind) beside Kind, only where
+- Window: "Valley on" (Front / Behind) beside Kind, only where
   the valley reads two ways and both land, or where the picks name one that
   does not: that one is shown disabled, with its reason. Like Kind, the row
   appears once the swivel is previewed. Read behind, the note under the lines says the
   dotted crease is the valley and the crease on the layer you see follows.
-- Step inspector: "Valley on: Layer behind", only for a step read behind.
+- Step inspector: "Valley on: Behind", only for a step read behind.
 - Other end: `FoldSwivelOtherEndTaken.valleyOn` comes from the first
   swivel's answer; the second swivel's valley reads as the first's where the
   two share it.
@@ -171,10 +171,15 @@ once per swivel asked whose valley lands read on both layers.
 - [x] Other end and Repeat carry the reading; tests.
 - [x] Words in English and the 8 translations; analytics properties and
       docs.
-- [x] Browser: the quokka's step 35, drawn as in the report, starts on Layer
-      behind and lands the diagram's next picture (state `fs1:e145a060…`,
+- [x] Browser: the quokka's step 35, drawn as in the report, starts on
+      Behind and lands the diagram's next picture (state `fs1:e145a060…`,
       the Axiom 4 construction's); read in front it lands the old result
       (`fs1:107d875a…`). Before and after beside the diagram, from the app.
+- [x] Browser, after the merge: the row shows once Inside is chosen, and
+      Front switches the reading, the instructions and the note. Its first
+      labels, "Front layer" / "Layer behind", were cut off (138 px of text
+      in 117); "Front" / "Behind" fit in every locale, measured in the
+      window's font.
 - [ ] Zach reviews the Valley on control's copy from a screenshot.
 - [x] Amend `swivel-valley-mountain.md`'s premise.
 
