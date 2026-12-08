@@ -693,10 +693,26 @@ fn after_a_flat_state_nothing_is_rebased() {
 // A state turned in 3D
 // ---------------------------------------------------------------------------
 
-/// A 3D turn by `front_back`, `left_right` and `spin` degrees.
+/// A 3D turn by `front_back`, `left_right` and `spin` degrees, about the
+/// table's axes. The turns below are stage 1–4's re-expressed in them
+/// (`implementation-plans/fold-3d-hold-still.md` §15), so each is the
+/// rotation it was: spin 150 is left/right 150, and a turn with two angles
+/// about axes that no longer nest the same way is read back from its matrix
+/// ([`TABLE_20_30_40`], [`TABLE_30_M20_40`]).
 fn turn_3d(front_back: f64, left_right: f64, spin: f64) -> Turn3d {
     Turn3d::new(front_back, left_right, spin)
         .unwrap_or_else(|| panic!("no turn {front_back} {left_right} {spin}"))
+}
+
+/// Stage 1–4's (20, 30, 40) in the table's angles.
+const TABLE_20_30_40: [f64; 3] = [-2.760_476, 33.825_845, -37.004_502];
+
+/// Stage 1–4's (30, −20, 40) in the table's angles.
+const TABLE_30_M20_40: [f64; 3] = [46.012_895, 37.158_554, 25.413_767];
+
+/// A turn from its three table angles.
+fn turn_of([front_back, left_right, spin]: [f64; 3]) -> Turn3d {
+    turn_3d(front_back, left_right, spin)
 }
 
 fn turned(state: &SpatialState, by: Turn3d) -> SpatialState {
@@ -719,7 +735,7 @@ fn spatial_of(normalised: Normalised, case: &str) -> SpatialState {
 #[test]
 fn a_return_to_a_3d_step_takes_its_tilt() {
     let (precreased, raised) = newer_crease();
-    let by = turn_3d(30.0, -20.0, 40.0);
+    let by = turn_of(TABLE_30_M20_40);
     let unturned = mockup();
     let target = turned(&unturned, by);
     assert!(target.parts().tilt.is_some());
@@ -785,8 +801,8 @@ fn a_return_to_a_3d_step_takes_its_tilt() {
 fn after_a_state_turned_in_3d_the_import_is_seen_face_on() {
     let raised = raised_half(false);
     for (by, from_below) in [
-        (turn_3d(20.0, 30.0, 0.0), false),
-        (turn_3d(0.0, 0.0, 150.0), true),
+        (turn_3d(20.0, 0.0, -30.0), false),
+        (turn_3d(0.0, 150.0, 0.0), true),
     ] {
         let tilted = turned(&raised, by);
         let face_on = tilted.parts().face_on_view();
@@ -813,7 +829,7 @@ fn after_a_state_turned_in_3d_the_import_is_seen_face_on() {
     }
 
     let standing = raised_half(true);
-    let tilted = turned(&standing, turn_3d(0.0, 0.0, 150.0));
+    let tilted = turned(&standing, turn_3d(0.0, 150.0, 0.0));
     let face_on = tilted.parts().face_on_view();
     assert!(face_on.flipped, "seen from behind");
     for (side, expected, front_up) in [
@@ -890,7 +906,7 @@ fn a_fold_from_a_state_turned_in_3d_that_stays_3d_keeps_the_tilt() {
     let raised = raised_half(false);
     let on = [0.375, 0.5];
     let op = spatial_support::op_in(on, x_in_plane(&raised, on, 0.25, [0.1, 0.5]), V, 45.0);
-    let state = keeps_the_tilt(&raised, turn_3d(20.0, 30.0, 40.0), |parent, case| {
+    let state = keeps_the_tilt(&raised, turn_of(TABLE_20_30_40), |parent, case| {
         stays_3d(FoldParent::Spatial(parent).fold(&op), case)
     });
     assert_eq!(state.parts().open.len(), 2, "the half still stands");
@@ -905,7 +921,7 @@ fn a_precrease_of_a_state_turned_in_3d_keeps_the_tilt() {
     let raised = raised_half(false);
     let on = [0.375, 0.5];
     let op = spatial_support::op_in(on, x_in_plane(&raised, on, 0.25, [0.1, 0.5]), V, 180.0);
-    let state = keeps_the_tilt(&raised, turn_3d(20.0, 30.0, 40.0), |parent, case| {
+    let state = keeps_the_tilt(&raised, turn_of(TABLE_20_30_40), |parent, case| {
         stays_3d(parent.precrease(&op, &Extent::Whole), case)
     });
     let parts = state.parts();
@@ -924,7 +940,7 @@ fn a_precrease_of_a_state_turned_in_3d_keeps_the_tilt() {
 #[test]
 fn a_fold_from_a_state_turned_in_3d_that_lands_flat_is_seen_face_on() {
     let standing = raised_half(true);
-    let tilted = turned(&standing, turn_3d(0.0, 0.0, 150.0));
+    let tilted = turned(&standing, turn_3d(0.0, 150.0, 0.0));
     let face_on = tilted.parts().face_on_view();
     assert!(face_on.flipped, "seen from behind");
     assert!(!standing.parts().view.flipped);

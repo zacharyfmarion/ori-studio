@@ -15,8 +15,9 @@
 //! # The 3D turn
 //!
 //! A `rotate-3d` step turns the model freely ([`Turn3d`]): G, a rotation in
-//! the display axes of the state it turns (x right, y up, z toward the eye),
-//! so it means the same whatever orbit the pane shows, and replays without a
+//! the display axes of the state it turns, the table's (x right, y away
+//! across the table, z up off it, where the pane's top view looks down), so it
+//! means the same whatever orbit the pane shows, and replays without a
 //! camera. It is stored as the home camera's tilt, a rotation of the model
 //! frame that the view's turn E follows: the home camera is H = E·tilt
 //! ([`SpatialParts::home`]), and the step sets tilt' = E⁻¹·G·E·tilt, so
@@ -46,8 +47,9 @@ use super::{SpatialParts, SpatialState};
 const IDENTITY_TILT: f64 = 1e-12;
 
 /// A free turn of a 3D model (plan L1): front/back, then left/right, then
-/// spin, about the fixed display axes of the state it turns, in degrees, each
-/// in (−180, 180].
+/// spin, about the fixed display axes of the state it turns, the table's
+/// (`implementation-plans/fold-3d-hold-still.md` §15), in degrees, each in
+/// (−180, 180].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Turn3d {
     front_back: f64,
@@ -59,12 +61,12 @@ impl Turn3d {
     /// The turn by these degrees; none unless each is a finite number in
     /// (−180, 180].
     ///
-    /// - `front_back` is about the display's horizontal, x: positive tips the
-    ///   top toward the viewer.
-    /// - `left_right` is about the line of sight, z: positive tips the top to
-    ///   the right, clockwise on screen.
-    /// - `spin` is about the display's vertical, y: positive turns the model
-    ///   counter-clockwise seen from above.
+    /// - `front_back` is about the table's left-to-right line, x: positive
+    ///   tips the top, +z, toward the front, −y, where the viewer stands.
+    /// - `left_right` is about the table's front-to-back line, y: positive
+    ///   tips the top to the right, +x.
+    /// - `spin` is about the table's normal, z: positive turns the model
+    ///   counter-clockwise seen from above, as Rotate does.
     pub fn new(front_back: f64, left_right: f64, spin: f64) -> Option<Turn3d> {
         let degrees = |d: f64| d.is_finite() && d > -180.0 && d <= 180.0;
         (degrees(front_back) && degrees(left_right) && degrees(spin)).then_some(Turn3d {
@@ -86,17 +88,20 @@ impl Turn3d {
         self.spin
     }
 
-    /// G = Ry(spin)·Rz(−left_right)·Rx(front_back), in the display axes: a
+    /// G = Rz(spin)·Ry(left_right)·Rx(front_back), in the table's axes: a
     /// rotation with no translation, exact at every multiple of 90°, so a
-    /// quarter or a half turn on one axis is one exactly.
+    /// quarter or a half turn on one axis is one exactly. Stages 1–4 stood
+    /// the held face up and composed Ry(spin)·Rz(−left_right)·Rx(front_back);
+    /// this is that conjugated by M = Rx(90°), the same angles about the
+    /// table's axes.
     pub fn rotation(&self) -> Pose {
         let about = |axis: [f64; 3], degrees: f64| {
             let (cos, sin) = cos_sin_degrees(degrees);
             Pose::about_line([0.0; 3], axis, cos, sin)
         };
         let front_back = about([1.0, 0.0, 0.0], self.front_back);
-        let left_right = about([0.0, 0.0, 1.0], -self.left_right);
-        let spin = about([0.0, 1.0, 0.0], self.spin);
+        let left_right = about([0.0, 1.0, 0.0], self.left_right);
+        let spin = about([0.0, 0.0, 1.0], self.spin);
         spin.compose(&left_right.compose(&front_back))
     }
 }
@@ -365,31 +370,42 @@ mod tests {
     }
 
     /// The pure turns of the plan's table: G is exactly the half turn or the
-    /// quarter turn it names, and the axes go the way L1 says.
+    /// quarter turn it names, and the axes go the way section 15 says, about
+    /// the table's.
     #[test]
-    fn a_turns_rotation_is_g_in_the_display_axes() {
-        // Spin 180 is a half turn about y; front/back 180 one about x.
+    fn a_turns_rotation_is_g_in_the_tables_axes() {
+        // Left/right 180 is a half turn about y, front/back 180 one about x,
+        // and spin 180 one about the table's normal, z.
         assert_eq!(
-            turn(0.0, 0.0, 180.0).rotation().r,
+            turn(0.0, 180.0, 0.0).rotation().r,
             [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]]
         );
         assert_eq!(
             turn(180.0, 0.0, 0.0).rotation().r,
             [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]]
         );
-        // Front/back tips the top toward the viewer; left/right tips it to
-        // the right; spin turns +z, the eye's side, toward +x.
-        let top = [0.0, 1.0, 0.0];
+        assert_eq!(
+            turn(0.0, 0.0, 180.0).rotation().r,
+            [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]]
+        );
+        // Front/back tips the top toward the front, where the viewer stands;
+        // left/right tips it to the right; spin turns +x toward +y,
+        // counter-clockwise seen from above.
+        let top = [0.0, 0.0, 1.0];
         let tipped = turn(90.0, 0.0, 0.0).rotation().rotate(top);
-        assert_eq!(tipped, [0.0, 0.0, 1.0]);
+        assert_eq!(tipped, [0.0, -1.0, 0.0]);
         let leaned = turn(0.0, 90.0, 0.0).rotation().rotate(top);
         assert_eq!(leaned, [1.0, 0.0, 0.0]);
-        let spun = turn(0.0, 0.0, 90.0).rotation().rotate([0.0, 0.0, 1.0]);
-        assert_eq!(spun, [1.0, 0.0, 0.0]);
+        let spun = turn(0.0, 0.0, 90.0).rotation().rotate([1.0, 0.0, 0.0]);
+        assert_eq!(spun, [0.0, 1.0, 0.0]);
+        // Spin is Rotate's turn: a model spun by an angle is the one Rotate
+        // turns counter-clockwise by it.
+        let rotate = about([0.0, 0.0, 1.0], 33.0f64.to_radians());
+        assert!(apart(&turn(0.0, 0.0, 33.0).rotation(), &rotate) < 1e-15);
         // The order: front/back first, then left/right, then spin.
         let (a, b, c) = (20.0f64, -35.0f64, 50.0f64);
-        let expected = about([0.0, 1.0, 0.0], c.to_radians())
-            .compose(&about([0.0, 0.0, 1.0], -b.to_radians()))
+        let expected = about([0.0, 0.0, 1.0], c.to_radians())
+            .compose(&about([0.0, 1.0, 0.0], b.to_radians()))
             .compose(&about([1.0, 0.0, 0.0], a.to_radians()));
         assert!(apart(&turn(a, b, c).rotation(), &expected) < 1e-15);
         assert_eq!(turn(a, b, c).rotation().t, [0.0; 3]);
@@ -402,6 +418,35 @@ mod tests {
         }
     }
 
+    /// Section 15: G is stage 1–4's composition, Ry(spin)·Rz(−left_right)·
+    /// Rx(front_back) with the held face standing, conjugated by M = Rx(90°),
+    /// which lays that face on the table: the same angles about the table's
+    /// axes, to rounding, quarter and half turns among them.
+    #[test]
+    fn g_is_the_standing_turn_conjugated_onto_the_table() {
+        let m = Pose {
+            r: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
+            t: [0.0; 3],
+        };
+        let standing = |t: &Turn3d| {
+            about([0.0, 1.0, 0.0], t.spin().to_radians())
+                .compose(&about([0.0, 0.0, 1.0], -t.left_right().to_radians()))
+                .compose(&about([1.0, 0.0, 0.0], t.front_back().to_radians()))
+        };
+        let angles = [
+            -179.5, -135.0, -90.0, -61.25, -12.5, 0.0, 7.75, 45.0, 90.0, 123.4, 180.0,
+        ];
+        for &a in &angles {
+            for &b in &angles {
+                for &c in &angles {
+                    let t = turn(a, b, c);
+                    let conjugate = m.compose(&standing(&t)).compose(&m.inverse());
+                    assert!(apart(&t.rotation(), &conjugate) < 1e-15, "{t:?}");
+                }
+            }
+        }
+    }
+
     /// H' = G·H, from any view, every derived fact shared; and two turns
     /// compose, H'' = G₂·G₁·H.
     #[test]
@@ -411,7 +456,9 @@ mod tests {
             standing().rotate(0.4),
             standing().turn_over_about(TurnAxis::Vertical).rotate(-1.1),
         ] {
-            let first = turn(20.0, -35.0, 50.0);
+            // Stage 1–4's (20, −35, 50) and (−170, 12.5, 180), re-expressed
+            // in the table's angles (section 15): the same rotations.
+            let first = turn(54.355_019, 38.866_423, 47.448_197);
             let turned = state.turned_3d(first).unwrap_or_else(|e| panic!("{e}"));
             let expected = first.rotation().compose(&state.parts().home());
             assert!(apart(&turned.parts().home(), &expected) < 1e-15);
@@ -431,7 +478,7 @@ mod tests {
             assert_eq!(turned.poses(), state.poses());
             assert_eq!(turned.table(), state.table());
 
-            let second = turn(-170.0, 12.5, 180.0);
+            let second = turn(10.0, 0.0, -167.5);
             let again = turned.turned_3d(second).unwrap_or_else(|e| panic!("{e}"));
             let expected = second
                 .rotation()
@@ -443,19 +490,21 @@ mod tests {
     }
 
     /// Turn over and Rotate after a tilt turn the model as it is seen:
-    /// H' = F·H, F the half turn about the display's vertical or horizontal,
-    /// or the turn about the line of sight.
+    /// H' = F·H, F the half turn about the table's front-to-back line (side
+    /// to side) or its left-to-right line (top to bottom), or the turn about
+    /// its normal.
     #[test]
     fn turn_over_and_rotate_after_a_tilt_turn_the_model_as_seen() {
+        // Stage 1–4's (25, 10, −40), re-expressed in the table's angles.
         let tilted = standing()
             .rotate(0.3)
-            .turned_3d(turn(25.0, 10.0, -40.0))
+            .turned_3d(turn(33.290_12, -39.273_45, -12.962_479))
             .unwrap_or_else(|e| panic!("{e}"));
         let home = tilted.parts().home();
         let cases = [
             (
                 tilted.turn_over_about(TurnAxis::Vertical),
-                turn(0.0, 0.0, 180.0).rotation(),
+                turn(0.0, 180.0, 0.0).rotation(),
             ),
             (
                 tilted.turn_over_about(TurnAxis::Horizontal),
@@ -480,11 +529,11 @@ mod tests {
         assert_eq!(still.parts().tilt, None);
         assert_eq!(still.parts().step, state.parts().step + 1);
         let there = state
-            .turned_3d(turn(0.0, 0.0, 30.0))
+            .turned_3d(turn(0.0, 30.0, 0.0))
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(there.parts().tilt.is_some());
         let back = there
-            .turned_3d(turn(0.0, 0.0, -30.0))
+            .turned_3d(turn(0.0, -30.0, 0.0))
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(back.parts().tilt, None);
         assert_eq!(back.parts().home(), state.parts().home());
@@ -666,10 +715,12 @@ mod tests {
             state.parts().view.rotation.to_bits()
         );
 
+        // Stage 1–4's (30, 0, 40), (0, 0, 150) and (0, 20, 0), re-expressed
+        // in the table's angles.
         for g in [
-            turn(30.0, 0.0, 40.0),
-            turn(0.0, 0.0, 150.0),
-            turn(0.0, 20.0, 0.0),
+            turn(30.0, 40.0, 0.0),
+            turn(0.0, 150.0, 0.0),
+            turn(0.0, 0.0, -20.0),
         ] {
             let tilted = state.turned_3d(g).unwrap_or_else(|e| panic!("{e}"));
             let flat = landed(unfolded(tilted.parts()));
