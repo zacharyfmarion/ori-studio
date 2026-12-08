@@ -1085,17 +1085,25 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
 - [x] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item. 15 items, none failed, in Chromium, WebKit, WebKit with the iPhone 14 profile, and Chromium with real touch: 180 pictures on a private page. No uncaught page errors; the only console error, on main too, is the update check's 403 from GitHub's rate limit.
 - [ ] Stage 4: the rings' cost on an orbit in Chromium.
   - [x] A Chrome trace of the orbit with Rotate in hand finds where the main thread's time goes: 2,063 ms of a 2,952 ms drag waiting on the GPU process inside the 2D canvases' flushes (1,124 flushes against 148 with no tool), as both rings canvases were drawn again the same at every pointer move besides once a frame (`--trace-rings`).
-  - [x] The fix leaves every picture and every ring behaviour as it is: the rings are drawn only when what they show changes (`foldRingsSource`, `FoldRotateRings`). The pane byte-identical before and after in all 20 pairs (5 states, Chromium and WebKit, the raise flap and the bench model); the whole page too in WebKit, and in Chromium but for two of the Rotate window's field rows, which differ between two runs of one build as well.
-  - [ ] One review, one fix.
+  - [x] The fix: the rings are drawn only when what they show changes (`foldRingsSource`, `FoldRotateRings`). What was run against 62466f666, every picture diff at threshold 0:
+    - The implementer's run, at 980c7c2c8: 5 states (straight on, orbited, a ring hovered with its pill, a far half lit, a ring mid-drag with its glow) on the raise flap and the bench model, in Chromium and WebKit. The pane is byte-identical in all 20 pairs, and the pill (its ring, text, box and transform), the cursor and the window's field values are equal. The whole page is identical in WebKit. In Chromium it differs only inside two of the Rotate window's field rows, which differ between two runs of one build as well.
+    - The review's run, at 20a606dd2, in Chromium on the raise flap: 16 states, 0 differ, with the pill's text and transform and the field values equal. The states: front, orbited, hovered, a far half lit, mid-drag, released, pending, a middle-drag pan, Set upright, Esc, a Shift drag (snapped to 15°), its pending turn, the window's Cancel, Spin typed 30 with Enter, Reset view with the turn pending, and Apply (the strip gains the Rotate step). Its script is `s4-review/pictures.mjs` and its captures are in `s4-review/pic5/chromium/raise-flap-3d/`, in the lead's scratchpad, none committed.
+    - The bench's rings rows, in both engines, dropped none: the grab, hover, the far-half test, and Esc putting the turn back.
+    - Unit tests: the source tells no one of a frame drawn already, and does tell of a Set upright, a pan, a zoom and a new turn or radius. Each canvas draws again for a frame that moves the rings, the ring lit or in hand, a theme change, its width on screen and a restored context, and never for the pointer moving along a ring. Moving the cache into a ref, or dropping the width from it, each fails one case (mutations, since reverted).
+    - Not run in a browser: touch, and WebKit for the 11 states the review added. They rest on code reading: the gesture code is unchanged and reads the same `drawn` values.
+  - [x] One review, one fix. Nothing had to change before measuring, and its three should-fixes were taken: test cases for a theme change and for the canvas's width on screen, the evidence above, and the open line below.
+  - Open, for the lead: a ring drag in Chromium still blocks the main thread. On the bench model, one run a side against 62466f666, blocks over 12 ms went from 377.5 to 69.9 ms a second, the longest from 54.7 to 24.3 ms, in the implementer's run (980c7c2c8). In the review's run (20a606dd2) they went from 390.9 to 89.2 ms a second, the longest from 54 to 17.5 ms. The after trace of a 2,979 ms ring drag has 67 tasks over 12 ms, the longest 22.6 ms, and 1,381.5 ms of script in the main thread's 1,832.4 ms busy, with no GPU waits on the main thread. WebKit's ring drag did not change (43.9 to 45.3 ms a second). None of this is in the rings' canvases.
+    - The likely cause, by code reading only: the rings take the press before the orbit (`FoldPane.tsx:248-252`), so `pressedViewRef` stays null (`useFoldPlacedPane.ts:1218-1221`). `checkSettled` (`:609-645`) therefore settles the frame at every whole-degree step of the drag, and each new `settled` rebuilds the picks' map (`useFoldPlacedPicking.ts:134-137`). The implementer's profile put about 600 ms of self time in that rebuild (`projectSpatialMesh`, the layer-spread package's `spatialVisibility`, `spatialScreenGrid`), and about 200 ms in the pill's layout effect, with the layout it forces.
+    - The lead decides whether a ring drag should, like an orbit, wait for release before its frame settles. This goes into the final PR's open questions, and the performance table does not list the ring drag as fixed.
   - [ ] Measured again: in hand less the control within noise in Chromium and WebKit, and no phase with no tool in hand moved. The Diagram capture compared at one camera.
   - [ ] Integration PR into the feature branch.
 - [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
   - [ ] the corpus line;
   - [ ] the harness result;
   - [ ] the letters list;
-  - [ ] the performance table;
+  - [ ] the performance table, with the ring drag in Chromium as open, not fixed (stage 4);
   - [ ] the screenshots;
-  - [ ] the open questions.
+  - [ ] the open questions, stage 4's ring drag among them.
 - [ ] The owner QAs it; `build:wasm` runs before any URL is shared.
 
 ### Wave 2
