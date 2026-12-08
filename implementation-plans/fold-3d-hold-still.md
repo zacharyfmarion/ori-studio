@@ -531,13 +531,15 @@ All proof is before/after, run locally on demand against a main checkout; Lane 7
    - Also capture the folded pane at every step of three sequences: flat-only, mixed, and the penguin (in place). Flat steps, and 3D steps at the front view, must be identical.
 7. **Performance.** Use the 956-face model, read in place, in Chrome and WebKit, base against branch.
    - The base is the stage-1 feature tree (the feature branch with A and B merged), not main. The bench's timing phases start from each build's own default view, and a drag turns the eye about the paper's normal in main's table convention but about the paper's up under Facing you. So main against the branch would time different camera paths over different pictures (`scripts/perf-3d/README.md`, Cameras).
-   - What stage 1 itself costs against main is read from the Node bench, which compares across conventions: `engine.mjs`, and `client.mjs` at its 12 converted cameras.
+   - Both browser sides carry the same main. The stage-1 tree sits on main c60ce1c75, and a later main replays this model to other states (at b4e6cbdd7 both steps come out `changed`, with 400 crease marks against 414). So the branch is measured at stage 2's merge, 9411f58c8, on the same main, not at a head with a later main merged in. Before any browser run, `same-state.mjs` must find both sides replaying the model to the same states: the same step statuses, crease marks and aux pieces, and every 3D scene byte for byte (`engine.mjs --reps 1` on each side; README, Lane 7).
+   - What stages 1 and 2 cost against main is read from the Node bench, which compares across conventions: main against the branch with main merged, its fold bridge built from its own crates; `engine.mjs`, and `client.mjs` at its 12 converted cameras.
    - The bench's phases with no tool in hand: open, orbit, zoom, pan, pick, hover and switch.
-   - A new `rings` phase:
-     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on the base;
-     - 3D frames per second while hovering the rings, which must stay 0;
-     - ring-drag frame time against an orbit drag of the same length;
+   - A new `rings` phase, every row from one camera and one press point:
+     - orbit frames per second, worker frame, a move's cost, the main thread's blocks and the present gaps with Rotate in hand, each beside the same orbit with no tool in hand. What the rings cost an orbit is the branch's in hand less its control, read on the main thread as well as in the worker (in Chromium a frame can be bound by the GPU process rather than the worker). The base's Rotate in hand shows the model turned an eighth, its 2D preview (in a taller frame on the raised flap), so its rows in hand are not set against the branch's;
+     - 3D frames while hovering the rings, and across the far-half test's batches, which must stay 0;
+     - ring-drag frame time against an orbit drag of the same length: the worker's frame and a move's cost, since the whole-degree steps set a ring drag's frames per second and present gaps;
      - the far-half test's cost per pointer move.
+   - Base and after interleaved with the order turning about (base then after, after then base, base then after), from the measuring agent's own checkouts.
    - One manual pass in the desktop app (`npm run dev:desktop`).
    - Today's figures for reference, main's in the table convention: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move the base's numbers beyond noise.
 8. **QA.**
