@@ -1366,42 +1366,42 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
 ### Wave 1, stage 5 — the table again, its floor, Apply putting Rotate down (≈6.5–7.5 agent-days)
 
 - [x] The plan (section 15), on `claude/fold-3d-hold-still-s5`.
-- [ ] Step 0 (lead): main merged into `claude/fold-3d-hold-still-s5`, `--no-ff`; `.hashes.json` regenerated with `i18n:stamp`; green before A starts.
+- [x] Step 0 (lead): main merged into `claude/fold-3d-hold-still-s5`, `--no-ff`; `.hashes.json` regenerated with `i18n:stamp`; green before A starts. Run by Agent A: the feature (f66ec3489) merged as ff83a44e5, then main (21d2087e3) as 5130a428e, the stage's base. `i18n:check` passed with no stamp needed; typecheck and the fold crates' tests green (1203 passed).
 
 #### Agent A — the table frame, the turns, Set upright, the put-down (≈3 agent-days)
 
-- [ ] Check: `rg -n "FOLD_FRONT_VIEW|FACING|FrontViewIcon|frontView|straightOn|FOLD_FRONT_EYE|foldOrbitBenchRoute" apps/web/src scripts`. Every hit is either in section 15's walk-back table or listed in the PR.
-- [ ] The frame back to main's: `FACE_ON`, `FOLD_TOP_VIEW`, the switch, the pane's views, `topView`. `FOLD_FRONT_VIEW` stays as main's level front view.
-- [ ] Main's default view (D9) on both paths; the turn view for a turned state and for Reset view while a turn is pending (L28); the predicate and its `straightOn` fields renamed for it.
-- [ ] Top view's words and mark (L15): main's strings back from main's catalogs; the Pose's override, `FrontViewIcon` and the bench route deleted.
-- [ ] The Diagram: `'top'` is main's; `'turn'` for a turned state; L20's "from above" at main's top eye.
-- [ ] The turns' axes:
-  - [ ] `Turn3d::rotation()` (z, y, x);
-  - [ ] `foldTurnMatrix` and `foldTurnOf` conjugated by M;
-  - [ ] the ring frames;
-  - [ ] `foldTurn3dKind`;
-  - [ ] the `left` and `right` sentences in, `ccw` and `cw` out.
-- [ ] Set upright: `foldUprightAfter` with `R(FOLD_FRONT_VIEW)ᵀ`.
-- [ ] Apply puts Rotate down; an applied turn stays composed with the tool down; a refused Apply keeps Rotate.
-- [ ] i18n, 9 locales (section 10); `npm run i18n:check`.
-- [ ] Tests.
-  - [ ] The frame pin to main's own (section 3).
-  - [ ] Main's default-view cases.
-  - [ ] The switch from and to Top view.
-  - [ ] The gimbal against the conjugate, web and Rust.
-  - [ ] Signs.
-  - [ ] Set upright's three checks.
-  - [ ] Kin and words.
-  - [ ] The put-down cases.
-  - [ ] Every stored turn re-expressed by section 15's rule, its expectations kept; the tests rewritten for what a field means are listed in the PR.
-- [ ] Validation:
-  - [ ] `cargo fmt --check`;
-  - [ ] clippy `-D warnings` and the tests of `oristudio-fold` and `oristudio-fold-wasm`;
-  - [ ] `build:oristudio-fold-wasm`;
-  - [ ] lint, typecheck, vitest (Node 22, `apps/web`) over `src/fold`, `src/diagram`, `src/components`, `src/keyboard`, `src/i18n` and `src/lib`;
-  - [ ] `i18n:check`, `format:check`;
-  - [ ] one screenshot per behaviour.
-- [ ] Pushed to `claude/fold-3d-hold-still-s5`.
+- [x] Check: `rg -n "FOLD_FRONT_VIEW|FACING|FrontViewIcon|frontView|straightOn|FOLD_FRONT_EYE|foldOrbitBenchRoute" apps/web/src scripts`. Every hit is either in section 15's walk-back table or listed in the PR. Left: `FOLD_FRONT_VIEW` as main's level front view (Set upright, the rings' tests, the cube's Front, the eye memo's tests); `scripts/perf-3d`'s `FACING` and `foldOrbitBenchRoute.ts`, which name stage 1–4 builds the bench still drives (L36); and the unrelated `FACING_SHEET` (simulator) and `BEND_FACING_MM` (Diagram pages).
+- [x] The frame back to main's: `FACE_ON`, `FOLD_TOP_VIEW`, the switch, the pane's views, `topView`. `FOLD_FRONT_VIEW` stays as main's level front view.
+- [x] Main's default view (D9) on both paths; the turn view for a turned state and for Reset view while a turn is pending (L28); the predicate and its `straightOn` fields renamed for it (`foldStepLandsAtTurnView`, `atTurnView`).
+- [x] Top view's words and mark (L15): main's strings back from main's catalogs; the Pose's override, `FrontViewIcon` and the bench route deleted.
+- [x] The Diagram: `'top'` is main's; `'turn'` for a turned state; L20's "from above" at main's top eye.
+- [x] The turns' axes:
+  - [x] `Turn3d::rotation()` (z, y, x);
+  - [x] `foldTurnMatrix` and `foldTurnOf` conjugated by M;
+  - [x] the ring frames;
+  - [x] `foldTurn3dKind`;
+  - [x] the `left` and `right` sentences in, `ccw` and `cw` out.
+- [x] Set upright: `foldUprightAfter` with `R(FOLD_FRONT_VIEW)ᵀ`.
+- [x] Apply puts Rotate down; an applied turn stays composed with the tool down; a refused Apply keeps Rotate.
+- [x] i18n, 9 locales (section 10); `npm run i18n:check`.
+- [x] Tests.
+  - [x] The frame pin to main's own (section 3).
+  - [x] Main's default-view cases.
+  - [x] The switch from and to Top view.
+  - [x] The gimbal against the conjugate, web and Rust.
+  - [x] Signs.
+  - [x] Set upright's three checks.
+  - [x] Kin and words.
+  - [x] The put-down cases.
+  - [x] Every stored turn re-expressed by section 15's rule, its expectations kept; the tests rewritten for what a field means are listed in the PR.
+- [x] Validation:
+  - [x] `cargo fmt --check`;
+  - [x] clippy `-D warnings` and the tests of `oristudio-fold` and `oristudio-fold-wasm` (1204 passed, 27 ignored);
+  - [x] `build:oristudio-fold-wasm`;
+  - [x] lint, typecheck, vitest (Node 22, `apps/web`) over `src/fold`, `src/diagram`, `src/components`, `src/keyboard`, `src/i18n` and `src/lib` (11,498 passed), and over the rest of `src` (8,891 passed);
+  - [x] `i18n:check`, `format:check`;
+  - [x] one screenshot per behaviour: the default and top views pixel-identical to main's on raise-flap-3d and the penguin, a ring drag, Set upright and Reset view, Apply by the button and by Enter.
+- [x] Pushed to `claude/fold-3d-hold-still-s5`.
 
 #### Agent B — the floor (≈2 agent-days, on A's head)
 
