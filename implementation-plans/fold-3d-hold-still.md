@@ -436,7 +436,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 **Words.**
 
 - `foldSentenceStep.ts` gains the `rotate-3d` sentence, naming only the parts that are not zero. Example: "Rotate: tilt 20° toward the front, 10° toward the right, spin 30° counterclockwise." Negative values read toward the back, toward the left, or clockwise.
-- A pure turn reads as its 2D kin: "Turn over", or "Rotate 90° clockwise".
+- A pure turn reads as its 2D kin: "Turn over", or "Rotate 90° clockwise". It is read once, at the precision the words say angles, a hundredth of a degree (`foldTurn3dKind` over `foldTurn3dAsSaid`), so a turn within that of a 2D turn is that turn in its sentence, its label, its badge and its Diagram card alike.
 - 3D steps keep their letter rule: the letter is read as the default view shows the paper (`foldPlacedSides`, `foldSeenSides.ts:50-72`).
 - The default view is now Facing you's (Q2). So letters of existing 3D steps can change, and the PR lists every one that does.
 
@@ -444,7 +444,9 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 - Its R8 eye (`foldDefaultEye`, `foldSeenSides.ts:80-84`) follows the new default view and the tilt, with no code of its own (Q2).
 - A range that holds a `rotate-3d` step is refused for now (L21). Mirroring a 3D turn, an R13 extension, is deferred.
-- Every predicate that compares two states' cameras by flipped and rotation must compare the full home instead. Check by `rg -n "flipped|rotation|homeKey" apps/web/src/fold/repeat crates/oristudio-fold/src` and classify each hit.
+- Every predicate that compares two states' cameras by flipped and rotation must compare the full home instead. Check by `rg -n "flipped|rotation|homeKey|viewTransform|view_transform" apps/web/src/fold/repeat crates/oristudio-fold/src` and classify each hit. The view transform is the view in the plane, with no tilt: a search without it missed the one comparison that reads two cameras through it, a view operation's mirror (`seen` in `mirrorOperation`).
+- A view operation's mirror is read between the two displays as each home camera shows them (`displayFrameBetween`, `H_t·F·H_sᵀ`). A Turn over whose mirror tilts the line of sight has none, and a Rotate seen through a tilt is refused too (`repeat_view_axis`): which way its mirror turns is not designed, and is R13's on 3D turns, with L21. Between untilted views the plane reading stays, to the bit.
+- Repeat's axis names (`repeatAxisName`) read the line through the home camera, tilt included. A sheet seen edge on has a line along the line of sight, so there each axis is named as the crease pattern shows it.
 
 **Diagram cards.**
 
@@ -469,7 +471,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 - The Fold-step Pose's home (`foldStep3dView.ts:39`) becomes the new default view, with the tilt.
 - Its "from above" verb (`'view-top'`, `useFoldStep3dPose.ts:150`) shows straight on, which is the same absolute camera as today. Its label follows Q7.
-- Its Set Upright now announces as every other surface does. Today `useFoldStep3dPose.ts:147` calls `view?.setUpright()` without `announceUprightSet`; first check that `setUpright` does not already announce.
+- Its Set Upright now announces as every other surface does. Today `useFoldStep3dPose.ts:147` calls `view?.setUpright()` without `announceUprightSet`; first check that `setUpright` does not already announce. The Pose of a Fold step's spread layers in perspective (`useFoldSpreadCamera.ts`) had the same gap and announces too.
 - It stays a Diagram camera verb and records nothing in Fold.
 
 **Exports.**
@@ -976,11 +978,12 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 #### Branch D — downstream (≈2.5 agent-days)
 
 - [x] Check: where `turn` and `rotate` sit in the pull's grouping (#641).
-  - Both end a merge group (`ENDS_A_GROUP`, `foldStepMerge.ts`), and each is a turn card between steps. `rotate-3d` was in neither list, so since A it could merge with the folds around it. All three kinds are now one predicate, `isFoldTurnOp`, which the path, the step pages, the engine preview, the merges, the pull and Send to Diagram all read.
+  - Both end a merge group (`ENDS_A_GROUP`, `foldStepMerge.ts`), and each is a turn card between steps. `rotate-3d` was in neither list, so since A it could merge with the folds around it. All three kinds are now one predicate, `isFoldTurnOp`, which the path, the step pages, the engine preview, the merges, the pull, Send to Diagram, the canvas's pick depth (`useFoldCanvasVerbs.ts`) and the session fixtures' fake engine all read.
 - [x] Check: Repeat predicates that compare cameras.
   - `viewEye` read only `flipped`; it now reads the full home, and its five callers follow. The spatial `turned` in `mirrorOperation` compares `seenFromBelow`, never `flipped` alone.
   - `flipsView` and the verification's flipped check (`repeatVerification.ts:228`) stay: they compare flat states, which keep no tilt. The crate's hits compare no two states' cameras.
-  - `repeatAxisName` (`repeatWords.ts`, `seenAlong`) compares nothing, but names an axis by `flipped` and `rotation` alone; on a turned 3D state its words can be off. Left for a follow-up.
+  - The search missed one, because its pattern had no `viewTransform`: a view operation's mirror (`seen` in `mirrorOperation`) compared the two displays through each state's flat view transform, which has no tilt. Where either state is tilted it now reads them through each home camera (`displayFrameBetween`, `H_t·F·H_sᵀ`), and a Turn over whose mirror tilts the line of sight is refused; so is any Rotate seen through a tilt (`repeat_view_axis`, section 8). Untilted views keep the old path, so their answers are the same to the bit. Section 8's search now takes `viewTransform`.
+  - `repeatAxisName` (`repeatWords.ts`, `seenAlong`) named an axis by `flipped` and `rotation` alone. It now reads the line through the home camera, tilt included, so a turn about the line of sight names axes as the same 2D rotation does. A sheet seen edge on is named as the crease pattern shows it. Untilted names are unchanged.
 - [x] Check: `view.setUpright` in the Fold-step Pose does not already announce. It does not: `useOrbitCamera`'s `setUpright` neither says nor counts it.
 - [x] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
 - [x] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
@@ -988,7 +991,8 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [x] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
 - [x] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
   - A `rotate-3d` state's cards start straight on, and so does the next fold's "before" card and the Pose's Reset (`foldStateHomeView`, L28).
-- [x] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
+  - Whether a state is seen straight on is one predicate, `foldStepLandsStraightOn`, beside `isFoldTurnOp` in `foldSequenceDocument.ts`. `foldStateHomeView` asks it. C's change to Fold's default view and Reset view on a `rotate-3d` state (`foldStateDefaultView`, L28) must ask it too, so a strip card's letters and the Diagram card's are read at one view.
+- [x] Pose Set Upright announces (`useFoldStep3dPose.ts:147`), and so does the spread-camera Pose's (`useFoldSpreadCamera.ts`).
 - [x] Tests.
   - [x] Sentence cases.
   - [x] Card kinds.
@@ -998,11 +1002,20 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [x] Validation: lint, typecheck, vitest, and `npm run i18n:check`.
   - Vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram` and `src/lib/steps`: 573 files, 7,193 tests.
   - Proof against the stage-1 head (5fe953a08). Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`; its 235 Fold-linked steps are skipped, and all of them are flat. Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side); every row is identical, the 687 3D Repeats included, and the 29 ready ones land. Lane 4: the 79 3D steps (all in fixtures; the external corpus has none) say the same words in the strip, and on their cards at the home view and straight on.
-- [ ] One review, one fix; branch pushed.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-downstream`, 483589869). The feature branch had not moved past 5fe953a08, so nothing was merged. The review's two must-fixes and five should-fixes are in:
+  - [x] A view operation's mirror is read through each state's tilt, and `repeatAxisName` reads the home camera ("Check: Repeat predicates that compare cameras", above; `repeatTurn3d.test.ts`, `repeatWords.test.ts`).
+  - [x] A 3D turn's 2D kin is read once, at the words' precision (`foldTurn3dAsSaid`): a turn within a hundredth of a degree of a 2D turn is that turn in its sentence, label, badge and Diagram card (`foldTurnTarget.test.ts`).
+  - [x] `foldStepLandsStraightOn` in `foldSequenceDocument.ts`, which `foldStateHomeView` asks and C's default view must ask; stage 2's integration checks that the strip and the "before" card agree.
+  - [x] `isFoldTurnOp` in the canvas's pick depth and the session fixtures' fake engine.
+  - [x] Tests of the spatial `turned`: a valley mirrored between a state seen from above and one tilted past edge on becomes a mountain, either way; between equal tilts it stays a valley (`repeatTurn3d.test.ts`).
+  - [x] The spread-camera Pose's Set Upright says and counts itself (`useFoldSpreadCamera.test.tsx`).
+  - Validation: eslint on the changed files, typecheck, `i18n:check`, `format:check`, and vitest over `src/fold`, `src/diagram`, `src/components/fold`, `src/components/diagram` and `src/lib/steps` (575 files, 7,213 tests).
+  - Proof against the stage-1 head (5fe953a08). Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side); every row is identical, the 687 3D Repeats included, and the 29 ready ones land. No input holds a `rotate-3d` step, so no state in it is tilted. Lane 4: the 79 3D steps' rows are byte-identical to the run before the fix. Lane 1 was not run again: the fix changes no capture, paint, layout or staleness code, and the Diagram code it does change reads only Fold-linked steps, which Lane 1 skips.
 
 #### Stage 2 integration
 
 - [ ] C and D merged into the feature branch on local green.
+- [ ] Check: for the fold after a `rotate-3d`, the strip's words and its "before" card say the same letters. Both must read the view `foldStepLandsStraightOn` gives: C's default view and D's cards.
 - [ ] Integration PR into the feature branch, merged.
 
 ### Wave 1, stage 3 — proof and the final PR (≈2 agent-days)
