@@ -453,6 +453,7 @@ export function useFoldToolPreview(
             line: located.line,
             ...(located.choices?.root ? { root: located.choices.root } : {}),
             sceneLine: located.sceneLine,
+            ...(located.picked ? { picked: located.picked } : {}),
           }
         : null,
     [located]

@@ -60,12 +60,15 @@ import {
   workingPlaneFields,
   type FoldWorkingPlane,
   FOLD_SWIVEL_KINDS,
+  FOLD_SWIVEL_VALLEYS,
   isSwivelEdgeOp,
   isFoldedSwivelOp,
+  isSwivelValleyMountainOp,
   petalOp,
   swivelKindOf,
   vertexDirectionOf,
   withSwivelKind,
+  withSwivelValleyOn,
   type FoldChoices,
   type FoldCompletionChoice,
   type FoldDirection,
@@ -77,12 +80,14 @@ import {
   type FoldSwivelKind,
   type FoldSwivelOtherEnd,
   type FoldSwivelTarget,
+  type FoldSwivelValleyOn,
   type FoldVertexOp,
   type SheetPoint,
 } from '../../document/foldSequenceDocument';
-import type { FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
-import type { FoldSwivelOtherEndTaken } from '../foldToolState';
+import type { FoldEngineVertexOp, FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
+import type { FoldSwivelOtherEndTaken, FoldTakenLine } from '../foldToolState';
 import type { FoldEngineRefused, FoldModelPoint } from '../../engine/foldEngineWire';
+import { freeLineClicks } from '../foldStepBuilder';
 import {
   applyIsometry,
   invertIsometry,
@@ -139,6 +144,12 @@ export interface FoldVertexIntent {
    */
   swivelPairing?: boolean;
   swivelOtherEnd?: FoldSwivelOtherEnd;
+  /**
+   * With its other end being located, the layer the first swivel's valley is
+   * on, as it folded alone; a single swivel's is read from the engine's
+   * answer (`vertexChosenOp`).
+   */
+  swivelValleyOn?: FoldSwivelValleyOn;
   /** A squash's hinge: the folded edge, or a line drawn; and that line, once taken. */
   squashHinge?: FoldSquashHinge;
   hinge?: FoldLocatedLine;
@@ -307,7 +318,10 @@ export function swivelLinesOf(
   otherEnd: FoldSwivelOtherEndTaken | undefined,
   taken: FoldLocatedLine | undefined,
   located: FoldLocatedLine | undefined
-): Pick<FoldVertexIntent, 'swivelValley' | 'swivelMountain' | 'swivelPairing' | 'swivelOtherEnd'> {
+): Pick<
+  FoldVertexIntent,
+  'swivelValley' | 'swivelMountain' | 'swivelPairing' | 'swivelOtherEnd' | 'swivelValleyOn'
+> {
   if (!otherEnd) return { swivelValley: taken, swivelMountain: taken ? located : undefined };
   const firstMountain = storedLine(otherEnd.mountain);
   const second =
@@ -316,12 +330,19 @@ export function swivelLinesOf(
         ? { valley: located, mountain: firstMountain }
         : undefined
       : taken && located
-        ? { valley: taken, mountain: located }
+        ? // Its valley the crease they share: on the first's layer.
+          otherEnd.shared === 'valley'
+          ? withSwivelValleyOn<FoldSwivelOtherEnd>(
+              { valley: taken, mountain: located },
+              otherEnd.valleyOn
+            )
+          : { valley: taken, mountain: located }
         : undefined;
   return {
     swivelValley: storedLine(otherEnd.valley),
     swivelMountain: firstMountain,
     swivelPairing: true,
+    swivelValleyOn: otherEnd.valleyOn,
     ...(second ? { swivelOtherEnd: second } : {}),
   };
 }
@@ -606,11 +627,13 @@ function vertexInputsOp(
       if (intent.swivelInput === 'valley-mountain') {
         const { swivelValley: valley, swivelMountain: mountain, swivelOtherEnd: otherEnd } = intent;
         if (!valley || !mountain || (intent.swivelPairing && !otherEnd)) return null;
+        // At its other end, the first's valley on the layer it folded on.
         const op = {
           kind: 'swivel',
           via: 'valley-mountain',
           valley,
           mountain,
+          ...(intent.swivelValleyOn === 'behind' ? { valleyOn: 'behind' as const } : {}),
           ...(otherEnd ? { otherEnd } : {}),
         } as const;
         return withSwivelKind(op, intent.swivelKind ?? 'open');
@@ -834,6 +857,8 @@ export interface FoldVertexTaken {
   squashOpening?: number | null;
   /** A fan's fourth ray, or a swivel's ridge; null for the first that lands. */
   emergent: number | null;
+  /** The layer the folder chose for a swivel's valley; null or absent for the one its picks name. */
+  swivelValleyOn?: FoldSwivelValleyOn | null;
   /** The layer order, of those listed. */
   order: number;
 }
@@ -850,12 +875,119 @@ export interface FoldVertexChosen {
   /** Where a squash opens, by how many layers lie above it: the folder's while it lands, else between its walls. Absent for any other fold. */
   opening?: number;
   /**
+   * The layer a swivel's valley is read on, where it reads two ways
+   * (`swivelValleyOnToFold`) — the second swivel's, with its other end.
+   * Absent for every other fold.
+   */
+  valleyOn?: FoldSwivelValleyOn;
+  /**
    * Whether it is another fold than the one first asked — a spine aimed off
-   * the hinge, a squash opened off its walls, another fourth ray or ridge —
-   * whose orders must be asked of it; otherwise the first answer stands for
-   * it.
+   * the hinge, a squash opened off its walls, another fourth ray or ridge, a
+   * swivel's valley read on the other layer — whose orders must be asked of
+   * it; otherwise the first answer stands for it.
    */
   again: boolean;
+}
+
+/**
+ * A swivel's valley that reads two ways, as the window offers it: the layer
+ * it is read on, whether it lands read on each (in front, then behind), and
+ * the one the points it was picked by lie on.
+ */
+export interface FoldSwivelValleyView {
+  on: FoldSwivelValleyOn;
+  lands: readonly [boolean, boolean];
+  picked: FoldSwivelValleyOn | null;
+}
+
+/** In front, then behind: whether a swivel's valley lands read on each layer, as the engine's answer says; null when it reads one way. */
+export function swivelValleysLanding(
+  answer: FoldVertexAnalysed | null
+): readonly [boolean, boolean] | null {
+  const valleys = answer?.valleys;
+  return valleys && valleys.length === 2 ? [valleys[0] === true, valleys[1] === true] : null;
+}
+
+/**
+ * The layer a swivel's valley is read on, where it reads two ways (owner
+ * feedback, 2026-12-07: offer both, and start from the one the folder
+ * meant): the folder's while it lands; else the one the points it was
+ * picked by lie on, while that lands; else the one that lands, in front
+ * first; else the one the engine answered for. Null when it reads one way,
+ * and for every other fold.
+ */
+export function swivelValleyOnToFold(
+  chosen: FoldSwivelValleyOn | null | undefined,
+  answer: FoldVertexAnalysed
+): FoldSwivelValleyOn | null {
+  const lands = swivelValleysLanding(answer);
+  if (!lands) return null;
+  const landing = (on: FoldSwivelValleyOn) => lands[FOLD_SWIVEL_VALLEYS.indexOf(on)] === true;
+  if (chosen && landing(chosen)) return chosen;
+  const picked = answer.valley_picked;
+  if (picked && landing(picked)) return picked;
+  return FOLD_SWIVEL_VALLEYS.find(landing) ?? answer.valley_on ?? 'front';
+}
+
+/**
+ * How the layer a swivel's valley folds on was settled, for `fold step
+ * added`: `only` when one reading lands; else the one `swivelValleyOnToFold`
+ * starts from — `picks`, the one the points it was picked by lie on, or
+ * `fallback`, in front when they name none — or `switched`, the other one,
+ * taken in the window. Whether the default is the one folders keep.
+ */
+export type FoldSwivelValleyFrom = 'picks' | 'fallback' | 'only' | 'switched';
+
+export function swivelValleyFrom(view: FoldSwivelValleyView): FoldSwivelValleyFrom {
+  const landing = FOLD_SWIVEL_VALLEYS.filter((_, index) => view.lands[index]);
+  if (landing.length < 2) return 'only';
+  const byDefault = view.picked ?? landing[0];
+  if (view.on !== byDefault) return 'switched';
+  return view.picked ? 'picks' : 'fallback';
+}
+
+/**
+ * A swivel by its valley and mountain with the valley the engine asks about
+ * read on `valleyOn`: the second swivel's with its other end, else its own.
+ * Any other op, or no reading, unchanged.
+ */
+export function withAskedValleyOn(
+  op: FoldVertexOp,
+  valleyOn: FoldSwivelValleyOn | null
+): FoldVertexOp {
+  if (valleyOn === null || !isSwivelValleyMountainOp(op)) return op;
+  return op.otherEnd
+    ? { ...op, otherEnd: withSwivelValleyOn(op.otherEnd, valleyOn) }
+    : withSwivelValleyOn(op, valleyOn);
+}
+
+/**
+ * The sheet points the valley the engine asks about was clicked through,
+ * which its line does not keep (`Located.picked`): the taken valley's, or at
+ * an other end that shares the mountain, the one the picks locate now.
+ * Undefined for a valley not drawn as a free line.
+ */
+export function swivelValleyPicks(
+  otherEnd: FoldSwivelOtherEndTaken | undefined,
+  taken: FoldTakenLine | undefined,
+  picks: readonly FoldPick[]
+): readonly SheetPoint[] | undefined {
+  if (otherEnd?.shared !== 'mountain') return taken?.picked;
+  const clicked = freeLineClicks(picks);
+  return clicked.length > 0 ? clicked : undefined;
+}
+
+/**
+ * The op as the tools first ask about it: a swivel by its valley and
+ * mountain with the points its asked valley was clicked through, whose layer
+ * the answer names (`valley_picked`). Never stored — the step stores the
+ * reading chosen. Any other op, or no points, unchanged.
+ */
+export function withValleyPicks(
+  op: FoldVertexOp,
+  valleyPicks: readonly SheetPoint[] | undefined
+): FoldEngineVertexOp {
+  return valleyPicks && isSwivelValleyMountainOp(op) ? { ...op, valleyPicks } : op;
 }
 
 /**
@@ -911,16 +1043,25 @@ export function vertexChosenOp(
   const opening = squashOpeningToFold(taken.squashOpening, first);
   // A spine aimed where it cannot be (pockets squashing together) is not taken.
   const target = squashAimable(first) ? taken.squashTarget : null;
+  // A swivel's valley that reads two ways: on the layer the folder meant.
+  const valleyOn = isSwivelValleyMountainOp(base)
+    ? swivelValleyOnToFold(taken.swivelValleyOn, first)
+    : null;
   // Folded the way and the kind asked: one that does not land is refused, never swapped.
   return {
-    op: withOpening(withTarget(withEmergent(base, first, emergent), target), opening, walls),
+    op: withAskedValleyOn(
+      withOpening(withTarget(withEmergent(base, first, emergent), target), opening, walls),
+      valleyOn
+    ),
     emergent,
     direction: vertexDirectionOf(base),
     kind: isFoldedSwivelOp(base) ? swivelKindOf(base) : null,
     ...(opening !== null ? { opening } : {}),
+    ...(valleyOn !== null ? { valleyOn } : {}),
     again:
       (base.kind === 'squash' && (target !== null || opening !== walls)) ||
-      (emergent !== null && emergent !== namedChoice(first)),
+      (emergent !== null && emergent !== namedChoice(first)) ||
+      (valleyOn !== null && valleyOn !== (first.valley_on ?? 'front')),
   };
 }
 

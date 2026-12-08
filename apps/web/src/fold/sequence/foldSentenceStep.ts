@@ -290,6 +290,9 @@ export function foldSentenceStepOf(
             swivel: 'valley-mountain',
             ...(op.swivel === 'inside' ? { inside: true as const } : {}),
             ...(op.otherEnd ? { pair: true as const } : {}),
+            ...(op.valleyOn === 'behind' || op.otherEnd?.valleyOn === 'behind'
+              ? { valleyBehind: true as const }
+              : {}),
           },
         };
       }

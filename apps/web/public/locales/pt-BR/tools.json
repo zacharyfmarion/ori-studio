@@ -1188,6 +1188,7 @@
         "snapOrFreeTouch": "Os pontos se ajustam a cantos, cruzamentos, marcas e pontos médios: ative Ponto livre para colocar um em qualquer lugar.",
         "squashFlap": "Uma aba se achata quando suas duas camadas estão unidas só pela dobradiça e nada está por cima dela.",
         "swivelPicture": "Os vincos se encontram no ponto, a borda pousa na linha grossa e o papel aceso se move.",
+        "swivelValleyBehindPicture": "Os vincos se encontram no ponto. O vale é o vinco pontilhado, na camada de trás; o vinco da camada que você vê decorre dele e da montanha, e o papel aceso se move.",
         "swivelValleyMountainPicture": "Os vincos se encontram no ponto. O vinco pontilhado está na camada de trás e decorre do vale e da montanha; o papel aceso se move."
       },
       "otherEnd": {
@@ -1412,6 +1413,12 @@
       "swivelKindCannot": "Este tipo não fica plano aqui.",
       "swivelOpen": "Aberta",
       "swivelOpenHelp": "Dobra giratória aberta: a faixa dobra por cima",
+      "swivelValley": "Vale na",
+      "swivelValleyBehind": "Camada de trás",
+      "swivelValleyBehindHelp": "O vale é o vinco na camada atrás da aba; o vinco na camada que você vê decorre dele",
+      "swivelValleyCannot": "Lido nesta camada, não fica plano aqui.",
+      "swivelValleyFront": "Camada da frente",
+      "swivelValleyFrontHelp": "O vale vinca a camada que você vê; o vinco na camada de trás decorre dele",
       "target": "A lombada cai em",
       "targetHinge": "A linha da dobradiça",
       "targetPoint": "O ponto clicado",
@@ -1420,6 +1427,7 @@
         "mountainLine": "Linha de montanha",
         "mountainStep": "Linha de montanha: {{instruction}}",
         "pickMountain": "Escolha a linha de montanha, a partir do mesmo ponto na borda dobrada. O vinco na camada de trás decorre delas, pontilhado onde fica escondido.",
+        "pickMountainValleyBehind": "Escolha a linha de montanha, a partir do mesmo ponto na borda dobrada. O vale é o vinco na camada de trás, pontilhado onde fica escondido; o vinco na camada que você vê decorre deles.",
         "pickValley": "Escolha a linha de vale: a dobradiça da aba, na camada que você vê, de um ponto numa borda dobrada para dentro do papel.",
         "pickValleyInside": "Escolha a linha de vale: na camada que você vê, de um ponto numa borda dobrada para dentro do papel.",
         "takeValley": "Pressione Enter para usá-la como vale.",
