@@ -34,6 +34,7 @@ import {
   type FoldRepeatOp,
   type FoldReturnOp,
   type FoldSwivelKind,
+  type FoldSwivelValleyOn,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldReverseKind } from '../engine/foldEngineReverseWire';
@@ -196,6 +197,13 @@ export interface FoldCompoundToolChoices {
    * not land is refused, and the window offers the other.
    */
   swivelKind: FoldSwivelKind | null;
+  /**
+   * The layer the folder chose for a swivel's valley, where it reads two
+   * ways — the one that faces them, or the one behind — null for the one the
+   * points it was picked by name. A new locate starts it again: it is the
+   * reading of the lines picked.
+   */
+  swivelValleyOn: FoldSwivelValleyOn | null;
   /** A closed sink's pocket, by index into the pockets the engine lists for the point (`tools/sink`). */
   pocket: number;
 }
@@ -221,6 +229,7 @@ export const FOLD_COMPOUND_CHOICES_INITIAL: FoldCompoundToolChoices = {
   emergent: null,
   fanLayers: null,
   swivelKind: null,
+  swivelValleyOn: null,
   pocket: 0,
 };
 
@@ -371,7 +380,12 @@ export interface FoldToolState {
 }
 
 /** A line a construction took: as a step stores it, and on the folded pane. */
-export type FoldTakenLine = FoldLocatedLine & { sceneLine: FoldModelLine; firstPick?: FoldPick };
+export type FoldTakenLine = FoldLocatedLine & {
+  sceneLine: FoldModelLine;
+  firstPick?: FoldPick;
+  /** A free line's clicks on the sheet, which the line as stored does not keep (`Located.picked`). */
+  picked?: readonly SheetPoint[];
+};
 
 /** Keep using the first plane and side after taking a line clears the click list. */
 export function takenPlanePick(
@@ -384,6 +398,8 @@ export function takenPlanePick(
 export interface FoldSwivelOtherEndTaken {
   valley: FoldTakenLine;
   mountain: FoldTakenLine;
+  /** The layer the first swivel's valley is on, as it folds: the second's too where the valley is the crease they share. */
+  valleyOn: FoldSwivelValleyOn;
   shared: FoldSwivelShared;
   /** The shared crease's line on the folded pane. */
   meetingLine: FoldModelLine;
@@ -822,6 +838,8 @@ export interface FoldTools {
   setEmergent(emergent: number | null): void;
   /** A swivel on a folded edge's kind, open or inside; null for the one that lands. */
   setSwivelKind(kind: FoldSwivelKind | null): void;
+  /** The layer a swivel's valley is on, where it reads two ways. */
+  setSwivelValleyOn(valleyOn: FoldSwivelValleyOn): void;
   /** How many layers at the fan's center are cut; null for every one. */
   setFanLayers(layers: number | null): void;
   /** Step through a closed sink's pockets, of `count`: each stacks anew. */
@@ -1415,6 +1433,15 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         state.compound.swivelKind === swivelKind
           ? state
           : { ...state, compound: { ...state.compound, swivelKind, order: 0 } }
+      );
+    },
+
+    setSwivelValleyOn(swivelValleyOn) {
+      // Another reading is another fold: its orders are its own.
+      set((state) =>
+        state.compound.swivelValleyOn === swivelValleyOn
+          ? state
+          : { ...state, compound: { ...state.compound, swivelValleyOn, order: 0 } }
       );
     },
 

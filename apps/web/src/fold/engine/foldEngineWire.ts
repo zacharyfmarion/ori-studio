@@ -5,9 +5,10 @@
  * - **Inputs are the document's own types** (`fold/document`): its paper, ops
  *   and choices cross unchanged, so a replay hands a stored step over as it is
  *   and every sheet anchor is resolved in Rust, never here. The tools add
- *   three things the document never writes ({@link FoldEngineOp}): a line
+ *   four things the document never writes ({@link FoldEngineOp}): a line
  *   already in the parent's model frame (`via: 'model'`) with a `side` of it,
- *   a tuck's `placement`, and the `closure` policy.
+ *   a tuck's `placement`, the `closure` policy, and the points a swivel's
+ *   valley was clicked through (`valleyPicks`).
  * - **Outputs** are the engine's own serde types, snake_case like every
  *   bridge's, in an envelope tagged by `status`: `ok`, or `refused` with a
  *   stable `code`, the fixes the engine offers and the faces and vertices the
@@ -99,12 +100,29 @@ export interface FoldToolMotion {
   closure?: 'include' | 'refuse';
 }
 
-/** A document op with the tools' additions: a fold along a line may take a model line, and any fold the motion fields. */
+/** What the tools may add to a swivel by its valley and mountain, when they ask about it before it folds. */
+export interface FoldToolValleyPicks {
+  /**
+   * The sheet points its valley — the one a tool asks about — was clicked
+   * through, which a free line does not keep (it is stored by its ends on
+   * the paper): the layer they lie on is the reading the answer names
+   * (`valley_picked`).
+   */
+  valleyPicks?: readonly SheetPoint[];
+}
+
+/**
+ * A document op with the tools' additions: a fold along a line may take a
+ * model line, any fold the motion fields, and a swivel by its valley and
+ * mountain the points its valley was clicked through.
+ */
 type WithTools<O> = O extends { line: FoldLineInput }
   ? Omit<O, 'line'> & { line: FoldEngineLine } & FoldToolMotion
   : O extends { seed: FoldSeed }
     ? O & FoldToolMotion
-    : O;
+    : O extends { via: 'valley-mountain' }
+      ? O & FoldToolValleyPicks
+      : O;
 
 /**
  * What the bridge folds: any document op as it is stored ({@link FoldOp}

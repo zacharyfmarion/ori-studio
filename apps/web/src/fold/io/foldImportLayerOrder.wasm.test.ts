@@ -12,7 +12,11 @@ import type {
   LayerStacks,
 } from '../../layer-order/engine/layerOrderWire';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
-import { createFoldSequence, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import {
+  createFoldSequence,
+  type FoldPaperSide,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldHeldOnPaper, FoldImportLayerOpening } from '../engine/foldEngineIoWire';
@@ -38,7 +42,9 @@ import {
  * What holds, on kabuto and `solution_sample_1`: the dialog opens on the
  * import's default order, held whole; Apply lands one step whose state is
  * the one Fold's own chooser lands for the order the dialog shows, stack for
- * stack; an Apply that changed nothing lands the default pick.
+ * stack; an Apply that changed nothing lands the default pick; an Apply the
+ * dialog's Rotate or Side moved stores the step itself turned or turned over
+ * (`implementation-plans/fold-import-dialog-side.md`), and replays to it.
  *
  * And the Hold still pin (`implementation-plans/hold-still-face.md`,
  * P8–P11), from either start side: an Apply after it picked a face across
@@ -102,12 +108,15 @@ function sceneSpots(scene: OristudioCpFoldedPaperScene): number[][] {
   return scene.subfaces.map((subface) => [...subface.faces_top_to_bottom]);
 }
 
+const otherSide = (side: FoldPaperSide): FoldPaperSide => (side === 'front' ? 'back' : 'front');
+
 /**
  * The dialog's worker, in-process: opens on what the import hands it, and
- * either Applies untouched or commits one constraint that turns over a pair
- * the creases leave open, as Add does, then Applies.
+ * either Applies untouched (turned `turnBy` by Rotate, and from the other
+ * side when `turnOver`) or commits one constraint that turns over a pair the
+ * creases leave open, as Add does, then Applies.
  */
-function dialogOf(wasm: Wasm, touch: boolean, turnBy?: number) {
+function dialogOf(wasm: Wasm, touch: boolean, turnBy?: number, turnOver = false) {
   const engine = new wasm.FoldEngine();
   const seen: {
     opened?: LayerOpenOutcome;
@@ -124,10 +133,12 @@ function dialogOf(wasm: Wasm, touch: boolean, turnBy?: number) {
     if (opened.status !== 'ok') return { kind: 'cancelled' };
     if (!touch) {
       seen.front = spots(engine.layer_stacks(opened.session, 'front') as LayerStacks);
+      // Side pressed: the other side than the one the dialog opened on.
+      const side = turnOver ? { side: otherSide(opening.look.side) } : {};
       // Rotate pressed: the host's turn, from the side the dialog opened on.
       return turnBy === undefined
-        ? { kind: 'unchanged' }
-        : { kind: 'unchanged', turnDeg: (opening.look.turn_deg + turnBy + 360) % 360 };
+        ? { kind: 'unchanged', ...side }
+        : { kind: 'unchanged', turnDeg: (opening.look.turn_deg + turnBy + 360) % 360, ...side };
     }
     const upper = new Map<string, number>();
     for (let i = 0; i < shown.length; i += 2) {
@@ -166,12 +177,18 @@ function runtimeOf(wasm: Wasm) {
   }, wasm.fold_engine_version());
 }
 
-async function importThroughDialog(wasm: Wasm, relative: string, touch: boolean, turnBy?: number) {
+async function importThroughDialog(
+  wasm: Wasm,
+  relative: string,
+  touch: boolean,
+  turnBy?: number,
+  turnOver = false
+) {
   const runtime = runtimeOf(wasm);
   const source = memoryFoldDocument();
   const session = createFoldSession({ document: source, runtime });
   sessions.push(session);
-  const dialog = dialogOf(wasm, touch, turnBy);
+  const dialog = dialogOf(wasm, touch, turnBy, turnOver);
   const flow = createFoldImportFlow({
     session,
     editFoldedFigure: async () => null,
@@ -273,6 +290,41 @@ describe.skipIf(!available)(
         expect(chooser.choice.every((k) => k === 0)).toBe(true);
         expect(step?.expect).not.toBe(chooser.fingerprint);
         // Opened again, the stored step replays to the step as it landed, turned.
+        const again = createFoldSession({ document: source, runtime: runtimeOf(wasm) });
+        sessions.push(again);
+        const release = again.retain();
+        for (
+          let round = 0;
+          round < 200 && selectFoldCursorNode(again.store.getState()).status === 'pending';
+          round += 1
+        ) {
+          await settle(1);
+        }
+        const node = selectFoldCursorNode(again.store.getState());
+        expect(node).toMatchObject({ status: 'ok', fingerprint: step?.expect });
+        release();
+      });
+
+      it(`${relative}: an Apply from the dialog's other side stores the imported step itself turned over`, async () => {
+        const wasm = await bridge();
+        const { source, session, state, seen } = await importThroughDialog(
+          wasm,
+          relative,
+          false,
+          undefined,
+          true
+        );
+        expect(state).toMatchObject({ phase: 'done' });
+        const step = committedStep(source);
+        expect(step?.op).toMatchObject({ kind: 'cp-jump', turnedOver: true });
+        expect(step?.op).not.toHaveProperty('turnDeg');
+        // The same order as the untouched pick, seen from the other side: only the view's key differs.
+        const chooser = choosersPick(wasm, relative, seen.front!);
+        expect(chooser.choice.every((k) => k === 0)).toBe(true);
+        expect(step?.expect).not.toBe(chooser.fingerprint);
+        const landed = selectFoldCursorNode(session.store.getState());
+        expect(landed).toMatchObject({ status: 'ok', fingerprint: step?.expect });
+        // Opened again, the stored step replays to the step as it landed, turned over.
         const again = createFoldSession({ document: source, runtime: runtimeOf(wasm) });
         sessions.push(again);
         const release = again.retain();

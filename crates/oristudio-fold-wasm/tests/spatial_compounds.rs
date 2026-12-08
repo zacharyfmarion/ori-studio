@@ -292,3 +292,57 @@ fn compound_examples_preview_choose_land_and_replay_the_same_spatial_geometry() 
         assert_eq!(count, placed_steps, "{fixture}");
     }
 }
+
+/// On standing paper, a swivel's valley named by the crease behind its flap
+/// reads as it does on flat paper: both readings checked against the other
+/// panels, the one read behind landing the flap's own swivel.
+#[test]
+fn a_swivels_valley_reads_both_ways_on_standing_paper() {
+    let text = fs::read_to_string(format!(
+        "{}/../../tests/fixtures/fold-examples/pockets-on-standing-paper.osf",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let file: Value = serde_json::from_str(&text).unwrap();
+    let doc = &file["workspace"]["foldSequences"][0];
+    let mut b = Bridge::new();
+    let paper: Paper = serde_json::from_value(doc["paper"].clone()).unwrap();
+    let sheet = ok(b.sheet(&paper)).state;
+    let mut handles = HashMap::new();
+    let mut found = None;
+    for entry in doc["steps"].as_array().unwrap() {
+        let parent = entry["parent"].as_str().map_or(sheet, |id| handles[id]);
+        let op = op_from_json(entry["op"].clone()).unwrap();
+        let choices: Choices = entry
+            .get("choices")
+            .map(|c| serde_json::from_value(c.clone()).unwrap())
+            .unwrap_or_default();
+        let step = ok(b.apply(parent, &op, &choices).unwrap());
+        handles.insert(entry["id"].as_str().unwrap(), step.state);
+        if entry["op"]["via"] == "valley-mountain" && entry["op"].get("otherEnd").is_none() {
+            found = Some((parent, entry["op"].clone(), choices, step.state));
+            break;
+        }
+    }
+    let (parent, own, choices, landed) = found.expect("a swivel by its valley and mountain");
+    let mut across = own.clone();
+    across["valley"] =
+        serde_json::json!({ "line": { "via": "free", "through": [[0.25, 0.25], [0.4, 0.25]] } });
+    let asked = |b: &Bridge, op: &Value| {
+        serde_json::to_value(ok(b
+            .compound_analysis(parent, &op_from_json(op.clone()).unwrap(), &choices)
+            .unwrap()))
+        .unwrap()
+    };
+    let a = asked(&b, &across);
+    assert_eq!(a["valleys"], serde_json::json!([true, true]), "{a}");
+    assert_eq!(a["valley_on"], "front");
+    assert_eq!(a["valley_picked"], "behind");
+    let mut behind = across;
+    behind["valleyOn"] = serde_json::json!("behind");
+    assert_eq!(asked(&b, &behind)["valley_on"], "behind");
+    let read = ok(b
+        .apply(parent, &op_from_json(behind).unwrap(), &choices)
+        .unwrap());
+    assert_eq!(b.canonical_keys(read.state), b.canonical_keys(landed));
+}

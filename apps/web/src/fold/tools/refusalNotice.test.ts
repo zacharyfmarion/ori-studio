@@ -616,19 +616,50 @@ describe('foldRefusalNotice', () => {
     }
   });
 
-  it('offers the landmark line for a near miss', () => {
+  it('offers to fold through the point a near miss passes beside', () => {
     const calls = verbs();
     const fix: FoldUseLineFix = { fix: 'use_line', line, side: 'positive' };
     const notice = foldRefusalNotice(
       t,
-      { refusal: { code: 'near_miss', vertex: 4, distance: 4e-4, cause: 'band' }, fixes: [fix] },
+      { refusal: { code: 'near_miss', vertex: 4, distance: 4e-5, cause: 'band' }, fixes: [fix] },
       context(),
       calls
     );
     expect(notice.title).toBe('Too close to a point');
-    expect(notice.actions.map((action) => action.label)).toEqual(['Use the landmark line']);
+    expect(notice.text).toContain('passes just beside a point');
+    expect(notice.actions.map((action) => action.label)).toEqual(['Fold through the point']);
     notice.actions[0]?.run();
     expect(calls.useLine).toHaveBeenCalledWith(fix);
+  });
+
+  it('says a line through points it cannot be lined up with runs through them, not beside one', () => {
+    const notice = (cause: 'snap_ambiguous' | 'snap_changes_side') =>
+      foldRefusalNotice(
+        t,
+        { refusal: { code: 'near_miss', vertex: 4, distance: 3e-8, cause }, fixes: [] },
+        context(),
+        verbs()
+      );
+    const band = foldRefusalNotice(
+      t,
+      { refusal: { code: 'near_miss', vertex: 4, distance: 4e-5, cause: 'band' }, fixes: [] },
+      context(),
+      verbs()
+    );
+    expect(notice('snap_ambiguous')).toMatchObject({
+      code: 'near_miss',
+      title: 'Points not quite in line',
+    });
+    expect(notice('snap_ambiguous').text).toContain('not quite in a straight line');
+    expect(notice('snap_changes_side')).toMatchObject({
+      code: 'near_miss',
+      title: 'Points too close together',
+    });
+    expect(notice('snap_changes_side').text).toContain('would swing past another point');
+    for (const cause of ['snap_ambiguous', 'snap_changes_side'] as const) {
+      expect(notice(cause).title, cause).not.toBe(band.title);
+      expect(notice(cause).text, cause).not.toContain('beside');
+    }
   });
 
   it('offers a sliver’s remedies by how they move the line, each with the step it commits', () => {

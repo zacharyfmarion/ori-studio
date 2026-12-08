@@ -85,7 +85,8 @@ type FoldStepAddedDetails =
  * (`swivel_form`, `target`), and on a folded edge whether it is the open
  * swivel or the inside one (`swivel_kind`); a squash its hinge, folded or
  * a drawn line (`squash_hinge`). Two swivels made together say which crease
- * they share (`swivel_shared`). A pleat says which end moved (`pleat_end`).
+ * they share (`swivel_shared`); a swivel by its valley and mountain, the
+ * layer its valley was read on (`swivel_valley`). A pleat says which end moved (`pleat_end`).
  * A 3D step — a valley or mountain fold with an angle, or made on 3D paper —
  * says how far it went, bucketed (`fold_angle`, never the number), whether
  * its line was picked on paper on the table or standing (`fold_plane`), and,
@@ -166,6 +167,8 @@ function vertexFormProperties(form: FoldStepVertexForm): Record<string, string> 
       swivel_form: 'valley_mountain',
       swivel_kind: form.swivelKind,
       ...(form.swivelShared ? { swivel_shared: form.swivelShared } : {}),
+      swivel_valley: form.swivelValley,
+      ...(form.swivelValleyFrom ? { swivel_valley_from: form.swivelValleyFrom } : {}),
     };
   }
   if (form.swivelForm === 'rays') return { swivel_form: 'rays' };

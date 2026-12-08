@@ -184,6 +184,9 @@ describe('the step tree', () => {
       // The Layer order dialog's turn on an import: degrees, at most half a turn either way.
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: 'a quarter' },
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: 270 },
+      // The dialog's Side on an import: turned over says so with `true` alone.
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnedOver: false },
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnedOver: 'back' },
       // The face a first import holds still: a sheet point, two finite numbers.
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: [0.5] },
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: { x: 0.5, y: 0.5 } },
@@ -292,6 +295,25 @@ describe('the step tree', () => {
     }
   });
 
+  it('reads an import the dialog turned over, and writes it back only when it is', () => {
+    const jump = { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: -90 };
+    const held = readSteps([
+      raw('a', null, { op: { ...jump, turnedOver: true } }),
+      raw('b', null, { op: jump }),
+    ]);
+    expect(held.document.steps.map(isLockedStep)).toEqual([false, false]);
+    const [over, plain] = held.document.steps as FoldStep[];
+    expect(over!.op).toEqual({ ...jump, turnedOver: true });
+    // A step saved before the dialog's Side counted reads as it always did: not turned over.
+    expect('turnedOver' in plain!.op).toBe(false);
+    const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[]).map(
+      (step) => step.op
+    );
+    expect(written[0]).toEqual({ ...jump, turnedOver: true });
+    expect(Object.keys(written[1]!)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'turnDeg']);
+    expect(readBackFoldStep(over!.op)?.op).toEqual(over!.op);
+  });
+
   it('reads the face an import holds still, writes it back last and only when there is one', () => {
     const jump = {
       kind: 'cp-jump',
@@ -353,6 +375,17 @@ describe('the step tree', () => {
     const written = writeFoldSequence(readSteps([raw('c', null, { op })]));
     const keys = Object.keys((written.steps as { op: Record<string, unknown> }[])[0]!.op);
     expect(keys.filter((key) => !before.includes(key))).toEqual(['heldAt']);
+    // And of a turned-over one: one key a build from before the dialog's Side does not know.
+    const turnedOver = {
+      kind: 'cp-jump',
+      cpJson: '{}',
+      orderJson: '[]',
+      origin: 'cp',
+      turnedOver: true,
+    };
+    const over = writeFoldSequence(readSteps([raw('d', null, { op: turnedOver })]));
+    const overKeys = Object.keys((over.steps as { op: Record<string, unknown> }[])[0]!.op);
+    expect(overKeys.filter((key) => !before.includes(key))).toEqual(['turnedOver']);
   });
 
   it('reads a precrease’s extent, a segment or a pinch, and writes it back only when present', () => {
@@ -987,6 +1020,63 @@ describe('a swivel by its valley and mountain', () => {
         { ...op, otherEnd: { ...otherEnd, direction: 'valley' } },
         { ...op, otherEnd: [otherEnd] },
         { ...op, otherEnd: null },
+      ]) {
+        const held = readSteps([raw('a', null, { op: bad })]);
+        expect(isLockedStep(held.document.steps[0]!)).toBe(true);
+        expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(bad);
+      }
+    });
+  });
+  describe('with its valley on the layer behind', () => {
+    const otherEnd = {
+      valley: { line: { via: 'crease', at: [0.25, 0.75] } },
+      mountain: { line: { via: 'crease', at: [0.1, 0.9] } },
+    };
+    it('preserves the layer behind through save and open, after the kind', () => {
+      const behind = { ...op, valleyOn: 'behind' };
+      const held = readSteps([raw('a', null, { op: behind })]);
+      expect(isLockedStep(held.document.steps[0]!)).toBe(false);
+      const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+      expect(written).toEqual(behind);
+      expect(Object.keys(written)).toEqual([
+        'kind',
+        'via',
+        'valley',
+        'mountain',
+        'swivel',
+        'valleyOn',
+      ]);
+      expect(readFoldSequence(writeFoldSequence(held))!.document).toEqual(held.document);
+    });
+    it('preserves each end’s layer: the other end’s after its two lines', () => {
+      for (const paired of [
+        { ...op, valleyOn: 'behind', otherEnd: { ...otherEnd, valleyOn: 'behind' } },
+        { ...op, otherEnd: { ...otherEnd, valleyOn: 'behind' } },
+        { ...op, valleyOn: 'behind', otherEnd },
+      ]) {
+        const held = readSteps([raw('a', null, { op: paired })]);
+        expect(isLockedStep(held.document.steps[0]!)).toBe(false);
+        const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+        expect(written).toEqual(paired);
+        expect(Object.keys(written).at(-1)).toBe('otherEnd');
+        expect(Object.keys(written.otherEnd as object)).toEqual(Object.keys(paired.otherEnd));
+        expect(readFoldSequence(writeFoldSequence(held))!.document).toEqual(held.document);
+      }
+    });
+    it('writes a valley in front exactly as before: no layer named', () => {
+      const held = readSteps([raw('a', null, { op: { ...op, otherEnd } })]);
+      const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+      expect(written).not.toHaveProperty('valleyOn');
+      expect(written.otherEnd).not.toHaveProperty('valleyOn');
+    });
+    it('locks any layer but the one behind, on either end: front is never written', () => {
+      for (const bad of [
+        { ...op, valleyOn: 'front' },
+        { ...op, valleyOn: 'middle' },
+        { ...op, valleyOn: null },
+        { ...op, valleyOn: true },
+        { ...op, otherEnd: { ...otherEnd, valleyOn: 'front' } },
+        { ...op, valleyOn: 'behind', otherEnd: { ...otherEnd, valleyOn: 'below' } },
       ]) {
         const held = readSteps([raw('a', null, { op: bad })]);
         expect(isLockedStep(held.document.steps[0]!)).toBe(true);

@@ -1,0 +1,51 @@
+name: Set up the web jobs
+description: >-
+  What both web jobs in ci.yml need before their first check: Rust with sccache and the
+  Cargo registry cache, wasm-pack, the Emscripten SDK, Node with `npm ci`, and the
+  simulator build the web client imports. Run after actions/checkout.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust stable
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+
+    - name: Set up sccache
+      uses: mozilla-actions/sccache-action@v0.0.10
+
+    - name: Cache Cargo registry
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ runner.os }}-${{ github.repository }}-web-cargo-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ github.repository }}-web-cargo-
+
+    - name: Install wasm-pack
+      uses: ./.github/actions/install-wasm-pack
+
+    # ReferenceFinder is C++ compiled with em++ (scripts/build-reference-finder.mjs),
+    # so the wasm build needs Emscripten beside wasm-pack.
+    - name: Install Emscripten SDK
+      uses: ./.github/actions/install-emsdk
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+
+    - name: Install Node dependencies
+      shell: bash
+      run: npm ci
+
+    # The web client imports the simulator's and layer-spread's `dist`. Built here once;
+    # the typecheck and test steps skip their pre-hooks, which would rebuild it and the
+    # wasm, with --ignore-scripts.
+    - name: Build simulator
+      shell: bash
+      run: npm --workspace @treemaker/web run build:simulator

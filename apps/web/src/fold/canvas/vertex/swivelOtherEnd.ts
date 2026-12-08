@@ -32,10 +32,11 @@ export function swivelOtherEndOffered(
 }
 
 /**
- * The first swivel taken as one of two, from its preview: its valley taken,
- * its mountain located now, the crease the engine says runs on, and that
- * crease's line on the folded pane — through the two vertices. Null while
- * there is no other end, or either line is not in.
+ * The first swivel taken as one of two, from its preview — the engine's
+ * answer for the op it folds: its valley taken, its mountain located now,
+ * the layer its valley is read on, the crease the engine says runs on, and
+ * that crease's line on the folded pane — through the two vertices. Null
+ * while there is no other end, or either line is not in.
  */
 export function swivelOtherEndTaken(
   index: FoldPickIndex | null,
@@ -52,5 +53,11 @@ export function swivelOtherEndTaken(
     index.toScene(toPoint(end.vertex))
   );
   if (!meetingLine) return null;
-  return { valley: tools.takenLine, mountain: located, shared: end.shared, meetingLine };
+  return {
+    valley: tools.takenLine,
+    mountain: located,
+    valleyOn: answer?.valley_on ?? 'front',
+    shared: end.shared,
+    meetingLine,
+  };
 }

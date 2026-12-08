@@ -205,7 +205,7 @@ fn layers_apart_along_the_line_are_unordered() {
 #[test]
 fn a_near_miss_can_be_inspected_but_not_selected() {
     let state = square();
-    let op = all(x_eq(1.0 - 1e-4), [0.5, 0.5], Valley);
+    let op = all(x_eq(1.0 - 0.5 * MIN_FEATURE), [0.5, 0.5], Valley);
     let section = state.cross_section(&op.line, op.side).unwrap();
     assert_eq!(section.layers, 1);
     assert!(state.depth_choices(&op, [0.5, 0.5]).unwrap().is_empty());

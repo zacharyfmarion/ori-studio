@@ -301,12 +301,12 @@ fn an_opening_is_chosen_through_the_query_and_stored() {
     assert_eq!(broken["refusal"]["broken"], "witness");
 }
 
-/// Case s1-287 of the engine's seeded campaign, landed through the bridge:
+/// Case s1-1011 of the engine's seeded campaign, landed through the bridge:
 /// its plain folds as model-line steps, then the reverse fold that leaves
 /// two orders.
 #[test]
 fn an_order_is_chosen_through_the_query_and_replays() {
-    let (folds, reverse, state) = campaign_case(1, 287);
+    let (folds, reverse, state) = campaign_case(1, 1011);
     let mut bridge = Bridge::new();
     let mut handle = sheet(&mut bridge, json!({ "kind": "square" }));
     for fold in &folds {

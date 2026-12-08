@@ -381,6 +381,7 @@
       "crimpFlap": "只压褶翼片 {{number}}",
       "crimpThisFlap": "只压褶这个翼片",
       "foldOntoLine": "改为把边折到这条线上",
+      "foldThroughPoint": "让折线穿过这个点",
       "foldTo": "折到 {{angle}}，即相碰处",
       "includeFlap": "包含翼片 {{number}}",
       "includeFlaps_other": "包含这 {{count}} 个翼片",
@@ -682,8 +683,16 @@
         "title": "太接近平放状态"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "折线穿过的纸上各点并不完全在一条直线上，因此无法精确穿过所有这些点。",
+          "title": "点不完全在一条直线上"
+        },
         "text": "折线紧挨着纸上的一个点经过：太近，无法折得干净；太远，又无法穿过它。",
-        "title": "离一个点太近"
+        "title": "离一个点太近",
+        "tooClose": {
+          "text": "这条折线穿过的点彼此太近，无法确定它的方向：若精确对准这些点，折线会偏转越过纸上的另一个点。",
+          "title": "点彼此太近"
+        }
       },
       "needsUp": {
         "text": "这次折叠会让纸在新的位置平放，但没有指明哪一面应朝上。",
@@ -1107,6 +1116,7 @@
         "snapOrFreeTouch": "点会吸附到角、交点、标记和中点：打开“自由点”可把点放在任意位置。",
         "squashFlap": "翼片的两层只由铰链连着、且上面没有任何东西时，才能压平。",
         "swivelPicture": "折痕交于圆点，边落在粗线上，高亮的纸会移动。",
+        "swivelValleyBehindPicture": "折痕交于圆点。谷线是后面一层的虚线折痕；可见层的折痕由它与山线决定，高亮的纸会移动。",
         "swivelValleyMountainPicture": "折痕交于圆点。虚线折痕位于后面一层，由谷与山决定；高亮的纸会移动。"
       },
       "otherEnd": {
@@ -1331,6 +1341,12 @@
       "swivelKindCannot": "这种类型在这里无法折平。",
       "swivelOpen": "敞开",
       "swivelOpenHelp": "敞开旋转折：窄条折到上面",
+      "swivelValley": "谷线所在层",
+      "swivelValleyBehind": "后面一层",
+      "swivelValleyBehindHelp": "谷线是翼片后面一层的折痕；可见层的折痕随之确定",
+      "swivelValleyCannot": "按这一层理解，这里无法折平。",
+      "swivelValleyFront": "前面一层",
+      "swivelValleyFrontHelp": "谷线折在可见层上；后面一层的折痕随之确定",
       "target": "脊落在",
       "targetHinge": "铰链线",
       "targetPoint": "单击的点",
@@ -1339,6 +1355,7 @@
         "mountainLine": "山线",
         "mountainStep": "山线：{{instruction}}",
         "pickMountain": "从折边上的同一点选择山线。后面一层的折痕随之确定，被遮住的部分以虚线显示。",
+        "pickMountainValleyBehind": "从折边上的同一点选择山线。谷线是后面一层的折痕，被遮住的部分以虚线显示；可见层的折痕随之确定。",
         "pickValley": "选择谷线：翼片的铰链，位于可见的层上，从折边上的一点伸入纸内。",
         "pickValleyInside": "选择谷线：位于可见的层上，从折边上的一点伸入纸内。",
         "takeValley": "按 Enter 键将其用作谷。",

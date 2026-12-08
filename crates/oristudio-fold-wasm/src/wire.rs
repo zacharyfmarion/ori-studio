@@ -4,13 +4,15 @@
 //! `FoldChoices` in `apps/web/src/fold/document/foldSequenceDocument.ts`),
 //! spelled as the document spells them, so a replay hands a stored step over
 //! unchanged and every sheet anchor is resolved here, in Rust, never in
-//! TypeScript. The tools get three additions the document never writes:
+//! TypeScript. The tools get four additions the document never writes:
 //!
 //! - `via: 'model'`, a line already in the parent's model frame, and `side`,
 //!   a side of it relative to the normal *as given* (a refusal's `use_line`
 //!   fix comes back in exactly this form);
 //! - `placement`, a tuck over or under a stationary face, and `closure`, the
-//!   engine's own types.
+//!   engine's own types;
+//! - `valleyPicks` on a swivel by its valley and mountain, the sheet points
+//!   its valley was clicked through (`crate::ops_squash_family`).
 //!
 //! **Outputs** are the engine's serde types (snake_case, as every bridge's)
 //! in an envelope tagged by `status`: `ok`, or `refused` with the refusal's
@@ -311,6 +313,15 @@ impl From<PaperSide> for UpSide {
         match side {
             PaperSide::Front => UpSide::Front,
             PaperSide::Back => UpSide::Back,
+        }
+    }
+}
+
+impl From<PaperSide> for oristudio_fold::steer::ViewSide {
+    fn from(side: PaperSide) -> oristudio_fold::steer::ViewSide {
+        match side {
+            PaperSide::Front => oristudio_fold::steer::ViewSide::Front,
+            PaperSide::Back => oristudio_fold::steer::ViewSide::Back,
         }
     }
 }

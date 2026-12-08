@@ -3,7 +3,7 @@ mod support;
 mod vertex;
 use oristudio_fold::{
     CompoundRefused, CreaseKind, Direction, FoldRefusal, Letter, SegmentKind, State, SwivelByEdge,
-    SwivelKind, SwivelRay, SwivelValleyMountain, VertexChoices, VertexFolded,
+    SwivelKind, SwivelRay, SwivelValleyMountain, SwivelValleyOn, VertexChoices, VertexFolded,
 };
 use oristudio_geometry::Line;
 use vertex::cases;
@@ -56,6 +56,7 @@ fn every_classic_swivel_on_a_folded_edge_is_its_valley_and_its_mountain() {
                 valley,
                 mountain,
                 kind,
+                valley_on: Default::default(),
             };
             let analysis = c.state.analyse_swivel_valley_mountain(&op).unwrap();
             let by_edge = c.state.analyse_swivel_by_edge(&edge).unwrap();
@@ -101,6 +102,7 @@ fn a_valley_and_a_mountain_on_the_front_layer_land_and_replay() {
                 valley,
                 mountain,
                 kind,
+                valley_on: Default::default(),
             };
             let folds = landed(&state, &op);
             for folded in &folds {
@@ -121,6 +123,7 @@ fn the_crease_behind_is_computed_and_hidden_behind_the_front_layer() {
         valley: Line::from_points([0.5, 0.5], [0.1, 0.8]).unwrap(),
         mountain: Line::from_points([0.5, 0.5], [0.05, 0.1]).unwrap(),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     let a = state.analyse_swivel_valley_mountain(&op).unwrap();
     assert!(support::close(a.vertex, [0.5, 0.5]));
@@ -163,6 +166,7 @@ fn lines_that_meet_on_no_folded_edge_or_bound_no_flap_are_refused() {
             valley,
             mountain,
             kind: SwivelKind::Open,
+            valley_on: Default::default(),
         };
         match state.swivel_valley_mountain(&op, &VertexChoices::default()) {
             Err(CompoundRefused::Refused(r)) => {
@@ -270,6 +274,7 @@ fn the_lines_can_meet_where_a_layers_edge_crosses_the_folded_edge() {
         valley: through(CROSSING, [0.125, 1.0]),
         mountain: through(CROSSING, [0.375, 1.0]),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     let analysis = state
         .analyse_swivel_valley_mountain(&op)
@@ -313,6 +318,7 @@ fn square_swivel() -> SwivelValleyMountain {
         valley: Line::from_points([0.5, 0.5], [0.1, 0.8]).unwrap(),
         mountain: Line::from_points([0.5, 0.5], [0.05, 0.1]).unwrap(),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     }
 }
 
@@ -401,6 +407,7 @@ fn a_fold_nested_in_the_folded_edge_opens_with_it() {
         valley: Line::from_points([0.5, 0.25], [0.2, 0.0]).unwrap(),
         mountain: Line::from_points([0.5, 0.25], [0.1, 0.45]).unwrap(),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     let analysis = quarter
         .analyse_swivel_valley_mountain(&op)
@@ -475,6 +482,7 @@ fn two_existing_precreases_can_meet_at_a_folded_run_subdivision() {
                 valley,
                 mountain,
                 kind,
+                valley_on: Default::default(),
             };
             for outcome in landed(&state, &op) {
                 support::assert_valid(&outcome.state);
@@ -521,6 +529,7 @@ fn swivelled_square(valley: f64, mountain: f64) -> State {
         valley: at_angle([0.5, 0.5], valley),
         mountain: at_angle([0.5, 0.5], mountain),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     landed(&folded_square(), &op).remove(0).state
 }
@@ -539,6 +548,7 @@ fn turn(valley: f64, mountain: f64, kind: SwivelKind) -> SwivelValleyMountain {
         valley: sheet_ray(&first, valley),
         mountain: sheet_ray(&first, mountain),
         kind,
+        valley_on: Default::default(),
     }
 }
 
@@ -616,4 +626,231 @@ fn the_crease_on_the_strip_keeps_its_hinges_letter() {
     assert!(folded_at(after, ray(60.0)) && !folded_at(after, ray(350.0)));
     assert!(folded_at(after, ray(330.0)) && folded_at(after, ray(180.0)));
     assert!(!folded_at(after, ray(340.0)) && !folded_at(after, ray(190.0)));
+}
+
+// ---------------------------------------------------------------------------
+// The valley's layer: named on the layer in front, or as the crease behind.
+
+/// Every classic swivel, named by its crease behind as its valley and the
+/// mountain it already names, is the same fold: the same three lines, the
+/// computed crease now the front layer's.
+#[test]
+fn every_swivel_named_by_its_crease_behind_is_the_same_fold() {
+    let mut compared = 0;
+    for c in cases::fold_swivel_cases() {
+        for kind in [SwivelKind::Open, SwivelKind::Inside] {
+            let edge = SwivelByEdge {
+                kind,
+                ..c.op.clone()
+            };
+            if cases::every(c.state.swivel_by_edge(&edge, &VertexChoices::default())).is_empty() {
+                continue;
+            }
+            let (valley, mountain) = front_pair(&c.state, &edge);
+            let front = SwivelValleyMountain {
+                valley,
+                mountain,
+                kind,
+                valley_on: SwivelValleyOn::Front,
+            };
+            let Ok(analysis) = c.state.analyse_swivel_valley_mountain(&front) else {
+                continue;
+            };
+            let swivel = analysis.creases[0].direction;
+            let behind = SwivelValleyMountain {
+                valley: Line::from_point_direction(analysis.vertex, swivel).unwrap(),
+                valley_on: SwivelValleyOn::Behind,
+                ..front.clone()
+            };
+            // Where the crease behind lies under the mountain (Abrashi's
+            // open swivel turns its flap twice the mountain's angle), the
+            // two lines name no point: that swivel is named in front only.
+            let n = front.mountain.n;
+            if (n[0] * swivel[0] + n[1] * swivel[1]).abs() < 1e-9 {
+                assert!(c.state.analyse_swivel_valley_mountain(&behind).is_err());
+                continue;
+            }
+            let (a, b) = (landed(&c.state, &front), landed(&c.state, &behind));
+            assert_eq!(a.len(), b.len(), "{} {kind:?}", c.name);
+            for (x, y) in a.iter().zip(&b) {
+                assert!(same(&x.state, &y.state), "{} {kind:?}", c.name);
+            }
+            compared += a.len();
+        }
+    }
+    assert!(compared > 0);
+}
+
+/// A flap whose layer behind is taller than the one in front: the sheet
+/// (0, 0), (1, 0), (1, 0.6), (0, 1) valley folded on x = 1/2, the right half
+/// over the left. The front layer's top edge runs from (0, 0.6) to
+/// (1/2, 0.8), the layer behind's from (0, 1): above the front layer, the
+/// layer behind shows.
+fn taller_behind() -> State {
+    use support::*;
+    let sheet =
+        oristudio_fold::Sheet::polygon(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 0.6], [0.0, 1.0]])
+            .unwrap();
+    let flat = State::flat(sheet, oristudio_fold::StartSide::Front).unwrap();
+    fold(&flat, &all(x_eq(0.5), [0.8, 0.3], Direction::Valley)).state
+}
+
+/// Where the lines meet, on the folded edge.
+const V: [f64; 2] = [0.5, 0.3];
+/// A point only the layer behind covers, above the front layer.
+const T: [f64; 2] = [0.05, 0.9];
+
+/// The ray from `V` turned `degrees` from straight up toward the paper.
+fn from_v(degrees: f64) -> Line {
+    let (s, c) = degrees.to_radians().sin_cos();
+    Line::from_points(V, [V[0] - s, V[1] + c]).unwrap()
+}
+
+/// The inside swivel a diagram draws with its valley from `T` to `V`, dashed
+/// past the front layer's edge, and its mountain down to the left.
+fn valley_from_t(valley_on: SwivelValleyOn) -> SwivelValleyMountain {
+    SwivelValleyMountain {
+        valley: Line::from_points(V, T).unwrap(),
+        mountain: from_v(100.0),
+        kind: SwivelKind::Inside,
+        valley_on,
+    }
+}
+
+/// The model point on the line from `V` through `T` at `x`.
+fn on_valley(x: f64) -> [f64; 2] {
+    [x, V[1] + (T[1] - V[1]) * (V[0] - x) / (V[0] - T[0])]
+}
+
+#[test]
+fn a_valley_read_behind_creases_the_layer_behind_along_it() {
+    let state = taller_behind();
+    let front = landed(&state, &valley_from_t(SwivelValleyOn::Front));
+    let behind = landed(&state, &valley_from_t(SwivelValleyOn::Behind));
+    assert!(!front.is_empty() && !behind.is_empty());
+    // On the layer behind (the left half, unmoved, so its sheet points are
+    // where they lie) the valley creases past the front layer's edge only
+    // read behind; on the front layer (the right half, mirrored) only read
+    // in front.
+    let shown = on_valley(0.1);
+    let under = on_valley(0.3);
+    let on_front_layer = [1.0 - under[0], under[1]];
+    for folded in &behind {
+        support::assert_valid(&folded.state);
+        assert!(folded_at(&folded.state, shown) && !folded_at(&folded.state, on_front_layer));
+    }
+    for folded in &front {
+        assert!(!folded_at(&folded.state, shown) && folded_at(&folded.state, on_front_layer));
+    }
+    // Read behind, the valley is the crease behind: dotted where the front
+    // layer hides it, then seen past its edge, as the diagram draws it.
+    let a = state
+        .analyse_swivel_valley_mountain(&valley_from_t(SwivelValleyOn::Behind))
+        .unwrap();
+    let d = [T[0] - V[0], T[1] - V[1]];
+    let length = d[0].hypot(d[1]);
+    assert!(support::close(
+        a.creases[0].direction,
+        [d[0] / length, d[1] / length]
+    ));
+    assert!(a.creases[0].hidden && !a.creases[1].hidden);
+    assert_eq!(a.creases[1].letter, Letter::Valley);
+    // The front layer's crease follows: c = b − s, between the two.
+    let angle = |u: [f64; 2]| (-u[0]).atan2(u[1]).to_degrees();
+    let c = &a.creases[a.creases.len() - 2];
+    let b = a.creases.last().unwrap();
+    assert!(
+        (angle(c.direction) - (angle(b.direction) - angle(a.creases[0].direction))).abs() < 1e-6
+    );
+}
+
+#[test]
+fn the_valleys_picks_name_its_reading() {
+    let state = taller_behind();
+    let op = valley_from_t(SwivelValleyOn::Front);
+    let under = on_valley(0.3);
+    let front_paper = [1.0 - under[0], under[1]];
+    let read = |picks: &[[f64; 2]]| state.swivel_valley_readings(&op, picks);
+    assert!(read(&[]).two);
+    // A point only the layer behind covers; the front layer's paper; the
+    // layer behind's paper under it.
+    assert_eq!(read(&[T, V]).picked, Some(SwivelValleyOn::Behind));
+    assert_eq!(read(&[front_paper]).picked, Some(SwivelValleyOn::Front));
+    assert_eq!(read(&[under]).picked, Some(SwivelValleyOn::Behind));
+    // Points that disagree, the meeting point, a point off the valley, none.
+    assert_eq!(read(&[front_paper, T]).picked, None);
+    assert_eq!(read(&[V]).picked, None);
+    assert_eq!(read(&[[0.2, 0.1]]).picked, None);
+    assert_eq!(read(&[]).picked, None);
+    // Read either way, the op names the same two readings.
+    let behind = valley_from_t(SwivelValleyOn::Behind);
+    assert_eq!(state.swivel_valley_readings(&behind, &[T]), read(&[T]));
+}
+
+#[test]
+fn an_inside_valley_halving_the_turn_reads_one_way() {
+    let state = taller_behind();
+    let halving = SwivelValleyMountain {
+        valley: from_v(50.0),
+        ..valley_from_t(SwivelValleyOn::Front)
+    };
+    assert!(!state.swivel_valley_readings(&halving, &[]).two);
+    let behind = SwivelValleyMountain {
+        valley_on: SwivelValleyOn::Behind,
+        ..halving.clone()
+    };
+    let (a, b) = (landed(&state, &halving), landed(&state, &behind));
+    assert!(!a.is_empty() && a.len() == b.len());
+    assert!(same(&a[0].state, &b[0].state));
+}
+
+#[test]
+fn an_open_swivel_read_behind_takes_its_hinge_as_the_sum() {
+    let state = taller_behind();
+    let op = |valley_on| SwivelValleyMountain {
+        valley: from_v(40.0),
+        mountain: from_v(30.0),
+        kind: SwivelKind::Open,
+        valley_on,
+    };
+    let angle = |u: [f64; 2]| (-u[0]).atan2(u[1]).to_degrees();
+    // Read behind: s = 40°, c = 30°, the hinge b = c + s = 70°.
+    let behind = state
+        .analyse_swivel_valley_mountain(&op(SwivelValleyOn::Behind))
+        .unwrap();
+    assert!((angle(behind.creases[0].direction) - 40.0).abs() < 1e-6);
+    assert!((angle(behind.creases.last().unwrap().direction) - 70.0).abs() < 1e-6);
+    // Read in front: c = 30°, the hinge 40°, s = 10°.
+    let front = state
+        .analyse_swivel_valley_mountain(&op(SwivelValleyOn::Front))
+        .unwrap();
+    assert!((angle(front.creases[0].direction) - 10.0).abs() < 1e-6);
+    assert!(
+        state
+            .swivel_valley_readings(&op(SwivelValleyOn::Front), &[])
+            .two
+    );
+}
+
+#[test]
+fn a_swivel_saved_without_its_valleys_layer_reads_it_in_front() {
+    let front = serde_json::to_value(valley_from_t(SwivelValleyOn::Front)).unwrap();
+    assert!(front.get("valley_on").is_none());
+    let read: SwivelValleyMountain = serde_json::from_value(front).unwrap();
+    assert_eq!(read.valley_on, SwivelValleyOn::Front);
+    let behind = serde_json::to_value(valley_from_t(SwivelValleyOn::Behind)).unwrap();
+    assert_eq!(behind["valley_on"], "behind");
+}
+
+#[test]
+fn a_flap_turned_about_the_end_of_its_hinges_reads_one_way() {
+    let first = swivelled_square(120.0, 200.0);
+    let op = turn(330.0, 50.0, SwivelKind::Open);
+    assert!(first.analyse_swivel_valley_mountain(&op).is_ok());
+    assert!(!first.swivel_valley_readings(&op, &[]).two);
+    let behind = SwivelValleyMountain {
+        valley_on: SwivelValleyOn::Behind,
+        ..op
+    };
+    assert!(first.analyse_swivel_valley_mountain(&behind).is_err());
 }

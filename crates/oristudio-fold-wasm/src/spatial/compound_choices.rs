@@ -2,10 +2,12 @@
 //! standing paper offers an alternative only if it clears the other panels.
 use crate::compound::CompoundAsked;
 use crate::ops_crimp_tuck::{OPENINGS_BUDGET_MS, TUCK_TARGETS_BUDGET_MS, clock::now_ms};
-use crate::ops_squash_family::{SwivelOp, VertexAnalysed, VertexAnalysis};
+use crate::ops_squash_family::{SwivelOp, VertexAnalysed, VertexAnalysis, with_valley_on};
 use crate::resolve::Rejection;
 use crate::wire::{Choices, Op, Refusal, RefusalBody};
-use oristudio_fold::{Direction, ReverseKind, ReverseLandings, SwivelKind, TipFlap};
+use oristudio_fold::{
+    Direction, ReverseKind, ReverseLandings, SwivelKind, SwivelValleyOn, TipFlap,
+};
 
 type Check<'a> = dyn Fn(&Op, &Choices) -> Result<(), Rejection> + 'a;
 
@@ -98,6 +100,19 @@ impl Alternatives<'_> {
         choices: &Choices,
         answer: &mut VertexAnalysed,
     ) -> Result<(), Rejection> {
+        // A swivel's valley read as the answer reads it, which may be the
+        // other layer than asked; then each reading that lands.
+        let op = &match answer.valley_on {
+            Some(reading) => with_valley_on(op, reading),
+            None => op.clone(),
+        };
+        for (&reading, valid) in [SwivelValleyOn::Front, SwivelValleyOn::Behind]
+            .iter()
+            .zip(&mut answer.valleys)
+            .filter(|(_, b)| **b)
+        {
+            *valid = self.test(&with_valley_on(op, reading), choices)?;
+        }
         let mut each = op.clone();
         for (i, valid) in answer.emergents.iter_mut().enumerate().filter(|(_, b)| **b) {
             match (&mut each, &answer.analysis) {

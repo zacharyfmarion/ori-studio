@@ -392,6 +392,7 @@
       "crimpFlap": "Crimp flap {{number}} only",
       "crimpThisFlap": "Crimp this flap only",
       "foldOntoLine": "Fold the edge onto the line instead",
+      "foldThroughPoint": "Fold through the point",
       "foldTo": "Fold to {{angle}}, where it touches",
       "includeFlap": "Include flap {{number}}",
       "includeFlaps_one": "Include the {{count}} flap",
@@ -702,8 +703,16 @@
         "title": "Too close to flat"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "The line runs through points of the paper that are not quite in a straight line, so it cannot go through all of them exactly.",
+          "title": "Points not quite in line"
+        },
         "text": "The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.",
-        "title": "Too close to a point"
+        "title": "Too close to a point",
+        "tooClose": {
+          "text": "The points this line runs through are too close together to set its direction: lined up with them exactly, it would swing past another point of the paper.",
+          "title": "Points too close together"
+        }
       },
       "needsUp": {
         "text": "This fold lays the paper flat somewhere new, and nothing says which side of it should face up.",
@@ -1133,6 +1142,7 @@
         "snapOrFreeTouch": "Points snap to corners, crossings, marks and midpoints: turn on Free point to put one anywhere.",
         "squashFlap": "A flap squashes when its two layers are joined only at its hinge and nothing lies on top of it.",
         "swivelPicture": "The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.",
+        "swivelValleyBehindPicture": "The creases meet at the dot. The valley is the dotted crease, on the layer behind; the crease on the layer you see follows from it and the mountain, and the lit paper moves.",
         "swivelValleyMountainPicture": "The creases meet at the dot. The dotted crease is on the layer behind, and follows from the valley and the mountain; the lit paper moves."
       },
       "otherEnd": {
@@ -1357,6 +1367,12 @@
       "swivelKindCannot": "This kind cannot fold flat here.",
       "swivelOpen": "Open",
       "swivelOpenHelp": "Open swivel: the strip folds up on top",
+      "swivelValley": "Valley on",
+      "swivelValleyBehind": "Layer behind",
+      "swivelValleyBehindHelp": "The valley is the crease on the layer behind the flap; the crease on the layer you see follows",
+      "swivelValleyCannot": "Read on this layer, it cannot fold flat here.",
+      "swivelValleyFront": "Front layer",
+      "swivelValleyFrontHelp": "The valley creases the layer you see; the crease on the layer behind follows",
       "target": "Spine lands on",
       "targetHinge": "The hinge line",
       "targetPoint": "The point clicked",
@@ -1365,6 +1381,7 @@
         "mountainLine": "Mountain line",
         "mountainStep": "Mountain line: {{instruction}}",
         "pickMountain": "Pick the mountain line, from the same point on the folded edge. The crease on the layer behind follows, dotted where it is hidden.",
+        "pickMountainValleyBehind": "Pick the mountain line, from the same point on the folded edge. The valley is the crease on the layer behind, dotted where it is hidden; the crease on the layer you see follows.",
         "pickValley": "Pick the valley line: the flap’s hinge, on the layer you see, from a point on a folded edge into the paper.",
         "pickValleyInside": "Pick the valley line: on the layer you see, from a point on a folded edge into the paper.",
         "takeValley": "Press Enter to take it as the valley.",

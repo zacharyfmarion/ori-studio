@@ -428,11 +428,22 @@ export interface FoldCpJumpOp {
   source?: { documentId: string; revision: string; region?: RegionReference };
   /**
    * How far the step's view turns, degrees clockwise on screen, from the
-   * view of the step it lands after, in (−180, 180]: the Layer order
-   * dialog's Rotate on the import, so no rotate step need follow it. Left
-   * out for none, as every step from before it.
+   * view of the step it lands after — after `turnedOver` — in (−180, 180]:
+   * the Layer order dialog's Rotate on the import, so no rotate step need
+   * follow it. Left out for none, as every step from before it.
    */
   turnDeg?: number;
+  /**
+   * The step's view is turned over side to side from the view of the step
+   * it lands after, as a Turn over step turns it, before `turnDeg` turns it:
+   * the Layer order dialog showed the import from the other side at Apply
+   * (`implementation-plans/fold-import-dialog-side.md`), so no Turn over
+   * step need follow it. Left out for none, as every step from before it; a
+   * build from before it reads the key as unknown and keeps the step locked,
+   * so it is never shown from the side the dialog did not show. Never with
+   * `spatial`.
+   */
+  turnedOver?: true;
   /**
    * The face the step holds still, by a point of it in the sheet frame (y
    * up, as `orderJson`'s witnesses): a spot picked in Edit, kept by the
@@ -794,6 +805,13 @@ export interface FoldLocatedLine {
  * Open, its strip folding up across the valley, unless `swivel` says
  * `'inside'`: the strip tucks under across the mountain.
  *
+ * `valleyOn: 'behind'`: its valley is the crease on the layer behind the
+ * flap instead — the crease a diagram draws as the swivel's valley where it
+ * shows past the front layer's edge — and the front layer's crease between
+ * the valley and the mountain is computed. Written only then; a build before
+ * it reads it as a key it does not know and locks the step rather than fold
+ * the other swivel.
+ *
  * `otherEnd`: a second swivel made with it, at the other end of a crease the
  * two share — the valley across the layer in front, or the crease behind,
  * run on to another folded edge (engine `compound::swivel_pair`) — named by
@@ -808,13 +826,35 @@ export interface FoldSwivelValleyMountainOp {
   valley: FoldLocatedLine;
   mountain: FoldLocatedLine;
   swivel?: 'inside';
+  valleyOn?: 'behind';
   otherEnd?: FoldSwivelOtherEnd;
 }
 
-/** The swivel at the other end of the crease two swivels share: its valley and its mountain. */
+/** The swivel at the other end of the crease two swivels share: its valley and its mountain, and the layer its valley is on. */
 export interface FoldSwivelOtherEnd {
   valley: FoldLocatedLine;
   mountain: FoldLocatedLine;
+  valleyOn?: 'behind';
+}
+
+/** The layer a swivel's valley is on: the one that faces the viewer, or the one behind it. */
+export type FoldSwivelValleyOn = 'front' | 'behind';
+
+/** The layers in the order the engine's answer lists them (`valleys`). */
+export const FOLD_SWIVEL_VALLEYS: readonly FoldSwivelValleyOn[] = ['front', 'behind'];
+
+/** The layer a swivel's valley is on, or its other end's: behind only where it says so. */
+export function swivelValleyOnOf(swivel: { valleyOn?: 'behind' }): FoldSwivelValleyOn {
+  return swivel.valleyOn === 'behind' ? 'behind' : 'front';
+}
+
+/** A swivel, or its other end, with its valley on the layer given: `valleyOn` spelled only behind. */
+export function withSwivelValleyOn<T extends { valleyOn?: 'behind' }>(
+  swivel: T,
+  valleyOn: FoldSwivelValleyOn
+): T {
+  const { valleyOn: _spelled, ...front } = swivel;
+  return (valleyOn === 'behind' ? { ...front, valleyOn } : front) as T;
 }
 
 /** Where a swivel on a folded edge puts the other layer's strip: on top, or tucked between the two layers. */

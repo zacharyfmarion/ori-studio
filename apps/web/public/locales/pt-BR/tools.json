@@ -403,6 +403,7 @@
       "crimpFlap": "Fazer crimp só na aba {{number}}",
       "crimpThisFlap": "Fazer crimp só nesta aba",
       "foldOntoLine": "Dobrar a borda sobre a linha em vez disso",
+      "foldThroughPoint": "Dobrar passando pelo ponto",
       "foldTo": "Dobrar até {{angle}}, onde encosta",
       "includeFlap": "Incluir a aba {{number}}",
       "includeFlaps_one": "Incluir {{count}} aba",
@@ -722,8 +723,16 @@
         "title": "Perto demais do plano"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "A linha passa por pontos do papel que não estão exatamente em linha reta, então não consegue passar exatamente por todos eles.",
+          "title": "Pontos não exatamente alinhados"
+        },
         "text": "A linha passa logo ao lado de um ponto do papel: perto demais para dobrar com precisão, longe demais para passar por ele.",
-        "title": "Perto demais de um ponto"
+        "title": "Perto demais de um ponto",
+        "tooClose": {
+          "text": "Os pontos por onde esta linha passa estão perto demais entre si para definir sua direção: alinhada exatamente a eles, ela giraria para além de outro ponto do papel.",
+          "title": "Pontos perto demais entre si"
+        }
       },
       "needsUp": {
         "text": "Esta dobra deixa o papel plano em outro lugar, e nada diz qual lado deve ficar para cima.",
@@ -1159,6 +1168,7 @@
         "snapOrFreeTouch": "Os pontos se ajustam a cantos, cruzamentos, marcas e pontos médios: ative Ponto livre para colocar um em qualquer lugar.",
         "squashFlap": "Uma aba se achata quando suas duas camadas estão unidas só pela dobradiça e nada está por cima dela.",
         "swivelPicture": "Os vincos se encontram no ponto, a borda pousa na linha grossa e o papel aceso se move.",
+        "swivelValleyBehindPicture": "Os vincos se encontram no ponto. O vale é o vinco pontilhado, na camada de trás; o vinco da camada que você vê decorre dele e da montanha, e o papel aceso se move.",
         "swivelValleyMountainPicture": "Os vincos se encontram no ponto. O vinco pontilhado está na camada de trás e decorre do vale e da montanha; o papel aceso se move."
       },
       "otherEnd": {
@@ -1383,6 +1393,12 @@
       "swivelKindCannot": "Este tipo não fica plano aqui.",
       "swivelOpen": "Aberta",
       "swivelOpenHelp": "Dobra giratória aberta: a faixa dobra por cima",
+      "swivelValley": "Vale na",
+      "swivelValleyBehind": "Camada de trás",
+      "swivelValleyBehindHelp": "O vale é o vinco na camada atrás da aba; o vinco na camada que você vê decorre dele",
+      "swivelValleyCannot": "Lido nesta camada, não fica plano aqui.",
+      "swivelValleyFront": "Camada da frente",
+      "swivelValleyFrontHelp": "O vale vinca a camada que você vê; o vinco na camada de trás decorre dele",
       "target": "A lombada cai em",
       "targetHinge": "A linha da dobradiça",
       "targetPoint": "O ponto clicado",
@@ -1391,6 +1407,7 @@
         "mountainLine": "Linha de montanha",
         "mountainStep": "Linha de montanha: {{instruction}}",
         "pickMountain": "Escolha a linha de montanha, a partir do mesmo ponto na borda dobrada. O vinco na camada de trás decorre delas, pontilhado onde fica escondido.",
+        "pickMountainValleyBehind": "Escolha a linha de montanha, a partir do mesmo ponto na borda dobrada. O vale é o vinco na camada de trás, pontilhado onde fica escondido; o vinco na camada que você vê decorre deles.",
         "pickValley": "Escolha a linha de vale: a dobradiça da aba, na camada que você vê, de um ponto numa borda dobrada para dentro do papel.",
         "pickValleyInside": "Escolha a linha de vale: na camada que você vê, de um ponto numa borda dobrada para dentro do papel.",
         "takeValley": "Pressione Enter para usá-la como vale.",

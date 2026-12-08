@@ -403,6 +403,7 @@
       "crimpFlap": "Faire le crimp seulement sur le rabat {{number}}",
       "crimpThisFlap": "Faire le crimp seulement sur ce rabat",
       "foldOntoLine": "Plier plutôt le bord sur la ligne",
+      "foldThroughPoint": "Plier en passant par le point",
       "foldTo": "Plier jusqu’à {{angle}}, au contact",
       "includeFlap": "Inclure le rabat {{number}}",
       "includeFlaps_one": "Inclure {{count}} rabat",
@@ -722,8 +723,16 @@
         "title": "Trop près du plat"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "La ligne passe par des points du papier qui ne sont pas tout à fait en ligne droite : elle ne peut donc pas passer exactement par tous.",
+          "title": "Points pas tout à fait alignés"
+        },
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
-        "title": "Trop près d’un point"
+        "title": "Trop près d’un point",
+        "tooClose": {
+          "text": "Les points par lesquels passe cette ligne sont trop rapprochés pour fixer sa direction : alignée exactement sur eux, elle pivoterait au-delà d’un autre point du papier.",
+          "title": "Points trop rapprochés"
+        }
       },
       "needsUp": {
         "text": "Ce pli pose le papier à plat ailleurs, et rien n’indique quelle face doit être en haut.",
@@ -1159,6 +1168,7 @@
         "snapOrFreeTouch": "Les points s’accrochent aux coins, aux croisements, aux repères et aux milieux : activez Point libre pour en poser un n’importe où.",
         "squashFlap": "Un rabat s’écrase quand ses deux couches ne sont reliées que par sa charnière et que rien ne repose dessus.",
         "swivelPicture": "Les plis se rejoignent au point, le bord se pose sur le trait gras, et le papier éclairé bouge.",
+        "swivelValleyBehindPicture": "Les plis se rejoignent au point. La vallée est le pli en pointillé, sur la couche de derrière ; le pli sur la couche visible découle de celle-ci et de la montagne, et le papier éclairé bouge.",
         "swivelValleyMountainPicture": "Les plis se rejoignent au point. Le pli en pointillé est sur la couche de derrière et découle de la vallée et de la montagne ; le papier éclairé bouge."
       },
       "otherEnd": {
@@ -1383,6 +1393,12 @@
       "swivelKindCannot": "Ce type ne peut pas se plier à plat ici.",
       "swivelOpen": "Ouvert",
       "swivelOpenHelp": "Pli pivot ouvert : la bande se replie par-dessus",
+      "swivelValley": "Vallée sur",
+      "swivelValleyBehind": "Couche de derrière",
+      "swivelValleyBehindHelp": "La vallée est le pli sur la couche derrière le rabat ; le pli sur la couche visible en découle",
+      "swivelValleyCannot": "Lue sur cette couche, elle ne peut pas se plier à plat ici.",
+      "swivelValleyFront": "Couche de devant",
+      "swivelValleyFrontHelp": "La vallée plie la couche visible ; le pli sur la couche de derrière en découle",
       "target": "Le dos se pose sur",
       "targetHinge": "La ligne de charnière",
       "targetPoint": "Le point cliqué",
@@ -1391,6 +1407,7 @@
         "mountainLine": "Ligne de montagne",
         "mountainStep": "Ligne de montagne : {{instruction}}",
         "pickMountain": "Choisissez la ligne de montagne, depuis le même point du bord plié. Le pli sur la couche de derrière en découle, en pointillé là où il est caché.",
+        "pickMountainValleyBehind": "Choisissez la ligne de montagne, depuis le même point du bord plié. La vallée est le pli sur la couche de derrière, en pointillé là où il est caché ; le pli sur la couche visible en découle.",
         "pickValley": "Choisissez la ligne de vallée : la charnière du rabat, sur la couche visible, depuis un point d’un bord plié vers l’intérieur du papier.",
         "pickValleyInside": "Choisissez la ligne de vallée : sur la couche visible, depuis un point d’un bord plié vers l’intérieur du papier.",
         "takeValley": "Appuyez sur Entrée pour la prendre comme vallée.",

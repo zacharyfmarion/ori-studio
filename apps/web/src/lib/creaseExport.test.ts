@@ -9,8 +9,14 @@ import type {
 } from '../engine/oristudioCpTypes';
 import {
   buildCreaseExportArtwork,
+  clampCreaseExportLineWidth,
+  clampCreaseExportPointSize,
   composeCreaseExportSvg,
+  CREASE_EXPORT_MIN_LINE_WIDTH,
+  CREASE_EXPORT_SIZE_STEP,
   creaseExportGridSource,
+  creaseExportPngSize,
+  creaseExportPngSizes,
   creaseExportPaperStyle,
   foldProjector,
   serializeCreasePatternSvg,
@@ -37,8 +43,9 @@ import { hexToRgbColor, mixHexColors } from './rgbColor';
 import {
   ORISTUDIO_CP_LINE_STYLES,
   ORISTUDIO_CP_MAX_LINE_WIDTH,
-  ORISTUDIO_CP_MIN_LINE_WIDTH,
+  ORISTUDIO_CP_MAX_POINT_SIZE,
 } from './creasePatternViewport';
+import { APPLE_MOBILE_PNG_CANVAS_LIMIT, DESKTOP_PNG_CANVAS_LIMIT } from './paper/pngCanvasLimits';
 
 const countLines = (svg: string) => svg.match(/<line /g)?.length ?? 0;
 
@@ -199,20 +206,25 @@ describe('crease pattern export', () => {
    * stroke width past each end of each mark, so a dash's marks grow by the
    * stroke width and its gaps shrink by it — a cap is decoration on two ends of
    * a stroke until a dash gives the stroke 2n of them, and then it is the
-   * pattern. The line-width slider reaches 8, where the stroke is 17.07 units
-   * against the undecided dash's 9.96-unit gaps.
+   * pattern. The line width reaches 8, where the stroke is 17.07 units against
+   * the undecided dash's 9.96-unit gaps.
    *
-   * So what is swept here is what a renderer paints, across the whole slider.
-   * The model is the SVG cap rule and nothing else — painted mark = run +
+   * So what is swept here is what a renderer paints, at every width the export
+   * offers. The model is the SVG cap rule and nothing else — painted mark = run +
    * extend, painted gap = gap - extend, extend = the stroke width under a round
    * cap and zero under butt — and it was checked against Chromium rasterizing
    * these very files at 1024 px: 100% ink at widths 5-8 under the round cap,
    * and 31.5% (the pattern's 30%, plus antialiasing) at every width under butt.
    */
   describe('what the export paints, not what it emits', () => {
+    // Every width the export's stepper lands on: each quarter from the thinnest to the widest.
     const LINE_WIDTHS = Array.from(
-      { length: ORISTUDIO_CP_MAX_LINE_WIDTH - ORISTUDIO_CP_MIN_LINE_WIDTH + 1 },
-      (_, index) => ORISTUDIO_CP_MIN_LINE_WIDTH + index
+      {
+        length:
+          (ORISTUDIO_CP_MAX_LINE_WIDTH - CREASE_EXPORT_MIN_LINE_WIDTH) / CREASE_EXPORT_SIZE_STEP +
+          1,
+      },
+      (_, index) => CREASE_EXPORT_MIN_LINE_WIDTH + index * CREASE_EXPORT_SIZE_STEP
     );
 
     /** One of every dash the export can draw: mountain, valley, undecided, hint. */
@@ -293,7 +305,7 @@ describe('crease pattern export', () => {
       });
     };
 
-    it('leaves a gap in every dash it draws, at every width the slider offers', () => {
+    it('leaves a gap in every dash it draws, at every width the stepper offers', () => {
       // The one that would have caught it. An undecided crease that paints
       // solid is a shared picture claiming a crease the user has not decided;
       // the same closure takes the mountain chain from width 2, where a
@@ -686,6 +698,107 @@ function clipLoops(svg: string): { x: number; y: number }[][] {
         })
     );
 }
+
+describe('crease pattern export line width and point size', () => {
+  it('takes a typed width to the nearest quarter, from a quarter to the widest', () => {
+    expect(CREASE_EXPORT_SIZE_STEP).toBe(0.25);
+    expect(clampCreaseExportLineWidth(0.3)).toBe(0.25);
+    expect(clampCreaseExportLineWidth(0.4)).toBe(0.5);
+    expect(clampCreaseExportLineWidth(1.4)).toBe(1.5);
+    expect(clampCreaseExportLineWidth(0)).toBe(CREASE_EXPORT_MIN_LINE_WIDTH);
+    expect(clampCreaseExportLineWidth(99)).toBe(ORISTUDIO_CP_MAX_LINE_WIDTH);
+    expect(clampCreaseExportLineWidth(Number.NaN)).toBe(DEFAULT_CREASE_EXPORT_OPTIONS.lineWidth);
+  });
+
+  it('takes a typed point size to the nearest quarter, from none to the largest', () => {
+    expect(clampCreaseExportPointSize(0.3)).toBe(0.25);
+    expect(clampCreaseExportPointSize(2.6)).toBe(2.5);
+    expect(clampCreaseExportPointSize(-1)).toBe(0);
+    expect(clampCreaseExportPointSize(99)).toBe(ORISTUDIO_CP_MAX_POINT_SIZE);
+    expect(clampCreaseExportPointSize(Number.NaN)).toBe(0);
+  });
+
+  it('draws every quarter thinner than the one above it, down to 0.53 units', () => {
+    // The stroke has a floor of half a unit: the quarters are the widths above it.
+    const fold = twoPatternFold();
+    const segments = segmentFoldDocument(fold);
+    const mountainWidth = (lineWidth: number) => {
+      const svg = serializeCreasePatternSvg(fold, segments, {
+        ...DEFAULT_CREASE_EXPORT_OPTIONS,
+        lineStyle: 'color',
+        lineWidth,
+      });
+      return Number(/stroke="#ff4d5d" stroke-width="([\d.]+)"/.exec(svg)?.[1]);
+    };
+    expect([0.25, 0.5, 0.75, 1].map(mountainWidth)).toEqual([0.53, 1.07, 1.6, 2.13]);
+  });
+
+  it('draws a point at a quarter size, smaller than one at a half', () => {
+    const fold = twoPatternFold();
+    const segments = segmentFoldDocument(fold);
+    const pointRadius = (pointSize: number) => {
+      const svg = serializeCreasePatternSvg(fold, segments, {
+        ...DEFAULT_CREASE_EXPORT_OPTIONS,
+        pointSize,
+      });
+      return Number(/<circle [^>]*r="([\d.]+)"/.exec(svg)?.[1]);
+    };
+    expect(pointRadius(0.25)).toBeGreaterThan(0);
+    expect(pointRadius(0.25)).toBeLessThan(pointRadius(0.5));
+  });
+});
+
+describe('crease pattern PNG size', () => {
+  const square = { width: 1024, height: 1024 };
+
+  it('saves at the page’s own size unless a larger one is picked', () => {
+    expect(DEFAULT_CREASE_EXPORT_OPTIONS.pngScale).toBe(1);
+    expect(creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT, 1)).toEqual({
+      width: 1024,
+      height: 1024,
+      scale: 1,
+    });
+    expect(creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT, 4)).toEqual({
+      width: 4096,
+      height: 4096,
+      scale: 4,
+    });
+  });
+
+  it('offers every size up to four times where the canvas has room', () => {
+    expect(
+      creaseExportPngSizes(square, DESKTOP_PNG_CANVAS_LIMIT).map((size) => size.width)
+    ).toEqual([1024, 2048, 3072, 4096]);
+    // An iPhone's or iPad's canvas holds a plain page at four times too.
+    expect(
+      creaseExportPngSizes(square, APPLE_MOBILE_PNG_CANVAS_LIMIT).map((size) => size.scale)
+    ).toEqual([1, 2, 3, 4]);
+  });
+
+  it('offers only what the canvas holds, and saves a larger pick at the largest of those', () => {
+    // A captioned page is taller than it is wide: at four times it is past an
+    // iPhone's area, at three it fits.
+    const captioned = { width: 1024, height: 1300 };
+    expect(
+      creaseExportPngSizes(captioned, APPLE_MOBILE_PNG_CANVAS_LIMIT).map((size) => size.scale)
+    ).toEqual([1, 2, 3]);
+    expect(creaseExportPngSize(captioned, APPLE_MOBILE_PNG_CANVAS_LIMIT, 4)).toEqual({
+      width: 3072,
+      height: 3900,
+      scale: 3,
+    });
+    expect(creaseExportPngSize(captioned, DESKTOP_PNG_CANVAS_LIMIT, 4).scale).toBe(4);
+    // A folded figure beside the pattern doubles the page's width.
+    const withFigure = { width: 2100, height: 1300 };
+    expect(creaseExportPngSize(withFigure, APPLE_MOBILE_PNG_CANVAS_LIMIT, 4).scale).toBe(2);
+  });
+
+  it('always offers the page’s own size, which every page has been saved at', () => {
+    const tiny = { maxSide: 1500, maxArea: 1500 * 1500 };
+    expect(creaseExportPngSizes(square, tiny).map((size) => size.scale)).toEqual([1]);
+    expect(creaseExportPngSize(square, tiny, 4)).toEqual({ width: 1024, height: 1024, scale: 1 });
+  });
+});
 
 describe('crease pattern export grid', () => {
   it('draws the document grid when asked', () => {

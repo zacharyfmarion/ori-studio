@@ -423,7 +423,8 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['turn', new Set(['kind', 'axis'])],
   ['rotate', new Set(['kind', 'rotate'])],
   // `heldAt`, which no build before it knew: the face a first import holds still;
-  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state.
+  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state;
+  // `turnedOver`, one the Layer order dialog showed from the other side.
   [
     'cp-jump',
     new Set([
@@ -433,6 +434,7 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
       'origin',
       'source',
       'turnDeg',
+      'turnedOver',
       'heldAt',
       'up',
       'spatial',
@@ -485,7 +487,8 @@ const SWIVEL_EDGE_KEYS = new Set([
 
 /**
  * A swivel by its valley and mountain's keys (`FoldSwivelValleyMountainOp`):
- * no direction; `otherEnd`, which no build before it knew, its second swivel.
+ * no direction; `valleyOn` and `otherEnd`, which no build before each knew,
+ * its valley's layer and its second swivel.
  */
 const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set([
   'plane',
@@ -494,11 +497,12 @@ const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set([
   'valley',
   'mountain',
   'swivel',
+  'valleyOn',
   'otherEnd',
 ]);
 
-/** The keys of a swivel's other end (`FoldSwivelOtherEnd`): its own two lines; its kind is the first's. */
-const SWIVEL_OTHER_END_KEYS = new Set(['valley', 'mountain']);
+/** The keys of a swivel's other end (`FoldSwivelOtherEnd`): its own two lines and its valley's layer; its kind is the first's. */
+const SWIVEL_OTHER_END_KEYS = new Set(['valley', 'mountain', 'valleyOn']);
 
 /** The keys this build knows for an op: its kind's, or its form's when its kind has several. */
 function opKeys(value: Record<string, unknown>, kind: string): ReadonlySet<string> | undefined {
@@ -677,6 +681,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       ) {
         return null;
       }
+      // The dialog's Side on the import: turned over says so with `true` alone.
+      const { turnedOver } = value;
+      if (turnedOver !== undefined && turnedOver !== true) return null;
       // The face it holds still: a sheet point, two finite numbers. One that does not read
       // would land the step from another face than its author's, so the step locks instead.
       const heldAt = value.heldAt === undefined ? undefined : readPoint(value.heldAt);
@@ -684,9 +691,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // After a 3D state, the side of the root face that faces the viewer.
       const up = value.up === undefined ? undefined : readPaperSide(value.up);
       if (up === null) return null;
-      // A step that lands a 3D state says so with `true` alone, and is never turned.
+      // A step that lands a 3D state says so with `true` alone, and is never turned, nor turned over.
       const { spatial } = value;
-      if (spatial !== undefined && (spatial !== true || turnDeg)) return null;
+      if (spatial !== undefined && (spatial !== true || turnDeg || turnedOver)) return null;
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
         ? {
             kind,
@@ -703,6 +710,7 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
                 }
               : {}),
             ...(turnDeg ? { turnDeg } : {}),
+            ...(turnedOver ? { turnedOver } : {}),
             ...(heldAt ? { heldAt } : {}),
             ...(up ? { up } : {}),
             ...(spatial ? { spatial } : {}),
@@ -912,28 +920,45 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
   }
 }
 
+/** A swivel's valley's layer as written: `'behind'`, the only value it is written with, or none. */
+function readsValleyOn(value: Record<string, unknown>): boolean {
+  return value.valleyOn === undefined || value.valleyOn === 'behind';
+}
+
+/** `valleyOn` as read, spelled only behind. */
+function valleyOnRead(value: Record<string, unknown>): { valleyOn?: 'behind' } {
+  return value.valleyOn === 'behind' ? { valleyOn: 'behind' } : {};
+}
+
 /**
  * A swivel by its valley and mountain (`via: 'valley-mountain'`): each line
  * as a fold's line is located, an axiom's with its root; `swivel: 'inside'`
- * for the inside swivel, the only value it is written with. No direction.
- * Its other end, when it has one, its two lines read the same way: one that
- * does not read, or names anything else, does not read the op.
+ * for the inside swivel and `valleyOn: 'behind'` for a valley on the layer
+ * behind, the only values they are written with. No direction. Its other
+ * end, when it has one, its two lines and its valley's layer read the same
+ * way: one that does not read, or names anything else, does not read the op.
  */
 function readSwivelValleyMountainOp(
   value: Record<string, unknown>
 ): FoldSwivelValleyMountainOp | null {
   const valley = readLocatedLine(value.valley);
   const mountain = readLocatedLine(value.mountain);
-  if (!valley || !mountain || (value.swivel !== undefined && value.swivel !== 'inside'))
+  if (
+    !valley ||
+    !mountain ||
+    (value.swivel !== undefined && value.swivel !== 'inside') ||
+    !readsValleyOn(value)
+  )
     return null;
   let otherEnd: FoldSwivelOtherEnd | undefined;
   if (value.otherEnd !== undefined) {
     const other = value.otherEnd;
-    if (!isRecord(other) || hasNewerKey(other, SWIVEL_OTHER_END_KEYS)) return null;
+    if (!isRecord(other) || hasNewerKey(other, SWIVEL_OTHER_END_KEYS) || !readsValleyOn(other))
+      return null;
     const otherValley = readLocatedLine(other.valley);
     const otherMountain = readLocatedLine(other.mountain);
     if (!otherValley || !otherMountain) return null;
-    otherEnd = { valley: otherValley, mountain: otherMountain };
+    otherEnd = { valley: otherValley, mountain: otherMountain, ...valleyOnRead(other) };
   }
   return {
     kind: 'swivel',
@@ -941,6 +966,7 @@ function readSwivelValleyMountainOp(
     valley,
     mountain,
     ...(value.swivel === 'inside' ? { swivel: 'inside' as const } : {}),
+    ...valleyOnRead(value),
     ...(otherEnd ? { otherEnd } : {}),
   };
 }
@@ -1557,6 +1583,7 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         origin: op.origin,
         ...(op.source ? { source: { ...op.source } } : {}),
         ...(op.turnDeg ? { turnDeg: op.turnDeg } : {}),
+        ...(op.turnedOver ? { turnedOver: true } : {}),
         ...(op.heldAt ? { heldAt: writePoint(op.heldAt) } : {}),
         ...(op.up ? { up: op.up } : {}),
         ...(op.spatial ? { spatial: true } : {}),
@@ -1696,11 +1723,14 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
           valley: writeLocatedLine(op.valley),
           mountain: writeLocatedLine(op.mountain),
           ...(op.swivel === 'inside' ? { swivel: op.swivel } : {}),
+          // A valley on the layer behind only: one in front is written as it always was.
+          ...(op.valleyOn === 'behind' ? { valleyOn: op.valleyOn } : {}),
           ...(op.otherEnd
             ? {
                 otherEnd: {
                   valley: writeLocatedLine(op.otherEnd.valley),
                   mountain: writeLocatedLine(op.otherEnd.mountain),
+                  ...(op.otherEnd.valleyOn === 'behind' ? { valleyOn: op.otherEnd.valleyOn } : {}),
                 },
               }
             : {}),
