@@ -7,17 +7,22 @@ import type {
   FoldRingFocus,
   FoldRingFocusStore,
 } from '../../../fold/canvas/placed/useFoldRotateRings';
-import { foldRingsSource, type FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import {
+  foldRingsSource,
+  type FoldRingsBinding,
+  type FoldRingsSource,
+} from '../../../fold/tools/rotate/foldRingsSource';
 import { FOLD_TURN_NONE } from '../../../fold/tools/rotate/foldTurnGimbal';
 import { FoldRotateRingsOver, FoldRotateRingsUnder } from './FoldRotateRings';
 
 /**
  * The rings' two canvases are drawn only when what they show changes
  * (`implementation-plans/fold-3d-hold-still.md`, stage 4): a frame that moves
- * the rings, the ring lit, the ring taken in hand or let go. Never the frame
- * on screen said again with each camera an orbit asks for, and never the
- * pointer moving along a ring, which moves the pill alone. Chromium flushes a
- * 2D canvas to the GPU process after every task that draws on it.
+ * the rings, the ring lit, the ring taken in hand or let go, the theme's inks,
+ * or the canvas's width on screen, which the strokes' widths are given in.
+ * Never the frame on screen said again with each camera an orbit asks for, and
+ * never the pointer moving along a ring, which moves the pill alone. Chromium
+ * flushes a 2D canvas to the GPU process after every task that draws on it.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,13 +37,23 @@ const cameraAt = (yaw: number): CameraUniforms => ({
   camDist: 4,
 });
 
-/** Each canvas's draws, seen as the clear each one starts with, and its strokes. */
-const draws = new Map<HTMLCanvasElement, { clears: number; strokes: number }>();
+/** A stroke as its canvas was asked for it: the ink and the width it was drawn in. */
+interface Stroke {
+  ink: string;
+  width: number;
+}
 
+/** Each canvas's draws, seen as the clear each one starts with, and its strokes. */
+const draws = new Map<HTMLCanvasElement, { clears: number; strokes: Stroke[] }>();
+const contexts = new Map<HTMLCanvasElement, CanvasRenderingContext2D>();
+
+/** A canvas's 2D context, the same one at every ask as a browser's is, recording what it is asked to draw. */
 function recordingContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const count = { clears: 0, strokes: 0 };
+  const kept = contexts.get(canvas);
+  if (kept) return kept;
+  const count = { clears: 0, strokes: [] as Stroke[] };
   draws.set(canvas, count);
-  return {
+  const context = {
     lineCap: 'butt',
     lineJoin: 'miter',
     strokeStyle: '',
@@ -51,19 +66,47 @@ function recordingContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
     moveTo: () => undefined,
     lineTo: () => undefined,
     stroke: () => {
-      count.strokes += 1;
+      count.strokes.push({ ink: context.strokeStyle, width: context.lineWidth });
     },
     clearRect: () => {
       count.clears += 1;
     },
-  } as unknown as CanvasRenderingContext2D;
+  };
+  const recording = context as unknown as CanvasRenderingContext2D;
+  contexts.set(canvas, recording);
+  return recording;
 }
+
+/**
+ * The theme's ring inks, as the rings read them off their canvas's computed
+ * style: jsdom loads no stylesheet. Asked at each read, so a test can change
+ * the theme between two.
+ */
+function stubInks(inks: () => Record<string, string>): void {
+  const computed = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+    element instanceof HTMLCanvasElement
+      ? ({
+          getPropertyValue: (name: string) => inks()[name] ?? '',
+        } as unknown as CSSStyleDeclaration)
+      : computed(element, pseudo)
+  );
+}
+
+/** Each ring's ink in `theme`, named by the theme, so a stroke says which it was drawn in. */
+const themeInks = (theme: string): Record<string, string> => ({
+  '--ring-front-back': `${theme} front/back`,
+  '--ring-left-right': `${theme} left/right`,
+  '--ring-spin': `${theme} spin`,
+  '--ring-core': `${theme} core`,
+});
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 beforeEach(() => {
   draws.clear();
+  contexts.clear();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement
   ) {
@@ -111,18 +154,35 @@ function mount() {
     release: () => undefined,
   };
   const focus = focusStore();
-  act(() =>
-    root?.render(
-      <>
-        <FoldRotateRingsUnder binding={binding} focus={focus} inkKey="light" />
-        <FoldRotateRingsOver binding={binding} focus={focus} inkKey="light" />
-      </>
-    )
-  );
+  /** Both halves, rendered as the pane renders them; `inkKey` names the theme. */
+  const render = (inkKey: string) =>
+    act(() =>
+      root?.render(
+        <>
+          <FoldRotateRingsUnder binding={binding} focus={focus} inkKey={inkKey} />
+          <FoldRotateRingsOver binding={binding} focus={focus} inkKey={inkKey} />
+        </>
+      )
+    );
+  render('light');
   const near = host!.querySelector<HTMLCanvasElement>('canvas[data-fold-rings="near"]')!;
   const far = host!.querySelector<HTMLCanvasElement>('canvas[data-fold-rings="far"]')!;
   const counts = () => [draws.get(near)!.clears, draws.get(far)!.clears];
-  return { source, focus, near, far, counts };
+  return { source, focus, render, near, far, counts };
+}
+
+/** A frame painted at `yaw`, asked for with the rings up, as the pane does it. */
+function paintAt(source: FoldRingsSource, yaw: number): void {
+  const camera = cameraAt(yaw);
+  act(() => {
+    source.asked(
+      camera.rotation,
+      foldOrbitRotation({ yaw, pitch: -1, roll: 0 }),
+      FOLD_TURN_NONE,
+      1
+    );
+    source.painted(camera);
+  });
 }
 
 describe('the rings’ canvases', () => {
@@ -167,16 +227,7 @@ describe('the rings’ canvases', () => {
 
   it('draw when the ring lit, or in hand, changes; never for the pointer moving along it', () => {
     const { source, focus, counts } = mount();
-    const camera = cameraAt(0.5);
-    act(() => {
-      source.asked(
-        camera.rotation,
-        foldOrbitRotation({ yaw: 0.5, pitch: -1, roll: 0 }),
-        FOLD_TURN_NONE,
-        1
-      );
-      source.painted(camera);
-    });
+    paintAt(source, 0.5);
     expect(counts()).toEqual([2, 2]);
     act(() => focus.set({ ring: 'spin', dragging: false, x: 10, y: 10 }));
     expect(counts()).toEqual([3, 3]);
@@ -201,21 +252,58 @@ describe('the rings’ canvases', () => {
 
   it('draw the rings again on a context the browser restored blank', () => {
     const { source, near, counts } = mount();
-    const camera = cameraAt(0.7);
-    act(() => {
-      source.asked(
-        camera.rotation,
-        foldOrbitRotation({ yaw: 0.7, pitch: -1, roll: 0 }),
-        FOLD_TURN_NONE,
-        1
-      );
-      source.painted(camera);
-    });
-    const strokes = draws.get(near)!.strokes;
+    paintAt(source, 0.7);
+    const strokes = draws.get(near)!.strokes.length;
     act(() => {
       near.dispatchEvent(new Event('contextrestored'));
     });
     expect(counts()).toEqual([3, 2]);
-    expect(draws.get(near)!.strokes).toBe(2 * strokes);
+    expect(draws.get(near)!.strokes.length).toBe(2 * strokes);
+  });
+
+  it('draw again in the new inks when the theme changes, and not for a render that changes nothing', () => {
+    let theme = 'light';
+    stubInks(() => themeInks(theme));
+    const { source, render, near, far, counts } = mount();
+    paintAt(source, 0.5);
+    expect(counts()).toEqual([2, 2]);
+    const light = [near, far].map((canvas) => [...draws.get(canvas)!.strokes]);
+    for (const strokes of light) {
+      expect(strokes.length).toBeGreaterThan(0);
+      for (const { ink } of strokes) expect(ink).toMatch(/^light /);
+    }
+    // The theme changes: the pane renders both halves with its new key.
+    theme = 'dark';
+    render('dark');
+    expect(counts()).toEqual([3, 3]);
+    [near, far].forEach((canvas, k) => {
+      const before = light[k]!;
+      const again = draws.get(canvas)!.strokes.slice(before.length);
+      expect(again).toEqual(
+        before.map((stroke) => ({ ...stroke, ink: stroke.ink.replace(/^light /, 'dark ') }))
+      );
+    });
+    render('dark');
+    expect(counts()).toEqual([3, 3]);
+  });
+
+  it('draw the near half again when its width on screen changes, then not for the pointer alone', () => {
+    const { source, focus, near, counts } = mount();
+    paintAt(source, 0.5);
+    const start = draws.get(near)!.strokes.length;
+    act(() => focus.set({ ring: 'spin', dragging: false, x: 10, y: 10 }));
+    expect(counts()).toEqual([3, 3]);
+    const lit = draws.get(near)!.strokes.slice(start);
+    // jsdom lays nothing out, so the canvas was 0 px wide on screen and drawn at 1 drawn px a CSS px.
+    // Now the near canvas is laid out 400 px wide, and the pointer moves along the ring lit.
+    Object.defineProperty(near, 'clientWidth', { configurable: true, value: 400 });
+    act(() => focus.set({ ring: 'spin', dragging: false, x: 14, y: 11 }));
+    expect(counts()).toEqual([4, 3]);
+    // The camera's 800 drawn px over 400 CSS px: every width twice what it was.
+    expect(draws.get(near)!.strokes.slice(start + lit.length)).toEqual(
+      lit.map((stroke) => ({ ...stroke, width: 2 * stroke.width }))
+    );
+    act(() => focus.set({ ring: 'spin', dragging: false, x: 18, y: 12 }));
+    expect(counts()).toEqual([4, 3]);
   });
 });
