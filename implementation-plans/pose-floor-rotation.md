@@ -740,26 +740,68 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Agent E — Turn Model in Pose (2–3 agent-days, on C and D)
 
-- [ ] The store: `diagramPoseTurnModel`, scoped, reset when a step opens from the list.
-- [ ] The catalog: the `'turn-model'` toggle after Set Upright; never waits; held without a live view. The `RotateCw` icon.
-- [ ] `diagram/capture/poseTurn.ts`: `poseTurnOrient`, `poseTurnOf`, the zero rule (L11), the memo (L12). Unit-tested, round trips included.
-- [ ] The rest pose: none for an Edit-linked step, `held.home.orient` for a Fold step (`FoldStep3dPose` gains it).
-- [ ] `diagram/capture/usePoseTurn.ts` and `openPoseTurn.ts`; the view's rings through the underlay and the overlay slot; the gesture slot; the CPU coverage test (L20); the stage hint.
-- [ ] Confirm the rings' centre and radius against the runtime (L24).
-- [ ] The Step pane's fields after the step's other Pose rows, disabled until the live view is up (L8).
-- [ ] Escape: the ring drag's cancel registered; Turn Model's rung (L10).
-- [ ] Analytics: `turn_model` with `input`, through both commit paths; `events.ts`, `trackDiagram.ts`, `docs/analytics.md:396`.
-- [ ] Words: three keys in nine locales; `i18n:stamp`.
-- [ ] Tests, for both step kinds:
-  - [ ] One ring drag is one undo step.
-  - [ ] Escape mid-drag leaves no step.
-  - [ ] A field commit within the rest is one step.
-  - [ ] A turn back to 0 writes no orient on an Edit-linked step, and the home orient on a Fold step.
-  - [ ] Reset and View From Above drop the turn; the cube's Top and the Other Side keep it.
-  - [ ] Set Upright re-reads the fields.
-  - [ ] The count is sent once per capture.
-- [ ] The bench: the `poseRingDrag` row and Pose's ring captures.
-- [ ] Push `claude/pose-floor-rotation-e`.
+- [x] The store: `diagramPoseTurnModel`, scoped, reset when a step opens from the list. 41a057ad9. It is one of the Diagram's scoped keys (`diagramState.ts:49`). `openDiagramStep` puts it down only when the detail was closed (`diagramSlice.ts:828`), so walking the steps and switching between Pose and Annotate keep it. It is view state: never history, never unsaved work (`store.test.ts:11592`). Escape asks `isDiagramTurningModel` (`diagramState.ts:97`), not the flag.
+- [x] The catalog: the `'turn-model'` toggle after Set Upright; never waits; held without a live view. The `RotateCw` icon. e5d0a7581, `diagramLinkedPoseActions.ts:367-380`.
+  - It sits between Set Upright and Spread Layers, on a folded-3d step only, with `waits: false`.
+  - It is held only from turning on while no live view shows, never from turning off, as Spread Layers is, so it can always be put down.
+  - `DiagramLinkedPoseControls.tsx:43` gives it `RotateCw`.
+- [x] `diagram/capture/poseTurn.ts`: `poseTurnOrient`, `poseTurnOf`, the zero rule (L11), the memo (L12). Unit-tested, round trips included. e5d0a7581.
+  - `poseTurnOrient` (:41) returns `rest` itself for a zero turn.
+  - `poseTurnShown` (:67) keeps the angles last set while `poseTurnOrient(memo, rest)` matches the orient to 1e-9.
+  - 13 tests in `poseTurn.test.ts`, including round trips from no orient and from a rest pose.
+- [x] The rest pose: none for an Edit-linked step, `held.home.orient` for a Fold step (`FoldStep3dPose` gains it). e5d0a7581. `FoldStep3dPose.rest` (`useFoldStep3dPose.ts:65`) is `held?.home.orient` (:268), and the Edit-linked hook passes none. `DiagramStepDetail.fold3d.test.tsx:345` checks that the view is handed the state's home orient.
+- [x] `diagram/capture/usePoseTurn.ts` and `openPoseTurn.ts`; the view's rings through the underlay and the overlay slot; the gesture slot; the CPU coverage test (L20); the stage hint. 293dbf4bc, on 09d7765ab.
+  - `pushCamera` asks the turn source before `setCamera` (`DiagramPose3dView.tsx:185`), and the source is told of each presented frame (:132). So the rings are drawn at the frame on screen, as the floor is.
+  - The far halves go in the stage's underlay after the floor (:239). The near halves and the pill go in the viewport's `overlay` (:276-279), and the press in its `gesture` (:275).
+  - The coverage test is Fold's CPU test, moved to `paper3d/paperCoverage.ts` and asked of the posed mesh.
+  - While the rings are up, the hint replaces the orbit's (:245-252). Like the orbit's, it shows for a mouse only.
+  - The open view publishes its turn and its setter by step id (`openPoseTurn.ts`).
+- [x] Confirm the rings' centre and radius against the runtime (L24). The worker frames by `folded3dMeshPayload(mesh).radius`, about `mesh.center`. The rings are drawn at the frame the worker presents, at 1.12 times that radius, in the room of the kept camera's yaw and pitch.
+  - `usePoseTurn.test.ts:206-278` checks this with the runtime's own camera (`drawnCamera`, `toViewSpace`, `projectViewPoint`):
+    - the model's centre is drawn at the same px under every turn;
+    - the spin ring, seen face-on, is round about that centre;
+    - every vertex lies inside the radius;
+    - a front/back or a left/right drag leaves the rings it should where they are.
+  - Chromium, my build, on step 7 of the Diagram corpus's `box.osf`, an Edit-linked 3D step:
+    - after a −6° front/back turn, the rings' canvases are the same px for px;
+    - after a +5° left/right turn, left/right keeps 99.8% of its px and spin 99.97%, losing only where front/back, which turns with the model, crosses them. Front/back keeps 3.5%.
+- [x] The Step pane's fields after the step's other Pose rows, disabled until the live view is up (L8). d260d5154.
+  - `DiagramPoseTurnFields` reads `useOpenPoseTurn(stepId)`. It shows after a Fold step's rows (`DiagramStepPose.tsx:209`) and an Edit-linked step's (:304-305), only while Turn Model is on.
+  - The fields are held and empty (`value: null`) until a frame is on screen.
+  - A field commits through the open view's setter.
+  - The Layers inspector never lists them.
+- [x] Escape: the ring drag's cancel registered; Turn Model's rung (L10). 7221700de.
+  - While Turn Model is on, `usePoseTurn.ts:339` registers `cancelDrag` through `registerDiagramGestureCancel`.
+  - The next rung (`diagramShortcuts.ts:321-323`) puts Turn Model down when `isDiagramTurningModel` (`useDiagramShortcuts.ts:57`, :132).
+  - In Chromium, Escape with a ring in hand puts the turn back (−20° to −15°), the release commits nothing, and Turn Model stays on.
+- [x] Analytics: `turn_model` with `input`, through both commit paths; `events.ts`, `trackDiagram.ts`, `docs/analytics.md:396`. f78174cd6.
+  - `DiagramPoseAction` gains `turn_model` (`events.ts:464`). `DiagramTurnModelInput` is `rings`, `fields` or `mixed` (:504), and `trackDiagramPicturePosed` sends it as `input` (`trackDiagram.ts:319`).
+  - With every camera, the view says what turned the model since it last showed the stored camera.
+  - The Edit-linked path carries that through `controller.orbit` (`poseController.ts:1403-1412`) to `trackPose` (:233-259).
+  - The Fold path carries it through the settled queue (`useFoldStep3dPose.ts:148-188`) to `orbitDiagramFoldStep` (`foldStepActions.ts:381-395`) and `poseAs` (:277-310).
+  - Only an enum is sent, never an angle.
+- [x] Words: three keys in nine locales; `i18n:stamp`. 3ad578e10. `turnModel`, `turnModelNeedsView` and `turnHint` are under `panels:diagram.pose`. `.hashes.json` is stamped.
+- [x] Tests, for both step kinds: 58 new tests in 14 files, from e5d0a7581 to cfdb1c198.
+  - [x] One ring drag is one undo step. Edit-linked: `poseController.test.ts:1711`. Fold step: `DiagramStepDetail.fold3d.test.tsx:365`, one capture, which `poseAs` makes the one 'Adjust pose' step.
+  - [x] Escape mid-drag leaves no step. The same two tests, and `usePoseTurn.test.ts:385`.
+  - [x] A field commit within the rest is one step. `poseController.test.ts:1747` and `DiagramStepDetail.fold3d.test.tsx:402`.
+  - [x] A turn back to 0 writes no orient on an Edit-linked step, and the home orient on a Fold step. `usePoseTurn.test.ts:334` and :345, `poseController.test.ts:1779`, and `DiagramStepDetail.fold3d.test.tsx:425`, where Reset Pose is held again.
+  - [x] Reset and View From Above drop the turn; the cube's Top and the Other Side keep it. `usePoseTurn.test.ts:489` and :502.
+  - [x] Set Upright re-reads the fields. `usePoseTurn.test.ts:478`. In Chromium on `raise-flap-3d`, after Set Upright from a −15° front/back turn, the fields read −60.9047°, 22.521° and −159.6394°.
+  - [x] The count is sent once per capture. `poseController.test.ts:1622` and `foldStepPose.test.ts`, with the Fold step's capture tests above.
+- [x] The bench: the `poseRingDrag` row and Pose's ring captures. 1b3dc550e.
+  - Three ring drags and three control orbits, in turn (`poseRingRows`, `browser.mjs`). Each starts from Reset Pose and is checked by the Step pane's angles (`poseRingRowProblems`).
+  - While Turn Model is on, Lane 4's fixed drag presses at the empty point nearest the middle.
+  - Pixel checks on `raise-flap-3d` in Chromium:
+    - base against head, 0 px on the canvas and on the stored picture;
+    - head against head, 0 px with both ring captures.
+  - Ring rows ran in Chromium on `raise-flap-3d` and the 956-face model, and in WebKit on `raise-flap-3d`. None was dropped.
+  - One run each: the ring drag ran at 12.6, 25.0 and 13.7 fps, against 124, 25.9 and 43.6 for its control. A ring drag's frames are set by how often it crosses a whole degree.
+  - `test:scripts` 142 of 142.
+- [x] Push `claude/pose-floor-rotation-e`. Ten commits from 41a057ad9 to 1b3dc550e, then this tick.
+  - Typecheck clean, and eslint clean on the 40 changed web files.
+  - Vitest over `diagram`, `components/diagram`, `store`, `analytics`, `paper3d`, `components/paper`, `simulator` and `keyboard`: 7810 passed and 7 skipped, in 515 files.
+  - `i18n:check` passes, `test:scripts` 142 of 142, and `format:check` is clean.
 
 #### Review and fix (0.5–0.75 agent-days)
 
