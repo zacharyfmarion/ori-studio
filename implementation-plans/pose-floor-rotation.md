@@ -667,20 +667,20 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Agent B — the floor in Pose (0.75–1.25 agent-days, on A's head)
 
-- [ ] `PaperFloor`'s `ground="stage"`: no fill, a rim masked to transparent, and its own thin ink (L18), as a data attribute in its module.
-- [ ] `DiagramPoseStage`'s `under` prop and `data-under`; `.view[data-under] .canvas { position: relative; }` (section 5).
-- [ ] `diagram/capture/usePoseFloor.ts`: the source, the ask before `setCamera` with the kept camera's room and up (section 4), and painted frames from `onFrame`'s camera and `drawn`.
-- [ ] `DiagramPose3dView`: `pushCamera` works out the kept camera before `setCamera`; `present` tells the floor; the floor mounts in the underlay.
-- [ ] Confirm the radius the view frames by, for the floor's extent (L24), and that `drawn.settings.displacementScale` is the spread drawn.
-- [ ] Tests:
-  - [ ] The placement from the stored camera equals the last live frame's after a roll (L4).
-  - [ ] The floor's up per step kind: no orient, and a Fold home orient.
-  - [ ] Not drawn from the Other Side or from above.
-  - [ ] Drawn upside down past the top (L25).
-  - [ ] The Simulated and Spread views' stage has no `data-under`.
-  - [ ] A capture's scene is unchanged with the floor mounted.
-- [ ] The bench: Pose's floor capture, and the `poseRoll` row.
-- [ ] Push `claude/pose-floor-rotation-b`.
+- [x] `PaperFloor`'s `ground="stage"`: no fill, a rim masked to transparent, and its own thin ink (L18), as a data attribute in its module. 5b302934d: the ink is `rgb(128 134 142 / 0.24)`, a line's contrast 1.30 over white and 1.25 to 1.40 over every theme's `--bg-secondary`; Fold's pane floor's computed style matches `pose-base-dist` in light and dark.
+- [x] `DiagramPoseStage`'s `under` prop and `data-under`; `.view[data-under] .canvas { position: relative; }` (section 5). 03e9947ba: the floor, then the canvas, then the cube, the ghost, the readout and the hint, in the order they come.
+- [x] `diagram/capture/usePoseFloor.ts`: the source, the ask before `setCamera` with the kept camera's room and up (section 4), and painted frames from `onFrame`'s camera and `drawn`. 41681ce17: the posed mesh is cached by mesh and amount, and its height by posed mesh and up, so an orbit reuses the height and a roll measures it again.
+- [x] `DiagramPose3dView`: `pushCamera` works out the kept camera before `setCamera`; `present` tells the floor; the floor mounts in the underlay. 84e74ed3e: on `raise-flap-3d` and an Edit-linked folded-3d step, the stage differs from `pose-base-dist`'s only where the floor shows, and not at all from the Other Side or above.
+- [x] Confirm the radius the view frames by, for the floor's extent (L24), and that `drawn.settings.displacementScale` is the spread drawn. The worker frames by `folded3dMeshPayload(mesh).radius`, which is `folded3dFrameRadius(model)`, at `camDist = 3.2·r` (`camera.ts:216`, `:257`), so the floor's half-extent is 1.6 r; `drawn.settings` is the settings the frame's message carried, whose `displacementScale` the shader multiplies the field by (`meshRenderer.ts:662`, `:797`). `usePoseFloor.test.ts` pins both.
+- [x] Tests:
+  - [x] The placement from the stored camera equals the last live frame's after a roll (L4). `usePoseFloor.test.ts`, with the floor level through the roll and under the paper after Set Upright.
+  - [x] The floor's up per step kind: no orient, and a Fold home orient. The Fold state as folded, turned over and tilted.
+  - [x] Not drawn from the Other Side or from above. For both kinds of step.
+  - [x] Drawn upside down past the top (L25). Its corners are those of `(yaw + π, −pitch)` turned half a turn.
+  - [x] The Simulated and Spread views' stage has no `data-under`. `DiagramPoseSimulatedView.test.tsx` and `DiagramSpreadView.test.tsx`.
+  - [x] A capture's scene is unchanged with the floor mounted. `DiagramPose3dView.test.tsx`, with the shared mesh's positions.
+- [x] The bench: Pose's floor capture, and the `poseRoll` row. 96f42b5b2: the fixed drag goes down the stage, so the floor shows at its end; Pose's canvas and stored picture match `pose-base-dist` at threshold 0 on `raise-flap-3d` in Chromium; on the 956-face model a roll's pointer move is 0.2 ms, as its control's (one run).
+- [x] Push `claude/pose-floor-rotation-b`. Typecheck and eslint clean; vitest 1766 passed and 2 skipped in 125 files over `diagram/capture`, `components/diagram`, `components/paper`, `paper3d` and `styles`; `test:scripts` 137 of 137; `format:check` clean.
 
 #### Review and fix (0.5–0.75 agent-days)
 
