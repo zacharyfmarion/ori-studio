@@ -10,11 +10,6 @@ const FRAMES = 21;
 const COLUMNS = 3;
 const ROWS = FRAMES / COLUMNS;
 
-/** The caption a frame wears: one for each quarter of the fold. */
-function captionIndex(frame: number): number {
-  return Math.round((frame * 5) / 25);
-}
-
 /**
  * The slider for the simulated fold, as its two halves: the control that sits under a
  * feature's words, and the picture it scrubs.
@@ -23,10 +18,9 @@ function captionIndex(frame: number): number {
  * feature's layout and share one number.
  *
  * Nothing moves when the slider does. The frames are one image, packed three across, so
- * scrubbing never waits on a request; every caption is laid in the same cell with only the
- * current one shown, so the figure is as tall as its longest caption at every position;
- * and the readout holds the width of "100%". Before, each of those changed with the value,
- * and the words beside the picture re-centred against a figure that kept changing height.
+ * scrubbing never waits on a request; one caption speaks for the whole collapse; and the
+ * readout holds the width of "100%". Before, each of those changed with the value, and the
+ * words beside the picture re-centred against a figure that kept changing height.
  */
 export function useDiagramFoldScrubber(initial = 14) {
   const { t } = useTranslation();
@@ -35,30 +29,6 @@ export function useDiagramFoldScrubber(initial = 14) {
   const sliderId = useId();
   const pictureId = useId();
   const amount = frame * 5;
-  const current = captionIndex(frame);
-  // One for each quarter of the fold, open sheet first.
-  const captions = [
-    t(
-      'site:diagrams.simulate.open',
-      'Start with the rose crease pattern open. Four sets of creases meet around the small center square.'
-    ),
-    t(
-      'site:diagrams.simulate.quarter',
-      'The corners rise off the table as the paper starts to bend around the center.'
-    ),
-    t(
-      'site:diagrams.simulate.half',
-      'Four ridges rise around the center. You can still trace each one back to its crease in the open sheet.'
-    ),
-    t(
-      'site:diagrams.simulate.threeQuarters',
-      'The white underside comes into view between the ridges as the corners tuck in.'
-    ),
-    t(
-      'site:diagrams.simulate.folded',
-      'The four ridges form a pinwheel around the center. The white side of the paper peeks through the openings.'
-    ),
-  ];
 
   function select(next: number) {
     setFrame(next);
@@ -111,16 +81,10 @@ export function useDiagramFoldScrubber(initial = 14) {
         />
       </div>
       <figcaption>
-        {captions.map((caption, index) => (
-          // The ones not showing still take their room, and are read by nobody.
-          <span
-            key={index}
-            data-current={index === current || undefined}
-            aria-hidden={index !== current || undefined}
-          >
-            {caption}
-          </span>
-        ))}
+        {t(
+          'site:diagrams.simulate.caption',
+          'This example shows part of the Kawasaki Rose collapse.'
+        )}
       </figcaption>
     </figure>
   );

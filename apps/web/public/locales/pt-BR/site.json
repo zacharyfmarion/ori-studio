@@ -3,7 +3,7 @@
     "annotate": {
       "arrows": {
         "alt": "A visualização Anotar em um passo do tsuru: setas de empurrar dos dois lados, setas de dobra curvas e linhas de monte e de vale sobre o papel, com a barra de ferramentas à esquerda.",
-        "body": "Uma dobra invertida interna nas duas abas. As setas de empurrar mostram onde pressionar, e as linhas de monte e de vale mostram para que lado vai cada vinco.",
+        "body": "O Ori Studio oferece uma grande variedade de símbolos de anotação para diagramas, e mais estão a caminho!",
         "title": "Setas e linhas"
       },
       "callouts": {
@@ -36,12 +36,12 @@
     "annotateBody": "Dê ao leitor uma direção e um destino. Ajuste ao papel uma seta de vale ou de monte, marque onde fica o vinco e amplie um detalhe pequeno. Para uma aba escondida sob outra camada, adicione uma janela de raio X.",
     "annotateTitle": "Anote uma etapa",
     "boat": "Barco de papel",
-    "boatDetail": "Um último puxão abre o retângulo e dá forma ao barco.",
+    "boatDetail": "Barco de origami tradicional",
     "box": "Caixa de origami",
-    "boxDetail": "As dobras planas formam a base. As vistas em perspectiva mostram como levantar as paredes.",
+    "boxDetail": "Caixa de origami que mostra a capacidade do Ori Studio de resolver a ordem de camadas de modelos 3D",
     "crane": "Tsuru tradicional",
     "craneAlt": "A última etapa mostra um tsuru de papel rosa com as asas abertas.",
-    "craneDetail": "Acompanhe as dobras inversas que formam o pescoço, a cauda e o bico.",
+    "craneDetail": "O tradicional tsuru de origami",
     "craneStep": "Passo 28 de 28",
     "description": "Crie diagramas de origami no navegador. Separe camadas, anote dobras e capture etapas em 3D. Explore os diagramas do barco, da caixa e do tsuru para imprimir.",
     "details": {
@@ -67,20 +67,19 @@
         "title": "Legendas no seu sistema de escrita"
       },
       "svg": "Todas as páginas em uma só folha, com o texto ainda como texto.",
-      "title": "Da primeira seta ao arquivo de impressão",
+      "title": "Da primeira seta ao diagrama final",
       "turns": {
         "body": "As viradas ficam entre os passos, e o símbolo delas é impresso no espaço entre eles.",
         "title": "Virar e girar"
       }
     },
     "examples": "Exemplos de diagramas para imprimir",
-    "examplesLead": "Três diagramas montados e exportados no Ori Studio. Abra um para ver o resultado no tamanho de impressão.",
     "eyebrow": "Software gratuito para diagramas de origami",
     "features": "Recursos do editor de diagramas",
     "featuresLead": "Todas as imagens abaixo são capturas do editor.",
     "fileDetails": "{{steps}} passos · {{pages}} páginas · PDF",
     "fold": {
-      "body": "Resolva a sequência no espaço de trabalho Dobrar, em um papel que você dobra com o ponteiro: dobras vale e montanha, dobras reversas, esmagadas e pétala. Cada passo guarda sua forma dobrada e seu padrão de vincos, e cada um é um passo de diagrama pronto para ser escolhido.",
+      "body": "Resolva a sequência no espaço de trabalho Dobrar, dobrando o modelo digitalmente como você faria com as mãos. Cada passo guarda sua forma dobrada e seu padrão de vincos, e qualquer um deles pode ser importado para o espaço de trabalho Diagrama com as anotações já desenhadas.",
       "import": {
         "alt": "A janela Adicionar de Dobrar do Diagrama: um cartão para cada dobra da base pássaro, com suas setas e sua instrução; os três primeiros estão selecionados.",
         "body": "No Diagrama, escolha as dobras que quer trazer. Cada uma chega já desenhada, com suas linhas de dobra, setas e instrução. O Diagrama também importa arquivos de padrão de vincos e projetos Defox.",
@@ -89,29 +88,30 @@
       "label": "Do Dobrar ao Diagrama",
       "sequence": {
         "alt": "O espaço de trabalho Dobrar: uma faixa de dez passos de dobradura acima de uma aba amarela com dobra pétala e do seu padrão de vincos, com as ferramentas de dobra à esquerda.",
-        "body": "Uma base pássaro no espaço de trabalho Dobrar, que está em beta. Os passos ficam no topo; abaixo deles, o papel como está no passo 7 e os vincos que o levaram até ali.",
+        "body": "O espaço de trabalho Dobrar permite executar ações de dobra no papel em sequência — pré-vincar, dobras montanha, vale, pivotantes etc. funcionam como numa folha de papel de verdade. Assim você constrói o modelo um passo de cada vez e economiza muito tempo que gastaria desenhando à mão o padrão de vincos de cada passo.",
         "title": "Dobre o modelo"
       },
       "title": "Primeiro, dobre o modelo na tela"
     },
-    "lead": "Comece com um padrão de vincos ou uma sequência de dobras. O Ori Studio desenha cada passo a partir do modelo. Escolha a vista, adicione setas e legendas e exporte um PDF para imprimir.",
+    "lead": "O Ori Studio permite desenhar diagramas profissionais sem nunca precisar tocar em um editor de gráficos vetoriais.",
     "openWeb": "Abrir na web",
     "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
     "pose": {
       "crane": {
         "alt": "As camadas pontudas de um tsuru rosa plano se abrem em leque, primeiro para um lado e depois para o outro.",
-        "body": "Em um desenho plano, as duas asas do tsuru se sobrepõem. Mude a direção da separação para deixar qualquer uma delas à vista.",
+        "body": "A separação também funciona em modelos planos, mostrando a forma 3D das camadas ocultas para deixar claro o estado atual da figura.",
         "title": "Tsuru · 2D"
       },
+      "designedBy": "Criado por {{designer}}",
       "fan": {
         "alt": "Uma pilha plana de pregas se abre e depois gira até ficar de perfil, mostrando as dobras em zigue-zague do leque.",
-        "body": "Abra uma pilha de pregas e depois gire em perspectiva o leque dobrado plano. Pela ponta, dá para contar as dobras e acompanhar o zigue-zague.",
+        "body": "Você pode capturar uma simulação como passo e mostrar colapsos complexos que levariam muito tempo para desenhar à mão.",
         "title": "Leque sanfonado · 2D"
       },
       "label": "Exemplos de pose",
       "penguin": {
         "alt": "As nadadeiras do pinguim se afastam do corpo enquanto a vista gira para o lado dele.",
-        "body": "Olhe embaixo da nadadeira do pinguim. Um pouco de espaço entre as camadas revela a borda inferior dela. Girar o modelo mostra onde ela se une ao corpo.",
+        "body": "A separação pode ser aplicada a figuras dobradas em 3D, permitindo visualizar modelos complexos de forma realista.",
         "title": "Pinguim · 3D"
       },
       "play": "Reproduzir animação",
@@ -120,13 +120,9 @@
     "simulate": {
       "alt": "Rosa de Kawasaki, passo 16, simulada com {{amount}}% de dobra.",
       "amount": "Porcentagem de dobra",
-      "folded": "As quatro cristas formam um cata-vento em volta do centro. O lado branco do papel aparece pelas aberturas.",
-      "half": "Quatro cristas se erguem em volta do centro. Ainda dá para seguir cada uma até o seu vinco na folha aberta.",
-      "open": "Comece com o padrão de vincos da rosa aberto. Quatro conjuntos de vincos se encontram em volta do pequeno quadrado central.",
-      "quarter": "Os cantos se levantam da mesa quando o papel começa a se curvar em volta do centro.",
-      "threeQuarters": "O lado de baixo, branco, aparece entre as cristas à medida que os cantos se recolhem para dentro."
+      "caption": "Este exemplo mostra parte do colapso da rosa de Kawasaki."
     },
-    "simulateBody": "No passo 16 da rosa de Kawasaki, os quatro cantos empurram para dentro em volta do centro. Percorra o colapso com o controle para ver onde o papel se levanta. No editor, você pode girar a simulação e salvar o ângulo e a porcentagem de dobra como um passo do diagrama.",
+    "simulateBody": "O Ori Studio permite simular o colapso de um modelo e registrar o papel em qualquer ponto da simulação. Isso é incrivelmente útil para visualizar colapsos complexos.",
     "simulateTitle": "Capture uma dobra simulada",
     "spatial": {
       "box": {
@@ -141,9 +137,9 @@
       }
     },
     "spatialAlt": "Duas vistas da rosa de Kawasaki mostram como o centro gira e as laterais se erguem.",
-    "spatialBody": "Uma vista de cima mostra onde fica um vinco. Um ângulo mais baixo mostra a altura de uma parede ou para que lado um bolso se abre. Escolha o ângulo de cada passo, principalmente quando a folha plana começa a ganhar forma.",
+    "spatialBody": "Um passo em 3D é renderizado com nitidez em qualquer ângulo, com perspectiva, para que seu diagrama seja o mais fiel possível à realidade física.",
     "spatialTitle": "Mostre uma dobra em 3D",
-    "spreadBody": "Quando duas abas têm o mesmo contorno, qual delas quem dobra deve levantar? Separe as camadas de uma dobra plana para mostrá-las uma a uma, ou gire um modelo 3D até a aba ficar fácil de ver.",
+    "spreadBody": "O Ori Studio permite posicionar a figura dobrada em qualquer ângulo e mostrar a forma 3D das camadas ocultas com a “Separação”.",
     "spreadTitle": "Posicione a figura dobrada",
     "start": {
       "body": "O editor abre no seu navegador, sem instalar nada. Um diagrama vazio oferece um tsuru pronto para abrir, caso você prefira começar por um exemplo.",
