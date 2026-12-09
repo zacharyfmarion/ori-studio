@@ -60,6 +60,8 @@ Only these are decisions.
 | 2026-12-08 | "Applying the rotation should clear the rotation tool back to the default tooll" | Apply on a 3D state puts Rotate down, as the flat Rotate's Apply already does (L30, stage 5). |
 | 2026-12-08 | "I think its not clear to me where the "table" is - can you actually render a semi-transparent floor plane? that way set upright actually looks like its changing something other than just the orientation of the 3 axis tools" | A semi-transparent floor under the model in Fold's 3D pane (L31–L34, stage 5). |
 | 2026-12-08 | "I want to walk back the table view facing me - keep it the way it was before. the table should be the ground plane" | Facing you is walked back to main's frame: the held face on the table, main's default view, Top view. The turns, the rings and Set upright are re-expressed in the table's axes (stage 5, section 15). |
+| 2026-12-08 | "Say what it does" (asked "How should Reset view's tooltip read after a 3D turn?") | Reset view's title says where it goes. Ordinary steps keep main's. At a state a 3D turn landed, and while a turn is pending, the row has its own (section 14). |
+| 2026-12-08 | "Not now" (asked "Do you still want Wave 2 of Hold still?") | Wave 2 and Q4 are parked, to be revisited if Swap on every fold of a 3D model becomes a chore (section 12). |
 | standing | "I never want to show a simpler / incorrect picture, worse performance is better than wrong"; "Yes desktop performance is important as well" | An exact preview. Performance is measured on desktop (WebKit) too. |
 
 Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747, both a change of held face and a turn of the model are purely rigid.
@@ -735,6 +737,8 @@ The critical path is about 9 days. Wave 1 totals about 14 agent-days, within a r
 
 ### 12. Wave 2: Hold still on a 3D model, re-scoped for Facing you (stage 5: for the table)
 
+**Parked (owner, 2026-12-08).** Asked "Do you still want Wave 2 of Hold still?", he answered "Not now". Wave 2 and Q4 wait. They are revisited if Swap on every fold of a 3D model becomes a chore.
+
 Wave 2 starts after Wave 1 is on main and Q4 is answered. #747 is already on main.
 
 **Stage 5 re-scope, a note only; Wave 2 is planned again before it starts.** With the table back (owner, 2026-12-08), the picked face comes to lie on the table, and `up` names its side that faces up, toward the top view's eye. The re-base rule (`re_base`, `flat.rs:170`) already lays a face on the table, so that part is main's own, and the old plan's `stand` (`{on, down}`) fits again; `{on, up}` is kept because it says the same thing and nothing has been built on either. The floor (L31) shows the face landing on it. Hold still still cannot stand the penguin by itself (10.7° off Edit's up), so free turns stay first. The text below is as written for Facing you.
@@ -800,6 +804,11 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 **Answered by the owner.**
 
 - Q1. A turn right after a spatial Import CP is a step of its own ("Lets keep the turn separate for now to keep things simpler.").
+- Stage 5, from its review: Reset view's title. Asked "How should Reset view's tooltip read after a 3D turn?", he answered "Say what it does" (2026-12-08).
+  - Ordinary steps keep main's title, "Tilt back to the step’s own view, toward its newest raised flap".
+  - At a state a 3D turn landed, and while a turn is pending, the row has its own: "Tilt back to the turned model’s own view, from the front and above" (`view3d.resetTurnTitle`, in the 9 locales).
+  - The menu picks it by the answer Reset view turns by: `resetsToTurnView` on the view verbs (`useFoldPlacedPane.ts`), so the two cannot disagree. Built on `claude/fold-reset-view-title`.
+  - The ⋯ menu's rows draw no title today: `ViewportToolbarMenuRow` passes none to its `MenuItem`. So neither title shows on screen yet.
 
 **Decided by the lead and built that way. He may overrule any of them.**
 
@@ -823,7 +832,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 **Open, for the owner.**
 
 - Q4. Wave 2: does picking a face also make it the face that holds still in later folds? Stage 5: the picked face lies on the table rather than facing you (section 12). Asked before Wave 2 starts.
-- Stage 5, from its review: Reset view's title. It is main's, "Tilt back to the step’s own view, toward its newest raised flap" (`panels.json:1954` in the 9 locales, shown at `foldViewVerbs.ts:62-63`), kept with main's words (L15, his third note). Since L28 it is not true everywhere: at a state a 3D turn landed, and while a turn is pending, Reset view goes to the turn view (`useFoldPlacedPane.ts:1409-1418`), which leans toward no flap. Keep main's words, or say what it does in each case?
+  - Parked. Asked "Do you still want Wave 2 of Hold still?", he answered "Not now" (2026-12-08). Q4 and Wave 2 wait, to be revisited if Swap on every fold of a 3D model becomes a chore.
 - Every other stage 5 call is listed above, for him to overrule at QA.
 
 ### 15. Stage 5: the table again, its floor, and Apply putting Rotate down
@@ -1435,11 +1444,12 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
   - [x] Main e872f7421 merged on top as 27a52fe1d. It adds only #777, the fold crate's swivel code. On the merge, `cargo fmt --check` passes, clippy with `-D warnings` passes on `oristudio-fold` and `oristudio-fold-wasm` (its one note is the local toolchain not knowing `clippy::chunks_exact_to_as_chunks`), and their tests pass: 1,209 passed and 27 ignored in 108 suites.
 - [x] #773 updated: the corpus line, the harness, the letters, the performance table with the floor, the pictures, and the open questions, stage 4's ring drag and Reset view's title (section 14) among them. Title and body rewritten for stage 5 on 2026-12-08: the table, the floor and Apply in what it adds; Lanes 1–8, with the corpus line; the performance table with the floor in view; the QA page's stage 5 pictures; Reset view's title and Q4 as questions; the lead's calls, the ring drag among them.
 - [x] QA fix (the owner's note, 2026-12-08): after Set upright following a left/right tilt or a spin, the rings kept the turn from before the press until the view moved, because the press moves the camera before React commits the turn it leaves, so `push` asked with the last commit's turn, and that commit asks nothing since the camera composes its turn already; the pane asks again, in a layout effect, when the committed fields' turn is not the one the rings were last asked with, so the frame on screen draws them with it at once, after a Cancel that follows a press too; `useFoldPlacedPane.test.tsx`, "draws the rings with the turn a Set upright press or a Cancel leaves", which fails without it.
+- [x] Reset view's title, his answer of 2026-12-08 (section 14): its own title at a state a 3D turn landed and while a turn is pending, picked by the answer Reset view turns by. A draft PR into main from `claude/fold-reset-view-title`.
 - [ ] The owner QAs stage 5.
 
 ### Wave 2
 
-- [ ] Q4 answered; Wave 1 on main (#747 already is).
+- [ ] Q4 answered; Wave 1 on main (#747 already is). Parked: asked "Do you still want Wave 2 of Hold still?", he answered "Not now" (2026-12-08). Revisited if Swap on every fold of a 3D model becomes a chore.
 - [ ] Branch E: the `hold-still` op on a 3D parent.
   - [ ] Re-derived through `SpatialState::make` with the levelling rule from `re_base`.
   - [ ] The file reader and writer.
