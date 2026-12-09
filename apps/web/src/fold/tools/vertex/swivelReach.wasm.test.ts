@@ -134,8 +134,9 @@ const WAYS: readonly FoldDirection[] = ['valley', 'mountain'];
 
 /**
  * Every line asked lands each way exactly when the reach says, at some site
- * the engine finds; every offered line is kept the folder's way. How many
- * lines it lands on nowhere.
+ * the engine finds that lays the line on that very crease that way; every
+ * offered line is kept the folder's way. How many lines it lands on
+ * nowhere.
  */
 function expectExactlyWhatLands(
   e: Engine,
@@ -159,8 +160,12 @@ function expectExactlyWhatLands(
     const found = e.vertex.swivelSites(state, [sitesOp]);
     const on = found.line[0];
     const sites = on === null || on === undefined ? [] : (found.sites[on] ?? []);
-    const lands = WAYS.map((direction) =>
-      sites.some((site) => folds(e, state, { ...sitesOp, fold: site.fold, direction }))
+    const onto = found.onto[0] ?? [];
+    const lands = WAYS.map((direction, w) =>
+      sites.some(
+        (site, k) =>
+          onto[k]?.[w] === true && folds(e, state, { ...sitesOp, fold: site.fold, direction })
+      )
     );
     const landing = offered.get(target.id);
     expect(landing?.directions ?? [false, false], name).toEqual(lands);
@@ -239,10 +244,26 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     const asked = landed(e.compound.compoundAnalysis(state, his.op));
     expect(asked.family === 'vertex' && asked.analysis).toEqual(toRounding(his.answer.analysis));
     expect(landed(e.calls.step(state, his.op)).fingerprint).toBe(step.expect);
-    // A mountain lands too (checked above against every site's fold): one
-    // line onto another reads either layer.
-    expect(his.directions).toEqual([true, true]);
+    // His valley only. A mountain lands at the nearest site too, but lays
+    // the line beside his crease, end to end with it, not on it (owner
+    // feedback, 2026-12-08: a line lands on another only where their paper
+    // overlaps).
+    expect(his.directions).toEqual([true, false]);
     expect(stored.direction).toBe('valley');
+    const onto = ask.targets.find((each) => each.id === target.edge);
+    if (!onto || 'through' in onto) throw new Error('his target is a crease');
+    const mountain: FoldSwivelSitesOp = {
+      kind: 'swivel',
+      via: 'edge',
+      edge: ask.line.at,
+      target: { via: 'crease', at: onto.at },
+      direction: 'mountain',
+      lineOntoLine: true,
+    };
+    const found = e.vertex.swivelSites(state, [mountain]);
+    const [nearest] = found.sites[found.line[0] ?? -1] ?? [];
+    expect(found.onto[0]?.[0]).toEqual([true, false]);
+    expect(nearest && folds(e, state, { ...mountain, fold: nearest.fold })).toBe(true);
     // Both kinds land his: open and inside.
     expect(his.kinds).toEqual([true, true]);
   });

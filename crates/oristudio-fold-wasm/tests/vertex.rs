@@ -12,7 +12,7 @@
 use oristudio_fold::random::{self, Rng};
 use oristudio_fold::{PlainFold, Seed, Sheet, StartSide, State};
 use oristudio_fold_wasm::bridge::Bridge;
-use oristudio_fold_wasm::ops_squash_family::Pending;
+use oristudio_fold_wasm::ops_squash_family::{Pending, SwivelSites};
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Op, Outcome, Paper};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1512,12 +1512,14 @@ fn one_line_onto_another_finds_its_sites_and_lands_through_the_bridge() {
 }
 
 /// Asked of many targets at once, as a tool's reach asks of every line, the
-/// bridge answers each target the sites it answers that target alone, and
-/// finds them once per line: on the kite, the centre line and the diagonals
-/// are each several creases, one per layer. One crease's line differs from
-/// another's by rounding, and sites that tie (one vertex, one turn) are
-/// ordered by it, so the sites are compared as a set. A target no crease
-/// runs through names no line.
+/// bridge finds the sites once per line: on the kite, the centre line and
+/// the diagonals are each several creases, one per layer. A line asked of
+/// several creases lists the sites that lay the line on any of them, and
+/// each target's `onto` marks its own: the sites, and the ways, it answers
+/// that target alone, where only the sites that lay the line on it are
+/// listed. One crease's line differs from another's by rounding, and sites
+/// that tie (one vertex, one turn) are ordered by it, so the sites are
+/// compared as a set. A target no crease runs through names no line.
 #[test]
 fn swivel_sites_answer_each_line_once() {
     let mut bridge = Bridge::new();
@@ -1556,18 +1558,38 @@ fn swivel_sites_answer_each_line_once() {
         all.sites.len()
     );
     let near = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-9;
+    // Per op, its line's sites that lay the line on its own target, with
+    // the ways that do.
+    let own = |answer: &SwivelSites, k: usize| {
+        answer.line[k].map(|line| {
+            answer.sites[line]
+                .iter()
+                .zip(&answer.onto[k])
+                .filter(|(_, ways)| ways.contains(&true))
+                .map(|(site, &ways)| (site.clone(), ways))
+                .collect::<Vec<_>>()
+        })
+    };
     for (k, each) in ops.iter().enumerate() {
         let alone = bridge
             .swivel_sites(parent, std::slice::from_ref(each))
             .unwrap_or_else(|e| panic!("{e}"));
-        let together = all.line[k].map(|line| &all.sites[line]);
-        let alone = alone.line[0].map(|line| &alone.sites[line]);
-        let same = match (together, alone) {
+        if let Some(line) = alone.line[0] {
+            assert_eq!(alone.onto[0].len(), alone.sites[line].len());
+            assert!(
+                alone.onto[0].iter().all(|ways| ways.contains(&true)),
+                "op {k}: {alone:?}"
+            );
+        }
+        let together = own(&all, k);
+        let alone = own(&alone, 0);
+        let same = match (&together, &alone) {
             (Some(p), Some(q)) => {
                 p.len() == q.len()
-                    && p.iter().all(|p| {
-                        q.iter().any(|q| {
-                            p.compiles == q.compiles
+                    && p.iter().all(|(p, ways)| {
+                        q.iter().any(|(q, ways_q)| {
+                            ways == ways_q
+                                && p.compiles == q.compiles
                                 && near(p.fold, q.fold)
                                 && near(p.vertex, q.vertex)
                                 && (p.rotation - q.rotation).abs() < 1e-9

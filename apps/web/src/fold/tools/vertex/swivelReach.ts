@@ -7,13 +7,16 @@
  * engine lists where the line can swivel onto each (`swivel_sites`: the
  * folded edges the line halfway between them crosses, nearest where they
  * meet first, each with the ways it compiles), once per line: on a grid most
- * lines are many creases (a 291-crease model has 44 lines), and targets on
- * one line land alike, each folded onto its own. The sites are described
- * through the compound question in that order, each at most once, until
- * one lands the folder's way and it is known whether the other way lands at
- * any: a site that compiles may still find no layer order, and only the
- * compound answer says it lands. The swivel is kept at the first site that
- * lands the folder's way, else the first that lands the other. What lands
+ * lines are many creases (a 291-crease model has 44 lines). A target is
+ * offered only where the line lands on its own crease (owner feedback,
+ * 2026-12-08: only lines whose sections on the paper overlap), so the
+ * engine says, per target, which sites lay the line on it which way. The
+ * sites are described through the compound question in that order, each at
+ * most once for every target on its line, until one lands the folder's way
+ * on the target and it is known whether the other way lands on it at any: a
+ * site that compiles may still find no layer order, and only the compound
+ * answer says it lands. The swivel is kept at the first site that lands the
+ * folder's way, else the first that lands the other. What lands
  * is kept with the answer its preview draws, so the canvas lights
  * the lines it can land on, previews a swivel under the pointer before it is
  * clicked, and the click takes that site (owner feedback, 2026-10-12: offer
@@ -149,19 +152,24 @@ function targetOf(target: FoldSwivelReachTarget): FoldSwivelTarget {
     : { via: 'crease', at: target.at };
 }
 
+/** A line's sites described so far, by index: shared by every target on the line. */
+type FoldSwivelDescribedSites = Map<number, FoldSwivelDescribed | null>;
+
 /**
  * Where a line lands on one target, as it will be folded (module docs):
- * at the first site that lands the folder's way, else the first that lands
- * the other, and whether it lands each way at any site — valley, then
- * mountain. Null when it lands at none.
+ * at the first site that lands the folder's way on it, else the first that
+ * lands the other, and whether it lands each way at any site — valley, then
+ * mountain. Null when it lands at none. `onto` is, per site, which ways lay
+ * the line on this target.
  */
 function landingAt(
   ask: FoldSwivelAsk,
   sitesOp: FoldSwivelSitesOp,
   sites: readonly FoldSwivelSite[],
-  way: 0 | 1
+  onto: readonly (readonly [boolean, boolean])[],
+  way: 0 | 1,
+  described: FoldSwivelDescribedSites
 ): { described: FoldSwivelDescribed; directions: [boolean, boolean] } | null {
-  const described = new Map<number, FoldSwivelDescribed | null>();
   const describe = (k: number): FoldSwivelDescribed | null => {
     const site = sites[k];
     if (!site) return null;
@@ -169,7 +177,7 @@ function landingAt(
     return described.get(k) ?? null;
   };
   const firstLanding = (w: 0 | 1) =>
-    sites.findIndex((site, k) => site.compiles[w] && describe(k)?.first.directions?.[w] === true);
+    sites.findIndex((_, k) => onto[k]?.[w] === true && describe(k)?.first.directions?.[w] === true);
   const mine = firstLanding(way);
   const other = firstLanding(way === 0 ? 1 : 0);
   const at = describe(mine >= 0 ? mine : other);
@@ -207,16 +215,22 @@ export function swivelReach(
     ...(kind === 'inside' ? { swivel: 'inside' as const } : {}),
     lineOntoLine: true,
   }));
-  const found = sitesOps.length > 0 ? sitesOf(sitesOps) : { line: [], sites: [] };
-  // Each line described once, for the first target on it.
-  const landedOn = new Map<number, ReturnType<typeof landingAt>>();
+  const found: FoldSwivelSites =
+    sitesOps.length > 0 ? sitesOf(sitesOps) : { line: [], sites: [], onto: [] };
+  // Each line's sites described at most once, for every target on it.
+  const describedOn = new Map<number, FoldSwivelDescribedSites>();
   const landings: FoldSwivelLanding[] = [];
   targets.forEach((target, k) => {
     const on = found.line[k];
     const sitesOp = sitesOps[k];
     if (on === null || on === undefined || !sitesOp) return;
-    if (!landedOn.has(on)) landedOn.set(on, landingAt(ask, sitesOp, found.sites[on] ?? [], way));
-    const landed = landedOn.get(on);
+    let sitesDescribed = describedOn.get(on);
+    if (!sitesDescribed) {
+      sitesDescribed = new Map();
+      describedOn.set(on, sitesDescribed);
+    }
+    const sites = found.sites[on] ?? [];
+    const landed = landingAt(ask, sitesOp, sites, found.onto[k] ?? [], way, sitesDescribed);
     if (!landed) return;
     const { described, directions } = landed;
     const kinds = swivelKindsLanding(described.first);

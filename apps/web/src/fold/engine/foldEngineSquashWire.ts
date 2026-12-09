@@ -281,6 +281,8 @@ export interface FoldSwivelSite {
   compiles: [boolean, boolean];
   /** How far it turns the paper about the vertex, radians: the smaller of the two ways. */
   rotation: number;
+  /** Valley, then mountain: where it lays the line on the target, in the parent's model frame, where it compiles that way. */
+  landed: [[FoldModelPoint, FoldModelPoint] | null, [FoldModelPoint, FoldModelPoint] | null];
 }
 
 /**
@@ -294,6 +296,13 @@ export interface FoldSwivelSites {
   line: (number | null)[];
   /** Per line: where the line that moves can be laid onto it, nearest where the two meet first. */
   sites: FoldSwivelSite[][];
+  /**
+   * Per op asked, in order, per site of its line: valley, then mountain,
+   * whether that way lays the line on the op's own target — the crease it
+   * names, where their paper overlaps; anywhere on the line through two
+   * points. Empty for an op refused.
+   */
+  onto: [boolean, boolean][][];
 }
 
 /** What `swivel_sites` is asked, per target: one line laid onto another, before where it meets is known. */

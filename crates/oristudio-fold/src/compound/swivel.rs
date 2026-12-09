@@ -465,6 +465,9 @@ pub struct SwivelSite {
     /// How far it turns the paper about the vertex, radians, the smaller of
     /// the two ways.
     pub rotation: f64,
+    /// Valley, then mountain: where it lays the line on the target, in the
+    /// model frame, where it compiles that way.
+    pub landed: [Option<[Point; 2]>; 2],
 }
 
 /// A swivel by its edge resolved in its parent: its vertex and rays.
@@ -975,6 +978,33 @@ impl State {
         choices: &VertexChoices,
     ) -> Result<VertexOutcome, CompoundRefused> {
         self.swivel_by_edge_within(op, choices, &CompletionLimits::default())
+    }
+
+    /// [`State::swivel_by_edge`] each of `ways`, a kind and a direction
+    /// (as the viewer sees it) in place of the op's: on a folded edge
+    /// compiled once ([`State::swivel_on_fold_ways`]), otherwise each
+    /// folded on its own.
+    pub fn swivel_by_edge_ways(
+        &self,
+        op: &SwivelByEdge,
+        ways: &[(SwivelKind, Direction)],
+        choices: &VertexChoices,
+    ) -> Vec<Result<VertexOutcome, CompoundRefused>> {
+        let limits = CompletionLimits::default();
+        match op.fold {
+            Some(fold) => self.swivel_on_fold_ways(op, fold, ways, choices, &limits),
+            None => ways
+                .iter()
+                .map(|&(kind, direction)| {
+                    let op = SwivelByEdge {
+                        kind,
+                        direction,
+                        ..op.clone()
+                    };
+                    self.swivel_by_edge_within(&op, choices, &limits)
+                })
+                .collect(),
+        }
     }
 
     /// [`State::swivel_by_edge`] under `limits`. A refusal offers the

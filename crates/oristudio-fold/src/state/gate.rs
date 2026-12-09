@@ -33,7 +33,7 @@
 //! [`sheet_checks`], which a 3D state's gate runs too (`crate::spatial`).
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use oristudio_geometry::convex;
 use oristudio_layer_order::{
@@ -115,6 +115,7 @@ pub(super) fn run(
         geometry,
         view,
         problem,
+        flat_regions: OnceLock::new(),
     })
 }
 

@@ -69,27 +69,34 @@ const refused: FoldEngineRefused = {
 };
 
 /** A site the engine found: where the creases meet, and which ways it lands there. */
-const site = (fold: SheetPoint, compiles: [boolean, boolean], rotation = 0.5): FoldSwivelSite => ({
-  fold,
-  vertex: fold,
-  compiles,
-  rotation,
-});
+const site = (fold: SheetPoint, compiles: [boolean, boolean], rotation = 0.5): FoldSwivelSite => {
+  const laid: [SheetPoint, SheetPoint] = [fold, [fold[0], fold[1] + 0.5]];
+  return {
+    fold,
+    vertex: fold,
+    compiles,
+    rotation,
+    landed: [compiles[0] ? laid : null, compiles[1] ? laid : null],
+  };
+};
 
 /**
  * The engine's sites for every op asked at once, each op's target a line of
- * its own: `found` per op, null where it is refused.
+ * its own: `found` per op, null where it is refused. Each site lays the
+ * line on the op's own target every way it compiles.
  */
 const sitesEach = (found: (op: FoldSwivelSitesOp) => FoldSwivelSite[] | null) =>
   vi.fn((ops: readonly FoldSwivelSitesOp[]): FoldSwivelSites => {
     const sites: FoldSwivelSite[][] = [];
+    const onto: [boolean, boolean][][] = [];
     const line = ops.map((op) => {
       const each = found(op);
+      onto.push(each?.map((one) => one.compiles) ?? []);
       if (!each) return null;
       sites.push(each);
       return sites.length - 1;
     });
-    return { line, sites };
+    return { line, sites, onto };
   });
 
 /** Lines by edge id, each named by a sheet point inside it. */
@@ -228,6 +235,7 @@ describe('a swivel’s reach', () => {
     const sitesOf = vi.fn((ops: readonly FoldSwivelSitesOp[]): FoldSwivelSites => ({
       line: ops.map((op) => (targetX(op) === 0.4 ? 1 : 0)),
       sites: [[site([0.5, 0.5], [true, false])], [site([0.7, 0.7], [true, false])]],
+      onto: ops.map(() => [[true, false]]),
     }));
     const ask = vi.fn(() => answered({ directions: [true, false] }));
     const reach = swivelReach(ask, sitesOf, {
@@ -246,6 +254,45 @@ describe('a swivel’s reach', () => {
     ]);
     // And previews what its line's description draws.
     expect(reach.landings[1]?.answer).toBe(reach.landings[0]?.answer);
+  });
+
+  it('offers a target only at the sites that lay the line on its own crease', () => {
+    // Lines 2, 3 and 4 are one line in the model, with two sites on it. The
+    // nearer lays the line on crease 2 only, the farther on crease 3 only;
+    // neither reaches crease 4 (owner feedback, 2026-12-08: a line lands on
+    // another only where their paper overlaps).
+    const onto: Record<number, [boolean, boolean][]> = {
+      0.2: [
+        [true, false],
+        [false, false],
+      ],
+      0.3: [
+        [false, false],
+        [true, false],
+      ],
+      0.4: [
+        [false, false],
+        [false, false],
+      ],
+    };
+    const sitesOf = vi.fn((ops: readonly FoldSwivelSitesOp[]): FoldSwivelSites => ({
+      line: ops.map(() => 0),
+      sites: [[site([0.4, 0.4], [true, false]), site([0.6, 0.6], [true, false])]],
+      onto: ops.map((op) => onto[targetX(op) ?? 0] ?? []),
+    }));
+    const ask = vi.fn(() => answered({ directions: [true, false] }));
+    const reach = swivelReach(ask, sitesOf, {
+      line: { id: 1, at: [0.1, 0] },
+      direction: 'valley',
+      targets: lines(2, 3, 4),
+    });
+    expect(reach.landings.map((landing) => landing.target)).toEqual([2, 3]);
+    expect(reach.landings.map((landing) => landing.op)).toEqual([
+      expect.objectContaining({ fold: [0.4, 0.4], target: { via: 'crease', at: [0.2, 0] } }),
+      expect.objectContaining({ fold: [0.6, 0.6], target: { via: 'crease', at: [0.3, 0] } }),
+    ]);
+    // Each site described once, for the targets it lays the line on.
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 
   it('asks the kind preferred, and the line through two points as a free target', () => {

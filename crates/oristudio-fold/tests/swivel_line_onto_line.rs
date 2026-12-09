@@ -21,6 +21,10 @@
 //!
 //! One line onto itself names nothing, and an edge laid onto a line still
 //! refuses lines that meet where the creases do.
+//!
+//! Asked of stretches of the target, the sites are the ones that lay the
+//! line on one of them, their paper overlapping; and asked several ways at
+//! once, each way folds as if asked alone.
 
 mod beloch;
 mod support;
@@ -28,7 +32,7 @@ mod vertex;
 
 use oristudio_fold::{
     CompoundRefused, Direction, Refused, Seed, State, SwivelByEdge, SwivelEdgeOn, SwivelKind,
-    VertexChoices, VertexFolded, VertexOutcome,
+    SwivelSite, VertexChoices, VertexFolded, VertexOutcome, lands_on,
 };
 use oristudio_geometry::Line;
 use vertex::cases::{self, house, ray, seen_sheet, the_one};
@@ -145,7 +149,7 @@ fn line_onto_line(state: &State, edge: Point, target: Line, kind: SwivelKind) ->
         kind,
         line_onto_line: true,
     };
-    let sites = state.swivel_sites(&op);
+    let sites = state.swivel_sites(&op, None);
     let at = |fold: Point| SwivelByEdge {
         pivot: state
             .resolve_point(fold)
@@ -318,7 +322,7 @@ fn one_line_onto_itself_names_no_swivel() {
         kind: SwivelKind::Open,
         line_onto_line: true,
     };
-    assert!(state.swivel_sites(&op).is_empty());
+    assert!(state.swivel_sites(&op, None).is_empty());
     let refused = refusal(
         state.swivel_by_edge(&op, &VertexChoices::default()),
         "onto itself",
@@ -362,7 +366,7 @@ fn every_site_names_its_own_crossing() {
                 direction,
                 ..line_onto_line(&state, on_flap, x(0.5), SwivelKind::Open)
             };
-            for site in state.swivel_sites(&op) {
+            for site in state.swivel_sites(&op, None) {
                 if !site.compiles[way] {
                     continue;
                 }
@@ -383,6 +387,154 @@ fn every_site_names_its_own_crossing() {
                 let _: Vec<VertexFolded> =
                     cases::every(state.swivel_by_edge(&at, &VertexChoices::default()));
             }
+        }
+    }
+}
+
+/// A line lands on a stretch of the target only where their paper overlaps
+/// by more than a feature: end to end, apart, beside or across it is not on
+/// it.
+#[test]
+fn a_line_lands_on_a_stretch_only_where_they_overlap() {
+    let landed = [[0.5, 1.0], [0.5, 0.4]];
+    for (section, on) in [
+        ([[0.5, 0.6], [0.5, 0.2]], true),
+        ([[0.5, 0.2], [0.5, 0.6]], true),
+        ([[0.5, 0.9], [0.5, 0.8]], true),
+        ([[0.5, 1.2], [0.5, 0.1]], true),
+        ([[0.5, 0.4], [0.5, 0.1]], false),
+        ([[0.5, 0.3], [0.5, 0.1]], false),
+        ([[0.6, 0.9], [0.6, 0.5]], false),
+        ([[0.3, 0.7], [0.7, 0.7]], false),
+    ] {
+        assert_eq!(lands_on(landed, section), on, "{section:?}");
+    }
+}
+
+/// The flap's line laid onto the centre line, asked of stretches of it: the
+/// sites are the ones it lists anywhere on the line that lay the line on one
+/// of them some way, unchanged. Where it lands at the apex, on the centre
+/// line, is a stretch the apex's site lays it on; one past where it ends is
+/// not.
+#[test]
+fn sites_asked_of_stretches_lay_the_line_on_one() {
+    for slope in SLOPES {
+        let state = creased(APEX, slope.deg(240.0), slope.off_apex(232.0, 0.3));
+        let on_flap = seen_sheet(
+            &state,
+            slope.off_apex(242.0, 0.2),
+            slope.off_apex(240.0, 0.2),
+            0,
+        );
+        let op = SwivelByEdge {
+            pivot: [0.0, 0.0],
+            edge: on_flap,
+            target: x(0.5),
+            layers: Seed::All,
+            ridge: None,
+            direction: Direction::Valley,
+            fold: None,
+            kind: SwivelKind::Open,
+            line_onto_line: true,
+        };
+        let anywhere = state.swivel_sites(&op, None);
+        let at_apex = |sites: &[SwivelSite]| {
+            sites
+                .iter()
+                .any(|site| site.compiles[0] && close(site.vertex, APEX))
+        };
+        let apex = anywhere
+            .iter()
+            .find(|site| site.compiles[0] && close(site.vertex, APEX))
+            .unwrap_or_else(|| panic!("{slope:?}: no site at the apex: {anywhere:?}"));
+        let [near, far] = apex.landed[0].unwrap_or_else(|| panic!("{slope:?}: {apex:?}"));
+        for end in [near, far] {
+            assert!(x(0.5).distance_to_point(end) < 1e-9, "{slope:?}: {apex:?}");
+        }
+        let below = far[1].min(near[1]);
+        for (onto, listed) in [
+            (vec![[near, far]], true),
+            (vec![[[0.5, below - 0.05], [0.5, below - 0.3]]], false),
+        ] {
+            let sites = state.swivel_sites(&op, Some(&onto));
+            let expected: Vec<SwivelSite> = anywhere
+                .iter()
+                .filter(|site| {
+                    site.landed
+                        .iter()
+                        .flatten()
+                        .any(|&l| onto.iter().any(|&section| lands_on(l, section)))
+                })
+                .cloned()
+                .collect();
+            assert_eq!(sites, expected, "{slope:?} onto {onto:?}");
+            assert_eq!(
+                at_apex(&sites),
+                listed,
+                "{slope:?} onto {onto:?}: {sites:?}"
+            );
+        }
+    }
+}
+
+/// Every way at once, a kind and a direction in place of the op's, folds
+/// each way as asking it alone does: a line laid onto a line at its site,
+/// and an edge laid onto a line, as a step stores them.
+#[test]
+fn every_way_at_once_folds_each_as_alone() {
+    let ways: Vec<(SwivelKind, Direction)> = [SwivelKind::Open, SwivelKind::Inside]
+        .into_iter()
+        .flat_map(|kind| [Direction::Valley, Direction::Mountain].map(|d| (kind, d)))
+        .collect();
+    for slope in SLOPES {
+        let state = creased(APEX, slope.deg(240.0), slope.off_apex(232.0, 0.3));
+        let on_flap = seen_sheet(
+            &state,
+            slope.off_apex(242.0, 0.2),
+            slope.off_apex(240.0, 0.2),
+            0,
+        );
+        let house = house();
+        for (label, state, op) in [
+            (
+                "a line onto a line",
+                &state,
+                line_onto_line(&state, on_flap, x(0.5), SwivelKind::Open),
+            ),
+            (
+                "an edge onto a line",
+                &house,
+                edge_onto_line(&house, slope, SwivelKind::Inside),
+            ),
+        ] {
+            let together = state.swivel_by_edge_ways(&op, &ways, &VertexChoices::default());
+            assert_eq!(together.len(), ways.len());
+            let mut landed = 0;
+            for (&(kind, direction), together) in ways.iter().zip(together) {
+                let label = format!("{slope:?} {label}, {kind:?} {direction:?}");
+                let alone = state.swivel_by_edge(
+                    &SwivelByEdge {
+                        kind,
+                        direction,
+                        ..op.clone()
+                    },
+                    &VertexChoices::default(),
+                );
+                match (&together, &alone) {
+                    (Err(p), Err(q)) => assert_eq!(p, q, "{label}"),
+                    (Ok(_), Ok(_)) => {
+                        let (p, q) = (cases::every(together), cases::every(alone));
+                        assert_eq!(p.len(), q.len(), "{label}");
+                        for (p, q) in p.iter().zip(&q) {
+                            assert_eq!(p.report, q.report, "{label}");
+                            assert!(p.state.parts() == q.state.parts(), "{label}");
+                        }
+                        landed += 1;
+                    }
+                    _ => panic!("{label}: {together:?} against {alone:?}"),
+                }
+            }
+            assert!(landed > 0, "{slope:?} {label}: no way lands");
         }
     }
 }

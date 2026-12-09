@@ -58,6 +58,20 @@ docs' "One line onto another"):
   nearest where the lines meet (where the line was clicked, when they are
   parallel), then by the smaller turn. `compiles` says only that a way
   compiles. Whether it lands is the layer-order solve's to say.
+- A line is laid on another only where their paper overlaps (owner
+  feedback, 2026-12-08: lines on the target's line that the moving line
+  never reaches were lit). Each site says where it lays the line, valley
+  and mountain (`SwivelSite::landed`). `swivel_sites(op, onto)`, given the
+  target stretches a tool offers, lists only the sites that lay the line on
+  one of them by more than a feature (`lands_on`), and skips a crossing
+  whose paper cannot reach them before compiling it.
+- Speed, all exact (no answer changes): each crossing is compiled once,
+  not once per site check. The four ways a tool asks at once (valley or
+  mountain, open or inside) share one compile and one scoring and landing
+  of each reading's paper (`swivel_on_fold_ways`, `Compiled::prepare_from`),
+  since only the placements against the paper that stays depend on the way.
+  The flat regions are cached on the state, and scoring borrows the parent's
+  parts until it cuts one.
 
 Which way round the paper lies matters: the at-vertex checks read every
 turn toward the paper (`turn_from`), since the paper can lie either way
@@ -71,7 +85,9 @@ roof both ways (`Slope::Left`, `Slope::Right`).
 - `swivel_sites(state, ops)` answers on a flat state and on a 3D state's
   working plane. It takes every target at once and answers each line
   once: ops alike but for a target on one line share one answer, and an op
-  says which (`line`), or null when it is refused.
+  says which (`line`), or null when it is refused. Each line is asked with
+  the creases on it the ops name, and each op is told which of its line's
+  sites lay the line on its own crease, valley and mountain (`onto`).
 
 **Reach** (`tools/vertex/swivelReach.ts`): one worker round trip per pick.
 It asks for every target's sites in one call, and walks each line's sites
@@ -84,7 +100,10 @@ the folder's way, so it is refused and the notice offers the other way
 is described once and each of its creases is offered with its own target.
 On a grid most lines are many creases: on the owner's roof, 291 targets
 are 44 lines, and the lookup after the first click went from 9.6 s to
-1.6 s in the browser. The reach is keyed by state, line, working plane,
+1.6 s in the browser. A site counts for a target only the ways it lays the
+line on that target's own crease (`onto`). With that and the engine's speed
+work, the line he clicked lights 37 lines, not 64, in 0.55 s, not 1.61 s
+(Node, the old and new builds back to back; the browser measured 545 ms). The reach is keyed by state, line, working plane,
 the target's two points (when the target is named by points) and
 direction.
 
@@ -141,7 +160,21 @@ direction.
       and onto the centre crease; the squashed kite's edge onto the centre
       line, Valley and Mountain, landing the state its example stores.
       Parallel lines are checked by the engine tests only.
-- [ ] Draft PR
+- [x] Draft PR (#780)
+- [x] Only lines whose crease the moving line lands on are lit (owner
+      feedback, 2026-12-08): `landed`, `lands_on`, `onto`; engine, bridge
+      and reach tests
+- [x] Speed: one compile per crossing, the four ways sharing one compile
+      and landing, cached flat regions, borrowed scoring (the roof's line:
+      1.61 s → 0.55 s). Byte-identical sites for 12 lines (469 sites), the
+      same folds every way at each, unchanged digests (reverse, crimp,
+      tuck, random, queries, scene)
+- [x] Replay again against main 63fbd6227: 703 files, 16,443 steps, none
+      differs (228 swivel steps, 15 of them an edge onto a line on a folded
+      edge); a build with one deliberate change in the new code makes 787
+      differ, so the replay reaches it
+- [x] Browser: the roof's line lights 37 lines in 545 ms and folds onto the
+      centre line; the squashed kite's stored edge onto a line still lands
 
 Left for later:
 - The window offers no other site where several land; the first in the

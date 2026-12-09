@@ -138,7 +138,7 @@ use oristudio_fold::{
     PetalAnalysis, PetalFold, PetalHinge, RabbitEar, Refused, Squash, SquashAnalysis, State,
     StepSummary, Swivel, SwivelByEdge, SwivelEdgeAnalysis, SwivelKind, SwivelPair, SwivelSite,
     SwivelValleyMountain, SwivelValleyMountainAnalysis, SwivelValleyOn, VertexChoice,
-    VertexChoices, VertexFolded, VertexOutcome, WitnessOrder,
+    VertexChoices, VertexFolded, VertexOutcome, WitnessOrder, lands_on,
 };
 use oristudio_fold::{numerics::MIN_FEATURE, reversal::StateRef};
 use oristudio_geometry::Line;
@@ -1031,27 +1031,26 @@ fn swivel_ways(parent: &State, op: &EngineOp) -> Option<SwivelWays> {
             asked: asked?,
         });
     }
-    let (chosen_kind, chosen_direction) = match op {
-        EngineOp::SwivelByEdge(swivel) if swivel.fold.is_some() => (swivel.kind, swivel.direction),
+    let swivel = match op {
+        EngineOp::SwivelByEdge(swivel) if swivel.fold.is_some() => swivel,
         _ => return None,
     };
+    let (chosen_kind, chosen_direction) = (swivel.kind, swivel.direction);
+    // Every way at once: the engine compiles the swivel once for them all.
+    let every: Vec<(SwivelKind, Direction)> = SWIVEL_KINDS
+        .iter()
+        .flat_map(|&kind| DIRECTIONS.map(|direction| (kind, direction)))
+        .collect();
+    let mut outcomes = parent
+        .swivel_by_edge_ways(swivel, &every, &VertexChoices::default())
+        .into_iter();
     let mut asked = None;
     let mut kinds = Vec::with_capacity(SWIVEL_KINDS.len());
     let mut directions = Vec::new();
     for kind in SWIVEL_KINDS {
         let mut ways = [false; 2];
         for (way, direction) in ways.iter_mut().zip(DIRECTIONS) {
-            let outcome = match op {
-                EngineOp::SwivelByEdge(swivel) => parent.swivel_by_edge(
-                    &SwivelByEdge {
-                        kind,
-                        direction,
-                        ..swivel.clone()
-                    },
-                    &VertexChoices::default(),
-                ),
-                _ => return None,
-            };
+            let outcome = outcomes.next()?;
             *way = outcome.is_ok();
             if kind == chosen_kind && direction == chosen_direction {
                 asked = Some(outcome);
@@ -1520,9 +1519,9 @@ impl Pending {
 // Where a line can swivel onto a line
 
 /// Where a line can be laid onto lines (`swivel_sites`): per op asked, the
-/// line its target names; per line, where the line that moves can be laid
-/// onto it, nearest where the two lines meet first (engine
-/// `State::swivel_sites`).
+/// line its target names, and which of that line's sites lay it on the op's
+/// own target; per line, where the line that moves can be laid onto it,
+/// nearest where the two lines meet first (engine `State::swivel_sites`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SwivelSites {
     /// Per op asked, in order: its target's line, an index into `sites`;
@@ -1531,27 +1530,46 @@ pub struct SwivelSites {
     pub line: Vec<Option<usize>>,
     /// Per line: where the line that moves can be laid onto it.
     pub sites: Vec<Vec<SwivelSite>>,
+    /// Per op asked, in order, per site of its line: valley, then mountain,
+    /// whether that way lays the line on the op's own target, the crease it
+    /// names (engine `lands_on`: their paper overlaps); for a target through
+    /// two points, anywhere on its line. Empty for an op refused.
+    pub onto: Vec<Vec<[bool; 2]>>,
 }
 
 /// Two targets on one line, to rounding: creases that run on as one line in
 /// the model, whose swivels are the same swivel.
 const SAME_LINE: f64 = 1e-9;
 
+/// A stretch of a line in the model frame.
+type Point2 = [Point; 2];
+
 /// The swivel `swivel_sites` asks of the engine for an edge op, on the flat
-/// state it is asked on: its pivot and fold are found, not read.
-fn sites_asked(flat: &State, op: &SwivelEdgeOp) -> Result<SwivelByEdge, Rejection> {
+/// state it is asked on: its pivot and fold are found, not read. With it,
+/// the stretch of its target the op names, in the model frame: the image of
+/// the crease at its point; none for a line through two points.
+fn sites_asked(
+    flat: &State,
+    op: &SwivelEdgeOp,
+) -> Result<(SwivelByEdge, Option<[Point; 2]>), Rejection> {
     finite_point("edge", op.edge)?;
-    Ok(SwivelByEdge {
+    let target = swivel_target(flat, &op.target)?;
+    let section = match op.target {
+        LineInput::Crease { at } => flat.crease_at(at).and_then(|c| flat.crease_image(c.id)),
+        _ => None,
+    };
+    let asked = SwivelByEdge {
         pivot: [0.0, 0.0],
         edge: op.edge,
-        target: swivel_target(flat, &op.target)?,
+        target,
         layers: oristudio_fold::Seed::All,
         ridge: None,
         direction: op.direction,
         fold: None,
         kind: op.swivel.unwrap_or_default(),
         line_onto_line: true,
-    })
+    };
+    Ok((asked, section))
 }
 
 impl Bridge {
@@ -1560,7 +1578,10 @@ impl Bridge {
     /// its `plane` names on a 3D one. Ops alike but for a target on one line
     /// share one answer, found once: a tool asks of every line either pane
     /// shows, and on a grid most lines are many creases (a 291-crease model
-    /// has 44 lines). Any other op is the caller's mistake.
+    /// has 44 lines). Each line is asked with the creases on it the ops
+    /// name, so only the sites that lay the line on one of them are found,
+    /// and each op is told which lay it on its own. Any other op is the
+    /// caller's mistake.
     pub fn swivel_sites(&self, state: u32, ops: &[Op]) -> Result<SwivelSites, BridgeError> {
         let parent = self.state(state)?;
         let no_choices = Choices::default();
@@ -1570,12 +1591,11 @@ impl Bridge {
             Option<crate::wire::WorkingPlane>,
             Result<PlacedCompound<'_>, Refusal>,
         )> = Vec::new();
-        // Per line answered: the plane it was asked on and the swivel asked.
-        let mut asked: Vec<(Option<usize>, SwivelByEdge)> = Vec::new();
-        let mut answer = SwivelSites {
-            line: Vec::with_capacity(ops.len()),
-            sites: Vec::new(),
-        };
+        // Per line answered: the plane it was asked on, the swivel asked,
+        // and the stretches of it the ops name (none: anywhere on it).
+        let mut asked: Vec<(Option<usize>, SwivelByEdge, Option<Vec<Point2>>)> = Vec::new();
+        // Per op: its line, and the stretch of it the op names.
+        let mut each: Vec<Option<(usize, Option<Point2>)>> = Vec::with_capacity(ops.len());
         for op in ops {
             let Op::Swivel(SwivelOp::Edge(edge_op)) = op else {
                 return Err(BridgeError::InvalidInput(format!(
@@ -1598,17 +1618,17 @@ impl Bridge {
                     match &planes[k].1 {
                         Ok(placed) => (Some(k), placed.plane.flat()),
                         Err(_) => {
-                            answer.line.push(None);
+                            each.push(None);
                             continue;
                         }
                     }
                 }
             };
-            let Ok(by_edge) = settle(sites_asked(flat, edge_op))? else {
-                answer.line.push(None);
+            let Ok((by_edge, section)) = settle(sites_asked(flat, edge_op))? else {
+                each.push(None);
                 continue;
             };
-            let same = |(p, a): &(Option<usize>, SwivelByEdge)| {
+            let same = |(p, a, _): &(Option<usize>, SwivelByEdge, Option<Vec<Point2>>)| {
                 *p == plane
                     && a.edge == by_edge.edge
                     && a.kind == by_edge.kind
@@ -1618,14 +1638,53 @@ impl Bridge {
             let line = match asked.iter().position(same) {
                 Some(line) => line,
                 None => {
-                    answer.sites.push(flat.swivel_sites(&by_edge));
-                    asked.push((plane, by_edge));
+                    asked.push((plane, by_edge, Some(Vec::new())));
                     asked.len() - 1
                 }
             };
-            answer.line.push(Some(line));
+            match (&mut asked[line].2, section) {
+                (Some(sections), Some(section)) => sections.push(section),
+                (sections, None) => *sections = None,
+                (None, Some(_)) => {}
+            }
+            each.push(Some((line, section)));
         }
-        Ok(answer)
+        // Each line's sites, on the stretches of it asked.
+        let sites: Vec<Vec<SwivelSite>> = asked
+            .iter()
+            .map(|(plane, by_edge, sections)| {
+                let flat = match (parent, plane) {
+                    (StateRef::Flat(flat), _) => Some(flat),
+                    (StateRef::Spatial(_), Some(k)) => {
+                        planes[*k].1.as_ref().ok().map(|placed| placed.plane.flat())
+                    }
+                    (StateRef::Spatial(_), None) => None,
+                };
+                flat.map_or_else(Vec::new, |flat| {
+                    flat.swivel_sites(by_edge, sections.as_deref())
+                })
+            })
+            .collect();
+        let onto = each
+            .iter()
+            .map(|op| match op {
+                None => Vec::new(),
+                Some((line, section)) => sites[*line]
+                    .iter()
+                    .map(|site| match section {
+                        Some(section) => site
+                            .landed
+                            .map(|landed| landed.is_some_and(|l| lands_on(l, *section))),
+                        None => site.compiles,
+                    })
+                    .collect(),
+            })
+            .collect();
+        Ok(SwivelSites {
+            line: each.iter().map(|op| op.map(|(line, _)| line)).collect(),
+            sites,
+            onto,
+        })
     }
 }
 

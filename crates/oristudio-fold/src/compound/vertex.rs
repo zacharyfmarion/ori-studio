@@ -53,11 +53,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::complete::{ChoiceCount, CompletionLimits, Completions, FixedKind, FixedPair};
 use crate::compound::motion::{MotionKind, StagedBlock, StepMotion, reflection};
-use crate::compound::pieces::{Pieces, Scoring, prepare_pieces};
+use crate::compound::pieces::{Pieces, Scoring, placements, prepare_pieces};
 use crate::compound::{
     Across, Against, CompoundFolded, CompoundRefused, CompoundReport, Pending, Prepared, no_order,
 };
 use crate::isometry::Isometry;
+use crate::pattern::FaceId;
 use crate::refusal::{Fix, FoldRefusal, Refused};
 use crate::state::State;
 use crate::view::Direction;
@@ -198,7 +199,43 @@ impl Compiled {
     /// below (mountain) every face that stays, where they overlap — or the
     /// placements given in its place; and the extra seeds.
     pub(crate) fn prepare(&self, state: &State) -> Result<Prepared, FoldRefusal> {
-        let against = self.against.clone().unwrap_or_else(|| {
+        let mut prepared = prepare_pieces(
+            state,
+            Pieces {
+                scoring: self.scoring.clone(),
+                block_of: self.block_of.clone(),
+                blocks: (0..self.turns.len()).map(|b| self.motion(b)).collect(),
+                against: self.placed_against(state),
+                across: Across::Free,
+            },
+        )?;
+        let extra = self.extra_seeds(&prepared);
+        prepared.fixed.extend(extra);
+        Ok(prepared)
+    }
+
+    /// [`Compiled::prepare`] from `base`, this paper as scored and landed
+    /// placed some other way (another direction or kind): only the
+    /// placements are made again, since nothing before them depends on
+    /// the way it folds ([`Prepared::placed_instead`]).
+    pub(crate) fn prepare_from(&self, state: &State, base: &Prepared) -> Prepared {
+        let ids: Vec<FaceId> = self.scoring.faces.iter().map(|f| f.id).collect();
+        let child_of = self.scoring.child_of(state.faces().len());
+        let mut seeds = placements(
+            base.unordered.problem(),
+            &ids,
+            &child_of,
+            &self.block_of,
+            &self.placed_against(state),
+        );
+        seeds.extend(self.extra_seeds(base));
+        base.placed_instead(seeds)
+    }
+
+    /// Its placements: as given, or the direction seed, every block above
+    /// (valley) or below (mountain) every face that stays.
+    fn placed_against(&self, state: &State) -> Vec<Against> {
+        self.against.clone().unwrap_or_else(|| {
             let above = self.direction == Direction::Valley;
             let every: Vec<usize> = (0..state.faces().len()).collect();
             (0..self.turns.len())
@@ -208,29 +245,22 @@ impl Compiled {
                     above,
                 })
                 .collect()
-        });
-        let mut prepared = prepare_pieces(
-            state,
-            Pieces {
-                scoring: self.scoring.clone(),
-                block_of: self.block_of.clone(),
-                blocks: (0..self.turns.len()).map(|b| self.motion(b)).collect(),
-                against,
-                across: Across::Free,
-            },
-        )?;
+        })
+    }
+
+    /// The extra seeds, where their faces overlap once landed (`prepared`).
+    fn extra_seeds(&self, prepared: &Prepared) -> Vec<FixedPair> {
         let faces = &self.scoring.faces;
-        for &[upper, lower] in &self.extra {
-            let (upper, lower) = (faces[upper].id, faces[lower].id);
-            if prepared.unordered.problem().is_variable(upper, lower) {
-                prepared.fixed.push(FixedPair {
-                    upper,
-                    lower,
-                    kind: FixedKind::Seed,
-                });
-            }
-        }
-        Ok(prepared)
+        self.extra
+            .iter()
+            .map(|&[upper, lower]| (faces[upper].id, faces[lower].id))
+            .filter(|&(upper, lower)| prepared.unordered.problem().is_variable(upper, lower))
+            .map(|(upper, lower)| FixedPair {
+                upper,
+                lower,
+                kind: FixedKind::Seed,
+            })
+            .collect()
     }
 
     /// Whether at least one order fits: a search that stops at the first
@@ -271,9 +301,27 @@ impl Compiled {
         other: impl FnOnce() -> Option<Compiled>,
         check_choices: bool,
     ) -> Result<VertexOutcome, CompoundRefused> {
-        let prepared = self
-            .prepare(state)
-            .map_err(|r| CompoundRefused::Refused(r.into()))?;
+        self.land_prepared(
+            self.prepare(state),
+            choices,
+            limits,
+            || other().is_some_and(|c| c.lands(state, limits)),
+            check_choices,
+        )
+    }
+
+    /// [`Compiled::land_checked`] once prepared (`prepared`, as
+    /// [`Compiled::prepare`] gives it), offering the other direction when
+    /// it refuses for want of an order and `other_lands`.
+    pub(crate) fn land_prepared(
+        &self,
+        prepared: Result<Prepared, FoldRefusal>,
+        choices: &VertexChoices,
+        limits: &CompletionLimits,
+        other_lands: impl FnOnce() -> bool,
+        check_choices: bool,
+    ) -> Result<VertexOutcome, CompoundRefused> {
+        let prepared = prepared.map_err(|r| CompoundRefused::Refused(r.into()))?;
         let context = Context {
             kind: self.kind,
             vertices: self.vertices.clone(),
@@ -293,9 +341,7 @@ impl Compiled {
             Err(refusal) => {
                 let refusal = no_order(refusal);
                 let mut fixes = Vec::new();
-                if matches!(refusal, FoldRefusal::NoOrder { .. })
-                    && other().is_some_and(|c| c.lands(state, limits))
-                {
+                if matches!(refusal, FoldRefusal::NoOrder { .. }) && other_lands() {
                     fixes.push(Fix::OppositeDirection);
                 }
                 return Err(CompoundRefused::Refused(Refused { refusal, fixes }));

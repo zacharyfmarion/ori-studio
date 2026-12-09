@@ -173,18 +173,36 @@
 //! nearest where the lines meet first (where the line was clicked, for
 //! parallel lines), then by the smaller turn. With the flag unset, the op is
 //! an edge laid onto a line and resolves exactly as before.
+//!
+//! A line is laid on another only where their paper overlaps (owner
+//! feedback, 2026-12-08). Each site says where it lays the line, valley and
+//! mountain (`SwivelSite::landed`): the stretch of the line the moving
+//! paper has past where the lines meet, reflected in the fold line. Asked
+//! of stretches of the target (the creases a tool offers), `swivel_sites`
+//! lists only the sites that lay it on one of them by more than a feature
+//! ([`lands_on`]), and passes over a crossing whose paper could not reach
+//! them before compiling it.
+//!
+//! A reading's paper (how its creases cut it, the parts that move and
+//! where they land, where it lays the line) does not depend on the
+//! direction or the kind: those only place the moving paper against what
+//! stays (`folded_swivel::finish`) and rank the readings. So
+//! `State::swivel_on_fold_ways`, which a tool uses to ask every way at
+//! once, compiles each candidate once, scores and lands each reading's
+//! paper once (`Compiled::prepare`), and per way only places it again
+//! (`Compiled::prepare_from`) before searching for its order.
 
 use oristudio_geometry::{Line, convex};
 
 use super::folded_swivel::{FoldCompiled, FoldFan, compile, flat_region};
 use crate::complete::CompletionLimits;
-use crate::compound::CompoundRefused;
 use crate::compound::pieces::Scoring;
 use crate::compound::swivel::{
     SwivelByEdge, SwivelCrease, SwivelEdgeAnalysis, SwivelEdgeOn, SwivelFold, SwivelKind,
     SwivelRay, SwivelRegion, SwivelSite, SwivelWedge, dot, edge_run, internal, line_run, sub, wrap,
 };
-use crate::compound::vertex::{VertexChoices, VertexOutcome, angle_between, unit};
+use crate::compound::vertex::{Compiled, VertexChoices, VertexOutcome, angle_between, unit};
+use crate::compound::{CompoundRefused, Prepared, first};
 use crate::fold::{ActionKind, FoldActionGeometry, FoldAnalysis, Snap, Within};
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, FaceId, Letter, opposite};
@@ -255,6 +273,39 @@ impl OnFold {
             SwivelEdgeOn::Wedge => SwivelWedge::Near,
             SwivelEdgeOn::Strip => SwivelWedge::Beyond,
         }
+    }
+
+    /// Whether any reading could lay the line on one of `onto` ([`lands_on`]),
+    /// before one compiles: where a reading lays it ([`FoldCompiled::landed`])
+    /// is a moving face's side along the line past where the lines meet
+    /// (`edge_reach`), so within `paper`'s stretch of the line past there,
+    /// laid across the mirror.
+    fn may_land_on(&self, paper: &[[Point; 2]], onto: &[[Point; 2]]) -> bool {
+        let along = |p: Point| dot(sub(p, self.meet), self.along);
+        let (lo, hi) = paper
+            .iter()
+            .flatten()
+            .map(|&p| along(p))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+                (lo.min(t), hi.max(t))
+            });
+        if hi <= MIN_FEATURE / 2.0 {
+            return false;
+        }
+        let Ok(mirror) = self.mirror() else {
+            return false;
+        };
+        let at = |t: f64| {
+            [
+                self.meet[0] + t * self.along[0],
+                self.meet[1] + t * self.along[1],
+            ]
+        };
+        let reach = [
+            mirror.reflect_point(at(lo.max(0.0))),
+            mirror.reflect_point(at(hi)),
+        ];
+        onto.iter().any(|&section| lands_on(reach, section))
     }
 
     /// The readings of the two layers to try, the edge layer first. The
@@ -361,46 +412,7 @@ impl SwivelByEdge {
             let compiled = compile_reading(state, &built, direction, self.kind);
             return Ok(Resolved { built, compiled });
         }
-        let mut best: Option<(u8, Resolved)> = None;
-        let mut first: Option<Resolved> = None;
-        for built in candidates {
-            let mut stays = false;
-            let mut refused = None;
-            for layer in built.readings(state) {
-                match compile_layer(state, &built, layer, direction, self.kind) {
-                    LayerCompiled::Lands(compiled) => {
-                        let ranked = rank(state, &built, &compiled, direction);
-                        if best.as_ref().is_none_or(|(b, _)| ranked > *b) {
-                            best = Some((
-                                ranked,
-                                Resolved {
-                                    built: built.clone(),
-                                    compiled: Ok(*compiled),
-                                },
-                            ));
-                        }
-                    }
-                    LayerCompiled::Stays => stays = true,
-                    LayerCompiled::Refused(r) => {
-                        refused.get_or_insert(r);
-                    }
-                }
-            }
-            if first.is_none() {
-                let refusal = if stays {
-                    edge_stays(&built)
-                } else {
-                    refused.unwrap_or_else(|| internal("a folded edge with no layers"))
-                };
-                first = Some(Resolved {
-                    built,
-                    compiled: Err(refusal),
-                });
-            }
-        }
-        best.map(|(_, r)| r)
-            .or(first)
-            .ok_or_else(|| internal("a swivel on a folded edge with no candidate"))
+        Candidates::compile(state, candidates, direction, self.kind).resolved(state, direction)
     }
 
     /// The swivels on the folded edge through the sheet point `fold` to
@@ -664,6 +676,106 @@ fn carries_clicked(built: &OnFold, compiled: &FoldCompiled) -> bool {
 pub(crate) struct Resolved {
     built: OnFold,
     compiled: Result<FoldCompiled, Refused>,
+}
+
+/// One line onto another's candidates at a crossing
+/// (`SwivelByEdge::on_fold`), each of their readings compiled
+/// ([`compile_layer`]). Whether a reading lands, and where it lays the line,
+/// is the same either way: the way only orders the paper
+/// (`super::folded_swivel`'s `finish`) and ranks the reading ([`rank`]). So
+/// one compile answers both ways (`State::swivel_sites`).
+struct Candidates {
+    candidates: Vec<OnFold>,
+    /// Every reading that lands, in the order tried: its candidate, by
+    /// index, and what it compiled.
+    lands: Vec<(usize, FoldCompiled)>,
+    /// The first candidate's refusal: what is said when none lands.
+    first: Option<Refused>,
+}
+
+impl Candidates {
+    fn compile(
+        state: &State,
+        candidates: Vec<OnFold>,
+        direction: Direction,
+        kind: SwivelKind,
+    ) -> Self {
+        let mut lands = Vec::new();
+        let mut first = None;
+        for (c, built) in candidates.iter().enumerate() {
+            let mut stays = false;
+            let mut refused = None;
+            for layer in built.readings(state) {
+                match compile_layer(state, built, layer, direction, kind) {
+                    LayerCompiled::Lands(compiled) => lands.push((c, *compiled)),
+                    LayerCompiled::Stays => stays = true,
+                    LayerCompiled::Refused(r) => {
+                        refused.get_or_insert(r);
+                    }
+                }
+            }
+            if first.is_none() {
+                first = Some(if stays {
+                    edge_stays(built)
+                } else {
+                    refused.unwrap_or_else(|| internal("a folded edge with no layers"))
+                });
+            }
+        }
+        Self {
+            candidates,
+            lands,
+            first,
+        }
+    }
+
+    /// The reading `direction` folds, by its index in `lands`: the best
+    /// ranked ([`rank`]), the first among equals.
+    fn best(&self, state: &State, direction: Direction) -> Option<usize> {
+        let mut best: Option<(u8, usize)> = None;
+        for (k, (c, compiled)) in self.lands.iter().enumerate() {
+            let ranked = rank(state, &self.candidates[*c], compiled, direction);
+            if best.is_none_or(|(b, _)| ranked > b) {
+                best = Some((ranked, k));
+            }
+        }
+        best.map(|(_, k)| k)
+    }
+
+    /// The swivel `direction` folds: its best reading, else the first
+    /// candidate with its refusal.
+    fn resolved(mut self, state: &State, direction: Direction) -> Result<Resolved, Refused> {
+        if let Some(k) = self.best(state, direction) {
+            let (c, compiled) = self.lands.swap_remove(k);
+            return Ok(Resolved {
+                built: self.candidates.swap_remove(c),
+                compiled: Ok(compiled),
+            });
+        }
+        let none = || internal("a swivel on a folded edge with no candidate");
+        let refusal = self.first.ok_or_else(none)?;
+        let built = self.candidates.into_iter().next().ok_or_else(none)?;
+        Ok(Resolved {
+            built,
+            compiled: Err(refusal),
+        })
+    }
+}
+
+/// `compiled` prepared ([`Compiled::prepare`]): from `base`, the same
+/// reading prepared another way, when there is one, placed again
+/// ([`Compiled::prepare_from`]); otherwise prepared, and kept as `base`.
+/// Whether it lands does not depend on the way, so neither does a refusal.
+fn placed_way(
+    state: &State,
+    compiled: &Compiled,
+    base: &mut Option<Result<Prepared, FoldRefusal>>,
+) -> Result<Prepared, FoldRefusal> {
+    match base {
+        Some(Ok(base)) => Ok(compiled.prepare_from(state, base)),
+        Some(Err(refusal)) => Err(refusal.clone()),
+        None => base.insert(compiled.prepare(state)).clone(),
+    }
 }
 
 /// The two lines and the folded edge, as a crossing reads them.
@@ -1282,6 +1394,77 @@ impl State {
         })
     }
 
+    /// [`State::swivel_on_fold_within`] each of `ways`, a kind and a
+    /// direction as the viewer sees it in place of the op's, compiled once:
+    /// a reading lands, and lays the line, alike every way, which only
+    /// orders the paper and ranks the readings ([`Candidates`]).
+    pub(crate) fn swivel_on_fold_ways(
+        &self,
+        op: &SwivelByEdge,
+        fold: Point,
+        ways: &[(SwivelKind, Direction)],
+        choices: &VertexChoices,
+        limits: &CompletionLimits,
+    ) -> Vec<Result<VertexOutcome, CompoundRefused>> {
+        let refused_every = |refused: Refused| -> Vec<Result<VertexOutcome, CompoundRefused>> {
+            ways.iter()
+                .map(|_| Err(CompoundRefused::Refused(refused.clone())))
+                .collect()
+        };
+        let none = || internal("a swivel on a folded edge with no candidate");
+        let candidates = match op.on_fold(self, fold) {
+            Ok(candidates) => candidates,
+            Err(refused) => return refused_every(refused),
+        };
+        let asked = self.view().model_direction(op.direction);
+        // An edge laid onto a line folds its first reading that lands, the
+        // same reading every way.
+        let mut readings = if op.line_onto_line {
+            Candidates::compile(self, candidates, asked, op.kind)
+        } else {
+            let Some(built) = candidates.into_iter().next() else {
+                return refused_every(none());
+            };
+            match compile_reading(self, &built, asked, op.kind) {
+                Ok(reading) => Candidates {
+                    candidates: vec![built],
+                    lands: vec![(0, reading)],
+                    first: None,
+                },
+                Err(refused) => return refused_every(refused),
+            }
+        };
+        // Each reading scored and landed once, then only placed again: the
+        // way it folds changes its placements alone.
+        let mut prepared: Vec<Option<Result<Prepared, FoldRefusal>>> =
+            (0..readings.lands.len()).map(|_| None).collect();
+        let mut outcomes = Vec::with_capacity(ways.len());
+        for &(kind, way) in ways {
+            let direction = self.view().model_direction(way);
+            let Some(k) = readings.best(self, direction) else {
+                let refusal = readings.first.clone().unwrap_or_else(none);
+                outcomes.push(Err(CompoundRefused::Refused(refusal)));
+                continue;
+            };
+            readings.lands[k].1.set_way(self, direction, kind);
+            let reading = &readings.lands[k].1;
+            let this = placed_way(self, &reading.compiled, &mut prepared[k]);
+            let readings = &readings;
+            let prepared = &mut prepared;
+            outcomes.push(reading.land_prepared(this, choices, limits, || {
+                // The other way may fold the line on the other part.
+                let opposite = direction.opposite();
+                let Some(other) = readings.best(self, opposite) else {
+                    return false;
+                };
+                let compiled = readings.lands[other].1.compiled_way(self, opposite, kind);
+                placed_way(self, &compiled, &mut prepared[other])
+                    .is_ok_and(|p| p.complete(&[], &first(limits)).is_ok())
+            }));
+        }
+        outcomes
+    }
+
     /// The picture of a swivel on a folded edge, with `landed`'s cover at
     /// the arrow's head when it is given: the swivel crease from the vertex
     /// across the edge's layer, and the arrow from the wedge that holds the
@@ -1355,7 +1538,14 @@ impl State {
     /// Each site's `fold` names it: the op with that `fold` and
     /// `line_onto_line` set swivels there. The op's pivot, fold and
     /// direction are not read; whether a site lands is the landing's to say.
-    pub fn swivel_sites(&self, op: &SwivelByEdge) -> Vec<SwivelSite> {
+    ///
+    /// `onto`, when given, is where on the target the line may land: model
+    /// frame stretches of it, the creases a tool offers. Only the sites that
+    /// lay the line on one of them some way are listed ([`lands_on`]), and a
+    /// crossing that cannot is passed over before it compiles: wherever its
+    /// paper reaches, the line's stretch past where the lines meet, laid
+    /// across the fold line, misses them all. None: anywhere on the target.
+    pub fn swivel_sites(&self, op: &SwivelByEdge, onto: Option<&[[Point; 2]]>) -> Vec<SwivelSite> {
         let Ok(run) = line_run(self, op.edge) else {
             return Vec::new();
         };
@@ -1369,6 +1559,7 @@ impl State {
             return Vec::new();
         };
         let from = meet.or_else(|| self.resolve_point(op.edge));
+        let paper = paper_along(self, &edge);
         let creases = self.creases();
         let images = &self.geometry().vertex_images;
         let mut seen = vec![false; creases.len()];
@@ -1421,26 +1612,47 @@ impl State {
                     line_onto_line: true,
                     ..op.clone()
                 };
-                // The turn, where it compiles that way at this crossing.
-                let turn = |way: Direction| {
-                    site_op
-                        .resolve_on_fold(self, fold, self.view().model_direction(way))
-                        .ok()
-                        .filter(|r| {
-                            let at = r.built.fan.vertex;
-                            r.compiled.is_ok() && (at[0] - v[0]).hypot(at[1] - v[1]) < MIN_FEATURE
-                        })
-                        .map(|r| r.built.rotation.abs())
+                let Ok(candidates) = site_op.on_fold(self, fold) else {
+                    continue;
                 };
-                let turns = [turn(Direction::Valley), turn(Direction::Mountain)];
+                if onto.is_some_and(|onto| {
+                    !candidates
+                        .iter()
+                        .any(|built| built.may_land_on(&paper, onto))
+                }) {
+                    continue;
+                }
+                // Compiled once for both ways (`Candidates`); each way's
+                // reading, where it lands at this crossing.
+                let asked = self.view().model_direction(op.direction);
+                let compiled = Candidates::compile(self, candidates, asked, op.kind);
+                let ways = [Direction::Valley, Direction::Mountain].map(|way| {
+                    compiled
+                        .best(self, self.view().model_direction(way))
+                        .map(|k| &compiled.lands[k])
+                        .map(|(c, reading)| (&compiled.candidates[*c], reading))
+                        .filter(|(built, _)| {
+                            let at = built.fan.vertex;
+                            (at[0] - v[0]).hypot(at[1] - v[1]) < MIN_FEATURE
+                        })
+                });
+                let turns = ways.map(|way| way.map(|(built, _)| built.rotation.abs()));
                 let Some(rotation) = turns.iter().flatten().copied().reduce(f64::min) else {
                     continue;
                 };
+                let landed = ways.map(|way| way.and_then(|(built, reading)| reading.landed(built)));
+                let lays = |landed: &[Point; 2]| {
+                    onto.is_none_or(|onto| onto.iter().any(|&section| lands_on(*landed, section)))
+                };
+                if !landed.iter().flatten().any(lays) {
+                    continue;
+                }
                 sites.push(SwivelSite {
                     fold,
                     vertex: v,
                     compiles: turns.map(|t| t.is_some()),
                     rotation,
+                    landed,
                 });
             }
         }
@@ -1460,6 +1672,37 @@ impl State {
         });
         sites
     }
+}
+
+/// The paper a line has along it, in the model frame: every crease whose
+/// image lies on it.
+fn paper_along(state: &State, line: &Line) -> Vec<[Point; 2]> {
+    let images = &state.geometry().vertex_images;
+    state
+        .creases()
+        .iter()
+        .map(|c| c.vertices.map(|v| images[v.index()]))
+        .filter(|ends| ends.iter().all(|&p| line.distance_to_point(p) <= TOL))
+        .collect()
+}
+
+/// Whether a swivel that lays its line at `landed` lays it on `section`,
+/// another stretch of the target in the model frame: whether they share
+/// more than a feature's length along it (owner feedback, 2026-12-08: a line
+/// is laid on another only where their paper overlaps).
+pub fn lands_on(landed: [Point; 2], section: [Point; 2]) -> bool {
+    let (Some(line), Some(u)) = (
+        Line::from_points(landed[0], landed[1]),
+        unit(sub(landed[1], landed[0])),
+    ) else {
+        return false;
+    };
+    if section.iter().any(|&p| line.distance_to_point(p) > TOL) {
+        return false;
+    }
+    let along = |p: Point| dot(sub(p, landed[0]), u);
+    let (a, b) = (along(section[0]), along(section[1]));
+    along(landed[1]).min(a.max(b)) - a.min(b).max(0.0) > MIN_FEATURE
 }
 
 /// A sheet point on the folded edge's run whose image lies near `v`, on a
