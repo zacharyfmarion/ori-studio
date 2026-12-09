@@ -77,8 +77,14 @@ const LEAST_SCALE = 0.01;
  * window, never the window's empty part, and at Fill prints its paper as
  * large as the steps' either side of its run, as far as its room holds
  * (2026-12-09: before, as large as its room held).
+ * `pack-10` (2026-12-09, `diagram-facing-pages-odd-bands.md`): on facing
+ * pages, a right page with a page after it takes an odd number of bands, as a
+ * left page with its facing page after it always has (`handsLaneOn`), so its
+ * last band reads on to its outer edge and the lane leaves there for the page
+ * turn. Before, it could take an even number, its last band ending at the
+ * spine and the lane stopping there.
  */
-export const PACKER_VERSION = 'pack-9';
+export const PACKER_VERSION = 'pack-10';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it

@@ -370,13 +370,16 @@ describe('flow pages packed by their steps’ shapes, and held (`diagram-flow-pa
   const lowest = (page: LayoutPage) =>
     Math.max(...page.cells.map((cell) => cell.cellMm.y + cell.cellMm.h));
 
-  it('packs each page of its steps per page into bands, odd on a left page that hands over, step 1 at the top left', () => {
+  it('packs each page of its steps per page into bands, odd on a page that hands the lane on, step 1 at the top left', () => {
     const result = flowLayout(steps(16), { stepsPerPage: 7 });
     expect(result.pages.map((page) => page.cells.length)).toEqual([7, 7, 2]);
     const [one] = result.pages;
-    // Page 1 hands over at its spine: odd bands, the first read left to right from the top left, the last on
-    // into the spine.
-    expect(bandsOf(one!).length % 2).toBe(1);
+    // Page 1 hands over at its spine, page 2 at its page turn: odd bands, the first read left to right from the
+    // left, the last on to the spine or the outer edge.
+    for (const page of result.pages.slice(0, -1)) {
+      expect(bandsOf(page).length % 2).toBe(1);
+      expect(page.cells.at(-1)!.rightToLeft).toBe(false);
+    }
     const first = one!.cells[0]!;
     expect(first.band).toBe(0);
     expect(first.rightToLeft).toBe(false);
@@ -2256,15 +2259,28 @@ describe('turns between steps on the page (D22)', () => {
   );
 
   it('uses the incoming ribbon when the last row runs away from the outer edge', () => {
+    // Packed now, a right page with a page after it takes odd bands and runs its lane off the outer edge
+    // (`handsLaneOn`). A page saved before `pack-10` may end its last band right to left, by the spine, and holds
+    // so: page 1 as it packs as the diagram's only page, signed for the page with a page after it.
     const list = steps(12, (index) => (index === 6 ? { turnsBefore: [over('flip')] } : {}));
-    const result = layout(list, {
+    const setup = {
       layout: 'flow',
       flowContinuation: 'spread',
       firstPageSide: 'right',
       stepsPerPage: 6,
       orientation: 'landscape',
-    });
+    } as const;
+    const alone = layout(list.slice(0, 6), setup).packed!['step-0']!;
+    const { signature } = layout(list, setup).packed!['step-0']!;
+    const result = layoutDiagramPages(
+      list,
+      { ...NO_BLOCK_SETUP, ...setup },
+      { title: 'Crane' },
+      estimateTextSetter,
+      { 'step-0': { ...alone, signature } }
+    );
     const [outgoing, incoming] = result.pages;
+    expect(outgoing!.packing).toMatchObject({ packed: false });
     expect(outgoing!.cells.at(-1)!.rightToLeft).toBe(true);
     expect(outgoing!.band!.curves.at(-1)!.to.x).toBeLessThan(result.paper.widthMm);
     expect(outgoing!.turns).toEqual([]);
