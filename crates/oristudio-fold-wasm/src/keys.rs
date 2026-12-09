@@ -241,6 +241,7 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
                 "direction",
                 "ridge",
                 "swivel",
+                "lineOntoLine",
             ]],
         },
         _ => return None,

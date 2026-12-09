@@ -59,7 +59,8 @@ use super::CompoundRefused;
 use super::folded_swivel::{flat_region, ray_run};
 use super::pieces::{Cut, Scoring, score_cuts};
 use super::swivel::{
-    SwivelCrease, SwivelFold, SwivelKind, SwivelRay, SwivelRegion, SwivelWedge, dot, internal, sub,
+    SwivelCrease, SwivelEdgeOn, SwivelFold, SwivelKind, SwivelRay, SwivelRegion, SwivelWedge, dot,
+    internal, sub,
 };
 use super::vertex::{Compiled, VertexChoices, VertexFoldKind, VertexOutcome, unit};
 use crate::complete::CompletionLimits;
@@ -624,6 +625,7 @@ impl HingeEnd {
             edge: self.leaves,
             opens: self.leaves,
             faces,
+            edge_on: SwivelEdgeOn::Wedge,
         }
     }
 }

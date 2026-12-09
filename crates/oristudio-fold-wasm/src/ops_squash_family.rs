@@ -43,6 +43,15 @@
 //! order. A build before the inside swivel reads `swivel` as a key it does
 //! not know and locks the step rather than fold it open.
 //!
+//! With `lineOntoLine: true` the edge form on a folded edge lays one line
+//! onto another (engine `SwivelByEdge::line_onto_line`): `edge` names any
+//! line that folds, a flat crease too, and the folded edge through `fold` is
+//! where the swivel that lays it onto `target` meets; which part of the
+//! paper carries the line is the engine's to find. Where a line can swivel
+//! is its own question (`swivel_sites`): each site's `fold` is the sheet
+//! point the op then names. An older build reads `lineOntoLine` as a key it
+//! does not know and locks the step.
+//!
 //! The valley-and-mountain form (`via: 'valley-mountain'`, engine
 //! `compound::swivel_valley_mountain`) names the two creases the swivel makes
 //! on the layer that faces the viewer, each a located line as a fold along
@@ -113,6 +122,11 @@
 //!   vertex_pick(pending: number, choice: Uint32Array): Outcome<Applied>;
 //!   /** Let pending choices go; how many were held. */
 //!   release_vertex_choices(pending: Uint32Array): number;
+//!   /** Where the line through an edge op's `edge` can be laid onto its
+//!    *  `target`, on a flat state or a 3D one's working plane: each site's
+//!    *  `fold`, for the op with `lineOntoLine`. Its pivot, fold and
+//!    *  direction are not read. */
+//!   swivel_sites(state: number, op: FoldSwivelEdgeOp): Outcome<{ sites: FoldSwivelSite[] }>;
 //! }
 //! ```
 
@@ -121,7 +135,7 @@ use std::collections::HashMap;
 use oristudio_fold::{
     ChoiceCount, CompoundRefused, Direction, FanAnalysis, FoldActionGeometry, LineRefusal,
     PetalAnalysis, PetalFold, PetalHinge, RabbitEar, Refused, Squash, SquashAnalysis, State,
-    StepSummary, Swivel, SwivelByEdge, SwivelEdgeAnalysis, SwivelKind, SwivelPair,
+    StepSummary, Swivel, SwivelByEdge, SwivelEdgeAnalysis, SwivelKind, SwivelPair, SwivelSite,
     SwivelValleyMountain, SwivelValleyMountainAnalysis, SwivelValleyOn, VertexChoice,
     VertexChoices, VertexFolded, VertexOutcome, WitnessOrder,
 };
@@ -284,6 +298,10 @@ pub struct SwivelEdgeOp {
     /// free vertex the engine refuses an inside one (`swivel_inside_free`).
     #[serde(default)]
     pub swivel: Option<SwivelKind>,
+    /// One line laid onto another (the module docs): `edge` names any line
+    /// that folds. Only with `fold`.
+    #[serde(default, rename = "lineOntoLine")]
+    pub line_onto_line: bool,
 }
 
 /// A line as a step stores it to locate it again: an existing crease or edge
@@ -555,6 +573,11 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<VertexFold,
                 BridgeError::InvalidInput(message.to_string()).into()
             };
             let kind = op.swivel.unwrap_or_default();
+            if op.line_onto_line && op.fold.is_none() {
+                return Err(mistake(
+                    "a line laid onto a line swivels on a folded edge: it names `fold`",
+                ));
+            }
             let by_edge = match (op.pivot, op.fold, &op.seed) {
                 (Some(pivot), None, Some(layers)) => SwivelByEdge {
                     pivot: image("pivot", pivot)?,
@@ -565,6 +588,7 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<VertexFold,
                     direction: op.direction,
                     fold: None,
                     kind,
+                    line_onto_line: false,
                 },
                 (None, Some(fold), None) if op.ridge.is_none() => SwivelByEdge {
                     // The bisector nearer the point clicked on the folded
@@ -577,6 +601,7 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<VertexFold,
                     direction: op.direction,
                     fold: Some(fold),
                     kind,
+                    line_onto_line: op.line_onto_line,
                 },
                 (Some(_), None, None) => {
                     return Err(mistake(
@@ -1491,6 +1516,52 @@ impl Pending {
 }
 
 // ---------------------------------------------------------------------------
+// Where a line can swivel onto a line
+
+/// Where a line can be laid onto a line (`swivel_sites`), nearest where the
+/// two lines meet first (engine `State::swivel_sites`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SwivelSites {
+    pub sites: Vec<SwivelSite>,
+}
+
+impl Bridge {
+    /// Where the line through the edge op's `edge` can be laid onto its
+    /// `target` (the module docs), on a flat state or on the working plane
+    /// its `plane` names on a 3D one. Any other op is the caller's mistake.
+    pub fn swivel_sites(&self, state: u32, op: &Op) -> Result<Outcome<SwivelSites>, BridgeError> {
+        let Op::Swivel(SwivelOp::Edge(edge_op)) = op else {
+            return Err(BridgeError::InvalidInput(format!(
+                "`swivel_sites` asks of a swivel by its edge, not a {} step",
+                op.kind()
+            )));
+        };
+        let sites = |flat: &State| -> Result<Vec<SwivelSite>, Rejection> {
+            finite_point("edge", edge_op.edge)?;
+            let by_edge = SwivelByEdge {
+                pivot: [0.0, 0.0],
+                edge: edge_op.edge,
+                target: swivel_target(flat, &edge_op.target)?,
+                layers: oristudio_fold::Seed::All,
+                ridge: None,
+                direction: edge_op.direction,
+                fold: None,
+                kind: edge_op.swivel.unwrap_or_default(),
+                line_onto_line: true,
+            };
+            Ok(flat.swivel_sites(&by_edge))
+        };
+        let no_choices = Choices::default();
+        let found = match self.state(state)? {
+            StateRef::Flat(parent) => sites(parent),
+            StateRef::Spatial(parent) => PlacedCompound::new(parent, op, &no_choices)
+                .and_then(|placed| sites(placed.plane.flat())),
+        };
+        Ok(settle(found)?.map(|sites| SwivelSites { sites }).into())
+    }
+}
+
+// ---------------------------------------------------------------------------
 // On `FoldEngine`
 
 #[wasm_bindgen]
@@ -1528,5 +1599,12 @@ impl FoldEngine {
     pub fn release_vertex_choices(&mut self, pending: &[u32]) -> u32 {
         let released = pending.iter().filter(|&&p| self.vertex.release(p)).count();
         u32::try_from(released).unwrap_or(u32::MAX)
+    }
+
+    /// Where the line through a swivel edge op's `edge` can be laid onto
+    /// its `target`.
+    pub fn swivel_sites(&self, state: u32, op: JsValue) -> Result<JsValue, JsValue> {
+        let op = parse_op(op)?;
+        to_js_value(&self.inner.swivel_sites(state, &op).map_err(bridge_error)?)
     }
 }

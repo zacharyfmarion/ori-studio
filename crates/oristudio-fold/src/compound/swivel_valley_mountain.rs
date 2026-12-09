@@ -120,8 +120,8 @@
 use super::CompoundRefused;
 use super::folded_swivel::{FoldCompiled, FoldFan, compile, compile_nest, flat_region, ray_run};
 use super::swivel::{
-    SwivelCrease, SwivelFold, SwivelKind, SwivelRay, SwivelRegion, SwivelWedge, dot, edge_run,
-    internal, sub,
+    SwivelCrease, SwivelEdgeOn, SwivelFold, SwivelKind, SwivelRay, SwivelRegion, SwivelWedge, dot,
+    edge_run, internal, sub,
 };
 use super::swivel_hinge_end::HingeEnd;
 use super::vertex::{VertexChoices, VertexOutcome, angle_between, cross, rotate, unit};
@@ -1102,6 +1102,7 @@ pub(super) fn fold_of(state: &State, built: &Built) -> Result<SwivelFold, Refuse
         edge: fan.fold_run,
         opens: [v, end],
         faces: fan.ids(state),
+        edge_on: SwivelEdgeOn::Wedge,
     })
 }
 

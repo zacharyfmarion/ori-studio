@@ -1005,6 +1005,7 @@ fn a_swivel_by_its_edge_lands_through_the_bridge() {
         direction: oristudio_fold::Direction::Valley,
         fold: None,
         kind: oristudio_fold::SwivelKind::Open,
+        line_onto_line: false,
     };
     let engine = match bridge
         .flat_state(parent)
@@ -1252,6 +1253,7 @@ fn a_swivel_on_a_folded_edge_lands_through_the_bridge() {
         direction: oristudio_fold::Direction::Valley,
         fold: Some(fold),
         kind: oristudio_fold::SwivelKind::Open,
+        line_onto_line: false,
     };
     let engine =
         match parent_state.swivel_by_edge(&engine_op, &oristudio_fold::VertexChoices::default()) {
@@ -1328,6 +1330,7 @@ fn an_inside_swivel_on_a_folded_edge_lands_through_the_bridge() {
         direction: oristudio_fold::Direction::Valley,
         fold: Some(fold),
         kind: oristudio_fold::SwivelKind::Inside,
+        line_onto_line: false,
     };
     let engine =
         match parent_state.swivel_by_edge(&engine_op, &oristudio_fold::VertexChoices::default()) {
@@ -1441,6 +1444,64 @@ fn a_swivel_on_a_folded_edge_is_refused_by_code_or_thrown() {
     let diagonal = diagonal_square(&mut bridge);
     assert!(matches!(
         bridge.apply(diagonal, &op(unseeded), &Choices::default()),
+        Err(BridgeError::InvalidInput(_))
+    ));
+}
+
+/// One line laid onto another through the bridge (`lineOntoLine`): asked
+/// where the kite's lower-left edge can swivel onto the centre line, the
+/// bridge answers sites on folded edges, and the first that lands valley
+/// lands what Abrashi's swivel of that edge onto that line does. The call
+/// asks of a swivel by its edge only; `lineOntoLine` names a folded edge,
+/// never a pivot.
+#[test]
+fn one_line_onto_another_finds_its_sites_and_lands_through_the_bridge() {
+    let mut bridge = Bridge::new();
+    let parent = abrashi_squash(&mut bridge);
+    let edge_onto_line = abrashi_swivel();
+    let mut ask = edge_onto_line.clone();
+    if let Some(o) = ask.as_object_mut() {
+        o.remove("fold");
+    }
+    ask["lineOntoLine"] = json!(true);
+    let answered = ok(bridge.swivel_sites(parent, &op(ask.clone())));
+    let sites = answered["sites"].as_array().cloned().unwrap_or_default();
+    assert!(!sites.is_empty(), "{answered}");
+    for site in &sites {
+        assert!(
+            site["fold"].is_array() && site["vertex"].is_array(),
+            "{site}"
+        );
+        assert!(site["rotation"].as_f64().is_some_and(|r| r > 0.0), "{site}");
+    }
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
+    let expected = land(&mut bridge, parent, edge_onto_line);
+    let landed = sites
+        .iter()
+        .filter(|site| site["compiles"][0] == json!(true))
+        .find_map(|site| {
+            let mut step = ask.clone();
+            step["fold"] = site["fold"].clone();
+            let applied = apply(&mut bridge, parent, step, json!({}));
+            (applied["status"] == "ok")
+                .then(|| applied["state"].as_u64().unwrap_or_default() as u32)
+        })
+        .unwrap_or_else(|| panic!("no site lands: {answered}"));
+    assert_eq!(parts(&bridge, landed), parts(&bridge, expected));
+
+    let squash = json!({ "kind": "squash", "flap": [0.5, 0.5], "direction": "valley" });
+    assert!(matches!(
+        bridge.swivel_sites(parent, &op(squash)),
+        Err(BridgeError::InvalidInput(_))
+    ));
+    let mut at_a_pivot = edge_swivel(
+        past_the_incenter(),
+        json!({ "via": "crease", "at": [0.5, 0.5] }),
+    );
+    at_a_pivot["lineOntoLine"] = json!(true);
+    let diagonal = diagonal_square(&mut bridge);
+    assert!(matches!(
+        bridge.apply(diagonal, &op(at_a_pivot), &Choices::default()),
         Err(BridgeError::InvalidInput(_))
     ));
 }

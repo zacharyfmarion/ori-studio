@@ -17,41 +17,16 @@ mod vertex;
 
 use oristudio_fold::{
     CompoundRefused, Direction, Refused, Seed, State, SwivelByEdge, SwivelKind,
-    SwivelValleyMountain, SwivelValleyOn, VertexChoices, VertexFolded, VertexId, VertexOutcome,
+    SwivelValleyMountain, SwivelValleyOn, VertexChoices, VertexFolded, VertexOutcome,
 };
 use oristudio_geometry::Line;
-use vertex::cases;
+use vertex::cases::{self, house, ray, seen_sheet, the_one};
+use vertex::picture;
 
 type Point = [f64; 2];
 
 fn close(p: Point, q: Point) -> bool {
     (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-9
-}
-
-/// The line through `at` at `degrees` counter-clockwise from the x axis.
-fn ray(at: Point, degrees: f64) -> Line {
-    let t = degrees.to_radians();
-    Line::from_point_direction(at, [t.cos(), t.sin()]).unwrap_or_else(|| panic!("no line"))
-}
-
-/// The square's top corners valley folded to its centre: a roof whose apex,
-/// the top edge's midpoint, is on the paper's edge.
-fn house() -> State {
-    let s = cases::valley(&cases::square(), [0.5, 1.0], [0.0, 0.5], [0.0, 1.0]);
-    cases::valley(&s, [0.5, 1.0], [1.0, 0.5], [1.0, 1.0])
-}
-
-/// The sheet point under the model point `p` on the `n`th layer the viewer
-/// sees at the model point `inside` (the first on top).
-fn seen_sheet(state: &State, inside: Point, p: Point, n: usize) -> Point {
-    let mut stack = state.stack_at(inside).unwrap_or_default();
-    if state.view().flipped {
-        stack.reverse();
-    }
-    let face = *stack
-        .get(n)
-        .unwrap_or_else(|| panic!("no layer {n} at {inside:?}"));
-    state.isometry(face).unwrap_or_default().inverse().apply(p)
 }
 
 /// One slope of a roof: its folded edge leaves the apex at `h` degrees, and
@@ -104,6 +79,7 @@ impl Slope {
             direction: Direction::Valley,
             fold: Some(self.fold),
             kind,
+            line_onto_line: false,
         }
     }
 }
@@ -196,46 +172,6 @@ fn vertex_sheet(folded: &VertexFolded) -> Point {
         .iter()
         .max_by_key(|p| ends.iter().filter(|q| close(**p, **q)).count())
         .unwrap_or_else(|| panic!("no new creases"))
-}
-
-/// What a fold looks like, whatever built it: every sheet vertex with its
-/// image, and the layers on a grid of model points, nearest the model
-/// frame's top first, each named by its sheet point there.
-fn picture(state: &State) -> Vec<[i64; 4]> {
-    let r = |x: f64| (x * 1e7).round() as i64;
-    let mut out: Vec<[i64; 4]> = state
-        .vertices()
-        .iter()
-        .enumerate()
-        .map(|(k, s)| {
-            let at = state
-                .vertex_image(VertexId(k as u32))
-                .unwrap_or_else(|| panic!("no image of {s:?}"));
-            [r(s[0]), r(s[1]), r(at[0]), r(at[1])]
-        })
-        .collect();
-    out.sort_unstable();
-    out.dedup();
-    for i in 0..40 {
-        for j in 0..40 {
-            let p = [f64::from(i) * 0.025 + 0.0071, f64::from(j) * 0.025 + 0.0043];
-            for face in state.stack_at(p).unwrap_or_default() {
-                let s = state.isometry(face).unwrap_or_default().inverse().apply(p);
-                out.push([r(p[0]), r(p[1]), r(s[0]), r(s[1])]);
-            }
-        }
-    }
-    out
-}
-
-/// The one fold a swivel lands.
-fn the_one(outcome: Result<VertexOutcome, CompoundRefused>, label: &str) -> VertexFolded {
-    if let Err(e) = &outcome {
-        panic!("{label}: {e} {e:?}");
-    }
-    let mut every = cases::every(outcome);
-    assert_eq!(every.len(), 1, "{label}: one order");
-    every.remove(0)
 }
 
 fn refusal(outcome: Result<VertexOutcome, CompoundRefused>, label: &str) -> Refused {
