@@ -692,13 +692,13 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Verification (0.75–1 agent-days)
 
-- [ ] Lane 1: Fold's pane identical, with the floor in view, in Chromium and WebKit; its phases within noise.
-- [ ] Lane 2: the Diagram corpus. Its one-line summary goes in the PR.
-- [ ] Lane 3: Fold-linked cards, by the scratchpad script, with his files read in place.
-- [ ] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit.
-- [ ] Lane 5: the Simulated and Spread views' stage identical.
-- [ ] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass if he agrees (L26).
-- [ ] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26).
+- [x] Lane 1: Fold's pane identical, with the floor in view, in Chromium and WebKit; its phases within noise. f6ddbc92c against `pose-base-dist`, base–head–head–base, the whole page at the 12 cameras by the pane's own drags from Top view, the floor shown at 8: `raise-flap-3d` and the 956-face model 0 px in every pair in both engines; the penguin 0 px across builds but for one run an engine that differs from its own build's other run as much (a Chromium base run's floor rasterized 21,471 px apart at one camera, a WebKit head run without the hover marker, 1,399 px, at another); paper bitmaps and floor styles identical everywhere. Lane 6's Fold phases and rings within noise in WebKit; in Chromium Zoom came out beyond (−1% fps, +2% worker frame) and three more runs a side of open, orbit and zoom put it within (46.9 against 46.8 fps, 20.6 against 20.7 ms).
+- [x] Lane 2: the Diagram corpus. Its one-line summary goes in the PR. `diagram corpus: 0 of 420 steps changed; 9 problems already broken before` (Node 22; before 63fbd6227, which differs from 7bed8fd2c by this plan alone).
+- [x] Lane 3: Fold-linked cards, by the scratchpad script, with his files read in place. 235 of 235 cards in 13 files: pictures and bitmaps identical; chips, statuses and outdated flags unchanged (232 current and 3 stale in both builds).
+- [x] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit. The bench's diagram phase on `raise-flap-3d` and the 956-face model: the canvas (2048×1424) and the stored picture (512×512) 0 px in both engines, with the floor shown at the fixed drag's end and through `poseOrbit`, `poseRest` and the roll after (no floor layer before).
+- [x] Lane 5: the Simulated and Spread views' stage identical. A Simulated step at rest, and a connected spread at rest with its final picture and mid-drag, base–head–head–base: 0 px in all six pairs in Chromium and WebKit; neither stage has a floor layer.
+- [x] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass if he agrees (L26). The 956-face model, 3 runs a side interleaved, 1-minute load 2.2–4.0 at each phase: Pose orbit 25.0 against 25.3 fps in Chromium and 15.9 against 15.9 in WebKit, its release and the resting drag within, the floor shown through both drags after; the roll 29.6 fps against its control's 27.6 in Chromium and 17.9 against 16.9 in WebKit, as on the base (29.6 and 27.6; 18.0 and 17.0). The desktop app was not run (L26).
+- [x] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26). 64 before/after pairs, Chromium and WebKit, light and dark, a Fold step and an Edit-linked step, with and without a picture: from the Other Side and from above identical; the default view, the roll mid-drag and at rest (the floor unmoved on release), Set Upright and past the top differ, in Chromium only inside the floor's square (high confidence). Playwright's WebKit draws no CSS perspective, so its floors read for presence and layering only (medium; low for Set Upright and past the top). Safari and the iOS Simulator were not run (L26).
 
 #### Integration
 
