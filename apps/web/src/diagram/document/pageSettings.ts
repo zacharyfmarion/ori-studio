@@ -80,6 +80,9 @@ export const PAGE_SETTINGS: PageSettingValues = {
   // flow page was packed at 0.85 until then, and every file since 2026-10-12 says it, so a file that does not reads
   // as 0.85.
   flowSteadiness: { default: 0.5, legacy: 0.85 },
+  // By the drawing for a new diagram (Zach, 2026-12-08, `step-number-placement.md`): a fixed gap from its ink. Every
+  // flow page drew its numbers at the box's corner before the choice, so a file that does not say it reads as `box`.
+  stepNumbers: { default: 'ink', legacy: 'box' },
   // A new diagram has the block (2026-10-14, `diagram-title-block.md`); every first page saved before it existed was
   // drawn without one. Its share was 0.27 until Zach's header (J1b, 2026-10-15) made it shorter: a file saved with
   // the block keeps the share it says.

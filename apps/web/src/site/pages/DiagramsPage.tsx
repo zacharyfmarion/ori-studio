@@ -34,7 +34,7 @@ function DiagramSamples() {
       steps: 12,
       pages: 2,
       title: t('site:diagrams.boat', 'Paper boat'),
-      detail: t('site:diagrams.boatDetail', 'A rectangle opens into a boat with one last pull.'),
+      detail: t('site:diagrams.boatDetail', 'Traditional origami boat'),
     },
     {
       id: 'box',
@@ -43,7 +43,7 @@ function DiagramSamples() {
       title: t('site:diagrams.box', 'Origami box'),
       detail: t(
         'site:diagrams.boxDetail',
-        'Flat folds establish the base. Angled views show how the walls stand up.'
+        'Origami box design, showcasing Ori Studio’s ability to solve the layer ordering of 3D models'
       ),
     },
     {
@@ -51,10 +51,7 @@ function DiagramSamples() {
       steps: 28,
       pages: 4,
       title: t('site:diagrams.crane', 'Traditional crane'),
-      detail: t(
-        'site:diagrams.craneDetail',
-        'Follow the reverse folds that shape the neck, tail and beak.'
-      ),
+      detail: t('site:diagrams.craneDetail', 'The traditional origami crane'),
     },
   ] as const;
 
@@ -62,12 +59,6 @@ function DiagramSamples() {
     <section id="examples" aria-labelledby="examples-title" className={styles.section}>
       <div className={styles.sectionHead}>
         <h2 id="examples-title">{t('site:diagrams.examples', 'Printable diagram examples')}</h2>
-        <p>
-          {t(
-            'site:diagrams.examplesLead',
-            'Three diagrams laid out and exported in Ori Studio. Open one to see the result at print size.'
-          )}
-        </p>
       </div>
       <ul className={styles.gallery}>
         {samples.map(({ id, steps, pages, title, detail }) => (
@@ -192,7 +183,7 @@ function DiagramDetails() {
     <section id="details" aria-labelledby="details-title" className={styles.section}>
       <div className={styles.sectionHead}>
         <h2 id="details-title">
-          {t('site:diagrams.details.title', 'From the first arrow to the print file')}
+          {t('site:diagrams.details.title', 'From the first arrow to the final diagram')}
         </h2>
         <p>
           {t(
@@ -274,7 +265,7 @@ export function DiagramsPage() {
             <p className={styles.lead}>
               {t(
                 'site:diagrams.lead',
-                'Start with a crease pattern or a folding sequence. Ori Studio draws each step from your model. Choose the view, add arrows and captions, then export a printable PDF.'
+                'Ori Studio allows you to draw professional diagrams without ever having to touch a vector graphics editor.'
               )}
             </p>
             <WaysIn locale={locale} />

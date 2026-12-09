@@ -1227,6 +1227,19 @@ export function annotationReach(
     : { x: 0, y: 0, width: 0, height: 0 };
 }
 
+/**
+ * What a drawing's marks alone reach, its frame left out ({@link annotationReach}),
+ * or null where they reach nothing: an enlarged step's window is no part of its
+ * marks, and its empty part no part of what the step prints.
+ */
+export function marksReach(
+  drawing: AnnotationDrawing,
+  { xRays = false }: { xRays?: boolean } = {}
+): { x: number; y: number; width: number; height: number } | null {
+  const reach = annotationReach(drawing, { xRays, includeFrame: false });
+  return reach.width > 0 && reach.height > 0 ? reach : null;
+}
+
 const round = (value: number) => Number(value.toFixed(3));
 
 /**

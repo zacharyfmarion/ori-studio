@@ -16,12 +16,14 @@ import {
   FIT_SAME,
   FIT_ZOOM,
   flowShape,
+  frameFit,
   GLYPH_CLEAR_MM,
   layoutDiagramPages,
   MARKS_FLOOR,
   overrunFit,
   pageGrid,
   PICTURE_HEIGHT_SHARE,
+  pictureFit,
   pictureFloor,
   pictureOverrun,
   runLevels,
@@ -508,8 +510,9 @@ describe('flow pages packed by their steps’ shapes, and held (`diagram-flow-pa
     for (const [id, { reference }] of fromLeft)
       expect(reference / fromRight.get(id)!.reference, id).toBeCloseTo(1, 4);
     // Across a page turn, two steps of one Fit each run (one reference) print within a zoom of each other, the
-    // page scale's steadiness now the printed size's. Steps 7 → 8 are not one run: Fit each zooms in at step 8,
-    // where the model narrows from 400 units to 237, on whichever page the step falls.
+    // page scale's steadiness now the printed size's. Steps 7 → 8 are one run: step 7's paper is 400 units square
+    // and step 8's 400 tall, and the marks reaching 122 units past step 7's paper size its box, not its paper
+    // (`pack-9`). Before, Fit each zoomed in at step 8, past step 7 shrunk to hold its arrow.
     for (const result of [left!, right!]) {
       expect(result.pages.length).toBe(3);
       const turns = result.pages
@@ -522,13 +525,17 @@ describe('flow pages packed by their steps’ shapes, and held (`diagram-flow-pa
           ) < 1e-4
       );
       expect(inOneRun.map(([before, after]) => `${before.number} → ${after.number}`)).toEqual([
+        '7 → 8',
         '14 → 15',
       ]);
+      // At most a zoom, to the six figures a page keeps: at the default steadiness a page's scale may grow by a
+      // zoom exactly (`STEADY_GROWTH`), as page 1 on the left's pages each do.
       for (const [before, after] of inOneRun) {
         const change = after.mmPerUnit! / before.mmPerUnit!;
-        expect(Math.max(change, 1 / change), `${before.number} → ${after.number}`).toBeLessThan(
-          FIT_ZOOM
-        );
+        expect(
+          Math.max(change, 1 / change),
+          `${before.number} → ${after.number}`
+        ).toBeLessThanOrEqual(FIT_ZOOM * (1 + 1e-5));
       }
     }
   });
@@ -1253,6 +1260,43 @@ describe('pictureOverrun and pictureFloor', () => {
     // Across, 2 per scale grows in 20 mm; down, the paper alone in 30 mm.
     expect(pictureFloor(grown, 20, 30)).toBeCloseTo(((1 - MARKS_FLOOR) * 20) / 2, 12);
     expect(pictureFloor(square(1, 1), 20, 30)).toBeCloseTo((1 - MARKS_FLOOR) * 20, 12);
+  });
+});
+
+describe('frameFit', () => {
+  const line = (grows: number, beyond: number) => ({ grows, beyond });
+  /** A 400-unit square of paper, its pen 0.66 mm past each edge, and past that what each side's marks reach. */
+  const square = (reach: { grows: number; beyond: number }) => {
+    const side = { grows: reach.grows, beyond: Math.max(0.66, reach.beyond) };
+    return {
+      kind: 'paper' as const,
+      width: 400 + 2 * reach.grows,
+      height: 400 + 2 * reach.grows,
+      frame: { width: 400, height: 400 },
+      ink: 0.66,
+      marks: { width: 2 * side.beyond, height: 2 * side.beyond },
+      sides: { left: side, right: side, top: side, bottom: side },
+    };
+  };
+
+  it('fits a picture by its paper and its pen, as pictureFit fits one with nothing past its paper, to the bit', () => {
+    const bare = square(line(0, 0));
+    for (const [across, down] of [
+      [48, 75],
+      [62, 40],
+      [12, 12],
+    ] as const) {
+      expect(frameFit(bare, across, down)).toBe(pictureFit(bare, across, down));
+    }
+    expect(frameFit(bare, 48, 75)).toBeCloseTo((48 - 2 * 0.66) / 400, 12);
+    expect(frameFit(null, 48, 75)).toBeNull();
+  });
+
+  it('leaves out whatever its marks reach past it, which pictureFit draws it smaller for', () => {
+    // The whale's step 6: four arrows reaching 37 units past each edge, their heads 1.2 mm past that.
+    const arrowed = square(line(37, 1.2));
+    expect(frameFit(arrowed, 48, 75)).toBe(frameFit(square(line(0, 0)), 48, 75));
+    expect(pictureFit(arrowed, 48, 75)!).toBeLessThan(0.87 * frameFit(arrowed, 48, 75)!);
   });
 });
 
@@ -2512,6 +2556,51 @@ describe('enlarged steps on the page (Revision 2)', () => {
       reduced: true,
     });
     expect(huge[1]!.zoom!.printed).toBeLessThan(1);
+  });
+
+  /** The paper a cell prints, mm²: its frame at its scale — a fitted picture's longer side at `frameMm`, an enlarged step's window `frameMm` across. */
+  const paperArea = (cell: LayoutCell, picture: NonNullable<LayoutStep['picture']>) => {
+    const { width, height } = picture.frame;
+    const per =
+      cell.mmPerUnit ??
+      (picture.kind === 'zoom' ? cell.frameMm! : cell.frameMm! / Math.max(width, height));
+    return width * per * height * per;
+  };
+
+  it('prints its paper under Fill as large as the steps either side of it, not as large as its room (Zach, 2026-12-09)', () => {
+    // Long, flat models either side, as a whole model's views are, and a close-up its paper fills the window
+    // of: as large as its room, it printed as wide as they do and twice their paper.
+    const flat = upload(400, 150)!;
+    for (const setup of [{}, { layout: 'flow' as const }]) {
+      const list = steps(3, (index) =>
+        index === 1 ? enlarged({ arrowFrom: from('step-0') }) : { picture: flat }
+      );
+      const [before, zoomed, after] = cellsOf(layout(list, setup));
+      const around = (paperArea(before!, flat) + paperArea(after!, flat)) / 2;
+      // A flow page keeps its scales as the store does, rounded.
+      expect(paperArea(zoomed!, window()!) / around, setup.layout).toBeCloseTo(1, 4);
+      expect(zoomed!.frameMm!, setup.layout).toBeLessThan(0.7 * before!.frameMm!);
+      // Its read-out against its area as that prints: 0.3 of the flat step's frame.
+      expect(zoomed!.zoom).toEqual({
+        asked: null,
+        printed: expect.closeTo(zoomed!.frameMm! / (0.3 * before!.frameMm!), 9),
+        reduced: false,
+      });
+    }
+  });
+
+  it('prints its paper under Fill only as large as its room holds, where the steps either side are larger', () => {
+    // A tall, narrow close-up between square steps: as large as their paper, it would stand twice their height.
+    const narrow = window(0.25, 1);
+    const list = steps(3, (index) =>
+      index === 1 ? enlarged({ arrowFrom: from('step-0') }, narrow) : {}
+    );
+    const [before, zoomed, after] = cellsOf(layout(list));
+    const square = paper(400)!;
+    const around = (paperArea(before!, square) + paperArea(after!, square)) / 2;
+    expect(paperArea(zoomed!, narrow!) / around).toBeLessThan(0.9);
+    expect(zoomed!.frameMm!).toBeLessThan(1.5 * 400 * before!.mmPerUnit!);
+    expect(zoomed!.zoom!.reduced).toBe(false);
   });
 
   it('prints a run of enlarged steps at one size, the run’s least room, and a long caption makes only its own step smaller', () => {

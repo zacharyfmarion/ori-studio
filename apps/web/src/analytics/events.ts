@@ -701,7 +701,8 @@ export type DiagramPageSetting =
   | 'title_block_subtitle'
   | 'title_block_credits'
   | 'title_block_note'
-  | 'title_block_band_color';
+  | 'title_block_band_color'
+  | 'step_numbers';
 
 /**
  * Where the title block's model or crease pattern was set to come from: what Auto finds, a step chosen, none, or —
@@ -727,6 +728,9 @@ export type DiagramTitleBlockSize = 'default' | 'custom';
 
 /** The title block's band colour after the change: following the paper's colour, or one the author chose. */
 export type DiagramTitleBlockBand = 'paper' | 'custom';
+
+/** Where a flow diagram's step numbers go after the change: at each box's corner, or by the drawing. */
+export type DiagramStepNumbersChoice = 'box' | 'ink';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';

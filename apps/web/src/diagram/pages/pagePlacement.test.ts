@@ -18,8 +18,10 @@ import {
   markOutsideMargin,
   outsideMarginSteps,
   pageOffset,
+  partAt,
   partBox,
   translateCell,
+  type PageBox,
 } from './pagePlacement';
 import { previewPlacement } from './placementPreview';
 
@@ -240,6 +242,52 @@ it('follows a step with the lane only where its picture was moved or resized, ne
     ).pages[0]!.band;
   expect(band({ text: [-6, 2], textWidth: 64, number: [1, 0] })).toEqual(band());
   expect(band({ picture: [0, 6] })).not.toEqual(band());
+});
+
+describe('what a press on a step picks', () => {
+  const centre = (box: PageBox): [number, number] => [box.x + box.w / 2, box.y + box.h / 2];
+  /**
+   * Step 2 with its number in the top left of its picture's box, where a
+   * number placed by its drawing often sits, and its caption in the bottom left.
+   */
+  function inPicture() {
+    const cell = prepare(document()).layout.pages[0]!.cells[1]!;
+    const picture = partBox(cell, 'picture'),
+      number = partBox(cell, 'number'),
+      text = partBox(cell, 'text');
+    const moved = translateCell(cell, 'number', picture.x + 1 - number.x, picture.y + 1 - number.y);
+    return translateCell(
+      moved,
+      'text',
+      picture.x + 1 - text.x,
+      picture.y + picture.h - 1 - text.h - text.y
+    );
+  }
+
+  it('picks the number and the caption where they lie in the picture’s box, as the page paints them over it, and the picture round them', () => {
+    const cell = inPicture();
+    expect(partAt(cell, ...centre(partBox(cell, 'number')))).toBe('number');
+    expect(partAt(cell, ...centre(partBox(cell, 'text')))).toBe('text');
+    expect(partAt(cell, ...centre(partBox(cell, 'picture')))).toBe('picture');
+  });
+
+  it('picks the number, the smallest, where it lies over the caption', () => {
+    const cell = inPicture();
+    const number = partBox(cell, 'number'),
+      text = partBox(cell, 'text');
+    const covered = translateCell(cell, 'text', number.x - 1 - text.x, number.y - 1 - text.y);
+    expect(partAt(covered, ...centre(number))).toBe('number');
+  });
+
+  it('picks the frame where no part lies, and no caption that has no lines', () => {
+    const apart = translateCell(prepare(document()).layout.pages[0]!.cells[1]!, 'number', -40, 0);
+    const number = partBox(apart, 'number');
+    expect(partAt(apart, number.x + number.w + 1, number.y + number.h / 2)).toBe('frame');
+    const cell = inPicture();
+    const blank = { ...cell, text: { ...cell.text, lines: [] } };
+    const nothing = partBox(blank, 'text');
+    expect(partAt(blank, nothing.x, nothing.y)).toBe('picture');
+  });
 });
 
 it('returns to the identical printed page when a pin and offsets are cleared', () => {

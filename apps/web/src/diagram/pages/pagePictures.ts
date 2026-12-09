@@ -80,7 +80,7 @@ import {
   placeAnnotations,
   type CloseUpPicture,
 } from '../annotate/paintAnnotations';
-import { annotationDrawing, annotationReach } from '../annotate/annotationPrimitives';
+import { annotationDrawing, annotationReach, marksReach } from '../annotate/annotationPrimitives';
 import { frameOf } from '../annotate/annotationModel';
 import type { PictureLayers } from '../annotate/pictureGeometry';
 import {
@@ -116,6 +116,8 @@ import {
   type TextSetter,
 } from './diagramPageLayout';
 import type { PageBox } from './pagePlacement';
+import { pictureInk } from './pictureInk';
+import { numberByInk, type NumberPlace, type SetNumber } from './stepNumberPlace';
 import type { PictureAlign } from './titleBlockGeometry';
 
 /** A picture whose size cannot be read: fitted, square. */
@@ -379,6 +381,28 @@ function reachedWith(
   return union(picture, { ...reach, x: frame.x + reach.x, y: frame.y + reach.y });
 }
 
+/**
+ * What of a step's marks lies inside an enlarged step's `window`, in its px
+ * as {@link reachedWith}'s frame: the marks alone, cut to it, the window's
+ * empty part left out; null where none of them lies inside it.
+ */
+function marksInWindow(
+  step: DiagramStep,
+  window: Rect,
+  style: DiagramStyle,
+  layers: PictureLayers | null,
+  xRays: boolean
+): Rect | null {
+  const pictureFrame = frameOf(window.width, window.height);
+  const framePx = longerOf(window);
+  if (!pictureFrame || !(framePx > 0)) return null;
+  const reach = marksReach(
+    annotationDrawing(step.annotations, pictureFrame, framePx, style, layers),
+    { xRays }
+  );
+  return reach && intersection({ ...reach, x: window.x + reach.x, y: window.y + reach.y }, window);
+}
+
 function longerOf(rect: Rect): number {
   return Math.max(rect.width, rect.height);
 }
@@ -467,12 +491,13 @@ export function layoutPicture(
    * reaches with its marks, in px, its frame `frameMm` across its longer
    * side: at the size it prints, a little smaller, and at a vast size. An
    * enlarged step's (`window`): its frame its content, `window` of its units
-   * across, at its window `frameMm` across.
+   * across, at its window `frameMm` across. `ink`, px: how far its paper's
+   * own pen reaches past its frame on every side, whatever its size.
    */
   const measured = (
     units: number | null,
     at: (frameMm: number) => { frame: Rect; reached: Rect } | null,
-    window?: number
+    { window, ink = 0 }: { window?: number; ink?: number } = {}
   ) => {
     const printed = at(frameMm(units));
     const near = at(frameMm(units) * (1 - MEASURE_NEAR));
@@ -529,6 +554,7 @@ export function layoutPicture(
         width: (printed.frame.width / across) * unitsAcross,
         height: (printed.frame.height / across) * unitsAcross,
       },
+      ink: ink * mmPerPx,
       marks: { width: wide.beyond * mmPerPx, height: tall.beyond * mmPerPx },
       sides: {
         left: edge(({ frame, reached }) => frame.x - reached.x, 'width'),
@@ -556,20 +582,24 @@ export function layoutPicture(
   ): LayoutStep['picture'] => {
     const longer = Math.max(width, height);
     if (!(longer > 0) || !Number.isFinite(longer)) return UNSIZED;
-    return measured(units, (mm) => {
-      const framePx = mmToCssPx(mm);
-      const frame = {
-        x: 0,
-        y: 0,
-        width: (width / longer) * framePx,
-        height: (height / longer) * framePx,
-      };
-      const inked = grown(frame, inkPx);
-      return {
-        frame,
-        reached: annotated ? reachedWith(step, frame, inked, style, layers, xRays) : inked,
-      };
-    });
+    return measured(
+      units,
+      (mm) => {
+        const framePx = mmToCssPx(mm);
+        const frame = {
+          x: 0,
+          y: 0,
+          width: (width / longer) * framePx,
+          height: (height / longer) * framePx,
+        };
+        const inked = grown(frame, inkPx);
+        return {
+          frame,
+          reached: annotated ? reachedWith(step, frame, inked, style, layers, xRays) : inked,
+        };
+      },
+      { ink: inkPx }
+    );
   };
   // An enlarged step is its window (Revision 2), laid out by what of it
   // prints: its content box, the boundary's pen half past it, its marks on
@@ -599,12 +629,10 @@ export function layoutPicture(
           height: content.height * unitPx,
         };
         const inked = grown(paper, pen);
-        const inside = marked
-          ? intersection(reachedWith(sizedBy, frame, inked, style, layers, xRays), frame)
-          : null;
+        const inside = marked ? marksInWindow(sizedBy, frame, style, layers, xRays) : null;
         return { frame: paper, reached: inside ? union(inked, inside) : inked };
       },
-      contentShare
+      { window: contentShare, ink: pen }
     );
   }
   switch (source.kind) {
@@ -626,15 +654,19 @@ export function layoutPicture(
     case 'step-diagram': {
       // Its letters, its marks, its lines' ink past its sheet and its annotations together, measured against its sheet.
       const ink = inkPt(stepDiagramPaintStyle(style)) / PT_PER_CSS_PX;
-      return measured(unitsAcross(source, step), (mm) => {
-        const { drawing, sheet } = stepDiagramBoxes(source.picture, style, mm);
-        if (!(longerOf(sheet) > 0)) return null;
-        const inked = union(drawing, grown(sheet, ink));
-        return {
-          frame: sheet,
-          reached: annotated ? reachedWith(step, sheet, inked, style, layers, xRays) : inked,
-        };
-      });
+      return measured(
+        unitsAcross(source, step),
+        (mm) => {
+          const { drawing, sheet } = stepDiagramBoxes(source.picture, style, mm);
+          if (!(longerOf(sheet) > 0)) return null;
+          const inked = union(drawing, grown(sheet, ink));
+          return {
+            frame: sheet,
+            reached: annotated ? reachedWith(step, sheet, inked, style, layers, xRays) : inked,
+          };
+        },
+        { ink }
+      );
     }
     case 'fixed':
       return framed(null, source.picture.widthPx, source.picture.heightPx);
@@ -721,7 +753,7 @@ export function cellPicture(
       touching === step.annotations
         ? marks
         : placeAnnotations(touching, drawn.framePt, framePx, style, layers, placing);
-    const inside = counted ? intersection(counted.bounds, drawn.framePt) : null;
+    const inside = counted?.inkBounds ? intersection(counted.inkBounds, drawn.framePt) : null;
     return { drawn, marks, reached: inside ? union(drawn.boundsPt, inside) : drawn.boundsPt };
   };
   let placed = place(box);
@@ -807,6 +839,73 @@ export function cellPicture(
     framePt,
     text: [...usage].map(([face, characters]) => ({ face, characters })),
   };
+}
+
+/** Each step's number places by its drawing, by step, while the diagram's look and uploads stay as they were. */
+const numberPlaces = new WeakMap<
+  DiagramStep,
+  {
+    style: DiagramStyle;
+    assets: Readonly<Record<string, DiagramAsset>>;
+    hanStyle: DiagramHanStyle;
+    places: Map<string, NumberPlace | null>;
+  }
+>();
+
+/** How many places one step keeps: a few rooms and scales a layout tries, and the diagram's look as it changes. */
+const NUMBER_PLACES_KEPT = 32;
+
+/**
+ * Where a step's number goes by its drawing (`stepNumberPlace.ts`): its
+ * picture drawn into a room `room` mm at `scale` exactly as a page draws it
+ * there (`cellPicture`), from the room's top left, its ink read
+ * (`pictureInk.ts`), the number set as `number`. Null where the picture draws
+ * nothing. Worked out once for each step, room, scale and number, however
+ * often the layouts ask.
+ */
+export function stepNumberIn(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  style: DiagramStyle,
+  hanStyle: DiagramHanStyle,
+  room: { w: number; h: number },
+  scale: { mmPerUnit: number | null; frameMm: number | null },
+  number: SetNumber
+): NumberPlace | null {
+  let kept = numberPlaces.get(step);
+  if (!kept || kept.style !== style || kept.assets !== assets || kept.hanStyle !== hanStyle) {
+    kept = { style, assets, hanStyle, places: new Map() };
+    numberPlaces.set(step, kept);
+  }
+  const key = [
+    room.w,
+    room.h,
+    scale.mmPerUnit,
+    scale.frameMm,
+    number.width,
+    number.above,
+    number.below,
+  ].join('|');
+  const found = kept.places.get(key);
+  if (found !== undefined) return found;
+  // Its text is read for its size and length alone, so it is set in no font.
+  const picture = cellPicture(
+    step,
+    assets,
+    style,
+    {
+      pictureMm: { x: 0, y: 0, size: Math.min(room.w, room.h) },
+      drawMm: { x: 0, y: 0, w: room.w, h: room.h },
+      mmPerUnit: scale.mmPerUnit,
+      frameMm: scale.frameMm,
+    },
+    'ink-',
+    { hanStyle, runs: (text, face) => [{ face, text }] }
+  );
+  const place = picture ? numberByInk(pictureInk(picture.markup), number) : null;
+  if (kept.places.size >= NUMBER_PLACES_KEPT) kept.places.clear();
+  kept.places.set(key, place);
+  return place;
 }
 
 /**

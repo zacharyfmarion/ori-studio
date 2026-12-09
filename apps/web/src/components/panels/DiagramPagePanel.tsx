@@ -194,7 +194,14 @@ export function DiagramPagePanel() {
             </>
           )}
         </CollapsibleSection>
-        {flow && <DiagramPagePacking page={page} readOnly={readOnly} setPage={setPage} />}
+        {flow && (
+          <DiagramPagePacking
+            page={page}
+            readOnly={readOnly}
+            setPage={setPage}
+            setStepNumbers={setup.setStepNumbers}
+          />
+        )}
         <DiagramPagePlacements />
         {flow && (
           <CollapsibleSection title={t('panels:diagram.pagePane.path', 'Path')}>
