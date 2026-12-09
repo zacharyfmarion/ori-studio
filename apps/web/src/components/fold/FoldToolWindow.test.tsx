@@ -995,12 +995,17 @@ describe('FoldToolWindow', () => {
       fields.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
     );
     expect(inputs.map((input) => input.value)).toEqual(['0', '0', '0']);
-    // Each field beside its ring's swatch, in the rings' order.
+    // Each field beside its ring's swatch, in the rings' order, in the pane's ring colours.
     expect(
       Array.from(fields.querySelectorAll('[data-ring]')).map((swatch) =>
         swatch.getAttribute('data-ring')
       )
     ).toEqual(['frontBack', 'leftRight', 'spin']);
+    expect(
+      Array.from(fields.querySelectorAll('[data-ring]')).map((swatch) =>
+        swatch.getAttribute('data-ground')
+      )
+    ).toEqual(['pane', 'pane', 'pane']);
     // A typed angle sets its ring; Enter there settles the field and blurs it.
     act(() => {
       inputs[0]!.focus();

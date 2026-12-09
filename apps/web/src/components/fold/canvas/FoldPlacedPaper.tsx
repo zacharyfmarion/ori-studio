@@ -16,7 +16,7 @@ import {
 } from '../../../paper3d/useFolded3dMeshRuntime';
 import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
-import { FoldRotateRingsUnder, type FoldRotateRingsProps } from './FoldRotateRings';
+import { TurnRingsUnder, type TurnRingsProps } from '../../paper/TurnRings';
 
 /**
  * The folded pane's 3D view (`implementation-plans/fold-3d-folds.md`, "The
@@ -44,7 +44,7 @@ export function FoldPlacedPaper({
 }: {
   layer: FoldPlacedLayer;
   /** The Rotate tool's rings on a 3D state, while they are up; null otherwise. */
-  rings?: FoldRotateRingsProps | null;
+  rings?: TurnRingsProps | null;
   /** Whether its picture is in: the pane shows the loading mark, or that 3D cannot be drawn here. */
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
@@ -62,7 +62,7 @@ export function FoldPlacedPaper({
     <>
       {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}
       <PaperFloor floor={layer.floor} ground="pane" />
-      {rings && <FoldRotateRingsUnder {...rings} />}
+      {rings && <TurnRingsUnder {...rings} />}
       <FoldPlacedBitmap layer={layer} overRings={!!rings} />
     </>
   );

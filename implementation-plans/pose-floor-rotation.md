@@ -430,7 +430,7 @@ All proof is before/after, run locally on demand. The base is the feature branch
   - on the white stage of a step with a picture;
   - on `--bg-secondary`, for a step with none.
 
-  The ring inks come from theme tokens (`FoldRotateRings.module.css:10-15`), so the dark theme's are checked on white.
+  On Fold's pane the ring inks come from theme tokens (`TurnRings.module.css:9-18`). On Pose's stage, white whatever the theme, a dark theme's success and warning all but vanished (Wave 2's review), so there the rings, their pill and the fields' swatches take `ground="stage"`, as the floor does (L18), and wear fixed inks of the same hues (:34-40). Both themes are still checked on white and on `--bg-secondary`.
 - **Touch.** WebKit with the iPhone profile, and Chromium with real touch:
   - a 22 px grab;
   - a press off the rings orbits;
@@ -456,7 +456,8 @@ All proof is before/after, run locally on demand. The base is the feature branch
     - a turn back to 0 and Reset greyed out;
     - Escape mid-drag;
     - Set Upright with Turn Model on;
-    - a phone's Step drawer with the fields.
+    - a phone's Step drawer with the fields;
+    - Turn Model on in the dark theme, on a step with a picture and on one without, and a ring in hand there.
 
 ### 10. Supporting work
 
@@ -714,60 +715,115 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Agent C — the turn's extraction (1–1.75 agent-days)
 
-- [ ] `paper3d/turn/turnGimbal.ts`, `turnRings.ts` and `turnRingsSource.ts` from Fold's modules, with unprefixed names. `FoldTurn3d` becomes an alias of `Turn3d`.
-- [ ] `paper3d/turn/useTurnRings.ts` from `useFoldRotateRings.ts`. The pending turn becomes a target the caller passes; Fold passes `foldTurnPending`.
-- [ ] `foldPointerInDrawnFrame` moves to `roomCamera.ts`, re-exported.
-- [ ] `paper3d/turn/turnFields.ts`: the ring label, the field descriptors and the degree steps. i18n keys unchanged.
-- [ ] `components/paper/TurnRings.tsx` and `TurnFields.tsx` with their modules. `data-fold-*` and `--ring-*` are kept, and the pill's angle is a prop.
-- [ ] `FoldPaneGesture` and `PaperPane`'s `gesture` are retyped as `PointerGesture`.
-- [ ] The bench's either-path ring check (`rings.mjs:29`, `browser.mjs:826-832`, `rings.test.mjs:116`).
-- [ ] Each move is a commit of its own. Fold's tests pass unchanged. Push `claude/pose-floor-rotation-c`.
+- [x] `paper3d/turn/turnGimbal.ts`, `turnRings.ts` and `turnRingsSource.ts` from Fold's modules, with unprefixed names. `FoldTurn3d` becomes an alias of `Turn3d`. 436a83478, 7c5381add and 3bf2bd2bd. `FoldTurn3d = Turn3d` is in `foldSequenceDocument.ts`. 30 tests moved beside the core (15, 10 and 5). The 9 that need Fold's named views or file format stay in `foldTurnGimbal.test.ts` (3) and `foldRotateRings.test.ts` (6), sharing helpers from `*.testSupport.ts`.
+- [x] `paper3d/turn/useTurnRings.ts` from `useFoldRotateRings.ts`. The pending turn becomes a target the caller passes; Fold passes `foldTurnPending`. 03250af32. The target is `TurnRingsTarget`, with `dragging()` and `cancelDrag()`. Fold passes `FOLD_TURN_RINGS_TARGET` (`foldTurnPending.ts`), which reads the pending store and calls `cancelFoldRingDrag` where the hook did. Fold's 7 tests stay beside Fold's code with that target, and 4 new tests drive the hook with a fake one.
+- [x] `foldPointerInDrawnFrame` moves to `roomCamera.ts`, re-exported. c5beab469. It is now `pointerInDrawnFrame`, and `foldPlacedCamera.ts` re-exports it as `foldPointerInDrawnFrame`. Its test moved to `roomCamera.test.ts` with every assertion intact.
+- [x] `paper3d/turn/turnFields.ts`: the ring label, the field descriptors and the degree steps. i18n keys unchanged. 78ebd5bcc. It holds `turnRingLabel` and `turnControls`, and the keys are still `tools:fold.rotate.*` (`i18n:check` passes). The window's builder stays in `rotate3dToolWindow.ts`. The degree steps went to `turnGimbal.ts` instead (`TURN_DEGREES_STEP`, `TURN_DEGREES_BIG_STEP`), because `turnSnap` takes the big step and the fields import the gimbal. `rotateTool.ts` re-exports them under their old names for the flat window.
+- [x] `components/paper/TurnRings.tsx` and `TurnFields.tsx` with their modules. `data-fold-*` and `--ring-*` are kept, and the pill's angle is a prop. 5846f48ba and 38b991cfe. `TurnRingsOver` takes `turn`. Fold passes its pending turn through `FoldTurnRingsOver`, so a turn renders the near half and the pill, never the pane. New tests cover the pill, `FoldTurnRingsOver` and the fields.
+- [x] `FoldPaneGesture` and `PaperPane`'s `gesture` are retyped as `PointerGesture`. a445e874e. The two had the same shape, and `FoldPaneGesture` is gone.
+- [x] The bench's either-path ring check (`rings.mjs:29`, `browser.mjs:826-832`, `rings.test.mjs:116`). 7388e5734. `RINGS_SOURCES` names both paths, and `checkoutHasRingsOf` accepts either. A test covers both layouts and a checkout with neither. `test:scripts` 138 of 138.
+- [x] Each move is a commit of its own. Fold's tests pass unchanged. Push `claude/pose-floor-rotation-c`.
+  - Ten commits. In every Fold test only names, imports and line breaks changed; no assertion did. Tests that need no Fold frame moved beside the core.
+  - Typecheck and eslint clean. Vitest over `fold`, `components/fold`, `paper3d`, `components/paper`, `cp-workspace/surface` and `cp-workspace/folded`: 4206 passed, 10 skipped and 1 expected fail, in 420 files. `test:scripts` 138 of 138; `format:check` clean.
+  - Pixel proof on `raise-flap-3d` with Rotate up: at rest, a ring hovered with its pill, and a drag stopped at −13°. Five runs per build, interleaved with `pose-w2-base-dist`.
+  - With the floor hidden, all ten runs are identical at rest and hovered.
+  - Every other difference is at most a level, or a tool-window row drawn a px off. Each also shows within one build, and in every state some base and head runs match at threshold 0.
+  - Floor styles, pills, fields and paper digests are identical in every run.
 
 #### Agent D — the viewport's slots (0.5–1 agent-days, beside C)
 
-- [ ] `SimulatorViewport`'s `gesture` prop: asked first on down, move and end; a lost capture ends it; a double-click it took does not reset.
-- [ ] `SimulatorViewport`'s `overlay` prop, after the marquee and before the cube.
-- [ ] `useOrbitCamera`'s outside hold, joined in `sayHeld`.
-- [ ] The Escape gesture rung moved above Annotate's block, with its tests.
-- [ ] Tests: with neither prop, each of the eight render sites behaves as today.
-- [ ] Push `claude/pose-floor-rotation-d`.
+- [x] `SimulatorViewport`'s `gesture` prop: asked first on down, move and end; a lost capture ends it; a double-click it took does not reset. On a press it is asked after the `interactive` gate, as `PaperPane` asks Fold's after `blocked` (`SimulatorViewport.tsx:901-910`), then first on move (:966), release (:985-988) and lost capture (:1017-1020); a double click on either of the last two presses it took keeps the view (:1028-1032). Eight tests in `SimulatorViewport.slots.test.tsx`.
+- [x] `SimulatorViewport`'s `overlay` prop, after the marquee and before the cube. Rendered at `SimulatorViewport.tsx:1087`, with no box of its own; two tests read the layers' order.
+- [x] `useOrbitCamera`'s outside hold, joined in `sayHeld`. `setOutsideHold` (`useOrbitCamera.ts:214`, :450-456) is joined with the orbit and the ring at :277-282 and let go on unmount (:463); the viewport sets it on a press the gesture takes and clears it when that pointer is released, cancelled or loses its capture, whatever the gesture answers (`SimulatorViewport.tsx:862-878`). The hold and double-click tests fail with the change taken out.
+- [x] The Escape gesture rung moved above Annotate's block, with its tests. `diagramShortcuts.ts:306`; Annotate's rung tests unchanged; four new tests, of which the three ladder and hook ones fail on the old rung. In Chromium, Escape in a flat connected spread's reveal drag closes the detail on the base and keeps it open on the head, whose release then commits nothing (0 px against before the drag).
+- [x] Tests: with neither prop, each of the eight render sites behaves as today. `SimulatorViewport.slots.test.tsx` drives the viewport with each site's props (ten rows: the eight, a flat spread, Simulate under Orbit), and the sites' own suites pass unchanged. In Chromium against `pose-w2-base-dist`, base–head–head–base, the Simulated and Spread views and Simulate's pane, at rest and orbited, are 0 px in every pair; Simulate folded to 60% is 0 px in 9 of 10 runs, the tenth a head run that differs from the other head run by as much as from the base.
+- [x] Push `claude/pose-floor-rotation-d`. f03135b22, 00fa35d46 and 1ce91b60d, then this tick.
 
 #### Agent E — Turn Model in Pose (2–3 agent-days, on C and D)
 
-- [ ] The store: `diagramPoseTurnModel`, scoped, reset when a step opens from the list.
-- [ ] The catalog: the `'turn-model'` toggle after Set Upright; never waits; held without a live view. The `RotateCw` icon.
-- [ ] `diagram/capture/poseTurn.ts`: `poseTurnOrient`, `poseTurnOf`, the zero rule (L11), the memo (L12). Unit-tested, round trips included.
-- [ ] The rest pose: none for an Edit-linked step, `held.home.orient` for a Fold step (`FoldStep3dPose` gains it).
-- [ ] `diagram/capture/usePoseTurn.ts` and `openPoseTurn.ts`; the view's rings through the underlay and the overlay slot; the gesture slot; the CPU coverage test (L20); the stage hint.
-- [ ] Confirm the rings' centre and radius against the runtime (L24).
-- [ ] The Step pane's fields after the step's other Pose rows, disabled until the live view is up (L8).
-- [ ] Escape: the ring drag's cancel registered; Turn Model's rung (L10).
-- [ ] Analytics: `turn_model` with `input`, through both commit paths; `events.ts`, `trackDiagram.ts`, `docs/analytics.md:396`.
-- [ ] Words: three keys in nine locales; `i18n:stamp`.
-- [ ] Tests, for both step kinds:
-  - [ ] One ring drag is one undo step.
-  - [ ] Escape mid-drag leaves no step.
-  - [ ] A field commit within the rest is one step.
-  - [ ] A turn back to 0 writes no orient on an Edit-linked step, and the home orient on a Fold step.
-  - [ ] Reset and View From Above drop the turn; the cube's Top and the Other Side keep it.
-  - [ ] Set Upright re-reads the fields.
-  - [ ] The count is sent once per capture.
-- [ ] The bench: the `poseRingDrag` row and Pose's ring captures.
-- [ ] Push `claude/pose-floor-rotation-e`.
+- [x] The store: `diagramPoseTurnModel`, scoped, reset when a step opens from the list. 41a057ad9. It is one of the Diagram's scoped keys (`diagramState.ts:49`). `openDiagramStep` puts it down only when the detail was closed (`diagramSlice.ts:828`), so walking the steps and switching between Pose and Annotate keep it. It is view state: never history, never unsaved work (`store.test.ts:11592`). Escape asks `isDiagramTurningModel` (`diagramState.ts:97`), not the flag.
+- [x] The catalog: the `'turn-model'` toggle after Set Upright; never waits; held without a live view. The `RotateCw` icon. e5d0a7581, `diagramLinkedPoseActions.ts:367-380`.
+  - It sits between Set Upright and Spread Layers, on a folded-3d step only, with `waits: false`.
+  - It is held only from turning on while no live view shows, never from turning off, as Spread Layers is, so it can always be put down.
+  - `DiagramLinkedPoseControls.tsx:43` gives it `RotateCw`.
+- [x] `diagram/capture/poseTurn.ts`: `poseTurnOrient`, `poseTurnOf`, the zero rule (L11), the memo (L12). Unit-tested, round trips included. e5d0a7581.
+  - `poseTurnOrient` (:41) returns `rest` itself for a zero turn.
+  - `poseTurnShown` (:67) keeps the angles last set while `poseTurnOrient(memo, rest)` matches the orient to 1e-9.
+  - 13 tests in `poseTurn.test.ts`, including round trips from no orient and from a rest pose.
+- [x] The rest pose: none for an Edit-linked step, `held.home.orient` for a Fold step (`FoldStep3dPose` gains it). e5d0a7581. `FoldStep3dPose.rest` (`useFoldStep3dPose.ts:65`) is `held?.home.orient` (:268), and the Edit-linked hook passes none. `DiagramStepDetail.fold3d.test.tsx:345` checks that the view is handed the state's home orient.
+- [x] `diagram/capture/usePoseTurn.ts` and `openPoseTurn.ts`; the view's rings through the underlay and the overlay slot; the gesture slot; the CPU coverage test (L20); the stage hint. 293dbf4bc, on 09d7765ab.
+  - `pushCamera` asks the turn source before `setCamera` (`DiagramPose3dView.tsx:185`), and the source is told of each presented frame (:132). So the rings are drawn at the frame on screen, as the floor is.
+  - The far halves go in the stage's underlay after the floor (:239). The near halves and the pill go in the viewport's `overlay` (:276-279), and the press in its `gesture` (:275).
+  - The coverage test is Fold's CPU test, moved to `paper3d/paperCoverage.ts` and asked of the posed mesh.
+  - While the rings are up, the hint replaces the orbit's (:245-252). Like the orbit's, it shows for a mouse only.
+  - The open view publishes its turn and its setter by step id (`openPoseTurn.ts`).
+- [x] Confirm the rings' centre and radius against the runtime (L24). The worker frames by `folded3dMeshPayload(mesh).radius`, about `mesh.center`. The rings are drawn at the frame the worker presents, at 1.12 times that radius, in the room of the kept camera's yaw and pitch.
+  - `usePoseTurn.test.ts:206-278` checks this with the runtime's own camera (`drawnCamera`, `toViewSpace`, `projectViewPoint`):
+    - the model's centre is drawn at the same px under every turn;
+    - the spin ring, seen face-on, is round about that centre;
+    - every vertex lies inside the radius;
+    - a front/back or a left/right drag leaves the rings it should where they are.
+  - Chromium, my build, on step 7 of the Diagram corpus's `box.osf`, an Edit-linked 3D step:
+    - after a −6° front/back turn, the rings' canvases are the same px for px;
+    - after a +5° left/right turn, left/right keeps 99.8% of its px and spin 99.97%, losing only where front/back, which turns with the model, crosses them. Front/back keeps 3.5%.
+- [x] The Step pane's fields after the step's other Pose rows, disabled until the live view is up (L8). d260d5154.
+  - `DiagramPoseTurnFields` reads `useOpenPoseTurn(stepId)`. It shows after a Fold step's rows (`DiagramStepPose.tsx:209`) and an Edit-linked step's (:304-305), only while Turn Model is on.
+  - The fields are held and empty (`value: null`) until a frame is on screen.
+  - A field commits through the open view's setter.
+  - The Layers inspector never lists them.
+- [x] Escape: the ring drag's cancel registered; Turn Model's rung (L10). 7221700de.
+  - While Turn Model is on, `usePoseTurn.ts:339` registers `cancelDrag` through `registerDiagramGestureCancel`.
+  - The next rung (`diagramShortcuts.ts:321-323`) puts Turn Model down when `isDiagramTurningModel` (`useDiagramShortcuts.ts:57`, :132).
+  - In Chromium, Escape with a ring in hand puts the turn back (−20° to −15°), the release commits nothing, and Turn Model stays on.
+- [x] Analytics: `turn_model` with `input`, through both commit paths; `events.ts`, `trackDiagram.ts`, `docs/analytics.md:396`. f78174cd6.
+  - `DiagramPoseAction` gains `turn_model` (`events.ts:464`). `DiagramTurnModelInput` is `rings`, `fields` or `mixed` (:504), and `trackDiagramPicturePosed` sends it as `input` (`trackDiagram.ts:319`).
+  - With every camera, the view says what turned the model since it last showed the stored camera.
+  - The Edit-linked path carries that through `controller.orbit` (`poseController.ts:1403-1412`) to `trackPose` (:233-259).
+  - The Fold path carries it through the settled queue (`useFoldStep3dPose.ts:148-188`) to `orbitDiagramFoldStep` (`foldStepActions.ts:381-395`) and `poseAs` (:277-310).
+  - Only an enum is sent, never an angle.
+- [x] Words: three keys in nine locales; `i18n:stamp`. 3ad578e10. `turnModel`, `turnModelNeedsView` and `turnHint` are under `panels:diagram.pose`. `.hashes.json` is stamped.
+- [x] Tests, for both step kinds: 58 new tests in 14 files, from e5d0a7581 to cfdb1c198.
+  - [x] One ring drag is one undo step. Edit-linked: `poseController.test.ts:1711`. Fold step: `DiagramStepDetail.fold3d.test.tsx:365`, one capture, which `poseAs` makes the one 'Adjust pose' step.
+  - [x] Escape mid-drag leaves no step. The same two tests, and `usePoseTurn.test.ts:385`.
+  - [x] A field commit within the rest is one step. `poseController.test.ts:1747` and `DiagramStepDetail.fold3d.test.tsx:402`.
+  - [x] A turn back to 0 writes no orient on an Edit-linked step, and the home orient on a Fold step. `usePoseTurn.test.ts:334` and :345, `poseController.test.ts:1779`, and `DiagramStepDetail.fold3d.test.tsx:425`, where Reset Pose is held again.
+  - [x] Reset and View From Above drop the turn; the cube's Top and the Other Side keep it. `usePoseTurn.test.ts:489` and :502.
+  - [x] Set Upright re-reads the fields. `usePoseTurn.test.ts:478`. In Chromium on `raise-flap-3d`, after Set Upright from a −15° front/back turn, the fields read −60.9047°, 22.521° and −159.6394°.
+  - [x] The count is sent once per capture. `poseController.test.ts:1622` and `foldStepPose.test.ts`, with the Fold step's capture tests above.
+- [x] The bench: the `poseRingDrag` row and Pose's ring captures. 1b3dc550e.
+  - Three ring drags and three control orbits, in turn (`poseRingRows`, `browser.mjs`). Each starts from Reset Pose and is checked by the Step pane's angles (`poseRingRowProblems`).
+  - While Turn Model is on, Lane 4's fixed drag presses at the empty point nearest the middle.
+  - Pixel checks on `raise-flap-3d` in Chromium:
+    - base against head, 0 px on the canvas and on the stored picture;
+    - head against head, 0 px with both ring captures.
+  - Ring rows ran in Chromium on `raise-flap-3d` and the 956-face model, and in WebKit on `raise-flap-3d`. None was dropped.
+  - One run each: the ring drag ran at 12.6, 25.0 and 13.7 fps, against 124, 25.9 and 43.6 for its control. A ring drag's frames are set by how often it crosses a whole degree.
+  - `test:scripts` 142 of 142.
+- [x] Push `claude/pose-floor-rotation-e`. Ten commits from 41a057ad9 to 1b3dc550e, then this tick.
+  - Typecheck clean, and eslint clean on the 40 changed web files.
+  - Vitest over `diagram`, `components/diagram`, `store`, `analytics`, `paper3d`, `components/paper`, `simulator` and `keyboard`: 7810 passed and 7 skipped, in 515 files.
+  - `i18n:check` passes, `test:scripts` 142 of 142, and `format:check` is clean.
 
 #### Review and fix (0.5–0.75 agent-days)
 
-- [ ] One review of C, D and E together.
-- [ ] One fix. No second review.
+- [x] One review of C, D and E together. No must-fix. One should-fix: in a dark theme Pose's rings all but vanished on its white stage, since their colours came from the theme. One Dark's near halves read 2.02:1 and 1.73:1 on white, and its far halves, at 0.38, 1.28:1 and 1.22:1. The WebKit floor check passed with no findings in 32 views, so nothing is added under Wave 1.
+- [x] One fix. No second review. 72954fab8, pushed to `claude/pose-floor-rotation-e`.
+  - `TurnRingsUnder`, `TurnRingsOver`, the pill and `TurnRingSwatch` take `ground`, `'pane'` unless told. It is typed by `PaperGround` (`components/paper/paperGround.ts`), which `PaperFloor` takes too.
+  - On `'stage'` the module gives them fixed inks of the same hues, as dark as the purple, which no theme changes (`TurnRings.module.css:34-40`): front/back `#3d8c40`, spin `#a87410`, the core `#ffffff`. Their near halves read 4.06:1 to 4.23:1 on white, and at least 2.38:1 on every theme's `--bg-secondary` (Nord's; 2.81:1 in every other theme).
+  - Pose passes `'stage'` to its rings and to the Step pane's fields. Fold passes nothing.
+  - The review asked for the inks on the rings only. The pill and the swatches take them too: a fixed ink keeps a theme's hue only roughly (Rosé Pine's success is a teal), and a field's swatch is its ring's colour.
+  - Fold's pane against `pose-w2-base-dist` on `raise-flap-3d`, by Agent C's script, 3 runs a build interleaved, in light and in dark. With the floor hidden, every run is identical at rest and hovered. Every other difference is a level or less on the pane, or in the Rotate window its rows drawn a px off or a number field shaded up to 21 levels apart, and each also shows within one build. In both themes the window's swatches keep the theme's colours.
+  - Pose in Chromium, step 7 of the corpus's `box.osf` with Turn Model on, in both themes: the near canvas's solid pixels are `#3d8c40`, `#8b5cf6` and `#a87410`, but for 6 where two rings cross. Before, they were One Dark's `#98c379` and `#e5c07b`, and Atom One Light's `#50a14f` and `#986801`. The pill's ring and the swatches match. Agent E's 16 pictures, taken again, show the same angles, pills and readouts, and L24's ring check is unchanged.
+  - Typecheck and eslint clean. Vitest over `components/paper`, `components/diagram`, `components/fold`, `styles`, `diagram/capture`, `paper3d/turn` and `DiagramStepPanel`: 1485 passed in 118 files. `format:check` clean. No script or locale changed, so `test:scripts` and `i18n:check` were not run.
 
 #### Verification (1–1.25 agent-days)
 
-- [ ] Lane 1: Fold's pane identical with Rotate in hand and mid ring drag; the `rings` phase within noise.
-- [ ] Lanes 2 and 3: the corpus summary, and Fold-linked cards.
-- [ ] Lane 4: Pose's pictures identical with Turn Model on and no ring touched.
-- [ ] Lane 5: the Simulated and Spread views, plus Simulate's pane, Edit's 3D window, the inline simulation and the OBJ preview.
+- [x] Lane 1: Fold's pane identical with Rotate in hand and mid ring drag; the `rings` phase within noise. 52ca99d99 against `pose-w2-base-dist`, base–head–head–base: the whole page at the bench's 12 cameras by the pane's own drags from Top view (the floor shown at 8), then Rotate in hand at rest, a ring hovered with its pill, and a ring drag stopped halfway (−13°, −14° and −16°). WebKit: `raise-flap-3d` and the 956-face model 0 px in every pair; the penguin too, but for one head run without the hover marker at one camera (1,399 px), as far from the other head run as from the base runs. Chromium: every difference also shows between two runs of one build, as large: the floor's layer at one or two cameras (`raise-flap-3d` up to 33,463 px at 31 levels, each build showing both pictures; the penguin 29,277 px at 52 levels in one head run), a hover marker left in one head run of the 956-face model (1,380 px), and the Rotate window's rows drawn a px off with its number fields shaded up to 21 levels (up to 5,696 px across builds and within one; four more runs a build of the 956-face model put base and head runs 0 px apart). Pills, fields, floor styles and paper bitmaps identical in every run. The `rings` phase's timing was not run in this lane, which takes no measured runs: it goes with Lane 6.
+- [x] Lanes 2 and 3: the corpus summary, and Fold-linked cards. `diagram corpus: 0 of 420 steps changed; 9 problems already broken before` (Node 22, `--base 63fbd6227`). The cards, by the scratchpad script with his files read in place: 235 of 235 cards in 13 files, pictures and bitmaps identical; chips, statuses and outdated flags unchanged (232 current and 3 stale in both builds); no page errors.
+- [x] Lane 4: Pose's pictures identical with Turn Model on and no ring touched. The bench's diagram phase on `raise-flap-3d` and the 956-face model, base against head; on the head Turn Model is on before the fixed drag, which presses at the empty point nearest the middle, and no ring is touched before either picture: the canvas (2048×1424) and the stored picture (512×512) 0 px in Chromium and WebKit.
+- [x] Lane 5: the Simulated and Spread views, plus Simulate's pane, Edit's 3D window, the inline simulation and the OBJ preview. Base–head–head–base, 11 views each as a clip and as the whole page: a Simulated step at rest, a connected spread at rest with its final picture and mid-drag, and the four others each opened and after the same drag (the Diagram corpus's `test-sim-diag.osf` for the Simulated step and Simulate's pane, `perspective-3d-clipping.osf` for the spread, `stanford-logo.osf` for Edit's 3D window and the OBJ preview; `tests/fixtures/simulation/iguana_24.osf` for the inline simulation). WebKit 0 px in all 88 pairs across builds and all 44 within one. Chromium 0 px in 84 of 88 across; the other four are Edit's 3D window's clip against one base run, which differs from the other base run as much (194 px at one level), and its whole page is identical in every pair. No floor, rings or Turn Model in any of these views; no page errors.
 - [ ] Lane 6: `poseRingDrag` reported; `poseRoll` again; the desktop app pass if he agrees (L26).
-- [ ] Section 9's Wave 2 pictures, with a confidence level for each: both themes and touch (Safari on the iOS Simulator only with his OK, L26).
+- [x] Section 9's Wave 2 pictures, with a confidence level for each: both themes and touch (Safari on the iOS Simulator only with his OK, L26). 172 before/after panels, each against the base at the same camera with no Turn Model, on the two built bundles (no wasm rebuilt: Wave 2 changes no Rust): Chromium and WebKit, light and dark, a Fold step (`raise-flap-3d`, From Fold) and an Edit-linked step (`box.osf` step 7), and a phone in each engine. Turn Model at the default view and orbited, a ring in hand with its pill, a Shift snap to −15°, a covered far half pressed (no ring taken, an orbit), 30° typed then Undo, a turn back to 0 with Reset Pose greyed out again, Escape mid-drag (the turn put back, Turn Model still on, nothing committed on release), Set Upright with Turn Model on, and a stage with no picture, on `--bg-secondary`, with a ring in hand there. 104 of 104 pairs expected identical are 0 px: Pose's canvas against the base's after the same orbit, the same press on the far half and Set Upright; against itself after Undo, the turn back to 0 and Escape; and, Turn Model off, the stage against the base's but for the toolbar and its shadow. Touch: a finger 14–15 px off a ring takes it, where a mouse at the same point orbits; a finger where no ring is orbits to the base's camera; a second finger on the canvas drops the ring drag, the fields reading 0 after; with Turn Model off a finger on the ring orbits. On step 7 at its default view, 62% of the 390×665 phone stage (Chromium) and 50% of the 390×485 one (WebKit's iPhone 14) lie beyond 22 px of every ring (section 13). 143 panels high confidence, 29 medium: the stage with no picture is the step's own stage with `data-picture` taken off in the page, and WebKit's touch drags are pointer events dispatched in the page, since Playwright moves a WebKit finger only by taps. WebKit's pictures are its screencast frames. Safari, the iOS Simulator and the desktop app were not run (L26).
 
 #### Integration
 

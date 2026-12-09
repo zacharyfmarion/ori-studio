@@ -26,7 +26,8 @@
  * view under the core's perspective (D15).
  *
  * The room's helpers that Pose's 3D view shares — the vectors, the orbit's
- * turn of the display frame, the homography's `matrix3d` — live in
+ * turn of the display frame, the homography's `matrix3d`, a pointer's place
+ * in the drawn frame — live in
  * `paper3d/roomCamera.ts` and are re-exported here under their old names, so
  * no caller changes (`implementation-plans/pose-floor-rotation.md`, L16).
  *
@@ -62,6 +63,7 @@ import {
   dot,
   homographyMatrix3d as foldHomographyMatrix3d,
   normalize,
+  pointerInDrawnFrame as foldPointerInDrawnFrame,
   roomRotation as foldOrbitRotation,
   rotationAbout,
   type Homography as FoldHomography,
@@ -80,6 +82,7 @@ export {
   dot,
   foldHomographyMatrix3d,
   foldOrbitRotation,
+  foldPointerInDrawnFrame,
   normalize,
   rotationAbout,
 };
@@ -391,25 +394,6 @@ export function foldPlacedCameraUniforms(
     request.height,
     request.principal
   );
-}
-
-/**
- * Where a pointer is in the frame the worker drew, whose pixels can be fewer
- * than the pane asked for (`Folded3dMeshRuntime`'s `onFrame`, a clamped
- * shared buffer): the bitmap is stretched over the pane's box, so a client
- * point's share of the box is its share of the drawn frame. What a CPU query
- * on the picture (`pickSpatialMesh`) takes.
- */
-export function foldPointerInDrawnFrame(
-  client: { x: number; y: number },
-  box: { left: number; top: number; width: number; height: number },
-  drawn: Pick<CameraUniforms, 'width' | 'height'>
-): { x: number; y: number } | null {
-  if (!(box.width > 0) || !(box.height > 0)) return null;
-  return {
-    x: ((client.x - box.left) / box.width) * drawn.width,
-    y: ((client.y - box.top) / box.height) * drawn.height,
-  };
 }
 
 /**

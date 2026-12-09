@@ -18,6 +18,18 @@ vi.mock('../../simulator/SimulatorViewport', () => ({
     return <canvas aria-label={props.ariaLabel} className={props.className} />;
   },
 }));
+/** What Escape asks of the view: the cancel it registers, caught as it registers it. */
+const gestures = vi.hoisted(() => ({ cancel: null as null | (() => boolean) }));
+vi.mock('../../diagram/useDiagramShortcuts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../diagram/useDiagramShortcuts')>();
+  return {
+    ...actual,
+    registerDiagramGestureCancel: (cancel: () => boolean) => {
+      gestures.cancel = cancel;
+      return actual.registerDiagramGestureCancel(cancel);
+    },
+  };
+});
 const decodes: { src: string; finish: () => void; fail: () => void }[] = [];
 class MockImage {
   src = '';
@@ -109,6 +121,34 @@ it('reveals half a unit for a drag of 5.5% of the smaller viewport dimension', a
     act(() => host.querySelector('canvas')!.dispatchEvent(event));
   }
   expect(props.onReveal).toHaveBeenCalledExactlyOnceWith([1.3, 0.6]);
+});
+
+it('puts a reveal drag back where it began on Escape, and commits nothing on its release (pose-floor-rotation, L10)', async () => {
+  await show();
+  const stage = host.querySelector<HTMLElement>('[data-reveal]')!;
+  stage.setPointerCapture = vi.fn();
+  stage.getBoundingClientRect = () => ({ width: 800, height: 600 }) as DOMRect;
+  const send = (type: string, x: number) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 300 });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    act(() => host.querySelector('canvas')!.dispatchEvent(event));
+  };
+  const revealed = () => renderer.request.mock.lastCall![0].spread.reveal;
+  // Nothing in hand: Escape goes on down its ladder.
+  expect(gestures.cancel?.()).toBe(false);
+  send('pointerdown', 300);
+  send('pointermove', 333);
+  expect(revealed()).toEqual([1.3, 0.6]);
+  let dropped = false;
+  act(() => {
+    dropped = gestures.cancel!();
+  });
+  expect(dropped).toBe(true);
+  expect(revealed()).toEqual(DEFAULT_CONNECTED_SPREAD.reveal);
+  send('pointermove', 366);
+  send('pointerup', 366);
+  expect(props.onReveal).not.toHaveBeenCalled();
+  expect(revealed()).toEqual(DEFAULT_CONNECTED_SPREAD.reveal);
 });
 
 it('keeps previews live until the saved spread catches up, with no new solve or capture', async () => {

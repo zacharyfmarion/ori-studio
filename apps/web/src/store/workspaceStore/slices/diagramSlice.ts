@@ -561,6 +561,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (tool !== get().diagramAnnotateTool) set({ diagramAnnotateTool: tool });
     },
 
+    setDiagramPoseTurnModel: (on) => {
+      if (on !== get().diagramPoseTurnModel) set({ diagramPoseTurnModel: on });
+    },
+
     selectDiagramPathNode: (node) => {
       const annotation = node === null ? null : selectedDiagramAnnotation(get());
       const nodes = annotation ? pathNodesOf(annotation) : null;
@@ -811,8 +815,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       const diagram = get().diagram;
       // A turn has no picture to pose or annotate (D22).
       if (!diagram || !stepById(diagram, stepId)) return false;
-      // A step opened from the list starts with Select in hand; switching
-      // between Pose and Annotate keeps the tool, as walking the steps does.
+      // A step opened from the list starts with Select in hand and Turn Model
+      // off; switching between Pose and Annotate keeps both, as walking the
+      // steps does.
       const opening = get().diagramDetail === null;
       set({
         ...pickPutDown(get().diagramSelectedAnnotationId, mode),
@@ -820,7 +825,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         diagramDetail: mode,
         diagramReferencesBrowser: null,
         diagramFoldBrowser: null,
-        ...(opening ? { diagramAnnotateTool: null } : {}),
+        ...(opening ? { diagramAnnotateTool: null, diagramPoseTurnModel: false } : {}),
       });
       return true;
     },

@@ -78,7 +78,8 @@
   /**
    * Count each clear of the 2D canvases matching the named selectors (`{ near:
    * 'canvas[…]' }`), on `overlayDraws` as `{ t, k: name }`: every redraw of the
-   * Rotate tool's rings clears its canvas first (`FoldRotateRings.tsx`). Null
+   * Rotate tool's rings clears its canvas first (`TurnRings.tsx`,
+   * `FoldRotateRings.tsx` before it moved). Null
    * takes the wrapper off again.
    */
   P.watchOverlays = (named) => {

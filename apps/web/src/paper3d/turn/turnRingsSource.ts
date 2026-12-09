@@ -1,13 +1,16 @@
 /**
  * The rings as each frame on screen shows them (`implementation-plans/fold-3d-hold-still.md`,
- * section 5): the route the 3D picks' overlays take (`useFoldPlacedPane`'s
- * `paint`), taken by the rings at every frame rather than only once the
- * camera settles, so they stay on the model while it turns.
+ * section 5): the route the 3D picks' overlays take (Fold's
+ * `useFoldPlacedPane`'s `paint`), taken by the rings at every frame rather
+ * than only once the camera settles, so they stay on the model while it
+ * turns. It moved here from Fold's `foldRingsSource.ts` with no logic change,
+ * its names losing Fold's prefix, so Pose's 3D view feeds its rings the same
+ * way (`implementation-plans/pose-floor-rotation.md`, section 3, L16).
  *
  * The worker paints a frame some time after the pane asked for its camera,
  * and the pane may ask again meanwhile. So the pane says, with each camera it
  * asks for, what the rings need beyond it — the room the rings are drawn in
- * (the orbit's turn alone, `foldOrbitRotation`), the fields' turn that nests
+ * (the orbit's turn alone, `roomRotation`), the fields' turn that nests
  * them, and their radius — and when a frame is painted, the rings are drawn
  * at the camera it was painted with, from what was said with that camera
  * (matched by its rotation, to 1e-12: `askedCameras`, which the floor's
@@ -27,15 +30,14 @@
  * Outside React: the frames come in at the worker's rate.
  */
 import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
-import { askedCameras } from '../../../paper3d/askedCameras';
-import type { FoldTurn3d } from '../../document/foldSequenceDocument';
-import type { FoldRing } from './foldTurnGimbal';
-import { foldRingsDrawn, type FoldRingsDrawn } from './foldRotateRings';
+import { askedCameras } from '../askedCameras';
+import type { Turn3d, TurnRing } from './turnGimbal';
+import { turnRingsDrawn, type TurnRingsDrawn } from './turnRings';
 
 /** What the rings need of a camera the pane asked for, beyond the camera. */
-interface FoldRingsAsked {
+interface TurnRingsAsked {
   room: Mat3;
-  turn: FoldTurn3d;
+  turn: Turn3d;
   radius: number;
 }
 
@@ -62,21 +64,21 @@ function sameFields(a: object, b: object): boolean {
 }
 
 /** The rings' frames, as the pane feeds them and the rings read them. */
-export interface FoldRingsSource {
+export interface TurnRingsSource {
   /** A camera was asked for, with the rings up: what they need to be drawn with it. */
-  asked: (rotation: readonly number[], room: Mat3, turn: FoldTurn3d, radius: number) => void;
+  asked: (rotation: readonly number[], room: Mat3, turn: Turn3d, radius: number) => void;
   /** A frame was painted with `camera`: the rings are drawn at it, when it was asked for with them. */
   painted: (camera: CameraUniforms) => void;
   /** The rings are down: nothing asked for is drawn, and nothing is shown. */
   clear: () => void;
   /** The rings as the last frame painted with them shows them; null while none was. */
-  drawn: () => FoldRingsDrawn | null;
+  drawn: () => TurnRingsDrawn | null;
   subscribe: (listener: () => void) => () => void;
 }
 
-export function foldRingsSource(): FoldRingsSource {
-  const asks = askedCameras<FoldRingsAsked>();
-  let drawn: FoldRingsDrawn | null = null;
+export function turnRingsSource(): TurnRingsSource {
+  const asks = askedCameras<TurnRingsAsked>();
+  let drawn: TurnRingsDrawn | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of listeners) listener();
@@ -95,7 +97,7 @@ export function foldRingsSource(): FoldRingsSource {
         drawn.radius === asked.radius
       )
         return;
-      drawn = foldRingsDrawn(camera, asked.room, asked.radius, asked.turn);
+      drawn = turnRingsDrawn(camera, asked.room, asked.radius, asked.turn);
       tell();
     },
     clear: () => {
@@ -113,17 +115,18 @@ export function foldRingsSource(): FoldRingsSource {
 }
 
 /**
- * The rings on the folded pane, while the Rotate tool turns a 3D state: what
- * they show, whether the paper covers a point, and the pending turn's verbs
- * for the picture they are up on. Stable while they are up.
+ * The rings on a pane while they are up (on Fold's folded pane, while the
+ * Rotate tool turns a 3D state): what they show, whether the paper covers a
+ * point, and the pending turn's verbs for the picture they are up on. Stable
+ * while they are up.
  */
-export interface FoldRingsBinding extends Pick<FoldRingsSource, 'drawn' | 'subscribe'> {
+export interface TurnRingsBinding extends Pick<TurnRingsSource, 'drawn' | 'subscribe'> {
   /** Whether the paper is drawn at `point` of the frame `drawn` was painted for, drawn px (L5). */
-  covered: (drawn: FoldRingsDrawn, point: readonly [number, number]) => boolean;
+  covered: (drawn: TurnRingsDrawn, point: readonly [number, number]) => boolean;
   /** A ring taken in hand: its angle now, degrees, which the drag adds its sweep to. */
-  take: (ring: FoldRing) => number;
+  take: (ring: TurnRing) => number;
   /** The ring in hand set to `degrees`. */
-  turn: (ring: FoldRing, degrees: number) => void;
+  turn: (ring: TurnRing, degrees: number) => void;
   /** The ring in hand let go. */
   release: () => void;
 }

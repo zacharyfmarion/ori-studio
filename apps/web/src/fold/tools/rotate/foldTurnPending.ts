@@ -20,12 +20,13 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
 import {
-  FOLD_TURN_NONE,
-  foldPendingRotation,
-  isFoldTurnZero,
-  withFoldRing,
-  type FoldRing,
-} from './foldTurnGimbal';
+  TURN_NONE,
+  isTurnZero,
+  pendingTurnRotation,
+  withTurnRing,
+  type TurnRing,
+} from '../../../paper3d/turn/turnGimbal';
+import type { TurnRingsTarget } from '../../../paper3d/turn/useTurnRings';
 
 /** What made a turn, as `fold model turned` reports it (L16). */
 export type FoldTurnInput = 'rings' | 'fields' | 'set_upright';
@@ -49,7 +50,7 @@ export interface FoldTurnPendingState {
   /** What made the turn. */
   inputs: readonly FoldTurnInput[];
   /** The ring in hand, and its angle when it was taken: Esc puts it back, and Set upright waits. */
-  dragging: { ring: FoldRing; start: number } | null;
+  dragging: { ring: TurnRing; start: number } | null;
   /**
    * Apply asked for: the turn holds on its picture whichever step is on
    * screen until the step is added (`step`), then only while that step is.
@@ -59,7 +60,7 @@ export interface FoldTurnPendingState {
 
 const NONE: FoldTurnPendingState = {
   on: null,
-  turn: FOLD_TURN_NONE,
+  turn: TURN_NONE,
   upright: null,
   inputs: [],
   dragging: null,
@@ -105,8 +106,8 @@ export function foldTurnPendingOn(
 /** The turn the model is shown with: T·P, or null when nothing turns it. */
 export function foldPendingTurnOf(pending: FoldTurnPendingState | null): Mat3 | null {
   if (!pending) return null;
-  if (!pending.upright && isFoldTurnZero(pending.turn)) return null;
-  return foldPendingRotation(pending.turn, pending.upright);
+  if (!pending.upright && isTurnZero(pending.turn)) return null;
+  return pendingTurnRotation(pending.turn, pending.upright);
 }
 
 /**
@@ -124,20 +125,20 @@ const withInput = (inputs: readonly FoldTurnInput[], input: FoldTurnInput) =>
 /** Set one ring's angle on this picture, from a ring or a field. */
 export function setFoldTurnRing(
   picture: FoldTurnPicture,
-  ring: FoldRing,
+  ring: TurnRing,
   degrees: number,
   input: FoldTurnInput
 ): void {
   foldTurnPending().setState((state) => {
     const now = on(state, picture);
-    const turn = withFoldRing(now.turn, ring, degrees);
+    const turn = withTurnRing(now.turn, ring, degrees);
     if (turn[ring] === now.turn[ring]) return now;
     return { ...now, turn, inputs: withInput(now.inputs, input) };
   });
 }
 
 /** A ring taken in hand on this picture at its angle now, degrees, which is returned. */
-export function takeFoldRing(picture: FoldTurnPicture, ring: FoldRing): number {
+export function takeFoldRing(picture: FoldTurnPicture, ring: TurnRing): number {
   const now = on(foldTurnPending().getState(), picture);
   foldTurnPending().setState({ ...now, dragging: { ring, start: now.turn[ring] } }, true);
   return now.turn[ring];
@@ -163,6 +164,19 @@ export function cancelFoldRingDrag(): boolean {
 }
 
 /**
+ * The pending turn as the rings' drag reads and puts it back (`useTurnRings`'s
+ * target, `implementation-plans/pose-floor-rotation.md`, section 3): a ring is
+ * in hand while `dragging` holds one, and a second finger puts it back as Esc
+ * does (`cancelFoldRingDrag`).
+ */
+export const FOLD_TURN_RINGS_TARGET: TurnRingsTarget = {
+  dragging: () => foldTurnPending().getState().dragging !== null,
+  cancelDrag: () => {
+    cancelFoldRingDrag();
+  },
+};
+
+/**
  * A Set upright press on this picture (section 6): P becomes `upright`, the
  * eye's turn after T·P (`foldUprightAfter`), and T goes back to none, so the
  * fields and the rings measure from the new upright.
@@ -172,7 +186,7 @@ export function pressFoldUpright(picture: FoldTurnPicture, upright: Mat3): void 
     const now = on(state, picture);
     return {
       ...now,
-      turn: FOLD_TURN_NONE,
+      turn: TURN_NONE,
       upright,
       inputs: withInput(now.inputs, 'set_upright'),
       dragging: null,

@@ -43,7 +43,7 @@ import { useFoldCanvasVerbs, type FoldCanvasVerbBinding } from '../useFoldCanvas
 import type { FoldStateView } from '../useFoldStateView';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import { foldTools } from '../../tools/foldToolState';
-import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { dropFoldTurn, setFoldTurnRing } from '../../tools/rotate/foldTurnPending';
 import { foldTurnVerbs } from '../../tools/rotate/foldTurnVerbs';
 import {
@@ -927,27 +927,27 @@ describe('useFoldPlacedPane', () => {
         const picture = { sequence: 'fold-test', cursor: 's1', summary: shown.summary! };
         act(() => setFoldTurnRing(picture, 'leftRight', 28, 'fields'));
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual({ ...FOLD_TURN_NONE, leftRight: 28 });
+        expect(rings.drawn()!.turn).toEqual({ ...TURN_NONE, leftRight: 28 });
 
         // The press holds the picture, so the frame on screen is of its camera's turn already: the rings are
         // drawn over it at once, in the front view's room, nested by the turn the press leaves, none.
         act(() => {
           expect(foldTurnVerbs()!.setUpright()).toBe(true);
         });
-        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.turn).toEqual(TURN_NONE);
         expect(rings.drawn()!.room).toEqual(foldOrbitRotation(FOLD_FRONT_VIEW));
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.turn).toEqual(TURN_NONE);
 
         // A turn after the press, then Cancel: the eye from before the press, and no turn to nest the rings.
         act(() => setFoldTurnRing(picture, 'spin', 20, 'fields'));
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual({ ...FOLD_TURN_NONE, spin: 20 });
+        expect(rings.drawn()!.turn).toEqual({ ...TURN_NONE, spin: 20 });
         act(() => {
           expect(foldTurnVerbs()!.cancel()).toBe(true);
         });
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.turn).toEqual(TURN_NONE);
       });
 
       it('puts Rotate down at an Apply by Enter, the picture unchanged at the put-down and at the landing, and adds nothing for an Enter during the scene load after it (L30, §15)', async () => {

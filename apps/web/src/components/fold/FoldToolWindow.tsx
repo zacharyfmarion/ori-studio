@@ -34,7 +34,7 @@ import { FoldCreaseCollapseControls } from './creaseCollapse/FoldCreaseCollapseC
 import { FoldFlapChips } from './FoldFlapChips';
 import { FoldKindMark } from './FoldKindMark';
 import { FoldRefusalNotice } from './FoldRefusalNotice';
-import { FoldRotate3dFields } from './FoldRotate3dFields';
+import { TurnFields } from '../paper/TurnFields';
 import {
   FoldChoiceStepperRow,
   FoldReverseChoices,
@@ -501,7 +501,7 @@ export function FoldToolWindow({
       {/* Rotate on a 3D state: a field per ring, in the ring's colour. */}
       {rotate3d && (
         <div className={styles.section} data-fold-rotate-3d-section="">
-          <FoldRotate3dFields controls={rotate3d} />
+          <TurnFields controls={rotate3d} />
         </div>
       )}
       {/* A reverse fold's or a crimp's kind, only while both fit: the title names the one folded. */}

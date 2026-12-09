@@ -242,6 +242,48 @@ end (`floor`), and the floor before the first (`poseRollFloor`). The rows
 come after the stored picture, so the orient a roll leaves never reaches it.
 `compare.mjs` prints them under Diagram, with the roll less its control.
 
+### Turn Model in Pose
+
+Pose's toolbar has Turn Model on a 3D step, which puts Fold's rings up on
+the model (`implementation-plans/pose-floor-rotation.md`, section 6). Whether
+a build has it is read from the page (its button, `aria-label="Turn Model"`)
+and checked against `--repo` (`apps/web/src/diagram/capture/usePoseTurn.ts`,
+rings.mjs `poseTurnBuildOf`), so a run is refused rather than measured as the
+other build. The phase turns it on from its button, as a user turns it; the
+app has no hook for the bench. `results.json` keeps which build it was
+(`phases.diagram.turnModel`).
+
+On a build with it, Turn Model is on for the fixed drag and the stored
+picture, and no ring is touched: from Front the spin ring lies edge-on
+across the middle, so the drag is pressed where no ring is, nearest the
+middle (`poseFixedDragAt`), with the same moves. An orbit turns by the
+drag's moves, not by where it was pressed, so both Pose pictures compare,
+`--expect same`, with a build without Turn Model, which still presses in the
+middle. The rings' two canvases there, with no ring lit, are kept as
+`pixels/diagram-pose-rings-near.png` and `-far.png`, with where the rings
+lie (`poseRings`). They are a layer on the page, in neither Pose picture; a
+build without Turn Model writes none, and `pixels.mjs` compares the pictures
+both runs have, so two runs of a build with it compare them too.
+
+The rows before the fixed drag, and the rolls, run with Turn Model off, so
+they time what they always timed (opening a step from the list puts it
+down). After the rolls it is turned on again for its rows: a 3 s drag of one
+ring (`poseRingDrag`) beside the same drag pressed where no ring is
+(`poseRingDragControl`), an orbit, three of each in turn, both with the
+rings up and the rings' redraws counted (`overlays`). Every row starts from
+the step's starting pose (Reset Pose, from the toolbar), with no ring lit,
+the rings where they were first found (`poseRingLayout`, from their own
+canvases as the `rings` phase finds Fold's) and the Step pane's three angles
+all 0, or is refused. After it, those angles say whether it did what its
+label says (rings.mjs, `poseRingRowProblems`): a ring drag turns the ring
+pressed and no other, and its control turns none. A row that did not is
+kept aside with its reasons (`poseRingDropped`), out of the medians, with
+the ring the pill named after it (`pill`) and the angles (`angles`) on every
+row. A ring drag turns the model in whole degrees, so its frames a second
+are set by how often the drag crosses one, as the `rings` phase's are.
+`compare.mjs` prints them under Diagram, with the ring drag less its
+control and the rows dropped.
+
 ### Cameras
 
 The 12 fixed cameras (`cameras.mjs`) are rotations of the display frame:
@@ -294,8 +336,10 @@ and times what it costs there. Which Rotate the build has is read from the
 page: the 3D window with the rings' two canvases
 (`canvas[data-fold-rings="near"]` over the paper, `"far"` under it), or, on a
 build from before the rings, the 2D Rotate window. The checkout given to
-`--repo` must agree (it has `FoldRotateRings.tsx` or not), or the run is
-refused (`rings.mjs`, `ringsBuildOf`). On a facing build every row starts
+`--repo` must agree (it has the rings' component or not:
+`components/paper/TurnRings.tsx`, or `components/fold/canvas/FoldRotateRings.tsx`
+in a checkout from before it moved, `RINGS_SOURCES`), or the run is refused
+(`rings.mjs`, `ringsBuildOf`). On a facing build every row starts
 from one camera, `RINGS_CAMERA` (30° round from the front view and 20° above
 it, a raised flap's default view there), set through the set-orbit route; a
 table build has no route, and starts each row from its default view instead.

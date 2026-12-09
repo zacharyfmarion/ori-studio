@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
-import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import type { FloorPlacement } from '../../../paper3d/paperFloor';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
 
@@ -193,7 +193,7 @@ describe('FoldPlacedPaper', () => {
       binding: {
         drawn: () => null,
         subscribe: () => () => undefined,
-      } as unknown as FoldRingsBinding,
+      } as unknown as TurnRingsBinding,
       focus: { focus: () => null, subscribe: () => () => undefined, leave: () => undefined },
       inkKey: '',
     };
@@ -209,6 +209,8 @@ describe('FoldPlacedPaper', () => {
     const far = host!.querySelector('[data-fold-rings="far"]')!;
     const paper = host!.querySelector('[data-fold-paper-bitmap]')!;
     expect(far.compareDocumentPosition(paper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The pane's ground: the theme's ring colours, as before Pose's stage had inks of its own.
+    expect(far.getAttribute('data-ground')).toBe('pane');
     expect(paper.getAttribute('data-ground')).toBe('none');
     act(() => floor.show(PLACEMENT));
     expect(paper.getAttribute('data-ground')).toBe('none');
