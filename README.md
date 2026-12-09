@@ -259,19 +259,17 @@ npm run dev:desktop
 
 The first run compiles every Rust engine to WebAssembly and takes a few minutes.
 
-### Run the app in Docker
+### Run the web app in Docker
 
 If you would rather not install the prerequisites, Docker with Compose can run
-either app instead:
+the web app instead (<http://localhost:5173>):
 
 ```sh
-docker compose up web       # http://localhost:5173
-docker compose up desktop   # http://localhost:6080/vnc.html?autoconnect=1&resize=scale
+docker compose up web
 ```
 
-The desktop container runs the Linux build of the app on a virtual display and
-shows it in your browser, so it cannot check macOS- or Windows-specific
-behavior.
+The desktop app needs the prerequisites above and runs natively, since a
+container can only run its Linux build.
 
 The first start compiles every Rust engine and takes several minutes; later
 starts recompile only the engines whose code changed. Until the `VITE … ready`

@@ -1,5 +1,4 @@
-# docker compose up web       → http://localhost:5173
-# docker compose up desktop   → http://localhost:6080/vnc.html?autoconnect=1&resize=scale
+# docker compose up web   → http://localhost:5173
 #
 # Each start runs `npm ci` only when package-lock.json has changed, and rebuilds
 # only the wasm units whose inputs changed (scripts/wasm-bridges.mjs, the script
@@ -7,19 +6,16 @@
 # hook that would rebuild every unit.
 name: ori-studio
 
-x-dev: &dev
-  volumes:
-    - .:/workspace
-    # Linux builds of these, kept apart from the host's.
-    - node_modules:/workspace/node_modules
-    - web_node_modules:/workspace/apps/web/node_modules
-    - target:/workspace/target
-
 services:
   web:
-    <<: *dev
-    build: { context: ., dockerfile: docker/Dockerfile, target: web }
+    build: { context: ., dockerfile: docker/Dockerfile }
     ports: ['127.0.0.1:5173:5173']
+    volumes:
+      - .:/workspace
+      # Linux builds of these, kept apart from the host's.
+      - node_modules:/workspace/node_modules
+      - web_node_modules:/workspace/apps/web/node_modules
+      - target:/workspace/target
     command:
       - sh
       - -ec
@@ -28,20 +24,6 @@ services:
         npm --workspace @treemaker/web run build:simulator
         node scripts/wasm-bridges.mjs build
         npm --workspace @treemaker/web run dev --ignore-scripts -- --host 0.0.0.0
-
-  desktop:
-    <<: *dev
-    build: { context: ., dockerfile: docker/Dockerfile, target: desktop }
-    ports: ['127.0.0.1:6080:6080']
-    shm_size: 2gb # WebKitGTK needs more shared memory than Docker's 64 MB default
-    command:
-      - sh
-      - -ec
-      - |
-        cmp -s package-lock.json node_modules/.docker-lock || { npm ci; cp package-lock.json node_modules/.docker-lock; }
-        npm --workspace @treemaker/web run build:simulator
-        node scripts/wasm-bridges.mjs build
-        bash docker/desktop-session.sh
 
 volumes:
   node_modules:
