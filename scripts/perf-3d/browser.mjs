@@ -1272,12 +1272,18 @@ await phase('diagram', async (entry) => {
   );
   await settle(1000, 2000);
   const pose = { selector: POSE };
+  // Pose's floor before and after each of these two rows, so a run shows they
+  // were timed with it in view (`implementation-plans/pose-floor-rotation.md`,
+  // Lane 6): `poseOrbitFloor` and `poseRestFloor`.
+  const orbitFloor = await poseFloor();
   entry.poseOrbit = await repeat(
     3,
     'pose orbit',
     () => ({ fn: 'drag', args: { ...pose, ms: 3000, ampX: 150, ampY: 60 } }),
     { canvas: POSE, tailMs: 3500 }
   );
+  entry.poseOrbitFloor = { before: orbitFloor, after: await poseFloor() };
+  const restFloor = await poseFloor();
   entry.poseRest = await repeat(
     1,
     'pose drag resting 800 ms with the button down',
@@ -1287,6 +1293,7 @@ await phase('diagram', async (entry) => {
     }),
     { canvas: POSE, tailMs: 3500 }
   );
+  entry.poseRestFloor = { before: restFloor, after: await poseFloor() };
   // The stored picture after a fixed drag from the view cube's Front, as the
   // Steps view paints it. The control ends the drag a pixel further (0.01 rad),
   // to show the diff sees a change in the stored picture too.

@@ -225,6 +225,12 @@ posed another picture and does not compare. `results.json` keeps the floor's
 layer at the end of the drag (`phases.diagram.poseFloor`: `shown` and its
 `opacity`; null on a build with no floor in Pose).
 
+The Pose orbit and resting-drag rows (`poseOrbit`, `poseRest`) are timed
+with the floor in view, and each keeps the floor's layer before and after it
+(`poseOrbitFloor` and `poseRestFloor`: `before` and `after`, each as
+`poseFloor` is, null on a build with no floor in Pose), so a run shows from
+its own output that the floor was on the stage as each row began and ended.
+
 Then the phase opens Pose again, from the camera the drag stored, and times a
 roll beside its control, three of each in turn: a 3 s Shift-drag
 (`poseRoll`), which turns the model on the floor, and the same drag with no
