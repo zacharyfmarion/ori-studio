@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type PointerEvent } from 'react';
+import type { PointerGesture } from '../../../lib/pointerGesture';
 import { foldPointerInDrawnFrame } from './foldPlacedCamera';
 import { turnSnap, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import {
@@ -12,13 +13,6 @@ import {
 } from '../../../paper3d/turn/turnRings';
 import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import { cancelFoldRingDrag, foldTurnPending } from '../../tools/rotate/foldTurnPending';
-
-/** A pointer gesture the folded pane takes before its own picks and orbit (`PaperPane`'s `gesture`). */
-export interface FoldPaneGesture {
-  down: (event: PointerEvent) => boolean;
-  move: (event: PointerEvent) => boolean;
-  end: (event: PointerEvent) => boolean;
-}
 
 /** The ring the rings light and the pill names: under the pointer, or in hand; where the pointer is, CSS px in the pane. */
 export interface FoldRingFocus {
@@ -72,7 +66,7 @@ function placeIn(
  * Null `binding`, no rings: no gesture.
  */
 export function useFoldRotateRings(binding: TurnRingsBinding | null): {
-  gesture: FoldPaneGesture | undefined;
+  gesture: PointerGesture | undefined;
   focus: FoldRingFocusStore;
 } {
   const focusRef = useRef<FoldRingFocus | null>(null);
@@ -118,7 +112,7 @@ export function useFoldRotateRings(binding: TurnRingsBinding | null): {
     }
   }, [binding]);
 
-  const gesture = useMemo<FoldPaneGesture | undefined>(() => {
+  const gesture = useMemo<PointerGesture | undefined>(() => {
     if (!binding) return undefined;
     const claim = (event: PointerEvent) => {
       event.preventDefault();
