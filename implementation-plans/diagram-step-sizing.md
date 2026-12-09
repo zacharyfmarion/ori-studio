@@ -37,6 +37,12 @@ diagram, a whale of 38 steps (not committed):
   enlarges. A Size is unchanged. On a page that holds its saved arrangement a
   step switched to Fill fills its kept box, as before: held pages never
   re-pack, and its neighbours there are not all laid out when it is.
+- An enlarge arrow is never lifted onto a step's number, picture or caption
+  it stood clear of where the layout put it (`placedZoomArrows`). The lift
+  assumed the arrow stood in the gutter between the two pictures; on a flow
+  page the lane can stand it over one's width, just above it, and the whale's
+  page 2, arranged afresh, did (13 → 14): lifted, it stood on 13's tail. The
+  check ran only on pages with a step placed by hand.
 - Packer `pack-9` (main's `pack-8` is step numbers by the drawing).
 - Fill's help text and read-out say the new rule, in every locale.
 
@@ -49,6 +55,7 @@ diagram, a whale of 38 steps (not committed):
 - `apps/web/src/diagram/annotate/annotationPrimitives.tsx`: `marksReach`.
 - `apps/web/src/diagram/annotate/paintAnnotations.ts`:
   `PlacedAnnotations.inkBounds`.
+- `apps/web/src/diagram/pages/zoomArrows.ts`: `placedZoomArrows`.
 - `apps/web/src/diagram/pages/flowArrangement.ts`: `PACKER_VERSION`.
 - `apps/web/src/components/diagram/DiagramZoomRows.tsx` and
   `apps/web/public/locales/*/panels.json`: Fill's copy.
@@ -64,8 +71,9 @@ diagram, a whale of 38 steps (not committed):
 - [x] Enlarged steps measured and painted by their content and the marks inside the window
 - [x] Fill sized by the steps either side of its run, capped by its room, held to 1–6× the area
 - [x] Fill's help text and read-out in every locale
+- [x] An enlarge arrow never lifted onto a step it stood clear of
 - [x] Tests: flat neighbours, room cap, a marked close-up measured as its paper; the enlarged-step golden re-recorded after reading its diff
-- [ ] Whale before (main) and after, kept out of the repo
+- [x] Whale before (main) and after, kept out of the repo
 - [ ] Diagram corpus
 - [ ] Browser check on the dev server
 - [ ] Draft PR

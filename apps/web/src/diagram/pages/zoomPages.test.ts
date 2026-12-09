@@ -26,6 +26,7 @@ import {
 } from './diagramPages';
 import { estimateTextSetter } from './estimateTextSetter';
 import { pageLayoutFixtures } from './pageLayouts.fixtures';
+import { partBox } from './pagePlacement';
 import { cellPicture, layoutPicture, type CellPicture } from './pagePictures';
 import { placedZoomArrows } from './zoomArrows';
 import { enlargeArrowMm, paintEnlargeArrow } from '../zoom/enlargeArrow';
@@ -453,6 +454,34 @@ describe('the enlarge arrow on a page', () => {
       index === 0 ? drawn(numbers - 5, numbers + 35) : drawn(numbers, numbers + 25)
     );
     expect(placed!.at.y + placed!.box.h / 2).toBeCloseTo(numbers + 25, 6);
+  });
+
+  it('is not lifted onto a picture it stood clear of, as a flow page’s lane can stand it over one (the whale, 2026-12-09)', () => {
+    const document = areaThenEnlarged();
+    const pages = preparedPages(document, FIXTURE_FONTS, subsetter);
+    const page = pages.layout.pages[0]!;
+    const steps = new Map(stepsOf(document).map((step) => [step.id, step]));
+    const pictureOf = (index: number) =>
+      cellPicture(
+        steps.get(page.cells[index]!.stepId)!,
+        document.assets,
+        document.style,
+        page.cells[index]!,
+        `c${index}-`,
+        text
+      );
+    // Stood over the area's picture's width, just above it, as the lane between a step and a higher one can stand it:
+    // lifted to the area, it would stand on that picture.
+    const [arrow] = page.zoomArrows;
+    const ink = partBox(page.cells[0]!, 'picture');
+    const above = {
+      ...arrow!,
+      at: { x: ink.x + ink.w - arrow!.box.w, y: ink.y - arrow!.box.h / 2 - 1 },
+    };
+    expect(placedZoomArrows({ ...page, zoomArrows: [above] }, steps, pictureOf)).toEqual([above]);
+    // In the gutter, as before: lifted.
+    const [lifted] = placedZoomArrows(page, steps, pictureOf);
+    expect(lifted!.at.y).not.toBeCloseTo(arrow!.at.y, 1);
   });
 
   it('is not lifted beside a turn, and leads on mirrored in a row read right to left', () => {
