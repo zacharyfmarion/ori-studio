@@ -703,14 +703,14 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Integration
 
-- [ ] An integration PR from A and B into `claude/pose-floor-rotation`, merged on local green: lint, typecheck, unit tests and `build:web`.
+- [x] An integration PR from A and B into `claude/pose-floor-rotation`, merged on local green: lint, typecheck, unit tests and `build:web`. #784, merged as dd7c5d019 on the verification's full checks of f6ddbc92c; the commits after it change only this plan. CI was still running.
 
 ### Wave 2 — turning the model
 
 #### Lead, before forking
 
-- [ ] Wave 1 is merged into the feature branch.
-- [ ] `apps/web/src/lib/pointerGesture.ts` is added and pushed, so C and D fork from one definition.
+- [x] Wave 1 is merged into the feature branch. dd7c5d019.
+- [x] `apps/web/src/lib/pointerGesture.ts` is added and pushed, so C and D fork from one definition. The file already held the app's pointer-gesture helpers (the drag threshold and the pointer count), so `PointerGesture` joins them there rather than starting a new file.
 
 #### Agent C — the turn's extraction (1–1.75 agent-days)
 
