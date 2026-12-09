@@ -10,12 +10,10 @@ import {
 import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import {
-  frontmostFaceAt,
   multiplyMat3,
   viewRotationFor,
   type CameraUniforms,
   type Mat3,
-  type PickTopology,
 } from '@treemaker/origami-simulator';
 import { trackFoldViewOrbited } from '../../../analytics/trackFold';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
@@ -35,6 +33,7 @@ import { folded3dWindowRenderSettings } from '../../../paper3d/folded3dWindow';
 import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 import { useOrbitCamera, type OrbitViewCubeBinding } from '../../../paper3d/orbit/useOrbitCamera';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { paperCoverage } from '../../../paper3d/paperCoverage';
 import {
   floorHeight,
   floorUp,
@@ -265,12 +264,6 @@ export interface FoldPlacedPane {
   rings: TurnRingsBinding | null;
   /** What the 3D Rotate window shows and sets, while Rotate is in hand on a 3D state; null otherwise. */
   turnWindow: FoldPlacedTurnWindow | null;
-}
-
-/** The paper's triangles, as `frontmostFaceAt` reads them: which face each is does not matter, only that it is paper. */
-function coverageTopology(mesh: Folded3dMesh): PickTopology {
-  const indices = mesh.topology.faceIndices;
-  return { indices, faceGroups: new Int32Array(indices.length / 3) };
 }
 
 /** A tilt as a key: two equal tilts are one home. */
@@ -1083,25 +1076,15 @@ export function useFoldPlacedPane(options: {
 
   // --- The Rotate tool on a 3D state: its rings, its window, its verbs. Before the switch, whose effect
   // reads the eye it puts back and the turn on screen.
-  /** The posed mesh's triangles for the rings' coverage test, built once per pose. */
-  const coverageRef = useRef<{ mesh: Folded3dMesh; topology: PickTopology } | null>(null);
+  /** The rings' coverage test, its posed mesh's triangles built once per pose (`paperCoverage`). */
+  const coverage = useMemo(() => paperCoverage(), []);
   const covered = useCallback(
     (camera: CameraUniforms, point: readonly [number, number]) => {
       const { mesh, amount } = live.current;
-      if (!mesh) return false;
       // The paper where it is drawn: the spread mesh posed at the spread drawn (L5).
-      const posed = posedMesh(mesh, amount);
-      let kept = coverageRef.current;
-      if (!kept || kept.mesh !== posed) {
-        kept = { mesh: posed, topology: coverageTopology(posed) };
-        coverageRef.current = kept;
-      }
-      const at = { x: point[0], y: point[1] };
-      return (
-        frontmostFaceAt(posed.positions, kept.topology, camera, at, { perspective: true }) !== null
-      );
+      return mesh ? coverage(posedMesh(mesh, amount), camera, point) : false;
     },
-    [posedMesh]
+    [coverage, posedMesh]
   );
   const {
     rings: turnRings,
