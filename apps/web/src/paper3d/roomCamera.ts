@@ -10,12 +10,19 @@
  *
  * Moved out of Fold's `foldPlacedCamera.ts`, which re-exports each name under
  * its old one (`foldOrbitRotation`, `FoldOrbitAngles`, `FoldHomography`,
- * `foldHomographyMatrix3d`), so Pose's 3D view places them with the same code
- * (`implementation-plans/pose-floor-rotation.md`, section 3, L16).
+ * `foldHomographyMatrix3d`, `foldPointerInDrawnFrame`), so Pose's 3D view
+ * places them with the same code (`implementation-plans/pose-floor-rotation.md`,
+ * section 3, L16).
  *
  * Pure: no React, no DOM, no worker.
  */
-import { multiplyMat3, transposeMat3, viewRotation, type Mat3 } from '@treemaker/origami-simulator';
+import {
+  multiplyMat3,
+  transposeMat3,
+  viewRotation,
+  type CameraUniforms,
+  type Mat3,
+} from '@treemaker/origami-simulator';
 
 export type Vec3 = readonly [number, number, number];
 
@@ -110,4 +117,23 @@ export type Homography = readonly [
 export function homographyMatrix3d(m: Homography): string {
   const [a, b, c, d, e, f, g, i, j] = m;
   return `matrix3d(${a}, ${d}, 0, ${g}, ${b}, ${e}, 0, ${i}, 0, 0, 1, 0, ${c}, ${f}, 0, ${j})`;
+}
+
+/**
+ * Where a pointer is in the frame the worker drew, whose pixels can be fewer
+ * than the pane asked for (`Folded3dMeshRuntime`'s `onFrame`, a clamped
+ * shared buffer): the bitmap is stretched over the pane's box, so a client
+ * point's share of the box is its share of the drawn frame. What a CPU query
+ * on the picture (`pickSpatialMesh`) takes.
+ */
+export function pointerInDrawnFrame(
+  client: { x: number; y: number },
+  box: { left: number; top: number; width: number; height: number },
+  drawn: Pick<CameraUniforms, 'width' | 'height'>
+): { x: number; y: number } | null {
+  if (!(box.width > 0) || !(box.height > 0)) return null;
+  return {
+    x: ((client.x - box.left) / box.width) * drawn.width,
+    y: ((client.y - box.top) / box.height) * drawn.height,
+  };
 }

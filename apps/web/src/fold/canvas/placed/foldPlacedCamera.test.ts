@@ -411,26 +411,7 @@ describe('foldPlacedCamera, the adapter', () => {
 });
 
 describe('foldPointerInDrawnFrame', () => {
-  it('maps a client point into the frame the worker drew, whose pixels can be fewer than asked', () => {
-    const box = { left: 100, top: 50, width: 450, height: 300 };
-    // Asked for 900 × 600 device px; the shared buffer clamped it to 600 × 400.
-    expect(foldPointerInDrawnFrame({ x: 325, y: 200 }, box, { width: 600, height: 400 })).toEqual({
-      x: 300,
-      y: 200,
-    });
-    expect(foldPointerInDrawnFrame({ x: 100, y: 50 }, box, { width: 600, height: 400 })).toEqual({
-      x: 0,
-      y: 0,
-    });
-    expect(foldPointerInDrawnFrame({ x: 550, y: 350 }, box, { width: 900, height: 600 })).toEqual({
-      x: 900,
-      y: 600,
-    });
-    expect(
-      foldPointerInDrawnFrame({ x: 1, y: 1 }, { ...box, width: 0 }, { width: 10, height: 10 })
-    ).toBeNull();
-  });
-
+  // How it maps a client point is tested beside it (`paper3d/roomCamera.test.ts`).
   it('builds the camera the worker draws a whole frame with, for the main-thread picture (`drawnCamera` at full size)', () => {
     const h = foldHomeRotation({ flipped: true, rotation: 0.4 });
     const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);

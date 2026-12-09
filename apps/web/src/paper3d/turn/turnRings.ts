@@ -30,7 +30,7 @@
  *   tangent instead, where a plane seen edge-on would measure nothing.
  *
  * Points are in the drawn frame's device px (`CameraUniforms`), which a
- * caller reaches from the page through `foldPointerInDrawnFrame`.
+ * caller reaches from the page through `pointerInDrawnFrame` (`roomCamera.ts`).
  *
  * Pure.
  */
