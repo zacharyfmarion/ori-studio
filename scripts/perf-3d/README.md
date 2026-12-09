@@ -294,8 +294,10 @@ and times what it costs there. Which Rotate the build has is read from the
 page: the 3D window with the rings' two canvases
 (`canvas[data-fold-rings="near"]` over the paper, `"far"` under it), or, on a
 build from before the rings, the 2D Rotate window. The checkout given to
-`--repo` must agree (it has `FoldRotateRings.tsx` or not), or the run is
-refused (`rings.mjs`, `ringsBuildOf`). On a facing build every row starts
+`--repo` must agree (it has the rings' component or not:
+`components/paper/TurnRings.tsx`, or `components/fold/canvas/FoldRotateRings.tsx`
+in a checkout from before it moved, `RINGS_SOURCES`), or the run is refused
+(`rings.mjs`, `ringsBuildOf`). On a facing build every row starts
 from one camera, `RINGS_CAMERA` (30° round from the front view and 20° above
 it, a raised flap's default view there), set through the set-orbit route; a
 table build has no route, and starts each row from its default view instead.

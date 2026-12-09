@@ -3,8 +3,9 @@
 // screen, and what the far-half test costs a pointer move.
 //
 // The app has no hook for the bench here, and gets none: the rings are found
-// in what the page draws. Their two canvases (`FoldRotateRings.tsx`: the near
-// halves over the paper, the far halves under it) are read back, each painted
+// in what the page draws. Their two canvases (`TurnRings.tsx`, or
+// `FoldRotateRings.tsx` in a checkout from before it moved: the near halves
+// over the paper, the far halves under it) are read back, each painted
 // pixel is given the ring whose ink it wears (the inks as the page resolves
 // them), and the paper's bitmap says where the paper covers. From those, the
 // points the phase presses and hovers at, chosen to exercise one path of
@@ -26,10 +27,24 @@
 // Pure functions: no I/O, no page. Tested in rings.test.mjs (`npm run test:scripts`).
 import { stats } from './lib.mjs';
 
-/** A file only a checkout with the rings has: the checkout's side of telling which Rotate a build shows. */
-export const RINGS_SOURCE = 'apps/web/src/components/fold/canvas/FoldRotateRings.tsx';
+/**
+ * The files only a checkout with the rings has, one or the other: the
+ * checkout's side of telling which Rotate a build shows. The rings' component
+ * moved out of Fold into the shared paper components
+ * (`implementation-plans/pose-floor-rotation.md`, section 3), so a checkout
+ * from before the move has the first, and one after it the second.
+ */
+export const RINGS_SOURCES = Object.freeze([
+  'apps/web/src/components/fold/canvas/FoldRotateRings.tsx',
+  'apps/web/src/components/paper/TurnRings.tsx',
+]);
 
-/** The rings, as `FoldRotateRings.tsx` names their inks (`--ring-front-back`, `--ring-left-right`, `--ring-spin`). */
+/** Whether a checkout has the rings, from whether it has a file at a repo-relative path: one of {@link RINGS_SOURCES}. */
+export function checkoutHasRingsOf(has) {
+  return RINGS_SOURCES.some((source) => has(source));
+}
+
+/** The rings, as their component names their inks (`--ring-front-back`, `--ring-left-right`, `--ring-spin`). */
 export const RINGS = Object.freeze(['frontBack', 'leftRight', 'spin']);
 
 /** The CSS custom property that holds each ring's ink. */
@@ -93,8 +108,9 @@ export const PAPER = Object.freeze({ open: 0, edge: 1, covered: 2 });
  * `[data-fold-rotate-3d-section]`), `window2d` (the flat Rotate's amount,
  * `[data-fold-rotate]`), and the rings' two canvases, `near` and `far`
  * (`canvas[data-fold-rings]`). `checkoutHasRings` is whether that checkout
- * has {@link RINGS_SOURCE}. The page decides; the checkout must agree, or the
- * run is refused rather than measured as the other build.
+ * has one of {@link RINGS_SOURCES} ({@link checkoutHasRingsOf}). The page
+ * decides; the checkout must agree, or the run is refused rather than
+ * measured as the other build.
  */
 export function ringsBuildOf(dom, checkoutHasRings) {
   const shown = dom.window3d ? '3d' : dom.window2d ? '2d' : null;
@@ -108,8 +124,8 @@ export function ringsBuildOf(dom, checkoutHasRings) {
   if (rings !== checkoutHasRings)
     throw new Error(
       rings
-        ? `the build shows the rings, but its checkout has no ${RINGS_SOURCE}: is --repo the checkout --dist was built from?`
-        : `the checkout has ${RINGS_SOURCE}, but the build shows the 2D Rotate window: is --repo the checkout --dist was built from, and is the step a 3D state?`
+        ? `the build shows the rings, but its checkout has no ${RINGS_SOURCES.join(' and no ')}: is --repo the checkout --dist was built from?`
+        : `the checkout has the rings (${RINGS_SOURCES.join(' or ')}), but the build shows the 2D Rotate window: is --repo the checkout --dist was built from, and is the step a 3D state?`
     );
   return { rings, window: shown };
 }

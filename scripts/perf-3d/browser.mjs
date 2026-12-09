@@ -90,11 +90,12 @@ import {
   REPO_ROOT,
 } from './lib.mjs';
 import {
+  checkoutHasRingsOf,
   farTestSummary,
   frames3dOf,
   RING_INK_PROPERTIES,
   RINGS_CAMERA,
-  RINGS_SOURCE,
+  RINGS_SOURCES,
   ringsBuildOf,
   ringsLayout,
   ringsLayoutMoved,
@@ -257,7 +258,7 @@ const CARD = (index) => `[data-fold-strip] [role="listitem"][data-index="${index
 /** The Rotate tool's window on a 3D state: the 3D one's fields (beside the rings), or the flat Rotate's amount. */
 const ROTATE_3D = '[data-fold-rotate-3d-section]';
 const ROTATE_2D = '[data-fold-rotate]';
-/** The rings' two canvases (`FoldRotateRings.tsx`): near halves over the paper, far halves under it; and the pill. */
+/** The rings' two canvases (`TurnRings.tsx`, `FoldRotateRings.tsx` before it moved): near halves over the paper, far halves under it; and the pill. */
 const RINGS_NEAR = 'canvas[data-fold-rings="near"]';
 const RINGS_FAR = 'canvas[data-fold-rings="far"]';
 const RING_PILL = '[data-fold-ring-pill]';
@@ -718,7 +719,7 @@ const putRotateDown = async () => {
   }
   return !(await rotateInHand());
 };
-/** The pointer leaves the pane, which lights no ring (`FoldRotateRingsOver` listens for it). */
+/** The pointer leaves the pane, which lights no ring (the rings' over canvas listens for it: `TurnRingsOver`, `FoldRotateRingsOver` before it moved). */
 const leavePane = async () => {
   await page.evaluate((sel) => {
     const pane = document.querySelector(sel)?.parentElement;
@@ -839,13 +840,13 @@ await phase('rings', async (entry) => {
   try {
     // Which build this is, as the page shows it, and its checkout must agree (rings.mjs, `ringsBuildOf`).
     const dom = await rotateShown();
-    const checkoutHasRings = existsSync(join(repo, RINGS_SOURCE));
+    const checkoutHasRings = checkoutHasRingsOf((source) => existsSync(join(repo, source)));
     const build = ringsBuildOf(dom, checkoutHasRings);
     entry.build = {
       ...build,
       dom,
       checkoutHasRings,
-      by: `the page with Rotate in hand on the 3D step (${ROTATE_3D} and ${RINGS_NEAR}, or ${ROTATE_2D}), checked against ${RINGS_SOURCE} in ${repo}`,
+      by: `the page with Rotate in hand on the 3D step (${ROTATE_3D} and ${RINGS_NEAR}, or ${ROTATE_2D}), checked against ${RINGS_SOURCES.join(' or ')} in ${repo}`,
     };
     log(`rings: ${build.rings ? 'the rings and the 3D window' : 'the 2D Rotate window, no rings'}`);
     // Every row starts from one camera, set through the set-orbit route; a build without it (the

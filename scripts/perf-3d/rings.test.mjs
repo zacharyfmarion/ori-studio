@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  checkoutHasRingsOf,
   CLEAR_CSS,
   EMPTY_CSS,
   FAR_TEST_CLASSES,
@@ -113,7 +114,10 @@ test('the page decides which Rotate a build shows, and the checkout must agree',
   assert.deepEqual(ringsBuildOf(rings, true), { rings: true, window: '3d' });
   assert.deepEqual(ringsBuildOf(flat, false), { rings: false, window: '2d' });
   // Each disagreement is refused, not measured as the other build.
-  assert.throws(() => ringsBuildOf(rings, false), /has no .*FoldRotateRings\.tsx/);
+  assert.throws(
+    () => ringsBuildOf(rings, false),
+    /has no .*FoldRotateRings\.tsx and no .*paper\/TurnRings\.tsx/
+  );
   assert.throws(() => ringsBuildOf(flat, true), /shows the 2D Rotate window/);
   assert.throws(
     () => ringsBuildOf({ window3d: false, window2d: false, near: false, far: false }, true),
@@ -121,6 +125,14 @@ test('the page decides which Rotate a build shows, and the checkout must agree',
   );
   assert.throws(() => ringsBuildOf({ ...rings, far: false }, true), /without the rings/);
   assert.throws(() => ringsBuildOf({ ...flat, near: true }, false), /beside the 2D/);
+});
+
+test('a checkout has the rings with their component in Fold, from before it moved, or in the shared paper components', () => {
+  const checkout = (...files) => checkoutHasRingsOf((source) => files.includes(source));
+  assert.equal(checkout('apps/web/src/components/fold/canvas/FoldRotateRings.tsx'), true);
+  assert.equal(checkout('apps/web/src/components/paper/TurnRings.tsx'), true);
+  assert.equal(checkout('apps/web/src/components/fold/canvas/FoldPane.tsx'), false);
+  assert.equal(checkout(), false);
 });
 
 test('a pixel is the ring whose ink it wears, within the tolerance', () => {
