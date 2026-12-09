@@ -61,11 +61,17 @@
 //             `oristudio:perf-3d` switch this driver sets)
 //   diagram   From Fold... -> Finished -> Add step (3 times); Pose open; Pose
 //             orbit (3 s); a drag that rests with the button down; release;
-//             the stored picture and Pose's own canvas after a fixed Pose drag
-//             that keeps the floor in view, and the floor's layer there; Pose
-//             again from that camera: a roll (Shift-drag, 3 s) beside the same
-//             drag's plain orbit, its control, three of each in turn; Pages
-//             zoom and scroll
+//             on a build with Turn Model (read from the page, checked against
+//             --repo), Turn Model turned on from its toolbar button; the
+//             stored picture and Pose's own canvas after a fixed Pose drag
+//             that keeps the floor in view, pressed where no ring is, and the
+//             floor's layer and the rings' two canvases there; Pose again
+//             from that camera, Turn Model off: a roll (Shift-drag, 3 s)
+//             beside the same drag's plain orbit, its control, three of each
+//             in turn; on a build with Turn Model, it on again: a 3 s drag of
+//             one ring beside the same drag pressed where no ring is, three of
+//             each in turn from the starting pose, each checked by the Step
+//             pane's angles after it; Pages zoom and scroll
 //
 // --control <group> skips the fill-mask draws of one group in every frame
 // (the group after that many stencil-1 clears, `gl-shim.js`), so a pixel run
@@ -90,9 +96,13 @@ import {
   REPO_ROOT,
 } from './lib.mjs';
 import {
+  checkoutHasPoseTurnOf,
   checkoutHasRingsOf,
   farTestSummary,
   frames3dOf,
+  POSE_TURN_SOURCE,
+  poseRingRowProblems,
+  poseTurnBuildOf,
   RING_INK_PROPERTIES,
   RINGS_CAMERA,
   RINGS_SOURCES,
@@ -262,6 +272,18 @@ const ROTATE_2D = '[data-fold-rotate]';
 const RINGS_NEAR = 'canvas[data-fold-rings="near"]';
 const RINGS_FAR = 'canvas[data-fold-rings="far"]';
 const RING_PILL = '[data-fold-ring-pill]';
+/**
+ * Turn Model in Pose (`implementation-plans/pose-floor-rotation.md`, section
+ * 6): its toolbar button, absent on a build without it; its rings, the same
+ * two canvases on the 3D view's stage (`[data-under]`, the far halves under
+ * the paper, the near halves over it); and the Step pane's three angles
+ * (`TurnFields`, the same fields as Fold's 3D Rotate window, which is down by
+ * then).
+ */
+const TURN_MODEL = 'button[aria-label="Turn Model"]';
+const POSE_RINGS_NEAR = `[data-under] ${RINGS_NEAR}`;
+const POSE_RINGS_FAR = `[data-under] ${RINGS_FAR}`;
+const POSE_ANGLES = '[data-fold-rotate-3d]';
 const measure = (name, run, opts) =>
   page.evaluate(
     ([n, r, o]) => window.__perf3d.measure(n, () => window.__perf3d[r.fn](r.args), o),
@@ -279,6 +301,68 @@ const poseFloor = () =>
     const shown = plane.style.display === 'block';
     return { shown, opacity: shown ? Number(plane.style.opacity) : 0 };
   });
+/** Whether Turn Model is on, as its button says; null on a build without it. */
+const poseTurnModelOn = () =>
+  page.evaluate((sel) => {
+    const button = document.querySelector(sel);
+    return button ? button.getAttribute('aria-pressed') === 'true' : null;
+  }, TURN_MODEL);
+/** Turn Model turned on or off through its toolbar button, as a user turns it, and the view quiet. */
+const setPoseTurnModel = async (on) => {
+  if ((await poseTurnModelOn()) === on) return;
+  await page.locator(TURN_MODEL).click();
+  await settle(900, 1500);
+  if ((await poseTurnModelOn()) !== on)
+    throw new Error(`Turn Model would not turn ${on ? 'on' : 'off'} from its button`);
+};
+/**
+ * The model's turn as the Step pane's angles show it, degrees by ring (each
+ * field's ring is its swatch's); null while they are not shown (Turn Model
+ * off, or no Step pane), and a ring null while its field is empty (the view
+ * not up yet).
+ */
+const poseAngles = () =>
+  page.evaluate((sel) => {
+    const shown = [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length);
+    if (!shown) return null;
+    const angles = {};
+    for (const swatch of shown.querySelectorAll('[data-ring]')) {
+      let row = swatch.parentElement;
+      while (row && row !== shown && !row.querySelector('input')) row = row.parentElement;
+      const field = row && row !== shown ? row.querySelector('input') : null;
+      if (field)
+        angles[swatch.getAttribute('data-ring')] = field.value === '' ? null : Number(field.value);
+    }
+    return Object.keys(angles).length ? angles : null;
+  }, POSE_ANGLES);
+/**
+ * Reset Pose from Pose's toolbar, as a user resets it, unless the step is in
+ * its starting pose already; then until it is, and the view quiet. Its button
+ * is held there, and also while a capture of the step runs (which its
+ * tooltip, not the page, tells apart), as every verb that changes the picture
+ * is. View From Above is held only then on a 3D step, so it says which.
+ */
+const resetPose = async () => {
+  const reset = page.locator('button[aria-label="Reset Pose"]');
+  const capturing = page.locator('button[aria-label="View From Above"]');
+  const held = async (button) => (await button.getAttribute('aria-disabled')) === 'true';
+  let pressed = false;
+  for (let i = 0; i < 240; i++) {
+    if (!(await held(capturing))) {
+      if (await held(reset)) break;
+      if (!pressed) {
+        await reset.click();
+        pressed = true;
+      }
+    }
+    await sleep(250);
+  }
+  if (!(await held(reset)) || (await held(capturing)))
+    throw new Error(
+      `Reset Pose did not bring the step to its starting pose (pressed: ${pressed}; Reset ${(await held(reset)) ? 'held' : 'offered'}, a capture ${(await held(capturing)) ? 'running' : 'not running'})`
+    );
+  await settle(900, 1500);
+};
 const sleep = (ms) => page.waitForTimeout(ms);
 /**
  * With --max-load, a phase starts only once the 1-minute load is at or under
@@ -719,8 +803,12 @@ const putRotateDown = async () => {
   }
   return !(await rotateInHand());
 };
-/** The pointer leaves the pane, which lights no ring (the rings' over canvas listens for it: `TurnRingsOver`, `FoldRotateRingsOver` before it moved). */
-const leavePane = async () => {
+/**
+ * The pointer leaves the pane, which lights no ring (the rings' over canvas
+ * listens for it: `TurnRingsOver`, `FoldRotateRingsOver` before it moved).
+ * Fold's pane unless `near` names Pose's rings.
+ */
+const leavePane = async (near = RINGS_NEAR) => {
   await page.evaluate((sel) => {
     const pane = document.querySelector(sel)?.parentElement;
     pane?.dispatchEvent(
@@ -732,22 +820,29 @@ const leavePane = async () => {
         view: window,
       })
     );
-  }, RINGS_NEAR);
+  }, near);
   await sleep(100);
 };
 /**
  * The rings as their canvases show them (rings.mjs, `ringsLayout`, says what
  * each part is): every `step`-th pixel painted on each half's canvas, each
  * ring's ink as the page draws it, and a grid of where the paper's bitmap
- * covers. Null while the rings are not drawn.
+ * covers. Null while the rings are not drawn. Fold's pane's rings unless the
+ * selectors say otherwise; with `paper` null no paper is read, and the grid
+ * is empty (Pose's rows press where no ring is and on a ring's near half,
+ * neither of which the paper decides).
  */
-const ringsSnapshot = () =>
+const ringsSnapshot = ({
+  near: nearAt = RINGS_NEAR,
+  far: farAt = RINGS_FAR,
+  paper: paperAt = FOLD_3D,
+} = {}) =>
   page.evaluate(
     ([nearSel, farSel, paperSel, inkProperties]) => {
       const near = document.querySelector(nearSel);
       const far = document.querySelector(farSel);
-      const paper = document.querySelector(paperSel);
-      if (!near || !far || !paper) return null;
+      const paper = paperSel === null ? null : document.querySelector(paperSel);
+      if (!near || !far || (paperSel !== null && !paper)) return null;
       const { width, height } = near;
       const box = near.getBoundingClientRect();
       if (!width || !box.width || far.width !== width || far.height !== height) return null;
@@ -786,6 +881,16 @@ const ringsSnapshot = () =>
         const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
         inks[ring] = [r, g, b];
       }
+      const result = {
+        size: [width, height],
+        box: [box.left, box.top, box.width, box.height],
+        step,
+        inks,
+        near: painted(pixels(near)),
+        far: painted(pixels(far)),
+        paper: { cell: 1, cols: 0, rows: 0, flags: [] },
+      };
+      if (!paper) return result;
       // Where the paper is: its bitmap's alpha about each cell's middle, read through client px.
       const paperBox = paper.getBoundingClientRect();
       const paperData = pixels(paper);
@@ -821,17 +926,9 @@ const ringsSnapshot = () =>
               ? 0
               : 1;
         }
-      return {
-        size: [width, height],
-        box: [box.left, box.top, box.width, box.height],
-        step,
-        inks,
-        near: painted(pixels(near)),
-        far: painted(pixels(far)),
-        paper: { cell, cols, rows, flags },
-      };
+      return { ...result, paper: { cell, cols, rows, flags } };
     },
-    [RINGS_NEAR, RINGS_FAR, FOLD_3D, RING_INK_PROPERTIES]
+    [nearAt, farAt, paperAt, RING_INK_PROPERTIES]
   );
 await phase('rings', async (entry) => {
   // From the fitted default view, Rotate taken in hand as a user takes it.
@@ -1194,6 +1291,89 @@ await phase('pixels', async (entry) => {
 });
 
 // ---- Diagram: import the 3D step, Pose it, the stored picture, Pages --------------
+/**
+ * Where Pose's rings are, from their own canvases (rings.mjs, `ringsLayout`),
+ * with no ring lit, the pointer off the pane. The paper is not read: Pose's
+ * rows press where no ring is and on a ring's near half, neither of which it
+ * decides, so the layout has no far-half test points.
+ */
+const findPoseLayout = async () => {
+  await leavePane(POSE_RINGS_NEAR);
+  let snapshot = null;
+  for (let i = 0; i < 20 && !(snapshot?.near.length > 0); i++) {
+    if (i) await sleep(500);
+    snapshot = await ringsSnapshot({ near: POSE_RINGS_NEAR, far: POSE_RINGS_FAR, paper: null });
+  }
+  if (!(snapshot?.near.length > 0))
+    throw new Error("Turn Model is on but nothing is drawn on Pose's rings");
+  const { cssPx, samples, pressAt, ring } = ringsLayout(snapshot);
+  return { cssPx, samples, pressAt, ring, inks: snapshot.inks };
+};
+/**
+ * Turn Model's rows in Pose (`implementation-plans/pose-floor-rotation.md`,
+ * Lane 6), Turn Model on: a 3 s drag pressed on a ring (`poseRingDrag`)
+ * beside the same drag pressed where no ring is, an orbit (its control,
+ * `poseRingDragControl`), three of each in turn, both with the rings up.
+ * Every row starts from the step's starting pose (Reset Pose), with no ring
+ * lit, the rings where they were first found and the Step pane's angles all
+ * 0, or is refused; after it, those angles say whether it did what its label
+ * says (rings.mjs, `poseRingRowProblems`), and a row that did not is kept
+ * aside with its reasons (`poseRingDropped`), out of the medians. The rings'
+ * redraws are counted over both (`overlays`), and only over these rows.
+ */
+const poseRingRows = async (entry, pose) => {
+  await setPoseTurnModel(true);
+  await resetPose();
+  const layout = await findPoseLayout();
+  entry.poseRingLayout = layout;
+  if (!layout.pressAt) throw new Error("no point clear of Pose's rings to orbit from");
+  if (!layout.ring) throw new Error("none of Pose's rings is clear enough of the others to take");
+  log(
+    `pose rings: orbit from ${layout.pressAt}, the ${layout.ring.name} ring at ${layout.ring.at}`
+  );
+  const overlays = { near: POSE_RINGS_NEAR, far: POSE_RINGS_FAR };
+  const opts = { canvas: POSE, tailMs: 3500, overlays: Object.keys(overlays) };
+  // The rings phase's drag, 3 s at 120 Hz about the press.
+  const drag = (at) => ({ fn: 'drag', args: { ...pose, ms: 3000, at } });
+  const startsAtRest = async (what) => {
+    await resetPose();
+    const moved = ringsLayoutMoved(layout, await findPoseLayout(), 'after Reset Pose');
+    if (moved) throw new Error(`${what}: ${moved}`);
+    const angles = await poseAngles();
+    if (!angles || Object.values(angles).some((degrees) => degrees !== 0))
+      throw new Error(
+        `${what} would start from the model turned, the Step pane reading ${JSON.stringify(angles)}: refused`
+      );
+  };
+  entry.poseRingDrag = [];
+  entry.poseRingDragControl = [];
+  entry.poseRingDropped = [];
+  await page.evaluate((o) => window.__perf3d.watchOverlays(o), overlays);
+  try {
+    for (let k = 1; k <= 3; k++)
+      for (const [kind, list, name, at] of [
+        ['ringDrag', entry.poseRingDrag, `pose ring drag ${k}`, layout.ring.at],
+        ['orbit', entry.poseRingDragControl, `pose ring drag control ${k}`, layout.pressAt],
+      ]) {
+        await startsAtRest(name);
+        const row = await measure(name, drag(at), opts);
+        await settle();
+        row.pill = await pillRing();
+        row.angles = await poseAngles();
+        const ring = kind === 'ringDrag' ? layout.ring.name : null;
+        if (ring) row.ring = ring;
+        const problems = poseRingRowProblems(kind, row.angles, ring);
+        if (problems.length) {
+          entry.poseRingDropped.push({ kind, name, problems, row });
+          log(`pose rings: ${name} dropped: ${problems.join('; ')}`);
+        } else list.push(row);
+      }
+  } finally {
+    await page.evaluate(() => window.__perf3d.watchOverlays(null)).catch(() => undefined);
+  }
+  // Turn Model down, as Done finds it on a build without it.
+  await setPoseTurnModel(false);
+};
 await phase('diagram', async (entry) => {
   // Fold's view as every run leaves it, in case the import reads it: the state's default view.
   await pressKey('Shift+Home');
@@ -1295,6 +1475,22 @@ await phase('diagram', async (entry) => {
     { canvas: POSE, tailMs: 3500 }
   );
   entry.poseRestFloor = { before: restFloor, after: await poseFloor() };
+  // Turn Model (`implementation-plans/pose-floor-rotation.md`, section 6): on a
+  // build with it, turned on through its toolbar button, as a user turns it,
+  // for the fixed drag and the stored picture, which no ring touches (Lane 4),
+  // and again for the ring rows after the rolls. Off for the rows above and
+  // the rolls, which time what they always timed. Which build it is is read
+  // from the page and checked against --repo (rings.mjs, `poseTurnBuildOf`).
+  const turnBuild = poseTurnBuildOf(
+    (await poseTurnModelOn()) !== null,
+    checkoutHasPoseTurnOf((source) => existsSync(join(repo, source)))
+  );
+  entry.turnModel = {
+    ...turnBuild,
+    by: `Turn Model's button in Pose's toolbar (${TURN_MODEL}), checked against ${POSE_TURN_SOURCE} in ${repo}`,
+  };
+  log(`diagram: ${turnBuild.turnModel ? 'Turn Model in Pose' : 'no Turn Model in Pose'}`);
+  if (turnBuild.turnModel) await setPoseTurnModel(true);
   // The stored picture after a fixed drag from the view cube's Front, as the
   // Steps view paints it. The control ends the drag a pixel further (0.01 rad),
   // to show the diff sees a change in the stored picture too.
@@ -1308,11 +1504,21 @@ await phase('diagram', async (entry) => {
     const r = el.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];
   });
+  // With Turn Model on, pressed where no ring is, nearest the middle: from
+  // Front the spin ring lies edge-on across it, and a press there would take
+  // the ring. The orbit turns by the drag's moves, not by where it was pressed
+  // (`nextSimulatorOrbitView`), so the same moves from there pose the same
+  // camera as a build without the rings pressed in the middle.
+  const frontLayout = turnBuild.turnModel ? await findPoseLayout() : null;
+  if (frontLayout && !frontLayout.pressAt)
+    throw new Error("no point clear of Pose's rings to press the fixed drag from");
+  entry.poseFixedDragAt = frontLayout?.pressAt ?? box;
+  const [x0, y0] = entry.poseFixedDragAt;
   // Down the stage: from Front, level with the table, the eye rises 0.32 rad
   // above it, so Pose's floor is in view through the drag and at its end. (Up
   // the stage, as before pose-floor-rotation, the eye went under the table,
   // where no floor is drawn: a run from before it poses another picture.)
-  const points = Array.from({ length: 17 }, (_, k) => [box[0] + 5 * k, box[1] + 2 * k]);
+  const points = Array.from({ length: 17 }, (_, k) => [x0 + 5 * k, y0 + 2 * k]);
   if (controlled) points.push([points.at(-1)[0] + 1, points.at(-1)[1]]);
   await page.evaluate((args) => window.__perf3d.dragPath(args), {
     selector: POSE,
@@ -1331,6 +1537,30 @@ await phase('diagram', async (entry) => {
   writeFileSync(join(out, 'pixels', 'diagram-pose-canvas.png'), canvas);
   entry.poseCanvas = { size: [canvas.readUInt32BE(16), canvas.readUInt32BE(20)] };
   entry.poseFloor = await poseFloor();
+  // Pose's rings there, with no ring lit: each half's canvas as a picture, a
+  // layer on the page that neither Pose picture has (a build without Turn
+  // Model writes none, and pixels.mjs compares the pictures both runs have).
+  if (turnBuild.turnModel) {
+    entry.poseRings = { layout: await findPoseLayout() };
+    for (const [half, selector] of [
+      ['near', POSE_RINGS_NEAR],
+      ['far', POSE_RINGS_FAR],
+    ]) {
+      // From a copy: a readback of the page's own canvas could change how it is drawn after.
+      const png = await page.$eval(selector, (c) => {
+        const copy = document.createElement('canvas');
+        copy.width = c.width;
+        copy.height = c.height;
+        copy.getContext('2d').drawImage(c, 0, 0);
+        return { data: copy.toDataURL('image/png').split(',')[1], size: [c.width, c.height] };
+      });
+      writeFileSync(
+        join(out, 'pixels', `diagram-pose-rings-${half}.png`),
+        Buffer.from(png.data, 'base64')
+      );
+      entry.poseRings[half] = { size: png.size };
+    }
+  }
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const picture = `${STEP_CARD}[data-step-id="${posed}"] ${PREVIEW}`;
   await page.waitForSelector(picture, { timeout: 60_000 });
@@ -1358,6 +1588,8 @@ await phase('diagram', async (entry) => {
     [`${STEP_CARD}[data-step-id="${posed}"]`, POSE]
   );
   await settle(1000, 2000);
+  // Opening a step from the list puts Turn Model down: the rolls time what they always did.
+  if (turnBuild.turnModel) await setPoseTurnModel(false);
   entry.poseRollFloor = await poseFloor();
   entry.poseRoll = [];
   entry.poseRollControl = [];
@@ -1379,6 +1611,7 @@ await phase('diagram', async (entry) => {
     );
     await settle();
   }
+  if (turnBuild.turnModel) await poseRingRows(entry, pose);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await settle(1000, 2000);
   // Pages: open (the tab takes a real press), then zoom (ctrl+wheel) and scroll (wheel), 3 s each.

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  checkoutHasPoseTurnOf,
   checkoutHasRingsOf,
   CLEAR_CSS,
   EMPTY_CSS,
@@ -15,6 +16,9 @@ import {
   frames3dWorst,
   ISOLATED_CSS,
   PAPER,
+  POSE_TURN_SOURCE,
+  poseRingRowProblems,
+  poseTurnBuildOf,
   RINGS_CAMERA,
   ringOfInk,
   ringsBuildOf,
@@ -304,4 +308,62 @@ test('the camera every row starts from is 30° round and 20° above the front vi
   assert.equal(Math.round((RINGS_CAMERA.yaw * 180) / Math.PI), 30);
   assert.equal(Math.round(((RINGS_CAMERA.pitch + Math.PI / 2) * 180) / Math.PI), 20);
   assert.equal(RINGS_CAMERA.roll, 0);
+});
+
+test('the page decides whether a build turns the model in Pose, and the checkout must agree', () => {
+  assert.deepEqual(poseTurnBuildOf(true, true), { turnModel: true });
+  assert.deepEqual(poseTurnBuildOf(false, false), { turnModel: false });
+  assert.throws(() => poseTurnBuildOf(true, false), /its checkout has no/);
+  assert.throws(() => poseTurnBuildOf(false, true), /shows no Turn Model button/);
+  assert.equal(
+    checkoutHasPoseTurnOf((path) => path === POSE_TURN_SOURCE),
+    true
+  );
+  assert.equal(
+    checkoutHasPoseTurnOf(() => false),
+    false
+  );
+});
+
+test("Pose's snapshot with no paper read still finds the orbit's press and the ring", () => {
+  // Pose's rows press where no ring is and on a near half: the paper decides neither.
+  const layout = ringsLayout({ ...SCENE, paper: { cell: 1, cols: 0, rows: 0, flags: [] } });
+  const withPaper = ringsLayout(SCENE);
+  assert.deepEqual(layout.pressAt, withPaper.pressAt);
+  assert.deepEqual(layout.ring, withPaper.ring);
+  // And no far-half test point, which only the paper sorts.
+  for (const name of FAR_TEST_CLASSES) assert.deepEqual(layout.classes[name], [], name);
+});
+
+test('the rings found again say what they moved after', () => {
+  const layout = ringsLayout(SCENE);
+  assert.equal(ringsLayoutMoved(layout, layout, 'after Reset Pose'), null);
+  const moved = { ...layout, pressAt: [layout.pressAt[0] + 1, layout.pressAt[1]] };
+  assert.match(ringsLayoutMoved(layout, moved), /after Rotate was taken in hand again/);
+  assert.match(ringsLayoutMoved(layout, moved, 'after Reset Pose'), /moved after Reset Pose:/);
+});
+
+test("a Pose ring row that did not do what its label says is told by the Step pane's angles", () => {
+  const zero = { frontBack: 0, leftRight: 0, spin: 0 };
+  // An orbit pressed where no ring is: nothing turned.
+  assert.deepEqual(poseRingRowProblems('orbit', zero), []);
+  assert.deepEqual(poseRingRowProblems('orbit', { ...zero, spin: 12 }), [
+    'the press took a ring: spin turned',
+  ]);
+  // A ring drag: the ring aimed at turned, and no other.
+  assert.deepEqual(poseRingRowProblems('ringDrag', { ...zero, spin: -37.5 }, 'spin'), []);
+  assert.deepEqual(poseRingRowProblems('ringDrag', zero, 'spin'), [
+    'the spin ring aimed at reads 0: the press took no ring',
+  ]);
+  assert.deepEqual(poseRingRowProblems('ringDrag', { ...zero, frontBack: 8, spin: 3 }, 'spin'), [
+    'another ring turned too: frontBack',
+  ]);
+  // No angles to read, or one field empty: refused, not counted.
+  assert.deepEqual(poseRingRowProblems('orbit', null), [
+    'the Step pane shows no angles to check the row by',
+  ]);
+  assert.deepEqual(poseRingRowProblems('ringDrag', { ...zero, leftRight: null }, 'spin'), [
+    'the Step pane shows no angle for leftRight',
+  ]);
+  assert.throws(() => poseRingRowProblems('hover', zero), /no checks for a hover row/);
 });

@@ -38,6 +38,9 @@ const diagram = (r) => r.phases?.diagram ?? {};
 /** The diagram phase's roll rows and their control (none on a run from before them). */
 const poseRoll = (r) => diagram(r).poseRoll ?? [];
 const poseRollControl = (r) => diagram(r).poseRollControl ?? [];
+/** Its ring drags in Pose and their control (none on a build without Turn Model). */
+const poseRingDrag = (r) => diagram(r).poseRingDrag ?? [];
+const poseRingDragControl = (r) => diagram(r).poseRingDragControl ?? [];
 const perSecond = (row) => (row.frames ? (row.frames.during / row.activeMs) * 1000 : 0);
 const glRow = (r, k) => rows(r, 'gl')[k];
 /** The `rings` phase's rows of one kind: `noTool`, `orbit`, `ringDrag` or `hover` (none of the last two on a build without the rings). */
@@ -561,6 +564,77 @@ const BROWSER = [
     'Pose roll less its control: a pointer move (mean)',
     'ms',
     (r) => less(poseRoll(r), poseRollControl(r), (x) => x.driver?.moveCost?.mean),
+  ],
+  // Turn Model's ring drag and the same drag pressed where no ring is, an orbit, its control, in
+  // turn, both with the rings up (browser.mjs; none on a build without Turn Model in Pose).
+  [
+    'Diagram',
+    'Pose ring drag: frames a second (set by its whole-degree steps)',
+    'fps',
+    (r) => median(poseRingDrag(r).map((x) => x.present.fps)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag: worker frame',
+    'ms',
+    (r) => median(poseRingDrag(r).map((x) => x.worker?.renderAvgMs)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(poseRingDrag(r).map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(poseRingDrag(r).map(blockedPerSecond)),
+  ],
+  [
+    'Diagram',
+    "Pose ring drag: the near rings canvas's redraws a second",
+    '/s',
+    (r) => median(poseRingDrag(r).map((x) => (x.overlays?.near.during / x.activeMs) * 1000)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag control (an orbit): presented frames a second',
+    'fps',
+    (r) => median(poseRingDragControl(r).map((x) => x.present.fps)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag control: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(poseRingDragControl(r).map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag control: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(poseRingDragControl(r).map(blockedPerSecond)),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag less its control: frames a second',
+    'fps',
+    (r) => less(poseRingDrag(r), poseRingDragControl(r), (x) => x.present.fps),
+  ],
+  [
+    'Diagram',
+    'Pose ring drag less its control: a pointer move (mean)',
+    'ms',
+    (r) => less(poseRingDrag(r), poseRingDragControl(r), (x) => x.driver?.moveCost?.mean),
+  ],
+  // A row that failed its check (rings.mjs, `poseRingRowProblems`) is out of every median above;
+  // the reasons are in each run's `phases.diagram.poseRingDropped`.
+  [
+    'Diagram',
+    'Pose ring rows dropped by a failed check, every run',
+    '',
+    (r) => (diagram(r).poseRingDropped ? diagram(r).poseRingDropped.length : null),
+    { sum: true },
   ],
   [
     'Diagram',

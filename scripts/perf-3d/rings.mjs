@@ -364,14 +364,16 @@ export function ringsLayout(snapshot) {
 /**
  * Whether the rings lie where they lay when the phase first found them: the
  * orbit's press and the ring point, after Rotate was put down and taken in
- * hand again at the same camera. A reason when they moved, so the rows that
- * follow would press elsewhere than the first ones did; null when they did not.
+ * hand again at the same camera (or after what `when` names: Pose's ring
+ * rows find them again after Reset Pose). A reason when they moved, so the
+ * rows that follow would press elsewhere than the first ones did; null when
+ * they did not.
  */
-export function ringsLayoutMoved(first, again) {
+export function ringsLayoutMoved(first, again, when = 'after Rotate was taken in hand again') {
   const where = (layout) => JSON.stringify({ pressAt: layout?.pressAt, ring: layout?.ring });
   return where(first) === where(again)
     ? null
-    : `the rings moved after Rotate was taken in hand again: ${where(first)}, then ${where(again)}`;
+    : `the rings moved ${when}: ${where(first)}, then ${where(again)}`;
 }
 
 /**
@@ -396,6 +398,64 @@ export function ringsRowProblems(kind, seen, ring = null) {
     problems.push(`the pill names ${seen.pill ?? 'no ring'}, not the ${ring} ring aimed at`);
   if (kind === 'ringDrag' && !seen.turnPending)
     problems.push('no turn is pending: the press took no ring');
+  return problems;
+}
+
+/**
+ * The file only a checkout with Turn Model in Pose has
+ * (`implementation-plans/pose-floor-rotation.md`, section 6): the checkout's
+ * side of telling whether a build turns the model in Pose's 3D view.
+ */
+export const POSE_TURN_SOURCE = 'apps/web/src/diagram/capture/usePoseTurn.ts';
+
+/** Whether a checkout has Turn Model in Pose, from whether it has a file at a repo-relative path. */
+export function checkoutHasPoseTurnOf(has) {
+  return has(POSE_TURN_SOURCE);
+}
+
+/**
+ * Whether the build turns the model in Pose, from what the page shows there
+ * (`button`: Turn Model's toolbar button is in Pose's toolbar), checked
+ * against the checkout it was made from (`checkoutHasTurn`,
+ * {@link checkoutHasPoseTurnOf}). The page decides; the checkout must agree,
+ * or the run is refused rather than measured as the other build.
+ */
+export function poseTurnBuildOf(button, checkoutHasTurn) {
+  if (button !== checkoutHasTurn)
+    throw new Error(
+      button
+        ? `the build shows Turn Model in Pose, but its checkout has no ${POSE_TURN_SOURCE}: is --repo the checkout --dist was built from?`
+        : `the checkout has Turn Model in Pose (${POSE_TURN_SOURCE}), but the build shows no Turn Model button: is --repo the checkout --dist was built from, and is the step a 3D state?`
+    );
+  return { turnModel: button };
+}
+
+/**
+ * What is wrong with one of Pose's ring rows (browser.mjs, the diagram
+ * phase), from the model's turn after it as the Step pane's angles show it
+ * (`angles`: degrees by ring, or null when no angles are shown). Every row
+ * starts from the state's starting pose, where all three read 0. A row that
+ * did not do what its label says is dropped with these reasons rather than
+ * counted; an empty list keeps it.
+ *
+ * - `orbit`, pressed where no ring is: every angle still reads 0, or the
+ *   press took a ring;
+ * - `ringDrag`, pressed on `ring`: its angle moved off 0, and no other ring's
+ *   did.
+ */
+export function poseRingRowProblems(kind, angles, ring = null) {
+  if (kind !== 'orbit' && kind !== 'ringDrag') throw new Error(`no checks for a ${kind} row`);
+  if (!angles) return ['the Step pane shows no angles to check the row by'];
+  const unread = RINGS.filter((name) => typeof angles[name] !== 'number');
+  if (unread.length) return [`the Step pane shows no angle for ${unread.join(', ')}`];
+  const turned = RINGS.filter((name) => angles[name] !== 0);
+  if (kind === 'orbit')
+    return turned.length ? [`the press took a ring: ${turned.join(', ')} turned`] : [];
+  const problems = [];
+  if (!turned.includes(ring))
+    problems.push(`the ${ring} ring aimed at reads 0: the press took no ring`);
+  const others = turned.filter((name) => name !== ring);
+  if (others.length) problems.push(`another ring turned too: ${others.join(', ')}`);
   return problems;
 }
 
