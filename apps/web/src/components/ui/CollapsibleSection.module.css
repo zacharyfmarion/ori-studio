@@ -23,6 +23,20 @@
   font-weight: 600;
 }
 
+/* A title with its help mark (`help`), which keeps its own margin. */
+.heading {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* A section with a switch in its header (`toggle`): even padding around the
+   switch, which is taller than the title, so the header keeps its height and
+   the switch its place whether the rows show or not. */
+.section[data-switched] .header {
+  padding: 6px var(--space-3);
+}
+
 .toggle {
   display: flex;
   flex: 1 1 auto;

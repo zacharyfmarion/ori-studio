@@ -945,6 +945,71 @@ describe('CollapsibleSection', () => {
     expect(view.querySelector('[data-section-toggle]')).toBeNull();
     expect(view.querySelector('[data-testid="body"]')).not.toBeNull();
   });
+
+  it('puts a switch in its header in place of the action: the body while on, the hint while off', () => {
+    const onChange = vi.fn();
+    const section = (checked: boolean) => (
+      <CollapsibleSection
+        title="Path"
+        description="Draws a line from step to step."
+        toggle={{ checked, onChange }}
+        action={<button type="button">reset</button>}
+      >
+        <div data-testid="body" />
+      </CollapsibleSection>
+    );
+    const view = render(section(false));
+    const toggle = () => view.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+    expect(toggle().getAttribute('aria-label')).toBe('Path');
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(toggle().closest('[data-section-body]')).toBeNull();
+    expect(
+      [...view.querySelectorAll('button')].some((button) => button.textContent === 'reset')
+    ).toBe(false);
+    // Off, it is its header and the hint, which describes the switch.
+    expect(view.querySelector('[data-testid="body"]')).toBeNull();
+    const hint = view.querySelector('[data-section-hint]')!;
+    expect(hint.textContent).toBe('Draws a line from step to step.');
+    expect(toggle().getAttribute('aria-describedby')).toBe(hint.id);
+    act(() => toggle().click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+    // On, the body under its hint.
+    rerender(section(true));
+    expect(view.querySelector('[data-testid="body"]')).not.toBeNull();
+    expect(view.querySelector('[data-section-body] [data-section-hint]')).not.toBeNull();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('offers no change from a switch held off', () => {
+    const onChange = vi.fn();
+    const view = render(
+      <CollapsibleSection title="Title block" toggle={{ checked: false, disabled: true, onChange }}>
+        <div data-testid="body" />
+      </CollapsibleSection>
+    );
+    const toggle = view.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.hasAttribute('aria-describedby')).toBe(false);
+    act(() => toggle.click());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view.querySelector('[data-testid="body"]')).toBeNull();
+  });
+
+  it('shows its help beside its title, in the header', () => {
+    const view = render(
+      <TooltipProvider>
+        <CollapsibleSection title="Title block" help="At the top of the first page.">
+          <div data-testid="body" />
+        </CollapsibleSection>
+      </TooltipProvider>
+    );
+    const help = view.querySelector('[data-field-help]')!;
+    expect(help.getAttribute('aria-label')).toBe('At the top of the first page.');
+    expect(help.closest('[data-section-body]')).toBeNull();
+    expect(help.parentElement?.querySelector('[data-section-title]')?.textContent).toBe(
+      'Title block'
+    );
+  });
 });
 
 describe('FieldRow', () => {
