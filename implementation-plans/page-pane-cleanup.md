@@ -65,8 +65,8 @@ its own that changes nothing on screen:
   the page sets has CJK characters and no kana or Hangul to say which language
   they are (`textUsesHanStyle`, beside `textCjkKey`), or a label's or an
   upload's run is stored in `UPLOAD_HAN_KEY`. One pass, over the texts the font
-  loader reads (`diagramFontTexts`), and cached per document so a drag doesn't
-  recompute it.
+  loader reads (`diagramFontTexts`), and cached per document, so it is worked
+  out once per edit rather than on every store change.
 
 **New style…** is the last entry of `PaperStyleChoiceRow`, so Fold's Paper tab
 gets it too. It shows a plus in the check column (`SelectItem`'s new `icon`,
@@ -98,14 +98,14 @@ can't tell where the user came from.
 ## Checklist
 
 - [x] Capture the pane on `main` and snapshot section styles in both themes
-- [ ] Move the `collapsible-section` block into a module; prove no change; lower the ratchet
-- [ ] `CollapsibleSection`: `help` and `toggle`
-- [ ] Reorder the pane; Path and Title block switch in their headers
-- [ ] Title block rows un-indented; credit remove is the trash icon
-- [ ] Han characters only while the Han style sets a text
-- [ ] New style… in the paper-style list, opening Settings ▸ Paper; analytics
-- [ ] Translations for new and changed strings
-- [ ] Tests: section header switch, pane order, New style…, Han predicate
-- [ ] Lint, typecheck, unit tests
-- [ ] Browser check: before/after shots of the pane, New style… in Diagram and Fold
+- [x] Move the `collapsible-section` block into a module; prove no change; lower the ratchet
+- [x] `CollapsibleSection`: `help` and `toggle`
+- [x] Reorder the pane; Path and Title block switch in their headers
+- [x] Title block rows un-indented; credit remove is the trash icon
+- [x] Han characters only while the Han style sets a text
+- [x] New style… in the paper-style list, opening Settings ▸ Paper; analytics
+- [x] Translations for new and changed strings
+- [x] Tests: section header switch, pane order, New style…, Han predicate
+- [x] Lint, typecheck, unit tests
+- [x] Browser check: before/after shots of the pane, New style… in Diagram and Fold
 - [ ] Draft PR
