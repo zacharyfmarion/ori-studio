@@ -6,7 +6,9 @@ import type { FoldStateSummary } from '../../engine/foldEngineWire';
 import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { turnRingsDrawn } from '../../../paper3d/turn/turnRings';
 import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
+import { useTurnRings } from '../../../paper3d/turn/useTurnRings';
 import {
+  FOLD_TURN_RINGS_TARGET,
   cancelFoldRingDrag,
   dropFoldTurn,
   foldTurnPending,
@@ -16,7 +18,15 @@ import {
   type FoldTurnPicture,
 } from '../../tools/rotate/foldTurnPending';
 import { FOLD_FRONT_VIEW, foldOrbitRotation } from './foldPlacedCamera';
-import { useFoldRotateRings } from './useFoldRotateRings';
+
+/**
+ * The rings under the pointer (`paper3d/turn/useTurnRings.ts`) on Fold's
+ * folded pane: bound to Fold's pending turn, with its store as the target
+ * (`FOLD_TURN_RINGS_TARGET`), at Fold's front view. These need Fold's pending
+ * store and named views, which the core's tests may not import
+ * (`implementation-plans/pose-floor-rotation.md`, L17), so they stay beside
+ * Fold's code; the hook's target is tested beside it (`useTurnRings.test.tsx`).
+ */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -102,10 +112,10 @@ function pointer(
 
 let host: HTMLDivElement;
 let root: Root;
-let rings: ReturnType<typeof useFoldRotateRings>;
+let rings: ReturnType<typeof useTurnRings>;
 
 function Harness({ bound }: { bound: TurnRingsBinding | null }) {
-  const value = useFoldRotateRings(bound);
+  const value = useTurnRings(bound, FOLD_TURN_RINGS_TARGET);
   useEffect(() => {
     rings = value;
   });

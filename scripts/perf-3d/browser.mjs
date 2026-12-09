@@ -917,7 +917,7 @@ await phase('rings', async (entry) => {
       log(`rings: ${row.name} dropped: ${problems.join('; ')}`);
     };
     // Every row with Rotate in hand starts with no ring lit and no turn pending, or is refused:
-    // the end of a ring drag leaves its ring lit (`useFoldRotateRings`), which neither Esc nor the
+    // the end of a ring drag leaves its ring lit (`useTurnRings`), which neither Esc nor the
     // route's camera clears, and the pointer leaving the pane does.
     const startsClean = async (what) => {
       if (!build.rings) return;

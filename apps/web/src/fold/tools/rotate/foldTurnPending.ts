@@ -26,6 +26,7 @@ import {
   withTurnRing,
   type TurnRing,
 } from '../../../paper3d/turn/turnGimbal';
+import type { TurnRingsTarget } from '../../../paper3d/turn/useTurnRings';
 
 /** What made a turn, as `fold model turned` reports it (L16). */
 export type FoldTurnInput = 'rings' | 'fields' | 'set_upright';
@@ -161,6 +162,19 @@ export function cancelFoldRingDrag(): boolean {
   }));
   return true;
 }
+
+/**
+ * The pending turn as the rings' drag reads and puts it back (`useTurnRings`'s
+ * target, `implementation-plans/pose-floor-rotation.md`, section 3): a ring is
+ * in hand while `dragging` holds one, and a second finger puts it back as Esc
+ * does (`cancelFoldRingDrag`).
+ */
+export const FOLD_TURN_RINGS_TARGET: TurnRingsTarget = {
+  dragging: () => foldTurnPending().getState().dragging !== null,
+  cancelDrag: () => {
+    cancelFoldRingDrag();
+  },
+};
 
 /**
  * A Set upright press on this picture (section 6): P becomes `upright`, the

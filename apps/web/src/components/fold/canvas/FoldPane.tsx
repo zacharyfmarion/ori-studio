@@ -12,8 +12,9 @@ import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
 import { FoldRotateRingsOver } from './FoldRotateRings';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
-import { useFoldRotateRings } from '../../../fold/canvas/placed/useFoldRotateRings';
+import { FOLD_TURN_RINGS_TARGET } from '../../../fold/tools/rotate/foldTurnPending';
 import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
+import { useTurnRings } from '../../../paper3d/turn/useTurnRings';
 import { foldPlacedCpuFaceInks } from '../../../fold/canvas/placed/foldPlacedCpuScene';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
@@ -220,7 +221,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
   const { bitmapRef } = paper;
   // The Rotate tool's rings, while they are up: their far halves under the paper, their near halves over it.
   const ringsBinding = placedLayer ? (placed?.rings ?? null) : null;
-  const ringsInput = useFoldRotateRings(ringsBinding);
+  const ringsInput = useTurnRings(ringsBinding, FOLD_TURN_RINGS_TARGET);
   const rings = useMemo(
     () => (ringsBinding ? { binding: ringsBinding, focus: ringsInput.focus, inkKey } : null),
     [ringsBinding, ringsInput.focus, inkKey]

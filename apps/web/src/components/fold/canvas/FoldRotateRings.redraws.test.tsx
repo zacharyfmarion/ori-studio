@@ -3,16 +3,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { foldOrbitRotation } from '../../../fold/canvas/placed/foldPlacedCamera';
-import type {
-  FoldRingFocus,
-  FoldRingFocusStore,
-} from '../../../fold/canvas/placed/useFoldRotateRings';
 import {
   turnRingsSource,
   type TurnRingsBinding,
   type TurnRingsSource,
 } from '../../../paper3d/turn/turnRingsSource';
 import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
+import type { TurnRingFocus, TurnRingFocusStore } from '../../../paper3d/turn/useTurnRings';
 import { FoldRotateRingsOver, FoldRotateRingsUnder } from './FoldRotateRings';
 
 /**
@@ -123,11 +120,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The ring in focus, as `useFoldRotateRings` keeps it: every change told, the pointer's place included. */
-function focusStore(): FoldRingFocusStore & { set: (next: FoldRingFocus | null) => void } {
-  let focus: FoldRingFocus | null = null;
+/** The ring in focus, as `useTurnRings` keeps it: every change told, the pointer's place included. */
+function focusStore(): TurnRingFocusStore & { set: (next: TurnRingFocus | null) => void } {
+  let focus: TurnRingFocus | null = null;
   const listeners = new Set<() => void>();
-  const set = (next: FoldRingFocus | null) => {
+  const set = (next: TurnRingFocus | null) => {
     focus = next;
     for (const listener of listeners) listener();
   };

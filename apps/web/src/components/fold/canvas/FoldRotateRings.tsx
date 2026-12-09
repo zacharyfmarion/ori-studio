@@ -1,11 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type {
-  FoldRingFocus,
-  FoldRingFocusStore,
-} from '../../../fold/canvas/placed/useFoldRotateRings';
 import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
 import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
+import type { TurnRingFocus, TurnRingFocusStore } from '../../../paper3d/turn/useTurnRings';
 import {
   isTurnRingSegmentFar,
   type TurnRingSample,
@@ -80,7 +77,7 @@ export function drawFoldRingsHalf(
   context: CanvasRenderingContext2D,
   drawn: TurnRingsDrawn,
   half: FoldRingsHalf,
-  focus: FoldRingFocus | null,
+  focus: TurnRingFocus | null,
   inks: FoldRingInks,
   cssPx: number
 ): void {
@@ -156,7 +153,7 @@ function useRingsCanvas(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   half: FoldRingsHalf,
   binding: TurnRingsBinding,
-  focus: FoldRingFocusStore,
+  focus: TurnRingFocusStore,
   inkKey: string
 ): void {
   useLayoutEffect(() => {
@@ -206,8 +203,8 @@ function useRingsCanvas(
 
 export interface FoldRotateRingsProps {
   binding: TurnRingsBinding;
-  /** The ring under the pointer or in hand (`useFoldRotateRings`). */
-  focus: FoldRingFocusStore;
+  /** The ring under the pointer or in hand (`useTurnRings`). */
+  focus: TurnRingFocusStore;
   /** Theme colours are DOM-resolved; they are read again when this changes. */
   inkKey: string;
 }
@@ -235,7 +232,7 @@ export function FoldRotateRingsUnder({ binding, focus, inkKey }: FoldRotateRings
 const PILL_MARGIN = 8;
 
 /** The ring under the pointer, or in hand, named beside the pointer with its angle. */
-function FoldRingPill({ focus }: { focus: FoldRingFocus }) {
+function FoldRingPill({ focus }: { focus: TurnRingFocus }) {
   const { t } = useTranslation();
   const angle = useFoldTurnPending((state) => state.turn[focus.ring]);
   const ref = useRef<HTMLDivElement | null>(null);
