@@ -3,7 +3,7 @@
     "annotate": {
       "arrows": {
         "alt": "La vista Anotar en un paso de la grulla: flechas de empujar a ambos lados, flechas de plegado curvas y líneas de monte y de valle sobre el papel, con la barra de herramientas a la izquierda.",
-        "body": "Un pliegue invertido interior en las dos solapas. Las flechas de empujar indican dónde presionar, y las líneas de monte y de valle, hacia dónde va cada pliegue.",
+        "body": "Ori Studio admite una amplia variedad de símbolos de anotación para diagramas, ¡y vienen más en camino!",
         "title": "Flechas y líneas"
       },
       "callouts": {
@@ -36,12 +36,12 @@
     "annotateBody": "Dale al lector una dirección y un destino. Ajusta al papel una flecha de valle o de monte, marca por dónde va el pliegue y amplía un detalle pequeño. Para una solapa oculta bajo otra capa, añade una ventana de rayos X.",
     "annotateTitle": "Añade anotaciones a un paso",
     "boat": "Barco de papel",
-    "boatDetail": "Con un último tirón, el rectángulo se abre y toma forma de barco.",
+    "boatDetail": "Barco de origami tradicional",
     "box": "Caja de origami",
-    "boxDetail": "Los pliegues planos forman la base. Las vistas en ángulo muestran cómo se levantan las paredes.",
+    "boxDetail": "Diseño de caja de origami que muestra la capacidad de Ori Studio para resolver el orden de capas de los modelos 3D",
     "crane": "Grulla tradicional",
     "craneAlt": "El último paso muestra una grulla de papel rosa con las alas abiertas.",
-    "craneDetail": "Sigue los pliegues inversos que dan forma al cuello, la cola y el pico.",
+    "craneDetail": "La grulla tradicional de origami",
     "craneStep": "Paso 28 de 28",
     "description": "Crea diagramas de origami en el navegador. Separa capas, anota pliegues y captura pasos en 3D. Explora los diagramas imprimibles del barco, la caja y la grulla.",
     "details": {
@@ -67,20 +67,19 @@
         "title": "Textos en tu sistema de escritura"
       },
       "svg": "Todas las páginas en una sola hoja, y el texto sigue siendo texto.",
-      "title": "De la primera flecha al archivo de impresión",
+      "title": "De la primera flecha al diagrama final",
       "turns": {
         "body": "Las vueltas van entre los pasos, y su símbolo se imprime en el hueco.",
         "title": "Dar la vuelta y girar"
       }
     },
     "examples": "Ejemplos de diagramas para imprimir",
-    "examplesLead": "Tres diagramas maquetados y exportados en Ori Studio. Abre uno para ver el resultado a tamaño de impresión.",
     "eyebrow": "Software gratuito para diagramas de origami",
     "features": "Funciones del editor de diagramas",
     "featuresLead": "Todas las imágenes de abajo son capturas del editor.",
     "fileDetails": "{{steps}} pasos · {{pages}} páginas · PDF",
     "fold": {
-      "body": "Resuelve la secuencia en el espacio de trabajo Plegar, sobre un papel que pliegas con el puntero: pliegues de valle y de monte, inversos, aplastados y de pétalo. Cada paso conserva su forma plegada y su patrón de pliegues, y cada uno es un paso de diagrama listo para elegir.",
+      "body": "Resuelve la secuencia en el espacio de trabajo Plegar, plegando el modelo digitalmente como lo harías con las manos. Cada paso conserva su forma plegada y su patrón de pliegues, y cualquiera de ellos puede importarse al espacio de trabajo Diagrama con sus anotaciones ya dibujadas.",
       "import": {
         "alt": "La ventana Añadir desde Plegar de Diagrama: una tarjeta por cada pliegue de la base de pájaro, con sus flechas y su instrucción; las tres primeras están seleccionadas.",
         "body": "En Diagrama, elige los pliegues que quieres traer. Cada uno llega ya dibujado, con sus líneas de plegado, sus flechas y su instrucción. Diagrama también importa archivos de patrones de pliegues y proyectos Defox.",
@@ -89,29 +88,30 @@
       "label": "De Plegar a Diagrama",
       "sequence": {
         "alt": "El espacio de trabajo Plegar: una tira de diez pasos de plegado sobre una solapa amarilla con un pliegue de pétalo y su patrón de pliegues, con las herramientas de plegado a la izquierda.",
-        "body": "Una base de pájaro en el espacio de trabajo Plegar, que está en beta. Los pasos van en la parte superior; debajo, el papel tal como queda en el paso 7 y los pliegues que lo llevaron hasta ahí.",
+        "body": "El espacio de trabajo Plegar te permite realizar acciones de plegado sobre el papel una tras otra: premarcar, pliegues de monte, de valle, pivotantes, etc., funcionan como en una hoja de papel real. Así construyes el modelo paso a paso y te ahorras muchísimo tiempo dibujando a mano el patrón de pliegues de cada paso.",
         "title": "Pliega el modelo"
       },
       "title": "Primero pliega el modelo en pantalla"
     },
-    "lead": "Parte de un patrón de pliegues o de una secuencia de plegado. Ori Studio dibuja cada paso a partir del modelo. Elige la vista, añade flechas y texto y exporta un PDF para imprimir.",
+    "lead": "Ori Studio te permite dibujar diagramas profesionales sin tener que tocar nunca un editor de gráficos vectoriales.",
     "openWeb": "Abrir en la web",
     "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
     "pose": {
       "crane": {
         "alt": "Las capas puntiagudas de una grulla rosa plana se abren en abanico, primero hacia un lado y luego hacia el otro.",
-        "body": "En un dibujo plano, las dos alas de la grulla se superponen. Cambia la dirección de separación para dejar a la vista una u otra.",
+        "body": "La separación también se aplica a modelos planos: muestra la forma 3D de las capas ocultas para ver con claridad el estado actual de la figura.",
         "title": "Grulla · 2D"
       },
+      "designedBy": "Diseñado por {{designer}}",
       "fan": {
         "alt": "Una pila plana de plisados se abre y luego gira hasta verse de canto, mostrando los pliegues en zigzag del abanico.",
-        "body": "Abre una pila de plisados y luego gira en perspectiva el abanico plegado en plano. Desde el extremo puedes contar los pliegues y seguir su zigzag.",
+        "body": "Puedes capturar una simulación como un paso, lo que te permite mostrar colapsos complejos que llevaría mucho tiempo dibujar a mano.",
         "title": "Abanico plisado · 2D"
       },
       "label": "Ejemplos de pose",
       "penguin": {
         "alt": "Las aletas del pingüino se separan del cuerpo mientras la vista gira hacia su costado.",
-        "body": "Mira debajo de la aleta del pingüino. Un poco de espacio entre las capas deja ver su borde inferior. Al girar el modelo se ve dónde se une al cuerpo.",
+        "body": "La separación se puede aplicar a figuras plegadas en 3D, lo que permite visualizar modelos complejos de forma realista.",
         "title": "Pingüino · 3D"
       },
       "play": "Reproducir animación",
@@ -120,13 +120,9 @@
     "simulate": {
       "alt": "Rosa de Kawasaki, paso 16, simulada y plegada al {{amount}}%.",
       "amount": "Porcentaje de plegado",
-      "folded": "Las cuatro crestas forman un molinete alrededor del centro. La cara blanca del papel asoma por las aberturas.",
-      "half": "Cuatro crestas se alzan alrededor del centro. Todavía puedes seguir cada una hasta su pliegue en la hoja abierta.",
-      "open": "Empieza con el patrón de pliegues de la rosa abierto. Cuatro grupos de pliegues se encuentran alrededor del pequeño cuadrado central.",
-      "quarter": "Las esquinas se levantan de la mesa cuando el papel empieza a curvarse alrededor del centro.",
-      "threeQuarters": "La cara inferior, blanca, aparece entre las crestas a medida que las esquinas se meten hacia dentro."
+      "caption": "Este ejemplo muestra parte del colapso de la rosa de Kawasaki."
     },
-    "simulateBody": "En el paso 16 de la rosa de Kawasaki, las cuatro esquinas empujan hacia dentro alrededor del centro. Recorre el colapso con el control para ver dónde se levanta el papel. En el editor puedes girar la simulación y guardar el ángulo y el porcentaje de plegado como un paso del diagrama.",
+    "simulateBody": "Ori Studio permite simular el colapso de un modelo y capturar el papel en cualquier momento de la simulación. Es increíblemente útil para visualizar colapsos complejos.",
     "simulateTitle": "Captura un pliegue simulado",
     "spatial": {
       "box": {
@@ -141,9 +137,9 @@
       }
     },
     "spatialAlt": "Dos vistas del colapso de la rosa de Kawasaki muestran cómo gira el centro y se levantan los lados.",
-    "spatialBody": "Una vista desde arriba muestra dónde queda un pliegue. Un ángulo más bajo muestra la altura de una pared o hacia dónde se abre un bolsillo. Elige el ángulo de cada paso, sobre todo cuando la hoja plana empieza a tomar forma.",
+    "spatialBody": "Un paso en 3D se representa con nitidez desde cualquier ángulo y en perspectiva, para que tu diagrama sea lo más fiel posible a la realidad física.",
     "spatialTitle": "Muestra un pliegue en 3D",
-    "spreadBody": "Cuando dos solapas comparten contorno, ¿cuál debe levantar quien pliega? Separa las capas de una figura plegada en plano para mostrarlas por separado, o gira un modelo 3D hasta que la solapa se vea con claridad.",
+    "spreadBody": "Ori Studio permite colocar la figura plegada en cualquier ángulo y mostrar la forma 3D de las capas ocultas mediante «Separación».",
     "spreadTitle": "Orienta la figura plegada",
     "start": {
       "body": "El editor se abre en tu navegador sin instalar nada. Un diagrama vacío te ofrece abrir una grulla terminada, por si prefieres partir de un ejemplo.",

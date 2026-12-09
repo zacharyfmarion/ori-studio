@@ -7,7 +7,12 @@ import type { PreparedDiagramPages } from '../../diagram/pages/diagramPages';
 import type { LayoutCell, LayoutPage } from '../../diagram/pages/diagramPageLayout';
 import { printedFrameMm } from '../../diagram/pages/pagePictures';
 import { outsideMarginTag } from '../../diagram/pages/marginLabels';
-import { partBox, type PageBox, type PagePart } from '../../diagram/pages/pagePlacement';
+import {
+  PARTS_TOP_FIRST,
+  partBox,
+  type PageBox,
+  type PagePart,
+} from '../../diagram/pages/pagePlacement';
 import { placementBlocker } from '../../diagram/document/stepPlace';
 import { stepById } from '../../diagram/document/diagramDocument';
 import type { usePagePlacement } from '../../diagram/pages/usePagePlacement';
@@ -113,7 +118,9 @@ export function DiagramPagesPlacement({
       )}
       {editable && cell && (
         <>
-          {(['number', 'picture', 'text'] as const)
+          {/* Laid down bottom first, so where parts overlap the one on top takes the press (`partAt`). */}
+          {[...PARTS_TOP_FIRST]
+            .reverse()
             .filter((p) => part !== 'frame' && (p !== 'text' || cell.text.lines.length > 0))
             .map((p) => (
               <div

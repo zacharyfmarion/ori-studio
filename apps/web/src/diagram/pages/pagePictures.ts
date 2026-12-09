@@ -116,6 +116,8 @@ import {
   type TextSetter,
 } from './diagramPageLayout';
 import type { PageBox } from './pagePlacement';
+import { pictureInk } from './pictureInk';
+import { numberByInk, type NumberPlace, type SetNumber } from './stepNumberPlace';
 import type { PictureAlign } from './titleBlockGeometry';
 
 /** A picture whose size cannot be read: fitted, square. */
@@ -817,6 +819,73 @@ export function cellPicture(
     framePt,
     text: [...usage].map(([face, characters]) => ({ face, characters })),
   };
+}
+
+/** Each step's number places by its drawing, by step, while the diagram's look and uploads stay as they were. */
+const numberPlaces = new WeakMap<
+  DiagramStep,
+  {
+    style: DiagramStyle;
+    assets: Readonly<Record<string, DiagramAsset>>;
+    hanStyle: DiagramHanStyle;
+    places: Map<string, NumberPlace | null>;
+  }
+>();
+
+/** How many places one step keeps: a few rooms and scales a layout tries, and the diagram's look as it changes. */
+const NUMBER_PLACES_KEPT = 32;
+
+/**
+ * Where a step's number goes by its drawing (`stepNumberPlace.ts`): its
+ * picture drawn into a room `room` mm at `scale` exactly as a page draws it
+ * there (`cellPicture`), from the room's top left, its ink read
+ * (`pictureInk.ts`), the number set as `number`. Null where the picture draws
+ * nothing. Worked out once for each step, room, scale and number, however
+ * often the layouts ask.
+ */
+export function stepNumberIn(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  style: DiagramStyle,
+  hanStyle: DiagramHanStyle,
+  room: { w: number; h: number },
+  scale: { mmPerUnit: number | null; frameMm: number | null },
+  number: SetNumber
+): NumberPlace | null {
+  let kept = numberPlaces.get(step);
+  if (!kept || kept.style !== style || kept.assets !== assets || kept.hanStyle !== hanStyle) {
+    kept = { style, assets, hanStyle, places: new Map() };
+    numberPlaces.set(step, kept);
+  }
+  const key = [
+    room.w,
+    room.h,
+    scale.mmPerUnit,
+    scale.frameMm,
+    number.width,
+    number.above,
+    number.below,
+  ].join('|');
+  const found = kept.places.get(key);
+  if (found !== undefined) return found;
+  // Its text is read for its size and length alone, so it is set in no font.
+  const picture = cellPicture(
+    step,
+    assets,
+    style,
+    {
+      pictureMm: { x: 0, y: 0, size: Math.min(room.w, room.h) },
+      drawMm: { x: 0, y: 0, w: room.w, h: room.h },
+      mmPerUnit: scale.mmPerUnit,
+      frameMm: scale.frameMm,
+    },
+    'ink-',
+    { hanStyle, runs: (text, face) => [{ face, text }] }
+  );
+  const place = picture ? numberByInk(pictureInk(picture.markup), number) : null;
+  if (kept.places.size >= NUMBER_PLACES_KEPT) kept.places.clear();
+  kept.places.set(key, place);
+  return place;
 }
 
 /**

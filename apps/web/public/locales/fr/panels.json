@@ -1413,6 +1413,10 @@
       "repackPage": "Réagencer la page",
       "steadiness": "Constance de l’échelle",
       "steadinessHelp": "À quel point chaque page garde la taille à laquelle la page précédente imprime ses étapes. Plus haut garde les étapes à la même taille d’une page à l’autre ; plus bas laisse chaque page se remplir elle-même.",
+      "stepNumbers": "Numéros d’étape",
+      "stepNumbersBox": "Dans le coin",
+      "stepNumbersHelp": "Où va le numéro de chaque étape : dans le coin supérieur gauche de son cadre, ou à 5 mm du haut à gauche de ce que l’étape dessine. Le changement laisse chaque page telle quelle ; réagencez les pages pour faire de la place aux numéros.",
+      "stepNumbersInk": "Près du dessin",
       "title": "Agencement"
     },
     "pagePane": {

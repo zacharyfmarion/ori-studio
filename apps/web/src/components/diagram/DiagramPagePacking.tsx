@@ -5,11 +5,12 @@ import {
   FLOW_WEIGHT_RANGE,
   type DiagramFlowBands,
   type DiagramPageSetup,
+  type DiagramStepNumberPlace,
 } from '../../diagram/document/diagramDocument';
 import { useDiagramPageActions } from '../../diagram/pages/useDiagramPageActions';
 import { Button } from '../ui/Button';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
-import { SegmentedRow, SliderRow, ToggleRow } from '../ui/fieldRows';
+import { SegmentedRow, SelectRow, SliderRow, ToggleRow } from '../ui/fieldRows';
 import styles from './DiagramPagePacking.module.css';
 
 /**
@@ -28,20 +29,25 @@ type FlowWeight = 'flowPreferBands' | 'flowNesting' | 'flowSteadiness';
  * The Page pane's Packing section (`implementation-plans/diagram-flow-packing.md`,
  * Decision 7), the flow's alone: how its pages are packed — Bands, Prefer three
  * bands while Bands is Auto, Steps in bends, Nesting and Scale steadiness —
+ * where its step numbers go (`implementation-plans/step-number-placement.md`),
  * and the way to pack them again, the current page (`useCurrentDiagramPage`)
- * or every one. A setting changes every page's structure, so every page is
- * packed again as it lands; a slider hands its value over where it is let go,
- * so a drag packs them once.
+ * or every one. A packing setting changes every page's structure, so every
+ * page is packed again as it lands; a slider hands its value over where it is
+ * let go, so a drag packs them once. Where the numbers go is no part of a
+ * page's structure: every page keeps its layout, and a re-pack makes room.
  */
 export function DiagramPagePacking({
   page,
   readOnly,
   setPage,
+  setStepNumbers,
 }: {
   page: DiagramPageSetup;
   readOnly: boolean;
   /** One page-setup change: one undo step, and one count of `setting`. */
   setPage: (patch: Partial<DiagramPageSetup>, setting: DiagramPageSetting) => void;
+  /** Where the step numbers go: one undo step, a number moved by hand kept where it is. */
+  setStepNumbers: (rule: DiagramStepNumberPlace) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const { repackPage, repackAll } = useDiagramPageActions('page_pane');
@@ -133,6 +139,20 @@ export function DiagramPagePacking({
           'How closely each page keeps to the size the page before it prints its steps at. Higher keeps the steps one size from page to page; lower lets each page fill itself.'
         )
       )}
+      <SelectRow
+        label={t('panels:diagram.packing.stepNumbers', 'Step numbers')}
+        help={t(
+          'panels:diagram.packing.stepNumbersHelp',
+          'Where each step’s number goes: the top left corner of its box, or 5 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.'
+        )}
+        value={page.stepNumbers}
+        disabled={readOnly}
+        options={[
+          { id: 'box', label: t('panels:diagram.packing.stepNumbersBox', 'At corner') },
+          { id: 'ink', label: t('panels:diagram.packing.stepNumbersInk', 'By drawing') },
+        ]}
+        onChange={(id) => void setStepNumbers(id as DiagramStepNumberPlace)}
+      />
       <div className={styles.actions}>
         {[repackPage, repackAll].map(
           (action) =>

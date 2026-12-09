@@ -77,6 +77,7 @@ import type { DiagramFontFace } from '../fonts/diagramFontFaces';
 import {
   arrangedBox,
   arrangedCaptionWidth,
+  arrangedNumberRoom,
   arrangedPictureRoom,
   arrangementFits,
   grownToHold,
@@ -138,6 +139,7 @@ import {
   STEP_TEXT_SIZE_MM,
   TEXT_DESCENT_MM,
 } from './stepType';
+import { numberRoomOver, type NumberPlace, type SetNumber } from './stepNumberPlace';
 import {
   setTitleBlock,
   titleBlockLookOf,
@@ -372,6 +374,19 @@ export interface LayoutStep {
    * the picture's reference scale. Absent, `picture` as measured.
    */
   pictureAt?: (scale: number) => LayoutStep['picture'];
+  /**
+   * Where its number goes by its picture's ink (`stepNumberPlace.ts`), the
+   * picture drawn into a room `room` mm at `scale` as a page draws it there,
+   * from the room's top left, the number set as `number`: what a flow page
+   * whose numbers go by the drawing (`DiagramPageSetup.stepNumbers` `'ink'`)
+   * places it by. Null where the picture draws nothing. Absent, its number
+   * goes to its box's corner.
+   */
+  numberIn?: (
+    room: { w: number; h: number },
+    scale: { mmPerUnit: number | null; frameMm: number | null },
+    number: SetNumber
+  ) => NumberPlace | null;
   /** The turns between the step before and this one (D22), in order. */
   turnsBefore: readonly LayoutTurn[];
   /** The turns after the last step; empty on every other. */
@@ -1828,6 +1843,43 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
   const packing: (LayoutPage['packing'] | undefined)[] = [];
   // The longer side each picture's frame prints at, mm: what an enlarged step's read-out is measured against.
   const printedFrames = new Map<string, number>();
+  // Numbers by the drawing (`stepNumberPlace.ts`), or at each box's corner.
+  const byInk = setup.stepNumbers === 'ink';
+  /** A step's number as set: its width, and how far its figures reach over and under its baseline. */
+  const setNumber = (index: number): SetNumber => {
+    const line = setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700);
+    const ink = setter.ink(line, STEP_NUMBER_SIZE_MM);
+    return { width: line.widthMm, above: ink.above, below: ink.below };
+  };
+  /**
+   * Where a step's number goes by its picture drawn into a room `room` mm at
+   * `scale`, from the room's top left; null where the numbers go to the
+   * corner, or its picture draws nothing there.
+   */
+  const numberIn = (
+    entry: T,
+    room: { w: number; h: number },
+    scale: CellScale | null
+  ): NumberPlace | null => {
+    if (!byInk || !entry.step.numberIn || !scale) return null;
+    return entry.step.numberIn(room, scale, setNumber(entry.index));
+  };
+  /** Where the packing puts a step's number, by its picture drawn into `room` at its reference `scale`. */
+  const packedNumber = (
+    entry: T,
+    room: { w: number; h: number },
+    scale: CellScale
+  ): PackStep['numberAt'] => {
+    const place = numberIn(entry, room, scale);
+    if (!place) return undefined;
+    const number = setNumber(entry.index);
+    return {
+      x: place.x,
+      contact: place.contact,
+      over: place.contact - place.baseline,
+      above: number.above,
+    };
+  };
 
   /** A step's picture as its box draws it: at `scale`, with its marks; null with none to draw at it. */
   const sizeAt = (picture: LayoutStep['picture'], scale: CellScale | null) => {
@@ -1920,7 +1972,8 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
     const pinnedText = pinnedCaptionWidth(step.place, input.paper);
     const measure = pinnedText ?? autoMeasure;
     const lines = pinnedText === null ? autoLines : setCaption(step.text, pinnedText, setter);
-    const room = arrangedPictureRoom(box, autoLines.length);
+    const numberRoom = arrangedNumberRoom(place);
+    const room = arrangedPictureRoom(box, autoLines.length, numberRoom);
     const kept = keptScale(step, place.scale, room);
     // An enlarged step is measured against its area as that prints here: each page draws at its own scale.
     const run = input.zoomAreasOf.get(entry);
@@ -1954,8 +2007,11 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
     const parts = stepPartsInBox(
       box,
       drawnSize,
-      captionCentreWidth(box.w, pinnedText ?? undefined)
+      captionCentreWidth(box.w, pinnedText ?? undefined),
+      numberRoom
     );
+    // By its drawing, as it is drawn here; else at its box's corner.
+    const byDrawing = numberIn(entry, { w: parts.picture.w, h: parts.picture.h }, drawn);
     const square = Math.min(drawnSize.w, drawnSize.h);
     const offsets = normalizeStepPlace(step.place);
     const frame = step.picture?.frame;
@@ -1993,7 +2049,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
               auto: {
                 mmPerUnit: auto?.mmPerUnit ?? null,
                 frameMm: auto?.frameMm ?? null,
-                drawMm: stepPartsInBox(box, autoSize, autoMeasure).picture,
+                drawMm: stepPartsInBox(box, autoSize, autoMeasure, numberRoom).picture,
                 ...(pinnedText !== null ? { textWidthMm: autoMeasure } : {}),
               },
             },
@@ -2003,7 +2059,9 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       frameMm: drawn?.frameMm ?? null,
       scaleReduced: false,
       ...(zoom ? { zoom } : {}),
-      numberAt: parts.numberAt,
+      numberAt: byDrawing
+        ? { x: parts.picture.x + byDrawing.x, y: parts.picture.y + byDrawing.baseline }
+        : parts.numberAt,
       text: {
         x: parts.caption.x,
         firstBaseline: parts.caption.firstBaseline,
@@ -2013,7 +2071,13 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       textOverflow: false,
     };
     // Placed by hand on top of its home: a frame's offset runs along its band as the band reads.
-    return placeCell(cell, step, startOnRight !== (place.band % 2 === 1), setter);
+    return placeCell(
+      cell,
+      step,
+      startOnRight !== (place.band % 2 === 1),
+      setter,
+      byDrawing !== null
+    );
   };
 
   /**
@@ -2052,7 +2116,8 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       const { step } = entry;
       const place = placed[step.id];
       const picture = step.picture;
-      if (!place || !picture || !step.pictureAt) continue;
+      // A picture with no marks is packed as it prints; one numbered by its drawing is still measured for its number.
+      if (!place || !picture || !(step.pictureAt || byInk)) continue;
       const pin = pins ? input.pinned(entry) : null;
       const pinAt = pin ? (pin.mmPerUnit ?? pin.frameMm) : null;
       // A picture of the measure its scale is kept in: one with none drew at its box's side.
@@ -2060,7 +2125,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       if (pinAt === null && paper !== (picture.kind === 'paper')) continue;
       const at =
         pinAt ?? ('mmPerUnit' in place.scale ? place.scale.mmPerUnit : place.scale.frameMm);
-      const measured = step.pictureAt(at);
+      const measured = step.pictureAt ? step.pictureAt(at) : picture;
       if (!measured) continue;
       const extent = pictureExtent(measured, at);
       const box = arrangedBox(place);
@@ -2069,9 +2134,30 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
         pinnedCaptionWidth(step.place, input.paper) ?? arrangedCaptionWidth(box),
         setter
       ).length;
-      const held = grownToHold(box, { w: extent.width, h: extent.height }, lines, pageArea);
-      if (held === box) continue;
-      placed[step.id] = { ...place, box: [held.x, held.y, held.w, held.h] };
+      // A number by its drawing gets the room it takes as the picture prints, where the packing gave it less.
+      const packedRoom = arrangedNumberRoom(place);
+      const scale: CellScale = pin ?? {
+        mmPerUnit: paper ? at : null,
+        frameMm: paper ? null : at,
+        reduced: false,
+      };
+      const number = numberIn(entry, { w: extent.width, h: extent.height }, scale);
+      const numberRoom = number
+        ? Math.max(packedRoom, numberRoomOver(number.baseline, setNumber(entry.index), 0))
+        : packedRoom;
+      const held = grownToHold(
+        box,
+        { w: extent.width, h: extent.height },
+        lines,
+        pageArea,
+        numberRoom
+      );
+      if (held === box && numberRoom === packedRoom) continue;
+      placed[step.id] = {
+        ...place,
+        box: [held.x, held.y, held.w, held.h],
+        ...(numberRoom !== packedRoom ? { numberRoom } : {}),
+      };
       grown = true;
     }
     return grown ? roundPageArrangement({ ...arrangement, steps: placed }) : arrangement;
@@ -2104,7 +2190,8 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
             pins,
             setter,
             references,
-            input.paper
+            input.paper,
+            (room, scale) => packedNumber(entry, room, scale)
           )
         );
         const request = {
@@ -2197,7 +2284,8 @@ function packStep(
   holdPin: boolean,
   setter: TextSetter,
   references: Map<string, DiagramPlaceScale>,
-  paper: PrintPaper
+  paper: PrintPaper,
+  numberAt: (room: { w: number; h: number }, scale: CellScale) => PackStep['numberAt']
 ): PackStep {
   const { step, index, box } = entry;
   // A caption's pinned measure is packed for: its lines, and its box's width.
@@ -2233,9 +2321,12 @@ function packStep(
     width: Math.max(picture.width, picture.frame.width) * at,
     height: Math.max(picture.height, picture.frame.height) * at,
   };
+  // Its number by its drawing, where the diagram places numbers so: as the picture is drawn at its reference scale.
+  const number = numberAt({ w: size.width, h: size.height }, reference!);
   return {
     ...base,
     ...drawn,
+    ...(number ? { numberAt: number } : {}),
     size,
     marks: {
       width: Math.max(0, size.width - grows.width),
