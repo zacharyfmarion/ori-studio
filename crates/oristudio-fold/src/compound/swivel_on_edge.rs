@@ -134,6 +134,45 @@
 //! edge whose line neither layer's wedge `D` has a side along, past where it
 //! meets the target (`swivel_edge_stays`); and no order (`no_order`, offering
 //! the other direction when it lands).
+//!
+//! # One line onto another
+//!
+//! *Swivel this line onto that one* (`SwivelByEdge::line_onto_line`). The
+//! line that moves is any line the paper folds along: a raw edge, a folded
+//! edge or a flat crease, a run of collinear creases read as one line
+//! (`super::swivel::line_run`). The fold line is halfway between it and the
+//! target: one of their two bisectors, or their midline when they are
+//! parallel. Each folding part of the swivel lays a line on the target by
+//! one reflection, so the line may lie on either:
+//!
+//! - on the edge layer's wedge `D`, folding across `s`: the fold line is
+//!   `s`, as when an edge is laid onto a line;
+//! - on the other layer's strip `W₂`, folding across `s′`: the fold line is
+//!   `s′`, and `s` halves the angle from the half of the folded edge that
+//!   opens to it. A roof's 45° crease from its apex, laid onto the roof's
+//!   centre line, is the strip's edge folding across `s′`.
+//!
+//! The two lines may meet where the creases meet: `V` on the moving line is
+//! refused (`swivel_pivot_on_edge`) unless the target meets it there too.
+//! The candidates are at the crossing of a fold line with the folded edge
+//! nearest the point `fold` names, through each fold line that crosses
+//! there (both, where the lines meet on the folded edge), read on the wedge
+//! and then on the strip. Each is compiled with either of the folded edge's
+//! two layers as the edge's, the one the clicked line bounds first. Of every
+//! reading that lands the asked way, the best ranked is taken (`rank`: the
+//! part that moves carries the clicked crease itself, then the other layer
+//! lies on the direction's side of the edge's), the first among equals.
+//! When none lands, the first candidate's refusal is given:
+//! `swivel_edge_stays` when a layer would leave the line where it is, else
+//! the first layer's. So a valley and a mountain can both land at one site,
+//! each with the layers read the way that lands it.
+//!
+//! A step names its site by `fold`, as an edge laid onto a line does, so
+//! replay never searches. `State::swivel_sites` lists the sites: every folded
+//! edge a fold line crosses where a swivel compiles, valley or mountain,
+//! nearest where the lines meet first (where the line was clicked, for
+//! parallel lines), then by the smaller turn. With the flag unset, the op is
+//! an edge laid onto a line and resolves exactly as before.
 
 use oristudio_geometry::{Line, convex};
 
@@ -762,10 +801,12 @@ impl Lines<'_> {
             .into());
         }
         // Where the lines meet at the vertex, the half that moves lies in
-        // `D`, from `h₋` (the folded edge itself) up to `s`.
+        // `D`, from `h₋` (the folded edge itself) up to `s`. Both turns are
+        // read toward the paper, which can lie either way round `h₋`.
         if at.at_vertex {
+            let wedge = turn_from(opens, at.paper, swivel);
             let turn = turn_from(opens, at.paper, es);
-            if !(-ALONG..alpha - ALONG).contains(&turn) {
+            if !(-ALONG..wedge - ALONG).contains(&turn) {
                 return Err(self.stays());
             }
         }
@@ -845,16 +886,18 @@ impl Lines<'_> {
             .into());
         }
         // Where the lines meet at the vertex, the half that moves lies on
-        // the strip, from `s` (the line along it, as the cardinal's) up to
+        // the strip, from `s` (a line along it, the strip's edge) up to
         // `s′`, and lands on the paper's side of the folded edge: of the two
         // bisectors there, the one that lays it on the target's half over
-        // the layers.
+        // the layers. Every turn is read toward the paper, which can lie
+        // either way round `h₋`.
         if at.at_vertex {
+            let strip = turn_from(opens, at.paper, swivel);
             let turn = turn_from(opens, at.paper, es);
             let c = 2.0 * dot(es, second);
             let lands = [c * second[0] - es[0], c * second[1] - es[1]];
             let lands_turn = turn_from(opens, at.paper, lands);
-            if !(alpha - ALONG..2.0 * alpha - ALONG).contains(&turn)
+            if !(strip - ALONG..2.0 * strip - ALONG).contains(&turn)
                 || !(ALONG..std::f64::consts::PI - ALONG).contains(&lands_turn)
             {
                 return Err(self.stays());

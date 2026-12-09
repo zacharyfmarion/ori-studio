@@ -3,17 +3,21 @@
 //! on, its creases meeting where the line halfway between them crosses a
 //! folded edge, found by [`State::swivel_sites`].
 //!
-//! All on the house's left slope (the square's top corners folded to its
+//! On the house's left slope (the square's top corners folded to its
 //! centre), whose swivel at the apex has its crease at 240° and its second
 //! at 255°: the flap on top, the square under it. However it is named, it
 //! is that one fold, layers and all, as the edge laid onto a line folds it:
 //!
 //! - a line on the flap, along the swivel crease, onto the centre line: the
-//!   flap's strip carries it (the cardinal's swivel);
+//!   flap's strip carries it, the lines meeting at the apex;
 //! - the folded edge itself onto the line of the second crease: the square's
 //!   wedge carries it, the lines meeting at the apex;
 //! - a line on either part laid onto its mirror image: parallel lines, the
 //!   crease halfway between them.
+//!
+//! Each is also folded on the right slope, the left one's mirror image,
+//! where the paper lies clockwise of the folded edge's half that opens:
+//! a reading must not depend on which way round the paper lies.
 //!
 //! One line onto itself names nothing, and an edge laid onto a line still
 //! refuses lines that meet where the creases do.
@@ -33,8 +37,46 @@ use vertex::picture;
 type Point = [f64; 2];
 
 const APEX: Point = [0.5, 1.0];
-/// A sheet point on the left slope's folded edge.
-const SLOPE: Point = [0.25, 0.75];
+
+/// One of the house's two slopes. The right is the left's mirror image
+/// (`x ↦ 1 − x`): its paper lies clockwise of the folded edge's half that
+/// opens, the left's counter-clockwise. Angles and points are written as
+/// on the left slope.
+#[derive(Debug, Clone, Copy)]
+enum Slope {
+    Left,
+    Right,
+}
+
+const SLOPES: [Slope; 2] = [Slope::Left, Slope::Right];
+
+impl Slope {
+    /// The left slope's angle `degrees`, on this slope.
+    fn deg(self, degrees: f64) -> f64 {
+        match self {
+            Slope::Left => degrees,
+            Slope::Right => 180.0 - degrees,
+        }
+    }
+
+    /// The left slope's sheet point `p`, on this slope.
+    fn at(self, p: Point) -> Point {
+        match self {
+            Slope::Left => p,
+            Slope::Right => [1.0 - p[0], p[1]],
+        }
+    }
+
+    /// A sheet point on the slope's folded edge.
+    fn fold(self) -> Point {
+        self.at([0.25, 0.75])
+    }
+
+    /// The point `distance` from the apex at the left slope's `degrees`.
+    fn off_apex(self, degrees: f64, distance: f64) -> Point {
+        from_apex(self.deg(degrees), distance)
+    }
+}
 
 fn close(p: Point, q: Point) -> bool {
     (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-9
@@ -68,21 +110,22 @@ fn creased(at: Point, degrees: f64, toward: Point) -> State {
 }
 
 /// The slope's swivel as an edge laid onto a line: the square's raw edge
-/// `x = 0` onto its mirror image in the swivel crease.
-fn edge_onto_line(state: &State, kind: SwivelKind) -> SwivelByEdge {
-    let target = ray(APEX, 240.0)
-        .reflect_line(&x(0.0))
+/// on the slope's side onto its mirror image in the swivel crease.
+fn edge_onto_line(state: &State, slope: Slope, kind: SwivelKind) -> SwivelByEdge {
+    let raw = slope.at([0.0, 0.3]);
+    let target = ray(APEX, slope.deg(240.0))
+        .reflect_line(&x(raw[0]))
         .unwrap_or_else(|| panic!("no target"));
     SwivelByEdge {
         pivot: state
-            .resolve_point(SLOPE)
+            .resolve_point(slope.fold())
             .unwrap_or_else(|| panic!("the slope is off the paper")),
-        edge: [0.0, 0.3],
+        edge: raw,
         target,
         layers: Seed::All,
         ridge: None,
         direction: Direction::Valley,
-        fold: Some(SLOPE),
+        fold: Some(slope.fold()),
         kind,
         line_onto_line: false,
     }
@@ -125,11 +168,14 @@ fn line_onto_line(state: &State, edge: Point, target: Line, kind: SwivelKind) ->
 /// A line laid onto another lands the slope's swivel at the apex, carried
 /// by `on`, the line on the target: the edge laid onto a line's fold, every
 /// layer where it puts it.
-fn assert_slope_swivel(state: &State, edge: Point, target: Line, on: SwivelEdgeOn) {
+fn assert_slope_swivel(state: &State, slope: Slope, edge: Point, target: Line, on: SwivelEdgeOn) {
     for kind in [SwivelKind::Open, SwivelKind::Inside] {
-        let label = format!("{edge:?} {kind:?}");
+        let label = format!("{slope:?} {edge:?} {kind:?}");
         let expected = the_one(
-            state.swivel_by_edge(&edge_onto_line(state, kind), &VertexChoices::default()),
+            state.swivel_by_edge(
+                &edge_onto_line(state, slope, kind),
+                &VertexChoices::default(),
+            ),
             &format!("{label}: the edge onto a line"),
         );
         let op = line_onto_line(state, edge, target, kind);
@@ -165,14 +211,21 @@ fn refusal(outcome: Result<VertexOutcome, CompoundRefused>, label: &str) -> Refu
     }
 }
 
-/// The cardinal's swivel: a line on the flap along the swivel crease, laid
-/// onto the centre line. The flap's strip between the swivel crease and the
+/// A line on the flap along the swivel crease, laid onto the centre line,
+/// the two meeting where the creases meet. The flap's strip between the swivel crease and the
 /// second folds across the second, laying the line on the target.
 #[test]
 fn a_line_on_the_flap_swivels_onto_the_centre_line() {
-    let state = creased(APEX, 240.0, from_apex(232.0, 0.3));
-    let on_flap = seen_sheet(&state, from_apex(242.0, 0.2), from_apex(240.0, 0.2), 0);
-    assert_slope_swivel(&state, on_flap, x(0.5), SwivelEdgeOn::Strip);
+    for slope in SLOPES {
+        let state = creased(APEX, slope.deg(240.0), slope.off_apex(232.0, 0.3));
+        let on_flap = seen_sheet(
+            &state,
+            slope.off_apex(242.0, 0.2),
+            slope.off_apex(240.0, 0.2),
+            0,
+        );
+        assert_slope_swivel(&state, slope, on_flap, x(0.5), SwivelEdgeOn::Strip);
+    }
 }
 
 /// The folded edge laid onto the line of the second crease: the square's
@@ -180,35 +233,47 @@ fn a_line_on_the_flap_swivels_onto_the_centre_line() {
 #[test]
 fn the_folded_edge_swivels_onto_the_second_crease_s_line() {
     let state = house();
-    assert_slope_swivel(&state, SLOPE, ray(APEX, 255.0), SwivelEdgeOn::Wedge);
+    for slope in SLOPES {
+        assert_slope_swivel(
+            &state,
+            slope,
+            slope.fold(),
+            ray(APEX, slope.deg(255.0)),
+            SwivelEdgeOn::Wedge,
+        );
+    }
 }
 
 /// A line parallel to the swivel crease, on the square's wedge, laid onto
 /// its mirror image: the crease halfway between them is the swivel crease.
 #[test]
 fn a_line_on_the_wedge_swivels_onto_its_parallel_image() {
-    let at = from_apex(232.0, 0.4);
-    let state = creased(at, 240.0, [0.0, 0.45]);
-    let target = ray(APEX, 240.0)
-        .reflect_line(&ray(at, 240.0))
-        .unwrap_or_else(|| panic!("no target"));
-    // Below the flap: the square's own crease.
-    let below = along(at, 240.0, 0.4);
-    let on_square = seen_sheet(&state, along(below, 150.0, 0.01), below, 0);
-    assert_slope_swivel(&state, on_square, target, SwivelEdgeOn::Wedge);
+    for slope in SLOPES {
+        let at = slope.off_apex(232.0, 0.4);
+        let state = creased(at, slope.deg(240.0), slope.at([0.0, 0.45]));
+        let target = ray(APEX, slope.deg(240.0))
+            .reflect_line(&ray(at, slope.deg(240.0)))
+            .unwrap_or_else(|| panic!("no target"));
+        // Below the flap: the square's own crease.
+        let below = along(at, slope.deg(240.0), 0.4);
+        let on_square = seen_sheet(&state, along(below, slope.deg(150.0), 0.01), below, 0);
+        assert_slope_swivel(&state, slope, on_square, target, SwivelEdgeOn::Wedge);
+    }
 }
 
 /// A line parallel to the second crease, on the flap's strip, laid onto its
 /// mirror image in it.
 #[test]
 fn a_line_on_the_strip_swivels_onto_its_parallel_image() {
-    let at = from_apex(247.5, 0.3);
-    let state = creased(at, 255.0, [0.45, 0.55]);
-    let target = ray(APEX, 255.0)
-        .reflect_line(&ray(at, 255.0))
-        .unwrap_or_else(|| panic!("no target"));
-    let on_flap = seen_sheet(&state, along(at, 165.0, 0.01), at, 0);
-    assert_slope_swivel(&state, on_flap, target, SwivelEdgeOn::Strip);
+    for slope in SLOPES {
+        let at = slope.off_apex(247.5, 0.3);
+        let state = creased(at, slope.deg(255.0), slope.at([0.45, 0.55]));
+        let target = ray(APEX, slope.deg(255.0))
+            .reflect_line(&ray(at, slope.deg(255.0)))
+            .unwrap_or_else(|| panic!("no target"));
+        let on_flap = seen_sheet(&state, along(at, slope.deg(165.0), 0.01), at, 0);
+        assert_slope_swivel(&state, slope, on_flap, target, SwivelEdgeOn::Strip);
+    }
 }
 
 /// The raw edge an edge laid onto a line moves, named as a line onto a
@@ -216,23 +281,26 @@ fn a_line_on_the_strip_swivels_onto_its_parallel_image() {
 #[test]
 fn an_edge_named_as_a_line_swivels_as_the_edge_does() {
     let state = house();
-    let target = ray(APEX, 240.0)
-        .reflect_line(&x(0.0))
-        .unwrap_or_else(|| panic!("no target"));
-    let label = "the raw edge as a line";
-    let op = line_onto_line(&state, [0.0, 0.3], target, SwivelKind::Open);
-    let folded = the_one(state.swivel_by_edge(&op, &VertexChoices::default()), label);
-    let expected = the_one(
-        state.swivel_by_edge(
-            &edge_onto_line(&state, SwivelKind::Open),
-            &VertexChoices::default(),
-        ),
-        label,
-    );
-    assert!(
-        picture(&folded.state) == picture(&expected.state),
-        "{label}"
-    );
+    for slope in SLOPES {
+        let raw = slope.at([0.0, 0.3]);
+        let target = ray(APEX, slope.deg(240.0))
+            .reflect_line(&x(raw[0]))
+            .unwrap_or_else(|| panic!("no target"));
+        let label = format!("{slope:?}: the raw edge as a line");
+        let op = line_onto_line(&state, raw, target, SwivelKind::Open);
+        let folded = the_one(state.swivel_by_edge(&op, &VertexChoices::default()), &label);
+        let expected = the_one(
+            state.swivel_by_edge(
+                &edge_onto_line(&state, slope, SwivelKind::Open),
+                &VertexChoices::default(),
+            ),
+            &label,
+        );
+        assert!(
+            picture(&folded.state) == picture(&expected.state),
+            "{label}"
+        );
+    }
 }
 
 #[test]
@@ -246,7 +314,7 @@ fn one_line_onto_itself_names_no_swivel() {
         layers: Seed::All,
         ridge: None,
         direction: Direction::Valley,
-        fold: Some(SLOPE),
+        fold: Some(Slope::Left.fold()),
         kind: SwivelKind::Open,
         line_onto_line: true,
     };
@@ -263,7 +331,12 @@ fn one_line_onto_itself_names_no_swivel() {
 #[test]
 fn an_edge_onto_a_line_still_refuses_lines_meeting_at_the_vertex() {
     let state = house();
-    let mut op = line_onto_line(&state, SLOPE, ray(APEX, 255.0), SwivelKind::Open);
+    let mut op = line_onto_line(
+        &state,
+        Slope::Left.fold(),
+        ray(APEX, 255.0),
+        SwivelKind::Open,
+    );
     op.line_onto_line = false;
     let refused = refusal(
         state.swivel_by_edge(&op, &VertexChoices::default()),
@@ -276,33 +349,40 @@ fn an_edge_onto_a_line_still_refuses_lines_meeting_at_the_vertex() {
 /// names: the stored op replays where the folder saw it.
 #[test]
 fn every_site_names_its_own_crossing() {
-    let state = creased(APEX, 240.0, from_apex(232.0, 0.3));
-    let on_flap = seen_sheet(&state, from_apex(242.0, 0.2), from_apex(240.0, 0.2), 0);
-    for (direction, way) in [(Direction::Valley, 0), (Direction::Mountain, 1)] {
-        let op = SwivelByEdge {
-            direction,
-            ..line_onto_line(&state, on_flap, x(0.5), SwivelKind::Open)
-        };
-        for site in state.swivel_sites(&op) {
-            if !site.compiles[way] {
-                continue;
-            }
-            let at = SwivelByEdge {
-                pivot: state
-                    .resolve_point(site.fold)
-                    .unwrap_or_else(|| panic!("off the paper")),
-                fold: Some(site.fold),
-                ..op.clone()
+    for slope in SLOPES {
+        let state = creased(APEX, slope.deg(240.0), slope.off_apex(232.0, 0.3));
+        let on_flap = seen_sheet(
+            &state,
+            slope.off_apex(242.0, 0.2),
+            slope.off_apex(240.0, 0.2),
+            0,
+        );
+        for (direction, way) in [(Direction::Valley, 0), (Direction::Mountain, 1)] {
+            let op = SwivelByEdge {
+                direction,
+                ..line_onto_line(&state, on_flap, x(0.5), SwivelKind::Open)
             };
-            let analysis = state
-                .analyse_swivel_by_edge(&at)
-                .unwrap_or_else(|e| panic!("{site:?}: {e}"));
-            assert!(
-                close(analysis.vertex, site.vertex),
-                "{site:?}: {analysis:?}"
-            );
-            let _: Vec<VertexFolded> =
-                cases::every(state.swivel_by_edge(&at, &VertexChoices::default()));
+            for site in state.swivel_sites(&op) {
+                if !site.compiles[way] {
+                    continue;
+                }
+                let at = SwivelByEdge {
+                    pivot: state
+                        .resolve_point(site.fold)
+                        .unwrap_or_else(|| panic!("off the paper")),
+                    fold: Some(site.fold),
+                    ..op.clone()
+                };
+                let analysis = state
+                    .analyse_swivel_by_edge(&at)
+                    .unwrap_or_else(|e| panic!("{slope:?} {site:?}: {e}"));
+                assert!(
+                    close(analysis.vertex, site.vertex),
+                    "{slope:?} {site:?}: {analysis:?}"
+                );
+                let _: Vec<VertexFolded> =
+                    cases::every(state.swivel_by_edge(&at, &VertexChoices::default()));
+            }
         }
     }
 }

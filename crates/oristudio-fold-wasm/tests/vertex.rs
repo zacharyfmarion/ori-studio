@@ -1464,8 +1464,13 @@ fn one_line_onto_another_finds_its_sites_and_lands_through_the_bridge() {
         o.remove("fold");
     }
     ask["lineOntoLine"] = json!(true);
-    let answered = ok(bridge.swivel_sites(parent, &op(ask.clone())));
-    let sites = answered["sites"].as_array().cloned().unwrap_or_default();
+    let answered = json_of(
+        &bridge
+            .swivel_sites(parent, &[op(ask.clone())])
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
+    assert_eq!(answered["line"], json!([0]), "{answered}");
+    let sites = answered["sites"][0].as_array().cloned().unwrap_or_default();
     assert!(!sites.is_empty(), "{answered}");
     for site in &sites {
         assert!(
@@ -1491,7 +1496,7 @@ fn one_line_onto_another_finds_its_sites_and_lands_through_the_bridge() {
 
     let squash = json!({ "kind": "squash", "flap": [0.5, 0.5], "direction": "valley" });
     assert!(matches!(
-        bridge.swivel_sites(parent, &op(squash)),
+        bridge.swivel_sites(parent, &[op(squash)]),
         Err(BridgeError::InvalidInput(_))
     ));
     let mut at_a_pivot = edge_swivel(
@@ -1504,6 +1509,75 @@ fn one_line_onto_another_finds_its_sites_and_lands_through_the_bridge() {
         bridge.apply(diagonal, &op(at_a_pivot), &Choices::default()),
         Err(BridgeError::InvalidInput(_))
     ));
+}
+
+/// Asked of many targets at once, as a tool's reach asks of every line, the
+/// bridge answers each target the sites it answers that target alone, and
+/// finds them once per line: on the kite, the centre line and the diagonals
+/// are each several creases, one per layer. One crease's line differs from
+/// another's by rounding, and sites that tie (one vertex, one turn) are
+/// ordered by it, so the sites are compared as a set. A target no crease
+/// runs through names no line.
+#[test]
+fn swivel_sites_answer_each_line_once() {
+    let mut bridge = Bridge::new();
+    let parent = abrashi_squash(&mut bridge);
+    let mut ask = abrashi_swivel();
+    if let Some(o) = ask.as_object_mut() {
+        o.remove("fold");
+    }
+    ask["lineOntoLine"] = json!(true);
+    let flat = bridge.flat_state(parent).unwrap_or_else(|e| panic!("{e}"));
+    let onto = |at: Point| {
+        let mut each = ask.clone();
+        each["target"] = json!({ "via": "crease", "at": at });
+        op(each)
+    };
+    let mut ops: Vec<Op> = flat
+        .creases()
+        .iter()
+        .map(|crease| {
+            let [a, b] = crease.vertices.map(|v| flat.vertices()[v.0 as usize]);
+            onto([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
+        })
+        .collect();
+    // Inside a face, off every crease.
+    ops.push(onto([0.93, 0.41]));
+    let all = bridge
+        .swivel_sites(parent, &ops)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(all.line.len(), ops.len());
+    assert_eq!(all.line.last(), Some(&None), "{:?}", all.line);
+    let named = all.line.iter().flatten().count();
+    assert_eq!(named, ops.len() - 1, "{:?}", all.line);
+    assert!(
+        all.sites.len() < named,
+        "{} lines for {named} creases",
+        all.sites.len()
+    );
+    let near = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-9;
+    for (k, each) in ops.iter().enumerate() {
+        let alone = bridge
+            .swivel_sites(parent, std::slice::from_ref(each))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let together = all.line[k].map(|line| &all.sites[line]);
+        let alone = alone.line[0].map(|line| &alone.sites[line]);
+        let same = match (together, alone) {
+            (Some(p), Some(q)) => {
+                p.len() == q.len()
+                    && p.iter().all(|p| {
+                        q.iter().any(|q| {
+                            p.compiles == q.compiles
+                                && near(p.fold, q.fold)
+                                && near(p.vertex, q.vertex)
+                                && (p.rotation - q.rotation).abs() < 1e-9
+                        })
+                    })
+            }
+            (p, q) => p.is_none() && q.is_none(),
+        };
+        assert!(same, "op {k}: {together:?} against {alone:?}");
+    }
 }
 
 /// A swivel by its valley and mountain, each a located line.
