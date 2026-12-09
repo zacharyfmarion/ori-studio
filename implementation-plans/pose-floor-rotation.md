@@ -847,3 +847,22 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
   - the pictures;
   - the changes on purpose, the Spread view's Escape among them.
 - [ ] His QA; one merge.
+
+### QA fixes (2026-12-09)
+
+His two reports from QA on the draft PR, checked in Chromium on PR head 7e3bcd8b6 with his two files opened through the app. Neither needed a code change; the pictures stay in the session's scratch folder, since they show his files.
+
+- [x] **"The floor does not show up when I first press Pose on a 3D step from a saved file."** No first-open fault. On both files the floor is told the stored camera, with the mesh, before the worker's first frame, and that frame matches it. On `set_upright_bug_3d.osf` the floor shows at first open with no input. On `milk_bodo_haag.osf` the floor's own rules hide it at the stored cameras, on purpose (L25, Fold's rules):
+  - The 37th, 44th, 45th and 48th steps in file order look straight down, within 5° of the floor's normal.
+  - The 38th to 43rd look up from under the floor's plane: 4–16° under it, 10.8° on the 38th.
+  - One drag up brings the floor back, and so does Reset Pose.
+  - Why those six look from under: each stored orientation stands the model about 94–99° away from the table Fold shows the state on, so its floor lies under the carton standing on end. Each eye is 21–32° under its own turntable's horizon, but 21–28° above Fold's table.
+  - That fits cameras written while the hold-still branch's interim "held face faces you" frame was live: the file was saved at 2026-12-08 01:22 UTC, and main never had that frame.
+  - The 49th step has no live view because its Fold step is gone ("Step missing from Fold"), so Pose shows the stored picture.
+- [ ] **"Set Upright doesn't update the axis guides."** Reproduced exactly; it does what section 6 and L13 say. By "axis guides" he most likely means Turn Model's rings: they are the one thing Fold's Set upright would change in his view, since the view cube and the floor already show an upright view.
+  - His saved camera is already upright (yaw 0, pitch −90° exactly), so the press changes nothing but the toast.
+  - After an orbit, the press keeps the picture and makes screen up the turntable's axis. The fields jump from 67.0687°, 64.1638° and 149.062° to 58.4711°, 30.2181° and 96.6257°, because they read the whole turn from the step's rest pose, where Fold's read 0.
+  - Whether Pose's Set Upright should zero the turn as Fold's does is his call. The options:
+    - A: Fold's behaviour, with the zero stored on the step.
+    - B: keep L13, and say "already upright".
+    - C: the turn counts from where Turn Model was switched on.
