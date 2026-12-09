@@ -5,8 +5,8 @@ import type { DiagramShortcutId, ViewportShortcutId } from '../keyboard/shortcut
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { EDIT_PATH } from './annotate/annotateTools';
 import { ARROW_BEND } from './annotate/annotationModel';
-import type { KnownDiagramAnnotation } from './document/diagramDocument';
-import { stepsIn } from './document/diagramSteps.fixtures';
+import { createDiagram, type KnownDiagramAnnotation } from './document/diagramDocument';
+import { cpStep, stepsIn } from './document/diagramSteps.fixtures';
 import { registerDiagramGestureCancel, useDiagramShortcuts } from './useDiagramShortcuts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -153,6 +153,83 @@ describe('Escape over a drag a Pose view holds (pose-floor-rotation, L10)', () =
     } finally {
       release();
     }
+  });
+
+  it('drops a ring in hand, then puts Turn Model down, then leaves the detail', () => {
+    const step = cpStep('step-3d', {
+      mode: 'folded-3d',
+      camera: { yaw: 0.5, pitch: -0.4, zoom: 1 },
+      side: 'front',
+    });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+    });
+    state().openDiagramStep(step.id, 'pose');
+    state().setDiagramPoseTurnModel(true);
+    // A ring in hand, its cancel registered as the 3D view registers it while Turn Model is on.
+    let inHand = true;
+    const release = registerDiagramGestureCancel(() => {
+      const had = inHand;
+      inHand = false;
+      return had;
+    });
+    try {
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(inHand).toBe(false);
+      expect(state().diagramPoseTurnModel).toBe(true);
+      // Nothing in hand: Turn Model goes down, and the detail stays.
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(state().diagramPoseTurnModel).toBe(false);
+      expect(state().diagramDetail).toBe('pose');
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(state().diagramDetail).toBeNull();
+    } finally {
+      release();
+    }
+  });
+
+  it('leaves Turn Model alone in Annotate, whose rungs Escape walks instead', () => {
+    const step = cpStep('step-3d', {
+      mode: 'folded-3d',
+      camera: { yaw: 0.5, pitch: -0.4, zoom: 1 },
+      side: 'front',
+    });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+    });
+    state().openDiagramStep(step.id, 'annotate');
+    state().setDiagramPoseTurnModel(true);
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramDetail).toBeNull();
+    expect(state().diagramPoseTurnModel).toBe(true);
+  });
+
+  it('leaves Turn Model alone where its rings are not up: a flat step, or a read-only diagram', () => {
+    const flat = cpStep('step-flat', {
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+      foldCase: 1,
+    });
+    const spatial = cpStep('step-3d', {
+      mode: 'folded-3d',
+      camera: { yaw: 0.5, pitch: -0.4, zoom: 1 },
+      side: 'front',
+    });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [flat, spatial] },
+    });
+    state().openDiagramStep(flat.id, 'pose');
+    state().setDiagramPoseTurnModel(true);
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramDetail).toBeNull();
+    expect(state().diagramPoseTurnModel).toBe(true);
+    state().openDiagramStep(spatial.id, 'pose');
+    state().setDiagramPoseTurnModel(true);
+    useWorkspaceStore.setState({ diagramReadOnly: true });
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramDetail).toBeNull();
+    expect(state().diagramPoseTurnModel).toBe(true);
   });
 });
 
