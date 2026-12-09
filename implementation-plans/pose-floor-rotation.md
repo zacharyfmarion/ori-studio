@@ -44,24 +44,26 @@ Only these are decisions.
 | When | His words | What it decides |
 | --- | --- | --- |
 | 2026-12-08 | "Can you tell me how large of a task it would be to add the floor rendering and like rotation to the three D pose view in the diagram workspace? And like whether we could like kind of cleanly do that without duplicating a bunch of code." | The scope: the floor and turning the model, in Pose's 3D view. Fold's code is shared, not copied (section 3). |
-| 2026-12-08 | "Okay makes sense, yes please plan it." | His yes to the sizing's defaults: (a) the floor is an on-screen aid only; (b) a Turn Model toggle shows Fold's three rings, and the Step pane gets three angle fields; (c) each drag applies at once as one undo step, with no Apply or Cancel; (d) the turn is saved in the camera orient the step already stores, so the file format does not change; (e) it covers Edit-linked and Fold-linked folded-3d steps, and the Simulated pose is out of scope; (f) about 8 agent-days, the floor first and then rotation, after #773 merges. |
+| 2026-12-08 | "Okay makes sense, yes please plan it." | His go-ahead to plan the sizing's approach: the floor first, then turning the model, after #773 merges. It is not a yes to each of the sizing's defaults. He answered two of them in the rows below; the rest are the lead's calls in section 2. |
+| 2026-12-08, after #773 merged | Asked how a turn in Pose is saved: as you go, as an orbit already is, or held until Apply, as in Fold. He answered "As you go". | L3. Each ring drag is one undo step ("Adjust pose"), with no Apply and no Cancel. L13 follows from it: after Set Upright the fields read the whole turn from the rest pose, where Fold's window reads 0. |
+| 2026-12-08, after #773 merged | Asked whether the Simulated view gets the floor and turning in this plan. He answered "Leave it for later". | L5. The Simulated pose stays out (section 12). Its frames carry no camera, and on the GPU path no positions (`SimulatorFrameView`, `apps/web/src/simulator/useSimulatorRuntime.ts`), so it needs work in the simulator's worker, sized on its own first. |
 | 2026-12-08 (Fold) | "I think its not clear to me where the "table" is - can you actually render a semi-transparent floor plane? that way set upright actually looks like its changing something other than just the orientation of the 3 axis tools" (`implementation-plans/fold-3d-hold-still.md:61`) | Context, not a new decision: what the floor is for. Pose's floor is Fold's floor. |
 | standing | "I never want to show a simpler / incorrect picture, worse performance is better than wrong" (`implementation-plans/fold-3d-hold-still.md:63`) | The floor and the rings are placed exactly, from the camera of the frame on screen. A cost is measured, never traded for an approximation. |
 
 ### 2. The lead's calls (he may overrule any of them)
 
-The first five are the sizing's recommendations. He said yes to L1, L2, L3 and L5; L4 is the lead's own. The investigators found nothing against any of them; what they found is handled by L11, L12 and L25.
+The first five are the sizing's recommendations. He decided L3 and L5 (section 1). L1, L2 and L4, like every call after them, are the lead's. The investigators found nothing against any of them; what they found is handled by L11, L12 and L25.
 
 - **L1 — The turn is stored in the step camera's existing `orient`.** There is no file format change. A turn of the model and an orbit are both written as a camera, the way the step already stores one (`FoldedFigureCamera`).
 - **L2 — The floor is a layer on screen in Pose's 3D view, and nothing else.**
   - It never enters the worker's frame, a capture, a card, the Pages view, an export or the bench's paper pictures.
   - Cards are vector scenes rebuilt from the stored camera (`apps/web/src/diagram/capture/captureFolded.ts:411-439`), so a layer on screen cannot reach them.
-- **L3 — A turn applies as you go.**
+- **L3 — A turn applies as you go.** His answer (section 1).
   - Each ring drag is one undo step.
   - Field edits that land within the view's 450 ms rest of each other are one step (`apps/web/src/diagram/capture/poseController.ts:154`, `apps/web/src/diagram/capture/settledTask.ts:30-33`).
   - There is no Apply and no Cancel.
 - **L4 — Pose keeps its free orbit.** The floor and the rings are drawn from the camera with its roll folded into the orient (`withRollAbsorbed`, `apps/web/src/paper3d/orbit/simulatorOrbit.ts:247-255`). So a Shift-drag roll turns the model on a level floor, and nothing jumps when the view comes to rest (section 4).
-- **L5 — The scope is the 3D Pose view of Edit-linked and Fold-linked folded-3d steps.** The Simulated pose and the connected Spread view's perspective camera are out.
+- **L5 — The scope is the 3D Pose view of Edit-linked and Fold-linked folded-3d steps.** The Simulated pose is out, by his answer (section 1). The connected Spread view's perspective camera is out too, the lead's call.
 - **L6 — A turn is measured from the step's rest pose.**
   - An Edit-linked step's rest pose is no orient: the identity, where the held face's plane is the table.
   - A Fold step's rest pose is the orient of its state's home camera (`FoldStep3dView.home`, `apps/web/src/diagram/fold/foldStep3dView.ts:23-27`, :42).
@@ -547,10 +549,10 @@ Agent E is likely toward its upper end, for the seams in section 6.
 
 ### 12. Deferred
 
-- The floor in any picture: cards, the Pages view, the exports, the OBJ export (decision (a), L2).
-- The Simulated pose, and the connected Spread view's perspective camera (decision (e), L5).
-- A turn stored apart from the camera (decision (d), L1).
-- A pending turn with Apply and Cancel (decision (c), L3).
+- The floor in any picture: cards, the Pages view, the exports, the OBJ export (L2).
+- The Simulated pose ("Leave it for later", L5) and the connected Spread view's perspective camera (L5). The Simulated pose would need the floor and the rings together, because without a floor a turn looks exactly like an orbit. It is sized on its own before anything is built.
+- A turn stored apart from the camera (L1).
+- A pending turn with Apply and Cancel (his "As you go", L3).
 - A turntable for Pose (L4).
 - A keyboard shortcut for Turn Model (L9).
 - A switch to hide the floor, as in Fold (`implementation-plans/fold-3d-hold-still.md:793`).
@@ -568,7 +570,7 @@ Agent E is likely toward its upper end, for the seams in section 6.
 
 ### 14. Questions
 
-None. Every fork has a default in section 2, which he may overrule.
+Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (L5). Section 1 has his words. None are open. Every other fork has a default in section 2, which he may overrule.
 
 ## Affected Areas
 
