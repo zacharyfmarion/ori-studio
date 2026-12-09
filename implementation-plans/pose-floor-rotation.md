@@ -647,7 +647,7 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 ### Step 0 (lead)
 
-- [ ] #773 is on main; main is merged into `claude/pose-floor-rotation` and pushed without force.
+- [x] #773 is on main; main is merged into `claude/pose-floor-rotation` and pushed without force. #773 merged as 63fbd6227; main merged in as 391601cc5, which differs from main by this plan alone (2026-12-08).
 - [ ] The WebKit compositing check (section 11) passes in Playwright's WebKit and in Chromium, with pictures (Safari on the iOS Simulator only with his OK, L26). If it fails, stop and bring him the pictures and the 2D-canvas fallback.
 - [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place.
 
