@@ -17,7 +17,7 @@ import { overlayModelToCss } from './annotations/annotationTransform';
 import { foldedFigureBox } from './adapters/cpFoldedToScene';
 import type { CpOverlayView } from './CreasePatternWebglCanvas';
 import { Folded3dWindowLayer } from './Folded3dWindowLayer';
-import { defaultFolded3dCamera, folded3dFrameRadius } from './folded/folded3dCamera';
+import { defaultFolded3dCamera, folded3dFrameRadius } from '../paper3d/folded3dCamera';
 import { project3dScene } from './folded/folded3dReproject';
 import { resetFolded3dRenderModels, setFolded3dRenderModel } from './folded/folded3dRenderModels';
 import { clearAllFolded3dOrbits, publishFolded3dOrbit } from './folded/folded3dRuntime';
@@ -44,7 +44,7 @@ import { clearAllFolded3dOrbits, publishFolded3dOrbit } from './folded/folded3dR
 
 const meshCameras = vi.hoisted(() => [] as OrbitView[]);
 
-vi.mock('./folded/useFolded3dMeshRuntime', () => ({
+vi.mock('../paper3d/useFolded3dMeshRuntime', () => ({
   useFolded3dMeshRuntime: () => ({
     status: 'ready' as const,
     shallowDepthBuffer: false,
@@ -57,7 +57,7 @@ vi.mock('./folded/useFolded3dMeshRuntime', () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'folded', '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', 'paper3d', '__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );
@@ -341,11 +341,7 @@ describe('turning a folded figure', () => {
     act(() => {
       root.render(
         <Profiled>
-          <Folded3dWindowLayer
-            figures={[figure(), second]}
-            focusedId={null}
-            staleIds={new Set()}
-          />
+          <Folded3dWindowLayer figures={[figure(), second]} focusedId={null} staleIds={new Set()} />
         </Profiled>
       );
     });

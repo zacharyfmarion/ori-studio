@@ -12,7 +12,11 @@ describe('individual Repeat transaction', () => {
     const b = state().commitFoldStep({ parent: a, op: valleyAt(0.3) })!;
     state().moveFoldCursor(a);
     const history = state().foldHistory.past.length;
-    const last = state().commitFoldSteps(a, [{ op: valleyAt(0.7) }, { op: valleyAt(0.8) }], state().foldLoadId);
+    const last = state().commitFoldSteps(
+      a,
+      [{ op: valleyAt(0.7) }, { op: valleyAt(0.8) }],
+      state().foldLoadId
+    );
     expect(last).not.toBeNull();
     const document = state().foldSequences[0]!.document;
     expect(document.steps.map((s) => s.parent)).toEqual([null, a, a, document.steps[2]!.id]);
@@ -33,7 +37,11 @@ describe('individual Repeat transaction', () => {
     const history = state().foldHistory.past;
     expect(state().commitFoldSteps(a, [{ op: valleyAt(0.7) }], state().foldLoadId)).toBeNull();
     expect(
-      state().commitFoldSteps(b, [{ op: valleyAt(0.7) }, { op: { kind: 'future-op' } as unknown as FoldOp }], state().foldLoadId),
+      state().commitFoldSteps(
+        b,
+        [{ op: valleyAt(0.7) }, { op: { kind: 'future-op' } as unknown as FoldOp }],
+        state().foldLoadId
+      )
     ).toBeNull();
     expect(state().foldSequences).toBe(before);
     expect(state().foldHistory.past).toBe(history);

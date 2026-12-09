@@ -51,9 +51,19 @@ import { trackDiagramImportedMarkEdited } from '../../../analytics';
 import { annotationEventKind } from '../../../diagram/annotate/annotationEventKind';
 import { cardMarkEdits } from '../../../diagram/document/cardMarks';
 import { requestConfirmation } from '../../commandDialogStore';
-import { commitStepCapture, commitStepLayerOrder, runDiagramCapture, stopDiagramCapture } from '../diagramCapture';
+import {
+  commitStepCapture,
+  commitStepLayerOrder,
+  runDiagramCapture,
+  stopDiagramCapture,
+} from '../diagramCapture';
 import { runDiagramFoldCapture } from '../diagramFoldCapture';
-import { discardDiagramState, noteAdoptedPacking, selectedDiagramAnnotation, trimDiagramHistory } from '../diagramState';
+import {
+  discardDiagramState,
+  noteAdoptedPacking,
+  selectedDiagramAnnotation,
+  trimDiagramHistory,
+} from '../diagramState';
 import { pathNodesOf } from '../../../diagram/annotate/annotationPath';
 import { showsFrame } from '../../../diagram/zoom/zoomActions';
 import { seedNewSteps, type SeededStep } from '../../../diagram/zoom/zoomFrames';
@@ -67,8 +77,17 @@ import {
   withPaperFaces,
 } from '../diagramZoom';
 import { lacksPaperFaces } from '../../../diagram/capture/stepPaperFaces';
-import { resetStepPlace, resetStepPlaces, setStepPlace } from '../../../diagram/document/stepPlace';
-import { adoptPacking, followPageArrangements, repackPages } from '../../../diagram/pages/pageArrangements';
+import {
+  resetStepPlace,
+  resetStepPlaces,
+  setStepNumberRule,
+  setStepPlace,
+} from '../../../diagram/document/stepPlace';
+import {
+  adoptPacking,
+  followPageArrangements,
+  repackPages,
+} from '../../../diagram/pages/pageArrangements';
 import { noteTitleBlockEdit } from '../../../diagram/pages/titleBlockEdits';
 import { retainPageCounts, setPageSteps } from '../../../diagram/pages/pageCounts';
 import { flushPlacementNudge } from '../../../diagram/pages/placementGestures';
@@ -89,16 +108,26 @@ let stopSettlingStepSolutionCursor: (() => void) | null = null;
  * place, or the one before it at the end. With the detail open, which shows
  * steps only (D22), the nearest step: one that took the place, else one before.
  */
-function deletedNeighbour(entries: readonly DiagramEntry[], firstIndex: number, detailOpen: boolean): DiagramEntry | undefined {
+function deletedNeighbour(
+  entries: readonly DiagramEntry[],
+  firstIndex: number,
+  detailOpen: boolean
+): DiagramEntry | undefined {
   if (!detailOpen) return entries[Math.min(firstIndex, entries.length - 1)];
-  return entries.slice(firstIndex).find(isStep) ?? entries.slice(0, firstIndex).filter(isStep).at(-1);
+  return (
+    entries.slice(firstIndex).find(isStep) ?? entries.slice(0, firstIndex).filter(isStep).at(-1)
+  );
 }
 
 /**
  * Whether the step has the annotation — or, for `ZOOM_FRAME_ID`, shows an
  * enlarged step's frame, which is selected beside its marks (Revision 2).
  */
-function hasAnnotation(document: DiagramDocument | null, stepId: string | null, annotationId: string): boolean {
+function hasAnnotation(
+  document: DiagramDocument | null,
+  stepId: string | null,
+  annotationId: string
+): boolean {
   if (!document || stepId === null) return false;
   if (annotationId === ZOOM_FRAME_ID) return showsFrame(document, stepId);
   const step = stepById(document, stepId);
@@ -162,7 +191,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
    */
   const pickPutDown = (annotationId: string | null = null, detail = get().diagramDetail) => {
     const pick = get().diagramAnchorPick;
-    const held = pick !== null && pick.target === annotationId && pick.stepId === get().diagramSelectedStepId && detail === 'annotate';
+    const held =
+      pick !== null &&
+      pick.target === annotationId &&
+      pick.stepId === get().diagramSelectedStepId &&
+      detail === 'annotate';
     return pick === null || held ? {} : { diagramAnchorPick: null };
   };
 
@@ -173,7 +206,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   const selection = (stepId: string | null) => ({
     diagramSelectedStepId: stepId,
     // An annotation is selected on its step: another step, or none, selects none.
-    ...(stepId !== get().diagramSelectedStepId ? { diagramSelectedAnnotationId: null, diagramPagesPart: null, ...pickPutDown() } : {}),
+    ...(stepId !== get().diagramSelectedStepId
+      ? { diagramSelectedAnnotationId: null, diagramPagesPart: null, ...pickPutDown() }
+      : {}),
     // A detail is open on the selected step, and a picker chooses for one:
     // nothing selected — or a turn, which has no detail (D22) — closes the
     // detail, and another step the picker.
@@ -195,10 +230,19 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   /** The diagram's commit, sessions, undo and install: the project-document kit, with the Diagram's own steps. */
-  const documentHistory = createProjectDocumentHistory<WorkspaceState, DiagramDocument | null, DiagramDocument>({
+  const documentHistory = createProjectDocumentHistory<
+    WorkspaceState,
+    DiagramDocument | null,
+    DiagramDocument
+  >({
     get,
     set,
-    keys: { document: 'diagram', history: 'diagramHistory', readOnly: 'diagramReadOnly', loadId: 'diagramLoadId' },
+    keys: {
+      document: 'diagram',
+      history: 'diagramHistory',
+      readOnly: 'diagramReadOnly',
+      loadId: 'diagramLoadId',
+    },
     base: (stored) => stored ?? newDiagram(),
     discard: discardDiagramState,
     // An import writing the diagram holds every edit, an undo and a redo until it is done.
@@ -232,7 +276,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       noteTitleBlockEdit(before, next);
       return {
         document: next,
-        alongside: (history) => (count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {}),
+        alongside: (history) =>
+          count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {},
       };
     },
     trim: trimDiagramHistory,
@@ -247,14 +292,19 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     const state = get();
     if (state.diagramReadOnly || state.diagramImportBusy) return false;
     // An import that changed Edit and the Diagram is one entry in each: it travels in both or in neither.
-    const head = direction === 'undo' ? state.diagramHistory.past.at(-1) : state.diagramHistory.future[0];
+    const head =
+      direction === 'undo' ? state.diagramHistory.past.at(-1) : state.diagramHistory.future[0];
     if (head?.compoundId) {
       void compoundImportTravel(direction);
       return true;
     }
     if (!documentHistory.travel(direction)) return false;
     // The selected annotation, while it is still on the selected step.
-    const { diagram, diagramSelectedStepId: stepId, diagramSelectedAnnotationId: annotationId } = get();
+    const {
+      diagram,
+      diagramSelectedStepId: stepId,
+      diagramSelectedAnnotationId: annotationId,
+    } = get();
     if (annotationId !== null && !hasAnnotation(diagram, stepId, annotationId)) {
       set({ diagramSelectedAnnotationId: null });
     }
@@ -295,7 +345,12 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     anchor: DiagramPullAnchor,
     label: string
   ): ({ stepIds: string[]; turnIds: string[] } & PulledMarks) | null => {
-    let pulled: { stepIds: string[]; turnIds: string[] } & PulledMarks = { stepIds: [], turnIds: [], baked: [], replaced: 0 };
+    let pulled: { stepIds: string[]; turnIds: string[] } & PulledMarks = {
+      stepIds: [],
+      turnIds: [],
+      baked: [],
+      replaced: 0,
+    };
     const next = commit(label, (document) => {
       const { document: pulledInto, ...ids } = pullReferencesSteps(document, sent, anchor);
       pulled = ids;
@@ -308,12 +363,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   /** Where an add beside an entry lands, or where an add lands at all (after the selection, or at the end). */
-  const besideOrSelection = (at?: { stepId: string; where: 'before' | 'after' }) => (document: DiagramDocument) => {
-    if (!at) return insertionIndex(document, get().diagramSelectedStepId);
-    const index = stepIndex(document, at.stepId);
-    if (index < 0) return document.steps.length;
-    return at.where === 'before' ? index : index + 1;
-  };
+  const besideOrSelection =
+    (at?: { stepId: string; where: 'before' | 'after' }) => (document: DiagramDocument) => {
+      if (!at) return insertionIndex(document, get().diagramSelectedStepId);
+      const index = stepIndex(document, at.stepId);
+      if (index < 0) return document.steps.length;
+      return at.where === 'before' ? index : index + 1;
+    };
 
   /** The selected annotation kept while it is still selectable, after an edit that may have taken it away. */
   const keepSelectable = (document: DiagramDocument) => {
@@ -368,8 +424,12 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         const confirmed = await requestConfirmation({
           title:
             kind.kind === 'turn-over'
-              ? t('dialogs:diagram.makeTurnOverTitle', 'Make step {{number}} a turn-over?', { number })
-              : t('dialogs:diagram.makeRotateTitle', 'Make step {{number}} a rotation?', { number }),
+              ? t('dialogs:diagram.makeTurnOverTitle', 'Make step {{number}} a turn-over?', {
+                  number,
+                })
+              : t('dialogs:diagram.makeRotateTitle', 'Make step {{number}} a rotation?', {
+                  number,
+                }),
           message: t(
             'dialogs:diagram.makeTurnMessage',
             'A turn has no instruction or marks, so the step’s go with it. You can undo this.'
@@ -388,14 +448,17 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (!before || stepIds.length === 0) return false;
       const removing = new Set(stepIds);
       const firstIndex = before.steps.findIndex((step) => removing.has(step.id));
-      const next = commit(
-        stepIds.length === 1 ? 'Delete step' : 'Delete steps',
-        (document) => removeSteps(document, stepIds)
+      const next = commit(stepIds.length === 1 ? 'Delete step' : 'Delete steps', (document) =>
+        removeSteps(document, stepIds)
       );
       if (!next) return false;
       const selected = get().diagramSelectedStepId;
       if (selected === null || removing.has(selected)) {
-        set(selection(deletedNeighbour(next.steps, firstIndex, get().diagramDetail !== null)?.id ?? null));
+        set(
+          selection(
+            deletedNeighbour(next.steps, firstIndex, get().diagramDetail !== null)?.id ?? null
+          )
+        );
       }
       return true;
     },
@@ -457,13 +520,22 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     setDiagramStepText: (stepId, text, { loadId, session } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor(`text:${stepId}`, session);
-      const next = commit('Edit instruction', (document) => setStepText(document, stepId, text), extend);
+      const next = commit(
+        'Edit instruction',
+        (document) => setStepText(document, stepId, text),
+        extend
+      );
       if (!next) return false;
       remember();
       return true;
     },
 
-    editDiagramAnnotations: (stepId, label, edit, { select, selectPathNode, session, loadId } = {}) => {
+    editDiagramAnnotations: (
+      stepId,
+      label,
+      edit,
+      { select, selectPathNode, session, loadId } = {}
+    ) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor(`annotations:${stepId}`, session);
       const was = get().diagram ? stepById(get().diagram!, stepId) : null;
@@ -478,7 +550,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         }
       }
       const selected = select !== undefined ? select : get().diagramSelectedAnnotationId;
-      const kept = selected !== null && hasAnnotation(next, get().diagramSelectedStepId, selected) ? selected : null;
+      const kept =
+        selected !== null && hasAnnotation(next, get().diagramSelectedStepId, selected)
+          ? selected
+          : null;
       set({ diagramSelectedAnnotationId: kept, ...pickPutDown(kept) });
       if (selectPathNode !== undefined) get().selectDiagramPathNode(selectPathNode);
       return true;
@@ -511,8 +586,12 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     selectDiagramAnnotation: (annotationId) => {
       const { diagram, diagramSelectedStepId } = get();
-      const next = annotationId !== null && hasAnnotation(diagram, diagramSelectedStepId, annotationId) ? annotationId : null;
-      if (next !== get().diagramSelectedAnnotationId) set({ diagramSelectedAnnotationId: next, ...pickPutDown(next) });
+      const next =
+        annotationId !== null && hasAnnotation(diagram, diagramSelectedStepId, annotationId)
+          ? annotationId
+          : null;
+      if (next !== get().diagramSelectedAnnotationId)
+        set({ diagramSelectedAnnotationId: next, ...pickPutDown(next) });
     },
 
     addDiagramPictures: (assets, { loadId, anchorStepId } = {}) => {
@@ -523,7 +602,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       const target = current && selected !== null ? stepById(current, selected) : undefined;
       // One picture onto a selected step that has none fills it (D2), and starts it whole (`setStepPicture`).
       if (assets.length === 1 && target && !isLockedStep(target) && !stepHasPicture(target)) {
-        const filled = commit('Add picture', (document) => setStepPicture(document, target.id, assets[0]));
+        const filled = commit('Add picture', (document) =>
+          setStepPicture(document, target.id, assets[0])
+        );
         return filled ? { stepIds: [target.id], filled: true } : null;
       }
       let stepIds: string[] = [];
@@ -541,7 +622,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     setDiagramStepPicture: (stepId, asset, { loadId } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
-      return commit('Replace picture', (document) => setStepPicture(document, stepId, asset)) !== null;
+      return (
+        commit('Replace picture', (document) => setStepPicture(document, stepId, asset)) !== null
+      );
     },
 
     removeDiagramStepPicture: (stepId) =>
@@ -573,6 +656,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       return true;
     },
 
+    setDiagramStepNumbers: (rule, offsets) =>
+      commit('Place step numbers', (document) => setStepNumberRule(document, rule, offsets)) !==
+      null,
+
     setDiagramTitleBlockShown: (enabled) =>
       commit(enabled ? 'Show title block' : 'Hide title block', (document) =>
         setTitleBlockShown(document, enabled, titleBlockWords())
@@ -581,7 +668,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     setDiagramTitleBlockContent: (patch, { loadId, session } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor('title-block', session);
-      const next = commit('Change title block', (document) => setTitleBlockContent(document, patch), extend);
+      const next = commit(
+        'Change title block',
+        (document) => setTitleBlockContent(document, patch),
+        extend
+      );
       if (!next) return false;
       remember();
       return true;
@@ -589,7 +680,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     setDiagramTitleBlockPatternUpload: (asset, { loadId } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
-      return commit('Change title block', (document) => setTitleBlockPatternUpload(document, asset)) !== null;
+      return (
+        commit('Change title block', (document) => setTitleBlockPatternUpload(document, asset)) !==
+        null
+      );
     },
 
     setDiagramStepBreakBefore: (stepId, breakBefore) =>
@@ -610,8 +704,18 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     selectDiagramPagesPart: (part) => {
       const state = get();
-      if (part !== null && (!state.diagram || state.diagramReadOnly || !state.diagramSelectedStepId || !stepById(state.diagram, state.diagramSelectedStepId))) return;
-      set({ diagramPagesPart: part, ...(part ? { diagramView: 'pages', diagramDetail: null } : {}) });
+      if (
+        part !== null &&
+        (!state.diagram ||
+          state.diagramReadOnly ||
+          !state.diagramSelectedStepId ||
+          !stepById(state.diagram, state.diagramSelectedStepId))
+      )
+        return;
+      set({
+        diagramPagesPart: part,
+        ...(part ? { diagramView: 'pages', diagramDetail: null } : {}),
+      });
     },
     selectDiagramStep: (stepId) => {
       const diagram = get().diagram;
@@ -636,7 +740,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     makeDiagramStepMarksEditable: (stepId, lifted, { loadId } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
-      return commit('Make marks editable', (document) => makeCardMarksEditable(document, stepId, lifted)) !== null;
+      return (
+        commit('Make marks editable', (document) =>
+          makeCardMarksEditable(document, stepId, lifted)
+        ) !== null
+      );
     },
 
     setDiagramReferencesSide: (stepId, mirrored) =>
@@ -647,7 +755,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (diagramReadOnly) return false;
       set({
         // The step it was opened for is the one the Step pane shows meanwhile.
-        ...(anchor.kind !== 'end' && diagram && stepIndex(diagram, anchor.stepId) >= 0 ? selection(anchor.stepId) : {}),
+        ...(anchor.kind !== 'end' && diagram && stepIndex(diagram, anchor.stepId) >= 0
+          ? selection(anchor.stepId)
+          : {}),
         diagramReferencesBrowser: {
           mode: 'sequence',
           pattern: null,
@@ -685,7 +795,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       const { diagram, diagramReadOnly } = get();
       if (diagramReadOnly) return false;
       set({
-        ...(anchor.kind !== 'end' && diagram && stepIndex(diagram, anchor.stepId) >= 0 ? selection(anchor.stepId) : {}),
+        ...(anchor.kind !== 'end' && diagram && stepIndex(diagram, anchor.stepId) >= 0
+          ? selection(anchor.stepId)
+          : {}),
         diagramFoldBrowser: { anchor, opening: (browserOpenings += 1) },
         // One browser at a time, and the pattern picker closes, as for References.
         diagramReferencesBrowser: null,
@@ -723,7 +835,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     },
 
     closeDiagramStep: () => {
-      if (get().diagramDetail !== null) set({ diagramDetail: null, diagramSelectedAnnotationId: null, ...pickPutDown() });
+      if (get().diagramDetail !== null)
+        set({ diagramDetail: null, diagramSelectedAnnotationId: null, ...pickPutDown() });
     },
 
     setDiagramStepPose: (stepId, pose) =>
@@ -738,7 +851,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     captureDiagramStep: (stepId, request) =>
       runDiagramCapture({ get, set }, commit, stepId, request),
 
-    captureDiagramFoldStep: (stepId, request) => runDiagramFoldCapture({ get, set }, commit, stepId, request),
+    captureDiagramFoldStep: (stepId, request) =>
+      runDiagramFoldCapture({ get, set }, commit, stepId, request),
 
     stopDiagramCapture: (stepId) => stopDiagramCapture({ get, set }, stepId),
 
@@ -764,13 +878,17 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       return changed;
     },
 
-    updateEnlargedDiagramStep: (stepId) => updateInStore({ get, set }, commit, paperFacesBackfill, { stepId }),
+    updateEnlargedDiagramStep: (stepId) =>
+      updateInStore({ get, set }, commit, paperFacesBackfill, { stepId }),
 
-    updateEnlargedDiagramSteps: (areaIds) => updateInStore({ get, set }, commit, paperFacesBackfill, { areaIds }),
+    updateEnlargedDiagramSteps: (areaIds) =>
+      updateInStore({ get, set }, commit, paperFacesBackfill, { areaIds }),
 
     editDiagramStepZoom: (stepId, label, edit, { loadId } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
-      const next = commit(label, (document) => (stepById(document, stepId) ? edit(document) : document));
+      const next = commit(label, (document) =>
+        stepById(document, stepId) ? edit(document) : document
+      );
       if (!next) return false;
       keepSelectable(next);
       return true;
@@ -787,13 +905,21 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         const faced = await paperFacesBackfill([step]);
         const now = get();
         // Only into the edit that made it a source: anything recorded since keeps its own undo step.
-        if (faced.size === 0 || now.diagramLoadId !== diagramLoadId || newest === undefined || now.diagramHistory.past.at(-1) !== newest) {
+        if (
+          faced.size === 0 ||
+          now.diagramLoadId !== diagramLoadId ||
+          newest === undefined ||
+          now.diagramHistory.past.at(-1) !== newest
+        ) {
           return false;
         }
         return commit('Enlarge area', (document) => withPaperFaces(document, faced), true) !== null;
       } finally {
         // After the faces, if they came: never a moment with neither.
-        if (get().diagramLoadId === diagramLoadId && Object.hasOwn(get().diagramPaperFacesFetching, stepId)) {
+        if (
+          get().diagramLoadId === diagramLoadId &&
+          Object.hasOwn(get().diagramPaperFacesFetching, stepId)
+        ) {
           const { [stepId]: _done, ...rest } = get().diagramPaperFacesFetching;
           set({ diagramPaperFacesFetching: rest });
         }
@@ -802,7 +928,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     setDiagramAnchorPick: (pick) => {
       const current = get().diagramAnchorPick;
-      const same = current === pick || (current && pick && current.stepId === pick.stepId && current.target === pick.target);
+      const same =
+        current === pick ||
+        (current && pick && current.stepId === pick.stepId && current.target === pick.target);
       if (!same) set({ diagramAnchorPick: pick });
     },
 
@@ -811,7 +939,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       // A sitting extends its entry only while it edits the same fields: a nudge of the text after the number is a step of its own.
       const fields = Object.keys(patch).sort().join(',');
       const { extend, remember } = sessionFor(`place:${stepId}:${fields}`, session);
-      const next = commit('Place on page', (document) => setStepPlace(document, stepId, patch), extend);
+      const next = commit(
+        'Place on page',
+        (document) => setStepPlace(document, stepId, patch),
+        extend
+      );
       if (!next) return false;
       remember();
       return true;
@@ -832,19 +964,24 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       // Packed from a diagram that has changed since, or one that is shown and never edited: nothing to take in.
       if (diagramReadOnly || diagram === null || diagram !== ofDocument) return false;
       // The room the block's words were measured to first: page 1 was packed for the block it grew (Zach, 2026-10-15).
-      const measured = titleBlockRoom === undefined ? diagram : setTitleBlockRoom(diagram, titleBlockRoom);
+      const measured =
+        titleBlockRoom === undefined ? diagram : setTitleBlockRoom(diagram, titleBlockRoom);
       // A frame moved by hand on a page packed afresh goes home where its step changed place, as the layout drew it.
       const { document: next, settled } = adoptPacking(measured, arrangements);
       if (next === diagram) return false;
       // Not an edit: no undo entry, the history as it was, and the project no dirtier than it was.
       noteAdoptedPacking(next, diagram);
-      set({ diagram: next, ...(settled > 0 ? { diagramPlacesSettled: placesSettledNotice(settled) } : {}) });
+      set({
+        diagram: next,
+        ...(settled > 0 ? { diagramPlacesSettled: placesSettledNotice(settled) } : {}),
+      });
       return true;
     },
 
     repackDiagramPage: (pageIndex) =>
       commit('Re-pack page', (document) => repackPages(document, pageIndex)) !== null,
 
-    repackDiagramPages: () => commit('Re-pack all pages', (document) => repackPages(document, null)) !== null,
+    repackDiagramPages: () =>
+      commit('Re-pack all pages', (document) => repackPages(document, null)) !== null,
   };
 };

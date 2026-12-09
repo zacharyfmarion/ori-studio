@@ -2,17 +2,20 @@ import {
   ensureSpatialSpread,
   posedSpatialMesh,
 } from '../../../apps/web/src/cp-workspace/folded/folded3dSpread';
-import { folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
-import { spatialSpreadFromPercent, spatialSpreadPercent } from '../../../apps/web/src/cp-workspace/folded/spatialSpreadSettings';
+import { folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
+import {
+  spatialSpreadFromPercent,
+  spatialSpreadPercent,
+} from '../../../apps/web/src/cp-workspace/folded/spatialSpreadSettings';
 import {
   folded3dSceneCamera,
   folded3dPaperScene,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dScene';
+} from '../../../apps/web/src/paper3d/folded3dScene';
 import {
   folded3dMeshPayload,
   folded3dWindowRenderSettings,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dWindow';
-import { FoldedMeshSource } from '../../../apps/web/src/simulator/foldedMeshSource';
+} from '../../../apps/web/src/paper3d/folded3dWindow';
+import { FoldedMeshSource } from '../../../apps/web/src/paper3d/foldedMeshSource';
 import { captureSpatialScene } from '../../../apps/web/src/layer-spread/spatialCapture';
 import {
   surfacePaperStyle,
@@ -23,9 +26,9 @@ import { paperSceneSvgBody } from '../../../apps/web/src/lib/paper/paperSvg';
 import {
   DEFAULT_FOLDED_3D_CAMERA,
   antipodalCamera,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dCamera';
+} from '../../../apps/web/src/paper3d/folded3dCamera';
 import type { OristudioCpFold3dStepResult } from '../../../apps/web/src/engine/oristudioCpTypes';
-import type { Folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
 
 const params = new URLSearchParams(location.search);
 const size = Math.max(128, Math.min(1600, Number(params.get('size')) || 480));
@@ -33,10 +36,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#live')!;
 canvas.width = canvas.height = size;
 const buffer = new OffscreenCanvas(size, size);
 const result = document.querySelector('#result')!;
-const style = surfacePaperStyle(
-  DEFAULT_PAPER_STYLE,
-  PAPER_STYLE_POLICIES['folded-3d']
-);
+const style = surfacePaperStyle(DEFAULT_PAPER_STYLE, PAPER_STYLE_POLICIES['folded-3d']);
 let source: FoldedMeshSource | null = null,
   opened: Folded3dMesh,
   legacy: Folded3dMesh;
@@ -78,8 +78,7 @@ function draw() {
 }
 async function capture() {
   const revision = serial;
-  const mesh =
-    amount > 0 ? posedSpatialMesh(figure(), data.render, null)! : legacy;
+  const mesh = amount > 0 ? posedSpatialMesh(figure(), data.render, null)! : legacy;
   const view = folded3dSceneCamera(camera, mesh, size);
   const started = performance.now();
   const scene =
@@ -125,9 +124,7 @@ async function load(name: string) {
     // Do not let Vite freeze the list of ignored fixtures into a URL glob:
     // new corpus examples may be generated while the server is running.
     const sourcePath = `../../../artifacts/spatial-production/${name}.json`;
-    data = await (
-      await fetch(new URL(sourcePath, import.meta.url))
-    ).json();
+    data = await (await fetch(new URL(sourcePath, import.meta.url))).json();
     loadedName = name;
   }
   if (data.snapshot.verdict.verdict !== 'folded')
@@ -156,11 +153,8 @@ const safely = (task: Promise<unknown>) =>
     `${Math.round(spatialSpreadPercent(amount))}%`;
   draw();
 };
-(document.querySelector('#amount') as HTMLInputElement).onchange = () =>
-  safely(capture());
-document
-  .querySelector('#capture')!
-  .addEventListener('click', () => safely(capture()));
+(document.querySelector('#amount') as HTMLInputElement).onchange = () => safely(capture());
+document.querySelector('#capture')!.addEventListener('click', () => safely(capture()));
 document.querySelector('#front')!.addEventListener('click', () => {
   ++serial;
   camera = { ...initialCamera };
@@ -220,7 +214,7 @@ safely(load(initialModel));
 Object.assign(window, {
   checkSpatialPixels: async () => {
     const { projectSpatialMesh } =
-      await import('../../../apps/web/src/cp-workspace/folded/folded3dSpatialScene');
+      await import('../../../apps/web/src/paper3d/folded3dSpatialScene');
     const { pickSpread, barycentric } = await import('@oristudio/layer-spread');
     const mesh = posedSpatialMesh(figure(), data.render, null)!;
     const view = folded3dSceneCamera(camera, mesh, size);
@@ -268,12 +262,8 @@ Object.assign(window, {
           [1, 0],
           [0, -1],
           [0, 1],
-        ].map(
-          ([dx, dy]) =>
-            pickSpread(projected, [point[0] + dx!, point[1] + dy!])?.face
-        );
-        if (picks[0] === undefined || picks.some((p) => p !== picks[0]))
-          continue;
+        ].map(([dx, dy]) => pickSpread(projected, [point[0] + dx!, point[1] + dy!])?.face);
+        if (picks[0] === undefined || picks.some((p) => p !== picks[0])) continue;
         gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
         const actual = pixel[0]! + 256 * pixel[1]! - 1;
         checked++;
@@ -317,11 +307,7 @@ Object.assign(window, {
         return false;
       const a = m.candidates.find((c) => c.face === m.expected),
         b = m.candidates.find((c) => c.face === m.actual);
-      return (
-        a &&
-        b &&
-        (Math.abs(a.depth - b.depth) * far * near) / (far - near) < 2e-5
-      );
+      return a && b && (Math.abs(a.depth - b.depth) * far * near) / (far - near) < 2e-5;
     });
     gpu.dispose();
     return {
@@ -337,10 +323,7 @@ Object.assign(window, {
     const view = folded3dSceneCamera(camera, mesh, size);
     return new Promise((resolve, reject) => {
       const worker = new Worker(
-        new URL(
-          '../../../apps/web/src/layer-spread/spatialCapture.worker.ts',
-          import.meta.url
-        ),
+        new URL('../../../apps/web/src/layer-spread/spatialCapture.worker.ts', import.meta.url),
         { type: 'module' }
       );
       worker.onmessage = ({ data }) => {

@@ -9,6 +9,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     AnchoredFold, AnchoredRefused, Axiom, AxiomCandidate, Direction, Extent, FoldLine, Landmarks,
     LineRefusal, PlainFold, Seed, Sheet, SheetSegment, Side, StartSide, State,
@@ -1160,7 +1161,7 @@ fn the_construction_is_the_axiom_in_the_model_frame() {
         s.axiom_candidates(&off),
         Err(LineRefusal::PointOffPaper { point: [1.5, 0.0] })
     );
-    let short = seg([0.1, 0.1], [0.1, 0.1005]);
+    let short = seg([0.1, 0.1], [0.1, 0.1 + 0.5 * MIN_FEATURE]);
     assert_eq!(
         s.axiom_candidates(&Axiom::O4 {
             p: [0.2, 0.2],

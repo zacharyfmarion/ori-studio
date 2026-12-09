@@ -1314,10 +1314,20 @@ the way if a sliver ever flips.
   on a sliver. If B breaks the budget on any of the four diagrams, the
   numbers go to Zach. (18.0 then tested A, and found it exact; above.)
 
-**R3-16b. Whether the revealed layers carry creases. DECIDED: A**, for
-now. Zach, 2026-10-08: "sounds good". A step's
-stored scene has the creases of the faces that show, cut where they are
-covered, and nothing of the faces wholly buried.
+**R3-16b. Whether the revealed layers carry creases. DECIDED: B**
+(reopened 2026-11-29; A from 2026-10-08, Zach: "sounds good"). Zach, on a
+window that showed a revealed face bare: "shouldn't the enlarged view be
+showing the aux creases on that face though?", then "can we just fix all the
+stuff in one PR?". As built: every flat capture keeps each face's own aux
+creases in `paperFaces.creases`, on the unspread picture with the ends erode
+pulls back (always written, so an older capture is told apart). A window
+draws each face it shows followed by its creases, moved by the face's spread,
+in a piece per triangle under a Default spread; they snap as the picture's
+own creases do. A step captured before has none until it is refreshed, and an
+x-rayed one is offered Refresh while it reads current. The new field locks
+such steps in an older build, as `triangles` and `drawn` already did. A
+step's stored scene has the creases of the faces that show, cut where they
+are covered, and nothing of the faces wholly buried.
 - A. No: faces in their side's colour with their edges, and no creases
   inside the window. A crease there is drawn by hand with a Line.
 - B. Yes: each face's own aux creases (the kernel's `aux_lines`, with their
@@ -1384,8 +1394,16 @@ the live fold at 0.3 opacity, and a close-up there shows only its ring.
 - **Recommended: A.** Its inside is the stored picture's, which a live pose
   is not, and A treats it as a close-up is treated there.
 
-**R3-20. A close-up whose area takes in a window. DECIDED: B**, under the
-standing instruction (2026-10-08).
+**R3-20. A close-up whose area takes in a window. DECIDED: A**
+(reopened 2026-12-08; B from 2026-10-08, under the standing instruction).
+Zach, on a close-up over a window three layers deep that showed the top
+layer: "x ray doesn't now show up inside of the close-up view, and it
+should". As built (`implementation-plans/xray-in-close-ups.md`): every
+surface's close-up paints the windows its area takes in, through the painter
+that surface hands `paintAnnotations` — the canvas through `useCloseUpInsides`
+— larger, its pens at their print weight, over the picture painted again and
+under the marks; a window wholly off its area is not painted there. Pose is
+unchanged: a close-up there is its rings.
 - A. Its inside is x-rayed too: the picture as the step draws it, window
   and all. That is X-ray in three more painters (the card's, the page's and
   the canvas's close-up insides).

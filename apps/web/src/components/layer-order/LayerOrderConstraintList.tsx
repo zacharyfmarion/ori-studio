@@ -2,8 +2,15 @@ import { memo, useId, useMemo, useRef, type MouseEvent, type PointerEvent } from
 import { Redo2, Trash2, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
-import { listControls, rowGroupsView, type LayerRowGroupView } from '../../layer-order/model/layerOrderSelectors';
-import type { LayerOrderAction, LayerOrderDialogState } from '../../layer-order/model/layerOrderState';
+import {
+  listControls,
+  rowGroupsView,
+  type LayerRowGroupView,
+} from '../../layer-order/model/layerOrderSelectors';
+import type {
+  LayerOrderAction,
+  LayerOrderDialogState,
+} from '../../layer-order/model/layerOrderState';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
@@ -28,7 +35,12 @@ function touched(event: PointerEvent): boolean {
  * which stays. A pointer's press (a click with a count) has no focus to keep.
  */
 function handFocus(event: MouseEvent<HTMLElement>, to: Element | null | undefined) {
-  if (event.detail === 0 && to instanceof HTMLElement && event.currentTarget.contains(document.activeElement)) to.focus();
+  if (
+    event.detail === 0 &&
+    to instanceof HTMLElement &&
+    event.currentTarget.contains(document.activeElement)
+  )
+    to.focus();
 }
 
 /** Undo's and Redo's keys as the registry resolves them now, so a rebinding shows. */
@@ -37,7 +49,10 @@ function useHistoryShortcuts(): { undo: string | undefined; redo: string | undef
   const defaultsSource = useShortcutStore((state) => state.defaultsSource);
   return useMemo(() => {
     const resolution = { overrides, defaultsSource };
-    return { undo: shortcutLabelForAction('edit.undo', resolution), redo: shortcutLabelForAction('edit.redo', resolution) };
+    return {
+      undo: shortcutLabelForAction('edit.undo', resolution),
+      redo: shortcutLabelForAction('edit.redo', resolution),
+    };
   }, [overrides, defaultsSource]);
 }
 
@@ -136,7 +151,10 @@ export const LayerOrderConstraintList = memo(function LayerOrderConstraintList({
       </div>
       {groups.length === 0 ? (
         <p className={styles.empty}>
-          {t('dialogs:layerOrder.list.empty', 'None yet. Each constraint you add is listed here as its sentence, in the order made.')}
+          {t(
+            'dialogs:layerOrder.list.empty',
+            'None yet. Each constraint you add is listed here as its sentence, in the order made.'
+          )}
         </p>
       ) : (
         <ul className={styles.rows} onPointerLeave={leave}>
@@ -182,23 +200,33 @@ function ConstraintRow({
     reason !== null && mark !== 'none'
       ? copy.reason(reason)
       : sentence.subject !== null
-        ? t('dialogs:layerOrder.list.reveal', 'Put {{face}} in the builder', { face: copy.letter(sentence.subject) })
+        ? t('dialogs:layerOrder.list.reveal', 'Put {{face}} in the builder', {
+            face: copy.letter(sentence.subject),
+          })
         : undefined;
   const dim = mark === 'not_applied';
-  const removeLabel = t('dialogs:layerOrder.list.remove', 'Remove {{sentence}}', { sentence: copy.clause(sentence) });
+  const removeLabel = t('dialogs:layerOrder.list.remove', 'Remove {{sentence}}', {
+    sentence: copy.clause(sentence),
+  });
 
   const parts = copy.sentenceParts().map((part, index) => {
     switch (part.kind) {
       case 'subject':
         return (
           <span key="subject" className={styles.lead}>
-            <LayerOrderFaceChip letter={copy.letter(sentence.subject)} gone={sentence.subject === null} dim={dim} />
+            <LayerOrderFaceChip
+              letter={copy.letter(sentence.subject)}
+              gone={sentence.subject === null}
+              dim={dim}
+            />
           </span>
         );
       case 'verb':
         return (
           <span key="verb" className={styles.verb} data-dim={dim || undefined} aria-hidden="true">
-            {sentence.verb === null ? t('dialogs:layerOrder.verb.against', 'against') : copy.verb(sentence.verb)}
+            {sentence.verb === null
+              ? t('dialogs:layerOrder.verb.against', 'against')
+              : copy.verb(sentence.verb)}
           </span>
         );
       case 'objects':

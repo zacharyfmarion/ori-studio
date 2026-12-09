@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import { foldStepGroups, isMergeableStep, runRelation, startingRuns, type FoldStepGroup } from './foldStepMerge';
+import {
+  foldStepGroups,
+  isMergeableStep,
+  runRelation,
+  startingRuns,
+  type FoldStepGroup,
+} from './foldStepMerge';
 
 /** A square's four corners: each mirrors the first. */
 const CORNERS: FoldStepGroup = {
@@ -24,7 +30,9 @@ describe('runRelation', () => {
   it('refuses a run with a step that repeats none before it in the run, and a run of one', () => {
     // c4 mirrors c1 and c3, not c2.
     expect(runRelation(CORNERS, 1, 3)).toBe('mirror');
-    expect(runRelation({ ...CORNERS, related: [[], ['mirror'], [null, null], []] }, 1, 2)).toBeNull();
+    expect(
+      runRelation({ ...CORNERS, related: [[], ['mirror'], [null, null], []] }, 1, 2)
+    ).toBeNull();
     expect(runRelation(CORNERS, 2, 2)).toBeNull();
     expect(runRelation(CORNERS, 0, 4)).toBeNull();
   });
@@ -54,19 +62,39 @@ describe('startingRuns', () => {
 });
 
 describe('isMergeableStep', () => {
-  const step = (kind: string) => ({ id: 's', parent: null, op: { kind } }) as unknown as FoldStepNode;
+  const step = (kind: string) =>
+    ({ id: 's', parent: null, op: { kind } }) as unknown as FoldStepNode;
 
-  it('takes any move of paper; a turn, a rotation, a collapse, an unfold to a step, a Repeat or a new layer order ends a group', () => {
-    for (const kind of ['valley', 'mountain', 'precrease', 'unfold', 'inside-reverse', 'squash', 'swivel']) {
+  it('takes any move of paper; a turn, a rotation, a 3D turn, a collapse, an unfold to a step, a Repeat or a new layer order ends a group', () => {
+    for (const kind of [
+      'valley',
+      'mountain',
+      'precrease',
+      'unfold',
+      'inside-reverse',
+      'squash',
+      'swivel',
+    ]) {
       expect(isMergeableStep(step(kind))).toBe(true);
     }
-    for (const kind of ['turn', 'rotate', 'cp-jump', 'unfold-to', 'repeat', 'adjust-order']) {
+    for (const kind of [
+      'turn',
+      'rotate',
+      'rotate-3d',
+      'cp-jump',
+      'collapse',
+      'unfold-to',
+      'repeat',
+      'adjust-order',
+    ]) {
       expect(isMergeableStep(step(kind))).toBe(false);
     }
   });
 
   it('takes no step a newer build wrote, and nothing', () => {
-    expect(isMergeableStep({ id: 'x', parent: null, unknown: { op: { kind: 'valley' } } })).toBe(false);
+    expect(isMergeableStep({ id: 'x', parent: null, unknown: { op: { kind: 'valley' } } })).toBe(
+      false
+    );
     expect(isMergeableStep(null)).toBe(false);
   });
 });

@@ -59,8 +59,9 @@ const storeActions = {
 const activateWorkspace = vi.fn();
 const frameModelBounds = vi.fn();
 const track = vi.fn();
-let placement: { bounds: { minX: number; minY: number; maxX: number; maxY: number } | null } | null =
-  null;
+let placement: {
+  bounds: { minX: number; minY: number; maxX: number; maxY: number } | null;
+} | null = null;
 
 vi.mock('../store/workspaceStore', () => ({
   useWorkspaceStore: { getState: () => storeActions },
@@ -81,7 +82,11 @@ vi.mock('../store/workspaceStore/oristudioCpRuntime', () => ({
 vi.mock('../analytics', () => ({ track: (...args: unknown[]) => track(...args) }));
 
 const detectClient = {
-  modelStatus: vi.fn(async () => ({ manifest: manifest(), version: modelVersion(), installed: true })),
+  modelStatus: vi.fn(async () => ({
+    manifest: manifest(),
+    version: modelVersion(),
+    installed: true,
+  })),
   loadModel: vi.fn(async () => manifest()),
   autoRectifyImage: vi.fn(async () => rectifiedImage()),
   manualRectifyImage: vi.fn(async () => rectifiedImage()),
@@ -101,23 +106,25 @@ vi.mock('./cpDetectModelState', async (importOriginal) => {
   const original = await importOriginal<typeof import('./cpDetectModelState')>();
   return {
     ...original,
-    loadDetectorModel: vi.fn(async (client: { modelStatus: () => Promise<{ manifest: unknown; installed: boolean }> }) => {
-      const status = await client.modelStatus();
-      return {
-        registry: { schema: 'oristudio/cp-detect-model-registry/v1', families: {} },
-        active: modelVersion(),
-        manifest: status.manifest,
-        installed: status.installed,
-        update: null,
-      };
-    }),
+    loadDetectorModel: vi.fn(
+      async (client: { modelStatus: () => Promise<{ manifest: unknown; installed: boolean }> }) => {
+        const status = await client.modelStatus();
+        return {
+          registry: { schema: 'oristudio/cp-detect-model-registry/v1', families: {} },
+          active: modelVersion(),
+          manifest: status.manifest,
+          installed: status.installed,
+          update: null,
+        };
+      }
+    ),
   };
 });
 
 vi.mock('../platform/fileService', () => ({
   getFileService: () => ({
     openBinaryFile: async () => ({
-    openBinaryFiles: vi.fn(async () => null),
+      openBinaryFiles: vi.fn(async () => null),
       bytes: new Uint8Array([1, 2, 3]),
       name: 'crane.png',
       path: null,
@@ -553,14 +560,27 @@ describe('CpDetectImportModal recognize-then-solve', () => {
   it('imports the reconstructed AUX preview instead of moving old split vertices', async () => {
     detectClient.recognizeRectifiedFold.mockResolvedValue(recognition(diagnostics(0)));
     const preview = {
-      vertices_coords: [[0, 0.5], [0.45, 0.5], [1, 0.5]],
-      edges_vertices: [[0, 1], [1, 2]], edges_assignment: ['F', 'F'],
+      vertices_coords: [
+        [0, 0.5],
+        [0.45, 0.5],
+        [1, 0.5],
+      ],
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+      ],
+      edges_assignment: ['F', 'F'],
     };
-    runCpExactSolve.mockResolvedValue({ ...solveResult(ambiguousOutcome(), null), previewFold: preview });
+    runCpExactSolve.mockResolvedValue({
+      ...solveResult(ambiguousOutcome(), null),
+      previewFold: preview,
+    });
     await reachReviewStage();
     click('Add improved result');
     await settle();
-    const [{ text }] = storeActions.importAddOristudioCpText.mock.calls[0] as unknown as [{ text: string }];
+    const [{ text }] = storeActions.importAddOristudioCpText.mock.calls[0] as unknown as [
+      { text: string },
+    ];
     expect(JSON.parse(text)).toEqual(preview);
   });
 
@@ -592,20 +612,26 @@ describe('CpDetectImportModal recognize-then-solve', () => {
     expect(options.run).toEqual({ kind: 'detect-import', targetId: expect.any(String) });
   });
 
-  it.each([[20, 25], [50, 10]])('bounds the solve after %s seconds of compact recognition', async (recognitionSeconds, budget) => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
-    detectClient.recognizeRectifiedFold.mockImplementation(async () => {
-      now.mockReturnValue(1000 + recognitionSeconds * 1000);
-      return recognition(diagnostics(0), undefined, undefined, manifest(true));
-    });
-    try {
-      await reachReviewStage();
-      const [, options] = runCpExactSolve.mock.calls[0] as [unknown, Record<string, unknown>];
-      expect(options).toMatchObject({ timeoutSeconds: budget, recognitionFallback: true });
-    } finally {
-      now.mockRestore();
+  it.each([
+    [20, 25],
+    [50, 10],
+  ])(
+    'bounds the solve after %s seconds of compact recognition',
+    async (recognitionSeconds, budget) => {
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+      detectClient.recognizeRectifiedFold.mockImplementation(async () => {
+        now.mockReturnValue(1000 + recognitionSeconds * 1000);
+        return recognition(diagnostics(0), undefined, undefined, manifest(true));
+      });
+      try {
+        await reachReviewStage();
+        const [, options] = runCpExactSolve.mock.calls[0] as [unknown, Record<string, unknown>];
+        expect(options).toMatchObject({ timeoutSeconds: budget, recognitionFallback: true });
+      } finally {
+        now.mockRestore();
+      }
     }
-  });
+  );
 
   /**
    * The recognized creases go on screen while the solve runs, rather than a
@@ -615,12 +641,14 @@ describe('CpDetectImportModal recognize-then-solve', () => {
   it('shows the recognized creases and the named stage while solving', async () => {
     detectClient.recognizeRectifiedFold.mockResolvedValue(recognition(diagnostics(0)));
     let release: ((value: unknown) => void) | null = null;
-    runCpExactSolve.mockImplementation((_input: unknown, options: { onStage?: (s: string) => void }) => {
-      options.onStage?.('geometry');
-      return new Promise((resolve) => {
-        release = resolve;
-      });
-    });
+    runCpExactSolve.mockImplementation(
+      (_input: unknown, options: { onStage?: (s: string) => void }) => {
+        options.onStage?.('geometry');
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      }
+    );
 
     await reachReviewStage();
     expect(bodyText()).toContain('Solving geometry');
@@ -639,11 +667,13 @@ describe('CpDetectImportModal recognize-then-solve', () => {
 
   it('names the refinement stage when the solver reaches it', async () => {
     detectClient.recognizeRectifiedFold.mockResolvedValue(recognition(diagnostics(0)));
-    runCpExactSolve.mockImplementation((_input: unknown, options: { onStage?: (s: string) => void }) => {
-      options.onStage?.('geometry');
-      options.onStage?.('refinement');
-      return new Promise(() => {});
-    });
+    runCpExactSolve.mockImplementation(
+      (_input: unknown, options: { onStage?: (s: string) => void }) => {
+        options.onStage?.('geometry');
+        options.onStage?.('refinement');
+        return new Promise(() => {});
+      }
+    );
 
     await reachReviewStage();
     expect(bodyText()).toContain('Refining to fold precision');
@@ -741,9 +771,9 @@ describe('CpDetectImportModal stopping the solve', () => {
     holdSolveOpen(false);
     await reachReviewStage();
 
-    expect(
-      document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.disabled
-    ).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.disabled).toBe(
+      true
+    );
   });
 
   function runTargetId(): string {
@@ -1360,9 +1390,17 @@ describe('CpDetectImportModal crop editing', () => {
   beforeEach(() => {
     // jsdom lays nothing out: the image is 100 × 100 CSS pixels at the origin, so
     // a pointer at (50, 50) is the middle of the 64 px source image.
-    HTMLElement.prototype.getBoundingClientRect = vi.fn(
-      () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })
-    ) as never;
+    HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 100,
+      right: 100,
+      bottom: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })) as never;
   });
 
   it('has no Update Crop button: the crop re-rectifies itself when a corner is let go', async () => {
@@ -1669,12 +1707,17 @@ describe('CpDetectImportModal snap to grid', () => {
   }
 
   function addedCoordinates(call = 0): number[][] {
-    const [{ text }] = storeActions.importAddOristudioCpText.mock.calls[call] as unknown as [{ text: string }];
+    const [{ text }] = storeActions.importAddOristudioCpText.mock.calls[call] as unknown as [
+      { text: string },
+    ];
     return JSON.parse(text).vertices_coords;
   }
 
   function exactOutcome(stopReason: string, adopted: boolean): CpExactSolveOutcome {
-    return { ...solvedOutcome(), gridSnap: { adopted, stopReason, cells: 16 } } as CpExactSolveOutcome;
+    return {
+      ...solvedOutcome(),
+      gridSnap: { adopted, stopReason, cells: 16 },
+    } as CpExactSolveOutcome;
   }
 
   it('is offered only for a pattern that reads as box-pleated', async () => {
@@ -1700,7 +1743,10 @@ describe('CpDetectImportModal snap to grid', () => {
       [0, 0],
       [0.5, 0.5],
     ]);
-    expect(track).toHaveBeenCalledWith('cp detect imported', expect.objectContaining({ grid_snap: 'on' }));
+    expect(track).toHaveBeenCalledWith(
+      'cp detect imported',
+      expect.objectContaining({ grid_snap: 'on' })
+    );
 
     await reachReviewStage();
     flipSnap();
@@ -1713,7 +1759,10 @@ describe('CpDetectImportModal snap to grid', () => {
       [0, 0],
       [0.4985, 0.5],
     ]);
-    expect(track).toHaveBeenCalledWith('cp detect imported', expect.objectContaining({ grid_snap: 'off' }));
+    expect(track).toHaveBeenCalledWith(
+      'cp detect imported',
+      expect.objectContaining({ grid_snap: 'off' })
+    );
   });
 
   it('draws the grid behind the preview while it snaps, and not otherwise', async () => {
@@ -1737,7 +1786,9 @@ describe('CpDetectImportModal snap to grid', () => {
     detectClient.recognizeRectifiedFold.mockResolvedValue(recognition(diagnostics(0)));
     click('Detect');
     await settle();
-    expect(runCpExactSolve.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ gridSnap: false }));
+    expect(runCpExactSolve.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ gridSnap: false })
+    );
   });
 
   it('solves again when flipped on an exact answer it snapped, and flips back without solving', async () => {
@@ -1750,7 +1801,9 @@ describe('CpDetectImportModal snap to grid', () => {
     flipSnap();
     await settle();
     expect(runCpExactSolve).toHaveBeenCalledTimes(2);
-    expect(runCpExactSolve.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ gridSnap: false }));
+    expect(runCpExactSolve.mock.calls[1]?.[1]).toEqual(
+      expect.objectContaining({ gridSnap: false })
+    );
 
     flipSnap();
     await settle();
@@ -1760,7 +1813,9 @@ describe('CpDetectImportModal snap to grid', () => {
 
   it('does not solve again for an answer it left where it was', async () => {
     detectClient.recognizeRectifiedFold.mockResolvedValue(boxPleatRecognition(0));
-    runCpExactSolve.mockResolvedValue(solveResult(exactOutcome('already_on_grid', false), solvedFold()));
+    runCpExactSolve.mockResolvedValue(
+      solveResult(exactOutcome('already_on_grid', false), solvedFold())
+    );
     await reachReviewStage();
     flipSnap();
     await settle();
@@ -1769,9 +1824,13 @@ describe('CpDetectImportModal snap to grid', () => {
 
   it('says so when an exact answer would not fold flat on the grid', async () => {
     detectClient.recognizeRectifiedFold.mockResolvedValue(boxPleatRecognition(0));
-    runCpExactSolve.mockResolvedValue(solveResult(exactOutcome('not_exact_on_grid', false), solvedFold()));
+    runCpExactSolve.mockResolvedValue(
+      solveResult(exactOutcome('not_exact_on_grid', false), solvedFold())
+    );
     await reachReviewStage();
-    expect(bodyText()).toMatch(/It is not snapped to the 16 × 16 grid: on the grid it would no longer fold flat/);
+    expect(bodyText()).toMatch(
+      /It is not snapped to the 16 × 16 grid: on the grid it would no longer fold flat/
+    );
 
     // Off, there is nothing to explain.
     flipSnap();

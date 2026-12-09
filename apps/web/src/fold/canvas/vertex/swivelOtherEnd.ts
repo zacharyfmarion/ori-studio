@@ -8,8 +8,15 @@
  *
  * Pure: no React, no store, no engine.
  */
-import type { FoldSwivelOtherEndAnalysis, FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
-import type { FoldSwivelOtherEndTaken, FoldTakenLine, FoldToolState } from '../../tools/foldToolState';
+import type {
+  FoldSwivelOtherEndAnalysis,
+  FoldVertexAnalysed,
+} from '../../engine/foldEngineSquashWire';
+import type {
+  FoldSwivelOtherEndTaken,
+  FoldTakenLine,
+  FoldToolState,
+} from '../../tools/foldToolState';
 import { lineThrough, toPoint } from '../foldCanvasGeometry';
 import type { FoldPickIndex } from '../foldPicking';
 
@@ -18,16 +25,18 @@ export function swivelOtherEndOffered(
   tools: Pick<FoldToolState, 'tool' | 'swivelInput' | 'otherEnd'>,
   answer: FoldVertexAnalysed | null
 ): FoldSwivelOtherEndAnalysis | null {
-  if (tools.tool !== 'swivel' || tools.swivelInput !== 'valley-mountain' || tools.otherEnd) return null;
+  if (tools.tool !== 'swivel' || tools.swivelInput !== 'valley-mountain' || tools.otherEnd)
+    return null;
   const analysis = answer?.analysis;
-  return analysis?.kind === 'swivel-valley-mountain' ? analysis.other_end ?? null : null;
+  return analysis?.kind === 'swivel-valley-mountain' ? (analysis.other_end ?? null) : null;
 }
 
 /**
- * The first swivel taken as one of two, from its preview: its valley taken,
- * its mountain located now, the crease the engine says runs on, and that
- * crease's line on the folded pane — through the two vertices. Null while
- * there is no other end, or either line is not in.
+ * The first swivel taken as one of two, from its preview — the engine's
+ * answer for the op it folds: its valley taken, its mountain located now,
+ * the layer its valley is read on, the crease the engine says runs on, and
+ * that crease's line on the folded pane — through the two vertices. Null
+ * while there is no other end, or either line is not in.
  */
 export function swivelOtherEndTaken(
   index: FoldPickIndex | null,
@@ -37,8 +46,18 @@ export function swivelOtherEndTaken(
 ): FoldSwivelOtherEndTaken | null {
   const end = swivelOtherEndOffered(tools, answer);
   const analysis = answer?.analysis;
-  if (!index || !end || analysis?.kind !== 'swivel-valley-mountain' || !tools.takenLine || !located) return null;
-  const meetingLine = lineThrough(index.toScene(toPoint(analysis.vertex)), index.toScene(toPoint(end.vertex)));
+  if (!index || !end || analysis?.kind !== 'swivel-valley-mountain' || !tools.takenLine || !located)
+    return null;
+  const meetingLine = lineThrough(
+    index.toScene(toPoint(analysis.vertex)),
+    index.toScene(toPoint(end.vertex))
+  );
   if (!meetingLine) return null;
-  return { valley: tools.takenLine, mountain: located, shared: end.shared, meetingLine };
+  return {
+    valley: tools.takenLine,
+    mountain: located,
+    valleyOn: answer?.valley_on ?? 'front',
+    shared: end.shared,
+    meetingLine,
+  };
 }

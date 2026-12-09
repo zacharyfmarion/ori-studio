@@ -11,17 +11,13 @@ import type {
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
-import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../lib/simulatorOrbit';
+import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../paper3d/orbit/simulatorOrbit';
 import { foldedFigureBox } from '../adapters/cpFoldedToScene';
-import { defaultFolded3dCamera, folded3dFrameRadius } from './folded3dCamera';
-import { folded3dWindowView } from './folded3dWindow';
+import { defaultFolded3dCamera, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
+import { folded3dWindowView } from '../../paper3d/folded3dWindow';
 import { project3dScene } from './folded3dReproject';
 import { setFolded3dRenderModel, resetFolded3dRenderModels } from './folded3dRenderModels';
-import {
-  clearAllFolded3dOrbits,
-  folded3dOrbitCount,
-  getFolded3dOrbit,
-} from './folded3dRuntime';
+import { clearAllFolded3dOrbits, folded3dOrbitCount, getFolded3dOrbit } from './folded3dRuntime';
 import { useFoldedFigures } from './useFoldedFigures';
 
 /**
@@ -48,7 +44,7 @@ vi.mock('../../simulator/workerGpuSupport', async (importOriginal) => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );

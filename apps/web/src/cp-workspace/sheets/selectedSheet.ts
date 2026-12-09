@@ -31,7 +31,10 @@ export function resolveSelectedSheet(
  * whole: the crease pattern a fold of them came from. `null` when they are
  * empty, span more than one sheet, or include a line in no sheet.
  */
-export function sheetHoldingLines(index: CpSheetIndex | null | undefined, lineIds: readonly number[]): number | null {
+export function sheetHoldingLines(
+  index: CpSheetIndex | null | undefined,
+  lineIds: readonly number[]
+): number | null {
   if (!index || lineIds.length === 0) return null;
   const sheet = index.sheetOfLine(lineIds[0]!);
   if (sheet < 0) return null;

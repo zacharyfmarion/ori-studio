@@ -7,6 +7,7 @@ import {
   cpOriginLabel,
   creaseDiffLines,
   extentLabel,
+  foldAngleLabel,
   lineLabel,
   operationBadge,
   operationLabel,
@@ -134,11 +135,18 @@ export function FoldStepPane({
   const branchNotice = branch && (
     <Notice>
       {branch.at === 0
-        ? t('panels:fold.step.branchSheet', 'You are at the flat sheet: folding here starts a new branch.')
-        : t('panels:fold.step.branchStep', 'You are at step {{at}} of {{total}}: folding here starts a new branch.', {
-            at: branch.at,
-            total: branch.total,
-          })}
+        ? t(
+            'panels:fold.step.branchSheet',
+            'You are at the flat sheet: folding here starts a new branch.'
+          )
+        : t(
+            'panels:fold.step.branchStep',
+            'You are at step {{at}} of {{total}}: folding here starts a new branch.',
+            {
+              at: branch.at,
+              total: branch.total,
+            }
+          )}
     </Notice>
   );
   const pendingSection = pending && <PendingFold pending={pending} />;
@@ -162,6 +170,8 @@ export function FoldStepPane({
   const line = lineLabel(t, words);
   // A precrease says how much of its line it creased.
   const extent = extentLabel(t, words);
+  // A 3D step says how far its fold goes.
+  const foldAngle = foldAngleLabel(words);
   // A crimp names both its lines: the first, nearer the body, and the second beyond it.
   const secondLine = secondLineLabel(t, words);
   const title =
@@ -189,7 +199,11 @@ export function FoldStepPane({
         </FieldRow>
         {line !== null && (
           <FieldRow
-            label={secondLine !== null ? t('panels:fold.step.firstLine', 'First line') : t('panels:fold.step.line', 'Line')}
+            label={
+              secondLine !== null
+                ? t('panels:fold.step.firstLine', 'First line')
+                : t('panels:fold.step.line', 'Line')
+            }
             kind="static"
           >
             {line}
@@ -200,10 +214,27 @@ export function FoldStepPane({
             {secondLine}
           </FieldRow>
         )}
+        {foldAngle !== null && (
+          <FieldRow
+            label={t('panels:fold.step.foldAngle', 'Fold angle')}
+            kind="static"
+            help={t(
+              'panels:fold.step.foldAngleHelp',
+              'How far the fold goes: 180° folds it flat, 0° leaves it open.'
+            )}
+          >
+            {foldAngle}
+          </FieldRow>
+        )}
         {/* A vertex fold's own: a petal fold's hinge, a swivel's target and ridge. */}
         {words.op === 'vertex' &&
           vertexRows(t, words.form).map((row) => (
-            <FieldRow key={row.label} label={row.label} kind="static" {...(row.help ? { help: row.help } : {})}>
+            <FieldRow
+              key={row.label}
+              label={row.label}
+              kind="static"
+              {...(row.help ? { help: row.help } : {})}
+            >
               {row.value}
             </FieldRow>
           ))}
@@ -262,8 +293,14 @@ function SpreadSection({ spread }: { spread: FoldStepSpreadControls }) {
     spread.origin === 'own'
       ? t('panels:fold.step.spreadOwn', 'Set on this step. The steps after it take it too.')
       : spread.origin === 'earlier'
-        ? t('panels:fold.step.spreadEarlier', 'As an earlier step sets it. A change here applies from this step on.')
-        : t('panels:fold.step.spreadDefault', 'The default spread. A change here applies from this step on.');
+        ? t(
+            'panels:fold.step.spreadEarlier',
+            'As an earlier step sets it. A change here applies from this step on.'
+          )
+        : t(
+            'panels:fold.step.spreadDefault',
+            'The default spread. A change here applies from this step on.'
+          );
   return (
     <CollapsibleSection title={t('panels:fold.step.spread', 'Spread')} description={origin}>
       <LayerSpreadRows toggle={spread.toggle} spread={spread.spread} />
@@ -303,7 +340,10 @@ function StatusNotices({
       case 'brokenAbove':
         return (
           <Notice tone="warning">
-            {t('panels:fold.step.brokenAbove', 'A step before this one no longer folds, so this one cannot be shown.')}
+            {t(
+              'panels:fold.step.brokenAbove',
+              'A step before this one no longer folds, so this one cannot be shown.'
+            )}
           </Notice>
         );
       case 'locked':
@@ -412,7 +452,13 @@ function ChangeLines({ lines }: { lines: readonly string[] }) {
 }
 
 /** The crease pattern's creases by letter, labelled as counted from the front. */
-function CreaseCounts({ creases, startSide }: { creases: FoldCreaseCounts; startSide: FoldStartSide }) {
+function CreaseCounts({
+  creases,
+  startSide,
+}: {
+  creases: FoldCreaseCounts;
+  startSide: FoldStartSide;
+}) {
   const { t } = useTranslation();
   return (
     <CollapsibleSection
@@ -451,11 +497,18 @@ function CreaseCounts({ creases, startSide }: { creases: FoldCreaseCounts; start
 function PendingFold({ pending }: { pending: FoldPendingFold }) {
   const { t } = useTranslation();
   return (
-    <CollapsibleSection title={t('panels:fold.step.pending', 'Pending fold')} collapsible defaultOpen>
+    <CollapsibleSection
+      title={t('panels:fold.step.pending', 'Pending fold')}
+      collapsible
+      defaultOpen
+    >
       <p className={styles.pendingSentence}>{foldStepSentence(t, pending.words)}</p>
       {pending.refused ? (
         <p className={styles.pendingSentence}>
-          {t('panels:fold.step.pendingRefused', 'Resolve the issue in the tool window to see the creases it makes.')}
+          {t(
+            'panels:fold.step.pendingRefused',
+            'Resolve the issue in the tool window to see the creases it makes.'
+          )}
         </p>
       ) : (
         pending.diff && (

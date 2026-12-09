@@ -89,10 +89,7 @@ export interface PrecreaseExactness {
 }
 
 export type PrecreaseRefusalKind =
-  | 'non_rectangular'
-  | 'open_outline'
-  | 'non_simple_outline'
-  | 'degenerate_outline';
+  'non_rectangular' | 'open_outline' | 'non_simple_outline' | 'degenerate_outline';
 
 export interface PrecreaseRefusal {
   kind: PrecreaseRefusalKind;

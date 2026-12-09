@@ -1,7 +1,11 @@
 import { useCallback } from 'react';
 import type { FaceLetters } from '../../layer-order/engine/faceIndex';
+import { seenSide } from '../../layer-order/model/layerOrderHold';
 import { statusView } from '../../layer-order/model/layerOrderSelectors';
-import type { LayerOrderAction, LayerOrderDialogState } from '../../layer-order/model/layerOrderState';
+import type {
+  LayerOrderAction,
+  LayerOrderDialogState,
+} from '../../layer-order/model/layerOrderState';
 import { LayerOrderBuilder } from './LayerOrderBuilder';
 import { LayerOrderConstraintList } from './LayerOrderConstraintList';
 import type { LayerHintContext, LayerOrderCopy } from './layerOrderInspectorCopy';
@@ -24,9 +28,18 @@ export interface LayerOrderInspectorProps {
  * memoised past a pane hover; the builder is not, since its hint names the
  * face pointed at.
  */
-export function LayerOrderInspector({ state, dispatch, copy, letters, hint }: LayerOrderInspectorProps) {
+export function LayerOrderInspector({
+  state,
+  dispatch,
+  copy,
+  letters,
+  hint,
+}: LayerOrderInspectorProps) {
   const status = statusView(state);
-  const onStep = useCallback((direction: 'previous' | 'next') => dispatch({ type: 'step', direction }), [dispatch]);
+  const onStep = useCallback(
+    (direction: 'previous' | 'next') => dispatch({ type: 'step', direction }),
+    [dispatch]
+  );
   return (
     <>
       {status && (
@@ -35,11 +48,18 @@ export function LayerOrderInspector({ state, dispatch, copy, letters, hint }: La
           copy={copy}
           counting={state.solutions.runs}
           countDone={state.solutions.count?.done === true}
-          side={state.view.side}
+          // Named as Side reads it: from the held face's front (D5).
+          side={seenSide(state)}
           onStep={onStep}
         />
       )}
-      <LayerOrderBuilder state={state} dispatch={dispatch} copy={copy} letters={letters} hint={hint} />
+      <LayerOrderBuilder
+        state={state}
+        dispatch={dispatch}
+        copy={copy}
+        letters={letters}
+        hint={hint}
+      />
       <LayerOrderConstraintList state={state} dispatch={dispatch} copy={copy} />
     </>
   );

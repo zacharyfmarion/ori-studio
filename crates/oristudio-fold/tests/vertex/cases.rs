@@ -1058,3 +1058,196 @@ fn square_of(width: f64) -> State {
     )
     .unwrap_or_else(|e| panic!("{e}"))
 }
+
+// ---------------------------------------------------------------------------
+// Flaps the squash reads wider at one vertex (`compound::squash_wider`)
+
+/// [`pleated_walls`]' flap, in its construction's frame: the triangle the
+/// four plies lie over, its corner on the sheet's left edge (the spine's far
+/// end), the corner where the spine meets the hinge (the vertex) and the
+/// hinge's far end.
+pub const PLEAT_EDGE: Point = [0.0, 0.5];
+pub const PLEAT_VERTEX: Point = [0.5, 0.5];
+pub const PLEAT_HINGE_END: Point = [0.5, 0.0];
+
+/// A fan of four 45° wedges round the middle of the square's left edge,
+/// folded flat as a pleat — the top corner down onto the next wedge, the top
+/// half behind, the bottom corner up — so four plies lie over one triangle
+/// ([`PLEAT_EDGE`], [`PLEAT_HINGE_END`], [`PLEAT_VERTEX`]); then the paper
+/// beyond the triangle's right edge folded behind, every layer: the hinge.
+/// A flap whose walls are two plies each that do not nest: each outer ply is
+/// folded onto its own wall's inner one, on the triangle's diagonal edge,
+/// and only the inner two are joined across the opening, on its top edge
+/// (the spine). The top two share a crease, so the squash always read them
+/// as a two-layer flap, held off its hinge. `mirror` folds the mirror image
+/// in x ↦ 1 − x.
+pub fn pleated_walls(mirror: bool) -> State {
+    let at = |p: Point| m(mirror, p);
+    let s = pleat(&square(), &at);
+    let s = fold_seeded(
+        &s,
+        [at(PLEAT_EDGE), at(PLEAT_HINGE_END), at([0.05, 0.05])],
+        Direction::Valley,
+        Seed::All,
+    );
+    fold_seeded(
+        &s,
+        [at(PLEAT_HINGE_END), at([0.5, 1.0]), at([0.9, 0.4])],
+        Direction::Mountain,
+        Seed::All,
+    )
+}
+
+/// [`pleated_walls_across`]' frame: its construction's points (the
+/// square's, with the bottom edge slanting down to y = −0.3 at the left) on
+/// the unit sheet.
+pub fn pleat_across(p: Point) -> Point {
+    [p[0] / 1.3, (p[1] + 0.3) / 1.3]
+}
+
+/// [`pleated_walls`] on a sheet whose bottom edge slants, so the bottom
+/// corner's wedge runs on past the triangle's right edge: the hinge folded
+/// behind before that corner comes up, it leaves the top ply running on
+/// across the hinge, loose beyond it, the ply under it folded over it. Its
+/// points are [`pleat_across`]'s.
+pub fn pleated_walls_across() -> State {
+    let at = pleat_across;
+    let sheet = Sheet::polygon(vec![
+        at([0.0, -0.3]),
+        at([1.0, 0.3]),
+        at([1.0, 1.0]),
+        at([0.0, 1.0]),
+    ])
+    .unwrap_or_else(|e| panic!("{e}"));
+    let flat = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    let s = pleat(&flat, &at);
+    let s = fold_seeded(
+        &s,
+        [at(PLEAT_HINGE_END), at([0.5, 1.0]), at([0.9, 0.4])],
+        Direction::Mountain,
+        Seed::All,
+    );
+    let corner = at([0.05, -0.1]);
+    fold_seeded(
+        &s,
+        [at(PLEAT_EDGE), at(PLEAT_HINGE_END), corner],
+        Direction::Valley,
+        Seed::Depth {
+            at: corner,
+            layers: 1,
+        },
+    )
+}
+
+/// The pleat's first two folds: the top corner's wedge down onto the next
+/// one, then the top half behind.
+fn pleat(state: &State, at: &dyn Fn(Point) -> Point) -> State {
+    let s = fold_seeded(
+        state,
+        [at(PLEAT_EDGE), at([0.5, 1.0]), at([0.05, 0.95])],
+        Direction::Valley,
+        Seed::All,
+    );
+    fold_seeded(
+        &s,
+        [at(PLEAT_EDGE), at([1.0, 0.5]), at([0.5, 0.9])],
+        Direction::Mountain,
+        Seed::All,
+    )
+}
+
+/// How far from the corner [`kite_point`]'s point is folded over.
+pub const KITE_HINGE: f64 = 0.4;
+
+/// Where [`kite_point`]'s hinge meets its spine, the corner's bisector:
+/// the vertex its squash reads. `mirror` as for [`kite_point`].
+pub fn kite_vertex(mirror: bool) -> Point {
+    m(
+        mirror,
+        [KITE_HINGE, KITE_HINGE * (std::f64::consts::PI / 8.0).tan()],
+    )
+}
+
+/// The point of a kite: the square folded on its diagonal, both layers then
+/// on the corner's bisector, and the four-ply point folded over, every
+/// layer, square to the bottom edge [`KITE_HINGE`] from the corner. A flap
+/// whose walls nest — each ply wrapped round its mirror on the bisector,
+/// the spine — and whose lower wall is closed at the point, its two plies
+/// folded there on the diagonal: that fold of the wall on itself is no
+/// hinge, so the flap squashes only at the spine's other end, the vertex
+/// ([`kite_vertex`]). `mirror` folds the mirror image in x ↦ 1 − x.
+pub fn kite_point(mirror: bool) -> State {
+    let at = |p: Point| m(mirror, p);
+    let s = fold_seeded(
+        &square(),
+        [at([0.0, 0.0]), at([1.0, 1.0]), at([0.2, 0.8])],
+        Direction::Valley,
+        Seed::All,
+    );
+    let s = fold_seeded(
+        &s,
+        [
+            at([0.0, 0.0]),
+            at([1.0, (std::f64::consts::PI / 8.0).tan()]),
+            at([0.9, 0.6]),
+        ],
+        Direction::Valley,
+        Seed::All,
+    );
+    fold_seeded(
+        &s,
+        [
+            at([KITE_HINGE, 0.0]),
+            at([KITE_HINGE, 1.0]),
+            at([0.05, 0.01]),
+        ],
+        Direction::Valley,
+        Seed::All,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// A drawn hinge across walls of several plies (`compound::squash`)
+
+/// [`doubled_corner`]'s corner flap: the line its raw edge lies on, the
+/// hinge a folder draws, from the flap's corner on the bottom edge to its
+/// apex, where that edge meets the fold through the flap (the vertex).
+pub const CORNER_HINGE: [Point; 2] = [[0.5, 0.0], [0.5, 0.5]];
+pub const CORNER_VERTEX: Point = [0.5, 0.5];
+
+/// The square's bottom-right corner folded up onto the centre, then the
+/// square folded in half behind on the anti-diagonal, through the corner
+/// flap: four plies over the flap's front half, the triangle
+/// (`CORNER_HINGE[0]`, (0.75, 0.25), [`CORNER_VERTEX`]). Its walls nest on
+/// the anti-diagonal, the spine — the flap and the paper under it, each
+/// wrapped round its own half behind — but its top two plies share the
+/// corner's fold, so the squash reads them as a two-layer flap, held off
+/// its hinge by the fold behind. A synthetic stand-in for a model's corner
+/// flap doubled by the fold that halves the model, squashed about its raw
+/// edge. `mirror` folds the mirror image in x ↦ 1 − x.
+pub fn doubled_corner(mirror: bool) -> State {
+    let at = |p: Point| m(mirror, p);
+    let s = fold_seeded(
+        &square(),
+        [at([0.5, 0.0]), at([1.0, 0.5]), at([0.95, 0.05])],
+        Direction::Valley,
+        Seed::All,
+    );
+    fold_seeded(
+        &s,
+        [at([0.0, 1.0]), at([1.0, 0.0]), at([0.9, 0.9])],
+        Direction::Mountain,
+        Seed::All,
+    )
+}
+
+/// The valley squash of [`doubled_corner`]'s flap, named at `at` (a point of
+/// the unmirrored flap), about the hinge a folder draws along its raw edge
+/// ([`CORNER_HINGE`]).
+pub fn drawn_corner_squash(state: &State, mirror: bool, at: Point) -> Squash {
+    let [p, q] = CORNER_HINGE.map(|p| m(mirror, p));
+    Squash {
+        hinge: Some(line(p, q)),
+        ..squash_op(state, m(mirror, at), None)
+    }
+}

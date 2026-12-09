@@ -7,7 +7,14 @@ import { SQUARE_PAPER, type FoldOp } from '../../fold/document/foldSequenceDocum
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
-import { orderPairs, overlap, reflection, RepeatFailure, sheetRing } from '../../fold/repeat/repeatGeometry';
+import { withFlatScenes, type FlatScenes } from '../../fold/engine/foldFlatScenes.fixtures';
+import {
+  orderPairs,
+  overlap,
+  reflection,
+  RepeatFailure,
+  sheetRing,
+} from '../../fold/repeat/repeatGeometry';
 import { changedFaces, stepRelation, verifyMaterial } from '../../fold/repeat/repeatVerification';
 import { foldStepGroups, startingRuns, type FoldMergeStep } from './foldStepMerge';
 
@@ -17,19 +24,30 @@ import { foldStepGroups, startingRuns, type FoldMergeStep } from './foldStepMerg
  * as the session reads them, and grouped (`foldStepGroups`). Synthetic
  * sequences only. Skipped when the bridge has not been built.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 
-type Engine = ReturnType<typeof createFoldEngineCalls> & ReturnType<typeof createFoldEngineCompoundCalls>;
+type Engine = FlatScenes<
+  ReturnType<typeof createFoldEngineCalls> & ReturnType<typeof createFoldEngineCompoundCalls>
+>;
 type Step = FoldOp | 'turn';
 
-const valley = (through: [[number, number], [number, number]], moving: [number, number]): FoldOp => ({
+const valley = (
+  through: [[number, number], [number, number]],
+  moving: [number, number]
+): FoldOp => ({
   kind: 'valley',
   line: { via: 'free', through },
   moving,
   seed: { scope: 'all' },
 });
-const precrease = (through: [[number, number], [number, number]], moving: [number, number]): FoldOp => ({
+const precrease = (
+  through: [[number, number], [number, number]],
+  moving: [number, number]
+): FoldOp => ({
   kind: 'precrease',
   direction: 'valley',
   line: { via: 'free', through },
@@ -38,24 +56,102 @@ const precrease = (through: [[number, number], [number, number]], moving: [numbe
 });
 
 /** Fold and unfold in half, bottom to top. */
-const HALF = precrease([[0, 0.5], [1, 0.5]], [0.5, 0.1]);
+const HALF = precrease(
+  [
+    [0, 0.5],
+    [1, 0.5],
+  ],
+  [0.5, 0.1]
+);
 /** The cupboard fold: the bottom edge to the centre, then the top edge. */
-const BOTTOM = valley([[0, 0.25], [1, 0.25]], [0.5, 0.1]);
-const TOP = valley([[0, 0.75], [1, 0.75]], [0.5, 0.9]);
+const BOTTOM = valley(
+  [
+    [0, 0.25],
+    [1, 0.25],
+  ],
+  [0.5, 0.1]
+);
+const TOP = valley(
+  [
+    [0, 0.75],
+    [1, 0.75],
+  ],
+  [0.5, 0.9]
+);
 /** The cupboard-folded strip's two ends, a half turn apart: no mirror takes one onto the other. */
-const LEFT_END = valley([[0, 0.75], [0.5, 0.25]], [0.05, 0.3]);
-const RIGHT_END = valley([[0.5, 0.75], [1, 0.25]], [0.95, 0.7]);
+const LEFT_END = valley(
+  [
+    [0, 0.75],
+    [0.5, 0.25],
+  ],
+  [0.05, 0.3]
+);
+const RIGHT_END = valley(
+  [
+    [0.5, 0.75],
+    [1, 0.25],
+  ],
+  [0.95, 0.7]
+);
 /** Creases along two of a square's corner lines, left for the corners to fold along. */
-const BR_CREASE = precrease([[0.75, 0], [1, 0.25]], [0.95, 0.05]);
-const TL_CREASE = precrease([[0, 0.75], [0.25, 1]], [0.05, 0.95]);
+const BR_CREASE = precrease(
+  [
+    [0.75, 0],
+    [1, 0.25],
+  ],
+  [0.95, 0.05]
+);
+const TL_CREASE = precrease(
+  [
+    [0, 0.75],
+    [0.25, 1],
+  ],
+  [0.05, 0.95]
+);
 /** The four corners, each folded in by a quarter of the side. */
-const BR = valley([[0.75, 0], [1, 0.25]], [0.95, 0.05]);
-const BL = valley([[0, 0.25], [0.25, 0]], [0.05, 0.05]);
-const TL = valley([[0, 0.75], [0.25, 1]], [0.05, 0.95]);
-const TR = valley([[0.75, 1], [1, 0.75]], [0.95, 0.95]);
+const BR = valley(
+  [
+    [0.75, 0],
+    [1, 0.25],
+  ],
+  [0.95, 0.05]
+);
+const BL = valley(
+  [
+    [0, 0.25],
+    [0.25, 0],
+  ],
+  [0.05, 0.05]
+);
+const TL = valley(
+  [
+    [0, 0.75],
+    [0.25, 1],
+  ],
+  [0.05, 0.95]
+);
+const TR = valley(
+  [
+    [0.75, 1],
+    [1, 0.75],
+  ],
+  [0.95, 0.95]
+);
 /** Two corners folded past the centre: once down, one lies on the other. */
-const BL_DEEP = valley([[0, 0.6], [0.6, 0]], [0.05, 0.05]);
-const TR_DEEP = valley([[0.4, 1], [1, 0.4]], [0.95, 0.95]);
+const BL_DEEP = valley(
+  [
+    [0, 0.6],
+    [0.6, 0],
+  ],
+  [0.05, 0.05]
+);
+const TR_DEEP = valley(
+  [
+    [0.4, 1],
+    [1, 0.4],
+  ],
+  [0.95, 0.95]
+);
 
 let raw: { free(): void } | null = null;
 let engine: Engine | null = null;
@@ -82,7 +178,12 @@ function fold(steps: readonly Step[]): { states: number[]; scenes: FoldScene[] }
 
 /** The path as the merge reads it: step k folds from scene k to scene k + 1. */
 function path(steps: readonly Step[], scenes: readonly FoldScene[]): FoldMergeStep[] {
-  return steps.map((step, k) => ({ id: `s${k + 1}`, mergeable: step !== 'turn', before: scenes[k]!, after: scenes[k + 1]! }));
+  return steps.map((step, k) => ({
+    id: `s${k + 1}`,
+    mergeable: step !== 'turn',
+    before: scenes[k]!,
+    after: scenes[k + 1]!,
+  }));
 }
 
 /** Whether face `a` lies over face `b` in `scene`, read from its stacks; undefined where they share no stack. */
@@ -95,7 +196,9 @@ function over(scene: FoldScene, a: number, b: number): boolean | undefined {
 function sameLanding(x: FoldScene, y: FoldScene): boolean {
   if (changedFaces(x, y).length > 0 || changedFaces(y, x).length > 0) return false;
   const holding = (scene: FoldScene, ring: ReturnType<typeof sheetRing>) =>
-    scene.faces.flatMap((_, i) => (Math.abs(polygonArea(overlap(ring, sheetRing(scene, i)))) > 1e-12 ? [i] : []));
+    scene.faces.flatMap((_, i) =>
+      Math.abs(polygonArea(overlap(ring, sheetRing(scene, i)))) > 1e-12 ? [i] : []
+    );
   for (const key of orderPairs(x).keys()) {
     const [a, b] = key.split(':').map(Number) as [number, number];
     for (const i of holding(y, sheetRing(x, a)))
@@ -113,7 +216,10 @@ describe.skipIf(!available)('merging Fold steps a book draws as one', () => {
     module.initSync({ module: readFileSync(WASM) });
     const made = new module.FoldEngine();
     raw = made;
-    engine = { ...createFoldEngineCalls(made), ...createFoldEngineCompoundCalls(made) };
+    engine = withFlatScenes({
+      ...createFoldEngineCalls(made),
+      ...createFoldEngineCompoundCalls(made),
+    });
   });
   afterAll(() => {
     engine?.clear();

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, Bird, BookOpen, CirclePlay, Link2, PenTool, Plus } from 'lucide-react';
 import { trackDiagramTutorialOpened } from '../../analytics';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
-import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramExample';
+import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramTutorial';
 import { useOpenDiagramExample } from '../../diagram/example/useOpenDiagramExample';
 import { Button, ButtonLink } from '../ui/Button';
 import { externalAnchorProps } from '../ui/ExternalAnchor';
@@ -98,7 +98,10 @@ export function DiagramEmptyState({
               ? t('panels:diagram.empty.openingExample', 'Opening the example…')
               : t('panels:diagram.empty.openExample', 'Open the example crane')}
           </Button>
-          <ButtonLink variant="ghost" {...externalAnchorProps(DIAGRAM_TUTORIAL_URL, () => trackDiagramTutorialOpened())}>
+          <ButtonLink
+            variant="ghost"
+            {...externalAnchorProps(DIAGRAM_TUTORIAL_URL, () => trackDiagramTutorialOpened())}
+          >
             <CirclePlay size={15} aria-hidden="true" />
             {t('panels:diagram.empty.tutorial', 'Watch the walkthrough')}
             <ArrowUpRight size={13} aria-hidden="true" />

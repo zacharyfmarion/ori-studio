@@ -235,6 +235,14 @@
       "chosenOrderNeedsAttention": "This figure’s chosen layer order needs attention since the creases changed.",
       "chosenOrderNotApplied": "Chosen layer order isn’t applied",
       "chosenOrderTimedOut": "This figure’s chosen layer order couldn’t be checked in time.",
+      "heldFace": "Held face",
+      "heldFaceAsSaved": "As saved",
+      "heldFaceMiddle": "Middle of the paper",
+      "heldFaceNoIndex": "Finding its sheet…",
+      "heldFaceNoSheet": "Fold one sheet to pick the face that holds still",
+      "heldFacePick": "Pick",
+      "heldFacePicked": "Picked",
+      "heldFaceReset": "Hold the middle of the paper again",
       "layerConstraints_one": "1 constraint",
       "layerConstraints_other": "{{count}} constraints",
       "layerConstraintsAttention_one": "1 layer constraint needs attention",
@@ -521,6 +529,8 @@
       "front": "Front"
     },
     "foldModelAction": "Fold model",
+    "holdFaceAction": "Hold face still",
+    "holdMiddleAction": "Hold the middle of the paper",
     "inlineSimulation": {
       "addAction": "Add simulation window",
       "canvasAriaLabel": "Inline simulation. Drag to rotate.",
@@ -920,6 +930,8 @@
       "colorPurple": "Purple",
       "colorRed": "Red",
       "colorReference": "Reference",
+      "constantHead": "Constant Arrowhead Size",
+      "constantHeadHelp": "Keep the arrowhead full size, however short the arrow.",
       "corner": "Corner",
       "count_one": "{{count}} annotation",
       "count_other": "{{count}} annotations",
@@ -943,12 +955,12 @@
       "enlargeFixed": "Fixed",
       "enlargePrints": "Prints ×{{printed}}",
       "enlargePrintsBarely": "Prints only ×{{printed}} — draw a smaller area",
-      "enlargeReadoutFill": "Prints as large as its room allows, up to ×6 the area.",
+      "enlargeReadoutFill": "Prints about as large as the steps around it, up to ×6 the area.",
       "enlargeReadoutFixed": "Prints at {{size}} × the area’s printed size.",
       "enlargeRounded": "Rounded rectangle",
       "enlargeShape": "Shape",
       "enlargeSize": "Size",
-      "enlargeSizeHelp": "Fill prints the enlarged step as large as its room allows, up to six times the area. A fixed Size prints it that many times the area as it prints.",
+      "enlargeSizeHelp": "Fill prints the enlarged step about as large as the steps around it, as far as its room allows, up to six times the area. A fixed Size prints it that many times the area as it prints.",
       "enlargeTimes": "×{{size}}",
       "enlargeTimesLabel": "Times the area",
       "enlargeWhole": "Whole",
@@ -1109,6 +1121,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Crease pattern",
       "badgeFolded": "{{origin}} · Folded",
+      "badgeFolded3d": "{{origin}} · Folded · 3D",
       "card": "Step {{number}}",
       "cardMissing": "Step missing",
       "currentHint": "Already shows its step as it is",
@@ -1135,6 +1148,7 @@
         "mountainPrecreaseAllPlaces_one": "Mountain fold and unfold in {{count}} place.",
         "mountainPrecreaseAllPlaces_other": "Mountain fold and unfold in all {{count}} places.",
         "mountainPrecreaseBothSides": "Mountain fold and unfold on both sides.",
+        "mountainToAngle": "Mountain fold to {{angle}}.",
         "openSink": "Open sink.",
         "outsideCrimp": "Outside crimp.",
         "outsideReverse": "Outside reverse fold.",
@@ -1174,7 +1188,8 @@
         "valleyAllPlaces_one": "Valley fold in {{count}} place.",
         "valleyAllPlaces_other": "Valley fold in all {{count}} places.",
         "valleyBothSides": "Valley fold on both sides.",
-        "valleyPointsOntoLines": "Valley fold the points onto the two indicated lines."
+        "valleyPointsOntoLines": "Valley fold the points onto the two indicated lines.",
+        "valleyToAngle": "Valley fold to {{angle}}."
       },
       "join": "Join step {{first}} and step {{next}}",
       "joinMirror": "Join steps {{first}} and {{next}} into one step: they mirror each other.",
@@ -1342,6 +1357,10 @@
       "repackPage": "Re-pack Page",
       "steadiness": "Scale steadiness",
       "steadinessHelp": "How closely each page keeps to the size the page before it prints its steps at. Higher keeps the steps one size from page to page; lower lets each page fill itself.",
+      "stepNumbers": "Step numbers",
+      "stepNumbersBox": "At corner",
+      "stepNumbersHelp": "Where each step’s number goes: the top left corner of its box, or 5 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.",
+      "stepNumbersInk": "By drawing",
       "title": "Packing"
     },
     "pagePane": {
@@ -1349,11 +1368,13 @@
       "diagramTitle": "Title",
       "diagramTitleHelp": "The title block and the title tab print it, and exports are named after it.",
       "exportStyle": "Export style from Settings",
+      "facingPages": "Facing pages (print)",
       "firstPage": "First number",
       "firstPageSide": "First page",
       "firstPageSideFlowHint": "Which side of a printed spread page 1 falls on. Across each spread the path runs on over the spine, so a right-hand page starts at the bottom, where the left one ends. Page numbers print at the outer corners.",
       "firstPageSideHint": "Which side of a printed spread page 1 falls on. Page numbers print at the outer corners.",
       "flow": "Flow",
+      "flowContinuation": "Page flow",
       "flowHint": "Rows turn back at each end.",
       "grid": "Grid",
       "gridHint": "Rows read left to right.",
@@ -1395,6 +1416,7 @@
         "b5Jis": "B5 (JIS)",
         "letter": "US Letter"
       },
+      "stackedPages": "Stacked pages (PDF)",
       "stepsPerPage": "Steps per page",
       "style": "Style",
       "styleHint": "Ink and pens change on every step at once. A 3D step takes a new light when it is refreshed.",
@@ -1459,9 +1481,7 @@
         "noPattern": "No step is linked to a crease pattern",
         "stepNoPattern": "Step {{number}} has no crease pattern",
         "stepNoPicture": "Step {{number}} has no picture yet"
-      },
-      "zoomSplitStep": "Step {{step}} is on the page after the area it enlarges, on step {{area}}. Start a New Page Here on step {{area}} keeps them together.",
-      "zoomSplitSteps": "Steps {{steps}} are each on the page after the area they enlarge. Start a New Page Here on steps {{areas}} keeps them together."
+      }
     },
     "picker": {
       "cancel": "Cancel",
@@ -1574,6 +1594,13 @@
       "foldPercent": "Fold percent",
       "foldStep": "Fold a Step",
       "front": "Front",
+      "heldFace": "Held face",
+      "heldFaceAutoHint": "Holds the same face as Edit",
+      "heldFacePick": "Pick",
+      "heldFacePickedHint": "Holds a face picked for this step",
+      "heldFacePickHint": "Choose the face that stays put, in the Layer order dialog",
+      "heldFaceReset": "Reset",
+      "heldFaceResetHint": "Hold the same face as Edit again",
       "lastSolution": "This is its last layer order",
       "layerOrder": "Layer order",
       "layerOrderNone": "None",
@@ -1598,6 +1625,8 @@
       "rotateLeft": "Rotate Left",
       "rotateRight": "Rotate Right",
       "rotation": "Rotation",
+      "rotationExact": "Exact rotation, in degrees",
+      "rotationExactHint": "Type an exact angle",
       "setUpright": "Set Upright",
       "setUprightNeedsView": "Its live view isn’t showing, so there is no up to set",
       "show": "Show",
@@ -1643,6 +1672,8 @@
       "spreadUp": "Deeper layers up",
       "spreadUpLeft": "Deeper layers up and left",
       "spreadUpRight": "Deeper layers up and right",
+      "stopStraight": "Straight: {{angle}}",
+      "stopUpright": "Upright: {{angle}}",
       "turnOver": "Turn Over",
       "upright": "Upright",
       "uprightNone": "This fold has no mirror axis to stand on",
@@ -1915,11 +1946,24 @@
       "flatCreasesTitle": "Draw the flat creases on the paper: precreases, and folds unfolded again",
       "folded": "Folded",
       "foldedLabel": "The folded form. Click its points and creases to locate a fold; drag to pan, scroll to zoom.",
+      "foldedLabel3d": "The folded model in 3D. Drag to turn it, {{modifier}}-drag or middle-drag to pan, scroll to zoom.",
       "spreadLayers": "Spread layers",
       "spreadLayersTitle": "Spread the folded layers apart, as a diagram draws them, on this step and the ones after it",
       "stepCreases": "Step creases",
       "stepCreasesTitle": "Draw the creases the step on show made in bold, as its instruction",
-      "toolbar": "Fold view"
+      "toolbar": "Fold view",
+      "view3d": {
+        "facePaper": "Face this paper",
+        "facePaperTitle": "Turn to look straight at the paper in the middle of the view",
+        "menu": "3D view",
+        "reset": "Reset view",
+        "resetTitle": "Tilt back to the step’s own view, toward its newest raised flap",
+        "resetTopTitle": "Tilt back to the step’s own view, straight down at the model",
+        "resetTurnTitle": "Tilt back to the turned model’s own view, from the front and above",
+        "top": "Top view",
+        "topTitle": "Look straight down at the model, as the step shows it"
+      },
+      "view3dUnavailable": "This browser cannot draw the model in 3D"
     },
     "collapse": {
       "changed": "Update available. This step still uses its saved CP revision.",
@@ -2016,9 +2060,13 @@
         "noMovingSide": "No paper lies on the side of the mirrored line that would move.",
         "noRoot": "The mirrored references give no fold line on the paper as it is folded.",
         "noSide": "Nothing says which side of the mirrored line moves.",
+        "notHinge": "The crease the mirrored fold turns about does not join the paper it would move to paper that stays.",
         "nothingStays": "Every layer is on the moving side of the mirrored line, so nothing would stay put.",
+        "notInPlane": "A point the mirrored fold is located from is not on the paper being folded.",
         "offPaper": "A point or edge the mirrored line is located from does not lie on the paper as it is folded now.",
+        "paperHeld": "Paper the mirrored fold would move is still joined to paper that stays, along a crease off the mirrored line.",
         "pickAgain": "The spot the mirrored fold picks is not inside a layer on the moving side.",
+        "placedParent": "The mirrored operation needs flat paper, and the paper it would fold stands up out of flat.",
         "pointsTooClose": "The mirrored line’s two points land in the same place on the folded paper, so they make no line.",
         "wrongCrease": "The mirrored line does not run along a folded edge to unfold, or a flat crease to refold."
       },
@@ -2055,6 +2103,7 @@
       "stopped": "Stopped before the repeat was ready. No steps were added.",
       "swivelBehind": "On the other side, this swivel’s valley and mountain lie on the layer behind. Turn the model over and make the swivel there.",
       "to": "End with",
+      "turn3d": "This range includes a turn of the 3D model, which cannot yet be mirrored. Choose a range without it.",
       "unavailable": "The source states are unavailable or changed. Wait for replay, then reopen Repeat.",
       "unsupported": "This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.",
       "update": "Update from source steps",
@@ -2088,6 +2137,13 @@
     },
     "sentence": {
       "adjustOrder": "Adjust the layer order, with no new crease.",
+      "angle": {
+        "flat": "Fold the flap flat.",
+        "further": "Fold the flap to {{angle}}.",
+        "open": "Open the flap to {{angle}}.",
+        "over": "Fold the flap over to the other side, to {{angle}}.",
+        "stop": "{{sentence}} Stop at {{angle}}."
+      },
       "behind": {
         "petal": "Petal-fold the flap behind.",
         "petalScores": "Petal-fold the flap behind, creasing its hinge as it lifts.",
@@ -2105,6 +2161,7 @@
       },
       "closedSink": "Closed-sink the point: push its tip in, its layers kept together.",
       "collapse": "Collapse along the saved crease pattern.",
+      "collapseCreases": "Collapse along existing creases.",
       "cpJump": "Collapse into the imported crease pattern.",
       "crimp": {
         "inside": {
@@ -2548,83 +2605,142 @@
           "flaps_other": "Mountain fold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "Mountain fold square to {{b}}, pivoting on {{a}}, to {{angle}}.",
+          "depth_one": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o5": {
+          "all": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.",
+          "depth_one": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o6": {
+          "all": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.",
+          "depth_one": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o7": {
+          "all": "Mountain fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.",
+          "depth_one": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "towards": {
+          "all": "Mountain fold {{a}} towards {{b}}, to {{angle}}.",
+          "depth_one": "Mountain fold {{a}} towards {{b}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold {{a}} towards {{b}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "Mountain fold and unfold along the existing crease, through all layers.",
           "depth_one": "Mountain fold and unfold along the existing crease, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold along the existing crease, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold along the existing crease, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold along the existing crease, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold along the existing crease, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold along the existing crease, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold along the existing crease, creasing only the {{count}} layers shown."
         },
         "free": {
           "all": "Mountain fold and unfold along the line drawn, through all layers.",
           "depth_one": "Mountain fold and unfold along the line drawn, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold along the line drawn, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold along the line drawn, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold along the line drawn, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold along the line drawn, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold along the line drawn, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold along the line drawn, creasing only the {{count}} layers shown."
         },
         "o1": {
           "all": "Mountain fold and unfold along the line joining {{a}} and {{b}}, through all layers.",
           "depth_one": "Mountain fold and unfold along the line joining {{a}} and {{b}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold along the line joining {{a}} and {{b}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold along the line joining {{a}} and {{b}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold along the line joining {{a}} and {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold along the line joining {{a}} and {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold along the line joining {{a}} and {{b}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold along the line joining {{a}} and {{b}}, creasing only the {{count}} layers shown."
         },
         "o2": {
           "all": "Mountain fold and unfold, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o2Half": {
           "all": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o3": {
           "all": "Mountain fold and unfold, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o3Half": {
           "all": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o4": {
           "all": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, through all layers.",
           "depth_one": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the {{count}} layers shown."
         },
         "o5": {
           "all": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, through all layers.",
           "depth_one": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the {{count}} layers shown."
         },
         "o6": {
           "all": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, through all layers.",
           "depth_one": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the {{count}} layers shown."
         },
         "o7": {
           "all": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, through all layers.",
           "depth_one": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the bottom layer.",
           "depth_other": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the bottom {{count}} layers.",
           "flaps_one": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the flap shown.",
-          "flaps_other": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the layer shown.",
+          "layers_other": "Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the {{count}} layers shown."
         }
       },
       "openSink": "Open-sink the point: push its tip in, turning every layer inside out.",
@@ -2715,6 +2831,33 @@
       "tuckMountain": "Mountain fold and tuck the flap in at the back, over the chosen layer.",
       "tuckValley": "Valley fold and tuck the flap in, under the chosen layer.",
       "turn": "{{turn}}.",
+      "turn3d": {
+        "back": "Rotate: tilt {{frontBack}}° toward the back.",
+        "backCcw": "Rotate: tilt {{frontBack}}° toward the back, spin {{spin}}° counterclockwise.",
+        "backCw": "Rotate: tilt {{frontBack}}° toward the back, spin {{spin}}° clockwise.",
+        "backLeft": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the left.",
+        "backLeftCcw": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the left, spin {{spin}}° counterclockwise.",
+        "backLeftCw": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the left, spin {{spin}}° clockwise.",
+        "backRight": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the right.",
+        "backRightCcw": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the right, spin {{spin}}° counterclockwise.",
+        "backRightCw": "Rotate: tilt {{frontBack}}° toward the back, {{leftRight}}° toward the right, spin {{spin}}° clockwise.",
+        "front": "Rotate: tilt {{frontBack}}° toward the front.",
+        "frontCcw": "Rotate: tilt {{frontBack}}° toward the front, spin {{spin}}° counterclockwise.",
+        "frontCw": "Rotate: tilt {{frontBack}}° toward the front, spin {{spin}}° clockwise.",
+        "frontLeft": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the left.",
+        "frontLeftCcw": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the left, spin {{spin}}° counterclockwise.",
+        "frontLeftCw": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the left, spin {{spin}}° clockwise.",
+        "frontRight": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the right.",
+        "frontRightCcw": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the right, spin {{spin}}° counterclockwise.",
+        "frontRightCw": "Rotate: tilt {{frontBack}}° toward the front, {{leftRight}}° toward the right, spin {{spin}}° clockwise.",
+        "left": "Rotate: tilt {{leftRight}}° toward the left.",
+        "leftCcw": "Rotate: tilt {{leftRight}}° toward the left, spin {{spin}}° counterclockwise.",
+        "leftCw": "Rotate: tilt {{leftRight}}° toward the left, spin {{spin}}° clockwise.",
+        "right": "Rotate: tilt {{leftRight}}° toward the right.",
+        "rightCcw": "Rotate: tilt {{leftRight}}° toward the right, spin {{spin}}° counterclockwise.",
+        "rightCw": "Rotate: tilt {{leftRight}}° toward the right, spin {{spin}}° clockwise.",
+        "slight": "Rotate slightly."
+      },
       "unfold": {
         "all": "Unfold along the existing crease, through all layers.",
         "bottom_one": "Unfold the bottom layer.",
@@ -2805,83 +2948,142 @@
           "flaps_other": "Valley fold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "Valley fold square to {{b}}, pivoting on {{a}}, to {{angle}}.",
+          "depth_one": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o5": {
+          "all": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.",
+          "depth_one": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o6": {
+          "all": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.",
+          "depth_one": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o7": {
+          "all": "Valley fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.",
+          "depth_one": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "towards": {
+          "all": "Valley fold {{a}} towards {{b}}, to {{angle}}.",
+          "depth_one": "Valley fold {{a}} towards {{b}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold {{a}} towards {{b}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "Valley fold and unfold along the existing crease, through all layers.",
           "depth_one": "Valley fold and unfold along the existing crease, folding only the top layer.",
           "depth_other": "Valley fold and unfold along the existing crease, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold along the existing crease, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold along the existing crease, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold along the existing crease, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold along the existing crease, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold along the existing crease, creasing only the {{count}} layers shown."
         },
         "free": {
           "all": "Valley fold and unfold along the line drawn, through all layers.",
           "depth_one": "Valley fold and unfold along the line drawn, folding only the top layer.",
           "depth_other": "Valley fold and unfold along the line drawn, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold along the line drawn, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold along the line drawn, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold along the line drawn, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold along the line drawn, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold along the line drawn, creasing only the {{count}} layers shown."
         },
         "o1": {
           "all": "Valley fold and unfold along the line joining {{a}} and {{b}}, through all layers.",
           "depth_one": "Valley fold and unfold along the line joining {{a}} and {{b}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold along the line joining {{a}} and {{b}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold along the line joining {{a}} and {{b}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold along the line joining {{a}} and {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold along the line joining {{a}} and {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold along the line joining {{a}} and {{b}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold along the line joining {{a}} and {{b}}, creasing only the {{count}} layers shown."
         },
         "o2": {
           "all": "Valley fold and unfold, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o2Half": {
           "all": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o3": {
           "all": "Valley fold and unfold, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o3Half": {
           "all": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, through all layers.",
           "depth_one": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown."
         },
         "o4": {
           "all": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, through all layers.",
           "depth_one": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the {{count}} layers shown."
         },
         "o5": {
           "all": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, through all layers.",
           "depth_one": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the {{count}} layers shown."
         },
         "o6": {
           "all": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, through all layers.",
           "depth_one": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the {{count}} layers shown."
         },
         "o7": {
           "all": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, through all layers.",
           "depth_one": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the top layer.",
           "depth_other": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the top {{count}} layers.",
           "flaps_one": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the flap shown.",
-          "flaps_other": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown."
+          "flaps_other": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown.",
+          "layers_one": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the layer shown.",
+          "layers_other": "Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the {{count}} layers shown."
         }
       }
     },
@@ -2946,6 +3148,8 @@
       "firstLine": "First line",
       "flat": "Flat",
       "flatHelp": "Folded once and unfolded: these lie flat now, and remember which way they went.",
+      "foldAngle": "Fold angle",
+      "foldAngleHelp": "How far the fold goes: 180° folds it flat, 0° leaves it open.",
       "hinge": "Hinge",
       "hingeHelp": "The line the flap lifts along: a crease already there, or the line through two points, which the fold creases through the top layer.",
       "imported": "Imported crease pattern: this step replaces the folded state with the pattern’s own.",
@@ -2979,6 +3183,8 @@
       "swivelKind": "Kind",
       "swivelKindInsideHelp": "The other layer’s strip folds under the rest of its layer, tucked between the two layers.",
       "swivelKindOpenHelp": "The other layer’s strip folds up over the rest of its layer, its back on show.",
+      "swivelValley": "Valley on",
+      "swivelValleyBehindHelp": "The valley is the crease on the layer behind the flap, as a diagram draws it past the front layer’s edge. The crease on the layer you see follows from it and the mountain.",
       "title": "Step {{number}}",
       "valley": "Valley",
       "valleyMountainHelp": "On the layer you see, the valley and the mountain that bound the flap, meeting on the folded edge. The crease on the layer behind follows from them.",
@@ -3007,6 +3213,7 @@
       "badgeImported": "Imported",
       "badgeInsideReverse": "Inside reverse",
       "badgeMountain": "Mountain",
+      "badgeMountainAngle": "Mountain {{angle}}",
       "badgeNewer": "Newer",
       "badgeOutsideReverse": "Outside reverse",
       "badgePetal": "Petal",
@@ -3017,6 +3224,7 @@
       "badgeSwivelInside": "Inside swivel",
       "badgeTuck": "Tuck",
       "badgeValley": "Valley",
+      "badgeValleyAngle": "Valley {{angle}}",
       "behind": {
         "petal": "Petal fold behind",
         "rabbitEar": "Rabbit ear behind",
@@ -3058,12 +3266,14 @@
       "reverses_other": "Refolds {{count}} precreases the other way",
       "ridgeEnd": "Toward the edge’s end",
       "ridgeFoot": "Square to the edge",
+      "rotate3d": "Rotate in 3D",
       "squash": "Squash fold",
       "squashHingeLine": "Drawn line",
       "swivel": "Swivel fold",
       "swivelInside": "Inside swivel",
       "swivelKindInside": "Inside",
       "swivelKindOpen": "Open",
+      "swivelValleyBehind": "Layer behind",
       "targetCrease": "Existing crease or edge",
       "targetLine": "Line through two points",
       "tuckMountain": "Mountain fold and tuck",
@@ -3104,6 +3314,16 @@
     "firstSolution": "Back to first solution",
     "firstSolutionShown": "This is its first solution",
     "flip": "Flip",
+    "holdStill": "Hold still",
+    "holdStillGone": "That folded model is gone, so no face was held still.",
+    "holdStillLost": "Layer order stopped unexpectedly, so nothing changed.",
+    "holdStillLostLoadOffline": "Layer order couldn’t load while offline, so nothing changed. Reconnect, then reload Ori Studio to try again.",
+    "holdStillLostLoadReload": "Layer order couldn’t load, so nothing changed. Reload Ori Studio to try again.",
+    "holdStillNoFigure": "Select a flat folded model to pick the face that holds still",
+    "holdStillNotDrawn": "The model couldn’t be folded holding that face still, so nothing changed.",
+    "holdStillNotFlat": "This folded model doesn’t fold flat now, so no face can be held still.",
+    "holdStillNotReady": "This folded model isn’t ready, so no face was held still.",
+    "holdStillOrderNotKept": "This model’s layer order couldn’t be kept with another face held still, so nothing changed.",
     "label": "Folded figure actions",
     "lastSolutionShown": "This is its last solution",
     "layerOrder": "Layer order…",

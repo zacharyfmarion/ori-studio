@@ -40,6 +40,28 @@ vi.mock('./renderer/reglRenderer', () => ({
     >,
 }));
 
+/**
+ * The Hold still pick, stood in for: not armed unless a test arms it, so every
+ * other case here sees the canvas as it always was. What it does with a click
+ * and a hover is `held/heldFacePick.test.ts`'s; here, only where the canvas
+ * routes them.
+ */
+const facePick = vi.hoisted(() => ({
+  armed: false,
+  /** Whether the armed pick claims a press, as over its figure's paper. */
+  claims: true,
+  hover: vi.fn(),
+  pick: vi.fn(),
+  clear: vi.fn(),
+}));
+vi.mock('./held/heldFacePick', () => ({
+  heldFacePickArmed: () => facePick.armed,
+  heldFacePickClaimsAt: () => facePick.armed && facePick.claims,
+  hoverHeldFacePickAt: facePick.hover,
+  pickHeldFaceAt: facePick.pick,
+  clearHeldFacePickHover: facePick.clear,
+}));
+
 const { CreasePatternWebglCanvas } = await import('./CreasePatternWebglCanvas');
 
 /** Viewport the canvas measures itself as; jsdom reports every rect as zero. */
@@ -310,9 +332,7 @@ describe('the canvas press pipeline the overlay hands presses back to', () => {
     );
     // Empty space: the press belongs to the object, so the canvas offers nothing
     // and the object keeps its own move cursor.
-    expect(
-      surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })
-    ).toBeNull();
+    expect(surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })).toBeNull();
   });
 
   it('offers its pan cursor over an image, where a modifier still pans', () => {
@@ -457,7 +477,6 @@ describe('pan against a focused folded figure', () => {
   });
 });
 
-
 /**
  * Move Vertex, at the wiring level. Its three rules all live in the pointer
  * effect and none of them are reachable from a unit test of `dragVertexTool`,
@@ -512,7 +531,12 @@ describe('the Move Vertex tool', () => {
     act(() => {
       canvas.dispatchEvent(
         new PointerEvent('pointerdown', {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, ...from,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+          ...from,
         })
       );
       canvas.dispatchEvent(
@@ -520,7 +544,12 @@ describe('the Move Vertex tool', () => {
       );
       canvas.dispatchEvent(
         new PointerEvent(end, {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0, ...to,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 0,
+          ...to,
         })
       );
     });
@@ -613,13 +642,20 @@ describe('the Move Vertex tool', () => {
     act(() => {
       canvas.dispatchEvent(
         new PointerEvent('pointerdown', {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
           ...clientOf(100, 100),
         })
       );
       canvas.dispatchEvent(
         new PointerEvent('pointermove', {
-          pointerId: 1, pointerType: 'mouse', buttons: 1, ...clientOf(140, 130),
+          pointerId: 1,
+          pointerType: 'mouse',
+          buttons: 1,
+          ...clientOf(140, 130),
         })
       );
     });
@@ -654,5 +690,135 @@ describe('the Move Vertex tool', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/**
+ * The Hold still pick at the wiring level (`implementation-plans/hold-still-face.md`,
+ * D3): while it is armed it takes the primary press ahead of every tool, a
+ * click in place picks at its model point, a drag picks nothing, the pointer's
+ * face is asked on every move, and the camera and the erase gesture keep
+ * their buttons.
+ */
+describe('the Hold still pick', () => {
+  beforeEach(() => {
+    facePick.armed = true;
+    facePick.claims = true;
+    facePick.hover.mockClear();
+    facePick.pick.mockClear();
+    facePick.clear.mockClear();
+  });
+
+  afterEach(() => {
+    facePick.armed = false;
+  });
+
+  /** The canvas, with what reaches a tool or the selection recorded. */
+  function mountRecording() {
+    const reached: unknown[] = [];
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          activeToolInputMode="drag-line"
+          activeToolClickAction={null}
+          activeToolOperationId="DrawCreaseFree"
+          onToolCommit={(commit) => reached.push(['commit', commit])}
+          onSelect={(hit) => reached.push(['select', hit])}
+          onBoxSelect={(...args) => reached.push(['box', args])}
+          onEraseBox={(points) => reached.push(['erase', points])}
+          onEraseLine={(id) => reached.push(['erase-line', id])}
+        />
+      )
+    );
+    const canvas = container!.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    canvas.hasPointerCapture = () => true;
+    return { canvas, reached };
+  }
+
+  function gesture(
+    canvas: HTMLCanvasElement,
+    from: { clientX: number; clientY: number },
+    to: { clientX: number; clientY: number },
+    button = 0
+  ) {
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons: button === 2 ? 2 : 1,
+          ...from,
+        })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons: 0,
+          ...to,
+        })
+      );
+    });
+  }
+
+  it('picks at a click’s model point, and no tool or selection sees it', () => {
+    const { canvas, reached } = mountRecording();
+    gesture(canvas, clientOf(40, 60), clientOf(40, 60));
+    expect(facePick.pick).toHaveBeenCalledTimes(1);
+    expect(facePick.pick).toHaveBeenCalledWith({ x: 40, y: 60 });
+    expect(reached).toEqual([]);
+  });
+
+  it('picks nothing on a drag, and still no tool sees it', () => {
+    const { canvas, reached } = mountRecording();
+    gesture(canvas, clientOf(40, 60), clientOf(90, 120));
+    expect(facePick.pick).not.toHaveBeenCalled();
+    expect(reached).toEqual([]);
+  });
+
+  it('asks for the face under the pointer as it moves', () => {
+    const { canvas } = mountRecording();
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', ...clientOf(30, 20) })
+      );
+    });
+    expect(facePick.hover).toHaveBeenLastCalledWith({ x: 30, y: 20 });
+  });
+
+  it('leaves the right button its erase, and the tool its press once the pick is off', () => {
+    const { canvas, reached } = mountRecording();
+    gesture(canvas, clientOf(100, 100), clientOf(100, 100), 2);
+    expect(facePick.pick).not.toHaveBeenCalled();
+    expect(reached).toEqual([['erase-line', 1]]);
+
+    facePick.armed = false;
+    gesture(canvas, clientOf(40, 60), clientOf(40, 60));
+    expect(facePick.pick).not.toHaveBeenCalled();
+  });
+
+  it('claims a primary press over its figure’s paper from a layer above, crease or none', () => {
+    mountRecording();
+    const surface = cpSurfacePress()!;
+    // Empty space, which an image beneath would otherwise keep.
+    expect(surface.pressClaim(pressAt(clientOf(100, 180)))).toBe('crease');
+    expect(surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })).toBe(
+      'pointer'
+    );
+    // Pan still outranks it.
+    expect(surface.pressClaim({ ...pressAt(clientOf(100, 180)), metaKey: true })).toBe('pan');
+    // Off its figure's paper the layer keeps its press.
+    facePick.claims = false;
+    expect(surface.pressClaim(pressAt(clientOf(100, 180)))).toBeNull();
   });
 });

@@ -57,7 +57,11 @@ beforeAll(async () => {
 function diagram(text = 'Fold in half.'): DiagramDocument {
   return insertSteps(
     createDiagram({ title: 'Crane' }),
-    [{ ...cpStep('step-a'), text }, { ...createStep(() => 'step-empty'), text: 'Nothing yet.' }, cpStep('step-b')],
+    [
+      { ...cpStep('step-a'), text },
+      { ...createStep(() => 'step-empty'), text: 'Nothing yet.' },
+      cpStep('step-b'),
+    ],
     0
   );
 }
@@ -79,8 +83,14 @@ beforeEach(() => {
     }
   );
   useSettingsStore.setState({ diagramExport: DEFAULT_DIAGRAM_EXPORT_SETTINGS });
-  saveBinaryFile = vi.fn(async (options: { suggestedName: string }) => ({ name: options.suggestedName, path: null }));
-  saveTextFile = vi.fn(async (options: { suggestedName: string }) => ({ name: options.suggestedName, path: null }));
+  saveBinaryFile = vi.fn(async (options: { suggestedName: string }) => ({
+    name: options.suggestedName,
+    path: null,
+  }));
+  saveTextFile = vi.fn(async (options: { suggestedName: string }) => ({
+    name: options.suggestedName,
+    path: null,
+  }));
   writePdf = vi.fn<PdfWriter>(async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]));
   dependencies = {
     load: async () => ({ fonts: FIXTURE_FONTS, subsetter }),
@@ -125,7 +135,9 @@ const exportButton = () => host.querySelector<HTMLButtonElement>('button[type="s
 const caption = () => host.querySelector('p[aria-live="polite"]')!.textContent;
 const notice = () => host.querySelector('[role="status"]')?.textContent ?? '';
 const radio = (name: string) =>
-  [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((card) => card.textContent?.includes(name))!;
+  [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((card) =>
+    card.textContent?.includes(name)
+  )!;
 
 async function click(element: HTMLElement) {
   await act(async () => {
@@ -161,7 +173,9 @@ describe('DiagramExportDialog', () => {
     await open({
       ...document,
       steps: document.steps.map((entry) =>
-        entry.id === 'step-b' ? { ...entry, place: { picture: [0, 400] as [number, number] } } : entry
+        entry.id === 'step-b'
+          ? { ...entry, place: { picture: [0, 400] as [number, number] } }
+          : entry
       ),
     });
     expect(notice()).toContain('Part of step 3 crosses the margin.');
@@ -176,15 +190,27 @@ describe('DiagramExportDialog', () => {
   it('writes the PDF, saves it under the title, remembers how, and says so', async () => {
     // No title block: the next case says when one is written.
     const document = diagram();
-    await open({ ...document, page: { ...document.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy } });
+    await open({
+      ...document,
+      page: { ...document.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+    });
     await click(exportButton());
     expect(writePdf).toHaveBeenCalledOnce();
     const [pages, fonts, options] = writePdf.mock.calls[0]!;
     expect(pages).toHaveLength(1);
     expect(fonts.length).toBeGreaterThan(0);
-    expect(options).toMatchObject({ trimWidthMm: 210, trimHeightMm: 297, artBleedMm: 0, title: 'Crane' });
+    expect(options).toMatchObject({
+      trimWidthMm: 210,
+      trimHeightMm: 297,
+      artBleedMm: 0,
+      title: 'Crane',
+    });
     expect(saveBinaryFile).toHaveBeenCalledWith(
-      expect.objectContaining({ suggestedName: 'Crane.pdf', extensions: ['pdf'], mimeType: 'application/pdf' })
+      expect.objectContaining({
+        suggestedName: 'Crane.pdf',
+        extensions: ['pdf'],
+        mimeType: 'application/pdf',
+      })
     );
     expect(toastSuccess).toHaveBeenCalledWith('Exported Crane.pdf');
     expect(track).toHaveBeenCalledWith('diagram exported', {
@@ -202,9 +228,15 @@ describe('DiagramExportDialog', () => {
 
   it('says the pages it writes carry the title block, where the first page has one', async () => {
     const document = diagram();
-    await open({ ...document, page: { ...document.page, titleBlock: { enabled: true, heightShare: 0.27 } } });
+    await open({
+      ...document,
+      page: { ...document.page, titleBlock: { enabled: true, heightShare: 0.27 } },
+    });
     await click(exportButton());
-    expect(track).toHaveBeenCalledWith('diagram exported', expect.objectContaining({ format: 'pdf', title_block: 'shown' }));
+    expect(track).toHaveBeenCalledWith(
+      'diagram exported',
+      expect.objectContaining({ format: 'pdf', title_block: 'shown' })
+    );
   });
 
   it('sends a print shop its bleed', async () => {
@@ -212,7 +244,10 @@ describe('DiagramExportDialog', () => {
     await click(radio('Print shop'));
     expect(caption()).toBe('210 × 297 mm · 1 page · with 3 mm bleed');
     await click(exportButton());
-    expect(writePdf.mock.calls[0]![2]).toMatchObject({ artBleedMm: 3, printShop: { bleedMm: 3, slugMm: 5 } });
+    expect(writePdf.mock.calls[0]![2]).toMatchObject({
+      artBleedMm: 3,
+      printShop: { bleedMm: 3, slugMm: 5 },
+    });
     expect(useSettingsStore.getState().diagramExport.pdf).toBe('print-shop');
   });
 
@@ -232,10 +267,18 @@ describe('DiagramExportDialog', () => {
     expect(Object.keys(unzipSync(saved.bytes))).toEqual(['Crane-step-1.svg', 'Crane-step-3.svg']);
     expect(track).toHaveBeenCalledWith(
       'diagram exported',
-      expect.objectContaining({ format: 'zip', file_type: 'svg', resolution: 'none', canvas: 'same', number: 'shown' })
+      expect.objectContaining({
+        format: 'zip',
+        file_type: 'svg',
+        resolution: 'none',
+        canvas: 'same',
+        number: 'shown',
+      })
     );
     // Step files carry no title block, so they say nothing of one.
-    expect(track.mock.calls.find(([event]) => event === 'diagram exported')![1]).not.toHaveProperty('title_block');
+    expect(track.mock.calls.find(([event]) => event === 'diagram exported')![1]).not.toHaveProperty(
+      'title_block'
+    );
   });
 
   it('lays the pages out as spreads on one SVG: a spread in the preview, the sheet in the caption', async () => {
@@ -245,7 +288,10 @@ describe('DiagramExportDialog', () => {
       Array.from({ length: 12 }, (_, index) => cpStep(`step-${index}`)),
       0
     );
-    await open({ ...document, page: { ...document.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy } });
+    await open({
+      ...document,
+      page: { ...document.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+    });
     await click(radio('SVG'));
     expect(host.textContent).toContain('Every page on one sheet, as spreads.');
     expect(host.textContent).toContain('First page: Left');
@@ -259,10 +305,16 @@ describe('DiagramExportDialog', () => {
 
     await click(exportButton());
     expect(writePdf).not.toHaveBeenCalled();
-    const saved = saveTextFile.mock.calls[0]![0] as { contents: string; suggestedName: string; extensions: string[] };
+    const saved = saveTextFile.mock.calls[0]![0] as {
+      contents: string;
+      suggestedName: string;
+      extensions: string[];
+    };
     expect(saved.suggestedName).toBe('Crane.svg');
     expect(saved.extensions).toEqual(['svg']);
-    expect(saved.contents).toContain('<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm"');
+    expect(saved.contents).toContain(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm"'
+    );
     expect(saved.contents.match(/<g id="page-\d+">/g)).toHaveLength(2);
     expect(toastSuccess).toHaveBeenCalledWith('Exported Crane.svg');
     expect(track).toHaveBeenCalledWith('diagram exported', {
@@ -295,36 +347,65 @@ describe('DiagramExportDialog', () => {
     expect(host.textContent).toContain('Page 2 · 2 of 2');
   });
 
-  it('says which enlarged step prints on the page after its area, and that step files leave its arrow out (Revision 2)', async () => {
+  it('says nothing of an enlarged step printed on the page after its area, and that step files leave its arrow out (Revision 2)', async () => {
     // Nine steps to a page, with no title block: step 9 holds the area, step 10 is enlarged from it on page 2.
-    const area: KnownDiagramAnnotation = { id: 'area-1', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
+    const area: KnownDiagramAnnotation = {
+      id: 'area-1',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      radius: 0.2,
+    };
     const steps = Array.from({ length: 10 }, (_, index): DiagramStep => {
       const step = cpStep(`step-${index}`);
       if (index === 8) return { ...step, annotations: [area] };
-      if (index === 9) return { ...step, zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.4], radius: 0.2 } } };
+      if (index === 9)
+        return {
+          ...step,
+          zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.4], radius: 0.2 } },
+        };
       return step;
     });
     const made = insertSteps(createDiagram({ title: 'Crane' }), steps, 0);
-    const document = { ...made, page: { ...made.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy } };
+    const document = {
+      ...made,
+      page: { ...made.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+    };
     await open(document);
-    expect(notice()).toContain(
-      'Step 10 is on the page after the area it enlarges, on step 9. Start a New Page Here on step 9 keeps them together.'
-    );
+    // Diagrams print an enlarged step on the page after its area all the time: nothing to say.
+    expect(notice()).toBe('');
     await click(exportButton());
-    expect(track).toHaveBeenCalledWith('diagram exported', expect.objectContaining({ format: 'pdf', enlarged_step_bucket: '<=1' }));
+    expect(track).toHaveBeenCalledWith(
+      'diagram exported',
+      expect.objectContaining({ format: 'pdf', enlarged_step_bucket: '<=1' })
+    );
     await open(document);
     await click(radio('Step files (ZIP)'));
-    expect(notice()).toContain('Enlarge arrows print only on the pages; the step files leave them out.');
+    expect(notice()).toContain(
+      'Enlarge arrows print only on the pages; the step files leave them out.'
+    );
     expect(notice()).not.toContain('page after');
   });
 
   it('counts only the enlarge arrows the pages print: none before a step seeded with no picture yet (Revision 2)', async () => {
-    const area: KnownDiagramAnnotation = { id: 'area-1', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
+    const area: KnownDiagramAnnotation = {
+      id: 'area-1',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      radius: 0.2,
+    };
     const seeded: DiagramStep = {
       ...createStep(() => 'step-seeded'),
       zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.4], radius: 0.2 } },
     };
-    await open(insertSteps(createDiagram({ title: 'Crane' }), [{ ...cpStep('step-area'), annotations: [area] }, seeded], 0));
+    await open(
+      insertSteps(
+        createDiagram({ title: 'Crane' }),
+        [{ ...cpStep('step-area'), annotations: [area] }, seeded],
+        0
+      )
+    );
     await click(radio('Step files (ZIP)'));
     expect(notice()).not.toContain('Enlarge arrows');
     expect(notice()).not.toContain('enlarge arrows');
@@ -362,22 +443,33 @@ describe('DiagramExportDialog', () => {
   it('refuses a step file too large for a PNG here by saying which, and reports nothing', async () => {
     appleMobile.value = true;
     const document = diagram();
-    const long = { ...document.steps[2]!, text: 'Fold the corner up to the edge, then unfold. '.repeat(300) };
+    const long = {
+      ...document.steps[2]!,
+      text: 'Fold the corner up to the edge, then unfold. '.repeat(300),
+    };
     await open({ ...document, steps: [document.steps[0]!, document.steps[1]!, long] });
     await click(radio('Step files (ZIP)'));
     await click(button('PNG'));
     await click(button('600 dpi'));
-    await click(host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Same size for every step"]')!);
+    await click(
+      host.querySelector<HTMLButtonElement>(
+        '[role="switch"][aria-label="Same size for every step"]'
+      )!
+    );
     // The file on show fits; the long instruction's does not.
     expect(exportButton().disabled).toBe(false);
     await click(exportButton());
-    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/Step 3 would be [\d,]+ × [\d,]+ px/);
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(
+      /Step 3 would be [\d,]+ × [\d,]+ px/
+    );
     expect(saveBinaryFile).not.toHaveBeenCalled();
     expect(reportError).not.toHaveBeenCalled();
   });
 
   it('shows the Page tab for Edit page setup, from whichever workspace the dialog was opened in', async () => {
-    const activatePanel = vi.spyOn(useLayoutStore.getState(), 'activatePanel').mockImplementation(() => {});
+    const activatePanel = vi
+      .spyOn(useLayoutStore.getState(), 'activatePanel')
+      .mockImplementation(() => {});
     try {
       await open();
       await click(button('Edit page setup'));
@@ -431,7 +523,13 @@ describe('DiagramExportModal', () => {
     const dialog = () => host.querySelector('[role="dialog"]');
     act(() => useWorkspaceStore.setState({ diagram: diagram(), diagramLoadId: 7 }));
     act(() => useDiagramExportUiStore.getState().open(null, 7));
-    act(() => root.render(<TooltipProvider><DiagramExportModal /></TooltipProvider>));
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <DiagramExportModal />
+        </TooltipProvider>
+      )
+    );
     expect(dialog()).not.toBeNull();
 
     // Undone back to no diagram: closed, and a diagram made later does not bring it back.

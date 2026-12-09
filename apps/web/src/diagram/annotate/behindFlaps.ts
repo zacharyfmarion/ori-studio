@@ -40,9 +40,14 @@ const HAIR = 4 * PICTURE_POINT_EPSILON;
  * tolerance from its rim — on a rim it is under neither face that meets
  * there — unless `rims` counts a point on its rim as on it too.
  */
-function under({ ring, box: [minX, minY, maxX, maxY] }: PictureCover, [x, y]: PicturePoint, rims = false): boolean {
+function under(
+  { ring, box: [minX, minY, maxX, maxY] }: PictureCover,
+  [x, y]: PicturePoint,
+  rims = false
+): boolean {
   const reach = rims ? PICTURE_POINT_EPSILON : 0;
-  if (x <= minX - reach || x >= maxX + reach || y <= minY - reach || y >= maxY + reach) return false;
+  if (x <= minX - reach || x >= maxX + reach || y <= minY - reach || y >= maxY + reach)
+    return false;
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i]!;
@@ -53,7 +58,11 @@ function under({ ring, box: [minX, minY, maxX, maxY] }: PictureCover, [x, y]: Pi
   return inside;
 }
 
-function distanceToSegment([px, py]: PicturePoint, [ax, ay]: PicturePoint, [bx, by]: PicturePoint): number {
+function distanceToSegment(
+  [px, py]: PicturePoint,
+  [ax, ay]: PicturePoint,
+  [bx, by]: PicturePoint
+): number {
   const dx = bx - ax;
   const dy = by - ay;
   const length2 = dx * dx + dy * dy;
@@ -71,7 +80,12 @@ export function facesAt(layers: PictureLayers, at: PicturePoint, rims = false): 
  * null for segments that miss or run along one another, whose overlap a
  * point between the crossings either side of it tells.
  */
-function crossing(a: PicturePoint, b: PicturePoint, c: PicturePoint, d: PicturePoint): { t: number; u: number } | null {
+function crossing(
+  a: PicturePoint,
+  b: PicturePoint,
+  c: PicturePoint,
+  d: PicturePoint
+): { t: number; u: number } | null {
   const rx = b[0] - a[0];
   const ry = b[1] - a[1];
   const sx = d[0] - c[0];
@@ -104,7 +118,8 @@ function insidePoints(cover: PictureCover): PicturePoint[] {
   const my = ring.reduce((sum, [, y]) => sum + y, 0) / ring.length;
   for (const [x, y] of ring) {
     const length = Math.hypot(mx - x, my - y);
-    if (length > HAIR) points.push([x + ((mx - x) / length) * HAIR, y + ((my - y) / length) * HAIR]);
+    if (length > HAIR)
+      points.push([x + ((mx - x) / length) * HAIR, y + ((my - y) / length) * HAIR]);
   }
   return points.filter((point) => under(cover, point));
 }
@@ -128,7 +143,10 @@ function overlaps(a: PictureCover, b: PictureCover): boolean {
       if (met && through(met.t) && through(met.u)) return true;
     }
   }
-  return insidePoints(a).some((point) => under(b, point)) || insidePoints(b).some((point) => under(a, point));
+  return (
+    insidePoints(a).some((point) => under(b, point)) ||
+    insidePoints(b).some((point) => under(a, point))
+  );
 }
 
 /** `faces`, and every face over them: painted after one of them and overlapping it, and every face over those. */
@@ -151,10 +169,20 @@ export function facesOver(layers: PictureLayers, faces: readonly PictureCover[])
  * a hair along the mark toward `toward`, and every face over them. None for
  * an end on no face: nothing is over it.
  */
-export function facesOverEnd(layers: PictureLayers, end: PicturePoint, toward: PicturePoint, deep: number): PictureCover[] {
+export function facesOverEnd(
+  layers: PictureLayers,
+  end: PicturePoint,
+  toward: PicturePoint,
+  deep: number
+): PictureCover[] {
   const length = Math.hypot(toward[0] - end[0], toward[1] - end[1]);
   const at: PicturePoint =
-    length > 0 ? [end[0] + ((toward[0] - end[0]) / length) * HAIR, end[1] + ((toward[1] - end[1]) / length) * HAIR] : end;
+    length > 0
+      ? [
+          end[0] + ((toward[0] - end[0]) / length) * HAIR,
+          end[1] + ((toward[1] - end[1]) / length) * HAIR,
+        ]
+      : end;
   return over(layers, facesAt(layers, at), deep);
 }
 
@@ -167,14 +195,15 @@ function over(layers: PictureLayers, faces: readonly PictureCover[], deep: numbe
 /**
  * Where a run of lines is under any of `faces`, as runs of its length from
  * its start: each line cut where it crosses a face's side, and each piece
- * under or not by a point in its middle. Closed, for a ring, it runs on from
- * its last point to its first. Also where an enlarged step's frame crosses
- * its paper (`zoomEdge.ts`), with the paper's faces as `faces`.
+ * under or not by a point in its middle — on a face's rim, under it only
+ * when `rims` counts a rim. Closed, for a ring, it runs on from its last
+ * point to its first. Also where an enlarged step's frame crosses its paper
+ * (`zoomEdge.ts`), with the paper's faces as `faces`.
  */
 export function piecesUnder(
   line: readonly PicturePoint[],
   faces: readonly PictureCover[],
-  closed = false
+  { closed = false, rims = false }: { closed?: boolean; rims?: boolean } = {}
 ): { pieces: { start: number; end: number; under: boolean }[]; length: number } {
   const points = closed ? [...line, line[0]!] : line;
   const pieces: { start: number; end: number; under: boolean }[] = [];
@@ -197,7 +226,7 @@ export function piecesUnder(
       if (t1 - t0 < 1e-12) continue;
       const middle = (t0 + t1) / 2;
       const at: PicturePoint = [a[0] + (b[0] - a[0]) * middle, a[1] + (b[1] - a[1]) * middle];
-      const covered = faces.some((face) => under(face, at));
+      const covered = faces.some((face) => under(face, at, rims));
       const start = walked + t0 * run;
       const end = walked + t1 * run;
       const last = pieces[pieces.length - 1];
@@ -213,12 +242,20 @@ export function piecesUnder(
  * How far from its start a run of lines lies under `faces`, as a share of
  * its length: up to where it first comes out from under them all. Nothing
  * when it starts out from under them.
+ *
+ * Its start is an end of a mark, read a hair along it ({@link facesOverEnd}),
+ * and it does not come out before that hair: an end snapped onto a point
+ * often lies just outside the face it goes into, the point being a crease's
+ * end or the corner of a face in another layer, each stored to the scene's
+ * rounding. Past the hair, a piece on one of their rims is on it: the same
+ * rounding leaves a sliver between two faces it passes from one to the
+ * other of.
  */
 export function shareUnder(line: readonly PicturePoint[], faces: readonly PictureCover[]): number {
   if (faces.length === 0) return 0;
-  const { pieces, length } = piecesUnder(line, faces);
+  const { pieces, length } = piecesUnder(line, faces, { rims: true });
   if (!(length > 0)) return 0;
-  const out = pieces.find((piece) => !piece.under);
+  const out = pieces.find((piece) => !piece.under && piece.end > HAIR);
   return out ? out.start / length : 1;
 }
 
@@ -240,7 +277,11 @@ function merged(stretches: HiddenStretch[]): HiddenStretch[] {
  * behind, to where it first comes out from under the layers over that end.
  * Both ends behind, two stretches, one where they meet.
  */
-export function hiddenStretches(line: readonly PicturePoint[], behind: BehindEnds, layers: PictureLayers): HiddenStretch[] {
+export function hiddenStretches(
+  line: readonly PicturePoint[],
+  behind: BehindEnds,
+  layers: PictureLayers
+): HiddenStretch[] {
   if (line.length < 2) return [];
   const stretches: HiddenStretch[] = [];
   if (behind.from) {
@@ -264,7 +305,12 @@ const RING_SIDES = 96;
  * of the ring from its rightmost point, the way the page's y-down picture
  * turns clockwise. An arc across that point is two.
  */
-export function hiddenArcs(centre: PicturePoint, radius: number, deep: number, layers: PictureLayers): HiddenStretch[] {
+export function hiddenArcs(
+  centre: PicturePoint,
+  radius: number,
+  deep: number,
+  layers: PictureLayers
+): HiddenStretch[] {
   // A circle is put on a point: its centre on the rims of the faces that meet there, it is on each of them.
   const faces = over(layers, facesAt(layers, centre, true), deep);
   if (faces.length === 0 || !(radius > 0)) return [];
@@ -272,7 +318,9 @@ export function hiddenArcs(centre: PicturePoint, radius: number, deep: number, l
     const angle = (2 * Math.PI * i) / RING_SIDES;
     return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
   });
-  const { pieces, length } = piecesUnder(ring, faces, true);
+  const { pieces, length } = piecesUnder(ring, faces, { closed: true });
   if (!(length > 0)) return [];
-  return merged(pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length]));
+  return merged(
+    pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length])
+  );
 }

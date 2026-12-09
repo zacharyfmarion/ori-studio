@@ -35,7 +35,15 @@ export function DiagramLayerList({
  * What a Layers list holds, over it: the page or the step, how many rows, and
  * the list's own verb, where it has one — Re-pack Page (redesign, 2026-10-18).
  */
-export function DiagramLayersHeader({ title, count, action = null }: { title: string; count: string; action?: ReactNode }) {
+export function DiagramLayersHeader({
+  title,
+  count,
+  action = null,
+}: {
+  title: string;
+  count: string;
+  action?: ReactNode;
+}) {
   return (
     <div className={styles.header}>
       <span className={styles.headerTitle}>{title}</span>
@@ -148,7 +156,12 @@ export function DiagramLayerRow({
         <span className={styles.remove} data-space="" aria-hidden="true" />
       ) : remove ? (
         <span className={styles.remove}>
-          <IconButton size="sm" title={remove.label} aria-label={remove.label} onClick={remove.onRemove}>
+          <IconButton
+            size="sm"
+            title={remove.label}
+            aria-label={remove.label}
+            onClick={remove.onRemove}
+          >
             <Trash2 size={14} aria-hidden="true" />
           </IconButton>
         </span>

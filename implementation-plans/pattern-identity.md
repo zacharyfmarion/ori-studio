@@ -28,6 +28,11 @@ its own versioned format, so each moves on its own schedule.
 
 ## Approach
 
+> **Since superseded for new links:** links now keep `rc2:`, the same rule
+> over the *drawing* rather than its line pieces, so cutting a line into
+> pieces or joining them again is not a change. `rc1:` below is still read by
+> its own rule for links saved before. See `drawing-fingerprint.md`.
+
 Two questions, answered separately.
 
 **Did the creases change?** A **relative fingerprint** (`rc1:`) over a set of

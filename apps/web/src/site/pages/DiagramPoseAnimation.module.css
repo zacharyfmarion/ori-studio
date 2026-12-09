@@ -1,0 +1,51 @@
+/* The whole of the slide's frame, which holds 16:9; the recording is a hair wider. */
+.frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* On the recording's own paper, which is cream in every theme. */
+.credit {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  color: #6f685d;
+  font-size: 0.8rem;
+}
+
+.credit a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.frame button {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #d8d4cb;
+  border-radius: var(--radius);
+  background: #fffdf8;
+  color: #393a38;
+  cursor: pointer;
+}
+
+.frame button:hover {
+  background: white;
+}
+
+.frame button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}

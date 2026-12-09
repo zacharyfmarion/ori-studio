@@ -162,7 +162,11 @@ function mirrors(ex: SvgPoint, ey: SvgPoint): boolean {
  * arrive with a ten-times nib.
  */
 export function createOverlayProjector(
-  view: { origin: readonly [number, number]; ex: readonly [number, number]; ey: readonly [number, number] },
+  view: {
+    origin: readonly [number, number];
+    ex: readonly [number, number];
+    ey: readonly [number, number];
+  },
   ink: number,
   pens: DiagramPens = DIAGRAM_LINE_INK,
   marks: DiagramMarks = DIAGRAM_MARKS
@@ -566,7 +570,8 @@ export function arcExtremes(arc: DiagramArc, project: DiagramProjector): SvgPoin
   for (const turning of [Math.atan2(ey.x, ex.x), Math.atan2(ey.y, ex.y)]) {
     for (const angle of [turning, turning + Math.PI]) {
       const along = arc.ccw ? angle - arc.from : arc.from - angle;
-      if (((along % TWO_PI) + TWO_PI) % TWO_PI <= extent) points.push(project(pointOnArc(arc, angle)));
+      if (((along % TWO_PI) + TWO_PI) % TWO_PI <= extent)
+        points.push(project(pointOnArc(arc, angle)));
     }
   }
   return points;
@@ -655,8 +660,7 @@ export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null
   const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   // The side the outgoing arc bulges to is the side away from its centre.
   const normal: [number, number] = [-(b[1] - a[1]) / span, (b[0] - a[0]) / span];
-  const towardsCentre =
-    normal[0] * (out.center[0] - mid[0]) + normal[1] * (out.center[1] - mid[1]);
+  const towardsCentre = normal[0] * (out.center[0] - mid[0]) + normal[1] * (out.center[1] - mid[1]);
   const bulge = towardsCentre > 0 ? -1 : 1;
   const end: [number, number] = [
     a[0] + normal[0] * bulge * offset,
@@ -752,7 +756,11 @@ export function foldArrowLanding(
 }
 
 /** The mark nearest `at` within `reach` of it, or null. */
-function nearestWithin(marks: readonly DiagramRing[], at: SvgPoint, reach: number): DiagramRing | null {
+function nearestWithin(
+  marks: readonly DiagramRing[],
+  at: SvgPoint,
+  reach: number
+): DiagramRing | null {
   let best: DiagramRing | null = null;
   let bestDistance = Infinity;
   for (const mark of marks) {
@@ -828,14 +836,17 @@ export function foldArrowTrim(arrow: FoldUnfoldArrow, head: number, rim = 0): Fo
 
 /**
  * `ink` of the drawing's pen, in the projector's own units, but no more than
- * `ofChord` of the chord `arc` spans.
+ * `ofChord` of the chord `arc` spans — unless `constant`, when a short arrow
+ * keeps it whole.
  */
 function inkUpToChord(
   arc: DiagramArc,
   project: DiagramProjector,
   ink: number,
-  ofChord: number
+  ofChord: number,
+  constant: boolean
 ): number {
+  if (constant) return ink * project.ink;
   const from = pointOnArc(arc, arc.from);
   const to = pointOnArc(arc, arc.to);
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]) * project.scale;
@@ -850,13 +861,24 @@ function inkUpToChord(
  * over a camera as well as into a box: a share of the paper is a head that
  * grows to eighty pixels on a fit view and keeps growing as you zoom. Capped at
  * a share of the chord the arrow spans, which *is* about that arrow, so a short
- * motion still gets a head rather than a blob — but never shorter than
- * {@link ARROWHEAD_MIN_STROKES} of the arrow's own stroke, below which the
- * head is no wider than the shaft it ends and the stroke's cap shows through
- * its sides.
+ * motion still gets a head rather than a blob — unless `constant`, an arrow
+ * whose head keeps its size however short it is (`constantHead`) — but never
+ * shorter than {@link ARROWHEAD_MIN_STROKES} of the arrow's own stroke, below
+ * which the head is no wider than the shaft it ends and the stroke's cap
+ * shows through its sides.
  */
-export function arrowheadSize(arc: DiagramArc, project: DiagramProjector): number {
-  const sized = inkUpToChord(arc, project, project.marks.arrowheadLength, DIAGRAM_ARROWHEAD_INK.ofChord);
+export function arrowheadSize(
+  arc: DiagramArc,
+  project: DiagramProjector,
+  constant = false
+): number {
+  const sized = inkUpToChord(
+    arc,
+    project,
+    project.marks.arrowheadLength,
+    DIAGRAM_ARROWHEAD_INK.ofChord,
+    constant
+  );
   return Math.max(sized, ARROWHEAD_MIN_STROKES * project.pens.arrow.width * project.ink);
 }
 
@@ -881,10 +903,22 @@ export const ARROWHEAD_MIN_STROKES = 4;
  * Sized as the head is — by the pen, capped at a share of the chord — and for
  * the same reasons, but not *by* the head: it was one head length until the
  * head was made smaller, and a smaller head is no reason for the two strokes
- * to crowd each other (`DIAGRAM_FOLD_RETURN_INK`).
+ * to crowd each other (`DIAGRAM_FOLD_RETURN_INK`). An arrow whose head keeps
+ * its size (`constant`) keeps this whole too: a full head beside the mark
+ * needs a long arrow's room there, or its barb runs over the stroke leaving it.
  */
-export function foldReturnOffset(arc: DiagramArc, project: DiagramProjector): number {
-  return inkUpToChord(arc, project, DIAGRAM_FOLD_RETURN_INK.offset, DIAGRAM_FOLD_RETURN_INK.ofChord);
+export function foldReturnOffset(
+  arc: DiagramArc,
+  project: DiagramProjector,
+  constant = false
+): number {
+  return inkUpToChord(
+    arc,
+    project,
+    DIAGRAM_FOLD_RETURN_INK.offset,
+    DIAGRAM_FOLD_RETURN_INK.ofChord,
+    constant
+  );
 }
 
 /**
@@ -1011,24 +1045,29 @@ export function oneWayArrow(
  * return's end. The one place its drawn shape is decided, so its drawing and
  * the room a page leaves it agree. The strokes are in the arc's own units,
  * the head in the projector's; `marks` are the picture's ring centres, in
- * the projector's units. Null when nothing moves.
+ * the projector's units. Null when nothing moves. With `constant`, its head
+ * and its return's opening keep their size however short it is
+ * (`constantHead`); a return then too short to carry its head is not drawn,
+ * the head alone set on where it would start, as a one-way arrow's is
+ * ({@link oneWayArrow}).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
-  marks: readonly DiagramRing[]
-): { out: DiagramArc; back: DiagramArc; head: Arrowhead } | null {
+  marks: readonly DiagramRing[],
+  constant = false
+): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
   // done on radii in the same projected units, and the angles it returns
   // then apply to the sheet-unit arcs unchanged.
-  const head = arrowheadSize(arc, project);
+  const head = arrowheadSize(arc, project, constant);
   const rim = project.marks.ringRadius * project.ink;
   // Stopped at the far mark's rim, if it lands on one, before the return
   // is derived — the return starts where the outgoing stroke stops.
   const out = foldArrowLanding(arc, marks, rim, project);
   // The return, derived here rather than carried: how far to the side it
   // ends is the drawing's business — see the primitive's own note.
-  const arrow = foldAndUnfoldFromArc(out, foldReturnOffset(arc, project) / project.scale);
+  const arrow = foldAndUnfoldFromArc(out, foldReturnOffset(arc, project, constant) / project.scale);
   if (!arrow) return null;
   const trimmed = foldArrowTrim(
     {
@@ -1038,22 +1077,55 @@ export function foldArrowDrawn(
     head,
     rim
   );
+  const outDrawn = { ...arrow.out, from: trimmed.out.from };
+  // A head as long as the return or longer would trim it past its start,
+  // turning it inside out: the head alone, set on the return's start. Only
+  // for a head that keeps its size; an arrow saved before draws as it did.
+  if (
+    constant &&
+    arrow.back.radius * project.scale * arcExtent(arrow.back) <= arrowheadReach(head)
+  ) {
+    return {
+      out: outDrawn,
+      back: null,
+      head: arcArrowhead({ ...arrow.back, to: arrow.back.from }, project, head),
+    };
+  }
   const back = { ...arrow.back, to: trimmed.back.to };
-  return { out: { ...arrow.out, from: trimmed.out.from }, back, head: arcArrowhead(back, project, head) };
+  return { out: outDrawn, back, head: arcArrowhead(back, project, head) };
 }
 
 /**
  * A one-way fold arrow as a picture draws it: landing on the picture's rings,
- * its head sized by the pen ({@link oneWayArrow}). The one place its drawn
- * shape is decided, as {@link foldArrowDrawn} is a fold-and-unfold arrow's.
+ * its head sized by the pen ({@link oneWayArrow}) — the same size however
+ * short it is, with `constant`, when an arrow no longer than its head is that
+ * head alone, laid along the arrow with its tip on the arrow's end rather
+ * than off its start by the bend. The one place its drawn shape is decided,
+ * as {@link foldArrowDrawn} is a fold-and-unfold arrow's.
  */
 export function oneWayArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
-  marks: readonly DiagramRing[]
+  marks: readonly DiagramRing[],
+  constant = false
 ): { shaft: DiagramArc | null; head: Arrowhead } {
   const rim = project.marks.ringRadius * project.ink;
-  return oneWayArrow(foldArrowLanding(arc, marks, rim, project), project, arrowheadSize(arc, project));
+  const out = foldArrowLanding(arc, marks, rim, project);
+  const head = arrowheadSize(arc, project, constant);
+  if (constant && out.radius * project.scale * arcExtent(out) <= head) {
+    const start = project(pointOnArc(out, out.from));
+    const end = project(arcEndPoint(out));
+    const chord = Math.hypot(end.x - start.x, end.y - start.y);
+    if (chord > 1e-9) return { shaft: null, head: headOnChord(start, end, chord, head) };
+  }
+  return oneWayArrow(out, project, head);
+}
+
+/** A head `head` long along the chord from `start` to `end`, `chord` long, its tip on `end`. */
+function headOnChord(start: SvgPoint, end: SvgPoint, chord: number, head: number): Arrowhead {
+  const way = { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord };
+  const reach = arrowheadReach(head);
+  return arrowheadAt({ x: end.x - way.x * reach, y: end.y - way.y * reach }, way, head);
 }
 
 /**
@@ -1070,7 +1142,10 @@ export function halfArrowheadPath(head: Arrowhead, centre: SvgPoint): string {
 }
 
 /** A mountain fold's head's corners, in the order {@link halfArrowheadPath} draws them: the tip, its one barb, the notch. */
-export function halfArrowheadCorners(head: Arrowhead, centre: SvgPoint): [SvgPoint, SvgPoint, SvgPoint] {
+export function halfArrowheadCorners(
+  head: Arrowhead,
+  centre: SvgPoint
+): [SvgPoint, SvgPoint, SvgPoint] {
   const [a, b] = head.barbs;
   const away = (p: SvgPoint) => Math.hypot(p.x - centre.x, p.y - centre.y);
   const outer = away(a) >= away(b) ? a : b;
@@ -1147,9 +1222,15 @@ export interface PathArrowSizes {
  * `foldReturnOffset`) with one change: they are capped by a share of the
  * path's length, not of its tail-to-tip chord. A path that loops round may
  * end beside its own tail, and a share of that chord is a head of nothing.
+ * With `constant`, they are not capped at all (`constantHead`).
  */
-export function pathArrowSizes(length: number, project: DiagramProjector): PathArrowSizes {
-  const capped = (ink: number, ofLength: number) => Math.min(ink * project.ink, ofLength * length);
+export function pathArrowSizes(
+  length: number,
+  project: DiagramProjector,
+  constant = false
+): PathArrowSizes {
+  const capped = (ink: number, ofLength: number) =>
+    constant ? ink * project.ink : Math.min(ink * project.ink, ofLength * length);
   return {
     head: Math.max(
       capped(project.marks.arrowheadLength, DIAGRAM_ARROWHEAD_INK.ofChord),
@@ -1209,7 +1290,10 @@ const toSvg = (p: Vec2): SvgPoint => ({ x: p[0], y: p[1] });
  *
  * `sizes` are asked for by the path's whole length; `marks` are the ring
  * centres, and `tolerance` how far the return's runs may stand off the
- * curves they follow, all in the path's units. Null for a path of no length.
+ * curves they follow, all in the path's units. A head that keeps its size
+ * however short the arrow is (`constant`) is, on a one-way arrow no longer
+ * than itself, drawn alone along the arrow with its tip on the arrow's end.
+ * Null for a path of no length.
  */
 export function pathArrowGeometry(
   path: readonly PathCubic[],
@@ -1217,7 +1301,8 @@ export function pathArrowGeometry(
   sizesFor: (length: number) => PathArrowSizes,
   marks: readonly DiagramRing[],
   tolerance: number,
-  back?: readonly PathCubic[]
+  back?: readonly PathCubic[],
+  constant = false
 ): PathArrowGeometry | null {
   const measure = measurePath(path);
   const { length } = measure;
@@ -1227,7 +1312,15 @@ export function pathArrowGeometry(
   const mark = nearestWithin(marks, toSvg(tip), sizes.rim);
   // Stopped on the ring of a mark it lands in, as an arc arrow is (`foldArrowLanding`).
   const radius = mark?.radius ?? sizes.rim;
-  const by = mark ? backToRing((back) => pathPointAt(measure, length - back), [mark.x, mark.y], radius, radius, length) : null;
+  const by = mark
+    ? backToRing(
+        (back) => pathPointAt(measure, length - back),
+        [mark.x, mark.y],
+        radius,
+        radius,
+        length
+      )
+    : null;
   // A path with no room for a rim at each end would turn inside out rather than shorten.
   const end = by !== null && length > by + sizes.rim ? length - by : length;
   const reach = arrowheadReach(sizes.head);
@@ -1235,17 +1328,33 @@ export function pathArrowGeometry(
     arrowheadAt(toSvg(at), toSvg(direction ?? [1, 0]), sizes.head);
 
   if (fold !== 'fold-unfold') {
+    if (constant && end <= sizes.head) {
+      const start = pathPointAt(measure, 0);
+      const landed = pathPointAt(measure, end);
+      const chord = dist(start, landed);
+      if (chord > 1e-9) {
+        const head = headOnChord(toSvg(start), toSvg(landed), chord, sizes.head);
+        return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
+      }
+    }
     if (end <= reach) {
       const head = headAt(pathPointAt(measure, 0), pathTangentAt(measure, 0));
       return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
     }
     const stop = end - reach;
     const head = headAt(pathPointAt(measure, stop), pathTangentAt(measure, stop));
-    return { shaft: trimPath(measure, 0, stop), back: null, head, inside: insideOf(measure, stop, sizes.head, head) };
+    return {
+      shaft: trimPath(measure, 0, stop),
+      back: null,
+      head,
+      inside: insideOf(measure, stop, sizes.head, head),
+    };
   }
 
   const landed = trimPath(measure, 0, end);
-  const returning = back ? shapedReturn(back, length - end, tolerance) : pathReturn(landed, sizes.offset, tolerance);
+  const returning = back
+    ? shapedReturn(back, length - end, tolerance)
+    : pathReturn(landed, sizes.offset, tolerance);
   const shaft = sizes.rim < end ? trimPath(measure, sizes.rim, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
@@ -1286,7 +1395,8 @@ function insideOf(
   const turn = before[0] * at[1] - before[1] * at[0];
   let sign: number;
   if (Math.abs(turn) > Math.sin(Math.PI / 90)) sign = Math.sign(turn);
-  else sign = chordSide(flattenPath(measure.path, measure.length * 1e-3), measure.length) < 0 ? -1 : 1;
+  else
+    sign = chordSide(flattenPath(measure.path, measure.length * 1e-3), measure.length) < 0 ? -1 : 1;
   const far = 1000 * head;
   return { x: arrowhead.notch.x - at[1] * sign * far, y: arrowhead.notch.y + at[0] * sign * far };
 }
@@ -1305,14 +1415,21 @@ function insideOf(
  * there instead. Round a corner node's outside it is joined round. As runs,
  * from the tip; null for a path of no length.
  */
-export function pathReturn(path: readonly PathCubic[], offset: number, tolerance: number): Vec2[] | null {
+export function pathReturn(
+  path: readonly PathCubic[],
+  offset: number,
+  tolerance: number
+): Vec2[] | null {
   // Runs short enough that the taper and the bow are drawn as curves, not
   // chords: a 24th of the control polygon, which is at least as long as the path.
   const hull = path.reduce((sum, [a, b, c, d]) => sum + dist(a, b) + dist(b, c) + dist(c, d), 0);
   const points = flattenPath(path, tolerance, Math.max(hull / 24, tolerance));
   const distinct = points.filter((p, index) => index === 0 || dist(points[index - 1]!, p) > 1e-12);
   if (distinct.length < 2) return null;
-  const length = distinct.reduce((sum, p, index) => (index === 0 ? 0 : sum + dist(distinct[index - 1]!, p)), 0);
+  const length = distinct.reduce(
+    (sum, p, index) => (index === 0 ? 0 : sum + dist(distinct[index - 1]!, p)),
+    0
+  );
   // A path on neither side of its chord takes one fixed side, the same on every surface.
   const side = chordSide(distinct, length) < 0 ? 1 : -1;
   const bow = Math.min(RETURN_BOW * length, offset);
@@ -1365,7 +1482,10 @@ function offsetRuns(
       out.push(at(p, normal((before ?? after)!), w));
       continue;
     }
-    const turn = Math.atan2(before[0] * after[1] - before[1] * after[0], before[0] * after[0] + before[1] * after[1]);
+    const turn = Math.atan2(
+      before[0] * after[1] - before[1] * after[0],
+      before[0] * after[0] + before[1] * after[1]
+    );
     const nIn = normal(before);
     const nOut = normal(after);
     const mitre = () => {
@@ -1459,7 +1579,10 @@ function crossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
  * runs in where they stop; a run too short to stop short of keeps its first
  * point alone.
  */
-function polylineStoppedShort(points: readonly Vec2[], by: number): { points: Vec2[] | null; end: Vec2; direction: Vec2 } {
+function polylineStoppedShort(
+  points: readonly Vec2[],
+  by: number
+): { points: Vec2[] | null; end: Vec2; direction: Vec2 } {
   let left = by;
   for (let i = points.length - 1; i > 0; i -= 1) {
     const a = points[i - 1]!;
@@ -1476,29 +1599,35 @@ function polylineStoppedShort(points: readonly Vec2[], by: number): { points: Ve
   const first = points[0]!;
   const next = points.find((p) => dist(first, p) > 1e-12) ?? first;
   const run = dist(first, next) || 1;
-  return { points: null, end: first, direction: [(next[0] - first[0]) / run, (next[1] - first[1]) / run] };
+  return {
+    points: null,
+    end: first,
+    direction: [(next[0] - first[0]) / run, (next[1] - first[1]) / run],
+  };
 }
 
 /**
  * A path arrow primitive as a picture draws it: projected, sized by the
- * drawing's pen and its own length, landing on the picture's rings. The one
- * place the primitive's shape is decided, so its drawing and the box a file
- * is cropped to agree.
+ * drawing's pen and its own length — by the pen alone, with `constant` —
+ * landing on the picture's rings. The one place the primitive's shape is
+ * decided, so its drawing and the box a file is cropped to agree.
  */
 export function pathArrowDrawn(
   path: readonly DiagramCubic[],
   fold: PathArrowFold,
   project: DiagramProjector,
   marks: readonly DiagramRing[],
-  back?: readonly DiagramCubic[]
+  back?: readonly DiagramCubic[],
+  constant = false
 ): PathArrowGeometry | null {
   return pathArrowGeometry(
     projectPath(path, project),
     fold,
-    (length) => pathArrowSizes(length, project),
+    (length) => pathArrowSizes(length, project, constant),
     marks,
     PATH_FLATTEN_INK * project.ink,
-    back && projectPath(back, project)
+    back && projectPath(back, project),
+    constant
   );
 }
 
@@ -1519,7 +1648,11 @@ export interface PushArrowSize {
  * An arrow shorter than its head and cleft is the same shape smaller. Null
  * when the two ends coincide.
  */
-export function pushArrowOutline(tail: SvgPoint, tip: SvgPoint, size: PushArrowSize): SvgPoint[] | null {
+export function pushArrowOutline(
+  tail: SvgPoint,
+  tip: SvgPoint,
+  size: PushArrowSize
+): SvgPoint[] | null {
   const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
   if (length <= 1e-9) return null;
   const fit = Math.min(1, length / (size.head + 2 * size.cleft));
@@ -1586,14 +1719,18 @@ export interface PleatBoltSize {
  * either side of them alike, at a fixed size — an arrow too short for them
  * draws them smaller, as a short push arrow does. They step to the right of
  * the way it points, as a y-down drawing shows it, or `mirrored`, to the
- * left. Null when its ends coincide.
+ * left. The last run is `keep` long at least where the arrow has the room,
+ * the first giving it up: a head that keeps its size (`constantHead`) stays
+ * on the last run rather than reaching back over the Zs. Null when its ends
+ * coincide.
  */
 export function pleatBolt(
   tail: SvgPoint,
   tip: SvgPoint,
   kinks: number,
   mirrored: boolean,
-  size: PleatBoltSize
+  size: PleatBoltSize,
+  keep = 0
 ): SvgPoint[] | null {
   const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
   if (!(length > 1e-9)) return null;
@@ -1619,14 +1756,16 @@ export function pleatBolt(
   const d = { x: ux * cos + uy * sin, y: uy * cos - ux * sin };
   // Across, the way the Zs step: a quarter turn from the runs, clockwise as a y-down drawing shows it.
   const n = { x: -d.y * side, y: d.x * side };
-  const end = (along + zs * back - (zs - 1) * gap) / 2;
+  // The two runs together; alike, unless the last keeps more.
+  const runs = along + zs * back - (zs - 1) * gap;
+  const first = Math.max(0, Math.min(runs / 2, runs - keep));
   const points: SvgPoint[] = [tail];
   let at = tail;
   const go = (dx: number, dy: number) => {
     at = { x: at.x + dx, y: at.y + dy };
     points.push(at);
   };
-  go(d.x * end, d.y * end);
+  if (first > 0) go(d.x * first, d.y * first);
   for (let z = 0; z < zs; z += 1) {
     go(n.x * step - d.x * back, n.y * step - d.y * back);
     if (z < zs - 1) go(d.x * gap, d.y * gap);
@@ -1648,8 +1787,11 @@ export interface PleatArrowShape {
  * A pleat arrow from `tail` to `tip`, in any one space's units: its bolt
  * ({@link pleatBolt}), and the valley arrow's filled head `head` long on the
  * last run, its tip on the bolt's — the shaft stopped at its notch, so the
- * head carries the last run on. The canvas measures a press against it in
- * picture units; a picture draws it in its own ({@link pleatArrowDrawn}).
+ * head carries the last run on. A head that keeps its size however short the
+ * arrow is (`constant`) keeps its length on the last run, and on an arrow
+ * shorter than its reach is drawn alone, along the arrow, its tip on the
+ * tip. The canvas measures a press against it in picture units; a picture
+ * draws it in its own ({@link pleatArrowDrawn}).
  */
 export function pleatArrowShape(
   tail: SvgPoint,
@@ -1657,36 +1799,48 @@ export function pleatArrowShape(
   kinks: number,
   mirrored: boolean,
   size: PleatBoltSize,
-  head: number
+  head: number,
+  constant = false
 ): PleatArrowShape | null {
-  const bolt = pleatBolt(tail, tip, kinks, mirrored, size);
+  const bolt = pleatBolt(tail, tip, kinks, mirrored, size, constant ? head : 0);
   if (!bolt) return null;
+  const reach = arrowheadReach(head);
+  const lastRun = bolt.at(-2)!;
+  if (constant && Math.hypot(tip.x - lastRun.x, tip.y - lastRun.y) < reach) {
+    const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
+    return { bolt, shaft: null, head: headOnChord(tail, tip, length, head) };
+  }
   const stopped = polylineStoppedShort(
     bolt.map(({ x, y }): Vec2 => [x, y]),
-    arrowheadReach(head)
+    reach
   );
   return {
     bolt,
     shaft: stopped.points && stopped.points.map(([x, y]) => ({ x, y })),
-    head: arrowheadAt({ x: stopped.end[0], y: stopped.end[1] }, { x: stopped.direction[0], y: stopped.direction[1] }, head),
+    head: arrowheadAt(
+      { x: stopped.end[0], y: stopped.end[1] },
+      { x: stopped.direction[0], y: stopped.direction[1] },
+      head
+    ),
   };
 }
 
 /**
  * A pleat arrow as a picture draws it, from `from` to `to` in sheet units: in
  * the projector's units, its Zs sized by its ink (`DIAGRAM_PLEAT_INK`) and
- * its head as a fold arrow's is — by the pen, capped by a share of its chord.
- * Its Zs step to the side `mirrored` says on the paper, so a projection of
- * the paper's back turns them over with it. The one place its drawn shape is
- * decided, as {@link pushArrowDrawn} is a push arrow's. Null when its ends
- * coincide.
+ * its head as a fold arrow's is — by the pen, capped by a share of its chord
+ * unless `constant`. Its Zs step to the side `mirrored` says on the paper, so
+ * a projection of the paper's back turns them over with it. The one place its
+ * drawn shape is decided, as {@link pushArrowDrawn} is a push arrow's. Null
+ * when its ends coincide.
  */
 export function pleatArrowDrawn(
   from: readonly [number, number],
   to: readonly [number, number],
   kinks: number,
   mirrored: boolean,
-  project: DiagramProjector
+  project: DiagramProjector,
+  constant = false
 ): PleatArrowShape | null {
   const ink = project.ink;
   const tail = project(from);
@@ -1694,7 +1848,7 @@ export function pleatArrowDrawn(
   const chord = Math.hypot(tip.x - tail.x, tip.y - tail.y);
   const full = project.marks.arrowheadLength * ink;
   const head = Math.max(
-    Math.min(full, DIAGRAM_ARROWHEAD_INK.ofChord * chord),
+    constant ? full : Math.min(full, DIAGRAM_ARROWHEAD_INK.ofChord * chord),
     ARROWHEAD_MIN_STROKES * project.pens.arrow.width * ink
   );
   return pleatArrowShape(
@@ -1702,8 +1856,14 @@ export function pleatArrowDrawn(
     tip,
     kinks,
     mirrored !== project.mirrored,
-    { step: DIAGRAM_PLEAT_INK.step * ink, back: DIAGRAM_PLEAT_INK.back * ink, gap: DIAGRAM_PLEAT_INK.gap * ink, head: full },
-    head
+    {
+      step: DIAGRAM_PLEAT_INK.step * ink,
+      back: DIAGRAM_PLEAT_INK.back * ink,
+      gap: DIAGRAM_PLEAT_INK.gap * ink,
+      head: full,
+    },
+    head,
+    constant
   );
 }
 
@@ -1715,7 +1875,11 @@ export function pleatArrowDrawn(
  * every point, the stroke's bounds. A pleat arrow's Zs are sharp enough to
  * mitre past half a pen.
  */
-export function polylineMitres(points: readonly SvgPoint[], pen: number, miterLimit: number = SVG_MITER_LIMIT): SvgPoint[] {
+export function polylineMitres(
+  points: readonly SvgPoint[],
+  pen: number,
+  miterLimit: number = SVG_MITER_LIMIT
+): SvgPoint[] {
   const half = pen / 2;
   const tips: SvgPoint[] = [];
   for (let index = 1; index < points.length - 1; index += 1) {
@@ -1732,10 +1896,15 @@ export function polylineMitres(points: readonly SvgPoint[], pen: number, miterLi
     const bisector = { x: arms[0].x + arms[1].x, y: arms[0].y + arms[1].y };
     const across = Math.hypot(bisector.x, bisector.y);
     if (!(across > 1e-12)) continue;
-    const angle = Math.acos(Math.max(-1, Math.min(1, arms[0].x * arms[1].x + arms[0].y * arms[1].y)));
+    const angle = Math.acos(
+      Math.max(-1, Math.min(1, arms[0].x * arms[1].x + arms[0].y * arms[1].y))
+    );
     const mitre = 1 / Math.sin(angle / 2);
     if (mitre <= miterLimit) {
-      tips.push({ x: corner.x - (bisector.x / across) * half * mitre, y: corner.y - (bisector.y / across) * half * mitre });
+      tips.push({
+        x: corner.x - (bisector.x / across) * half * mitre,
+        y: corner.y - (bisector.y / across) * half * mitre,
+      });
     }
   }
   return tips;
@@ -1764,11 +1933,16 @@ export interface StrokePiece {
  * is — cut where a hidden stretch starts or ends, each piece in front or
  * behind. One piece in front when nothing is hidden; none for no stretch.
  */
-export function strokePieces(start: number, end: number, hidden: HiddenStretches | undefined): StrokePiece[] {
+export function strokePieces(
+  start: number,
+  end: number,
+  hidden: HiddenStretches | undefined
+): StrokePiece[] {
   if (!(end > start)) return [];
   const stretches = hidden ?? [];
   const cuts = [start, end];
-  for (const [a, b] of stretches) for (const at of [a, b]) if (at > start && at < end) cuts.push(at);
+  for (const [a, b] of stretches)
+    for (const at of [a, b]) if (at > start && at < end) cuts.push(at);
   cuts.sort((a, b) => a - b);
   const pieces: StrokePiece[] = [];
   for (let i = 0; i + 1 < cuts.length; i += 1) {
@@ -1816,7 +1990,9 @@ export function arcPieces(
 }
 
 /** Hidden stretches of a mark, read from its other end: a return stroke runs back beside the stroke out. */
-export function reversedStretches(hidden: HiddenStretches | undefined): HiddenStretches | undefined {
+export function reversedStretches(
+  hidden: HiddenStretches | undefined
+): HiddenStretches | undefined {
   return hidden?.map(([a, b]) => [1 - b, 1 - a] as const).reverse();
 }
 
@@ -1832,10 +2008,13 @@ export function polylinePieces(
 ): { points: SvgPoint[]; hidden: boolean; length: number }[] {
   const runs: number[] = [0];
   for (let i = 1; i < points.length; i += 1) {
-    runs.push(runs[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y));
+    runs.push(
+      runs[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y)
+    );
   }
   const length = runs[runs.length - 1]!;
-  if (!hidden?.length || !(length > 0) || !(whole > 0)) return [{ points: [...points], hidden: false, length }];
+  if (!hidden?.length || !(length > 0) || !(whole > 0))
+    return [{ points: [...points], hidden: false, length }];
   const at = (distance: number): SvgPoint => {
     let i = 1;
     while (i < runs.length - 1 && runs[i]! < distance) i += 1;
@@ -1862,7 +2041,8 @@ export function pathPieces(
   hidden: HiddenStretches | undefined
 ): { path: PathCubic[]; hidden: boolean; length: number }[] {
   const measure = measurePath(shaft);
-  if (!hidden?.length || !(measure.length > 0) || !(whole > 0)) return [{ path: [...shaft], hidden: false, length: measure.length }];
+  if (!hidden?.length || !(measure.length > 0) || !(whole > 0))
+    return [{ path: [...shaft], hidden: false, length: measure.length }];
   return strokePieces(0, measure.length / whole, hidden).map((piece) => {
     const [from, to] = [piece.start * whole, Math.min(measure.length, piece.end * whole)];
     return { path: trimPath(measure, from, to), hidden: piece.hidden, length: to - from };
@@ -1870,7 +2050,10 @@ export function pathPieces(
 }
 
 /** A path's length as a picture draws it: through the projector, in its units. */
-export function projectedPathLength(path: readonly DiagramCubic[], project: DiagramProjector): number {
+export function projectedPathLength(
+  path: readonly DiagramCubic[],
+  project: DiagramProjector
+): number {
   return measurePath(projectPath(path, project)).length;
 }
 
@@ -1892,9 +2075,13 @@ export function ringPieces(
   const sheetRadius = radius / project.scale;
   // The page's y runs down where the sheet's runs up: its angle turns the other way there.
   const point = (share: number) =>
-    project([at[0] + sheetRadius * Math.cos(share * TWO_PI), at[1] - sheetRadius * Math.sin(share * TWO_PI)]);
+    project([
+      at[0] + sheetRadius * Math.cos(share * TWO_PI),
+      at[1] - sheetRadius * Math.sin(share * TWO_PI),
+    ]);
   const sweep = project.mirrored ? 0 : 1;
-  const arc = (to: SvgPoint, large: number) => `A ${fmt(radius)} ${fmt(radius)} 0 ${large} ${sweep} ${fmt(to.x)} ${fmt(to.y)}`;
+  const arc = (to: SvgPoint, large: number) =>
+    `A ${fmt(radius)} ${fmt(radius)} 0 ${large} ${sweep} ${fmt(to.x)} ${fmt(to.y)}`;
   return strokePieces(0, 1, hidden).map((piece) => {
     const [a, b] = [point(piece.start), point(piece.end)];
     const extent = (piece.end - piece.start) * TWO_PI;
@@ -1931,17 +2118,32 @@ export function strokedOutlinePoints(
     const last = corners[corners.length - 1];
     if (!last || last.x !== point.x || last.y !== point.y) corners.push(point);
   }
-  while (corners.length > 1 && corners[0]!.x === corners.at(-1)!.x && corners[0]!.y === corners.at(-1)!.y) corners.pop();
-  if (corners.length < 2) return corners.flatMap(({ x, y }) => [{ x: x - half, y: y - half }, { x: x + half, y: y + half }]);
+  while (
+    corners.length > 1 &&
+    corners[0]!.x === corners.at(-1)!.x &&
+    corners[0]!.y === corners.at(-1)!.y
+  )
+    corners.pop();
+  if (corners.length < 2)
+    return corners.flatMap(({ x, y }) => [
+      { x: x - half, y: y - half },
+      { x: x + half, y: y + half },
+    ]);
   const points: SvgPoint[] = [];
   corners.forEach((corner, index) => {
     const before = corners[(index + corners.length - 1) % corners.length]!;
     const after = corners[(index + 1) % corners.length]!;
     // The edge to the next corner, half the pen either side of it at both ends.
     const length = Math.hypot(after.x - corner.x, after.y - corner.y);
-    const normal = { x: (-(after.y - corner.y) / length) * half, y: ((after.x - corner.x) / length) * half };
+    const normal = {
+      x: (-(after.y - corner.y) / length) * half,
+      y: ((after.x - corner.x) / length) * half,
+    };
     for (const end of [corner, after]) {
-      points.push({ x: end.x + normal.x, y: end.y + normal.y }, { x: end.x - normal.x, y: end.y - normal.y });
+      points.push(
+        { x: end.x + normal.x, y: end.y + normal.y },
+        { x: end.x - normal.x, y: end.y - normal.y }
+      );
     }
     // The join here, mitred out past the edges' ends where it is within the limit.
     const back = Math.hypot(before.x - corner.x, before.y - corner.y);
@@ -1952,10 +2154,15 @@ export function strokedOutlinePoints(
     const bisector = { x: arms[0].x + arms[1].x, y: arms[0].y + arms[1].y };
     const across = Math.hypot(bisector.x, bisector.y);
     if (!(across > 1e-12)) return;
-    const angle = Math.acos(Math.max(-1, Math.min(1, arms[0].x * arms[1].x + arms[0].y * arms[1].y)));
+    const angle = Math.acos(
+      Math.max(-1, Math.min(1, arms[0].x * arms[1].x + arms[0].y * arms[1].y))
+    );
     const mitre = 1 / Math.sin(angle / 2);
     if (mitre <= miterLimit) {
-      points.push({ x: corner.x - (bisector.x / across) * half * mitre, y: corner.y - (bisector.y / across) * half * mitre });
+      points.push({
+        x: corner.x - (bisector.x / across) * half * mitre,
+        y: corner.y - (bisector.y / across) * half * mitre,
+      });
     }
   });
   return points;
@@ -2089,7 +2296,8 @@ export function whiteArrowOutline(
   const measure = measurePath(path);
   const { length } = measure;
   if (!(length > 1e-9) || !Number.isFinite(length)) return null;
-  if (![size.neck, size.headLength, size.headWidth].every((v) => v > 0 && Number.isFinite(v))) return null;
+  if (![size.neck, size.headLength, size.headWidth].every((v) => v > 0 && Number.isFinite(v)))
+    return null;
   const fit = Math.min(1, length / (size.headLength + WHITE_ARROW_LEAST_SHAFT * size.neck));
   const neck = size.neck * fit;
   const headLength = size.headLength * fit;
@@ -2107,7 +2315,10 @@ export function whiteArrowOutline(
   if (runs.points.length < 2) return null;
   const { points, corners, hookedStart } = withoutHooks(runs, neck);
 
-  const run = points.reduce((sum, p, index) => (index === 0 ? 0 : sum + dist(points[index - 1]!, p)), 0);
+  const run = points.reduce(
+    (sum, p, index) => (index === 0 ? 0 : sum + dist(points[index - 1]!, p)),
+    0
+  );
   let travelled = 0;
   const halves = points.map((p, index) => {
     if (index > 0) travelled += dist(points[index - 1]!, p);
@@ -2115,7 +2326,8 @@ export function whiteArrowOutline(
     const u = Math.min(1, travelled / run);
     return (neck / 2) * (1 - Math.pow(1 - u, WHITE_ARROW_TAPER));
   });
-  const joinAt = (index: number) => (corners[index] ? { miterLimit: WHITE_ARROW_MITER_LIMIT } : ('round' as const));
+  const joinAt = (index: number) =>
+    corners[index] ? { miterLimit: WHITE_ARROW_MITER_LIMIT } : ('round' as const);
   const left = offsetRuns(points, halves, 1, joinAt);
   const right = offsetRuns(points, halves, -1, joinAt);
 
@@ -2128,7 +2340,8 @@ export function whiteArrowOutline(
   // dropped, the way the shaft sets off; against one too small to flatten,
   // the first run.
   const tangent = pathTangentAt(measure, 0);
-  const lead = hookedStart ?? (tangent && tangent[0] * run0[0] + tangent[1] * run0[1] > 0 ? tangent : run0);
+  const lead =
+    hookedStart ?? (tangent && tangent[0] * run0[0] + tangent[1] * run0[1] > 0 ? tangent : run0);
   const across = (p: Vec2, t: Vec2, w: number): Vec2 => [p[0] - t[1] * w, p[1] + t[0] * w];
   left[0] = across(start, lead, halves[0]!);
   right[0] = across(start, lead, -halves[0]!);
@@ -2136,7 +2349,8 @@ export function whiteArrowOutline(
   right[right.length - 1] = across(joint, axis, -neck / 2);
 
   const tip: Vec2 = [joint[0] + axis[0] * headLength, joint[1] + axis[1] * headLength];
-  const tailPoints: Vec2[] = tail === 'cleft' ? [pathPointAt(measure, WHITE_ARROW_CLEFT * neck)] : [];
+  const tailPoints: Vec2[] =
+    tail === 'cleft' ? [pathPointAt(measure, WHITE_ARROW_CLEFT * neck)] : [];
   const [leftTail, rightTail] = [left[0]!, right[0]!];
   const ring = [
     tip,
@@ -2155,7 +2369,8 @@ export function whiteArrowOutline(
   const tailFrom = ring.indexOf(leftTail);
   const tailTo = ring.indexOf(dist(leftTail, rightTail) > 1e-12 ? rightTail : leftTail);
   const knot = tail === 'pointed' ? { at: start, reach: neck / 2 } : undefined;
-  const keep = tailFrom >= 0 && tailTo >= tailFrom ? { from: tailFrom, to: tailTo, knot } : undefined;
+  const keep =
+    tailFrom >= 0 && tailTo >= tailFrom ? { from: tailFrom, to: tailTo, knot } : undefined;
   const cut = cutLoops(ring, WHITE_ARROW_FOLD_SPAN * neck, keep);
   cut.pop();
   return withoutStraightCorners(cut);
@@ -2231,11 +2446,17 @@ function withoutHooks(
       // The points within reach of the node on this side, an end of the run never among them.
       const near: number[] = [];
       let k = node + step;
-      for (; k > 0 && k < points.length - 1 && dist(at, points[k]!) < reach; k += step) near.push(k);
+      for (; k > 0 && k < points.length - 1 && dist(at, points[k]!) < reach; k += step)
+        near.push(k);
       if (near.length === 0 || k < 0 || k >= points.length) continue;
       // The way the path goes once out of reach: from there, a reach on.
       let far = k;
-      while (far + step >= 0 && far + step < points.length && dist(points[k]!, points[far]!) < reach) far += step;
+      while (
+        far + step >= 0 &&
+        far + step < points.length &&
+        dist(points[k]!, points[far]!) < reach
+      )
+        far += step;
       const first = unit(at, points[node + step]!);
       const way = unit(points[k]!, points[far]!);
       if (!first || !way || first[0] * way[0] + first[1] * way[1] >= HOOK_TURN) continue;
@@ -2249,7 +2470,11 @@ function withoutHooks(
   }
   if (drop.size === 0) return { points, corners, hookedStart };
   const kept = points.map((_, index) => index).filter((index) => !drop.has(index));
-  return { points: kept.map((index) => points[index]!), corners: kept.map((index) => corners[index]!), hookedStart };
+  return {
+    points: kept.map((index) => points[index]!),
+    corners: kept.map((index) => corners[index]!),
+    hookedStart,
+  };
 }
 
 /**
@@ -2281,7 +2506,9 @@ function runsWithCorners(
     for (let j = index - 1; j >= 0 && !into; j -= 1) into = cubicTangent(path[j]!, 1);
     let out: Vec2 | null = null;
     for (let j = index; j < path.length && !out; j += 1) out = cubicTangent(path[j]!, 0);
-    return !!into && !!out && into[0] * out[0] + into[1] * out[1] < Math.cos(WHITE_ARROW_CORNER_TURN);
+    return (
+      !!into && !!out && into[0] * out[0] + into[1] * out[1] < Math.cos(WHITE_ARROW_CORNER_TURN)
+    );
   };
   path.forEach((cubic, index) => {
     flattenCubic(cubic, tolerance, longest).forEach((p, k) => {
@@ -2289,7 +2516,8 @@ function runsWithCorners(
       if (k === 0 && nodes[nodes.length - 1] !== points.length - 1) nodes.push(points.length - 1);
     });
   });
-  if (points.length > 0 && nodes[nodes.length - 1] !== points.length - 1) nodes.push(points.length - 1);
+  if (points.length > 0 && nodes[nodes.length - 1] !== points.length - 1)
+    nodes.push(points.length - 1);
   return { points, corners, nodes };
 }
 
@@ -2396,7 +2624,10 @@ const ROTATE_LABEL_ROOM_EM = 2.4;
  * at the size it always has.
  */
 export function rotateLabelScale(label: string): number {
-  const width = [...label].reduce((sum, character) => sum + (ROTATE_LABEL_ADVANCE_EM[character] ?? ROTATE_LABEL_DIGIT_EM), 0);
+  const width = [...label].reduce(
+    (sum, character) => sum + (ROTATE_LABEL_ADVANCE_EM[character] ?? ROTATE_LABEL_DIGIT_EM),
+    0
+  );
   return width > ROTATE_LABEL_ROOM_EM ? ROTATE_LABEL_ROOM_EM / width : 1;
 }
 
@@ -2415,7 +2646,10 @@ function cubicPoint([p0, p1, p2, p3]: Cubic, t: number): SvgPoint {
 
 /** The part of a cubic from parameter `t` to its end, as a cubic of its own (de Casteljau). */
 function cubicFrom([p0, p1, p2, p3]: Cubic, t: number): Cubic {
-  const lerp = (a: SvgPoint, b: SvgPoint) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const lerp = (a: SvgPoint, b: SvgPoint) => ({
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+  });
   const [a, b, c] = [lerp(p0, p1), lerp(p1, p2), lerp(p2, p3)];
   const [d, e] = [lerp(a, b), lerp(b, c)];
   return [lerp(d, e), e, c, p3];
@@ -2527,7 +2761,9 @@ const TURN_OVER_STROKE_EXTENT = (() => {
   const boxes: { minX: number; minY: number; maxX: number; maxY: number }[] = [];
   // `M p C p p p C p p p …`: each cubic starts where the last one ends.
   for (let start = 0; start + 3 < points.length; start += 3) {
-    boxes.push(cubicBounds([points[start]!, points[start + 1]!, points[start + 2]!, points[start + 3]!]));
+    boxes.push(
+      cubicBounds([points[start]!, points[start + 1]!, points[start + 2]!, points[start + 3]!])
+    );
   }
   return {
     minX: Math.min(...boxes.map((box) => box.minX)),
@@ -2561,7 +2797,9 @@ export function turnOverDrawn(
   const place = (px: number, py: number): SvgPoint => {
     const point = { x: x + px * scale, y: y + py * scale };
     // rotate(90) about the centre: (dx, dy) to (-dy, dx).
-    return turned ? { x: centre.x - (point.y - centre.y), y: centre.y + (point.x - centre.x) } : point;
+    return turned
+      ? { x: centre.x - (point.y - centre.y), y: centre.y + (point.x - centre.x) }
+      : point;
   };
   const { minX, minY, maxX, maxY } = TURN_OVER_STROKE_EXTENT;
   return {
@@ -2569,7 +2807,9 @@ export function turnOverDrawn(
     scale,
     transform: `${turn}translate(${round(x)} ${round(y)}) scale(${round(scale)})`,
     corners: [place(minX, minY), place(maxX, minY), place(maxX, maxY), place(minX, maxY)],
-    head: [TURN_OVER_HEAD.tip, TURN_OVER_HEAD.notch, ...TURN_OVER_HEAD.barbs].map(({ x: px, y: py }) => place(px, py)),
+    head: [TURN_OVER_HEAD.tip, TURN_OVER_HEAD.notch, ...TURN_OVER_HEAD.barbs].map(
+      ({ x: px, y: py }) => place(px, py)
+    ),
   };
 }
 
@@ -2602,8 +2842,14 @@ export function rightAngleShape(
 ): RightAngleShape {
   // (d ∓ d⊥)/√2, d⊥ the diagonal's quarter turn clockwise on the page.
   const across = { x: -diagonal.y, y: diagonal.x };
-  const a = { x: (diagonal.x - across.x) * Math.SQRT1_2, y: (diagonal.y - across.y) * Math.SQRT1_2 };
-  const b = { x: (diagonal.x + across.x) * Math.SQRT1_2, y: (diagonal.y + across.y) * Math.SQRT1_2 };
+  const a = {
+    x: (diagonal.x - across.x) * Math.SQRT1_2,
+    y: (diagonal.y - across.y) * Math.SQRT1_2,
+  };
+  const b = {
+    x: (diagonal.x + across.x) * Math.SQRT1_2,
+    y: (diagonal.y + across.y) * Math.SQRT1_2,
+  };
   const inner = { x: vertex.x + size.inset * (a.x + b.x), y: vertex.y + size.inset * (a.y + b.y) };
   const out = (alongA: number, alongB: number): SvgPoint => ({
     x: inner.x + alongA * a.x + alongB * b.x,
@@ -2636,7 +2882,11 @@ export function rightAngleDrawn(
   if (!(length > 0)) return null;
   const diagonal = { x: (ahead.x - vertex.x) / length, y: (ahead.y - vertex.y) / length };
   const { inset, side, leg } = DIAGRAM_RIGHT_ANGLE_INK;
-  return rightAngleShape(vertex, diagonal, { inset: inset * project.ink, side: side * project.ink, leg: leg * project.ink });
+  return rightAngleShape(vertex, diagonal, {
+    inset: inset * project.ink,
+    side: side * project.ink,
+    leg: leg * project.ink,
+  });
 }
 
 /**
@@ -2656,7 +2906,12 @@ export function auxMarkPen(project: DiagramProjector): number {
  * to each inner corner, its first tip `angle` degrees clockwise from straight
  * up on a y-down page: one point up at 0.
  */
-export function starPoints(centre: SvgPoint, radius: number, angle: number, inner: number = DIAGRAM_STAR_INK.inner): SvgPoint[] {
+export function starPoints(
+  centre: SvgPoint,
+  radius: number,
+  angle: number,
+  inner: number = DIAGRAM_STAR_INK.inner
+): SvgPoint[] {
   const turn = (angle * Math.PI) / 180;
   return Array.from({ length: 10 }, (_, index) => {
     const reach = index % 2 === 0 ? radius : radius * inner;
@@ -2680,7 +2935,12 @@ export interface StarDrawn {
  * star upright on the page stays upright in a turned or mirrored picture.
  * The one place its drawn shape is decided.
  */
-export function starDrawn(at: readonly [number, number], angle: number, scale: number, project: DiagramProjector): StarDrawn {
+export function starDrawn(
+  at: readonly [number, number],
+  angle: number,
+  scale: number,
+  project: DiagramProjector
+): StarDrawn {
   return {
     points: starPoints(project(at), DIAGRAM_STAR_INK.radius * scale * project.ink, angle),
     pen: markRingWidth(project),
@@ -2774,7 +3034,12 @@ export interface EyeDrawn extends EyeShape {
  * the paper. The glyph is symmetric about it, so a mirror never mirrors the
  * glyph itself.
  */
-export function eyeDrawn(at: readonly [number, number], angle: number, scale: number, project: DiagramProjector): EyeDrawn {
+export function eyeDrawn(
+  at: readonly [number, number],
+  angle: number,
+  scale: number,
+  project: DiagramProjector
+): EyeDrawn {
   const radians = (angle * Math.PI) / 180;
   const look = through(project, { x: Math.cos(radians), y: -Math.sin(radians) });
   return { ...eyeShape(project(at), look, scale * project.ink), pen: markRingWidth(project) };
@@ -2805,7 +3070,10 @@ export function rightAnglePathData({ legs, square }: RightAngleShape): string {
  * at its two square corners — the ∟'s and the square's far one — half the pen
  * along the mitre, √2 of that: under SVG's limit, so neither is bevelled.
  */
-export function rightAngleReach(pen: number): { legs: [number, number, number]; square: [number, number, number] } {
+export function rightAngleReach(pen: number): {
+  legs: [number, number, number];
+  square: [number, number, number];
+} {
   const run = (): [number, number, number] => [pen / 2, (Math.SQRT2 * pen) / 2, pen / 2];
   return { legs: run(), square: run() };
 }
@@ -2887,7 +3155,10 @@ export function angleMarkArcPoints(shape: AngleMarkShape): SvgPoint[] {
   const steps = Math.max(2, Math.ceil(Math.abs(shape.sweep) / (Math.PI / 180)));
   return Array.from({ length: steps + 1 }, (_, index) => {
     const angle = shape.start + (shape.sweep * index) / steps;
-    return { x: shape.centre.x + Math.cos(angle) * shape.radius, y: shape.centre.y + Math.sin(angle) * shape.radius };
+    return {
+      x: shape.centre.x + Math.cos(angle) * shape.radius,
+      y: shape.centre.y + Math.sin(angle) * shape.radius,
+    };
   });
 }
 
@@ -2895,7 +3166,10 @@ export function angleMarkArcPoints(shape: AngleMarkShape): SvgPoint[] {
 export function angleMarkPathData(shape: AngleMarkShape): string {
   const { centre, radius, start, sweep } = shape;
   const from = { x: centre.x + Math.cos(start) * radius, y: centre.y + Math.sin(start) * radius };
-  const to = { x: centre.x + Math.cos(start + sweep) * radius, y: centre.y + Math.sin(start + sweep) * radius };
+  const to = {
+    x: centre.x + Math.cos(start + sweep) * radius,
+    y: centre.y + Math.sin(start + sweep) * radius,
+  };
   // Under a half turn, so never the large arc; the sweep flag follows its sign, as the drawing's axes run.
   const arc = `M ${pointText(from)} A ${fmt(radius)} ${fmt(radius)} 0 0 ${sweep > 0 ? 1 : 0} ${pointText(to)}`;
   return [arc, ...shape.ticks.map(([a, b]) => `M ${pointText(a)} L ${pointText(b)}`)].join(' ');
@@ -2947,7 +3221,13 @@ export interface DivisionsShape {
    * The count, upright beside the line's middle on its side: its centre, its
    * size and its box's half-extents; null for divisions that do not print it.
    */
-  number: { at: SvgPoint; text: string; size: number; halfWidth: number; halfHeight: number } | null;
+  number: {
+    at: SvgPoint;
+    text: string;
+    size: number;
+    halfWidth: number;
+    halfHeight: number;
+  } | null;
   /** A part too short for its ticks even at their floor (ED10): they stop shrinking there, and crowd. */
   crowded: boolean;
 }
@@ -2972,7 +3252,10 @@ function tickDirection(along: SvgPoint, lean: number): SvgPoint {
   const backwards = along.x < -AXIS_TOLERANCE || (along.x <= AXIS_TOLERANCE && along.y < 0);
   const c = backwards ? { x: -along.x, y: -along.y } : along;
   const square = { x: -c.y, y: c.x };
-  return { x: square.x * Math.cos(lean) + c.x * Math.sin(lean), y: square.y * Math.cos(lean) + c.y * Math.sin(lean) };
+  return {
+    x: square.x * Math.cos(lean) + c.x * Math.sin(lean),
+    y: square.y * Math.cos(lean) + c.y * Math.sin(lean),
+  };
 }
 
 /**
@@ -2990,7 +3273,12 @@ function tickDirection(along: SvgPoint, lean: number): SvgPoint {
  * them); and the count upright beside the line's middle, `gap` past the
  * dividers' ends. Null when its ends meet.
  */
-export function divisionsShape(from: SvgPoint, to: SvgPoint, look: DivisionsLook, size: DivisionsSize): DivisionsShape | null {
+export function divisionsShape(
+  from: SvgPoint,
+  to: SvgPoint,
+  look: DivisionsLook,
+  size: DivisionsSize
+): DivisionsShape | null {
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   if (!(length > 1e-12)) return null;
   const parts = Math.max(1, Math.round(look.parts));
@@ -3006,7 +3294,8 @@ export function divisionsShape(from: SvgPoint, to: SvgPoint, look: DivisionsLook
   // Within the overshoot of the measured line this is `start`: short or full, the dividers are the same there.
   const inner = look.shortDividers ? offset - size.overshoot : start;
   const dividers: [SvgPoint, SvgPoint][] = [];
-  for (let i = 0; i <= parts; i += 1) dividers.push([at(i / parts, i === 0 || i === parts ? start : inner), at(i / parts, end)]);
+  for (let i = 0; i <= parts; i += 1)
+    dividers.push([at(i / parts, i === 0 || i === parts ? start : inner), at(i / parts, end)]);
   // The ticks on each part: as large as the sketch's on a part twice their
   // span, smaller on a shorter one, down to their floors.
   const count = Math.max(1, Math.round(look.ticks));
@@ -3037,7 +3326,13 @@ export function divisionsShape(from: SvgPoint, to: SvgPoint, look: DivisionsLook
     const halfHeight = DIVISIONS_DIGIT_HALF_HEIGHT_EMS * size.number;
     // Upright: its box reaches this far along the side it stands off on.
     const extent = halfWidth * Math.abs(side.x) + halfHeight * Math.abs(side.y);
-    number = { at: at(0.5, end + size.gap + extent), text, size: size.number, halfWidth, halfHeight };
+    number = {
+      at: at(0.5, end + size.gap + extent),
+      text,
+      size: size.number,
+      halfWidth,
+      halfHeight,
+    };
   }
   return { line: [at(0, offset), at(1, offset)], dividers, ticks, side, number, crowded };
 }
@@ -3066,17 +3361,22 @@ export function divisionsDrawn(
 ): DivisionsDrawn | null {
   const ink = project.ink;
   const sizes = DIAGRAM_DIVISIONS_INK;
-  const shape = divisionsShape(project(from), project(to), { ...look, mirrored: look.mirrored !== project.mirrored }, {
-    offset: look.offset * ink,
-    overshoot: sizes.overshoot * ink,
-    tick: sizes.tick * ink,
-    spacing: sizes.spacing * ink,
-    tickFloor: sizes.tickFloor * ink,
-    spacingFloor: sizes.spacingFloor * markRingWidth(project),
-    lean: (sizes.leanDeg * Math.PI) / 180,
-    number: sizes.number * ink,
-    gap: sizes.gap * ink,
-  });
+  const shape = divisionsShape(
+    project(from),
+    project(to),
+    { ...look, mirrored: look.mirrored !== project.mirrored },
+    {
+      offset: look.offset * ink,
+      overshoot: sizes.overshoot * ink,
+      tick: sizes.tick * ink,
+      spacing: sizes.spacing * ink,
+      tickFloor: sizes.tickFloor * ink,
+      spacingFloor: sizes.spacingFloor * markRingWidth(project),
+      lean: (sizes.leanDeg * Math.PI) / 180,
+      number: sizes.number * ink,
+      gap: sizes.gap * ink,
+    }
+  );
   return shape && { ...shape, pen: auxMarkPen(project) };
 }
 
@@ -3278,9 +3578,7 @@ export function offPaperPathData(rings: readonly (readonly SvgPoint[])[]): strin
   const reach = OFF_PAPER_REACH * Math.max(maxX - minX, maxY - minY, Number.EPSILON);
   const [x0, y0, x1, y1] = [minX - reach, minY - reach, maxX + reach, maxY + reach].map(fmt);
   const box = `M ${x0} ${y0} H ${x1} V ${y1} H ${x0} Z`;
-  const cut = drawn.map(
-    (ring) => `M ${ring.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join(' L ')} Z`
-  );
+  const cut = drawn.map((ring) => `M ${ring.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join(' L ')} Z`);
   return [box, ...cut].join(' ');
 }
 

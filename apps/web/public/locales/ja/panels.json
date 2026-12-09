@@ -230,6 +230,14 @@
       "chosenOrderNeedsAttention": "折り線が変わったため、この図で選んだ重なり順の確認が必要です。",
       "chosenOrderNotApplied": "選んだ重なり順は未適用です",
       "chosenOrderTimedOut": "この図で選んだ重なり順を時間内に確認できませんでした。",
+      "heldFace": "固定面",
+      "heldFaceAsSaved": "保存時のまま",
+      "heldFaceMiddle": "紙の中心",
+      "heldFaceNoIndex": "用紙を探しています…",
+      "heldFaceNoSheet": "動かない面を選ぶには、用紙を1枚だけ折ってください",
+      "heldFacePick": "選択",
+      "heldFacePicked": "選択済み",
+      "heldFaceReset": "紙の中心を固定し直す",
       "layerConstraints_other": "制約 {{count}} 件",
       "layerConstraintsAttention_other": "重なり順の制約 {{count}} 件に確認が必要です",
       "layerConstraintsDetached_other": "以前の Ori Studio がこの図を折り直したため、重なり順の制約 {{count}} 件は適用されていません。",
@@ -490,6 +498,8 @@
       "front": "表"
     },
     "foldModelAction": "モデルを折る",
+    "holdFaceAction": "面を固定",
+    "holdMiddleAction": "紙の中心を固定",
     "inlineSimulation": {
       "addAction": "シミュレーションウィンドウを追加",
       "canvasAriaLabel": "インラインシミュレーション。ドラッグで回転します。",
@@ -883,6 +893,8 @@
       "colorPurple": "紫",
       "colorRed": "赤",
       "colorReference": "リファレンス",
+      "constantHead": "矢じりのサイズを固定",
+      "constantHeadHelp": "矢印がどれほど短くても、矢じりを元の大きさのまま保ちます。",
       "corner": "角",
       "count_other": "注記 {{count}} 件",
       "counterclockwise": "反時計回り",
@@ -905,12 +917,12 @@
       "enlargeFixed": "固定",
       "enlargePrints": "×{{printed}} で印刷",
       "enlargePrintsBarely": "×{{printed}} でしか印刷されません。もっと小さな範囲を描いてください",
-      "enlargeReadoutFill": "場所が許す限り大きく、範囲の最大6倍で印刷します。",
+      "enlargeReadoutFill": "前後のステップとほぼ同じ大きさで、範囲の最大6倍で印刷します。",
       "enlargeReadoutFixed": "範囲の印刷サイズの {{size}} 倍で印刷します。",
       "enlargeRounded": "角丸長方形",
       "enlargeShape": "形",
       "enlargeSize": "大きさ",
-      "enlargeSizeHelp": "「いっぱい」は拡大したステップを場所が許す限り大きく、範囲の最大6倍で印刷します。固定の大きさは、印刷された範囲のその倍率で印刷します。",
+      "enlargeSizeHelp": "「いっぱい」は拡大したステップを、場所が許す範囲で前後のステップとほぼ同じ大きさに、範囲の最大6倍で印刷します。固定の大きさは、印刷された範囲のその倍率で印刷します。",
       "enlargeTimes": "×{{size}}",
       "enlargeTimesLabel": "範囲の倍率",
       "enlargeWhole": "全体",
@@ -1069,6 +1081,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 展開図",
       "badgeFolded": "{{origin}} · 折り上がり",
+      "badgeFolded3d": "{{origin}} · 折り上がり · 3D",
       "card": "ステップ {{number}}",
       "cardMissing": "ステップなし",
       "currentHint": "ステップの現在の状態をすでに表示しています",
@@ -1092,6 +1105,7 @@
         "mountainPrecrease": "山折りで折りすじをつける。",
         "mountainPrecreaseAllPlaces_other": "{{count}} か所すべてに山折りで折りすじをつける。",
         "mountainPrecreaseBothSides": "両側に山折りで折りすじをつける。",
+        "mountainToAngle": "{{angle}} まで山折り。",
         "openSink": "開いた沈め折り。",
         "outsideCrimp": "段かぶせ折り。",
         "outsideReverse": "かぶせ折り。",
@@ -1126,7 +1140,8 @@
         "valley": "谷折り。",
         "valleyAllPlaces_other": "{{count}} か所すべてで谷折り。",
         "valleyBothSides": "両側で谷折り。",
-        "valleyPointsOntoLines": "2つの点がそれぞれ図の線に重なるように谷折りする。"
+        "valleyPointsOntoLines": "2つの点がそれぞれ図の線に重なるように谷折りする。",
+        "valleyToAngle": "{{angle}} まで谷折り。"
       },
       "join": "ステップ {{first}} とステップ {{next}} をつなげる",
       "joinMirror": "ステップ {{first}} と {{next}} を 1 つのステップにつなげます。互いに鏡像です。",
@@ -1286,6 +1301,10 @@
       "repackPage": "ページを再配置",
       "steadiness": "縮尺の安定度",
       "steadinessHelp": "各ページが、前のページがステップを印刷するサイズにどれだけ合わせるかです。高いとページ間でステップの大きさがそろい、低いと各ページがそれぞれいっぱいに使います。",
+      "stepNumbers": "ステップ番号",
+      "stepNumbersBox": "角に置く",
+      "stepNumbersHelp": "各ステップの番号を置く位置：ボックスの左上の角、またはステップが描くものの左上から 5 mm。切り替えても各ページはそのままです。番号のための余白を作るには、ページを再配置してください。",
+      "stepNumbersInk": "図に沿わせる",
       "title": "詰め方"
     },
     "pagePane": {
@@ -1293,11 +1312,13 @@
       "diagramTitle": "タイトル",
       "diagramTitleHelp": "タイトル欄とタイトルタブに印刷され、書き出すファイルの名前にもなります。",
       "exportStyle": "設定の書き出しスタイル",
+      "facingPages": "見開き（印刷）",
       "firstPage": "最初の番号",
       "firstPageSide": "最初のページ",
       "firstPageSideFlowHint": "印刷した見開きで 1 ページ目が左右どちらに来るか。見開きごとに経路はノドを越えて続くので、右ページは左ページが終わる下端から始まります。ページ番号は外側の角に入ります。",
       "firstPageSideHint": "印刷した見開きで 1 ページ目が左右どちらに来るか。ページ番号は外側の角に入ります。",
       "flow": "フロー",
+      "flowContinuation": "ページ間の流れ",
       "flowHint": "行の端で折り返します。",
       "grid": "グリッド",
       "gridHint": "各行を左から右へ読みます。",
@@ -1339,6 +1360,7 @@
         "b5Jis": "B5（JIS）",
         "letter": "USレター"
       },
+      "stackedPages": "縦に並べる（PDF）",
       "stepsPerPage": "1ページのステップ数",
       "style": "スタイル",
       "styleHint": "インクとペンはすべてのステップに一度に反映されます。3Dのステップは更新すると新しい照明になります。",
@@ -1403,9 +1425,7 @@
         "noPattern": "展開図にリンクしたステップがありません",
         "stepNoPattern": "ステップ {{number}} には展開図がありません",
         "stepNoPicture": "ステップ {{number}} にはまだ図がありません"
-      },
-      "zoomSplitStep": "ステップ {{step}} は、拡大する範囲のあるステップ {{area}} の次のページにあります。ステップ {{area}} で「ここで新しいページを始める」を選ぶと同じページにまとまります。",
-      "zoomSplitSteps": "ステップ {{steps}} は、それぞれ拡大する範囲の次のページにあります。ステップ {{areas}} で「ここで新しいページを始める」を選ぶと同じページにまとまります。"
+      }
     },
     "picker": {
       "cancel": "キャンセル",
@@ -1516,6 +1536,13 @@
       "foldPercent": "折りの割合",
       "foldStep": "1ステップ折る",
       "front": "表",
+      "heldFace": "固定面",
+      "heldFaceAutoHint": "編集と同じ面を固定します",
+      "heldFacePick": "選択",
+      "heldFacePickedHint": "このステップ用に選んだ面を固定します",
+      "heldFacePickHint": "重なり順ダイアログで、動かさない面を選びます",
+      "heldFaceReset": "リセット",
+      "heldFaceResetHint": "編集と同じ面を再び固定します",
       "lastSolution": "これが最後の重なり順です",
       "layerOrder": "重なり順",
       "layerOrderNone": "なし",
@@ -1540,6 +1567,8 @@
       "rotateLeft": "左に回転",
       "rotateRight": "右に回転",
       "rotation": "回転",
+      "rotationExact": "正確な回転（度）",
+      "rotationExactHint": "正確な角度を入力",
       "setUpright": "上方向を設定",
       "setUprightNeedsView": "ライブ表示が出ていないため、上方向を設定できません",
       "show": "表示",
@@ -1585,6 +1614,8 @@
       "spreadUp": "奥の層を上へ",
       "spreadUpLeft": "奥の層を左上へ",
       "spreadUpRight": "奥の層を右上へ",
+      "stopStraight": "まっすぐ：{{angle}}",
+      "stopUpright": "直立：{{angle}}",
       "turnOver": "裏返す",
       "upright": "直立させる",
       "uprightNone": "この折りには、直立させるための対称軸がありません",
@@ -1846,11 +1877,24 @@
       "flatCreasesTitle": "紙の上に平らな折り筋を描く：下折りと、開いた折り",
       "folded": "折った形",
       "foldedLabel": "折った形。点や折り筋をクリックして折りの位置を決めます。ドラッグで移動、スクロールでズームします。",
+      "foldedLabel3d": "3Dの折った形。ドラッグで回転、{{modifier}}+ドラッグか中ボタンのドラッグで移動、スクロールでズームします。",
       "spreadLayers": "層をずらす",
       "spreadLayersTitle": "折った層を折り図のようにずらして描く（このステップとその後のステップ）",
       "stepCreases": "ステップの折り筋",
       "stepCreasesTitle": "表示中のステップで付いた折り筋を、その指示として太線で描く",
-      "toolbar": "折りの表示"
+      "toolbar": "折りの表示",
+      "view3d": {
+        "facePaper": "この紙を正面に",
+        "facePaperTitle": "表示の中央にある紙をまっすぐ見る向きに回す",
+        "menu": "3D表示",
+        "reset": "表示をリセット",
+        "resetTitle": "このステップ本来の視点に傾け直す（最後に立てたフラップの方へ）",
+        "resetTopTitle": "このステップ本来の視点に傾け直す（形を真上から見下ろす）",
+        "resetTurnTitle": "回したモデル本来の視点に傾け直す（手前の斜め上から）",
+        "top": "上から見る",
+        "topTitle": "ステップの表示どおり、形を真上から見下ろす"
+      },
+      "view3dUnavailable": "このブラウザーでは3Dで描けません"
     },
     "collapse": {
       "changed": "更新があります。このステップは保存済みの展開図の版を引き続き使用します。",
@@ -1937,9 +1981,13 @@
         "noMovingSide": "鏡映した線の動く側に紙がありません。",
         "noRoot": "鏡映した基準では、いま折られている紙の上に折り線ができません。",
         "noSide": "鏡映した線のどちら側が動くかが決まっていません。",
+        "notHinge": "鏡映した折りで回る折り筋は、動かす紙を動かない紙とつないでいません。",
         "nothingStays": "すべての層が鏡映した線の動く側にあるため、何も残りません。",
+        "notInPlane": "鏡映した折りを決める点が、折っている紙の上にありません。",
         "offPaper": "鏡映した線を決める点や辺が、いま折られている紙の上にありません。",
+        "paperHeld": "鏡映した折りで動く紙が、鏡映した線から外れた折り筋に沿って、動かない紙とまだつながっています。",
         "pickAgain": "鏡映した折りが選ぶ場所は、動く側の層の中ではありません。",
+        "placedParent": "鏡映した操作には平らな紙が必要ですが、折ろうとする紙が平らな状態から立ち上がっています。",
         "pointsTooClose": "鏡映した線の 2 つの点が折った紙の同じ場所に重なるため、線になりません。",
         "wrongCrease": "鏡映した線は、開くための折られた辺にも、折り直すための平らな折り線にも沿っていません。"
       },
@@ -1971,6 +2019,7 @@
       "stopped": "繰り返しの準備が終わる前に停止しました。ステップは追加されていません。",
       "swivelBehind": "反対側では、このスイベル折りの谷と山は後ろの層にあります。モデルを裏返して、そちらでスイベル折りをしてください。",
       "to": "終了位置",
+      "turn3d": "この範囲には、まだ鏡映できない3Dモデルの回転が含まれています。回転を含まない範囲を選択してください。",
       "unavailable": "元の状態が利用できないか、変更されています。再生が終わってから繰り返しを開き直してください。",
       "unsupported": "この範囲には、まだ鏡映できない折りたたみや別の繰り返しが含まれています。折り操作の範囲を選択してください。",
       "update": "元のステップから更新",
@@ -2004,6 +2053,13 @@
     },
     "sentence": {
       "adjustOrder": "新しい折り筋をつけずに、重なり順を調整します。",
+      "angle": {
+        "flat": "フラップを平らになるまで折ります。",
+        "further": "フラップを {{angle}} まで折ります。",
+        "open": "フラップを {{angle}} まで開きます。",
+        "over": "フラップを反対側へ倒し、{{angle}} まで折ります。",
+        "stop": "{{sentence}}{{angle}} で止めます。"
+      },
       "behind": {
         "petal": "フラップを裏側へ花弁折りします。",
         "petalScores": "フラップを裏側へ花弁折りし、持ち上げながら蝶番に折り筋をつけます。",
@@ -2021,6 +2077,7 @@
       },
       "closedSink": "角を閉じた沈め折りにします。層を重ねたまま先端を押し込みます。",
       "collapse": "保存済みの展開図に沿って折りたたみます。",
+      "collapseCreases": "既存の折り線に沿って折りたたみます。",
       "cpJump": "インポートした展開図のとおりに折りたたみます。",
       "crimp": {
         "inside": {
@@ -2352,61 +2409,99 @@
           "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りします。"
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "すべての層をまとめて、{{a}} を通り {{b}} に直角な線で、{{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで山折りします。"
+        },
+        "o5": {
+          "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで山折りします。"
+        },
+        "o6": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで山折りします。"
+        },
+        "o7": {
+          "all": "すべての層をまとめて、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。"
+        },
+        "towards": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。"
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "すべての層をまとめて、既存の折り筋で山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、既存の折り筋で山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、既存の折り筋で山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、既存の折り筋で山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、既存の折り筋で山折りして戻します。"
         },
         "free": {
           "all": "すべての層をまとめて、描かれた線で山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、描かれた線で山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、描かれた線で山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、描かれた線で山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、描かれた線で山折りして戻します。"
         },
         "o1": {
           "all": "すべての層をまとめて、{{a}} と {{b}} を結ぶ線で山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で山折りして戻します。"
         },
         "o2": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。"
         },
         "o2Half": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように半分に山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。"
         },
         "o3": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように山折りして戻します。"
         },
         "o3Half": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように半分に山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に山折りして戻します。"
         },
         "o4": {
           "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を自身に重ねるように山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように山折りして戻します。"
         },
         "o5": {
           "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を {{c}} に重ねるように山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように山折りして戻します。"
         },
         "o6": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように山折りして戻します。"
         },
         "o7": {
           "all": "すべての層をまとめて、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りして戻します。",
           "depth_other": "下の {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りして戻します。"
         }
       },
       "openSink": "角を開いた沈め折りにします。先端を押し込み、すべての層を裏返します。",
@@ -2479,6 +2574,33 @@
       "tuckMountain": "山折りして、裏側で選んだ層の上にフラップを差し込みます。",
       "tuckValley": "谷折りして、選んだ層の下にフラップを差し込みます。",
       "turn": "{{turn}}。",
+      "turn3d": {
+        "back": "回転：奥に{{frontBack}}°傾ける。",
+        "backCcw": "回転：奥に{{frontBack}}°傾け、反時計回りに{{spin}}°回す。",
+        "backCw": "回転：奥に{{frontBack}}°傾け、時計回りに{{spin}}°回す。",
+        "backLeft": "回転：奥に{{frontBack}}°、左に{{leftRight}}°傾ける。",
+        "backLeftCcw": "回転：奥に{{frontBack}}°、左に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
+        "backLeftCw": "回転：奥に{{frontBack}}°、左に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "backRight": "回転：奥に{{frontBack}}°、右に{{leftRight}}°傾ける。",
+        "backRightCcw": "回転：奥に{{frontBack}}°、右に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
+        "backRightCw": "回転：奥に{{frontBack}}°、右に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "front": "回転：手前に{{frontBack}}°傾ける。",
+        "frontCcw": "回転：手前に{{frontBack}}°傾け、反時計回りに{{spin}}°回す。",
+        "frontCw": "回転：手前に{{frontBack}}°傾け、時計回りに{{spin}}°回す。",
+        "frontLeft": "回転：手前に{{frontBack}}°、左に{{leftRight}}°傾ける。",
+        "frontLeftCcw": "回転：手前に{{frontBack}}°、左に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
+        "frontLeftCw": "回転：手前に{{frontBack}}°、左に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "frontRight": "回転：手前に{{frontBack}}°、右に{{leftRight}}°傾ける。",
+        "frontRightCcw": "回転：手前に{{frontBack}}°、右に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
+        "frontRightCw": "回転：手前に{{frontBack}}°、右に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "left": "回転：左に{{leftRight}}°傾ける。",
+        "leftCcw": "回転：左に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
+        "leftCw": "回転：左に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "right": "回転：右に{{leftRight}}°傾ける。",
+        "rightCcw": "回転：右に{{leftRight}}°傾け、反時計回りに{{spin}}°回す。",
+        "rightCw": "回転：右に{{leftRight}}°傾け、時計回りに{{spin}}°回す。",
+        "slight": "わずかに回転する。"
+      },
       "unfold": {
         "all": "すべての層をまとめて、既存の折り筋で開きます。",
         "bottom_other": "下の {{count}} 枚を開きます。",
@@ -2544,61 +2666,99 @@
           "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りします。"
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "すべての層をまとめて、{{a}} を通り {{b}} に直角な線で、{{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで谷折りします。"
+        },
+        "o5": {
+          "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで谷折りします。"
+        },
+        "o6": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで谷折りします。"
+        },
+        "o7": {
+          "all": "すべての層をまとめて、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。"
+        },
+        "towards": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。"
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "すべての層をまとめて、既存の折り筋で谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、既存の折り筋で谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、既存の折り筋で谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、既存の折り筋で谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、既存の折り筋で谷折りして戻します。"
         },
         "free": {
           "all": "すべての層をまとめて、描かれた線で谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、描かれた線で谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、描かれた線で谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、描かれた線で谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、描かれた線で谷折りして戻します。"
         },
         "o1": {
           "all": "すべての層をまとめて、{{a}} と {{b}} を結ぶ線で谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} と {{b}} を結ぶ線で谷折りして戻します。"
         },
         "o2": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。"
         },
         "o2Half": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。"
         },
         "o3": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように谷折りして戻します。"
         },
         "o3Half": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に重ねるように半分に谷折りして戻します。"
         },
         "o4": {
           "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を自身に重ねるように谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を支点に、{{b}} を自身に重ねるように谷折りして戻します。"
         },
         "o5": {
           "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を {{c}} に重ねるように谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} に重ねるように谷折りして戻します。"
         },
         "o6": {
           "all": "すべての層をまとめて、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{a}} を {{b}} に、{{c}} を {{d}} に重ねるように谷折りして戻します。"
         },
         "o7": {
           "all": "すべての層をまとめて、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りして戻します。",
           "depth_other": "上の {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りして戻します。",
-          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りして戻します。"
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りして戻します。",
+          "layers_other": "示した層 {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りして戻します。"
         }
       }
     },
@@ -2658,6 +2818,8 @@
       "firstLine": "1 本目の線",
       "flat": "平ら",
       "flatHelp": "一度折ってから開いた折り筋です。今は平らで、どちらに折ったかを覚えています。",
+      "foldAngle": "折り角度",
+      "foldAngleHelp": "どこまで折るか。180° で平らに折り、0° で開いたままにします。",
       "hinge": "蝶番",
       "hingeHelp": "フラップを持ち上げる線。すでにある折り筋か、2 点を通る線です。2 点を通る線には、折りながら一番上の層に折り筋をつけます。",
       "imported": "インポートした展開図：このステップは折った状態を展開図のものに置き換えます。",
@@ -2691,6 +2853,8 @@
       "swivelKind": "種類",
       "swivelKindInsideHelp": "もう一方の層の帯が、その層の残りの下へ折り込まれ、2 枚の層の間に差し込まれます。",
       "swivelKindOpenHelp": "もう一方の層の帯が、その層の残りの上へ折り返され、裏面が見えます。",
+      "swivelValley": "谷の層",
+      "swivelValleyBehindHelp": "谷はフラップの後ろの層の折り筋で、図では手前の層の縁の先に描かれます。見えている層の折り筋は、それと山から決まります。",
       "title": "ステップ {{number}}",
       "valley": "谷",
       "valleyMountainHelp": "見えている層で、フラップを挟み、折られた辺の上で交わる谷と山。後ろの層の折り筋はそこから決まります。",
@@ -2715,6 +2879,7 @@
       "badgeImported": "インポート",
       "badgeInsideReverse": "中割り折り",
       "badgeMountain": "山折り",
+      "badgeMountainAngle": "山折り {{angle}}",
       "badgeNewer": "新しい版",
       "badgeOutsideReverse": "かぶせ折り",
       "badgePetal": "花弁",
@@ -2725,6 +2890,7 @@
       "badgeSwivelInside": "内側スイベル",
       "badgeTuck": "差し込み",
       "badgeValley": "谷折り",
+      "badgeValleyAngle": "谷折り {{angle}}",
       "behind": {
         "petal": "裏側へ花弁折り",
         "rabbitEar": "裏側へうさぎの耳折り",
@@ -2764,12 +2930,14 @@
       "reverses_other": "下折り {{count}} 本を逆向きに折り直す",
       "ridgeEnd": "辺の端へ向かう",
       "ridgeFoot": "辺に直角",
+      "rotate3d": "3Dで回転",
       "squash": "つぶし折り",
       "squashHingeLine": "描いた線",
       "swivel": "スイベル折り",
       "swivelInside": "内側スイベル折り",
       "swivelKindInside": "内側",
       "swivelKindOpen": "開き",
+      "swivelValleyBehind": "後ろの層",
       "targetCrease": "既存の折り筋または辺",
       "targetLine": "2 点を通る線",
       "tuckMountain": "山折りして差し込む",
@@ -2809,6 +2977,16 @@
     "firstSolution": "最初の解に戻る",
     "firstSolutionShown": "これが最初の解です",
     "flip": "裏返す",
+    "holdStill": "固定面を指定",
+    "holdStillGone": "その折り上がり図はもうないため、面は固定されていません。",
+    "holdStillLost": "重なり順が予期せず停止したため、何も変更されていません。",
+    "holdStillLostLoadOffline": "オフラインのため重なり順を読み込めず、何も変更されていません。接続を回復してから Ori Studio を再読み込みし、もう一度お試しください。",
+    "holdStillLostLoadReload": "重なり順を読み込めなかったため、何も変更されていません。Ori Studio を再読み込みして、もう一度お試しください。",
+    "holdStillNoFigure": "動かない面を選ぶには、平らな折り上がり図を選択してください",
+    "holdStillNotDrawn": "その面を固定したままモデルを折れなかったため、何も変更されていません。",
+    "holdStillNotFlat": "この折り上がり図は今は平らに折れないため、面を固定できません。",
+    "holdStillNotReady": "この折り上がり図はまだ準備ができていないため、面は固定されていません。",
+    "holdStillOrderNotKept": "別の面を固定した状態では、このモデルの重なり順を保てなかったため、何も変更されていません。",
     "label": "折り上がり図の操作",
     "lastSolutionShown": "これが最後の解です",
     "layerOrder": "重なり順…",

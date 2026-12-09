@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n';
 import type { FoldCrossSection } from '../../engine/foldEngineWire';
-import { foldToolWindow, type FoldPreview, type FoldToolHost, type FoldToolWindowView } from '../foldToolWindow';
+import {
+  foldToolWindow,
+  type FoldPreview,
+  type FoldToolHost,
+  type FoldToolWindowView,
+} from '../foldToolWindow';
 import type { FoldTuckWindowView } from './tuckToolWindow';
 
 const t = i18n.t.bind(i18n);
@@ -48,8 +53,8 @@ const section: FoldCrossSection = {
     { faces: [0], witness: [0.7, 0.1] },
   ],
   rows: [
-    { faces: [1], spans: [[0, 1]], flap: 0 },
-    { faces: [0], spans: [[0, 1]], flap: 1 },
+    { faces: [1], spans: [[0, 1]], flap: 0, witness: [0.6, 0.5], crossed: true },
+    { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.4, 0.5], crossed: true },
   ],
   intervals: [{ start: 0, end: 1, faces: [1, 0], rows: [0, 1] }],
   order: { kind: 'layered', unordered: [] },
@@ -89,8 +94,17 @@ describe('the tuck tool’s window', () => {
 
   it('previews the tuck by its direction, its listed layers stepped through, never a free pick', () => {
     const calls = verbs();
-    const model = foldToolWindow(t, view({ picks: 2, preview: preview(), tuck: tuck() }), calls, mouse);
-    expect(model).toMatchObject({ phase: 'preview', title: 'Valley fold and tuck', meta: '4 settings' });
+    const model = foldToolWindow(
+      t,
+      view({ picks: 2, preview: preview(), tuck: tuck() }),
+      calls,
+      mouse
+    );
+    expect(model).toMatchObject({
+      phase: 'preview',
+      title: 'Valley fold and tuck',
+      meta: '4 settings',
+    });
     expect(model?.kind?.options.map((option) => [option.value, option.label])).toEqual([
       ['valley', 'Valley fold and tuck'],
       ['mountain', 'Mountain fold and tuck'],
@@ -98,18 +112,28 @@ describe('the tuck tool’s window', () => {
     model?.kind?.set('mountain');
     model?.kind?.set('precrease');
     expect(calls.setTuckDirection.mock.calls).toEqual([['mountain']]);
-    expect(model?.tuck?.note).toBe('2 layers here take the tuck under them: the folded paper lights each.');
+    expect(model?.tuck?.note).toBe(
+      '2 layers here take the tuck under them: the folded paper lights each.'
+    );
     expect(model?.tuck?.target).toMatchObject({ label: 'Tuck under', value: '1 of 2' });
     model?.tuck?.target?.next.run();
     expect(calls.stepTuckTarget).toHaveBeenCalledWith(1);
     expect(model?.tuck?.order).toBeNull();
-    expect(model?.instructions.items).toEqual(['Pick which flaps tuck.', 'Pick the layer to tuck against.', 'Press Enter to fold.']);
+    expect(model?.instructions.items).toEqual([
+      'Pick which flaps tuck.',
+      'Pick the layer to tuck against.',
+      'Press Enter to fold.',
+    ]);
     expect(model?.footer?.commit.label).toBe('Valley fold and tuck');
 
     // One layer over which a mountain tuck goes, two orders it leaves.
     const over = foldToolWindow(
       t,
-      view({ picks: 2, preview: preview(), tuck: tuck({ direction: 'mountain', targets: 1, faces: [1], orders: 2 }) }),
+      view({
+        picks: 2,
+        preview: preview(),
+        tuck: tuck({ direction: 'mountain', targets: 1, faces: [1], orders: 2 }),
+      }),
       calls,
       mouse
     );
@@ -125,7 +149,10 @@ describe('the tuck tool’s window', () => {
       view({
         picks: 2,
         preview: preview({
-          refused: { refusal: { code: 'tuck_infeasible', target: null, placement: 'under', faces: [] }, fixes: [] },
+          refused: {
+            refusal: { code: 'tuck_infeasible', target: null, placement: 'under', faces: [] },
+            fixes: [],
+          },
         }),
         tuck: tuck({ targets: 0, faces: [] }),
       }),
@@ -133,7 +160,11 @@ describe('the tuck tool’s window', () => {
       mouse
     );
     expect(model?.tuck?.note).toBe('No layer here takes the tuck.');
-    expect(model?.refusal).toMatchObject({ code: 'tuck_infeasible', title: 'No layer takes the tuck here', actions: [] });
+    expect(model?.refusal).toMatchObject({
+      code: 'tuck_infeasible',
+      title: 'No layer takes the tuck here',
+      actions: [],
+    });
     expect(model?.refusal?.text).toBe(
       'No layer that stays can take the flap under it here. Fold it the other way, swap the moving side, or locate another line.'
     );
@@ -163,7 +194,9 @@ describe('the tuck tool’s window', () => {
       mouse
     );
     expect(model?.refusal?.title).toBe('It cannot be tucked under that layer');
-    expect(model?.refusal?.text).toBe('No way of stacking the layers puts the flap right against that layer. Another layer here takes it.');
+    expect(model?.refusal?.text).toBe(
+      'No way of stacking the layers puts the flap right against that layer. Another layer here takes it.'
+    );
     expect(model?.refusal?.actions.map((action) => action.label)).toEqual([
       'Tuck under listed layer 2 instead',
       // A layer the list does not hold — the budget left it out — goes by what it is.

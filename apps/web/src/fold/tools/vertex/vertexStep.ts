@@ -57,13 +57,18 @@
  */
 import type { Point } from '../../../lib/geometry';
 import {
+  workingPlaneFields,
+  type FoldWorkingPlane,
   FOLD_SWIVEL_KINDS,
+  FOLD_SWIVEL_VALLEYS,
   isSwivelEdgeOp,
   isFoldedSwivelOp,
+  isSwivelValleyMountainOp,
   petalOp,
   swivelKindOf,
   vertexDirectionOf,
   withSwivelKind,
+  withSwivelValleyOn,
   type FoldChoices,
   type FoldCompletionChoice,
   type FoldDirection,
@@ -75,20 +80,53 @@ import {
   type FoldSwivelKind,
   type FoldSwivelOtherEnd,
   type FoldSwivelTarget,
+  type FoldSwivelValleyOn,
   type FoldVertexOp,
   type SheetPoint,
 } from '../../document/foldSequenceDocument';
-import type { FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
-import type { FoldSwivelOtherEndTaken } from '../foldToolState';
+import type { FoldEngineVertexOp, FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
+import type { FoldSwivelOtherEndTaken, FoldTakenLine } from '../foldToolState';
 import type { FoldEngineRefused, FoldModelPoint } from '../../engine/foldEngineWire';
-import { applyIsometry, invertIsometry, lineThrough, polygonArea, sideOf, toPair } from '../../canvas/foldCanvasGeometry';
-import { foldStackAt, type FoldPick, type FoldPickIndex, type FoldSegmentPick } from '../../canvas/foldPicking';
-import { isVertexTool, type FoldLineBy, type FoldToolId, type FoldVertexToolId } from '../foldToolCatalog';
-import { fanHingeRay, fanLayerProbe, fanRegionAt, fanRegionOnFolded, fanStayer, fanToward, type FoldFanGiven } from './fanGeometry';
-import { lineByClicks, SWIVEL_TARGET_FROM, type FoldSquashHinge, type FoldSwivelInput } from './vertexInputs';
+import { freeLineClicks } from '../foldStepBuilder';
+import {
+  applyIsometry,
+  invertIsometry,
+  lineThrough,
+  polygonArea,
+  sideOf,
+  toPair,
+} from '../../canvas/foldCanvasGeometry';
+import {
+  foldStackAt,
+  type FoldPick,
+  type FoldPickIndex,
+  type FoldSegmentPick,
+} from '../../canvas/foldPicking';
+import {
+  isVertexTool,
+  type FoldLineBy,
+  type FoldToolId,
+  type FoldVertexToolId,
+} from '../foldToolCatalog';
+import {
+  fanHingeRay,
+  fanLayerProbe,
+  fanRegionAt,
+  fanRegionOnFolded,
+  fanStayer,
+  fanToward,
+  type FoldFanGiven,
+} from './fanGeometry';
+import {
+  lineByClicks,
+  SWIVEL_TARGET_FROM,
+  type FoldSquashHinge,
+  type FoldSwivelInput,
+} from './vertexInputs';
 
 /** What the tools have picked for a vertex fold, and every choice made of what the engine lists. */
 export interface FoldVertexIntent {
+  plane?: FoldWorkingPlane;
   tool: FoldVertexToolId;
   /** How a petal fold's hinge is named: a precrease, or its two ends. */
   petalHinge: FoldLineBy;
@@ -106,6 +144,12 @@ export interface FoldVertexIntent {
    */
   swivelPairing?: boolean;
   swivelOtherEnd?: FoldSwivelOtherEnd;
+  /**
+   * With its other end being located, the layer the first swivel's valley is
+   * on, as it folded alone; a single swivel's is read from the engine's
+   * answer (`vertexChosenOp`).
+   */
+  swivelValleyOn?: FoldSwivelValleyOn;
   /** A squash's hinge: the folded edge, or a line drawn; and that line, once taken. */
   squashHinge?: FoldSquashHinge;
   hinge?: FoldLocatedLine;
@@ -169,7 +213,10 @@ function sheetOf(pick: FoldPick | undefined): SheetPoint | null {
 }
 
 /** A sheet point inside a line pick's sheet segment: what names the crease or edge it is. */
-export const middleOf = ({ sheet: [a, b] }: FoldSegmentPick): SheetPoint => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+export const middleOf = ({ sheet: [a, b] }: FoldSegmentPick): SheetPoint => [
+  (a[0] + b[0]) / 2,
+  (a[1] + b[1]) / 2,
+];
 
 // ---------------------------------------------------------------------------
 // A petal fold's hinge, and the flap below it
@@ -184,18 +231,24 @@ export function petalHingeClicks(intent: Pick<FoldVertexIntent, 'petalHinge'>): 
  * precrease clicked, by a sheet point inside it, or the line through the two
  * points clicked. Null before those clicks are in.
  */
-export function petalHingeOf(intent: Pick<FoldVertexIntent, 'petalHinge' | 'picks'>): FoldPetalHinge | null {
+export function petalHingeOf(
+  intent: Pick<FoldVertexIntent, 'petalHinge' | 'picks'>
+): FoldPetalHinge | null {
   const [first, second] = intent.picks;
-  if (intent.petalHinge === 'crease') return first?.kind === 'segment' ? { kind: 'crease', at: middleOf(first) } : null;
+  if (intent.petalHinge === 'crease')
+    return first?.kind === 'segment' ? { kind: 'crease', at: middleOf(first) } : null;
   const from = sheetOf(first);
   const to = sheetOf(second);
   return from && to ? { kind: 'points', from, to } : null;
 }
 
 /** The hinge's line on the folded pane, from its clicks; null before they are in. */
-export function petalHingeScene(intent: Pick<FoldVertexIntent, 'petalHinge' | 'picks'>): FoldModelLine | null {
+export function petalHingeScene(
+  intent: Pick<FoldVertexIntent, 'petalHinge' | 'picks'>
+): FoldModelLine | null {
   const [first, second] = intent.picks;
-  if (intent.petalHinge === 'crease') return first?.kind === 'segment' ? lineThrough(first.scene[0], first.scene[1]) : null;
+  if (intent.petalHinge === 'crease')
+    return first?.kind === 'segment' ? lineThrough(first.scene[0], first.scene[1]) : null;
   const a = sceneOf(first);
   const b = sceneOf(second);
   return a && b ? lineThrough(a, b) : null;
@@ -248,7 +301,9 @@ export function petalOpAt(
 // A squash's flap
 
 /** A line the tools took (`FoldToolState.takenLine`) as a step stores it: without its line on the folded pane. */
-export function storedLine(line: (FoldLocatedLine & { sceneLine?: FoldModelLine }) | undefined): FoldLocatedLine | undefined {
+export function storedLine(
+  line: (FoldLocatedLine & { sceneLine?: FoldModelLine }) | undefined
+): FoldLocatedLine | undefined {
   return line ? { line: line.line, ...(line.root ? { root: line.root } : {}) } : undefined;
 }
 
@@ -263,24 +318,48 @@ export function swivelLinesOf(
   otherEnd: FoldSwivelOtherEndTaken | undefined,
   taken: FoldLocatedLine | undefined,
   located: FoldLocatedLine | undefined
-): Pick<FoldVertexIntent, 'swivelValley' | 'swivelMountain' | 'swivelPairing' | 'swivelOtherEnd'> {
+): Pick<
+  FoldVertexIntent,
+  'swivelValley' | 'swivelMountain' | 'swivelPairing' | 'swivelOtherEnd' | 'swivelValleyOn'
+> {
   if (!otherEnd) return { swivelValley: taken, swivelMountain: taken ? located : undefined };
   const firstMountain = storedLine(otherEnd.mountain);
   const second =
     otherEnd.shared === 'mountain'
-      ? located && firstMountain ? { valley: located, mountain: firstMountain } : undefined
-      : taken && located ? { valley: taken, mountain: located } : undefined;
+      ? located && firstMountain
+        ? { valley: located, mountain: firstMountain }
+        : undefined
+      : taken && located
+        ? // Its valley the crease they share: on the first's layer.
+          otherEnd.shared === 'valley'
+          ? withSwivelValleyOn<FoldSwivelOtherEnd>(
+              { valley: taken, mountain: located },
+              otherEnd.valleyOn
+            )
+          : { valley: taken, mountain: located }
+        : undefined;
   return {
     swivelValley: storedLine(otherEnd.valley),
     swivelMountain: firstMountain,
     swivelPairing: true,
+    swivelValleyOn: otherEnd.valleyOn,
     ...(second ? { swivelOtherEnd: second } : {}),
   };
 }
 
 /** A squash of the flap a sheet point names, about the hinge the intent takes: the drawn one, when it is. */
-function squashOp(flap: SheetPoint, intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>): FoldVertexOp {
-  return { kind: 'squash', flap, direction: intent.direction, ...(intent.hinge ? { hinge: intent.hinge } : {}) };
+function squashOp(
+  flap: SheetPoint,
+  intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>,
+  plane?: FoldWorkingPlane
+): FoldVertexOp {
+  return {
+    kind: 'squash',
+    flap,
+    direction: intent.direction,
+    ...workingPlaneFields(plane),
+    ...(intent.hinge ? { hinge: intent.hinge } : {}),
+  };
 }
 
 /**
@@ -291,11 +370,12 @@ function squashOp(flap: SheetPoint, intent: Pick<FoldVertexIntent, 'direction' |
 export function squashOpAt(
   index: FoldPickIndex,
   intent: Pick<FoldVertexIntent, 'direction' | 'squashHinge' | 'hinge'>,
-  scene: Point
+  scene: Point,
+  plane?: FoldWorkingPlane
 ): FoldVertexOp | null {
   if (intent.squashHinge === 'line' && !intent.hinge) return null;
   const flap = layerSheetPointAt(index, scene, intent.direction);
-  return flap ? squashOp(flap, intent) : null;
+  return flap ? squashOp(flap, intent, plane) : null;
 }
 
 /**
@@ -320,9 +400,13 @@ export function squashFlapKey(
 // A swivel's target
 
 /** The line a swivel's target clicks name; null before they are in. */
-function swivelTargetOf(intent: Pick<FoldVertexIntent, 'swivelTarget'>, picks: readonly FoldPick[]): FoldSwivelTarget | null {
+function swivelTargetOf(
+  intent: Pick<FoldVertexIntent, 'swivelTarget'>,
+  picks: readonly FoldPick[]
+): FoldSwivelTarget | null {
   const [first, second] = picks;
-  if (intent.swivelTarget === 'crease') return first?.kind === 'segment' ? { via: 'crease', at: middleOf(first) } : null;
+  if (intent.swivelTarget === 'crease')
+    return first?.kind === 'segment' ? { via: 'crease', at: middleOf(first) } : null;
   const a = sheetOf(first);
   const b = sheetOf(second);
   return a && b ? { via: 'free', through: [a, b] } : null;
@@ -341,19 +425,28 @@ export function picksSwivelPivot(tool: FoldToolId, picks: number): boolean {
  * (`FoldSwivelOnFoldOp`); null for a pivot anywhere else, and before it is
  * clicked.
  */
-export function swivelFoldPick(intent: { tool: FoldToolId; picks: readonly FoldPick[] }): FoldSegmentPick | null {
+export function swivelFoldPick(intent: {
+  tool: FoldToolId;
+  picks: readonly FoldPick[];
+}): FoldSegmentPick | null {
   const pivot = intent.tool === 'swivel' ? intent.picks[0] : undefined;
   return pivot?.kind === 'point' ? (pivot.fold ?? null) : null;
 }
 
 /** The edge a swivel's clicks moved, on the folded pane; null before it is clicked. */
-export function swivelEdgePick(intent: { tool: FoldToolId; picks: readonly FoldPick[] }): FoldSegmentPick | null {
+export function swivelEdgePick(intent: {
+  tool: FoldToolId;
+  picks: readonly FoldPick[];
+}): FoldSegmentPick | null {
   const edge = intent.tool === 'swivel' ? intent.picks[1] : undefined;
   return edge?.kind === 'segment' ? edge : null;
 }
 
 /** Whether two scene segments run parallel: a target no turn lays the edge on. */
-export function parallelSegments([a, b]: readonly [Point, Point], [c, d]: readonly [Point, Point]): boolean {
+export function parallelSegments(
+  [a, b]: readonly [Point, Point],
+  [c, d]: readonly [Point, Point]
+): boolean {
   const u = { x: b.x - a.x, y: b.y - a.y };
   const v = { x: d.x - c.x, y: d.y - c.y };
   const lengths = Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y);
@@ -412,7 +505,10 @@ export function picksFanHinge(tool: FoldToolId, picks: number): boolean {
 }
 
 /** The region of `fan` the hinge was clicked in; null before that click, or at the center. */
-export function fanHingeRegion(intent: Pick<FoldVertexIntent, 'tool' | 'picks'>, fan: FoldFanGiven): number | null {
+export function fanHingeRegion(
+  intent: Pick<FoldVertexIntent, 'tool' | 'picks'>,
+  fan: FoldFanGiven
+): number | null {
   const clicks = fanGivenClicks(intent.tool);
   const scene = clicks === null ? null : sceneOf(intent.picks[clicks]);
   return scene ? fanRegionAt(fan, scene) : null;
@@ -444,11 +540,23 @@ export function fanSeed(
 /** Try the larger visible region first. The engine can prefer the other
  * anchor once it knows which paper is physically attached to each wedge.
  */
-function fanAnchors(intent: FoldVertexIntent, index: FoldPickIndex, fan: FoldFanGiven, hinge: number): SheetPoint[] {
-  return [0, 1, 2].filter(k => k !== hinge).map(k => ({
-    at: fanStayer(index, fan, k, intent.direction, intent.fanLayers),
-    area: fanRegionOnFolded(index, fan, k).reduce((sum, polygon) => sum + Math.abs(polygonArea(polygon)), 0),
-  })).sort((a, b) => b.area - a.area).flatMap(({ at }) => at ? [at] : []);
+function fanAnchors(
+  intent: FoldVertexIntent,
+  index: FoldPickIndex,
+  fan: FoldFanGiven,
+  hinge: number
+): SheetPoint[] {
+  return [0, 1, 2]
+    .filter((k) => k !== hinge)
+    .map((k) => ({
+      at: fanStayer(index, fan, k, intent.direction, intent.fanLayers),
+      area: fanRegionOnFolded(index, fan, k).reduce(
+        (sum, polygon) => sum + Math.abs(polygonArea(polygon)),
+        0
+      ),
+    }))
+    .sort((a, b) => b.area - a.area)
+    .flatMap(({ at }) => (at ? [at] : []));
 }
 
 // ---------------------------------------------------------------------------
@@ -459,7 +567,20 @@ function fanAnchors(intent: FoldVertexIntent, index: FoldPickIndex, fan: FoldFan
  * module docs); null before then, or a refusal the tools can tell without
  * the engine: a click that names no paper.
  */
-export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): FoldVertexOp | FoldEngineRefused | null {
+export function vertexAskedOp(
+  intent: FoldVertexIntent,
+  index: FoldPickIndex
+): FoldVertexOp | FoldEngineRefused | null {
+  const op = vertexInputsOp(intent, index);
+  return op && 'kind' in op
+    ? { ...op, ...workingPlaneFields(intent.plane ?? intent.picks[0]?.placed) }
+    : op;
+}
+
+function vertexInputsOp(
+  intent: FoldVertexIntent,
+  index: FoldPickIndex
+): FoldVertexOp | FoldEngineRefused | null {
   const { picks, direction } = intent;
   const layer = (pick: FoldPick | undefined) => {
     const scene = sceneOf(pick);
@@ -490,7 +611,8 @@ export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): F
       const region = fan ? fanHingeRegion(intent, fan) : null;
       const ray = fan && region !== null ? fanHingeRay(fan, region) : null;
       if (!ray) return refusedAs({ code: 'fan_not_flat' });
-      const stayer = fan && region !== null ? fanAnchors(intent, index, fan, region)[0] ?? null : null;
+      const stayer =
+        fan && region !== null ? (fanAnchors(intent, index, fan, region)[0] ?? null) : null;
       const seed = fan ? fanSeed(index, fan.center, direction, intent.fanLayers) : null;
       const [a, b, c] = points;
       if (!a || !b || !c || !stayer || !seed) return offPaper(null);
@@ -505,7 +627,15 @@ export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): F
       if (intent.swivelInput === 'valley-mountain') {
         const { swivelValley: valley, swivelMountain: mountain, swivelOtherEnd: otherEnd } = intent;
         if (!valley || !mountain || (intent.swivelPairing && !otherEnd)) return null;
-        const op = { kind: 'swivel', via: 'valley-mountain', valley, mountain, ...(otherEnd ? { otherEnd } : {}) } as const;
+        // At its other end, the first's valley on the layer it folded on.
+        const op = {
+          kind: 'swivel',
+          via: 'valley-mountain',
+          valley,
+          mountain,
+          ...(intent.swivelValleyOn === 'behind' ? { valleyOn: 'behind' as const } : {}),
+          ...(otherEnd ? { otherEnd } : {}),
+        } as const;
         return withSwivelKind(op, intent.swivelKind ?? 'open');
       }
       if (picks.length < SWIVEL_TARGET_FROM + lineByClicks(intent.swivelTarget)) return null;
@@ -516,20 +646,44 @@ export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): F
       // A pivot on a folded edge: the creases meet on that edge, through the
       // two layers it joins — open, or inside when that is asked.
       if (swivelFoldPick(intent)) {
-        const open = { kind: 'swivel', via: 'edge', fold: pivot, edge: middleOf(edgePick), target, direction } as const;
+        const open = {
+          kind: 'swivel',
+          via: 'edge',
+          fold: pivot,
+          edge: middleOf(edgePick),
+          target,
+          direction,
+        } as const;
         return withSwivelKind(open, intent.swivelKind ?? 'open');
       }
-      return { kind: 'swivel', via: 'edge', pivot, edge: middleOf(edgePick), target, seed: { scope: 'all' }, direction };
+      return {
+        kind: 'swivel',
+        via: 'edge',
+        pivot,
+        edge: middleOf(edgePick),
+        target,
+        seed: { scope: 'all' },
+        direction,
+      };
     }
   }
 }
 
 /** Try the other stationary region without changing the selected hinge or layers. */
-export function fanAnchorAlternative(intent: FoldVertexIntent, index: FoldPickIndex, asked: FoldVertexOp): FoldVertexOp | null {
+export function fanAnchorAlternative(
+  intent: FoldVertexIntent,
+  index: FoldPickIndex,
+  asked: FoldVertexOp
+): FoldVertexOp | null {
   if (asked.kind !== 'rabbit-ear') return null;
   const fan = fanGiven(intent);
   const picked = fan ? fanHingeRegion(intent, fan) : null;
-  const stayer = fan && picked !== null ? fanAnchors(intent, index, fan, picked).find(at => at[0] !== asked.stayer[0] || at[1] !== asked.stayer[1]) : null;
+  const stayer =
+    fan && picked !== null
+      ? fanAnchors(intent, index, fan, picked).find(
+          (at) => at[0] !== asked.stayer[0] || at[1] !== asked.stayer[1]
+        )
+      : null;
   return stayer ? { ...asked, stayer } : null;
 }
 
@@ -544,7 +698,7 @@ export function landingFourths(answer: FoldVertexAnalysed | null): number[] {
   const analysis = answer?.analysis;
   if (analysis?.kind === 'rabbit-ear') {
     const k = analysis.emergent;
-    return k !== null && (answer?.emergents[k] === true) ? [k] : [];
+    return k !== null && answer?.emergents[k] === true ? [k] : [];
   }
   const listed =
     analysis?.kind === 'swivel-by-edge'
@@ -578,12 +732,18 @@ export function fanHasNoFourth(answer: FoldVertexAnalysed | null): boolean {
 
 /** Try the other rabbit-ear anchor if the first cannot land or it would move more paper. */
 export function tryOtherFanAnchor(answer: FoldVertexAnalysed | null): boolean {
-  return answer?.analysis.kind === 'rabbit-ear' &&
-    (answer.analysis.prefers_other_anchor === true || fanHasNoFourth(answer));
+  return (
+    answer?.analysis.kind === 'rabbit-ear' &&
+    (answer.analysis.prefers_other_anchor === true || fanHasNoFourth(answer))
+  );
 }
 
 /** The fourth crease `delta` on from `from` among the ones that land, round and round; null when none does. */
-export function steppedFourth(fourths: readonly number[], from: number | null, delta: number): number | null {
+export function steppedFourth(
+  fourths: readonly number[],
+  from: number | null,
+  delta: number
+): number | null {
   const count = fourths.length;
   if (count === 0) return null;
   const at = Math.max(0, from === null ? 0 : fourths.indexOf(from));
@@ -597,12 +757,19 @@ export function steppedFourth(fourths: readonly number[], from: number | null, d
  * the op unchanged for a squash or a petal fold, or when the choice is not
  * listed.
  */
-export function withEmergent(op: FoldVertexOp, answer: FoldVertexAnalysed, emergent: number | null): FoldVertexOp {
+export function withEmergent(
+  op: FoldVertexOp,
+  answer: FoldVertexAnalysed,
+  emergent: number | null
+): FoldVertexOp {
   const { analysis } = answer;
   // On a folded edge a swivel has no ridge to choose.
   if (isFoldedSwivelOp(op)) return op;
   if (isSwivelEdgeOp(op)) {
-    const ray = emergent === null || analysis.kind !== 'swivel-by-edge' ? undefined : analysis.ridges[emergent];
+    const ray =
+      emergent === null || analysis.kind !== 'swivel-by-edge'
+        ? undefined
+        : analysis.ridges[emergent];
     if (!ray) return op;
     const { ridge: _stored, ...rest } = op;
     return emergent === 0 ? rest : { ...rest, ridge: ray };
@@ -659,15 +826,25 @@ export function squashOpenings(answer: FoldVertexAnalysed | null): number[] {
  * walls — or, refused there, the deeper one the engine answered for
  * (`deeper`). Null for any other fold.
  */
-export function squashOpeningToFold(chosen: number | null | undefined, answer: FoldVertexAnalysed): number | null {
+export function squashOpeningToFold(
+  chosen: number | null | undefined,
+  answer: FoldVertexAnalysed
+): number | null {
   const analysis = answer.analysis;
-  const fallback = answer.deeper && analysis.kind === 'squash' ? (analysis.opening ?? null) : squashWallsOpening(answer);
+  const fallback =
+    answer.deeper && analysis.kind === 'squash'
+      ? (analysis.opening ?? null)
+      : squashWallsOpening(answer);
   if (fallback === null) return null;
   return chosen != null && squashOpenings(answer).includes(chosen) ? chosen : fallback;
 }
 
 /** A squash opening `opening` layers down, stored only off its walls (`walls`); the op unchanged for any other fold. */
-export function withOpening(op: FoldVertexOp, opening: number | null, walls: number | null): FoldVertexOp {
+export function withOpening(
+  op: FoldVertexOp,
+  opening: number | null,
+  walls: number | null
+): FoldVertexOp {
   if (op.kind !== 'squash') return op;
   const { opening: _stored, ...rest } = op;
   return opening !== null && opening !== walls ? { ...rest, opening } : rest;
@@ -680,6 +857,8 @@ export interface FoldVertexTaken {
   squashOpening?: number | null;
   /** A fan's fourth ray, or a swivel's ridge; null for the first that lands. */
   emergent: number | null;
+  /** The layer the folder chose for a swivel's valley; null or absent for the one its picks name. */
+  swivelValleyOn?: FoldSwivelValleyOn | null;
   /** The layer order, of those listed. */
   order: number;
 }
@@ -696,12 +875,119 @@ export interface FoldVertexChosen {
   /** Where a squash opens, by how many layers lie above it: the folder's while it lands, else between its walls. Absent for any other fold. */
   opening?: number;
   /**
+   * The layer a swivel's valley is read on, where it reads two ways
+   * (`swivelValleyOnToFold`) — the second swivel's, with its other end.
+   * Absent for every other fold.
+   */
+  valleyOn?: FoldSwivelValleyOn;
+  /**
    * Whether it is another fold than the one first asked — a spine aimed off
-   * the hinge, a squash opened off its walls, another fourth ray or ridge —
-   * whose orders must be asked of it; otherwise the first answer stands for
-   * it.
+   * the hinge, a squash opened off its walls, another fourth ray or ridge, a
+   * swivel's valley read on the other layer — whose orders must be asked of
+   * it; otherwise the first answer stands for it.
    */
   again: boolean;
+}
+
+/**
+ * A swivel's valley that reads two ways, as the window offers it: the layer
+ * it is read on, whether it lands read on each (in front, then behind), and
+ * the one the points it was picked by lie on.
+ */
+export interface FoldSwivelValleyView {
+  on: FoldSwivelValleyOn;
+  lands: readonly [boolean, boolean];
+  picked: FoldSwivelValleyOn | null;
+}
+
+/** In front, then behind: whether a swivel's valley lands read on each layer, as the engine's answer says; null when it reads one way. */
+export function swivelValleysLanding(
+  answer: FoldVertexAnalysed | null
+): readonly [boolean, boolean] | null {
+  const valleys = answer?.valleys;
+  return valleys && valleys.length === 2 ? [valleys[0] === true, valleys[1] === true] : null;
+}
+
+/**
+ * The layer a swivel's valley is read on, where it reads two ways (owner
+ * feedback, 2026-12-07: offer both, and start from the one the folder
+ * meant): the folder's while it lands; else the one the points it was
+ * picked by lie on, while that lands; else the one that lands, in front
+ * first; else the one the engine answered for. Null when it reads one way,
+ * and for every other fold.
+ */
+export function swivelValleyOnToFold(
+  chosen: FoldSwivelValleyOn | null | undefined,
+  answer: FoldVertexAnalysed
+): FoldSwivelValleyOn | null {
+  const lands = swivelValleysLanding(answer);
+  if (!lands) return null;
+  const landing = (on: FoldSwivelValleyOn) => lands[FOLD_SWIVEL_VALLEYS.indexOf(on)] === true;
+  if (chosen && landing(chosen)) return chosen;
+  const picked = answer.valley_picked;
+  if (picked && landing(picked)) return picked;
+  return FOLD_SWIVEL_VALLEYS.find(landing) ?? answer.valley_on ?? 'front';
+}
+
+/**
+ * How the layer a swivel's valley folds on was settled, for `fold step
+ * added`: `only` when one reading lands; else the one `swivelValleyOnToFold`
+ * starts from — `picks`, the one the points it was picked by lie on, or
+ * `fallback`, in front when they name none — or `switched`, the other one,
+ * taken in the window. Whether the default is the one folders keep.
+ */
+export type FoldSwivelValleyFrom = 'picks' | 'fallback' | 'only' | 'switched';
+
+export function swivelValleyFrom(view: FoldSwivelValleyView): FoldSwivelValleyFrom {
+  const landing = FOLD_SWIVEL_VALLEYS.filter((_, index) => view.lands[index]);
+  if (landing.length < 2) return 'only';
+  const byDefault = view.picked ?? landing[0];
+  if (view.on !== byDefault) return 'switched';
+  return view.picked ? 'picks' : 'fallback';
+}
+
+/**
+ * A swivel by its valley and mountain with the valley the engine asks about
+ * read on `valleyOn`: the second swivel's with its other end, else its own.
+ * Any other op, or no reading, unchanged.
+ */
+export function withAskedValleyOn(
+  op: FoldVertexOp,
+  valleyOn: FoldSwivelValleyOn | null
+): FoldVertexOp {
+  if (valleyOn === null || !isSwivelValleyMountainOp(op)) return op;
+  return op.otherEnd
+    ? { ...op, otherEnd: withSwivelValleyOn(op.otherEnd, valleyOn) }
+    : withSwivelValleyOn(op, valleyOn);
+}
+
+/**
+ * The sheet points the valley the engine asks about was clicked through,
+ * which its line does not keep (`Located.picked`): the taken valley's, or at
+ * an other end that shares the mountain, the one the picks locate now.
+ * Undefined for a valley not drawn as a free line.
+ */
+export function swivelValleyPicks(
+  otherEnd: FoldSwivelOtherEndTaken | undefined,
+  taken: FoldTakenLine | undefined,
+  picks: readonly FoldPick[]
+): readonly SheetPoint[] | undefined {
+  if (otherEnd?.shared !== 'mountain') return taken?.picked;
+  const clicked = freeLineClicks(picks);
+  return clicked.length > 0 ? clicked : undefined;
+}
+
+/**
+ * The op as the tools first ask about it: a swivel by its valley and
+ * mountain with the points its asked valley was clicked through, whose layer
+ * the answer names (`valley_picked`). Never stored — the step stores the
+ * reading chosen. Any other op, or no points, unchanged.
+ */
+export function withValleyPicks(
+  op: FoldVertexOp,
+  valleyPicks: readonly SheetPoint[] | undefined
+): FoldEngineVertexOp {
+  return valleyPicks && isSwivelValleyMountainOp(op) ? { ...op, valleyPicks } : op;
 }
 
 /**
@@ -718,11 +1004,15 @@ export function swivelDirectionsOf(
   const row = answer.kinds?.[FOLD_SWIVEL_KINDS.indexOf(kind)];
   if (row && row.length === 2) return [row[0] === true, row[1] === true];
   const directions = answer.directions;
-  return kind === asked && directions && directions.length === 2 ? [directions[0] === true, directions[1] === true] : null;
+  return kind === asked && directions && directions.length === 2
+    ? [directions[0] === true, directions[1] === true]
+    : null;
 }
 
 /** Open, then inside: whether a swivel on a folded edge lands each kind one way or the other; null when unknown. */
-export function swivelKindsLanding(answer: FoldVertexAnalysed | null): readonly [boolean, boolean] | null {
+export function swivelKindsLanding(
+  answer: FoldVertexAnalysed | null
+): readonly [boolean, boolean] | null {
   const kinds = answer?.kinds;
   if (!kinds || kinds.length !== 2) return null;
   const either = (k: number) => kinds[k]?.some((lands) => lands === true) === true;
@@ -753,16 +1043,25 @@ export function vertexChosenOp(
   const opening = squashOpeningToFold(taken.squashOpening, first);
   // A spine aimed where it cannot be (pockets squashing together) is not taken.
   const target = squashAimable(first) ? taken.squashTarget : null;
+  // A swivel's valley that reads two ways: on the layer the folder meant.
+  const valleyOn = isSwivelValleyMountainOp(base)
+    ? swivelValleyOnToFold(taken.swivelValleyOn, first)
+    : null;
   // Folded the way and the kind asked: one that does not land is refused, never swapped.
   return {
-    op: withOpening(withTarget(withEmergent(base, first, emergent), target), opening, walls),
+    op: withAskedValleyOn(
+      withOpening(withTarget(withEmergent(base, first, emergent), target), opening, walls),
+      valleyOn
+    ),
     emergent,
     direction: vertexDirectionOf(base),
     kind: isFoldedSwivelOp(base) ? swivelKindOf(base) : null,
     ...(opening !== null ? { opening } : {}),
+    ...(valleyOn !== null ? { valleyOn } : {}),
     again:
       (base.kind === 'squash' && (target !== null || opening !== walls)) ||
-      (emergent !== null && emergent !== namedChoice(first)),
+      (emergent !== null && emergent !== namedChoice(first)) ||
+      (valleyOn !== null && valleyOn !== (first.valley_on ?? 'front')),
   };
 }
 
@@ -780,10 +1079,18 @@ export interface FoldVertexBuilt {
  * it (plan D6), whenever the engine lists one (a fold that leaves a choice
  * cannot land without it).
  */
-export function vertexStepFrom(chosen: FoldVertexOp, answer: FoldVertexAnalysed, taken: FoldVertexTaken): FoldVertexBuilt {
+export function vertexStepFrom(
+  chosen: FoldVertexOp,
+  answer: FoldVertexAnalysed,
+  taken: FoldVertexTaken
+): FoldVertexBuilt {
   const orders = answer.orders?.orders ?? [];
   const order = orders[Math.min(Math.max(0, taken.order), orders.length - 1)] ?? null;
-  return { step: { op: chosen, ...(order ? { choices: { completion: order } } : {}) }, orders, order };
+  return {
+    step: { op: chosen, ...(order ? { choices: { completion: order } } : {}) },
+    orders,
+    order,
+  };
 }
 
 /**
@@ -791,7 +1098,10 @@ export function vertexStepFrom(chosen: FoldVertexOp, answer: FoldVertexAnalysed,
  * reading of a stored ray, the nearest taken (`fan.rs` `nearest`); null with
  * none, or no direction.
  */
-export function nearestDirection(candidates: readonly FoldModelPoint[], direction: FoldModelPoint): number | null {
+export function nearestDirection(
+  candidates: readonly FoldModelPoint[],
+  direction: FoldModelPoint
+): number | null {
   const length = Math.hypot(direction[0], direction[1]);
   if (!(length > 0)) return null;
   let best: number | null = null;
@@ -807,7 +1117,10 @@ export function nearestDirection(candidates: readonly FoldModelPoint[], directio
 }
 
 /** The direction from a squash's vertex to a model point: where its spine lands; null on the vertex itself. */
-export function squashTargetToward(vertex: FoldModelPoint, at: FoldModelPoint): FoldModelDirection | null {
+export function squashTargetToward(
+  vertex: FoldModelPoint,
+  at: FoldModelPoint
+): FoldModelDirection | null {
   const dx = at[0] - vertex[0];
   const dy = at[1] - vertex[1];
   const length = Math.hypot(dx, dy);

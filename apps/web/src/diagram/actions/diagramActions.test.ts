@@ -77,11 +77,18 @@ function build(state: Partial<DiagramStepActionState>, bound = deps()) {
 
 /** The catalog as the menu arranges it: an id per row, and a group as its id and its rows. */
 function outline(actions: readonly DiagramStepAction[]): (string | [string, string[]])[] {
-  return actions.map((action) => (action.kind === 'group' ? [action.id, action.items.map((item) => item.id)] : action.id));
+  return actions.map((action) =>
+    action.kind === 'group' ? [action.id, action.items.map((item) => item.id)] : action.id
+  );
 }
 
-function group(actions: readonly DiagramStepAction[], id: DiagramStepGroup['id']): DiagramStepGroup | undefined {
-  return actions.find((action): action is DiagramStepGroup => action.kind === 'group' && action.id === id);
+function group(
+  actions: readonly DiagramStepAction[],
+  id: DiagramStepGroup['id']
+): DiagramStepGroup | undefined {
+  return actions.find(
+    (action): action is DiagramStepGroup => action.kind === 'group' && action.id === id
+  );
 }
 
 /** Every verb, wherever the menu keeps it. */
@@ -89,7 +96,10 @@ function commands(actions: readonly DiagramStepAction[]): DiagramStepAction[] {
   return actions.flatMap((action) => (action.kind === 'group' ? commands(action.items) : [action]));
 }
 
-const INSERT: [string, string[]] = ['insert', ['insert-before', 'insert-after', 'insert-turn-over', 'insert-rotate']];
+const INSERT: [string, string[]] = [
+  'insert',
+  ['insert-before', 'insert-after', 'insert-turn-over', 'insert-rotate'],
+];
 const MOVE: [string, string[]] = ['move', ['move-earlier', 'move-later', 'start-page']];
 
 describe('the diagram step verbs', () => {
@@ -112,7 +122,15 @@ describe('the diagram step verbs', () => {
       MOVE,
       [
         'picture',
-        ['upload-picture', 'link-pattern', 'refresh-picture', 'open-in-edit', 'picture-file', 'export-picture', 'remove-picture'],
+        [
+          'upload-picture',
+          'link-pattern',
+          'refresh-picture',
+          'open-in-edit',
+          'picture-file',
+          'export-picture',
+          'remove-picture',
+        ],
       ],
       ['page', ['reset-size', 'reset-position', 'reset-layout']],
       'after-groups',
@@ -126,7 +144,10 @@ describe('the diagram step verbs', () => {
       'after-first',
       INSERT,
       MOVE,
-      ['picture', ['upload-picture', 'link-pattern', 'picture-file', 'export-picture', 'remove-picture']],
+      [
+        'picture',
+        ['upload-picture', 'link-pattern', 'picture-file', 'export-picture', 'remove-picture'],
+      ],
       'after-groups',
       'delete',
     ]);
@@ -149,14 +170,22 @@ describe('the diagram step verbs', () => {
       'delete',
     ]);
     // None of its picture verbs can run, so the group says why for them all.
-    expect(group(build({}), 'picture')).toMatchObject({ disabled: true, hint: 'This step has no picture yet' });
+    expect(group(build({}), 'picture')).toMatchObject({
+      disabled: true,
+      hint: 'This step has no picture yet',
+    });
   });
 
   it('leads with Refresh while the card says the picture is out of date, and keeps it in Picture otherwise', () => {
     const placed = (state: Partial<DiagramStepActionState>) => {
       const actions = build({ hasSource: true, hasPicture: true, ...state });
       return {
-        first: actions.slice(0, actions.findIndex((action) => action.kind === 'separator')).map((action) => action.id),
+        first: actions
+          .slice(
+            0,
+            actions.findIndex((action) => action.kind === 'separator')
+          )
+          .map((action) => action.id),
         inPicture: group(actions, 'picture')!.items.some((item) => item.id === 'refresh-picture'),
       };
     };
@@ -177,23 +206,40 @@ describe('the diagram step verbs', () => {
       { link: 'missing' },
       { link: 'stale', capturing: true },
     ] as const) {
-      expect(placed(state), JSON.stringify(state)).toEqual({ first: ['adjust-pose', 'annotate', 'duplicate'], inPicture: true });
+      expect(placed(state), JSON.stringify(state)).toEqual({
+        first: ['adjust-pose', 'annotate', 'duplicate'],
+        inPicture: true,
+      });
     }
   });
 
   it('leads with an enlarged step’s Update while its area changed, as Refresh is led with (review fix 4)', () => {
     const enlarged = (outOfDate: boolean) => {
-      const actions = build({ hasSource: true, hasPicture: true, enlargedArea: { number: 2, outOfDate, updating: false } });
-      return { top: actions.map((action) => action.id), picture: group(actions, 'picture')!.items.map((item) => item.id) };
+      const actions = build({
+        hasSource: true,
+        hasPicture: true,
+        enlargedArea: { number: 2, outOfDate, updating: false },
+      });
+      return {
+        top: actions.map((action) => action.id),
+        picture: group(actions, 'picture')!.items.map((item) => item.id),
+      };
     };
-    expect(enlarged(true).top.indexOf('update-enlarged')).toBe(enlarged(true).top.indexOf('duplicate') + 1);
+    expect(enlarged(true).top.indexOf('update-enlarged')).toBe(
+      enlarged(true).top.indexOf('duplicate') + 1
+    );
     expect(enlarged(true).picture).not.toContain('update-enlarged');
     expect(enlarged(false).top).not.toContain('update-enlarged');
     expect(enlarged(false).picture).toContain('update-enlarged');
   });
 
   it('holds a group none of whose verbs can run, saying why', () => {
-    const readOnly = build({ readOnly: true, hasSource: true, hasPicture: true, placement: { size: false, position: false, newer: false } });
+    const readOnly = build({
+      readOnly: true,
+      hasSource: true,
+      hasPicture: true,
+      placement: { size: false, position: false, newer: false },
+    });
     const readOnlyHint = 'This diagram was made with a newer Ori Studio and opens read-only';
     expect(group(readOnly, 'insert')).toMatchObject({ disabled: true, hint: readOnlyHint });
     expect(group(readOnly, 'move')).toMatchObject({ disabled: true, hint: readOnlyHint });
@@ -207,7 +253,16 @@ describe('the diagram step verbs', () => {
       hint: 'Already the first step\nAlready the last step\nThe first step always starts a page',
     });
     // A newer build's step keeps its placement.
-    expect(group(build({ locked: true, hasSource: true, placement: { size: true, position: false, newer: false } }), 'page')).toMatchObject({
+    expect(
+      group(
+        build({
+          locked: true,
+          hasSource: true,
+          placement: { size: true, position: false, newer: false },
+        }),
+        'page'
+      )
+    ).toMatchObject({
       disabled: true,
       hint: 'Made with a newer Ori Studio: it can be moved or deleted, not changed',
     });
@@ -217,9 +272,11 @@ describe('the diagram step verbs', () => {
 
   it('offers On the Page only for a step placed by hand', () => {
     expect(group(build({ hasSource: true }), 'page')).toBeUndefined();
-    expect(group(build({ placement: { size: false, position: false, newer: true } }), 'page')?.items.map((item) => item.id)).toEqual([
-      'reset-layout',
-    ]);
+    expect(
+      group(build({ placement: { size: false, position: false, newer: true } }), 'page')?.items.map(
+        (item) => item.id
+      )
+    ).toEqual(['reset-layout']);
   });
 
   it('offers an empty step to be a turn instead, and no other (D24)', () => {
@@ -228,7 +285,11 @@ describe('the diagram step verbs', () => {
     diagramStepCommand(build({}, bound), 'make-rotate')?.run();
     expect(bound.makeTurn).toHaveBeenNthCalledWith(1, 'turn-over');
     expect(bound.makeTurn).toHaveBeenNthCalledWith(2, 'rotate');
-    for (const step of [{ hasSource: true }, { hasSource: true, hasPicture: true }, { locked: true }]) {
+    for (const step of [
+      { hasSource: true },
+      { hasSource: true, hasPicture: true },
+      { locked: true },
+    ]) {
       expect(diagramStepCommand(build(step), 'make-turn-over')).toBeNull();
     }
   });
@@ -243,11 +304,17 @@ describe('the diagram step verbs', () => {
     diagramStepCommand(actions, 'delete')?.run();
     diagramStepCommand(build({ hasPicture: true }, bound), 'upload-picture')?.run();
     diagramStepCommand(build({ hasPicture: true }, bound), 'export-picture')?.run();
-    diagramStepCommand(build({ hasPicture: true, hasSource: true }, bound), 'remove-picture')?.run();
+    diagramStepCommand(
+      build({ hasPicture: true, hasSource: true }, bound),
+      'remove-picture'
+    )?.run();
     diagramStepCommand(build({}, bound), 'link-pattern')?.run();
     diagramStepCommand(build({ link: 'stale' }, bound), 'refresh-picture')?.run();
     diagramStepCommand(build({}, bound), 'from-references')?.run();
-    diagramStepCommand(build({ link: 'stale', linkKind: 'references' }, bound), 'open-in-references')?.run();
+    diagramStepCommand(
+      build({ link: 'stale', linkKind: 'references' }, bound),
+      'open-in-references'
+    )?.run();
     expect(bound.fromReferences).toHaveBeenCalledOnce();
     expect(bound.openInReferences).toHaveBeenCalledOnce();
     expect(bound.linkPattern).toHaveBeenCalledOnce();
@@ -288,7 +355,12 @@ describe('the diagram step verbs', () => {
     const actions = build({ readOnly: true, hasPicture: true, hasSource: true, link: 'stale' });
     for (const action of commands(actions)) {
       // Exporting and showing the pattern in Edit change nothing in the diagram.
-      if (action.kind !== 'command' || action.id === 'export-picture' || action.id === 'open-in-edit') continue;
+      if (
+        action.kind !== 'command' ||
+        action.id === 'export-picture' ||
+        action.id === 'open-in-edit'
+      )
+        continue;
       expect(action.disabled, action.id).toBe(true);
       expect(action.hint, action.id).toContain('read-only');
     }
@@ -334,7 +406,9 @@ describe('the diagram step verbs', () => {
     });
     diagramStepCommand(build({ hasPicture: true, hasSource: true }, bound), 'annotate')?.run();
     expect(bound.annotate).toHaveBeenCalledOnce();
-    expect(diagramStepCommand(build({ locked: true, hasPicture: true }), 'annotate')?.disabled).toBe(true);
+    expect(
+      diagramStepCommand(build({ locked: true, hasPicture: true }), 'annotate')?.disabled
+    ).toBe(true);
   });
 
   it('offers a linked pattern’s ways as Show As, the current one checked, and Duplicate As beside Duplicate', () => {
@@ -360,18 +434,32 @@ describe('the diagram step verbs', () => {
 
   it('offers every way for a saved Defox view, which shows none of them yet', () => {
     const showAs = diagramStepChoice(build({ link: 'current', showAs: 'none' }), 'show-as');
-    expect(showAs?.options.map((option) => option.id)).toEqual(['crease-pattern', 'folded', 'simulated']);
+    expect(showAs?.options.map((option) => option.id)).toEqual([
+      'crease-pattern',
+      'folded',
+      'simulated',
+    ]);
     expect(showAs?.options.some((option) => option.checked)).toBe(false);
   });
 
   it('holds Show As while there is no pattern to capture from, or its region is gone', () => {
-    expect(diagramStepChoice(build({ link: 'current', showAs: 'folded', patternOpen: false }), 'show-as')).toMatchObject({
+    expect(
+      diagramStepChoice(build({ link: 'current', showAs: 'folded', patternOpen: false }), 'show-as')
+    ).toMatchObject({
       disabled: true,
       hint: 'Its crease pattern isn’t open',
     });
-    expect(diagramStepChoice(build({ link: 'missing', showAs: 'folded' }), 'show-as')?.disabled).toBe(true);
-    expect(diagramStepChoice(build({ link: 'current', showAs: 'folded', capturing: true }), 'show-as')?.disabled).toBe(true);
-    expect(diagramStepChoice(build({ link: 'current', showAs: 'folded', readOnly: true }), 'show-as')?.disabled).toBe(true);
+    expect(
+      diagramStepChoice(build({ link: 'missing', showAs: 'folded' }), 'show-as')?.disabled
+    ).toBe(true);
+    expect(
+      diagramStepChoice(build({ link: 'current', showAs: 'folded', capturing: true }), 'show-as')
+        ?.disabled
+    ).toBe(true);
+    expect(
+      diagramStepChoice(build({ link: 'current', showAs: 'folded', readOnly: true }), 'show-as')
+        ?.disabled
+    ).toBe(true);
   });
 
   it('poses a step with a picture or a link, and not an empty or a newer build’s one', () => {
@@ -381,10 +469,17 @@ describe('the diagram step verbs', () => {
       hint: 'Give the step a picture to pose',
     });
     // A linked step not captured yet: Pose is where it chooses how to show its pattern.
-    diagramStepCommand(build({ hasSource: true, linkKind: 'cp', link: 'current' }, bound), 'adjust-pose')?.run();
+    diagramStepCommand(
+      build({ hasSource: true, linkKind: 'cp', link: 'current' }, bound),
+      'adjust-pose'
+    )?.run();
     expect(bound.adjustPose).toHaveBeenCalledOnce();
-    expect(diagramStepCommand(build({ locked: true, hasSource: true }), 'adjust-pose')?.disabled).toBe(true);
-    expect(diagramStepCommand(build({ readOnly: true, hasSource: true }), 'adjust-pose')?.disabled).toBe(true);
+    expect(
+      diagramStepCommand(build({ locked: true, hasSource: true }), 'adjust-pose')?.disabled
+    ).toBe(true);
+    expect(
+      diagramStepCommand(build({ readOnly: true, hasSource: true }), 'adjust-pose')?.disabled
+    ).toBe(true);
   });
 
   it('links a step to a pattern, or relinks one, only with a pattern open', () => {
@@ -392,7 +487,9 @@ describe('the diagram step verbs', () => {
       label: 'Link Pattern…',
       disabled: false,
     });
-    expect(diagramStepCommand(build({ link: 'current' }), 'link-pattern')?.label).toBe('Relink Pattern…');
+    expect(diagramStepCommand(build({ link: 'current' }), 'link-pattern')?.label).toBe(
+      'Relink Pattern…'
+    );
     expect(diagramStepCommand(build({ patternOpen: false }), 'link-pattern')).toMatchObject({
       disabled: true,
       hint: 'Open a crease pattern in Edit to link it',
@@ -427,8 +524,14 @@ describe('the diagram step verbs', () => {
   // "Refresh step N to anchor the frame".
   it('refreshes a current flat fold captured before its faces on the paper were kept', () => {
     const refresh = (state: Partial<DiagramStepActionState>) =>
-      diagramStepCommand(build({ hasSource: true, facesMissing: true, ...state }), 'refresh-picture');
-    expect(refresh({ link: 'current' })).toMatchObject({ label: 'Refresh Picture', disabled: false });
+      diagramStepCommand(
+        build({ hasSource: true, facesMissing: true, ...state }),
+        'refresh-picture'
+      );
+    expect(refresh({ link: 'current' })).toMatchObject({
+      label: 'Refresh Picture',
+      disabled: false,
+    });
     expect(refresh({ link: 'current' })?.hint).toBeUndefined();
     expect(refresh({ link: 'stale' })?.disabled).toBe(false);
     // Still not without its pattern, or while it captures.
@@ -437,13 +540,35 @@ describe('the diagram step verbs', () => {
     expect(refresh({ link: 'current', capturing: true })?.disabled).toBe(true);
   });
 
+  // An x-ray's window draws the creases of the faces it shows from what the capture kept (R3-16b B). A step captured
+  // before reads current, so Refresh is offered to keep them.
+  it('refreshes a current x-rayed flat fold whose faces were kept before their creases', () => {
+    const refresh = (state: Partial<DiagramStepActionState>) =>
+      diagramStepCommand(build({ hasSource: true, ...state }), 'refresh-picture');
+    expect(refresh({ link: 'current', creasesMissing: true })).toMatchObject({
+      label: 'Refresh Picture',
+      disabled: false,
+    });
+    expect(refresh({ link: 'current', creasesMissing: true })?.hint).toBeUndefined();
+    expect(refresh({ link: 'current', creasesMissing: false })?.disabled).toBe(true);
+    expect(refresh({ link: 'current', creasesMissing: true, capturing: true })?.disabled).toBe(
+      true
+    );
+  });
+
   // A folded link saved before links kept their sheet's drawn lines cannot
   // tell an aux edit since: it reads current, so Refresh was disabled on a
   // picture that may be behind its pattern's aux lines.
   it('refreshes a current folded step whose link cannot tell an aux edit', () => {
     const refresh = (state: Partial<DiagramStepActionState>) =>
-      diagramStepCommand(build({ hasSource: true, drawnLinesUntracked: true, ...state }), 'refresh-picture');
-    expect(refresh({ link: 'current' })).toMatchObject({ label: 'Refresh Picture', disabled: false });
+      diagramStepCommand(
+        build({ hasSource: true, drawnLinesUntracked: true, ...state }),
+        'refresh-picture'
+      );
+    expect(refresh({ link: 'current' })).toMatchObject({
+      label: 'Refresh Picture',
+      disabled: false,
+    });
     expect(refresh({ link: 'current' })?.hint).toBeUndefined();
     // Still not without its pattern, or while it captures.
     expect(refresh({ link: 'missing' })?.disabled).toBe(true);
@@ -460,10 +585,20 @@ describe('the diagram step verbs', () => {
   it('updates an enlarged step from its area, beside Refresh Picture, only while the area is there (review fix 4)', () => {
     const bound = deps();
     const stale = { number: 22, outOfDate: true, updating: false };
-    expect(diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'update-enlarged')).toBeNull();
-    const enlarged = build({ link: 'current', hasSource: true, hasPicture: true, enlargedArea: stale }, bound);
+    expect(
+      diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'update-enlarged')
+    ).toBeNull();
+    const enlarged = build(
+      { link: 'current', hasSource: true, hasPicture: true, enlargedArea: stale },
+      bound
+    );
     // Up to date with its area, it waits beside Refresh Picture.
-    const current = build({ link: 'current', hasSource: true, hasPicture: true, enlargedArea: { ...stale, outOfDate: false } });
+    const current = build({
+      link: 'current',
+      hasSource: true,
+      hasPicture: true,
+      enlargedArea: { ...stale, outOfDate: false },
+    });
     const ids = group(current, 'picture')!.items.map((item) => item.id);
     expect(ids.indexOf('update-enlarged')).toBe(ids.indexOf('refresh-picture') + 1);
     const update = diagramStepCommand(enlarged, 'update-enlarged')!;
@@ -476,35 +611,79 @@ describe('the diagram step verbs', () => {
     update.run();
     expect(bound.updateEnlarged).toHaveBeenCalledOnce();
     // An upload is enlarged too: the verb follows the frame, not a link.
-    expect(diagramStepCommand(build({ hasSource: true, hasPicture: true, enlargedArea: stale }), 'update-enlarged')).not.toBeNull();
+    expect(
+      diagramStepCommand(
+        build({ hasSource: true, hasPicture: true, enlargedArea: stale }),
+        'update-enlarged'
+      )
+    ).not.toBeNull();
     const held = (state: Partial<DiagramStepActionState>) =>
-      diagramStepCommand(build({ hasSource: true, enlargedArea: { ...stale, number: 2 }, ...state }), 'update-enlarged');
-    expect(held({ capturing: true })).toMatchObject({ disabled: true, hint: 'Its picture is being captured' });
+      diagramStepCommand(
+        build({ hasSource: true, enlargedArea: { ...stale, number: 2 }, ...state }),
+        'update-enlarged'
+      );
+    expect(held({ capturing: true })).toMatchObject({
+      disabled: true,
+      hint: 'Its picture is being captured',
+    });
     expect(held({ readOnly: true })?.disabled).toBe(true);
   });
 
   it('holds Update on a step up to date with its area, as Refresh Picture is held, and waits while it runs (review of review fix 4)', () => {
     const bound = deps();
     const current = diagramStepCommand(
-      build({ hasSource: true, hasPicture: true, enlargedArea: { number: 22, outOfDate: false, updating: false } }, bound),
+      build(
+        {
+          hasSource: true,
+          hasPicture: true,
+          enlargedArea: { number: 22, outOfDate: false, updating: false },
+        },
+        bound
+      ),
       'update-enlarged'
     )!;
-    expect(current).toMatchObject({ disabled: true, hint: 'Up to date with step {{number}}’s area' });
+    expect(current).toMatchObject({
+      disabled: true,
+      hint: 'Up to date with step {{number}}’s area',
+    });
     const running = diagramStepCommand(
-      build({ hasSource: true, hasPicture: true, enlargedArea: { number: 22, outOfDate: true, updating: true } }, bound),
+      build(
+        {
+          hasSource: true,
+          hasPicture: true,
+          enlargedArea: { number: 22, outOfDate: true, updating: true },
+        },
+        bound
+      ),
       'update-enlarged'
     )!;
-    expect(running).toMatchObject({ disabled: false, waiting: true, hint: 'Its picture is being captured' });
+    expect(running).toMatchObject({
+      disabled: false,
+      waiting: true,
+      hint: 'Its picture is being captured',
+    });
     running.run();
     expect(bound.updateEnlarged).not.toHaveBeenCalled();
   });
 
   it('offers Update All on the step that holds the area, held while none is out of date (review of review fix 4)', () => {
     const bound = deps();
-    expect(diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'update-all-enlarged')).toBeNull();
-    const held = diagramStepCommand(build({ hasSource: true, hasPicture: true, heldAreas: { outOfDate: 0 } }), 'update-all-enlarged');
-    expect(held).toMatchObject({ label: 'Update All', disabled: true, hint: 'Every step enlarged from this area is up to date' });
-    const offered = diagramStepCommand(build({ hasSource: true, hasPicture: true, heldAreas: { outOfDate: 2 } }, bound), 'update-all-enlarged')!;
+    expect(
+      diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'update-all-enlarged')
+    ).toBeNull();
+    const held = diagramStepCommand(
+      build({ hasSource: true, hasPicture: true, heldAreas: { outOfDate: 0 } }),
+      'update-all-enlarged'
+    );
+    expect(held).toMatchObject({
+      label: 'Update All',
+      disabled: true,
+      hint: 'Every step enlarged from this area is up to date',
+    });
+    const offered = diagramStepCommand(
+      build({ hasSource: true, hasPicture: true, heldAreas: { outOfDate: 2 } }, bound),
+      'update-all-enlarged'
+    )!;
     expect(offered).toMatchObject({ disabled: false });
     expect(offered.hint).toMatch(/^Place the frame again on each step enlarged from this area/);
     offered.run();
@@ -513,11 +692,16 @@ describe('the diagram step verbs', () => {
 
   it('shows a linked step’s pattern in Edit, even on a read-only diagram, while one is open', () => {
     const bound = deps();
-    const open = diagramStepCommand(build({ link: 'current', readOnly: true }, bound), 'open-in-edit');
+    const open = diagramStepCommand(
+      build({ link: 'current', readOnly: true }, bound),
+      'open-in-edit'
+    );
     expect(open?.disabled).toBe(false);
     open?.run();
     expect(bound.openInEdit).toHaveBeenCalledOnce();
-    expect(diagramStepCommand(build({ link: 'current', patternOpen: false }), 'open-in-edit')).toMatchObject({
+    expect(
+      diagramStepCommand(build({ link: 'current', patternOpen: false }), 'open-in-edit')
+    ).toMatchObject({
       disabled: true,
       hint: 'Its crease pattern isn’t open',
     });
@@ -525,7 +709,10 @@ describe('the diagram step verbs', () => {
 
   describe('a step sent from References', () => {
     const sent = (state: Partial<DiagramStepActionState> = {}, bound = deps()) =>
-      build({ link: 'stale', linkKind: 'references', hasPicture: true, hasSource: true, ...state }, bound);
+      build(
+        { link: 'stale', linkKind: 'references', hasPicture: true, hasSource: true, ...state },
+        bound
+      );
 
     it('is never refreshed and never shown in Edit: it leads back to its sheet', () => {
       const actions = sent();
@@ -545,14 +732,25 @@ describe('the diagram step verbs', () => {
       expect(replace).toMatchObject({ label: 'Replace from References…', disabled: false });
       replace?.run();
       expect(bound.replaceFromReferences).toHaveBeenCalledOnce();
-      expect(diagramStepCommand(sent({ patternOpen: false }), 'replace-from-references')).toMatchObject({
+      expect(
+        diagramStepCommand(sent({ patternOpen: false }), 'replace-from-references')
+      ).toMatchObject({
         disabled: true,
         hint: 'Its crease pattern isn’t open',
       });
-      expect(diagramStepCommand(sent({ readOnly: true }), 'replace-from-references')?.disabled).toBe(true);
-      expect(diagramStepCommand(sent({ locked: true }), 'replace-from-references')?.disabled).toBe(true);
+      expect(
+        diagramStepCommand(sent({ readOnly: true }), 'replace-from-references')?.disabled
+      ).toBe(true);
+      expect(diagramStepCommand(sent({ locked: true }), 'replace-from-references')?.disabled).toBe(
+        true
+      );
       // Only a References step has a card to replace.
-      expect(diagramStepCommand(build({ link: 'current', linkKind: 'cp', hasSource: true }), 'replace-from-references')).toBeNull();
+      expect(
+        diagramStepCommand(
+          build({ link: 'current', linkKind: 'cp', hasSource: true }),
+          'replace-from-references'
+        )
+      ).toBeNull();
     });
 
     it('offers Make Marks Editable where its card’s marks are part of its picture, between Replace and Open (17e)', () => {
@@ -568,29 +766,59 @@ describe('the diagram step verbs', () => {
       expect(ids.indexOf('make-marks-editable')).toBe(ids.indexOf('replace-from-references') + 1);
       expect(ids.indexOf('open-in-references')).toBe(ids.indexOf('make-marks-editable') + 1);
       // It splits the card the step already has: no pattern need be open.
-      expect(diagramStepCommand(sent({ cardMarks: { lifted: 12, total: 12, fits: true }, patternOpen: false }), 'make-marks-editable')?.disabled).toBe(
-        false
-      );
-      expect(diagramStepCommand(sent({ cardMarks: { lifted: 12, total: 12, fits: true }, readOnly: true }), 'make-marks-editable')?.disabled).toBe(true);
+      expect(
+        diagramStepCommand(
+          sent({ cardMarks: { lifted: 12, total: 12, fits: true }, patternOpen: false }),
+          'make-marks-editable'
+        )?.disabled
+      ).toBe(false);
+      expect(
+        diagramStepCommand(
+          sent({ cardMarks: { lifted: 12, total: 12, fits: true }, readOnly: true }),
+          'make-marks-editable'
+        )?.disabled
+      ).toBe(true);
     });
 
     it('shows Make Marks Editable disabled, with how many marks the step would hold, past what a step holds (17e)', () => {
       // A t that sets the count, as i18next does.
-      const counting = ((_key: string, fallback: string, options?: { count?: number; max?: number }) =>
-        fallback.replace('{{count}}', String(options?.count)).replace('{{max}}', String(options?.max))) as unknown as TFunction;
-      const make = diagramStepCommand(sent({ cardMarks: { lifted: 612, total: 612, fits: false } }, { ...deps(), t: counting }), 'make-marks-editable');
+      const counting = ((
+        _key: string,
+        fallback: string,
+        options?: { count?: number; max?: number }
+      ) =>
+        fallback
+          .replace('{{count}}', String(options?.count))
+          .replace('{{max}}', String(options?.max))) as unknown as TFunction;
+      const make = diagramStepCommand(
+        sent({ cardMarks: { lifted: 612, total: 612, fits: false } }, { ...deps(), t: counting }),
+        'make-marks-editable'
+      );
       expect(make).toMatchObject({ disabled: true, hint: '612 marks: a step holds 500' });
       // The author's own among them: says so, as deleting some would make room.
-      const crowded = diagramStepCommand(sent({ cardMarks: { lifted: 10, total: 501, fits: false } }, { ...deps(), t: counting }), 'make-marks-editable');
-      expect(crowded).toMatchObject({ disabled: true, hint: '501 marks with yours: a step holds 500' });
-      expect(diagramStepCommand(sent({ cardMarks: { lifted: 12, total: 12, fits: true }, locked: true }), 'make-marks-editable')).toMatchObject({
+      const crowded = diagramStepCommand(
+        sent({ cardMarks: { lifted: 10, total: 501, fits: false } }, { ...deps(), t: counting }),
+        'make-marks-editable'
+      );
+      expect(crowded).toMatchObject({
+        disabled: true,
+        hint: '501 marks with yours: a step holds 500',
+      });
+      expect(
+        diagramStepCommand(
+          sent({ cardMarks: { lifted: 12, total: 12, fits: true }, locked: true }),
+          'make-marks-editable'
+        )
+      ).toMatchObject({
         disabled: true,
         hint: 'Made with a newer Ori Studio: it can be moved or deleted, not changed',
       });
     });
 
     it('opens its sheet on a read-only diagram too, while the pattern is open', () => {
-      expect(diagramStepCommand(sent({ readOnly: true }), 'open-in-references')?.disabled).toBe(false);
+      expect(diagramStepCommand(sent({ readOnly: true }), 'open-in-references')?.disabled).toBe(
+        false
+      );
       expect(diagramStepCommand(sent({ patternOpen: false }), 'open-in-references')).toMatchObject({
         disabled: true,
         hint: 'Its crease pattern isn’t open',
@@ -610,12 +838,19 @@ describe('the diagram step verbs', () => {
     expect(diagramStepCommand(build({ locked: true }), 'from-references')?.disabled).toBe(true);
     expect(diagramStepCommand(build({ readOnly: true }), 'from-references')?.disabled).toBe(true);
     // Only for an empty step: the header's From References… adds after one with a picture.
-    expect(diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'from-references')).toBeNull();
+    expect(
+      diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'from-references')
+    ).toBeNull();
   });
 
   it('holds the picture verbs while a capture runs, and removes a link with no picture yet', () => {
     const capturing = build({ link: 'stale', hasSource: true, capturing: true });
-    for (const id of ['upload-picture', 'link-pattern', 'refresh-picture', 'remove-picture'] as const) {
+    for (const id of [
+      'upload-picture',
+      'link-pattern',
+      'refresh-picture',
+      'remove-picture',
+    ] as const) {
       expect(diagramStepCommand(capturing, id), id).toMatchObject({
         disabled: true,
         hint: 'Its picture is being captured',
@@ -635,20 +870,37 @@ describe('the diagram step verbs', () => {
 
   describe('a step linked to a Fold step (fold-workspace D17)', () => {
     const fold = (state: Partial<DiagramStepActionState> = {}) =>
-      build({ linkKind: 'fold', link: 'stale', hasSource: true, hasPicture: true, showAs: 'folded', patternOpen: false, ...state });
+      build({
+        linkKind: 'fold',
+        link: 'stale',
+        hasSource: true,
+        hasPicture: true,
+        showAs: 'folded',
+        patternOpen: false,
+        ...state,
+      });
 
     it('is refreshed and shown as from Fold, with no crease pattern open in Edit', () => {
       const bound = deps();
       const actions = fold();
       expect(diagramStepCommand(actions, 'refresh-picture')).toMatchObject({ disabled: false });
       expect(diagramStepCommand(actions, 'open-in-edit')).toBeNull();
-      expect(diagramStepCommand(actions, 'open-in-fold')).toMatchObject({ label: 'Open in Fold', disabled: false });
-      diagramStepCommand(build({ linkKind: 'fold', link: 'current', hasSource: true }, bound), 'open-in-fold')?.run();
+      expect(diagramStepCommand(actions, 'open-in-fold')).toMatchObject({
+        label: 'Open in Fold',
+        disabled: false,
+      });
+      diagramStepCommand(
+        build({ linkKind: 'fold', link: 'current', hasSource: true }, bound),
+        'open-in-fold'
+      )?.run();
       expect(bound.openInFold).toHaveBeenCalledOnce();
     });
 
     it('shows its crease pattern or its folded form, never simulated', () => {
-      expect(diagramStepChoice(fold(), 'show-as')?.options.map((option) => option.id)).toEqual(['crease-pattern', 'folded']);
+      expect(diagramStepChoice(fold(), 'show-as')?.options.map((option) => option.id)).toEqual([
+        'crease-pattern',
+        'folded',
+      ]);
       expect(diagramStepChoice(fold(), 'show-as')?.disabled).toBe(false);
     });
 
@@ -658,14 +910,21 @@ describe('the diagram step verbs', () => {
         hint: 'Already shows its step as it is',
       });
       const missing = fold({ link: 'missing' });
-      expect(diagramStepCommand(missing, 'refresh-picture')).toMatchObject({ disabled: true, hint: expect.stringContaining('Fold') });
+      expect(diagramStepCommand(missing, 'refresh-picture')).toMatchObject({
+        disabled: true,
+        hint: expect.stringContaining('Fold'),
+      });
       expect(diagramStepCommand(missing, 'open-in-fold')?.disabled).toBe(true);
       // Not checked yet, a capture finds out.
-      expect(diagramStepCommand(fold({ link: 'unknown' }), 'refresh-picture')?.disabled).toBe(false);
+      expect(diagramStepCommand(fold({ link: 'unknown' }), 'refresh-picture')?.disabled).toBe(
+        false
+      );
     });
 
     it('opens on a read-only diagram too', () => {
-      expect(diagramStepCommand(fold({ readOnly: true, link: 'current' }), 'open-in-fold')?.disabled).toBe(false);
+      expect(
+        diagramStepCommand(fold({ readOnly: true, link: 'current' }), 'open-in-fold')?.disabled
+      ).toBe(false);
     });
   });
 
@@ -673,7 +932,10 @@ describe('the diagram step verbs', () => {
     expect(diagramStepCommand(build({}), 'from-fold')).toBeNull();
     const bound = deps();
     const offered = build({ foldSteps: true }, bound);
-    expect(diagramStepCommand(offered, 'from-fold')).toMatchObject({ label: 'From Fold…', disabled: false });
+    expect(diagramStepCommand(offered, 'from-fold')).toMatchObject({
+      label: 'From Fold…',
+      disabled: false,
+    });
     diagramStepCommand(offered, 'from-fold')?.run();
     expect(bound.fromFold).toHaveBeenCalledOnce();
     expect(diagramStepCommand(build({ foldSteps: true, hasSource: true }), 'from-fold')).toBeNull();
@@ -692,7 +954,9 @@ describe('the diagram step verbs', () => {
     expect(diagramStepCommand(build({ readOnly: true }), 'import-steps')?.disabled).toBe(true);
     expect(diagramStepCommand(build({ capturing: true }), 'import-steps')?.disabled).toBe(true);
     // Only for an empty step: the header's Import steps… adds after one with a picture.
-    expect(diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'import-steps')).toBeNull();
+    expect(
+      diagramStepCommand(build({ hasSource: true, hasPicture: true }), 'import-steps')
+    ).toBeNull();
   });
 });
 

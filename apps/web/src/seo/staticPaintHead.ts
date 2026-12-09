@@ -30,7 +30,10 @@ function mediaHost(win: Window): Window | null {
  * The theme this visitor's live page opens in, if it is one the copy can wear — or `null`
  * when the live page will not be this copy at all.
  */
-function liveTheme(config: StaticPaintHeadConfig, win: Window): (StaticPaintTheme & { name: string }) | null {
+function liveTheme(
+  config: StaticPaintHeadConfig,
+  win: Window
+): (StaticPaintTheme & { name: string }) | null {
   // The desktop app serves this same file and renders no footer or download button.
   if (getRuntimeSurface(win as unknown as Record<string, unknown>) === 'desktop') return null;
   // The SPA fallback serves this file for every unknown path; only its own are this page.
@@ -56,7 +59,10 @@ function liveTheme(config: StaticPaintHeadConfig, win: Window): (StaticPaintThem
  * — where the stylesheet beside this script hides the copy from then on. Never throws: a
  * failure is `off`, and the body script removes the copy.
  */
-export function decideStaticPaint(config: StaticPaintHeadConfig, win: Window = window): StaticPaintDecision {
+export function decideStaticPaint(
+  config: StaticPaintHeadConfig,
+  win: Window = window
+): StaticPaintDecision {
   const root = win.document.documentElement;
   let decision: StaticPaintDecision = 'off';
   try {

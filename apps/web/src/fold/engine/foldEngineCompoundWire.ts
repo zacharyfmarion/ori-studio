@@ -24,7 +24,7 @@
  * Pure types, one table and accessors: no React, no store, no wasm.
  */
 
-import type { FoldChoices, FoldVertexOp } from '../document/foldSequenceDocument';
+import type { FoldChoices } from '../document/foldSequenceDocument';
 import type {
   FoldCrimpAnalysed,
   FoldCrimpReport,
@@ -33,9 +33,22 @@ import type {
   FoldTuckAnalysed,
   FoldTuckReport,
 } from './foldEngineCrimpTuckWire';
-import type { FoldEngineReverseOp, FoldReverseAsked, FoldReverseReport } from './foldEngineReverseWire';
-import { sinkStoredChoices, type FoldEngineSinkOp, type FoldSinkAnalysed, type FoldSinkReport } from './foldEngineSinkWire';
-import type { FoldVertexAnalysed, FoldVertexReport } from './foldEngineSquashWire';
+import type {
+  FoldEngineReverseOp,
+  FoldReverseAsked,
+  FoldReverseReport,
+} from './foldEngineReverseWire';
+import {
+  sinkStoredChoices,
+  type FoldEngineSinkOp,
+  type FoldSinkAnalysed,
+  type FoldSinkReport,
+} from './foldEngineSinkWire';
+import type {
+  FoldEngineVertexOp,
+  FoldVertexAnalysed,
+  FoldVertexReport,
+} from './foldEngineSquashWire';
 import type {
   FoldRefold,
   FoldReport,
@@ -52,7 +65,7 @@ export type FoldEngineCompoundOp =
   | FoldEngineReverseOp
   | FoldEngineCrimpOp
   | FoldEngineTuckOp
-  | FoldVertexOp
+  | FoldEngineVertexOp
   | FoldEngineSinkOp;
 
 export type FoldCompoundOpKind = FoldEngineCompoundOp['kind'];
@@ -120,16 +133,21 @@ export type FoldCompoundReport =
   | ({ family: 'vertex' } & FoldVertexReport)
   | ({ family: 'sink' } & FoldSinkReport);
 
-export type FoldCompoundReportOf<F extends FoldCompoundFamily> = Extract<FoldCompoundReport, { family: F }>;
+export type FoldCompoundReportOf<F extends FoldCompoundFamily> = Extract<
+  FoldCompoundReport,
+  { family: F }
+>;
 
 /** A step a compound fold landed — by `step`, or by its family's own call — its report always there. */
-export type FoldCompoundLanded<F extends FoldCompoundFamily = FoldCompoundFamily> = FoldStepLanded & {
-  compound: FoldCompoundReportOf<F>;
-};
+export type FoldCompoundLanded<F extends FoldCompoundFamily = FoldCompoundFamily> =
+  FoldStepLanded & {
+    compound: FoldCompoundReportOf<F>;
+  };
 
-export type FoldCompoundFingerprinted<F extends FoldCompoundFamily = FoldCompoundFamily> = FoldStepFingerprinted & {
-  compound: FoldCompoundReportOf<F>;
-};
+export type FoldCompoundFingerprinted<F extends FoldCompoundFamily = FoldCompoundFamily> =
+  FoldStepFingerprinted & {
+    compound: FoldCompoundReportOf<F>;
+  };
 
 /**
  * The line a compound fold folded along and the side that moved, in the
@@ -165,7 +183,9 @@ export interface FoldedLine extends Pick<FoldReport, 'line' | 'side'> {
 }
 
 /** The fold only laid folded creases flat: it made no crease and refolded none. */
-export function onlyUnfolds(report: Pick<FoldReport, 'created' | 'unfolded' | 'refolded'>): boolean {
+export function onlyUnfolds(
+  report: Pick<FoldReport, 'created' | 'unfolded' | 'refolded'>
+): boolean {
   return report.unfolded.length > 0 && report.created.length === 0 && report.refolded.length === 0;
 }
 
@@ -184,7 +204,11 @@ export function foldedLineOf(landed: {
 }): FoldedLine | null {
   const { report } = landed;
   if (!report) return compoundFoldLineOf(landed.compound);
-  return { line: report.line, side: report.side, ...(onlyUnfolds(report) ? { unfolds: true as const } : {}) };
+  return {
+    line: report.line,
+    side: report.side,
+    ...(onlyUnfolds(report) ? { unfolds: true as const } : {}),
+  };
 }
 
 /**
@@ -238,4 +262,7 @@ export type FoldCompoundAnalysis =
   | ({ family: 'vertex' } & FoldVertexAnalysed)
   | ({ family: 'sink' } & FoldSinkAnalysed);
 
-export type FoldCompoundAnalysisOf<F extends FoldCompoundFamily> = Extract<FoldCompoundAnalysis, { family: F }>;
+export type FoldCompoundAnalysisOf<F extends FoldCompoundFamily> = Extract<
+  FoldCompoundAnalysis,
+  { family: F }
+>;

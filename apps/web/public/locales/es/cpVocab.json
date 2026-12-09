@@ -444,6 +444,15 @@
         "0": "Haz clic en un pliegue o vértice desde el que resolver, o selecciona pliegues y aplica"
       }
     },
+    "cp_action_vertex_add_crease_adjust_fold": {
+      "label": "Añadir un pliegue y ajustar otro",
+      "tooltip": "Añade un pliegue y ajusta el ángulo de otro para cerrar el vértice",
+      "disabledReason": "Listo",
+      "steps": {
+        "0": "Selecciona el vértice que quieras completar",
+        "1": "Selecciona el pliegue cuyo ángulo puede cambiar"
+      }
+    },
     "cp_action_vertex_solve_fold_angles": {
       "label": "Resolver ángulos de plegado",
       "tooltip": "Elige tres pliegues en un vértice y resuelve sus ángulos para que el vértice cierre, sin mover nada",
@@ -829,9 +838,9 @@
       "disabledReason": "Aún no implementado en el editor de CP"
     },
     "cp_action_change_standard_face": {
-      "label": "Cambiar cara estándar",
-      "tooltip": "Cambiar cara estándar",
-      "disabledReason": "Aún no implementado en el editor de CP"
+      "label": "Fijar cara",
+      "tooltip": "Elegir la cara que el modelo plegado seleccionado mantiene quieta",
+      "disabledReason": "Listo"
     },
     "cp_action_add_folding_constraint": {
       "label": "Añadir restricción de plegado",

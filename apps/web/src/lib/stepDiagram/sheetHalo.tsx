@@ -80,7 +80,10 @@ export function sheetHalo(
           width: reach.maxX - reach.minX + 2 * em,
           height: reach.maxY - reach.minY + 2 * em,
         };
-        const id = keyDigest([ring, face, ground, ...[box.x, box.y, box.width, box.height].map(String)], idPrefix);
+        const id = keyDigest(
+          [ring, face, ground, ...[box.x, box.y, box.width, box.height].map(String)],
+          idPrefix
+        );
         return { color: ground, across: { id, face, outline, box } };
       }
     }
@@ -97,7 +100,12 @@ export function boxOnSheet(box: ReachBox, outline: readonly SvgPoint[]): 'on' | 
   if (outline.length < 3) return 'off';
   const xs = outline.map((p) => p.x);
   const ys = outline.map((p) => p.y);
-  if (Math.max(...xs) <= box.minX || Math.min(...xs) >= box.maxX || Math.max(...ys) <= box.minY || Math.min(...ys) >= box.maxY) {
+  if (
+    Math.max(...xs) <= box.minX ||
+    Math.min(...xs) >= box.maxX ||
+    Math.max(...ys) <= box.minY ||
+    Math.min(...ys) >= box.maxY
+  ) {
     return 'off';
   }
   // Which way the outline turns, so an edge's inside is the same side whichever way it is wound.
@@ -118,7 +126,9 @@ export function boxOnSheet(box: ReachBox, outline: readonly SvgPoint[]): 'on' | 
   for (let index = 0; index < outline.length; index += 1) {
     const a = outline[index]!;
     const b = outline[(index + 1) % outline.length]!;
-    const sides = corners.map((p) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * turn);
+    const sides = corners.map(
+      (p) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * turn
+    );
     if (sides.every((side) => side <= 0)) return 'off';
     if (sides.some((side) => side < 0)) on = false;
   }

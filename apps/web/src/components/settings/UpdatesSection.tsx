@@ -93,9 +93,7 @@ export function UpdatesSection() {
 
   return (
     <section className="settings-section">
-      <h3 className="settings-section__title">
-        {t('dialogs:settings.updates.title', 'Updates')}
-      </h3>
+      <h3 className="settings-section__title">{t('dialogs:settings.updates.title', 'Updates')}</h3>
       {DELIVERY_OPTIONS.map((option) => (
         <label className="settings-checkbox" key={option}>
           <input
@@ -121,7 +119,9 @@ export function UpdatesSection() {
               version: APP_VERSION,
             })}
           </span>
-          <span className="settings-toggle-row__desc">{updateCheckSummary(t, { lastCheck, version })}</span>
+          <span className="settings-toggle-row__desc">
+            {updateCheckSummary(t, { lastCheck, version })}
+          </span>
         </div>
         <Button
           size="sm"

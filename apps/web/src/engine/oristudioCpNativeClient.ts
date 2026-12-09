@@ -15,6 +15,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -26,11 +27,14 @@ import type {
   OristudioCpFoldedRenderSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from './oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { CpGeometryTransport } from './oristudioCpGeometry';
 import { decodeSheetIndexBytes, type CpSheetIndexTransport } from './oristudioCpSheetIndex';
 import type { WasmErrorEnvelope } from './types';
@@ -247,37 +251,37 @@ export function createOristudioCpNativeClient(sessionId?: number): OristudioCpWo
   // All methods, including the temporary text export helpers, share this session.
   const callSession = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
     sessionCall<T>(command, { ...args, ...(sessionId === undefined ? {} : { sessionId }) });
-async function setTextsNative(handle: number, texts: FlatText[]): Promise<void> {
-  const coords = new Array<number>(texts.length * 2);
-  for (let i = 0; i < texts.length; i += 1) {
-    coords[i * 2] = texts[i].x;
-    coords[i * 2 + 1] = texts[i].y;
+  async function setTextsNative(handle: number, texts: FlatText[]): Promise<void> {
+    const coords = new Array<number>(texts.length * 2);
+    for (let i = 0; i < texts.length; i += 1) {
+      coords[i * 2] = texts[i].x;
+      coords[i * 2 + 1] = texts[i].y;
+    }
+    return callSession('cp_set_texts', {
+      handle,
+      coords,
+      texts: texts.map((entry) => entry.text),
+    });
   }
-  return callSession('cp_set_texts', {
-    handle,
-    coords,
-    texts: texts.map((entry) => entry.text),
-  });
-}
 
-/**
- * Native mirror of the worker's `exportWithTexts`: populate the kernel's text
- * elements from the flattened rich-text boxes, export, then clear them again.
- * The kernel `texts` vec is only the Oriedita interchange representation, so it
- * stays empty during a session and is loaded transiently around an export.
- */
-async function exportWithTexts(
-  handle: number,
-  texts: FlatText[],
-  exporter: () => Promise<string>
-): Promise<string> {
-  await setTextsNative(handle, texts);
-  try {
-    return await exporter();
-  } finally {
-    await setTextsNative(handle, []);
+  /**
+   * Native mirror of the worker's `exportWithTexts`: populate the kernel's text
+   * elements from the flattened rich-text boxes, export, then clear them again.
+   * The kernel `texts` vec is only the Oriedita interchange representation, so it
+   * stays empty during a session and is loaded transiently around an export.
+   */
+  async function exportWithTexts(
+    handle: number,
+    texts: FlatText[],
+    exporter: () => Promise<string>
+  ): Promise<string> {
+    await setTextsNative(handle, texts);
+    try {
+      return await exporter();
+    } finally {
+      await setTextsNative(handle, []);
+    }
   }
-}
 
   return {
     /**
@@ -383,10 +387,18 @@ async function exportWithTexts(
     async deselectAll(handle: number): Promise<number> {
       return callSession('cp_deselect_all', { handle });
     },
-    async appendDisjoint(handle: number, parts: CpGeometryTransport[], replaceStarter: boolean): Promise<[number, number][]> {
-    return callSession('cp_append_disjoint', { handle, parts: parts.map(toPlainGeometry), replaceStarter });
-  },
-  async importAdd(handle: number, importedHandle: number): Promise<number> {
+    async appendDisjoint(
+      handle: number,
+      parts: CpGeometryTransport[],
+      replaceStarter: boolean
+    ): Promise<[number, number][]> {
+      return callSession('cp_append_disjoint', {
+        handle,
+        parts: parts.map(toPlainGeometry),
+        replaceStarter,
+      });
+    },
+    async importAdd(handle: number, importedHandle: number): Promise<number> {
       return callSession('cp_import_add', { handle, importedHandle });
     },
     async replaceLineSegments(
@@ -455,10 +467,7 @@ async function exportWithTexts(
     async duplicateFoldedFigure(handle: number): Promise<OristudioCpFoldedFigureResult> {
       return callSession('cp_folded_figure_duplicate', { handle });
     },
-    async foldFigureAnother(
-      handle: number,
-      runId = 0
-    ): Promise<OristudioCpFoldedFigureSnapshot> {
+    async foldFigureAnother(handle: number, runId = 0): Promise<OristudioCpFoldedFigureSnapshot> {
       return callSession('cp_folded_figure_fold_another', { handle, runId });
     },
     async foldFigureToCase(
@@ -467,7 +476,12 @@ async function exportWithTexts(
       initialOrder: OristudioCpEstimationOrder = 'Order5',
       runId = 0
     ): Promise<OristudioCpFoldedFigureBatchResult> {
-      return callSession('cp_folded_figure_fold_to_case', { handle, objective, initialOrder, runId });
+      return callSession('cp_folded_figure_fold_to_case', {
+        handle,
+        objective,
+        initialOrder,
+        runId,
+      });
     },
     async foldedFigureSource(
       handle: number,
@@ -488,6 +502,23 @@ async function exportWithTexts(
         selectedLineIds,
         startingFaceId,
       });
+    },
+    async startingFaceAt(
+      handle: number,
+      selectedLineIds: number[],
+      spot?: Point | null
+    ): Promise<OristudioCpHeldFace | null> {
+      return callSession('cp_starting_face_at', {
+        documentHandle: handle,
+        selectedLineIds,
+        spot: spot ?? null,
+      });
+    },
+    async foldSourceHeldAt(
+      source: OristudioCpFoldSource,
+      spot?: Point | null
+    ): Promise<OristudioCpHeldSource | null> {
+      return callSession('cp_fold_source_held_at', { source, spot: spot ?? null });
     },
     /** `relations` crosses as a number array: the command takes `Vec<u32>`. */
     async foldFigureWithOrder(
@@ -517,6 +548,23 @@ async function exportWithTexts(
         documentHandle: handle,
         selectedLineIds,
         startingFaceId,
+        model: model ?? null,
+        runId,
+      });
+    },
+    async fold3dWithOrder(
+      handle: number,
+      selectedLineIds: number[],
+      startingFaceId: number,
+      order: OristudioCpFold3dGivenOrder,
+      model?: OristudioCpFoldedFigureModel,
+      runId = 0
+    ): Promise<OristudioCpFold3dFoldResult> {
+      return callSession('cp_folded_figure_fold_3d_with_order', {
+        documentHandle: handle,
+        selectedLineIds,
+        startingFaceId,
+        order,
         model: model ?? null,
         runId,
       });

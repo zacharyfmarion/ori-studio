@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldAxiomLine, FoldScene } from '../engine/foldEngineWire';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldSession, type FoldSession, type FoldStateCall } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { foldStepSentence } from '../stepSentence';
@@ -24,7 +25,10 @@ import { foldCreaseDiff } from './foldStepDiff';
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 const t = i18n.t.bind(i18n);
 
@@ -41,12 +45,19 @@ const CORNER_TO_CORNER: FoldAxiomLine = {
 /** The book fold: x = 0.5, the right half over the left. */
 const BOOK: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
 };
 
-const askScene: FoldStateCall<FoldScene> = (engine, state) => engine.scene(state);
+const askScene: FoldStateCall<FoldScene> = async (engine, state) =>
+  flatScene(await engine.scene(state));
 
 let session: FoldSession;
 
@@ -58,7 +69,9 @@ async function frameOf(id: string | null): Promise<FoldStateFrame> {
 
 /** The sentence the strip and the Step pane read for a step from the sheet. */
 async function sentenceOf(id: string): Promise<string> {
-  const node = useWorkspaceStore.getState().foldSequences[0]!.document.steps.find((each) => each.id === id)!;
+  const node = useWorkspaceStore
+    .getState()
+    .foldSequences[0]!.document.steps.find((each) => each.id === id)!;
   const words = foldNodeSentenceStep(node, {
     parent: await frameOf(null),
     child: await frameOf(id),
@@ -72,8 +85,14 @@ describe.skipIf(!available)('the sequence chrome over the real bridge', () => {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
     wasm.initSync({ module: readFileSync(WASM) });
-    const runtime = inProcessFoldRuntime(() => createFoldEngineCalls(new wasm.FoldEngine()), wasm.fold_engine_version());
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime });
+    const runtime = inProcessFoldRuntime(
+      () => createFoldEngineCalls(new wasm.FoldEngine()),
+      wasm.fold_engine_version()
+    );
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
     session.retain();
     await settle();
   });
@@ -84,10 +103,16 @@ describe.skipIf(!available)('the sequence chrome over the real bridge', () => {
 
   it('says a corner folded onto the opposite one as the folder would, in half, mover first', async () => {
     const sheet = session.store.getState().sheet.state!;
-    const candidates = await session.withState(sheet, (engine, state) => engine.axiomCandidates(state, CORNER_TO_CORNER));
-    if (candidates.status !== 'answered' || candidates.value.status !== 'ok') throw new Error('no candidates');
+    const candidates = await session.withState(sheet, (engine, state) =>
+      engine.axiomCandidates(state, CORNER_TO_CORNER)
+    );
+    if (candidates.status !== 'answered' || candidates.value.status !== 'ok')
+      throw new Error('no candidates');
     const root = candidates.value.candidates[0]!.line;
-    const committed = await session.commitStep({ kind: 'valley', line: CORNER_TO_CORNER, seed: { scope: 'all' } }, { root });
+    const committed = await session.commitStep(
+      { kind: 'valley', line: CORNER_TO_CORNER, seed: { scope: 'all' } },
+      { root }
+    );
     if (committed.status !== 'committed') throw new Error(committed.status);
     await settle();
 
@@ -99,10 +124,19 @@ describe.skipIf(!available)('the sequence chrome over the real bridge', () => {
     expect(folded.rectangular).toBe(false);
     // The folded form is the triangle on top; the crease pattern, the square and its diagonal.
     expect(folded.form?.strokes).toHaveLength(3);
-    expect(folded.pattern?.strokes.map((stroke) => stroke.role).sort()).toEqual(['edge', 'edge', 'edge', 'edge', 'valley']);
+    expect(folded.pattern?.strokes.map((stroke) => stroke.role).sort()).toEqual([
+      'edge',
+      'edge',
+      'edge',
+      'edge',
+      'valley',
+    ]);
 
-    const summary = await session.withNode(committed.stepId, (engine, state) => engine.stepSummary(state));
-    if (summary.status !== 'answered' || summary.value.status !== 'ok' || !summary.value.summary) throw new Error('no summary');
+    const summary = await session.withNode(committed.stepId, (engine, state) =>
+      engine.stepSummary(state)
+    );
+    if (summary.status !== 'answered' || summary.value.status !== 'ok' || !summary.value.summary)
+      throw new Error('no summary');
     expect(summary.value.summary.layers).toBe(1);
     expect(creaseDiffLines(t, foldCreaseDiff(summary.value.summary, folded.creases)!)).toEqual([
       'Adds 1 crease (0 M, 1 V)',
@@ -116,6 +150,8 @@ describe.skipIf(!available)('the sequence chrome over the real bridge', () => {
     const rectangle = await frameOf(book.stepId);
     expect(rectangle.rectangular).toBe(true);
     expect(rectangle.area).toBeCloseTo(0.5, 6);
-    expect(await sentenceOf(book.stepId)).toBe('Valley fold along the line drawn, through all layers.');
+    expect(await sentenceOf(book.stepId)).toBe(
+      'Valley fold along the line drawn, through all layers.'
+    );
   });
 });

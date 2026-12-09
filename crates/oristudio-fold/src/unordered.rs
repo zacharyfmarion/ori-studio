@@ -169,6 +169,27 @@ impl Unordered {
         self.parts.view = self.parts.view.rotated(angle);
     }
 
+    /// Turn the view every state of these parts is seen in over, side to
+    /// side, as a Turn over step turns it ([`crate::view::View::turned_over`]).
+    /// Only the view: no face, crease, letter or constraint moves.
+    pub(crate) fn turn_over_view(&mut self) {
+        self.parts.view = self.parts.view.turned_over();
+    }
+
+    /// Set the step each crease was made at, by its sheet ends and kind.
+    /// Nothing is derived from it: no face, letter or constraint moves
+    /// (Collapse keeps the parent's dates for the creases it leaves alone).
+    pub(crate) fn retime(&mut self, made_at: impl Fn(Point, Point, CreaseKind) -> u32) {
+        let vertices = &self.parts.vertices;
+        for crease in &mut self.parts.creases {
+            if crease.kind == CreaseKind::Border {
+                continue;
+            }
+            let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
+            crease.made_at = made_at(a, b, crease.kind);
+        }
+    }
+
     /// The folded creases whose letter the order decides.
     pub fn unknown_letters(&self) -> &BTreeSet<EdgeId> {
         &self.unknown
@@ -317,31 +338,12 @@ impl Unordered {
         fixed: &[FixedPair],
         limits: &CompletionLimits,
     ) -> Result<State, Broken> {
-        let pairs = stored
-            .resolve(
-                |p| self.face_at(p),
-                |f| self.isometry(f).map(|t| t.front_up()),
-            )
-            .map_err(|witness| Broken::Witness { witness })?;
-        let mut all = fixed.to_vec();
-        all.extend(pairs.into_iter().map(|[upper, lower]| FixedPair {
-            upper,
-            lower,
-            kind: FixedKind::Seed,
-        }));
-        let completions = self
-            .complete(&all, limits)
-            .map_err(|refusal| Broken::Completion { refusal })?;
-        if !completions.is_unique() {
-            return Err(Broken::NotUnique {
-                orders: completions.count(),
-            });
-        }
-        let order = completions
-            .order(&vec![0; completions.components().len()])
-            .ok_or(Broken::NotUnique {
-                orders: completions.count(),
-            })?;
+        let order = stored.replayed_order(
+            |p| self.face_at(p),
+            |f| self.isometry(f).map(|t| t.front_up()),
+            fixed,
+            |all| self.complete(all, limits),
+        )?;
         self.state(order)
             .map_err(|refusal| Broken::Gate { refusal })
     }

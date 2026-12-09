@@ -83,7 +83,11 @@ export interface ReferenceFinderClient {
   readonly database: ReferenceFinderDatabaseSettings;
   readonly query: ReferenceFinderQuerySettings;
   solvePoint(point: RfPoint, options?: ReferenceFinderSolveOptions): Promise<ExtractedSolution[]>;
-  solveLine(a: RfPoint, b: RfPoint, options?: ReferenceFinderSolveOptions): Promise<ExtractedSolution[]>;
+  solveLine(
+    a: RfPoint,
+    b: RfPoint,
+    options?: ReferenceFinderSolveOptions
+  ): Promise<ExtractedSolution[]>;
   batchLines(
     lines: readonly ReferenceFinderLineRequest[],
     onProgress?: (done: number, total: number) => void,
@@ -99,7 +103,9 @@ export interface ReferenceFinderClientOptions {
   cache?: ReferenceFinderCache;
 }
 
-export function createReferenceFinderClient(options: ReferenceFinderClientOptions): ReferenceFinderClient {
+export function createReferenceFinderClient(
+  options: ReferenceFinderClientOptions
+): ReferenceFinderClient {
   const database = options.database ?? DEFAULT_DATABASE_SETTINGS;
   const query = options.query ?? DEFAULT_QUERY_SETTINGS;
   const cache = options.cache ?? createReferenceFinderCache();
@@ -201,7 +207,10 @@ function toEnvelope(error: unknown): WasmErrorEnvelope {
     'message' in error &&
     typeof (error as { code: unknown }).code === 'string'
   ) {
-    return { code: (error as { code: string }).code, message: String((error as { message: unknown }).message) };
+    return {
+      code: (error as { code: string }).code,
+      message: String((error as { message: unknown }).message),
+    };
   }
   return {
     code: 'reference_finder',
@@ -220,7 +229,8 @@ export function createWorkerReferenceFinderClient(
 ): ReferenceFinderClient {
   const database = options.database ?? DEFAULT_DATABASE_SETTINGS;
   const transport: ReferenceFinderTransport = {
-    solvePoint: (x, y, query) => getReferenceFinderClient(instance, database).solvePoint(x, y, query),
+    solvePoint: (x, y, query) =>
+      getReferenceFinderClient(instance, database).solvePoint(x, y, query),
     solveLine: (x1, y1, x2, y2, query) =>
       getReferenceFinderClient(instance, database).solveLine(x1, y1, x2, y2, query),
   };

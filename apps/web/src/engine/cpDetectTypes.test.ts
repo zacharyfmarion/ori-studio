@@ -106,8 +106,9 @@ describe('cpDetectSolveState', () => {
 describe('cpDetectSolveInput and cpDetectTopologyDiagnostics', () => {
   it('lift the seam and the worklist out of the compiler report', () => {
     expect(cpDetectSolveInput(report(RECOGNIZED))).toEqual({ vertices: [{ id: 0 }] });
-    expect(cpDetectTopologyDiagnostics(report(RECOGNIZED))?.combinatorial.odd_degree_vertices)
-      .toEqual([4, 9]);
+    expect(
+      cpDetectTopologyDiagnostics(report(RECOGNIZED))?.combinatorial.odd_degree_vertices
+    ).toEqual([4, 9]);
   });
 
   it('are null on a report that carries neither', () => {
@@ -125,11 +126,16 @@ describe('cpDetectBoxPleatGrid', () => {
           coordinate_support: 0.99,
           family_fraction: 0.97,
           tolerance_px: 1.5,
-          snapped_vertices: [{ vertex_id: 7, before: { x: 0.499, y: 0.5 }, after: { x: 0.5, y: 0.5 } }],
+          snapped_vertices: [
+            { vertex_id: 7, before: { x: 0.499, y: 0.5 }, after: { x: 0.5, y: 0.5 } },
+          ],
         },
       })
     );
-    expect(grid).toEqual({ cells: 16, snappedVertices: [{ vertex_id: 7, after: { x: 0.5, y: 0.5 } }] });
+    expect(grid).toEqual({
+      cells: 16,
+      snappedVertices: [{ vertex_id: 7, after: { x: 0.5, y: 0.5 } }],
+    });
   });
 
   it('is null for a pattern that is not box-pleated, or a report that predates it', () => {

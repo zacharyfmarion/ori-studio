@@ -59,7 +59,7 @@ use wasm_bindgen::prelude::*;
 use crate::bridge::{Bridge, settle};
 use crate::resolve::{Resolved, resolve};
 use crate::wire::{BridgeError, BridgeRefusal, Choices, Op, Outcome, Refusal};
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 /// A compound fold resolved in its parent, ready to land or be asked about.
 pub trait CompoundOp: Debug {
@@ -130,6 +130,23 @@ pub enum CompoundStepReport {
     Vertex(Box<VertexReport>),
     /// An open or closed sink, or an unsink, by its `step` (`ops_sinks`).
     Sink(Box<SinkReport>),
+}
+
+impl CompoundStepReport {
+    pub(crate) fn parts_mut(
+        &mut self,
+    ) -> (
+        &mut oristudio_fold::CompoundReport,
+        &mut oristudio_fold::StepMotion,
+    ) {
+        match self {
+            Self::Reverse(r) => (&mut r.fold, &mut r.motion),
+            Self::Crimp(r) => (&mut r.fold, &mut r.motion),
+            Self::Tuck(r) => (&mut r.fold, &mut r.motion),
+            Self::Vertex(r) => (&mut r.fold, &mut r.motion),
+            Self::Sink(r) => (&mut r.fold, &mut r.motion),
+        }
+    }
 }
 
 /// What a tool learns of a compound fold before it lands, tagged by its
@@ -281,12 +298,25 @@ impl Bridge {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<CompoundAsked>, BridgeError> {
-        let parent = self.state(state)?;
         let not_compound = || {
             BridgeError::InvalidInput(format!(
                 "`compound_analysis` asks of a compound fold, not a {} step",
                 op.kind()
             ))
+        };
+        if op.is_compound()
+            && let oristudio_fold::reversal::StateRef::Spatial(parent) = self.state(state)?
+        {
+            return Ok(settle(
+                crate::spatial::compound::PlacedCompound::new(parent, op, choices)
+                    .and_then(|s| s.ask()),
+            )?
+            .into());
+        }
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(_) if !op.is_compound() => return Err(not_compound()),
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
         if !op.is_compound() {
             return Err(not_compound());
@@ -309,7 +339,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

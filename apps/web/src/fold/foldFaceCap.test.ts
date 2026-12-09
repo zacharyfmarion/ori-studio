@@ -21,7 +21,10 @@ const t = i18n.t.bind(i18n) as TFunction;
 describe('the face cap', () => {
   it('is the engine’s, and its refusals are codes the engine gives', () => {
     // Vitest runs in the web workspace, two levels under the repository.
-    const view = readFileSync(resolve(process.cwd(), '../../crates/oristudio-layer-order/src/view.rs'), 'utf8');
+    const view = readFileSync(
+      resolve(process.cwd(), '../../crates/oristudio-layer-order/src/view.rs'),
+      'utf8'
+    );
     const rust = /pub const MAX_FACES: usize = (\d+);/.exec(view)?.[1];
     expect(Number(rust)).toBe(FOLD_MAX_FACES);
     const known: readonly string[] = FOLD_REFUSAL_CODES;
@@ -31,19 +34,32 @@ describe('the face cap', () => {
 
   it('is over at one face past it, not at it', () => {
     expect(foldOverFaceCap(FOLD_MAX_FACES)).toBeNull();
-    expect(foldOverFaceCap(FOLD_MAX_FACES + 1)).toEqual({ faceCount: FOLD_MAX_FACES + 1, limit: FOLD_MAX_FACES });
+    expect(foldOverFaceCap(FOLD_MAX_FACES + 1)).toEqual({
+      faceCount: FOLD_MAX_FACES + 1,
+      limit: FOLD_MAX_FACES,
+    });
   });
 
   it('reads the counts of the cap’s refusals, and of no other', () => {
-    expect(foldFaceCountOf({ code: 'import_too_many_faces', face_count: 10000, limit: 4096 } as { code: string })).toEqual({
+    expect(
+      foldFaceCountOf({ code: 'import_too_many_faces', face_count: 10000, limit: 4096 } as {
+        code: string;
+      })
+    ).toEqual({
       faceCount: 10000,
       limit: 4096,
     });
-    expect(foldFaceCountOf({ code: 'too_many_faces', face_count: 5000, limit: 4096 } as { code: string })).toEqual({
+    expect(
+      foldFaceCountOf({ code: 'too_many_faces', face_count: 5000, limit: 4096 } as { code: string })
+    ).toEqual({
       faceCount: 5000,
       limit: 4096,
     });
-    expect(foldFaceCountOf({ code: 'import_no_order', face_count: 5000, limit: 4096 } as { code: string })).toBeNull();
+    expect(
+      foldFaceCountOf({ code: 'import_no_order', face_count: 5000, limit: 4096 } as {
+        code: string;
+      })
+    ).toBeNull();
     // A body without its counts says nothing it cannot back.
     expect(foldFaceCountOf({ code: 'import_too_many_faces' })).toBeNull();
     // What the flow says before asking is what the engine would say.

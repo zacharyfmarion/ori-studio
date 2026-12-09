@@ -170,7 +170,7 @@ fn picked(bridge: &mut Bridge, state: u32, digest: &str, relations: &[u32]) -> R
 fn the_opening_matches_edits_faces_with_the_states_across_its_precrease() {
     let mut bridge = Bridge::new();
     let strips = strips(&mut bridge);
-    let state = bridge.state(strips).expect("held").clone();
+    let state = bridge.flat_state(strips).expect("held").clone();
     assert_eq!(state.faces().len(), 6);
     let dialog = Dialog::of(&state);
     assert_eq!(dialog.layer.render_inputs().wireframe().faces.len(), 3);
@@ -207,7 +207,7 @@ fn the_opening_matches_edits_faces_with_the_states_across_its_precrease() {
 fn an_apply_that_swaps_the_strips_lands_them_swapped_on_the_same_paper() {
     let mut bridge = Bridge::new();
     let strips = strips(&mut bridge);
-    let parent = bridge.state(strips).expect("held").clone();
+    let parent = bridge.flat_state(strips).expect("held").clone();
     assert_eq!(left_on_top(&parent), [Some(false); 2]);
     let dialog = Dialog::of(&parent);
     let (left, right) = (
@@ -232,7 +232,7 @@ fn an_apply_that_swaps_the_strips_lands_them_swapped_on_the_same_paper() {
     assert_ne!(swapped, dialog.relations);
     let landed = picked(&mut bridge, strips, &dialog.digest, &Dialog::flat(&swapped));
     let ReorderOp::AdjustOrder(stored) = &landed.op;
-    let state = bridge.state(landed.state).expect("held").clone();
+    let state = bridge.flat_state(landed.state).expect("held").clone();
     assert_eq!(left_on_top(&state), [Some(true); 2]);
     // Every crease, mark, the sheet and the view are the parent's.
     assert_eq!(paper_keys(&state), paper_keys(&parent));
@@ -243,7 +243,10 @@ fn an_apply_that_swaps_the_strips_lands_them_swapped_on_the_same_paper() {
     assert_eq!(landed.summary.step, parent.step() + 1);
     // The op it stores replays to it.
     let replayed = apply(&mut bridge, strips, Op::AdjustOrder(stored.clone()));
-    assert_eq!(keys(bridge.state(replayed).expect("held")), keys(&state));
+    assert_eq!(
+        keys(bridge.flat_state(replayed).expect("held")),
+        keys(&state)
+    );
     // And it is the document's shape.
     let written = serde_json::to_value(&landed.op).unwrap_or_default();
     assert_eq!(written["kind"], json!("adjust-order"));
@@ -254,7 +257,7 @@ fn an_apply_that_swaps_the_strips_lands_them_swapped_on_the_same_paper() {
 fn an_apply_of_the_states_own_order_lands_its_paper_as_it_was() {
     let mut bridge = Bridge::new();
     let strips = strips(&mut bridge);
-    let parent = bridge.state(strips).expect("held").clone();
+    let parent = bridge.flat_state(strips).expect("held").clone();
     let dialog = Dialog::of(&parent);
     let landed = picked(
         &mut bridge,
@@ -263,7 +266,7 @@ fn an_apply_of_the_states_own_order_lands_its_paper_as_it_was() {
         &Dialog::flat(&dialog.relations),
     );
     assert_eq!(
-        keys(bridge.state(landed.state).expect("held")),
+        keys(bridge.flat_state(landed.state).expect("held")),
         keys(&parent)
     );
 }
@@ -272,7 +275,7 @@ fn an_apply_of_the_states_own_order_lands_its_paper_as_it_was() {
 fn relations_over_another_fold_or_not_in_pairs_are_a_callers_mistake() {
     let mut bridge = Bridge::new();
     let strips = strips(&mut bridge);
-    let parent = bridge.state(strips).expect("held").clone();
+    let parent = bridge.flat_state(strips).expect("held").clone();
     let dialog = Dialog::of(&parent);
     let flat = Dialog::flat(&dialog.relations);
     assert!(pick(&mut bridge, strips, "f1:another", &flat).is_err());

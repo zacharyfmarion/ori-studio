@@ -17,23 +17,42 @@ const read = (value: unknown) => readEntries(value, readSized, carry);
 
 describe('readEntries', () => {
   it('reads each entry in order', () => {
-    expect(read([{ id: 'a', size: 1 }, { id: 'b', size: 2 }])).toEqual([
+    expect(
+      read([
+        { id: 'a', size: 1 },
+        { id: 'b', size: 2 },
+      ])
+    ).toEqual([
       { id: 'a', size: 1 },
       { id: 'b', size: 2 },
     ]);
   });
 
   it('is no entries for a value that is not a list', () => {
-    for (const value of [undefined, null, {}, 'a', 3]) expect(read(value), String(value)).toEqual([]);
+    for (const value of [undefined, null, {}, 'a', 3])
+      expect(read(value), String(value)).toEqual([]);
   });
 
   it('drops an entry that is not a record, or has no id, and reads the rest', () => {
-    const value = [7, null, ['a'], { size: 1 }, { id: '', size: 1 }, { id: 3, size: 1 }, { id: 'kept', size: 1 }];
+    const value = [
+      7,
+      null,
+      ['a'],
+      { size: 1 },
+      { id: '', size: 1 },
+      { id: 3, size: 1 },
+      { id: 'kept', size: 1 },
+    ];
     expect(read(value)).toEqual([{ id: 'kept', size: 1 }]);
   });
 
   it('drops an entry its reader refuses', () => {
-    expect(read([{ id: 'a', size: -1 }, { id: 'b', size: 2 }])).toEqual([{ id: 'b', size: 2 }]);
+    expect(
+      read([
+        { id: 'a', size: -1 },
+        { id: 'b', size: 2 },
+      ])
+    ).toEqual([{ id: 'b', size: 2 }]);
   });
 
   it('carries a newer build’s entry as it came', () => {
@@ -63,6 +82,11 @@ describe('readEntries', () => {
   });
 
   it('lets an entry that was dropped claim no id', () => {
-    expect(read([{ id: 'a', size: 0 }, { id: 'a', size: 2 }])).toEqual([{ id: 'a', size: 2 }]);
+    expect(
+      read([
+        { id: 'a', size: 0 },
+        { id: 'a', size: 2 },
+      ])
+    ).toEqual([{ id: 'a', size: 2 }]);
   });
 });

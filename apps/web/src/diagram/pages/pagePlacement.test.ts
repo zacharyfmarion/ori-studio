@@ -13,7 +13,16 @@ import type { FontSubsetter } from '../fonts/fontSubset';
 import { diagramLayoutSteps, preparedPages } from './diagramPages';
 import { layoutDiagramPages } from './diagramPageLayout';
 import { estimateTextSetter } from './estimateTextSetter';
-import { laneFollowsPlacement, markOutsideMargin, outsideMarginSteps, pageOffset, partBox, translateCell } from './pagePlacement';
+import {
+  laneFollowsPlacement,
+  markOutsideMargin,
+  outsideMarginSteps,
+  pageOffset,
+  partAt,
+  partBox,
+  translateCell,
+  type PageBox,
+} from './pagePlacement';
 import { previewPlacement } from './placementPreview';
 
 let subsetter: FontSubsetter;
@@ -29,10 +38,10 @@ function document(place?: DiagramStepPlace): DiagramDocument {
         text: `Instruction ${i + 1}`,
         ...(i === 1 && place ? { place } : {}),
       })),
-      0,
+      0
     ),
     // No title block, so the four share page 1.
-    { layout: 'grid', columns: 2, rows: 2, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+    { layout: 'grid', columns: 2, rows: 2, titleBlock: PAGE_SETTINGS.titleBlock.legacy }
   );
 }
 const prepare = (doc: DiagramDocument) => preparedPages(doc, FIXTURE_FONTS, subsetter);
@@ -85,7 +94,11 @@ describe('printed manual placement', () => {
   it('draws a part’s home where it sits in its moved frame, and the frame’s where the layout puts the step', () => {
     const auto = prepare(document()).layout.pages[0]!.cells[1]!;
     const cell = prepare(document({ frame: [10, 5], picture: [3, -2] })).layout.pages[0]!.cells[1]!;
-    const shifted = (box: ReturnType<typeof partBox>, dx: number, dy: number) => ({ ...box, x: box.x + dx, y: box.y + dy });
+    const shifted = (box: ReturnType<typeof partBox>, dx: number, dy: number) => ({
+      ...box,
+      x: box.x + dx,
+      y: box.y + dy,
+    });
     expect(cell.homeParts?.frame).toEqual(partBox(auto, 'frame'));
     for (const part of ['number', 'picture', 'text'] as const) {
       const home = cell.homeParts![part];
@@ -102,10 +115,14 @@ describe('printed manual placement', () => {
     const pages = prepare(document());
     const original = pages.layout.pages[0]!.cells[1]!;
     const moved = previewPlacement(pages.layout, 's1', 'picture', 7, -2);
-    expect(partBox(moved.pages[0]!.cells[1]!, 'picture').x).toBeCloseTo(partBox(original, 'picture').x + 7);
+    expect(partBox(moved.pages[0]!.cells[1]!, 'picture').x).toBeCloseTo(
+      partBox(original, 'picture').x + 7
+    );
     const resized = previewPlacement(pages.layout, 's1', 'picture', 0, 0, 1.5).pages[0]!.cells[1]!;
     expect(partBox(resized, 'picture').y).toBe(partBox(original, 'picture').y);
-    expect(resized.text.firstBaseline - original.text.firstBaseline).toBeCloseTo(partBox(original, 'picture').h * 0.5);
+    expect(resized.text.firstBaseline - original.text.firstBaseline).toBeCloseTo(
+      partBox(original, 'picture').h * 0.5
+    );
     expect(pages.layout.pages[0]!.cells[1]).toBe(original);
   });
 });
@@ -115,17 +132,24 @@ it('keeps the ribbon over moved pictures and keeps both sides of the spine level
     insertSteps(
       createDiagram(),
       Array.from({ length: 14 }, (_, i) => cpStep(`s${i}`)),
-      0,
+      0
     ),
-    { layout: 'flow', stepsPerPage: 7 },
+    { layout: 'flow', flowContinuation: 'spread', stepsPerPage: 7 }
   );
   const base = prepare(doc).layout;
   const cell = base.pages[0]!.cells.at(-1)!;
   const moved = previewPlacement(base, cell.stepId, 'frame', -9, -7);
   const left = moved.pages[0]!,
     right = moved.pages[1]!;
-  const centre = { x: cell.drawMm.x + cell.drawMm.w / 2 - 9, y: cell.drawMm.y + cell.drawMm.h / 2 - 7 };
-  expect(left.band!.curves.some((c) => Math.hypot(c.to.x - centre.x, c.to.y - centre.y) <= base.bandWidthMm / 4 + 1e-8)).toBe(true);
+  const centre = {
+    x: cell.drawMm.x + cell.drawMm.w / 2 - 9,
+    y: cell.drawMm.y + cell.drawMm.h / 2 - 7,
+  };
+  expect(
+    left.band!.curves.some(
+      (c) => Math.hypot(c.to.x - centre.x, c.to.y - centre.y) <= base.bandWidthMm / 4 + 1e-8
+    )
+  ).toBe(true);
   expect(left.flow!.handoverOut).toBe(right.flow!.handoverIn);
   expect(left.band!.curves.at(-1)!.to.y).toBe(right.band!.from.y);
 });
@@ -135,10 +159,15 @@ it('draws the lane again as a step is dragged only on its page and the pages its
     insertSteps(
       createDiagram(),
       Array.from({ length: 28 }, (_, i) => cpStep(`s${i}`)),
-      0,
+      0
     ),
     // No title block, so the 28 take four pages of seven.
-    { layout: 'flow', stepsPerPage: 7, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+    {
+      layout: 'flow',
+      flowContinuation: 'spread',
+      stepsPerPage: 7,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
   );
   const base = prepare(doc).layout;
   // Pages 1–2 and 3–4 are spreads, a page turn between them: a step on page 3 moves the lane on pages 2, 3 and 4 only.
@@ -159,24 +188,106 @@ it('draws the lane again as a step is dragged only on its page and the pages its
 });
 
 it('follows a step with the lane only where its picture was moved or resized, never for its number or its caption alone', () => {
-  const placed = (offsets: DiagramStepPlace) => ({ placed: { offsets, pin: null, auto: { mmPerUnit: null, frameMm: null, drawMm: { x: 0, y: 0, w: 1, h: 1 } } } });
+  const placed = (offsets: DiagramStepPlace) => ({
+    placed: {
+      offsets,
+      pin: null,
+      auto: { mmPerUnit: null, frameMm: null, drawMm: { x: 0, y: 0, w: 1, h: 1 } },
+    },
+  });
   expect(laneFollowsPlacement({})).toBe(false);
-  for (const offsets of [{ number: [2, 0] }, { text: [0, 3] }, { textWidth: 60 }, { text: [-4, 0], textWidth: 60 }] as DiagramStepPlace[])
+  for (const offsets of [
+    { number: [2, 0] },
+    { text: [0, 3] },
+    { textWidth: 60 },
+    { text: [-4, 0], textWidth: 60 },
+  ] as DiagramStepPlace[])
     expect(laneFollowsPlacement(placed(offsets)), JSON.stringify(offsets)).toBe(false);
-  for (const offsets of [{ frame: [2, 0] }, { picture: [0, 3] }, { scale: { mmPerUnit: 0.3 } }, { text: [1, 0], picture: [1, 1] }] as DiagramStepPlace[])
+  for (const offsets of [
+    { frame: [2, 0] },
+    { picture: [0, 3] },
+    { scale: { mmPerUnit: 0.3 } },
+    { text: [1, 0], picture: [1, 1] },
+  ] as DiagramStepPlace[])
     expect(laneFollowsPlacement(placed(offsets)), JSON.stringify(offsets)).toBe(true);
   // On a flow page: the band as it ran, a caption moved and resized and a number moved; not so a picture moved.
   const flow = (place?: DiagramStepPlace) =>
     setPageSetup(
-      insertSteps(createDiagram(), Array.from({ length: 7 }, (_, i) => ({ ...cpStep(`s${i}`), text: 'Fold the corner up to the top.', ...(i === 3 && place ? { place } : {}) })), 0),
-      { layout: 'flow', stepsPerPage: 7 },
+      insertSteps(
+        createDiagram(),
+        Array.from({ length: 7 }, (_, i) => ({
+          ...cpStep(`s${i}`),
+          text: 'Fold the corner up to the top.',
+          ...(i === 3 && place ? { place } : {}),
+        })),
+        0
+      ),
+      { layout: 'flow', stepsPerPage: 7 }
     );
   // The page held as first packed: a caption's pin would otherwise be packed for.
   const untitled = { title: '' };
-  const held = layoutDiagramPages(diagramLayoutSteps(flow()), flow().page, untitled, estimateTextSetter).packed!;
-  const band = (place?: DiagramStepPlace) => layoutDiagramPages(diagramLayoutSteps(flow(place)), flow().page, untitled, estimateTextSetter, held).pages[0]!.band;
+  const held = layoutDiagramPages(
+    diagramLayoutSteps(flow()),
+    flow().page,
+    untitled,
+    estimateTextSetter
+  ).packed!;
+  const band = (place?: DiagramStepPlace) =>
+    layoutDiagramPages(
+      diagramLayoutSteps(flow(place)),
+      flow().page,
+      untitled,
+      estimateTextSetter,
+      held
+    ).pages[0]!.band;
   expect(band({ text: [-6, 2], textWidth: 64, number: [1, 0] })).toEqual(band());
   expect(band({ picture: [0, 6] })).not.toEqual(band());
+});
+
+describe('what a press on a step picks', () => {
+  const centre = (box: PageBox): [number, number] => [box.x + box.w / 2, box.y + box.h / 2];
+  /**
+   * Step 2 with its number in the top left of its picture's box, where a
+   * number placed by its drawing often sits, and its caption in the bottom left.
+   */
+  function inPicture() {
+    const cell = prepare(document()).layout.pages[0]!.cells[1]!;
+    const picture = partBox(cell, 'picture'),
+      number = partBox(cell, 'number'),
+      text = partBox(cell, 'text');
+    const moved = translateCell(cell, 'number', picture.x + 1 - number.x, picture.y + 1 - number.y);
+    return translateCell(
+      moved,
+      'text',
+      picture.x + 1 - text.x,
+      picture.y + picture.h - 1 - text.h - text.y
+    );
+  }
+
+  it('picks the number and the caption where they lie in the picture’s box, as the page paints them over it, and the picture round them', () => {
+    const cell = inPicture();
+    expect(partAt(cell, ...centre(partBox(cell, 'number')))).toBe('number');
+    expect(partAt(cell, ...centre(partBox(cell, 'text')))).toBe('text');
+    expect(partAt(cell, ...centre(partBox(cell, 'picture')))).toBe('picture');
+  });
+
+  it('picks the number, the smallest, where it lies over the caption', () => {
+    const cell = inPicture();
+    const number = partBox(cell, 'number'),
+      text = partBox(cell, 'text');
+    const covered = translateCell(cell, 'text', number.x - 1 - text.x, number.y - 1 - text.y);
+    expect(partAt(covered, ...centre(number))).toBe('number');
+  });
+
+  it('picks the frame where no part lies, and no caption that has no lines', () => {
+    const apart = translateCell(prepare(document()).layout.pages[0]!.cells[1]!, 'number', -40, 0);
+    const number = partBox(apart, 'number');
+    expect(partAt(apart, number.x + number.w + 1, number.y + number.h / 2)).toBe('frame');
+    const cell = inPicture();
+    const blank = { ...cell, text: { ...cell.text, lines: [] } };
+    const nothing = partBox(blank, 'text');
+    expect(partAt(blank, nothing.x, nothing.y)).toBe('picture');
+  });
 });
 
 it('returns to the identical printed page when a pin and offsets are cleared', () => {
@@ -235,12 +346,15 @@ describe('what is said of a placement (Zach, 2026-10-12)', () => {
     expect(out.outsideMargin).toBe(true);
     // Dragged onto its neighbour instead: an overlap, which the page shows as it is.
     const [left, right] = base.pages[0]!.cells;
-    const over = previewPlacement(base, 's1', 'frame', left!.cellMm.x - right!.cellMm.x, 0).pages[0]!.cells[1]!;
+    const over = previewPlacement(base, 's1', 'frame', left!.cellMm.x - right!.cellMm.x, 0)
+      .pages[0]!.cells[1]!;
     expect(over.outsideMargin).toBeUndefined();
     // A step past the margin as laid out, brought back by the drag, is clear again.
     const placedOut = prepare(document({ frame: [widthMm, 0] })).layout;
     expect(placedOut.pages[0]!.cells[1]!.outsideMargin).toBe(true);
-    expect(previewPlacement(placedOut, 's1', 'frame', -widthMm, 0).pages[0]!.cells[1]!.outsideMargin).toBeUndefined();
+    expect(
+      previewPlacement(placedOut, 's1', 'frame', -widthMm, 0).pages[0]!.cells[1]!.outsideMargin
+    ).toBeUndefined();
     expect(placedOut.pages[0]!.cells[1]!.outsideMargin).toBe(true);
   });
 });

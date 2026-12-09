@@ -5,9 +5,19 @@
  * `layer-order/engine/layerOrderEngine.wasm.test.ts`.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS } from '../layer-order/engine/layerOrderEngine.fixtures';
-import type { LayerOrderBridge, LayerSolutionCaps, LayerSolutionCount } from '../layer-order/engine/layerOrderWire';
-import { LAYER_ORDER_RECORD_MAX_BYTES, type LayerOrderRecord } from '../lib/layerOrder/layerOrderRecord';
+import {
+  FAKE_LAYER_ORDER_SOURCE,
+  FAKE_LIMITS,
+} from '../layer-order/engine/layerOrderEngine.fixtures';
+import type {
+  LayerOrderBridge,
+  LayerSolutionCaps,
+  LayerSolutionCount,
+} from '../layer-order/engine/layerOrderWire';
+import {
+  LAYER_ORDER_RECORD_MAX_BYTES,
+  type LayerOrderRecord,
+} from '../lib/layerOrder/layerOrderRecord';
 import { createLayerOrderBridgeBackend } from './layerOrderBridgeBackend';
 
 const COUNT: LayerSolutionCount = {
@@ -57,7 +67,11 @@ function stubBridge() {
     }),
     layer_restore: vi.fn(() => {
       log.push('restore');
-      return { ...opened(), constraints: Int32Array.of(0, 1, 1), outcome: { kind: 'applied' as const } };
+      return {
+        ...opened(),
+        constraints: Int32Array.of(0, 1, 1),
+        outcome: { kind: 'applied' as const },
+      };
     }),
     layer_close: vi.fn((session: number) => {
       log.push(`close ${session}`);
@@ -72,7 +86,10 @@ function stubBridge() {
       log.push(`scene ${(model as { scale: number }).scale}`);
       return null;
     }),
-    layer_save: vi.fn(() => ({ status: 'ok' as const, json: '{"v":1,"faces":[{"at":[0,0],"area":0}]' })),
+    layer_save: vi.fn(() => ({
+      status: 'ok' as const,
+      json: '{"v":1,"faces":[{"at":[0,0],"area":0}]',
+    })),
     layer_step: vi.fn((session: number, cursor: number) => {
       log.push(`step ${session}:${cursor}`);
       return { verdict: 'end' as const };
@@ -98,7 +115,9 @@ function stubBridge() {
 describe('createLayerOrderBridgeBackend', () => {
   it('answers nothing before an open, as session_not_open', () => {
     const backend = createLayerOrderBridgeBackend(stubBridge().asBridge);
-    expect(() => backend.openPairs()).toThrow(expect.objectContaining({ code: 'layer_order_session_not_open' }));
+    expect(() => backend.openPairs()).toThrow(
+      expect.objectContaining({ code: 'layer_order_session_not_open' })
+    );
     expect(() => backend.countSlice(FAKE_LIMITS)).toThrow(
       expect.objectContaining({ code: 'layer_order_session_not_open' })
     );
@@ -110,7 +129,11 @@ describe('createLayerOrderBridgeBackend', () => {
     const extra = { ...FAKE_LIMITS, label: 'not a limit' };
     const first = backend.open(FAKE_LAYER_ORDER_SOURCE, extra);
     expect(first).not.toHaveProperty('session');
-    expect(first).toMatchObject({ status: 'ok', faces: 2, opened_on: { kind: 'first', timed_out: null } });
+    expect(first).toMatchObject({
+      status: 'ok',
+      faces: 2,
+      opened_on: { kind: 'first', timed_out: null },
+    });
     backend.openShowing(FAKE_LAYER_ORDER_SOURCE, Uint32Array.of(0, 1), FAKE_LIMITS);
     backend.scene('front');
     expect(log).toEqual([
@@ -176,12 +199,18 @@ describe('createLayerOrderBridgeBackend', () => {
     });
     backend.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     backend.step({ picture: 'front' }, 'next', FAKE_LIMITS);
-    expect(bridge.layer_solutions_start).toHaveBeenLastCalledWith(1, { storedBits: 1 << 20, countInSteps: true });
+    expect(bridge.layer_solutions_start).toHaveBeenLastCalledWith(1, {
+      storedBits: 1 << 20,
+      countInSteps: true,
+    });
     // A commit leaves more pairs open (more than the threshold here): the next cursor's steps spend nothing on the count.
     bridge.layer_open_pairs.mockReturnValue(Uint32Array.of(0, 1, 0, 2));
     backend.commit([[0, 1, 1]], FAKE_LIMITS);
     backend.countSlice(FAKE_LIMITS);
-    expect(bridge.layer_solutions_start).toHaveBeenLastCalledWith(1, { storedBits: 1 << 20, countInSteps: false });
+    expect(bridge.layer_solutions_start).toHaveBeenLastCalledWith(1, {
+      storedBits: 1 << 20,
+      countInSteps: false,
+    });
     // Read once per cursor, as it starts.
     backend.step({ picture: 'front' }, 'next', FAKE_LIMITS);
     expect(asked).toEqual([1, 2]);
@@ -213,14 +242,19 @@ describe('createLayerOrderBridgeBackend', () => {
     bridge.layer_solutions_advance.mockImplementationOnce(() => {
       throw { code: 'session_internal', message: 'broken' };
     });
-    expect(() => backend.countSlice(FAKE_LIMITS)).toThrow(expect.objectContaining({ code: 'session_internal' }));
+    expect(() => backend.countSlice(FAKE_LIMITS)).toThrow(
+      expect.objectContaining({ code: 'session_internal' })
+    );
   });
 
   it('refuses a record the codec cannot send without asking the bridge, and restores one it can', () => {
     const { bridge, asBridge } = stubBridge();
     const backend = createLayerOrderBridgeBackend(asBridge);
     const huge: LayerOrderRecord = {
-      faces: Array.from({ length: LAYER_ORDER_RECORD_MAX_BYTES / 20 }, (_, i) => ({ at: [i, i] as const, area: 1 })),
+      faces: Array.from({ length: LAYER_ORDER_RECORD_MAX_BYTES / 20 }, (_, i) => ({
+        at: [i, i] as const,
+        area: 1,
+      })),
       constraints: [],
       order: [],
     };

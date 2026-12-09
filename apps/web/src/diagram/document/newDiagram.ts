@@ -19,11 +19,14 @@ function authorLocale(): string | null {
  */
 export function newDiagram() {
   const words = titleBlockWords();
-  return createDiagram({ title: words.title, hanStyle: defaultHanStyle(authorLocale()), titleBlockContent: defaultTitleBlockContent(words) });
+  return createDiagram({
+    title: words.title,
+    hanStyle: defaultHanStyle(authorLocale()),
+    titleBlockContent: defaultTitleBlockContent(words),
+  });
 }
 
 /** A title block's first words in the app's language: a new diagram's, and those its toggle writes. */
 export function titleBlockWords() {
   return titleBlockDefaultWords((key, english) => i18n.t(key, english));
 }
-

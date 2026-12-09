@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRenderLoopGuard } from '../../hooks/useRenderLoopGuard';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
@@ -8,8 +9,18 @@ import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useFoldPaneDisplay } from '../canvas/foldPaneDisplay';
 import type { FoldPaneDisplay } from '../canvas/foldPaneScenes';
-import { connectedFoldStatePictureUrl, foldSpreadPictureKey, foldStatePictureKey, foldStatePictureUrl } from '../canvas/foldStatePicture';
-import type { FoldScene } from '../engine/foldEngineWire';
+import {
+  connectedFoldStatePictureUrl,
+  foldSpreadPictureKey,
+  foldStatePictureKey,
+  foldStatePictureUrl,
+} from '../canvas/foldStatePicture';
+import {
+  foldPlacedPictureUrl,
+  spreadFoldPlacedPictureUrl,
+} from '../canvas/placed/foldPlacedPicture';
+import { foldPlacedSpreadAmount } from '../canvas/placed/foldPlacedSpread';
+import { isPlacedFoldScene, type FoldStateScene } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldCardHandleKey, type FoldCardPictureSource } from './foldCardPictureSource';
@@ -17,7 +28,10 @@ export { foldCardPictureSource, type FoldCardPictureSource } from './foldCardPic
 
 /**
  * The step strip's card pictures (plan D14): each step's folded state as the
- * folded pane paints it, in the user's paper style (`foldStatePicture`).
+ * folded pane paints it, in the user's paper style (`foldStatePicture`); a
+ * 3D state as the 3D paper core draws it, at the state's default view —
+ * the turn view where a 3D turn landed it — never the live orbit
+ * (`foldPlacedPicture`, `implementation-plans/fold-3d-folds.md` §4).
  *
  * A picture costs a scene and a paint, so:
  *
@@ -25,8 +39,9 @@ export { foldCardPictureSource, type FoldCardPictureSource } from './foldCardPic
  *   a new worker hands out new handles for the same states, and two branches
  *   that land the same state share a picture. A state with no fingerprint
  *   yet — the step a tool is folding — is kept by its handle. Beside the
- *   state, the key is the card's layer spread (`foldSpreadPictureKey`) and
- *   the look (`foldStatePictureKey`): the style and the display switches.
+ *   state, the key is whether it is seen at the turn view, the card's layer
+ *   spread (`foldSpreadPictureKey`) and the look (`foldStatePictureKey`): the
+ *   style and the display switches.
  * - **Asked only for the cards in view.** The strip is windowed; a card
  *   asks for its picture as it mounts. The scene is the one every Fold
  *   surface asks for (`FOLD_SCENE_QUERY`), so a state the canvas or the
@@ -58,7 +73,10 @@ export const SPREAD_SETTLE_MS = 160;
  * Painted pictures by key: a data URL, or null for a state with nothing to
  * draw; and the keys whose paint or ask failed, while a card wants them.
  */
-const pictures = createStore<{ byKey: ReadonlyMap<string, string | null>; failed: ReadonlySet<string> }>(() => ({
+const pictures = createStore<{
+  byKey: ReadonlyMap<string, string | null>;
+  failed: ReadonlySet<string>;
+}>(() => ({
   byKey: new Map(),
   failed: new Set(),
 }));
@@ -66,10 +84,13 @@ const pictures = createStore<{ byKey: ReadonlyMap<string, string | null>; failed
 interface PaintJob {
   key: string;
   look: string;
-  scene: FoldScene;
+  /** Flat, for the flat painter; or 3D, for the 3D paper core's picture builder (plan D8), never the flat painter. */
+  scene: FoldStateScene;
   style: PaperStyle;
   display: FoldPaneDisplay;
   spread: LayerSpreadOptions | null;
+  /** A 3D state drawn at the turn view: a 3D turn landed it (`FoldCardPictureSource.atTurnView`). */
+  atTurnView: boolean;
 }
 
 /** Asked and not yet painted: a scene on its way, or a job in the queue. */
@@ -85,11 +106,12 @@ const wanted = new Map<string, number>();
 const carded = new Set<string>();
 
 /**
- * A picture's key: the state, the look, then the spread — so the pictures of
- * one state in one look, whatever their spread, share {@link stateLookOf}.
+ * A picture's key: the state and whether it is seen at the turn view, the
+ * look, then the spread — so the pictures of one state seen one way in one
+ * look, whatever their spread, share {@link stateLookOf}.
  */
 const pictureKey = (source: FoldCardPictureSource, look: string) =>
-  `${source.key}|${look}#${foldSpreadPictureKey(source.spread)}`;
+  `${source.key}${source.atTurnView ? '@turn' : ''}|${look}#${foldSpreadPictureKey(source.spread)}`;
 
 /** The state and the look a picture's key names, without its spread. */
 const stateLookOf = (key: string) => key.slice(0, key.lastIndexOf('#'));
@@ -111,7 +133,8 @@ function release(key: string): void {
   wanted.delete(key);
   captures.get(key)?.abort();
   // No card says it failed any more: one that wants it later asks again.
-  if (pictures.getState().failed.has(key)) pictures.setState({ failed: without(pictures.getState().failed, [key]) });
+  if (pictures.getState().failed.has(key))
+    pictures.setState({ failed: without(pictures.getState().failed, [key]) });
 }
 
 /** Mark the keys a card wants as failed: those cards stop waiting for them. */
@@ -163,7 +186,43 @@ function keep(painted: readonly { key: string; url: string | null }[]): void {
     chars -= url?.length ?? 0;
   }
   const { failed } = pictures.getState();
-  pictures.setState({ byKey: next, failed: painted.some(({ key }) => failed.has(key)) ? without(failed, [...fresh]) : failed });
+  pictures.setState({
+    byKey: next,
+    failed: painted.some(({ key }) => failed.has(key)) ? without(failed, [...fresh]) : failed,
+  });
+}
+
+/**
+ * A job's picture: a 3D state's by the 3D paper core's builder at its default
+ * view — the turn view where a 3D turn landed it — its spread solved first
+ * when it has one (`foldPlacedPicture`); a flat state's by the flat painter,
+ * a connected spread's settled first. Undefined when the job was let go of
+ * while its solve ran.
+ */
+async function paint(job: PaintJob): Promise<string | null | undefined> {
+  const { scene, spread, style, display, atTurnView } = job;
+  if (isPlacedFoldScene(scene)) {
+    const amount = foldPlacedSpreadAmount(spread);
+    if (!(amount > 0)) return foldPlacedPictureUrl(scene, style, atTurnView);
+    return settled(job, (signal) =>
+      spreadFoldPlacedPictureUrl(scene, style, amount, signal, atTurnView)
+    );
+  }
+  if (spread?.kind !== 'connected') return foldStatePictureUrl(scene, style, display, spread);
+  return settled(job, (signal) =>
+    connectedFoldStatePictureUrl(scene, style, display, spread, signal)
+  );
+}
+
+/** A picture that waits on a solve: abortable while it runs (`captures`), and dropped if its card let it go meanwhile. */
+async function settled(
+  job: PaintJob,
+  solve: (signal: AbortSignal) => Promise<string | null>
+): Promise<string | null | undefined> {
+  const controller = new AbortController();
+  captures.set(job.key, controller);
+  const url = await solve(controller.signal);
+  return job.look !== currentLook || unwanted(job.key) ? undefined : url;
 }
 
 async function drain(): Promise<void> {
@@ -179,12 +238,8 @@ async function drain(): Promise<void> {
       continue;
     }
     try {
-      let url: string | null;
-      if (job.spread?.kind === 'connected') {
-        const controller = new AbortController(); captures.set(job.key, controller);
-        url = await connectedFoldStatePictureUrl(job.scene, job.style, job.display, job.spread, controller.signal);
-        if (job.look !== currentLook || unwanted(job.key)) continue;
-      } else url = foldStatePictureUrl(job.scene, job.style, job.display, job.spread);
+      const url = await paint(job);
+      if (url === undefined) continue;
       painted.push({ key: job.key, url });
     } catch (error) {
       // Not the user's to act on: the card says it can't be drawn, and asks again when it next mounts.
@@ -192,7 +247,10 @@ async function drain(): Promise<void> {
         failed.push(job.key);
         reportError(error, { surface: 'fold:card-picture' });
       }
-    } finally { asked.delete(job.key); captures.delete(job.key); }
+    } finally {
+      asked.delete(job.key);
+      captures.delete(job.key);
+    }
   }
   if (painted.length > 0) keep(painted);
   fail(failed);
@@ -224,10 +282,11 @@ export function requestFoldCardPicture(
   const key = pictureKey(source, look);
   if (pictures.getState().byKey.has(key) || asked.has(key)) return;
   asked.add(key);
-  const { spread } = source;
+  const { spread, atTurnView } = source;
+  // A 3D state's card is the 3D paper core's to draw (plan D8), never the flat painter's (`paint`).
   const held = session.peek(source.state, FOLD_SCENE_QUERY);
   if (held) {
-    enqueue({ key, look, scene: held.value, style, display, spread });
+    enqueue({ key, look, scene: held.value, style, display, spread, atTurnView });
     return;
   }
   session.query(source.state, FOLD_SCENE_QUERY).then(
@@ -235,7 +294,7 @@ export function requestFoldCardPicture(
       // A state that went with its engine is asked again under its next handle;
       // one no card wants any more, when a card wants it again.
       if (answer.status === 'answered' && !unwanted(key)) {
-        enqueue({ key, look, scene: answer.value, style, display, spread });
+        enqueue({ key, look, scene: answer.value, style, display, spread, atTurnView });
         return;
       }
       asked.delete(key);
@@ -287,7 +346,9 @@ interface ShownPicture {
  * the card keeps its last one of that state in this look, and asks for the
  * new one once the spread has held still ({@link SPREAD_SETTLE_MS}).
  */
-export function useFoldCardPicture(source: FoldCardPictureSource | null): string | null | undefined {
+export function useFoldCardPicture(
+  source: FoldCardPictureSource | null
+): string | null | undefined {
   const session = foldSession();
   const style = useFoldPaperStyle();
   const display = useFoldPaneDisplay();
@@ -297,16 +358,27 @@ export function useFoldCardPicture(source: FoldCardPictureSource | null): string
   // handle, before it had a fingerprint: the same state, look and spread are
   // the same picture, shown at once rather than painted again.
   const handleKey = source ? foldCardHandleKey(source.state) : null;
-  const previewed = source && handleKey !== null && handleKey !== source.key ? pictureKey({ ...source, key: handleKey }, look) : null;
+  const previewed =
+    source && handleKey !== null && handleKey !== source.key
+      ? pictureKey({ ...source, key: handleKey }, look)
+      : null;
   const stateLook = key === null ? null : stateLookOf(key);
   const picture = useStore(pictures, (snapshot) =>
-    key === null ? null : (snapshot.byKey.get(key) ?? (previewed === null ? undefined : snapshot.byKey.get(previewed)))
+    key === null
+      ? null
+      : (snapshot.byKey.get(key) ??
+        (previewed === null ? undefined : snapshot.byKey.get(previewed)))
   );
   const failed = useStore(pictures, (snapshot) => key !== null && snapshot.failed.has(key));
+  const guard = useRenderLoopGuard('useFoldCardPicture');
   const [shown, setShown] = useState<ShownPicture | null>(null);
   // Adjusted during render, so the frame that brings the new picture shows it.
-  if (stateLook !== null && picture !== undefined && (shown?.stateLook !== stateLook || shown.url !== picture)) {
-    setShown({ stateLook, url: picture });
+  if (
+    stateLook !== null &&
+    picture !== undefined &&
+    (shown?.stateLook !== stateLook || shown.url !== picture)
+  ) {
+    setShown(guard({ stateLook, url: picture }));
   }
   const last = shown !== null && shown.stateLook === stateLook ? shown : null;
   useEffect(() => {

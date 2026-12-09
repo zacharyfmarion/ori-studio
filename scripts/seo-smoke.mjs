@@ -162,10 +162,12 @@ async function check({ name, path, rejectHtml, contentType, contains = [], absen
     return `${name}: content-type is "${type || 'absent'}", expected ${contentType}`;
   }
   for (const needle of contains) {
-    if (!body.includes(needle)) return `${name}: response does not contain ${JSON.stringify(needle)}`;
+    if (!body.includes(needle))
+      return `${name}: response does not contain ${JSON.stringify(needle)}`;
   }
   for (const needle of absent) {
-    if (body.includes(needle)) return `${name}: response should not contain ${JSON.stringify(needle)}`;
+    if (body.includes(needle))
+      return `${name}: response should not contain ${JSON.stringify(needle)}`;
   }
   return null;
 }
@@ -198,7 +200,8 @@ async function sitemapChecks() {
         `<html lang="${lang}">`,
         `<link rel="canonical" href="https://oristudio.dev${url.pathname}" />`,
       ],
-      absent: url.pathname === '/' ? [] : ['<link rel="canonical" href="https://oristudio.dev/" />'],
+      absent:
+        url.pathname === '/' ? [] : ['<link rel="canonical" href="https://oristudio.dev/" />'],
     };
   });
 }

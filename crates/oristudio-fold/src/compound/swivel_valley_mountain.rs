@@ -8,10 +8,11 @@
 //! layer behind creases along a third line.* Two layers are joined along a
 //! folded edge `h`. On the one that faces the viewer, a valley and a mountain
 //! leave a point `V` of `h`, both into the paper. The folder names those two
-//! lines, nothing else: no edge, no target, no layer, no direction. The
-//! letters are the viewer's, so the swivel always folds toward the viewer: a
-//! swivel whose pair lies on the layer behind is made by turning the model
-//! over first.
+//! lines, nothing else: no edge, no target, no direction — and the valley may
+//! be the crease behind instead (below, "The valley's layer"). The letters
+//! are the viewer's, so the swivel always folds toward the viewer: a swivel
+//! whose pair lies on the layer behind is made by turning the model over
+//! first.
 //!
 //! # The creases
 //!
@@ -41,6 +42,30 @@
 //! crease there is hidden behind the layer in front as far as that layer
 //! reaches along it, and a tool draws it dotted there, as a diagram does.
 //!
+//! # The valley's layer
+//!
+//! A diagram may instead name the front layer's hinge and the crease
+//! behind: the valley dashed where it shows past the front layer's edge and
+//! dotted where that layer hides it, the front layer's other crease left out
+//! because it follows. So the two lines read two ways ([`SwivelValleyOn`]):
+//! the valley on the layer in front, as above, or the valley as the crease
+//! behind, `s`, the line the op does not name following:
+//!
+//! - **inside**: the mountain is the hinge `b` either way, and read behind,
+//!   the front layer creases along `c = b − s`. That is the same three lines
+//!   as the other reading, the valley and the computed crease on swapped
+//!   layers, so every inside swivel reads both ways — one fold where `c = s`;
+//! - **open**: the mountain is `c` either way, and read behind, the front
+//!   layer's hinge is `b = c + s`, a third line of its own.
+//!
+//! The op says which ([`SwivelValleyMountain::valley_on`]): the layer in
+//! front unless it says otherwise, as every swivel saved before it reads. A
+//! tool asks which reading the valley's picks name
+//! ([`State::swivel_valley_readings`]): a picked point on the paper only one
+//! reading creases the valley on. A flap turned about the end of its hinges
+//! reads one way (its crease off the flap is taken loosely already), so read
+//! behind, its lines name no swivel.
+//!
 //! **Where the lines meet.** On a folded edge the viewer sees, or — where
 //! none is in view there — one hidden under a layer whose raw edge runs along
 //! it. Where several meet there (the folded edges of two flaps that abut
@@ -53,6 +78,27 @@
 //! on a raw edge covering the fold), the hidden ones. A ply that ends there
 //! bare beside a fold that runs on is the paper's edge, not a hinge.
 //!
+//! **At a folded edge's end.** Where none of that folds, the lines may meet
+//! exactly where a folded edge's run ends and other paper carries on: a
+//! roof's slanted edge at its apex, where the other slope begins. The swivel
+//! folds on that edge with its vertex at the end and the whole run opening
+//! (`super::swivel_on_edge`, "At the folded edge's end"): of the folded
+//! edges in view that end there, or else the hidden ones, the one it
+//! compiles on. It is read last, so every swivel read before reads as it
+//! did.
+//!
+//! **Along one line.** A diagram may draw the valley behind and the mountain
+//! in front on one line: read behind and open, that is the edge-onto-line
+//! swivel, its crease behind and the front layer's `c` along the same line
+//! (`c = s`, `b = 2s`). Two lines along one line meet nowhere, so each place
+//! that line meets a folded edge is read as the point the lines meet, as
+//! above — where it crosses one first, and where a run ends only when no
+//! crossing compiles — and the one swivel that compiles is the fold. Several
+//! are a meeting the line does not settle: Abrashi's swivel named this way
+//! runs on past its vertex across a second folded edge, where a swivel
+//! compiles too. Read in front, or inside, two lines along one line name no
+//! swivel.
+//!
 //! **Through the stack.** Paper beyond the two layers that holds the wedges
 //! is creased along the same rays or carried (`super::folded_swivel`).
 //! Read through the fold that runs on through the point (above), a swivel
@@ -60,9 +106,11 @@
 //! same three creases at the vertex. A swivel read as before reads its
 //! folded edge alone.
 //!
-//! **Refusals** (plan D14): lines that meet on no folded edge, or too near
-//! the end of one, or on several the swivel can fold on, and turn no flap
-//! about the end of its hinges either (`swivel_line_meeting`); a line along
+//! **Refusals** (plan D14): lines that meet on no folded edge, or near the
+//! end of one's run but not at it, or on several the swivel can fold on, and
+//! turn no flap about the end of its hinges either — two lines along one
+//! line read in front or inside, or meeting folded edges at several places
+//! it folds at, too (`swivel_line_meeting`); a line along
 //! the folded edge, or the two along one line, which bound no flap
 //! (`swivel_no_flap`); paper whose motion no assignment of the swivel's
 //! four agrees with (`fan_ray_blocked`); and no order (`no_order`). The
@@ -89,13 +137,53 @@ use std::collections::HashMap;
 type Point = [f64; 2];
 
 /// A swivel on a folded edge named by the two creases it makes on the layer
-/// that faces the viewer, as model-frame lines in the state it folds (the
-/// module docs). Neither needs to be a crease already.
+/// that faces the viewer — or by the crease behind as its valley — as
+/// model-frame lines in the state it folds (the module docs). Neither needs
+/// to be a crease already.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SwivelValleyMountain {
     pub valley: Line,
     pub mountain: Line,
     pub kind: SwivelKind,
+    /// The layer the valley is on: in front unless the op says otherwise.
+    #[serde(default, skip_serializing_if = "SwivelValleyOn::is_front")]
+    pub valley_on: SwivelValleyOn,
+}
+
+/// Which layer a swivel's valley is on (the module docs, "The valley's
+/// layer").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwivelValleyOn {
+    /// The layer that faces the viewer: the valley is `c` inside, the hinge
+    /// `b` open, and the crease behind follows.
+    #[default]
+    Front,
+    /// The layer behind: the valley is the crease behind, `s`, and the front
+    /// layer's crease the op does not name follows.
+    Behind,
+}
+
+impl SwivelValleyOn {
+    pub fn is_front(&self) -> bool {
+        *self == SwivelValleyOn::Front
+    }
+}
+
+/// A swivel's valley read both ways, for a tool to choose between (the
+/// module docs, "The valley's layer").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SwivelValleyReadings {
+    /// Whether reading the valley as the crease behind names another fold
+    /// than reading it on the layer in front. False where the two make the
+    /// same creases (inside, `c = s`), where the lines turn a flap about the
+    /// end of its hinges, and where neither names a swivel on a folded edge.
+    pub two: bool,
+    /// The reading whose valley lies on the paper the valley was picked on:
+    /// a picked point on only one reading's side of the folded edge — its
+    /// layer, or a ply nested in the fold on that side — names it. None
+    /// where the points name neither, or disagree, or `two` is false.
+    pub picked: Option<SwivelValleyOn>,
 }
 
 /// A swivel by its valley and mountain before it folds: what a tool previews.
@@ -259,6 +347,90 @@ pub(super) fn folds_through(state: &State, v: Point) -> Vec<Point> {
         .collect()
 }
 
+/// The folded edges whose runs end at the model point `v`, with paper
+/// carrying on past it (the module docs, "At a folded edge's end"): per run,
+/// a sheet point inside its bend segment that ends at `v`, those in view
+/// there first, else the hidden ones.
+pub(super) fn folds_ending(state: &State, v: Point) -> Vec<Point> {
+    let landmarks = state.landmarks(&[]);
+    let ending = |visible: bool| {
+        let mut folds: Vec<(Point, Vec<usize>)> = Vec::new();
+        for edge in &landmarks.segments {
+            if edge.kind != crate::SegmentKind::Bend {
+                continue;
+            }
+            let [a, b] = edge.at;
+            let length = distance(a, b);
+            let Some(t) = [(0.0, a), (1.0, b)]
+                .into_iter()
+                .find_map(|(t, p)| (distance(p, v) <= TOL).then_some(t))
+            else {
+                continue;
+            };
+            let slack = SEEN_SLACK / length;
+            let seen = !visible
+                || edge
+                    .visible
+                    .iter()
+                    .any(|[lo, hi]| t >= *lo - slack && t <= *hi + slack);
+            let inside = edge.sheet.at(0.5);
+            let Some(run) = fold_support(state, inside)
+                .and_then(|(_, support)| edge_run(state, support).ok())
+                .filter(|run| run.ends.iter().any(|&p| distance(p, v) <= TOL))
+            else {
+                continue;
+            };
+            let known = folds
+                .iter()
+                .any(|(_, creases)| run.creases.iter().any(|c| creases.contains(c)));
+            if length >= MIN_FEATURE && seen && !known {
+                folds.push((inside, run.creases));
+            }
+        }
+        folds
+            .into_iter()
+            .map(|(fold, _)| fold)
+            .collect::<Vec<Point>>()
+    };
+    let seen = ending(true);
+    if seen.is_empty() { ending(false) } else { seen }
+}
+
+/// Where the line meets a folded edge (the module docs, "Along one line"):
+/// each point it crosses a bend segment at, inside it or at one of its ends,
+/// once. A segment along the line meets it nowhere.
+fn meetings_along(state: &State, line: &Line) -> Vec<Point> {
+    let landmarks = state.landmarks(&[]);
+    let mut points: Vec<Point> = Vec::new();
+    for edge in &landmarks.segments {
+        if edge.kind != crate::SegmentKind::Bend {
+            continue;
+        }
+        let [a, b] = edge.at;
+        let (da, db) = (line.signed_distance(a), line.signed_distance(b));
+        let at = if da.abs() <= TOL && db.abs() <= TOL {
+            continue;
+        } else if da.abs() <= TOL {
+            a
+        } else if db.abs() <= TOL {
+            b
+        } else if da * db < 0.0 {
+            let t = da / (da - db);
+            [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
+        } else {
+            continue;
+        };
+        if !points.iter().any(|&p| distance(p, at) <= TOL) {
+            points.push(at);
+        }
+    }
+    points
+}
+
+fn distance(p: Point, q: Point) -> f64 {
+    (p[0] - q[0]).hypot(p[1] - q[1])
+}
+
 /// [`folds_at`] with a visible part reaching `slack(length)` past its ends,
 /// as a fraction of the edge's length, or any part when `visible` is false:
 /// the folded edges' sheet points, one per paper they name.
@@ -362,6 +534,16 @@ enum Reading {
     HingeEnd(Box<HingeEnd>),
 }
 
+/// Where a swivel's creases meet on its folded edge.
+#[derive(Debug, Clone, Copy)]
+enum Meet {
+    /// At the sheet point that names the folded edge, away from the ends of
+    /// its run.
+    Inside,
+    /// Exactly at an end of its run, at the model point the lines meet.
+    End(Point),
+}
+
 /// A swivel by its valley and mountain resolved in its parent: its fan and
 /// which of the folded edge's two faces is in front.
 pub(super) struct Built {
@@ -375,15 +557,30 @@ pub(super) struct Built {
 impl SwivelValleyMountain {
     /// What the lines name: a swivel on the folded edge they meet on, or,
     /// where they meet at the end of the folded edges there, a flap turned
-    /// about the corner where its hinges end. Neither, with the folded edge's
-    /// refusal.
+    /// about the corner where its hinges end, or a swivel on a folded edge
+    /// whose run ends there. Two lines along one line meet a folded edge
+    /// where that line does ([`Self::along_one_line`]). Neither, with the
+    /// folded edge's refusal.
     fn reading(&self, state: &State) -> Result<Reading, Refused> {
-        match self.on_edge(state) {
+        match self.valley.intersect(&self.mountain) {
+            Some(at) => self.reading_at(state, at),
+            None if self.valley.approx_eq(&self.mountain) => self
+                .along_one_line(state)
+                .map(|found| Reading::OnEdge(Box::new(found))),
+            None => Err(FoldRefusal::SwivelLineMeeting.into()),
+        }
+    }
+
+    /// [`Self::reading`] where the lines meet at the model point `at`.
+    fn reading_at(&self, state: &State, at: Point) -> Result<Reading, Refused> {
+        match self.on_edge(state, at) {
             Ok((built, compiled)) => Ok(Reading::OnEdge(Box::new((built, compiled)))),
             Err(refused) if refused.refusal == FoldRefusal::SwivelLineMeeting => {
                 match HingeEnd::reading(state, &self.valley, &self.mountain, self.kind)? {
+                    // A flap turned about the end of its hinges reads one way.
+                    Some(_) if self.valley_on == SwivelValleyOn::Behind => Err(refused),
                     Some(turn) => Ok(Reading::HingeEnd(Box::new(turn))),
-                    None => match self.through(state) {
+                    None => match self.through(state, at).or_else(|| self.at_end(state, at)) {
                         Some(found) => Ok(Reading::OnEdge(Box::new(found))),
                         None => Err(refused),
                     },
@@ -393,13 +590,49 @@ impl SwivelValleyMountain {
         }
     }
 
-    /// The swivel on a folded edge the lines meet on: of the folded edges
-    /// there ([`folds_at`]), the one it can fold on. Several that it can fold
-    /// on are refused as a meeting the lines do not settle
-    /// (`swivel_line_meeting`); none, with the first one's refusal.
-    fn on_edge(&self, state: &State) -> Result<(Built, FoldCompiled), Refused> {
+    /// Two lines along one line (the module docs, "Along one line"): read
+    /// behind and open, the swivel whose crease behind and front layer's `c`
+    /// both run along it, `c = s`. Each place the line meets a folded edge
+    /// ([`meetings_along`]) is read as the point the lines meet, those inside
+    /// a run before the ends of runs, as two lines meeting at a point are
+    /// read: of the first that any compile at, exactly one is the fold, and
+    /// several are a meeting the lines do not settle
+    /// (`swivel_line_meeting`). Read any other way, two lines along one line
+    /// name no swivel.
+    fn along_one_line(&self, state: &State) -> Result<(Built, FoldCompiled), Refused> {
         let meeting = || Refused::from(FoldRefusal::SwivelLineMeeting);
-        let at = self.valley.intersect(&self.mountain).ok_or_else(meeting)?;
+        if self.valley_on != SwivelValleyOn::Behind || self.kind != SwivelKind::Open {
+            return Err(meeting());
+        }
+        let meetings = meetings_along(state, &self.valley);
+        let inside: Vec<(Built, FoldCompiled)> = meetings
+            .iter()
+            .filter_map(|&at| {
+                self.on_edge(state, at)
+                    .ok()
+                    .or_else(|| self.through(state, at))
+            })
+            .collect();
+        let mut found = if inside.is_empty() {
+            meetings
+                .iter()
+                .filter_map(|&at| self.at_end(state, at))
+                .collect()
+        } else {
+            inside
+        };
+        match found.len() {
+            1 => found.pop().ok_or_else(meeting),
+            _ => Err(meeting()),
+        }
+    }
+
+    /// The swivel on a folded edge the lines meet on at `at`: of the folded
+    /// edges there ([`folds_at`]), the one it can fold on. Several that it
+    /// can fold on are refused as a meeting the lines do not settle
+    /// (`swivel_line_meeting`); none, with the first one's refusal.
+    fn on_edge(&self, state: &State, at: Point) -> Result<(Built, FoldCompiled), Refused> {
+        let meeting = || Refused::from(FoldRefusal::SwivelLineMeeting);
         let folds = folds_at(state, at);
         // A folded edge that ends where the lines meet, with no paper beyond
         // (the end of a flap's hinge), is not one the swivel folds on; but
@@ -414,10 +647,9 @@ impl SwivelValleyMountain {
 
     /// Where the meeting rule refuses and the lines turn no flap about the
     /// end of its hinges: the swivel on a folded edge that runs on through
-    /// the point they meet at ([`folds_through`]), where exactly one compiles.
-    /// None otherwise, so the meeting's refusal stands.
-    fn through(&self, state: &State) -> Option<(Built, FoldCompiled)> {
-        let at = self.valley.intersect(&self.mountain)?;
+    /// the point `at` they meet at ([`folds_through`]), where exactly one
+    /// compiles. None otherwise, so the meeting's refusal stands.
+    fn through(&self, state: &State, at: Point) -> Option<(Built, FoldCompiled)> {
         let folds = folds_through(state, at);
         // A reading no swivel had before: the plies nested in the fold open
         // with it.
@@ -432,6 +664,21 @@ impl SwivelValleyMountain {
                     self.nest_compiled(state, &built, &nested)
                 };
                 compiled.ok().map(|c| (built, c))
+            })
+            .collect();
+        (found.len() == 1).then(|| found.pop()).flatten()
+    }
+
+    /// Where every reading above refuses: the swivel on a folded edge whose
+    /// run ends at the point `at` the lines meet at ([`folds_ending`]; the
+    /// module docs, "At a folded edge's end"), where exactly one compiles.
+    /// None otherwise, so the meeting's refusal stands.
+    fn at_end(&self, state: &State, at: Point) -> Option<(Built, FoldCompiled)> {
+        let mut found: Vec<(Built, FoldCompiled)> = folds_ending(state, at)
+            .into_iter()
+            .filter_map(|fold| {
+                let built = self.build_at(state, fold, Meet::End(at)).ok()?;
+                self.compiled(state, &built).ok().map(|c| (built, c))
             })
             .collect();
         (found.len() == 1).then(|| found.pop()).flatten()
@@ -465,8 +712,49 @@ impl SwivelValleyMountain {
         }
     }
 
-    /// The swivel resolved on the folded edge through the sheet point `fold`.
+    /// The fan's rays `[c, b, s]` from the half of the folded edge that
+    /// opens, given the unit directions the two lines run into the paper:
+    /// as signed angles from that half, `c` between it and `b` and `s = b −
+    /// c` (the module docs). Read in front the lines are `c` and `b`, the
+    /// kind saying which is the hinge; read behind the valley is `s`, and the
+    /// line the op does not name follows. None where that half does not open.
+    fn fan_rays(&self, opens: Point, valley: Point, mountain: Point) -> Option<[Point; 3]> {
+        let angle = |u: Point| angle_between(opens, u);
+        let (c, b, rays) = match (self.valley_on, self.kind) {
+            (SwivelValleyOn::Front, kind) => {
+                let (counter, second) = match kind {
+                    SwivelKind::Open => (mountain, valley),
+                    SwivelKind::Inside => (valley, mountain),
+                };
+                let (c, b) = (angle(counter), angle(second));
+                (c, b, [counter, second, rotate(opens, b - c)])
+            }
+            (SwivelValleyOn::Behind, SwivelKind::Inside) => {
+                let (s, b) = (angle(valley), angle(mountain));
+                (b - s, b, [rotate(opens, b - s), mountain, valley])
+            }
+            (SwivelValleyOn::Behind, SwivelKind::Open) => {
+                let (c, s) = (angle(mountain), angle(valley));
+                (c, c + s, [mountain, rotate(opens, c + s), valley])
+            }
+        };
+        let between = c * b > 0.0
+            && c.abs() > 1e-9
+            && b.abs() > c.abs() + 1e-9
+            && b.abs() < std::f64::consts::PI - 1e-9;
+        between.then_some(rays)
+    }
+
+    /// The swivel resolved on the folded edge through the sheet point `fold`,
+    /// its creases meeting there.
     pub(super) fn build(&self, state: &State, fold: Point) -> Result<Built, Refused> {
+        self.build_at(state, fold, Meet::Inside)
+    }
+
+    /// The swivel resolved on the folded edge through the sheet point `fold`,
+    /// its creases meeting as `meet` says: at `fold`, away from the ends of
+    /// its run, or exactly at one of them, where the whole run opens.
+    fn build_at(&self, state: &State, fold: Point, meet: Meet) -> Result<Built, Refused> {
         let meeting = || Refused::from(FoldRefusal::SwivelLineMeeting);
         let (k, support) = fold_support(state, fold).ok_or_else(meeting)?;
         let faces = match state.topology().crease_faces[k][..] {
@@ -474,19 +762,24 @@ impl SwivelValleyMountain {
             _ => return Err(internal("a folded edge needs two faces")),
         };
         let ids = || faces.map(|f| state.faces()[f].id).to_vec();
-        let v = state
-            .resolve_point(fold)
-            .ok_or_else(|| Refused::from(FoldRefusal::WitnessNotInFace { point: fold }))?;
+        let v = match meet {
+            Meet::Inside => state
+                .resolve_point(fold)
+                .ok_or_else(|| Refused::from(FoldRefusal::WitnessNotInFace { point: fold }))?,
+            Meet::End(v) => v,
+        };
         let run = edge_run(state, support)?;
         let fold_line = Line::from_points(run.ends[0], run.ends[1])
             .ok_or_else(|| internal("a folded edge has no line"))?;
-        if run
-            .ends
-            .iter()
-            .any(|p| sub(*p, v)[0].hypot(sub(*p, v)[1]) < MIN_FEATURE)
-        {
-            return Err(meeting());
-        }
+        let end = run.ends.iter().position(|&p| distance(p, v) < MIN_FEATURE);
+        // At an end the vertex is that end, and the half that opens the run.
+        let (v, into_run) = match (meet, end) {
+            (Meet::Inside, None) => (v, None),
+            (Meet::End(_), Some(i)) if distance(run.ends[i], v) <= TOL => {
+                (run.ends[i], Some(sub(run.ends[1 - i], run.ends[i])))
+            }
+            _ => return Err(meeting()),
+        };
         // Each crease runs from V into the half-plane the two layers lie in.
         let no_flap = || Refused::from(FoldRefusal::SwivelNoFlap { faces: ids() });
         let paper = convex::centroid(&state.geometry().images[faces[0]])
@@ -500,22 +793,13 @@ impl SwivelValleyMountain {
         };
         let valley = into(&self.valley).ok_or_else(no_flap)?;
         let mountain = into(&self.mountain).ok_or_else(no_flap)?;
-        // The kind says which named line is the front layer's hinge.
-        let (counter, second) = match self.kind {
-            SwivelKind::Open => (mountain, valley),
-            SwivelKind::Inside => (valley, mountain),
-        };
         let h = fold_line.direction();
-        let (opens, swivel) = [h, [-h[0], -h[1]]]
+        let (opens, [counter, second, swivel]) = [h, [-h[0], -h[1]]]
             .into_iter()
+            .filter(|&opens| into_run.is_none_or(|run| dot(opens, run) > 0.0))
             .find_map(|opens| {
-                let c = angle_between(opens, counter);
-                let b = angle_between(opens, second);
-                let between = c * b > 0.0
-                    && c.abs() > 1e-9
-                    && b.abs() > c.abs() + 1e-9
-                    && b.abs() < std::f64::consts::PI - 1e-9;
-                between.then(|| (opens, rotate(opens, b - c)))
+                self.fan_rays(opens, valley, mountain)
+                    .map(|rays| (opens, rays))
             })
             .ok_or_else(no_flap)?;
         let front = front_face(state, faces, v, side, &fold_line)?;
@@ -564,6 +848,17 @@ impl SwivelValleyMountain {
             .collect();
         compile_nest(state, &fans, self.kind, direction)
     }
+}
+
+/// Whether two fans are one fold: on the same folded edge's faces, the same
+/// half of it opening, the same three rays.
+fn same_rays(a: &FoldFan, b: &FoldFan) -> bool {
+    let near = |p: Point, q: Point| sub(p, q)[0].hypot(sub(p, q)[1]) <= TOL;
+    a.faces == b.faces
+        && near(a.opens, b.opens)
+        && near(a.counter, b.counter)
+        && near(a.second, b.second)
+        && near(a.swivel, b.swivel)
 }
 
 /// The plies nested in a swivel's folded edge at its vertex: the other
@@ -846,23 +1141,48 @@ fn runs_on_to_a_fold(state: &State, built: &Built, layer: usize, u: Point) -> Op
     (another && edge.ends.iter().all(|&p| away(p))).then_some(at)
 }
 
+/// Which crease of a swivel a second one shares, named for a tool, by the
+/// crease's place in the fan — 0 the crease behind `s`, 1 `c`, 2 `b`: the
+/// line the op names for it, by its letter, or read in front, the crease
+/// behind. None for the front layer's crease a swivel read behind does not
+/// name: no line of the op is it.
+pub(super) fn shared_role(
+    place: usize,
+    kind: SwivelKind,
+    valley_on: SwivelValleyOn,
+) -> Option<SwivelShared> {
+    let open = kind == SwivelKind::Open;
+    match (valley_on, place) {
+        (SwivelValleyOn::Front, 0) => Some(SwivelShared::Behind),
+        (SwivelValleyOn::Behind, 0) => Some(SwivelShared::Valley),
+        // The mountain is `c` open and `b` inside, read either way.
+        (_, 1) if open => Some(SwivelShared::Mountain),
+        (_, 2) if !open => Some(SwivelShared::Mountain),
+        (SwivelValleyOn::Front, _) => Some(SwivelShared::Valley),
+        (SwivelValleyOn::Behind, _) => None,
+    }
+}
+
 /// The other end of a crease a second swivel can share (the analysis'
 /// `other_end`): the first of the swivel's hinge, the crease behind and its
-/// other named crease that runs on through its paper to a fold of it
+/// other crease that runs on through its paper to a fold of it
 /// (`runs_on_to_a_fold`) — not one that leaves at the paper's edge, whatever
-/// other paper lies there.
-pub(super) fn other_end(state: &State, built: &Built, kind: SwivelKind) -> Option<SwivelOtherEnd> {
-    let (counter, second) = match kind {
-        SwivelKind::Open => (SwivelShared::Mountain, SwivelShared::Valley),
-        SwivelKind::Inside => (SwivelShared::Valley, SwivelShared::Mountain),
-    };
+/// other paper lies there — of those the op names a line for
+/// ([`shared_role`]).
+pub(super) fn other_end(
+    state: &State,
+    built: &Built,
+    kind: SwivelKind,
+    valley_on: SwivelValleyOn,
+) -> Option<SwivelOtherEnd> {
     let fan = &built.fan;
     [
-        (built.front, fan.second, second),
-        (built.behind, fan.swivel, SwivelShared::Behind),
-        (built.front, fan.counter, counter),
+        (built.front, fan.second, 2),
+        (built.behind, fan.swivel, 0),
+        (built.front, fan.counter, 1),
     ]
     .into_iter()
+    .filter_map(|(layer, u, place)| Some((layer, u, shared_role(place, kind, valley_on)?)))
     .find_map(|(layer, u, shared)| {
         runs_on_to_a_fold(state, built, layer, u).map(|vertex| SwivelOtherEnd { vertex, shared })
     })
@@ -896,8 +1216,86 @@ impl State {
             layers: vec![self.faces()[built.front].id, self.faces()[built.behind].id],
             regions: super::swivel_on_edge::on_fold_regions(self, &reading),
             fold: fold_of(self, &built)?,
-            other_end: other_end(self, &built, op.kind),
+            other_end: other_end(self, &built, op.kind, op.valley_on),
         })
+    }
+
+    /// The swivel's valley read both ways (the module docs, "The valley's
+    /// layer"): whether the two readings are two folds, and which one the
+    /// sheet points the valley was picked by (`picks`) name — those whose
+    /// images lie on the valley, away from where the lines meet.
+    pub fn swivel_valley_readings(
+        &self,
+        op: &SwivelValleyMountain,
+        picks: &[Point],
+    ) -> SwivelValleyReadings {
+        let read = |valley_on| {
+            let op = SwivelValleyMountain {
+                valley_on,
+                ..op.clone()
+            };
+            match op.reading(self) {
+                Ok(Reading::OnEdge(on_edge)) => Some(on_edge.0),
+                _ => None,
+            }
+        };
+        let (front, behind) = (read(SwivelValleyOn::Front), read(SwivelValleyOn::Behind));
+        let two = match (&front, &behind) {
+            (Some(a), Some(b)) => !same_rays(&a.fan, &b.fan),
+            (None, None) => false,
+            _ => true,
+        };
+        let none = SwivelValleyReadings { two, picked: None };
+        let Some(built) = front.as_ref().or(behind.as_ref()).filter(|_| two) else {
+            return none;
+        };
+        // Each reading's side of the folded edge: its layer, and the plies
+        // nested in the fold on that side, which take the same creases.
+        let plies = nested(self, built);
+        let side = |layer: fn(&Built) -> usize| {
+            let mut paper = flat_region(self, layer(built));
+            for ply in &plies {
+                for (at, on) in flat_region(self, layer(ply)).into_iter().enumerate() {
+                    paper[at] |= on;
+                }
+            }
+            paper
+        };
+        let papers = [side(|b| b.front), side(|b| b.behind)];
+        let position: HashMap<FaceId, usize> = self
+            .faces()
+            .iter()
+            .enumerate()
+            .map(|(at, face)| (face.id, at))
+            .collect();
+        let v = built.fan.vertex;
+        let mut picked = None;
+        for &p in picks {
+            let Some(at) = self.resolve_point(p) else {
+                continue;
+            };
+            if op.valley.distance_to_point(at) > TOL
+                || sub(at, v)[0].hypot(sub(at, v)[1]) < MIN_FEATURE
+            {
+                continue;
+            }
+            let holding: Vec<usize> = self
+                .faces_holding(p)
+                .iter()
+                .filter_map(|id| position.get(id).copied())
+                .collect();
+            let on = |paper: &[bool]| holding.iter().any(|&f| paper[f]);
+            let reading = match (on(&papers[0]), on(&papers[1])) {
+                (true, false) => SwivelValleyOn::Front,
+                (false, true) => SwivelValleyOn::Behind,
+                _ => continue,
+            };
+            match picked {
+                Some(earlier) if earlier != reading => return none,
+                _ => picked = Some(reading),
+            }
+        }
+        SwivelValleyReadings { two, picked }
     }
 
     pub fn swivel_valley_mountain(

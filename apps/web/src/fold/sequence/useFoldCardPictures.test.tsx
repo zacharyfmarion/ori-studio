@@ -24,7 +24,9 @@ function fakeSession(scenes: Map<number, FoldScene>, held: ReadonlySet<number> =
   });
   const query = vi.fn((state: FoldEngineStateHandle) => {
     const scene = scenes.get(state.id);
-    return Promise.resolve(scene ? { status: 'answered' as const, value: scene } : { status: 'unavailable' as const });
+    return Promise.resolve(
+      scene ? { status: 'answered' as const, value: scene } : { status: 'unavailable' as const }
+    );
   });
   return { session: { peek, query } as unknown as FoldSession, peek, query };
 }
@@ -33,6 +35,39 @@ const app = vi.hoisted(() => ({ session: null as FoldSession | null }));
 vi.mock('../../store/workspaceStore/foldSession', () => ({
   foldSession: () => app.session,
 }));
+
+/** The 3D paper core's card builder, standing in: what a 3D state's card is drawn by (plan D8). */
+const placed = vi.hoisted(() => ({
+  url: vi.fn(
+    (_scene: unknown, _style: unknown, atTurnView?: boolean) =>
+      `data:image/svg+xml;charset=utf-8,placed${atTurnView ? '-turn' : ''}`
+  ),
+  spread: vi.fn(
+    async (
+      _scene: unknown,
+      _style: unknown,
+      amount: number,
+      _signal: AbortSignal,
+      atTurnView?: boolean
+    ) => `data:image/svg+xml;charset=utf-8,spread-${amount}${atTurnView ? '-turn' : ''}`
+  ),
+}));
+vi.mock('../canvas/placed/foldPlacedPicture', () => ({
+  foldPlacedPictureUrl: placed.url,
+  spreadFoldPlacedPictureUrl: placed.spread,
+}));
+
+/** A 3D state's scene: the book's pattern, no flat picture, and a 3D block in its place. */
+function placedBook(): FoldScene {
+  const {
+    faces: _faces,
+    subfaces: _subfaces,
+    aux_lines: _aux,
+    face_transforms: _transforms,
+    ...common
+  } = bookScene();
+  return { ...common, spatial: { render: {}, edge_ids: [], face_ids: [] } } as unknown as FoldScene;
+}
 
 const {
   clearFoldCardPictures,
@@ -63,8 +98,91 @@ afterEach(() => {
 });
 
 describe('the step strip’s card pictures', () => {
+  it('draws a 3D state’s card by the 3D paper core, never the flat painter, its spread solved first', async () => {
+    placed.url.mockClear();
+    placed.spread.mockClear();
+    const scene = placedBook();
+    const { session } = fakeSession(new Map([[3, scene]]), new Set([3]));
+    const atRest = foldCardPictureSource(handle(3), 'fs1:standing');
+    const spread = foldCardPictureSource(handle(3), 'fs1:standing', {
+      kind: 'depth',
+      amount: 0.07,
+      toward: 'down',
+    });
+    if (!atRest || !spread) throw new Error('no source');
+    requestFoldCardPicture(session, atRest, FOLD_STYLE, DISPLAY);
+    requestFoldCardPicture(session, spread, FOLD_STYLE, DISPLAY);
+    await settle();
+    expect(heldFoldCardPicture(atRest, FOLD_STYLE, DISPLAY)).toBe(
+      'data:image/svg+xml;charset=utf-8,placed'
+    );
+    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, false);
+    // The step's spread, read at the same percentage of the 3D control as the pane reads it (7% → 0.28).
+    expect(placed.spread).toHaveBeenCalledTimes(1);
+    expect(placed.spread.mock.calls[0]![2]).toBeCloseTo(0.28, 9);
+    expect(heldFoldCardPicture(spread, FOLD_STYLE, DISPLAY)).toMatch(
+      /^data:image\/svg\+xml;charset=utf-8,spread-0\.28/
+    );
+  });
+
+  it('draws the card of a state a 3D turn landed at the turn view, kept apart from its default view’s (L28)', async () => {
+    placed.url.mockClear();
+    placed.spread.mockClear();
+    const scene = placedBook();
+    const { session } = fakeSession(new Map([[3, scene]]), new Set([3]));
+    const atDefault = foldCardPictureSource(handle(3), 'fs1:turned');
+    const atTurnView = foldCardPictureSource(handle(3), 'fs1:turned', null, true);
+    const spreadOn = foldCardPictureSource(
+      handle(3),
+      'fs1:turned',
+      { kind: 'depth', amount: 0.07, toward: 'down' },
+      true
+    );
+    if (!atDefault || !atTurnView || !spreadOn) throw new Error('no source');
+    expect(atTurnView.atTurnView).toBe(true);
+    expect(atDefault.atTurnView).toBe(false);
+    requestFoldCardPicture(session, atDefault, FOLD_STYLE, DISPLAY);
+    requestFoldCardPicture(session, atTurnView, FOLD_STYLE, DISPLAY);
+    requestFoldCardPicture(session, spreadOn, FOLD_STYLE, DISPLAY);
+    await settle();
+    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, false);
+    expect(placed.url).toHaveBeenCalledWith(scene, FOLD_STYLE, true);
+    expect(placed.spread.mock.calls[0]![4]).toBe(true);
+    expect(heldFoldCardPicture(atDefault, FOLD_STYLE, DISPLAY)).toBe(
+      'data:image/svg+xml;charset=utf-8,placed'
+    );
+    expect(heldFoldCardPicture(atTurnView, FOLD_STYLE, DISPLAY)).toBe(
+      'data:image/svg+xml;charset=utf-8,placed-turn'
+    );
+    expect(heldFoldCardPicture(spreadOn, FOLD_STYLE, DISPLAY)).toMatch(/spread-0\.28\d*-turn$/);
+  });
+
+  it('paints a 3D state’s card again when the style’s light changes, which lights it', async () => {
+    placed.url.mockClear();
+    const { session } = fakeSession(new Map([[3, placedBook()]]), new Set([3]));
+    const source = foldCardPictureSource(handle(3), 'fs1:standing');
+    if (!source) throw new Error('no source');
+    requestFoldCardPicture(session, source, FOLD_STYLE, DISPLAY);
+    await settle();
+    const lit = {
+      ...FOLD_STYLE,
+      light: { ...FOLD_STYLE.light, azimuth: FOLD_STYLE.light.azimuth + 40 },
+    };
+    expect(heldFoldCardPicture(source, lit, DISPLAY)).toBeUndefined();
+    requestFoldCardPicture(session, source, lit, DISPLAY);
+    await settle();
+    expect(placed.url).toHaveBeenCalledTimes(2);
+    expect(placed.url.mock.calls[1]![1]).toBe(lit);
+  });
+
   it('paints a state from the scene in hand, or asks for it, and keeps it', async () => {
-    const { session, query } = fakeSession(new Map([[1, flatSquareScene()], [2, bookScene()]]), new Set([1]));
+    const { session, query } = fakeSession(
+      new Map([
+        [1, flatSquareScene()],
+        [2, bookScene()],
+      ]),
+      new Set([1])
+    );
     const inHand = foldCardPictureSource(handle(1), 'fs1:aaaa');
     const asked = foldCardPictureSource(handle(2), 'fs1:bbbb');
     if (!inHand || !asked) throw new Error('no source');
@@ -82,14 +200,21 @@ describe('the step strip’s card pictures', () => {
   });
 
   it('keeps a picture by the state’s fingerprint across handles, and by its handle without one', async () => {
-    const { session, query } = fakeSession(new Map([[1, flatSquareScene()], [7, flatSquareScene()]]));
+    const { session, query } = fakeSession(
+      new Map([
+        [1, flatSquareScene()],
+        [7, flatSquareScene()],
+      ])
+    );
     const first = foldCardPictureSource(handle(1), 'fs1:same');
     const replayed = foldCardPictureSource(handle(7, 2), 'fs1:same');
     if (!first || !replayed) throw new Error('no source');
     requestFoldCardPicture(session, first, FOLD_STYLE, DISPLAY);
     await settle();
     // The same state under the next engine's handle: its picture is already painted.
-    expect(heldFoldCardPicture(replayed, FOLD_STYLE, DISPLAY)).toBe(heldFoldCardPicture(first, FOLD_STYLE, DISPLAY));
+    expect(heldFoldCardPicture(replayed, FOLD_STYLE, DISPLAY)).toBe(
+      heldFoldCardPicture(first, FOLD_STYLE, DISPLAY)
+    );
     requestFoldCardPicture(session, replayed, FOLD_STYLE, DISPLAY);
     expect(query).toHaveBeenCalledTimes(1);
     // The step being folded has no fingerprint yet: its handle names it.

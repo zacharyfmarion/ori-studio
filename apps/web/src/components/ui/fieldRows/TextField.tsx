@@ -78,7 +78,9 @@ export function TextField({
     onBlur: readOnly ? undefined : text.end,
     onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (readOnly || isComposingKey(event)) return;
-      const leaves = event.key === 'Escape' || (event.key === 'Enter' && (lines !== 'many' || event.metaKey || event.ctrlKey));
+      const leaves =
+        event.key === 'Escape' ||
+        (event.key === 'Enter' && (lines !== 'many' || event.metaKey || event.ctrlKey));
       if (!leaves) return;
       event.preventDefault();
       event.currentTarget.blur();
@@ -92,7 +94,11 @@ export function TextField({
       {...common}
       ref={fieldRef}
       rows={lines === 'wrap' ? 1 : rows}
-      onChange={(event) => text.change(lines === 'wrap' ? event.target.value.replace(/[\r\n]+/g, ' ') : event.target.value)}
+      onChange={(event) =>
+        text.change(
+          lines === 'wrap' ? event.target.value.replace(/[\r\n]+/g, ' ') : event.target.value
+        )
+      }
     />
   );
 }

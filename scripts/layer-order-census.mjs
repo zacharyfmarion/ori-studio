@@ -66,12 +66,18 @@ const FOLD_GLUE = path.join(generated, 'oristudio-fold-wasm/oristudio_fold_wasm.
 const FOLD_WASM = path.join(generated, 'oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 const CP_GLUE = path.join(generated, 'oristudio-cp-wasm/oristudio_cp_wasm.js');
 const CP_WASM = path.join(generated, 'oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
-const SCENE_RELATIONS = path.join(repoRoot, 'apps/web/src/layer-order/engine/layerOrderSceneRelations.ts');
+const SCENE_RELATIONS = path.join(
+  repoRoot,
+  'apps/web/src/layer-order/engine/layerOrderSceneRelations.ts'
+);
 
 const FIXTURES = [
   ['kabuto', 'tests/fixtures/flat-folder/kabuto.fold'],
   ['solution_sample_1', 'tests/fixtures/oriedita/solution_sample_1.cp'],
-  ['colorconstrainttest', 'third_party/oriedita/oriedita-data/src/test/resources/colorconstrainttest.cp'],
+  [
+    'colorconstrainttest',
+    'third_party/oriedita/oriedita-data/src/test/resources/colorconstrainttest.cp',
+  ],
   ['solution_sample_1_black_valley', 'tests/fixtures/oriedita/solution_sample_1_black_valley.cp'],
 ];
 const IGUANA = ['iguana-c0', 'tests/fixtures/precrease/iguana-c0.fold'];
@@ -269,7 +275,9 @@ async function dialogJob(job) {
 
   // The count, as the dialog starts it on open.
   const slice = { maxNodes: job.sliceNodes, deadlineMs: job.sliceMs };
-  const count0 = phase(row, 'count', () => countInSlices(bridge, session, job.caps, slice, job.countMs));
+  const count0 = phase(row, 'count', () =>
+    countInSlices(bridge, session, job.caps, slice, job.countMs)
+  );
   if (count0) row.count = { ...count0, cursor: undefined };
   row.memory.count = memory();
 
@@ -282,13 +290,21 @@ async function dialogJob(job) {
     const open0 = pairsOf(opened.open_pairs);
     const flips = Math.min(job.previews, open0.length);
     for (let k = 0; k < flips; k += 1) {
-      const candidate = againstShown(shown0, open0[Math.floor((k * open0.length) / flips)], frontUp);
+      const candidate = againstShown(
+        shown0,
+        open0[Math.floor((k * open0.length) / flips)],
+        frontUp
+      );
       if (!candidate) {
         row.failures.push(`flip${k}:undetermined`);
         continue;
       }
       t = now();
-      const preview = bridge.layer_preview(session, Int32Array.from(candidate), deadline(PREVIEW_MS));
+      const preview = bridge.layer_preview(
+        session,
+        Int32Array.from(candidate),
+        deadline(PREVIEW_MS)
+      );
       const ms = now() - t;
       row.previewMs.push(ms);
       if (ms > DIALOG_PREVIEW_MS) row.previewsOverDialogDeadline += 1;
@@ -311,7 +327,13 @@ async function dialogJob(job) {
     ]) {
       phase(row, `step ${JSON.stringify(stepBy)} ${direction}`, () => {
         t = now();
-        const stepped = bridge.layer_step(session, count0.cursor, stepBy, direction, deadline(STEP_MS));
+        const stepped = bridge.layer_step(
+          session,
+          count0.cursor,
+          stepBy,
+          direction,
+          deadline(STEP_MS)
+        );
         row.stepMs.push(now() - t);
         const verdict = verdictOf(stepped);
         row.stepVerdicts[verdict] = (row.stepVerdicts[verdict] ?? 0) + 1;
@@ -369,7 +391,12 @@ function phase(row, name, run) {
   try {
     return run();
   } catch (error) {
-    row.failures.push(`${name}: ${`${error?.code ?? ''} ${error?.message ?? String(error)}`.trim()}`.replaceAll(' ', '_'));
+    row.failures.push(
+      `${name}: ${`${error?.code ?? ''} ${error?.message ?? String(error)}`.trim()}`.replaceAll(
+        ' ',
+        '_'
+      )
+    );
     return undefined;
   }
 }
@@ -398,7 +425,10 @@ function addThree(bridge, session, frontUp, row) {
     row.previewVerdicts[verdict] = (row.previewVerdicts[verdict] ?? 0) + 1;
     if (preview.verdict === 'fits') {
       t = now();
-      const added = bridge.layer_commit_preview(session, preview.token, list, { maxNodes: 0, fastNodes: 0 });
+      const added = bridge.layer_commit_preview(session, preview.token, list, {
+        maxNodes: 0,
+        fastNodes: 0,
+      });
       row.addMs.push(now() - t);
       if (added.verdict !== 'committed' || !added.adopted) {
         row.failures.push(`s${step}:add ${verdictOf(added)}`);
@@ -432,10 +462,14 @@ function explainSome(bridge, session, frontUp, row) {
     if (row.explainMs.length >= EXPLAINED) break;
     const candidate = againstShown(shown, pairs[i], frontUp);
     if (!candidate) continue;
-    const preview = bridge.layer_preview(session, Int32Array.from(candidate), { deadlineMs: EXPLAIN_MS });
+    const preview = bridge.layer_preview(session, Int32Array.from(candidate), {
+      deadlineMs: EXPLAIN_MS,
+    });
     if (preview.verdict !== 'cant_fit') continue;
     const t = now();
-    const explained = bridge.layer_explain(session, Int32Array.from(candidate), { deadlineMs: EXPLAIN_MS });
+    const explained = bridge.layer_explain(session, Int32Array.from(candidate), {
+      deadlineMs: EXPLAIN_MS,
+    });
     row.explainMs.push(now() - t);
     const verdict = verdictOf(explained);
     row.explainVerdicts[verdict] = (row.explainVerdicts[verdict] ?? 0) + 1;
@@ -459,7 +493,8 @@ async function hostJob(job) {
   result.outcome = restored.outcome.kind;
   const relations = engine.layer_oriedita_relations(restored.session);
   result.sameOrder =
-    relations.length === job.relations.length && relations.every((value, i) => value === job.relations[i]);
+    relations.length === job.relations.length &&
+    relations.every((value, i) => value === job.relations[i]);
   return result;
 }
 
@@ -491,7 +526,10 @@ if (!isMainThread) {
   jobs[workerData.kind](workerData)
     .then((result) => parentPort.postMessage({ ok: true, result }))
     .catch((error) =>
-      parentPort.postMessage({ ok: false, error: `${error?.code ?? ''} ${error?.message ?? String(error)}`.trim() })
+      parentPort.postMessage({
+        ok: false,
+        error: `${error?.code ?? ''} ${error?.message ?? String(error)}`.trim(),
+      })
     );
 }
 
@@ -513,15 +551,24 @@ function runJob(data, timeoutMs) {
       void worker.terminate();
       resolve(answer);
     };
-    const timer = setTimeout(() => finish({ ok: false, error: `harness timeout ${timeoutMs} ms` }), timeoutMs);
+    const timer = setTimeout(
+      () => finish({ ok: false, error: `harness timeout ${timeoutMs} ms` }),
+      timeoutMs
+    );
     worker.on('message', finish);
-    worker.on('error', (error) => finish({ ok: false, error: `worker ${error?.message ?? String(error)}` }));
+    worker.on('error', (error) =>
+      finish({ ok: false, error: `worker ${error?.message ?? String(error)}` })
+    );
     worker.on('exit', (code) => finish({ ok: false, error: `worker exited ${code}` }));
   });
 }
 
 function designsOf(options) {
-  const designs = FIXTURES.map(([name, relative]) => ({ name, group: 'fixture', file: path.join(repoRoot, relative) }));
+  const designs = FIXTURES.map(([name, relative]) => ({
+    name,
+    group: 'fixture',
+    file: path.join(repoRoot, relative),
+  }));
   designs.push({ name: IGUANA[0], group: 'iguana', file: path.join(repoRoot, IGUANA[1]) });
   const corpus = options.corpus ?? process.env.LAYER_ORDER_CENSUS_DIR;
   if (!corpus) return designs;
@@ -547,7 +594,13 @@ async function census(design, shared, options) {
   Object.assign(row, measured);
   if (!handoff) return row;
   row.host = await runJob(
-    { kind: 'host', foldModule: shared.foldModule, source: handoff.source, json: handoff.json, relations: handoff.relations },
+    {
+      kind: 'host',
+      foldModule: shared.foldModule,
+      source: handoff.source,
+      json: handoff.json,
+      relations: handoff.relations,
+    },
     timeoutMs
   );
   row.host = row.host.ok ? row.host.result : { error: row.host.error };
@@ -555,13 +608,17 @@ async function census(design, shared, options) {
   else if (row.host.outcome !== 'applied') row.failures.push(`restore ${row.host.outcome}`);
   else if (!row.host.sameOrder) row.failures.push('restore_order');
   if (options['fold-import']) {
-    const imported = await runJob({ kind: 'foldImport', foldModule: shared.foldModule, file: design.file }, timeoutMs);
+    const imported = await runJob(
+      { kind: 'foldImport', foldModule: shared.foldModule, file: design.file },
+      timeoutMs
+    );
     row.foldImport = imported.ok ? imported.result : { error: imported.error };
   }
   return row;
 }
 
-const fmt = (value, digits = 1) => (value === null || value === undefined ? '' : Number(value).toFixed(digits));
+const fmt = (value, digits = 1) =>
+  value === null || value === undefined ? '' : Number(value).toFixed(digits);
 const mib = (bytes) => (bytes ? bytes / MIB : null);
 const tally = (t) => (t ? `${t.n}${t.exact ? '' : '+'}` : '');
 
@@ -580,7 +637,13 @@ const CSV_COLUMNS = [
   ['previews', (r) => r.previewMs?.length ?? ''],
   ['preview_ms_p50', (r) => fmt(percentile(r.previewMs ?? [], 0.5), 2)],
   ['preview_ms_max', (r) => fmt(r.previewMs ? max(r.previewMs) : null, 2)],
-  ['preview_verdicts', (r) => Object.entries(r.previewVerdicts ?? {}).map(([k, n]) => `${k}:${n}`).join(' ')],
+  [
+    'preview_verdicts',
+    (r) =>
+      Object.entries(r.previewVerdicts ?? {})
+        .map(([k, n]) => `${k}:${n}`)
+        .join(' '),
+  ],
   ['add_ms_max', (r) => fmt(r.addMs?.length ? max(r.addMs) : null, 2)],
   ['adds_adopted', (r) => r.addAdopted ?? ''],
   ['explained', (r) => r.explainMs?.length ?? ''],
@@ -608,14 +671,18 @@ const CSV_COLUMNS = [
   ['mem_dialog_peak_mib', (r) => fmt(mib(r.memory?.peak))],
   ['mem_host_peak_mib', (r) => fmt(mib(r.host?.memory?.peak))],
   ['fold_import_outcome', (r) => r.foldImport?.outcome ?? r.foldImport?.error ?? ''],
-  ['fold_import_ms', (r) => fmt((r.foldImport?.importMs ?? 0) + (r.foldImport?.pickMs ?? 0) || null)],
+  [
+    'fold_import_ms',
+    (r) => fmt((r.foldImport?.importMs ?? 0) + (r.foldImport?.pickMs ?? 0) || null),
+  ],
   ['mem_fold_import_peak_mib', (r) => fmt(mib(r.foldImport?.memory?.peak))],
   ['failures', (r) => (r.failures ?? []).join(' ').replaceAll(',', ';')],
 ];
 
 function line(row, i, total) {
   const at = `[${i + 1}/${total}] ${row.name}`;
-  if (row.status !== 'ok') return `${at}: ${row.status}${row.failures?.length ? ` ${row.failures.join(' ')}` : ''}`;
+  if (row.status !== 'ok')
+    return `${at}: ${row.status}${row.failures?.length ? ` ${row.failures.join(' ')}` : ''}`;
   return (
     `${at}: ${row.faces} faces, ${row.openPairs} open; open ${fmt(row.openMs, 0)} ms; ` +
     `previews p50 ${fmt(percentile(row.previewMs, 0.5))} max ${fmt(max(row.previewMs))} ms; ` +
@@ -640,11 +707,13 @@ function summary(rows, options, elapsedMs) {
   const admitted = rows.filter((r) => r.status === 'ok');
   const corpus = admitted.filter((r) => r.group === 'corpus');
   const outside = {};
-  for (const r of rows.filter((r) => r.status !== 'ok')) outside[r.status] = (outside[r.status] ?? 0) + 1;
+  for (const r of rows.filter((r) => r.status !== 'ok'))
+    outside[r.status] = (outside[r.status] ?? 0) + 1;
   const failing = admitted.filter((r) => r.failures.length > 0);
   const flat = (pick) => corpus.flatMap(pick);
   const verdicts = {};
-  for (const r of corpus) for (const [k, n] of Object.entries(r.previewVerdicts)) verdicts[k] = (verdicts[k] ?? 0) + n;
+  for (const r of corpus)
+    for (const [k, n] of Object.entries(r.previewVerdicts)) verdicts[k] = (verdicts[k] ?? 0) + n;
   const counts = corpus.map((r) => r.count).filter(Boolean);
   const allCounts = corpus.flatMap((r) => [r.count, r.constrainedCount].filter(Boolean));
   const unfinished = corpus.filter((r) => r.count && !r.count.done);
@@ -663,45 +732,148 @@ function summary(rows, options, elapsedMs) {
     `${admitted.length} admitted (${corpus.length} corpus), ${admitted.length - failing.length} pass every check; ` +
       `outside: ${JSON.stringify(outside)}\n`
   );
-  if (failing.length > 0) s.push(`Failing:\n\n${failing.map((r) => `- ${r.name}: ${r.failures.join(' ')}`).join('\n')}\n`);
+  if (failing.length > 0)
+    s.push(
+      `Failing:\n\n${failing.map((r) => `- ${r.name}: ${r.failures.join(' ')}`).join('\n')}\n`
+    );
   const openShowing = {};
   for (const r of admitted) openShowing[r.openedOn] = (openShowing[r.openedOn] ?? 0) + 1;
   s.push(`Opened on Edit's order: ${JSON.stringify(openShowing)}.\n`);
   s.push('| Corpus (p50 / p95 / max) | |\n| --- | --- |');
-  s.push(`| CP fold, ms (the host's, before the dialog) | ${stat(corpus.map((r) => r.cpFoldMs))} |`);
+  s.push(
+    `| CP fold, ms (the host's, before the dialog) | ${stat(corpus.map((r) => r.cpFoldMs))} |`
+  );
   s.push(`| **open** (\`layer_open_showing\`), ms | ${stat(corpus.map((r) => r.openMs))} |`);
-  s.push(`| **preview**, ms (${flat((r) => r.previewMs).length}: ${JSON.stringify(verdicts)}) | ${stat(flat((r) => r.previewMs), 2)} |`);
-  s.push(`| preview before an Add (the native census's three), ms | ${stat(flat((r) => r.stepPreviewMs), 2)} |`);
-  s.push(`| previews over the dialog's ${DIALOG_PREVIEW_MS} ms deadline | ${corpus.reduce((n, r) => n + r.previewsOverDialogDeadline, 0)} |`);
-  s.push(`| Add by token (\`layer_commit_preview\`), ms (${flat((r) => r.addMs).length}) | ${stat(flat((r) => r.addMs), 2)} |`);
-  s.push(`| commit when it can't fit, ms (${flat((r) => r.commitMs).length}) | ${stat(flat((r) => r.commitMs), 2)} |`);
-  s.push(`| explain, ms (${flat((r) => r.explainMs).length}) | ${stat(flat((r) => r.explainMs), 2)} |`);
-  s.push(`| count on open, whole, ms (${counts.filter((c) => c.done).length} done) | ${stat(counts.map((c) => c.totalMs))} |`);
-  s.push(`| count on open, slices | ${stat(counts.map((c) => c.slices), 0)} |`);
-  s.push(`| count's start (\`layer_solutions_start\`), ms (every count) | ${stat(allCounts.map((c) => c.startMs), 2)} |`);
-  s.push(`| **longest count slice**, ms (every count, on open and constrained) | ${stat(allCounts.map((c) => c.longestSliceMs), 2)} |`);
-  s.push(`| **longest count call** (start or slice), ms | ${stat(allCounts.map((c) => c.longestCallMs), 2)} |`);
+  s.push(
+    `| **preview**, ms (${flat((r) => r.previewMs).length}: ${JSON.stringify(verdicts)}) | ${stat(
+      flat((r) => r.previewMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| preview before an Add (the native census's three), ms | ${stat(
+      flat((r) => r.stepPreviewMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| previews over the dialog's ${DIALOG_PREVIEW_MS} ms deadline | ${corpus.reduce((n, r) => n + r.previewsOverDialogDeadline, 0)} |`
+  );
+  s.push(
+    `| Add by token (\`layer_commit_preview\`), ms (${flat((r) => r.addMs).length}) | ${stat(
+      flat((r) => r.addMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| commit when it can't fit, ms (${flat((r) => r.commitMs).length}) | ${stat(
+      flat((r) => r.commitMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| explain, ms (${flat((r) => r.explainMs).length}) | ${stat(
+      flat((r) => r.explainMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| count on open, whole, ms (${counts.filter((c) => c.done).length} done) | ${stat(counts.map((c) => c.totalMs))} |`
+  );
+  s.push(
+    `| count on open, slices | ${stat(
+      counts.map((c) => c.slices),
+      0
+    )} |`
+  );
+  s.push(
+    `| count's start (\`layer_solutions_start\`), ms (every count) | ${stat(
+      allCounts.map((c) => c.startMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| **longest count slice**, ms (every count, on open and constrained) | ${stat(
+      allCounts.map((c) => c.longestSliceMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| **longest count call** (start or slice), ms | ${stat(
+      allCounts.map((c) => c.longestCallMs),
+      2
+    )} |`
+  );
   const slices = allCounts.flatMap((c) => c.sliceMs);
   s.push(
     `| every slice, ms (${slices.length}; ${slices.filter((ms) => ms > 2 * options['slice-ms']).length} over twice the ` +
       `slice's deadline, ${slices.filter((ms) => ms > 100).length} over 100 ms) | ${stat(slices, 2)} |`
   );
-  s.push(`| step, ms | ${stat(flat((r) => r.stepMs), 2)} |`);
-  s.push(`| save, ms | ${stat(corpus.map((r) => r.saveMs), 2)} |`);
-  s.push(`| **restore** (host engine), ms | ${stat(corpus.map((r) => r.host?.restoreMs).filter((ms) => ms !== undefined))} |`);
-  s.push(`| record, bytes | ${stat(corpus.map((r) => r.recordBytes ?? 0), 0)} |`);
-  s.push(`| faces | ${stat(corpus.map((r) => r.faces), 0)} |`);
-  s.push(`| pickable faces (in an open pair at open) | ${stat(corpus.map((r) => r.pickable), 0)} |`);
-  s.push(`| most open objects of one subject | ${stat(corpus.map((r) => r.maxObjects), 0)} |`);
-  s.push(`| open pairs at open | ${stat(corpus.map((r) => r.openPairs), 0)} |`);
-  s.push(`| wasm memory, CP bridge (host kernel), MiB | ${stat(corpus.map((r) => mib(r.memory.cp)))} |`);
-  s.push(`| wasm memory, dialog after open, MiB | ${stat(corpus.map((r) => mib(r.memory.open)))} |`);
-  s.push(`| wasm memory, dialog after the count, MiB | ${stat(corpus.map((r) => mib(r.memory.count)))} |`);
+  s.push(
+    `| step, ms | ${stat(
+      flat((r) => r.stepMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| save, ms | ${stat(
+      corpus.map((r) => r.saveMs),
+      2
+    )} |`
+  );
+  s.push(
+    `| **restore** (host engine), ms | ${stat(corpus.map((r) => r.host?.restoreMs).filter((ms) => ms !== undefined))} |`
+  );
+  s.push(
+    `| record, bytes | ${stat(
+      corpus.map((r) => r.recordBytes ?? 0),
+      0
+    )} |`
+  );
+  s.push(
+    `| faces | ${stat(
+      corpus.map((r) => r.faces),
+      0
+    )} |`
+  );
+  s.push(
+    `| pickable faces (in an open pair at open) | ${stat(
+      corpus.map((r) => r.pickable),
+      0
+    )} |`
+  );
+  s.push(
+    `| most open objects of one subject | ${stat(
+      corpus.map((r) => r.maxObjects),
+      0
+    )} |`
+  );
+  s.push(
+    `| open pairs at open | ${stat(
+      corpus.map((r) => r.openPairs),
+      0
+    )} |`
+  );
+  s.push(
+    `| wasm memory, CP bridge (host kernel), MiB | ${stat(corpus.map((r) => mib(r.memory.cp)))} |`
+  );
+  s.push(
+    `| wasm memory, dialog after open, MiB | ${stat(corpus.map((r) => mib(r.memory.open)))} |`
+  );
+  s.push(
+    `| wasm memory, dialog after the count, MiB | ${stat(corpus.map((r) => mib(r.memory.count)))} |`
+  );
   s.push(`| **wasm memory, dialog peak**, MiB | ${stat(corpus.map((r) => mib(r.memory.peak)))} |`);
-  s.push(`| **wasm memory, host engine peak**, MiB | ${stat(corpus.map((r) => mib(r.host?.memory?.peak)).filter(Boolean))} |`);
+  s.push(
+    `| **wasm memory, host engine peak**, MiB | ${stat(corpus.map((r) => mib(r.host?.memory?.peak)).filter(Boolean))} |`
+  );
   if (options['fold-import']) {
-    s.push(`| **wasm memory, Fold's worker (Import CP) peak**, MiB | ${stat(corpus.map((r) => mib(r.foldImport?.memory?.peak)).filter(Boolean))} |`);
-    s.push(`| Import CP, ms | ${stat(corpus.map((r) => (r.foldImport?.importMs ?? 0) + (r.foldImport?.pickMs ?? 0)))} |`);
+    s.push(
+      `| **wasm memory, Fold's worker (Import CP) peak**, MiB | ${stat(corpus.map((r) => mib(r.foldImport?.memory?.peak)).filter(Boolean))} |`
+    );
+    s.push(
+      `| Import CP, ms | ${stat(corpus.map((r) => (r.foldImport?.importMs ?? 0) + (r.foldImport?.pickMs ?? 0)))} |`
+    );
   }
   s.push(`| **the three live at once**, MiB | ${stat(live.map(mib))} |`);
   s.push('');
@@ -723,18 +895,25 @@ function summary(rows, options, elapsedMs) {
   s.push('');
   s.push(
     `Counts left unfinished after ${options['count-ms']} ms of slicing: ${unfinished.length} on open` +
-      (unfinished.length ? ` (open pairs ${unfinished.map((r) => r.openPairs).sort((a, b) => a - b).join(', ')})` : '') +
+      (unfinished.length
+        ? ` (open pairs ${unfinished
+            .map((r) => r.openPairs)
+            .sort((a, b) => a - b)
+            .join(', ')})`
+        : '') +
       `; constrained ${corpus.filter((r) => r.constrainedCount && !r.constrainedCount.done).length}.\n`
   );
   for (const r of admitted.filter((r) => r.group !== 'corpus')) {
-    s.push(`- **${r.name}**: ${r.faces} faces, ${r.openPairs} open pairs, ${r.pickable} pickable; open ${fmt(r.openMs, 0)} ms; ` +
-      `previews ${stat(r.previewMs, 1)} ms (${JSON.stringify(r.previewVerdicts)}); Add ${stat(r.addMs, 2)} ms; ` +
-      `explain ${stat(r.explainMs, 1)} ms; count ${fmt(r.count?.totalMs, 0)} ms (start ${fmt(r.count?.startMs)} ms) in ` +
-      `${r.count?.slices} slices, longest ${fmt(r.count?.longestSliceMs)} ms, ${r.count?.done ? 'done' : 'unfinished'} (front ${tally(r.count?.front)}, ` +
-      `back ${tally(r.count?.back)}, orders ${tally(r.count?.orders)}); steps ${stat(r.stepMs, 1)} ms; restore ` +
-      `${fmt(r.host?.restoreMs, 0)} ms; record ${r.recordBytes} B; memory dialog ${fmt(mib(r.memory.peak))} MiB, ` +
-      `host ${fmt(mib(r.host?.memory?.peak))} MiB${r.foldImport?.memory ? `, Fold ${fmt(mib(r.foldImport.memory.peak))} MiB (${r.foldImport.outcome})` : ''}, ` +
-      `CP ${fmt(mib(r.memory.cp))} MiB${r.failures.length ? `; FAIL ${r.failures.join(' ')}` : ''}`);
+    s.push(
+      `- **${r.name}**: ${r.faces} faces, ${r.openPairs} open pairs, ${r.pickable} pickable; open ${fmt(r.openMs, 0)} ms; ` +
+        `previews ${stat(r.previewMs, 1)} ms (${JSON.stringify(r.previewVerdicts)}); Add ${stat(r.addMs, 2)} ms; ` +
+        `explain ${stat(r.explainMs, 1)} ms; count ${fmt(r.count?.totalMs, 0)} ms (start ${fmt(r.count?.startMs)} ms) in ` +
+        `${r.count?.slices} slices, longest ${fmt(r.count?.longestSliceMs)} ms, ${r.count?.done ? 'done' : 'unfinished'} (front ${tally(r.count?.front)}, ` +
+        `back ${tally(r.count?.back)}, orders ${tally(r.count?.orders)}); steps ${stat(r.stepMs, 1)} ms; restore ` +
+        `${fmt(r.host?.restoreMs, 0)} ms; record ${r.recordBytes} B; memory dialog ${fmt(mib(r.memory.peak))} MiB, ` +
+        `host ${fmt(mib(r.host?.memory?.peak))} MiB${r.foldImport?.memory ? `, Fold ${fmt(mib(r.foldImport.memory.peak))} MiB (${r.foldImport.outcome})` : ''}, ` +
+        `CP ${fmt(mib(r.memory.cp))} MiB${r.failures.length ? `; FAIL ${r.failures.join(' ')}` : ''}`
+    );
   }
   return `${s.join('\n')}\n`;
 }
@@ -760,13 +939,18 @@ async function main() {
   });
   if (options['no-fold-import']) options['fold-import'] = false;
   for (const file of [FOLD_GLUE, FOLD_WASM, CP_GLUE, CP_WASM]) {
-    if (!existsSync(file)) throw new Error(`${path.relative(repoRoot, file)} is missing: build the bridges first`);
+    if (!existsSync(file))
+      throw new Error(`${path.relative(repoRoot, file)} is missing: build the bridges first`);
   }
   const { transform } = await import('esbuild');
-  const relationsCode = (await transform(readFileSync(SCENE_RELATIONS, 'utf8'), { loader: 'ts', format: 'esm' })).code;
+  const relationsCode = (
+    await transform(readFileSync(SCENE_RELATIONS, 'utf8'), { loader: 'ts', format: 'esm' })
+  ).code;
   const caps = {};
-  if (options['orders-per-component']) caps.ordersPerComponent = Number(options['orders-per-component']);
-  if (options['combinations-per-group']) caps.combinationsPerGroup = Number(options['combinations-per-group']);
+  if (options['orders-per-component'])
+    caps.ordersPerComponent = Number(options['orders-per-component']);
+  if (options['combinations-per-group'])
+    caps.combinationsPerGroup = Number(options['combinations-per-group']);
   if (options['stored-bits']) caps.storedBits = Number(options['stored-bits']);
   const shared = {
     foldModule: new WebAssembly.Module(readFileSync(FOLD_WASM)),
@@ -793,7 +977,10 @@ async function main() {
   );
   const elapsedMs = now() - started;
   mkdirSync(options.out, { recursive: true });
-  const csv = [CSV_COLUMNS.map(([name]) => name).join(','), ...rows.map((r) => CSV_COLUMNS.map(([, get]) => get(r)).join(','))];
+  const csv = [
+    CSV_COLUMNS.map(([name]) => name).join(','),
+    ...rows.map((r) => CSV_COLUMNS.map(([, get]) => get(r)).join(',')),
+  ];
   writeFileSync(path.join(options.out, 'designs.csv'), `${csv.join('\n')}\n`);
   writeFileSync(path.join(options.out, 'rows.json'), JSON.stringify(rows, null, 1));
   const text = summary(rows, options, elapsedMs);

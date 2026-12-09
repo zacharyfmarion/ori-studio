@@ -74,6 +74,23 @@ See the [README](README.md#getting-started) for using the published crates and C
 Run the smallest set that covers your change, and mention anything you skipped
 and why. CI runs the full set regardless.
 
+Run the formatting commands from the repository root after `npm ci`.
+
+```sh
+npm run format        # apply formatting to your working tree
+npm run format:check  # report formatting differences
+```
+
+Both commands run rustfmt across the Cargo workspace. Prettier covers changed
+JavaScript, TypeScript, CSS, HTML, YAML, package manifests and TypeScript configs.
+It checks files changed since your branch split from `origin/main`, including
+staged, unstaged and new files. To choose a different base, pass a commit or
+ref, for example `npm run format:check -- HEAD` for uncommitted work.
+Pass `-- --all` to either command to include unchanged source files as well.
+CI checks the entire formatting scope on every run.
+The root Prettier config also works with editor integrations. The exclusions
+in `.prettierignore` protect upstream snapshots, generated output and fixtures.
+
 Rust engine:
 
 ```sh
@@ -123,9 +140,10 @@ should also run the C++ oracle parity tests — see [`AGENTS.md`](AGENTS.md#buil
 
 - Target `main`. Draft PRs are welcome while work is in progress.
 - Describe what changed and why, and note which checks you ran.
-- Make sure CI passes. Two jobs run: `web-client` (web lint, typecheck, tests)
-  and `native-oracle` (Rust format, clippy, workspace tests, and C++ oracle
-  parity). Match your local validation to the surface you changed.
+- Make sure CI passes. The main jobs are `web-client` (formatting, web lint,
+  typecheck, the production build and browser checks), `web-tests` (the web
+  unit tests) and `native-oracle` (Rust format, clippy, workspace tests, and
+  C++ oracle parity). Match your local validation to the surface you changed.
 - A maintainer will review. Expect some back-and-forth on parity-sensitive
   changes — matching the reference implementation is the priority.
 

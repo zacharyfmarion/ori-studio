@@ -7,13 +7,16 @@
  * Pure: the dialog's rows lay it out (`ObjSpreadRows`).
  */
 import { spreadAmountSlider } from '../cp-workspace/folded/layerSpreadControls';
-import { clampSpreadAmount, DEFAULT_CONNECTED_SPREAD } from '../cp-workspace/folded/layerSpreadSettings';
 import {
-  clampSpatialSpreadAmount,
+  clampSpreadAmount,
+  DEFAULT_CONNECTED_SPREAD,
+} from '../cp-workspace/folded/layerSpreadSettings';
+import {
   DEFAULT_SPATIAL_SPREAD_AMOUNT,
   spatialSpreadFromPercent,
   spatialSpreadPercent,
 } from '../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../paper3d/spatialSpreadAmount';
 import type { PaperObjSpreadSource } from './paperExportTarget';
 
 export interface ObjSpreadSlider {
@@ -28,7 +31,10 @@ export interface ObjSpreadSlider {
   reset: number;
 }
 
-export function objSpreadSlider(kind: PaperObjSpreadSource['kind'], amount: number): ObjSpreadSlider {
+export function objSpreadSlider(
+  kind: PaperObjSpreadSource['kind'],
+  amount: number
+): ObjSpreadSlider {
   if (kind === 'spatial') {
     return {
       min: 0,

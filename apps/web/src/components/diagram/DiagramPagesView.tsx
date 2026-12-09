@@ -10,7 +10,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { VIEWPORT_PINCH_ZOOM, VIEWPORT_WHEEL_ZOOM } from '../../hooks/useViewportSurface';
 import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
 import { DIAGRAM_STEPS_ATTRIBUTE } from '../../diagram/actions/diagramShortcuts';
-import { isLockedStep, stepHasPicture, type DiagramStep } from '../../diagram/document/diagramDocument';
+import {
+  isLockedStep,
+  stepHasPicture,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import {
   STEP_TEXT_LEADING_MM,
   STEP_TEXT_SIZE_MM,
@@ -40,6 +44,11 @@ const CUT_OUTLINE_MM = 1;
  */
 const TURN_TARGET_PAD_MM = TURN_STACK_CLEAR_MM / 2;
 
+/** Turns after this page's last cell, including those leading into the next page. */
+function turnsAtPageEnd(page: LayoutPage) {
+  return page.turns.filter((turn) => !page.cells.some((cell) => cell.stepId === turn.beforeStepId));
+}
+
 /**
  * Page `index`'s image: composed without its band, and while a part of a step
  * is lifted off it — a drag, or a nudge in its pause — without that part,
@@ -53,7 +62,10 @@ function pageImageUrl(
 ): string {
   if (draft?.page !== index) return composedPageUrl(pages, index, { band: false });
   const part = draft.pointer?.size ? 'frame' : draft.part;
-  return composedPageUrl(draft.base, index, { band: false, omit: { stepId: draft.cell.stepId, part } });
+  return composedPageUrl(draft.base, index, {
+    band: false,
+    omit: { stepId: draft.cell.stepId, part },
+  });
 }
 
 /**
@@ -145,10 +157,11 @@ export function DiagramPagesView({
     const order = new Map<string, number>();
     for (const page of pages?.layout.pages ?? []) {
       for (const cell of page.cells) {
-        for (const turn of page.turns) if (turn.beforeStepId === cell.stepId) order.set(turn.id, order.size + 1);
+        for (const turn of page.turns)
+          if (turn.beforeStepId === cell.stepId) order.set(turn.id, order.size + 1);
         order.set(cell.stepId, order.size + 1);
       }
-      for (const turn of page.turns) if (turn.beforeStepId === null) order.set(turn.id, order.size + 1);
+      for (const turn of turnsAtPageEnd(page)) order.set(turn.id, order.size + 1);
     }
     return order;
   }, [pages]);
@@ -186,7 +199,12 @@ export function DiagramPagesView({
   );
 
   return (
-    <div ref={containerRef} className={styles.view} data-space-pan={spacePressed || undefined} tabIndex={-1}>
+    <div
+      ref={containerRef}
+      className={styles.view}
+      data-space-pan={spacePressed || undefined}
+      tabIndex={-1}
+    >
       <TransformWrapper
         ref={transformRef}
         initialScale={1}
@@ -237,8 +255,10 @@ export function DiagramPagesView({
               // nearby pages need targets and artwork. Keep the tab stop's page
               // (the selection's, or the first) too, so keyboard reveal, Tab into
               // the pages and an ongoing drag retain their DOM.
-              const interactive = isNear(index) || page.cells.some((cell) => cell.stepId === tabStop)
-                || page.turns.some((turn) => turn.id === tabStop);
+              const interactive =
+                isNear(index) ||
+                page.cells.some((cell) => cell.stepId === tabStop) ||
+                page.turns.some((turn) => turn.id === tabStop);
               return (
                 <div key={index}>
                   <div
@@ -257,154 +277,193 @@ export function DiagramPagesView({
                       onPageClick();
                     }}
                   >
-                    {interactive && <>
-                    {isNear(index) && page.band && page.band.curves.length > 0 && (
-                      <DiagramPageBand
-                        className={styles.band}
-                        lane={page.band}
-                        widthMm={pages.layout.bandWidthMm}
-                        paper={pages.layout.paper}
-                        color={pathColor}
-                      />
-                    )}
-                    {isNear(index) && (
-                      <DiagramPagePreview
-                        className={styles.image}
-                        src={pageImageUrl(prepared ?? pages, index, placement.draft)}
-                        width={pageW}
-                        height={pageH}
-                        scale={zoomPercent / 100}
-                        vectorWhileLoading={false}
-                        onPaint={() => painted(index)}
-                      />
-                    )}
-                    {margin > 0 && (
-                      <PageGuide style={{ left: mm(margin), top: mm(margin), right: mm(margin), bottom: mm(margin) }} />
-                    )}
-                    {page.titleBlock && pages.titleBlock && (
-                      <DiagramTitleBlockOverlay
-                        block={page.titleBlock}
-                        content={pages.titleBlock}
-                        model={pages.titleBlockModel()}
-                        paper={pages.layout.paper}
-                      />
-                    )}
-                    {page.cells.map((cell) => {
-                      const step = stepsById.get(cell.stepId);
-                      const empty = step ? !stepHasPicture(step) : false;
-                      const frame = partBox(cell, 'frame');
-                      return (
-                        <div key={cell.stepId}>
-                          {/* The turns before this step (D22), before it in reading order as on the page. */}
-                          {page.turns
-                            .filter((turn) => turn.beforeStepId === cell.stepId)
-                            .map((turn) =>
-                              turnTarget(
-                                turn,
-                                { before: cell.number > 1 ? cell.number - 1 : null, after: cell.number },
-                                index
-                              )
-                            )}
-                          {empty && (
-                            <PagePlaceholder
-                              kind="picture"
-                              style={{
-                                left: mm(cell.pictureMm.x),
-                                top: mm(cell.pictureMm.y),
-                                width: mm(cell.pictureMm.size),
-                                height: mm(cell.pictureMm.size),
-                              }}
-                            >
-                              {/* A newer build's step this build cannot draw says why, as its card does. */}
-                              {step && isLockedStep(step)
-                                ? t('panels:diagram.card.locked', 'Made with a newer Ori Studio')
-                                : t('panels:diagram.pages.noPicture', 'No picture yet')}
-                            </PagePlaceholder>
-                          )}
-                          {cell.textOverflow && (
-                            // Round the text, never over it: an outline of the
-                            // lines it set, and the word on a tab under its end.
-                            <div
-                              className={styles.overflow}
-                              aria-hidden="true"
-                              style={{
-                                left: mm(cell.text.x - CUT_OUTLINE_MM),
-                                top: mm(cell.text.firstBaseline - STEP_TEXT_SIZE_MM - CUT_OUTLINE_MM),
-                                width: mm(cell.text.widthMm + 2 * CUT_OUTLINE_MM),
-                                height: mm(
-                                  STEP_TEXT_SIZE_MM +
-                                    (Math.max(1, cell.text.lines.length) - 1) * STEP_TEXT_LEADING_MM +
-                                    2 * CUT_OUTLINE_MM
-                                ),
-                              }}
-                            >
-                              <span className={styles.overflowTab}>
-                                {t('panels:diagram.pages.textCut', 'Text doesn’t fit')}
-                              </span>
-                            </div>
-                          )}
-                          <div
-                            ref={cellRef(cell.stepId)}
-                            role="option"
-                            tabIndex={cell.stepId === tabStop ? 0 : -1}
-                            aria-posinset={positions.get(cell.stepId)}
-                            aria-setsize={positions.size}
-                            aria-label={
-                              cell.textOverflow
-                                ? t('panels:diagram.pages.stepCut', 'Step {{number}}, text doesn’t fit', {
-                                    number: cell.number,
-                                  })
-                                : t('panels:diagram.pages.step', 'Step {{number}}', { number: cell.number })
-                            }
-                            aria-selected={cell.stepId === selectedStepId}
-                            data-step-id={cell.stepId}
-                            className={`${styles.cell} ${cell.stepId === selectedStepId ? styles.selectedCell : ''}`}
-                            style={{ left: mm(frame.x), top: mm(frame.y), width: mm(frame.w), height: mm(frame.h) }}
-                            onPointerDown={(event) => placement.start(event, index, cell)}
-                            onPointerMove={placement.move}
-                            onPointerUp={placement.end}
-                            onPointerCancel={placement.cancel}
-                            onLostPointerCapture={placement.lost}
-                            onClick={(event) => onCellClick(event, cell.stepId, index)}
-                            onDoubleClick={(event) => {
-                              event.stopPropagation();
+                    {interactive && (
+                      <>
+                        {isNear(index) && page.band && page.band.curves.length > 0 && (
+                          <DiagramPageBand
+                            className={styles.band}
+                            lane={page.band}
+                            widthMm={pages.layout.bandWidthMm}
+                            paper={pages.layout.paper}
+                            color={pathColor}
+                          />
+                        )}
+                        {isNear(index) && (
+                          <DiagramPagePreview
+                            className={styles.image}
+                            src={pageImageUrl(prepared ?? pages, index, placement.draft)}
+                            width={pageW}
+                            height={pageH}
+                            scale={zoomPercent / 100}
+                            vectorWhileLoading={false}
+                            onPaint={() => painted(index)}
+                          />
+                        )}
+                        {margin > 0 && (
+                          <PageGuide
+                            style={{
+                              left: mm(margin),
+                              top: mm(margin),
+                              right: mm(margin),
+                              bottom: mm(margin),
                             }}
                           />
-                        </div>
-                      );
-                    })}
-                    {page.turns
-                      .filter((turn) => turn.beforeStepId === null)
-                      .map((turn) => turnTarget(turn, { before: page.cells.at(-1)?.number ?? null, after: null }, index))}
-                    {/* The enlarge arrows where the page prints them, lifted to their areas. */}
-                    {isNear(index) &&
-                      pages.zoomArrows(index).map((arrow) => (
-                        <div
-                          key={`arrow-${arrow.beforeStepId}`}
-                          aria-hidden="true"
-                          data-zoom-arrow={arrow.beforeStepId}
-                          className={styles.arrow}
-                          style={{
-                            left: mm(arrow.at.x - arrow.box.w / 2 - TURN_TARGET_PAD_MM),
-                            top: mm(arrow.at.y - arrow.box.h / 2 - TURN_TARGET_PAD_MM),
-                            width: mm(arrow.box.w + 2 * TURN_TARGET_PAD_MM),
-                            height: mm(arrow.box.h + 2 * TURN_TARGET_PAD_MM),
-                          }}
-                          onClick={(event) => onCellClick(event, arrow.beforeStepId, index)}
-                          onDoubleClick={(event) => {
-                            event.stopPropagation();
-                          }}
-                        />
-                      ))}
-                    {isNear(index) && (
-                      <DiagramPagesPlacement
-                        page={page}
-                        index={index}
-                        placement={placement}
-                        landing={landing?.page === index ? landing : null}
-                      />
+                        )}
+                        {page.titleBlock && pages.titleBlock && (
+                          <DiagramTitleBlockOverlay
+                            block={page.titleBlock}
+                            content={pages.titleBlock}
+                            model={pages.titleBlockModel()}
+                            paper={pages.layout.paper}
+                          />
+                        )}
+                        {page.cells.map((cell) => {
+                          const step = stepsById.get(cell.stepId);
+                          const empty = step ? !stepHasPicture(step) : false;
+                          const frame = partBox(cell, 'frame');
+                          return (
+                            <div key={cell.stepId}>
+                              {/* The turns before this step (D22), before it in reading order as on the page. */}
+                              {page.turns
+                                .filter((turn) => turn.beforeStepId === cell.stepId)
+                                .map((turn) =>
+                                  turnTarget(
+                                    turn,
+                                    {
+                                      before: cell.number > 1 ? cell.number - 1 : null,
+                                      after: cell.number,
+                                    },
+                                    index
+                                  )
+                                )}
+                              {empty && (
+                                <PagePlaceholder
+                                  kind="picture"
+                                  style={{
+                                    left: mm(cell.pictureMm.x),
+                                    top: mm(cell.pictureMm.y),
+                                    width: mm(cell.pictureMm.size),
+                                    height: mm(cell.pictureMm.size),
+                                  }}
+                                >
+                                  {/* A newer build's step this build cannot draw says why, as its card does. */}
+                                  {step && isLockedStep(step)
+                                    ? t(
+                                        'panels:diagram.card.locked',
+                                        'Made with a newer Ori Studio'
+                                      )
+                                    : t('panels:diagram.pages.noPicture', 'No picture yet')}
+                                </PagePlaceholder>
+                              )}
+                              {cell.textOverflow && (
+                                // Round the text, never over it: an outline of the
+                                // lines it set, and the word on a tab under its end.
+                                <div
+                                  className={styles.overflow}
+                                  aria-hidden="true"
+                                  style={{
+                                    left: mm(cell.text.x - CUT_OUTLINE_MM),
+                                    top: mm(
+                                      cell.text.firstBaseline - STEP_TEXT_SIZE_MM - CUT_OUTLINE_MM
+                                    ),
+                                    width: mm(cell.text.widthMm + 2 * CUT_OUTLINE_MM),
+                                    height: mm(
+                                      STEP_TEXT_SIZE_MM +
+                                        (Math.max(1, cell.text.lines.length) - 1) *
+                                          STEP_TEXT_LEADING_MM +
+                                        2 * CUT_OUTLINE_MM
+                                    ),
+                                  }}
+                                >
+                                  <span className={styles.overflowTab}>
+                                    {t('panels:diagram.pages.textCut', 'Text doesn’t fit')}
+                                  </span>
+                                </div>
+                              )}
+                              <div
+                                ref={cellRef(cell.stepId)}
+                                role="option"
+                                tabIndex={cell.stepId === tabStop ? 0 : -1}
+                                aria-posinset={positions.get(cell.stepId)}
+                                aria-setsize={positions.size}
+                                aria-label={
+                                  cell.textOverflow
+                                    ? t(
+                                        'panels:diagram.pages.stepCut',
+                                        'Step {{number}}, text doesn’t fit',
+                                        {
+                                          number: cell.number,
+                                        }
+                                      )
+                                    : t('panels:diagram.pages.step', 'Step {{number}}', {
+                                        number: cell.number,
+                                      })
+                                }
+                                aria-selected={cell.stepId === selectedStepId}
+                                data-step-id={cell.stepId}
+                                className={`${styles.cell} ${cell.stepId === selectedStepId ? styles.selectedCell : ''}`}
+                                style={{
+                                  left: mm(frame.x),
+                                  top: mm(frame.y),
+                                  width: mm(frame.w),
+                                  height: mm(frame.h),
+                                }}
+                                onPointerDown={(event) => placement.start(event, index, cell)}
+                                onPointerMove={placement.move}
+                                onPointerUp={placement.end}
+                                onPointerCancel={placement.cancel}
+                                onLostPointerCapture={placement.lost}
+                                onClick={(event) => onCellClick(event, cell.stepId, index)}
+                                onDoubleClick={(event) => {
+                                  event.stopPropagation();
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                        {turnsAtPageEnd(page).map((turn) =>
+                          turnTarget(
+                            turn,
+                            {
+                              before: page.cells.at(-1)?.number ?? null,
+                              after:
+                                turn.beforeStepId === null
+                                  ? null
+                                  : (pages.layout.pages[index + 1]?.cells[0]?.number ?? null),
+                            },
+                            index
+                          )
+                        )}
+                        {/* The enlarge arrows where the page prints them, lifted to their areas. */}
+                        {isNear(index) &&
+                          pages.zoomArrows(index).map((arrow) => (
+                            <div
+                              key={`arrow-${arrow.beforeStepId}`}
+                              aria-hidden="true"
+                              data-zoom-arrow={arrow.beforeStepId}
+                              className={styles.arrow}
+                              style={{
+                                left: mm(arrow.at.x - arrow.box.w / 2 - TURN_TARGET_PAD_MM),
+                                top: mm(arrow.at.y - arrow.box.h / 2 - TURN_TARGET_PAD_MM),
+                                width: mm(arrow.box.w + 2 * TURN_TARGET_PAD_MM),
+                                height: mm(arrow.box.h + 2 * TURN_TARGET_PAD_MM),
+                              }}
+                              onClick={(event) => onCellClick(event, arrow.beforeStepId, index)}
+                              onDoubleClick={(event) => {
+                                event.stopPropagation();
+                              }}
+                            />
+                          ))}
+                        {isNear(index) && (
+                          <DiagramPagesPlacement
+                            page={page}
+                            index={index}
+                            placement={placement}
+                            landing={landing?.page === index ? landing : null}
+                          />
+                        )}
+                      </>
                     )}
-                    </>}
                   </div>
                   <div
                     className={styles.caption}
@@ -422,7 +481,10 @@ export function DiagramPagesView({
       {!pages && (
         <div className={styles.status} role="status">
           {failed
-            ? t('panels:diagram.pages.failed', 'The pages couldn’t be laid out. Check your connection and try again.')
+            ? t(
+                'panels:diagram.pages.failed',
+                'The pages couldn’t be laid out. Check your connection and try again.'
+              )
             : t('panels:diagram.pages.loading', 'Laying out the pages…')}
         </div>
       )}

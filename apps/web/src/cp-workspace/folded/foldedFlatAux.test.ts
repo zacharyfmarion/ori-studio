@@ -120,9 +120,7 @@ describe('clipToRegions', () => {
   const square = rectangle(0, 0, 10, 10);
 
   it('keeps the part inside and cuts at the boundary', () => {
-    expect(flat(clipToRegions(point(-5, 5), point(5, 5), [square], 1e-6))).toEqual([
-      [0, 5, 5, 5],
-    ]);
+    expect(flat(clipToRegions(point(-5, 5), point(5, 5), [square], 1e-6))).toEqual([[0, 5, 5, 5]]);
   });
 
   it('cuts a segment that crosses out and back in into two pieces', () => {
@@ -148,14 +146,7 @@ describe('clipToRegions', () => {
 
   it('clips inside a non-convex region', () => {
     // An L: the notch at x 5..10, y 5..10 is outside.
-    const ell = [
-      point(0, 0),
-      point(10, 0),
-      point(10, 5),
-      point(5, 5),
-      point(5, 10),
-      point(0, 10),
-    ];
+    const ell = [point(0, 0), point(10, 0), point(10, 5), point(5, 5), point(5, 10), point(0, 10)];
     expect(flat(clipToRegions(point(0, 7), point(10, 7), [ell], 1e-6))).toEqual([[0, 7, 5, 7]]);
   });
 

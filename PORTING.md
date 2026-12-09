@@ -785,6 +785,61 @@ share one skip rule (`drawn_subfaces`: no face under it, or a ring of fewer
 than three points), moved out of the scene builder unchanged; the scene
 goldens of `tests/fold_with_order.rs` hold it to its bytes.
 
+### The face a fold holds still (Ori Studio native, additive)
+
+Every fold takes a starting face, the face that stays where it is drawn and
+whose front faces the viewer. Oriedita resolves it in
+`resolve_starting_face` (`fold_graph.rs`): an id from 1 names that face, and
+anything else the face under the canvas point (0, 0), else face 1. That port is
+**unchanged**, and every fold entry still takes an id
+(`implementation-plans/hold-still-face.md`).
+
+What Edit passes is new. Before, every Edit fold held face 1 (its picker was
+never ported, so it was never set); now it holds its **sheet's held spot**, a
+point the user picked on the paper, or, with none, **the middle of the paper
+being folded** (D8). That is Oriedita's default, `inside(0, 0)`, with two
+differences, both deliberate: the middle is each sheet's own (the area centroid
+of the traced faces, the point Fold's first Import CP holds), not the canvas
+origin, which is the middle only for a sheet centred on it; and where Oriedita
+falls back to face 1 (the middle on a crease or a vertex: 77% of 484 cpoogle
+designs), the face beside the middle instead, by the tie-break Fold's first
+Import CP already used (`root_face`: of the faces touching the point, the one
+whose centroid comes first counter-clockwise from +x). A cross-crate test pins
+that Edit and Fold pick the same face. Two `CpSession` entries, each a CP-wasm
+binding and a Tauri command, serve it:
+
+- **`starting_face_at(document, lines, spot?)`** answers the 1-based face a
+  fold of those lines holds under `spot` (crease-pattern coordinates), by the
+  same rule when the spot lies on a crease or vertex, or under the middle when
+  there is none or it is not on that paper; the point used, how it was found,
+  and the face's ring. It builds the fold graph of exactly the slice the flat fold folds, so
+  the id names a face of that fold, and folds nothing.
+- **`fold_source_held_at(source, spot?)`** re-bases a `FoldSource` on the face
+  under `spot`: the same segments, that face, and its digest (which hashes the
+  starting face, so a host never edits `starting_face_id` itself; a drifted
+  source is refused with `fold_source_digest_mismatch`), and whether the face
+  lies across the paper from the old one. A re-hold folds that source seeded
+  with the order on screen, every pair swapped across the paper, so the order
+  never changes (D6). Oriedita's Change standard face folds again from
+  scratch, which on the kabuto shows another order from any of the five faces
+  across the paper; this differs from upstream on purpose.
+
+Edit records the face it folded from in `startingFaceId` as before, so an
+older build, whose Refold keeps the starting face, shows the same pose. A figure
+saved before held faces keeps its face until its sheet gets a picked spot.
+
+Every other fold of a sheet holds the same face: the export dialog, sheet
+export and the Share card (`foldExportSegment`); Diagram captures, where a step
+records how it was held and a step captured before keeps face 1 until its
+sheet gets a pick; and Fold's Import CP when it lands on the flat sheet
+(`ImportTarget::Holding`, the op's `heldAt`). Share links do not carry the spot
+yet.
+
+Oriedita's Change standard face (`MouseHandlerChangeStandardFace`) is Edit's
+Hold still: the web command is ready and arms the canvas pick on the selected
+figure. The kernel's descriptor stays unsupported, because the pick never runs
+as a kernel operation.
+
 ### Ori Studio native operations
 
 Not every CP operation is a port. Some exist only here — fold-angle editing has

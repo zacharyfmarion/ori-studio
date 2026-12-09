@@ -120,7 +120,9 @@ describe('buildInlineSimulationProperties', () => {
       else if (f.kind === 'toggle') f.commit(false);
       else if (f.kind === 'number') f.commit(1);
     }
-    expect([...written].sort()).toEqual([...PAPER_STYLE_POLICIES['inline-simulation'].applies].sort());
+    expect([...written].sort()).toEqual(
+      [...PAPER_STYLE_POLICIES['inline-simulation'].applies].sort()
+    );
   });
 
   it('pins the aux pen whole and states erode as a share of the sheet', () => {
@@ -142,7 +144,9 @@ describe('buildInlineSimulationProperties', () => {
     if (visible.kind !== 'toggle') throw new Error('toggle');
     expect(visible.value).toBe(true);
     visible.commit(false);
-    expect(d.commitOverrides).toHaveBeenLastCalledWith([{ field: 'auxCreases.visible', value: false }]);
+    expect(d.commitOverrides).toHaveBeenLastCalledWith([
+      { field: 'auxCreases.visible', value: false },
+    ]);
     // Pinned rows reset their own field; the colour and width share the pen.
     const pinned = buildInlineSimulationProperties(
       TARGET,
@@ -196,7 +200,9 @@ describe('buildInlineSimulationProperties', () => {
       { field: 'paper.front', value: undefined },
     ]);
     // Only its own row: the back is still following.
-    expect(field(buildInlineSimulationProperties(TARGET, pinnedDeps), 'backColor').reset).toBeUndefined();
+    expect(
+      field(buildInlineSimulationProperties(TARGET, pinnedDeps), 'backColor').reset
+    ).toBeUndefined();
   });
 
   it('pins a pen whole when its colour is picked', () => {

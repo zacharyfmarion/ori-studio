@@ -29,3 +29,195 @@
   content: attr(data-max);
   visibility: hidden;
 }
+
+/* A slider that draws its own track (a range, detents): the input's own track
+   is transparent and the parts below lie under it, placed where the thumb's
+   centre is — half a thumb in from each end. `--at`, `--from` and `--to` are
+   fractions of the slider's whole range. */
+.rail {
+  --thumb: 14px;
+  --at: 0;
+  --from: 0;
+  --to: 0;
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+}
+
+/* No margin: the parts below are placed against the rail, and a range input's
+   default margin would set them off from where its thumb is. */
+.input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin: 0;
+}
+
+.hairline,
+.track,
+.fill,
+.tick {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+}
+
+/* Past the values it may take, the slider is a hairline. */
+.hairline {
+  left: calc(var(--thumb) / 2);
+  right: calc(var(--thumb) / 2);
+  height: 1px;
+  background: var(--border-subtle);
+  transform: translateY(-50%);
+}
+
+.track,
+.fill {
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--from));
+  width: calc((100% - var(--thumb)) * (var(--to) - var(--from)));
+  height: 5px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+}
+
+.track {
+  background: var(--border-subtle);
+}
+
+.fill {
+  background: var(--accent-primary);
+}
+
+/* A detent: a dot on the track where a drag snaps. Its clear box, taller than
+   the track, names the stop (its title) under a pointer the slider does not
+   take first: Chromium hit-tests the range input a thumb's height across,
+   which leaves only the box's bottom edge. */
+.tick {
+  --dot: var(--text-muted);
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
+  width: 9px;
+  height: 15px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.tick::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--dot);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+/* The detent that matters most (the Fold angle's "until it touches", the
+   Rotation's Upright): the same dot, stronger. */
+.tick[data-strong] {
+  --dot: var(--text-secondary);
+}
+
+/* On the fill, a dot is a hole in it. */
+.tick[data-on-fill] {
+  --dot: color-mix(in srgb, var(--text-on-accent) 45%, transparent);
+}
+
+.tick[data-on-fill][data-strong] {
+  --dot: color-mix(in srgb, var(--text-on-accent) 80%, transparent);
+}
+
+/* Over the hairline, above the input: a press there does nothing, and the
+   hover says why. Not while the thumb is on it (a value set past the range,
+   as a default can be): the thumb is grabbed, and lands at the range's end. */
+.blocked {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  cursor: not-allowed;
+}
+
+.blocked[data-under-thumb] {
+  pointer-events: none;
+}
+
+/* A row whose readout opens an exact field (the Fold angle): the label keeps
+   only the room its words take, and the slider every pixel the readout and
+   the gaps leave. The row's own grid otherwise gives the label at least 80px
+   and the slider only its input's intrinsic width. With FieldRow's root
+   attribute, so it outranks the row's grid whichever module loads first;
+   the slider never narrows below a usable track, where a long label wraps. */
+.exactRow[data-field-row] {
+  grid-template-columns: auto minmax(96px, 1fr);
+}
+
+/* The exact readout, a button, and the field it opens: one box, so opening
+   it moves nothing in the row, and just as wide as the widest text the row
+   shows in it. Two unseen copies of that text, the readout's ("179.99°") and
+   the field's ("179.99") (`exact.widest`), share the box's one cell and set
+   its width, so a longer value never moves the slider either. */
+.exactBox {
+  --inset: 3px; /* the box's border and padding, each side */
+  display: grid;
+}
+
+.exactBox::before,
+.exactBox::after,
+.exact {
+  grid-area: 1 / 1;
+}
+
+.exactBox::before,
+.exactBox::after {
+  height: 0;
+  padding: 0 var(--inset);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  visibility: hidden;
+}
+
+.exactBox::before {
+  content: attr(data-widest);
+}
+
+.exactBox::after {
+  content: attr(data-widest-field);
+}
+
+.exact {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 calc(var(--inset) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+button.exact {
+  cursor: text;
+}
+
+button.exact:hover:not(:disabled) {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+button.exact:disabled {
+  cursor: default;
+}
+
+input.exact {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface);
+  outline: none;
+}

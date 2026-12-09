@@ -12,11 +12,23 @@ export function xrayAt(
   depth: number,
   anchor?: PicturePoint
 ): KnownDiagramAnnotation {
-  return { id, kind: 'x-ray', from: centre, to: [centre[0], centre[1]], radius, depth, ...(anchor ? { anchor } : {}) };
+  return {
+    id,
+    kind: 'x-ray',
+    from: centre,
+    to: [centre[0], centre[1]],
+    radius,
+    depth,
+    ...(anchor ? { anchor } : {}),
+  };
 }
 
 /** A step with `annotations`, its picture's marks in step with it, as an annotated step stores them. */
-function marked(step: DiagramStep, annotations: KnownDiagramAnnotation[], id = step.id): DiagramStep {
+function marked(
+  step: DiagramStep,
+  annotations: KnownDiagramAnnotation[],
+  id = step.id
+): DiagramStep {
   return { ...step, id, annotations, annotatedPictureKey: step.picture?.key ?? null };
 }
 
@@ -42,8 +54,8 @@ const spread = craneStep('S.affine');
  * - `crane-anchor`: a window one deep, its peel started at a point picked
  *   off its centre (18g).
  * - `crane-marks`: two windows, and over them a valley line, a circle and a
- *   close-up whose area takes one in: the marks over every window, the
- *   close-up's inside the picture plain (R3-20 B).
+ *   close-up whose area takes one in: the marks over every window, and inside
+ *   the close-up that window again, larger, under the marks there (R3-20 A).
  * - `crane-enlarged`: an enlarged step, its window crossing its frame's
  *   edge: its own picture's faces in the window's units, held to the frame.
  * - `crane-off-paper`: a window whose middle is on no paper, two deep: it
@@ -59,7 +71,10 @@ export const XRAY_CASES: readonly { id: string; step: DiagramStep }[] = [
   { id: 'stacked-edge', step: marked(stacked, [xrayAt('x', [0.95, 0.5], 0.1, 1)]) },
   { id: 'crane-flap', step: marked(crane, [xrayAt('x', [0.45, 0.6], 0.08, 2)]) },
   { id: 'crane-spread', step: marked(spread, [xrayAt('x', [0.45, 0.6], 0.08, 2)]) },
-  { id: 'crane-anchor', step: marked(spread, [xrayAt('x', [0.45, 0.6], 0.08, 1, pickedAnchor(spread, [0.47, 0.64])!)]) },
+  {
+    id: 'crane-anchor',
+    step: marked(spread, [xrayAt('x', [0.45, 0.6], 0.08, 1, pickedAnchor(spread, [0.47, 0.64])!)]),
+  },
   {
     id: 'crane-marks',
     step: marked(spread, [
@@ -67,7 +82,14 @@ export const XRAY_CASES: readonly { id: string; step: DiagramStep }[] = [
       xrayAt('x-2', [0.35, 0.3], 0.06, 1),
       { id: 'valley', kind: 'valley-line', from: [0.3, 0.6], to: [0.6, 0.6] },
       { id: 'point', kind: 'circle', from: [0.45, 0.6], to: [0.45, 0.6] },
-      { id: 'close-up', kind: 'close-up', from: [0.35, 0.3], to: [-0.25, 0.3], radius: 0.1, scale: 2 },
+      {
+        id: 'close-up',
+        kind: 'close-up',
+        from: [0.35, 0.3],
+        to: [-0.25, 0.3],
+        radius: 0.1,
+        scale: 2,
+      },
     ]),
   },
   {

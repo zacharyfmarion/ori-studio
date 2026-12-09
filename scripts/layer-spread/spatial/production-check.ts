@@ -1,12 +1,15 @@
-import { FoldedMeshSource } from '../../../apps/web/src/simulator/foldedMeshSource';
+import { FoldedMeshSource } from '../../../apps/web/src/paper3d/foldedMeshSource';
 import {
   folded3dMeshPayload,
   folded3dWindowRenderSettings,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dWindow';
-import { projectSpatialMesh, spatialPaperScene } from '../../../apps/web/src/cp-workspace/folded/folded3dSpatialScene';
+} from '../../../apps/web/src/paper3d/folded3dWindow';
+import {
+  projectSpatialMesh,
+  spatialPaperScene,
+} from '../../../apps/web/src/paper3d/folded3dSpatialScene';
 import { pickSpread, type SpatialPlane } from '@oristudio/layer-spread';
 import { DEFAULT_PAPER_STYLE } from '../../../apps/web/src/lib/paper/paperStyle';
-import type { Folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { checkWorkerContexts } from './production-context-check';
 
@@ -125,7 +128,16 @@ const cases = [
   {
     name: 'shared hinge retains local cycle physical fallback',
     depths: [0.5, 0, 0.5],
-    planes: [plane([0, 1], [[0, 1], [1, 0]]), plane([2], [])],
+    planes: [
+      plane(
+        [0, 1],
+        [
+          [0, 1],
+          [1, 0],
+        ]
+      ),
+      plane([2], []),
+    ],
     hinge: true,
     ink: 0,
     inkVisible: true,
@@ -158,9 +170,7 @@ try {
     const mesh: Folded3dMesh = {
       positions: Float32Array.from(positions),
       topology: {
-        faceIndices: Uint32Array.from(
-          Array.from({ length: n * 3 }, (_, i) => i)
-        ),
+        faceIndices: Uint32Array.from(Array.from({ length: n * 3 }, (_, i) => i)),
         edgeIndices: new Uint32Array(),
         edgeAssignments: new Uint8Array(),
         textureDim: Math.ceil(Math.sqrt(n * 3)),
@@ -207,18 +217,8 @@ try {
     sessionMesh ??= mesh;
     if (test.ink !== undefined) {
       // A horizontal crease across the centre of a locally hidden face.
-      mesh.positions = Float32Array.from([
-        ...positions,
-        -0.4,
-        0,
-        0.5,
-        0.4,
-        0,
-        0.5,
-      ]);
-      mesh.topology.textureDim = Math.ceil(
-        Math.sqrt(mesh.positions.length / 3)
-      );
+      mesh.positions = Float32Array.from([...positions, -0.4, 0, 0.5, 0.4, 0, 0.5]);
+      mesh.topology.textureDim = Math.ceil(Math.sqrt(mesh.positions.length / 3));
       mesh.topology.edgeIndices = Uint32Array.from([n * 3, n * 3 + 1]);
       mesh.topology.edgeAssignments = Uint8Array.from([0]);
       mesh.spatial!.ranges[test.ink]!.edgeCount = 1;
@@ -243,12 +243,7 @@ try {
     const render = renderer.render.bind(renderer);
     renderer.render = (c: any, s: any, t: any, o: any) => {
       const face = Math.floor((o?.faceRange?.start ?? 0) / 3);
-      return render(
-        c,
-        { ...s, frontColor: colors[face], backColor: colors[face] },
-        t,
-        o
-      );
+      return render(c, { ...s, frontColor: colors[face], backColor: colors[face] }, t, o);
     };
     source.render(camera, {
       ...folded3dWindowRenderSettings({
@@ -262,19 +257,24 @@ try {
     const gl = canvas.getContext('webgl2')!;
     const pixel = new Uint8Array(4);
     gl.readPixels(64, 64, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    const expected = pickSpread(
-      projectSpatialMesh(mesh, camera).projected,
-      [64.5, 63.5]
-    )?.face;
-    const sceneInk = test.ink === undefined ? undefined : spatialPaperScene(mesh, camera, DEFAULT_PAPER_STYLE).items.some(item => {
-      if (item.kind !== 'line' || item.hidden) return false;
-      return Math.abs(item.a[1] - 64) < 1e-6 && Math.abs(item.b[1] - 64) < 1e-6 &&
-        Math.min(item.a[0], item.b[0]) < 64 && Math.max(item.a[0], item.b[0]) > 64;
-    });
+    const expected = pickSpread(projectSpatialMesh(mesh, camera).projected, [64.5, 63.5])?.face;
+    const sceneInk =
+      test.ink === undefined
+        ? undefined
+        : spatialPaperScene(mesh, camera, DEFAULT_PAPER_STYLE).items.some((item) => {
+            if (item.kind !== 'line' || item.hidden) return false;
+            return (
+              Math.abs(item.a[1] - 64) < 1e-6 &&
+              Math.abs(item.b[1] - 64) < 1e-6 &&
+              Math.min(item.a[0], item.b[0]) < 64 &&
+              Math.max(item.a[0], item.b[0]) > 64
+            );
+          });
     const passed =
       expected !== undefined &&
       (sceneInk === undefined || sceneInk === !!test.inkVisible) &&
-      (test.inkVisible ? [0, 1, 2].every(i => pixel[i]! < 3)
+      (test.inkVisible
+        ? [0, 1, 2].every((i) => pixel[i]! < 3)
         : colors[expected]!.every((v, i) => Math.abs(pixel[i]! - v * 255) < 3)) &&
       gl.getError() === gl.NO_ERROR;
     result.push({ name: test.name, expected, pixel: [...pixel], sceneInk, passed });
@@ -288,15 +288,13 @@ try {
     const flipped = new Uint8ClampedArray(pixels.length);
     for (let y = 0; y < 128; y++)
       flipped.set(pixels.subarray(y * 512, (y + 1) * 512), (127 - y) * 512);
-    shown
-      .getContext('2d')!
-      .putImageData(new ImageData(flipped, 128, 128), 0, 0);
+    shown.getContext('2d')!.putImageData(new ImageData(flipped, 128, 128), 0, 0);
     label.textContent = `${passed ? 'PASS' : 'FAIL'}: ${test.name}`;
     figure.append(shown, label);
     document.querySelector('#tiles')!.append(figure);
     source.dispose();
   }
-  result.push(...await checkWorkerContexts(sessionMesh!));
+  result.push(...(await checkWorkerContexts(sessionMesh!)));
   document.querySelector('#result')!.textContent = JSON.stringify(
     { passed: result.every((r) => r.passed), result },
     null,

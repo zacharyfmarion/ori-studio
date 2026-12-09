@@ -64,7 +64,12 @@ describe('foldedFoldDocument', () => {
   it('writes the aux lines drawn on the paper where the fold holds them', () => {
     const source = {
       ...sourceFold(),
-      [AUX_LINES_KEY]: [[[0, 0.5], [1, 0.5]]],
+      [AUX_LINES_KEY]: [
+        [
+          [0, 0.5],
+          [1, 0.5],
+        ],
+      ],
       'oristudio:edges_line_colors': [0, 0, 0, 0, 2],
     };
     const folded = foldedFoldDocument(source, {
@@ -143,11 +148,12 @@ describe('foldedObj', () => {
     expect(lines).toContain('s off');
     const faces = lines.filter((line) => line.startsWith('f '));
     expect(faces).toEqual(['f 1/1 2/2 3/3', 'f 1/1 3/3 4/4']);
-    for (const face of faces) for (const corner of face.slice(2).split(' ')) {
-      const [v, vt] = corner.split('/').map(Number);
-      expect(vertices[v! - 1]).toBeDefined();
-      expect(textures[vt! - 1]).toBeDefined();
-    }
+    for (const face of faces)
+      for (const corner of face.slice(2).split(' ')) {
+        const [v, vt] = corner.split('/').map(Number);
+        expect(vertices[v! - 1]).toBeDefined();
+        expect(textures[vt! - 1]).toBeDefined();
+      }
   });
 
   it('rejects partial, nonfinite, and out-of-range data instead of writing a corrupt OBJ', () => {

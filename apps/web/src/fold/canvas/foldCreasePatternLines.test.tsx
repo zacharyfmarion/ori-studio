@@ -5,9 +5,15 @@ import { cpCreaseStrokeWidthPx, cpSizingScales } from '../../cp-workspace/cpSizi
 import { SOLID_DASH_SLOT } from '../../lib/oristudioCpLineStyle';
 import { CP_CREASE_WIDTH_FACTOR } from '../../lib/stepDiagram/diagramInk';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { FoldSpatialScene } from '../engine/foldEngineSpatialWire';
 import type { FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
 import { bookScene } from './foldCanvas.fixtures';
-import { creasePatternPaneLines, type FoldCreasePatternLines } from './foldCreasePatternLines';
+import {
+  creasePatternPaneLines,
+  foldCreaseAngleBadgeInputs,
+  foldOpenCreaseAngles,
+  type FoldCreasePatternLines,
+} from './foldCreasePatternLines';
 import { FOLD_PANE_DISPLAY_DEFAULT } from './foldPaneScenes';
 import {
   FOLD_INSTRUCTION_WIDTH_MUL,
@@ -33,7 +39,109 @@ function bookWithPrecrease(): FoldScene {
   return { ...scene, creases: [...scene.creases, precrease] };
 }
 
+/**
+ * The book's crease pattern as a 3D state's: the middle valley (crease 6)
+ * standing at `degrees`, and a mountain (crease 7) beside it at `mountain`,
+ * read off the 3D picture's edges as the engine sends them — the border at 0,
+ * an edge the picture splits twice under one id.
+ */
+function standingBook(
+  degrees: number,
+  mountain = 180
+): Pick<FoldScene, 'creases' | 'crease_marks'> & { spatial: FoldSpatialScene } {
+  const scene = bookScene();
+  const other: FoldSceneCrease = {
+    id: 7,
+    vertices: [0, 3],
+    from: { x: 0, y: 0 },
+    to: { x: 1, y: 1 },
+    kind: 'fold',
+    letter: 'mountain',
+    made_at: 0,
+  };
+  const spatial = {
+    render: { edge_fold_degrees: [0, degrees, degrees, -mountain] },
+    edge_ids: [0, 6, 6, 7],
+  } as unknown as FoldSpatialScene;
+  return { creases: [...scene.creases, other], spatial };
+}
+
 describe('the crease-pattern pane in Edit’s vocabulary', () => {
+  it('reads each crease that stands short of flat, unsigned, off the 3D picture: none on a flat state', () => {
+    expect(foldOpenCreaseAngles(undefined).size).toBe(0);
+    expect([...foldOpenCreaseAngles(standingBook(90, 45).spatial)]).toEqual([
+      [6, 90],
+      [7, 45],
+    ]);
+    // Folded flat, or flat open, is no angle to show.
+    expect([...foldOpenCreaseAngles(standingBook(180, 0).spatial)]).toEqual([]);
+    expect([...foldOpenCreaseAngles(standingBook(179.9999999999).spatial)]).toEqual([]);
+  });
+
+  it('gives a 3D state’s standing creases Edit’s fold magnitude, and leaves every flat fold classic', () => {
+    const lines = creasePatternPaneLines(standingBook(90), {
+      display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
+      step: 1,
+      instruction: null,
+    });
+    const folds = lines.creases.filter((line) => line.color !== 'Black0');
+    expect(folds).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, color: 'Blue2', fold_magnitude: 90 * 10_000_000 },
+      // The mountain is folded flat: Edit's classic crease, with no magnitude.
+      { a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, color: 'Red1' },
+    ]);
+    // A flat state's lines are what they were, byte for byte.
+    const flat = creasePatternPaneLines(bookScene(), {
+      display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
+      step: 1,
+      instruction: null,
+    });
+    expect(flat.creases.some((line) => 'fold_magnitude' in line)).toBe(false);
+  });
+
+  it('carries the instruction’s angle when the step’s own crease stands short of flat', () => {
+    const lines = creasePatternPaneLines(standingBook(90), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: null,
+    });
+    expect(lines.instruction).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley', degrees: 90 },
+    ]);
+  });
+
+  it('badges every crease short of flat, the pattern’s and the instruction’s, signed as Edit badges them', () => {
+    const toScreen = ({ x, y }: { x: number; y: number }) => ({ x: x * 100, y: 100 - y * 100 });
+    const pattern = creasePatternPaneLines(standingBook(135, 45), {
+      display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
+      step: 1,
+      instruction: null,
+    });
+    expect(
+      foldCreaseAngleBadgeInputs(pattern, toScreen).map(({ degrees, a, b }) => ({ degrees, a, b }))
+    ).toEqual([
+      { degrees: 135, a: { x: 50, y: 100 }, b: { x: 50, y: 0 } },
+      // A mountain reads negative, as its red line does in Edit.
+      { degrees: -45, a: { x: 0, y: 100 }, b: { x: 100, y: 0 } },
+    ]);
+    const own = creasePatternPaneLines(standingBook(90), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: null,
+    });
+    const inputs = foldCreaseAngleBadgeInputs(own, toScreen);
+    expect(inputs.map((input) => input.degrees)).toEqual([90]);
+    // Its id follows the pattern's, so no two badges share a key.
+    expect(inputs[0]!.lineId).toBe(own.creases.length + 1);
+    // A flat state has nothing to badge.
+    const flat = creasePatternPaneLines(bookScene(), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: null,
+    });
+    expect(foldCreaseAngleBadgeInputs(flat, toScreen)).toEqual([]);
+  });
+
   it('holds each crease as the line Edit would: the border black, folds by letter, a precrease an auxiliary line', () => {
     const lines = creasePatternPaneLines(bookWithPrecrease(), {
       display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
@@ -42,7 +150,11 @@ describe('the crease-pattern pane in Edit’s vocabulary', () => {
     });
     expect(lines.instruction).toEqual([]);
     // Flat creases under the folds, the border over both.
-    expect(lines.creases.map((line) => line.color)).toEqual(['Cyan3', 'Blue2', ...Array(6).fill('Black0')]);
+    expect(lines.creases.map((line) => line.color)).toEqual([
+      'Cyan3',
+      'Blue2',
+      ...Array(6).fill('Black0'),
+    ]);
     // As Send to Edit lands it: an auxiliary line, with no letter to show.
     expect(lines.creases[0]).toEqual({ a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, color: 'Cyan3' });
     // In the pane's model space: sheet units, as the engine gives them.
@@ -50,8 +162,14 @@ describe('the crease-pattern pane in Edit’s vocabulary', () => {
   });
 
   it('keeps the step’s own creases, or a previewed fold’s, apart as the instruction', () => {
-    const own = creasePatternPaneLines(bookScene(), { display: FOLD_PANE_DISPLAY_DEFAULT, step: 1, instruction: null });
-    expect(own.instruction).toEqual([{ a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley' }]);
+    const own = creasePatternPaneLines(bookScene(), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: null,
+    });
+    expect(own.instruction).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley' },
+    ]);
     expect(own.creases.map((line) => line.color)).not.toContain('Blue2');
     // A previewed fold's added creases take the step's place.
     const previewed = creasePatternPaneLines(bookScene(), {
@@ -76,27 +194,59 @@ describe('the crease-pattern pane in Edit’s vocabulary', () => {
     const scene: FoldScene = {
       ...bookScene(),
       crease_marks: [
-        { from: { x: 0.25, y: 0.45 }, to: { x: 0.25, y: 0.55 }, letter: 'mountain', made_at: 2, pieces: [] },
-        { from: { x: 0.75, y: 0.45 }, to: { x: 0.75, y: 0.55 }, letter: 'valley', made_at: 2, pieces: [] },
+        {
+          from: { x: 0.25, y: 0.45 },
+          to: { x: 0.25, y: 0.55 },
+          letter: 'mountain',
+          made_at: 2,
+          pieces: [],
+        },
+        {
+          from: { x: 0.75, y: 0.45 },
+          to: { x: 0.75, y: 0.55 },
+          letter: 'valley',
+          made_at: 2,
+          pieces: [],
+        },
       ],
     };
     // At a later step: two auxiliary lines whatever their letters, under the folds and the border.
-    const later = creasePatternPaneLines(scene, { display: FOLD_PANE_DISPLAY_DEFAULT, step: 3, instruction: null });
+    const later = creasePatternPaneLines(scene, {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 3,
+      instruction: null,
+    });
     expect(later.creases.filter((line) => line.color === 'Cyan3')).toEqual([
       { a: { x: 0.25, y: 0.45 }, b: { x: 0.25, y: 0.55 }, color: 'Cyan3' },
       { a: { x: 0.75, y: 0.45 }, b: { x: 0.75, y: 0.55 }, color: 'Cyan3' },
     ]);
-    expect(later.creases.map((line) => line.color).slice(0, 3)).toEqual(['Cyan3', 'Cyan3', 'Blue2']);
+    expect(later.creases.map((line) => line.color).slice(0, 3)).toEqual([
+      'Cyan3',
+      'Cyan3',
+      'Blue2',
+    ]);
     expect(later.creases.map((line) => line.color)).not.toContain('Red1');
     expect(later.creases.map((line) => line.color).slice(-6)).toEqual(Array(6).fill('Black0'));
     // The step that made them: its instruction, by letter.
-    const own = creasePatternPaneLines(scene, { display: FOLD_PANE_DISPLAY_DEFAULT, step: 2, instruction: null });
+    const own = creasePatternPaneLines(scene, {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 2,
+      instruction: null,
+    });
     expect(own.instruction.map((line) => line.letter)).toEqual(['mountain', 'valley']);
     // A previewed pinch that adds no crease: its marks are still the instruction.
-    const previewed = creasePatternPaneLines(scene, { display: FOLD_PANE_DISPLAY_DEFAULT, step: 2, instruction: new Set() });
+    const previewed = creasePatternPaneLines(scene, {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 2,
+      instruction: new Set(),
+    });
     expect(previewed.instruction).toHaveLength(2);
     // Precreases off: a mark is a precrease of part of its line.
-    const off = creasePatternPaneLines(scene, { display: { stepCreases: true, precreases: false }, step: 3, instruction: null });
+    const off = creasePatternPaneLines(scene, {
+      display: { stepCreases: true, precreases: false },
+      step: 3,
+      instruction: null,
+    });
     expect(off.creases.map((line) => line.color)).not.toContain('Cyan3');
   });
 });
@@ -134,7 +284,13 @@ describe('the pane’s strokes, through Edit’s renderer path', () => {
   });
 
   const rgb = (color: Float32Array, at: number) =>
-    [0, 1, 2].map((k) => Math.round((color[at * 4 + k] ?? 0) * 255).toString(16).padStart(2, '0')).join('');
+    [0, 1, 2]
+      .map((k) =>
+        Math.round((color[at * 4 + k] ?? 0) * 255)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('');
 
   it('inks the pattern as Edit does and draws the instruction solid in its crease colour, wider', () => {
     const lines = creasePatternPaneLines(bookWithPrecrease(), {
@@ -152,7 +308,9 @@ describe('the pane’s strokes, through Edit’s renderer path', () => {
     expect(rgb(strokes.creases.color, 1)).toBe('111417');
     // No second stroke for a letter: the precrease and the six edges of the border, and nothing else.
     expect(strokes.creases.count).toBe(7);
-    expect([...Array(strokes.creases.count).keys()].map((at) => rgb(strokes.creases.color, at))).not.toContain('ff4d5d');
+    expect(
+      [...Array(strokes.creases.count).keys()].map((at) => rgb(strokes.creases.color, at))
+    ).not.toContain('ff4d5d');
     // The step's valley: the tool's line, solid, in the valley colour.
     const instruction = strokes.instruction!;
     expect(instruction.count).toBe(1);
@@ -163,7 +321,11 @@ describe('the pane’s strokes, through Edit’s renderer path', () => {
 
   it('follows the line style and width Edit’s view is set to', () => {
     useWorkspaceStore.setState((state) => ({
-      oristudioCpViewport: { ...state.oristudioCpViewport, lineStyle: 'black-one-dot', lineWidth: 2 },
+      oristudioCpViewport: {
+        ...state.oristudioCpViewport,
+        lineStyle: 'black-one-dot',
+        lineWidth: 2,
+      },
     }));
     const lines = creasePatternPaneLines(bookScene(), {
       display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
@@ -196,7 +358,10 @@ describe('the pane’s strokes, through Edit’s renderer path', () => {
     expect(widthBoost).toBeGreaterThan(1);
     const frame = { ratio, widthBoost };
     // Edit's canvas: its crease width law over the line width its view is set to.
-    const edit = cpCreaseStrokeWidthPx(useWorkspaceStore.getState().oristudioCpViewport.lineWidth ?? 1, frame);
+    const edit = cpCreaseStrokeWidthPx(
+      useWorkspaceStore.getState().oristudioCpViewport.lineWidth ?? 1,
+      frame
+    );
     expect(edit).toBeCloseTo(CP_CREASE_WIDTH_FACTOR * 1.5 * ratio * widthBoost, 9);
     // Fold's pane: the same width on its crease channel, every crease of the pattern at 1×...
     const fold = foldPaneStrokeWidthPx(strokes, frame);

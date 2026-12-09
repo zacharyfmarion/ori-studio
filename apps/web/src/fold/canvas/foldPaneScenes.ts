@@ -25,9 +25,18 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
  * Pure: no React, no store, no renderer.
  */
 import type { Point } from '../../lib/geometry';
-import type { PaperItem, PaperLineItem, PaperLineRole, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
+import type {
+  PaperItem,
+  PaperLineItem,
+  PaperLineRole,
+  PaperScene,
+  ScenePoint,
+} from '../../lib/paper/paperScene';
 import { creaseRuns, runEnds, type CreaseRun } from '../../cp-workspace/folded/foldedCreaseRuns';
-import { foldedFlatPaperScene, type FoldedFlatPaperSceneOptions } from '../../cp-workspace/folded/foldedFlatScene';
+import {
+  foldedFlatPaperScene,
+  type FoldedFlatPaperSceneOptions,
+} from '../../cp-workspace/folded/foldedFlatScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { FoldDirection } from '../document/foldSequenceDocument';
 import type {
@@ -36,8 +45,14 @@ import type {
   FoldScene,
   FoldSceneCrease,
   FoldSceneCreaseMark,
+  FoldStateScene,
 } from '../engine/foldEngineWire';
-import { applyIsometry, FOLD_USER_PER_UNIT, foldUnitToScenePx, toPoint } from './foldCanvasGeometry';
+import {
+  applyIsometry,
+  FOLD_USER_PER_UNIT,
+  foldUnitToScenePx,
+  toPoint,
+} from './foldCanvasGeometry';
 import type { FoldInstructionLine } from './foldCreasePatternLines';
 
 /** The pane toggles on the viewport toolbar (the design's "Step creases | Precreases"). */
@@ -75,9 +90,13 @@ function withoutFlatCreases(scene: PaperScene): PaperScene {
  * camera"), so a turn-over takes a square sheet from x ∈ [0, 1] to [−1, 0]
  * and a quarter turn swings it round the corner. Shown as it is, either would
  * leave the camera on empty ground; shifted by `c − V(c)` for the sheet's
- * middle `c`, the model turns over in place, as paper does on a table.
+ * middle `c`, the model turns over in place, as paper does on a table. A 3D
+ * state's scene carries the same view, so its pane turns about the same point.
  */
-export function foldedDisplayOffset(scene: FoldScene, sheet: readonly (readonly [number, number])[]): Point {
+export function foldedDisplayOffset(
+  scene: Pick<FoldScene, 'view_transform'>,
+  sheet: readonly (readonly [number, number])[]
+): Point {
   const xs = sheet.map(([x]) => x);
   const ys = sheet.map(([, y]) => y);
   const middle = xs.length
@@ -87,8 +106,10 @@ export function foldedDisplayOffset(scene: FoldScene, sheet: readonly (readonly 
   return { x: middle.x - seen.x, y: middle.y - seen.y };
 }
 
-const shifted = (offset: Point) => (point: Point): ScenePoint =>
-  foldUnitToScenePx({ x: point.x + offset.x, y: point.y + offset.y });
+const shifted =
+  (offset: Point) =>
+  (point: Point): ScenePoint =>
+    foldUnitToScenePx({ x: point.x + offset.x, y: point.y + offset.y });
 
 /**
  * A spread as the folded pane applies it to an engine scene, so that it draws
@@ -135,7 +156,11 @@ export function foldedPaneScene(
   spread: LayerSpreadOptions | null = null,
   connected?: PreparedConnectedSpread
 ): PaperScene {
-  const painted = foldedFlatPaperScene(scene, { ...foldedPanePlacement(offset, spread), connected, live: true });
+  const painted = foldedFlatPaperScene(scene, {
+    ...foldedPanePlacement(offset, spread),
+    connected,
+    live: true,
+  });
   return display.precreases ? painted : withoutFlatCreases(painted);
 }
 
@@ -177,6 +202,8 @@ export interface FoldPaneCreaseLine {
   line: readonly [Point, Point];
   letter: FoldLetter;
   hidden?: true;
+  /** A crease to be left open (flat), as Collapse sets one: the flat crease's pen, never a fold's. */
+  open?: true;
 }
 
 /**
@@ -192,8 +219,14 @@ export function withFoldCreases(
   offset: Point = ORIGIN
 ): PaperScene {
   if (creases.length === 0) return scene;
-  const items = creases.map(({ line: [a, b], letter, hidden }) =>
-    lineItem(hidden ? 'diagram-hidden' : diagramRole(letter), a, b, undefined, offset)
+  const items = creases.map(({ line: [a, b], letter, hidden, open }) =>
+    lineItem(
+      hidden ? 'diagram-hidden' : open ? 'aux' : diagramRole(letter),
+      a,
+      b,
+      undefined,
+      offset
+    )
   );
   return { ...scene, items: [...scene.items, ...items] };
 }
@@ -236,6 +269,11 @@ export interface FoldPendingCreases {
   folded: readonly FoldPaneCreaseLine[];
   /** On the crease pattern, in sheet coordinates, each by its letter from the front. */
   creasePattern: readonly FoldInstructionLine[];
+  /**
+   * Drawn over a landed preview's crease pattern too, not only until one
+   * lands: Collapse's creases set, which are what its preview changes.
+   */
+  overLanded?: true;
 }
 
 /** What a tool's preview draws as creases on the folded pane (`withPreviewCreases`). */
@@ -276,7 +314,9 @@ export function withPreviewCreases(
   const waiting = withFoldCreases(scene, pending ?? [], offset);
   if (vertex || !action) return waiting;
   const along = withFoldLine(waiting, action.line, action.direction, offset);
-  return second ? withFoldLine(along, second, action.direction === 'valley' ? 'mountain' : 'valley', offset) : along;
+  return second
+    ? withFoldLine(along, second, action.direction === 'valley' ? 'mountain' : 'valley', offset)
+    : along;
 }
 
 /** Which creases a state's crease pattern shows, and which of them are the instruction. */
@@ -300,7 +340,10 @@ export interface FoldPaneCreaseOptions {
 }
 
 /** Whether a crease or a crease mark made at `madeAt` is the step's own: made after the state it folds from. */
-export function madeByStep(madeAt: number, { step, since }: Pick<FoldPaneCreaseOptions, 'step' | 'since'>): boolean {
+export function madeByStep(
+  madeAt: number,
+  { step, since }: Pick<FoldPaneCreaseOptions, 'step' | 'since'>
+): boolean {
   return step > 0 && madeAt > (since ?? step - 1) && madeAt <= step;
 }
 
@@ -319,15 +362,21 @@ export type FoldPaneCrease =
   | { as: 'fold'; letter: FoldLetter }
   | { as: 'flat'; letter: FoldLetter | null };
 
-export function foldPaneCrease(crease: FoldSceneCrease, options: FoldPaneCreaseOptions): FoldPaneCrease | null {
+export function foldPaneCrease(
+  crease: FoldSceneCrease,
+  options: FoldPaneCreaseOptions
+): FoldPaneCrease | null {
   const { display, instruction } = options;
   if (crease.kind === 'border') return { as: 'edge' };
   // The step's own creases are its instruction: the ink of what they are now
   // would say the same line twice.
-  const instructs = instruction ? instruction.has(crease.id) : display.stepCreases && madeByStep(crease.made_at, options);
+  const instructs = instruction
+    ? instruction.has(crease.id)
+    : display.stepCreases && madeByStep(crease.made_at, options);
   if (instructs && crease.letter) return { as: 'instruction', letter: crease.letter };
   // A folded crease always has a letter; one without is drawn as context, as a flat one is.
-  if (crease.kind === 'flat' || !crease.letter) return display.precreases ? { as: 'flat', letter: crease.letter } : null;
+  if (crease.kind === 'flat' || !crease.letter)
+    return display.precreases ? { as: 'flat', letter: crease.letter } : null;
   return { as: 'fold', letter: crease.letter };
 }
 
@@ -345,13 +394,18 @@ export function foldPaneMark(
 ): Extract<FoldPaneCrease, { as: 'instruction' | 'flat' }> | null {
   const { display, step, instruction } = options;
   // A previewed fold's marks are the landed state's newest, whatever the switch.
-  const instructs = instruction ? mark.made_at === step : display.stepCreases && madeByStep(mark.made_at, options);
+  const instructs = instruction
+    ? mark.made_at === step
+    : display.stepCreases && madeByStep(mark.made_at, options);
   if (instructs) return { as: 'instruction', letter: mark.letter };
   return display.precreases ? { as: 'flat', letter: mark.letter } : null;
 }
 
 /** What a crease is drawn as in the paper picture of a crease pattern, or null when it is left out. */
-export function creaseRole(crease: FoldSceneCrease, options: FoldPaneCreaseOptions): PaperLineRole | null {
+export function creaseRole(
+  crease: FoldSceneCrease,
+  options: FoldPaneCreaseOptions
+): PaperLineRole | null {
   return paneCreaseRole(foldPaneCrease(crease, options));
 }
 
@@ -396,16 +450,27 @@ export interface CreasePatternPaperOptions extends Omit<FoldPaneCreaseOptions, '
  * diagram-crease pens, the border over them so a crease that ends on the
  * edge never breaks the outline (`diagramToPaperScene`'s order). The canvas's
  * crease-pattern pane shows the same creases in Edit's inks instead
- * (`creasePatternPaneLines`).
+ * (`creasePatternPaneLines`). It reads only the creases and the crease
+ * marks, which a 3D state's scene has as a flat one's does.
  */
-export function creasePatternPaperScene(scene: FoldScene, options: CreasePatternPaperOptions): PaperScene {
+export function creasePatternPaperScene(
+  scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>,
+  options: CreasePatternPaperOptions
+): PaperScene {
   const { display, step, since } = options;
   const instruction = options.instruction ?? null;
-  const shown: FoldPaneCreaseOptions = { display, step, instruction, ...(since !== undefined ? { since } : {}) };
+  const shown: FoldPaneCreaseOptions = {
+    display,
+    step,
+    instruction,
+    ...(since !== undefined ? { since } : {}),
+  };
   const toScenePx = options.place?.toScenePx ?? foldUnitToScenePx;
   const ring: ScenePoint[] = options.sheet.map(([x, y]) => toScenePx({ x, y }));
   const side = options.side ?? 'front';
-  const items: PaperItem[] = [{ kind: 'face', face: 0, side, rings: [ring], shade: 1, hidden: false }];
+  const items: PaperItem[] = [
+    { kind: 'face', face: 0, side, rings: [ring], shade: 1, hidden: false },
+  ];
   const border: PaperLineItem[] = [];
   const aux: PaperLineItem[] = [];
   const folds: PaperLineItem[] = [];
@@ -428,7 +493,12 @@ export function creasePatternPaperScene(scene: FoldScene, options: CreasePattern
     else folds.push(item);
   }
   // Context under the folds, the instruction's dashes over both.
-  items.push(...aux, ...folds.filter((item) => !isDiagram(item)), ...folds.filter(isDiagram), ...border);
+  items.push(
+    ...aux,
+    ...folds.filter((item) => !isDiagram(item)),
+    ...folds.filter(isDiagram),
+    ...border
+  );
   const xs = ring.map(([x]) => x);
   const ys = ring.map(([, y]) => y);
   return {
@@ -451,7 +521,10 @@ function isDiagram(item: PaperLineItem): boolean {
 const ON_LINE = 1e-9;
 
 /** Which ends of an aux crease lie on the sheet's edge, where erode pulls them back. */
-function onSheetEnds(crease: { from: Point; to: Point }, sheet: readonly (readonly [number, number])[]): [boolean, boolean] {
+function onSheetEnds(
+  crease: { from: Point; to: Point },
+  sheet: readonly (readonly [number, number])[]
+): [boolean, boolean] {
   return [onSheetEdge(crease.from, sheet), onSheetEdge(crease.to, sheet)];
 }
 
@@ -485,6 +558,12 @@ function sheetCreaseRuns(
     at.set(vertices[0], from);
     at.set(vertices[1], to);
   }
-  const edges = creases.map(({ vertices: [u, v], from, to }, k) => ({ u, v, from, to, joins: roles[k] === 'aux' }));
+  const edges = creases.map(({ vertices: [u, v], from, to }, k) => ({
+    u,
+    v,
+    from,
+    to,
+    joins: roles[k] === 'aux',
+  }));
   return creaseRuns(edges, (vertex) => onSheetEdge(at.get(vertex)!, sheet), ON_LINE);
 }

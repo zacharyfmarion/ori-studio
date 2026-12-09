@@ -3,6 +3,10 @@
  * in print the lane carries on across a spread, and the lane itself as one
  * smooth curve.
  *
+ * **Stacked pages.** Rows read down each page. The ribbon leaves through the bottom
+ * edge and enters the next top edge at the same x, turning back along the next row.
+ * It can start rounding the exit inside the last picture ({@link roundStackedExit}).
+ *
  * **Spreads.** Pages pair into spreads from the side the first one falls on
  * (`DiagramPageSetup.firstPageSide`). Across a spread the lane leaves the left
  * page at its spine edge and comes into the right page at its spine edge at
@@ -27,8 +31,8 @@
  * **The curve** (Zach, 2026-10-14, choosing "(b4)" of the turns prototyped on
  * his crane: "Beautiful, that looks exactly right"). On a page the lane is one
  * curve with continuous tangent and continuous curvature everywhere — a cubic
- * spline, C2 ({@link solveSpline}) — through every picture's centre in reading
- * order, and through one point in the middle of each turn between two rows
+ * spline, C2 ({@link solveSpline}) — through the pictures in reading order,
+ * normally at their centres, and through one point in the middle of each turn between two rows
  * ({@link LaneTurn}): a step standing in that bend is the turn's middle
  * itself, the lane on level to it where it stands far out ({@link bendFoot}).
  * Where it runs off the paper, over the spine or off the outer edge
@@ -55,8 +59,15 @@
  *
  * Pure.
  */
-import type { DiagramPageSide } from '../document/diagramDocument';
-import { createSpline, solveSpline, splineCurves, splineReach, splineTightest, type Spline } from './laneSpline';
+import type { DiagramPageSetup, DiagramPageSide } from '../document/diagramDocument';
+import {
+  createSpline,
+  solveSpline,
+  splineCurves,
+  splineReach,
+  splineTightest,
+  type Spline,
+} from './laneSpline';
 
 /**
  * The tightest a turn bends where the margin keeps it from a round loop and a
@@ -106,20 +117,29 @@ export interface FlowPagePlan {
   up: boolean;
   /** The page's first row reads right to left; the rows after it turn back, as every flow row does. */
   firstRightToLeft: boolean;
-  /** Where the lane comes in: over the spine from the facing page, over a page turn, or not at all on the first page. */
-  entry: 'spine' | 'turn' | 'none';
-  /** Where it goes: over the spine to the facing page, over a page turn, or nowhere after the last page. */
-  exit: 'spine' | 'turn' | 'none';
+  /** The top edge on stacked pages, the spine or a page turn in a spread, or no entry on the first page. */
+  entry: 'spine' | 'turn' | 'top' | 'none';
+  /** The bottom edge on stacked pages, the spine or a page turn in a spread, or no exit after the last page. */
+  exit: 'spine' | 'turn' | 'bottom' | 'none';
 }
 
 /** The plan of the `pageIndex`th of `pageCount` flow pages of `rows` rows. */
 export function flowPagePlan(
   pageIndex: number,
   pageCount: number,
-  firstPageSide: DiagramPageSide,
+  setup: Pick<DiagramPageSetup, 'firstPageSide' | 'flowContinuation'>,
   rows: number
 ): FlowPagePlan {
-  const side = pageSide(pageIndex, firstPageSide);
+  const side = pageSide(pageIndex, setup.firstPageSide);
+  if (setup.flowContinuation === 'stacked') {
+    return {
+      side,
+      up: false,
+      firstRightToLeft: false,
+      entry: pageIndex === 0 ? 'none' : 'top',
+      exit: pageIndex === pageCount - 1 ? 'none' : 'bottom',
+    };
+  }
   const entry = pageIndex === 0 ? 'none' : side === 'right' ? 'spine' : 'turn';
   const exit = pageIndex === pageCount - 1 ? 'none' : side === 'left' ? 'spine' : 'turn';
   // A left page handing over ends at its spine: its bottom row reads left to right.
@@ -191,6 +211,7 @@ export function flowLane(input: {
   stops: readonly LaneStop[];
   plan: FlowPagePlan;
   pageWidth: number;
+  pageHeight: number;
   margin: number;
   halfWidth: number;
   offPage: number;
@@ -199,7 +220,13 @@ export function flowLane(input: {
   tail?: number;
 }): { lane: Lane; turns: Map<number, LaneTurn>; into: number[] } | null {
   const stops = laneStops(input.stops, input.halfWidth);
-  const course = lanePoints(stops, input);
+  let exit: LanePoint | null = null;
+  if (input.plan.exit === 'bottom' && stops.length > 0) {
+    // The packed row determines the handoff side even if a hand-placed step joins a neighbour's row.
+    exit = { x: stackedEdgeX(input, !input.stops.at(-1)!.rightToLeft), y: input.pageHeight };
+    stops[stops.length - 1] = roundStackedExit(stops.at(-1)!, stops.at(-2), exit, input);
+  }
+  const course = lanePoints(stops, input, exit);
   if (!course) return null;
   const { points, stubIn, stubOut, stopNode } = course;
   const spline = createSpline(points, course.start, course.end);
@@ -221,7 +248,11 @@ export function flowLane(input: {
         at: { x: spline.x[turn.node]!, y: spline.y[turn.node]! },
         curve: turn.node - 1 + offset,
         outward: turn.side > 0 ? 1 : -1,
-        stands: turn.loop ? 'round' : splineReach(spline, turn.from, turn.to, turn.side) - turn.apex > ON_MARGIN ? 'past' : 'margin',
+        stands: turn.loop
+          ? 'round'
+          : splineReach(spline, turn.from, turn.to, turn.side) - turn.apex > ON_MARGIN
+            ? 'past'
+            : 'margin',
         bow: { before: turn.steps[0] * BOW_STEP_MM, after: turn.steps[1] * BOW_STEP_MM },
       },
     ])
@@ -256,7 +287,12 @@ export interface LanePage {
  *   end picture, as across every page turn before (`flowLane`).
  * `halfWidth` is the band's, as {@link flowLane} turns through the stops.
  */
-export function handoverHeight(before: LanePage, after: LanePage, halfWidth: number): number | null {
+export function handoverHeight(
+  before: LanePage,
+  after: LanePage,
+  halfWidth: number
+): number | null {
+  if (before.plan.exit === 'bottom') return null;
   const out = laneStops(before.stops, halfWidth).at(-1);
   const into = laneStops(after.stops, halfWidth)[0];
   if (!out || !into) return null;
@@ -280,6 +316,51 @@ function straight(from: LanePoint, to: LanePoint): LaneCurve {
   return { c1: at(1 / 3), c2: at(2 / 3), to: { ...to } };
 }
 
+/** The same inset on either side of a stacked page break, clear of the page number. */
+function stackedEdgeX(input: Parameters<typeof flowLane>[0], right: boolean): number {
+  const w = input.pageWidth;
+  const inset = Math.min(w / 4, Math.max(w / 8, input.margin + input.halfWidth));
+  return right ? w - inset : inset;
+}
+
+/** Cut the corner between the arriving row and the bottom edge while the ribbon is under the model. */
+function roundStackedExit(
+  last: LaneStop,
+  before: LaneStop | undefined,
+  exit: LanePoint,
+  input: Parameters<typeof flowLane>[0]
+): LaneStop {
+  const box = last.picture;
+  if (!box) return last;
+  let approach: LanePoint;
+  if (!before) {
+    if (input.plan.entry !== 'top') return last; // The diagram starts at this picture.
+    approach = { x: stackedEdgeX(input, input.plan.firstRightToLeft), y: 0 };
+  } else if (before.row !== last.row && !before.bend && !last.bend) {
+    // A one-step final row is approached from the bend between rows.
+    const inset = input.margin + input.halfWidth;
+    approach = {
+      x: before.rightToLeft ? inset : input.pageWidth - inset,
+      y: (before.y + last.y) / 2,
+    };
+  } else {
+    approach = before;
+  }
+  const incoming = Math.hypot(approach.x - last.x, approach.y - last.y);
+  const outgoing = Math.hypot(exit.x - last.x, exit.y - last.y);
+  if (Math.min(incoming, outgoing) < 1e-6) return last;
+  // The midpoint of a quadratic rounding the corner, starting and ending halfway along the shorter leg.
+  const reach = Math.min(incoming, outgoing) / 8;
+  const dx = reach * ((approach.x - last.x) / incoming + (exit.x - last.x) / outgoing);
+  const dy = reach * ((approach.y - last.y) / incoming + (exit.y - last.y) / outgoing);
+  // Keep the crossing in the central half of the drawn picture, including thin or hand-placed models.
+  const rx = Math.min(last.x - box.left, box.right - last.x) / 2;
+  const ry = Math.min(last.y - box.top, box.bottom - last.y) / 2;
+  if (rx <= 0 || ry <= 0) return last;
+  const scale = Math.max(1, Math.hypot(dx / rx, dy / ry));
+  return { ...last, x: last.x + dx / scale, y: last.y + dy / scale };
+}
+
 /**
  * The points the lane's spline runs through, in order, and how it meets the
  * paper's edge: a point at the paper's edge where it comes in over the spine,
@@ -293,7 +374,8 @@ function straight(from: LanePoint, to: LanePoint): LaneCurve {
  */
 function lanePoints(
   stops: readonly LaneStop[],
-  input: Parameters<typeof flowLane>[0]
+  input: Parameters<typeof flowLane>[0],
+  bottomExit: LanePoint | null
 ): {
   points: LanePoint[];
   start: LanePoint | null;
@@ -312,7 +394,12 @@ function lanePoints(
   const points: LanePoint[] = [];
   let [start, end, stubIn, stubOut]: (LanePoint | null)[] = [null, null, null, null];
 
-  if (plan.entry === 'spine' && input.handoverIn !== null) {
+  if (plan.entry === 'top') {
+    const x = stackedEdgeX(input, plan.firstRightToLeft);
+    stubIn = { x, y: -offPage };
+    points.push({ x, y: 0 });
+    start = { x: 0, y: 1 };
+  } else if (plan.entry === 'spine' && input.handoverIn !== null) {
     // In over the spine, at the facing page's height, level.
     const spine = outerLeft ? W : 0;
     const inward = outerLeft ? -1 : 1;
@@ -338,7 +425,13 @@ function lanePoints(
     }
     // Into a step in a bend from its band, or out of one into the next band: on along the band first, where the step
     // stands further out than it stands below or above it.
-    const foot = !before ? null : stop.bend && !before.bend ? bendFoot(before, stop) : before.bend && !stop.bend ? bendFoot(stop, before) : null;
+    const foot = !before
+      ? null
+      : stop.bend && !before.bend
+        ? bendFoot(before, stop)
+        : before.bend && !stop.bend
+          ? bendFoot(stop, before)
+          : null;
     if (foot) points.push(foot);
     const previous = points.at(-1);
     if (previous && Math.hypot(previous.x - stop.x, previous.y - stop.y) < 1e-6) {
@@ -349,7 +442,11 @@ function lanePoints(
     points.push({ x: stop.x, y: stop.y });
   });
 
-  if (plan.exit === 'spine' && input.handoverOut !== null) {
+  if (bottomExit) {
+    points.push(bottomExit);
+    end = { x: 0, y: 1 };
+    stubOut = { x: bottomExit.x, y: bottomExit.y + offPage };
+  } else if (plan.exit === 'spine' && input.handoverOut !== null) {
     const spine = outerLeft ? W : 0;
     const outward = outerLeft ? 1 : -1;
     points.push({ x: spine, y: input.handoverOut });
@@ -388,7 +485,9 @@ function bendFoot(band: LaneStop, step: LaneStop): LanePoint | null {
   if (band.placed || step.placed) return null;
   const across = step.x - band.x;
   const down = Math.abs(step.y - band.y);
-  return Math.abs(across) > LEVEL_FIRST * down ? { x: step.x - Math.sign(across) * down, y: band.y } : null;
+  return Math.abs(across) > LEVEL_FIRST * down
+    ? { x: step.x - Math.sign(across) * down, y: band.y }
+    : null;
 }
 
 /**
@@ -413,28 +512,36 @@ function bendFoot(band: LaneStop, step: LaneStop): LanePoint | null {
  * that near to both sides, the nearer. A packed step in a bend beside a placed
  * one is followed as it is.
  */
-function laneStops(stops: readonly LaneStop[], halfWidth: number): readonly LaneStop[] {
+function laneStops(stops: readonly LaneStop[], halfWidth: number): LaneStop[] {
   return stops.map((stop, n) => {
     const [before, after] = [stops[n - 1], stops[n + 1]];
     if (!stop.bend && !stop.placed) return stop;
     if (stop.bend && !stop.placed && (before?.placed || after?.placed)) return stop;
     const limit = (stop.placed && !stop.bend ? 2 : 1) * halfWidth;
     /** Whether `far`, across the bend this step would move the lane's turn on to, leaves the band room to turn. */
-    const room = (far: LaneStop | undefined, row: number) => !far || far.row === row || Math.abs(far.y - stop.y) >= 2 * halfWidth;
+    const room = (far: LaneStop | undefined, row: number) =>
+      !far || far.row === row || Math.abs(far.y - stop.y) >= 2 * halfWidth;
     /**
      * How far `band`, a step of the band on one side of the row break, is
      * from this step in height, if this step is further toward the bend — the
      * end `earlier`, its row before the break, reads toward — and the turn it
      * moves on to past `far` has room: else none.
      */
-    const level = (band: LaneStop | undefined, earlier: LaneStop | undefined, far: LaneStop | undefined): number => {
+    const level = (
+      band: LaneStop | undefined,
+      earlier: LaneStop | undefined,
+      far: LaneStop | undefined
+    ): number => {
       if (!band || !earlier || band.bend) return Infinity;
       const toward = (stop.x - band.x) * (earlier.rightToLeft ? -1 : 1) > 0;
       const gap = Math.abs(band.y - stop.y);
       return toward && gap < limit && room(far, band.row) ? gap : Infinity;
     };
     // The band before: the one a step in a bend follows, or across the break from the first step of a row.
-    const up = before && (stop.bend ? before.row === stop.row : before.row !== stop.row) ? level(before, before, after) : Infinity;
+    const up =
+      before && (stop.bend ? before.row === stop.row : before.row !== stop.row)
+        ? level(before, before, after)
+        : Infinity;
     // The band after: across the break from a step in a bend, or from the last step of a row.
     const down = after && after.row !== stop.row ? level(after, stop, before) : Infinity;
     if (!Number.isFinite(Math.min(up, down))) return stop;
@@ -501,12 +608,18 @@ function turnsOf(
   const middle = (k: number) => {
     const stop = stops[k];
     if (!stop || stop.bend || stopNode[k] === 0 || stopNode[k] === last) return false;
-    return [stops[k - 1], stops[k + 1]].every((other) => !other || (other.row === stop.row && !other.bend));
+    return [stops[k - 1], stops[k + 1]].every(
+      (other) => !other || (other.row === stop.row && !other.bend)
+    );
   };
   const sideOf = (k: number, row: number, dir: number): BowSide | null => {
     const stop = stops[k];
     if (!stop || stop.row !== row || !middle(k)) return null;
-    const room = stop.picture ? (dir > 0 ? stop.picture.bottom - stop.y : stop.y - stop.picture.top) : MAX_BOW_MM;
+    const room = stop.picture
+      ? dir > 0
+        ? stop.picture.bottom - stop.y
+        : stop.y - stop.picture.top
+      : MAX_BOW_MM;
     const most = Math.floor(Math.max(0, Math.min(MAX_BOW_MM, room)) / BOW_STEP_MM + 1e-9);
     return most > 0 ? { stop: k, node: stopNode[k]!, dir, most } : null;
   };
@@ -588,7 +701,11 @@ function solveTurns(spline: Spline, turns: Turn[]): void {
   const base = Float64Array.from(spline.y);
   // The pictures two turns may bow over: each is bowed for the earlier first, then the later tried.
   const askers = new Map<number, number[]>();
-  turns.forEach((turn, index) => turn.sides.forEach((side) => side && askers.set(side.stop, [...(askers.get(side.stop) ?? []), index])));
+  turns.forEach((turn, index) =>
+    turn.sides.forEach(
+      (side) => side && askers.set(side.stop, [...(askers.get(side.stop) ?? []), index])
+    )
+  );
   const shared = [...askers].filter(([, asking]) => asking.length > 1);
   const owner = new Map(shared.map(([stop, asking]) => [stop, asking[0]!]));
 
@@ -635,7 +752,12 @@ function rounder(a: readonly number[], b: readonly number[]): number {
  * ({@link rounder}); how much it bows in all; and the spline's points and the
  * turns as they stand.
  */
-function solveAll(spline: Spline, turns: Turn[], base: Float64Array, owner: ReadonlyMap<number, number>) {
+function solveAll(
+  spline: Spline,
+  turns: Turn[],
+  base: Float64Array,
+  owner: ReadonlyMap<number, number>
+) {
   spline.y.set(base);
   turns.forEach((turn, index) => {
     turn.usable = [0, 1].map((σ) => {
@@ -669,12 +791,18 @@ function solveAll(spline: Spline, turns: Turn[], base: Float64Array, owner: Read
   solveSpline(spline);
   return {
     shortfalls: turns
-      .map((turn) => (turn.loop ? 0 : Math.max(0, turn.target - splineTightest(spline, turn.from, turn.to))))
+      .map((turn) =>
+        turn.loop ? 0 : Math.max(0, turn.target - splineTightest(spline, turn.from, turn.to))
+      )
       .sort((a, b) => b - a),
     bow: turns.reduce((sum, turn) => sum + turn.steps[0] + turn.steps[1], 0),
     x: Float64Array.from(spline.x),
     y: Float64Array.from(spline.y),
-    turns: turns.map((turn) => ({ u: turn.u, loop: turn.loop, steps: [...turn.steps] as [number, number] })),
+    turns: turns.map((turn) => ({
+      u: turn.u,
+      loop: turn.loop,
+      steps: [...turn.steps] as [number, number],
+    })),
   };
 }
 
@@ -705,14 +833,22 @@ interface Bow {
 function chooseBow(options: readonly Bow[]): Bow | null {
   const enough = options.filter((option) => option.enough);
   if (enough.length > 0) {
-    return enough.reduce((pick, option) => (option.steps < pick.steps || (option.steps === pick.steps && option.radius > pick.radius) ? option : pick));
+    return enough.reduce((pick, option) =>
+      option.steps < pick.steps || (option.steps === pick.steps && option.radius > pick.radius)
+        ? option
+        : pick
+    );
   }
   if (options.length === 0) return null;
   const roundest = Math.max(...options.map((option) => option.roundest));
   const total = (option: Bow) => option.steps * option.which.length;
   return options
     .filter((option) => option.roundest >= roundest - ROUNDER)
-    .reduce((pick, option) => (total(option) < total(pick) || (total(option) === total(pick) && option.radius > pick.radius) ? option : pick));
+    .reduce((pick, option) =>
+      total(option) < total(pick) || (total(option) === total(pick) && option.radius > pick.radius)
+        ? option
+        : pick
+    );
 }
 
 /** One turn's fit and bow search over `spline`, the other turns held as they stand. */
@@ -754,7 +890,8 @@ function turnSolver(spline: Spline, base: Float64Array) {
 
   /** The turn fitted with its sides `which` each bowed by `steps`, the other side not. */
   const tryBow = (turn: Turn, which: readonly (0 | 1)[], steps: number): Fitted => {
-    for (const σ of [0, 1] as const) if (turn.usable[σ]) bow(turn, σ, which.includes(σ) ? steps : 0);
+    for (const σ of [0, 1] as const)
+      if (turn.usable[σ]) bow(turn, σ, which.includes(σ) ? steps : 0);
     return fit(turn);
   };
 
@@ -821,7 +958,10 @@ function turnSolver(spline: Spline, base: Float64Array) {
     const enoughAt = least(meets);
     if (enoughAt !== undefined) return taken(enoughAt, Infinity);
     const roundest = Math.max(...[...tried.values()].map((fitted) => fitted.radius));
-    return taken(least((fitted) => fitted.radius >= roundest - AS_ROUND_MM)!, roundest);
+    return taken(
+      least((fitted) => fitted.radius >= roundest - AS_ROUND_MM)!,
+      roundest
+    );
   };
 
   /**
@@ -836,7 +976,8 @@ function turnSolver(spline: Spline, base: Float64Array) {
     if (enough(turn, unbowed)) return;
     const options: Bow[] = [];
     for (const σ of [0, 1] as const) if (turn.usable[σ]) options.push(bestBow(turn, [σ], unbowed));
-    if (!options.some((option) => option.enough) && turn.usable[0] && turn.usable[1]) options.push(bestBow(turn, [0, 1], unbowed));
+    if (!options.some((option) => option.enough) && turn.usable[0] && turn.usable[1])
+      options.push(bestBow(turn, [0, 1], unbowed));
     const chosen = chooseBow(options);
     tryBow(turn, chosen?.which ?? [], chosen?.steps ?? 0);
   };
@@ -852,7 +993,13 @@ function turnSolver(spline: Spline, base: Float64Array) {
  * where it would leave them, as if `past` grew as `u` does (a turn's outer
  * edge moves out about as far as its middle), or halfway between them.
  */
-function deepestInside(past: (u: number) => number, lo: number, hi: number, pastHi: number, guess: number): number {
+function deepestInside(
+  past: (u: number) => number,
+  lo: number,
+  hi: number,
+  pastHi: number,
+  guess: number
+): number {
   let [inside, outside] = [Number.NaN, hi];
   let [before, beforeValue] = [hi, pastHi];
   let u = Math.min(hi, Math.max(lo, guess));
@@ -867,7 +1014,8 @@ function deepestInside(past: (u: number) => number, lo: number, hi: number, past
     if (!(outside - floor > 1e-12)) break;
     let next = u - (value * (u - before)) / (value - beforeValue);
     [before, beforeValue] = [u, value];
-    if (!(next > floor && next < outside)) next = Number.isNaN(inside) ? Math.max(lo, u - value) : (inside + outside) / 2;
+    if (!(next > floor && next < outside))
+      next = Number.isNaN(inside) ? Math.max(lo, u - value) : (inside + outside) / 2;
     u = next;
   }
   return Number.isNaN(inside) ? lo : inside;
@@ -917,19 +1065,58 @@ export function laneStretch(
   leave: LaneBox,
   reach: LaneBox
 ): LaneSpot[] | null {
-  const [first, last] = [(into[from] ?? Number.NaN) + 1, into[to] ?? Number.NaN];
+  return clippedStretch(lane, into[from]! + 1, into[to]!, leave, reach);
+}
+
+/** The edge-to-stop curves on the paper, optionally clipped to the visible ribbon outside the picture. */
+export function pageEdgeStretch(
+  page: NonNullable<ReturnType<typeof flowLane>>,
+  side: 'entry' | 'exit',
+  picture: LaneBox | null
+): LaneSpot[] | null {
+  // Omit the bleed stub. If the row faces away from the outer edge, there are no curves on that side.
+  return side === 'exit'
+    ? clippedStretch(page.lane, page.into.at(-1)! + 1, page.lane.curves.length - 2, picture, null)
+    : clippedStretch(page.lane, 1, page.into[0]!, null, picture);
+}
+
+/** The longer visible ribbon between two pictures across a flow page break. A tie stays with the next step. */
+export function pageBreakStretch(
+  outgoing: NonNullable<ReturnType<typeof flowLane>>,
+  leave: LaneBox,
+  incoming: NonNullable<ReturnType<typeof flowLane>>,
+  reach: LaneBox
+): { side: 'exit' | 'entry'; stretch: LaneSpot[] } | null {
+  const exit = pageEdgeStretch(outgoing, 'exit', leave);
+  const entry = pageEdgeStretch(incoming, 'entry', reach);
+  if (exit && (!entry || exit.at(-1)!.s > entry.at(-1)!.s + 1e-6))
+    return { side: 'exit', stretch: exit };
+  return entry ? { side: 'entry', stretch: entry } : null;
+}
+
+/** Sample these curves up to the picture edges. An end without a picture is already at the paper edge. */
+function clippedStretch(
+  lane: Lane,
+  first: number,
+  last: number,
+  leave: LaneBox | null,
+  reach: LaneBox | null
+): LaneSpot[] | null {
   if (!(first <= last) || first < 0 || last >= lane.curves.length) return null;
-  const at = (curve: number, t: number) => curvePoint(curveStart(lane, curve), lane.curves[curve]!, t);
-  const holds = (box: LaneBox, p: LanePoint) => p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom;
+  const at = (curve: number, t: number) =>
+    curvePoint(curveStart(lane, curve), lane.curves[curve]!, t);
+  const holds = (box: LaneBox, p: LanePoint) =>
+    p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom;
   const run: (LanePoint & { curve: number; t: number })[] = [];
   for (let curve = first; curve <= last; curve += 1) {
-    for (let n = curve === first ? 0 : 1; n <= STRETCH_SAMPLES; n += 1) run.push({ ...at(curve, n / STRETCH_SAMPLES), curve, t: n / STRETCH_SAMPLES });
+    for (let n = curve === first ? 0 : 1; n <= STRETCH_SAMPLES; n += 1)
+      run.push({ ...at(curve, n / STRETCH_SAMPLES), curve, t: n / STRETCH_SAMPLES });
   }
   // Where it first reaches the one picture, and before that last leaves the other.
-  let reached = run.findIndex((p) => holds(reach, p));
+  let reached = reach ? run.findIndex((p) => holds(reach, p)) : -1;
   if (reached < 0) reached = run.length - 1;
-  let left = reached;
-  while (left > 0 && !holds(leave, run[left]!)) left -= 1;
+  let left = leave ? reached : 0;
+  while (leave && left > 0 && !holds(leave, run[left]!)) left -= 1;
   /** Where the lane crosses `box`'s edge between sample `i`, inside it or not as `inside` says, and the next. */
   const edge = (i: number, box: LaneBox, inside: boolean): LanePoint => {
     const [a, b] = [run[i]!, run[i + 1]!];
@@ -942,13 +1129,20 @@ export function laneStretch(
     }
     return at(b.curve, (lo + hi) / 2);
   };
-  const start = left < reached && holds(leave, run[left]!) ? edge(left, leave, true) : run[left]!;
-  const end = reached > left && holds(reach, run[reached]!) ? edge(reached - 1, reach, false) : run[reached]!;
+  const start =
+    leave && left < reached && holds(leave, run[left]!) ? edge(left, leave, true) : run[left]!;
+  const end =
+    reach && reached > left && holds(reach, run[reached]!)
+      ? edge(reached - 1, reach, false)
+      : run[reached]!;
   const points = [start, ...run.slice(left + 1, reached), end].map(({ x, y }) => ({ x, y }));
   const spots: LaneSpot[] = [];
   for (const point of points) {
     const previous = spots.at(-1);
-    spots.push({ ...point, s: previous ? previous.s + Math.hypot(point.x - previous.x, point.y - previous.y) : 0 });
+    spots.push({
+      ...point,
+      s: previous ? previous.s + Math.hypot(point.x - previous.x, point.y - previous.y) : 0,
+    });
   }
   return spots;
 }

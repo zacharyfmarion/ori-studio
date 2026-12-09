@@ -43,7 +43,10 @@ const LINKED_POSE_ICONS: Partial<Record<DiagramLinkedPoseActionId, LucideIcon>> 
 };
 
 /** The verbs Edit order… comes before: the spread's and the reset, which end the bar. */
-const AFTER_LAYER_ORDER: ReadonlySet<DiagramLinkedPoseActionId> = new Set(['spread-layers', 'reset']);
+const AFTER_LAYER_ORDER: ReadonlySet<DiagramLinkedPoseActionId> = new Set([
+  'spread-layers',
+  'reset',
+]);
 
 /**
  * A linked step's Pose verbs, for the step detail's toolbar: how the step
@@ -80,7 +83,8 @@ export function DiagramLinkedPoseControls({
     mode,
     action: actions.find((action) => action.id === SHOW_AS_ACTION[mode]),
   })).filter(
-    (entry): entry is { mode: DiagramShowAs; action: DiagramLinkedPoseAction } => entry.action !== undefined
+    (entry): entry is { mode: DiagramShowAs; action: DiagramLinkedPoseAction } =>
+      entry.action !== undefined
   );
   const verbs = actions.filter((action) => LINKED_POSE_ICONS[action.id]);
   // Before the spread and the reset, or last when the bar has neither.

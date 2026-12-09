@@ -15,8 +15,17 @@ import type { TFunction } from 'i18next';
 import type { NoticeAction } from '../../components/ui/Notice';
 import type { FoldNoOpening, FoldReverseKind } from '../engine/foldEngineReverseWire';
 import type { FoldSinkKind, FoldSinkRefusalCode } from '../engine/foldEngineSinkWire';
-import type { FoldCrossSection, FoldEngineRefused, FoldFix, FoldFlap, FoldRefusalCode } from '../engine/foldEngineWire';
+import type {
+  FoldCrossSection,
+  FoldEngineRefused,
+  FoldFix,
+  FoldFlap,
+  FoldNearMissCause,
+  FoldRefusalCode,
+} from '../engine/foldEngineWire';
+import { FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
 import { flapNumbers, sameFlap } from './crossSection';
+import { formatFoldAngleDegrees } from './foldAngleWindow';
 import type { FoldKind, FoldSinkToolId } from './foldToolCatalog';
 import {
   extentExtraActions,
@@ -66,6 +75,12 @@ export interface FoldFixVerbs extends FoldVertexFixVerbs, FoldExtentFixVerbs {
   useMovingPoint?: () => void;
   /** A reverse fold with only the flaps its drawn line crosses (`reverse/reverseSeedFix`). */
   useNarrowerSeed?: () => void;
+  /**
+   * Set the Fold angle row to a fix's angle, with the letter the op then
+   * stores where it names one: a stop where paper meets paper, or a fold
+   * that stands the other way (`stop_at`, `opposite_direction` with `to`).
+   */
+  foldTo?: (to: { kind?: 'valley' | 'mountain'; angle: number }) => void;
 }
 
 export interface FoldRefusalNoticeModel {
@@ -116,6 +131,8 @@ export interface FoldRefusalContext {
    * the section's flaps. The notice offers them.
    */
   narrowerSeed?: readonly number[];
+  /** A fold blocked at every angle: what is in its way, in plain words, which the notice says (`fold/tools/foldAngleWindow`). */
+  inTheWay?: string;
 }
 
 /**
@@ -123,7 +140,9 @@ export interface FoldRefusalContext {
  * chips and the picker number them, so "Flap 2" in a fix is the chip that
  * reads Flap 2 — whichever flaps the engine listed, in whatever order.
  */
-export function sectionFlapNames(section: FoldCrossSection | null): Pick<FoldRefusalContext, 'flapNumber' | 'flapOf'> {
+export function sectionFlapNames(
+  section: FoldCrossSection | null
+): Pick<FoldRefusalContext, 'flapNumber' | 'flapOf'> {
   const flaps = section?.flaps ?? [];
   const numbers = flapNumbers(section, flaps.length);
   return {
@@ -137,22 +156,56 @@ export function sectionFlapNames(section: FoldCrossSection | null): Pick<FoldRef
   };
 }
 
-function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext): { title: string; text: string } {
+function words(
+  t: TFunction,
+  refused: FoldRefused,
+  context: FoldRefusalContext
+): { title: string; text: string } {
   const { refusal } = refused;
   switch (refusal.code) {
     case 'pleat_failed':
-      return { title: t('tools:fold.pleat.refusedTitle', 'The pleat cannot fold here'), text: refusal.reason === 'lines'
-          // Either end can move (Swap), so two lines that refuse are one line.
-          ? t('tools:fold.pleat.linesApart', 'The mountain and valley lines must be apart. Pick two different lines.')
-          : refusal.reason === 'limit'
-            ? t('tools:fold.pleat.limit', 'There are too many layer arrangements to resolve this pleat. Select a smaller flap.')
-            : t('tools:fold.pleat.blocked', 'Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.') };
+      return {
+        title: t('tools:fold.pleat.refusedTitle', 'The pleat cannot fold here'),
+        text:
+          refusal.reason === 'lines'
+            ? // Either end can move (Swap), so two lines that refuse are one line.
+              t(
+                'tools:fold.pleat.linesApart',
+                'The mountain and valley lines must be apart. Pick two different lines.'
+              )
+            : refusal.reason === 'limit'
+              ? t(
+                  'tools:fold.pleat.limit',
+                  'There are too many layer arrangements to resolve this pleat. Select a smaller flap.'
+                )
+              : t(
+                  'tools:fold.pleat.blocked',
+                  'Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.'
+                ),
+      };
     case 'repeat_failed':
-      return { title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'), text: t('panels:fold.repeat.rebuildRequired', 'The saved repeat no longer matches this state. Update it from its source steps.') };
-    case 'return_target_invalid': case 'return_state_unavailable': case 'return_source_changed':
-    case 'return_unavailable': case 'return_sheet_mismatch': case 'return_limit': case 'return_material':
-    case 'return_order': case 'return_pose': case 'return_arrangement': case 'return_invalid_state':
-      return { title: t('panels:fold.return.failureTitle', 'Cannot unfold'), text: foldReturnFailure(t, refusal.code) };
+      return {
+        title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'),
+        text: t(
+          'panels:fold.repeat.rebuildRequired',
+          'The saved repeat no longer matches this state. Update it from its source steps.'
+        ),
+      };
+    case 'return_target_invalid':
+    case 'return_state_unavailable':
+    case 'return_source_changed':
+    case 'return_unavailable':
+    case 'return_sheet_mismatch':
+    case 'return_limit':
+    case 'return_material':
+    case 'return_order':
+    case 'return_pose':
+    case 'return_arrangement':
+    case 'return_invalid_state':
+      return {
+        title: t('panels:fold.return.failureTitle', 'Cannot unfold'),
+        text: foldReturnFailure(t, refusal.code),
+      };
     case 'no_moving_side':
       return {
         title: t('tools:fold.refusal.noMovingSide.title', 'Nothing to fold'),
@@ -162,13 +215,19 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
         ),
       };
     case 'near_miss':
+      return nearMissWords(t, refusal.cause);
+    // A 3D fold's pick on paper outside the plane it folds in: the plane of
+    // the paper its line was picked on (plan, "Folding a 3D model").
+    case 'compound_working_plane':
+    case 'not_in_plane':
       return {
-        title: t('tools:fold.refusal.nearMiss.title', 'Too close to a point'),
+        title: t('tools:fold.refusal.pickAgain.title', 'Pick again'),
         text: t(
-          'tools:fold.refusal.nearMiss.text',
-          'The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.'
+          'tools:fold.refusal.notInPlane.text',
+          'That spot is not on the paper being folded. Pick on the paper the line was picked on.'
         ),
       };
+    // A pick on no layer of the moving side.
     case 'witness_not_in_face':
     case 'seed_not_on_moving_side':
       return {
@@ -181,7 +240,10 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'empty_seed':
       return {
         title: t('tools:fold.refusal.emptySeed.title', 'Nothing to fold'),
-        text: t('tools:fold.refusal.emptySeed.text', 'No layer is picked. Pick at least one flap to move.'),
+        text: t(
+          'tools:fold.refusal.emptySeed.text',
+          'No layer is picked. Pick at least one flap to move.'
+        ),
       };
     case 'nothing_stays':
       return {
@@ -197,9 +259,13 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
         title: t('tools:fold.refusal.closureAddsFlaps.title', 'More flaps would move'),
         text:
           refusal.added.length === 1 && only !== undefined
-            ? t('tools:fold.refusal.closureAddsFlaps.textOne', 'Folding these layers moves flap {{number}} too.', {
-                number: context.flapNumber(only),
-              })
+            ? t(
+                'tools:fold.refusal.closureAddsFlaps.textOne',
+                'Folding these layers moves flap {{number}} too.',
+                {
+                  number: context.flapNumber(only),
+                }
+              )
             : t('tools:fold.refusal.closureAddsFlaps.textMany', {
                 count: refusal.added.length,
                 defaultValue_one: 'Folding these layers moves {{count}} more flap too.',
@@ -207,10 +273,30 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
               }),
       };
     }
+    // A precrease through chosen layers (`precrease/precreaseLayers`).
+    case 'layer_not_crossed':
+      return {
+        title: t('tools:fold.refusal.layerNotCrossed.title', 'The line misses a layer'),
+        text: t(
+          'tools:fold.refusal.layerNotCrossed.text',
+          'A chosen layer doesn’t cross the line here, so it can’t be creased. Choose only layers the line crosses.'
+        ),
+      };
+    case 'layers_joined':
+      return {
+        title: t('tools:fold.refusal.layersJoined.title', 'More layers would be creased'),
+        text: t(
+          'tools:fold.refusal.layersJoined.text',
+          'The line crosses a fold that joins these layers to others, so the crease runs on into them. Choose those layers too.'
+        ),
+      };
     case 'layer_order':
       return {
         title: t('tools:fold.refusal.collision.title', 'Collision'),
-        text: t('tools:fold.refusal.collision.text', 'The moving layers would pass through layers in their way.'),
+        text: t(
+          'tools:fold.refusal.collision.text',
+          'The moving layers would pass through layers in their way.'
+        ),
       };
     case 'short_crease':
     case 'thin_piece':
@@ -233,12 +319,18 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'precrease_unfold_moved_more':
       return {
         title: t('tools:fold.refusal.precreaseUnfold.title', 'This precrease cannot unfold'),
-        text: t('tools:fold.refusal.precreaseUnfold.text', 'Unfolding it would move more layers than folding it did.'),
+        text: t(
+          'tools:fold.refusal.precreaseUnfold.text',
+          'Unfolding it would move more layers than folding it did.'
+        ),
       };
     case 'tuck_target_moves':
       return {
         title: t('tools:fold.refusal.tuckTarget.title', 'The layer to tuck under would move'),
-        text: t('tools:fold.refusal.tuckTarget.text', 'Pick a layer that stays put to tuck the flap against.'),
+        text: t(
+          'tools:fold.refusal.tuckTarget.text',
+          'Pick a layer that stays put to tuck the flap against.'
+        ),
       };
     // A line located from references that do not name paper of this state.
     case 'point_off_paper':
@@ -305,7 +397,10 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
       if (cap) return foldCapWords(t, cap, refusal.code.startsWith('import_') ? 'step' : 'fold');
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
-        text: t('tools:fold.refusal.unsupported.text', 'This version of Ori Studio cannot fold it as it is stored.'),
+        text: t(
+          'tools:fold.refusal.unsupported.text',
+          'This version of Ori Studio cannot fold it as it is stored.'
+        ),
       };
     }
     // A stored step this build cannot fold as it is, an Import CP step among
@@ -331,6 +426,10 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'import_order_open':
     case 'import_witness_not_in_face':
     case 'import_relation_one_face':
+    case 'import_needs_up':
+    case 'import_folds_in_3d':
+    case 'import_not_foldable_3d':
+    case 'import_3d_no_order':
     case 'import_internal':
     case 'import_unreadable':
     case 'import_folded_form':
@@ -341,7 +440,30 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'import_layer_unavailable':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
-        text: t('tools:fold.refusal.unsupported.text', 'This version of Ori Studio cannot fold it as it is stored.'),
+        text: t(
+          'tools:fold.refusal.unsupported.text',
+          'This version of Ori Studio cannot fold it as it is stored.'
+        ),
+      };
+    // A Collapse's own: its letters at a vertex, or a stretch the paper no longer has.
+    case 'collapse_not_flat_at_vertex':
+      return {
+        title: t('tools:fold.collapse.notFlatTitle', 'These creases don’t fold flat'),
+        text: t(
+          'tools:fold.collapse.notFlat',
+          'The creases at the marked point can’t fold flat with these letters.'
+        ),
+      };
+    case 'collapse_crease_missing':
+    case 'collapse_crease_twice':
+    case 'collapse_empty':
+    case 'collapse_not_finite':
+      return {
+        title: t('tools:fold.collapse.missingTitle', 'A crease is not there'),
+        text: t(
+          'tools:fold.collapse.missing',
+          'A crease this Collapse folds is not on the paper as it was.'
+        ),
       };
     // Compound folds (plan D4), one block per family. A choice still to make
     // reads as the chooser's prompt; a stored one that no longer resolves as
@@ -407,7 +529,10 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
       };
     case 'crimp_no_opening':
       return {
-        title: t('tools:fold.refusal.crimpNoOpening.title', 'This flap cannot open at the second line'),
+        title: t(
+          'tools:fold.refusal.crimpNoOpening.title',
+          'This flap cannot open at the second line'
+        ),
         text: t(
           'tools:fold.refusal.crimpNoOpening.text',
           'Its layers part at the first line, but at the second one of them has ended, or has nothing to turn on. Move the second line, or crimp other flaps.'
@@ -418,7 +543,10 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
         title:
           refusal.kind === 'inside'
             ? t('tools:fold.refusal.crimpInsideInfeasible.title', 'It cannot crimp inside')
-            : t('tools:fold.refusal.crimpOutsideInfeasible.title', 'It cannot crimp round the outside'),
+            : t(
+                'tools:fold.refusal.crimpOutsideInfeasible.title',
+                'It cannot crimp round the outside'
+              ),
         // The other kind is pointed to only when the engine says it lands.
         text: refused.fixes.some((fix) => fix.fix === 'other_kind')
           ? t(
@@ -447,21 +575,23 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
       if (refusal.target === null) {
         return {
           title: t('tools:fold.refusal.tuckNoTarget.title', 'No layer takes the tuck here'),
-          text:
-            under
-              ? t(
-                  'tools:fold.refusal.tuckNoTarget.under',
-                  'No layer that stays can take the flap under it here. Fold it the other way, swap the moving side, or locate another line.'
-                )
-              : t(
-                  'tools:fold.refusal.tuckNoTarget.over',
-                  'No layer that stays can take the flap over it here. Fold it the other way, swap the moving side, or locate another line.'
-                ),
+          text: under
+            ? t(
+                'tools:fold.refusal.tuckNoTarget.under',
+                'No layer that stays can take the flap under it here. Fold it the other way, swap the moving side, or locate another line.'
+              )
+            : t(
+                'tools:fold.refusal.tuckNoTarget.over',
+                'No layer that stays can take the flap over it here. Fold it the other way, swap the moving side, or locate another line.'
+              ),
         };
       }
       return {
         title: under
-          ? t('tools:fold.refusal.tuckInfeasible.titleUnder', 'It cannot be tucked under that layer')
+          ? t(
+              'tools:fold.refusal.tuckInfeasible.titleUnder',
+              'It cannot be tucked under that layer'
+            )
           : t('tools:fold.refusal.tuckInfeasible.titleOver', 'It cannot be tucked over that layer'),
         text: refused.fixes.some((fix) => fix.fix === 'tuck_target')
           ? t(
@@ -500,7 +630,12 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'swivel_fold_wide':
     case 'swivel_inside_free':
       return (
-        vertexRefusalWords(t, refusal, context.vertex ?? vertexContextOf(refusal.code), refused.fixes) ?? invalidWords(t)
+        vertexRefusalWords(
+          t,
+          refusal,
+          context.vertex ?? vertexContextOf(refusal.code),
+          refused.fixes
+        ) ?? invalidWords(t)
       );
     // The sinks'.
     case 'sink_several_points':
@@ -518,7 +653,11 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     // the engine says that one lands.
     case 'no_order':
       if (context.vertex) {
-        return vertexNoOrderWords(t, context.vertex, refused.fixes.some((fix) => fix.fix === 'opposite_direction'));
+        return vertexNoOrderWords(
+          t,
+          context.vertex,
+          refused.fixes.some((fix) => fix.fix === 'opposite_direction')
+        );
       }
       if (context.kind === 'sink') return sinkNoOrderWords(t, refused, context.sink?.tool ?? null);
       return invalidWords(t);
@@ -541,6 +680,179 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'mark_on_crease':
     case 'marks_overlap':
       return extentRefusalWords(t, refusal.code, context.extent?.mode ?? null);
+    // A step that needs flat paper on a model standing out of flat
+    // (`implementation-plans/fold-3d-folds.md`, D6).
+    case 'placed_parent':
+      return {
+        title: t('tools:fold.refusal.placedParent.title', 'Needs flat paper'),
+        text: t(
+          'tools:fold.refusal.placedParent.text',
+          'Fold or unfold every flap until the model lies flat.'
+        ),
+      };
+    // A fold that stops short of flat, or of paper standing out of flat
+    // (plan, "Folding a 3D model").
+    case 'squash_working_plane':
+      return {
+        title: t('tools:fold.refusal.squashPlane.title', 'Pick a two-layer flap'),
+        text: t(
+          'tools:fold.refusal.squashPlane.text',
+          'Use a flap with a folded hinge on one flat or raised panel.'
+        ),
+      };
+    case 'squash_clearance':
+      return {
+        title: t('tools:fold.refusal.squashClearance.title', 'The flap needs more room'),
+        text: t(
+          'tools:fold.refusal.squashClearance.text',
+          'The flap would cross the marked paper as it opens or closes. Move that paper out of its path.'
+        ),
+      };
+    case 'fold_paper_held':
+      return {
+        title: t('tools:fold.refusal.paperHeld.title', 'This part is still joined'),
+        text: t(
+          'tools:fold.refusal.paperHeld.text',
+          'This part is still joined along the marked crease, so it can’t fold on this line.'
+        ),
+      };
+    case 'compound_clearance':
+    case 'fold_sweeps_through_paper':
+    case 'standing_paper_pierces':
+    case 'edge_on_contact':
+      return {
+        title:
+          context.inTheWay ?? t('tools:fold.refusal.paperInTheWay.title', 'Paper is in the way'),
+        text: t(
+          'tools:fold.refusal.paperInTheWay.text',
+          'The moving paper would pass through other paper. Fold less far, or fold that paper out of the way first.'
+        ),
+      };
+    case 'folds_past_flat':
+      return {
+        title: t('tools:fold.refusal.pastFlat.title', 'It would fold past flat'),
+        text: t(
+          'tools:fold.refusal.pastFlat.text',
+          'A crease would turn beyond folded flat. Fold less far.'
+        ),
+      };
+    case 'invalid_turn':
+      return {
+        title: t('tools:fold.refusal.noTurn.title', 'Nothing to fold'),
+        text: t(
+          'tools:fold.refusal.noTurn.text',
+          'This angle doesn’t turn the paper. Pick another angle.'
+        ),
+      };
+    case 'tuck_needs_full_turn':
+    case 'tuck_needs_flat_landing':
+      return {
+        title: t('tools:fold.refusal.tuckFlat.title', 'A tuck folds flat'),
+        text: t(
+          'tools:fold.refusal.tuckFlat.text',
+          'A tuck lays its paper flat between layers. Fold all the way flat, moving only paper that lies in one plane.'
+        ),
+      };
+    case 'crease_not_hinge':
+      return {
+        title: t('tools:fold.refusal.notHinge.title', 'Not this flap’s crease'),
+        text: t(
+          'tools:fold.refusal.notHinge.text',
+          'That crease doesn’t join this flap to the paper that stays. Pick the flap the crease turns.'
+        ),
+      };
+    // A shape standing out of flat that paper cannot take: through itself,
+    // its creases not closing around a point, or too near one plane to tell.
+    case 'local_crossing':
+    case 'faces_cross':
+    case 'interleaving':
+    case 'wall':
+    case 'edit_crossing':
+    case 'edit_seed':
+    case 'edit_seed_unordered':
+    case 'plane_order':
+      return {
+        title: t('tools:fold.refusal.paperThrough.title', 'Paper would pass through paper'),
+        text: t(
+          'tools:fold.refusal.paperThrough.text',
+          'No way of stacking the layers keeps the paper from passing through itself here.'
+        ),
+      };
+    case 'vertex_closure':
+    case 'loop_not_closed':
+    case 'vertex_indeterminate':
+    case 'flat_foldability':
+      return {
+        title: t('tools:fold.refusal.notClosing.title', 'The creases can’t meet here'),
+        text: t(
+          'tools:fold.refusal.notClosing.text',
+          'At these angles the creases around a point don’t close up, so stiff paper can’t take this shape.'
+        ),
+      };
+    case 'tolerance_window_closed':
+    case 'open_in_one_plane':
+      return {
+        title: t('tools:fold.refusal.nearFlat.title', 'Too close to flat'),
+        text: t(
+          'tools:fold.refusal.nearFlat.text',
+          'The paper would lie too near another layer to tell the two apart. Pick an angle further from flat.'
+        ),
+      };
+    // A fold whose paper that stayed ends flat off the table, with no side
+    // named to face up (D5): a stored step that names none, or a tool's fold
+    // with no pick to read one from (one with a pick is asked again with
+    // that side, `needsUpRetry`).
+    case 'needs_up':
+      return {
+        title: t('tools:fold.refusal.needsUp.title', 'Can’t tell which side faces up'),
+        text: t(
+          'tools:fold.refusal.needsUp.text',
+          'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.'
+        ),
+      };
+    // A stored step whose side to face up names paper it is not on, which no tool offers:
+    // as stored, it cannot fold.
+    case 'up_not_in_face':
+      return {
+        title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
+        text: t(
+          'tools:fold.refusal.unsupported.text',
+          'This version of Ori Studio cannot fold it as it is stored.'
+        ),
+      };
+    // A stored 3D turn (`rotate-3d`) whose parent now lies flat, after an edit above it: no
+    // tool offers one there, and flat paper keeps no tilt. Placed paper's twin is
+    // `placed_parent`; on flat paper Rotate and Turn over do what a turn can.
+    case 'flat_parent':
+      return {
+        title: t('tools:fold.refusal.flatParent.title', 'Needs a 3D model'),
+        text: t(
+          'tools:fold.refusal.flatParent.text',
+          'The model lies flat here, so it can’t turn in 3D. Delete this step, or use Rotate or Turn over instead.'
+        ),
+      };
+    // A shape standing out of flat the engine itself could not make valid: a
+    // defect, nothing a folder asked for by name.
+    case 'open_unknown_crease':
+    case 'open_not_folded':
+    case 'face_map':
+    case 'hinge_mismatch':
+    case 'plane_off_placement':
+    case 'order_unknown_face':
+    case 'order_missing_pairs':
+    case 'order_across_planes':
+    case 'no_faces':
+    case 'faces_unresolved':
+    case 'disconnected':
+    case 'non_crease_join':
+    case 'interior_cut':
+      return {
+        title: t('tools:fold.refusal.invalid.title', 'This fold cannot be made'),
+        text: t(
+          'tools:fold.refusal.invalidShape.text',
+          'It would not land on a shape paper can take.'
+        ),
+      };
     // The sheet, and a state the engine itself could not make valid: nothing
     // a folder asked for by name, so nothing to say beyond that it cannot be.
     // With them, a pick that names nothing and a defect.
@@ -589,7 +901,11 @@ function invalidWords(t: TFunction): { title: string; text: string } {
  * open or closed sink pushes in, or the unsink pulls out. The other kind of
  * sink is pointed to only when the engine says it lands.
  */
-function sinkNoOrderWords(t: TFunction, refused: FoldRefused, tool: FoldSinkToolId | null): { title: string; text: string } {
+function sinkNoOrderWords(
+  t: TFunction,
+  refused: FoldRefused,
+  tool: FoldSinkToolId | null
+): { title: string; text: string } {
   if (tool === 'unsink') {
     return {
       title: t('tools:fold.refusal.sinkNoOrder.unsinkTitle', 'The point cannot come back out here'),
@@ -622,7 +938,10 @@ function choiceNeededWords(
     case 'opening':
       return {
         title: t('tools:fold.refusal.chooseOpening.title', 'Choose how it opens'),
-        text: t('tools:fold.refusal.chooseOpening.text', 'The flap opens more than one way. Pick one to fold.'),
+        text: t(
+          'tools:fold.refusal.chooseOpening.text',
+          'The flap opens more than one way. Pick one to fold.'
+        ),
       };
     case 'completion':
       return {
@@ -668,7 +987,11 @@ export function sinkRefusalTitle(t: TFunction, code: FoldSinkRefusalCode): strin
 }
 
 /** A sink's refusal (`foldEngineSinkWire.ts`'s codes), in a folder's words; a precondition each but the last. */
-function sinkWords(t: TFunction, refused: FoldRefused, code: FoldSinkRefusalCode): { title: string; text: string } {
+function sinkWords(
+  t: TFunction,
+  refused: FoldRefused,
+  code: FoldSinkRefusalCode
+): { title: string; text: string } {
   const { refusal } = refused;
   const title = sinkRefusalTitle(t, code);
   switch (code) {
@@ -678,8 +1001,10 @@ function sinkWords(t: TFunction, refused: FoldRefused, code: FoldSinkRefusalCode
         title,
         text: t('tools:fold.refusal.sinkSeveralPoints.text', {
           count: flaps,
-          defaultValue_one: '{{count}} point lies on the tip side, and a sink takes one. Pick the point to sink.',
-          defaultValue_other: '{{count}} points lie on the tip side, and a sink takes one. Pick the point to sink.',
+          defaultValue_one:
+            '{{count}} point lies on the tip side, and a sink takes one. Pick the point to sink.',
+          defaultValue_other:
+            '{{count}} points lie on the tip side, and a sink takes one. Pick the point to sink.',
         }),
       };
     }
@@ -729,6 +1054,41 @@ function sinkWords(t: TFunction, refused: FoldRefused, code: FoldSinkRefusalCode
         text: t(
           'tools:fold.refusal.unsinkNotSunk.text',
           'Nothing sunk lies inside the paper along this line. Locate the ring a sink left, and pick the sunk point inside it.'
+        ),
+      };
+  }
+}
+
+/**
+ * Why a line that nearly runs through points cannot fold (`NearMissCause`),
+ * in a folder's words. Only a `band` near miss passes beside a point; the
+ * other two run through points the line cannot be lined up with exactly.
+ */
+function nearMissWords(t: TFunction, cause: FoldNearMissCause): { title: string; text: string } {
+  switch (cause) {
+    case 'snap_ambiguous':
+      return {
+        title: t('tools:fold.refusal.nearMiss.notInLine.title', 'Points not quite in line'),
+        text: t(
+          'tools:fold.refusal.nearMiss.notInLine.text',
+          'The line runs through points of the paper that are not quite in a straight line, so it cannot go through all of them exactly.'
+        ),
+      };
+    case 'snap_changes_side':
+      return {
+        title: t('tools:fold.refusal.nearMiss.tooClose.title', 'Points too close together'),
+        text: t(
+          'tools:fold.refusal.nearMiss.tooClose.text',
+          'The points this line runs through are too close together to set its direction: lined up with them exactly, it would swing past another point of the paper.'
+        ),
+      };
+    // `band`: the line passes beside a point.
+    default:
+      return {
+        title: t('tools:fold.refusal.nearMiss.title', 'Too close to a point'),
+        text: t(
+          'tools:fold.refusal.nearMiss.text',
+          'The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.'
         ),
       };
   }
@@ -796,7 +1156,11 @@ function otherWayLabel(t: TFunction, kind: FoldRefusalContext['kind']): string {
  * A pick-a-flap fix's button, in the words of the fold it narrows: the flap
  * by its number on screen, or — one the section does not show — as this flap.
  */
-function pickFlapLabel(t: TFunction, kind: FoldRefusalContext['kind'], number: number | null): string {
+function pickFlapLabel(
+  t: TFunction,
+  kind: FoldRefusalContext['kind'],
+  number: number | null
+): string {
   if (number === null) return pickThisFlapLabel(t, kind);
   switch (kind) {
     case 'reverse':
@@ -829,7 +1193,11 @@ function pickThisFlapLabel(t: TFunction, kind: FoldRefusalContext['kind']): stri
 }
 
 /** The other kind's button: a reverse fold's, or a crimp's. */
-function otherKindLabel(t: TFunction, kind: FoldRefusalContext['kind'], other: FoldReverseKind): string {
+function otherKindLabel(
+  t: TFunction,
+  kind: FoldRefusalContext['kind'],
+  other: FoldReverseKind
+): string {
   if (kind === 'crimp') {
     return other === 'inside'
       ? t('tools:fold.fix.insideCrimpInstead', 'Inside crimp instead')
@@ -860,10 +1228,18 @@ function tuckTargetLabel(t: TFunction, context: FoldRefusalContext, face: number
  * stays square to (O7) until the point lands exactly on the edge. A sink's
  * is the line square to its point's centre line, at the same depth.
  */
-function lineFixLabel(t: TFunction, fix: FoldUseLineFix, kind: FoldRefusalContext['kind']): string {
+function lineFixLabel(
+  t: TFunction,
+  fix: FoldUseLineFix,
+  kind: FoldRefusalContext['kind'],
+  code: FoldRefusalCode
+): string {
+  // A near miss's landmark: the line moved through the point it passes beside.
+  if (code === 'near_miss') return t('tools:fold.fix.foldThroughPoint', 'Fold through the point');
   if (kind === 'sink' && !fix.step) return t('tools:fold.fix.useSquareLine', 'Use the square line');
   // A swivel whose edge ends before it would turn: the plain fold along the bisector lays it on the line.
-  if (kind === 'vertex' && !fix.step) return t('tools:fold.fix.foldOntoLine', 'Fold the edge onto the line instead');
+  if (kind === 'vertex' && !fix.step)
+    return t('tools:fold.fix.foldOntoLine', 'Fold the edge onto the line instead');
   const line = fix.step?.op.line;
   if (line?.via !== 'axiom') return t('tools:fold.fix.useLine', 'Use the landmark line');
   return line.axiom === 7
@@ -875,14 +1251,21 @@ function fixActions(
   t: TFunction,
   fix: FoldFix,
   position: number,
+  code: FoldRefusalCode,
   context: FoldRefusalContext,
   verbs: FoldFixVerbs
 ): NoticeAction[] {
   const disabled = context.readOnly;
   // A vertex fold's fixes are its own buttons, the other direction among them.
-  const vertex = context.vertex ? vertexFixActions(t, fix, position, disabled, context.vertex, verbs) : null;
+  const vertex = context.vertex
+    ? vertexFixActions(t, fix, position, disabled, context.vertex, verbs)
+    : null;
   if (vertex) return vertex;
   switch (fix.fix) {
+    // The layers a chosen precrease's line joins to its own come only with a
+    // refusal the tools never ask for: they crease them with the chosen ones.
+    case 'include_layers':
+      return [];
     case 'include_flaps': {
       const [only] = fix.flaps;
       if (only === undefined) return [];
@@ -891,7 +1274,9 @@ function fixActions(
           id: `include-${position}`,
           label:
             fix.flaps.length === 1
-              ? t('tools:fold.fix.includeFlap', 'Include flap {{number}}', { number: context.flapNumber(only) })
+              ? t('tools:fold.fix.includeFlap', 'Include flap {{number}}', {
+                  number: context.flapNumber(only),
+                })
               : t('tools:fold.fix.includeFlaps', {
                   count: fix.flaps.length,
                   defaultValue_one: 'Include the {{count}} flap',
@@ -902,8 +1287,34 @@ function fixActions(
         },
       ];
     }
-    case 'opposite_direction':
-      return [{ id: `other-way-${position}`, label: otherWayLabel(t, context.kind), run: verbs.foldOtherWay, disabled }];
+    case 'opposite_direction': {
+      // A fold that stands stores `to`, the angle as far the other way:
+      // `foldOtherWay` keeps the angle, so it would store the wrong one. The
+      // Fold angle row takes it, its letter and its angle (plan D7, #676).
+      const { foldTo } = verbs;
+      if (fix.to) {
+        const to = fix.to;
+        if (!foldTo) return [];
+        return [
+          {
+            id: `other-way-${position}`,
+            label: t('tools:fold.fix.otherWayTo', 'Fold the other way, to {{angle}}', {
+              angle: formatFoldAngleDegrees(to.angle),
+            }),
+            run: () => foldTo(to),
+            disabled,
+          },
+        ];
+      }
+      return [
+        {
+          id: `other-way-${position}`,
+          label: otherWayLabel(t, context.kind),
+          run: verbs.foldOtherWay,
+          disabled,
+        },
+      ];
+    }
     case 'pick_flap':
       // The engine may list only some of the section's flaps — those that
       // open, those a seed names — so each is numbered by where it is among
@@ -920,7 +1331,12 @@ function fixActions(
       });
     case 'use_line':
       return [
-        { id: `line-${position}`, label: lineFixLabel(t, fix, context.kind), run: () => verbs.useLine(fix), disabled },
+        {
+          id: `line-${position}`,
+          label: lineFixLabel(t, fix, context.kind, code),
+          run: () => verbs.useLine(fix),
+          disabled,
+        },
       ];
     case 'other_kind': {
       const { otherKind } = verbs;
@@ -950,6 +1366,24 @@ function fixActions(
     case 'precrease_first':
       // A rabbit ear's or a swivel's, a petal fold's: its tool's button (`vertexFixActions`), above.
       return [];
+    // A 3D fold's stop where paper stands in its way (D2): the Fold angle row
+    // goes there — a fold along a line by the stop's turn, a fold that stands
+    // to the angle and letter it stores (`to`).
+    case 'stop_at': {
+      const { foldTo } = verbs;
+      if (!foldTo) return [];
+      const to = fix.to ?? { angle: fix.turn / FOLD_MAGNITUDE_UNITS_PER_DEGREE };
+      return [
+        {
+          id: `stop-${position}`,
+          label: t('tools:fold.fix.foldTo', 'Fold to {{angle}}, where it touches', {
+            angle: formatFoldAngleDegrees(to.angle),
+          }),
+          run: () => foldTo(to),
+          disabled,
+        },
+      ];
+    }
     case 'other_sink': {
       const { otherSink } = verbs;
       if (!otherSink) return [];
@@ -983,7 +1417,13 @@ export function foldRefusalWords(
   return words(
     t,
     { refusal, fixes: [] },
-    { kind, ...(sink ? { sink } : {}), flapNumber: (flap) => flap + 1, flapOf: null, readOnly: true }
+    {
+      kind,
+      ...(sink ? { sink } : {}),
+      flapNumber: (flap) => flap + 1,
+      flapOf: null,
+      readOnly: true,
+    }
   );
 }
 
@@ -997,11 +1437,17 @@ export function foldRefusalNotice(
     code: refused.refusal.code,
     ...words(t, refused, context),
     actions: [
-      ...refused.fixes.flatMap((fix, position) => fixActions(t, fix, position, context, verbs)),
+      ...refused.fixes.flatMap((fix, position) =>
+        fixActions(t, fix, position, refused.refusal.code, context, verbs)
+      ),
       // What a vertex fold's tools can do where the engine offers no fix.
-      ...(context.vertex ? vertexExtraActions(t, refused.refusal, context.readOnly, context.vertex, verbs) : []),
+      ...(context.vertex
+        ? vertexExtraActions(t, refused.refusal, context.readOnly, context.vertex, verbs)
+        : []),
       // And what the Precrease tool can do with part of a line.
-      ...(context.extent ? extentExtraActions(t, refused.refusal.code, context.extent, context.readOnly, verbs) : []),
+      ...(context.extent
+        ? extentExtraActions(t, refused.refusal.code, context.extent, context.readOnly, verbs)
+        : []),
       // And a point that stays put, where paper that folds lies at its spot.
       ...movingPointActions(t, refused, context, verbs),
       // And a reverse fold that took more flaps than its drawn line crosses.
@@ -1011,7 +1457,11 @@ export function foldRefusalNotice(
 }
 
 /** A reverse fold's button that folds only the flaps its drawn line crosses, when those land it. */
-function narrowerSeedActions(t: TFunction, context: FoldRefusalContext, verbs: FoldFixVerbs): NoticeAction[] {
+function narrowerSeedActions(
+  t: TFunction,
+  context: FoldRefusalContext,
+  verbs: FoldFixVerbs
+): NoticeAction[] {
   const { useNarrowerSeed } = verbs;
   const flaps = context.narrowerSeed ?? [];
   const [only] = flaps;
@@ -1030,7 +1480,12 @@ function narrowerSeedActions(t: TFunction, context: FoldRefusalContext, verbs: F
 }
 
 /** A point that stays put: the button that takes the point at its spot on paper that folds, when one lands the fold. */
-function movingPointActions(t: TFunction, refused: FoldRefused, context: FoldRefusalContext, verbs: FoldFixVerbs): NoticeAction[] {
+function movingPointActions(
+  t: TFunction,
+  refused: FoldRefused,
+  context: FoldRefusalContext,
+  verbs: FoldFixVerbs
+): NoticeAction[] {
   const { useMovingPoint } = verbs;
   if (refused.refusal.code !== 'mover_stays' || !context.movingPoint || !useMovingPoint) return [];
   return [

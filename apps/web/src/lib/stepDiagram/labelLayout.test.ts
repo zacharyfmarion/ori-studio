@@ -229,7 +229,9 @@ describe('what a letter keeps clear of', () => {
     const at: [number, number] = [1, 1];
     const shifted = { width: 1, height: 1, centre: [2.5, 2.5] as const };
     expect(sideOf(only(placeLabels(mark(at, 'P'), UNIT, overlay)), overlay(at))).toEqual([1, -1]);
-    expect(sideOf(only(placeLabels(mark(at, 'P'), shifted, overlay)), overlay(at))).toEqual([-1, 1]);
+    expect(sideOf(only(placeLabels(mark(at, 'P'), shifted, overlay)), overlay(at))).toEqual([
+      -1, 1,
+    ]);
   });
 
   // The canvas has no edge and no number: a letter at a corner keeps the

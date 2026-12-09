@@ -194,9 +194,8 @@ export async function runCpExactSolve(
 ): Promise<CpExactSolveResult> {
   const descriptor = options.run;
   if (!descriptor) return solveStaged(input, options, null);
-  return withCpExactSolveRun(
-    { ...descriptor, cancellable: solveIsCancellable(options) },
-    (live) => solveStaged(input, options, live.runId)
+  return withCpExactSolveRun({ ...descriptor, cancellable: solveIsCancellable(options) }, (live) =>
+    solveStaged(input, options, live.runId)
   );
 }
 
@@ -254,12 +253,22 @@ async function solveOnSession(
       // Repeating it for a staged progress label would spend the budget twice.
       const result = await solver.solveExactToFold(
         inputJson,
-        stageOptionsJson(options, remainingSolveBudget(options.timeoutSeconds, elapsed(startedAt) / 1000), true)
+        stageOptionsJson(
+          options,
+          remainingSolveBudget(options.timeoutSeconds, elapsed(startedAt) / 1000),
+          true
+        )
       );
       const outcome = classifyCpExactSolve(result.solved, 'refinement');
-      return complete({ outcome, fold: outcome.kind === 'solved' ? result.fold : null,
-        previewFold: outcome.kind === 'ambiguous' ? result.fold : result.partial_fold,
-        durationMs: elapsed(startedAt) }, options);
+      return complete(
+        {
+          outcome,
+          fold: outcome.kind === 'solved' ? result.fold : null,
+          previewFold: outcome.kind === 'ambiguous' ? result.fold : result.partial_fold,
+          durationMs: elapsed(startedAt),
+        },
+        options
+      );
     }
     const geometryStartedAt = Date.now();
     const geometry = await solver.solveExact(
@@ -385,10 +394,7 @@ function stageSeconds(solved: CpExactSolvedGraph, stageStartedAt: number): numbe
  * distribution can be read separately for pinned and unpinned solves. A count,
  * bucketed — never which vertices, which would be geometry.
  */
-function complete(
-  run: CpExactSolveResult,
-  options: CpExactSolveRunOptions
-): CpExactSolveResult {
+function complete(run: CpExactSolveResult, options: CpExactSolveRunOptions): CpExactSolveResult {
   const reason = primaryCpExactSolveReason(run.outcome);
   track(ANALYTICS_EVENTS.cpExactSolveCompleted, {
     verdict: verdictOf(run.outcome),

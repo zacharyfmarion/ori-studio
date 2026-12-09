@@ -39,7 +39,10 @@ interface ExportLayerOrdersState {
 export const useExportLayerOrders = create<ExportLayerOrdersState>()(() => ({ byDigest: {} }));
 
 /** The chosen order an Apply hands back, as the session keeps it. */
-export function exportLayerOrderOf(applied: LayerOrderApplied, json: string): ExportLayerOrder['chosen'] {
+export function exportLayerOrderOf(
+  applied: LayerOrderApplied,
+  json: string
+): ExportLayerOrder['chosen'] {
   return { applied, json, key: keyDigest([json], 'xlo1:') };
 }
 
@@ -63,10 +66,15 @@ export function exportLayerOrderAfter(
     case 'applied': {
       const encoded = encodeLayerOrderRecord(answer.applied.record);
       if (!encoded.ok) return null;
-      return { chosen: exportLayerOrderOf(answer.applied, encoded.json), turnDeg: answer.turnDeg ?? kept?.turnDeg ?? 0 };
+      return {
+        chosen: exportLayerOrderOf(answer.applied, encoded.json),
+        turnDeg: answer.turnDeg ?? kept?.turnDeg ?? 0,
+      };
     }
     case 'unchanged':
-      return answer.turnDeg === undefined ? null : { chosen: kept?.chosen ?? null, turnDeg: answer.turnDeg };
+      return answer.turnDeg === undefined
+        ? null
+        : { chosen: kept?.chosen ?? null, turnDeg: answer.turnDeg };
     case 'cancelled':
     case 'busy':
     case 'unavailable':

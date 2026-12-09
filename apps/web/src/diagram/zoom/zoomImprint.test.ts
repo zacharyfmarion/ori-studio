@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from '../annotate/annotationModel';
 import type { DiagramZoomOutline } from '../document/diagramDocument';
-import { IMPRINT_CASES, craneStep, imprintCase } from './zoom.fixtures';
+import { IMPRINT_CASES, craneStep, defaultSpreadStep, imprintCase } from './zoom.fixtures';
 import {
   anchorPoint,
   defaultAnchor,
   faceAt,
   facePlacement,
   faceSpreadMove,
+  faceSpreadSegments,
   fitPlacement,
   holds,
   imprintFrame,
@@ -43,7 +44,10 @@ function insideRing(ring: readonly PicturePoint[]): PicturePoint[] {
   return [
     middle,
     ...[0.3, 0.6, 0.9].flatMap((share) =>
-      ring.map(([x, y]): PicturePoint => [middle[0] + share * (x - middle[0]), middle[1] + share * (y - middle[1])])
+      ring.map(([x, y]): PicturePoint => [
+        middle[0] + share * (x - middle[0]),
+        middle[1] + share * (y - middle[1]),
+      ])
     ),
   ];
 }
@@ -64,7 +68,10 @@ function besideSides(ring: readonly PicturePoint[]): PicturePoint[] {
     return [1 / 3, 1 / 2, 2 / 3].map((t): PicturePoint => {
       const at: PicturePoint = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
       const toward = distance(at, middle) || 1;
-      return [at[0] + (0.5 * (middle[0] - at[0])) / toward, at[1] + (0.5 * (middle[1] - at[1])) / toward];
+      return [
+        at[0] + (0.5 * (middle[0] - at[0])) / toward,
+        at[1] + (0.5 * (middle[1] - at[1])) / toward,
+      ];
     });
   });
 }
@@ -82,7 +89,17 @@ function twoStage(label: string) {
   const on = anchorPoint(s, anchor)!;
   const imprint = imprintFrame(s, anchor, frame)!;
   const landed = landFrame(n, imprint, on)!;
-  return { kase, s, n, frame, anchor, on, imprint, landed, share: distance(landed.centre, kase.truth) / (2 * landed.radius!) };
+  return {
+    kase,
+    s,
+    n,
+    frame,
+    anchor,
+    on,
+    imprint,
+    landed,
+    share: distance(landed.centre, kase.truth) / (2 * landed.radius!),
+  };
 }
 
 describe('a face’s placement', () => {
@@ -94,10 +111,17 @@ describe('a face’s placement', () => {
       const placement = facePlacement(stepFaces, face)!;
       if (placement.reflected) reflected += 1;
       ring.forEach((corner, index) => {
-        expect(distance(placement.apply(corner), stepFaces.unspread[face]![index]!)).toBeLessThan(0.02);
-        expect(distance(placement.invert(stepFaces.unspread[face]![index]!), corner)).toBeLessThan(0.02 / placement.scale);
+        expect(distance(placement.apply(corner), stepFaces.unspread[face]![index]!)).toBeLessThan(
+          0.02
+        );
+        expect(distance(placement.invert(stepFaces.unspread[face]![index]!), corner)).toBeLessThan(
+          0.02 / placement.scale
+        );
       });
-      expect(placement.scale).toBeCloseTo(stepFaces.unspread[face]!.length > 0 ? placement.scale : 0, 9);
+      expect(placement.scale).toBeCloseTo(
+        stepFaces.unspread[face]!.length > 0 ? placement.scale : 0,
+        9
+      );
     });
     // Both sides of the paper show on a folded crane: some faces are placed mirrored.
     expect(reflected).toBeGreaterThan(0);
@@ -115,14 +139,19 @@ describe('a face’s placement', () => {
       const r = (degrees * Math.PI) / 180;
       return paper.map(([x, y]): PicturePoint => {
         const yy = mirrored ? -y : y;
-        return [5 + 2 * (x * Math.cos(r) - yy * Math.sin(r)), -7 + 2 * (x * Math.sin(r) + yy * Math.cos(r))];
+        return [
+          5 + 2 * (x * Math.cos(r) - yy * Math.sin(r)),
+          -7 + 2 * (x * Math.sin(r) + yy * Math.cos(r)),
+        ];
       });
     };
     for (const mirrored of [false, true]) {
       const placement = fitPlacement(paper, turn(37, mirrored))!;
       expect(placement.reflected).toBe(mirrored);
       expect(placement.scale).toBeCloseTo(2, 12);
-      paper.forEach((corner, index) => expect(distance(placement.apply(corner), turn(37, mirrored)[index]!)).toBeLessThan(1e-12));
+      paper.forEach((corner, index) =>
+        expect(distance(placement.apply(corner), turn(37, mirrored)[index]!)).toBeLessThan(1e-12)
+      );
     }
   });
 });
@@ -142,7 +171,9 @@ describe('off and onto the spread', () => {
       // A face's corners go exactly where the stored scene draws them.
       stepFaces.unspread.forEach((ring, face) =>
         ring.forEach((corner, index) =>
-          expect(distance(faceSpreadMove(stepFaces, face, corner), stepFaces.drawn[face]![index]!)).toBeLessThan(1e-9)
+          expect(
+            distance(faceSpreadMove(stepFaces, face, corner), stepFaces.drawn[face]![index]!)
+          ).toBeLessThan(1e-9)
         )
       );
     }
@@ -196,7 +227,9 @@ describe('off and onto the spread', () => {
     const moved = ontoSpread(stepFaces, far);
     // It moves, by no more than the spread moves any corner.
     const most = Math.max(
-      ...stepFaces.unspread.flatMap((ring, face) => ring.map((corner, index) => distance(corner, stepFaces.drawn[face]![index]!)))
+      ...stepFaces.unspread.flatMap((ring, face) =>
+        ring.map((corner, index) => distance(corner, stepFaces.drawn[face]![index]!))
+      )
     );
     expect(distance(moved, far)).toBeGreaterThan(0);
     expect(distance(moved, far)).toBeLessThanOrEqual(most + 1e-9);
@@ -219,15 +252,74 @@ describe('off and onto the spread', () => {
             ];
             if (topUnspread(stepFaces, point) !== null) continue;
             const drawn = ontoSpread(stepFaces, point);
-            if (stepFaces.drawn.some((each) => each.length >= 3 && holds(each, drawn, stepFaces.epsilon))) continue;
+            if (
+              stepFaces.drawn.some(
+                (each) => each.length >= 3 && holds(each, drawn, stepFaces.epsilon)
+              )
+            )
+              continue;
             // Taken off the spread and back, it lands where it was: a centre dropped there stays.
-            expect(distance(ontoSpread(stepFaces, offSpread(stepFaces, drawn)), drawn), key).toBeLessThan(1e-9);
+            expect(
+              distance(ontoSpread(stepFaces, offSpread(stepFaces, drawn)), drawn),
+              key
+            ).toBeLessThan(1e-9);
             checked += 1;
           }
         });
       });
       expect(checked, key).toBeGreaterThan(50);
     }
+  });
+});
+
+describe('off and onto a Default spread, whose stored scene keeps only the pieces of each face that show', () => {
+  // Face 0 is folded over face 1; the stored scene draws its pieces first, by number, not back to front.
+  const [top, bottom] = [0, 1];
+  const spread = () => paperFacesOf(defaultSpreadStep())!;
+  const middle: PicturePoint = [50, 25];
+  // Where the spread draws the top face's point there: 2 px right of it and below.
+  const drawnOnTop: PicturePoint = [52, 27];
+
+  it('finds the face on top unspread by level, whatever order the stored scene draws the pieces in', () => {
+    const s = spread();
+    expect(s.pieces.map(({ face }) => face)).toEqual([top, top, bottom, bottom]);
+    expect(s.order).toEqual([bottom, top]);
+    expect(topUnspread(s, middle)).toBe(top);
+  });
+
+  it('take a point onto the spread and back off it by the move of the face on top there', () => {
+    const s = spread();
+    expect(distance(ontoSpread(s, middle), drawnOnTop)).toBeLessThan(1e-9);
+    expect(distance(offSpread(s, drawnOnTop), middle)).toBeLessThan(1e-9);
+  });
+
+  it('keep a centre dropped where the top face alone is drawn, and settle one in a strip the spread opened on the top face', () => {
+    const s = spread();
+    // The top face's far corner, past the bottom face's drawn ring: it stays.
+    const corner: PicturePoint = [98, 48];
+    expect(distance(ontoSpread(s, offSpread(s, corner)), corner)).toBeLessThan(1e-9);
+    // In the strip along the left where the bottom face shows: on the top face, by the gap the spread opened, 4 px each way.
+    const strip: PicturePoint = [2, 25];
+    expect(topDrawn(s, strip)).toBe(bottom);
+    const settled = ontoSpread(s, offSpread(s, strip));
+    expect(topDrawn(s, settled)).toBe(top);
+    expect(distance(settled, [6, 29])).toBeLessThan(1e-9);
+  });
+
+  it('lands a frame drawn over the top face on that face’s paper, on the same fold unspread, and back', () => {
+    const [s, unspread] = [spread(), paperFacesOf(defaultSpreadStep({ spread: false }))!];
+    const across = (from: StepFaces, to: StepFaces, frame: DiagramZoomOutline) => {
+      const anchor = defaultAnchor(from, frame)!;
+      return landFrame(to, imprintFrame(from, anchor, frame)!, anchorPoint(from, anchor)!)!;
+    };
+    // Anchored on the bottom face, the backmost, which reaches outside the frame.
+    expect(defaultAnchor(s, { centre: drawnOnTop, radius: 10 })).toBe(bottom);
+    expect(
+      distance(across(s, unspread, { centre: drawnOnTop, radius: 10 }).centre, middle)
+    ).toBeLessThan(1e-9);
+    expect(
+      distance(across(unspread, s, { centre: middle, radius: 10 }).centre, drawnOnTop)
+    ).toBeLessThan(1e-9);
   });
 });
 
@@ -345,15 +437,30 @@ describe('the default anchor (Z9)', () => {
     const ranked = rankedFaces(stepFaces);
     expect(ranked.indexOf(14)).toBeLessThan(ranked.indexOf(33));
     // A larger face at the same level would come first.
-    const grown = { ...stepFaces, paper: stepFaces.paper.map((ring, face) => (face === 33 ? ring.map(([x, y]): PicturePoint => [x * 1.01, y * 1.01]) : ring)) };
+    const grown = {
+      ...stepFaces,
+      paper: stepFaces.paper.map((ring, face) =>
+        face === 33 ? ring.map(([x, y]): PicturePoint => [x * 1.01, y * 1.01]) : ring
+      ),
+    };
     expect(rankedFaces(grown).indexOf(33)).toBeLessThan(rankedFaces(grown).indexOf(14));
   });
 
   /** Two faces side by side on one paper, 10 units a side, placed as they lie: `back` at the back unless said. */
   function twoFaces(levels: [number, number] = [1, 0]): StepFaces {
     const rings: PicturePoint[][] = [
-      [[0, 0], [10, 0], [10, 10], [0, 10]],
-      [[10, 0], [20, 0], [20, 10], [10, 10]],
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ],
+      [
+        [10, 0],
+        [20, 0],
+        [20, 10],
+        [10, 10],
+      ],
     ];
     return {
       kind: 'flat',
@@ -362,8 +469,10 @@ describe('the default anchor (Z9)', () => {
       drawn: rings,
       levels,
       spread: false,
+      clipped: false,
       order: [0, 1],
       pieces: rings.map((ring, face) => ({ face, ring })),
+      creases: [],
       bounds: { minX: 0, minY: 0, maxX: 20, maxY: 10 },
       epsilon: 1e-9,
     };
@@ -384,7 +493,10 @@ describe('the default anchor (Z9)', () => {
     expect(defaultAnchor(twoFaces(), { centre: [10, 5], radius: 30 })).toBe(0);
     const stepFaces = faces('S.none');
     const { minX, minY, maxX, maxY } = stepFaces.bounds;
-    const whole: DiagramZoomOutline = { centre: [(minX + maxX) / 2, (minY + maxY) / 2], radius: Math.hypot(maxX - minX, maxY - minY) };
+    const whole: DiagramZoomOutline = {
+      centre: [(minX + maxX) / 2, (minY + maxY) / 2],
+      radius: Math.hypot(maxX - minX, maxY - minY),
+    };
     expect(defaultAnchor(stepFaces, whole)).toBe(rankedFaces(stepFaces)[0]);
   });
 
@@ -403,7 +515,10 @@ describe('the anchor’s point on a face with no one deepest point', () => {
       ...ring.map((a, index) => {
         const b = ring[(index + 1) % ring.length]!;
         const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-        const t = Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+        const t = Math.max(
+          0,
+          Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy))
+        );
         return distance(point, [a[0] + t * dx, a[1] + t * dy]);
       })
     );
@@ -411,25 +526,82 @@ describe('the anchor’s point on a face with no one deepest point', () => {
   };
   // Box-pleated models are mostly rectangles: every one of these has a ridge of equally deep points.
   const shapes: [string, PicturePoint[], number][] = [
-    ['a nearly square rectangle', [[0, 0], [101, 0], [101, 100], [0, 100]], 50],
-    ['a 2:1 rectangle', [[0, 0], [200, 0], [200, 100], [0, 100]], 50],
-    ['a long thin strip', [[0, 0], [500, 0], [500, 10], [0, 10]], 5],
-    ['a strip on the diagonal', [[0, 0], [10, 0], [360, 350], [350, 350]], 10 / Math.SQRT2 / 2],
-    ['a parallelogram', [[0, 0], [300, 0], [360, 80], [60, 80]], 40],
-    ['a trapezoid', [[0, 0], [400, 0], [340, 90], [60, 90]], 45],
+    [
+      'a nearly square rectangle',
+      [
+        [0, 0],
+        [101, 0],
+        [101, 100],
+        [0, 100],
+      ],
+      50,
+    ],
+    [
+      'a 2:1 rectangle',
+      [
+        [0, 0],
+        [200, 0],
+        [200, 100],
+        [0, 100],
+      ],
+      50,
+    ],
+    [
+      'a long thin strip',
+      [
+        [0, 0],
+        [500, 0],
+        [500, 10],
+        [0, 10],
+      ],
+      5,
+    ],
+    [
+      'a strip on the diagonal',
+      [
+        [0, 0],
+        [10, 0],
+        [360, 350],
+        [350, 350],
+      ],
+      10 / Math.SQRT2 / 2,
+    ],
+    [
+      'a parallelogram',
+      [
+        [0, 0],
+        [300, 0],
+        [360, 80],
+        [60, 80],
+      ],
+      40,
+    ],
+    [
+      'a trapezoid',
+      [
+        [0, 0],
+        [400, 0],
+        [340, 90],
+        [60, 90],
+      ],
+      45,
+    ],
   ];
 
-  it.each(shapes)('is found at once on %s, as deep inside it as the face allows to a thousandth of its size', (_label, ring, deepest) => {
-    const started = performance.now();
-    const pole = poleOf(ring);
-    // A box-pleated model has dozens of these on a step: each a few ms at most, even on a slow machine.
-    expect(performance.now() - started).toBeLessThan(100);
-    const xs = ring.map(([x]) => x);
-    const ys = ring.map(([, y]) => y);
-    const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-    expect(depth(ring, pole)).toBeGreaterThanOrEqual(deepest - 1e-3 * size);
-    expect(depth(ring, pole)).toBeLessThanOrEqual(deepest + 1e-9);
-  });
+  it.each(shapes)(
+    'is found at once on %s, as deep inside it as the face allows to a thousandth of its size',
+    (_label, ring, deepest) => {
+      const started = performance.now();
+      const pole = poleOf(ring);
+      // A box-pleated model has dozens of these on a step: each a few ms at most, even on a slow machine.
+      expect(performance.now() - started).toBeLessThan(100);
+      const xs = ring.map(([x]) => x);
+      const ys = ring.map(([, y]) => y);
+      const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      expect(depth(ring, pole)).toBeGreaterThanOrEqual(deepest - 1e-3 * size);
+      expect(depth(ring, pole)).toBeLessThanOrEqual(deepest + 1e-9);
+    }
+  );
 });
 
 describe('a step’s faces', () => {
@@ -438,7 +610,9 @@ describe('a step’s faces', () => {
     expect(stepFaces.kind).toBe('flat');
     expect(stepFaces.spread).toBe(true);
     expect(stepFaces.paper).toHaveLength(44);
-    expect(stepFaces.drawn.every((ring, face) => ring.length === stepFaces.unspread[face]!.length)).toBe(true);
+    expect(
+      stepFaces.drawn.every((ring, face) => ring.length === stepFaces.unspread[face]!.length)
+    ).toBe(true);
     // Read once per picture.
     const step = craneStep('S.affine');
     expect(paperFacesOf(step)).toBe(paperFacesOf(step));
@@ -446,5 +620,93 @@ describe('a step’s faces', () => {
 
   it('are none for a flat capture made before it kept them', () => {
     expect(paperFacesOf(craneStep('S.affine', { faces: false }))).toBeNull();
+  });
+});
+
+describe('a line on a face, where its spread draws it (R3-16b B)', () => {
+  /** A 10-unit square face whose spread pulls its third corner out: a move no one affine map makes. */
+  function warped(triangles?: [number, number, number][]): StepFaces {
+    const unspread: PicturePoint[] = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ];
+    const drawn: PicturePoint[] = [
+      [0, 0],
+      [10, 0],
+      [14, 12],
+      [0, 10],
+    ];
+    return {
+      kind: 'flat',
+      ...(triangles ? { triangles: [triangles] } : {}),
+      paper: [unspread],
+      unspread: [unspread],
+      drawn: [drawn],
+      levels: [0],
+      spread: true,
+      clipped: triangles !== undefined,
+      order: [0],
+      pieces: [{ face: 0, ring: drawn }],
+      creases: [],
+      bounds: { minX: 0, minY: 0, maxX: 14, maxY: 12 },
+      epsilon: 1e-9,
+    };
+  }
+
+  it('under a Default spread, in a piece per triangle it crosses, each moved by its own triangle', () => {
+    const pieces = faceSpreadSegments(
+      warped([
+        [0, 1, 2],
+        [0, 2, 3],
+      ]),
+      0,
+      [5, 0],
+      [5, 10]
+    );
+    // It crosses the diagonal at (5, 5), halfway to the pulled corner: (7, 6) as drawn.
+    expect(pieces).toHaveLength(2);
+    const expected = [
+      [
+        [5, 0],
+        [7, 6],
+      ],
+      [
+        [7, 6],
+        [7, 11],
+      ],
+    ];
+    pieces.forEach((piece, i) =>
+      piece.forEach((point, end) => {
+        expect(point[0]).toBeCloseTo(expected[i]![end]![0]!, 9);
+        expect(point[1]).toBeCloseTo(expected[i]![end]![1]!, 9);
+      })
+    );
+    // One that stays in a triangle is one piece.
+    expect(
+      faceSpreadSegments(
+        warped([
+          [0, 1, 2],
+          [0, 2, 3],
+        ]),
+        0,
+        [6, 1],
+        [9, 2]
+      )
+    ).toHaveLength(1);
+  });
+
+  it('under another spread, in one piece between its moved ends; with none, as it is', () => {
+    const faces = warped();
+    expect(faceSpreadSegments(faces, 0, [5, 0], [5, 10])).toEqual([
+      [faceSpreadMove(faces, 0, [5, 0]), faceSpreadMove(faces, 0, [5, 10])],
+    ]);
+    expect(faceSpreadSegments({ ...faces, spread: false }, 0, [5, 0], [5, 10])).toEqual([
+      [
+        [5, 0],
+        [5, 10],
+      ],
+    ]);
   });
 });

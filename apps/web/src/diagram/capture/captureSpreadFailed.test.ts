@@ -9,26 +9,47 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
-import { DEFAULT_DIAGRAM_STYLE, DEFAULT_LAYER_SPREAD, type DiagramCpRender } from '../document/diagramDocument';
-import { cpDocument, fakeCaptureRuntime, twoSquaresIndex } from './capture.fixtures';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  DEFAULT_LAYER_SPREAD,
+  type DiagramCpRender,
+} from '../document/diagramDocument';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import {
+  BEFORE_HELD_FACES,
+  cpDocument,
+  fakeCaptureRuntime,
+  twoSquaresIndex,
+} from './capture.fixtures';
 import { chooseStepCreases } from './captureCreases';
-import { captureStep, capturedSpreadFailed, type CaptureStepRequest, type CapturedPicture } from './captureFolded';
+import {
+  captureStep,
+  capturedSpreadFailed,
+  type CaptureStepRequest,
+  type CapturedPicture,
+} from './captureFolded';
 import { createCaptureSession, type CaptureSessionDeps } from './captureSession';
 import { poseLinkedStep, type LinkedPoseRequest } from './linkedPose';
 
-const spread = vi.hoisted(() => ({ solveFails: null as Error | null, clipFails: false, solves: 0, released: 0 }));
+const spread = vi.hoisted(() => ({
+  solveFails: null as Error | null,
+  clipFails: false,
+  solves: 0,
+  released: 0,
+}));
 vi.mock('../../layer-spread/prepareConnected', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
-  const { initSync, solve_layer_spread } = await import(
-    '../../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm'
-  );
+  const { initSync, solve_layer_spread } =
+    await import('../../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm');
   const { connectedSpreadSource } = await import('../../cp-workspace/folded/connectedSpreadSource');
   initSync({
-    module: readFileSync(resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')),
+    module: readFileSync(
+      resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')
+    ),
   });
   return {
     prepareConnected: (scene: Parameters<typeof connectedSpreadSource>[0], yUp = false) => {
@@ -42,14 +63,19 @@ vi.mock('../../layer-spread/prepareConnected', async () => {
         return { promise, release };
       }
       const source = connectedSpreadSource(scene, yUp);
-      return { promise: Promise.resolve({ source, solution: solve_layer_spread(source.input) }), release };
+      return {
+        promise: Promise.resolve({ source, solution: solve_layer_spread(source.input) }),
+        release,
+      };
     },
   };
 });
 vi.mock('../../layer-spread/captureConnected', async () => {
   const { connectedPaperScene } = await import('../../layer-spread/connectedScene');
   return {
-    captureConnected: async (scene: import('../../layer-spread/connectedScene').ConnectedPaperScene) => {
+    captureConnected: async (
+      scene: import('../../layer-spread/connectedScene').ConnectedPaperScene
+    ) => {
       if (spread.clipFails) throw new Error('Spread capture worker failed');
       return connectedPaperScene(scene.connected, scene.sheet, true);
     },
@@ -77,7 +103,15 @@ const SPREAD_FLAT: DiagramCpRender = {
 };
 
 function request(render: DiagramCpRender): CaptureStepRequest {
-  return { document: cpDocument(), sheets, scope, render, style: DEFAULT_DIAGRAM_STYLE };
+  return {
+    document: cpDocument(),
+    sheets,
+    scope,
+    render,
+    style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
+  };
 }
 
 function keyOf(captured: CapturedPicture): string {
@@ -109,7 +143,10 @@ describe('a step captured with a Default spread its layers can’t take', () => 
   });
 
   it('keeps a spread it can take, unmarked, as it always did', async () => {
-    const result = await captureStep(fakeCaptureRuntime(), request({ ...FLAT, spread: DEFAULT_CONNECTED_SPREAD }));
+    const result = await captureStep(
+      fakeCaptureRuntime(),
+      request({ ...FLAT, spread: DEFAULT_CONNECTED_SPREAD })
+    );
     if (result.status !== 'captured') throw new Error(`not captured: ${result.status}`);
     expect(capturedSpreadFailed(result.captured)).toBe(false);
     expect(result.source.render).toEqual({ ...FLAT, spread: DEFAULT_CONNECTED_SPREAD });
@@ -131,18 +168,37 @@ describe('a step posed with a Default spread its layers can’t take', () => {
   const document = cpDocument();
   const choice = chooseStepCreases(document, scope, sheets);
   if (choice.status !== 'found') throw new Error('the left region should be found');
-  const pose = (held: ReturnType<typeof session>, render: DiagramCpRender, verb: LinkedPoseRequest) =>
-    poseLinkedStep(held, { document, creases: choice.creases, render, style: DEFAULT_DIAGRAM_STYLE }, verb);
-  const failed = (posed: Awaited<ReturnType<typeof pose>>) => posed.status === 'posed' && capturedSpreadFailed(posed.picture);
+  const pose = (
+    held: ReturnType<typeof session>,
+    render: DiagramCpRender,
+    verb: LinkedPoseRequest
+  ) =>
+    poseLinkedStep(
+      held,
+      { document, creases: choice.creases, startingFace: 1, render, style: DEFAULT_DIAGRAM_STYLE },
+      verb
+    );
+  const failed = (posed: Awaited<ReturnType<typeof pose>>) =>
+    posed.status === 'posed' && capturedSpreadFailed(posed.picture);
 
   it('is folded unspread, its Default spread kept, and solved again by the next pose', async () => {
     const held = session();
     spread.solveFails = LIMIT;
     // Shown folded for the first time: a new flat pose starts spread by Default (13g).
-    const folded = await pose(held, { mode: 'crease-pattern', rotationDeg: 0 }, { verb: 'show-folded' });
+    const folded = await pose(
+      held,
+      { mode: 'crease-pattern', rotationDeg: 0 },
+      { verb: 'show-folded' }
+    );
     if (folded.status !== 'posed') throw new Error(`not posed: ${folded.status}`);
     expect(failed(folded)).toBe(true);
-    expect(folded.render).toEqual({ mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, spread: DEFAULT_LAYER_SPREAD });
+    expect(folded.render).toEqual({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+      foldCase: 1,
+      spread: DEFAULT_LAYER_SPREAD,
+    });
 
     // The failed solve is not kept: the next pose of the same held fold solves again.
     spread.solveFails = null;
@@ -156,7 +212,11 @@ describe('a step posed with a Default spread its layers can’t take', () => {
   it('takes another kind, which needs no solve, from a spread its layers couldn’t take', async () => {
     const held = session();
     spread.solveFails = LIMIT;
-    const folded = await pose(held, { mode: 'crease-pattern', rotationDeg: 0 }, { verb: 'show-folded' });
+    const folded = await pose(
+      held,
+      { mode: 'crease-pattern', rotationDeg: 0 },
+      { verb: 'show-folded' }
+    );
     if (folded.status !== 'posed') throw new Error(`not posed: ${folded.status}`);
     const solvesBefore = spread.solves;
     const affine = await pose(held, folded.render, { verb: 'spread-kind', kind: 'affine' });
@@ -177,15 +237,26 @@ describe('a step posed with a Default spread its layers can’t take', () => {
     };
     const switched = await pose(held, affine, { verb: 'spread-kind', kind: 'connected' });
     expect(failed(switched)).toBe(true);
-    expect(switched).toMatchObject({ status: 'posed', render: { spread: DEFAULT_CONNECTED_SPREAD } });
+    expect(switched).toMatchObject({
+      status: 'posed',
+      render: { spread: DEFAULT_CONNECTED_SPREAD },
+    });
   });
 
   it('turns Spread layers on, kept on, when its layers still can’t be spread', async () => {
     const held = session();
     spread.solveFails = LIMIT;
-    const unspread: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
+    const unspread: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+      foldCase: 1,
+    };
     const on = await pose(held, unspread, { verb: 'spread-layers' });
     expect(failed(on)).toBe(true);
-    expect(on).toMatchObject({ status: 'posed', render: { ...unspread, spread: DEFAULT_LAYER_SPREAD } });
+    expect(on).toMatchObject({
+      status: 'posed',
+      render: { ...unspread, spread: DEFAULT_LAYER_SPREAD },
+    });
   });
 });

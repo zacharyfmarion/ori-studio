@@ -104,14 +104,33 @@ export type StepDiagramPrimitive =
    * against the paper and a camera view against the pen. So it is derived where
    * the picture is drawn, and this stays the one thing both surfaces agree on.
    */
-  | { kind: 'fold-arrow'; out: DiagramArc; hidden?: HiddenStretches }
+  | {
+      kind: 'fold-arrow';
+      out: DiagramArc;
+      hidden?: HiddenStretches;
+      /**
+       * A head the pen's full size however short the arrow is, and a return
+       * that opens as wide as a long arrow's (`arrowheadSize`,
+       * `foldReturnOffset`). Unsaid, both are capped at a share of the arrow's
+       * own chord, so a short motion draws them smaller: References' arrows,
+       * and every Diagram arrow drawn before the choice. The same on every
+       * arrow that carries a filled or a mountain head.
+       */
+      constantHead?: true;
+    }
   /**
    * A fold that is made and kept: the paper goes over along `out` and stays.
    * The head says which way (Yoshizawa–Randlett): a valley fold's is the
    * fold-and-unfold arrow's filled head, a mountain fold's one-sided and
    * hollow. Its size is the drawing's, as the fold arrow's is.
    */
-  | { kind: 'one-way-arrow'; out: DiagramArc; fold: 'valley' | 'mountain'; hidden?: HiddenStretches }
+  | {
+      kind: 'one-way-arrow';
+      out: DiagramArc;
+      fold: 'valley' | 'mountain';
+      hidden?: HiddenStretches;
+      constantHead?: true;
+    }
   /**
    * A fold arrow shaped by hand rather than an arc: its path, tail first, and
    * which fold it says — a valley's or a mountain's head, as a one-way arrow
@@ -126,6 +145,7 @@ export type StepDiagramPrimitive =
       fold: PathArrowFold;
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
+      constantHead?: true;
     }
   /**
    * Push here — a squash, a sink, a reverse fold's push: a straight hollow
@@ -147,6 +167,7 @@ export type StepDiagramPrimitive =
       kinks: number;
       mirrored: boolean;
       hidden?: HiddenStretches;
+      constantHead?: true;
     }
   /**
    * A white arrow (Phase 14f): a hollow band along a path, tail first, with a
@@ -261,7 +282,13 @@ export type StepDiagramPrimitive =
    * sights them from. A convex polygon, in sheet units.
    */
   | { kind: 'region'; corners: readonly (readonly [number, number])[] }
-  | { kind: 'point'; at: readonly [number, number]; style: DiagramPointStyleName; hidden?: HiddenStretches; radius?: number }
+  | {
+      kind: 'point';
+      at: readonly [number, number];
+      style: DiagramPointStyleName;
+      hidden?: HiddenStretches;
+      radius?: number;
+    }
   | { kind: 'label'; at: readonly [number, number]; text: string; style: DiagramPointStyleName };
 
 export interface StepDiagramModel {

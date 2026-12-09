@@ -31,7 +31,9 @@ import {
 
 /** A call as a backend may answer it: at once, as the bridge's calls do, or later. */
 type Answering<Calls> = {
-  [K in keyof Calls]: Calls[K] extends (...args: infer A) => Promise<infer R> ? (...args: A) => R | Promise<R> : never;
+  [K in keyof Calls]: Calls[K] extends (...args: infer A) => Promise<infer R>
+    ? (...args: A) => R | Promise<R>
+    : never;
 };
 
 /** What hosts the session: every call of the contract. Its rejections are envelopes; a refusal is a value it returns. */
@@ -100,25 +102,32 @@ export function createLayerOrderWorkerApi(load: LayerOrderBackendLoader): LayerO
       const trap = trappedOf(error);
       if (!trap) throw error;
       trapped = trap;
-      console.error('[ori-studio] the layer order engine failed mid-call; this worker answers nothing more', error);
+      console.error(
+        '[ori-studio] the layer order engine failed mid-call; this worker answers nothing more',
+        error
+      );
       throw trap;
     }
   };
 
   return {
     open: (source, limits) => call((backend) => backend.open(source, limits)),
-    openShowing: (source, relations, limits) => call((backend) => backend.openShowing(source, relations, limits)),
+    openShowing: (source, relations, limits) =>
+      call((backend) => backend.openShowing(source, relations, limits)),
     restore: (source, record, limits) => call((backend) => backend.restore(source, record, limits)),
     restoreRecord: (record, limits) => call((backend) => backend.restoreRecord(record, limits)),
     openedOn: () => call((backend) => backend.openedOn()),
     openPairs: () => call((backend) => backend.openPairs()),
     constraints: () => call((backend) => backend.constraints()),
     preview: (candidate, limits) => call((backend) => backend.preview(candidate, limits)),
-    previewList: (constraints, limits) => call((backend) => backend.previewList(constraints, limits)),
+    previewList: (constraints, limits) =>
+      call((backend) => backend.previewList(constraints, limits)),
     commit: (constraints, limits) => call((backend) => backend.commit(constraints, limits)),
     order: () => call((backend) => backend.order()),
-    show: (constraints, order, limits) => call((backend) => backend.show(constraints, order, limits)),
-    commitPreview: (token, constraints, limits) => call((backend) => backend.commitPreview(token, constraints, limits)),
+    show: (constraints, order, limits) =>
+      call((backend) => backend.show(constraints, order, limits)),
+    commitPreview: (token, constraints, limits) =>
+      call((backend) => backend.commitPreview(token, constraints, limits)),
     carried: () => call((backend) => backend.carried()),
     removeCarried: (index) => call((backend) => backend.removeCarried(index)),
     clearCarried: () => call((backend) => backend.clearCarried()),
@@ -128,7 +137,8 @@ export function createLayerOrderWorkerApi(load: LayerOrderBackendLoader): LayerO
     relations: () => call((backend) => backend.relations()),
     close: () => call((backend) => backend.close()),
     explain: (candidate, limits) => call((backend) => backend.explain(candidate, limits)),
-    explainList: (constraints, limits) => call((backend) => backend.explainList(constraints, limits)),
+    explainList: (constraints, limits) =>
+      call((backend) => backend.explainList(constraints, limits)),
     countSlice: (limits) => call((backend) => backend.countSlice(limits)),
     position: (by) => call((backend) => backend.position(by)),
     step: (by, direction, limits) => call((backend) => backend.step(by, direction, limits)),

@@ -26,6 +26,8 @@ export type {
   CpFavoriteSurface,
   CreasePatternFoldedFigure,
   CreasePatternFoldedFigureSpread,
+  CreasePatternLineWidth,
+  CreasePatternPngScale,
   CreasePatternSpreadRender,
   DesignMethod,
   DesignTabSource,
@@ -39,6 +41,7 @@ export type {
   DiagramCaptureVia,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,
@@ -49,6 +52,7 @@ export type {
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
@@ -69,6 +73,8 @@ export type {
   DiagramSpreadDirection,
   DiagramSpreadTracking,
   DiagramShowAsVia,
+  DiagramPoseCarryResult,
+  DiagramPoseCarryVia,
   ExportFormat,
   FoldabilityCheckSource,
   FoldCycleDirection,
@@ -76,12 +82,17 @@ export type {
   FoldMode,
   FoldSimulationSource,
   FoldVerdict,
+  HeldFaceVia,
   FoldChoiceKind,
+  FoldRepeatPaper,
   FoldSpreadAction,
   FoldSpreadVia,
   FoldStepAddedOpKind,
+  FoldStepAngle,
+  FoldStepAngleInput,
   FoldStepExtent,
   FoldStepLayerScope,
+  FoldStepPlane,
   FoldStepRotationAmount,
   FoldStepVertexForm,
   FoldStepVia,
@@ -149,6 +160,7 @@ export { trackCommunityLink } from './trackCommunityLink';
 export { trackDesignSentToEdit } from './trackSendToEdit';
 export {
   trackDiagramPictureCaptured,
+  trackDiagramPoseCarried,
   trackDiagramStepShownAs,
   trackDiagramExported,
   trackDiagramPictureExported,
@@ -182,9 +194,21 @@ export {
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export { trackDesktopDownload } from './trackDesktopDownload';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
-export { trackFoldChoiceOffered, trackFoldRefused, trackFoldSpreadChanged, trackFoldStepAdded } from './trackFold';
-export { trackLayerConstraintsDismissed, trackLayerConstraintsNeedAttention } from './trackLayerOrder';
 export {
+  trackFoldChoiceOffered,
+  trackFoldLineRetried,
+  trackFoldRefused,
+  trackFoldSpreadChanged,
+  trackFoldStepAdded,
+} from './trackFold';
+export {
+  trackLayerConstraintsDismissed,
+  trackLayerConstraintsNeedAttention,
+} from './trackLayerOrder';
+export { trackHeldFaceChanged } from './trackHeldFace';
+export {
+  creasePatternLineWidthBucket,
+  creasePatternPngScaleName,
   creasePatternSpreadProperties,
   trackCreasePatternExported,
   type CreasePatternSpreadDrawn,
@@ -213,10 +237,7 @@ export {
 
 export { useAppOpenedEvent } from './useAppOpenedEvent';
 export { useBpPatternNotFoundEvent } from './useBpPatternNotFoundEvent';
-export {
-  useLandingSectionViewedEvents,
-  useLandingViewedEvent,
-} from './useLandingViewedEvent';
+export { useLandingSectionViewedEvents, useLandingViewedEvent } from './useLandingViewedEvent';
 export { useWorkspaceViewedEvent } from './useWorkspaceViewedEvent';
 export { useSettingsSectionViewedEvent } from './useSettingsSectionViewedEvent';
 export {
@@ -225,10 +246,7 @@ export {
 } from './useReferencesWaysExploredEvent';
 export { useSitePageViewedEvent } from './useSitePageViewedEvent';
 
-export {
-  getBootstrapSharedProperties,
-  initializePostHog,
-} from './bootstrap';
+export { getBootstrapSharedProperties, initializePostHog } from './bootstrap';
 export type { BootstrapOptions, PostHogClientLike, PostHogEnvironment } from './bootstrap';
 
 export { clearStableId, getOrCreateStableId, peekStableId } from './stableId';

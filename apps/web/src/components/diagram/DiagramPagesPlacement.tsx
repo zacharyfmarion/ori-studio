@@ -7,7 +7,12 @@ import type { PreparedDiagramPages } from '../../diagram/pages/diagramPages';
 import type { LayoutCell, LayoutPage } from '../../diagram/pages/diagramPageLayout';
 import { printedFrameMm } from '../../diagram/pages/pagePictures';
 import { outsideMarginTag } from '../../diagram/pages/marginLabels';
-import { partBox, type PageBox, type PagePart } from '../../diagram/pages/pagePlacement';
+import {
+  PARTS_TOP_FIRST,
+  partBox,
+  type PageBox,
+  type PagePart,
+} from '../../diagram/pages/pagePlacement';
 import { placementBlocker } from '../../diagram/document/stepPlace';
 import { stepById } from '../../diagram/document/diagramDocument';
 import type { usePagePlacement } from '../../diagram/pages/usePagePlacement';
@@ -58,7 +63,10 @@ export function DiagramPagesPlacement({
   const { t, i18n } = useTranslation();
   // A length in the readout, to a tenth of a mm, as the language writes it: 1.5, or 1,5 in German.
   const tenths = (value: number) =>
-    new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+    new Intl.NumberFormat(i18n.language, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(value);
   const { draft, selected, part } = placement;
   const cell = page.cells.find((c) => c.stepId === selected);
   const document = useWorkspaceStore((s) => s.diagram);
@@ -73,11 +81,17 @@ export function DiagramPagesPlacement({
   const baseCell = local?.cell ?? cell;
   const home = part ? baseCell?.homeParts?.[part] : null;
   const moved = step?.place && part && step.place[part];
-  const size = cell && step && document ? printedFrameMm(step, document.assets, document.style, cell) : null;
+  const size =
+    cell && step && document ? printedFrameMm(step, document.assets, document.style, cell) : null;
   const auto = baseCell?.placed?.auto;
   const autoSize =
     baseCell && step && document
-      ? printedFrameMm(step, document.assets, document.style, auto ? { ...baseCell, ...auto } : baseCell)
+      ? printedFrameMm(
+          step,
+          document.assets,
+          document.style,
+          auto ? { ...baseCell, ...auto } : baseCell
+        )
       : null;
   const labels: Record<PagePart, string> = {
     frame: t('panels:diagram.placement.frame', 'Frame'),
@@ -104,7 +118,9 @@ export function DiagramPagesPlacement({
       )}
       {editable && cell && (
         <>
-          {(['number', 'picture', 'text'] as const)
+          {/* Laid down bottom first, so where parts overlap the one on top takes the press (`partAt`). */}
+          {[...PARTS_TOP_FIRST]
+            .reverse()
             .filter((p) => part !== 'frame' && (p !== 'text' || cell.text.lines.length > 0))
             .map((p) => (
               <div
@@ -128,7 +144,13 @@ export function DiagramPagesPlacement({
                 }}
               />
             ))}
-          {chosen && <div className={styles.selection} data-place-selection={part} style={position(chosen)} />}
+          {chosen && (
+            <div
+              className={styles.selection}
+              data-place-selection={part}
+              style={position(chosen)}
+            />
+          )}
           {part === 'picture' &&
             chosen &&
             (['left', 'middle', 'right'] as const).map((grip, i) => (
@@ -138,7 +160,9 @@ export function DiagramPagesPlacement({
                 aria-hidden="true"
                 className={styles.handle}
                 style={{ left: mm(chosen.x + (chosen.w * i) / 2), top: mm(chosen.y + chosen.h) }}
-                onPointerDown={(event) => placement.start(event, index, local?.cell ?? cell, 'picture', grip)}
+                onPointerDown={(event) =>
+                  placement.start(event, index, local?.cell ?? cell, 'picture', grip)
+                }
                 onPointerMove={placement.move}
                 onPointerUp={placement.end}
                 onPointerCancel={placement.cancel}
@@ -157,7 +181,9 @@ export function DiagramPagesPlacement({
                   aria-hidden="true"
                   className={styles.handle}
                   style={{ left: mm(x), top: mm(y) }}
-                  onPointerDown={(event) => placement.start(event, index, local?.cell ?? cell, 'text', false, grip)}
+                  onPointerDown={(event) =>
+                    placement.start(event, index, local?.cell ?? cell, 'text', false, grip)
+                  }
                   onPointerMove={placement.move}
                   onPointerUp={placement.end}
                   onPointerCancel={placement.cancel}
@@ -166,11 +192,17 @@ export function DiagramPagesPlacement({
                 />
               );
             })}
-          {chosen && ((part === 'picture' && step.place?.scale) || (part === 'text' && step.place?.textWidth)) && (
-            <span className={styles.pin} style={{ left: mm(chosen.x), top: mm(chosen.y) }} aria-hidden="true">
-              <Pin size={10} />
-            </span>
-          )}
+          {chosen &&
+            ((part === 'picture' && step.place?.scale) ||
+              (part === 'text' && step.place?.textWidth)) && (
+              <span
+                className={styles.pin}
+                style={{ left: mm(chosen.x), top: mm(chosen.y) }}
+                aria-hidden="true"
+              >
+                <Pin size={10} />
+              </span>
+            )}
           {home && chosen && (moved || local?.dx || local?.dy) && (
             <>
               <div className={styles.home} style={position(home)} />
@@ -188,7 +220,10 @@ export function DiagramPagesPlacement({
             <>
               <div
                 className={styles.chip}
-                style={{ left: mm(chosen?.x ?? cell.cellMm.x), top: mm((chosen?.y ?? cell.cellMm.y) - 7) }}
+                style={{
+                  left: mm(chosen?.x ?? cell.cellMm.x),
+                  top: mm((chosen?.y ?? cell.cellMm.y) - 7),
+                }}
               >
                 {local.caption && local.captionFrom
                   ? local.pointer?.caption === 'bottom'
@@ -213,7 +248,13 @@ export function DiagramPagesPlacement({
                         y: tenths(local.dy),
                       })}
                 {local.snap?.number && (
-                  <> · {t('panels:diagram.placement.matchStep', '= step {{number}}', { number: local.snap.number })}</>
+                  <>
+                    {' '}
+                    ·{' '}
+                    {t('panels:diagram.placement.matchStep', '= step {{number}}', {
+                      number: local.snap.number,
+                    })}
+                  </>
                 )}
                 {local.caption?.snap === 'picture' && (
                   <> · {t('panels:diagram.placement.matchPicture', '= picture')}</>
@@ -234,7 +275,12 @@ export function DiagramPagesPlacement({
  */
 const liftedCaptions = new Map<string, string>();
 const LIFTED_CAPTIONS_KEPT = 16;
-function liftedCaptionUrl(pages: PreparedDiagramPages, page: number, stepId: string, text: LayoutCell['text']): string {
+function liftedCaptionUrl(
+  pages: PreparedDiagramPages,
+  page: number,
+  stepId: string,
+  text: LayoutCell['text']
+): string {
   const { widthMm, heightMm } = pages.layout.paper;
   const runs = text.lines.map((line) => line.runs.map(({ font, text, xMm }) => [font, text, xMm]));
   const key = JSON.stringify([widthMm, heightMm, text.x, text.firstBaseline, runs]);
@@ -242,16 +288,24 @@ function liftedCaptionUrl(pages: PreparedDiagramPages, page: number, stepId: str
   if (url === undefined) {
     url = composedPageUrl(pages, page, { band: false, only: { stepId, part: 'text' } });
     const oldest = liftedCaptions.keys().next();
-    if (liftedCaptions.size >= LIFTED_CAPTIONS_KEPT && !oldest.done) liftedCaptions.delete(oldest.value);
+    if (liftedCaptions.size >= LIFTED_CAPTIONS_KEPT && !oldest.done)
+      liftedCaptions.delete(oldest.value);
     liftedCaptions.set(key, url);
   }
   return url;
 }
 
-function LiftedPicture({ draft, pages }: { draft: NonNullable<Placement['draft']>; pages: PreparedDiagramPages | null }) {
+function LiftedPicture({
+  draft,
+  pages,
+}: {
+  draft: NonNullable<Placement['draft']>;
+  pages: PreparedDiagramPages | null;
+}) {
   const { base, cell, part, page, dx, dy, factor, pointer, caption } = draft;
   const picture = partBox(cell, 'picture');
-  const only = (part: PagePart) => composedPageUrl(base, page, { band: false, only: { stepId: cell.stepId, part } });
+  const only = (part: PagePart) =>
+    composedPageUrl(base, page, { band: false, only: { stepId: cell.stepId, part } });
   if (caption)
     return (
       <img

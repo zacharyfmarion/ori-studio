@@ -7,17 +7,40 @@ import type {
   LayerSpreadOptions,
 } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { LayerSpreadStarts } from '../../cp-workspace/folded/layerSpreadSettings';
-import { foldEffectiveSpread, foldSpreadStarts, type FoldEffectiveSpread } from '../document/foldStepSpread';
+import {
+  foldEffectiveSpread,
+  foldSpreadStarts,
+  type FoldEffectiveSpread,
+} from '../document/foldStepSpread';
 import { createFoldSequence } from '../document/foldSequenceDocument';
 import { step } from '../document/foldSequence.fixtures';
-import { foldStepSpreadControls, type FoldSpreadSitting, type FoldStepSpreadState } from './foldStepSpreadControls';
+import {
+  foldStepSpreadControls,
+  type FoldSpreadSitting,
+  type FoldStepSpreadState,
+} from './foldStepSpreadControls';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 const depth: DepthSpreadOptions = { kind: 'depth', amount: 0.05, toward: 'down' };
-const affine: AffineSpreadOptions = { kind: 'affine', amount: 0.04, keep: 'top', skew: 1, axisDeg: 81 };
-const starts: LayerSpreadStarts = { connected: DEFAULT_CONNECTED_SPREAD, any: depth, depth, affine: { ...affine, amount: 0.1 } };
+const affine: AffineSpreadOptions = {
+  kind: 'affine',
+  amount: 0.04,
+  keep: 'top',
+  skew: 1,
+  axisDeg: 81,
+};
+const starts: LayerSpreadStarts = {
+  connected: DEFAULT_CONNECTED_SPREAD,
+  any: depth,
+  depth,
+  affine: { ...affine, amount: 0.1 },
+};
 
-function build(effective: FoldEffectiveSpread, state: Partial<FoldStepSpreadState> = {}, changes = true) {
+function build(
+  effective: FoldEffectiveSpread,
+  state: Partial<FoldStepSpreadState> = {},
+  changes = true
+) {
   const set = vi.fn(() => changes);
   const changed = vi.fn();
   let sessions = 0;
@@ -29,7 +52,11 @@ function build(effective: FoldEffectiveSpread, state: Partial<FoldStepSpreadStat
   return { controls, set, changed, sitting };
 }
 
-const on = (spread: LayerSpreadOptions = affine): FoldEffectiveSpread => ({ spread, origin: 'earlier', from: 'fstep-a' });
+const on = (spread: LayerSpreadOptions = affine): FoldEffectiveSpread => ({
+  spread,
+  origin: 'earlier',
+  from: 'fstep-a',
+});
 const off: FoldEffectiveSpread = { spread: null, origin: 'own', from: 'fstep-b' };
 
 describe('a Fold step’s spread controls', () => {
@@ -59,7 +86,10 @@ describe('a Fold step’s spread controls', () => {
     expect(shown.set).toHaveBeenLastCalledWith(depth);
     shown.controls.spread?.keeps.find((keep) => keep.value === 'bottom')?.run();
     expect(shown.set).toHaveBeenLastCalledWith({ ...affine, keep: 'bottom' });
-    expect(shown.changed.mock.calls.map(([change]) => change)).toEqual(['spread_kind', 'spread_keep']);
+    expect(shown.changed.mock.calls.map(([change]) => change)).toEqual([
+      'spread_kind',
+      'spread_keep',
+    ]);
 
     const byDepth = build(on(depth));
     byDepth.controls.spread?.directions.find((direction) => direction.value === 'up-left')?.run();
@@ -119,7 +149,11 @@ function foldStepSpreadControlsWithDefaults() {
   const set = vi.fn(() => true);
   const document = { ...createFoldSequence(), steps: [step('first', null)] };
   const controls = foldStepSpreadControls(
-    { effective: foldEffectiveSpread(document, 'first'), starts: foldSpreadStarts(document, 'first'), hint: undefined },
+    {
+      effective: foldEffectiveSpread(document, 'first'),
+      starts: foldSpreadStarts(document, 'first'),
+      hint: undefined,
+    },
     { t, set, changed: vi.fn(), newSession: () => 1, sitting: { current: null } }
   );
   return { controls, set };
@@ -134,7 +168,10 @@ it('previews a radial reveal as one Fold undo sitting and one analytics event', 
   expect(set).toHaveBeenNthCalledWith(2, { ...DEFAULT_CONNECTED_SPREAD, reveal: [0.4, -0.8] }, 1);
   expect(changed).not.toHaveBeenCalled();
   controls.spread!.commit();
-  expect(changed).toHaveBeenCalledExactlyOnceWith('spread_reveal', { ...DEFAULT_CONNECTED_SPREAD, reveal: [0.4, -0.8] });
+  expect(changed).toHaveBeenCalledExactlyOnceWith('spread_reveal', {
+    ...DEFAULT_CONNECTED_SPREAD,
+    reveal: [0.4, -0.8],
+  });
 });
 
 it('keeps a saved amount while offering the Fold-specific 7% reset', () => {

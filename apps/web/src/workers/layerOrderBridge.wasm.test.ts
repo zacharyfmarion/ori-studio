@@ -56,8 +56,14 @@ function inFrontOf(subject: number, object: number, frontUp: Uint8Array): Int32A
 }
 
 /** The constraint the order on screen breaks on a pair: the lower face in front of the upper. */
-function againstShown(relations: Uint32Array, [a, b]: [number, number], frontUp: Uint8Array): Int32Array {
-  const shown = pairsOf(relations).find(([upper, lower]) => (upper === a && lower === b) || (upper === b && lower === a));
+function againstShown(
+  relations: Uint32Array,
+  [a, b]: [number, number],
+  frontUp: Uint8Array
+): Int32Array {
+  const shown = pairsOf(relations).find(
+    ([upper, lower]) => (upper === a && lower === b) || (upper === b && lower === a)
+  );
   if (!shown) throw new Error(`the order on screen does not relate ${a} and ${b}`);
   const [upper, lower] = shown;
   return inFrontOf(lower, upper, frontUp);
@@ -124,7 +130,9 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
       if (!scene) throw new Error('kabuto has subfaces');
       expect(scene.flipped).toBe(side === 'back');
       expect(scene.subfaces).toHaveLength(opened.spots);
-      scene.subfaces.forEach((subface, i) => expect(spot(stacks, i)).toEqual(subface.faces_top_to_bottom));
+      scene.subfaces.forEach((subface, i) =>
+        expect(spot(stacks, i)).toEqual(subface.faces_top_to_bottom)
+      );
     }
 
     // Preview an open pair's other order: it fits, and nothing is committed.
@@ -141,8 +149,11 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     expect(bridge.layer_oriedita_relations(session)).toEqual(relations);
 
     // Add: the commit lands on the previewed order.
-    const committed: LayerCommitted = bridge.layer_commit(session, candidate, { deadlineMs: 3_000 });
-    if (committed.verdict !== 'committed') throw new Error(`not committed: ${JSON.stringify(committed)}`);
+    const committed: LayerCommitted = bridge.layer_commit(session, candidate, {
+      deadlineMs: 3_000,
+    });
+    if (committed.verdict !== 'committed')
+      throw new Error(`not committed: ${JSON.stringify(committed)}`);
     expect(committed.changed).toEqual(preview.changed);
     expect(committed.stacks).toEqual(preview.stacks);
     expect(committed.open_pairs.length).toBeLessThan(opened.open_pairs.length);
@@ -150,7 +161,12 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
 
     // Apply: the CP bridge folds the order on screen into a solved figure.
     const shown = bridge.layer_oriedita_relations(session);
-    const applied = cp.folded_figure_fold_with_order(source, shown, null, 0) as OristudioCpFoldWithOrderResult;
+    const applied = cp.folded_figure_fold_with_order(
+      source,
+      shown,
+      null,
+      0
+    ) as OristudioCpFoldWithOrderResult;
     if (applied.status !== 'folded') throw new Error(`refused: ${JSON.stringify(applied.refusal)}`);
     expect(applied.snapshot.outcome).toBe('Solved');
     cp.free_folded_figure(applied.handle);
@@ -159,7 +175,8 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     const saved = bridge.layer_save(session);
     if (saved.status !== 'ok') throw new Error(`refused: ${JSON.stringify(saved.refusal)}`);
     const read = readLayerOrderRecord(saved.json);
-    if (typeof read === 'symbol' || !read.ok) throw new Error(`the record does not read: ${String(read)}`);
+    if (typeof read === 'symbol' || !read.ok)
+      throw new Error(`the record does not read: ${String(read)}`);
     expect(read.json).toBe(saved.json);
     expect(read.record.constraints).toHaveLength(1);
     expect(encodeLayerOrderRecord(read.record)).toEqual({ ok: true, json: saved.json });
@@ -171,7 +188,9 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     if (restored.status !== 'ok') throw new Error(`refused: ${JSON.stringify(restored.refusal)}`);
     expect(restored.outcome).toEqual({ kind: 'applied' });
     expect((restored satisfies LayerRestored).constraints).toEqual(candidate);
-    expect(Array.from(restored.saved_faces.status).every((s) => s === SAVED_FACE_INTACT)).toBe(true);
+    expect(Array.from(restored.saved_faces.status).every((s) => s === SAVED_FACE_INTACT)).toBe(
+      true
+    );
     expect(restored.saved_constraints).toEqual([{ status: 'intact' }]);
     expect(Array.from(restored.saved_order).every((s) => s === SAVED_PAIR_KEPT)).toBe(true);
     expect(host.layer_oriedita_relations(restored.session)).toEqual(shown);
@@ -226,7 +245,11 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     // The open's own refusals.
     expect(bridge.layer_open({ ...source, digest: '0000000000000000' })).toEqual({
       status: 'refused',
-      refusal: { code: 'source_digest_mismatch', expected: '0000000000000000', actual: source.digest },
+      refusal: {
+        code: 'source_digest_mismatch',
+        expected: '0000000000000000',
+        actual: source.digest,
+      },
     });
     expect(bridge.layer_open(source, { maxNodes: 0 })).toMatchObject({
       status: 'refused',
@@ -243,10 +266,16 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
 
     // A caller's mistakes throw, by code.
     const [[a]] = pairsOf(opened.open_pairs);
-    expect(thrownCode(() => bridge.layer_preview(session, Int32Array.of(a, a, 1)))).toBe('session_bad_constraint');
-    expect(thrownCode(() => bridge.layer_preview(session, Int32Array.of(a, 1)))).toBe('invalid_input');
+    expect(thrownCode(() => bridge.layer_preview(session, Int32Array.of(a, a, 1)))).toBe(
+      'session_bad_constraint'
+    );
+    expect(thrownCode(() => bridge.layer_preview(session, Int32Array.of(a, 1)))).toBe(
+      'invalid_input'
+    );
     expect(thrownCode(() => bridge.layer_stacks(session, 'up' as 'front'))).toBe('invalid_input');
-    expect(thrownCode(() => bridge.layer_open(source, { deadline: 5 } as never))).toBe('invalid_input');
+    expect(thrownCode(() => bridge.layer_open(source, { deadline: 5 } as never))).toBe(
+      'invalid_input'
+    );
 
     // Close, then use.
     expect(bridge.layer_close(session)).toBe(true);
@@ -263,7 +292,14 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     const summary = cp.document_summary(document) as OristudioCpDocumentSummary;
     const lines = Array.from({ length: summary.line_segments }, (_, index) => index + 1);
     const source = cp.fold_source_of_selection(document, lines, 1) as OristudioCpFoldSource;
-    const figure = cp.folded_figure_fold_selected(document, lines, 1, 'Order5', null, 0) as OristudioCpFoldedFigureResult;
+    const figure = cp.folded_figure_fold_selected(
+      document,
+      lines,
+      1,
+      'Order5',
+      null,
+      0
+    ) as OristudioCpFoldedFigureResult;
     const scene = cp.folded_figure_paper_scene(figure.handle) as OristudioCpFoldedPaperScene | null;
     if (!scene) throw new Error('kabuto has subfaces');
     expect(scene.flipped).toBe(false);
@@ -277,13 +313,19 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     expect(first.opened_on).toEqual({ kind: 'first', timed_out: null });
 
     // Open on Edit's order: the dialog shows what Edit shows, spot for spot.
-    const showing = bridge.layer_open_showing(source, layerOrderSceneRelations(scene), { deadlineMs: 10_000 });
+    const showing = bridge.layer_open_showing(source, layerOrderSceneRelations(scene), {
+      deadlineMs: 10_000,
+    });
     if (showing.status !== 'ok') throw new Error(`refused: ${JSON.stringify(showing.refusal)}`);
     expect(showing.opened_on).toEqual({ kind: 'held', ignored: 0 });
     expect(bridge.layer_opened_on(showing.session)).toEqual({ kind: 'held', ignored: 0 });
     const front = bridge.layer_stacks(showing.session, 'front');
-    scene.subfaces.forEach((subface, i) => expect(spot(front, i)).toEqual(subface.faces_top_to_bottom));
-    expect(thrownCode(() => bridge.layer_open_showing(source, Uint32Array.of(1, 2, 3)))).toBe('invalid_input');
+    scene.subfaces.forEach((subface, i) =>
+      expect(spot(front, i)).toEqual(subface.faces_top_to_bottom)
+    );
+    expect(thrownCode(() => bridge.layer_open_showing(source, Uint32Array.of(1, 2, 3)))).toBe(
+      'invalid_input'
+    );
 
     // Add by the preview: adopted with no search.
     const { session, front_up: frontUp } = showing;
@@ -302,12 +344,18 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     expect(added.stacks).toEqual(preview.stacks);
 
     // A whole list previewed, then added by its token; a stale token searches.
-    const second = againstShown(bridge.layer_oriedita_relations(session), pairsOf(added.open_pairs)[0], frontUp);
+    const second = againstShown(
+      bridge.layer_oriedita_relations(session),
+      pairsOf(added.open_pairs)[0],
+      frontUp
+    );
     const list = Int32Array.from([...candidate, ...second]);
     const listed = bridge.layer_preview_list(session, list, { deadlineMs: 3_000 });
     if (listed.verdict !== 'fits') throw new Error(`no fit: ${JSON.stringify(listed)}`);
     expect(bridge.layer_constraints(session)).toEqual(candidate);
-    const stale = bridge.layer_commit_preview(session, listed.token + 1, list, { deadlineMs: 3_000 });
+    const stale = bridge.layer_commit_preview(session, listed.token + 1, list, {
+      deadlineMs: 3_000,
+    });
     expect(stale).toMatchObject({ verdict: 'committed', adopted: false });
     expect(bridge.layer_constraints(session)).toEqual(list);
 
@@ -329,7 +377,11 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     expect(restored.session).toBe(session);
     expect(restored.outcome).toEqual({ kind: 'clash', constraints: [0, 2] });
     expect(restored.constraints).toEqual(new Int32Array(0));
-    expect(restored.saved_constraints).toEqual([{ status: 'clashing' }, { status: 'intact' }, { status: 'clashing' }]);
+    expect(restored.saved_constraints).toEqual([
+      { status: 'clashing' },
+      { status: 'intact' },
+      { status: 'clashing' },
+    ]);
     expect(restored.carried.map((row) => [row.index, row.status, row.constraint])).toEqual([
       [0, 'clashing', Array.from(candidate)],
       [1, 'intact', Array.from(second)],
@@ -359,7 +411,10 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     // Committing the rows applies them, and they leave the carried rows.
     const rows = bridge.layer_preview_list(session, list, { deadlineMs: 3_000 });
     if (rows.verdict !== 'fits') throw new Error('the two rows fit');
-    expect(bridge.layer_commit_preview(session, rows.token, list)).toMatchObject({ verdict: 'committed', adopted: true });
+    expect(bridge.layer_commit_preview(session, rows.token, list)).toMatchObject({
+      verdict: 'committed',
+      adopted: true,
+    });
     expect(bridge.layer_carried(session)).toEqual([]);
     bridge.layer_clear_carried(session);
     expect(constraintsSaved()).toBe(2);
@@ -380,7 +435,10 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
   /** The count advanced in small slices to its end, as the dialog's worker does between calls. */
   function countInSlices(bridge: LayerOrderBridge, session: number, cursor: number) {
     for (let slices = 1; slices < 100_000; slices += 1) {
-      const count = bridge.layer_solutions_advance(session, cursor, { maxNodes: 1, deadlineMs: 50 });
+      const count = bridge.layer_solutions_advance(session, cursor, {
+        maxNodes: 1,
+        deadlineMs: 50,
+      });
       if (count.done) return { count, slices };
     }
     throw new Error('the count never ends');
@@ -415,22 +473,31 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
           start < stacks.offsets[i + 1]! ? stacks.faces[start] : -1
         ).join(',');
       };
-      const seen = [{ index: bridge.layer_solutions_position(opened.session, cursor, by).index, tops: tops() }];
+      const seen = [
+        { index: bridge.layer_solutions_position(opened.session, cursor, by).index, tops: tops() },
+      ];
       for (;;) {
-        const stepped = bridge.layer_step(opened.session, cursor, by, 'next', { deadlineMs: 3_000 });
+        const stepped = bridge.layer_step(opened.session, cursor, by, 'next', {
+          deadlineMs: 3_000,
+        });
         if (stepped.verdict === 'end') break;
         if (stepped.verdict !== 'moved') throw new Error(`no step: ${JSON.stringify(stepped)}`);
         expect(stepped.changed.front).toBeInstanceOf(Uint32Array);
         expect(stepped.position.total).toEqual({ n: total, exact: true });
         seen.push({ index: stepped.position.index, tops: tops() });
       }
-      expect(seen.map((s) => s.index), relative).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+      expect(
+        seen.map((s) => s.index),
+        relative
+      ).toEqual(Array.from({ length: total }, (_, i) => i + 1));
       expect(new Set(seen.map((s) => s.tops)).size, relative).toBe(total);
       // With X-ray: every layer order, each once.
       const xray = bridge.layer_solutions_position(opened.session, cursor, 'layer_order');
       expect(xray.total).toEqual({ n: orders, exact: true });
       expect(bridge.layer_solutions_close(opened.session, cursor)).toBe(true);
-      expect(thrownCode(() => bridge.layer_solutions_advance(opened.session, cursor))).toBe('unknown_layer_cursor');
+      expect(thrownCode(() => bridge.layer_solutions_advance(opened.session, cursor))).toBe(
+        'unknown_layer_cursor'
+      );
     }
 
     // Kabuto: a commit makes a cursor stale; a step keeps it good.
@@ -444,14 +511,20 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
     const [a, b] = pairsOf(opened.open_pairs)[0]!;
     const first = inFrontOf(a, b, frontUp);
     expect(bridge.layer_commit(session, first, { deadlineMs: 3_000 }).verdict).toBe('committed');
-    expect(thrownCode(() => bridge.layer_solutions_advance(session, cursor))).toBe('session_stale_solutions');
+    expect(thrownCode(() => bridge.layer_solutions_advance(session, cursor))).toBe(
+      'session_stale_solutions'
+    );
     expect(thrownCode(() => bridge.layer_step(session, cursor, { picture: 'front' }, 'next'))).toBe(
       'session_stale_solutions'
     );
     const fewer = bridge.layer_solutions_start(session);
     expect(countInSlices(bridge, session, fewer).count.front.n).toBeLessThan(9);
-    expect(thrownCode(() => bridge.layer_solutions_start(session, { orders: 1 } as never))).toBe('invalid_input');
-    expect(thrownCode(() => bridge.layer_solutions_position(session, fewer, 'up' as never))).toBe('invalid_input');
+    expect(thrownCode(() => bridge.layer_solutions_start(session, { orders: 1 } as never))).toBe(
+      'invalid_input'
+    );
+    expect(thrownCode(() => bridge.layer_solutions_position(session, fewer, 'up' as never))).toBe(
+      'invalid_input'
+    );
 
     // Explain: the committed constraint's pair the other way clashes with
     // it, both needed; a candidate that fits has nothing to explain.
@@ -472,7 +545,9 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
   /** A stacking cap as the engine declares it: `name` in `file` under `crates/`. */
   function capOf(file: string, name: string): number {
     const text = readFileSync(resolve(ROOT, '../../crates', file), 'utf8');
-    return Number(new RegExp(`pub const ${name}: u64 = ([\\d_]+);`).exec(text)?.[1]?.replaceAll('_', ''));
+    return Number(
+      new RegExp(`pub const ${name}: u64 = ([\\d_]+);`).exec(text)?.[1]?.replaceAll('_', '')
+    );
   }
 
   const choose3 = (d: number) => (d * (d - 1) * (d - 2)) / 6;
@@ -487,8 +562,10 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
   function accordionCp(strips: number): string {
     const x = (k: number) => -200 + (400 * k) / strips;
     const lines = ['1 200 -200 200 200', '1 -200 200 -200 -200'];
-    for (let k = 0; k < strips; k += 1) lines.push(`1 ${x(k)} -200 ${x(k + 1)} -200`, `1 ${x(k)} 200 ${x(k + 1)} 200`);
-    for (let k = 1; k < strips; k += 1) lines.push(`${k % 2 === 0 ? 2 : 3} ${x(k)} -200 ${x(k)} 200`);
+    for (let k = 0; k < strips; k += 1)
+      lines.push(`1 ${x(k)} -200 ${x(k + 1)} -200`, `1 ${x(k)} 200 ${x(k + 1)} 200`);
+    for (let k = 1; k < strips; k += 1)
+      lines.push(`${k % 2 === 0 ? 2 : 3} ${x(k)} -200 ${x(k)} 200`);
     return `${lines.join('\n')}\n`;
   }
 
@@ -502,7 +579,10 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
   }
 
   it('takes stacks deeper than Fold’s cap, up to its own, and says how deep one past it stacks', () => {
-    const dialogCap = capOf('oristudio-fold/src/steer/source.rs', 'LAYER_ORDER_MAX_STACKED_TRIPLES');
+    const dialogCap = capOf(
+      'oristudio-fold/src/steer/source.rs',
+      'LAYER_ORDER_MAX_STACKED_TRIPLES'
+    );
     const foldCap = capOf('oristudio-layer-order/src/problem.rs', 'MAX_STACKED_TRIPLES');
     expect(foldCap).toBe(12_000_000);
     expect(dialogCap).toBeGreaterThan(foldCap);
@@ -519,16 +599,28 @@ describe.skipIf(!available)('the Fold bridge’s layer calls, in Node', () => {
       refusal: { code: 'session_timed_out', limit: 'deadline' },
     });
     const bytes = new TextEncoder().encode(accordionCp(between));
-    expect(engine.import_cp({ format: 'cp', sample: false }, bytes, { kind: 'empty' }, undefined)).toMatchObject({
+    expect(
+      engine.import_cp({ format: 'cp', sample: false }, bytes, { kind: 'empty' }, undefined)
+    ).toMatchObject({
       status: 'refused',
-      refusal: { code: 'import_stacked_too_deep', deepest: between, triples: choose3(between), limit: foldCap },
+      refusal: {
+        code: 'import_stacked_too_deep',
+        deepest: between,
+        triples: choose3(between),
+        limit: foldCap,
+      },
     });
 
     // One layer past the dialog's own: refused with how deep it stacks.
     const over = deepestOver(dialogCap);
     expect(bridge.layer_open(accordionSource(over))).toEqual({
       status: 'refused',
-      refusal: { code: 'source_stacked_too_deep', deepest: over, triples: choose3(over), limit: dialogCap },
+      refusal: {
+        code: 'source_stacked_too_deep',
+        deepest: over,
+        triples: choose3(over),
+        limit: dialogCap,
+      },
     });
     expect(bridge.layer_live()).toBe(0);
     engine.free();

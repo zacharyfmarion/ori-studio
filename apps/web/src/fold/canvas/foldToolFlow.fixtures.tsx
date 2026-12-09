@@ -8,6 +8,8 @@
  * Shared by the swivel's flow test and the examples' flows: one harness, so
  * a change to how the canvas mounts its tools reaches both.
  */
+import { useFoldVertexGuides } from './vertex/useFoldVertexGuides';
+import type { FoldOverlayInks } from './foldPaneOverlays';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useEffect, useMemo } from 'react';
@@ -15,12 +17,20 @@ import { expect } from 'vitest';
 import { useStore } from 'zustand';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
-import { isLockedStep, type FoldOp, type FoldSequenceDocument, type FoldStep } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldOp,
+  type FoldSequenceDocument,
+  type FoldStep,
+} from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldEngineCrimpTuckCalls } from '../engine/foldEngineCrimpTuckCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineVertexCalls } from '../engine/foldEngineSquashCalls';
+import { createFoldEngineReachCalls } from '../engine/foldEngineReachCalls';
+import { createFoldEnginePlaneCalls } from '../engine/foldEnginePlaneCalls';
 import type { FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
@@ -31,6 +41,9 @@ import { foldPickIndex, type FoldHit, type FoldPaneId, type FoldPickIndex } from
 import { useFoldCanvasVerbs, type FoldCanvasVerbs } from './useFoldCanvasVerbs';
 import type { FoldStateView } from './useFoldStateView';
 import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
+import { useFoldPlacedTools, type FoldPlacedTools } from './placed/useFoldPlacedTools';
+import { useFoldPlacedOverlays } from './placed/useFoldPlacedOverlays';
+import { useFoldSquashMarks, type FoldSquashMarks } from './vertex/useFoldSquashMarks';
 
 const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -73,7 +86,12 @@ export async function foldFlowBridge() {
       ...compound,
       ...createFoldEngineCrimpTuckCalls(engine),
       ...createFoldEngineVertexCalls(engine),
-      swivelReach: (state: number, ask: FoldSwivelReachAsk) => swivelReach((op) => compound.compoundAnalysis(state, op), ask),
+      // The fold angle row's reach, as `foldSequenceWorker` composes it.
+      ...createFoldEngineReachCalls(engine),
+      // A 3D state's planes: their landmarks, sections and axiom roots, as the worker composes them.
+      ...createFoldEnginePlaneCalls(engine),
+      swivelReach: (state: number, ask: FoldSwivelReachAsk) =>
+        swivelReach((op) => compound.compoundAnalysis(state, op), ask),
     } as FoldEngineCalls;
   };
   return inProcessFoldRuntime(calls, wasm.fold_engine_version());
@@ -143,8 +161,79 @@ export function FoldFlowCanvas({
   return null;
 }
 
+/** What the canvas shows of the tools on a 3D state: its picks too, and the 3D pane's `onSettled`. */
+export interface FoldFlowPlacedSeen extends FoldFlowSeen {
+  placed: FoldPlacedTools;
+  squash: FoldSquashMarks;
+  located: ReturnType<typeof useFoldPlacedOverlays>['located'];
+  vertexGuides: ReturnType<typeof useFoldVertexGuides>;
+}
+
+const GUIDE_INKS: FoldOverlayInks = {
+  accent: [0, 0.5, 1, 1],
+  outline: [0, 0, 0, 1],
+  mark: [0, 0, 1, 1],
+  selection: [0, 1, 0, 1],
+};
+
+export type FoldFlowPlacedSeenRef = { current: FoldFlowPlacedSeen | null };
+
+/**
+ * The Fold canvas's tool pipeline over a 3D state, as `FoldCanvas` mounts it:
+ * the 3D state's picks (`useFoldPlacedTools`), the view the tools read from
+ * them, and the panes hit-tested through them.
+ */
+export function FoldFlowPlacedCanvas({
+  session,
+  tools,
+  view,
+  seenRef,
+}: {
+  session: FoldSession;
+  tools: FoldTools;
+  view: FoldStateView;
+  seenRef: FoldFlowPlacedSeenRef;
+}) {
+  const surface = useSurface(session);
+  const state = useStore(tools.store);
+  const placed = useFoldPlacedTools({ session: surface, view, toolState: state });
+  const preview = useFoldToolPreview(surface, placed.toolView, state);
+  const { verbs } = useFoldCanvasVerbs(
+    surface,
+    tools,
+    placed.toolView,
+    preview,
+    null,
+    placed.picking
+  );
+  const squash = useFoldSquashMarks(surface, view.index, state, placed.picking);
+  const { located } = useFoldPlacedOverlays({
+    placed: true,
+    scene: view.placedScene ?? null,
+    picks: placed.picks,
+    preview,
+    hoveredFlap: null,
+    squashWalls: squash.placedWalls,
+    inks: null,
+  });
+  const vertexGuides = useFoldVertexGuides(
+    placed.toolView.index,
+    preview.vertex,
+    state.compound.squashTarget,
+    GUIDE_INKS,
+    placed.toolView.placedMap ?? null
+  );
+  useEffect(() => {
+    seenRef.current = { preview, verbs, placed, squash, located, vertexGuides };
+  });
+  return null;
+}
+
 /** Let the session and the hooks answer until `ready` holds. */
-export async function untilFlow<T>(ready: () => T | null | undefined | false, what: string): Promise<T> {
+export async function untilFlow<T>(
+  ready: () => T | null | undefined | false,
+  what: string
+): Promise<T> {
   for (let round = 0; round < 400; round += 1) {
     const value = ready();
     if (value) return value;
@@ -160,7 +249,7 @@ export async function shownPickIndex(session: FoldSession): Promise<FoldPickInde
   const scene = await session.withCursor((engine, at) => engine.scene(at));
   const landmarks = await session.withCursor((engine, at) => engine.landmarks(at, []));
   if (scene.status !== 'answered' || landmarks.status !== 'answered') throw new Error('no scene');
-  return foldPickIndex(scene.value, landmarks.value, []);
+  return foldPickIndex(flatScene(scene.value), landmarks.value, []);
 }
 
 /** A click on a pane where the canvas would take it: its hit test, then its pick. */
@@ -191,7 +280,9 @@ export async function commitPreviewed(
   if (!verbs) throw new Error('no canvas');
   let taken = false;
   await act(async () => {
-    taken = seen.current?.preview.orderResolution?.required ? verbs.acceptOrder?.() ?? false : verbs.commit();
+    taken = seen.current?.preview.orderResolution?.required
+      ? (verbs.acceptOrder?.() ?? false)
+      : verbs.commit();
     await settle();
   });
   expect(taken).toBe(true);

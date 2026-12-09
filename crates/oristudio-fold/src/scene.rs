@@ -16,7 +16,11 @@
 //! - `subfaces`: the cells of `oristudio-layer-order`'s overlay (the same
 //!   cells the checker derives transitivity from), each with every face
 //!   covering it, top first as the viewer sees it. Cells with equal stacks can
-//!   sit side by side: the overlay cuts along whole edge lines.
+//!   sit side by side: the overlay cuts along whole edge lines. Their outlines
+//!   are sealed into one planar arrangement, as the kernel's are and the
+//!   painters take them (`crate::conforming`): a corner two cells share has
+//!   one set of coordinates, and a corner partway along a cell's edge is a
+//!   corner of that edge too.
 //! - `sheet_points`: the crease-pattern vertices in sheet coordinates.
 //! - `sheet`: the sheet's longer side, 1 in the unit sheet frame.
 //! - `aux_lines`: the crease marks (partial creases, `crate::crease_marks`),
@@ -53,15 +57,33 @@
 //!   step that made it, and its parts per face in the scene frame with the
 //!   letter as the viewer sees it there. Left out without marks, so every
 //!   other scene serializes as before.
+//!
+//! # A 3D state's scene
+//!
+//! With the `kernel` feature, a 3D state's scene (`crate::spatial`) carries
+//! one more field, `spatial`: its picture in 3D, Edit's render model of it in
+//! the kernel's frame (`crate::kernel::KernelFrame`). Every flat field —
+//! `faces`, `subfaces`, `face_transforms`, `aux_lines` and the crease marks'
+//! `pieces` — is left empty, so a flat painter draws nothing rather than a
+//! plausible wrong picture; the sheet, the view, the crease pattern, the
+//! lineage and the crease marks are as a flat state's. Its `view` also
+//! carries the state's tilt of its home camera when it has one
+//! ([`HomeView`], from a `rotate-3d` step); a view with none serializes as a
+//! flat state's. A flat state's scene has no `spatial`, and serializes as it
+//! did before the field was there.
 
 use oristudio_geometry::convex;
 use oristudio_layer_order::OrderTable;
 use serde::{Deserialize, Serialize};
 
+use crate::conforming::conforming;
+use crate::crease_marks::CreaseMark;
+use crate::fold::layers::Layers;
 use crate::isometry::Isometry;
-use crate::pattern::{CreaseKind, EdgeId, FaceId, Letter, VertexId, opposite};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, VertexId, opposite};
+use crate::sheet::Sheet;
 use crate::state::{State, sort_top_first};
-use crate::view::View;
+use crate::view::{HomeView, View};
 
 type Point = [f64; 2];
 
@@ -112,7 +134,9 @@ pub struct FoldScene {
     pub sheet_points: Vec<ScenePoint>,
     /// [`FOLD_SCENE_SCHEMA`].
     pub fold_schema: u32,
-    pub view: View,
+    /// The view, and a 3D state's tilt of its home camera when it has one
+    /// ([`HomeView`]); `flipped` and `view_transform` are the view's alone.
+    pub view: HomeView,
     /// Model frame to scene.
     pub view_transform: Isometry,
     /// Per face, sheet to scene.
@@ -124,6 +148,11 @@ pub struct FoldScene {
     /// The crease marks, in the state's order; left out when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crease_marks: Vec<SceneCreaseMark>,
+    /// A 3D state's picture in 3D (see the module docs); left out of a flat
+    /// state's scene.
+    #[cfg(feature = "kernel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<crate::spatial::SpatialScene>,
 }
 
 /// A crease mark: a partial crease (`crate::crease_marks`).
@@ -237,6 +266,68 @@ pub struct FaceLineage {
     pub born: u32,
 }
 
+impl FoldScene {
+    /// A scene with the fields every state's scene has, flat or 3D — the
+    /// sheet, the view, the crease pattern, the faces' lineage and the crease
+    /// marks, with no pieces — and no picture: every flat field empty, and no
+    /// `spatial`.
+    pub(crate) fn of_pattern(
+        sheet: &Sheet,
+        view: View,
+        vertices: &[Point],
+        creases: &[Crease],
+        faces: &[Face],
+        marks: &[CreaseMark],
+    ) -> FoldScene {
+        let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
+        FoldScene {
+            schema_version: SCENE_SCHEMA_VERSION,
+            flipped: view.flipped,
+            sheet: (x1 - x0).max(y1 - y0),
+            faces: Vec::new(),
+            subfaces: Vec::new(),
+            aux_lines: Vec::new(),
+            sheet_points: vertices.iter().map(|&p| p.into()).collect(),
+            fold_schema: FOLD_SCENE_SCHEMA,
+            view: view.into(),
+            view_transform: view.transform(),
+            face_transforms: Vec::new(),
+            creases: creases
+                .iter()
+                .map(|c| SceneCrease {
+                    id: c.id,
+                    vertices: c.vertices,
+                    from: vertices[c.vertices[0].index()].into(),
+                    to: vertices[c.vertices[1].index()].into(),
+                    kind: c.kind.into(),
+                    letter: c.kind.letter(),
+                    made_at: c.made_at,
+                })
+                .collect(),
+            lineage: faces
+                .iter()
+                .map(|f| FaceLineage {
+                    id: f.id,
+                    parent: f.parent,
+                    born: f.born,
+                })
+                .collect(),
+            crease_marks: marks
+                .iter()
+                .map(|m| SceneCreaseMark {
+                    from: m.a.into(),
+                    to: m.b.into(),
+                    letter: m.letter,
+                    made_at: m.made_at,
+                    pieces: Vec::new(),
+                })
+                .collect(),
+            #[cfg(feature = "kernel")]
+            spatial: None,
+        }
+    }
+}
+
 impl State {
     /// The state's scene (see the module docs).
     pub fn scene(&self) -> FoldScene {
@@ -247,6 +338,14 @@ impl State {
         let vertices = self.vertices();
         let creases = self.creases();
         let scene = |p: Point| ScenePoint::from(to_scene.apply(p));
+        let mut out = FoldScene::of_pattern(
+            self.sheet(),
+            view,
+            vertices,
+            creases,
+            self.faces(),
+            self.crease_marks(),
+        );
 
         let mut faces = Vec::with_capacity(self.faces().len());
         let mut face_transforms = Vec::with_capacity(self.faces().len());
@@ -285,13 +384,18 @@ impl State {
         // Every cell's stack ranks each pair of its faces: through a table,
         // not the order's map (a fifty-deep stack is 2,500 lookups).
         let table = OrderTable::new(self.folded_view(), self.order());
-        let subfaces = self
-            .problem()
-            .overlay()
-            .cells()
+        let cells = self.problem().overlay().cells();
+        let corners = self
+            .folded_view()
+            .faces()
             .iter()
-            .map(|cell| {
-                let mut polygon: Vec<ScenePoint> = cell.polygon.iter().map(|&p| scene(p)).collect();
+            .flat_map(|face| face.polygon.iter().copied());
+        let outlines = conforming(corners, cells.iter().map(|cell| cell.polygon.as_slice()));
+        let subfaces = cells
+            .iter()
+            .zip(outlines)
+            .map(|(cell, outline)| {
+                let mut polygon: Vec<ScenePoint> = outline.into_iter().map(scene).collect();
                 let positions: Vec<usize> = cell
                     .faces
                     .iter()
@@ -313,17 +417,7 @@ impl State {
         // face's transform: aux lines for every painter, pieces for the
         // marks.
         let mut aux_lines = Vec::new();
-        let mut crease_marks: Vec<SceneCreaseMark> = self
-            .crease_marks()
-            .iter()
-            .map(|m| SceneCreaseMark {
-                from: m.a.into(),
-                to: m.b.into(),
-                letter: m.letter,
-                made_at: m.made_at,
-                pieces: Vec::new(),
-            })
-            .collect();
+        let crease_marks = &mut out.crease_marks;
         for piece in self.mark_pieces() {
             let mark = &self.crease_marks()[piece.mark];
             let transform = &face_transforms[piece.face];
@@ -349,42 +443,11 @@ impl State {
             });
         }
 
-        let [x0, y0, x1, y1] = convex::bounding_box(self.sheet().outline());
-        FoldScene {
-            schema_version: SCENE_SCHEMA_VERSION,
-            flipped: view.flipped,
-            sheet: (x1 - x0).max(y1 - y0),
-            faces,
-            subfaces,
-            aux_lines,
-            sheet_points: vertices.iter().map(|&p| p.into()).collect(),
-            fold_schema: FOLD_SCENE_SCHEMA,
-            view,
-            view_transform: to_scene,
-            face_transforms,
-            creases: creases
-                .iter()
-                .map(|c| SceneCrease {
-                    id: c.id,
-                    vertices: c.vertices,
-                    from: vertices[c.vertices[0].index()].into(),
-                    to: vertices[c.vertices[1].index()].into(),
-                    kind: c.kind.into(),
-                    letter: c.kind.letter(),
-                    made_at: c.made_at,
-                })
-                .collect(),
-            lineage: self
-                .faces()
-                .iter()
-                .map(|f| FaceLineage {
-                    id: f.id,
-                    parent: f.parent,
-                    born: f.born,
-                })
-                .collect(),
-            crease_marks,
-        }
+        out.faces = faces;
+        out.subfaces = subfaces;
+        out.aux_lines = aux_lines;
+        out.face_transforms = face_transforms;
+        out
     }
 }
 
@@ -416,8 +479,11 @@ fn top_first_at(table: &OrderTable, positions: &[usize]) -> Vec<usize> {
 /// pair and transitivity in every cell. Should a pair be missing all the
 /// same, the faces are ranked by how many of the others each lies above,
 /// ties by id, so a picture is still drawn rather than refused.
-pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
-    if let Some(stack) = sort_top_first(faces, state.order()) {
+///
+/// On [`Layers`], top first is toward their up: for a flat state, the model
+/// frame's.
+pub(crate) fn top_first<L: Layers>(layers: &L, faces: &[FaceId]) -> Vec<FaceId> {
+    if let Some(stack) = sort_top_first(faces, layers.order()) {
         return stack;
     }
     let mut ranked: Vec<(usize, FaceId)> = faces
@@ -425,7 +491,7 @@ pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
         .map(|&f| {
             let below = faces
                 .iter()
-                .filter(|&&g| g != f && state.above(f, g) == Some(true))
+                .filter(|&&g| g != f && layers.above(f, g) == Some(true))
                 .count();
             (below, f)
         })
@@ -438,6 +504,7 @@ pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
 mod tests {
     use super::*;
     use crate::fold::PlainFold;
+    use crate::numerics::TOL;
     use crate::refusal::Side;
     use crate::sheet::Sheet;
     use crate::view::{Direction, StartSide};
@@ -628,6 +695,191 @@ mod tests {
         assert_eq!(top_first_at(&table, &[3, 2, 1, 0]), vec![0, 1, 2, 3]);
         // Without 2: 0 above 1, 3 above 1, 0 and 3 unrelated.
         assert_eq!(top_first_at(&table, &[1, 3, 0]), vec![0, 3, 1]);
+    }
+
+    /// A strip folded into a square ring by four 45° valleys, its free end
+    /// tucked under its start and reaching into the first corner. The order
+    /// is cyclic: the start over the end, the end over the fourth side, each
+    /// side over the one before, the second over the start. The end's edge
+    /// line cuts the first corner's cell, which the second side's cell above
+    /// it does not have: a corner partway along that cell's edge, which is
+    /// where the start's buried edge runs.
+    fn tucked_ring() -> State {
+        use crate::compound::tuck::{TuckChoices, TuckFold, TuckOutcome};
+        let (h, start, side) = (0.08, 0.15, 0.2125);
+        let rectangle = Sheet::rectangle(1.0, h).unwrap_or_else(|e| panic!("{e}"));
+        let mut state = State::flat(rectangle, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        for k in 0..4 {
+            // The crease at `c` along the strip's middle, turning what lies
+            // beyond it a quarter counter-clockwise.
+            let c = start + side * f64::from(k);
+            let seed = [c + 0.01, h / 2.0];
+            let isometry = state
+                .face_at(seed)
+                .and_then(|f| state.isometry(f))
+                .unwrap_or_else(|| unreachable!());
+            let at = isometry.apply([c, h / 2.0]);
+            let ahead = isometry.apply([c + 1.0, h / 2.0]);
+            let d = [ahead[0] - at[0], ahead[1] - at[1]];
+            let line = Line::from_point_direction(at, [d[0] - d[1], d[1] + d[0]])
+                .unwrap_or_else(|| unreachable!());
+            let moving = Side::of_point(&line, [at[0] + 0.01 * d[0], at[1] + 0.01 * d[1]])
+                .unwrap_or_else(|| unreachable!());
+            let seed = crate::fold::Seed::Flaps { at: vec![seed] };
+            if k < 3 {
+                let op = PlainFold::new(line, moving, Direction::Valley).with_seed(seed);
+                state = state.fold(&op).unwrap_or_else(|e| panic!("{e}")).state;
+                continue;
+            }
+            let op = TuckFold {
+                line,
+                side: moving,
+                direction: Direction::Valley,
+                seed,
+                target: [0.02, h / 2.0],
+                additional_targets: Vec::new(),
+            };
+            // The end's corner with the fourth side goes either way; one
+            // way closes the cycle.
+            let TuckOutcome::ChooseOrder(choice) = state
+                .tuck_fold(&op, &TuckChoices::default())
+                .unwrap_or_else(|e| panic!("{e:?}"))
+            else {
+                panic!("the tuck left no choice");
+            };
+            let cyclic = (0..2).find_map(|pick| {
+                let landed = choice.pick(&[pick]).ok()?.state;
+                cyclic_stacks(&landed.scene()).then_some(landed)
+            });
+            state = cyclic.unwrap_or_else(|| panic!("no order closes the ring"));
+        }
+        state
+    }
+
+    /// Whether "over" in the scene's stacks has a cycle: no face can be
+    /// drawn first.
+    fn cyclic_stacks(scene: &FoldScene) -> bool {
+        let n = scene.faces.len();
+        let mut below = vec![std::collections::BTreeSet::new(); n];
+        for sub in &scene.subfaces {
+            for pair in sub.faces_top_to_bottom.windows(2) {
+                below[pair[0]].insert(pair[1]);
+            }
+        }
+        let mut drawn = vec![false; n];
+        for _ in 0..n {
+            let Some(next) = (0..n).find(|&f| !drawn[f] && below[f].iter().all(|&g| drawn[g]))
+            else {
+                return true;
+            };
+            drawn[next] = true;
+        }
+        false
+    }
+
+    /// Corners of other polygons within TOL of an edge and strictly between
+    /// its ends: (polygon, edge).
+    fn corners_partway(polygons: &[Vec<Point>]) -> Vec<(usize, usize)> {
+        let mut found = Vec::new();
+        for (i, polygon) in polygons.iter().enumerate() {
+            for (e, &a) in polygon.iter().enumerate() {
+                let b = polygon[(e + 1) % polygon.len()];
+                let d = [b[0] - a[0], b[1] - a[1]];
+                let length = d[0].hypot(d[1]);
+                let partway = polygons.iter().enumerate().any(|(j, other)| {
+                    j != i
+                        && other.iter().any(|&p| {
+                            let v = [p[0] - a[0], p[1] - a[1]];
+                            let along = (d[0] * v[0] + d[1] * v[1]) / length;
+                            (d[0] * v[1] - d[1] * v[0]).abs() / length <= TOL
+                                && along > TOL
+                                && along < length - TOL
+                        })
+                });
+                if partway {
+                    found.push((i, e));
+                }
+            }
+        }
+        found
+    }
+
+    /// The painters' contract on a scene's subfaces (`SubfaceEdges` in the
+    /// web app): just outside any edge that has a subface beyond it, that
+    /// subface has the same edge, its ends bit for bit.
+    fn unmatched_edges(polygons: &[Vec<Point>]) -> Vec<(usize, usize)> {
+        let mut found = Vec::new();
+        for (i, polygon) in polygons.iter().enumerate() {
+            for (e, &a) in polygon.iter().enumerate() {
+                let b = polygon[(e + 1) % polygon.len()];
+                let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+                // Counter-clockwise: outward is to the right of a → b.
+                let out = [(b[1] - a[1]) / length, (a[0] - b[0]) / length];
+                let beyond = [
+                    (a[0] + b[0]) / 2.0 + 1e-4 * out[0],
+                    (a[1] + b[1]) / 2.0 + 1e-4 * out[1],
+                ];
+                for (j, other) in polygons.iter().enumerate() {
+                    if j == i || !convex::contains_point(other, beyond, 0.0) {
+                        continue;
+                    }
+                    let shared = other
+                        .iter()
+                        .enumerate()
+                        .any(|(k, &p)| p == b && other[(k + 1) % other.len()] == a);
+                    if !shared {
+                        found.push((i, e));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// The overlay leaves the tucked ring's cells meeting at corners partway
+    /// along their edges, and at corners a few bits apart; the scene's
+    /// subfaces meet edge to edge, so a painter finds the subface across
+    /// every edge, the start's buried edge included.
+    #[test]
+    fn a_tucked_ring_s_subfaces_meet_edge_to_edge() {
+        let state = tucked_ring();
+        for view in [state.clone(), state.turn_over()] {
+            let scene = view.scene();
+            assert!(cyclic_stacks(&scene), "the ring's order is cyclic");
+            let cells: Vec<Vec<Point>> = view
+                .problem()
+                .overlay()
+                .cells()
+                .iter()
+                .map(|cell| cell.polygon.clone())
+                .collect();
+            assert!(
+                !corners_partway(&cells).is_empty(),
+                "the overlay leaves a corner partway along an edge"
+            );
+            assert!(!unmatched_edges(&cells).is_empty());
+            let subfaces: Vec<Vec<Point>> = scene
+                .subfaces
+                .iter()
+                .map(|sub| sub.polygon.iter().map(|&p| xy(p)).collect())
+                .collect();
+            assert_eq!(corners_partway(&subfaces), vec![]);
+            assert_eq!(unmatched_edges(&subfaces), vec![]);
+            // Sealing moves nothing by more than the tolerance and keeps each
+            // cell's place: every subface is its cell, seen through the view.
+            let to_scene = view.view().transform();
+            for (sub, cell) in subfaces.iter().zip(&cells) {
+                assert!(sub.len() >= cell.len());
+                for &p in cell {
+                    let q = to_scene.apply(p);
+                    let nearest = sub
+                        .iter()
+                        .map(|s| (s[0] - q[0]).hypot(s[1] - q[1]))
+                        .fold(f64::INFINITY, f64::min);
+                    assert!(nearest <= TOL, "{p:?} moved by {nearest}");
+                }
+            }
+        }
     }
 
     #[test]

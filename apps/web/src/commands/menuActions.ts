@@ -34,9 +34,11 @@ import type {
 } from '../store/workspaceStore/types';
 import type { EditingContext } from '../workspaces/editingContext';
 import type { FoldIoCommand } from '../fold/io/foldIoCommands';
-import { sendFoldStepsToDiagram, type FoldSendToDiagramScope } from '../diagram/fold/foldBrowserActions';
-import type {
-} from '../engine/oristudioBpTypes';
+import {
+  sendFoldStepsToDiagram,
+  type FoldSendToDiagramScope,
+} from '../diagram/fold/foldBrowserActions';
+import type {} from '../engine/oristudioBpTypes';
 import type { CreaseExportOptions } from '../lib/creaseExport';
 
 import i18n from '../i18n';
@@ -718,10 +720,14 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         window.dispatchEvent(new CustomEvent('ori-studio:detect-cp-image'));
         return true;
       case 'file.importDiagramSteps':
-        (await import('../diagram/import/importDialogStore')).useImportDialogStore.getState().open();
+        (await import('../diagram/import/importDialogStore')).useImportDialogStore
+          .getState()
+          .open();
         return true;
       case 'file.exportDiagram':
-        useDiagramExportUiStore.getState().open(focusedElement(), useWorkspaceStore.getState().diagramLoadId);
+        useDiagramExportUiStore
+          .getState()
+          .open(focusedElement(), useWorkspaceStore.getState().diagramLoadId);
         return true;
       case 'file.printDiagram':
         // Its pages, as the PDF prints them, through the runtime's print dialog.

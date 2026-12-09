@@ -90,14 +90,22 @@ export interface TransformHandleSizes {
  * square, where 18 px apart it took the turn. Drawn half as large again, as
  * Edit Path's nodes are for a finger.
  */
-export const TRANSFORM_HANDLE_SIZES: { readonly fine: TransformHandleSizes; readonly coarse: TransformHandleSizes } = {
+export const TRANSFORM_HANDLE_SIZES: {
+  readonly fine: TransformHandleSizes;
+  readonly coarse: TransformHandleSizes;
+} = {
   fine: {
     square: TRANSFORM_HANDLE_SIZE_PX,
     turnRadius: TRANSFORM_ROTATE_HANDLE_RADIUS_PX,
     rotateOffset: TRANSFORM_ROTATE_OFFSET_PX,
     target: 0,
   },
-  coarse: { square: 12, turnRadius: 12 / 2 + 1, rotateOffset: TOUCH_TARGET_PX, target: TOUCH_TARGET_PX / 2 },
+  coarse: {
+    square: 12,
+    turnRadius: 12 / 2 + 1,
+    rotateOffset: TOUCH_TARGET_PX,
+    target: TOUCH_TARGET_PX / 2,
+  },
 };
 
 /** The handles for the pointer in hand: a finger's on a coarse pointer, else a mouse's. */
@@ -206,7 +214,9 @@ export function resizeAnnotationBox(
     }
   }
 
-  const [least, most] = sides ? [Math.max(sides.min, MIN_BOX_EXTENT), sides.max] : [MIN_BOX_EXTENT, Infinity];
+  const [least, most] = sides
+    ? [Math.max(sides.min, MIN_BOX_EXTENT), sides.max]
+    : [MIN_BOX_EXTENT, Infinity];
   width = Math.min(most, Math.max(width, least));
   height = Math.min(most, Math.max(height, least));
 
@@ -316,7 +326,9 @@ export function transformHandles(
     { handle: 'sw', at: bl },
     { handle: 'w', at: mid(bl, tl) },
   ];
-  const scale = cornersOnly ? all.filter((point) => CORNER_RESIZE_HANDLES.includes(point.handle)) : all;
+  const scale = cornersOnly
+    ? all.filter((point) => CORNER_RESIZE_HANDLES.includes(point.handle))
+    : all;
   const outward = (corner: Vec2): Vec2 => {
     const dx = corner.x - center.x;
     const dy = corner.y - center.y;
@@ -333,7 +345,8 @@ export function transformHandles(
 }
 
 /** A box's handle a press took hold of: a scale square, or a corner's turn handle. */
-export type TransformHandleHit = { kind: 'scale'; handle: TransformResizeHandle } | { kind: 'rotate'; corner: TransformCorner };
+export type TransformHandleHit =
+  { kind: 'scale'; handle: TransformResizeHandle } | { kind: 'rotate'; corner: TransformCorner };
 
 /**
  * Which of a box's handles, laid out at `handles` and drawn at `sizes`, a
@@ -350,7 +363,12 @@ export type TransformHandleHit = { kind: 'scale'; handle: TransformResizeHandle 
 export function transformHandleAt(
   handles: TransformHandles,
   at: Vec2,
-  { sizes, inside, px = 1, reach = 0 }: { sizes: TransformHandleSizes; inside: boolean; px?: number; reach?: number }
+  {
+    sizes,
+    inside,
+    px = 1,
+    reach = 0,
+  }: { sizes: TransformHandleSizes; inside: boolean; px?: number; reach?: number }
 ): TransformHandleHit | null {
   const outward = Math.max(reach, sizes.target * px);
   let best: { hit: TransformHandleHit; distance: number } | null = null;
@@ -361,10 +379,18 @@ export function transformHandleAt(
   };
   const half = (sizes.square / 2) * px;
   for (const { handle, at: centre } of handles.scale) {
-    consider({ kind: 'scale', handle }, centre, Math.max(Math.abs(at.x - centre.x), Math.abs(at.y - centre.y)) <= half);
+    consider(
+      { kind: 'scale', handle },
+      centre,
+      Math.max(Math.abs(at.x - centre.x), Math.abs(at.y - centre.y)) <= half
+    );
   }
   for (const { corner, at: centre } of handles.rotate) {
-    consider({ kind: 'rotate', corner }, centre, Math.hypot(at.x - centre.x, at.y - centre.y) <= sizes.turnRadius * px);
+    consider(
+      { kind: 'rotate', corner },
+      centre,
+      Math.hypot(at.x - centre.x, at.y - centre.y) <= sizes.turnRadius * px
+    );
   }
   return best === null ? null : (best as { hit: TransformHandleHit }).hit;
 }

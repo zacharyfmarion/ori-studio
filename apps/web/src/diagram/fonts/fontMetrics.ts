@@ -71,12 +71,18 @@ export function readFontMetrics(bytes: ArrayBuffer | Uint8Array): FontMetrics {
   const count = u16(4);
   for (let i = 0; i < count; i += 1) {
     const record = 12 + i * 16;
-    const tag = String.fromCharCode(data[record]!, data[record + 1]!, data[record + 2]!, data[record + 3]!);
+    const tag = String.fromCharCode(
+      data[record]!,
+      data[record + 1]!,
+      data[record + 2]!,
+      data[record + 3]!
+    );
     tables.set(tag, { offset: u32(record + 8), length: u32(record + 12) });
   }
   const table = (tag: string): Table => {
     const found = tables.get(tag);
-    if (!found || found.offset + found.length > view.byteLength) throw new FontReadError(`No ${tag} table`);
+    if (!found || found.offset + found.length > view.byteLength)
+      throw new FontReadError(`No ${tag} table`);
     return found;
   };
 
@@ -84,7 +90,8 @@ export function readFontMetrics(bytes: ArrayBuffer | Uint8Array): FontMetrics {
   if (unitsPerEm < 16) throw new FontReadError('Units per em out of range');
   const numberOfHMetrics = u16(table('hhea').offset + 34);
   const hmtx = table('hmtx');
-  if (numberOfHMetrics === 0 || numberOfHMetrics * 4 > hmtx.length) throw new FontReadError('Bad hmtx');
+  if (numberOfHMetrics === 0 || numberOfHMetrics * 4 > hmtx.length)
+    throw new FontReadError('Bad hmtx');
   const advanceOfGlyph = (glyph: number) =>
     u16(hmtx.offset + Math.min(glyph, numberOfHMetrics - 1) * 4);
 
@@ -109,21 +116,32 @@ export function readFontMetrics(bytes: ArrayBuffer | Uint8Array): FontMetrics {
  * outline tables are missing or do not read: the ink is then not known,
  * rather than the font refused, since its advances still measure.
  */
-function outlines(view: DataView, tables: ReadonlyMap<string, Table>, indexToLocFormat: number): (glyph: number) => GlyphInk | null {
+function outlines(
+  view: DataView,
+  tables: ReadonlyMap<string, Table>,
+  indexToLocFormat: number
+): (glyph: number) => GlyphInk | null {
   const loca = tables.get('loca');
   const glyf = tables.get('glyf');
-  const fits = (table: Table | undefined): table is Table => !!table && table.offset + table.length <= view.byteLength;
-  if (!fits(loca) || !fits(glyf) || (indexToLocFormat !== 0 && indexToLocFormat !== 1)) return () => null;
+  const fits = (table: Table | undefined): table is Table =>
+    !!table && table.offset + table.length <= view.byteLength;
+  if (!fits(loca) || !fits(glyf) || (indexToLocFormat !== 0 && indexToLocFormat !== 1))
+    return () => null;
   const entry = indexToLocFormat === 0 ? 2 : 4;
   const offsetOf = (glyph: number) =>
-    indexToLocFormat === 0 ? view.getUint16(loca.offset + glyph * entry) * 2 : view.getUint32(loca.offset + glyph * entry);
+    indexToLocFormat === 0
+      ? view.getUint16(loca.offset + glyph * entry) * 2
+      : view.getUint32(loca.offset + glyph * entry);
   return (glyph) => {
     if ((glyph + 2) * entry > loca.length) return null;
     const start = offsetOf(glyph);
     const end = offsetOf(glyph + 1);
     // A header is ten bytes: contours, then xMin, yMin, xMax, yMax.
     if (end - start < 10 || end > glyf.length) return null;
-    return { top: view.getInt16(glyf.offset + start + 8), bottom: view.getInt16(glyf.offset + start + 4) };
+    return {
+      top: view.getInt16(glyf.offset + start + 8),
+      bottom: view.getInt16(glyf.offset + start + 4),
+    };
   };
 }
 

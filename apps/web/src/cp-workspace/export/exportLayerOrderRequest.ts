@@ -5,7 +5,10 @@
  * approach §1, "The host"). Pure: `useExportLayerOrder` gathers the parts.
  */
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
-import type { OristudioCpFoldAngleDisplay, OristudioCpLineStyle } from '../../lib/creasePatternViewport';
+import type {
+  OristudioCpFoldAngleDisplay,
+  OristudioCpLineStyle,
+} from '../../lib/creasePatternViewport';
 import type { FoldedFigureSide } from '../../lib/foldedFigureSides';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type {

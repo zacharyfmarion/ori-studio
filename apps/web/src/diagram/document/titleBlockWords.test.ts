@@ -6,14 +6,20 @@ import { titleBlockDefaultWords } from './titleBlockWords';
 
 /** A locale's `panels` catalog, as the app loads it. */
 const panels = (locale: string): Record<string, unknown> =>
-  JSON.parse(readFileSync(resolve(process.cwd(), `public/locales/${locale}/panels.json`), 'utf8')) as Record<string, unknown>;
+  JSON.parse(
+    readFileSync(resolve(process.cwd(), `public/locales/${locale}/panels.json`), 'utf8')
+  ) as Record<string, unknown>;
 
 /** `key` (`panels:a.b.c`) in `catalog`, or the English default where the catalog has no translation, as i18next falls back. */
 const translate = (catalog: Record<string, unknown>) => (key: string, english: string) => {
   const found = key
     .replace(/^panels:/, '')
     .split('.')
-    .reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), catalog);
+    .reduce<unknown>(
+      (node, part) =>
+        node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined,
+      catalog
+    );
   return typeof found === 'string' && found !== '' ? found : english;
 };
 
@@ -24,7 +30,9 @@ describe('titleBlockDefaultWords', () => {
       const t = translate(panels(locale));
       const words = titleBlockDefaultWords(t);
       // The Page pane's own word for the field, translated: never English's in another language.
-      expect(words.subtitle, locale).toBe(t('panels:diagram.pagePane.titleBlock.subtitle', 'Subtitle'));
+      expect(words.subtitle, locale).toBe(
+        t('panels:diagram.pagePane.titleBlock.subtitle', 'Subtitle')
+      );
       if (locale !== 'en') expect(words.subtitle, locale).not.toBe('Subtitle');
     }
   });

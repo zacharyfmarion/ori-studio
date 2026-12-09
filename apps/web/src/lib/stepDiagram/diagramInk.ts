@@ -254,7 +254,13 @@ export const DIAGRAM_STAR_INK = { radius: 4.5, inner: 0.382 } as const;
  * the note's eye (R3-26 A as applied to the eye, amended 2026-10-08: the aux
  * lines' pen drew it as a hairline) — its back corner mitred.
  */
-export const DIAGRAM_EYE_INK = { length: 15, spread: 4.8, cornea: 13.5, bulge: 0.5, iris: 1.2 } as const;
+export const DIAGRAM_EYE_INK = {
+  length: 15,
+  spread: 4.8,
+  cornea: 13.5,
+  bulge: 0.5,
+  iris: 1.2,
+} as const;
 
 /**
  * A white arrow's three widths, in ink: its shaft's width at the head (the
@@ -561,9 +567,32 @@ export function withReferencesViewFloors(pens: DiagramPens, scale = 1): DiagramP
  * font, gets the widest common one.
  */
 const CAPITAL_WIDTHS: Readonly<Record<string, number>> = {
-  A: 0.692, B: 0.64, C: 0.712, D: 0.7, E: 0.573, F: 0.548, G: 0.727, H: 0.729, I: 0.265,
-  J: 0.558, K: 0.653, L: 0.543, M: 0.861, N: 0.714, O: 0.752, P: 0.618, Q: 0.752, R: 0.64,
-  S: 0.631, T: 0.602, U: 0.707, V: 0.678, W: 0.965, X: 0.686, Y: 0.665, Z: 0.631,
+  A: 0.692,
+  B: 0.64,
+  C: 0.712,
+  D: 0.7,
+  E: 0.573,
+  F: 0.548,
+  G: 0.727,
+  H: 0.729,
+  I: 0.265,
+  J: 0.558,
+  K: 0.653,
+  L: 0.543,
+  M: 0.861,
+  N: 0.714,
+  O: 0.752,
+  P: 0.618,
+  Q: 0.752,
+  R: 0.64,
+  S: 0.631,
+  T: 0.602,
+  U: 0.707,
+  V: 0.678,
+  W: 0.965,
+  X: 0.686,
+  Y: 0.665,
+  Z: 0.631,
 };
 const OTHER_GLYPH_WIDTH = 0.75;
 
@@ -617,6 +646,9 @@ export function diagramDashSlot(style: DiagramLineStyleName): number {
 }
 
 /** The slot table for `pens`, with every run scaled by the pen. */
-export function diagramDashPatterns(inkCss: number, pens: DiagramPens = DIAGRAM_LINE_INK): number[][] {
+export function diagramDashPatterns(
+  inkCss: number,
+  pens: DiagramPens = DIAGRAM_LINE_INK
+): number[][] {
   return DIAGRAM_DASH_SLOTS.map((style) => (pens[style].dash ?? []).map((run) => run * inkCss));
 }

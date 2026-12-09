@@ -30,6 +30,7 @@ import {
 import { foldedSolutionPlace } from './foldedSolutionCursor';
 import { solutionPlaceEnds } from '../../layer-order/host/solutionCursorTable';
 import { edgeInkEdits } from '../paper/paperStyleFields';
+import { heldFaceNoSheetReason, type HeldFaceRow } from '../held/heldFaceRow';
 
 /**
  * The verbs a folded figure offers, in the order both surfaces present them.
@@ -57,6 +58,7 @@ export type FoldedFigureActionIcon =
   | 'first-solution'
   | 'refold'
   | 'layer-order'
+  | 'hold-still'
   | 'export'
   | 'duplicate'
   | 'delete'
@@ -72,6 +74,7 @@ export interface FoldedFigureCommand extends ControlVerb {
   kind: 'command';
   id:
     | 'flip'
+    | 'hold-still'
     | 'reset-view'
     | 'set-upright'
     | 'another'
@@ -83,6 +86,13 @@ export interface FoldedFigureCommand extends ControlVerb {
     | 'delete';
   icon: FoldedFigureActionIcon;
   danger?: boolean;
+  /**
+   * Set on a verb that turns something on and off — Hold still's pick,
+   * waiting on the canvas — and true while it is on: the toolbar draws it
+   * pressed and the menu checks it, and a press turns it off. Absent on a
+   * verb that is not a toggle.
+   */
+  pressed?: boolean;
 }
 
 export interface FoldedFigureChoiceOption {
@@ -163,10 +173,7 @@ export interface FoldedFigureToggleOption {
 }
 
 export type FoldedFigureStyleItem =
-  | FoldedFigureChoice
-  | FoldedFigureColorOption
-  | FoldedFigureToggleOption
-  | FoldedFigureSeparator;
+  FoldedFigureChoice | FoldedFigureColorOption | FoldedFigureToggleOption | FoldedFigureSeparator;
 
 /**
  * The figure's appearance settings, behind one control: a menu on the toolbar,
@@ -304,15 +311,26 @@ export interface FoldedFigureActionDeps {
    */
   openLayerOrder?: (figure: OristudioCpFoldedFigureEntry) => void;
   /**
+   * Arm the pick that holds a face of the figure still, on the crease pattern
+   * (`held/heldFacePick.ts`), or turn it off while it is armed for the
+   * figure. Omitted drops the verb, as for a surface that only reads.
+   */
+  holdStill?: (figure: OristudioCpFoldedFigureEntry) => void;
+  /**
+   * What the figure's Held face row says (`held/heldFaceRow.ts`): whether a
+   * face can be picked for it now, and why not. Asked as the verb is built;
+   * omitted, the verb waits only on the figure being ready.
+   */
+  heldFace?: (figure: OristudioCpFoldedFigureEntry) => HeldFaceRow | null;
+  /** Whether the pick is armed for the figure now: the verb is drawn pressed. */
+  holdingStill?: (figure: OristudioCpFoldedFigureEntry) => boolean;
+  /**
    * Act on a 3D figure's verdict: reveal the CAMV issues, select the creases a
    * crossing names, or simulate a figure whose layers could not be ordered.
    * Omitted leaves the notice as a statement with no button — which is the right
    * shape for a surface that only reads.
    */
-  runNoticeAction?: (
-    figure: OristudioCpFoldedFigureEntry,
-    notice: FoldedFigureNotice
-  ) => void;
+  runNoticeAction?: (figure: OristudioCpFoldedFigureEntry, notice: FoldedFigureNotice) => void;
 }
 
 /**
@@ -329,7 +347,6 @@ export function isFoldedFigureReady(figure: OristudioCpFoldedFigureEntry): boole
     (figure.snapshot !== null || (figure.folded3d ?? null) !== null)
   );
 }
-
 
 export function foldedDisplayStyleChoiceLabel(
   t: TFunction,
@@ -588,8 +605,7 @@ export function buildFoldedFigureActions(
         id: 'notice',
         notice,
         icon: notice.tone === 'error' ? 'notice-error' : 'notice-warn',
-        run:
-          notice.action && runNoticeAction ? () => runNoticeAction(figure, notice) : null,
+        run: notice.action && runNoticeAction ? () => runNoticeAction(figure, notice) : null,
       },
       { kind: 'separator', id: 'after-notice' }
     );
@@ -611,6 +627,10 @@ export function buildFoldedFigureActions(
       run: () => deps.flip(figure),
     });
   }
+  // With Flip, the other pose verb: which face stays put, and so which way up
+  // the figure comes out. A flat figure's only (a 3D figure's pose is its camera).
+  const holdStill = holdStillCommand(figure, deps);
+  if (holdStill) actions.push(holdStill);
 
   // Only a 3D figure has a viewpoint to lose. Orbit can leave the model edge-on
   // or facing away with nothing on screen to say how you got there, and
@@ -701,7 +721,8 @@ export function anotherSolutionCommand(
 ): FoldedFigureCommand {
   const { t } = deps;
   const hold = foldedFigureLayerOrderHold(figure);
-  if (hold === 'record') return constrainedSolutionCommand(figure, anotherSolutionVerb(figure, deps), 'next', deps);
+  if (hold === 'record')
+    return constrainedSolutionCommand(figure, anotherSolutionVerb(figure, deps), 'next', deps);
   if (hold === 'newer') return heldByNewerBuild(anotherSolutionVerb(figure, deps), t);
   const { hasNext, wrapsToFirst } = foldedFigureCycling(figure);
   // Disabled only with nowhere to go: a single-solution fold, where wrapping
@@ -715,7 +736,9 @@ export function anotherSolutionCommand(
       : t('panels:foldedFigureActions.anotherSolution', 'Another solution'),
     icon: wrapsToFirst ? 'first-solution' : 'another',
     disabled: !isFoldedFigureReady(figure) || single,
-    ...(single ? { hint: t('panels:foldedFigureActions.onlySolution', 'This figure has one solution') } : {}),
+    ...(single
+      ? { hint: t('panels:foldedFigureActions.onlySolution', 'This figure has one solution') }
+      : {}),
     run: () => deps.foldAnother(figure),
   };
 }
@@ -755,7 +778,10 @@ function heldByNewerBuild(verb: FoldedFigureCommand, t: TFunction): FoldedFigure
   return {
     ...verb,
     disabled: true,
-    hint: t('panels:foldedFigureActions.layerOrderNewer', 'Made with a newer Ori Studio: its layer constraints can’t be changed here.'),
+    hint: t(
+      'panels:foldedFigureActions.layerOrderNewer',
+      'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
+    ),
   };
 }
 
@@ -790,8 +816,14 @@ function constrainedSolutionCommand(
     // An order chosen with no constraint has none to review: the order itself (D16).
     const hint =
       (foldedFigureLayerOrderRecord(figure)?.constraints.length ?? 0) === 0
-        ? t('panels:foldedFigureActions.layerOrderReviewChosenFirst', 'Review the chosen layer order first')
-        : t('panels:foldedFigureActions.layerOrderReviewFirst', 'Review the layer constraints that need attention first');
+        ? t(
+            'panels:foldedFigureActions.layerOrderReviewChosenFirst',
+            'Review the chosen layer order first'
+          )
+        : t(
+            'panels:foldedFigureActions.layerOrderReviewFirst',
+            'Review the layer constraints that need attention first'
+          );
     return { ...verb, disabled: true, hint };
   }
   // Its creases changed since it was folded: the solutions of its fold are not theirs. Refold
@@ -800,7 +832,10 @@ function constrainedSolutionCommand(
     return {
       ...verb,
       disabled: true,
-      hint: t('panels:foldedFigureActions.layerOrderCreasesChanged', 'Its creases changed since it was folded'),
+      hint: t(
+        'panels:foldedFigureActions.layerOrderCreasesChanged',
+        'Its creases changed since it was folded'
+      ),
     };
   }
   const place = foldedSolutionPlace(figure);
@@ -810,7 +845,11 @@ function constrainedSolutionCommand(
   const ends = solutionPlaceEnds(place);
   if (direction === 'previous') {
     return ends.first
-      ? { ...verb, disabled: true, hint: t('panels:foldedFigureActions.firstSolutionShown', 'This is its first solution') }
+      ? {
+          ...verb,
+          disabled: true,
+          hint: t('panels:foldedFigureActions.firstSolutionShown', 'This is its first solution'),
+        }
       : verb;
   }
   if (!ends.last) return verb;
@@ -821,6 +860,71 @@ function constrainedSolutionCommand(
       ? t('panels:foldedFigureActions.onlySolution', 'This figure has one solution')
       : t('panels:foldedFigureActions.lastSolutionShown', 'This is its last solution'),
   };
+}
+
+/** What the Hold still verb calls and reads. */
+export type FoldedFigureHoldStillDeps = Pick<
+  FoldedFigureActionDeps,
+  't' | 'holdStill' | 'heldFace' | 'holdingStill'
+>;
+
+/**
+ * "Hold still": arm the pick on the crease pattern that holds a face of the
+ * figure still (`implementation-plans/hold-still-face.md`, D3; Oriedita's
+ * Change standard face), or turn it off while it is armed — drawn pressed
+ * then. The Held face row's Pick is this verb under its own word. A flat
+ * figure's only: null for a 3D figure, whose pose is its camera, and on a
+ * surface that offers no pick. Waits, saying why, while no face can be
+ * picked ({@link heldFacePickHint}).
+ *
+ * The Pin, as the Layer order dialog's pin and the simulator's: one concept,
+ * one glyph.
+ */
+export function holdStillCommand(
+  figure: OristudioCpFoldedFigureEntry,
+  deps: FoldedFigureHoldStillDeps
+): FoldedFigureCommand | null {
+  const { t, holdStill } = deps;
+  if (!holdStill || isFolded3dFigure(figure)) return null;
+  const row = deps.heldFace ? deps.heldFace(figure) : undefined;
+  const hint = row && !row.canPick ? heldFacePickHint(row, figure, t) : null;
+  return {
+    kind: 'command',
+    id: 'hold-still',
+    label: t('panels:foldedFigureActions.holdStill', 'Hold still'),
+    icon: 'hold-still',
+    disabled: row === undefined ? !isFoldedFigureReady(figure) : !row?.canPick,
+    ...(hint ? { hint } : {}),
+    pressed: deps.holdingStill?.(figure) ?? false,
+    run: () => holdStill(figure),
+  };
+}
+
+/**
+ * Why no face of the figure can be picked now, as the Held face row's Pick,
+ * the Hold still verb and its command all say it: a fold of lines on no one
+ * sheet (build decision 6), a figure folding or not folded here yet, one a
+ * newer build's layer order holds (a pick folds it again), or its sheet not
+ * found yet.
+ */
+export function heldFacePickHint(
+  row: HeldFaceRow,
+  figure: OristudioCpFoldedFigureEntry,
+  t: TFunction
+): string {
+  switch (row.reason) {
+    case 'no-sheet':
+      return heldFaceNoSheetReason(t);
+    case 'not-ready':
+      return figure.status === 'loading'
+        ? t('panels:creasePattern.foldedModelStatus.loading', 'Folding…')
+        : t('panels:cpProperties.folded.refoldToChange', 'Refold to change how this figure looks');
+    case 'blocked':
+      return refoldHeldByLayerOrderReason(t);
+    case 'no-index':
+    case undefined:
+      return t('panels:cpProperties.folded.heldFaceNoIndex', 'Finding its sheet…');
+  }
 }
 
 /** What the Layer order verb calls. */
@@ -847,7 +951,8 @@ export function layerOrderCommand(
   const { t, openLayerOrder } = deps;
   if (!openLayerOrder) return null;
   const block = foldedFigureLayerOrderBlock(figure);
-  const hint = block === '3d' ? layerOrder3dHint(figure, t) : block ? layerOrderBlockHint(block, t) : null;
+  const hint =
+    block === '3d' ? layerOrder3dHint(figure, t) : block ? layerOrderBlockHint(block, t) : null;
   return {
     kind: 'command',
     id: 'layer-order',
@@ -866,7 +971,8 @@ export function layerOrderCommand(
  */
 function layerOrder3dHint(figure: OristudioCpFoldedFigureEntry, t: TFunction): string {
   const record = foldedFigureLayerOrderRecord(figure);
-  if (!record) return t('panels:foldedFigureActions.layerOrder3d', 'Layer order works on flat figures');
+  if (!record)
+    return t('panels:foldedFigureActions.layerOrder3d', 'Layer order works on flat figures');
   if (record.constraints.length === 0) {
     return t(
       'panels:foldedFigureActions.layerOrder3dChosenKept',
@@ -875,24 +981,38 @@ function layerOrder3dHint(figure: OristudioCpFoldedFigureEntry, t: TFunction): s
   }
   return t('panels:foldedFigureActions.layerOrder3dKept', {
     count: record.constraints.length,
-    defaultValue_one: 'Layer order works on flat figures. Its layer constraint is kept for when it folds flat again.',
-    defaultValue_other: 'Layer order works on flat figures. Its {{count}} layer constraints are kept for when it folds flat again.',
+    defaultValue_one:
+      'Layer order works on flat figures. Its layer constraint is kept for when it folds flat again.',
+    defaultValue_other:
+      'Layer order works on flat figures. Its {{count}} layer constraints are kept for when it folds flat again.',
   });
 }
 
 /** Why "Layer order…" waits, as its hint; null while the figure is folding, which says nothing. */
-export function layerOrderBlockHint(block: FoldedFigureLayerOrderBlock, t: TFunction): string | null {
+export function layerOrderBlockHint(
+  block: FoldedFigureLayerOrderBlock,
+  t: TFunction
+): string | null {
   switch (block) {
     case '3d':
       return t('panels:foldedFigureActions.layerOrder3d', 'Layer order works on flat figures');
     case 'waiting':
       return null;
     case 'undetermined':
-      return t('panels:cpProperties.folded.layerOrderUndetermined', 'Layer order couldn’t be determined for this figure.');
+      return t(
+        'panels:cpProperties.folded.layerOrderUndetermined',
+        'Layer order couldn’t be determined for this figure.'
+      );
     case 'newer':
-      return t('panels:foldedFigureActions.layerOrderNewer', 'Made with a newer Ori Studio: its layer constraints can’t be changed here.');
+      return t(
+        'panels:foldedFigureActions.layerOrderNewer',
+        'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
+      );
     case 'no-source':
-      return t('panels:foldedFigureActions.layerOrderNoSource', 'This folded model has no source creases to work from');
+      return t(
+        'panels:foldedFigureActions.layerOrderNoSource',
+        'This folded model has no source creases to work from'
+      );
   }
 }
 
@@ -911,7 +1031,8 @@ export function previousSolutionCommand(
 ): FoldedFigureCommand {
   const { t } = deps;
   const hold = foldedFigureLayerOrderHold(figure);
-  if (hold === 'record') return constrainedSolutionCommand(figure, previousSolutionVerb(figure, deps), 'previous', deps);
+  if (hold === 'record')
+    return constrainedSolutionCommand(figure, previousSolutionVerb(figure, deps), 'previous', deps);
   if (hold === 'newer') return heldByNewerBuild(previousSolutionVerb(figure, deps), t);
   const canGoBack = foldedFigureCapabilities(figure).foldToCase;
   const first = foldedFigureCycling(figure).current <= 1;

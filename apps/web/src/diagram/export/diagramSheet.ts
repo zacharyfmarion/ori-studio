@@ -70,7 +70,8 @@ export function diagramSheetLayout(
   });
   return {
     widthMm: across * pageMm.width,
-    heightMm: spreads.length === 0 ? 0 : spreads.length * pageMm.height + (spreads.length - 1) * gapMm,
+    heightMm:
+      spreads.length === 0 ? 0 : spreads.length * pageMm.height + (spreads.length - 1) * gapMm,
     pageMm,
     across,
     spreads,

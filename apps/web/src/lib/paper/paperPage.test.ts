@@ -34,7 +34,9 @@ describe('normalizePaperPage', () => {
       keepHiddenFaces: false,
     };
     expect(normalizePaperPage(page)).toEqual(page);
-    expect(normalizePaperPage({ ...page, sheet: 'as-shown' }).sheet).toEqual(DEFAULT_PAPER_PAGE.sheet);
+    expect(normalizePaperPage({ ...page, sheet: 'as-shown' }).sheet).toEqual(
+      DEFAULT_PAPER_PAGE.sheet
+    );
   });
 
   it('defaults each malformed field on its own', () => {

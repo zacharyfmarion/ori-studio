@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import { regularPolygonShape, SQUARE_PAPER, type FoldLockedStep } from '../document/foldSequenceDocument';
+import {
+  regularPolygonShape,
+  SQUARE_PAPER,
+  type FoldLockedStep,
+} from '../document/foldSequenceDocument';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
 import { foldPathEntries } from './foldSequencePath';
@@ -15,7 +19,12 @@ const node = (status: FoldSessionNode['status'], at?: string): FoldSessionNode =
   refusal: at ? { at, code: 'crease_not_found' } : null,
 });
 
-const VALLEY: FoldSentenceStep = { op: 'fold', direction: 'valley', line: { via: 'free' }, scope: { kind: 'all' } };
+const VALLEY: FoldSentenceStep = {
+  op: 'fold',
+  direction: 'valley',
+  line: { via: 'free' },
+  scope: { kind: 'all' },
+};
 const TURN: FoldSentenceStep = { op: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } };
 
 const locked: FoldLockedStep = { id: 'l', parent: 'b', unknown: { op: { kind: 'sink' } } };
@@ -27,8 +36,18 @@ const document = sequenceOf([
   locked,
 ]);
 
-function strip(nodes: Record<string, FoldSessionNode>, cursor: number, pending: FoldStripPending | null = null) {
-  const entries = foldPathEntries(document, ['a', 't', 'b', 'l'], node('ok'), new Map(Object.entries(nodes)), FOLD_PENDING_NODE);
+function strip(
+  nodes: Record<string, FoldSessionNode>,
+  cursor: number,
+  pending: FoldStripPending | null = null
+) {
+  const entries = foldPathEntries(
+    document,
+    ['a', 't', 'b', 'l'],
+    node('ok'),
+    new Map(Object.entries(nodes)),
+    FOLD_PENDING_NODE
+  );
   return foldStripCards(t, {
     paper: SQUARE_PAPER,
     entries,
@@ -58,7 +77,10 @@ describe('foldStripCards', () => {
   });
 
   it('says a step’s standing in its frame and its badge', () => {
-    const { cards } = strip({ a: node('changed'), t: node('pending'), b: node('broken', 'b'), l: node('broken', 'b') }, 0);
+    const { cards } = strip(
+      { a: node('changed'), t: node('pending'), b: node('broken', 'b'), l: node('broken', 'b') },
+      0
+    );
     expect(cards.slice(1).map((card) => [card.state, card.badge])).toEqual([
       ['changed', 'Changed'],
       ['pending', 'Turn over'],
@@ -69,11 +91,22 @@ describe('foldStripCards', () => {
   });
 
   it('puts the step being folded after the step it folds from, as the active card, numbered on', () => {
-    const preview: FoldStripPending = { refused: false, words: VALLEY, picture: null, branch: false };
+    const preview: FoldStripPending = {
+      refused: false,
+      words: VALLEY,
+      picture: null,
+      branch: false,
+    };
     const { cards, active } = strip(OK, 4, preview);
     expect(cards).toHaveLength(6);
     expect(active).toBe(5);
-    expect(cards[5]).toMatchObject({ number: 4, badge: 'Preview', state: 'preview', tag: 'Next', entry: null });
+    expect(cards[5]).toMatchObject({
+      number: 4,
+      badge: 'Preview',
+      state: 'preview',
+      tag: 'Next',
+      entry: null,
+    });
   });
 
   it('says the step being folded starts a branch, or was refused', () => {
@@ -84,7 +117,12 @@ describe('foldStripCards', () => {
     expect(branch.cards[4]?.number).toBe(2);
 
     const refused = strip(OK, 4, { refused: true, words: TURN, picture: null, branch: true });
-    expect(refused.cards[5]).toMatchObject({ number: null, kind: 'turn-over', badge: 'Blocked', state: 'blocked' });
+    expect(refused.cards[5]).toMatchObject({
+      number: null,
+      kind: 'turn-over',
+      badge: 'Blocked',
+      state: 'blocked',
+    });
     // It will be nothing once committed: there is nothing to commit.
     expect(refused.cards[5]).not.toHaveProperty('tag');
   });

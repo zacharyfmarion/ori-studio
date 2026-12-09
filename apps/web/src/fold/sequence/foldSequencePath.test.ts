@@ -10,6 +10,7 @@ import {
   foldPathMoves,
   foldPathTip,
   followerCount,
+  isTurnStep,
 } from './foldSequencePath';
 
 const node = (status: FoldSessionNode['status'], refusalAt?: string | null): FoldSessionNode => ({
@@ -46,6 +47,33 @@ describe('foldPathEntries', () => {
     expect(foldPathTip(entries)).toBe('b');
   });
 
+  it('numbers no 3D turn: it moves no paper, so it is a turn as Turn over and Rotate are', () => {
+    const turned = step('r', 'a', {
+      kind: 'rotate-3d',
+      turn: { frontBack: 20, leftRight: -35.5, spin: 30 },
+    });
+    const withTurn = sequenceOf([step('a', null, valleyAt(0.5)), turned, step('b', 'r')]);
+    const entries = foldPathEntries(
+      withTurn,
+      ['a', 'r', 'b'],
+      OK,
+      new Map([
+        ['a', OK],
+        ['r', OK],
+        ['b', OK],
+      ]),
+      FOLD_PENDING_NODE
+    );
+    expect(isTurnStep(turned)).toBe(true);
+    expect(entries.map((entry) => [entry.key, entry.kind, entry.number])).toEqual([
+      ['', 'sheet', 0],
+      ['a', 'fold', 1],
+      ['r', 'turn', null],
+      ['b', 'fold', 2],
+    ]);
+    expect(foldedStepCount(entries)).toBe(2);
+  });
+
   it('gives a step its branches: its siblings, in the order they were made', () => {
     const entries = entriesOf(['a', 't', 'c', 'd']);
     expect(entries[3]?.branches).toEqual({ ids: ['b', 'c'], index: 1 });
@@ -60,7 +88,13 @@ describe('foldPathEntries', () => {
       c: node('broken', 'c'),
       d: node('broken', 'c'),
     });
-    expect(entries.map((entry) => entry.status)).toEqual(['ok', 'ok', 'changed', 'broken', 'brokenAbove']);
+    expect(entries.map((entry) => entry.status)).toEqual([
+      'ok',
+      'ok',
+      'changed',
+      'broken',
+      'brokenAbove',
+    ]);
     // A step the replay has not reached is pending.
     expect(entriesOf(['a'])[1]?.status).toBe('pending');
   });
@@ -68,7 +102,13 @@ describe('foldPathEntries', () => {
   it('keeps a locked step numbered and in place', () => {
     const locked: FoldLockedStep = { id: 'l', parent: 'a', unknown: { op: { kind: 'sink' } } };
     const withLocked = sequenceOf([step('a', null), locked]);
-    const entries = foldPathEntries(withLocked, ['a', 'l'], OK, new Map([['l', node('locked')]]), FOLD_PENDING_NODE);
+    const entries = foldPathEntries(
+      withLocked,
+      ['a', 'l'],
+      OK,
+      new Map([['l', node('locked')]]),
+      FOLD_PENDING_NODE
+    );
     expect(entries.map((entry) => [entry.key, entry.number, entry.status])).toEqual([
       ['', 0, 'ok'],
       ['a', 1, 'pending'],
@@ -88,8 +128,14 @@ describe('the moves from the cursor', () => {
 
   it('moves between the branches at the step, without wrapping', () => {
     expect(foldPathMoves(entries, 3)).toMatchObject({ previousBranch: 'b', nextBranch: undefined });
-    expect(foldPathMoves(entriesOf(['a', 't', 'b']), 3)).toMatchObject({ previousBranch: undefined, nextBranch: 'c' });
-    expect(foldPathMoves(entries, 1)).toMatchObject({ previousBranch: undefined, nextBranch: undefined });
+    expect(foldPathMoves(entriesOf(['a', 't', 'b']), 3)).toMatchObject({
+      previousBranch: undefined,
+      nextBranch: 'c',
+    });
+    expect(foldPathMoves(entries, 1)).toMatchObject({
+      previousBranch: undefined,
+      nextBranch: undefined,
+    });
   });
 
   it('cycles a phone’s readout through the branches, the first after the last', () => {

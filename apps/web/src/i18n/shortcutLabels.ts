@@ -1,5 +1,9 @@
 import type { TFunction } from 'i18next';
-import { FOLD_WITH_LAYER_ORDER_SHORTCUT_ID, type ShortcutDefinition, type ShortcutScope } from '../keyboard/shortcuts';
+import {
+  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
+  type ShortcutDefinition,
+  type ShortcutScope,
+} from '../keyboard/shortcuts';
 import { foldModelVerbLabel, foldToolLabel, lineModeLabel } from '../fold/tools/foldToolCatalog';
 import { foldWithLayerOrderLabel } from '../cp-workspace/folded/selectionFoldActions';
 import { cpActionLabelById } from './cpVocab';
@@ -236,6 +240,8 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return foldToolLabel(t, 'rotate');
     case 'fold.toolAdjustOrder':
       return foldToolLabel(t, 'adjust-order');
+    case 'fold.toolCollapse':
+      return foldToolLabel(t, 'collapse');
     case 'fold.toolUnfoldTo':
       return foldToolLabel(t, 'unfold-to');
     case 'fold.toolRepeat':
@@ -268,6 +274,16 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:fold.key.nextRoot', 'Next root');
     case 'fold.commit':
       return t('tools:fold.key.commit', 'Commit fold');
+    // The folded pane's 3D views.
+    case 'fold.topView':
+      return t('tools:fold.keys.topView', 'Top View');
+    case 'fold.resetView':
+      return t('tools:fold.keys.resetView', 'Reset 3D View');
+    case 'fold.facePaper':
+      return t('tools:fold.keys.facePaper', 'Face This Paper');
+    // The 3D Rotate window's button, in Edit's words.
+    case 'fold.setUpright':
+      return t('panels:simulator.setUpright', 'Set upright');
     // The Pages view's placement keys.
     case 'diagram.nudgePlacementLeft':
       return t('tools:diagram.nudgePlacementLeft', 'Nudge Placement Left');

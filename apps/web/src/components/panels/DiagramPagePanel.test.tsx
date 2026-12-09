@@ -1,7 +1,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAGE_SETTINGS, stepsOf, type DiagramDocument, type DiagramPageArrangement } from '../../diagram/document/diagramDocument';
+import {
+  PAGE_SETTINGS,
+  stepsOf,
+  type DiagramDocument,
+  type DiagramPageArrangement,
+} from '../../diagram/document/diagramDocument';
 import { usePublishPageInView } from '../../diagram/pages/pageInView';
 import { firstPageCapacity, paginate } from '../../diagram/pages/pagePlan';
 import { heldPageArrangements } from '../../diagram/pages/pageArrangements';
@@ -11,7 +16,10 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPagePanel } from './DiagramPagePanel';
 
-const analytics = vi.hoisted(() => ({ trackDiagramPageSetupChanged: vi.fn(), trackDiagramPagesRepacked: vi.fn() }));
+const analytics = vi.hoisted(() => ({
+  trackDiagramPageSetupChanged: vi.fn(),
+  trackDiagramPagesRepacked: vi.fn(),
+}));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
@@ -54,12 +62,14 @@ const radio = (name: string) =>
   )!;
 /** An option of the segmented control named `group`, by its label. */
 const segment = (group: string, name: string) =>
-  [...(host?.querySelectorAll<HTMLElement>(`[role="group"][aria-label="${group}"] button`) ?? [])].find(
-    (element) => element.textContent === name
-  )!;
+  [
+    ...(host?.querySelectorAll<HTMLElement>(`[role="group"][aria-label="${group}"] button`) ?? []),
+  ].find((element) => element.textContent === name)!;
 const toggle = (name: string) =>
   [...(host?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find(
-    (element) => element.getAttribute('aria-label') === name || element.closest('.control-row')?.textContent?.includes(name)
+    (element) =>
+      element.getAttribute('aria-label') === name ||
+      element.closest('.control-row')?.textContent?.includes(name)
   )!;
 
 const swatch = () => host!.querySelector<HTMLInputElement>('input[type="color"]')!;
@@ -109,13 +119,19 @@ describe('DiagramPagePanel', () => {
   });
 
   it('sets the flow path’s width, one undo step and one count, and resets it to 20 mm', () => {
-    const field = () => host!.querySelector<HTMLInputElement>('input[aria-label="Path width (mm)"]')!;
-    const reset = () => host!.querySelector<HTMLButtonElement>('[aria-label="Reset Path width (mm) to default"]');
+    const field = () =>
+      host!.querySelector<HTMLInputElement>('input[aria-label="Path width (mm)"]')!;
+    const reset = () =>
+      host!.querySelector<HTMLButtonElement>('[aria-label="Reset Path width (mm) to default"]');
     // The default, whatever the size of the steps; nothing to reset.
     expect(field().value).toBe('20');
     expect(reset()).toBeNull();
     const past = state().diagramHistory.past.length;
-    act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Increase Path width (mm)"]')!.click());
+    act(() =>
+      host!
+        .querySelector<HTMLButtonElement>('button[aria-label="Increase Path width (mm)"]')!
+        .click()
+    );
     expect(state().diagram?.page.pathWidthMm).toBe(21);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledWith('path_width');
@@ -151,7 +167,9 @@ describe('DiagramPagePanel', () => {
     act(() => useWorkspaceStore.getState().undoDiagram());
     expect(state().diagram?.page.pathColor).toBe('#ecece8');
     act(() => useWorkspaceStore.getState().redoDiagram());
-    act(() => host!.querySelector<HTMLButtonElement>('[aria-label="Reset Path color to default"]')!.click());
+    act(() =>
+      host!.querySelector<HTMLButtonElement>('[aria-label="Reset Path color to default"]')!.click()
+    );
     expect(state().diagram?.page.pathColor).toBe('#ecece8');
     expect(state().diagramHistory.past).toHaveLength(past + 2);
     changes.stop();
@@ -202,6 +220,42 @@ describe('DiagramPagePanel', () => {
     expect(host?.textContent).not.toContain('Path width (mm)');
   });
 
+  it('changes page flow in one undo step and keeps the choice through a switch to Grid', () => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const control = () =>
+      host!.querySelector<HTMLElement>('[role="combobox"][aria-label="Page flow"]');
+    const enter = (element: HTMLElement) =>
+      act(() => {
+        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+    expect(control()?.textContent).toContain('Stacked pages (PDF)');
+    const past = state().diagramHistory.past.length;
+    enter(control()!);
+    enter(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (node) => node.textContent === 'Facing pages (print)'
+      )!
+    );
+    expect(state().diagram?.page.flowContinuation).toBe('spread');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith(
+      'flow_continuation'
+    );
+    act(() => {
+      state().undoDiagram();
+    });
+    expect(control()?.textContent).toContain('Stacked pages (PDF)');
+    act(() => {
+      state().redoDiagram();
+    });
+    act(() => radio('Grid').click());
+    expect(control()).toBeNull();
+    act(() => radio('Flow').click());
+    expect(control()?.textContent).toContain('Facing pages (print)');
+  });
+
   it('puts the first page on the right, one undo step and one count, in either layout', () => {
     expect(state().diagram?.page.firstPageSide).toBe('left');
     const past = state().diagramHistory.past.length;
@@ -224,13 +278,20 @@ describe('DiagramPagePanel', () => {
   });
 
   it('sets a flow page’s steps per page, one undo step and one count, and the pages follow', () => {
-    const field = () => host!.querySelector<HTMLInputElement>('input[aria-label="Steps per page"]')!;
+    const field = () =>
+      host!.querySelector<HTMLInputElement>('input[aria-label="Steps per page"]')!;
     expect(field().value).toBe('9');
     const past = state().diagramHistory.past.length;
-    act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Decrease Steps per page"]')!.click());
+    act(() =>
+      host!
+        .querySelector<HTMLButtonElement>('button[aria-label="Decrease Steps per page"]')!
+        .click()
+    );
     expect(state().diagram?.page.stepsPerPage).toBe(8);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('steps_per_page');
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith(
+      'steps_per_page'
+    );
     // Ten steps, eight a page: two pages. The grid's columns and rows are left as they were.
     expect(paginate(stepsOf(state().diagram!), state().diagram!.page)).toHaveLength(2);
     expect(state().diagram?.page).toMatchObject({ columns: 3, rows: 3 });
@@ -275,23 +336,37 @@ describe('DiagramPagePanel', () => {
   };
 
   it('puts Packing right under the counts, the path in a section of its own, and the title block in Header & footer (H-15 A, H-16 A)', () => {
-    expect(sectionOrder()).toEqual(['Paper', 'Layout', 'Packing', 'Path', 'Header & footer', 'Style']);
+    expect(sectionOrder()).toEqual([
+      'Paper',
+      'Layout',
+      'Packing',
+      'Path',
+      'Header & footer',
+      'Style',
+    ]);
     // Layout ends on the current page's count, which Packing follows.
     const layout = host!.querySelector('[role="group"][aria-label="Layout"]')!;
-    const rows = [...layout.querySelectorAll('[data-field-label]')].map((label) => label.textContent);
-    expect(rows).toEqual(['First page', 'Steps per page', expect.stringMatching(/^Steps on page \d/)]);
+    const rows = [...layout.querySelectorAll('[data-field-label]')].map(
+      (label) => label.textContent
+    );
+    expect(rows).toEqual([
+      'First page',
+      'Page flow',
+      'Steps per page',
+      expect.stringMatching(/^Steps on page \d/),
+    ]);
     // The path's rows are its section's, and the title block opens Header & footer, before the title's tab.
     const path = host!.querySelector('[role="group"][aria-label="Path"]')!;
-    expect([...path.querySelectorAll('[data-field-label]')].map((label) => label.textContent)).toEqual([
-      'Show path',
-      'Path width (mm)',
-      'Path color',
-    ]);
+    expect(
+      [...path.querySelectorAll('[data-field-label]')].map((label) => label.textContent)
+    ).toEqual(['Show path', 'Path width (mm)', 'Path color']);
     // Found by its name, not a selector: jsdom's selector engine trips on the ampersand.
     const header = [...host!.querySelectorAll('[role="group"]')].find(
       (group) => group.getAttribute('aria-label') === 'Header & footer'
     )!;
-    const switches = [...header.querySelectorAll('[role="switch"]')].map((each) => each.getAttribute('aria-label'));
+    const switches = [...header.querySelectorAll('[role="switch"]')].map((each) =>
+      each.getAttribute('aria-label')
+    );
     expect(switches).toEqual(['Title block', 'Title tab', 'Page numbers']);
   });
 
@@ -299,11 +374,9 @@ describe('DiagramPagePanel', () => {
     act(() => radio('Grid').click());
     expect(sectionOrder()).toEqual(['Paper', 'Layout', 'Header & footer', 'Style']);
     const layout = host!.querySelector('[role="group"][aria-label="Layout"]')!;
-    expect([...layout.querySelectorAll('[data-field-label]')].map((label) => label.textContent)).toEqual([
-      'First page',
-      'Columns',
-      'Rows',
-    ]);
+    expect(
+      [...layout.querySelectorAll('[data-field-label]')].map((label) => label.textContent)
+    ).toEqual(['First page', 'Columns', 'Rows']);
   });
 
   it('says the title’s tab leaves the first page to the title block while the block is on (T-5 A)', () => {
@@ -311,9 +384,15 @@ describe('DiagramPagePanel', () => {
       [...host!.querySelectorAll('[data-field-help]')]
         .map((mark) => mark.getAttribute('aria-label'))
         .find((help) => help?.startsWith('The diagram’s title'));
-    act(() => state().setDiagramPage({ titleBlock: { ...state().diagram!.page.titleBlock, enabled: false } }));
+    act(() =>
+      state().setDiagramPage({
+        titleBlock: { ...state().diagram!.page.titleBlock, enabled: false },
+      })
+    );
     expect(titleHelp()).toBe('The diagram’s title, in a tab at the top of every page.');
-    act(() => state().setDiagramPage({ titleBlock: { ...state().diagram!.page.titleBlock, enabled: true } }));
+    act(() =>
+      state().setDiagramPage({ titleBlock: { ...state().diagram!.page.titleBlock, enabled: true } })
+    );
     expect(titleHelp()).toBe(
       'The diagram’s title, in a tab at the top of every page. On the first page the title block carries it instead.'
     );
@@ -323,10 +402,14 @@ describe('DiagramPagePanel', () => {
 describe('DiagramPagePanel › the diagram’s title (Zach, 2026-10-15: out of the Diagram’s header)', () => {
   /** Header & footer, found by its name: jsdom's selector engine trips on the ampersand. */
   const headerFooter = () =>
-    [...host!.querySelectorAll('[role="group"]')].find((group) => group.getAttribute('aria-label') === 'Header & footer')!;
+    [...host!.querySelectorAll('[role="group"]')].find(
+      (group) => group.getAttribute('aria-label') === 'Header & footer'
+    )!;
   /** Its rows' labels in order: a stacked row's `<label>`, and a field row's. */
   const rows = () =>
-    [...headerFooter().querySelectorAll('label, [data-field-label]')].map((label) => label.textContent);
+    [...headerFooter().querySelectorAll('label, [data-field-label]')].map(
+      (label) => label.textContent
+    );
   /** The Title field, by its label. */
   const titleField = () => {
     const label = [...host!.querySelectorAll('label')].find((each) => each.textContent === 'Title');
@@ -334,7 +417,10 @@ describe('DiagramPagePanel › the diagram’s title (Zach, 2026-10-15: out of t
   };
   function typeInto(text: string) {
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(titleField(), text);
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        titleField(),
+        text
+      );
       titleField()!.dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
@@ -415,7 +501,9 @@ describe('DiagramPagePanel › the current page’s own count', () => {
   };
   const field = () => host!.querySelector<HTMLInputElement>('input[aria-label^="Steps on page"]');
   const useDefault = () =>
-    [...host!.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Use default');
+    [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Use default'
+    );
   const firstSteps = () => {
     const steps = stepsOf(state().diagram!);
     return paginate(steps, state().diagram!.page).map((page) => ({
@@ -451,7 +539,11 @@ describe('DiagramPagePanel › the current page’s own count', () => {
 
   it('gives the page its own count, one undo step and one count, and Use default takes it away', () => {
     const past = state().diagramHistory.past.length;
-    act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Decrease Steps on page 1"]')!.click());
+    act(() =>
+      host!
+        .querySelector<HTMLButtonElement>('button[aria-label="Decrease Steps on page 1"]')!
+        .click()
+    );
     expect(firstSteps()).toEqual([
       { size: 8, own: 8 },
       { size: 2, own: null },
@@ -494,7 +586,11 @@ describe('DiagramPagePanel › the current page’s own count', () => {
     showPage(1);
     expect(field()?.value).toBe('9');
     // One more: a page of ten's cells, its one step in the first, the page before held at its nine.
-    act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Increase Steps on page 2"]')!.click());
+    act(() =>
+      host!
+        .querySelector<HTMLButtonElement>('button[aria-label="Increase Steps on page 2"]')!
+        .click()
+    );
     expect(firstSteps()).toEqual([
       { size: 9, own: 9 },
       { size: 1, own: 10 },
@@ -521,24 +617,40 @@ describe('DiagramPagePanel › the current page’s own count', () => {
   });
 
   it('says why page 1 holds fewer under the title block, or how many turning it off adds to its own count (Zach, 2026-10-15)', () => {
-    const blockHelp = () => field()!.closest('[data-field-row]')!.querySelector('[data-field-help]')?.getAttribute('aria-label');
+    const blockHelp = () =>
+      field()!
+        .closest('[data-field-row]')!
+        .querySelector('[data-field-help]')
+        ?.getAttribute('aria-label');
     const block = (enabled: boolean) =>
-      act(() => state().setDiagramPage({ titleBlock: { ...state().diagram!.page.titleBlock, enabled } }));
+      act(() =>
+        state().setDiagramPage({ titleBlock: { ...state().diagram!.page.titleBlock, enabled } })
+      );
     block(true);
     // The default under the block, fewer than Steps per page shows: the row says why.
     const underBlock = firstPageCapacity(state().diagram!.page);
     expect(underBlock).toBeLessThan(state().diagram!.page.stepsPerPage);
     expect(field()?.value).toBe(String(underBlock));
-    expect(blockHelp()).toBe(`The title block takes room on this page, so it holds ${underBlock} by default.`);
-    act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Decrease Steps on page 1"]')!.click());
+    expect(blockHelp()).toBe(
+      `The title block takes room on this page, so it holds ${underBlock} by default.`
+    );
+    act(() =>
+      host!
+        .querySelector<HTMLButtonElement>('button[aria-label="Decrease Steps on page 1"]')!
+        .click()
+    );
     // Its own count, one under the default: turning the block off gives it back what the block takes.
     expect(field()?.value).toBe(String(underBlock - 1));
     const takes = state().diagram!.page.stepsPerPage - underBlock;
-    expect(blockHelp()).toBe(`Turning the title block off adds ${takes} to this count; later pages keep theirs and shift.`);
+    expect(blockHelp()).toBe(
+      `Turning the title block off adds ${takes} to this count; later pages keep theirs and shift.`
+    );
     // At 1, where the block took nothing off, it says what off adds all the same.
     act(() => state().setDiagramPageSteps(0, 1));
     expect(field()?.value).toBe('1');
-    expect(blockHelp()).toBe(`Turning the title block off adds ${takes} to this count; later pages keep theirs and shift.`);
+    expect(blockHelp()).toBe(
+      `Turning the title block off adds ${takes} to this count; later pages keep theirs and shift.`
+    );
     // Page 2 says nothing of it, and nor does page 1 with the block off.
     showPage(1);
     expect(blockHelp()).toBeUndefined();
@@ -578,20 +690,26 @@ describe('DiagramPagePanel › Packing', () => {
       (element) => element.querySelector('[data-field-label]')?.textContent === label
     );
   const readout = (label: string) => row(label)?.querySelector('[data-field-readout]')?.textContent;
-  const slider = (label: string) => host!.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${label}"]`)!;
+  const slider = (label: string) =>
+    host!.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${label}"]`)!;
   /** A drag of slider `label` through `values`, let go at the last. */
   const drag = (label: string, values: readonly string[]) => {
     const input = slider(label);
     for (const value of values) {
       act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          value
+        );
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
     }
     act(() => input.dispatchEvent(new Event('change', { bubbles: true })));
   };
   const button = (name: string) =>
-    [...host!.querySelectorAll<HTMLButtonElement>('button')].find((element) => element.textContent === name);
+    [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (element) => element.textContent === name
+    );
   /** The pages that hold their arrangements: one let go is kept, no longer held, until its page is packed again. */
   const stored = () => Object.keys(heldPageArrangements(state().diagram!));
   /** What a layout might have packed for each of the diagram's pages, as the Pages view adopts it. */
@@ -605,7 +723,10 @@ describe('DiagramPagePanel › Packing', () => {
           signature: slots.signatures[page]!,
           k: 0.9,
           steps: Object.fromEntries(
-            ids.map((id, at) => [id, { box: [12 + 30 * at, 30, 28, 50], scale: { frameMm: 24 }, band: 0 }] as const)
+            ids.map(
+              (id, at) =>
+                [id, { box: [12 + 30 * at, 30, 28, 50], scale: { frameMm: 24 }, band: 0 }] as const
+            )
           ),
         },
       ])
@@ -627,9 +748,9 @@ describe('DiagramPagePanel › Packing', () => {
   });
 
   it('offers only the band counts every page can take: Auto, 3 and 5', () => {
-    const labels = [...(host?.querySelectorAll<HTMLElement>('[role="group"][aria-label="Bands"] button') ?? [])].map(
-      (element) => element.textContent
-    );
+    const labels = [
+      ...(host?.querySelectorAll<HTMLElement>('[role="group"][aria-label="Bands"] button') ?? []),
+    ].map((element) => element.textContent);
     expect(labels).toEqual(['Auto', '3', '5']);
   });
 
@@ -674,7 +795,9 @@ describe('DiagramPagePanel › Packing', () => {
     expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('flow_nesting');
     expect(readout('Nesting')).toBe('0.45');
     // Its reset puts the default back, as one more change.
-    act(() => host!.querySelector<HTMLButtonElement>('[aria-label="Reset Nesting to default"]')!.click());
+    act(() =>
+      host!.querySelector<HTMLButtonElement>('[aria-label="Reset Nesting to default"]')!.click()
+    );
     expect(state().diagram?.page.flowNesting).toBe(0.8);
     expect(state().diagramHistory.past).toHaveLength(past + 2);
     changes.stop();
@@ -696,6 +819,51 @@ describe('DiagramPagePanel › Packing', () => {
     ]);
   });
 
+  /** The Step numbers dropdown, and a pick from it as the keyboard makes one, its options as listed. */
+  const stepNumbers = () =>
+    host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Step numbers"]')!;
+  const pickStepNumbers = async (name: string) => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const enter = (element: HTMLElement) =>
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    act(() => enter(stepNumbers()));
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    await act(async () => enter(options.find((option) => option.textContent === name)!));
+    return options.map((option) => option.textContent);
+  };
+
+  it('places a new diagram’s step numbers by the drawing, and puts them at the corner from its dropdown in one undo step and one count, every page kept', async () => {
+    expect(state().diagram?.page.stepNumbers).toBe('ink');
+    expect(stepNumbers().textContent).toContain('By drawing');
+    adoptPacking();
+    const held = stored();
+    const past = state().diagramHistory.past.length;
+    expect(await pickStepNumbers('At corner')).toEqual(['At corner', 'By drawing']);
+    expect(state().diagram?.page.stepNumbers).toBe('box');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
+      stepNumbers: 'box',
+    });
+    // No part of a page's structure: every page keeps its layout.
+    expect(stored()).toEqual(held);
+    expect(stepNumbers().textContent).toContain('At corner');
+    act(() => useWorkspaceStore.getState().undoDiagram());
+    expect(state().diagram?.page.stepNumbers).toBe('ink');
+  });
+
+  it('makes the diagram when there is none yet, as every page setting does', async () => {
+    act(() => useWorkspaceStore.setState(initialState, true));
+    expect(state().diagram).toBeNull();
+    expect(stepNumbers().textContent).toContain('By drawing');
+    await pickStepNumbers('At corner');
+    expect(state().diagram?.page.stepNumbers).toBe('box');
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
+      stepNumbers: 'box',
+    });
+  });
+
   it('re-packs the current page, or every page, each one undo step and one count', () => {
     // Before the pages are packed and taken in, offered all the same: there is nothing to let go, and nothing happens.
     expect(button('Re-pack Page')?.disabled).toBe(false);
@@ -712,7 +880,10 @@ describe('DiagramPagePanel › Packing', () => {
     act(() => button('Re-pack Page')!.click());
     expect(stored()).toEqual([second]);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(analytics.trackDiagramPagesRepacked).toHaveBeenCalledExactlyOnceWith('page', 'page_pane');
+    expect(analytics.trackDiagramPagesRepacked).toHaveBeenCalledExactlyOnceWith(
+      'page',
+      'page_pane'
+    );
     // The page lets its arrangement go, and the button stays as it was, keeping focus: pressed again before the pages
     // are laid out, it has nothing more to let go.
     expect(button('Re-pack Page')?.disabled).toBe(false);
@@ -736,6 +907,7 @@ describe('DiagramPagePanel › Packing', () => {
     expect(button('Re-pack All Pages')?.disabled).toBe(true);
     act(() => segment('Bands', '5').click());
     expect(state().diagram?.page.flowBands).toBe('auto');
+    expect(stepNumbers().disabled).toBe(true);
     expect(analytics.trackDiagramPageSetupChanged).not.toHaveBeenCalled();
   });
 });

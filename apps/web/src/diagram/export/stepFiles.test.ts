@@ -8,9 +8,11 @@ import {
   createTurn,
   DEFAULT_DIAGRAM_STYLE,
   insertSteps,
+  setPageSetup,
   stepsOf,
   type DiagramDocument,
   type DiagramStep,
+  type DiagramStepNumberPlace,
   type DiagramStepPlace,
 } from '../document/diagramDocument';
 import { cpStep, referencesStep, scenePicture } from '../document/diagramSteps.fixtures';
@@ -23,7 +25,13 @@ import { paintEnlargeArrow } from '../zoom/enlargeArrow';
 import { estimateTextSetter } from '../pages/estimateTextSetter';
 import { PAD_MM, pictureBoxOf } from './stepFileGeometry';
 import { craneStep } from '../zoom/zoom.fixtures';
-import { prepareStepFiles, stepFileMinHeightMm, STEP_FILE_TEXT_LINES, zoomFileFrameMm, type StepFileOptions } from './stepFiles';
+import {
+  prepareStepFiles,
+  stepFileMinHeightMm,
+  STEP_FILE_TEXT_LINES,
+  zoomFileFrameMm,
+  type StepFileOptions,
+} from './stepFiles';
 
 let subsetter: FontSubsetter;
 beforeAll(async () => {
@@ -45,11 +53,17 @@ const LONG = 'Fold the corner up to the top edge and crease it firmly. '.repeat(
  * two units, a References card, and more empties.
  */
 function diagram(): DiagramDocument {
-  const empty = (index: number) => ({ ...createStep(() => `step-empty-${index}`), text: 'Nothing yet.' });
+  const empty = (index: number) => ({
+    ...createStep(() => `step-empty-${index}`),
+    text: 'Nothing yet.',
+  });
   const steps = [
     { ...cpStep('step-one'), text: 'Fold in half, then unfold.' },
     empty(0),
-    { ...cpStep('step-two', undefined, { ...scenePicture('scene-2'), paperScale: 50 }), text: LONG },
+    {
+      ...cpStep('step-two', undefined, { ...scenePicture('scene-2'), paperScale: 50 }),
+      text: LONG,
+    },
     referencesStep('step-sent'),
     ...Array.from({ length: 8 }, (_, index) => empty(index + 1)),
   ];
@@ -104,14 +118,21 @@ describe('prepareStepFiles', () => {
     // Its fonts embedded, so it opens anywhere as it looks here.
     expect(document.querySelector('style')!.textContent).toContain('@font-face');
 
-    const bare = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, { ...SAME, number: false, text: false });
+    const bare = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, {
+      ...SAME,
+      number: false,
+      text: false,
+    });
     expect(parse(bare.compose(1).svg).querySelectorAll('text')).toHaveLength(0);
     expect(bare.cut).toEqual([]);
   });
 
   it('crops each file to its drawing, keeping the scale and the whole instruction', () => {
     const same = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, SAME);
-    const cropped = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, { ...SAME, sameSize: false });
+    const cropped = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, {
+      ...SAME,
+      sameSize: false,
+    });
     expect(cropped.cut).toEqual([]);
     const one = cropped.compose(0);
     // The one-unit sheet fills half the canvas's box: its file is narrower than the canvas.
@@ -120,9 +141,50 @@ describe('prepareStepFiles', () => {
     const long = parse(cropped.compose(1).svg).querySelectorAll('text')[1]!;
     expect(long.textContent!.endsWith('…')).toBe(false);
     // Every line inside the file.
-    const viewBox = parse(cropped.compose(1).svg).documentElement.getAttribute('viewBox')!.split(' ').map(Number);
-    const lastY = Math.max(...[...long.querySelectorAll('tspan')].map((span) => Number(span.getAttribute('y'))));
+    const viewBox = parse(cropped.compose(1).svg)
+      .documentElement.getAttribute('viewBox')!
+      .split(' ')
+      .map(Number);
+    const lastY = Math.max(
+      ...[...long.querySelectorAll('tspan')].map((span) => Number(span.getAttribute('y')))
+    );
     expect(lastY).toBeLessThan(viewBox[1]! + viewBox[3]!);
+  });
+
+  it('puts a cropped file’s number 5 mm over its sheet where the diagram’s numbers go by the drawing, else 1 mm over its drawing’s corner', () => {
+    /** Step 1's number in its cropped file: how far left of its sheet's left edge, and over its top, mm. */
+    const numberBySheet = (rule: DiagramStepNumberPlace) => {
+      const files = prepareStepFiles(
+        setPageSetup(diagram(), { stepNumbers: rule }),
+        FIXTURE_FONTS,
+        subsetter,
+        { ...SAME, sameSize: false }
+      );
+      const svg = parse(files.compose(0).svg);
+      const number = svg.querySelector('text tspan')!;
+      expect(number.textContent).toBe('1');
+      const sheet = svg.querySelector('polygon, path')!;
+      const values = sheet
+        .getAttribute(sheet.tagName === 'polygon' ? 'points' : 'd')!
+        .match(/-?[\d.]+/g)!
+        .map(Number);
+      const xs = values.filter((_, index) => index % 2 === 0);
+      const ys = values.filter((_, index) => index % 2 === 1);
+      return {
+        left: (Math.min(...xs) - Number(number.getAttribute('x'))) / PT_PER_MM,
+        over: (Math.min(...ys) - Number(number.getAttribute('y'))) / PT_PER_MM,
+      };
+    };
+    // By the drawing: on its sheet's left edge, the gap over its top edge — each less half the edge's pen.
+    const byInk = numberBySheet('ink');
+    expect(byInk.left).toBeGreaterThanOrEqual(0);
+    expect(byInk.left).toBeLessThan(0.3);
+    expect(byInk.over).toBeGreaterThan(5);
+    expect(byInk.over).toBeLessThan(5.3);
+    // At the corner: over the corner of all it draws, as every file was before.
+    const corner = numberBySheet('box');
+    expect(corner.over).toBeGreaterThan(1);
+    expect(corner.over).toBeLessThan(1.3);
   });
 
   it('draws annotated steps as large as their marks let them, every one inside its box, at any size (review)', () => {
@@ -131,20 +193,38 @@ describe('prepareStepFiles', () => {
     // is drawn at: measured at a card's, a 12 mm box draws them 0.4 and 1 mm past it.
     const over: DiagramStep = {
       ...cpStep('step-over'),
-      annotations: [{ id: 'v', kind: 'valley-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.3 }],
+      annotations: [
+        { id: 'v', kind: 'valley-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.3 },
+      ],
     };
     const short: DiagramStep = {
       ...cpStep('step-short'),
-      annotations: [{ id: 's', kind: 'valley-arrow', from: [0.45, -0.05], to: [0.55, -0.05], bend: 0.6 }],
+      annotations: [
+        { id: 's', kind: 'valley-arrow', from: [0.45, -0.05], to: [0.55, -0.05], bend: 0.6 },
+      ],
     };
-    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [over, short], 0);
+    const document = insertSteps(
+      createDiagram({ title: 'Crane', hanStyle: 'sc' }),
+      [over, short],
+      0
+    );
     for (const widthMm of [20, 200]) {
       // Cropped to what it draws, with nothing but the picture: a file is its drawing and the pad round it.
-      const options: StepFileOptions = { ...SAME, sameSize: false, number: false, text: false, widthMm, heightMm: widthMm };
+      const options: StepFileOptions = {
+        ...SAME,
+        sameSize: false,
+        number: false,
+        text: false,
+        widthMm,
+        heightMm: widthMm,
+      };
       const box = pictureBoxOf(options).size;
       const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options);
       const drawn = files.files.map((_, index) => {
-        const [, , width, height] = parse(files.compose(index).svg).documentElement.getAttribute('viewBox')!.split(' ').map(Number);
+        const [, , width, height] = parse(files.compose(index).svg)
+          .documentElement.getAttribute('viewBox')!
+          .split(' ')
+          .map(Number);
         return { w: width! / PT_PER_MM - 2 * PAD_MM, h: height! / PT_PER_MM - 2 * PAD_MM };
       });
       for (const { w, h } of drawn) {
@@ -152,7 +232,10 @@ describe('prepareStepFiles', () => {
         expect(h, `${widthMm} mm`).toBeLessThanOrEqual(box + 0.02);
       }
       // And no smaller than that: the one that needs most room fills its box.
-      expect(Math.max(...drawn.map(({ w, h }) => Math.max(w, h))), `${widthMm} mm`).toBeCloseTo(box, 1);
+      expect(Math.max(...drawn.map(({ w, h }) => Math.max(w, h))), `${widthMm} mm`).toBeCloseTo(
+        box,
+        1
+      );
     }
   });
 
@@ -161,21 +244,47 @@ describe('prepareStepFiles', () => {
     const glyphs: DiagramStep = {
       ...cpStep('step-glyphs'),
       annotations: [
-        { id: 'r', kind: 'rotate', from: [1.3, 0.5], to: [1.3, 0.5], rotate: { amount: 'half', direction: 'cw' } },
+        {
+          id: 'r',
+          kind: 'rotate',
+          from: [1.3, 0.5],
+          to: [1.3, 0.5],
+          rotate: { amount: 'half', direction: 'cw' },
+        },
         { id: 't', kind: 'turn-over', from: [-0.3, 0.5], to: [-0.3, 0.5], axis: 'vertical' },
       ],
     };
-    const style = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max } } };
-    const document = { ...insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [glyphs], 0), style };
+    const style = {
+      style: {
+        ...DEFAULT_PAPER_STYLE,
+        arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max },
+      },
+    };
+    const document = {
+      ...insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [glyphs], 0),
+      style,
+    };
     for (const size of [30, 40]) {
-      const options: StepFileOptions = { ...SAME, number: false, text: false, widthMm: size, heightMm: size };
+      const options: StepFileOptions = {
+        ...SAME,
+        number: false,
+        text: false,
+        widthMm: size,
+        heightMm: size,
+      };
       const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options);
       const at = files.mmPerUnit!;
-      const reach = pictureExtent(layoutPicture(glyphs, document.assets, style, { mmPerUnit: at })!, at);
+      const reach = pictureExtent(
+        layoutPicture(glyphs, document.assets, style, { mmPerUnit: at })!,
+        at
+      );
       expect(reach.width, `${size} mm`).toBeLessThanOrEqual(size + 1e-3);
       expect(reach.height, `${size} mm`).toBeLessThanOrEqual(size + 1e-3);
       // A cropped file has no canvas to keep to: its paper as large as the box's floor allows.
-      const cropped = prepareStepFiles(document, FIXTURE_FONTS, subsetter, { ...options, sameSize: false });
+      const cropped = prepareStepFiles(document, FIXTURE_FONTS, subsetter, {
+        ...options,
+        sameSize: false,
+      });
       expect(cropped.mmPerUnit!).toBeGreaterThanOrEqual(at);
     }
   });
@@ -185,19 +294,46 @@ describe('prepareStepFiles', () => {
     const glyphs: DiagramStep = {
       ...cpStep('step-glyphs'),
       annotations: [
-        { id: 'r', kind: 'rotate', from: [1.3, 0.5], to: [1.3, 0.5], rotate: { amount: 'half', direction: 'cw' } },
+        {
+          id: 'r',
+          kind: 'rotate',
+          from: [1.3, 0.5],
+          to: [1.3, 0.5],
+          rotate: { amount: 'half', direction: 'cw' },
+        },
         { id: 't', kind: 'turn-over', from: [-0.3, 0.5], to: [-0.3, 0.5], axis: 'vertical' },
       ],
     };
-    const style = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max } } };
-    const document = { ...insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [glyphs, cpStep('step-plain')], 0), style };
+    const style = {
+      style: {
+        ...DEFAULT_PAPER_STYLE,
+        arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max },
+      },
+    };
+    const document = {
+      ...insertSteps(
+        createDiagram({ title: 'Crane', hanStyle: 'sc' }),
+        [glyphs, cpStep('step-plain')],
+        0
+      ),
+      style,
+    };
     let last = 0;
     for (let size = 20; size <= 40; size += 1) {
-      const options: StepFileOptions = { ...SAME, number: false, text: false, widthMm: size, heightMm: size };
+      const options: StepFileOptions = {
+        ...SAME,
+        number: false,
+        text: false,
+        widthMm: size,
+        heightMm: size,
+      };
       const at = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options).mmPerUnit!;
       // Past the glyphs' own width the cap once dropped from 4.06 to 0.53 mm per unit: every file a dot.
       expect(at, `${size} mm`).toBeGreaterThanOrEqual(last * (1 - 1e-6));
-      const boxFit = prepareStepFiles(document, FIXTURE_FONTS, subsetter, { ...options, sameSize: false }).mmPerUnit!;
+      const boxFit = prepareStepFiles(document, FIXTURE_FONTS, subsetter, {
+        ...options,
+        sameSize: false,
+      }).mmPerUnit!;
       expect(at / boxFit, `${size} mm`).toBeGreaterThanOrEqual(0.5 * (1 - 1e-3));
       last = at;
     }
@@ -213,18 +349,45 @@ describe('prepareStepFiles', () => {
         { id: 't', kind: 'turn-over', from: [0.38, -0.05], to: [0.38, -0.05], axis: 'horizontal' },
       ],
     };
-    const style = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max } } };
-    const document = { ...insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0), style };
+    const style = {
+      style: {
+        ...DEFAULT_PAPER_STYLE,
+        arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max },
+      },
+    };
+    const document = {
+      ...insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0),
+      style,
+    };
     for (const size of [20, 22, 24]) {
-      const options: StepFileOptions = { ...SAME, number: false, text: false, widthMm: size, heightMm: size };
+      const options: StepFileOptions = {
+        ...SAME,
+        number: false,
+        text: false,
+        widthMm: size,
+        heightMm: size,
+      };
       const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options);
       const box = pictureBoxOf(options);
-      const placed = cellPicture(step, document.assets, document.style, { pictureMm: box, mmPerUnit: files.mmPerUnit, frameMm: null }, 's-', {
-        hanStyle: 'sc',
-        runs: estimateTextSetter.runs,
-      })!;
-      const [top, bottom] = [placed.boundsPt.y / PT_PER_MM, (placed.boundsPt.y + placed.boundsPt.height) / PT_PER_MM];
-      const [left, right] = [placed.boundsPt.x / PT_PER_MM, (placed.boundsPt.x + placed.boundsPt.width) / PT_PER_MM];
+      const placed = cellPicture(
+        step,
+        document.assets,
+        document.style,
+        { pictureMm: box, mmPerUnit: files.mmPerUnit, frameMm: null },
+        's-',
+        {
+          hanStyle: 'sc',
+          runs: estimateTextSetter.runs,
+        }
+      )!;
+      const [top, bottom] = [
+        placed.boundsPt.y / PT_PER_MM,
+        (placed.boundsPt.y + placed.boundsPt.height) / PT_PER_MM,
+      ];
+      const [left, right] = [
+        placed.boundsPt.x / PT_PER_MM,
+        (placed.boundsPt.x + placed.boundsPt.width) / PT_PER_MM,
+      ];
       expect(top, `${size} mm`).toBeGreaterThanOrEqual(-1e-3);
       expect(bottom, `${size} mm`).toBeLessThanOrEqual(size + 1e-3);
       expect(left, `${size} mm`).toBeGreaterThanOrEqual(-1e-3);
@@ -233,9 +396,18 @@ describe('prepareStepFiles', () => {
   });
 
   it('puts the page’s white behind the drawing unless the file is to be transparent', () => {
-    const files = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, { ...SAME, transparent: false });
-    expect(parse(files.compose(0).svg).querySelector('svg > rect')?.getAttribute('fill')).toBe('#ffffff');
-    expect(parse(prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, SAME).compose(0).svg).querySelector('svg > rect')).toBeNull();
+    const files = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, {
+      ...SAME,
+      transparent: false,
+    });
+    expect(parse(files.compose(0).svg).querySelector('svg > rect')?.getAttribute('fill')).toBe(
+      '#ffffff'
+    );
+    expect(
+      parse(
+        prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, SAME).compose(0).svg
+      ).querySelector('svg > rect')
+    ).toBeNull();
   });
 
   it('makes no file of a turn between steps, numbering and padding by the steps alone (D22)', () => {
@@ -258,12 +430,23 @@ describe('prepareStepFiles', () => {
 
   it('pads the number to the step count, and keeps a skipped step’s number for the next', () => {
     const document = diagram();
-    const files = prepareStepFiles({ ...document, steps: document.steps.slice(0, 9) }, FIXTURE_FONTS, subsetter, SAME);
-    expect(files.files.map((file) => file.fileStem)).toEqual(['Crane-step-1', 'Crane-step-3', 'Crane-step-4']);
+    const files = prepareStepFiles(
+      { ...document, steps: document.steps.slice(0, 9) },
+      FIXTURE_FONTS,
+      subsetter,
+      SAME
+    );
+    expect(files.files.map((file) => file.fileStem)).toEqual([
+      'Crane-step-1',
+      'Crane-step-3',
+      'Crane-step-4',
+    ]);
   });
 
   it('says how tall a canvas must be to leave a picture between the number and the text', () => {
-    expect(stepFileMinHeightMm({ number: true, text: true })).toBeGreaterThan(stepFileMinHeightMm({ number: false, text: false }));
+    expect(stepFileMinHeightMm({ number: true, text: true })).toBeGreaterThan(
+      stepFileMinHeightMm({ number: false, text: false })
+    );
   });
 });
 
@@ -276,7 +459,11 @@ describe('an enlarged step’s file (Revision 2)', () => {
       zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.37, 0.13], radius: 0.13 } },
       annotatedPictureKey: crane.picture!.key,
     };
-    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [crane, enlarged], 0);
+    const document = insertSteps(
+      createDiagram({ title: 'Crane', hanStyle: 'sc' }),
+      [crane, enlarged],
+      0
+    );
     const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, SAME);
     const [whole, window] = [files.compose(0).svg, files.compose(1).svg];
     expect(whole).not.toContain('zoom-clip');
@@ -288,18 +475,53 @@ describe('an enlarged step’s file (Revision 2)', () => {
 
   it('ignores hand placement, which is the pages’ alone: an area pinned and moved makes the same files', () => {
     const crane = craneStep('S.none');
-    const area = { id: 'area-1', kind: 'zoom' as const, from: [0.37, 0.13] as [number, number], to: [0.37, 0.13] as [number, number], radius: 0.13 };
-    const zoom = { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.37, 0.13] as [number, number], radius: 0.13 } };
+    const area = {
+      id: 'area-1',
+      kind: 'zoom' as const,
+      from: [0.37, 0.13] as [number, number],
+      to: [0.37, 0.13] as [number, number],
+      radius: 0.13,
+    };
+    const zoom = {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.37, 0.13] as [number, number], radius: 0.13 },
+    };
     const key = crane.picture!.key;
     const composed = (place?: DiagramStepPlace) => {
       const steps: DiagramStep[] = [
-        { ...crane, id: 'step-area', annotations: [area], annotatedPictureKey: key, ...(place ? { place } : {}) },
-        { ...crane, id: 'step-enlarged', zoom, annotatedPictureKey: key, ...(place ? { place: { frame: place.frame, text: place.text } } : {}) },
+        {
+          ...crane,
+          id: 'step-area',
+          annotations: [area],
+          annotatedPictureKey: key,
+          ...(place ? { place } : {}),
+        },
+        {
+          ...crane,
+          id: 'step-enlarged',
+          zoom,
+          annotatedPictureKey: key,
+          ...(place ? { place: { frame: place.frame, text: place.text } } : {}),
+        },
       ];
-      const files = prepareStepFiles(insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), steps, 0), FIXTURE_FONTS, subsetter, SAME);
+      const files = prepareStepFiles(
+        insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), steps, 0),
+        FIXTURE_FONTS,
+        subsetter,
+        SAME
+      );
       return files.files.map((_, index) => files.compose(index).svg);
     };
-    expect(composed({ frame: [6, -3], number: [2, 1], picture: [-4, 2], text: [0, 5], scale: { mmPerUnit: 2 } })).toEqual(composed());
+    expect(
+      composed({
+        frame: [6, -3],
+        number: [2, 1],
+        picture: [-4, 2],
+        text: [0, 5],
+        scale: { mmPerUnit: 2 },
+      })
+    ).toEqual(composed());
   });
 
   /**
@@ -308,8 +530,19 @@ describe('an enlarged step’s file (Revision 2)', () => {
    */
   function enlargedAfterArea(radius: number, scale?: number, options: StepFileOptions = SAME) {
     const crane = craneStep('S.none');
-    const area = { id: 'area-1', kind: 'zoom' as const, from: [0.37, 0.13] as [number, number], to: [0.37, 0.13] as [number, number], radius };
-    const zoom = { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.37, 0.13] as [number, number], radius }, ...(scale ? { scale } : {}) };
+    const area = {
+      id: 'area-1',
+      kind: 'zoom' as const,
+      from: [0.37, 0.13] as [number, number],
+      to: [0.37, 0.13] as [number, number],
+      radius,
+    };
+    const zoom = {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.37, 0.13] as [number, number], radius },
+      ...(scale ? { scale } : {}),
+    };
     const key = crane.picture!.key;
     const document = insertSteps(
       createDiagram({ title: 'Crane', hanStyle: 'sc' }),
@@ -324,15 +557,38 @@ describe('an enlarged step’s file (Revision 2)', () => {
     const [areaStep, enlarged] = stepsOf(document);
     const layoutSteps = diagramLayoutSteps(document);
     // The file's window: its circle's clip, which is its frame, as wide as the window it fills.
-    const clip = /<clipPath id="[^"]*zoom-clip"><circle [^>]*\br="([\d.]+)"/.exec(files.compose(1).svg)!;
+    const clip = /<clipPath id="[^"]*zoom-clip"><circle [^>]*\br="([\d.]+)"/.exec(
+      files.compose(1).svg
+    )!;
     const frameMm = (2 * Number(clip[1])) / PT_PER_MM;
-    const pages = preparedPages(document, FIXTURE_FONTS, subsetter).layout.pages.flatMap((page) => page.cells);
-    const [areaCell, cell] = [pages.find((each) => each.stepId === 'step-area')!, pages.find((each) => each.stepId === 'step-enlarged')!];
+    const pages = preparedPages(document, FIXTURE_FONTS, subsetter).layout.pages.flatMap(
+      (page) => page.cells
+    );
+    const [areaCell, cell] = [
+      pages.find((each) => each.stepId === 'step-area')!,
+      pages.find((each) => each.stepId === 'step-enlarged')!,
+    ];
     // The area as the area's own file draws it, and as its page cell prints it.
-    const fileAreaMm = 2 * radius * printedFrameMm(areaStep!, {}, document.style, { pictureMm: box, mmPerUnit: files.mmPerUnit, frameMm: null })!;
+    const fileAreaMm =
+      2 *
+      radius *
+      printedFrameMm(areaStep!, {}, document.style, {
+        pictureMm: box,
+        mmPerUnit: files.mmPerUnit,
+        frameMm: null,
+      })!;
     const pageAreaMm = 2 * radius * printedFrameMm(areaStep!, {}, document.style, areaCell)!;
     const fit = zoomFileFrameMm(document, layoutSteps[1]!, enlarged!, box, null)!;
-    return { files, frameMm, pageFrameMm: cell.frameMm!, printed: cell.zoom!.printed, fileAreaMm, pageAreaMm, fit, box };
+    return {
+      files,
+      frameMm,
+      pageFrameMm: cell.frameMm!,
+      printed: cell.zoom!.printed,
+      fileAreaMm,
+      pageAreaMm,
+      fit,
+      box,
+    };
   }
 
   it('draws its window as large as its page prints it — the page’s enlargement — and prints no arrow', () => {
@@ -350,7 +606,9 @@ describe('an enlarged step’s file (Revision 2)', () => {
     const large = enlargedAfterArea(0.13);
     expect(large.frameMm).toBeCloseTo(Math.min(large.pageFrameMm, large.fit), 2);
     // Files are steps: no arrow between them.
-    const arrow = paintEnlargeArrow({ x: 0, y: 0 }, 1, DEFAULT_DIAGRAM_STYLE)!.markup.match(/<path d="M ([-\d.]+ [-\d.]+)/)![1]!;
+    const arrow = paintEnlargeArrow({ x: 0, y: 0 }, 1, DEFAULT_DIAGRAM_STYLE)!.markup.match(
+      /<path d="M ([-\d.]+ [-\d.]+)/
+    )![1]!;
     expect(large.files.compose(1).svg).not.toContain(arrow);
   });
 

@@ -1,3 +1,4 @@
+import { takenPlanePick } from '../../tools/foldToolState';
 import { useEffect, useMemo, useRef } from 'react';
 import { trackFoldChoiceOffered } from '../../../analytics';
 import {
@@ -26,10 +27,14 @@ import {
   swivelDirectionsOf,
   swivelKindsLanding,
   swivelLinesOf,
+  swivelValleyPicks,
+  swivelValleysLanding,
   tryOtherFanAnchor,
   vertexAskedOp,
   vertexChosenOp,
   vertexStepFrom,
+  withValleyPicks,
+  type FoldSwivelValleyView,
   type FoldVertexIntent,
   type FoldVertexTaken,
 } from '../../tools/vertex/vertexStep';
@@ -99,6 +104,12 @@ export interface FoldVertexPreview {
   kind?: FoldSwivelKind;
   /** Open, then inside: whether a swivel on a folded edge lands that kind one way or the other, once known. */
   kinds?: readonly [boolean, boolean];
+  /**
+   * A swivel by its valley and mountain whose valley reads two ways: the
+   * layer it is read on, which land, and the one its picks name. Absent for
+   * every other fold, and while the valley reads one way.
+   */
+  valley?: FoldSwivelValleyView;
 }
 
 export interface FoldVertexStepAnswer {
@@ -136,63 +147,136 @@ export function useFoldVertexStep(
 ): FoldVertexStepAnswer {
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
-  const { tool, petalHinge, swivelTarget, swivelInput, squashHinge, takenLine, otherEnd, picks, vertexDirection, compound } = tools;
+  const {
+    tool,
+    petalHinge,
+    swivelTarget,
+    swivelInput,
+    squashHinge,
+    takenLine,
+    otherEnd,
+    picks,
+    vertexDirection,
+    compound,
+  } = tools;
   const { squashTarget, fanLayers, emergent: chosenEmergent, order: chosenOrder } = compound;
   const squashOpening = compound.squashOpening ?? null;
+  const swivelValleyOn = compound.swivelValleyOn ?? null;
 
   // --- A swivel by its edge's reach from where its creases meet: what its
   // next clicks are offered, and which ways and kinds its edge and line land.
   // It folds the folder's way and kind whatever the reach says.
-  const reach = useFoldSwivelReach(session, stateKey, index, tools, enabled && tool === 'swivel' && swivelInput !== 'valley-mountain');
+  const reach = useFoldSwivelReach(
+    session,
+    stateKey,
+    index,
+    tools,
+    enabled && tool === 'swivel' && swivelInput !== 'valley-mountain'
+  );
   const landing = swivelPickedLanding(reach, picks);
   const direction = vertexDirection;
+  const plane = takenPlanePick(tools)?.placed;
   const swivelKind = compound.swivelKind ?? 'open';
   // The line taken — a swivel's valley, a squash's drawn hinge — as the op stores it: its scene line is the canvas's.
   const line = useMemo(() => storedLine(takenLine), [takenLine]);
   // A swivel by its valley and mountain's lines: its valley and the mountain
   // located once the valley is taken; at its other end, the first swivel's,
   // and the second's as they come in.
-  const swivelLines = useMemo(() => swivelLinesOf(otherEnd, line, swivelLocated), [otherEnd, line, swivelLocated]);
+  const swivelLines = useMemo(
+    () => swivelLinesOf(otherEnd, line, swivelLocated),
+    [otherEnd, line, swivelLocated]
+  );
 
   const intent = useMemo<FoldVertexIntent | null>(
     () =>
       enabled && isVertexTool(tool)
         ? {
             tool,
+            plane,
             petalHinge,
             swivelTarget,
             swivelInput,
             ...(tool === 'swivel' ? swivelLines : {}),
-            ...(tool === 'squash' ? { squashHinge: squashHinge ?? 'folded', hinge: squashHinge === 'line' ? line : undefined } : {}),
+            ...(tool === 'squash'
+              ? {
+                  squashHinge: squashHinge ?? 'folded',
+                  hinge: squashHinge === 'line' ? line : undefined,
+                }
+              : {}),
             picks,
             direction,
             fanLayers,
             swivelKind,
           }
         : null,
-    [enabled, tool, petalHinge, swivelTarget, swivelInput, squashHinge, line, swivelLines, picks, direction, fanLayers, swivelKind]
+    [
+      enabled,
+      tool,
+      plane,
+      petalHinge,
+      swivelTarget,
+      swivelInput,
+      squashHinge,
+      line,
+      swivelLines,
+      picks,
+      direction,
+      fanLayers,
+      swivelKind,
+    ]
   );
   const taken = useMemo<FoldVertexTaken>(
-    () => ({ squashTarget, squashOpening, emergent: chosenEmergent, order: chosenOrder }),
-    [squashTarget, squashOpening, chosenEmergent, chosenOrder]
+    () => ({
+      squashTarget,
+      squashOpening,
+      emergent: chosenEmergent,
+      swivelValleyOn,
+      order: chosenOrder,
+    }),
+    [squashTarget, squashOpening, chosenEmergent, swivelValleyOn, chosenOrder]
   );
 
   // --- The geometry, asked once per base op on a state.
-  const asked = useMemo(() => (intent && index ? vertexAskedOp(intent, index) : null), [intent, index]);
+  const asked = useMemo(
+    () => (intent && index ? vertexAskedOp(intent, index) : null),
+    [intent, index]
+  );
   const initial = asked && 'kind' in asked ? asked : null;
   const told = asked && 'status' in asked ? asked : null;
-  const first = useFoldCompoundAsk(session, stateKey, initial ? { op: initial } : null, 'vertex', 'fold:vertex');
-  const needsAnchor = initial?.kind === 'rabbit-ear' && (first?.refused != null || tryOtherFanAnchor(first?.asked ?? null));
+  // A swivel's valley drawn as a free line is asked with the points it was
+  // clicked through, so the answer can say which layer they lie on.
+  const valleyPicks = useMemo(
+    () => (tool === 'swivel' ? swivelValleyPicks(otherEnd, takenLine, picks) : undefined),
+    [tool, otherEnd, takenLine, picks]
+  );
+  const firstAsk = useMemo(
+    () => (initial ? { op: withValleyPicks(initial, valleyPicks) } : null),
+    [initial, valleyPicks]
+  );
+  const first = useFoldCompoundAsk(session, stateKey, firstAsk, 'vertex', 'fold:vertex');
+  const needsAnchor =
+    initial?.kind === 'rabbit-ear' &&
+    (first?.refused != null || tryOtherFanAnchor(first?.asked ?? null));
   const alternative = useMemo(
-    () => (needsAnchor && intent && index && initial ? fanAnchorAlternative(intent, index, initial) : null),
+    () =>
+      needsAnchor && intent && index && initial
+        ? fanAnchorAlternative(intent, index, initial)
+        : null,
     [needsAnchor, intent, index, initial]
   );
-  const alternate = useFoldCompoundAsk(session, stateKey, alternative ? { op: alternative } : null, 'vertex', 'fold:vertex');
-  const useAlternate = alternative !== null && alternate?.asked != null && !fanHasNoFourth(alternate.asked);
+  const alternate = useFoldCompoundAsk(
+    session,
+    stateKey,
+    alternative ? { op: alternative } : null,
+    'vertex',
+    'fold:vertex'
+  );
+  const useAlternate =
+    alternative !== null && alternate?.asked != null && !fanHasNoFourth(alternate.asked);
   const resolvingAnchor = alternative !== null && alternate === null;
   const base = useAlternate ? alternative : initial;
   const resolved = useAlternate ? alternate : first;
-  const firstAnswer = resolvingAnchor ? null : resolved?.asked ?? null;
+  const firstAnswer = resolvingAnchor ? null : (resolved?.asked ?? null);
 
   // --- The op as it will be folded, asked again when a choice makes it another fold.
   const chosen = useMemo(
@@ -223,9 +307,15 @@ export function useFoldVertexStep(
   // Each choice offered is counted once, by what it was offered for: a fan's
   // fourth creases by the ones that land, the only ones offered — a swivel's
   // ridges likewise.
-  const offered = useRef<{ emergent: string | null; opening: string | null; order: string | null }>({
+  const offered = useRef<{
+    emergent: string | null;
+    opening: string | null;
+    valley: string | null;
+    order: string | null;
+  }>({
     emergent: null,
     opening: null,
+    valley: null,
     order: null,
   });
   const fourths = useMemo(() => landingFourths(firstAnswer), [firstAnswer]);
@@ -235,6 +325,8 @@ export function useFoldVertexStep(
   const firstKey = resolved?.key ?? null;
   const orderKey = again ? (second?.key ?? null) : firstKey;
   const orderCount = built?.orders.length ?? 0;
+  // A swivel's valley offered on either layer: both readings land.
+  const bothValleys = swivelValleysLanding(firstAnswer)?.every(Boolean) === true;
   useEffect(() => {
     if (firstKey !== null && candidates > 1 && offered.current.emergent !== firstKey) {
       offered.current.emergent = firstKey;
@@ -244,23 +336,37 @@ export function useFoldVertexStep(
       offered.current.opening = firstKey;
       trackFoldChoiceOffered('squash_opening', openings.length);
     }
+    if (firstKey !== null && bothValleys && offered.current.valley !== firstKey) {
+      offered.current.valley = firstKey;
+      trackFoldChoiceOffered('swivel_valley', 2);
+    }
     if (orderKey !== null && orderCount > 1 && offered.current.order !== orderKey) {
       offered.current.order = orderKey;
       trackFoldChoiceOffered('order', orderCount);
     }
-  }, [firstKey, candidates, ridges, openings.length, orderKey, orderCount]);
+  }, [firstKey, candidates, ridges, openings.length, bothValleys, orderKey, orderCount]);
 
   if (!intent) return NONE;
   const refused = told ?? (resolvingAnchor ? null : resolved?.refused) ?? answerRefused;
+  // A swivel's valley read on the other layer than first asked is another
+  // fold: the ways that land are the answer's for it.
+  const valleyOn = chosen?.valleyOn ?? null;
+  const ways = valleyOn !== null && again ? answer : firstAnswer;
   // A swivel on a folded edge's kind folded, and the ways that land of it.
   const kind = chosen?.kind ?? null;
   const askedKind = base && isFoldedSwivelOp(base) ? swivelKindOf(base) : null;
   const directions =
-    (firstAnswer && kind && askedKind ? swivelDirectionsOf(firstAnswer, kind, askedKind) : null) ??
-    firstAnswer?.directions ??
+    (ways && kind && askedKind ? swivelDirectionsOf(ways, kind, askedKind) : null) ??
+    ways?.directions ??
     landing?.directions ??
     null;
-  const kinds = swivelKindsLanding(firstAnswer) ?? landing?.kinds ?? null;
+  const kinds = swivelKindsLanding(ways) ?? landing?.kinds ?? null;
+  // Its valley that reads two ways: the layer it is read on, of those that land.
+  const valleys = swivelValleysLanding(firstAnswer);
+  const valley =
+    valleyOn !== null && valleys
+      ? { on: valleyOn, lands: valleys, picked: firstAnswer?.valley_picked ?? null }
+      : null;
   // A squash of several plies: where it opens, of the openings that land.
   const squashAnalysis = firstAnswer?.analysis.kind === 'squash' ? firstAnswer.analysis : null;
   const squash =
@@ -289,6 +395,7 @@ export function useFoldVertexStep(
       ...(squash ? { squash } : {}),
       ...(kind ? { kind } : {}),
       ...(kinds ? { kinds } : {}),
+      ...(valley ? { valley } : {}),
     },
     refused,
   };

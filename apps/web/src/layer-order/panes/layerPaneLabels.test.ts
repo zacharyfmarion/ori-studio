@@ -70,23 +70,44 @@ describe('which faces carry letters', () => {
   });
 
   it('nothing is lettered while a subject is chosen', () => {
-    expect(paneLetters(marks({ picking: 'subject', pickable: [1, 2, 3], pointed: 2 }), LINE).labels).toEqual([]);
+    expect(
+      paneLetters(marks({ picking: 'subject', pickable: [1, 2, 3], pointed: 2 }), LINE).labels
+    ).toEqual([]);
   });
 
   it('the subject, every object picked, a row’s faces and the clash always; the picks first', () => {
     const letters = paneLetters(
-      marks({ picking: 'object', pickable: [4, 5], subject: 0, objects: [1, 2], row: [7, 8], clash: [2, 9] }),
+      marks({
+        picking: 'object',
+        pickable: [4, 5],
+        subject: 0,
+        objects: [1, 2],
+        row: [7, 8],
+        clash: [2, 9],
+      }),
       LINE
     );
     const tones = Object.fromEntries(letters.labels.map(({ face, tone }) => [face, tone]));
-    expect(tones).toEqual({ 0: 'pick', 1: 'pick', 2: 'danger', 7: 'pick', 8: 'pick', 9: 'danger', 4: 'plain', 5: 'plain' });
+    expect(tones).toEqual({
+      0: 'pick',
+      1: 'pick',
+      2: 'danger',
+      7: 'pick',
+      8: 'pick',
+      9: 'danger',
+      4: 'plain',
+      5: 'plain',
+    });
     expect(letters.labels.slice(-2).map(({ tone }) => tone)).toEqual(['plain', 'plain']);
     expect(letters.pastCap).toEqual([]);
   });
 
   it('a picked object keeps its letter past the cap; the faces past it are tinted, unlettered', () => {
     const pickable = Array.from({ length: 120 }, (_, k) => k + 1);
-    const letters = paneLetters(marks({ picking: 'object', pickable, subject: 0, objects: [110, 115] }), LINE);
+    const letters = paneLetters(
+      marks({ picking: 'object', pickable, subject: 0, objects: [110, 115] }),
+      LINE
+    );
     const lettered = new Set(letters.labels.map(({ face }) => face));
     expect(lettered.has(110)).toBe(true);
     expect(lettered.has(115)).toBe(true);
@@ -99,12 +120,19 @@ describe('which faces carry letters', () => {
 
   it('marks which letters must show: picks, the clash, the face pointed at', () => {
     const pickable = Array.from({ length: 60 }, (_, k) => k + 1);
-    const { labels } = paneLetters(marks({ picking: 'object', pickable, subject: 0, objects: [3], clash: [9], pointed: 30 }), LINE);
-    const keep = labels.filter((label) => label.keep).map(({ face }) => face).sort((a, b) => a - b);
+    const { labels } = paneLetters(
+      marks({ picking: 'object', pickable, subject: 0, objects: [3], clash: [9], pointed: 30 }),
+      LINE
+    );
+    const keep = labels
+      .filter((label) => label.keep)
+      .map(({ face }) => face)
+      .sort((a, b) => a - b);
     expect(keep).toEqual([0, 3, 9, 30]);
   });
 
-  const byFace = (letters: { labels: readonly LayerPaneLabel[] }) => [...letters.labels].sort((a, b) => a.face - b.face);
+  const byFace = (letters: { labels: readonly LayerPaneLabel[] }) =>
+    [...letters.labels].sort((a, b) => a.face - b.face);
   const PAST_CAP = Array.from({ length: 120 }, (_, k) => k + 1);
 
   it('takes the pointer on last, the same letters as reading the marks whole', () => {
@@ -123,7 +151,8 @@ describe('which faces carry letters', () => {
   it('past the cap, pointing at a lettered face moves no letter: only one the cap left out gathers them', () => {
     const resting = marks({ picking: 'object', pickable: PAST_CAP, subject: 0 });
     const base = paneLetters(resting, LINE);
-    const lettered = (letters: { labels: readonly LayerPaneLabel[] }) => letters.labels.map(({ face }) => face).sort((a, b) => a - b);
+    const lettered = (letters: { labels: readonly LayerPaneLabel[] }) =>
+      letters.labels.map(({ face }) => face).sort((a, b) => a - b);
     const onLettered = withPointerLetters(base, { ...resting, pointed: 3 }, LINE);
     expect(lettered(onLettered)).toEqual(lettered(base));
     expect(onLettered.labels.find(({ face }) => face === 3)?.keep).toBe(true);
@@ -182,7 +211,9 @@ describe('where a letter may sit', () => {
     expect(zero.visible).toBe(true);
     expect(zero.spots[0]!.at).toEqual({ x: 5, y: 5 });
     expect(zero.spots.length).toBeGreaterThan(1);
-    expect(zero.spots.every(({ at, region }) => region === left && insideRect(at, left!))).toBe(true);
+    expect(zero.spots.every(({ at, region }) => region === left && insideRect(at, left!))).toBe(
+      true
+    );
     const two = index(2)!;
     expect(two.spots[0]!.at).toEqual({ x: 15, y: 5 });
     expect(two.spots.every(({ region }) => region === right)).toBe(true);
@@ -255,7 +286,12 @@ describe('placing the letters', () => {
         },
       ],
     ]);
-    const placed = placeLabels(labels, (face) => spots.get(face) ?? null, (face) => 'AB'[face]!, (p) => p);
+    const placed = placeLabels(
+      labels,
+      (face) => spots.get(face) ?? null,
+      (face) => 'AB'[face]!,
+      (p) => p
+    );
     expect(at(placed)).toEqual([
       [1, 130, 30, false, false],
       [0, 30, 30, false, false],
@@ -263,9 +299,18 @@ describe('placing the letters', () => {
   });
 
   it('leaves out a plain letter with no clear spot it fits in: only legible letters', () => {
-    const labels: LayerPaneLabel[] = Array.from({ length: 50 }, (_, face) => ({ face, tone: 'plain', keep: face === 7 }));
+    const labels: LayerPaneLabel[] = Array.from({ length: 50 }, (_, face) => ({
+      face,
+      tone: 'plain',
+      keep: face === 7,
+    }));
     // Fifty faces a pixel apart, as iguana-c0's are at fit, each roomy enough on its own.
-    const placed = placeLabels(labels, (face) => roomy(face, 0), () => 'HN', (p) => p);
+    const placed = placeLabels(
+      labels,
+      (face) => roomy(face, 0),
+      () => 'HN',
+      (p) => p
+    );
     const faces = placed.map(({ face }) => face).sort((a, b) => a - b);
     expect(faces).toContain(7);
     expect(faces.length).toBeLessThan(10);
@@ -283,8 +328,14 @@ describe('placing the letters', () => {
       { face: 1, tone: 'pick', keep: true },
       { face: 2, tone: 'pick', keep: true },
     ];
-    const spotsOf = (face: number): LayerLabelSpots => (face === 1 ? { ...one, visible: false } : one);
-    const placed = placeLabels(labels, spotsOf, (face) => 'AB'[face - 1]!, (p) => p);
+    const spotsOf = (face: number): LayerLabelSpots =>
+      face === 1 ? { ...one, visible: false } : one;
+    const placed = placeLabels(
+      labels,
+      spotsOf,
+      (face) => 'AB'[face - 1]!,
+      (p) => p
+    );
     const two = placed.find(({ face }) => face === 2)!;
     expect([two.x, two.y, two.off]).toEqual([30, 30, false]);
     expect(placed.find(({ face }) => face === 1)?.off).toBe(true);
@@ -327,7 +378,11 @@ describe('placing the letters', () => {
     ];
     const placed = placeLabels(
       [{ face: 0, tone: 'pick', keep: true }],
-      () => ({ visible: true, spots: [{ at: { x: 102, y: 99 }, region: sliver }], outline: sliver }),
+      () => ({
+        visible: true,
+        spots: [{ at: { x: 102, y: 99 }, region: sliver }],
+        outline: sliver,
+      }),
       () => 'C',
       (p) => p
     )[0]!;
@@ -339,12 +394,27 @@ describe('placing the letters', () => {
 
   it('keeps a letter set beside its face on screen: a face along the pane’s top takes its letter below', () => {
     const thin = square(100, 0, 8);
-    const spotsOf = () => ({ visible: true, spots: [{ at: { x: 104, y: 4 }, region: thin }], outline: thin });
+    const spotsOf = () => ({
+      visible: true,
+      spots: [{ at: { x: 104, y: 4 }, region: thin }],
+      outline: thin,
+    });
     const label: LayerPaneLabel[] = [{ face: 0, tone: 'pick', keep: true }];
     // With no frame, above it, off the top.
-    const anywhere = placeLabels(label, spotsOf, () => 'A', (p) => p)[0]!;
+    const anywhere = placeLabels(
+      label,
+      spotsOf,
+      () => 'A',
+      (p) => p
+    )[0]!;
     expect(anywhere.y - anywhere.height / 2).toBeLessThan(0);
-    const onScreen = placeLabels(label, spotsOf, () => 'A', (p) => p, { frame: { width: 400, height: 400 } })[0]!;
+    const onScreen = placeLabels(
+      label,
+      spotsOf,
+      () => 'A',
+      (p) => p,
+      { frame: { width: 400, height: 400 } }
+    )[0]!;
     expect(onScreen.off).toBe(true);
     expect(onScreen.y - onScreen.height / 2).toBeGreaterThan(8);
     expect(onScreen.x).toBe(104);
@@ -352,12 +422,30 @@ describe('placing the letters', () => {
 
   it('keeps a chip clear of the crease along its face as wide as the crease is drawn', () => {
     const face = square(0, 0, 30);
-    const spotsOf = () => ({ visible: true, spots: [{ at: { x: 15, y: 15 }, region: face }], outline: face });
+    const spotsOf = () => ({
+      visible: true,
+      spots: [{ at: { x: 15, y: 15 }, region: face }],
+      outline: face,
+    });
     const label: LayerPaneLabel[] = [{ face: 0, tone: 'pick', keep: true }];
     // A 30 px face holds a chip with the ring's room at line width 1, …
-    expect(placeLabels(label, spotsOf, () => 'C', (p) => p, { linePx: 1.5 })[0]!.off).toBe(false);
+    expect(
+      placeLabels(
+        label,
+        spotsOf,
+        () => 'C',
+        (p) => p,
+        { linePx: 1.5 }
+      )[0]!.off
+    ).toBe(false);
     // … but not with a crease drawn 9 px wide along it: the letter goes beside, clear of that crease.
-    const wide = placeLabels(label, spotsOf, () => 'C', (p) => p, { linePx: 9 })[0]!;
+    const wide = placeLabels(
+      label,
+      spotsOf,
+      () => 'C',
+      (p) => p,
+      { linePx: 9 }
+    )[0]!;
     expect(wide.off).toBe(true);
     // How far the chip sits outside the face, on the side it sits beyond.
     const clearance = Math.max(
@@ -372,9 +460,14 @@ describe('placing the letters', () => {
   describe('clear of every line the pane draws (D20)', () => {
     /** A face too small for its chip, at (100, 100), 8 across: its letter must sit beside it. */
     const thin = square(100, 100, 8);
-    const spotsOf = () => ({ visible: true, spots: [{ at: { x: 104, y: 104 }, region: thin }], outline: thin });
+    const spotsOf = () => ({
+      visible: true,
+      spots: [{ at: { x: 104, y: 104 }, region: thin }],
+      outline: thin,
+    });
     const label: LayerPaneLabel[] = [{ face: 0, tone: 'pick', keep: true }];
-    const sides = (ring: readonly Point[]): LayerPaneSegment[] => ring.map((p, i) => [p, ring[(i + 1) % ring.length]!]);
+    const sides = (ring: readonly Point[]): LayerPaneSegment[] =>
+      ring.map((p, i) => [p, ring[(i + 1) % ring.length]!]);
     const across = (y: number, from = -400, to = 600): LayerPaneSegment => [
       { x: from, y },
       { x: to, y },
@@ -384,26 +477,46 @@ describe('placing the letters', () => {
       { x, y: to },
     ];
     /** Whether `segment`, level or upright, passes within `gap` of the chip's box. */
-    const covers = (chip: { x: number; y: number; width: number; height: number }, [a, b]: LayerPaneSegment, gap: number) => {
+    const covers = (
+      chip: { x: number; y: number; width: number; height: number },
+      [a, b]: LayerPaneSegment,
+      gap: number
+    ) => {
       const [minX, maxX] = [chip.x - chip.width / 2 - gap, chip.x + chip.width / 2 + gap];
       const [minY, maxY] = [chip.y - chip.height / 2 - gap, chip.y + chip.height / 2 + gap];
-      if (a.y === b.y) return a.y > minY && a.y < maxY && Math.max(a.x, b.x) > minX && Math.min(a.x, b.x) < maxX;
+      if (a.y === b.y)
+        return a.y > minY && a.y < maxY && Math.max(a.x, b.x) > minX && Math.min(a.x, b.x) < maxX;
       return a.x > minX && a.x < maxX && Math.max(a.y, b.y) > minY && Math.min(a.y, b.y) < maxY;
     };
     /** A crease every 6 px each way over the whole pane: no chip fits between them anywhere. */
-    const mesh = Array.from({ length: 150 }, (_, k) => [across(-400 + k * 6), down(-400 + k * 6)]).flat();
+    const mesh = Array.from({ length: 150 }, (_, k) => [
+      across(-400 + k * 6),
+      down(-400 + k * 6),
+    ]).flat();
 
     it('moves a letter set beside its face off a crease it would land on, to the nearest clear spot', () => {
       // Two creases, 12 px over the face and 12 under it: where the letter sits beside it with no lines.
       const creases = [across(88), across(120)];
-      const plain = placeLabels(label, spotsOf, () => 'A', (p) => p)[0]!;
+      const plain = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p
+      )[0]!;
       expect(plain.off).toBe(true);
       expect(covers(plain, creases[0]!, 0)).toBe(true);
       const lines = labelLineIndex([...sides(thin), ...creases]);
-      const moved = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines })[0]!;
+      const moved = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines }
+      )[0]!;
       expect(moved.off).toBe(true);
       // Clear of both creases and of the face's own, by the gap a letter keeps from its face.
-      for (const segment of [...creases, ...sides(thin)]) expect(covers(moved, segment, 3)).toBe(false);
+      for (const segment of [...creases, ...sides(thin)])
+        expect(covers(moved, segment, 3)).toBe(false);
       // Still against the face: to its right, as near as up or down was.
       expect([moved.x, moved.y]).toEqual([120, 104]);
     });
@@ -411,7 +524,13 @@ describe('placing the letters', () => {
     it('keeps clear of a crease as wide as it is drawn', () => {
       const crease = down(124);
       const lines = labelLineIndex([...sides(thin), crease, across(88), across(120)]);
-      const moved = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines, linePx: 6 })[0]!;
+      const moved = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines, linePx: 6 }
+      )[0]!;
       expect(moved.off).toBe(true);
       expect(covers(moved, crease, 3 + 3)).toBe(false);
     });
@@ -427,14 +546,21 @@ describe('placing the letters', () => {
       const lines = labelLineIndex([...sides(thin), ...creases]);
       const moved = placeLabels(label, spotsOf, () => 'A', project, { lines })[0]!;
       expect(moved.off).toBe(true);
-      for (const segment of [...creases, ...sides(thin)]) expect(covers(moved, onScreen(segment), 3)).toBe(false);
+      for (const segment of [...creases, ...sides(thin)])
+        expect(covers(moved, onScreen(segment), 3)).toBe(false);
       expect([moved.x, moved.y]).toEqual([312, 208]);
     });
 
     it('finds the spot a look at every step would: the nearest clear one, whichever way, or else the nearest beside', () => {
       // The reference: out each way 2 px at a time to where it clears the face, then on to the first spot
       // clear of every crease too, no more than the reach past the face; with none, the nearest beside.
-      const crosses = ([a, b]: LayerPaneSegment, minX: number, minY: number, maxX: number, maxY: number) => {
+      const crosses = (
+        [a, b]: LayerPaneSegment,
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number
+      ) => {
         let [t0, t1] = [0, 1];
         const [dx, dy] = [b.x - a.x, b.y - a.y];
         for (const [p, q] of [
@@ -477,19 +603,30 @@ describe('placing the letters', () => {
         let besideOnly: { x: number; y: number; reach: number } | null = null;
         for (const [dx, dy] of ways) {
           const spot = (reach: number) => ({ x: 104 + dx * reach, y: 104 + dy * reach, reach });
-          const overFace = ({ x, y }: { x: number; y: number }) => x + halfW > 100 && x - halfW < 108 && y + halfH > 100 && y - halfH < 108;
+          const overFace = ({ x, y }: { x: number; y: number }) =>
+            x + halfW > 100 && x - halfW < 108 && y + halfH > 100 && y - halfH < 108;
           let out = 2;
           while (out <= 160 && overFace(spot(out))) out += 2;
           if (out > 160) continue;
           if (!besideOnly || out < besideOnly.reach) besideOnly = spot(out);
-          for (let reach = out; reach <= Math.min(160, out + BESIDE_CLEAR_REACH_CHIPS * size.height); reach += 2) {
+          for (
+            let reach = out;
+            reach <= Math.min(160, out + BESIDE_CLEAR_REACH_CHIPS * size.height);
+            reach += 2
+          ) {
             const { x, y } = spot(reach);
             if (all.some((s) => crosses(s, x - halfW, y - halfH, x + halfW, y + halfH))) continue;
             if (!expected || reach < expected.reach) expected = spot(reach);
             break;
           }
         }
-        const placed = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines: labelLineIndex(all) })[0]!;
+        const placed = placeLabels(
+          label,
+          spotsOf,
+          () => 'A',
+          (p) => p,
+          { lines: labelLineIndex(all) }
+        )[0]!;
         const want = expected ?? besideOnly!;
         if (expected) cleared += 1;
         expect([placed.x, placed.y]).toEqual([want.x, want.y]);
@@ -509,7 +646,13 @@ describe('placing the letters', () => {
         ]).flat();
       // 30 px round the face: the clear spot over it is 30 px past the face, inside the reach, so it is taken.
       const near = meshOver(34);
-      const taken = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines: labelLineIndex([...sides(thin), ...near]) })[0]!;
+      const taken = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines: labelLineIndex([...sides(thin), ...near]) }
+      )[0]!;
       expect(taken.off).toBe(true);
       for (const segment of near) expect(covers(taken, segment, 3)).toBe(false);
       expect(100 - (taken.y + taken.height / 2)).toBeLessThan(reach + 3);
@@ -517,15 +660,27 @@ describe('placing the letters', () => {
       // sits where it would with no lines at all, beside its face, over the creases.
       const far = meshOver(64);
       expect(60).toBeGreaterThan(reach);
-      const plain = placeLabels(label, spotsOf, () => 'A', (p) => p);
-      const kept = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines: labelLineIndex([...sides(thin), ...far]) });
+      const plain = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p
+      );
+      const kept = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines: labelLineIndex([...sides(thin), ...far]) }
+      );
       expect(at(kept)).toEqual(at(plain));
       expect(far.some((segment) => covers(kept[0]!, segment, 0))).toBe(true);
     });
 
     /** Whether two placed chips overlap, the gap between letters included. */
     const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
-      Math.abs(a.x - b.x) < (a.width + b.width) / 2 + 2 && Math.abs(a.y - b.y) < (a.height + b.height) / 2 + 2;
+      Math.abs(a.x - b.x) < (a.width + b.width) / 2 + 2 &&
+      Math.abs(a.y - b.y) < (a.height + b.height) / 2 + 2;
 
     it('with no clear spot, keeps two letters apart beside one small face, each over a crease', () => {
       // The subject and an object on one 8 px face, under a crease every 6 px.
@@ -533,12 +688,27 @@ describe('placing the letters', () => {
         { face: 0, tone: 'pick', keep: true },
         { face: 1, tone: 'pick', keep: true },
       ];
-      const placed = placeLabels(labels, spotsOf, (f) => 'AB'[f]!, (p) => p, { lines: labelLineIndex([...sides(thin), ...mesh]) });
+      const placed = placeLabels(
+        labels,
+        spotsOf,
+        (f) => 'AB'[f]!,
+        (p) => p,
+        { lines: labelLineIndex([...sides(thin), ...mesh]) }
+      );
       expect(placed).toHaveLength(2);
       expect(placed.every((chip) => chip.off)).toBe(true);
       expect(overlap(placed[0]!, placed[1]!)).toBe(false);
       // As with no lines, where nothing is clear of a crease either.
-      expect(at(placed)).toEqual(at(placeLabels(labels, spotsOf, (f) => 'AB'[f]!, (p) => p)));
+      expect(at(placed)).toEqual(
+        at(
+          placeLabels(
+            labels,
+            spotsOf,
+            (f) => 'AB'[f]!,
+            (p) => p
+          )
+        )
+      );
     });
 
     it('with no clear spot, keeps the letters of two small faces 10 px apart from each other', () => {
@@ -548,9 +718,17 @@ describe('placing the letters', () => {
         { face: 1, tone: 'pick', keep: true },
       ];
       const twoOf = (face: number): LayerLabelSpots =>
-        face === 0 ? spotsOf() : { visible: true, spots: [{ at: { x: 114, y: 104 }, region: other }], outline: other };
+        face === 0
+          ? spotsOf()
+          : { visible: true, spots: [{ at: { x: 114, y: 104 }, region: other }], outline: other };
       const lines = labelLineIndex([...sides(thin), ...sides(other), ...mesh]);
-      const placed = placeLabels(labels, twoOf, (f) => 'AB'[f]!, (p) => p, { lines });
+      const placed = placeLabels(
+        labels,
+        twoOf,
+        (f) => 'AB'[f]!,
+        (p) => p,
+        { lines }
+      );
       expect(placed).toHaveLength(2);
       expect(placed.every((chip) => chip.off)).toBe(true);
       expect(overlap(placed[0]!, placed[1]!)).toBe(false);
@@ -558,13 +736,28 @@ describe('placing the letters', () => {
 
     it('takes a spot beside the face over a crease before the one crease-free spot another letter holds', () => {
       // Clear of creases only straight over the face, where the first letter goes; the second must not land on it.
-      const above = mesh.filter(([a, b]) => !(Math.max(a.y, b.y) < 92 && Math.min(a.y, b.y) < 92 && a.y === b.y) && !(a.x === b.x && a.x > 80 && a.x < 128));
-      const lines = labelLineIndex([...sides(thin), ...above.map(([a, b]): LayerPaneSegment => (a.x === b.x ? [a, { x: b.x, y: Math.min(b.y, 600) }] : [a, b]))]);
+      const above = mesh.filter(
+        ([a, b]) =>
+          !(Math.max(a.y, b.y) < 92 && Math.min(a.y, b.y) < 92 && a.y === b.y) &&
+          !(a.x === b.x && a.x > 80 && a.x < 128)
+      );
+      const lines = labelLineIndex([
+        ...sides(thin),
+        ...above.map(([a, b]): LayerPaneSegment =>
+          a.x === b.x ? [a, { x: b.x, y: Math.min(b.y, 600) }] : [a, b]
+        ),
+      ]);
       const labels: LayerPaneLabel[] = [
         { face: 0, tone: 'pick', keep: true },
         { face: 1, tone: 'pick', keep: true },
       ];
-      const placed = placeLabels(labels, spotsOf, (f) => 'AB'[f]!, (p) => p, { lines });
+      const placed = placeLabels(
+        labels,
+        spotsOf,
+        (f) => 'AB'[f]!,
+        (p) => p,
+        { lines }
+      );
       expect(placed).toHaveLength(2);
       expect(overlap(placed[0]!, placed[1]!)).toBe(false);
       expect(placed.every((chip) => chip.off)).toBe(true);
@@ -574,15 +767,33 @@ describe('placing the letters', () => {
       // A crease 25 px right of the face: 4.3 px clear of the chip set beside it, by the face's 0 px line.
       const crease = down(133);
       const lines = labelLineIndex([...sides(thin), across(88), across(120), crease]);
-      const narrow = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines })[0]!;
+      const narrow = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines }
+      )[0]!;
       expect([narrow.x, narrow.y]).toEqual([120, 104]);
       expect(covers(narrow, crease, 3)).toBe(false);
       expect(covers(narrow, crease, 3 + 4)).toBe(true);
       // Drawn 8 px wide, it needs 4 + 3 px: the letter goes the other way; the room inside a face is unchanged.
-      const wide = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines, linesPx: 8 })[0]!;
+      const wide = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines, linesPx: 8 }
+      )[0]!;
       expect(covers(wide, crease, 4 + 3)).toBe(false);
       expect(wide.off).toBe(true);
-      const roomy30 = placeLabels(label, () => roomy(30, 30), () => 'A', (p) => p, { lines, linesPx: 8 });
+      const roomy30 = placeLabels(
+        label,
+        () => roomy(30, 30),
+        () => 'A',
+        (p) => p,
+        { lines, linesPx: 8 }
+      );
       expect(at(roomy30)).toEqual([[0, 30, 30, false, false]]);
     });
 
@@ -602,7 +813,11 @@ describe('placing the letters', () => {
           outline,
           points: [],
           front_up: true,
-          edges: outline.map((from, i) => ({ from, to: outline[(i + 1) % outline.length]!, kind: 'border' as const })),
+          edges: outline.map((from, i) => ({
+            from,
+            to: outline[(i + 1) % outline.length]!,
+            kind: 'border' as const,
+          })),
         })),
         subfaces: [
           { polygon: thin, faces_top_to_bottom: [0] },
@@ -613,7 +828,13 @@ describe('placing the letters', () => {
       };
       const spots = foldedLabelIndex(scene);
       const place = (aux: boolean) =>
-        placeLabels(label, spots, () => 'A', (p) => p, { lines: labelLineIndex(foldedPaneLines(scene, false, aux)) })[0]!;
+        placeLabels(
+          label,
+          spots,
+          () => 'A',
+          (p) => p,
+          { lines: labelLineIndex(foldedPaneLines(scene, false, aux)) }
+        )[0]!;
       const shown = place(true);
       expect(covers(shown, across(88, 60, 160), 3)).toBe(false);
       // With the aux pen left out, the line is not there to dodge: straight over the face, as with no lines.
@@ -624,8 +845,19 @@ describe('placing the letters', () => {
 
     it('with no clear spot, falls back as before: beside the face, whatever it covers', () => {
       const lines = labelLineIndex([...sides(thin), ...mesh]);
-      const plain = placeLabels(label, spotsOf, () => 'A', (p) => p);
-      const meshed = placeLabels(label, spotsOf, () => 'A', (p) => p, { lines });
+      const plain = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p
+      );
+      const meshed = placeLabels(
+        label,
+        spotsOf,
+        () => 'A',
+        (p) => p,
+        { lines }
+      );
       expect(at(meshed)).toEqual(at(plain));
       expect(meshed[0]!.off).toBe(true);
     });
@@ -637,11 +869,27 @@ describe('placing the letters', () => {
         { face: 1, tone: 'pick', keep: true },
       ];
       const face = roomy(200, 200, 40);
-      const plain = placeLabels(labels, () => face, (f) => 'AB'[f]!, (p) => p);
-      const meshed = placeLabels(labels, () => face, (f) => 'AB'[f]!, (p) => p, { lines: labelLineIndex(mesh) });
+      const plain = placeLabels(
+        labels,
+        () => face,
+        (f) => 'AB'[f]!,
+        (p) => p
+      );
+      const meshed = placeLabels(
+        labels,
+        () => face,
+        (f) => 'AB'[f]!,
+        (p) => p,
+        { lines: labelLineIndex(mesh) }
+      );
       const object = meshed.find((chip) => chip.face === 1)!;
       expect(object.off).toBe(true);
-      expect(overlap(object, meshed.find((chip) => chip.face === 0)!)).toBe(false);
+      expect(
+        overlap(
+          object,
+          meshed.find((chip) => chip.face === 0)!
+        )
+      ).toBe(false);
       // Where it went with no lines: nothing near is clear of a crease, so the lines change nothing.
       expect(at(meshed)).toEqual(at(plain));
     });
@@ -649,9 +897,36 @@ describe('placing the letters', () => {
     it('changes no letter with no lines, nor one that fits inside its face', () => {
       const lines = labelLineIndex(mesh);
       const roomyLabel: LayerPaneLabel[] = [{ face: 0, tone: 'pick', keep: true }];
-      expect(at(placeLabels(roomyLabel, () => roomy(30, 30), () => 'A', (p) => p, { lines }))).toEqual([[0, 30, 30, false, false]]);
-      expect(at(placeLabels(label, spotsOf, () => 'A', (p) => p, { lines: null }))).toEqual(
-        at(placeLabels(label, spotsOf, () => 'A', (p) => p))
+      expect(
+        at(
+          placeLabels(
+            roomyLabel,
+            () => roomy(30, 30),
+            () => 'A',
+            (p) => p,
+            { lines }
+          )
+        )
+      ).toEqual([[0, 30, 30, false, false]]);
+      expect(
+        at(
+          placeLabels(
+            label,
+            spotsOf,
+            () => 'A',
+            (p) => p,
+            { lines: null }
+          )
+        )
+      ).toEqual(
+        at(
+          placeLabels(
+            label,
+            spotsOf,
+            () => 'A',
+            (p) => p
+          )
+        )
       );
       expect(labelLineIndex([])).toBeNull();
     });

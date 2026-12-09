@@ -1,5 +1,9 @@
 import { expose } from 'comlink';
-import { runPixelInference, type PixelSession, type PixelTensor } from '../lib/cpDetectPixelInference';
+import {
+  runPixelInference,
+  type PixelSession,
+  type PixelTensor,
+} from '../lib/cpDetectPixelInference';
 import type * as ort from 'onnxruntime-web/webgpu';
 import init, {
   cp_detect_ablate_dense_outputs,
@@ -42,10 +46,7 @@ import {
   cpDetectBoxPleatGrid,
   cpDetectTopologyDiagnostics,
 } from '../engine/cpDetectTypes';
-import type {
-  CpExactSolveFoldResult,
-  CpExactSolvedGraph,
-} from '../engine/cpExactSolveTypes';
+import type { CpExactSolveFoldResult, CpExactSolvedGraph } from '../engine/cpExactSolveTypes';
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { CpDetectModelProgressListener } from '../engine/cpDetectTypes';
 import {
@@ -229,7 +230,6 @@ async function importOrt(): Promise<OrtModule> {
   return ortModule;
 }
 
-
 async function createSessionRuntime(
   ortModule: OrtModule,
   modelBytes: Uint8Array,
@@ -350,9 +350,11 @@ const api = {
    * already installed — what the dialog needs to say "45 MB, once" before
    * the first Detect, without downloading anything.
    */
-  async modelStatus(
-    options: CpDetectWorkerRunOptions = {}
-  ): Promise<{ manifest: CpDetectModelManifest; version: CpDetectModelVersion; installed: boolean }> {
+  async modelStatus(options: CpDetectWorkerRunOptions = {}): Promise<{
+    manifest: CpDetectModelManifest;
+    version: CpDetectModelVersion;
+    installed: boolean;
+  }> {
     return call(async () => {
       const manifestUrl = options.manifestUrl ?? DEFAULT_CP_DETECT_MODEL_MANIFEST_URL;
       const manifest = await ensureManifest(manifestUrl);
@@ -378,25 +380,28 @@ const api = {
     );
   },
   async autoRectifyImage(image: ImageData, imageSize = 1024): Promise<CpDetectRectifiedImage> {
-    return call(() => rectifyFromWasm(cp_detect_auto_rectify_rgba(
-      imageDataBytes(image),
-      image.width,
-      image.height,
-      imageSize
-    )));
+    return call(() =>
+      rectifyFromWasm(
+        cp_detect_auto_rectify_rgba(imageDataBytes(image), image.width, image.height, imageSize)
+      )
+    );
   },
   async manualRectifyImage(
     image: ImageData,
     quad: CpDetectQuad,
     imageSize = 1024
   ): Promise<CpDetectRectifiedImage> {
-    return call(() => rectifyFromWasm(cp_detect_manual_rectify_rgba(
-      imageDataBytes(image),
-      image.width,
-      image.height,
-      imageSize,
-      JSON.stringify(quad)
-    )));
+    return call(() =>
+      rectifyFromWasm(
+        cp_detect_manual_rectify_rgba(
+          imageDataBytes(image),
+          image.width,
+          image.height,
+          imageSize,
+          JSON.stringify(quad)
+        )
+      )
+    );
   },
   async runDenseInference(
     image: ImageData,
@@ -406,8 +411,12 @@ const api = {
     return call(() => denseInferenceForImage(image, options, onModelProgress));
   },
   /** Source-only measurements; shared by browser and native solve requests. */
-  async measureSourceImage(input: unknown, image: ImageData, quad: CpDetectQuad,
-    previous?: { input: unknown; quad: CpDetectQuad }): Promise<unknown> {
+  async measureSourceImage(
+    input: unknown,
+    image: ImageData,
+    quad: CpDetectQuad,
+    previous?: { input: unknown; quad: CpDetectQuad }
+  ): Promise<unknown> {
     return call(() => measureSourceImage(input, image, quad, previous));
   },
   /**
@@ -621,43 +630,70 @@ async function decodeRectifiedImage(
     const sessionRuntime = await ensureSession(manifest, manifestUrl, options, onModelProgress);
     const ortModule = await loadOrt();
     const pixelOutputName = manifest.outputs.pixel_evidence;
-    const infer = (input: ImageData) => runPixelInference(
-      sessionRuntime.session as unknown as PixelSession,
-      (data, dims) => new ortModule.Tensor('float32', data, dims) as PixelTensor,
-      input, options.threshold ?? manifest.inference.threshold, pixelOutputName,
-    );
+    const infer = (input: ImageData) =>
+      runPixelInference(
+        sessionRuntime.session as unknown as PixelSession,
+        (data, dims) => new ortModule.Tensor('float32', data, dims) as PixelTensor,
+        input,
+        options.threshold ?? manifest.inference.threshold,
+        pixelOutputName
+      );
     let evidence = await infer(image);
     let inferenceMs = evidence.inferenceMs;
     if (image.width === 1024 && evidence.vertices.length > 700 && options.highResolutionSource) {
       const source = options.highResolutionSource;
-      image = rectifyFromWasm(cp_detect_manual_rectify_pixel_rgba(
-        imageDataBytes(source.image), source.image.width, source.image.height, 2048,
-        JSON.stringify(source.quad),
-      )).image;
+      image = rectifyFromWasm(
+        cp_detect_manual_rectify_pixel_rgba(
+          imageDataBytes(source.image),
+          source.image.width,
+          source.image.height,
+          2048,
+          JSON.stringify(source.quad)
+        )
+      ).image;
       evidence = await infer(image);
       inferenceMs += evidence.inferenceMs;
     }
     const decoded = cp_detect_decode_pixel_evidence(
-      imageDataBytes(image), evidence.crease, evidence.auxiliary, image.width,
-      JSON.stringify(evidence.vertices), recognizeOnly, options.exactSolveTimeoutSeconds,
+      imageDataBytes(image),
+      evidence.crease,
+      evidence.auxiliary,
+      image.width,
+      JSON.stringify(evidence.vertices),
+      recognizeOnly,
+      options.exactSolveTimeoutSeconds
     ) as DecodedFold;
     const input = cpDetectSolveInput(decoded.report);
     const compiler = decoded.report.quality_report?.compiler_report;
     if (recognizeOnly && input && compiler && typeof compiler === 'object') {
       const source = options.highResolutionSource ?? {
         image,
-        quad: { top_left: { x: 32, y: 32 }, top_right: { x: image.width - 32, y: 32 },
+        quad: {
+          top_left: { x: 32, y: 32 },
+          top_right: { x: image.width - 32, y: 32 },
           bottom_right: { x: image.width - 32, y: image.height - 32 },
-          bottom_left: { x: 32, y: image.height - 32 } },
+          bottom_left: { x: 32, y: image.height - 32 },
+        },
       };
-      decoded.report.quality_report = { ...decoded.report.quality_report,
-        compiler_report: { ...compiler, exact_solve_input: measureSourceImage(input, source.image, source.quad) },
+      decoded.report.quality_report = {
+        ...decoded.report.quality_report,
+        compiler_report: {
+          ...compiler,
+          exact_solve_input: measureSourceImage(input, source.image, source.quad),
+        },
       };
     }
-    return { ...decoded, manifest, junctionSource: 'pixel-vertex-v1',
-      lineEvidenceSource: 'pixel-vertex-v1', runtime: {
-        ...sessionRuntime.runtime, model_run_ms: inferenceMs, total_inference_ms: inferenceMs,
-      } };
+    return {
+      ...decoded,
+      manifest,
+      junctionSource: 'pixel-vertex-v1',
+      lineEvidenceSource: 'pixel-vertex-v1',
+      runtime: {
+        ...sessionRuntime.runtime,
+        model_run_ms: inferenceMs,
+        total_inference_ms: inferenceMs,
+      },
+    };
   }
   const requestedJunctionSource = options.junctionSource ?? CP_DETECT_DEFAULT_JUNCTION_SOURCE;
   const lineEvidenceSource = resolveLineEvidenceSource(options.lineEvidenceSource);
@@ -682,14 +718,25 @@ async function decodeRectifiedImage(
   };
 }
 
-function measureSourceImage(input: unknown, image: ImageData, quad: CpDetectQuad,
-  previous?: { input: unknown; quad: CpDetectQuad }): unknown {
-  const corners = (q: CpDetectQuad) => [q.top_left, q.top_right, q.bottom_right, q.bottom_left]
-    .map(({ x, y }) => [x, y]);
-  return JSON.parse(cp_detect_measure_source_image(JSON.stringify(input), imageDataBytes(image),
-    image.width, image.height, JSON.stringify(corners(quad)),
-    previous ? JSON.stringify(previous.input) : undefined,
-    previous ? JSON.stringify(corners(previous.quad)) : undefined));
+function measureSourceImage(
+  input: unknown,
+  image: ImageData,
+  quad: CpDetectQuad,
+  previous?: { input: unknown; quad: CpDetectQuad }
+): unknown {
+  const corners = (q: CpDetectQuad) =>
+    [q.top_left, q.top_right, q.bottom_right, q.bottom_left].map(({ x, y }) => [x, y]);
+  return JSON.parse(
+    cp_detect_measure_source_image(
+      JSON.stringify(input),
+      imageDataBytes(image),
+      image.width,
+      image.height,
+      JSON.stringify(corners(quad)),
+      previous ? JSON.stringify(previous.input) : undefined,
+      previous ? JSON.stringify(corners(previous.quad)) : undefined
+    )
+  );
 }
 
 /**
@@ -711,9 +758,7 @@ function decodeFoldFromDenseOutputs(
 ): WasmDecodedFold {
   const decoderBackend = options.decoderBackend ?? 'legacy_candidate_exact_solve_v1';
   const outputBundle = Object.fromEntries(
-    CP_DETECT_OUTPUT_KEYS
-      .filter((key) => outputs[key])
-      .map((key) => [key, outputs[key].data])
+    CP_DETECT_OUTPUT_KEYS.filter((key) => outputs[key]).map((key) => [key, outputs[key].data])
   );
   if (lineEvidenceSource === 'source-image') {
     return withLineEvidenceSource(
@@ -770,8 +815,6 @@ function decodeFoldFromDenseOutputs(
   );
 }
 
-
-
 type WasmRectifiedImage = {
   readonly width: number;
   readonly height: number;
@@ -801,25 +844,24 @@ function cpDetectSessionFromOrt(session: ort.InferenceSession): CpDetectOnnxSess
   return {
     inputNames: session.inputNames,
     async run(feeds) {
-      return enqueueOrtOperation(() =>
-        session.run(feeds as Parameters<ort.InferenceSession['run']>[0]) as Promise<
-          Record<string, unknown>
-        >,
+      return enqueueOrtOperation(
+        () =>
+          session.run(feeds as Parameters<ort.InferenceSession['run']>[0]) as Promise<
+            Record<string, unknown>
+          >
       );
     },
   };
 }
 
-
 function enqueueOrtOperation<T>(operation: () => Promise<T>): Promise<T> {
   const run = ortOperationQueue.then(operation, operation);
   ortOperationQueue = run.then(
     () => undefined,
-    () => undefined,
+    () => undefined
   );
   return run;
 }
-
 
 export type CpDetectWorkerApi = typeof api;
 

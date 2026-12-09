@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { trackDiagramPageSetupChanged, type DiagramPageSetting } from '../../analytics';
+import { reportError } from '../../monitoring';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -8,10 +9,16 @@ import {
   type DiagramHanStyle,
   type DiagramPageSetup,
   type DiagramStep,
+  type DiagramStepNumberPlace,
   stepsOf,
 } from '../document/diagramDocument';
+import { browserFontSource } from '../fonts/browserFontSource';
+import { loadDiagramFonts } from '../fonts/diagramFonts';
+import { diagramFontTexts } from './diagramPages';
 import type { DiagramStyleChoice } from './diagramStyleChoices';
+import { fontTextSetter } from './fontTextSetter';
 import { pageCapacity, paginate } from './pagePlan';
+import { keptNumberOffsets } from './stepNumberSwitch';
 
 const NO_STEPS: readonly DiagramStep[] = [];
 
@@ -21,6 +28,45 @@ const NO_STEPS: readonly DiagramStep[] = [];
  */
 export function setPageSetting(patch: Partial<DiagramPageSetup>, setting: DiagramPageSetting) {
   if (useWorkspaceStore.getState().setDiagramPage(patch)) trackDiagramPageSetupChanged(setting);
+}
+
+/**
+ * Place the diagram's step numbers by `rule`, one undo step, and count it: a
+ * number a hand moved stays where it is (`stepNumberSwitch.ts`). Its spot
+ * under each rule is laid out with the diagram's fonts, loaded first where a
+ * number was moved; without them it is switched all the same, and a moved
+ * number keeps its offset from the new spot. With no diagram yet the store
+ * makes one, as it does for every page setting.
+ */
+export async function setStepNumbers(rule: DiagramStepNumberPlace): Promise<void> {
+  const loaded = useWorkspaceStore.getState().diagram;
+  if (loaded?.page.stepNumbers === rule) return;
+  const moved = loaded !== null && stepsOf(loaded).some((step) => step.place?.number !== undefined);
+  const fonts =
+    loaded && moved
+      ? await loadDiagramFonts(diagramFontTexts(loaded), loaded.hanStyle, browserFontSource).catch(
+          (error: unknown) => {
+            reportError(error, { surface: 'diagram:step-numbers' });
+            return null;
+          }
+        )
+      : null;
+  // The diagram as it is now, the fonts in hand: laid out and committed in one go, so no edit falls between.
+  const document = useWorkspaceStore.getState().diagram;
+  const offsets =
+    fonts && document
+      ? keptNumberOffsets(
+          document,
+          rule,
+          fontTextSetter(
+            (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+            document.hanStyle
+          )
+        )
+      : new Map<string, [number, number] | null>();
+  if (useWorkspaceStore.getState().setDiagramStepNumbers(rule, offsets)) {
+    trackDiagramPageSetupChanged('step_numbers', { stepNumbers: rule });
+  }
 }
 
 /**
@@ -38,7 +84,8 @@ export function useDiagramPageSetup() {
   // A diagram not made yet takes the author's language's, as its first edit will.
   const hanStyle = useWorkspaceStore(
     (state) =>
-      state.diagram?.hanStyle ?? defaultHanStyle(typeof document === 'undefined' ? null : document.documentElement.lang)
+      state.diagram?.hanStyle ??
+      defaultHanStyle(typeof document === 'undefined' ? null : document.documentElement.lang)
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const steps = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram) : NO_STEPS));
@@ -58,7 +105,8 @@ export function useDiagramPageSetup() {
     }
   }, []);
   const setHanStyle = useCallback((next: DiagramHanStyle) => {
-    if (useWorkspaceStore.getState().setDiagramHanStyle(next)) trackDiagramPageSetupChanged('han_style');
+    if (useWorkspaceStore.getState().setDiagramHanStyle(next))
+      trackDiagramPageSetupChanged('han_style');
   }, []);
 
   return {
@@ -70,6 +118,7 @@ export function useDiagramPageSetup() {
     perPage,
     pageCount,
     setPage: setPageSetting,
+    setStepNumbers,
     setPageSteps,
     setStyle,
     setHanStyle,

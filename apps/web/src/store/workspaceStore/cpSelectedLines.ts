@@ -4,9 +4,15 @@ import type {
   OristudioCpDocumentState,
   OristudioCpSelectedLines,
 } from '../../engine/oristudioCpTypes';
-import { emptyOristudioCpSelection, type OristudioCpSelection } from '../../lib/creasePatternViewport';
+import {
+  emptyOristudioCpSelection,
+  type OristudioCpSelection,
+} from '../../lib/creasePatternViewport';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
-import { isCurrentOristudioCpDocumentState, refreshOristudioCpDocument } from './oristudioCpRuntime';
+import {
+  isCurrentOristudioCpDocumentState,
+  refreshOristudioCpDocument,
+} from './oristudioCpRuntime';
 
 /**
  * The commands that change which lines are selected and nothing else: the

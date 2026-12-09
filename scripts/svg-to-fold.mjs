@@ -355,8 +355,14 @@ function splitAtIntersections(segments, tolerance) {
   const buckets = new Map();
   const keysFor = (segment) => {
     const keys = [];
-    const [minX, maxX] = [Math.min(segment.a[0], segment.b[0]), Math.max(segment.a[0], segment.b[0])];
-    const [minY, maxY] = [Math.min(segment.a[1], segment.b[1]), Math.max(segment.a[1], segment.b[1])];
+    const [minX, maxX] = [
+      Math.min(segment.a[0], segment.b[0]),
+      Math.max(segment.a[0], segment.b[0]),
+    ];
+    const [minY, maxY] = [
+      Math.min(segment.a[1], segment.b[1]),
+      Math.max(segment.a[1], segment.b[1]),
+    ];
     for (let x = Math.floor(minX / cell); x <= Math.floor(maxX / cell); x += 1) {
       for (let y = Math.floor(minY / cell); y <= Math.floor(maxY / cell); y += 1) {
         keys.push(`${x},${y}`);

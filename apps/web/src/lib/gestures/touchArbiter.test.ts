@@ -312,16 +312,7 @@ describe('a precision pointer owns the surface', () => {
         up(finger(2, 320, 300)),
         up(pen(1, 140, 100)),
       ])
-    ).toEqual([
-      'forward',
-      'forward',
-      'ignore',
-      'ignore',
-      'ignore',
-      'forward',
-      'ignore',
-      'forward',
-    ]);
+    ).toEqual(['forward', 'forward', 'ignore', 'ignore', 'ignore', 'forward', 'ignore', 'forward']);
   });
 
   it('preempts a finger that was already drawing, and says so', () => {
@@ -359,7 +350,6 @@ describe('a precision pointer owns the surface', () => {
     expect(arbiter.isTransforming()).toBe(false);
   });
 });
-
 
 describe('the surface is wider than the canvas', () => {
   // The reported bug: pinching with one finger resting on a folded figure

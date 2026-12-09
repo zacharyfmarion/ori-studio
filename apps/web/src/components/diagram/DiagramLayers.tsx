@@ -2,10 +2,15 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AnnotationAction } from '../../diagram/annotate/annotationActions';
 import { annotationLabel, lineTypeLabel } from '../../diagram/annotate/annotateTools';
-import { DIAGRAM_LINE_TYPES, lineTypeOf, type DiagramLineType } from '../../diagram/annotate/lineTypes';
+import {
+  DIAGRAM_LINE_TYPES,
+  lineTypeOf,
+  type DiagramLineType,
+} from '../../diagram/annotate/lineTypes';
 import { annotationInkColor } from '../../diagram/annotate/annotationPrimitives';
 import {
   carriesColor,
+  carriesConstantHead,
   carriesText,
   carriesTextStyle,
   CLOSE_UP_SCALE,
@@ -21,7 +26,12 @@ import {
 import { layerNames } from '../../diagram/annotate/layerNames';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
-import { DEFAULT_DIAGRAM_STYLE, stepNumber, type DiagramStep, type KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  stepNumber,
+  type DiagramStep,
+  type KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
 import { marksTouchingWindow, viewOfStep } from '../../diagram/zoom/stepView';
 import { useAreaSubtitle } from '../../diagram/zoom/useZoomControls';
 import { areaStatus } from '../../diagram/zoom/areaStatus';
@@ -30,7 +40,7 @@ import { ZOOM_FRAME_ID, zoomShapeOf } from '../../diagram/zoom/zoomModel';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
-import { FieldRow, NumberRow, SegmentedRow, TextAreaRow } from '../ui/fieldRows';
+import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { DiagramAnnotationGlyph, EnlargeGlyph, SolidArrowGlyph } from './DiagramAnnotateToolGlyph';
@@ -82,14 +92,20 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
   const annotations = useStepAnnotations(step);
   const { known, selected, editable } = annotations;
   const selectedId = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
-  const number = useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null));
+  const number = useWorkspaceStore((state) =>
+    state.diagram ? stepNumber(state.diagram, step.id) : null
+  );
   const view = useMemo(() => viewOfStep(step), [step]);
   const frame = view.zoom;
   // The marks an enlarged step keeps but is not sized by: wholly outside its window (Zach, 2026-10-07).
   const outside = useMemo(() => {
     if (!view.window) return null;
-    const touching = new Set(marksTouchingWindow(view.window, step.annotations).map((mark) => mark.id));
-    return new Set(step.annotations.filter((mark) => !touching.has(mark.id)).map((mark) => mark.id));
+    const touching = new Set(
+      marksTouchingWindow(view.window, step.annotations).map((mark) => mark.id)
+    );
+    return new Set(
+      step.annotations.filter((mark) => !touching.has(mark.id)).map((mark) => mark.id)
+    );
   }, [view.window, step.annotations]);
   const names = useMemo(
     () =>
@@ -101,7 +117,8 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
             ? { name: annotation.text, generic: false }
             : { name: annotationLabel(t, annotation), generic: true };
         },
-        (name, count) => t('panels:diagram.layers.numbered', '{{name}} {{number}}', { name, number: count })
+        (name, count) =>
+          t('panels:diagram.layers.numbered', '{{name}} {{number}}', { name, number: count })
       ),
     [known, t]
   );
@@ -109,7 +126,10 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
   const stepName = t('panels:diagram.pages.step', 'Step {{number}}', { number: number ?? '' });
   const instruction = step.text.trim();
   const place = instruction
-    ? t('panels:diagram.layers.markPlace', '{{step}} · {{text}}', { step: stepName, text: instruction })
+    ? t('panels:diagram.layers.markPlace', '{{step}} · {{text}}', {
+        step: stepName,
+        text: instruction,
+      })
     : stepName;
 
   const header = (
@@ -145,11 +165,20 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
       )}
       <DiagramLayerList
         label={t('panels:diagram.layers.list', 'Layers')}
-        empty={known.length === 0 && !frame ? t('panels:diagram.annotations.empty', 'Nothing drawn yet.') : null}
+        empty={
+          known.length === 0 && !frame
+            ? t('panels:diagram.annotations.empty', 'Nothing drawn yet.')
+            : null
+        }
       >
         {frame && (
           <li>
-            <FrameRow step={step} shape={frame.zoom.shape} selected={frameSelected} onSelect={annotations.select} />
+            <FrameRow
+              step={step}
+              shape={frame.zoom.shape}
+              selected={frameSelected}
+              onSelect={annotations.select}
+            />
           </li>
         )}
         {known.map((annotation) => (
@@ -169,7 +198,10 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
   );
   const inspector = frameSelected ? (
     <>
-      <DiagramInspectorHeader title={t('panels:diagram.annotations.enlargedFrame', 'Enlarged frame')} detail={place} />
+      <DiagramInspectorHeader
+        title={t('panels:diagram.annotations.enlargedFrame', 'Enlarged frame')}
+        detail={place}
+      />
       <DiagramZoomControls step={step} target={FRAME_TARGET} />
     </>
   ) : selected ? (
@@ -253,13 +285,21 @@ function AnnotationRow({
         ) : annotation.kind === 'zoom' ? (
           <EnlargeGlyph shape={zoomShapeOf(annotation)} />
         ) : (
-          <DiagramAnnotationGlyph kind={annotation.kind} color={annotation.color} fill={annotation.fill} />
+          <DiagramAnnotationGlyph
+            kind={annotation.kind}
+            color={annotation.color}
+            fill={annotation.fill}
+          />
         )
       }
       name={name}
       note={subtitle || null}
       dimmed={outside}
-      title={outside ? t('panels:diagram.annotations.outsideFrame', 'Outside the enlarged frame') : undefined}
+      title={
+        outside
+          ? t('panels:diagram.annotations.outsideFrame', 'Outside the enlarged frame')
+          : undefined
+      }
       remove={
         onRemove
           ? {
@@ -328,7 +368,9 @@ function SelectedAnnotation({
       />
       <DiagramAnnotationToolbar
         label={name}
-        actions={annotations.actions.filter((action) => action.group !== 'node' && action.id !== 'delete')}
+        actions={annotations.actions.filter(
+          (action) => action.group !== 'node' && action.id !== 'delete'
+        )}
         keyed={keyed}
       />
       {nodeActions.length > 0 && (
@@ -400,7 +442,11 @@ function SelectedAnnotation({
       )}
       {carriesTextStyle(annotation.kind) && (
         // A label's Bold, Halo and Size (17b), under its colour.
-        <DiagramTextStyleRows annotation={annotation} editable={editable} onChange={(option) => annotations.setTextStyle(id, option)} />
+        <DiagramTextStyleRows
+          annotation={annotation}
+          editable={editable}
+          onChange={(option) => annotations.setTextStyle(id, option)}
+        />
       )}
       {annotation.kind === 'angle-mark' && (
         <>
@@ -410,7 +456,11 @@ function SelectedAnnotation({
             onVisible={(visible) => annotations.setAngleVisible(id, visible)}
             onRadius={(radius) => annotations.setAngleRadius(id, radius)}
           />
-          <DiagramTicksRow value={annotation.ticks} disabled={!editable || !!annotation.hidden} onChange={(ticks) => annotations.setTicks(id, ticks)} />
+          <DiagramTicksRow
+            value={annotation.ticks}
+            disabled={!editable || !!annotation.hidden}
+            onChange={(ticks) => annotations.setTicks(id, ticks)}
+          />
         </>
       )}
       {annotation.kind === 'divisions' && (
@@ -438,6 +488,19 @@ function SelectedAnnotation({
           onCommit={(kinks) => annotations.setKinks(id, pleatKinks(kinks))}
         />
       )}
+      {carriesConstantHead(annotation.kind) && (
+        // On for every arrow drawn now; off on one saved before, which draws as it did.
+        <ToggleRow
+          label={t('panels:diagram.annotations.constantHead', 'Constant Arrowhead Size')}
+          help={t(
+            'panels:diagram.annotations.constantHeadHelp',
+            'Keep the arrowhead full size, however short the arrow.'
+          )}
+          checked={annotation.constantHead === true}
+          disabled={!editable}
+          onChange={(constant) => annotations.setConstantHead(id, constant)}
+        />
+      )}
       {annotation.kind === 'close-up' && (
         <NumberRow
           label={t('panels:diagram.annotations.scale', 'Scale')}
@@ -458,16 +521,26 @@ function SelectedAnnotation({
           onChange={(look) => annotations.setWhiteArrowLook(id, look)}
         />
       )}
-      {annotation.kind === 'zoom' && <DiagramZoomControls step={step} target={{ kind: 'area', area: annotation }} />}
+      {annotation.kind === 'zoom' && (
+        <DiagramZoomControls step={step} target={{ kind: 'area', area: annotation }} />
+      )}
       {annotation.kind === 'x-ray' && (
         // One set of rows per X-ray, so a draft stays with its selection.
         <DiagramXRayControls key={id} step={step} annotation={annotation} />
       )}
       {annotation.kind === 'star' && (
-        <DiagramStarControls annotation={annotation} editable={editable} onFill={(fill) => annotations.setStarFill(id, fill)} />
+        <DiagramStarControls
+          annotation={annotation}
+          editable={editable}
+          onFill={(fill) => annotations.setStarFill(id, fill)}
+        />
       )}
       {boxed && (
-        <DiagramRotationRow degrees={boxed.degrees} editable={editable} onCommit={(degrees) => annotations.setMarkAngle(id, degrees)} />
+        <DiagramRotationRow
+          degrees={boxed.degrees}
+          editable={editable}
+          onCommit={(degrees) => annotations.setMarkAngle(id, degrees)}
+        />
       )}
       <DiagramBehindControls
         annotation={annotation}
@@ -483,7 +556,10 @@ function SelectedAnnotation({
           disabled={!editable}
           options={[
             { id: 'vertical', label: t('panels:diagram.annotations.sideToSide', 'Side to Side') },
-            { id: 'horizontal', label: t('panels:diagram.annotations.topToBottom', 'Top to Bottom') },
+            {
+              id: 'horizontal',
+              label: t('panels:diagram.annotations.topToBottom', 'Top to Bottom'),
+            },
           ]}
           onChange={(axis) => annotations.setAxis(id, axis as 'vertical' | 'horizontal')}
         />

@@ -42,7 +42,11 @@ import {
   type FoldToolWindowView,
 } from '../foldToolWindow';
 import { foldRefusalNotice, sectionFlapNames, sinkRefusalTitle } from '../refusalNotice';
-import { choiceStepper, type FoldChoiceStepper, type FoldKindChoice } from '../reverse/reverseToolWindow';
+import {
+  choiceStepper,
+  type FoldChoiceStepper,
+  type FoldKindChoice,
+} from '../reverse/reverseToolWindow';
 import type { FoldPocketName } from './sinkStep';
 
 /** What a sink tool's window is drawn from, beside every tool's view. */
@@ -119,24 +123,42 @@ function pocketStepper(
       : sink.pocketName === 'back'
         ? t('tools:fold.sink.pocketBack', 'Back')
         : undefined;
-  return choiceStepper(t, t('tools:fold.sink.pocket', 'Pocket'), sink.pocket, sink.pockets, verbs.stepPocket, readOnly, value);
+  return choiceStepper(
+    t,
+    t('tools:fold.sink.pocket', 'Pocket'),
+    sink.pocket,
+    sink.pockets,
+    verbs.stepPocket,
+    readOnly,
+    value
+  );
 }
 
 /**
  * Whether the folder has a sink to choose: the engine has described the
  * point, and the other sink fits — beside the one in hand, or in its place.
  */
-function sinkChoice(sink: FoldSinkWindowView, kind: FoldSinkKind, reasons: Record<FoldSinkKind, string | null>): boolean {
+function sinkChoice(
+  sink: FoldSinkWindowView,
+  kind: FoldSinkKind,
+  reasons: Record<FoldSinkKind, string | null>
+): boolean {
   const other: FoldSinkKind = kind === 'open' ? 'closed' : 'open';
   return sink.known && reasons[other] === null;
 }
 
-function sinkControls(t: TFunction, sink: FoldSinkWindowView, verbs: FoldToolWindowVerbs, readOnly: boolean): FoldSinkControls {
+function sinkControls(
+  t: TFunction,
+  sink: FoldSinkWindowView,
+  verbs: FoldToolWindowVerbs,
+  readOnly: boolean
+): FoldSinkControls {
   const kind = kindOf(sink.tool);
   const reasons = kindReasons(t, sink);
   const option = (value: FoldSinkKind) => ({
     value,
-    short: value === 'open' ? t('tools:fold.sink.open', 'Open') : t('tools:fold.sink.closed', 'Closed'),
+    short:
+      value === 'open' ? t('tools:fold.sink.open', 'Open') : t('tools:fold.sink.closed', 'Closed'),
     label: foldSinkKindLabel(t, value),
     disabled: reasons[value] !== null,
     reason: reasons[value],
@@ -167,7 +189,14 @@ function sinkControls(t: TFunction, sink: FoldSinkWindowView, verbs: FoldToolWin
           }
         : null,
     pocket: sink.tool === 'closed-sink' ? pocketStepper(t, sink, verbs, readOnly) : null,
-    order: choiceStepper(t, t('tools:fold.reverse.order', 'Layer order'), sink.order, sink.orders, verbs.stepOrder, readOnly),
+    order: choiceStepper(
+      t,
+      t('tools:fold.reverse.order', 'Layer order'),
+      sink.order,
+      sink.orders,
+      verbs.stepOrder,
+      readOnly
+    ),
   };
 }
 
@@ -180,9 +209,15 @@ function locateNote(t: TFunction, tool: FoldSinkToolId): string {
         'The line across the point sets how deep it sinks, and must be exactly square to its centre line: Axiom 4 draws one.'
       );
     case 'closed-sink':
-      return t('tools:fold.note.closedSinkLine', 'The line across the point sets how deep it sinks.');
+      return t(
+        'tools:fold.note.closedSinkLine',
+        'The line across the point sets how deep it sinks.'
+      );
     case 'unsink':
-      return t('tools:fold.note.unsinkRing', 'The line is a crease of the ring the sink left, along the sunk point’s top.');
+      return t(
+        'tools:fold.note.unsinkRing',
+        'The line is a crease of the ring the sink left, along the sunk point’s top.'
+      );
   }
 }
 
@@ -198,7 +233,10 @@ function previewInstructions(
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items: [
       unsink
-        ? t('tools:fold.steps.pickSunkPoint', 'The sunk point is found for you: pick another in the layers to pull that out.')
+        ? t(
+            'tools:fold.steps.pickSunkPoint',
+            'The sunk point is found for you: pick another in the layers to pull that out.'
+          )
         : t('tools:fold.steps.pickPoint', 'Pick which point sinks: a sink takes one.'),
       host.coarse
         ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action })
@@ -229,7 +267,8 @@ export function sinkToolWindow(
 ): FoldToolWindowModel {
   const readOnly = view.readOnly !== null;
   const { preview, sink } = view;
-  const tool = sink?.tool ?? (view.tool === 'closed-sink' || view.tool === 'unsink' ? view.tool : 'open-sink');
+  const tool =
+    sink?.tool ?? (view.tool === 'closed-sink' || view.tool === 'unsink' ? view.tool : 'open-sink');
   const title = foldToolLabel(t, tool);
   if (!preview || !sink) {
     // Once the line is in: the point that sinks, as the preview's steps pick
@@ -240,7 +279,9 @@ export function sinkToolWindow(
           ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action: title })
           : t('tools:fold.steps.commit', 'Press Enter to fold.')
         : host.coarse
-          ? t('tools:fold.steps.sinkFinishTouch', 'Pick the point, then tap {{action}}.', { action: title })
+          ? t('tools:fold.steps.sinkFinishTouch', 'Pick the point, then tap {{action}}.', {
+              action: title,
+            })
           : t('tools:fold.steps.sinkFinish', 'Pick the point, then press Enter.');
     const located = locateInstructions(t, view, title, host, then);
     // An unsink's line is a crease of the ring: what folding along any crease does is not its to say.
@@ -260,7 +301,8 @@ export function sinkToolWindow(
     };
   }
   const controls = sinkControls(t, sink, verbs, readOnly);
-  const settings = 2 + (controls.kind ? 1 : 0) + (controls.pocket ? 1 : 0) + (controls.order ? 1 : 0);
+  const settings =
+    2 + (controls.kind ? 1 : 0) + (controls.pocket ? 1 : 0) + (controls.order ? 1 : 0);
   return {
     phase: 'preview',
     title,
@@ -278,7 +320,10 @@ export function sinkToolWindow(
       disabled: readOnly,
       swap: verbs.swapSide,
     },
-    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers:
+      preview.section || !preview.refused
+        ? layersSection(t, preview, verbs, readOnly, host.coarse)
+        : null,
     refusal: preview.refused
       ? foldRefusalNotice(
           t,

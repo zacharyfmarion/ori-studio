@@ -29,13 +29,16 @@ import init, {
   folded_figure_duplicate,
   folded_figure_fold,
   folded_figure_fold_3d,
+  folded_figure_fold_3d_with_order,
   folded_figure_fold_selected,
   folded_figure_fold_another,
   folded_figure_fold_to_case,
   folded_figure_fold_with_order,
   folded_figure_paper_scene,
   folded_figure_source,
+  fold_source_held_at,
   fold_source_of_selection,
+  starting_face_at,
   folded_figure_render_snapshot,
   folded_figure_set_model,
   folded_figure_snapshot,
@@ -72,6 +75,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -83,11 +87,14 @@ import type {
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from '../engine/oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { FlatText } from '../cp-workspace/annotations/annotation';
@@ -242,7 +249,9 @@ export const oristudioCpWorkerApi = {
     operationId: OristudioCpOperationId,
     payload: OristudioCpCommandPayload = {}
   ): Promise<OristudioCpCommandPreview> {
-    return call(() => preview_cp_command(handle, operationId, payload) as OristudioCpCommandPreview);
+    return call(
+      () => preview_cp_command(handle, operationId, payload) as OristudioCpCommandPreview
+    );
   },
   /**
    * A command that changes only which lines are selected, answered with the
@@ -255,7 +264,11 @@ export const oristudioCpWorkerApi = {
   ): Promise<OristudioCpSelectionCommandResult> {
     const outcome = await call(
       () =>
-        execute_cp_selection_command(handle, operationId, payload) as OristudioCpSelectionCommandResult
+        execute_cp_selection_command(
+          handle,
+          operationId,
+          payload
+        ) as OristudioCpSelectionCommandResult
     );
     return transfer(outcome, [
       ...selectedLinesTransferables(outcome.before),
@@ -272,16 +285,17 @@ export const oristudioCpWorkerApi = {
     );
     return transfer(replaced, selectedLinesTransferables(replaced));
   },
-  async insertLineSegments(
-    handle: number,
-    segments: OristudioCpLineSegment[]
-  ): Promise<number> {
+  async insertLineSegments(handle: number, segments: OristudioCpLineSegment[]): Promise<number> {
     return call(() => insert_line_segments(handle, segments));
   },
   async deselectAll(handle: number): Promise<number> {
     return call(() => deselect_all(handle));
   },
-  async appendDisjoint(handle: number, parts: CpGeometryTransport[], replaceStarter: boolean): Promise<[number, number][]> {
+  async appendDisjoint(
+    handle: number,
+    parts: CpGeometryTransport[],
+    replaceStarter: boolean
+  ): Promise<[number, number][]> {
     return call(() => append_disjoint(handle, parts, replaceStarter) as [number, number][]);
   },
   async importAdd(handle: number, importedHandle: number): Promise<number> {
@@ -308,24 +322,23 @@ export const oristudioCpWorkerApi = {
     selectedLineIds: number[] = [],
     runId = 0
   ): Promise<OristudioCpFoldedFigureResult> {
-    return call(
-      () =>
-        selectedLineIds.length > 0
-          ? (folded_figure_fold_selected(
-              handle,
-              selectedLineIds,
-              startingFaceId,
-              order,
-              model ?? null,
-              runId
-            ) as OristudioCpFoldedFigureResult)
-          : (folded_figure_fold(
-              handle,
-              startingFaceId,
-              order,
-              model ?? null,
-              runId
-            ) as OristudioCpFoldedFigureResult)
+    return call(() =>
+      selectedLineIds.length > 0
+        ? (folded_figure_fold_selected(
+            handle,
+            selectedLineIds,
+            startingFaceId,
+            order,
+            model ?? null,
+            runId
+          ) as OristudioCpFoldedFigureResult)
+        : (folded_figure_fold(
+            handle,
+            startingFaceId,
+            order,
+            model ?? null,
+            runId
+          ) as OristudioCpFoldedFigureResult)
     );
   },
   async foldedFigureSnapshot(handle: number): Promise<OristudioCpFoldedFigureSnapshot> {
@@ -355,8 +368,10 @@ export const oristudioCpWorkerApi = {
   ): Promise<OristudioCpFoldedPaperScene | null> {
     return call(
       () =>
-        folded_figure_paper_scene(handle, documentHandle ?? undefined) as
-          OristudioCpFoldedPaperScene | null
+        folded_figure_paper_scene(
+          handle,
+          documentHandle ?? undefined
+        ) as OristudioCpFoldedPaperScene | null
     );
   },
   async setFoldedFigureModel(
@@ -368,10 +383,7 @@ export const oristudioCpWorkerApi = {
   async duplicateFoldedFigure(handle: number): Promise<OristudioCpFoldedFigureResult> {
     return call(() => folded_figure_duplicate(handle) as OristudioCpFoldedFigureResult);
   },
-  async foldFigureAnother(
-    handle: number,
-    runId = 0
-  ): Promise<OristudioCpFoldedFigureSnapshot> {
+  async foldFigureAnother(handle: number, runId = 0): Promise<OristudioCpFoldedFigureSnapshot> {
     return call(() => folded_figure_fold_another(handle, runId) as OristudioCpFoldedFigureSnapshot);
   },
   async foldFigureToCase(
@@ -410,8 +422,36 @@ export const oristudioCpWorkerApi = {
     startingFaceId = 1
   ): Promise<OristudioCpFoldSource> {
     return call(
-      () => fold_source_of_selection(handle, selectedLineIds, startingFaceId) as OristudioCpFoldSource
+      () =>
+        fold_source_of_selection(handle, selectedLineIds, startingFaceId) as OristudioCpFoldSource
     );
+  },
+  /**
+   * Which face folding the selection holds still: the face under `spot`
+   * (crease-pattern coordinates), or under the middle of the paper being
+   * folded when there is none or it is not on that paper. Null when the lines
+   * trace no faces. Builds the fold graph and does not fold.
+   */
+  async startingFaceAt(
+    handle: number,
+    selectedLineIds: number[],
+    spot?: Point | null
+  ): Promise<OristudioCpHeldFace | null> {
+    return call(
+      () => starting_face_at(handle, selectedLineIds, spot ?? null) as OristudioCpHeldFace | null
+    );
+  },
+  /**
+   * `source` held still by the face under `spot` instead: the same creases
+   * from that face, with their digest, and whether it lies across the paper
+   * from the old one. Rejects with `fold_source_digest_mismatch` for a source
+   * whose digest is not its creases'.
+   */
+  async foldSourceHeldAt(
+    source: OristudioCpFoldSource,
+    spot?: Point | null
+  ): Promise<OristudioCpHeldSource | null> {
+    return call(() => fold_source_held_at(source, spot ?? null) as OristudioCpHeldSource | null);
   },
   /**
    * Fold `source` again with `relations` given — `[upper, lower]` face pairs,
@@ -464,6 +504,32 @@ export const oristudioCpWorkerApi = {
         ) as OristudioCpFold3dFoldResult
     );
   },
+  /**
+   * {@link fold3d} with the layer order the creases came with, drawn rather
+   * than searched for (a 3D Send to Edit from Fold). Same result; an order
+   * that does not fit the creases rejects with `fold_3d_given_order`, and one
+   * too large for the figure to keep with `fold_3d_given_order_too_large`.
+   */
+  async fold3dWithOrder(
+    handle: number,
+    selectedLineIds: number[],
+    startingFaceId: number,
+    order: OristudioCpFold3dGivenOrder,
+    model?: OristudioCpFoldedFigureModel,
+    runId = 0
+  ): Promise<OristudioCpFold3dFoldResult> {
+    return call(
+      () =>
+        folded_figure_fold_3d_with_order(
+          handle,
+          selectedLineIds,
+          startingFaceId,
+          order,
+          model ?? null,
+          runId
+        ) as OristudioCpFold3dFoldResult
+    );
+  },
   async fold3dAnother(handle: number, runId = 0): Promise<OristudioCpFold3dStepResult> {
     return call(() => folded_figure_3d_fold_another(handle, runId) as OristudioCpFold3dStepResult);
   },
@@ -499,9 +565,7 @@ export const oristudioCpWorkerApi = {
     foldedHandles: number[] = []
   ): Promise<string> {
     return call(() =>
-      exportWithTexts(handle, texts, () =>
-        export_fold_file(handle, new Uint32Array(foldedHandles))
-      )
+      exportWithTexts(handle, texts, () => export_fold_file(handle, new Uint32Array(foldedHandles)))
     );
   },
   async exportOri(handle: number, texts: FlatText[] = []): Promise<string> {
@@ -542,9 +606,7 @@ export const oristudioCpWorkerApi = {
       coords[i * 2 + 1] = circles[i].cy;
       radii[i] = circles[i].r;
     }
-    return call(() =>
-      place_circles(handle, Float64Array.from(sourceBounds), coords, radii)
-    );
+    return call(() => place_circles(handle, Float64Array.from(sourceBounds), coords, radii));
   },
   async freeDocument(handle: number): Promise<void> {
     return call(() => free_document(handle));

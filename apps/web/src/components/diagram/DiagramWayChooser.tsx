@@ -24,7 +24,13 @@ function wayTitle(t: TFunction, index: number, count: number): string {
  * segment a way, the planner's pick first. Nothing while its plan is read;
  * held, saying why, when its plan is not to be had.
  */
-export function DiagramWayChooser({ choice, readOnly }: { choice: ReferencesStepWayChoice | null; readOnly: boolean }) {
+export function DiagramWayChooser({
+  choice,
+  readOnly,
+}: {
+  choice: ReferencesStepWayChoice | null;
+  readOnly: boolean;
+}) {
   const { t } = useTranslation();
   if (!choice || choice.status === 'loading') return null;
   const label = t('panels:diagram.pose.way', 'Way');
@@ -58,7 +64,13 @@ export function DiagramWayChooser({ choice, readOnly }: { choice: ReferencesStep
 }
 
 /** The same choice as a row of the Step pane's Pose section. */
-export function DiagramWayRow({ choice, readOnly }: { choice: ReferencesStepWayChoice | null; readOnly: boolean }) {
+export function DiagramWayRow({
+  choice,
+  readOnly,
+}: {
+  choice: ReferencesStepWayChoice | null;
+  readOnly: boolean;
+}) {
   const { t } = useTranslation();
   if (!choice || choice.status === 'loading') return null;
   const label = t('panels:diagram.pose.way', 'Way');
@@ -74,7 +86,10 @@ export function DiagramWayRow({ choice, readOnly }: { choice: ReferencesStepWayC
       label={label}
       value={String(choice.current)}
       disabled={readOnly}
-      help={t('panels:diagram.pose.wayHelp', 'The ways References found to fold this crease. Way 1 is the planner’s pick.')}
+      help={t(
+        'panels:diagram.pose.wayHelp',
+        'The ways References found to fold this crease. Way 1 is the planner’s pick.'
+      )}
       options={choice.ways.map((_, index) => ({ id: String(index), label: String(index + 1) }))}
       onChange={(value) => choice.choose(Number(value))}
     />

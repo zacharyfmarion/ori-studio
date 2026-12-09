@@ -103,7 +103,11 @@ export interface LayerOrderEngineLost extends WasmErrorEnvelope {
 }
 
 export function isLayerOrderEngineLost(error: unknown): error is LayerOrderEngineLost {
-  return !!error && typeof error === 'object' && (error as { code?: unknown }).code === LAYER_ORDER_ENGINE_LOST;
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    (error as { code?: unknown }).code === LAYER_ORDER_ENGINE_LOST
+  );
 }
 
 function lost(reason: LayerOrderLossReason): LayerOrderEngineLost {
@@ -113,14 +117,22 @@ function lost(reason: LayerOrderLossReason): LayerOrderEngineLost {
     cancelled: 'The layer order engine was stopped while it was running.',
     closed: 'The layer order engine was closed while it was running.',
   }[reason];
-  return { code: LAYER_ORDER_ENGINE_LOST, reason, message, ...(reason === 'unloaded' ? { loadFailed: true } : {}) };
+  return {
+    code: LAYER_ORDER_ENGINE_LOST,
+    reason,
+    message,
+    ...(reason === 'unloaded' ? { loadFailed: true } : {}),
+  };
 }
 
 /** Why a worker crashed: how its engine trapped, or the worker dying (`error`). */
 export type LayerOrderCrashCause = LayerOrderTrapKind | 'worker_error';
 
 /** Hears a worker go away: why, and for a crash, what crashed it. */
-export type LayerOrderLossListener = (reason: LayerOrderLossReason, cause?: LayerOrderCrashCause) => void;
+export type LayerOrderLossListener = (
+  reason: LayerOrderLossReason,
+  cause?: LayerOrderCrashCause
+) => void;
 
 /** Hears the count move: each slice's count so far, or null when there is nothing counted. */
 export type LayerOrderCountListener = (count: LayerSolutionCount | null) => void;
@@ -244,12 +256,18 @@ interface Live {
 }
 
 function sameCount(a: LayerSolutionCount, b: LayerSolutionCount): boolean {
-  const same = (x: LayerSolutionCount['front'], y: LayerSolutionCount['front']) => x.n === y.n && x.exact === y.exact;
-  return a.done === b.done && same(a.front, b.front) && same(a.back, b.back) && same(a.orders, b.orders);
+  const same = (x: LayerSolutionCount['front'], y: LayerSolutionCount['front']) =>
+    x.n === y.n && x.exact === y.exact;
+  return (
+    a.done === b.done && same(a.front, b.front) && same(a.back, b.back) && same(a.orders, b.orders)
+  );
 }
 
 /** A slice that found no session to count: nothing to report. */
-const NOTHING_TO_COUNT: ReadonlySet<string> = new Set([LAYER_ORDER_CALL_FAILURES.sessionNotOpen, 'unknown_layer_session']);
+const NOTHING_TO_COUNT: ReadonlySet<string> = new Set([
+  LAYER_ORDER_CALL_FAILURES.sessionNotOpen,
+  'unknown_layer_session',
+]);
 
 export function createLayerOrderRuntime(options: LayerOrderRuntimeOptions): LayerOrderRuntime {
   const spawn = options.spawn ?? (() => spawnLayerOrderWorker(options.role));
@@ -368,7 +386,8 @@ export function createLayerOrderRuntime(options: LayerOrderRuntimeOptions): Laye
       pending.catch((error: unknown) => {
         if (!isLayerOrderEngineTrapped(error)) throw error;
         // Only the first answer from a dead engine drops its worker; a later one is from a corpse.
-        if (live === target) drop('crashed', { cause: error.trap, message: error.message, stack: error.stack });
+        if (live === target)
+          drop('crashed', { cause: error.trap, message: error.message, stack: error.stack });
         throw lost('crashed');
       })
     );
@@ -436,14 +455,19 @@ export function createLayerOrderRuntime(options: LayerOrderRuntimeOptions): Laye
     return answered;
   };
 
-  const askCurrent = async <T>(run: (client: LayerOrderClient) => Promise<T>): Promise<LayerOrderCurrent<T>> => {
+  const askCurrent = async <T>(
+    run: (client: LayerOrderClient) => Promise<T>
+  ): Promise<LayerOrderCurrent<T>> => {
     const asked = generation;
     const value = await ask(run);
     return generation === asked ? { status: 'answered', value } : { status: 'stale' };
   };
 
   /** Ask, and publish null once `restarts` says the answer changed what the count counts. */
-  const restarting = <T>(run: (client: LayerOrderClient) => Promise<T>, restarts: (answer: T) => boolean) =>
+  const restarting = <T>(
+    run: (client: LayerOrderClient) => Promise<T>,
+    restarts: (answer: T) => boolean
+  ) =>
     ask(run).then((answer) => {
       if (restarts(answer)) {
         broken = false;
@@ -461,20 +485,24 @@ export function createLayerOrderRuntime(options: LayerOrderRuntimeOptions): Laye
     open: (source, limits) => restarting((client) => client.open(source, limits), always),
     openShowing: (source, relations, limits) =>
       restarting((client) => client.openShowing(source, relations, limits), always),
-    restore: (source, record, limits) => restarting((client) => client.restore(source, record, limits), always),
-    restoreRecord: (record, limits) => restarting((client) => client.restoreRecord(record, limits), restored),
+    restore: (source, record, limits) =>
+      restarting((client) => client.restore(source, record, limits), always),
+    restoreRecord: (record, limits) =>
+      restarting((client) => client.restoreRecord(record, limits), restored),
     openedOn: () => ask((client) => client.openedOn()),
     openPairs: () => ask((client) => client.openPairs()),
     constraints: () => ask((client) => client.constraints()),
     preview: (candidate, limits) => ask((client) => client.preview(candidate, limits)),
     previewList: (constraints, limits) => ask((client) => client.previewList(constraints, limits)),
-    commit: (constraints, limits) => restarting((client) => client.commit(constraints, limits), committed),
+    commit: (constraints, limits) =>
+      restarting((client) => client.commit(constraints, limits), committed),
     commitPreview: (token, constraints, limits) =>
       restarting((client) => client.commitPreview(token, constraints, limits), committed),
     order: () => ask((client) => client.order()),
     // A show to other constraints counts them afresh; to the same ones the worker keeps its cursor, and the
     // next slice goes on from it.
-    show: (constraints, order, limits) => restarting((client) => client.show(constraints, order, limits), shown),
+    show: (constraints, order, limits) =>
+      restarting((client) => client.show(constraints, order, limits), shown),
     carried: () => ask((client) => client.carried()),
     removeCarried: (index) => ask((client) => client.removeCarried(index)),
     clearCarried: () => ask((client) => client.clearCarried()),

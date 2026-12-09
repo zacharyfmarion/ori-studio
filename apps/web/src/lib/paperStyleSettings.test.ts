@@ -49,7 +49,10 @@ describe('normalizePaperStyleSettings', () => {
     const settings = normalizePaperStyleSettings({
       display: { paper: { front: '#ABCDEF', back: 'yellow' } },
     });
-    expect(settings.display.paper).toEqual({ front: '#abcdef', back: DEFAULT_PAPER_STYLE.paper.back });
+    expect(settings.display.paper).toEqual({
+      front: '#abcdef',
+      back: DEFAULT_PAPER_STYLE.paper.back,
+    });
     expect(settings.export).toBeNull();
     expect(settings.presets).toEqual([]);
     expect(settings.appliedPreset).toEqual({ display: null, export: null });
@@ -61,9 +64,9 @@ describe('normalizePaperStyleSettings', () => {
     ).toEqual({ display: 'builtin:diagram', export: null });
     // A key is only ever matched against the list the UI builds, so anything
     // that is not a non-empty string is simply no preset.
-    expect(normalizePaperStyleSettings({ appliedPreset: { display: '', export: 7 } }).appliedPreset).toEqual(
-      { display: null, export: null }
-    );
+    expect(
+      normalizePaperStyleSettings({ appliedPreset: { display: '', export: 7 } }).appliedPreset
+    ).toEqual({ display: null, export: null });
     expect(normalizePaperStyleSettings({ appliedPreset: 'diagram' }).appliedPreset).toEqual({
       display: null,
       export: null,
@@ -124,7 +127,10 @@ describe('paperStyleFromSimulatorSettings', () => {
     expect(creaseStyleOf(paperStyleFromSimulatorSettings({ creaseStyle: 'mono-dashed' }))).toBe(
       'mono-dashed'
     );
-    const color = paperStyleFromSimulatorSettings({ creaseStyle: 'color', mountainColor: '#444444' });
+    const color = paperStyleFromSimulatorSettings({
+      creaseStyle: 'color',
+      mountainColor: '#444444',
+    });
     expect(color.mountainFolds.color).toBe('#444444');
   });
 

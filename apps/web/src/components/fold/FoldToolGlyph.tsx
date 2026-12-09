@@ -48,7 +48,9 @@ function Glyph({ children }: { children: ReactNode }) {
 }
 
 /** A reference point: filled. */
-const Dot = ({ x, y }: { x: number; y: number }) => <circle cx={x} cy={y} r={1.6} fill="currentColor" stroke="none" />;
+const Dot = ({ x, y }: { x: number; y: number }) => (
+  <circle cx={x} cy={y} r={1.6} fill="currentColor" stroke="none" />
+);
 /** A point the fold passes through but does not move: open. */
 const Ring = ({ x, y }: { x: number; y: number }) => <circle cx={x} cy={y} r={1.9} />;
 /** The fold line the mode locates. */
@@ -155,7 +157,13 @@ const SINK_ICONS: Readonly<Record<FoldSinkToolId, LucideIcon>> = {
  * `compact`: beside text in a toolbar button, at the text's scale, as Edit's
  * "Tools" trigger draws its glyph.
  */
-export function FoldToolGlyph({ id, compact = false }: { id: FoldRailItemId; compact?: boolean }): ReactElement {
+export function FoldToolGlyph({
+  id,
+  compact = false,
+}: {
+  id: FoldRailItemId;
+  compact?: boolean;
+}): ReactElement {
   switch (id) {
     case 'valley':
     case 'mountain':
@@ -164,7 +172,11 @@ export function FoldToolGlyph({ id, compact = false }: { id: FoldRailItemId; com
     case 'crimp':
       return <FoldKindMark kind={id} size={compact ? 16 : SIZE} />;
     case 'pleat':
-      return <Glyph><path d="M19 7.5H5L15 12.5H1" /></Glyph>;
+      return (
+        <Glyph>
+          <path d="M19 7.5H5L15 12.5H1" />
+        </Glyph>
+      );
     case 'squash':
     case 'swivel': {
       // Enlarge the paper while matching Petal's visible stroke weight.
@@ -184,6 +196,16 @@ export function FoldToolGlyph({ id, compact = false }: { id: FoldRailItemId; com
     // The layer order's own mark, the sheets Fold with layer order… wears in Edit.
     case 'adjust-order':
       return <LayerOrderIcon size={SIZE} strokeWidth={1.5} />;
+    // Collapse: a sheet and the creases it already has, solid as an existing
+    // crease is drawn (`FoldKindMark`'s `crease`), that it folds along at once.
+    // No other icon in the app means collapse.
+    case 'collapse':
+      return (
+        <Glyph>
+          <path d="M3.5 3.5h13v13h-13z" />
+          <path d="M3.5 3.5 16.5 16.5M16.5 3.5 3.5 16.5M10 3.5v13" />
+        </Glyph>
+      );
     // The sequence tools, by the icons their header buttons and menu rows wear.
     case 'unfold-to':
       return <Undo2 size={SIZE} strokeWidth={1.5} aria-hidden="true" />;

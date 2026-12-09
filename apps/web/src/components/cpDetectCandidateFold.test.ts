@@ -6,7 +6,11 @@
  * the candidate as recognized rather than half-moved.
  */
 import { describe, expect, it } from 'vitest';
-import { activeBoxPleatGrid, candidateFoldJson, foldJsonWithMovedVertices } from './cpDetectCandidateFold';
+import {
+  activeBoxPleatGrid,
+  candidateFoldJson,
+  foldJsonWithMovedVertices,
+} from './cpDetectCandidateFold';
 
 const FOLD = JSON.stringify({
   vertices_coords: [
@@ -39,7 +43,10 @@ describe('candidateFoldJson', () => {
   it('is the candidate as recognized when the snap moved nothing or names no vertex here', () => {
     expect(candidateFoldJson({ foldJson: FOLD }, { cells: 16, snappedVertices: [] })).toBe(FOLD);
     expect(
-      candidateFoldJson({ foldJson: FOLD }, { cells: 16, snappedVertices: [{ vertex_id: 99, after: { x: 0, y: 0 } }] })
+      candidateFoldJson(
+        { foldJson: FOLD },
+        { cells: 16, snappedVertices: [{ vertex_id: 99, after: { x: 0, y: 0 } }] }
+      )
     ).toBe(FOLD);
   });
 });
@@ -55,7 +62,10 @@ describe('activeBoxPleatGrid', () => {
 
 describe('foldJsonWithMovedVertices', () => {
   it('refuses a FOLD whose id map does not match its vertices', () => {
-    const mismatched = JSON.stringify({ vertices_coords: [[0, 0]], cp_detector: { vertex_original_ids: [4, 7] } });
+    const mismatched = JSON.stringify({
+      vertices_coords: [[0, 0]],
+      cp_detector: { vertex_original_ids: [4, 7] },
+    });
     expect(foldJsonWithMovedVertices(mismatched, GRID.snappedVertices)).toBeNull();
     expect(foldJsonWithMovedVertices('not json', GRID.snappedVertices)).toBeNull();
   });

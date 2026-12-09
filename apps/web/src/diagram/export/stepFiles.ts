@@ -52,6 +52,8 @@ import {
 } from '../pages/diagramPages';
 import { fontTextSetter } from '../pages/fontTextSetter';
 import { cellPicture, layoutPicture } from '../pages/pagePictures';
+import { pictureInk } from '../pages/pictureInk';
+import { numberByInk } from '../pages/stepNumberPlace';
 import {
   ASCENT_EM,
   CROPPED_TEXT_MIN_WIDTH_MM,
@@ -67,7 +69,12 @@ import {
 } from './stepFileGeometry';
 import { stepsOf, type DiagramStep } from '../document/diagramDocument';
 
-export { STEP_FILE_MM_RANGE, STEP_FILE_TEXT_LINES, stepFileMinHeightMm, type StepFileOptions } from './stepFileGeometry';
+export {
+  STEP_FILE_MM_RANGE,
+  STEP_FILE_TEXT_LINES,
+  stepFileMinHeightMm,
+  type StepFileOptions,
+} from './stepFileGeometry';
 
 /** A file's ground when it is not transparent: the page's white. */
 const BACKGROUND = '#ffffff';
@@ -117,10 +124,17 @@ function sharedScale(
   boxMm: number,
   canvas: { across: number; down: number } | null
 ): number | null {
-  const lip = canvas ? { across: (canvas.across - boxMm) / 2, down: (canvas.down - boxMm) / 2 } : null;
+  const lip = canvas
+    ? { across: (canvas.across - boxMm) / 2, down: (canvas.down - boxMm) / 2 }
+    : null;
   const pictures = stepsOf(document).flatMap((step) => {
     const measured = (scale: number | null) =>
-      layoutPicture(step, document.assets, document.style, scale === null ? null : { mmPerUnit: scale });
+      layoutPicture(
+        step,
+        document.assets,
+        document.style,
+        scale === null ? null : { mmPerUnit: scale }
+      );
     if (measured(null)?.kind !== 'paper') return [];
     const boxFit = largestHeld((scale) => pictureFit(measured(scale), boxMm, boxMm));
     if (boxFit === null || !(boxFit > 0)) return [];
@@ -164,10 +178,17 @@ export function zoomFileFrameMm(
 ): number | null {
   if (!laidOut.zoom || laidOut.picture?.kind !== 'zoom') return null;
   const measured = (scale: number | null) =>
-    layoutPicture(step, document.assets, document.style, scale === null ? null : { frameMm: scale });
+    layoutPicture(
+      step,
+      document.assets,
+      document.style,
+      scale === null ? null : { frameMm: scale }
+    );
   const fit = largestHeld((scale) => pictureFit(measured(scale), box.size, box.size));
   if (fit === null || !(fit > 0)) return null;
-  return pageFrameMm !== null && pageFrameMm > 0 && Number.isFinite(pageFrameMm) ? Math.min(pageFrameMm, fit) : fit;
+  return pageFrameMm !== null && pageFrameMm > 0 && Number.isFinite(pageFrameMm)
+    ? Math.min(pageFrameMm, fit)
+    : fit;
 }
 
 export function prepareStepFiles(
@@ -179,7 +200,10 @@ export function prepareStepFiles(
   // Hand placement is the pages' alone: a file, and the page an enlarged
   // step's window is read from, put every step where its cell does.
   const document = unplacedDiagram(placed);
-  const setter = fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, document.hanStyle);
+  const setter = fontTextSetter(
+    (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+    document.hanStyle
+  );
   const box = pictureBoxOf(options);
   // A file per step: a turn between two (D22) has no picture of its own.
   const steps = stepsOf(document);
@@ -201,11 +225,17 @@ export function prepareStepFiles(
   let pageFrames: Map<string, number> | null = null;
   const pageFrameOf = (stepId: string): number | null => {
     if (!pageFrames) {
-      const pageSetter = fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, document.hanStyle);
-      const enlarged = new Set(layoutSteps.filter((each) => each.picture?.kind === 'zoom').map((each) => each.id));
+      const pageSetter = fontTextSetter(
+        (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+        document.hanStyle
+      );
+      const enlarged = new Set(
+        layoutSteps.filter((each) => each.picture?.kind === 'zoom').map((each) => each.id)
+      );
       pageFrames = new Map();
       for (const cell of layoutDiagram(document, pageSetter).pages.flatMap((page) => page.cells)) {
-        if (enlarged.has(cell.stepId) && cell.frameMm !== null) pageFrames.set(cell.stepId, cell.frameMm);
+        if (enlarged.has(cell.stepId) && cell.frameMm !== null)
+          pageFrames.set(cell.stepId, cell.frameMm);
       }
     }
     return pageFrames.get(stepId) ?? null;
@@ -225,10 +255,20 @@ export function prepareStepFiles(
     }
     let lines: SetLine[] = [];
     if (options.text && step.text.trim() !== '') {
-      const all = setter.paragraph(step.text, textWidthMm, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER);
+      const all = setter.paragraph(
+        step.text,
+        textWidthMm,
+        STEP_TEXT_SIZE_MM,
+        Number.MAX_SAFE_INTEGER
+      );
       lines = all.lines;
       if (options.sameSize && all.linesNeeded > STEP_FILE_TEXT_LINES) {
-        lines = setter.paragraph(step.text, textWidthMm, STEP_TEXT_SIZE_MM, STEP_FILE_TEXT_LINES).lines;
+        lines = setter.paragraph(
+          step.text,
+          textWidthMm,
+          STEP_TEXT_SIZE_MM,
+          STEP_FILE_TEXT_LINES
+        ).lines;
         cut.push(number);
       }
     }
@@ -244,7 +284,8 @@ export function prepareStepFiles(
   for (const { face, text } of [...diagramUploadTexts(document), ...diagramLabelTexts(document)]) {
     setter.runs(text, face);
   }
-  if (options.number) for (const { number } of files) setter.line(String(number), STEP_NUMBER_SIZE_MM, 700);
+  if (options.number)
+    for (const { number } of files) setter.line(String(number), STEP_NUMBER_SIZE_MM, 700);
 
   return {
     files: files.map(({ stepId, number, fileStem }) => ({ stepId, number, fileStem })),
@@ -265,7 +306,9 @@ export function prepareStepFiles(
       const laidOut = layoutSteps[file.index];
       const paper = laidOut?.picture?.kind === 'paper';
       const zoomFrame =
-        laidOut?.picture?.kind === 'zoom' ? zoomFileFrameMm(document, laidOut, step, box, pageFrameOf(step.id)) : null;
+        laidOut?.picture?.kind === 'zoom'
+          ? zoomFileFrameMm(document, laidOut, step, box, pageFrameOf(step.id))
+          : null;
       const picture = cellPicture(
         step,
         document.assets,
@@ -288,22 +331,44 @@ export function prepareStepFiles(
           }
         : { x: box.x, y: box.y, w: box.size, h: box.size };
 
-      // Where the number and the instruction go: the canvas's places, or the drawing's.
+      // Where the number and the instruction go: the canvas's places, or the
+      // drawing's — the number by its ink where the diagram's numbers go so
+      // (`stepNumberPlace.ts`), else over its drawing's corner.
+      const numberLine = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
+      const byInk =
+        !options.sameSize && picture && document.page.stepNumbers === 'ink'
+          ? numberByInk(pictureInk(picture.markup), {
+              width: numberLine.widthMm,
+              ...setter.ink(numberLine, STEP_NUMBER_SIZE_MM),
+            })
+          : null;
       const numberAt = options.sameSize
         ? { x: PAD_MM, y: PAD_MM + NUMBER_BASELINE_MM }
-        : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
+        : byInk
+          ? { x: byInk.x, y: byInk.baseline }
+          : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
       let lines = file.lines;
       let textAt = { x: PAD_MM, y: options.heightMm - PAD_MM - textSlotMm() + TEXT_GAP_MM };
       if (!options.sameSize) {
         textAt = { x: drawn.x, y: drawn.y + drawn.h + TEXT_GAP_MM };
         const width = Math.min(textWidthMm, Math.max(drawn.w, CROPPED_TEXT_MIN_WIDTH_MM));
         if (lines.length > 0 && width < textWidthMm) {
-          lines = setter.paragraph(step.text, width, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines;
+          lines = setter.paragraph(
+            step.text,
+            width,
+            STEP_TEXT_SIZE_MM,
+            Number.MAX_SAFE_INTEGER
+          ).lines;
         }
       }
 
       // What the file draws, for a cropped file's edges.
-      const extent = { left: drawn.x, top: drawn.y, right: drawn.x + drawn.w, bottom: drawn.y + drawn.h };
+      const extent = {
+        left: drawn.x,
+        top: drawn.y,
+        right: drawn.x + drawn.w,
+        bottom: drawn.y + drawn.h,
+      };
       const include = (left: number, top: number, right: number, bottom: number) => {
         extent.left = Math.min(extent.left, left);
         extent.top = Math.min(extent.top, top);
@@ -311,12 +376,11 @@ export function prepareStepFiles(
         extent.bottom = Math.max(extent.bottom, bottom);
       };
       if (options.number) {
-        const line = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
-        body.push(stepNumberElement(line, numberAt.x, numberAt.y, count));
+        body.push(stepNumberElement(numberLine, numberAt.x, numberAt.y, count));
         include(
           numberAt.x,
           numberAt.y - ASCENT_EM * STEP_NUMBER_SIZE_MM,
-          numberAt.x + line.widthMm,
+          numberAt.x + numberLine.widthMm,
           numberAt.y + DESCENT_EM * STEP_NUMBER_SIZE_MM
         );
       }

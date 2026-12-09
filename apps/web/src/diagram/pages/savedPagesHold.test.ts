@@ -1,11 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import frozen from '../document/__fixtures__/diagram-held-pages.json';
-import { isTurn, type DiagramArrangedStep, type DiagramDocument, type DiagramStep } from '../document/diagramDocument';
+import {
+  isTurn,
+  type DiagramArrangedStep,
+  type DiagramDocument,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { layoutDiagram } from './diagramPages';
 import { estimateTextSetter } from './estimateTextSetter';
 import { PACKER_VERSION } from './flowArrangement';
-import { adoptPageArrangements, followPageArrangements, heldPageArrangements, repackPages } from './pageArrangements';
+import {
+  adoptPageArrangements,
+  followPageArrangements,
+  heldPageArrangements,
+  repackPages,
+} from './pageArrangements';
 import { pageOffset } from './pagePlacement';
 
 /**
@@ -24,11 +34,16 @@ import { pageOffset } from './pagePlacement';
  */
 const read = (): DiagramDocument => readDiagram(JSON.parse(JSON.stringify(frozen)))!.document;
 
-const stepsOf = (document: DiagramDocument) => document.steps.filter((entry): entry is DiagramStep => !isTurn(entry));
+const stepsOf = (document: DiagramDocument) =>
+  document.steps.filter((entry): entry is DiagramStep => !isTurn(entry));
 
 /** The box each step was saved in, by its id. */
 function savedBoxes(document: DiagramDocument): Map<string, DiagramArrangedStep['box']> {
-  return new Map(Object.values(document.pageArrangements ?? {}).flatMap((arrangement) => Object.entries(arrangement.steps).map(([id, step]) => [id, step.box])));
+  return new Map(
+    Object.values(document.pageArrangements ?? {}).flatMap((arrangement) =>
+      Object.entries(arrangement.steps).map(([id, step]) => [id, step.box])
+    )
+  );
 }
 
 describe('a diagram saved with its pages held', () => {
@@ -41,7 +56,9 @@ describe('a diagram saved with its pages held', () => {
     const document = read();
     expect(Object.keys(document.pageArrangements ?? {})).toEqual(['step-1', 'step-6']);
     // Saved before packers were recorded.
-    expect(Object.values(document.pageArrangements!).map((arrangement) => arrangement.packer)).toEqual([undefined, undefined]);
+    expect(
+      Object.values(document.pageArrangements!).map((arrangement) => arrangement.packer)
+    ).toEqual([undefined, undefined]);
     const layout = layoutDiagram(document, estimateTextSetter);
     expect(layout.packed).toBeUndefined();
     expect(layout.pages.map((page) => page.packing?.packed)).toEqual([false, false]);
@@ -59,10 +76,19 @@ describe('a diagram saved with its pages held', () => {
     for (const cell of cells) {
       const [x, y, w, h] = boxes.get(cell.stepId)!;
       const [dx, dy] = pageOffset(places.get(cell.stepId), 'frame', Boolean(cell.rightToLeft));
-      expect([cell.cellMm.x, cell.cellMm.y, cell.cellMm.w, cell.cellMm.h], cell.stepId).toEqual([x + dx, y + dy, w, h]);
+      expect([cell.cellMm.x, cell.cellMm.y, cell.cellMm.w, cell.cellMm.h], cell.stepId).toEqual([
+        x + dx,
+        y + dy,
+        w,
+        h,
+      ]);
       expect(cell.placed?.offsets, cell.stepId).toEqual(places.get(cell.stepId));
     }
-    expect(stepsOf(document).filter((step) => step.place?.frame).map((step) => step.id)).toEqual(['step-2', 'step-7']);
+    expect(
+      stepsOf(document)
+        .filter((step) => step.place?.frame)
+        .map((step) => step.id)
+    ).toEqual(['step-2', 'step-7']);
   });
 
   it('draws every picture where and as large as it was saved, its caption set the wider gap under it: a look, not a move (Zach, 2026-10-13)', () => {
@@ -87,7 +113,10 @@ describe('a diagram saved with its pages held', () => {
     expect(cells.map((cell) => cell.stepId)).toEqual(Object.keys(before));
     for (const cell of cells) {
       const [picture, baseline] = before[cell.stepId]!;
-      expect([cell.drawMm.x, cell.drawMm.y, cell.drawMm.w, cell.drawMm.h].map(round), cell.stepId).toEqual(picture);
+      expect(
+        [cell.drawMm.x, cell.drawMm.y, cell.drawMm.w, cell.drawMm.h].map(round),
+        cell.stepId
+      ).toEqual(picture);
       expect(cell.text.firstBaseline, cell.stepId).toBeCloseTo(baseline + 1, 4);
     }
   });
@@ -103,6 +132,8 @@ describe('a diagram saved with its pages held', () => {
       flowBendSteps: true,
       flowNesting: 0.8,
       flowSteadiness: 0.85,
+      // Saved before numbers could go by the drawing: at their boxes' corners.
+      stepNumbers: 'box',
       // Saved before there was a title block: its first page has none.
       titleBlock: { enabled: false, heightShare: 0.27 },
     };
@@ -132,7 +163,10 @@ describe('a diagram saved with its pages held', () => {
       return {
         ...actual,
         PACKER_VERSION: LATER,
-        packedArrangement: (...args: Parameters<typeof actual.packedArrangement>) => ({ ...actual.packedArrangement(...args), packer: LATER }),
+        packedArrangement: (...args: Parameters<typeof actual.packedArrangement>) => ({
+          ...actual.packedArrangement(...args),
+          packer: LATER,
+        }),
       };
     });
     const later = {

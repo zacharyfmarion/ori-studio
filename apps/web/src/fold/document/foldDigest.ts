@@ -50,7 +50,11 @@ const STATE_PREFIX = 'fs1:';
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, entry: unknown) =>
     isRecord(entry)
-      ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]]))
+      ? Object.fromEntries(
+          Object.keys(entry)
+            .sort()
+            .map((key) => [key, entry[key]])
+        )
       : entry
   );
 }
@@ -73,7 +77,10 @@ export function foldStepKey(node: FoldStepNode): string {
   if (known !== undefined) return known;
   const step = isLockedStep(node)
     ? { op: foldHistoryOp(node.unknown.op), choices: node.unknown.choices }
-    : { op: foldHistoryOp(writeFoldOp(node.op)), choices: (node.choices && writeFoldChoices(node.choices)) ?? undefined };
+    : {
+        op: foldHistoryOp(writeFoldOp(node.op)),
+        choices: (node.choices && writeFoldChoices(node.choices)) ?? undefined,
+      };
   const key = canonicalJson(step);
   STEP_KEYS.set(node, key);
   return key;
@@ -117,7 +124,10 @@ export function foldStateFingerprint(state: FoldCanonicalState): FoldStateFinger
  */
 export type FoldDrift = 'same' | 'changed' | 'unknown';
 
-export function foldDrift(expect: string | undefined, fingerprint: FoldStateFingerprint): FoldDrift {
+export function foldDrift(
+  expect: string | undefined,
+  fingerprint: FoldStateFingerprint
+): FoldDrift {
   if (expect === undefined || !expect.startsWith(STATE_PREFIX)) return 'unknown';
   return expect === fingerprint ? 'same' : 'changed';
 }

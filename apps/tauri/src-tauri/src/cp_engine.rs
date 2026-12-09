@@ -21,15 +21,16 @@ use oristudio_cp::CreasePatternDocument;
 use oristudio_cp::cancel::{CancelHandle, CancelSource, RunId};
 use oristudio_cp::folding::{
     DisplayStyle, EstimationOrder, FoldedFigureModel, FoldedFigureRenderOptions,
-    FoldedFigureRenderSnapshot, FoldedFigureSnapshot, FoldedPaperScene,
+    FoldedFigureRenderSnapshot, FoldedFigureSnapshot, FoldedPaperScene, HeldFace,
 };
+use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::folding3d::aux_lines::Folded3dAuxLines;
-use oristudio_cp::geometry::LineSegment;
+use oristudio_cp::geometry::{LineSegment, Point};
 use oristudio_cp::geometry_transport::CompactGeometry;
 use oristudio_cp::line_selection::SelectedLines;
 use oristudio_cp::session::{
     CpSession, DocumentSummary, EngineError, Fold3dFoldResult, Fold3dStepResult, FoldSource,
-    FoldWithOrderResult, FoldedFigureBatchResult, FoldedFigureResult, OperationInfo,
+    FoldWithOrderResult, FoldedFigureBatchResult, FoldedFigureResult, HeldSource, OperationInfo,
     SelectionCommandResult, relations_from_flat_pairs,
 };
 use oristudio_cp::{CommandPreview, CommandResult, CreasePatternCommandPayload, OperationId};
@@ -902,6 +903,37 @@ pub async fn cp_fold_source_of_selection(
     .await
 }
 
+/// Which face folding the selection holds still, under `spot` or the middle
+/// of the paper. Builds the fold graph, never folds: not cancellable.
+#[tauri::command]
+pub async fn cp_starting_face_at(
+    document_handle: u32,
+    selected_line_ids: Vec<usize>,
+    spot: Option<Point>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<Option<HeldFace>, EngineError> {
+    run(state, session_id, move |session| {
+        session.starting_face_at(document_handle, &selected_line_ids, spot)
+    })
+    .await
+}
+
+/// `source` held still by the face under `spot`, re-based with its digest.
+/// Builds the fold graph, never folds: not cancellable.
+#[tauri::command]
+pub async fn cp_fold_source_held_at(
+    source: FoldSource,
+    spot: Option<Point>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<Option<HeldSource>, EngineError> {
+    run(state, session_id, move |session| {
+        session.fold_source_held_at(&source, spot)
+    })
+    .await
+}
+
 /// `relations` is the flat `[upper, lower, …]` pair list the browser bridge
 /// takes as a `Uint32Array`.
 #[tauri::command]
@@ -951,6 +983,33 @@ pub async fn cp_folded_figure_fold_3d(
             document_handle,
             &selected_line_ids,
             starting_face_id,
+            model.unwrap_or_default(),
+        )
+    })
+    .await
+}
+
+/// [`cp_folded_figure_fold_3d`] with the layer order the creases came with,
+/// drawn rather than searched for.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Flat IPC arguments, as for every fold command.
+pub async fn cp_folded_figure_fold_3d_with_order(
+    document_handle: u32,
+    selected_line_ids: Vec<usize>,
+    starting_face_id: i32,
+    order: Fold3dGivenOrder,
+    model: Option<FoldedFigureModel>,
+    run_id: u32,
+    state: State<'_, CpEngine>,
+    cancel: State<'_, FoldCancelState>,
+    session_id: Option<u32>,
+) -> Result<Fold3dFoldResult, EngineError> {
+    run_cancellable(state, cancel, run_id, session_id, move |session| {
+        session.folded_figure_fold_3d_with_order(
+            document_handle,
+            &selected_line_ids,
+            starting_face_id,
+            order,
             model.unwrap_or_default(),
         )
     })
@@ -1059,19 +1118,23 @@ const NATIVE_CP_COMMAND_NAMES: &[&str] = &[
     "cp_folded_figure_fold_to_case",
     "cp_folded_figure_source",
     "cp_fold_source_of_selection",
+    "cp_starting_face_at",
+    "cp_fold_source_held_at",
     "cp_folded_figure_fold_with_order",
     "cp_folded_figure_digest",
     "cp_folded_figure_fold_3d",
+    "cp_folded_figure_fold_3d_with_order",
     "cp_folded_figure_3d_fold_another",
     "cp_folded_figure_3d_duplicate",
     "cp_folded_figure_3d_aux_lines",
     "cp_free_folded_figure",
 ];
 
-/// The seven commands that run a layer-ordering search, and so must be
-/// cancellable. Named here rather than inferred, because [`run_cancellable`] can
-/// be written and never called: that compiles, passes every check in the repo,
-/// and leaves desktop Stop silently doing nothing forever.
+/// The eight commands that run a layer-ordering search, or fold with an order
+/// given over the same cancellable arrangement, and so must be cancellable.
+/// Named here rather than inferred, because [`run_cancellable`] can be written
+/// and never called: that compiles, passes every check in the repo, and leaves
+/// desktop Stop silently doing nothing forever.
 #[cfg(test)]
 const CANCELLABLE_FOLD_COMMANDS: &[&str] = &[
     "cp_folded_figure_fold",
@@ -1080,6 +1143,7 @@ const CANCELLABLE_FOLD_COMMANDS: &[&str] = &[
     "cp_folded_figure_fold_to_case",
     "cp_folded_figure_fold_with_order",
     "cp_folded_figure_fold_3d",
+    "cp_folded_figure_fold_3d_with_order",
     "cp_folded_figure_3d_fold_another",
 ];
 

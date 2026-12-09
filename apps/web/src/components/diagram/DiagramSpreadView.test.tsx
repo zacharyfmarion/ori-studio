@@ -6,7 +6,10 @@ import { DEFAULT_DIAGRAM_STYLE } from '../../diagram/document/diagramDocument';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
 import { DiagramSpreadView } from './DiagramSpreadView';
 
-const renderer = vi.hoisted(() => ({ status: 'ready' as 'preparing' | 'ready' | 'error', request: vi.fn() }));
+const renderer = vi.hoisted(() => ({
+  status: 'ready' as 'preparing' | 'ready' | 'error',
+  request: vi.fn(),
+}));
 vi.mock('../../layer-spread/useSpreadRenderer', () => ({ useSpreadRenderer: () => renderer }));
 let viewport: ComponentProps<typeof import('../../simulator/SimulatorViewport').SimulatorViewport>;
 vi.mock('../../simulator/SimulatorViewport', () => ({
@@ -19,7 +22,9 @@ const decodes: { src: string; finish: () => void; fail: () => void }[] = [];
 class MockImage {
   src = '';
   decode() {
-    return new Promise<void>((resolve, reject) => decodes.push({ src: this.src, finish: resolve, fail: reject }));
+    return new Promise<void>((resolve, reject) =>
+      decodes.push({ src: this.src, finish: resolve, fail: reject })
+    );
   }
 }
 let root: ReturnType<typeof createRoot>;
@@ -30,7 +35,10 @@ async function show(patch: Partial<typeof props> = {}) {
   props = { ...props, ...patch };
   await act(async () => root.render(<DiagramSpreadView {...props} />));
 }
-const rest = () => act(async () => { await vi.advanceTimersByTimeAsync(450); });
+const rest = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(450);
+  });
 const decode = (index = decodes.length - 1) => act(async () => decodes[index]!.finish());
 function pointer(type: string, id = 1) {
   const event = new Event(type, { bubbles: true });
@@ -51,7 +59,9 @@ beforeEach(() => {
     picture: { url: 'final-1.svg', scene: null },
     rotationDeg: 0,
     style: DEFAULT_DIAGRAM_STYLE,
-    onCamera: vi.fn(), onReveal: vi.fn(), fallback: <img src="fallback.svg" alt="" />,
+    onCamera: vi.fn(),
+    onReveal: vi.fn(),
+    fallback: <img src="fallback.svg" alt="" />,
   };
 });
 afterEach(async () => {
@@ -81,8 +91,12 @@ it('reveals half a unit for a drag of 5.5% of the smaller viewport dimension', a
   await show();
   const stage = host.querySelector<HTMLElement>('[data-reveal]')!;
   stage.setPointerCapture = vi.fn();
-  stage.getBoundingClientRect = () => ({ width: 800, height: 600 } as DOMRect);
-  for (const [type, x] of [['pointerdown', 300], ['pointermove', 333], ['pointerup', 333]] as const) {
+  stage.getBoundingClientRect = () => ({ width: 800, height: 600 }) as DOMRect;
+  for (const [type, x] of [
+    ['pointerdown', 300],
+    ['pointermove', 333],
+    ['pointerup', 333],
+  ] as const) {
     const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 300 });
     Object.defineProperty(event, 'pointerId', { value: 1 });
     act(() => host.querySelector('canvas')!.dispatchEvent(event));
@@ -115,9 +129,9 @@ it('shares viewing zoom with the host and accumulates wheel input before the hos
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
   });
-  expect(onZoom).toHaveBeenLastCalledWith(1.2 * Math.exp(.1) * Math.exp(.1));
+  expect(onZoom).toHaveBeenLastCalledWith(1.2 * Math.exp(0.1) * Math.exp(0.1));
   await show({ zoom: onZoom.mock.lastCall![0] });
-  expect(renderer.request.mock.lastCall![0].zoom).toBeCloseTo(1.2 * Math.exp(.2));
+  expect(renderer.request.mock.lastCall![0].zoom).toBeCloseTo(1.2 * Math.exp(0.2));
 });
 
 it('never covers a newer orbit with an older picture or late image decode', async () => {
@@ -131,7 +145,10 @@ it('never covers a newer orbit with an older picture or late image decode', asyn
   expect(props.onCamera).toHaveBeenLastCalledWith({ ...camera, yaw: 0.3 });
   await act(async () => viewport.pushCamera({ ...camera, yaw: 0.3 }, 900, 650));
   expect(props.onCamera).toHaveBeenCalledTimes(1); // Resize is not another orbit.
-  await show({ presentation: { kind: 'perspective', camera: { ...camera, yaw: 0.3 }, orderSide: 'front' }, picture: { url: 'final-2.svg', scene: null } });
+  await show({
+    presentation: { kind: 'perspective', camera: { ...camera, yaw: 0.3 }, orderSide: 'front' },
+    picture: { url: 'final-2.svg', scene: null },
+  });
   await decode();
   await rest();
   expect(final()?.getAttribute('src')).toBe('final-2.svg');
@@ -156,7 +173,7 @@ it('keeps the live view on a decode failure and restores a loaded image after wh
 it('blocks model gestures with a spinner until the live frame is ready, then releases it', async () => {
   renderer.status = 'preparing';
   const onZoom = vi.fn();
-  await show({onZoom});
+  await show({ onZoom });
   expect(host.querySelector('[role="status"]')?.textContent).toContain('Preparing pose');
   expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
   const canvas = host.querySelector('canvas')!;
@@ -164,16 +181,20 @@ it('blocks model gestures with a spinner until the live frame is ready, then rel
   const outer = host.querySelector<HTMLElement>('[data-status="preparing"]')!;
   outer.setPointerCapture = vi.fn();
   act(() => {
-    canvas.dispatchEvent(new MouseEvent('pointerdown', {bubbles:true,button:0}));
-    canvas.dispatchEvent(new WheelEvent('wheel', {deltaY:100}));
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
   });
-  expect(outer.setPointerCapture).not.toHaveBeenCalled(); expect(onZoom).not.toHaveBeenCalled();
-  renderer.status = 'ready'; await show();
+  expect(outer.setPointerCapture).not.toHaveBeenCalled();
+  expect(onZoom).not.toHaveBeenCalled();
+  renderer.status = 'ready';
+  await show();
   expect(host.querySelector('[data-pose-loading]')).toBeNull();
   expect(host.querySelector('canvas')).toBe(canvas);
-  await decode(); await rest();
+  await decode();
+  await rest();
   expect(final()).not.toBeNull(); // A press while loading never starts a pose gesture.
-  renderer.status = 'error'; await show();
+  renderer.status = 'error';
+  await show();
   expect(host.querySelector('[data-pose-loading]')).toBeNull();
   expect(host.querySelector('img')?.getAttribute('src')).toBe('fallback.svg');
 });

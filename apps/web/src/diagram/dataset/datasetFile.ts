@@ -14,15 +14,31 @@
  * their engines — is the store's, and only approximable here.
  */
 import { isRecord } from '../../lib/documentFile';
-import { NATIVE_PROJECT_READER_VERSION, parseNativeProjectFile, type NativeProjectFile } from '../../lib/nativeProjectFile';
+import {
+  NATIVE_PROJECT_READER_VERSION,
+  parseNativeProjectFile,
+  type NativeProjectFile,
+} from '../../lib/nativeProjectFile';
 import { readFoldReaderState } from '../../fold/document/foldReaderState';
 import { readFoldSequences, type HeldFoldSequence } from '../../fold/document/foldSequenceFile';
 import { discardDiagramState } from '../../store/workspaceStore/diagramState';
 import { discardFoldState, settledFoldReader } from '../../store/workspaceStore/foldState';
 import { projectDocumentFileValues } from '../../store/workspaceStore/projectDocuments';
 import type { WorkspaceState } from '../../store/workspaceStore/types';
-import { isKnownAsset, isLockedStep, isLockedTurn, isTurn, type DiagramDocument, type KnownDiagramAsset } from '../document/diagramDocument';
-import { readDiagram, storedSceneJson, thumbnailJson, type ReadDiagram } from '../document/diagramFile';
+import {
+  isKnownAsset,
+  isLockedStep,
+  isLockedTurn,
+  isTurn,
+  type DiagramDocument,
+  type KnownDiagramAsset,
+} from '../document/diagramDocument';
+import {
+  readDiagram,
+  storedSceneJson,
+  thumbnailJson,
+  type ReadDiagram,
+} from '../document/diagramFile';
 import { digest } from '../pictures/pictureKey';
 import { sha256, type CorpusCase } from './datasetCorpus';
 import type { FileRecord } from './datasetResults';
@@ -50,7 +66,9 @@ function openParsed(project: NativeProjectFile): Omit<OpenedProject, 'stamp'> {
   // No sanitizeEnv: the app's own default, which the suite's jsdom provides.
   const read = readDiagram(shown, { newId });
   const foldSequences = readFoldSequences(project.workspace.foldSequences, { newId });
-  const reader = readFoldReaderState((project.workspace.viewState as Record<string, unknown> | undefined)?.fold);
+  const reader = readFoldReaderState(
+    (project.workspace.viewState as Record<string, unknown> | undefined)?.fold
+  );
   const state = {
     ...discardDiagramState(),
     ...discardFoldState(),
@@ -73,12 +91,17 @@ function openParsed(project: NativeProjectFile): Omit<OpenedProject, 'stamp'> {
 }
 
 export function openCorpusProject(text: string): OpenedProject {
-  const stamp = (JSON.parse(text) as { minimumReaderSchemaVersion?: unknown }).minimumReaderSchemaVersion;
+  const stamp = (JSON.parse(text) as { minimumReaderSchemaVersion?: unknown })
+    .minimumReaderSchemaVersion;
   return { ...openParsed(parseNativeProjectFile(text)), stamp };
 }
 
 /** What a save writes for the project's documents, as one string: key order counts. */
-function savedDocuments(state: WorkspaceState): { text: string; diagrams: unknown[]; foldSequences: unknown } {
+function savedDocuments(state: WorkspaceState): {
+  text: string;
+  diagrams: unknown[];
+  foldSequences: unknown;
+} {
   const values = projectDocumentFileValues(state);
   const diagrams = (values.diagrams ?? []) as unknown[];
   const foldSequences = values.foldSequences ?? null;
@@ -98,11 +121,17 @@ export function checkFile(
   if (readOnly) problems.push('the diagram opens read-only: a newer build wrote it');
 
   // Locked steps, against the manifest.
-  const locked = diagram ? diagram.steps.filter((entry) => (isTurn(entry) ? isLockedTurn(entry) : isLockedStep(entry))).map((entry) => entry.id) : [];
+  const locked = diagram
+    ? diagram.steps
+        .filter((entry) => (isTurn(entry) ? isLockedTurn(entry) : isLockedStep(entry)))
+        .map((entry) => entry.id)
+    : [];
   const unexpected = locked.filter((id) => !kase.expectedLocked.includes(id));
   const unlocked = kase.expectedLocked.filter((id) => !locked.includes(id));
-  if (unexpected.length > 0) problems.push(`steps open locked that the manifest does not expect: ${unexpected.join(', ')}`);
-  if (unlocked.length > 0) problems.push(`steps the manifest expects locked open editable: ${unlocked.join(', ')}`);
+  if (unexpected.length > 0)
+    problems.push(`steps open locked that the manifest does not expect: ${unexpected.join(', ')}`);
+  if (unlocked.length > 0)
+    problems.push(`steps the manifest expects locked open editable: ${unlocked.join(', ')}`);
 
   // Steps the reader dropped, or kept with their source or picture refused.
   const rawSteps = shown && Array.isArray(shown.steps) ? shown.steps.filter(isRecord) : [];
@@ -110,17 +139,23 @@ export function checkFile(
     const readIds = new Set(diagram.steps.map((entry) => entry.id));
     const seen = new Map<unknown, number>();
     for (const raw of rawSteps) seen.set(raw.id, (seen.get(raw.id) ?? 0) + 1);
-    const dropped = [...seen].filter(([id, count]) => typeof id !== 'string' || count > 1 || !readIds.has(id)).map(([id]) => String(id));
+    const dropped = [...seen]
+      .filter(([id, count]) => typeof id !== 'string' || count > 1 || !readIds.has(id))
+      .map(([id]) => String(id));
     if (dropped.length > 0) problems.push(`steps dropped on read: ${dropped.join(', ')}`);
     const rawById = new Map(rawSteps.map((raw) => [raw.id, raw] as const));
     const emptied = diagram.steps
       .filter((entry) => !isTurn(entry) && !entry.unknown)
       .filter((step) => {
         const raw = rawById.get(step.id);
-        return (isRecord(raw?.source) && !isTurn(step) && step.source === null) || (isRecord(raw?.picture) && !isTurn(step) && step.picture === null);
+        return (
+          (isRecord(raw?.source) && !isTurn(step) && step.source === null) ||
+          (isRecord(raw?.picture) && !isTurn(step) && step.picture === null)
+        );
       })
       .map((step) => step.id);
-    if (emptied.length > 0) problems.push(`steps whose source or picture the reader refused: ${emptied.join(', ')}`);
+    if (emptied.length > 0)
+      problems.push(`steps whose source or picture the reader refused: ${emptied.join(', ')}`);
   }
 
   // Assets: kept, carried unread, changed or dropped on read; and whether a save keeps them.
@@ -134,12 +169,15 @@ export function checkFile(
     const got = diagram?.assets[id];
     let fate: 'kept' | 'carried' | 'changed' | 'dropped';
     if (!got) fate = 'dropped';
-    else if (!isKnownAsset(got)) fate = JSON.stringify(got.unknown) === JSON.stringify(entry) ? 'carried' : 'changed';
+    else if (!isKnownAsset(got))
+      fate = JSON.stringify(got.unknown) === JSON.stringify(entry) ? 'carried' : 'changed';
     else {
       const same =
         got.kind === raw.kind &&
-        assetContent(got) === (got.kind === 'svg' ? raw.svg : got.kind === 'raster' ? raw.src : raw.pattern) &&
-        (got.kind === 'crease-pattern' || (got.widthPx === raw.widthPx && got.heightPx === raw.heightPx)) &&
+        assetContent(got) ===
+          (got.kind === 'svg' ? raw.svg : got.kind === 'raster' ? raw.src : raw.pattern) &&
+        (got.kind === 'crease-pattern' ||
+          (got.widthPx === raw.widthPx && got.heightPx === raw.heightPx)) &&
         got.bytes === raw.bytes;
       fate = same ? 'kept' : 'changed';
     }
@@ -154,13 +192,21 @@ export function checkFile(
     };
   });
   const droppedAssets = assets.filter((asset) => asset.fate === 'dropped').map((asset) => asset.id);
-  if (droppedAssets.length > 0) problems.push(`assets dropped on read: ${droppedAssets.join(', ')}`);
+  if (droppedAssets.length > 0)
+    problems.push(`assets dropped on read: ${droppedAssets.join(', ')}`);
 
   // Stored scenes: each key the digest of its scene, and each scene in the form a read keeps.
-  const scenes: FileRecord['scenes'] = { checked: 0, badKeys: [], unreadable: [], notCanonical: [], changedOnRead: [] };
+  const scenes: FileRecord['scenes'] = {
+    checked: 0,
+    badKeys: [],
+    unreadable: [],
+    notCanonical: [],
+    changedOnRead: [],
+  };
   for (const raw of rawSteps) {
     const picture = raw.picture;
-    if (!isRecord(picture) || picture.kind !== 'scene' || typeof picture.sceneJson !== 'string') continue;
+    if (!isRecord(picture) || picture.kind !== 'scene' || typeof picture.sceneJson !== 'string')
+      continue;
     scenes.checked += 1;
     const id = String(raw.id);
     if (picture.key !== `scene-${digest(picture.sceneJson)}`) scenes.badKeys.push(id);
@@ -173,14 +219,26 @@ export function checkFile(
     }
     if (storedSceneJson(parsed) !== picture.sceneJson) scenes.notCanonical.push(id);
     const step = diagram?.steps.find((entry) => entry.id === id);
-    if (step && !isTurn(step) && !step.unknown && step.picture?.kind === 'scene' && step.picture.sceneJson !== picture.sceneJson) {
+    if (
+      step &&
+      !isTurn(step) &&
+      !step.unknown &&
+      step.picture?.kind === 'scene' &&
+      step.picture.sceneJson !== picture.sceneJson
+    ) {
       scenes.changedOnRead.push(id);
     }
   }
-  if (scenes.badKeys.length > 0) problems.push(`picture keys that are not the digest of their scene: ${scenes.badKeys.join(', ')}`);
-  if (scenes.unreadable.length > 0) problems.push(`scenes that do not parse: ${scenes.unreadable.join(', ')}`);
+  if (scenes.badKeys.length > 0)
+    problems.push(
+      `picture keys that are not the digest of their scene: ${scenes.badKeys.join(', ')}`
+    );
+  if (scenes.unreadable.length > 0)
+    problems.push(`scenes that do not parse: ${scenes.unreadable.join(', ')}`);
   if (scenes.notCanonical.length > 0) {
-    problems.push(`scenes not in the form a read keeps, so a read rewrites them under their old key: ${scenes.notCanonical.join(', ')}`);
+    problems.push(
+      `scenes not in the form a read keeps, so a read rewrites them under their old key: ${scenes.notCanonical.join(', ')}`
+    );
   }
 
   // The first save, saved again: a fixed point.
@@ -202,15 +260,23 @@ export function checkFile(
     (workspace.foldSequences?.length ?? 0) > 0 ? 11 : 1
   );
   const written = reopened.project.minimumReaderSchemaVersion;
-  if (written < needed) problems.push(`a save writes reader version ${written}; an older build would open it and drop documents (needs ${needed})`);
-  if (written > NATIVE_PROJECT_READER_VERSION) problems.push(`a save writes reader version ${written}, which this build refuses`);
+  if (written < needed)
+    problems.push(
+      `a save writes reader version ${written}; an older build would open it and drop documents (needs ${needed})`
+    );
+  if (written > NATIVE_PROJECT_READER_VERSION)
+    problems.push(`a save writes reader version ${written}, which this build refuses`);
 
   return {
     readOnly,
     locked,
     assets,
     scenes,
-    firstSave: { sha256: sha256(saved.text), bytes: saved.text.length, file: write('first-save.json', saved.text) },
+    firstSave: {
+      sha256: sha256(saved.text),
+      bytes: saved.text.length,
+      file: write('first-save.json', saved.text),
+    },
     fixedPoint,
     reader: { written, needed },
     problems,

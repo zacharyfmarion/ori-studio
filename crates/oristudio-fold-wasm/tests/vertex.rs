@@ -174,7 +174,7 @@ fn a_squash_lands_and_replays_with_its_report_and_motion() {
     let mut bridge = Bridge::new();
     let tri = small_triangle(&mut bridge);
     let flap = seen_top(
-        bridge.state(tri).unwrap_or_else(|e| panic!("{e}")),
+        bridge.flat_state(tri).unwrap_or_else(|e| panic!("{e}")),
         [0.1, 0.5],
     );
     let squash = json!({ "kind": "squash", "flap": flap, "direction": "valley" });
@@ -231,7 +231,7 @@ fn a_squash_lands_and_replays_with_its_report_and_motion() {
     assert_eq!(tried["result"], "landed");
     assert_eq!(tried["compound"], applied["compound"]);
     let again = tried["state"].as_u64().unwrap_or_default() as u32;
-    let parts = |h: u32| bridge.state(h).map(|s| s.parts().clone()).ok();
+    let parts = |h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
     assert_eq!(parts(again), parts(child));
     assert_eq!(ok(bridge.step_action(again))["action"], pictured);
     // Its summary and its picture are drawn on its parent, which must still
@@ -285,7 +285,7 @@ fn a_rabbit_ear_lands_one_ear_whatever_an_older_step_stored() {
         "{pictured}"
     );
     assert!(pictured["push"].is_null(), "{pictured}");
-    let parts = |bridge: &Bridge, h: u32| bridge.state(h).map(|s| s.parts().clone()).ok();
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
     let ear_parts = parts(&bridge, landed);
 
     // An older step: its ridge on a corner's crease, which the folder could
@@ -296,7 +296,7 @@ fn a_rabbit_ear_lands_one_ear_whatever_an_older_step_stored() {
     assert_eq!(parts(&bridge, replayed), ear_parts);
     // And an order over two faces that overlap, stored either way round.
     let state = bridge
-        .state(landed)
+        .flat_state(landed)
         .unwrap_or_else(|e| panic!("{e}"))
         .clone();
     let (pair, _) = state
@@ -385,7 +385,7 @@ fn a_swivels_choice_is_held_picked_stored_and_replayed() {
         .cloned()
         .unwrap_or_default();
     assert!(!orders.is_empty() && orders.len() <= 6);
-    let parts = |bridge: &Bridge, h: u32| bridge.state(h).map(|s| s.parts().clone()).ok();
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
     let mut by_order = Vec::new();
     for completion in &orders {
         let landed = land_with(
@@ -474,7 +474,7 @@ fn a_squash_of_several_plies_says_where_it_opens() {
     // A two-layer flap opens one way: it lists none.
     let small = small_triangle(&mut bridge);
     let flap = seen_top(
-        bridge.state(small).unwrap_or_else(|e| panic!("{e}")),
+        bridge.flat_state(small).unwrap_or_else(|e| panic!("{e}")),
         [0.1, 0.5],
     );
     let asked = analysis(
@@ -493,7 +493,7 @@ fn the_question_of_a_squash() {
     let mut bridge = Bridge::new();
     let small = small_triangle(&mut bridge);
     let flap = seen_top(
-        bridge.state(small).unwrap_or_else(|e| panic!("{e}")),
+        bridge.flat_state(small).unwrap_or_else(|e| panic!("{e}")),
         [0.1, 0.5],
     );
     let squash = analysis(
@@ -579,7 +579,7 @@ fn vertex_refusals_are_codes_with_fixes() {
     // below: refused, offering the rays that land.
     let tri = two_layer_triangle(&mut bridge);
     let top = seen_top(
-        bridge.state(tri).unwrap_or_else(|e| panic!("{e}")),
+        bridge.flat_state(tri).unwrap_or_else(|e| panic!("{e}")),
         [0.3, 0.3],
     );
     let ear = json!({
@@ -650,7 +650,10 @@ fn sheet_on_top_near(state: &State, p: Point, near: Point) -> Point {
 /// squashed, turned over and squashed again.
 fn preliminary(bridge: &mut Bridge) -> u32 {
     let squash = |bridge: &Bridge, state: u32, p: Point| {
-        let flap = seen_top(bridge.state(state).unwrap_or_else(|e| panic!("{e}")), p);
+        let flap = seen_top(
+            bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")),
+            p,
+        );
         json!({ "kind": "squash", "flap": flap, "direction": "valley" })
     };
     let tri = small_triangle(bridge);
@@ -680,7 +683,10 @@ fn kites(bridge: &mut Bridge, state: u32) -> u32 {
     let near = [[0.03, 0.44], [0.44, 0.03]];
     let mut s = state;
     for k in 0..2 {
-        let at = seen_top(bridge.state(s).unwrap_or_else(|e| panic!("{e}")), near[k]);
+        let at = seen_top(
+            bridge.flat_state(s).unwrap_or_else(|e| panic!("{e}")),
+            near[k],
+        );
         s = precrease(
             bridge,
             s,
@@ -751,7 +757,10 @@ fn edge_swivel(pivot: Point, target: Value) -> Value {
 fn a_petal_fold_by_its_ends_creases_h_and_lands_as_the_engine_does() {
     let mut bridge = Bridge::new();
     let base = preliminary(&mut bridge);
-    let state = bridge.state(base).unwrap_or_else(|e| panic!("{e}")).clone();
+    let state = bridge
+        .flat_state(base)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .clone();
     let step = petal_by_ends(&state);
 
     let asked = analysis(&bridge, base, step.clone());
@@ -780,7 +789,7 @@ fn a_petal_fold_by_its_ends_creases_h_and_lands_as_the_engine_does() {
     assert_eq!(vertex["unfolded"].as_array().map(Vec::len), Some(2));
     assert!(vertex["stored"].as_object().is_some_and(|o| o.is_empty()));
     let child = applied["state"].as_u64().unwrap_or_default() as u32;
-    let parts = |bridge: &Bridge, h: u32| bridge.state(h).map(|s| s.parts().clone()).ok();
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
     // The engine's own fold of the ends' images.
     let engine = state
         .petal_fold(
@@ -834,7 +843,7 @@ fn a_petal_fold_by_its_ends_creases_h_and_lands_as_the_engine_does() {
     let kited = kites(&mut bridge, base);
     let ready = precrease(&mut bridge, kited, ENDS, CLOSED_POINT, Seed::All);
     let ready_state = bridge
-        .state(ready)
+        .flat_state(ready)
         .unwrap_or_else(|e| panic!("{e}"))
         .clone();
     let on_h = [
@@ -866,7 +875,10 @@ fn a_petal_fold_by_its_ends_creases_h_and_lands_as_the_engine_does() {
 fn a_petal_fold_by_its_ends_is_refused_by_code() {
     let mut bridge = Bridge::new();
     let base = preliminary(&mut bridge);
-    let state = bridge.state(base).unwrap_or_else(|e| panic!("{e}")).clone();
+    let state = bridge
+        .flat_state(base)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .clone();
     let petal = seen_top(&state, PETAL);
     let with_ends = |ends: [Point; 2]| json!({ "kind": "petal", "ends": ends, "petal": petal, "direction": "valley" });
     let code = |bridge: &mut Bridge, step: Value| {
@@ -981,7 +993,7 @@ fn a_swivel_by_its_edge_lands_through_the_bridge() {
             .is_some_and(|o| o.is_empty())
     );
     let landed_state = applied["state"].as_u64().unwrap_or_default() as u32;
-    let parts = |bridge: &Bridge, h: u32| bridge.state(h).map(|s| s.parts().clone()).ok();
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
     // The engine's own swivel on the same parent.
     let engine_op = oristudio_fold::SwivelByEdge {
         pivot: past_the_incenter(),
@@ -995,7 +1007,7 @@ fn a_swivel_by_its_edge_lands_through_the_bridge() {
         kind: oristudio_fold::SwivelKind::Open,
     };
     let engine = match bridge
-        .state(parent)
+        .flat_state(parent)
         .unwrap_or_else(|e| panic!("{e}"))
         .swivel_by_edge(&engine_op, &oristudio_fold::VertexChoices::default())
     {
@@ -1224,9 +1236,9 @@ fn a_swivel_on_a_folded_edge_lands_through_the_bridge() {
     assert_eq!(applied["compound"]["family"], "vertex");
     assert_eq!(applied["compound"]["kind"], "swivel");
     let landed_state = applied["state"].as_u64().unwrap_or_default() as u32;
-    let parts = |bridge: &Bridge, h: u32| bridge.state(h).map(|s| s.parts().clone()).ok();
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
     // The engine's own swivel on the same parent.
-    let parent_state = bridge.state(parent).unwrap_or_else(|e| panic!("{e}"));
+    let parent_state = bridge.flat_state(parent).unwrap_or_else(|e| panic!("{e}"));
     let fold: Point = serde_json::from_value(step["fold"].clone()).unwrap_or_default();
     let engine_op = oristudio_fold::SwivelByEdge {
         pivot: parent_state.resolve_point(fold).unwrap_or_default(),
@@ -1302,7 +1314,7 @@ fn an_inside_swivel_on_a_folded_edge_lands_through_the_bridge() {
     assert_eq!(applied["status"], "ok", "{applied}");
     assert_eq!(applied["compound"]["kind"], "swivel");
     let landed_state = applied["state"].as_u64().unwrap_or_default() as u32;
-    let parent_state = bridge.state(parent).unwrap_or_else(|e| panic!("{e}"));
+    let parent_state = bridge.flat_state(parent).unwrap_or_else(|e| panic!("{e}"));
     let fold: Point = serde_json::from_value(step["fold"].clone()).unwrap_or_default();
     let engine_op = oristudio_fold::SwivelByEdge {
         pivot: parent_state.resolve_point(fold).unwrap_or_default(),
@@ -1323,7 +1335,7 @@ fn an_inside_swivel_on_a_folded_edge_lands_through_the_bridge() {
             _ => panic!("the engine did not land it"),
         };
     let landed_parts = bridge
-        .state(landed_state)
+        .flat_state(landed_state)
         .map(|s| s.parts().clone())
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(landed_parts, engine);
@@ -1331,7 +1343,7 @@ fn an_inside_swivel_on_a_folded_edge_lands_through_the_bridge() {
     let opened = apply(&mut bridge, parent, abrashi_swivel(), json!({}));
     let opened_state = opened["state"].as_u64().unwrap_or_default() as u32;
     let opened_parts = bridge
-        .state(opened_state)
+        .flat_state(opened_state)
         .map(|s| s.parts().clone())
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(landed_parts.vertices, opened_parts.vertices);
@@ -1360,7 +1372,10 @@ fn an_inside_swivel_on_a_folded_edge_lands_through_the_bridge() {
     let spelled = apply(&mut bridge, parent, spelled, json!({}));
     let spelled_state = spelled["state"].as_u64().unwrap_or_default() as u32;
     assert_eq!(
-        bridge.state(spelled_state).map(|s| s.parts().clone()).ok(),
+        bridge
+            .flat_state(spelled_state)
+            .map(|s| s.parts().clone())
+            .ok(),
         Some(opened_parts)
     );
     // A kind it does not know does not parse.
@@ -1628,7 +1643,7 @@ fn every_saved_swivel_on_a_folded_edge_is_made_again_by_its_valley_and_mountain(
             let vertex: Point = serde_json::from_value(a["vertex"].clone()).unwrap();
             let front = oristudio_fold::FaceId(a["layers"][0].as_u64().unwrap() as u32);
             let isometry = bridge
-                .state(parent)
+                .flat_state(parent)
                 .unwrap()
                 .isometry(front)
                 .unwrap()
@@ -1656,10 +1671,10 @@ fn every_saved_swivel_on_a_folded_edge_is_made_again_by_its_valley_and_mountain(
             assert_eq!(again["status"], "ok", "{name}: {again}");
             let again = again["state"].as_u64().unwrap() as u32;
             assert_eq!(
-                canonical_keys(bridge.state(again).unwrap())
+                canonical_keys(bridge.flat_state(again).unwrap())
                     .into_iter()
                     .collect::<std::collections::BTreeSet<_>>(),
-                canonical_keys(bridge.state(landed).unwrap())
+                canonical_keys(bridge.flat_state(landed).unwrap())
                     .into_iter()
                     .collect(),
                 "{name}"
@@ -1668,4 +1683,88 @@ fn every_saved_swivel_on_a_folded_edge_is_made_again_by_its_valley_and_mountain(
         }
     }
     assert_eq!(made, 2);
+}
+
+/// A swivel's valley may be the crease behind its flap (`valleyOn:
+/// 'behind'`): where the line reads two ways, the answer says which land,
+/// which reading it is for, and which the points it was picked by lie on.
+#[test]
+fn a_swivels_valley_reads_on_the_layer_it_was_picked_on() {
+    use oristudio_fold_wasm::canonical::canonical_keys;
+    let mut bridge = Bridge::default();
+    let (state, left, right) = cupboard_pair(&mut bridge);
+    let free = |a: Point, b: Point| json!({ "line": { "via": "free", "through": [a, b] } });
+    let mountain = left["mountain"].clone();
+    let keys = |bridge: &mut Bridge, step: Value| {
+        let landed = land(bridge, state, step);
+        canonical_keys(bridge.flat_state(landed).unwrap())
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    // The crease behind the left flap, y = 1/4, through a point on the
+    // panel behind the flap, or through the flap's point over it.
+    let on_panel = valley_mountain(free([0.25, 0.25], [0.4, 0.25]), mountain.clone(), "open");
+    let on_flap = valley_mountain(free([0.25, 0.25], [0.1, 0.25]), mountain.clone(), "open");
+    let a = analysis(&bridge, state, on_panel.clone());
+    assert_eq!(a["valleys"], json!([true, true]), "{a}");
+    assert_eq!(a["valley_on"], "front");
+    assert_eq!(a["valley_picked"], "behind");
+    assert_eq!(
+        analysis(&bridge, state, on_flap.clone())["valley_picked"],
+        "front"
+    );
+    // Where the tools send the points it was clicked through (`valleyPicks`),
+    // they name the layer in place of its line's: on the panel behind for a
+    // line stored by the flap's points, neither when clicked off the paper.
+    let mut clicked = on_flap;
+    clicked["valleyPicks"] = json!([[0.25, 0.25], [0.4, 0.25]]);
+    assert_eq!(analysis(&bridge, state, clicked)["valley_picked"], "behind");
+    let mut nowhere = on_panel.clone();
+    nowhere["valleyPicks"] = json!([]);
+    assert!(analysis(&bridge, state, nowhere)["valley_picked"].is_null());
+    // Read behind, it is the fold the flap's own valley and mountain make.
+    let mut behind = on_panel.clone();
+    behind["valleyOn"] = json!("behind");
+    assert_eq!(
+        analysis(&bridge, state, behind.clone())["valley_on"],
+        "behind"
+    );
+    let own = valley_mountain(left["valley"].clone(), mountain.clone(), "open");
+    assert_eq!(
+        keys(&mut bridge, behind.clone()),
+        keys(&mut bridge, own.clone())
+    );
+    // The flap's own valley read behind is no flap: answered read in front,
+    // which the step must store.
+    let mut own_behind = own.clone();
+    own_behind["valleyOn"] = json!("behind");
+    let a = analysis(&bridge, state, own_behind.clone());
+    assert_eq!(a["valleys"], json!([true, false]), "{a}");
+    assert_eq!(a["valley_on"], "front");
+    assert_eq!(
+        apply(&mut bridge, state, own_behind, json!({}))["status"],
+        "refused"
+    );
+    // With its other end, the second swivel's valley is the one asked about,
+    // unless it is the first's, which it reads as the first does.
+    let mut pair = own.clone();
+    pair["otherEnd"] = right.clone();
+    assert_eq!(
+        analysis(&bridge, state, pair.clone())["valleys"],
+        json!([true, false])
+    );
+    let mut shared = behind.clone();
+    shared["otherEnd"] = json!({
+        "valley": free([0.75, 0.25], [0.6, 0.25]),
+        "mountain": right["mountain"].clone(),
+        "valleyOn": "behind",
+    });
+    let a = analysis(&bridge, state, shared.clone());
+    assert!(a.get("valleys").is_none(), "{a}");
+    assert_eq!(a["analysis"]["other_end"]["shared"], "valley");
+    assert_eq!(keys(&mut bridge, shared.clone()), keys(&mut bridge, pair));
+    // A layer it does not know does not parse.
+    let mut middle = behind;
+    middle["valleyOn"] = json!("middle");
+    assert!(serde_json::from_value::<Op>(middle).is_err());
 }

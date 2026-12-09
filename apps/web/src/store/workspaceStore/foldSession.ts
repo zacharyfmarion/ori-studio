@@ -26,7 +26,9 @@ import type { WorkspaceState } from './types';
 // the engine, with what came of it, to analytics.
 
 /** The shown sequence, the reader's place and the load, as the slice holds them. */
-export function foldSessionDocumentSource(store: StoreApi<WorkspaceState>): FoldSessionDocumentSource {
+export function foldSessionDocumentSource(
+  store: StoreApi<WorkspaceState>
+): FoldSessionDocumentSource {
   return {
     read: () => {
       const state = store.getState();
@@ -42,7 +44,7 @@ export function foldSessionDocumentSource(store: StoreApi<WorkspaceState>): Fold
           listener();
         }
       }),
-    commit: (draft, loadId) => store.getState().commitFoldStep(draft, { loadId }),
+    commit: (draft, loadId, batch) => store.getState().commitFoldStep(draft, { loadId, batch }),
   };
 }
 

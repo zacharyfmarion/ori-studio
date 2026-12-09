@@ -67,21 +67,30 @@ function sheetGeometry(fold: FoldDocument) {
     coords = fold.vertices_coords ?? [];
   const loose: Array<{ edge: SegmentEdge; middle: { x: number; y: number } }> = [];
   (fold.edges_vertices ?? []).forEach(([a, b], index) => {
-    if (a === undefined || b === undefined || a === b || onFace.has(a < b ? `${a}_${b}` : `${b}_${a}`))
+    if (
+      a === undefined ||
+      b === undefined ||
+      a === b ||
+      onFace.has(a < b ? `${a}_${b}` : `${b}_${a}`)
+    )
       return;
     const from = readPoint(coords[a]),
       to = readPoint(coords[b]);
     const assignment = fold.edges_assignment?.[index] ?? 'U';
-    const foldMagnitude = foldEdgeMagnitudeUnits(assignment, fold.edges_foldAngle?.[index]) ?? undefined;
+    const foldMagnitude =
+      foldEdgeMagnitudeUnits(assignment, fold.edges_foldAngle?.[index]) ?? undefined;
     loose.push({
-      edge: foldMagnitude === undefined ? { a, b, assignment } : { a, b, assignment, foldMagnitude },
+      edge:
+        foldMagnitude === undefined ? { a, b, assignment } : { a, b, assignment, foldMagnitude },
       middle: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
     });
   });
   const result = {
     readPoint,
     loose,
-    index: new BoundsIndex(loose.map(({ middle: p }) => ({ minX: p.x, maxX: p.x, minY: p.y, maxY: p.y }))),
+    index: new BoundsIndex(
+      loose.map(({ middle: p }) => ({ minX: p.x, maxX: p.x, minY: p.y, maxY: p.y }))
+    ),
     thumbnails: new WeakMap<CpSegment, SheetThumbnail | null>(),
   };
   geometryCache.set(fold, result);
@@ -98,7 +107,10 @@ const geometryCache = new WeakMap<
 >();
 
 /** One segment's card thumbnail: its edges, border included, fitted. */
-export function segmentSheetThumbnail(fold: FoldDocument, segment: CpSegment): SheetThumbnail | null {
+export function segmentSheetThumbnail(
+  fold: FoldDocument,
+  segment: CpSegment
+): SheetThumbnail | null {
   const coords = fold.vertices_coords ?? [];
   const { readPoint, loose, index, thumbnails } = sheetGeometry(fold);
   if (thumbnails.has(segment)) return thumbnails.get(segment) ?? null;
@@ -115,7 +127,9 @@ export function segmentSheetThumbnail(fold: FoldDocument, segment: CpSegment): S
     .sort((a, b) => a - b)
     .flatMap((i) => {
       const { edge, middle } = loose[i]!;
-      return pointInSegment(segment, middle) || pointOnSegmentBoundary(segment, middle) ? [edge] : [];
+      return pointInSegment(segment, middle) || pointOnSegmentBoundary(segment, middle)
+        ? [edge]
+        : [];
     });
   const strokes: SheetStroke[] = [...segmentEdges(fold, [segment]), ...looseInRegion].map(
     ({ a, b, assignment, foldMagnitude }) => {
@@ -129,7 +143,7 @@ export function segmentSheetThumbnail(fold: FoldDocument, segment: CpSegment): S
         role: strokeRole(assignment),
         foldDegrees: partialFoldDegrees(foldMagnitude),
       };
-    },
+    }
   );
   const thumbnail = fitSheetThumbnail(strokes);
   thumbnails.set(segment, thumbnail);

@@ -21,8 +21,25 @@ beforeEach(() => {
 describe('trackDiagramMarkStyled', () => {
   it('sends the mark, the option and the value, and nothing else', () => {
     trackDiagramMarkStyled('divisions', 'short_dividers', 'on');
-    expect(runtime.track).toHaveBeenCalledWith('diagram mark styled', { mark: 'divisions', option: 'short_dividers', value: 'on' });
+    expect(runtime.track).toHaveBeenCalledWith('diagram mark styled', {
+      mark: 'divisions',
+      option: 'short_dividers',
+      value: 'on',
+    });
     trackDiagramMarkStyled('divisions', 'short_dividers', 'off');
-    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', { mark: 'divisions', option: 'short_dividers', value: 'off' });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', {
+      mark: 'divisions',
+      option: 'short_dividers',
+      value: 'off',
+    });
+  });
+
+  it("says an arrow's constant head switched, by the arrow's kind", () => {
+    trackDiagramMarkStyled('valley_arrow', 'constant_head', 'off');
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', {
+      mark: 'valley_arrow',
+      option: 'constant_head',
+      value: 'off',
+    });
   });
 });

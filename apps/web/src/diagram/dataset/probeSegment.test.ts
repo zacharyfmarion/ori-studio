@@ -19,7 +19,8 @@ const fold = {
 } as unknown as FoldDocument;
 
 function insideTriangle(point: { x: number; y: number }, [p, q, r]: number[][]): boolean {
-  const cross = (a: number[], b: number[]) => (b[0]! - a[0]!) * (point.y - a[1]!) - (b[1]! - a[1]!) * (point.x - a[0]!);
+  const cross = (a: number[], b: number[]) =>
+    (b[0]! - a[0]!) * (point.y - a[1]!) - (b[1]! - a[1]!) * (point.x - a[0]!);
   const signs = [cross(p!, q!), cross(q!, r!), cross(r!, p!)];
   return signs.every((sign) => sign > 0) || signs.every((sign) => sign < 0);
 }
@@ -31,14 +32,24 @@ describe('probeSegment', () => {
     const { a, b } = segment!;
     expect(a.y).toBe(b.y);
     expect(b.x - a.x).toBeGreaterThan(0);
-    const lower = [[0, 0], [200, 0], [200, 200]];
-    const upper = [[0, 0], [200, 200], [0, 200]];
+    const lower = [
+      [0, 0],
+      [200, 0],
+      [200, 200],
+    ];
+    const upper = [
+      [0, 0],
+      [200, 200],
+      [0, 200],
+    ];
     const inLower = insideTriangle(a, lower) && insideTriangle(b, lower);
     const inUpper = insideTriangle(a, upper) && insideTriangle(b, upper);
     expect(inLower || inUpper).toBe(true);
   });
 
   it('has nowhere to draw on a fold without faces', () => {
-    expect(probeSegment({ vertices_coords: [], faces_vertices: [] } as unknown as FoldDocument)).toBeNull();
+    expect(
+      probeSegment({ vertices_coords: [], faces_vertices: [] } as unknown as FoldDocument)
+    ).toBeNull();
   });
 });

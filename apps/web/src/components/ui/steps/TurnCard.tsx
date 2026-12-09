@@ -51,7 +51,19 @@ export const TurnCard = forwardRef<
     deleteLabel?: string;
   }
 >(function TurnCard(
-  { turn, between, glyph, selected, tabStop, position, total, dropTarget = false, onSelect, onDelete, deleteLabel },
+  {
+    turn,
+    between,
+    glyph,
+    selected,
+    tabStop,
+    position,
+    total,
+    dropTarget = false,
+    onSelect,
+    onDelete,
+    deleteLabel,
+  },
   ref
 ) {
   const { t } = useTranslation();

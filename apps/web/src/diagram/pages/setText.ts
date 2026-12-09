@@ -50,27 +50,44 @@ interface Paragraph {
 }
 
 /** Lines of `text`, at most `widthMm` wide and `maxLines` many. */
-export function setTextLines(text: string, widthMm: number, maxLines: number, faces: TextFaces, spaces: TextSpaces = 'collapse'): SetText {
+export function setTextLines(
+  text: string,
+  widthMm: number,
+  maxLines: number,
+  faces: TextFaces,
+  spaces: TextSpaces = 'collapse'
+): SetText {
   const keepSpaces = spaces === 'pre-wrap';
-  const paragraphs = (keepSpaces ? keptParagraphsOf(text) : paragraphsOf(text)).map((source): Paragraph => {
-    const graphemes = graphemesOf(source);
-    const { fonts, advances } = faces.set(graphemes);
-    const prefix = [0];
-    for (const advance of advances) prefix.push(prefix.at(-1)! + advance);
-    return { graphemes, fonts, prefix };
-  });
+  const paragraphs = (keepSpaces ? keptParagraphsOf(text) : paragraphsOf(text)).map(
+    (source): Paragraph => {
+      const graphemes = graphemesOf(source);
+      const { fonts, advances } = faces.set(graphemes);
+      const prefix = [0];
+      for (const advance of advances) prefix.push(prefix.at(-1)! + advance);
+      return { graphemes, fonts, prefix };
+    }
+  );
   const measureIn = (paragraph: Paragraph) => (start: number, end: number) =>
     paragraph.prefix[end]! - paragraph.prefix[start]!;
 
   const all: { paragraph: Paragraph; start: number; end: number }[] = [];
   for (const paragraph of paragraphs) {
-    const { lines } = wrapGraphemes(paragraph.graphemes, { width: widthMm, measure: measureIn(paragraph), keepIndent: keepSpaces });
+    const { lines } = wrapGraphemes(paragraph.graphemes, {
+      width: widthMm,
+      measure: measureIn(paragraph),
+      keepIndent: keepSpaces,
+    });
     if (lines.length === 0) all.push({ paragraph, start: 0, end: 0 });
     for (const line of lines) all.push({ paragraph, start: line.start, end: line.end });
   }
   const linesNeeded = all.length;
   if (linesNeeded <= maxLines) {
-    return { lines: all.map(({ paragraph, start, end }) => lineOf(paragraph, start, end, null, keepSpaces)), linesNeeded };
+    return {
+      lines: all.map(({ paragraph, start, end }) =>
+        lineOf(paragraph, start, end, null, keepSpaces)
+      ),
+      linesNeeded,
+    };
   }
 
   const kept = all.slice(0, Math.max(0, maxLines));
@@ -87,9 +104,12 @@ export function setTextLines(text: string, widthMm: number, maxLines: number, fa
   const ellipsisAfter = (end: number) =>
     faces.ellipsis(paragraph.fonts[end > start ? end - 1 : start] ?? '').advance;
   let end = last.end;
-  while (end > start && measure(start, trimEnd(end)) + ellipsisAfter(trimEnd(end)) > widthMm + 1e-9) end -= 1;
+  while (end > start && measure(start, trimEnd(end)) + ellipsisAfter(trimEnd(end)) > widthMm + 1e-9)
+    end -= 1;
   end = trimEnd(end);
-  const lines = kept.slice(0, -1).map((line) => lineOf(line.paragraph, line.start, line.end, null, keepSpaces));
+  const lines = kept
+    .slice(0, -1)
+    .map((line) => lineOf(line.paragraph, line.start, line.end, null, keepSpaces));
   lines.push(lineOf(paragraph, start, end, faces, keepSpaces));
   return { lines, linesNeeded };
 }
@@ -99,7 +119,13 @@ export function setTextLines(text: string, widthMm: number, maxLines: number, fa
  * that is kept as typed — one of the line's leading spaces, or of a run of two
  * or more — is room before the next run, not a character in one.
  */
-function lineOf(paragraph: Paragraph, start: number, end: number, ellipsis: TextFaces | null, keepSpaces = false): SetLine {
+function lineOf(
+  paragraph: Paragraph,
+  start: number,
+  end: number,
+  ellipsis: TextFaces | null,
+  keepSpaces = false
+): SetLine {
   const { graphemes } = paragraph;
   const runs: SetRun[] = [];
   let x = 0;
@@ -128,12 +154,20 @@ function lineOf(paragraph: Paragraph, start: number, end: number, ellipsis: Text
 /** Whether the space at `index` is kept as room: one of its line's leading spaces, or of a run of two or more. */
 function isKeptSpace(graphemes: readonly string[], start: number, index: number): boolean {
   if (!isBreakSpace(graphemes[index]!)) return false;
-  const beside = (at: number) => at >= start && at < graphemes.length && isBreakSpace(graphemes[at]!);
+  const beside = (at: number) =>
+    at >= start && at < graphemes.length && isBreakSpace(graphemes[at]!);
   return index === start || beside(index - 1) || beside(index + 1);
 }
 
 /** `text` added to the last run where it is in the same font and follows on (`afterRoom` false), else a run of its own. */
-function appendRun(runs: SetRun[], font: string, text: string, x: number, advance: number, afterRoom = false): void {
+function appendRun(
+  runs: SetRun[],
+  font: string,
+  text: string,
+  x: number,
+  advance: number,
+  afterRoom = false
+): void {
   const last = runs.at(-1);
   if (last && last.font === font && !afterRoom) {
     last.text += text;
@@ -160,7 +194,11 @@ function paragraphsOf(text: string): string[] {
  * left out, every one between kept.
  */
 function keptParagraphsOf(text: string): string[] {
-  const lines = text.normalize('NFC').replace(/\t/g, TAB).replace(/[\f\v]/g, ' ').split(/\r\n|\r|\n/);
+  const lines = text
+    .normalize('NFC')
+    .replace(/\t/g, TAB)
+    .replace(/[\f\v]/g, ' ')
+    .split(/\r\n|\r|\n/);
   const blank = (line: string) => line.trim() === '';
   let first = 0;
   let last = lines.length;

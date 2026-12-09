@@ -21,7 +21,12 @@ describe('equal divisions', () => {
   it.each(DIVISIONS_CASES.map((annotation) => [annotation.id, annotation] as const))(
     '%s draws as recorded on a card, a page and the canvas',
     (id, annotation) => {
-      const card = paintAnnotations([annotation], { x: 0, y: 0, width: 400, height: 300 }, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE);
+      const card = paintAnnotations(
+        [annotation],
+        { x: 0, y: 0, width: 400, height: 300 },
+        CARD_FRAME_PX,
+        DEFAULT_DIAGRAM_STYLE
+      );
       const page = paintAnnotations(
         [annotation],
         { x: 12, y: 30, width: 283.46, height: 212.6 },
@@ -29,7 +34,14 @@ describe('equal divisions', () => {
         DEFAULT_DIAGRAM_STYLE
       );
       const canvas = renderToStaticMarkup(
-        annotationMarks(annotationDrawing([annotation], { width: 1, height: 0.75 }, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE))
+        annotationMarks(
+          annotationDrawing(
+            [annotation],
+            { width: 1, height: 0.75 },
+            CARD_FRAME_PX,
+            DEFAULT_DIAGRAM_STYLE
+          )
+        )
       );
       expect({ card, page, canvas }).toEqual((golden as Record<string, unknown>)[id]);
     }

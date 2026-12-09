@@ -51,7 +51,10 @@ function publish(next: ReadonlyMap<string, FoldedFigureSpreadReach>): void {
 }
 
 /** Record a figure's reach, or forget it with `null`. One that stands already changes nothing. */
-export function setFoldedFigureSpreadReach(id: string, reach: FoldedFigureSpreadReach | null): void {
+export function setFoldedFigureSpreadReach(
+  id: string,
+  reach: FoldedFigureSpreadReach | null
+): void {
   const held = reaches.get(id) ?? null;
   if (held === reach) return;
   if (
@@ -74,7 +77,9 @@ export function foldedFigureSpreadReach(
 ): FoldedFigureSpreadReach | null {
   if (figure.id === undefined || !figure.snapshot) return null;
   const reach = reaches.get(figure.id);
-  return reach && measuredOn(reach, { handle: figure.handle, snapshot: figure.snapshot }) ? reach : null;
+  return reach && measuredOn(reach, { handle: figure.handle, snapshot: figure.snapshot })
+    ? reach
+    : null;
 }
 
 /**
@@ -87,7 +92,11 @@ function measuredOn(
 ): boolean {
   if (reach.snapshot === fold.snapshot) return true;
   // Handle 0 is a valid wasm slot index; only null/undefined means "not ready".
-  return fold.handle != null && reach.handle === fold.handle && sameFoldedPaperScene(reach.snapshot, fold.snapshot);
+  return (
+    fold.handle != null &&
+    reach.handle === fold.handle &&
+    sameFoldedPaperScene(reach.snapshot, fold.snapshot)
+  );
 }
 
 /** The figures with a reach recorded. For the drawing side, which forgets the ones that went. */

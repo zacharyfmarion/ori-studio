@@ -6,7 +6,13 @@ import { isLockedStep, type FoldSequenceDocument } from '../document/foldSequenc
  * but an operation, choice, topology or drift-expectation edit never skips it. */
 export function sameFoldReplayInput(a: FoldSequenceDocument, b: FoldSequenceDocument): boolean {
   if (a === b) return true;
-  if (a.formatVersion !== b.formatVersion || a.id !== b.id || a.paper !== b.paper || a.steps.length !== b.steps.length) return false;
+  if (
+    a.formatVersion !== b.formatVersion ||
+    a.id !== b.id ||
+    a.paper !== b.paper ||
+    a.steps.length !== b.steps.length
+  )
+    return false;
   return a.steps.every((step, i) => {
     const other = b.steps[i]!;
     if (step === other) return true;

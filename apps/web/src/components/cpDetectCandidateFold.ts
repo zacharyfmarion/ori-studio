@@ -81,5 +81,7 @@ export function candidateFoldJson(
   grid: CpDetectBoxPleatGrid | null
 ): string {
   if (!grid) return recognition.foldJson;
-  return foldJsonWithMovedVertices(recognition.foldJson, grid.snappedVertices) ?? recognition.foldJson;
+  return (
+    foldJsonWithMovedVertices(recognition.foldJson, grid.snappedVertices) ?? recognition.foldJson
+  );
 }

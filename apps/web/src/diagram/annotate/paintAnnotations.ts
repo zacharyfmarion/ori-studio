@@ -15,7 +15,8 @@
  * An x-ray's window (Revision 3) is the step's picture without its top
  * layers: only a step whose picture has layers can draw one, so a surface
  * that has them hands its painter in (`XRayPainter`, made by
- * `xray/xrayPaint.ts`), and its windows are drawn here under everything else.
+ * `xray/xrayPaint.ts`), and its windows are drawn here under everything else
+ * — inside a close-up too, larger, where its area takes one in (R3-20 A).
  * Without one, no x-ray is drawn, rim included, nor counted in the reach
  * (R3-18b A).
  *
@@ -24,7 +25,11 @@
 import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { paperSceneSvgBody } from '../../lib/paper/paperSvg';
 import { CARD_FRAME_PX } from './canvasInk';
-import { isKnownAnnotation, type DiagramAnnotation, type DiagramStyle } from '../document/diagramDocument';
+import {
+  isKnownAnnotation,
+  type DiagramAnnotation,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import type { PaintedPicture, PictureBox } from '../pictures/paintDiagramStep';
 import { prefixIds } from '../pictures/prefixIds';
@@ -35,6 +40,7 @@ import {
   annotationReach,
   annotationScene,
   closeUpMarks,
+  marksReach,
   type AnnotationDrawing,
   type AnnotationPaper,
 } from './annotationPrimitives';
@@ -118,7 +124,10 @@ export function paintAnnotations(
   layers: PictureLayers | null = null,
   paint: AnnotationPaint = {}
 ): PaintedAnnotations | null {
-  const placed = placeAnnotations(annotations, box, framePx, style, layers, { paper: paint.paper, xRays: paint.xRays });
+  const placed = placeAnnotations(annotations, box, framePx, style, layers, {
+    paper: paint.paper,
+    xRays: paint.xRays,
+  });
   return placed && { markup: placed.markup(paint), bounds: placed.bounds };
 }
 
@@ -132,6 +141,8 @@ export function paintAnnotations(
 export interface PlacedAnnotations {
   /** What they reach, in the target's units: past the frame where an arrow starts off it. */
   bounds: PictureBox;
+  /** What they reach without the frame, in the target's units ({@link marksReach}); null where nothing. */
+  inkBounds: PictureBox | null;
   /**
    * Their markup, as {@link paintAnnotations} makes it with `paint`'s
    * close-up insides and text setting, from the compile `bounds` measured.
@@ -163,8 +174,16 @@ export function placeAnnotations(
   // Target units per drawing px: the frame's size there over its size here.
   const k = Math.max(box.width, box.height) / framePx;
   const reach = annotationReach(drawing, { xRays: windows !== null });
+  const ink = marksReach(drawing, { xRays: windows !== null });
+  const onBox = (at: { x: number; y: number; width: number; height: number }) => ({
+    x: box.x + at.x * k,
+    y: box.y + at.y * k,
+    width: at.width * k,
+    height: at.height * k,
+  });
   return {
-    bounds: { x: box.x + reach.x * k, y: box.y + reach.y * k, width: reach.width * k, height: reach.height * k },
+    bounds: onBox(reach),
+    inkBounds: ink && onBox(ink),
     markup: (paint = {}) => {
       const setText = paint.setText ?? ((markup: string) => markup);
       const body = scene
@@ -174,22 +193,41 @@ export function placeAnnotations(
             keepHiddenFaces: true,
           })
         : '';
-      const xrays = windows ? windows(drawing, annotations, { box, framePx }, 'annotation-x-ray-') : '';
+      const xrays = windows
+        ? windows(drawing, annotations, { box, framePx }, 'annotation-x-ray-')
+        : '';
       const insides = paint.closeUpPicture
-        ? closeUpInsides(drawing, annotations, { box, framePx, k }, style, layers, paint.closeUpPicture, setText, paper)
+        ? closeUpInsides(drawing, annotations, { box, framePx, k }, style, layers, {
+            picture: paint.closeUpPicture,
+            setText,
+            paper,
+            xRays: windows,
+          })
         : '';
       return `<g stroke-linejoin="round">\n${xrays}${insides}${setText(body)}\n</g>`;
     },
   };
 }
 
+/** What a surface paints a close-up's inside with, beyond its marks: as {@link AnnotationPaint} says. */
+interface CloseUpPaint {
+  /** The picture painted again, larger. */
+  picture: CloseUpPicture;
+  /** How the marks' text is set. */
+  setText: (markup: string) => string;
+  /** A References picture's sheet. */
+  paper: AnnotationPaper | null;
+  /** The step's x-rays' windows, where the surface draws them. */
+  xRays: XRayPainter | null;
+}
+
 /**
  * Each close-up's inside (15f), in the target's units, for the marks to be
  * drawn over: the page's white, the picture painted again by the surface,
  * and the step's other marks drawn with it, larger — their pens and heads
- * at their print weight — all clipped to the close-up's ring, whose pen the
- * marks draw over its edge. An x-ray's window is not drawn there: a close-up
- * over one shows the picture plain (Revision 3, R3-20 B), as on the canvas.
+ * at their print weight — under them each x-ray's window its area takes in,
+ * where the surface draws windows (Revision 3, R3-20 A), as on the canvas —
+ * all clipped to the close-up's ring, whose pen the marks draw over its edge.
  */
 function closeUpInsides(
   drawing: AnnotationDrawing,
@@ -197,24 +235,31 @@ function closeUpInsides(
   { box, framePx, k }: { box: PictureBox; framePx: number; k: number },
   style: DiagramStyle,
   layers: PictureLayers | null,
-  picture: CloseUpPicture,
-  setText: (markup: string) => string,
-  paper: AnnotationPaper | null
+  { picture, setText, paper, xRays }: CloseUpPaint
 ): string {
   if (drawing.closeUps.length === 0) return '';
-  const others = closeUpMarks(annotations);
   return drawing.closeUps
     .map((closeUp, index) => {
       const id = `annotation-close-up-${index}`;
-      const [x, y, r] = [box.x + closeUp.inset.x * k, box.y + closeUp.inset.y * k, closeUp.inset.r * k];
+      const [x, y, r] = [
+        box.x + closeUp.inset.x * k,
+        box.y + closeUp.inset.y * k,
+        closeUp.inset.r * k,
+      ];
       const frame = {
         x: box.x + closeUp.frame.x * k,
         y: box.y + closeUp.frame.y * k,
         width: closeUp.frame.width * k,
         height: closeUp.frame.height * k,
       };
-      // The marks at `scale` times the frame, in the same pens: a target unit per drawing px as here.
-      const marks = paintAnnotations(others, frame, framePx * closeUp.scale, style, layers, { setText, paper });
+      // The marks at `scale` times the frame, the windows its area takes in among them, in the same pens: a target
+      // unit per drawing px as here.
+      const others = closeUpMarks(annotations, drawing, closeUp);
+      const marks = paintAnnotations(others, frame, framePx * closeUp.scale, style, layers, {
+        setText,
+        paper,
+        xRays,
+      });
       const ring = `cx="${num(x)}" cy="${num(y)}" r="${num(r)}"`;
       return (
         `<defs><clipPath id="${id}"><circle ${ring}/></clipPath></defs>` +
@@ -260,7 +305,11 @@ export function annotatedPicture(
         `viewBox="0 0 ${num(larger.widthPx)} ${num(larger.heightPx)}" overflow="visible">${body}</svg>`
       );
     });
-  const drawn = paintAnnotations(annotations, painted.frame, CARD_FRAME_PX, style, layers, { closeUpPicture, paper, xRays });
+  const drawn = paintAnnotations(annotations, painted.frame, CARD_FRAME_PX, style, layers, {
+    closeUpPicture,
+    paper,
+    xRays,
+  });
   if (!drawn) return painted.svg;
   const { widthPx, heightPx, svg } = painted;
   const { bounds } = drawn;

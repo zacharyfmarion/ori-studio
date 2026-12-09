@@ -49,12 +49,17 @@ export interface SheetStroke {
  * `stroke` with its fold angle, if it has one: kept off the object when it
  * has none, so a classic stroke is written without the field.
  */
-function withFoldDegrees<T extends object>(stroke: T, foldDegrees: number | undefined): T & Pick<SheetStroke, 'foldDegrees'> {
+function withFoldDegrees<T extends object>(
+  stroke: T,
+  foldDegrees: number | undefined
+): T & Pick<SheetStroke, 'foldDegrees'> {
   return foldDegrees === undefined ? stroke : { ...stroke, foldDegrees };
 }
 
 /** Whether a stroke is a crease short of a full fold, which a painter shades. */
-export function isPartialFoldStroke(stroke: SheetStroke): stroke is SheetStroke & { foldDegrees: number } {
+export function isPartialFoldStroke(
+  stroke: SheetStroke
+): stroke is SheetStroke & { foldDegrees: number } {
   return stroke.foldDegrees !== undefined;
 }
 
@@ -79,7 +84,10 @@ const ROLE_LAYER: Record<SheetStrokeRole, number> = {
  * `null` for nothing drawable: no strokes, or strokes with no extent (a single
  * point), which no fit can make visible.
  */
-export function fitSheetThumbnail(strokes: readonly SheetStroke[], size = 100): SheetThumbnail | null {
+export function fitSheetThumbnail(
+  strokes: readonly SheetStroke[],
+  size = 100
+): SheetThumbnail | null {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -197,7 +205,13 @@ export function storedSheetThumbnail(thumbnail: SheetThumbnail | null): SheetThu
   // would round to a full fold.
   const snapped = thumbnail.strokes.map((stroke) =>
     withFoldDegrees(
-      { x1: snap(stroke.x1), y1: snap(stroke.y1), x2: snap(stroke.x2), y2: snap(stroke.y2), role: stroke.role },
+      {
+        x1: snap(stroke.x1),
+        y1: snap(stroke.y1),
+        x2: snap(stroke.x2),
+        y2: snap(stroke.y2),
+        role: stroke.role,
+      },
       stroke.foldDegrees
     )
   );
@@ -219,7 +233,8 @@ export function readSheetThumbnail(value: unknown): SheetThumbnail | null {
   const viewBox = record.viewBox;
   if (typeof viewBox !== 'string') return null;
   const box = viewBox.trim().split(/\s+/).map(Number);
-  if (box.length !== 4 || box.some((n) => !Number.isFinite(n)) || box[2] <= 0 || box[3] <= 0) return null;
+  if (box.length !== 4 || box.some((n) => !Number.isFinite(n)) || box[2] <= 0 || box[3] <= 0)
+    return null;
   if (!Array.isArray(record.strokes) || record.strokes.length > MAX_STORED_STROKES) return null;
   const strokes: SheetStroke[] = [];
   for (const entry of record.strokes) {
@@ -228,11 +243,18 @@ export function readSheetThumbnail(value: unknown): SheetThumbnail | null {
     const coords = [x1, y1, x2, y2];
     if (coords.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null;
     if (typeof role !== 'string' || !STROKE_ROLES.has(role)) return null;
-    const degrees = foldDegrees === undefined ? undefined : isFoldDegrees(foldDegrees) ? foldDegrees : null;
+    const degrees =
+      foldDegrees === undefined ? undefined : isFoldDegrees(foldDegrees) ? foldDegrees : null;
     if (degrees === null) return null;
     strokes.push(
       withFoldDegrees(
-        { x1: x1 as number, y1: y1 as number, x2: x2 as number, y2: y2 as number, role: role as SheetStrokeRole },
+        {
+          x1: x1 as number,
+          y1: y1 as number,
+          x2: x2 as number,
+          y2: y2 as number,
+          role: role as SheetStrokeRole,
+        },
         degrees
       )
     );

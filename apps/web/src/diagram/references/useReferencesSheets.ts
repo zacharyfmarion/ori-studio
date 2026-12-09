@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { reportError } from '../../monitoring';
-import { decodeCachedPlan, type ReferencesCachedPlan } from '../../cp-workspace/references/referencesPlanCache';
+import {
+  decodeCachedPlan,
+  type ReferencesCachedPlan,
+} from '../../cp-workspace/references/referencesPlanCache';
 import {
   referencesPlanCacheListing,
   referencesPlanCacheVersion,
@@ -8,10 +11,16 @@ import {
 } from '../../cp-workspace/references/referencesPlanCacheStore';
 import { referencesRevisionKey } from '../../cp-workspace/references/useReferencesView';
 import { referencesFramesOf } from '../../cp-workspace/references/referencesFrames';
-import { precreaseInputFromTransport, type SheetAnalysis } from '../../cp-workspace/references/sheetFrames';
+import {
+  precreaseInputFromTransport,
+  type SheetAnalysis,
+} from '../../cp-workspace/references/sheetFrames';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { releasePrecreaseClient, retainPrecreaseClient } from '../../store/workspaceStore/precreaseRuntime';
+import {
+  releasePrecreaseClient,
+  retainPrecreaseClient,
+} from '../../store/workspaceStore/precreaseRuntime';
 import { plannedPatterns, type BrowserPattern } from './referencesBrowserPlans';
 
 /** Where the planned patterns stand. */
@@ -52,7 +61,9 @@ export function useReferencesSheets(enabled = true): ReferencesSheets {
     retainPrecreaseClient();
     return releasePrecreaseClient;
   }, [enabled]);
-  const [frames, setFrames] = useState<{ revision: string; analysis: SheetAnalysis | null } | null>(null);
+  const [frames, setFrames] = useState<{ revision: string; analysis: SheetAnalysis | null } | null>(
+    null
+  );
   useEffect(() => {
     if (!enabled || !geometry || lastFrames?.revision === revision) return undefined;
     let live = true;
@@ -81,14 +92,20 @@ export function useReferencesSheets(enabled = true): ReferencesSheets {
         ? lastFrames.analysis
         : undefined;
 
-  const cacheVersion = useSyncExternalStore(subscribeReferencesPlanCache, referencesPlanCacheVersion);
+  const cacheVersion = useSyncExternalStore(
+    subscribeReferencesPlanCache,
+    referencesPlanCacheVersion
+  );
   const loadSerial = document?.loadSerial ?? null;
   const patterns = useMemo((): BrowserPatternsState => {
     if (!document || !geometry) return { status: 'no-pattern' };
     if (analysis === undefined) return { status: 'finding' };
     if (analysis === null) return { status: 'failed' };
     const listing = loadSerial === null ? [] : referencesPlanCacheListing(loadSerial);
-    return { status: 'ready', patterns: plannedPatterns(analysis, listing, precreaseInputFromTransport(geometry)) };
+    return {
+      status: 'ready',
+      patterns: plannedPatterns(analysis, listing, precreaseInputFromTransport(geometry)),
+    };
     // `cacheVersion` is when the listing can have changed: read again then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [document, geometry, analysis, loadSerial, cacheVersion]);
@@ -102,11 +119,13 @@ export function useReferencesSheets(enabled = true): ReferencesSheets {
  * last one unpacked is kept, so a second reader of it (the Step pane beside
  * Pose) unpacks nothing.
  */
-export function useDecodedPlan(pattern: BrowserPattern | null): { id: string; plan: ReferencesCachedPlan | null } | null {
+export function useDecodedPlan(
+  pattern: BrowserPattern | null
+): { id: string; plan: ReferencesCachedPlan | null } | null {
   const id = pattern?.id ?? null;
   const payload = pattern?.listing.payload ?? null;
-  const [decoded, setDecoded] = useState<{ id: string; plan: ReferencesCachedPlan | null } | null>(() =>
-    id !== null && lastDecoded?.id === id ? lastDecoded : null
+  const [decoded, setDecoded] = useState<{ id: string; plan: ReferencesCachedPlan | null } | null>(
+    () => (id !== null && lastDecoded?.id === id ? lastDecoded : null)
   );
   useEffect(() => {
     if (id === null || payload === null) return undefined;

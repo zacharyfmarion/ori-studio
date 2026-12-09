@@ -1,5 +1,9 @@
 import { flushPendingEdits } from '../../../lib/pendingEdits';
-import { patchTreemakerDesign, selectDesignViewportFitRequestId, selectProject } from '../designTabs';
+import {
+  patchTreemakerDesign,
+  selectDesignViewportFitRequestId,
+  selectProject,
+} from '../designTabs';
 import { withCpHistoryEntry } from '../cpHistory';
 import { documentStateAfterSelection } from '../cpSelectedLines';
 import {
@@ -14,10 +18,11 @@ import {
   FOLD_DURATION_MS_BUCKETS,
   track,
   trackDesignSentToEdit,
+  trackHeldFaceChanged,
   trackLayerConstraintsDismissed,
   trackLayerConstraintsNeedAttention,
 } from '../../../analytics';
-import type { FoldMode, FoldVerdict } from '../../../analytics';
+import type { FoldMode, FoldVerdict, HeldFaceVia } from '../../../analytics';
 import { projectFromSnapshot } from '../../../engine/snapshotMapper';
 import type { FoldArtifacts, FoldDocument, OptimizationReport } from '../../../engine/types';
 import {
@@ -64,7 +69,7 @@ import {
 import { selectCpAuxLinesAreFacets } from '../cpSimulationAuxLines';
 import { withChosenAuxLinesAreFacets } from '../../../lib/simulationAuxLines';
 import type { CpSheetRegion } from '../../../cp-workspace/sheets/cpSheetRegions';
-import { ensureCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
+import { ensureCpSheetIndex, peekCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
 import { DEFAULT_SIMULATOR_VIEW } from '../../../simulator/SimulatorViewport';
 import { occupiedModelSpace } from '../occupiedModelSpace';
 import { uprightRotationForView } from '../../../cp-workspace/annotations/annotationTransform';
@@ -82,10 +87,14 @@ import {
   markGeneratedCpLineageStale,
   stableTextDigest,
 } from '../../../lib/oristudioCpLineage';
-import { DEFAULT_FOLDED_MODEL, foldedFigureModelFromOrieditaMetadata } from '../../../lib/orieditaNativeMetadata';
+import {
+  DEFAULT_FOLDED_MODEL,
+  foldedFigureModelFromOrieditaMetadata,
+} from '../../../lib/orieditaNativeMetadata';
 import { NEW_FOLDED_FIGURE_SIDE } from '../../../lib/foldedFigureSides';
 import {
   cpUserAnchorForLineIds,
+  foldedFigurePivot,
   placeFoldedFigureBesideCp,
 } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import i18n from '../../../i18n';
@@ -122,6 +131,7 @@ import {
   deselectAllOristudioCp,
   exportOristudioCpDocumentAsFold,
   fold3dOristudioCpDocument as fold3dRuntimeOristudioCpDocument,
+  fold3dWithOrderOristudioCpDocument,
   fold3dOristudioCpFigureAnother as fold3dRuntimeOristudioCpFigureAnother,
   foldOristudioCpDocument as foldRuntimeOristudioCpDocument,
   foldOristudioCpFigureAnother as foldRuntimeOristudioCpFigureAnother,
@@ -134,6 +144,8 @@ import {
   getOristudioCpFoldedFigureSnapshot,
   getOristudioCpFoldedFigureSource,
   getOristudioCpSelectionFoldSource,
+  getOristudioCpStartingFaceAt,
+  holdOristudioCpFoldSourceAt,
   isFoldCancellation,
   loadOristudioCpDocumentFromText,
   releaseOristudioCpDocument,
@@ -154,6 +166,8 @@ import type {
   OristudioCpFigureLayerOrderRefold,
   OristudioCpFigureSolutionStep,
   OristudioCpFoldWithChosenOrder,
+  OristudioCpHeldLanding,
+  OristudioCpHoldOutcome,
   OristudioCpPressedFigure,
   OristudioCpSelectionLayerOrderOpening,
   OristudioCpFoldRunKind,
@@ -179,7 +193,9 @@ import {
   isFoldedFromCurrentCpSourceKind,
 } from '../../../engine/oristudioCpTypes';
 import type {
+  FoldedFigurePlacement,
   OristudioCpDocumentSnapshot,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dRefusal,
   OristudioCpFolded3dSnapshot,
   OristudioCpFoldedFigureDisplayStyle,
@@ -193,6 +209,8 @@ import type {
 import {
   foldedFigureCurrentCase,
   foldedFigureCycling,
+  foldedFigureFrontier,
+  foldedFigureHasLayerOrder,
   foldedFigureModel,
   foldedModelsEqual,
   foldedSnapshotCase,
@@ -228,6 +246,7 @@ import {
   routed3dLayerOrderRecord,
   sameLayerOrderAttention,
   withLayerOrderAttention,
+  type LayerOrderLossCause,
 } from '../../../layer-order/host/layerOrderResolution';
 import { dismissedFact, needsAttentionFact } from '../../../layer-order/model/layerOrderAnalytics';
 import {
@@ -249,10 +268,7 @@ import {
   fold3dRefusalNotice,
   type Fold3dRefusalNotice,
 } from '../../../cp-workspace/folded/foldedFigureNotice';
-import {
-  defaultFolded3dCamera,
-  folded3dFrameRadius,
-} from '../../../cp-workspace/folded/folded3dCamera';
+import { defaultFolded3dCamera, folded3dFrameRadius } from '../../../paper3d/folded3dCamera';
 import { setFolded3dRenderModel } from '../../../cp-workspace/folded/folded3dRenderModels';
 import {
   figuresAwaitFold,
@@ -280,6 +296,77 @@ import {
   sameFolded3dFrame,
 } from '../../../cp-workspace/folded/folded3dRehydrate';
 import type { WorkspaceCapabilityId } from '../../../lib/workspaceCapabilities';
+import {
+  heldSpotFor,
+  heldSpotOfSheet,
+  NO_HELD_SPOTS,
+  reanchoredHeldSpot,
+  withHeldSpot,
+  withoutHeldSpot,
+  type HeldSpotEntry,
+} from '../../../cp-workspace/held/heldSpots';
+import {
+  relationsHeldBy,
+  sameRelations,
+  shownOrderRecord,
+} from '../../../cp-workspace/held/heldOrder';
+import {
+  foldedPictureFit,
+  placementKeepingCentre,
+  rebasedPlacement,
+} from '../../../cp-workspace/held/heldPose';
+import {
+  heldFaceBlocked,
+  heldFaceLinesOf,
+  heldFaceNoSheetReason,
+} from '../../../cp-workspace/held/heldFaceRow';
+import { setHeldFacePickHover } from '../../../cp-workspace/held/heldFacePickHover';
+import { foldedSheetCreases } from '../../../cp-workspace/regions/layerOrderRegion';
+import type { StepCreases } from '../../../cp-workspace/regions/regionCreases';
+import type { CpSheetIndex } from '../../../engine/oristudioCpSheetIndex';
+import { layerOrderSceneRelations } from '../../../layer-order/engine/layerOrderSceneRelations';
+import { ringInterior } from '../../../layer-order/panes/layerPaneFigure';
+import { degreesToRadians } from '../../../lib/angleUnits';
+import type { Point } from '../../../lib/geometry';
+import { reportError } from '../../../monitoring';
+
+/**
+ * How a fold holds a face still (`implementation-plans/hold-still-face.md`,
+ * build decisions 4–6): the face, from 1, and what its figure records of how
+ * it was chosen.
+ */
+interface HeldFold {
+  startingFaceId: number;
+  /**
+   * The picked spot it was resolved from, null for the middle of the paper,
+   * or undefined for a figure saved before held faces, which keeps its face.
+   */
+  heldAt: Point | null | undefined;
+  /**
+   * The sheets' spots with the one used keyed again to its sheet as it is
+   * now (`reanchoredHeldSpot`), and the list that was from; null when nothing
+   * needed it. The landing writes it while the live list is still `from`.
+   */
+  reanchor: { from: readonly HeldSpotEntry[]; to: readonly HeldSpotEntry[] } | null;
+}
+
+/** How one figure's re-hold ended (`reholdFoldedFigure`). */
+type FigureRehold =
+  | { status: 'held'; otherSide: boolean }
+  | { status: 'refused'; reason: 'not-ready' | 'not-drawn' | 'order-not-kept' }
+  | { status: 'refused'; reason: 'layer-order-lost'; offline: boolean }
+  | { status: 'stopped' };
+
+/**
+ * A record of the order a re-held figure shows (`shownOrderRecordOn`), or why
+ * none was made: the engine showed another order, or the record is past what
+ * a figure can save (`unrecorded`); the engine was not there (`lost`); a Stop.
+ */
+type ShownOrderRecord =
+  | { kind: 'kept'; layerOrder: FoldedFigureLayerOrder }
+  | { kind: 'unrecorded' }
+  | { kind: 'lost'; cause: LayerOrderLossCause }
+  | { kind: 'stopped' };
 
 /**
  * Opening a shared link over an existing document discards it, so ask first — the same
@@ -291,7 +378,8 @@ async function confirmDiscardDirtyProject(isDirty: () => boolean): Promise<boole
   if (!isDirty()) return true;
   return requestConfirmation({
     title: 'Discard unsaved changes?',
-    message: 'Opening this shared crease pattern will replace your current work. Continue and discard it?',
+    message:
+      'Opening this shared crease pattern will replace your current work. Continue and discard it?',
     confirmLabel: 'Discard',
     tone: 'danger',
   });
@@ -432,7 +520,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   function noteFoldedSolutions(
     figure: OristudioCpFoldedFigureEntry,
     handle: number,
-    snapshot: Pick<OristudioCpFoldedFigureSnapshot, 'discovered_fold_cases' | 'find_another_overlap_valid'>
+    snapshot: Pick<
+      OristudioCpFoldedFigureSnapshot,
+      'discovered_fold_cases' | 'find_another_overlap_valid'
+    >
   ): number {
     const before = figure.folded3d ?? figure.snapshot;
     if (before) noteSolutionFrontier(handle, reportedSolutions(before));
@@ -518,7 +609,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     const prior = modelWriteChain.get(id) ?? Promise.resolve();
     const next = prior.then(task, task);
     // Swallow on the chain copy only; the returned promise keeps its rejection.
-    modelWriteChain.set(id, next.then(undefined, () => undefined));
+    modelWriteChain.set(
+      id,
+      next.then(undefined, () => undefined)
+    );
     return next;
   }
 
@@ -581,9 +675,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       figures.find((figure) => figure.id === activeId) ??
       // Nothing selected: act on the most recent generated figure, which is the
       // one a just-completed fold produced.
-      [...figures]
-        .reverse()
-        .find((figure) => isFoldedFromCurrentCpSourceKind(figure.sourceKind)) ??
+      [...figures].reverse().find((figure) => isFoldedFromCurrentCpSourceKind(figure.sourceKind)) ??
       null
     );
   }
@@ -753,6 +845,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     activeFoldedFigureId: string | null;
     /** Windows before the action. Omit to capture the live list. */
     inlineSimulations?: InlineSimulation[];
+    /** The sheets' held spots before the action. Omit to capture the live list. */
+    heldSpots?: readonly HeldSpotEntry[];
     label: string;
   }): void {
     if (!get().oristudioCpDocument) return;
@@ -774,6 +868,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // *later* undo past that point knows what the windows were, so a hole
       // here would restore the wrong list.
       inlineSimulations: input.inlineSimulations ?? get().oristudioCpInlineSimulations,
+      // On every overlay entry too, for the same reason: a pick changes them
+      // with the figures it holds again, and each entry says what they were.
+      heldSpots: input.heldSpots ?? get().oristudioCpHeldSpots,
       overlayOnly: true,
       label: input.label,
       timestamp: new Date().toISOString(),
@@ -910,8 +1007,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     patch: Partial<WorkspaceState> = {}
   ): void {
     const previousFoldedId = get().oristudioCpActiveFoldedFigureId;
-    const releasingCreases =
-      owner !== 'creases' && cpSelectionSize(get().oristudioCpSelection) > 0;
+    const releasingCreases = owner !== 'creases' && cpSelectionSize(get().oristudioCpSelection) > 0;
     const releasingFoldedFigure = owner !== 'folded-figure' && previousFoldedId !== null;
 
     // Orbit focus is narrower than folded-figure selection: it belongs to one
@@ -931,9 +1027,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       ...(owner === 'annotation' ? {} : { oristudioCpSelectedAnnotationId: null }),
       ...(owner === 'folded-figure' ? {} : { oristudioCpActiveFoldedFigureId: null }),
       ...(keepsFoldedFocus ? {} : { oristudioCpFocusedFoldedFigureId: null }),
-      ...(owner === 'inline-simulation'
-        ? {}
-        : { oristudioCpFocusedInlineSimulationId: null }),
+      ...(owner === 'inline-simulation' ? {} : { oristudioCpFocusedInlineSimulationId: null }),
       ...patch,
     });
 
@@ -952,7 +1046,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * that landed on it. One name for the three release sites, so the rule has one
    * place to be read.
    */
-  function releaseCanvasSelection(owner: 'annotation' | 'folded-figure' | 'inline-simulation'): void {
+  function releaseCanvasSelection(
+    owner: 'annotation' | 'folded-figure' | 'inline-simulation'
+  ): void {
     switch (owner) {
       case 'annotation':
         set({ oristudioCpSelectedAnnotationId: null });
@@ -1073,9 +1169,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * "nobody asked for one". A figure from a build before that field existed
    * carries no outcome, and `folded` is the honest answer there: it drew.
    */
-  function foldVerdictForOutcome(
-    snapshot: OristudioCpFoldedFigureEntry['snapshot']
-  ): FoldVerdict {
+  function foldVerdictForOutcome(snapshot: OristudioCpFoldedFigureEntry['snapshot']): FoldVerdict {
     switch (snapshot?.outcome) {
       case 'NoSolutions':
         return 'no-solutions';
@@ -1175,7 +1269,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     const epoch = foldedFigureHandleEpoch();
     /** Whether the figure the press marked is still there to land on, in this generation of handles. */
     const holds = () =>
-      foldedFigureHandleEpoch() === epoch && figuresAwaitFold(get().oristudioCpFoldedFigures, figureId, holding);
+      foldedFigureHandleEpoch() === epoch &&
+      figuresAwaitFold(get().oristudioCpFoldedFigures, figureId, holding);
     const check = (handle: number) => {
       if (!holds()) throw new FoldMovedOn(handle);
     };
@@ -1202,10 +1297,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * not produce a replacement. The figure itself was never invalid — the crease
    * pattern is — so destroying it would lose work over someone else's problem.
    */
-  function restorePreviousFigure(
-    previous: OristudioCpFoldedFigureEntry,
-    message: string
-  ): boolean {
+  function restorePreviousFigure(previous: OristudioCpFoldedFigureEntry, message: string): boolean {
     restorePreviousFigureQuietly(previous);
     set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
     return false;
@@ -1245,7 +1337,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     try {
       let snapshot = result.snapshot;
       if (foldedSnapshotCase(snapshot) !== target) {
-        snapshot = (await foldRuntimeOristudioCpFigureToCase(result.handle, target, 'Order5', runId)).snapshot;
+        snapshot = (
+          await foldRuntimeOristudioCpFigureToCase(result.handle, target, 'Order5', runId)
+        ).snapshot;
       }
       if (foldedSnapshotCase(snapshot) === target) return { handle: result.handle, release };
     } catch (error) {
@@ -1273,27 +1367,42 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     figure: OristudioCpFoldedFigureEntry,
     folded: { handle: number; snapshot: OristudioCpFoldedFigureSnapshot },
     digest: string,
-    layerOrder: FoldedFigureLayerOrder,
+    // Null for a re-held figure the engine could make no record for: it lands with none.
+    layerOrder: FoldedFigureLayerOrder | null,
     landing: ReturnType<typeof foldLanding>,
     {
       projectMessage,
       onLanding,
       also,
+      select = true,
     }: {
       projectMessage: string;
       onLanding?: (handle: number) => void;
-      also?: () => Partial<OristudioCpFoldedFigureEntry>;
+      // Given the new picture: a re-held figure's placement is read from it.
+      also?: (
+        renderSnapshot: OristudioCpFoldedRenderSnapshot | null
+      ) => Partial<OristudioCpFoldedFigureEntry>;
+      // False for a figure held again beside the one acted on: the selection stays where it is.
+      select?: boolean;
     }
   ): Promise<boolean> {
     const free = () => freeOristudioCpFoldedFigure(folded.handle).catch(() => {});
     let renderSnapshot: OristudioCpFoldedRenderSnapshot | null;
     try {
       // The digest again, on the new fold: its faces are the ones the order names.
-      if ((await getOristudioCpFoldedFigureDigest(folded.handle)) !== digest || folded.snapshot.outcome !== 'Solved') {
+      if (
+        (await getOristudioCpFoldedFigureDigest(folded.handle)) !== digest ||
+        folded.snapshot.outcome !== 'Solved'
+      ) {
         await free();
         return false;
       }
-      renderSnapshot = await landing.picture(folded.handle, figure.displayStyle, foldedFigureIndex(figure.id), true);
+      renderSnapshot = await landing.picture(
+        folded.handle,
+        figure.displayStyle,
+        foldedFigureIndex(figure.id),
+        select
+      );
       if (!isDrawableFoldResult(folded.snapshot, renderSnapshot)) {
         await free();
         return false;
@@ -1304,29 +1413,34 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     }
     adoptFoldedFigureHandle(folded.handle);
     onLanding?.(folded.handle);
-    const more = also?.() ?? {};
-    takeCanvasSelection('folded-figure', {
+    const more = also?.(renderSnapshot) ?? {};
+    const landed = {
       oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
         candidate.id === figure.id
           ? {
               // A new fold: its live scene supersedes one a file carried.
               ...withoutSavedSpreadScene(candidate),
               handle: folded.handle,
-              status: 'ready',
+              status: 'ready' as const,
               snapshot: folded.snapshot,
               renderSnapshot,
               contradiction: folded.snapshot.contradiction ?? null,
               error: null,
-              layerOrder,
+              layerOrder: layerOrder ?? undefined,
               ...more,
             }
           : candidate
       ),
-      oristudioCpActiveFoldedFigureId: figure.id,
       oristudioCpError: null,
       dirty: true,
       projectMessage,
-    });
+    };
+    if (select)
+      takeCanvasSelection('folded-figure', {
+        ...landed,
+        oristudioCpActiveFoldedFigureId: figure.id,
+      });
+    else set(landed);
     releaseFoldedFigureHandle(figure.handle);
     return true;
   }
@@ -1344,9 +1458,696 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     const handle = figure.handle;
     if (handle !== null) return () => getOristudioCpFoldedFigureSource(handle);
     if (figure.sourceBounds == null) return null;
-    const route = resolveFoldRoute(document, reselectFoldableLineIds(document, figure.sourceBounds));
+    const route = resolveFoldRoute(
+      document,
+      reselectFoldableLineIds(document, figure.sourceBounds)
+    );
     if (route.kind !== 'flat') return null;
     return () => getOristudioCpSelectionFoldSource(route.lineIds, figure.startingFaceId ?? 1);
+  }
+
+  // ---------------------------------------------------------------------------
+  // The face a fold holds still (`implementation-plans/hold-still-face.md`)
+
+  /**
+   * The picked spot of the sheet a fold of `lineIds` lies on, where that sheet
+   * is now, or null: no spot on any sheet (the common case, which asks for
+   * nothing), none on that sheet, or lines on no one sheet (decision 6).
+   */
+  async function pickedSpotOfLines(
+    lineIds: readonly number[]
+  ): Promise<{ point: Point; reanchor: HeldFold['reanchor'] } | null> {
+    const entries = get().oristudioCpHeldSpots;
+    const document = get().oristudioCpDocument?.document;
+    if (!document || !entries.some((entry) => entry.kind === 'spot')) return null;
+    const index = peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document));
+    const creases = index ? foldedSheetCreases(document, index, lineIds) : null;
+    if (!index || !creases) return null;
+    const held = heldSpotOfSheet(document, index, creases.sheet.id, entries);
+    if (!held) return null;
+    const to = reanchoredHeldSpot(document, index, entries, creases.sheet.id);
+    return { point: held.point, reanchor: to === entries ? null : { from: entries, to } };
+  }
+
+  /**
+   * The face, from 1, a fold of `lineIds` holds still under `spot` — null for
+   * the middle of the paper they fold — read by the kernel on the very lines
+   * the fold folds (`starting_face_at`), so the id names a face of that fold.
+   * Face 1, the face every fold held before, when the kernel cannot say: a
+   * fold is never refused for it, and the fold that follows says what is wrong.
+   */
+  async function startingFaceFor(lineIds: readonly number[], spot: Point | null): Promise<number> {
+    try {
+      return (await getOristudioCpStartingFaceAt([...lineIds], spot))?.starting_face_id ?? 1;
+    } catch (error) {
+      reportError(error, { surface: 'held-face:resolve' });
+      return 1;
+    }
+  }
+
+  /** How a new fold of `lineIds` is held (decisions 4–6): its sheet's picked spot, else the middle of its paper. */
+  async function heldNewFold(lineIds: readonly number[]): Promise<HeldFold> {
+    const picked = await pickedSpotOfLines(lineIds);
+    const heldAt = picked?.point ?? null;
+    return {
+      startingFaceId: await startingFaceFor(lineIds, heldAt),
+      heldAt,
+      reanchor: picked?.reanchor ?? null,
+    };
+  }
+
+  /**
+   * How a Refold of `figure` onto `lineIds` is held (decision 5): its sheet's
+   * picked spot; else the middle, for a figure that follows its sheet; else —
+   * a figure saved before held faces, on a sheet never picked — the face it
+   * holds, as every Refold kept it, so nothing saved before turns.
+   */
+  async function heldRefold(
+    figure: OristudioCpFoldedFigureEntry,
+    lineIds: readonly number[]
+  ): Promise<HeldFold> {
+    const picked = await pickedSpotOfLines(lineIds);
+    if (!picked && figure.heldAt === undefined) {
+      return { startingFaceId: figure.startingFaceId ?? 1, heldAt: undefined, reanchor: null };
+    }
+    const heldAt = picked?.point ?? null;
+    return {
+      startingFaceId: await startingFaceFor(lineIds, heldAt),
+      heldAt,
+      reanchor: picked?.reanchor ?? null,
+    };
+  }
+
+  /** What a figure folded as `held` says of it: the face folded from, and how it was chosen (decision 5). */
+  function heldEntry(
+    held: Pick<HeldFold, 'startingFaceId' | 'heldAt'>
+  ): Partial<OristudioCpFoldedFigureEntry> {
+    return {
+      startingFaceId: held.startingFaceId,
+      ...(held.heldAt !== undefined ? { heldAt: held.heldAt } : {}),
+    };
+  }
+
+  /** The re-keyed spots a fold's landing writes (`HeldFold.reanchor`), while they are still the ones it resolved from. */
+  function reanchoredSpots(held: HeldFold): Partial<WorkspaceState> {
+    return held.reanchor && get().oristudioCpHeldSpots === held.reanchor.from
+      ? { oristudioCpHeldSpots: held.reanchor.to }
+      : {};
+  }
+
+  /**
+   * The fold `figure` shows, with its paper scene: its live fold when its
+   * kernel shows the order the figure does; else its source folded again to
+   * it — with its record, restored through the host engine and held whole, or
+   * to its case of Oriedita's search — on a fold of its own, which `release`
+   * lets go. Null when that cannot be made.
+   */
+  async function shownFoldOf(
+    figure: OristudioCpFoldedFigureEntry,
+    document: OristudioCpDocumentSnapshot,
+    model: OristudioCpFoldedFigureModel,
+    runId: number,
+    stop: AbortSignal
+  ): Promise<{
+    source: OristudioCpFoldSource;
+    scene: OristudioCpFoldedPaperScene;
+    release: () => void;
+  } | null> {
+    let source: OristudioCpFoldSource;
+    if (figure.handle !== null) {
+      const handle = figure.handle;
+      source = await getOristudioCpFoldedFigureSource(handle);
+      const kernel = await getOristudioCpFoldedFigureSnapshot(handle);
+      if (figure.snapshot && sameFoldedOrder(kernel, figure.snapshot)) {
+        const scene = await getOristudioCpFoldedFigurePaperScene(handle);
+        return scene ? { source, scene, release: () => {} } : null;
+      }
+    } else {
+      const route = resolveFoldRoute(document, heldFaceLinesOf(document, figure));
+      if (route.kind !== 'flat') return null;
+      // From the face it was folded from, so the fold is the picture it shows.
+      source = await getOristudioCpSelectionFoldSource(route.lineIds, figure.startingFaceId ?? 1);
+    }
+    const record = foldedFigureLayerOrderRecord(figure);
+    let transient: { handle: number; release: () => void } | null;
+    if (record) {
+      const resolution = await resolveLayerOrder(
+        layerOrderSourceOf(source, model),
+        layerOrderRecordToSource(record, EDIT_PAPER_FRAME),
+        undefined,
+        { signal: stop }
+      );
+      // Only the order it was saved with, whole: anything else is another picture.
+      if (
+        resolution.outcome !== 'applied' ||
+        resolution.found.opened_on.kind !== 'held' ||
+        resolution.found.opened_on.ignored !== 0
+      ) {
+        return null;
+      }
+      const folded = await foldOristudioCpWithOrder(
+        source,
+        resolution.applied.relations,
+        model,
+        runId
+      );
+      if (folded.status !== 'folded') return null;
+      const release = adoptTransientFoldedFigureHandle(folded.handle);
+      if (folded.snapshot.outcome !== 'Solved') {
+        release();
+        return null;
+      }
+      transient = { handle: folded.handle, release };
+    } else {
+      transient = await ownLayerOrderFold(source, model, foldedFigureCurrentCase(figure), runId);
+    }
+    if (!transient) return null;
+    let scene: OristudioCpFoldedPaperScene | null;
+    try {
+      scene = await getOristudioCpFoldedFigurePaperScene(transient.handle);
+    } catch (error) {
+      transient.release();
+      throw error;
+    }
+    if (scene) return { source, scene, release: transient.release };
+    transient.release();
+    return null;
+  }
+
+  /**
+   * A record of no constraints of the order `scene` shows, for a figure that
+   * had none, restored on `source` (the re-held one) by the host engine and
+   * saved as it saves an Apply's (`heldOrder.ts`) — only when the engine
+   * shows that order exactly, as `relations` seed it; otherwise why there is
+   * none ({@link ShownOrderRecord}).
+   */
+  async function shownOrderRecordOn(
+    source: OristudioCpFoldSource,
+    model: OristudioCpFoldedFigureModel,
+    scene: OristudioCpFoldedPaperScene,
+    relations: Uint32Array,
+    stop: AbortSignal
+  ): Promise<ShownOrderRecord> {
+    const seed = shownOrderRecord(scene);
+    if (!seed) return { kind: 'unrecorded' };
+    const resolution = await resolveLayerOrder(
+      layerOrderSourceOf(source, model),
+      layerOrderRecordToSource(seed, EDIT_PAPER_FRAME),
+      undefined,
+      { signal: stop }
+    );
+    if (resolution.outcome === 'cancelled') return { kind: 'stopped' };
+    if (resolution.outcome === 'lost') return { kind: 'lost', cause: resolution.cause };
+    if (
+      resolution.outcome !== 'applied' ||
+      !sameRelations(resolution.applied.relations, relations)
+    ) {
+      return { kind: 'unrecorded' };
+    }
+    const kept = foldedFigureLayerOrder(
+      layerOrderRecordFromSource(resolution.record, EDIT_PAPER_FRAME)
+    );
+    return kept.ok ? { kind: 'kept', layerOrder: kept.layerOrder } : { kind: 'unrecorded' };
+  }
+
+  /** Whether `figure`'s fold may have another order than the one it shows: not when its search proved it the only one. */
+  function hasOtherOrders(figure: OristudioCpFoldedFigureEntry): boolean {
+    const frontier = foldedFigureFrontier(figure);
+    return !(frontier.complete && frontier.cases <= 1);
+  }
+
+  /** The side a re-based figure shows, held by a face across the paper or not, for its picture to stay put. */
+  function sideHeldBy(
+    state: OristudioCpFoldedFigureModel['state'],
+    otherSide: boolean
+  ): OristudioCpFoldedFigureModel['state'] {
+    if (!otherSide) return state;
+    if (state === 'Front0') return 'Back1';
+    if (state === 'Back1') return 'Front0';
+    return state;
+  }
+
+  /**
+   * Where a re-held figure sits, given its new picture (`heldPose.ts`): its
+   * pose started over at its box's centre, turned to `resetRotation`; or
+   * re-based on the fit of its new scene onto the one before, so its picture
+   * does not move — at its centre and turn, when no fit can be made.
+   */
+  function reheldPlacement(
+    figure: OristudioCpFoldedFigureEntry,
+    renderSnapshot: OristudioCpFoldedRenderSnapshot | null,
+    pose:
+      | { kind: 'reset'; rotation: number }
+      | {
+          kind: 'keep';
+          before: OristudioCpFoldedPaperScene | null;
+          after: OristudioCpFoldedPaperScene | null;
+        }
+  ): FoldedFigurePlacement {
+    const pivotBefore = foldedFigurePivot(figure);
+    const pivotAfter = foldedFigurePivot({ renderSnapshot, scene: null, frameRadius: null });
+    if (pose.kind === 'reset')
+      return placementKeepingCentre(figure.placement, pivotBefore, pivotAfter, pose.rotation);
+    const fit = pose.before && pose.after ? foldedPictureFit(pose.before, pose.after) : null;
+    return fit
+      ? rebasedPlacement(figure.placement, pivotBefore, pivotAfter, fit)
+      : placementKeepingCentre(
+          figure.placement,
+          pivotBefore,
+          pivotAfter,
+          figure.placement.rotation
+        );
+  }
+
+  /**
+   * Hold flat figure `figure` still by the face under `spot` (null: the
+   * middle of its paper), keeping the order it shows (D6): its fold made
+   * again from that face through the kernel (`holdOristudioCpFoldSourceAt`,
+   * the digest recomputed), seeded with the order on screen, every pair
+   * swapped when the face lies across the paper. Its record stays; a figure
+   * with none whose fold may have another order gets one of no constraints
+   * of the order shown, made by the host engine. When that record cannot be
+   * made the re-hold is refused and the figure keeps its face: drawn without
+   * one, its reopen, Refold and Another solution would fold the new face's
+   * own order (Zach, 2026-12-01: "Refuse the pick"). A figure with no layer
+   * order (drawn see-through) is folded from that face as Fold folds.
+   *
+   * `pose`: `reset` starts the pose over (D5: Front, turned to `rotation`,
+   * its box's centre kept) and selects it; `keep` re-bases its placement so
+   * its picture does not move, and selects nothing. The figure records the
+   * spot (`heldAt`) and the face. No entry of its own: its caller's bracket.
+   */
+  async function reholdFoldedFigure(
+    figure: OristudioCpFoldedFigureEntry,
+    spot: Point | null,
+    pose: { kind: 'reset'; rotation: number } | { kind: 'keep' }
+  ): Promise<FigureRehold> {
+    const document = get().oristudioCpDocument?.document;
+    const snapshot = figure.snapshot;
+    if (!document || !snapshot || (figure.folded3d ?? null) !== null || figure.status !== 'ready') {
+      return { status: 'refused', reason: 'not-ready' };
+    }
+    const model = snapshot.model;
+    const select = pose.kind === 'reset';
+    const landing = foldLanding(figure.id, figure.handle);
+    // An entry taken while it folds reads the figure as it was before the press.
+    const atRest = holdFoldedFigureAtRest(figure);
+    set({
+      oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
+        candidate.id === figure.id ? { ...candidate, status: 'loading' } : candidate
+      ),
+      oristudioCpError: null,
+    });
+    let release = () => {};
+    let handle: number | null = null;
+    const giveBack = async () => {
+      if (handle !== null) await freeOristudioCpFoldedFigure(handle).catch(() => {});
+      handle = null;
+    };
+    try {
+      const made = await withFoldInFlight('layer-order', async (runId, stop) => {
+        const route = resolveFoldRoute(document, heldFaceLinesOf(document, figure));
+        if (route.kind !== 'flat') return null;
+        const ordered = foldedFigureHasLayerOrder(figure) === true;
+        const shown = ordered ? await shownFoldOf(figure, document, model, runId, stop) : null;
+        if (ordered && !shown) return null;
+        if (shown) release = shown.release;
+        // A see-through figure's creases from its own face, so the face ids are of the fold made below.
+        const from =
+          shown?.source ??
+          (await getOristudioCpSelectionFoldSource(route.lineIds, figure.startingFaceId ?? 1));
+        const held = await holdOristudioCpFoldSourceAt(from, spot);
+        if (!held) return null;
+        const nextModel: OristudioCpFoldedFigureModel = {
+          ...model,
+          state: pose.kind === 'reset' ? 'Front0' : sideHeldBy(model.state, held.other_side),
+        };
+        if (held.source.starting_face_id === from.starting_face_id)
+          return { kind: 'same', held, nextModel } as const;
+        // The picture before, for the re-base.
+        const before =
+          shown?.scene ??
+          (figure.handle !== null
+            ? await getOristudioCpFoldedFigurePaperScene(figure.handle).catch(() => null)
+            : null);
+        if (!shown) {
+          const result = await foldRuntimeOristudioCpDocument(
+            held.source.starting_face_id,
+            'Order5',
+            nextModel,
+            route.lineIds,
+            runId
+          );
+          handle = result.handle;
+          return { kind: 'plain', held, nextModel, result, before } as const;
+        }
+        const relations = relationsHeldBy(layerOrderSceneRelations(shown.scene), held.other_side);
+        let layerOrder = figure.layerOrder ?? null;
+        // Nothing stacked, or the only order there is: any fold of these creases shows it.
+        if (!layerOrder && relations.length > 0 && hasOtherOrders(figure)) {
+          const recorded = await shownOrderRecordOn(
+            held.source,
+            nextModel,
+            shown.scene,
+            relations,
+            stop
+          );
+          // Never an order nothing folds again: with no record of it, the figure keeps its face.
+          if (recorded.kind !== 'kept') return { kind: 'unkept', why: recorded } as const;
+          layerOrder = recorded.layerOrder;
+        }
+        const result = await foldOristudioCpWithOrder(held.source, relations, nextModel, runId);
+        if (result.status === 'folded') handle = result.handle;
+        return { kind: 'ordered', held, nextModel, result, before, layerOrder } as const;
+      });
+      if (!made) {
+        restorePreviousFigureQuietly(figure);
+        return { status: 'refused', reason: 'not-drawn' };
+      }
+      if (made.kind === 'unkept') {
+        restorePreviousFigureQuietly(figure);
+        const { why } = made;
+        if (why.kind === 'stopped') return { status: 'stopped' };
+        return why.kind === 'lost'
+          ? { status: 'refused', reason: 'layer-order-lost', offline: why.cause === 'load' }
+          : { status: 'refused', reason: 'order-not-kept' };
+      }
+      const entry = heldEntry({ startingFaceId: made.held.source.starting_face_id, heldAt: spot });
+      if (made.kind === 'same') {
+        // The same face: nothing to fold. It follows its sheet now, and starts its pose over when picked on.
+        if (!landing.holds()) return { status: 'stopped' };
+        set({
+          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
+            isAwaitingFold(candidate, figure.id, figure.handle)
+              ? {
+                  ...figure,
+                  ...entry,
+                  ...(pose.kind === 'reset'
+                    ? { placement: { ...figure.placement, rotation: pose.rotation } }
+                    : {}),
+                }
+              : candidate
+          ),
+          dirty: true,
+        });
+        if (made.nextModel.state !== model.state)
+          await get().updateOristudioCpFoldedFigureModel(figure.id, {
+            state: made.nextModel.state,
+          });
+        return { status: 'held', otherSide: made.held.other_side };
+      }
+      // The picture after, for the re-base: the new fold's scene, from the side it was folded to show.
+      const newHandle =
+        made.kind === 'plain'
+          ? made.result.handle
+          : made.result.status === 'folded'
+            ? made.result.handle
+            : null;
+      const after =
+        pose.kind === 'keep' && made.before && newHandle !== null
+          ? await getOristudioCpFoldedFigurePaperScene(newHandle).catch(() => null)
+          : null;
+      const placementOf = (renderSnapshot: OristudioCpFoldedRenderSnapshot | null) =>
+        reheldPlacement(
+          figure,
+          renderSnapshot,
+          pose.kind === 'reset' ? pose : { kind: 'keep', before: made.before, after }
+        );
+      if (made.kind === 'plain') {
+        const { result } = made;
+        const renderSnapshot = await landing.picture(
+          result.handle,
+          figure.displayStyle,
+          foldedFigureIndex(figure.id),
+          select
+        );
+        if (!isDrawableFoldResult(result.snapshot, renderSnapshot)) {
+          await giveBack();
+          restorePreviousFigureQuietly(figure);
+          return { status: 'refused', reason: 'not-drawn' };
+        }
+        adoptFoldedFigureHandle(result.handle);
+        handle = null;
+        set({
+          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
+            candidate.id === figure.id
+              ? {
+                  // A new fold: its live scene supersedes one a file carried.
+                  ...withoutSavedSpreadScene(candidate),
+                  handle: result.handle,
+                  status: 'ready',
+                  snapshot: result.snapshot,
+                  renderSnapshot,
+                  contradiction: result.snapshot.contradiction ?? null,
+                  error: null,
+                  ...entry,
+                  placement: placementOf(renderSnapshot),
+                }
+              : candidate
+          ),
+          oristudioCpError: null,
+          dirty: true,
+        });
+        releaseFoldedFigureHandle(figure.handle);
+        return { status: 'held', otherSide: made.held.other_side };
+      }
+      if (made.result.status !== 'folded') {
+        restorePreviousFigureQuietly(figure);
+        return { status: 'refused', reason: 'not-drawn' };
+      }
+      // The landing frees the fold when it does not draw the order.
+      handle = null;
+      const landed = await landChosenOrderFold(
+        figure,
+        made.result,
+        made.held.source.digest,
+        made.layerOrder ?? null,
+        landing,
+        {
+          projectMessage: 'Held face',
+          select,
+          also: (renderSnapshot) => ({ ...entry, placement: placementOf(renderSnapshot) }),
+        }
+      );
+      if (!landed) {
+        restorePreviousFigureQuietly(figure);
+        return { status: 'refused', reason: 'not-drawn' };
+      }
+      return { status: 'held', otherSide: made.held.other_side };
+    } catch (error) {
+      // Its figure moved on while it folded: the new fold is let go (the landing's own frees itself), and nothing is put back.
+      await giveBack();
+      if (error instanceof FoldMovedOn) return { status: 'stopped' };
+      if (isFoldCancellation(error)) {
+        restorePreviousFigureQuietly(figure);
+        return { status: 'stopped' };
+      }
+      restorePreviousFigure(figure, engineError(error).message);
+      return { status: 'refused', reason: 'not-drawn' };
+    } finally {
+      release();
+      atRest();
+    }
+  }
+
+  /** The figures folded from sheet `sheet` of `index`, but `except`: what a change to its held spot holds again. */
+  function figuresOfSheet(
+    document: OristudioCpDocumentSnapshot,
+    index: CpSheetIndex,
+    sheet: number,
+    except: string
+  ): OristudioCpFoldedFigureEntry[] {
+    return get().oristudioCpFoldedFigures.filter(
+      (candidate) =>
+        candidate.id !== except &&
+        isFoldedFromCurrentCpSourceKind(candidate.sourceKind) &&
+        foldedSheetCreases(document, index, heldFaceLinesOf(document, candidate))?.sheet.id ===
+          sheet
+    );
+  }
+
+  /** The sheets' spots with sheet `creases` holding `spot`, or none (the middle) for null. */
+  function sheetSpotsWith(
+    document: OristudioCpDocumentSnapshot,
+    index: CpSheetIndex,
+    creases: StepCreases,
+    spot: Point | null
+  ): readonly HeldSpotEntry[] {
+    const entries = get().oristudioCpHeldSpots;
+    return spot
+      ? withHeldSpot(document, index, entries, creases.sheet.id, heldSpotFor(creases, spot))
+      : withoutHeldSpot(document, index, entries, creases.sheet.id);
+  }
+
+  /**
+   * Sheet `sheet`'s figures but `except` held by `spot` (null: the middle),
+   * where their pictures are (decision 7); a figure saved before held faces
+   * joins it. A 3D figure, one out of date and one a newer build's layer
+   * order holds take it at their next fold; one whose order shown no record
+   * could be made of keeps its face (`reholdFoldedFigure`). How many were
+   * left so; and
+   * `stopped` when the change they follow did not land: the sheets' spots
+   * the caller set, or the document's figures, were put back meanwhile (an
+   * undo, another document), and the rest were left as they are.
+   */
+  async function holdSheetFigures(
+    sheet: number,
+    spot: Point | null,
+    except: string
+  ): Promise<{ left: number; stopped: boolean }> {
+    // What the caller just set: an undo puts back other spots, and another document other handles.
+    const spots = get().oristudioCpHeldSpots;
+    const epoch = foldedFigureHandleEpoch();
+    const landed = () =>
+      get().oristudioCpHeldSpots === spots && foldedFigureHandleEpoch() === epoch;
+    const document = get().oristudioCpDocument?.document;
+    const index = document
+      ? (peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document)))
+      : null;
+    if (!document || !index) return { left: 0, stopped: !landed() };
+    const figures = figuresOfSheet(document, index, sheet, except);
+    let left = 0;
+    for (const [at, { id }] of figures.entries()) {
+      if (!landed()) return { left: left + figures.length - at, stopped: true };
+      const figure = get().oristudioCpFoldedFigures.find((candidate) => candidate.id === id);
+      const now = get().oristudioCpDocument?.document;
+      if (
+        !figure ||
+        !now ||
+        (figure.folded3d ?? null) !== null ||
+        figure.status !== 'ready' ||
+        heldFaceBlocked(figure) ||
+        isFoldedFigureStale(now, figure)
+      ) {
+        left += 1;
+        continue;
+      }
+      const result = await reholdFoldedFigure(figure, spot, { kind: 'keep' });
+      if (result.status !== 'held') left += 1;
+    }
+    return { left, stopped: !landed() };
+  }
+
+  /**
+   * After the dialog's pin moved and figure `figureId` landed held by the
+   * face picked (decision 8): its sheet — the one its creases `lineIds` lie
+   * on — takes the spot, and its other figures follow, in the same entry.
+   * Lines on no one sheet key no spot. Says so (`held face changed`).
+   */
+  async function settlePinnedSheet(
+    figureId: string,
+    lineIds: readonly number[],
+    spot: Point,
+    via: HeldFaceVia,
+    sideChanged: boolean
+  ): Promise<void> {
+    const document = get().oristudioCpDocument?.document;
+    const index = document
+      ? (peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document)))
+      : null;
+    const creases = document && index ? foldedSheetCreases(document, index, lineIds) : null;
+    if (document && index && creases) {
+      get().setOristudioCpHeldSpots(sheetSpotsWith(document, index, creases, spot));
+      // Undone meanwhile: the change it would say landed did not.
+      if ((await holdSheetFigures(creases.sheet.id, spot, figureId)).stopped) return;
+    }
+    trackHeldFaceChanged({ via, side_changed: sideChanged });
+  }
+
+  /**
+   * Hold figure `figureId`'s sheet by the face under `spot`, or by the middle
+   * for null: `holdOristudioCpSheetFace` and `releaseOristudioCpSheetFace`
+   * (see their docs in `types.ts`).
+   */
+  async function changeSheetHold(
+    figureId: string,
+    spot: Point | null,
+    via: HeldFaceVia
+  ): Promise<OristudioCpHoldOutcome> {
+    const refused = (
+      reason: Exclude<
+        Extract<OristudioCpHoldOutcome, { status: 'refused' }>['reason'],
+        'layer-order-lost'
+      >,
+      message?: string
+    ): OristudioCpHoldOutcome => {
+      if (message)
+        set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
+      return { status: 'refused', reason };
+    };
+    const document = get().oristudioCpDocument?.document;
+    const figure = get().oristudioCpFoldedFigures.find((candidate) => candidate.id === figureId);
+    if (!document || !figure) return refused('no-figure');
+    if ((figure.folded3d ?? null) !== null) return refused('not-flat');
+    if (figure.status !== 'ready' || !figure.snapshot) return refused('not-ready');
+    if (heldFaceBlocked(figure)) return refused('blocked');
+    const route = resolveFoldRoute(document, heldFaceLinesOf(document, figure));
+    if (route.kind !== 'flat') return refused('not-flat');
+    const index = peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document));
+    const creases = index ? foldedSheetCreases(document, index, route.lineIds) : null;
+    if (!index || !creases) return refused('no-sheet', heldFaceNoSheetReason(i18n.t));
+    const before = get().oristudioCpHeldSpots;
+    // The spot is the inside of the face picked (decision 3), never the click, so it never sits on a crease.
+    let at: Point | null = null;
+    if (spot) {
+      let face: Awaited<ReturnType<typeof getOristudioCpStartingFaceAt>>;
+      try {
+        face = await getOristudioCpStartingFaceAt(route.lineIds, spot);
+      } catch (error) {
+        const normalized = engineError(error);
+        set({ oristudioCpError: normalized.message, error: normalized });
+        return { status: 'refused', reason: 'not-drawn' };
+      }
+      if (!face || face.found !== 'spot') return refused('off-paper');
+      at = ringInterior(face.ring) ?? face.point;
+    } else if (
+      figure.heldAt === null &&
+      !heldSpotOfSheet(document, index, creases.sheet.id, before)
+    ) {
+      // Holding the middle already, and its sheet keeps no spot.
+      return { status: 'unchanged' };
+    }
+    const spots = sheetSpotsWith(document, index, creases, at);
+    if (
+      at &&
+      spots === before &&
+      figure.heldAt != null &&
+      figure.heldAt.x === at.x &&
+      figure.heldAt.y === at.y &&
+      figure.placement.rotation === 0 &&
+      foldedFigureModel(figure)?.state === 'Front0' &&
+      !isFoldedFigureStale(document, figure)
+    ) {
+      // The face it holds already, from the spot its sheet keeps, its pose where a pick starts it: nothing to do.
+      return { status: 'unchanged' };
+    }
+    let sideChanged = false;
+    if (isFoldedFigureStale(document, figure)) {
+      // Creases changed since it was folded: a Refold from the new spot, its pose started over.
+      get().setOristudioCpHeldSpots(spots);
+      if (!(await get().refoldOristudioCpFoldedFigure(figure.id))) {
+        get().setOristudioCpHeldSpots(before);
+        return { status: 'refused', reason: 'not-drawn' };
+      }
+      get().setOristudioCpFoldedFigurePlacement(figure.id, { rotation: 0 });
+      const refolded = get().oristudioCpFoldedFigures.find(
+        (candidate) => candidate.id === figure.id
+      );
+      const state = refolded ? foldedFigureModel(refolded)?.state : undefined;
+      if (state && state !== 'Front0')
+        await get().updateOristudioCpFoldedFigureModel(figure.id, { state: 'Front0' });
+    } else {
+      const own = await reholdFoldedFigure(figure, at, { kind: 'reset', rotation: 0 });
+      if (own.status !== 'held') return own;
+      sideChanged = own.otherSide;
+      // Only once the figure picked on is held: a refusal leaves the spot as it was.
+      get().setOristudioCpHeldSpots(spots);
+    }
+    const others = await holdSheetFigures(creases.sheet.id, at, figure.id);
+    // Undone, or another document, while the sheet's other figures were held: the pick did not land.
+    if (others.stopped) return { status: 'stopped' };
+    trackHeldFaceChanged({ via, side_changed: sideChanged });
+    return { status: 'held', sideChanged, left: others.left };
   }
 
   /**
@@ -1355,7 +2156,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * for a figure refolded while flagged as it was, and never for an order
    * chosen with no constraint (D16), where nothing is broken.
    */
-  function trackFigureLayerOrderAttention(was: LayerOrderAttention | null, now: LayerOrderAttention | null): void {
+  function trackFigureLayerOrderAttention(
+    was: LayerOrderAttention | null,
+    now: LayerOrderAttention | null
+  ): void {
     if (!now || now.count === 0 || sameLayerOrderAttention(was, now)) return;
     trackLayerConstraintsNeedAttention(needsAttentionFact('edit_figure', now.count).properties);
   }
@@ -1391,12 +2195,17 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     // Moved on meanwhile (an undo, a Delete, a new document): nothing to keep it on.
     if (!landing.holds()) return false;
     const flagged = foldedFigureLayerOrder(withLayerOrderAttention(held.record, kept.attention));
-    if (!flagged.ok || (flagged.layerOrder.kind === 'record' && flagged.layerOrder.json === held.json)) {
+    if (
+      !flagged.ok ||
+      (flagged.layerOrder.kind === 'record' && flagged.layerOrder.json === held.json)
+    ) {
       restorePreviousFigureQuietly(previous);
     } else {
       set({
         oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
-          isAwaitingFold(candidate, previous.id, previous.handle) ? { ...previous, layerOrder: flagged.layerOrder } : candidate
+          isAwaitingFold(candidate, previous.id, previous.handle)
+            ? { ...previous, layerOrder: flagged.layerOrder }
+            : candidate
         ),
         oristudioCpError: null,
         dirty: true,
@@ -1419,7 +2228,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   ): Partial<OristudioCpFoldedFigureEntry> | null {
     const document = get().oristudioCpDocument?.document;
     if (!document || figure.sourceBounds == null) return null;
-    const route = resolveFoldRoute(document, reselectFoldableLineIds(document, figure.sourceBounds));
+    const route = resolveFoldRoute(
+      document,
+      reselectFoldableLineIds(document, figure.sourceBounds)
+    );
     if (route.kind !== 'flat') return null;
     const provenance = foldedSourceProvenance(
       document,
@@ -1469,9 +2281,14 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       if (handle !== null) await freeOristudioCpFoldedFigure(handle).catch(() => {});
       handle = null;
     };
+    // The face it holds as a Refold resolves it (decision 5); the record is the paper's, so any face's source takes it.
+    const holding = await heldRefold(figure, lineIds);
     try {
       const folded = await withFoldInFlight('refold', async (runId, stop) => {
-        const kernelSource = await getOristudioCpSelectionFoldSource([...lineIds], figure.startingFaceId ?? 1);
+        const kernelSource = await getOristudioCpSelectionFoldSource(
+          [...lineIds],
+          holding.startingFaceId
+        );
         const resolution = await resolveLayerOrder(
           layerOrderSourceOf(kernelSource, model),
           layerOrderRecordToSource(held.record, EDIT_PAPER_FRAME),
@@ -1515,7 +2332,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         case 'applied':
           break;
       }
-      if (!result || result.status === 'refused') return keepFigureLayerOrderFlagged(figure, held, refused(), landing, report);
+      if (!result || result.status === 'refused')
+        return keepFigureLayerOrderFlagged(figure, held, refused(), landing, report);
       handle = result.handle;
       // The digest again, on the new fold: its faces are the ones the order names.
       const digest = await getOristudioCpFoldedFigureDigest(result.handle);
@@ -1523,8 +2341,15 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         await giveBack();
         return keepFigureLayerOrderFlagged(figure, held, refused(), landing, report);
       }
-      const renderSnapshot = await landing.picture(result.handle, figure.displayStyle, foldedFigureIndex(figure.id), true);
-      const shown = foldedFigureLayerOrder(layerOrderRecordFromSource(resolution.record, EDIT_PAPER_FRAME));
+      const renderSnapshot = await landing.picture(
+        result.handle,
+        figure.displayStyle,
+        foldedFigureIndex(figure.id),
+        true
+      );
+      const shown = foldedFigureLayerOrder(
+        layerOrderRecordFromSource(resolution.record, EDIT_PAPER_FRAME)
+      );
       if (!isDrawableFoldResult(result.snapshot, renderSnapshot) || !shown.ok) {
         await giveBack();
         return keepFigureLayerOrderFlagged(figure, held, refused(), landing, report);
@@ -1548,6 +2373,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                 contradiction: result.snapshot.contradiction ?? null,
                 error: null,
                 layerOrder: shown.layerOrder,
+                ...heldEntry(holding),
                 ...foldedSourceProvenance(document, lineIds, scopedLineIds),
               }
             : candidate
@@ -1556,6 +2382,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         oristudioCpError: null,
         dirty: true,
         projectMessage: 'Refolded model',
+        ...reanchoredSpots(holding),
       });
       // Released only once the new fold is in place: history may still hold it.
       releaseFoldedFigureHandle(previousHandle);
@@ -1630,7 +2457,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             'dialogs:foldWarning.spatialMessage',
             'Detected errors in how these creases fold. Continue to fold?'
           )
-        : i18n.t('dialogs:foldWarning.message', 'Detected errors in flat foldability. Continue to fold?'),
+        : i18n.t(
+            'dialogs:foldWarning.message',
+            'Detected errors in flat foldability. Continue to fold?'
+          ),
       optionLabel: i18n.t('dialogs:foldWarning.dontShowAgain', "Don't show this again"),
       confirmLabel: i18n.t('dialogs:common.yes', 'Yes'),
       cancelLabel: i18n.t('dialogs:common.no', 'No'),
@@ -1651,7 +2481,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * folded appearance, but not its saved side -- a new figure always faces
    * front (NEW_FOLDED_FIGURE_SIDE). Undefined for the kernel's own.
    */
-  function newFoldedFigureModel(document: OristudioCpDocumentSnapshot): OristudioCpFoldedFigureModel | undefined {
+  function newFoldedFigureModel(
+    document: OristudioCpDocumentSnapshot
+  ): OristudioCpFoldedFigureModel | undefined {
     const savedModel = foldedFigureModelFromOrieditaMetadata(document.metadata);
     return savedModel ? { ...savedModel, state: NEW_FOLDED_FIGURE_SIDE } : undefined;
   }
@@ -1686,6 +2518,33 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     if (digest === order.source.digest && drawsTheOrder) return result;
     await freeOristudioCpFoldedFigure(result.handle).catch(() => {});
     return null;
+  }
+
+  /**
+   * A new figure's chosen order held by the face the dialog's pin picked
+   * (decision 8): its source held again by the face under `held.spot`
+   * through the kernel (the digest recomputed), the order on screen with
+   * every pair swapped when that face lies across the paper (D6), folded
+   * front up (D5). Null when the creases trace no faces, or the kernel finds
+   * another face under the spot than the one the dialog held and previewed
+   * (a sliver's neighbour), as the figure's own Apply refuses it.
+   */
+  async function reheldChosenOrder(
+    order: OristudioCpFoldWithChosenOrder,
+    held: OristudioCpHeldLanding
+  ): Promise<{ order: OristudioCpFoldWithChosenOrder; otherSide: boolean } | null> {
+    const rehold = await holdOristudioCpFoldSourceAt(kernelFoldSourceOf(order.source), held.spot);
+    if (!rehold || rehold.source.starting_face_id !== held.startingFaceId) return null;
+    const model: OristudioCpFoldedFigureModel = { ...order.source.model, state: 'Front0' };
+    return {
+      order: {
+        ...order,
+        source: layerOrderSourceOf(rehold.source, model),
+        relations: relationsHeldBy(held.relations, rehold.other_side),
+        heldAt: held.spot,
+      },
+      otherSide: rehold.other_side,
+    };
   }
 
   /**
@@ -1729,7 +2588,12 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // are drawn on the paper (`simulationSourceFold`).
       const document = get().oristudioCpDocument!.document;
       const lineIds = document.crease_pattern.line_segments.map((_, index) => index + 1);
-      const source = await simulationSourceFold(document, lineIds, fold, selectCpAuxLinesAreFacets(get()));
+      const source = await simulationSourceFold(
+        document,
+        lineIds,
+        fold,
+        selectCpAuxLinesAreFacets(get())
+      );
       const artifacts = foldArtifactsSimulating(fold, source);
       warnIfFacesWereInferred(fold, artifacts.fold, 'simulate');
       return artifacts;
@@ -1793,10 +2657,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         }
         return foldArtifacts;
       } catch (error) {
-        if (
-          get().foldArtifactRevision === currentRevision &&
-          foldArtifactRequestId === requestId
-        ) {
+        if (get().foldArtifactRevision === currentRevision && foldArtifactRequestId === requestId) {
           set({
             foldArtifacts: null,
             foldArtifactError: engineError(error).message,
@@ -1848,19 +2709,24 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       if (!result) return;
       const { report, snapshot } = result;
       set({
-      ...patchTreemakerDesign(get(), {
-        project: projectFromSnapshot(snapshot, selectProject(get(), designId).title),
-        lastOptimization: report,
-        viewportFitRequestId: options.fitPaperView
-          ? selectDesignViewportFitRequestId(get(), designId) + 1
-          : selectDesignViewportFitRequestId(get(), designId)
-      }, designId),
+        ...patchTreemakerDesign(
+          get(),
+          {
+            project: projectFromSnapshot(snapshot, selectProject(get(), designId).title),
+            lastOptimization: report,
+            viewportFitRequestId: options.fitPaperView
+              ? selectDesignViewportFitRequestId(get(), designId) + 1
+              : selectDesignViewportFitRequestId(get(), designId),
+          },
+          designId
+        ),
         status: report.is_feasible ? 'optimized' : 'needs_optimization',
         error: null,
         ...staleFoldArtifactResourceState(get().foldArtifactRevision),
         oristudioCpLineage: markGeneratedCpLineageStale(get().oristudioCpLineage),
         dirty: true,
-        projectMessage: label});
+        projectMessage: label,
+      });
       get().commitHistoryCheckpoint(checkpoint, label);
       track('optimizer run', { kind, succeeded: true, feasible: report.is_feasible });
     } catch (error) {
@@ -1879,6 +2745,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     oristudioCpRevision: 0,
     oristudioCpFoldedFigures: [],
     oristudioCpActiveFoldedFigureId: null,
+    oristudioCpHeldSpots: NO_HELD_SPOTS,
+    oristudioCpHeldFacePick: null,
     oristudioCpFoldRuns: {},
     oristudioCpViewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
     oristudioCpCamera: null,
@@ -1892,8 +2760,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     ...emptyFoldArtifactResourceState(),
 
     optimizeScale: async () => {
-      await runOptimization('Optimize scale', 'optimize.scale', (api, treeHandle) =>
-        api.optimizeScale(treeHandle),
+      await runOptimization(
+        'Optimize scale',
+        'optimize.scale',
+        (api, treeHandle) => api.optimizeScale(treeHandle),
         { fitPaperView: true }
       );
     },
@@ -2010,7 +2880,6 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       })();
       return ensureEditInFlight;
     },
-
 
     buildCreasePattern: async () => {
       // Addressed write: this action's result belongs to the design it started
@@ -2144,8 +3013,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // BP path drift into two spellings of one operation.
         await get().ensureEditCreasePattern();
         const payload = await kind.sendToEdit(treeHandle, {
-          editGridDivisions:
-            get().oristudioCpDocument?.document.crease_pattern.grid.grid_size ?? 0,
+          editGridDivisions: get().oristudioCpDocument?.document.crease_pattern.grid.grid_size ?? 0,
           title: selectProject(get()).title,
           includeCircles,
         });
@@ -2238,7 +3106,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       const sheet = (await ensureCpSheetIndex(document))?.sheetMadeBy(cpLineIds) ?? null;
       const artifacts =
         (sheet !== null
-          ? await ensureCpSheetSimulationArtifacts(document, sheet, selectCpAuxLinesAreFacets(get()))
+          ? await ensureCpSheetSimulationArtifacts(
+              document,
+              sheet,
+              selectCpAuxLinesAreFacets(get())
+            )
           : null) ??
         get().foldArtifacts ??
         (await get().ensureFoldArtifacts());
@@ -2428,10 +3300,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // refresh that could not resolve its region leaves no entry behind.
       get().recordInlineSimulationHistory(
         get().oristudioCpInlineSimulations,
-        i18n.t(
-          'panels:creasePattern.inlineSimulation.refreshAction',
-          'Rebuild simulation region'
-        )
+        i18n.t('panels:creasePattern.inlineSimulation.refreshAction', 'Rebuild simulation region')
       );
       setInlineSimulationSource(id, { fold, modelKey: `${id}:${revision}` });
       // Rewrites persisted provenance, so it dirties like the others.
@@ -2453,14 +3322,12 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       return true;
     },
 
-
     setOristudioCpCamera: (oristudioCpCamera) => set({ oristudioCpCamera }),
 
     setOristudioCpViewportOption: (key, value) =>
       set({ oristudioCpViewport: { ...get().oristudioCpViewport, [key]: value } }),
 
-    setOristudioCpSelection: (oristudioCpSelection) =>
-      applyCreaseSelection(oristudioCpSelection),
+    setOristudioCpSelection: (oristudioCpSelection) => applyCreaseSelection(oristudioCpSelection),
 
     claimCanvasForCreaseSelection: () => {
       // For selections that arrive from the *kernel* rather than from a click:
@@ -2541,9 +3408,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     setOristudioCpFoldedFigurePlacement: (id, patch) => {
       set({
         oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((figure) =>
-          figure.id === id
-            ? { ...figure, placement: { ...figure.placement, ...patch } }
-            : figure
+          figure.id === id ? { ...figure, placement: { ...figure.placement, ...patch } } : figure
         ),
         dirty: true,
       });
@@ -2584,13 +3449,27 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       const held = figure.spread ?? null;
       const same =
         held === spread ||
-        (held?.kind === 'record' && spread?.kind === 'record' && sameSpread(held.spread, spread.spread)) ||
-        (held?.kind === 'spatial' && spread?.kind === 'spatial' && held.amount === spread.amount && held.version === spread.version);
+        (held?.kind === 'record' &&
+          spread?.kind === 'record' &&
+          sameSpread(held.spread, spread.spread)) ||
+        (held?.kind === 'spatial' &&
+          spread?.kind === 'spatial' &&
+          held.amount === spread.amount &&
+          held.version === spread.version);
       if (same) return true;
       // Editing a figure's spread selects it, as editing its appearance does.
       takeCanvasSelection('folded-figure', {
         oristudioCpFoldedFigures: figures.map((candidate) =>
-          candidate.id === id ? { ...candidate, spread, scene: candidate.folded3d ? reproject3dScene({ ...candidate, spread }, candidate.displayStyle) ?? candidate.scene : candidate.scene } : candidate
+          candidate.id === id
+            ? {
+                ...candidate,
+                spread,
+                scene: candidate.folded3d
+                  ? (reproject3dScene({ ...candidate, spread }, candidate.displayStyle) ??
+                    candidate.scene)
+                  : candidate.scene,
+              }
+            : candidate
         ),
         oristudioCpActiveFoldedFigureId: id,
         dirty: true,
@@ -2632,7 +3511,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // A fold with a chosen order folds what its press folded: when a crease
       // changed or another document opened since, it would fold the old
       // creases into what is open now.
-      if (options.withOrder && foldPressMoved(options.withOrder.press, get())) return refuseMovedPress();
+      if (options.withOrder && foldPressMoved(options.withOrder.press, get()))
+        return refuseMovedPress();
 
       // What the fold is scoped to, before the foldable-colour filter: the
       // refusal dialog resolves a region from these, and a region is matched by
@@ -2659,7 +3539,18 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // A layer order is a flat fold's: these creases fold in 3D now, and the
       // order chosen for them would be drawn on nothing.
       if (withOrder && route.kind !== 'flat') {
-        const message = i18n.t('panels:creasePattern.selectionToolbar.foldWithLayerOrder3d', 'Layer order works on flat folds');
+        const message = i18n.t(
+          'panels:creasePattern.selectionToolbar.foldWithLayerOrder3d',
+          'Layer order works on flat folds'
+        );
+        set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
+        return false;
+      }
+      // A given order is a 3D figure's: a send is a 3D state, so its creases
+      // never route flat, and a flat route here is a caller's mistake.
+      const givenOrder = options.givenOrder;
+      if (givenOrder && route.kind !== 'spatial') {
+        const message = 'A given layer order folds in 3D only';
         set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return false;
       }
@@ -2685,7 +3576,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // this one `fold attempted`. A fold with a layer order the dialog chose
       // says so (`via`), on both.
       const mode: FoldMode = route.kind === 'spatial' ? 'spatial' : 'flat';
-      const via = withOrder ? ({ via: 'layer_order' } as const) : {};
+      const via = withOrder
+        ? ({ via: 'layer_order' } as const)
+        : givenOrder
+          ? ({ via: 'fold_send' } as const)
+          : {};
       track(ANALYTICS_EVENTS.foldAttempted, {
         mode,
         crease_count_bucket: bucketCount(selectedLineIds.length, COUNT_BUCKETS),
@@ -2721,11 +3616,26 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       };
 
       // A fold with a chosen order was asked the pre-fold check at its press,
-      // before the Layer order dialog opened on the same creases.
-      if (!withOrder && !(await confirmFoldDespiteCheck(route.kind === 'spatial'))) {
+      // before the Layer order dialog opened on the same creases. A send's
+      // creases are a state Fold's gate admitted, which is Edit's 3D gate
+      // (fold-3d-folds D0), and the check reads the whole canvas, not them.
+      if (!withOrder && !givenOrder && !(await confirmFoldDespiteCheck(route.kind === 'spatial'))) {
         completed('cancelled');
         return false;
       }
+
+      // The face this fold holds still (build decisions 4–6): its sheet's
+      // picked spot, else the middle of its paper. A fold with a chosen order
+      // folds its source's own face; a caller that names one holds that.
+      const holding: HeldFold = withOrder
+        ? {
+            startingFaceId: withOrder.source.startingFaceId,
+            heldAt: withOrder.heldAt ?? null,
+            reanchor: null,
+          }
+        : options.startingFaceId !== undefined
+          ? { startingFaceId: options.startingFaceId, heldAt: undefined, reanchor: null }
+          : await heldNewFold(selectedLineIds);
 
       const previousActiveId = get().oristudioCpActiveFoldedFigureId;
 
@@ -2740,13 +3650,23 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // shown, because `withFoldInFlight` drives the global "Folding…"
         // indicator.
         try {
+          // A given order names its faces by points on the paper and its
+          // sides by the paper's, so it folds from whichever face is held.
           const result = await withFoldInFlight('fold-3d', (runId) =>
-            fold3dRuntimeOristudioCpDocument(
-              selectedLineIds,
-              options.startingFaceId ?? 1,
-              options.model,
-              runId
-            )
+            givenOrder
+              ? fold3dWithOrderOristudioCpDocument(
+                  selectedLineIds,
+                  holding.startingFaceId,
+                  givenOrder,
+                  options.model,
+                  runId
+                )
+              : fold3dRuntimeOristudioCpDocument(
+                  selectedLineIds,
+                  holding.startingFaceId,
+                  options.model,
+                  runId
+                )
           );
 
           if (result.status === 'refused') {
@@ -2833,7 +3753,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             // agree rather than letting them drift.
             sourceKind: 'generated-3d',
             sourceCpRevision: get().oristudioCpRevision,
-            startingFaceId: options.startingFaceId ?? 1,
+            startingFaceId: holding.startingFaceId,
+            ...heldEntry(holding),
             displayStyle,
             status: 'ready',
             // Exactly one of the two is ever non-null. `folded3d` is the witness
@@ -2856,11 +3777,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             appearance: legacyPaperStyleOverrides(options.model),
             error: null,
             contradiction: null,
-            ...foldedSourceProvenance(
-              oristudioCpDocument.document,
-              selectedLineIds,
-              scopedLineIds
-            ),
+            ...foldedSourceProvenance(oristudioCpDocument.document, selectedLineIds, scopedLineIds),
           };
           // A fresh fold is selected **and focused**, which for a 3D figure has
           // to be one step rather than two.
@@ -2898,6 +3815,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             oristudioCpError: null,
             dirty: true,
             projectMessage: 'Folded model',
+            ...reanchoredSpots(holding),
           });
           refreshFoldedFigureSelectionMarkers(previousActiveId);
           completed(
@@ -2915,8 +3833,20 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             return false;
           }
           // Only a genuine engine failure reaches here: a refusal is a result.
+          // A given order too large for the figure to keep says so as a chosen
+          // one does: it could not be saved as shown, so nothing was folded.
           const normalized = engineError(error);
-          set({ oristudioCpError: normalized.message, error: normalized });
+          const reported =
+            normalized.code === 'fold_3d_given_order_too_large'
+              ? {
+                  ...normalized,
+                  message: i18n.t(
+                    'errors:cp.layerOrderTooLargeToFold',
+                    'This layer order is too large to save with a folded model, so nothing was folded.'
+                  ),
+                }
+              : normalized;
+          set({ oristudioCpError: reported.message, error: reported });
           completed('error');
           return false;
         }
@@ -2932,7 +3862,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         handle: null,
         sourceKind: 'generated-from-current-cp',
         sourceCpRevision,
-        startingFaceId: options.startingFaceId ?? 1,
+        // The face the fold holds still, as it is folded from: a fold with a
+        // chosen order its source's, never 1 by default.
+        startingFaceId: holding.startingFaceId,
+        ...heldEntry(holding),
         displayStyle: 'Paper5',
         status: 'loading',
         snapshot: null,
@@ -2950,7 +3883,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // draft that took the selection was a figure selected for exactly as long
       // as the kernel took, and every selection-driven surface flashed for it.
       // History never stores the draft: an entry taken while it folds reads the list without it.
-      const draftAtRest = holdFoldedPlaceholderAtRest(figureId, get().oristudioCpActiveFoldedFigureId);
+      const draftAtRest = holdFoldedPlaceholderAtRest(
+        figureId,
+        get().oristudioCpActiveFoldedFigureId
+      );
       takeCanvasSelection('none', {
         oristudioCpFoldedFigures: [...get().oristudioCpFoldedFigures, loadingEntry],
         oristudioCpError: null,
@@ -2960,11 +3896,16 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
 
       try {
         const model = options.model ?? newFoldedFigureModel(oristudioCpDocument.document);
+        // The dialog's pin moved (decision 8): its source held by the face picked, with the order on screen.
+        const pinned = withOrder?.held ? await reheldChosenOrder(withOrder, withOrder.held) : null;
+        const chosen = withOrder?.held ? (pinned?.order ?? null) : (withOrder ?? null);
         const result = withOrder
-          ? await withFoldInFlight('layer-order', (runId) => foldWithChosenOrder(withOrder, runId))
+          ? chosen
+            ? await withFoldInFlight('layer-order', (runId) => foldWithChosenOrder(chosen, runId))
+            : null
           : await withFoldInFlight('fold', (runId) =>
               foldRuntimeOristudioCpDocument(
-                options.startingFaceId ?? 1,
+                holding.startingFaceId,
                 options.order ?? 'Order5',
                 model,
                 selectedLineIds,
@@ -2975,7 +3916,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           completed('error');
           return discardFoldedFigureDraft(
             figureId,
-            i18n.t('errors:cp.layerOrderNotFolded', 'Layer order couldn’t fold these creases in this order.')
+            i18n.t(
+              'errors:cp.layerOrderNotFolded',
+              'Layer order couldn’t fold these creases in this order.'
+            )
           );
         }
         const displayStyle = result.snapshot.display_style;
@@ -3046,6 +3990,13 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           // The order the dialog chose, saved as its record; an Apply that
           // changed nothing folds Oriedita's own order, and saves none.
           ...(held?.ok ? { layerOrder: held.layerOrder } : {}),
+          // Held by the face the dialog's pin picked (decision 8): that face, and its spot.
+          ...(pinned
+            ? heldEntry({
+                startingFaceId: pinned.order.source.startingFaceId,
+                heldAt: pinned.order.heldAt ?? null,
+              })
+            : {}),
         };
         // A fresh flat fold is not selected. Selecting it would put delete-key
         // focus on the new figure the moment it appears, and the folded-figure
@@ -3074,12 +4025,23 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           oristudioCpError: null,
           dirty: true,
           projectMessage: 'Folded model',
+          ...reanchoredSpots(holding),
         });
         // `takeCanvasSelection('none')` already redrew the released figure's marker.
         completed(
           contradiction ? 'contradiction' : foldVerdictForOutcome(result.snapshot),
           result.snapshot.discovered_fold_cases
         );
+        // A pin moved in the dialog: the sheet takes its spot, and its other figures follow, in this entry.
+        if (withOrder?.held && pinned) {
+          await settlePinnedSheet(
+            figureId,
+            selectedLineIds,
+            withOrder.held.spot,
+            'dialog_edit_pattern',
+            pinned.otherSide
+          ).catch((error: unknown) => reportError(error, { surface: 'held-face:sheet' }));
+        }
         return true;
       } catch (error) {
         // Undone, or deleted, while it folded: nothing to land on, and nothing to put back.
@@ -3168,7 +4130,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // constrained figure steps through the solutions that fit them instead
       // (`stepOristudioCpFigureLayerOrder`), and a newer build's is its own.
       if (foldedFigureLayerOrderHold(figure) !== null) {
-        const message = 'A folded model with layer constraints steps through the solutions that fit them';
+        const message =
+          'A folded model with layer constraints steps through the solutions that fit them';
         set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return false;
       }
@@ -3325,7 +4288,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }
       // As Another solution: a chosen order is no case of Oriedita's search.
       if (foldedFigureLayerOrderHold(figure) !== null) {
-        const message = 'A folded model with layer constraints steps through the solutions that fit them';
+        const message =
+          'A folded model with layer constraints steps through the solutions that fit them';
         set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return false;
       }
@@ -3721,10 +4685,16 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }
       if (refoldRoute.kind === 'spatial') {
         try {
+          // A 3D Refold holds its sheet's spot as a flat one does (decision 9).
+          const holding = await heldRefold(figure, refoldRoute.lineIds);
+          // Edit's own search, also for a figure whose order came with its
+          // creases (a 3D Send to Edit): Refold is offered only once the
+          // creases changed, and that order described the creases sent. The
+          // new snapshot carries no `given_order`, so the figure lets it go.
           const result = await withFoldInFlight('refold-3d', (runId) =>
             fold3dRuntimeOristudioCpDocument(
               refoldRoute.lineIds,
-              figure.startingFaceId ?? 1,
+              holding.startingFaceId,
               figure.folded3d?.model,
               runId
             )
@@ -3734,10 +4704,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             // a refold can be triggered in the background by a stale figure, and
             // a background action must not raise a modal. The old figure is
             // still a valid picture of the creases it was folded from.
-            return restorePreviousFigure(
-              figure,
-              fold3dRefusalMessage(i18n.t, result.refusal)
-            );
+            return restorePreviousFigure(figure, fold3dRefusalMessage(i18n.t, result.refusal));
           }
           landing.check(result.handle);
           const camera = defaultFolded3dCamera(result.render, result.snapshot.model.state);
@@ -3781,6 +4748,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                     sourceCpRevision: get().oristudioCpRevision,
                     contradiction: null,
                     error: null,
+                    ...heldEntry(holding),
                     ...foldedSourceProvenance(
                       oristudioCpDocument.document,
                       refoldRoute.lineIds,
@@ -3793,10 +4761,14 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             oristudioCpError: null,
             dirty: true,
             projectMessage: 'Refolded model',
+            ...reanchoredSpots(holding),
           });
           releaseFoldedFigureHandle(previousHandle);
           if (layerOrder?.kind === 'record' && figure.layerOrder?.kind === 'record') {
-            trackFigureLayerOrderAttention(figure.layerOrder.record.attention ?? null, layerOrder.record.attention ?? null);
+            trackFigureLayerOrderAttention(
+              figure.layerOrder.record.attention ?? null,
+              layerOrder.record.attention ?? null
+            );
           }
           return true;
         } catch (error) {
@@ -3825,9 +4797,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }
 
       try {
+        // Its sheet's spot, the middle, or — saved before held faces — its own face (decision 5).
+        const holding = await heldRefold(figure, refoldRoute.lineIds);
         const result = await withFoldInFlight('refold', (runId) =>
           foldRuntimeOristudioCpDocument(
-            figure.startingFaceId ?? 1,
+            holding.startingFaceId,
             'Order5',
             figure.snapshot?.model,
             refoldRoute.lineIds,
@@ -3873,13 +4847,15 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                   sourceCpRevision: get().oristudioCpRevision,
                   contradiction: result.snapshot.contradiction ?? null,
                   error: null,
+                  // The face it was folded from now, and how it was chosen.
+                  ...heldEntry(holding),
                   // Re-baseline against what was actually folded, so the figure
                   // reads as up to date until the creases move again.
                   ...foldedSourceProvenance(
-                      oristudioCpDocument.document,
-                      refoldRoute.lineIds,
-                      scopedRefoldLineIds
-                    ),
+                    oristudioCpDocument.document,
+                    refoldRoute.lineIds,
+                    scopedRefoldLineIds
+                  ),
                 }
               : candidate
           ),
@@ -3887,6 +4863,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           oristudioCpError: null,
           dirty: true,
           projectMessage: 'Refolded model',
+          ...reanchoredSpots(holding),
         });
         // Released only after the new handle is in place: the old one may still
         // be referenced by history entries, and releasing early would free a
@@ -3986,7 +4963,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       const abandon = async (handle: number | null): Promise<false> => {
         if (handle !== null) await freeOristudioCpFoldedFigure(handle).catch(() => {});
         if (options?.pending && foldedFigureHandleEpoch() === epoch) setStatus('ready');
-        track(ANALYTICS_EVENTS.foldedFigureRehydrated, { trigger, outcome: 'refused', mode: 'spatial' });
+        track(ANALYTICS_EVENTS.foldedFigureRehydrated, {
+          trigger,
+          outcome: 'refused',
+          mode: 'spatial',
+        });
         return false;
       };
 
@@ -4002,12 +4983,26 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // was about to come back. Unbound rather than `BACKGROUND`, because the
         // kernel skips its rollback snapshot only when nothing is bound, and
         // this loop takes one per replay step on load.
-        const result = await fold3dRuntimeOristudioCpDocument(
-          route.lineIds,
-          figure.startingFaceId ?? 1,
-          figure.folded3d?.model,
-          FOLD_RUN_NONE
-        );
+        // A figure whose order was given with its creases (a 3D Send to Edit)
+        // folds with that order again, never with a search's, or it would
+        // come back showing an order nobody sent. The snapshot keeps it as
+        // compact JSON; text that does not read throws, and the figure stays
+        // as it was.
+        const givenOrder = figure.folded3d?.given_order;
+        const result = givenOrder
+          ? await fold3dWithOrderOristudioCpDocument(
+              route.lineIds,
+              figure.startingFaceId ?? 1,
+              JSON.parse(givenOrder) as OristudioCpFold3dGivenOrder,
+              figure.folded3d?.model,
+              FOLD_RUN_NONE
+            )
+          : await fold3dRuntimeOristudioCpDocument(
+              route.lineIds,
+              figure.startingFaceId ?? 1,
+              figure.folded3d?.model,
+              FOLD_RUN_NONE
+            );
         if (result.status === 'refused') return await abandon(null);
         handle = result.handle;
 
@@ -4062,7 +5057,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           // Nothing about the document changed; a figure that could not be
           // turned now can be.
         });
-        track(ANALYTICS_EVENTS.foldedFigureRehydrated, { trigger, outcome: 'adopted', mode: 'spatial' });
+        track(ANALYTICS_EVENTS.foldedFigureRehydrated, {
+          trigger,
+          outcome: 'adopted',
+          mode: 'spatial',
+        });
         return true;
       } catch {
         // Silent by design. A background rehydrate that fails leaves a figure
@@ -4097,7 +5096,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         handle: null,
         sourceKind: source.sourceKind,
         sourceCpRevision: source.sourceCpRevision,
+        // The kernel clones the session: the same face, held the same way.
         startingFaceId: source.startingFaceId,
+        ...(source.heldAt !== undefined ? { heldAt: source.heldAt } : {}),
         displayStyle: source.displayStyle,
         status: 'loading',
         snapshot: null,
@@ -4129,7 +5130,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       const landing = foldLanding(figureId, null);
       // History never stores the placeholder, nor stores it as the selection, which the copy
       // takes now: an entry taken meanwhile reads the list without it, and what was selected before.
-      const placeholderAtRest = holdFoldedPlaceholderAtRest(figureId, get().oristudioCpActiveFoldedFigureId);
+      const placeholderAtRest = holdFoldedPlaceholderAtRest(
+        figureId,
+        get().oristudioCpActiveFoldedFigureId
+      );
       takeCanvasSelection('folded-figure', {
         oristudioCpFoldedFigures: [...get().oristudioCpFoldedFigures, loadingEntry],
         oristudioCpActiveFoldedFigureId: figureId,
@@ -4303,7 +5307,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
        * release lets it go — not across a document replaced while the dialog
        * was open, whose next fold may have its slot.
        */
-      async function readyOn(own: { handle: number; release: () => void }, source: OristudioCpFoldSource) {
+      async function readyOn(
+        own: { handle: number; release: () => void },
+        source: OristudioCpFoldSource
+      ) {
         try {
           const shown = await getOristudioCpFoldedFigurePaperScene(own.handle);
           return ready(source, shown, async () => own.release());
@@ -4340,11 +5347,21 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           reselectSourceLineIds(document, figure.sourceBounds)
         );
         try {
-          const refold = { sourceFingerprint: sourceFingerprint ?? null };
-          const source = await getOristudioCpSelectionFoldSource(route.lineIds, figure.startingFaceId ?? 1);
+          // Held as its Refold would hold it (decision 5), so an untouched Apply is that Refold.
+          const holding = await heldRefold(figure, route.lineIds);
+          const refold: OristudioCpFigureLayerOrderRefold = {
+            sourceFingerprint: sourceFingerprint ?? null,
+            ...(holding.heldAt !== undefined ? { heldAt: holding.heldAt } : {}),
+          };
+          const source = await getOristudioCpSelectionFoldSource(
+            route.lineIds,
+            holding.startingFaceId
+          );
           if (record) return { ...ready(source, null), refold };
           // No record: the first order of Oriedita's search, which a plain Refold draws.
-          const own = await withFoldInFlight('layer-order', (runId) => ownLayerOrderFold(source, model, 1, runId));
+          const own = await withFoldInFlight('layer-order', (runId) =>
+            ownLayerOrderFold(source, model, 1, runId)
+          );
           return { ...(own ? await readyOn(own, source) : ready(source, null)), refold };
         } catch (error) {
           if (isFoldCancellation(error)) return { status: 'unavailable', reason: 'cancelled' };
@@ -4385,10 +5402,17 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         };
         let source: OristudioCpFoldSource | null = null;
         try {
-          const kernelSource = await getOristudioCpSelectionFoldSource(route.lineIds, figure.startingFaceId ?? 1);
+          const kernelSource = await getOristudioCpSelectionFoldSource(
+            route.lineIds,
+            figure.startingFaceId ?? 1
+          );
           source = kernelSource;
           const folded = await withFoldInFlight('layer-order', async (runId, stop) => {
-            if (!record) return { kind: 'own', own: await ownLayerOrderFold(kernelSource, model, target, runId) } as const;
+            if (!record)
+              return {
+                kind: 'own',
+                own: await ownLayerOrderFold(kernelSource, model, target, runId),
+              } as const;
             const resolution = await resolveLayerOrder(
               layerOrderSourceOf(kernelSource, model),
               layerOrderRecordToSource(record, EDIT_PAPER_FRAME),
@@ -4408,7 +5432,12 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             ) {
               return { kind: 'source' } as const;
             }
-            const result = await foldOristudioCpWithOrder(kernelSource, resolution.applied.relations, model, runId);
+            const result = await foldOristudioCpWithOrder(
+              kernelSource,
+              resolution.applied.relations,
+              model,
+              runId
+            );
             if (result.status !== 'folded') return { kind: 'source' } as const;
             // The count holds it from here; every way out lets go through it.
             const release = adoptTransientFoldedFigureHandle(result.handle);
@@ -4416,7 +5445,12 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
               release();
               return { kind: 'source' } as const;
             }
-            return { kind: 'adopt', handle: result.handle, snapshot: result.snapshot, release } as const;
+            return {
+              kind: 'adopt',
+              handle: result.handle,
+              snapshot: result.snapshot,
+              release,
+            } as const;
           });
 
           switch (folded.kind) {
@@ -4428,10 +5462,16 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
               return { status: 'unavailable', reason: 'unavailable' };
             case 'own':
               putBack();
-              return folded.own === null ? ready(kernelSource, null) : await readyOn(folded.own, kernelSource);
+              return folded.own === null
+                ? ready(kernelSource, null)
+                : await readyOn(folded.own, kernelSource);
             case 'source':
               putBack();
-              track(ANALYTICS_EVENTS.foldedFigureRehydrated, { trigger: 'press', outcome: 'refused', mode: 'flat' });
+              track(ANALYTICS_EVENTS.foldedFigureRehydrated, {
+                trigger: 'press',
+                outcome: 'refused',
+                mode: 'flat',
+              });
               return ready(kernelSource, null);
             case 'adopt': {
               // Read before it is the figure's, so a failure leaves nothing adopted.
@@ -4441,7 +5481,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
               } catch {
                 folded.release();
                 putBack();
-                track(ANALYTICS_EVENTS.foldedFigureRehydrated, { trigger: 'press', outcome: 'refused', mode: 'flat' });
+                track(ANALYTICS_EVENTS.foldedFigureRehydrated, {
+                  trigger: 'press',
+                  outcome: 'refused',
+                  mode: 'flat',
+                });
                 return ready(kernelSource, null);
               }
               // Torn down, deleted, undone or given a fold by another path while this folded.
@@ -4468,7 +5512,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                     : candidate
                 ),
               });
-              track(ANALYTICS_EVENTS.foldedFigureRehydrated, { trigger: 'press', outcome: 'adopted', mode: 'flat' });
+              track(ANALYTICS_EVENTS.foldedFigureRehydrated, {
+                trigger: 'press',
+                outcome: 'adopted',
+                mode: 'flat',
+              });
               return ready(kernelSource, shown);
             }
           }
@@ -4499,7 +5547,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return false;
       }
-      const held = foldedFigureLayerOrder(layerOrderRecordFromSource(applied.record, EDIT_PAPER_FRAME));
+      const held = foldedFigureLayerOrder(
+        layerOrderRecordFromSource(applied.record, EDIT_PAPER_FRAME)
+      );
       if (!held.ok) {
         const message = i18n.t(
           'errors:cp.layerOrderTooLarge',
@@ -4508,11 +5558,15 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return false;
       }
+      // The dialog's pin moved (decision 8 of `implementation-plans/hold-still-face.md`).
+      const pin = options?.held;
       // An Apply that changed nothing writes nothing (D16): the order the
       // figure shows was given, and this is the record it was given with. One
-      // that refolds a figure whose creases changed always changes its picture.
+      // that refolds a figure whose creases changed always changes its picture,
+      // and one whose pin moved holds another face.
       if (
         !refold &&
+        !pin &&
         figure.handle !== null &&
         figure.snapshot?.shown_order === 'given' &&
         figure.layerOrder?.kind === 'record' &&
@@ -4522,9 +5576,13 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         return false;
       }
       const notApplied = () =>
-        i18n.t('errors:cp.layerOrderNotApplied', 'Layer order couldn’t apply this order to {{name}}. Its picture is unchanged.', {
-          name: figure.title,
-        });
+        i18n.t(
+          'errors:cp.layerOrderNotApplied',
+          'Layer order couldn’t apply this order to {{name}}. Its picture is unchanged.',
+          {
+            name: figure.title,
+          }
+        );
 
       // It lands only on the figure as this marks it, still holding its fold:
       // not after an undo, a Delete or a new document took it (`foldLanding.ts`).
@@ -4540,24 +5598,87 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
 
       try {
         // Exactly the segments the dialog analysed, never lines reselected from
-        // the document, whose order can renumber faces (approach 4).
+        // the document, whose order can renumber faces (approach 4); with a
+        // moved pin, held by the face picked through the kernel (its digest
+        // recomputed), the order on screen kept (D6), front up (D5).
+        const pinned = pin
+          ? await holdOristudioCpFoldSourceAt(kernelFoldSourceOf(applied.source), pin.spot)
+          : null;
+        // No faces under the spot, or another face than the one the dialog held (a sliver's neighbour): nothing changes.
+        if (pin && (!pinned || pinned.source.starting_face_id !== pin.startingFaceId)) {
+          return restorePreviousFigure(figure, notApplied());
+        }
+        const source = pinned ? pinned.source : kernelFoldSourceOf(applied.source);
+        const relations =
+          pin && pinned ? relationsHeldBy(pin.relations, pinned.other_side) : applied.relations;
+        const foldModel: OristudioCpFoldedFigureModel = pinned
+          ? { ...model, state: 'Front0' }
+          : model;
         const result = await withFoldInFlight('layer-order', (runId) =>
-          foldOristudioCpWithOrder(kernelFoldSourceOf(applied.source), applied.relations, model, runId)
+          foldOristudioCpWithOrder(source, relations, foldModel, runId)
         );
         if (result.status === 'refused') return restorePreviousFigure(figure, notApplied());
         // A record a reload detached, shown for review, is taken up by this Apply: the save drops its entry.
         const detached = foldedFigureDetachedLayerOrder(figure) ? figure.detachedLayerOrder : null;
-        const landed = await landChosenOrderFold(figure, result, applied.source.digest, held.layerOrder, landing, {
-          projectMessage: refold ? 'Refolded model' : 'Set layer order',
-          also: () => ({
-            ...(detached ? { detachedLayerOrder: { ...detached, settled: 'reattached' as const } } : {}),
-            // Its refold, as Refold leaves a figure: flat, of the current creases,
-            // a 3D one whose creases fold flat again included.
-            ...(refold ? { folded3d: null, camera: null, sourceKind: 'generated-from-current-cp' as const } : {}),
-            ...((refold ? refoldedProvenance(figure, refold) : null) ?? {}),
-          }),
-        });
-        return landed || restorePreviousFigure(figure, notApplied());
+        const landed = await landChosenOrderFold(
+          figure,
+          result,
+          source.digest,
+          held.layerOrder,
+          landing,
+          {
+            projectMessage: refold ? 'Refolded model' : 'Set layer order',
+            also: (renderSnapshot) => ({
+              ...(detached
+                ? { detachedLayerOrder: { ...detached, settled: 'reattached' as const } }
+                : {}),
+              // Its refold, as Refold leaves a figure: flat, of the current creases,
+              // a 3D one whose creases fold flat again included.
+              ...(refold
+                ? { folded3d: null, camera: null, sourceKind: 'generated-from-current-cp' as const }
+                : {}),
+              ...((refold ? refoldedProvenance(figure, refold) : null) ?? {}),
+              // The face it holds: the one the pin picked, its pose started over
+              // at the dialog's turn and its box's centre (D5); or as its Refold
+              // resolved it, the opening's.
+              ...(pin && pinned
+                ? {
+                    ...heldEntry({
+                      startingFaceId: pinned.source.starting_face_id,
+                      heldAt: pin.spot,
+                    }),
+                    placement: reheldPlacement(figure, renderSnapshot, {
+                      kind: 'reset',
+                      rotation:
+                        pin.turnDeg === undefined
+                          ? 0
+                          : // The look's turn solved for the figure's own (`figureRotationForTurn`).
+                            degreesToRadians(pin.turnDeg) -
+                            (get().oristudioCpCamera?.rotation ?? 0),
+                    }),
+                  }
+                : refold
+                  ? heldEntry({
+                      startingFaceId: applied.source.startingFaceId,
+                      heldAt: refold.heldAt,
+                    })
+                  : {}),
+            }),
+          }
+        );
+        if (!landed) return restorePreviousFigure(figure, notApplied());
+        // The pin's sheet takes its spot, and its other figures follow, in this entry (decision 7).
+        const document = get().oristudioCpDocument?.document;
+        if (pin && pinned && document) {
+          await settlePinnedSheet(
+            figure.id,
+            heldFaceLinesOf(document, figure),
+            pin.spot,
+            'dialog_edit_figure',
+            pinned.other_side
+          ).catch((error: unknown) => reportError(error, { surface: 'held-face:sheet' }));
+        }
+        return true;
       } catch (error) {
         // Its figure moved on while it folded: the new fold is gone, and there is nothing to put back.
         if (error instanceof FoldMovedOn) return false;
@@ -4646,7 +5767,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           { name: figure.title }
         );
         if (folded.status === 'refused') return notDrawn(notApplied);
-        const held = foldedFigureLayerOrder(layerOrderRecordFromSource(answer.applied.record, EDIT_PAPER_FRAME));
+        const held = foldedFigureLayerOrder(
+          layerOrderRecordFromSource(answer.applied.record, EDIT_PAPER_FRAME)
+        );
         if (!held.ok || held.layerOrder.kind !== 'record') {
           // Past what a figure can save: the press says so, as for the engine's own refusal.
           await freeOristudioCpFoldedFigure(folded.handle).catch(() => {});
@@ -4654,10 +5777,17 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           return { status: 'too-large' };
         }
         const { json } = held.layerOrder;
-        const landed = await landChosenOrderFold(figure, folded, answer.applied.source.digest, held.layerOrder, landing, {
-          projectMessage: 'Advanced folded model',
-          onLanding: (handle) => turn.landed(handle, json),
-        });
+        const landed = await landChosenOrderFold(
+          figure,
+          folded,
+          answer.applied.source.digest,
+          held.layerOrder,
+          landing,
+          {
+            projectMessage: 'Advanced folded model',
+            onLanding: (handle) => turn.landed(handle, json),
+          }
+        );
         if (!landed) return notDrawn(notApplied);
         track(ANALYTICS_EVENTS.foldSolutionCycled, {
           direction,
@@ -4683,6 +5813,27 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }
     },
 
+    setOristudioCpHeldSpots: (next) => {
+      if (next === get().oristudioCpHeldSpots) return;
+      set({ oristudioCpHeldSpots: next, dirty: true });
+    },
+
+    armOristudioCpHeldFacePick: (figureId) => {
+      const figure = get().oristudioCpFoldedFigures.find((candidate) => candidate.id === figureId);
+      // The face under the pointer was another pick's, if any.
+      setHeldFacePickHover(null);
+      set({ oristudioCpHeldFacePick: { figureId, handle: figure?.handle ?? null } });
+    },
+
+    disarmOristudioCpHeldFacePick: () => {
+      setHeldFacePickHover(null);
+      if (get().oristudioCpHeldFacePick !== null) set({ oristudioCpHeldFacePick: null });
+    },
+
+    holdOristudioCpSheetFace: (figureId, spot, { via }) => changeSheetHold(figureId, spot, via),
+
+    releaseOristudioCpSheetFace: (figureId, { via }) => changeSheetHold(figureId, null, via),
+
     dismissOristudioCpFigureDetachedLayerOrder: (id) => {
       const figure = get().oristudioCpFoldedFigures.find((candidate) => candidate.id === id);
       const shown = figure ? foldedFigureDetachedLayerOrder(figure) : null;
@@ -4696,7 +5847,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         ),
         dirty: true,
       });
-      trackLayerConstraintsDismissed(dismissedFact('edit_figure', shown.constraints.length).properties);
+      trackLayerConstraintsDismissed(
+        dismissedFact('edit_figure', shown.constraints.length).properties
+      );
       return true;
     },
 
@@ -4709,15 +5862,18 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         reason: Extract<OristudioCpSelectionLayerOrderOpening, { status: 'unavailable' }>['reason'],
         message?: string
       ): OristudioCpSelectionLayerOrderOpening => {
-        if (message) set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
+        if (message)
+          set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return { status: 'unavailable', reason };
       };
-      if (!oristudioCpDocument) return refuse('blocked', 'No editable crease-pattern document is loaded');
+      if (!oristudioCpDocument)
+        return refuse('blocked', 'No editable crease-pattern document is loaded');
       // What the press found open, checked again before the dialog opens and before Apply writes.
       const press = markFoldPress(get());
       // The same routing a fold makes, on the same scoped ids.
       const route = resolveFoldRoute(oristudioCpDocument.document, scopedLineIds);
-      if (route.kind === 'none') return refuse('blocked', 'Select one or more foldable crease-pattern lines first');
+      if (route.kind === 'none')
+        return refuse('blocked', 'Select one or more foldable crease-pattern lines first');
       // A layer order is a flat fold's (D2); the selection toolbar says so before a press.
       if (route.kind === 'spatial') return refuse('spatial');
       // One press at a time, from the press until its dialog has closed and its Apply folded.
@@ -4731,18 +5887,30 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // The figure Apply makes, as the creases stand now: it lands with these, not with what is open by then.
         const figure: OristudioCpPressedFigure = {
           sourceCpRevision: press.revision,
-          provenance: foldedSourceProvenance(oristudioCpDocument.document, route.lineIds, scopedLineIds),
+          provenance: foldedSourceProvenance(
+            oristudioCpDocument.document,
+            route.lineIds,
+            scopedLineIds
+          ),
           appearance: legacyPaperStyleOverrides(model),
         };
+        // Held as Fold holds these creases (decisions 4–6): its sheet's picked spot, else the middle.
+        const holding = await heldNewFold(route.lineIds);
         const { source, folded } = await withFoldInFlight('layer-order', async (runId) => {
-          // From face 1, as every fold is (`foldCreases`).
-          const source = await getOristudioCpSelectionFoldSource(route.lineIds, 1);
+          const source = await getOristudioCpSelectionFoldSource(
+            route.lineIds,
+            holding.startingFaceId
+          );
           // No order given: Oriedita's own search, as Fold runs it on these creases.
-          return { source, folded: await foldOristudioCpWithOrder(source, new Uint32Array(), model, runId) };
+          return {
+            source,
+            folded: await foldOristudioCpWithOrder(source, new Uint32Array(), model, runId),
+          };
         });
         // The count holds it from here, and every way out lets go through it:
         // no figure ever holds this fold.
-        const release = folded.status === 'folded' ? adoptTransientFoldedFigureHandle(folded.handle) : () => {};
+        const release =
+          folded.status === 'folded' ? adoptTransientFoldedFigureHandle(folded.handle) : () => {};
         // A crease edited, or another document opened, while it folded: the
         // dialog would open on creases that are no longer there.
         const moved = () => {
@@ -4789,6 +5957,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           lineIds: [...scopedLineIds],
           press,
           figure,
+          heldAt: holding.heldAt ?? null,
           release: async () => {
             release();
             selectionLayerOrderPending = false;
@@ -4944,7 +6113,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
               // typechecks against the image member no matter which annotation
               // the id resolves to, and a hidden suppression region is the one
               // state this design must not allow. See `allowedAnnotationUpdate`.
-              ({ ...annotation, ...allowedAnnotationUpdate(annotation, patch) } as typeof annotation)
+              ({
+                ...annotation,
+                ...allowedAnnotationUpdate(annotation, patch),
+              } as typeof annotation)
             : annotation
         ),
         dirty: true,
@@ -5028,12 +6200,13 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }
     },
 
-    recordFoldedFigureHistory: (previous, label, previousActiveId) =>
+    recordFoldedFigureHistory: (previous, label, previousActiveId, previousHeldSpots) =>
       pushOverlayHistoryEntry({
         annotations: get().oristudioCpAnnotations,
         foldedFigures: previous,
         activeFoldedFigureId:
           previousActiveId === undefined ? get().oristudioCpActiveFoldedFigureId : previousActiveId,
+        ...(previousHeldSpots ? { heldSpots: previousHeldSpots } : {}),
         label,
       }),
 

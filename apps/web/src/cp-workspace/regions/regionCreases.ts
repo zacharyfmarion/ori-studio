@@ -13,19 +13,24 @@
  * {@link StepCreases.fingerprint} is taken over — is the sheet's foldable
  * lines, in kernel order.
  *
- * Fingerprints are relative (`rc1:`), so a move is not a change. A link that
- * keeps an absolute one (`cs1:`, written before) is compared the old way, and
- * its next capture writes `rc1:`.
+ * Fingerprints are of the drawing (`rc2:`), relative, so neither a move nor
+ * cutting a line into pieces is a change. A link that keeps one by an older
+ * rule — the pieces (`rc1:`) or absolute (`cs1:`) — is compared by that rule
+ * ({@link fingerprintLike}), and its next capture writes `rc2:`.
  *
  * Pure: no store, no kernel.
  */
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
-import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpLineSegment,
+} from '../../engine/oristudioCpTypes';
 import { cpLinesByIds, foldedSourceFingerprint } from '../folded/foldedFigureStaleness';
 import { kernelLineOrder } from '../folded/foldRoute';
 import {
-  isRelativeFingerprint,
+  fingerprintRule,
   relativeCreaseFingerprint,
+  relativePiecesFingerprint,
   resolveMovedRegion,
   type RegionFound,
 } from './regionIdentity';
@@ -39,20 +44,29 @@ import type { Point } from '../../lib/geometry';
 /** A region of the open pattern a link names: a sheet, by its outline. */
 export type RegionCreaseScope = { kind: 'segment'; region: RegionReference };
 
+/** A sheet's two fingerprints by one rule: over the lines it folds, and over every line it draws. */
+export interface CreaseFingerprints {
+  readonly fingerprint: string;
+  readonly drawnFingerprint: string;
+}
+
 export interface StepCreases {
   /** Every line the scope covers, aux lines included: what a crease-pattern picture draws. */
   scopedLineIds: number[];
   /** The scope's foldable lines, in kernel order: what is folded, and what {@link fingerprint} covers. */
   foldLineIds: number[];
-  /** The relative fingerprint (`rc1:`) over {@link foldLineIds}: what a folded picture is of. */
+  /** The fingerprint of the drawing (`rc2:`) over {@link foldLineIds}: what a folded picture is of. */
   fingerprint: string;
   /**
-   * The relative fingerprint over {@link scopedLineIds}: what a crease-pattern
-   * picture draws, aux lines included, so moving one marks it out of date.
+   * The fingerprint of the drawing over {@link scopedLineIds}: what a
+   * crease-pattern picture draws, aux lines included, so moving one marks it
+   * out of date.
    */
   drawnFingerprint: string;
-  /** The same two as absolute fingerprints (`cs1:`), for a link that keeps one from before. */
-  absolute: { fingerprint: string; drawnFingerprint: string };
+  /** The same two piece by piece (`rc1:`), for a link that keeps one from before the drawing's. */
+  pieces: CreaseFingerprints;
+  /** The same two as absolute fingerprints (`cs1:`), for a link that keeps one from before either. */
+  absolute: CreaseFingerprints;
   /** The paper the sheet covers, in pattern units: its outline. A crease-pattern picture fills it. */
   paper: Point[][];
   /** The sheet: what its thumbnail is drawn from and its simulated model built for. */
@@ -80,9 +94,7 @@ export interface KnownCreases {
  *   not ready.
  */
 export type StepCreaseChoice =
-  | { status: 'found'; creases: StepCreases }
-  | { status: 'missing' }
-  | { status: 'unknown' };
+  { status: 'found'; creases: StepCreases } | { status: 'missing' } | { status: 'unknown' };
 
 /**
  * The scope's creases today. `known` is what the link remembers, which lets
@@ -103,7 +115,7 @@ export function chooseRegionCreases(
         fingerprint: known.fingerprint,
         fingerprintOf: (sheet) => {
           const creases = creasesOf(sheet);
-          return creases ? (known.drawn ? creases.drawnFingerprint : creases.fingerprint) : null;
+          return creases ? fingerprintLike(creases, known) : null;
         },
       })
     : inPlace(scope, regions);
@@ -133,13 +145,21 @@ function inPlace(scope: RegionCreaseScope, regions: readonly CpSheetRegion[]) {
   return segment ? { segment, found: 'in-place' as const } : null;
 }
 
+/**
+ * The fingerprint of `creases` that a link's is compared with: over the lines
+ * it was taken over, by the rule it was taken with (`fingerprintRule`). With
+ * none kept, the drawing's, as a capture now would keep.
+ */
+export function fingerprintLike(creases: Omit<StepCreases, 'found'>, known: KnownCreases): string {
+  const rule = known.fingerprint === null ? 'drawing' : fingerprintRule(known.fingerprint);
+  const fingerprints =
+    rule === 'drawing' ? creases : rule === 'pieces' ? creases.pieces : creases.absolute;
+  return known.drawn ? fingerprints.drawnFingerprint : fingerprints.fingerprint;
+}
+
 /** Whether the creases chosen today are the ones a link remembers, by the rule its fingerprint was taken with. */
 export function creasesMatch(creases: StepCreases, known: KnownCreases): boolean {
-  if (known.fingerprint === null) return false;
-  if (isRelativeFingerprint(known.fingerprint)) {
-    return (known.drawn ? creases.drawnFingerprint : creases.fingerprint) === known.fingerprint;
-  }
-  return (known.drawn ? creases.absolute.drawnFingerprint : creases.absolute.fingerprint) === known.fingerprint;
+  return known.fingerprint !== null && fingerprintLike(creases, known) === known.fingerprint;
 }
 
 /**
@@ -177,13 +197,35 @@ function sheetCreases(
             foldLineIds,
             fingerprint: relativeCreaseFingerprint(folded),
             drawnFingerprint: relativeCreaseFingerprint(drawn),
-            absolute: { fingerprint: foldedSourceFingerprint(folded), drawnFingerprint: foldedSourceFingerprint(drawn) },
+            pieces: fingerprintsWhenAsked(relativePiecesFingerprint, folded, drawn),
+            absolute: fingerprintsWhenAsked(foldedSourceFingerprint, folded, drawn),
             paper: sheet.boundary,
             sheet,
           };
         })();
   sheetCache.bySheet.set(sheet.id, creases);
   return creases;
+}
+
+/**
+ * Fingerprints by an older rule, each taken the first time it is asked for:
+ * only a link that keeps one by that rule asks, and most keep the drawing's.
+ */
+function fingerprintsWhenAsked(
+  rule: (lines: readonly OristudioCpLineSegment[]) => string,
+  folded: readonly OristudioCpLineSegment[],
+  drawn: readonly OristudioCpLineSegment[]
+): CreaseFingerprints {
+  let fingerprint: string | undefined;
+  let drawnFingerprint: string | undefined;
+  return {
+    get fingerprint() {
+      return (fingerprint ??= rule(folded));
+    },
+    get drawnFingerprint() {
+      return (drawnFingerprint ??= rule(drawn));
+    },
+  };
 }
 
 /** One slot: one crease pattern is open, and superseded lines are not asked about again. */

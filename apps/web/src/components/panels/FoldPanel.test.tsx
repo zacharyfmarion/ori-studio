@@ -7,7 +7,10 @@ vi.mock('../../commands/menuActions', () => ({ handleMenuAction: menu.handleMenu
 
 /** The capability layer reads the whole workspace store; the subject here is the header. */
 const capabilities = vi.hoisted(() => ({
-  value: {} as Record<string, { enabled: boolean; visible: boolean; label: string; reason: string }>,
+  value: {} as Record<
+    string,
+    { enabled: boolean; visible: boolean; label: string; reason: string }
+  >,
 }));
 vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
   useWorkspaceCapabilities: () => capabilities.value,
@@ -21,7 +24,9 @@ vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
 vi.mock('../fold/canvas/FoldCanvas', () => ({ FoldCanvas: () => null }));
 
 /** The app's session is the worker-bound one; these tests hand the panel one over a fake engine. */
-const app = vi.hoisted(() => ({ session: null as import('../../fold/session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../../fold/session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -35,7 +40,11 @@ import { useFoldImportUiStore } from '../../fold/io/foldImportUiStore';
 import { clearFoldStateFrames } from '../../fold/sequence/useFoldStateFrames';
 import { squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { createFoldSession } from '../../fold/session/foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../../fold/session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  settle,
+} from '../../fold/session/foldSession.fixtures';
 import { foldTools } from '../../fold/tools/foldToolState';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -96,7 +105,9 @@ const button = (label: string) =>
   [...(container?.querySelectorAll('button') ?? [])].find(
     (each) => each.getAttribute('aria-label') === label || each.textContent === label
   );
-const stripCards = () => [...(container?.querySelectorAll('[role="list"] [role="listitem"] button') ?? [])];
+const stripCards = () => [
+  ...(container?.querySelectorAll('[role="list"] [role="listitem"] button') ?? []),
+];
 
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
@@ -122,7 +133,12 @@ beforeEach(() => {
   capabilities.value = {
     'edit.undo': { enabled: true, visible: true, label: 'Undo', reason: 'Undo' },
     'edit.redo': { enabled: false, visible: true, label: 'Redo', reason: 'Redo' },
-    'fold.send-to-edit': { enabled: true, visible: true, label: 'Send to Edit', reason: 'Send to Edit' },
+    'fold.send-to-edit': {
+      enabled: true,
+      visible: true,
+      label: 'Send to Edit',
+      reason: 'Send to Edit',
+    },
   };
   const engine = () => ({ ...fakeFoldEngine(), scene: () => squareScene() });
   app.session = createFoldSession({
@@ -205,13 +221,17 @@ describe('the Fold panel', () => {
     stubPointer(false);
     foldTools().selectTool('valley');
     await render();
-    const rail = () => panel()?.querySelector<HTMLElement>('aside[aria-label="Fold tools"]') ?? null;
-    const railButton = (label: string) => rail()?.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`);
+    const rail = () =>
+      panel()?.querySelector<HTMLElement>('aside[aria-label="Fold tools"]') ?? null;
+    const railButton = (label: string) =>
+      rail()?.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`);
     // Beside the header, not under it: the header's verbs come after the rail, outside it.
     const importCp = button('Import CP…');
     expect(rail()).not.toBeNull();
     expect(rail()?.contains(importCp ?? null)).toBe(false);
-    expect(rail()!.compareDocumentPosition(importCp!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      rail()!.compareDocumentPosition(importCp!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     // The tool in hand is marked; a press takes another.
     expect(railButton('Valley fold')?.hasAttribute('data-active')).toBe(true);
     act(() => railButton('Divide line')?.click());
@@ -255,7 +275,12 @@ describe('the Fold panel', () => {
     const drag = (type: string, files: File[]) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'dataTransfer', {
-        value: { types: ['Files'], items: files.map((file) => ({ kind: 'file', type: file.type })), files, dropEffect: 'none' },
+        value: {
+          types: ['Files'],
+          items: files.map((file) => ({ kind: 'file', type: file.type })),
+          files,
+          dropEffect: 'none',
+        },
       });
       return event;
     };
@@ -265,13 +290,15 @@ describe('the Fold panel', () => {
       act(() => {
         target?.dispatchEvent(drag('dragenter', [cp]));
       });
-      expect(overlay()).toBe('Drop a crease pattern to import it');
+      expect(overlay()).toBe('Drop crease patterns to import them');
       await act(async () => {
         target?.dispatchEvent(drag('drop', [cp]));
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
       expect(overlay()).toBeNull();
-      expect(useFoldImportUiStore.getState().opening?.request).toMatchObject({ kind: 'file', name: 'crane.cp' });
+      expect(useFoldImportUiStore.getState().opening?.files.map((file) => file.name)).toEqual([
+        'crane.cp',
+      ]);
       act(() => useFoldImportUiStore.getState().close());
     };
 

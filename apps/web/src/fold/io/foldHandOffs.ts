@@ -22,6 +22,7 @@ import type { FileService } from '../../platform/fileService';
 import { foldOpSteps } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSendToEditPayload } from '../engine/foldEngineIoSendToEdit';
+import type { FoldSentFolded } from '../engine/foldEngineIoWire';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
 import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
 import { foldCursorReady, foldPathReady, type FoldPathReady } from './foldSessionWaits';
@@ -54,6 +55,12 @@ export interface FoldHandOffDeps {
   blocked: (why: FoldHandOffBlock) => void;
   /** Merge the crease pattern into Edit's — the chokepoint every Send to Edit goes through — and show Edit. */
   sendToEdit: (payload: SendToEditPayload) => Promise<boolean>;
+  /**
+   * Open a 3D state's send, just merged, in Edit's 3D figure with Fold's
+   * layer order (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
+   * Whether a figure was made; a failure has said itself.
+   */
+  openSentFigure: (sent: FoldSentFolded) => Promise<boolean>;
   /** The analytics event for a Send to Edit that landed. */
   sentToEdit: () => void;
   fileService: () => FileService;
@@ -103,7 +110,12 @@ function tipOf(path: FoldPathReady): FoldEngineStateHandle {
   return path.steps.at(-1)?.state ?? path.sheet;
 }
 
-/** Ask the engine about a landed state; null, with the reason said, when it no longer holds it. */
+/**
+ * Ask the engine about a landed state; null, with the reason said, when it no
+ * longer holds it. Every hand-off takes a 3D state as it takes a flat one
+ * (`implementation-plans/fold-3d-folds.md`, "Downstream"), so whatever the
+ * engine throws is a defect, for the crash reporter.
+ */
 async function ask<T>(
   deps: FoldHandOffDeps,
   state: FoldEngineStateHandle,
@@ -119,7 +131,11 @@ async function ask<T>(
  * Send to Edit (plan D10): the selected step's crease pattern as FOLD, merged into
  * Edit's through `importAddOristudioCpText` with its undo entry. Precreases
  * arrive as auxiliary lines (`foldSendToEditPayload`); the folds keep their
- * letters.
+ * letters. A 3D step's creases short of flat keep their angles, and Edit opens
+ * them in its 3D figure with Fold's layer order, as a "Fold model" entry of its
+ * own (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to Edit").
+ * True once Edit took the creases, whether or not its figure followed: a
+ * figure that could not be made has said why.
  */
 export async function sendFoldSequenceToEdit(deps: FoldHandOffDeps): Promise<boolean> {
   const cursor = deps.session.store.getState().cursor;
@@ -131,15 +147,17 @@ export async function sendFoldSequenceToEdit(deps: FoldHandOffDeps): Promise<boo
       return false;
     }
     const title = stem(deps.title());
-    const text = await ask(deps, selected.state, (engine, id) => engine.sendToEdit(id, title));
-    if (text === null) return false;
-    const payload = foldSendToEditPayload(text, {
+    const sent = await ask(deps, selected.state, (engine, id) => engine.sendToEdit(id, title));
+    if (sent === null) return false;
+    const payload = foldSendToEditPayload(sent.text, {
       label: deps.t('common:toolbar.sendToEdit', 'Send to Edit'),
       filename: foldFilename(title),
     });
-    const sent = await deps.sendToEdit(payload);
-    if (sent) deps.sentToEdit();
-    return sent;
+    const merged = await deps.sendToEdit(payload);
+    if (!merged) return false;
+    deps.sentToEdit();
+    if (sent.folded) await deps.openSentFigure(sent.folded);
+    return true;
   } finally {
     release();
   }
@@ -175,7 +193,10 @@ function isTooLarge(refused: FoldEngineRefused): boolean {
  * the active path, each its crease pattern with the step's creases the
  * instruction, opened on the step on screen (`this`) or on all of them.
  */
-export async function openFoldStepsExport(deps: FoldHandOffDeps, scope: PaperExportScope): Promise<boolean> {
+export async function openFoldStepsExport(
+  deps: FoldHandOffDeps,
+  scope: PaperExportScope
+): Promise<boolean> {
   const cursor = deps.session.store.getState().cursor;
   return withLandedPath(deps, async (path) => {
     const pages: FoldStepPage[] = [];
@@ -186,7 +207,12 @@ export async function openFoldStepsExport(deps: FoldHandOffDeps, scope: PaperExp
         const drawn = await ask(deps, step.state, async (engine, id) => {
           const [scene, summary] = await Promise.all([engine.scene(id), engine.summary(id)]);
           // Every crease the step made: a Repeat's every operation's.
-          return foldStepCreaseDiagram(scene.creases, summary.sheet, summary.step, summary.step - foldOpSteps(step.op));
+          return foldStepCreaseDiagram(
+            scene.creases,
+            summary.sheet,
+            summary.step,
+            summary.step - foldOpSteps(step.op)
+          );
         });
         if (drawn === null) return false;
         pages.push({ number: pages.length + 1, diagram: drawn });

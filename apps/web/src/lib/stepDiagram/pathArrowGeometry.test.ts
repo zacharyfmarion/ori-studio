@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cubicTangent, measurePath, nearestOnPath, pathPointAt, type Cubic, type Vec2 } from '../cubicBezier';
+import {
+  cubicTangent,
+  measurePath,
+  nearestOnPath,
+  pathPointAt,
+  type Cubic,
+  type Vec2,
+} from '../cubicBezier';
 import {
   arrowheadReach,
   arrowheadSize,
@@ -34,8 +41,12 @@ const distance = (a: Vec2 | SvgPoint, b: Vec2 | SvgPoint) => {
 function arcCubic(arc: DiagramArc): DiagramCubic {
   const sweep = (arc.ccw ? 1 : -1) * Math.abs(arc.to - arc.from);
   const k = (4 / 3) * Math.tan(Math.abs(sweep) / 4) * arc.radius;
-  const at = (angle: number): [number, number] => [arc.center[0] + arc.radius * Math.cos(angle), arc.center[1] + arc.radius * Math.sin(angle)];
-  const tangent = (angle: number): [number, number] => (arc.ccw ? [-Math.sin(angle), Math.cos(angle)] : [Math.sin(angle), -Math.cos(angle)]);
+  const at = (angle: number): [number, number] => [
+    arc.center[0] + arc.radius * Math.cos(angle),
+    arc.center[1] + arc.radius * Math.sin(angle),
+  ];
+  const tangent = (angle: number): [number, number] =>
+    arc.ccw ? [-Math.sin(angle), Math.cos(angle)] : [Math.sin(angle), -Math.cos(angle)];
   const a = at(arc.from);
   const b = at(arc.to);
   const ta = tangent(arc.from);
@@ -72,11 +83,13 @@ const LOOP: DiagramCubic[] = [
 /** Whether two runs of a polyline cross, anywhere but where neighbours meet. */
 function selfCrossings(points: readonly Vec2[]): number {
   let crossings = 0;
-  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const cross = (o: Vec2, a: Vec2, b: Vec2) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   for (let i = 0; i + 1 < points.length; i += 1) {
     for (let j = i + 2; j + 1 < points.length; j += 1) {
       const [a, b, c, d] = [points[i]!, points[i + 1]!, points[j]!, points[j + 1]!];
-      if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) crossings += 1;
+      if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0)
+        crossings += 1;
     }
   }
   return crossings;
@@ -91,15 +104,47 @@ describe('a path arrow’s size', () => {
     expect(pathArrowSizes(length, PROJECT).head).toBeCloseTo(8.5 * PROJECT.ink, 12);
     // And the head drawn is that whole head, tip to barbs.
     const { head } = pathArrowGeometry(loop, 'mountain', sizesFor, [], TOLERANCE)!;
-    const back = { x: (head.barbs[0].x + head.barbs[1].x) / 2, y: (head.barbs[0].y + head.barbs[1].y) / 2 };
+    const back = {
+      x: (head.barbs[0].x + head.barbs[1].x) / 2,
+      y: (head.barbs[0].y + head.barbs[1].y) / 2,
+    };
     expect(distance(head.tip, back)).toBeCloseTo(8.5 * PROJECT.ink, 9);
     // An arc over that chord gets the shortest head there is.
     const arc = foldArrowArc([0.4, 0.4], [0.42, 0.42], [0.5, 0.5])!;
     expect(arrowheadSize(arc, PROJECT)).toBeCloseTo(4 * PROJECT.pens.arrow.width * PROJECT.ink, 12);
     expect(arrowheadSize(arc, PROJECT)).toBeLessThan(pathArrowSizes(length, PROJECT).head * 0.7);
     // A short path is still capped by a share of itself, never below four strokes.
-    expect(pathArrowSizes(10, PROJECT).head).toBe(Math.max(2.6, 4 * PROJECT.pens.arrow.width * PROJECT.ink));
+    expect(pathArrowSizes(10, PROJECT).head).toBe(
+      Math.max(2.6, 4 * PROJECT.pens.arrow.width * PROJECT.ink)
+    );
     expect(pathArrowSizes(10, PROJECT).offset).toBeCloseTo(2.6, 12);
+  });
+
+  it('is the pen’s whole head, and a long arrow’s return, however short, when its head keeps its size', () => {
+    expect(pathArrowSizes(10, PROJECT, true).head).toBeCloseTo(8.5 * PROJECT.ink, 12);
+    expect(pathArrowSizes(10, PROJECT, true).offset).toBeCloseTo(10.56 * PROJECT.ink, 12);
+  });
+
+  it('draws that whole head alone on a one-way arrow no longer than itself, along it, its tip on its end', () => {
+    const arc = foldArrowArc([0.4, 0.4], [0.43, 0.4], [0.5, 0.5])!;
+    const path = projectPath([arcCubic(arc)], PROJECT);
+    const kept = (length: number) => pathArrowSizes(length, PROJECT, true);
+    const { shaft, head } = pathArrowGeometry(
+      path,
+      'valley',
+      kept,
+      [],
+      TOLERANCE,
+      undefined,
+      true
+    )!;
+    expect(shaft).toBeNull();
+    const [start, , , end] = path[0]!;
+    expect(distance(head.tip, end)).toBeCloseTo(0, 9);
+    const chord = distance(start, end);
+    const reach = arrowheadReach(8.5 * PROJECT.ink);
+    expect(head.notch.x).toBeCloseTo(end[0] - ((end[0] - start[0]) / chord) * reach, 9);
+    expect(head.notch.y).toBeCloseTo(end[1] - ((end[1] - start[1]) / chord) * reach, 9);
   });
 });
 
@@ -117,7 +162,9 @@ describe('a one-way path arrow', () => {
     expect(axis[1]! / size).toBeCloseTo(along[1], 9);
     // The shaft is the path less the head's reach, and the tip lands within a hair of the path's end.
     const head = sizesFor(measurePath(path).length).head;
-    expect(Math.abs(measurePath(shaft).length - (measurePath(path).length - arrowheadReach(head)))).toBeLessThan(0.02);
+    expect(
+      Math.abs(measurePath(shaft).length - (measurePath(path).length - arrowheadReach(head)))
+    ).toBeLessThan(0.02);
     // The hair is how far the curve bends off the head's axis over its reach: under a pixel here.
     expect(distance(arrow.head.tip, path[path.length - 1]![3])).toBeLessThan(0.1 * head);
   });
@@ -146,8 +193,16 @@ describe('a one-way path arrow', () => {
     const free = pathArrowGeometry(path, 'valley', sizesFor, [], TOLERANCE)!;
     const rim = sizesFor(1000).rim;
     // A ring at its end, as a mark's own arrow lands: a rim along the path.
-    const centred = pathArrowGeometry(path, 'valley', sizesFor, [{ x: tip[0], y: tip[1] }], TOLERANCE)!;
-    expect(Math.abs(measurePath(free.shaft!).length - measurePath(centred.shaft!).length - rim)).toBeLessThan(0.02);
+    const centred = pathArrowGeometry(
+      path,
+      'valley',
+      sizesFor,
+      [{ x: tip[0], y: tip[1] }],
+      TOLERANCE
+    )!;
+    expect(
+      Math.abs(measurePath(free.shaft!).length - measurePath(centred.shaft!).length - rim)
+    ).toBeLessThan(0.02);
     // Ending inside a ring off its middle, or past it: the head's tip on the ring, not a rim back.
     for (const mark of [
       { x: tip[0] + 1, y: tip[1] },
@@ -162,17 +217,51 @@ describe('a one-way path arrow', () => {
       expect(Math.hypot(x - mark.x, y - mark.y)).toBeCloseTo(rim, 1);
     }
     // A ring beyond the rim is not landed on.
-    const near = pathArrowGeometry(path, 'valley', sizesFor, [{ x: tip[0] + rim * 1.1, y: tip[1] }], TOLERANCE)!;
+    const near = pathArrowGeometry(
+      path,
+      'valley',
+      sizesFor,
+      [{ x: tip[0] + rim * 1.1, y: tip[1] }],
+      TOLERANCE
+    )!;
     expect(measurePath(near.shaft!).length).toBeCloseTo(measurePath(free.shaft!).length, 9);
   });
 
   it('draws only its head when it is too short for a shaft, at its tail along its start', () => {
-    const stub = projectPath([[[0.5, 0.5], [0.501, 0.5], [0.502, 0.5], [0.503, 0.5]]], PROJECT);
+    const stub = projectPath(
+      [
+        [
+          [0.5, 0.5],
+          [0.501, 0.5],
+          [0.502, 0.5],
+          [0.503, 0.5],
+        ],
+      ],
+      PROJECT
+    );
     const arrow = pathArrowGeometry(stub, 'mountain', sizesFor, [], TOLERANCE)!;
     expect(arrow.shaft).toBeNull();
     expect(distance(arrow.head.notch, stub[0]![0])).toBeLessThan(1e-9);
     expect(arrow.head.tip.x).toBeGreaterThan(arrow.head.notch.x);
-    expect(pathArrowGeometry(projectPath([[[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]], PROJECT), 'valley', sizesFor, [], TOLERANCE)).toBeNull();
+    expect(
+      pathArrowGeometry(
+        projectPath(
+          [
+            [
+              [0.5, 0.5],
+              [0.5, 0.5],
+              [0.5, 0.5],
+              [0.5, 0.5],
+            ],
+          ],
+          PROJECT
+        ),
+        'valley',
+        sizesFor,
+        [],
+        TOLERANCE
+      )
+    ).toBeNull();
   });
 });
 
@@ -181,14 +270,25 @@ describe('a straight path arrow', () => {
     const sides = new Set<number>();
     for (let k = 0; k < 40; k += 1) {
       for (const scale of [189, 283.46]) {
-        const project = createOverlayProjector({ origin: [0, 0], ex: [scale, 0], ey: [0, -scale] }, 1.25);
+        const project = createOverlayProjector(
+          { origin: [0, 0], ex: [scale, 0], ey: [0, -scale] },
+          1.25
+        );
         const a: [number, number] = [0.1 + 0.013 * k, 0.2 + 0.0071 * k];
         const d: [number, number] = [0.37 + 0.013 * k, 0.31 + 0.0071 * k];
         const path = projectPath([[a, a, d, d]], project);
-        const arrow = pathArrowGeometry(path, 'fold-unfold', (length) => pathArrowSizes(length, project), [], 0.05 * project.ink)!;
+        const arrow = pathArrowGeometry(
+          path,
+          'fold-unfold',
+          (length) => pathArrowSizes(length, project),
+          [],
+          0.05 * project.ink
+        )!;
         const [start, end] = [path[0]![0], path[0]![3]];
         const middle = arrow.back![Math.floor(arrow.back!.length / 2)]!;
-        const cross = (end[0] - start[0]) * (middle[1] - start[1]) - (end[1] - start[1]) * (middle[0] - start[0]);
+        const cross =
+          (end[0] - start[0]) * (middle[1] - start[1]) -
+          (end[1] - start[1]) * (middle[0] - start[0]);
         sides.add(Math.sign(cross));
       }
     }
@@ -204,7 +304,9 @@ describe('a fold-and-unfold path arrow', () => {
   it('starts its shaft a rim in from the tail, a ring there or not, as the arc’s does', () => {
     const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, [], TOLERANCE)!;
     expect(Math.abs(measurePath(arrow.shaft!).length - (length - sizes.rim))).toBeLessThan(0.02);
-    expect(distance(arrow.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))).toBeLessThan(1e-9);
+    expect(distance(arrow.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))).toBeLessThan(
+      1e-9
+    );
   });
 
   it('comes back from the tip to the opening beside the tail, on the side the path bulges to, and carries the head there', () => {
@@ -213,7 +315,9 @@ describe('a fold-and-unfold path arrow', () => {
     const tail = path[0]![0];
     expect(distance(back[0]!, path[path.length - 1]![3])).toBeLessThan(1e-9);
     // The head's tip ends about the opening from the tail.
-    expect(Math.abs(distance(arrow.head.tip, tail) - sizes.offset)).toBeLessThan(0.15 * sizes.offset);
+    expect(Math.abs(distance(arrow.head.tip, tail) - sizes.offset)).toBeLessThan(
+      0.15 * sizes.offset
+    );
     expect(distance(back[back.length - 1]!, arrow.head.notch)).toBeLessThan(1e-9);
     // The return keeps to one side of the shaft the whole way, even across the S's turn.
     const untrimmed = pathReturn(path, sizes.offset, TOLERANCE)!;
@@ -245,7 +349,8 @@ describe('a fold-and-unfold path arrow', () => {
     const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, [], TOLERANCE, back)!;
     const drawn = arrow.back!;
     expect(distance(drawn[0]!, path[path.length - 1]![3])).toBeLessThan(1e-9);
-    for (const point of drawn) expect(nearestOnPath(back, point)!.distance).toBeLessThan(2 * TOLERANCE);
+    for (const point of drawn)
+      expect(nearestOnPath(back, point)!.distance).toBeLessThan(2 * TOLERANCE);
     // Stopped short of its end by the head, which ends it there.
     expect(distance(drawn[drawn.length - 1]!, arrow.head.notch)).toBeLessThan(1e-9);
     expect(distance(arrow.head.tip, back[0]![3])).toBeLessThan(0.05 * arrowheadReach(sizes.head));
@@ -319,7 +424,9 @@ describe('a fold-and-unfold path arrow', () => {
     const around = pathReturn(hairpin, sizes.offset, TOLERANCE)!;
     expect(selfCrossings(around)).toBe(0);
     // It goes round the far side of the turn, past the path's furthest reach.
-    expect(Math.max(...around.map(([x]) => x))).toBeGreaterThan(Math.max(...hairpin.flat().map(([x]) => x)));
+    expect(Math.max(...around.map(([x]) => x))).toBeGreaterThan(
+      Math.max(...hairpin.flat().map(([x]) => x))
+    );
   });
 });
 
@@ -328,7 +435,12 @@ describe('a path’s data', () => {
     const d = cubicPathData(projectPath(S_PATH, PROJECT));
     expect(d).toMatch(/^M [-\d.]+ [-\d.]+ C( [-\d.]+){6} C( [-\d.]+){6}$/);
     expect(cubicPathData([])).toBe('');
-    expect(polylinePathData([[0, 0], [1, 2.5]])).toBe('M 0 0 L 1 2.5');
+    expect(
+      polylinePathData([
+        [0, 0],
+        [1, 2.5],
+      ])
+    ).toBe('M 0 0 L 1 2.5');
   });
 
   it('is the path through the projector, point for point', () => {

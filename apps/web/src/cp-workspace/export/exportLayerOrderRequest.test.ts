@@ -4,12 +4,21 @@ import { FAKE_LAYER_ORDER_SOURCE } from '../../layer-order/engine/layerOrderEngi
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
-import { exportLayerOrderRequest, type ExportLayerOrderRequestParts } from './exportLayerOrderRequest';
+import {
+  exportLayerOrderRequest,
+  type ExportLayerOrderRequestParts,
+} from './exportLayerOrderRequest';
 
-const SHOWN = { schema_version: 2, faces: [], subfaces: [] } as unknown as OristudioCpFoldedPaperScene;
+const SHOWN = {
+  schema_version: 2,
+  faces: [],
+  subfaces: [],
+} as unknown as OristudioCpFoldedPaperScene;
 const RECORD: LayerOrderRecord = { faces: [{ at: [1, 2], area: 3 }], constraints: [], order: [] };
 
-function parts(overrides: Partial<ExportLayerOrderRequestParts> = {}): ExportLayerOrderRequestParts {
+function parts(
+  overrides: Partial<ExportLayerOrderRequestParts> = {}
+): ExportLayerOrderRequestParts {
   return {
     surface: 'crease_export',
     source: FAKE_LAYER_ORDER_SOURCE,
@@ -65,7 +74,9 @@ describe('exportLayerOrderRequest', () => {
   });
 
   it('names the card’s figure by its title, with the author quieter after it', () => {
-    const request = exportLayerOrderRequest(parts({ name: 'Crane', byline: 'by Birb', surface: 'share_card' }));
+    const request = exportLayerOrderRequest(
+      parts({ name: 'Crane', byline: 'by Birb', surface: 'share_card' })
+    );
     expect(request).toMatchObject({ name: 'Crane', byline: 'by Birb' });
     expect(exportLayerOrderRequest(parts({ byline: null }))).not.toHaveProperty('byline');
   });

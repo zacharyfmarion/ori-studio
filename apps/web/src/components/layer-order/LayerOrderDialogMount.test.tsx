@@ -14,10 +14,18 @@ import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 
-vi.mock('./LayerOrderDialog', () => ({ LayerOrderDialog: () => <div role="dialog" aria-label="Layer order" /> }));
+vi.mock('./LayerOrderDialog', () => ({
+  LayerOrderDialog: () => <div role="dialog" aria-label="Layer order" />,
+}));
 
-import { openLayerOrderDialog, resetLayerOrderDialogGatewayForTest } from '../../layer-order/dialog/layerOrderDialogGateway';
-import { resetLayerOrderDialogStoreForTest, useLayerOrderDialogStore } from '../../layer-order/dialog/layerOrderDialogStore';
+import {
+  openLayerOrderDialog,
+  resetLayerOrderDialogGatewayForTest,
+} from '../../layer-order/dialog/layerOrderDialogGateway';
+import {
+  resetLayerOrderDialogStoreForTest,
+  useLayerOrderDialogStore,
+} from '../../layer-order/dialog/layerOrderDialogStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { LayerOrderDialogMount } from './LayerOrderDialogMount';
 
@@ -70,7 +78,10 @@ function mountUnderRouter() {
       ],
     },
   ];
-  const router = createMemoryRouter(routes, { initialEntries: ['/edit', '/fold'], initialIndex: 1 });
+  const router = createMemoryRouter(routes, {
+    initialEntries: ['/edit', '/fold'],
+    initialIndex: 1,
+  });
   act(() => root.render(<RouterProvider router={router} />));
   return router;
 }

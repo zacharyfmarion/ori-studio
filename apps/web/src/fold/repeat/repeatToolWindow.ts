@@ -3,14 +3,16 @@
  * (`components/fold/FoldToolWindow`).
  *
  * Repeat folds a range of steps — from the one chosen through another, by
- * default the step on screen — again across a symmetry axis, on the other
- * side or behind as the folded state says, after the step on screen, and
- * previews it as every tool previews its step, from the moment the range and
- * the axis are set (`useFoldRepeatTool`). Its window:
+ * default the step on screen, or the range a Repeat on screen repeated —
+ * again across a symmetry axis, on the other side or behind as the folded
+ * state says, after the step on screen, and previews it as every tool
+ * previews its step, from the moment the range and the axis are set
+ * (`useFoldRepeatTool`). Its window:
  *
  * - **Start with** and **End with**: the range's first and last steps, among
  *   the ones it can start and end with — a range ending before the step on
- *   screen is one already repeated, repeated again across another axis;
+ *   screen is one already repeated, repeated again across another axis. A
+ *   start chosen is the end too, until a later end is chosen;
  * - **Symmetry axis**: the verified symmetry axes of the range's starting
  *   state, by where they run as the folded pane shows them — the canvas
  *   draws them too, to hover and click; or one located on either pane with
@@ -64,7 +66,14 @@ export type FoldRepeatPhase =
    * Source operation `step` has `count` matching layer orders: `index` the
    * one previewed, null before one is; `waiting` while it lands.
    */
-  | { kind: 'choosing'; step: number; count: number; index: number | null; waiting: boolean; failed: boolean }
+  | {
+      kind: 'choosing';
+      step: number;
+      count: number;
+      index: number | null;
+      waiting: boolean;
+      failed: boolean;
+    }
   /** Prepared and previewed: what the commit adds. `busy` while the preview lands, or the repeat is added. */
   | { kind: 'ready'; busy: boolean };
 
@@ -134,7 +143,12 @@ export interface FoldRepeatControls {
     set: (id: string) => void;
   };
   /** How the repeat is added; null while a saved one is rebuilt, which is added as it was. */
-  individual: { label: string; checked: boolean; disabled: boolean; set: (individual: boolean) => void } | null;
+  individual: {
+    label: string;
+    checked: boolean;
+    disabled: boolean;
+    set: (individual: boolean) => void;
+  } | null;
   /** How many operations it repeats, and how they are added. */
   summary: string | null;
   /** A source operation's matching layer orders, while one is being chosen (the shared order chooser). */
@@ -151,7 +165,12 @@ export interface FoldRepeatControls {
 }
 
 /** How many operations the range repeats, on which side, and how they will be added. */
-function summaryOf(t: TFunction, count: number, individual: boolean, side: RepeatSide | null): string {
+function summaryOf(
+  t: TFunction,
+  count: number,
+  individual: boolean,
+  side: RepeatSide | null
+): string {
   if (side === 'behind')
     return individual
       ? t('panels:fold.repeat.individualCountBehind', {
@@ -169,12 +188,14 @@ function summaryOf(t: TFunction, count: number, individual: boolean, side: Repea
       ? t('panels:fold.repeat.individualCountSame', {
           count,
           defaultValue_one: 'Repeat {{count}} operation on the other side, as an individual entry.',
-          defaultValue_other: 'Repeat {{count}} operations on the other side, as individual entries.',
+          defaultValue_other:
+            'Repeat {{count}} operations on the other side, as individual entries.',
         })
       : t('panels:fold.repeat.groupCountSame', {
           count,
           defaultValue_one: 'Repeat {{count}} operation on the other side, as one numbered step.',
-          defaultValue_other: 'Repeat {{count}} operations on the other side, as one numbered step.',
+          defaultValue_other:
+            'Repeat {{count}} operations on the other side, as one numbered step.',
         });
   return individual
     ? t('panels:fold.repeat.individualCount', {
@@ -198,11 +219,17 @@ function statusNote(t: TFunction, repeat: FoldRepeatWindowView): string | null {
         ? t('panels:fold.return.empty', 'Fold a step first.')
         : t('panels:fold.repeat.waiting', 'Waiting for the steps to finish folding…');
     case 'loading':
-      return t('panels:fold.repeat.findingAxes', 'Finding the symmetry axes of the model before the range…');
+      return t(
+        'panels:fold.repeat.findingAxes',
+        'Finding the symmetry axes of the model before the range…'
+      );
     case 'preparing':
       return t('panels:fold.repeat.preparing', 'Preparing repeated folds…');
     case 'stopped':
-      return t('panels:fold.repeat.stopped', 'Stopped before the repeat was ready. No steps were added.');
+      return t(
+        'panels:fold.repeat.stopped',
+        'Stopped before the repeat was ready. No steps were added.'
+      );
     case 'choosing':
       return t(
         'panels:fold.repeat.choiceAt',
@@ -210,7 +237,10 @@ function statusNote(t: TFunction, repeat: FoldRepeatWindowView): string | null {
         { number: phase.step + 1, count: phase.count }
       );
     case 'ready':
-      return t('panels:fold.repeat.previewShown', 'The canvas shows the repeated folds and the creases they add.');
+      return t(
+        'panels:fold.repeat.previewShown',
+        'The canvas shows the repeated folds and the creases they add.'
+      );
     case 'failed':
     case 'blocked':
       return null;
@@ -230,20 +260,33 @@ function repeatNotice(
   const otherAxis = (repeat.axes?.length ?? 0) > 1;
   const { phase } = repeat;
   // A line just drawn is what the folder last did: its refusal is said over a stopped repeat's.
-  if (repeat.drawn && repeat.drawing) return drawnNotice(t, repeat.drawn, axisNames, setAxis, readOnly);
+  if (repeat.drawn && repeat.drawing)
+    return drawnNotice(t, repeat.drawn, axisNames, setAxis, readOnly);
   // The whole range, not one operation of it: said as a failure.
-  if (phase.kind === 'failed' || (phase.kind === 'blocked' && phase.stop.code === 'repeat_nothing')) {
-    return { code: phase.stop.code, title, text: repeatFailure(t, phase.stop, { otherAxis, laterStart: false }), actions: [] };
+  if (
+    phase.kind === 'failed' ||
+    (phase.kind === 'blocked' && phase.stop.code === 'repeat_nothing')
+  ) {
+    return {
+      code: phase.stop.code,
+      title,
+      text: repeatFailure(t, phase.stop, { otherAxis, laterStart: false }),
+      actions: [],
+    };
   }
   if (phase.kind === 'blocked') {
     const laterStart = repeat.range !== null && phase.step < repeat.range.count - 1;
     return {
       code: phase.stop.code,
       title,
-      text: t('panels:fold.repeat.blockedAt', 'Stopped at source operation {{number}}: {{reason}}', {
-        number: phase.step + 1,
-        reason: repeatFailure(t, phase.stop, { otherAxis, laterStart }),
-      }),
+      text: t(
+        'panels:fold.repeat.blockedAt',
+        'Stopped at source operation {{number}}: {{reason}}',
+        {
+          number: phase.step + 1,
+          reason: repeatFailure(t, phase.stop, { otherAxis, laterStart }),
+        }
+      ),
       actions: [],
     };
   }
@@ -263,9 +306,13 @@ function drawnNotice(
     return {
       code: 'repeat_axis_drawn',
       title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'),
-      text: t('panels:fold.repeat.drawnAxisRefused', 'Repeating across this axis is refused. {{reason}}', {
-        reason: repeatAxisRefusal(t, refused.stop, refused.step ?? null),
-      }),
+      text: t(
+        'panels:fold.repeat.drawnAxisRefused',
+        'Repeating across this axis is refused. {{reason}}',
+        {
+          reason: repeatAxisRefusal(t, refused.stop, refused.step ?? null),
+        }
+      ),
       actions: nearestAction(t, nearest, axisNames, setAxis, readOnly),
     };
   }
@@ -273,8 +320,14 @@ function drawnNotice(
     code: 'repeat_axis_drawn',
     title: t('panels:fold.repeat.notAnAxis', 'Not a symmetry axis'),
     text: line
-      ? t('panels:fold.repeat.invalidAxis', 'This line does not pair matching material and layers in the starting model.')
-      : t('panels:fold.repeat.noDrawnLine', 'These picks locate no line here. Pick again, or choose an axis.'),
+      ? t(
+          'panels:fold.repeat.invalidAxis',
+          'This line does not pair matching material and layers in the starting model.'
+        )
+      : t(
+          'panels:fold.repeat.noDrawnLine',
+          'These picks locate no line here. Pick again, or choose an axis.'
+        ),
     actions: nearestAction(t, nearest, axisNames, setAxis, readOnly),
   };
 }
@@ -299,6 +352,18 @@ function nearestAction(
     : [];
 }
 
+/** The steps a range may start or end with, each by its label on the path: 3D ones as flat ones (fold-3d-repeat R1). */
+function stepOptions(
+  t: TFunction,
+  steps: readonly FoldPathEntry[],
+  entries: readonly FoldPathEntry[]
+): FoldStepChoice['options'] {
+  return steps.map((entry) => ({
+    id: entry.id ?? entry.key,
+    label: foldReturnEntryLabel(t, entry, entries),
+  }));
+}
+
 /** Repeat's window: its range, axis and how it is added, where the repeat stands, and its footer. */
 export function repeatToolWindow(
   t: TFunction,
@@ -312,7 +377,8 @@ export function repeatToolWindow(
   const title = foldToolLabel(t, 'repeat');
   const { phase, range } = repeat;
   // The range and the axis may change while the repeat prepares, which prepares it anew; not while it is added.
-  const adding = (phase.kind === 'choosing' && phase.waiting) || (phase.kind === 'ready' && phase.busy);
+  const adding =
+    (phase.kind === 'choosing' && phase.waiting) || (phase.kind === 'ready' && phase.busy);
   const action = repeat.rebuilding
     ? t('panels:fold.repeat.update', 'Update from source steps')
     : repeat.side === 'behind'
@@ -320,8 +386,12 @@ export function repeatToolWindow(
       : repeat.side === 'same'
         ? t('panels:fold.repeat.commitSame', 'Repeat on the other side')
         : t('panels:fold.repeat.label', 'Repeat');
-  const axisNames = (repeat.axes ?? []).map((axis) => repeatAxisName(t, axis.sheet, repeat.foldedView));
-  const refusedAll = axisNames.length > 0 && axisNames.every((_, index) => repeat.states?.[index]?.kind === 'refused');
+  const axisNames = (repeat.axes ?? []).map((axis) =>
+    repeatAxisName(t, axis.sheet, repeat.foldedView)
+  );
+  const refusedAll =
+    axisNames.length > 0 &&
+    axisNames.every((_, index) => repeat.states?.[index]?.kind === 'refused');
   const choosing = phase.kind === 'choosing' && phase.index !== null ? phase : null;
   const status = statusNote(t, repeat);
   return {
@@ -345,7 +415,9 @@ export function repeatToolWindow(
               'Point at a symmetry axis drawn on the paper to preview it, and click it to take it — or locate one with Locate line, on either pane.'
             ),
         host.coarse
-          ? t('tools:fold.steps.repeatCommitTouch', 'Tap {{action}} to add the repeated folds.', { action })
+          ? t('tools:fold.steps.repeatCommitTouch', 'Tap {{action}} to add the repeated folds.', {
+              action,
+            })
           : t('tools:fold.steps.repeatCommit', 'Press Enter to add the repeated folds.'),
       ],
       // The range and the axis are set from the start: both choices are optional.
@@ -363,7 +435,7 @@ export function repeatToolWindow(
       ? {
           label: t('panels:fold.repeat.from', 'Start with'),
           value: range.first,
-          options: range.starts.map((entry) => ({ id: entry.id ?? entry.key, label: foldReturnEntryLabel(t, entry, range.entries) })),
+          options: stepOptions(t, range.starts, range.entries),
           disabled: readOnly || adding || choosing !== null,
           set: (id) => own?.setFirst(id),
         }
@@ -373,7 +445,7 @@ export function repeatToolWindow(
         ? {
             label: t('panels:fold.repeat.to', 'End with'),
             value: range.last,
-            options: range.ends.map((entry) => ({ id: entry.id ?? entry.key, label: foldReturnEntryLabel(t, entry, range.entries) })),
+            options: stepOptions(t, range.ends, range.entries),
             disabled: readOnly || adding || choosing !== null,
             set: (id) => own?.setLast(id),
           }
@@ -385,17 +457,25 @@ export function repeatToolWindow(
         // An axis whose repeat is refused is there, disabled, with why; one still being prepared is a choice.
         // Where every one is refused there is no choice to offer: only the one taken, its refusal said below.
         options: refusedAll
-          ? axisNames.flatMap((label, index) => (index === repeat.axis ? [{ id: String(index), label }] : []))
+          ? axisNames.flatMap((label, index) =>
+              index === repeat.axis ? [{ id: String(index), label }] : []
+            )
           : axisNames.map((label, index) => {
               const state = repeat.states?.[index];
               return state?.kind === 'refused' && state.stop
-                ? { id: String(index), label, disabled: true, description: repeatAxisRefusal(t, state.stop, state.step ?? null) }
+                ? {
+                    id: String(index),
+                    label,
+                    disabled: true,
+                    description: repeatAxisRefusal(t, state.stop, state.step ?? null),
+                  }
                 : { id: String(index), label };
             }),
         disabled: readOnly || adding || choosing !== null || axisNames.length === 0,
         set: (id) => {
           const index = Number(id);
-          if (Number.isInteger(index) && index >= 0 && index < axisNames.length) own?.setAxis(index);
+          if (Number.isInteger(index) && index >= 0 && index < axisNames.length)
+            own?.setAxis(index);
         },
       },
       individual: repeat.rebuilding
@@ -406,7 +486,10 @@ export function repeatToolWindow(
             disabled: readOnly || adding,
             set: (individual) => own?.setIndividual(individual),
           },
-      summary: range && !repeat.rebuilding ? summaryOf(t, range.count, repeat.individual, repeat.side) : null,
+      summary:
+        range && !repeat.rebuilding
+          ? summaryOf(t, range.count, repeat.individual, repeat.side)
+          : null,
       order: choosing
         ? {
             index: choosing.index ?? 0,
@@ -425,7 +508,10 @@ export function repeatToolWindow(
       ? null
       : {
           cancel: {
-            label: phase.kind === 'preparing' ? t('panels:fold.repeat.stop', 'Stop') : t('tools:fold.window.cancel', 'Cancel'),
+            label:
+              phase.kind === 'preparing'
+                ? t('panels:fold.repeat.stop', 'Stop')
+                : t('tools:fold.window.cancel', 'Cancel'),
             shortcut: 'viewport.cancel',
             disabled: false,
             run: verbs.cancel,
@@ -434,7 +520,8 @@ export function repeatToolWindow(
           commit: {
             label: action,
             shortcut: 'fold.commit',
-            disabled: readOnly || !((phase.kind === 'ready' && !phase.busy) || phase.kind === 'stopped'),
+            disabled:
+              readOnly || !((phase.kind === 'ready' && !phase.busy) || phase.kind === 'stopped'),
             run: verbs.commit,
           },
         },

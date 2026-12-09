@@ -2,7 +2,11 @@ import { FileUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FoldPaperShape, FoldStartSide } from '../../fold/document/foldSequenceDocument';
 import { sheetShapeName } from '../../fold/sequence/foldSequenceWords';
-import { documentPaperStyleOf, type DocumentPaperStyle, type DocumentPaperStyleChoice } from '../../lib/paper/documentPaperStyle';
+import {
+  documentPaperStyleOf,
+  type DocumentPaperStyle,
+  type DocumentPaperStyleChoice,
+} from '../../lib/paper/documentPaperStyle';
 import { PaperStyleChoiceRow } from '../paper/PaperStyleChoiceRow';
 import { Button } from '../ui/Button';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
@@ -90,14 +94,22 @@ export function FoldPaperPane({
               id: 'front',
               label: t('panels:fold.paper.frontUp', 'Front up'),
               icon: (
-                <span className={styles.swatch} style={{ background: paper.front }} aria-hidden="true" />
+                <span
+                  className={styles.swatch}
+                  style={{ background: paper.front }}
+                  aria-hidden="true"
+                />
               ),
             },
             {
               id: 'back',
               label: t('panels:fold.paper.backUp', 'Back up'),
               icon: (
-                <span className={styles.swatch} style={{ background: paper.back }} aria-hidden="true" />
+                <span
+                  className={styles.swatch}
+                  style={{ background: paper.back }}
+                  aria-hidden="true"
+                />
               ),
             },
           ]}

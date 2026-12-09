@@ -21,12 +21,19 @@ beforeEach(() => {
 describe('trackDiagramPicturePosed', () => {
   it('sends a pose with no spread as its action and picture alone', () => {
     trackDiagramPicturePosed('turn_over', 'flat');
-    expect(runtime.track).toHaveBeenCalledWith('diagram picture posed', { action: 'turn_over', picture: 'flat' });
+    expect(runtime.track).toHaveBeenCalledWith('diagram picture posed', {
+      action: 'turn_over',
+      picture: 'flat',
+    });
   });
 
   it('sends the side a turn-over leaves the paper showing, as a word', () => {
     trackDiagramPicturePosed('turn_over', 'flat', { side: 'back' });
-    expect(runtime.track).toHaveBeenCalledWith('diagram picture posed', { action: 'turn_over', picture: 'flat', side: 'back' });
+    expect(runtime.track).toHaveBeenCalledWith('diagram picture posed', {
+      action: 'turn_over',
+      picture: 'flat',
+      side: 'back',
+    });
   });
 
   it('tags a step within a step’s layer constraints, and only that (layer order H9)', () => {
@@ -37,7 +44,10 @@ describe('trackDiagramPicturePosed', () => {
       constrained: true,
     });
     trackDiagramPicturePosed('previous_solution', 'flat');
-    expect(runtime.track).toHaveBeenLastCalledWith('diagram picture posed', { action: 'previous_solution', picture: 'flat' });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram picture posed', {
+      action: 'previous_solution',
+      picture: 'flat',
+    });
   });
 
   it('sends a crease pattern’s paper side, chosen in the Step pane, as a word', () => {
@@ -51,7 +61,9 @@ describe('trackDiagramPicturePosed', () => {
   });
 
   it('sends a depth spread as its kind, direction and bucketed amount', () => {
-    trackDiagramPicturePosed('spread_on', 'flat', { spread: { kind: 'depth', direction: 'down', amount: 0.025 } });
+    trackDiagramPicturePosed('spread_on', 'flat', {
+      spread: { kind: 'depth', direction: 'down', amount: 0.025 },
+    });
     expect(runtime.track).toHaveBeenCalledWith('diagram picture posed', {
       action: 'spread_on',
       picture: 'flat',
@@ -106,7 +118,9 @@ describe('trackDiagramPicturePosed', () => {
     });
     // Never a value as it was set.
     for (const [, sent] of runtime.track.mock.calls) {
-      expect(Object.values(sent as Record<string, unknown>).every((value) => typeof value === 'string')).toBe(true);
+      expect(
+        Object.values(sent as Record<string, unknown>).every((value) => typeof value === 'string')
+      ).toBe(true);
     }
   });
 });

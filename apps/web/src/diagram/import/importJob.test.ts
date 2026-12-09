@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { createStep } from '../document/diagramDocument';
 import type { PickedFile } from '../../platform/fileService';
 import type { ImportTarget } from '../../store/workspaceStore/diagramBatchImport';
-import { orderedImportFiles, runImportJob } from './importJob';
+import { runImportJob } from './importJob';
 import { useImportDialogStore } from './importDialogStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 
@@ -47,12 +47,8 @@ beforeEach(() => {
     notices: [],
   }));
   mocks.commit.mockImplementation(async (groups) =>
-    groups.reduce((count: number, g: { steps: unknown[] }) => count + g.steps.length, 0),
+    groups.reduce((count: number, g: { steps: unknown[] }) => count + g.steps.length, 0)
   );
-});
-it('sorts numeric names while preserving repeated files', () => {
-  const files = [file('10.cp'), file('2.cp'), file('2.cp'), file('1.cp')];
-  expect(orderedImportFiles(files)).toEqual([files[3], files[1], files[2], files[0]]);
 });
 it('prepares duplicate CP contents once but publishes distinct ordered steps in one batch', async () => {
   const result = await runImportJob(
@@ -61,7 +57,7 @@ it('prepares duplicate CP contents once but publishes distinct ordered steps in 
     options,
     new AbortController().signal,
     new AbortController().signal,
-    () => {},
+    () => {}
   );
   expect(result.added).toBe(2);
   expect(mocks.prepare).toHaveBeenCalledTimes(1);
@@ -78,7 +74,7 @@ it('reports malformed files and imports the remaining files', async () => {
     options,
     new AbortController().signal,
     new AbortController().signal,
-    () => {},
+    () => {}
   );
   expect(result.added).toBe(1);
   expect(result.failures).toEqual([{ name: 'bad.cp', message: 'Malformed CP' }]);
@@ -87,10 +83,22 @@ it('cancelling after preparation publishes neither workspace', async () => {
   const controller = new AbortController();
   mocks.prepare.mockImplementation(async () => {
     controller.abort();
-    return { geometry: { segEndpoints: new Float64Array() }, steps: [createStep()], assets: [], notices: [] };
+    return {
+      geometry: { segEndpoints: new Float64Array() },
+      steps: [createStep()],
+      assets: [],
+      notices: [],
+    };
   });
   await expect(
-    runImportJob([file('2.cp')], target, options, controller.signal, new AbortController().signal, () => {}),
+    runImportJob(
+      [file('2.cp')],
+      target,
+      options,
+      controller.signal,
+      new AbortController().signal,
+      () => {}
+    )
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(mocks.commit).not.toHaveBeenCalled();
   expect(mocks.close).toHaveBeenCalledOnce();
@@ -114,7 +122,7 @@ it('Finish now leaves folding cancelled while continuing to stage every CP', asy
     options,
     new AbortController().signal,
     folds.signal,
-    () => {},
+    () => {}
   );
   expect(result.added).toBe(2);
   expect(mocks.prepare).toHaveBeenCalledTimes(2);
@@ -148,7 +156,7 @@ it('imports any picture the uploader takes, as an upload, and records what sanit
     options,
     new AbortController().signal,
     new AbortController().signal,
-    () => {},
+    () => {}
   );
   const groups = mocks.commit.mock.calls[0]![0];
   expect(groups[0].assets[0]).toMatchObject({ kind: 'raster', widthPx: 4 });

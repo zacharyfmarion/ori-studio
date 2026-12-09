@@ -13,6 +13,7 @@
  * Only what is drawn and framed comes from here. The faces are the kernel's,
  * from the source, so picking, letters and tints are where they were.
  */
+import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { selectedFoldableCpLineIds } from '../../lib/creasePatternClipboard';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
@@ -38,18 +39,35 @@ export function layerOrderRegionOf(
 }
 
 /**
- * The region of the sheet a fold of `lineIds` (1-based, as a selection holds
- * them) came from: the one that holds every line it folds, its foldable ones,
- * as `resolveFoldRoute` takes them. Null when they lie on no one sheet:
- * outside every closed border, or across two.
+ * The sheet a fold of `lineIds` (1-based, as a selection holds them) came
+ * from, with its creases: the one that holds every line it folds, its
+ * foldable ones, as `resolveFoldRoute` takes them. Null when they lie on no
+ * one sheet: outside every closed border, or across two. The one rule for
+ * "which sheet is this fold of", for the dialog's region and the held face
+ * (`cp-workspace/held/heldSpots.ts`) alike.
+ */
+export function foldedSheetCreases(
+  document: OristudioCpDocumentSnapshot,
+  index: CpSheetIndex | null,
+  lineIds: readonly number[]
+): StepCreases | null {
+  const folded = selectedFoldableCpLineIds(document, {
+    ...emptyOristudioCpSelection(),
+    lines: [...lineIds],
+  });
+  const sheet = sheetHoldingLines(index, folded);
+  return index && sheet !== null ? creasesOfSheet(document, index, sheet) : null;
+}
+
+/**
+ * The region of the sheet a fold of `lineIds` came from
+ * ({@link foldedSheetCreases}), or null when they lie on no one sheet.
  */
 export async function layerOrderRegionOfLines(
   document: OristudioCpDocumentSnapshot,
   lineIds: readonly number[]
 ): Promise<LayerOrderRegion | null> {
-  const folded = selectedFoldableCpLineIds(document, { ...emptyOristudioCpSelection(), lines: [...lineIds] });
   const index = peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document));
-  const sheet = sheetHoldingLines(index, folded);
-  const creases = index && sheet !== null ? creasesOfSheet(document, index, sheet) : null;
+  const creases = foldedSheetCreases(document, index, lineIds);
   return creases ? layerOrderRegionOf(document, creases) : null;
 }

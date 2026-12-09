@@ -1,6 +1,22 @@
 // @vitest-environment jsdom
 import { patchBoxPleatDesign, singleBoxPleatDesignTab } from './designTabs';
-import { selectDesignMethod, selectDesignViewportFitRequestId, selectHistoryFuture, selectHistoryPast, selectLastOptimization, selectOristudioBpDocument, selectOristudioBpHistoryPast, selectOristudioBpSymmetry, selectOristudioBpViewportFitRequestId, selectProject, selectSelection, selectSymmetryAuthoringPairs, selectToolMode, singleDesignTab, singleTreemakerDesignTab } from './designTabs';
+import {
+  selectDesignMethod,
+  selectDesignViewportFitRequestId,
+  selectHistoryFuture,
+  selectHistoryPast,
+  selectLastOptimization,
+  selectOristudioBpDocument,
+  selectOristudioBpHistoryPast,
+  selectOristudioBpSymmetry,
+  selectOristudioBpViewportFitRequestId,
+  selectProject,
+  selectSelection,
+  selectSymmetryAuthoringPairs,
+  selectToolMode,
+  singleDesignTab,
+  singleTreemakerDesignTab,
+} from './designTabs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ConditionKind,
@@ -36,8 +52,14 @@ import type {
 } from '../../engine/oristudioCpTypes';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import { FOLDED_FIGURE_SPREADS_KEY } from '../../cp-workspace/folded/foldedFigureSpreads';
-import { foldedFigureSpreadOptions, withoutSavedSpreadScene } from '../../cp-workspace/folded/foldedFigureSpread';
-import { DEFAULT_CONNECTED_SPREAD, DEFAULT_SPREAD_STARTS } from '../../cp-workspace/folded/layerSpreadSettings';
+import {
+  foldedFigureSpreadOptions,
+  withoutSavedSpreadScene,
+} from '../../cp-workspace/folded/foldedFigureSpread';
+import {
+  DEFAULT_CONNECTED_SPREAD,
+  DEFAULT_SPREAD_STARTS,
+} from '../../cp-workspace/folded/layerSpreadSettings';
 import type { InlineSimulation } from '../../cp-workspace/inlineSimulation/inlineSimulation';
 import {
   inlineSimulationSourceCount,
@@ -70,7 +92,11 @@ import { sanitizeSvg } from '../../diagram/upload/svgSanitize';
 import { foldCancellationBuffer } from '../../lib/foldCancellation';
 import { registerCpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
 import { projectFromSnapshot } from '../../engine/snapshotMapper';
-import type { FileService, SaveBinaryFileOptions, SaveTextFileOptions } from '../../platform/fileService';
+import type {
+  FileService,
+  SaveBinaryFileOptions,
+  SaveTextFileOptions,
+} from '../../platform/fileService';
 import { DEFAULT_CREASE_COLOR_MODE } from '../../lib/sampleProject';
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
@@ -122,7 +148,11 @@ import {
   foldedFigureRefoldKey,
   withFoldedFigureLayerOrders,
 } from '../../cp-workspace/folded/foldedFigureLayerOrders';
-import { nextFoldedFigureId, resetFoldedFigureIds } from '../../cp-workspace/folded/foldedFigureIds';
+import {
+  nextFoldedFigureId,
+  resetFoldedFigureIds,
+} from '../../cp-workspace/folded/foldedFigureIds';
+import { HELD_FACES_KEY } from '../../cp-workspace/held/heldFacesFile';
 import { foldedFigureNotice } from '../../cp-workspace/folded/foldedFigureNotice';
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
@@ -138,11 +168,14 @@ import {
   openFoldedFigureLayerOrder,
 } from '../../cp-workspace/folded/openFoldedFigureLayerOrder';
 import { markFoldPress } from '../../cp-workspace/folded/foldPress';
-import { buildFoldedFigureActions, layerOrderCommand } from '../../cp-workspace/folded/foldedFigureActions';
+import {
+  buildFoldedFigureActions,
+  layerOrderCommand,
+} from '../../cp-workspace/folded/foldedFigureActions';
 import { buildFoldedFigureProperties } from '../../cp-workspace/folded/foldedFigureProperties';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { toast } from 'sonner';
-import { foldedFigureOtherSideCamera } from '../../cp-workspace/folded/folded3dCamera';
+import { foldedFigureOtherSideCamera } from '../../paper3d/folded3dCamera';
 import {
   foldedFigureHandleRefCount,
   releaseFoldedFigureHandle,
@@ -189,6 +222,7 @@ const oristudioCpMocks = vi.hoisted(() => ({
   fetchOristudioCpSheetIndex: vi.fn(),
   exportOristudioCpDocumentAsOrh: vi.fn(),
   fold3dOristudioCpDocument: vi.fn(),
+  fold3dWithOrderOristudioCpDocument: vi.fn(),
   fold3dOristudioCpFigureAnother: vi.fn(),
   duplicateOristudioCp3dFoldedFigure: vi.fn(),
   foldOristudioCpDocument: vi.fn(),
@@ -270,7 +304,8 @@ vi.mock('../../layer-order/host/hostEngineGateway', async (importOriginal) => {
 const dialogGatewayMocks = vi.hoisted(() => ({ openLayerOrderDialog: vi.fn() }));
 
 vi.mock('../../layer-order/dialog/layerOrderDialogGateway', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../layer-order/dialog/layerOrderDialogGateway')>();
+  const actual =
+    await importOriginal<typeof import('../../layer-order/dialog/layerOrderDialogGateway')>();
   return {
     ...actual,
     openLayerOrderDialog: (...args: Parameters<typeof actual.openLayerOrderDialog>) =>
@@ -344,6 +379,7 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     fetchOristudioCpSheetIndex: oristudioCpMocks.fetchOristudioCpSheetIndex,
     exportOristudioCpDocumentAsOrh: oristudioCpMocks.exportOristudioCpDocumentAsOrh,
     fold3dOristudioCpDocument: oristudioCpMocks.fold3dOristudioCpDocument,
+    fold3dWithOrderOristudioCpDocument: oristudioCpMocks.fold3dWithOrderOristudioCpDocument,
     fold3dOristudioCpFigureAnother: oristudioCpMocks.fold3dOristudioCpFigureAnother,
     duplicateOristudioCp3dFoldedFigure: oristudioCpMocks.duplicateOristudioCp3dFoldedFigure,
     foldOristudioCpDocument: oristudioCpMocks.foldOristudioCpDocument,
@@ -384,10 +420,7 @@ import { useWorkspaceStore } from './store';
 import { cpStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 
 type SnapshotOptions = Partial<
-  Pick<
-    TreeSnapshot,
-    'nodes' | 'edges' | 'paths' | 'vertices' | 'creases' | 'facets' | 'conditions'
-  >
+  Pick<TreeSnapshot, 'nodes' | 'edges' | 'paths' | 'vertices' | 'creases' | 'facets' | 'conditions'>
 > & {
   paper?: Partial<PaperSettings>;
   summary?: Partial<TreeSummary>;
@@ -546,8 +579,15 @@ function seedSnapshot(): TreeSnapshot {
 }
 
 function foldArtifactsFromSnapshot(snapshot: TreeSnapshot): FoldArtifacts {
-  if (snapshot.vertices.length === 0 || snapshot.creases.length === 0 || snapshot.facets.length === 0) {
-    throw { code: 'invalid_operation', message: 'build a crease pattern before exporting FOLD artifacts' };
+  if (
+    snapshot.vertices.length === 0 ||
+    snapshot.creases.length === 0 ||
+    snapshot.facets.length === 0
+  ) {
+    throw {
+      code: 'invalid_operation',
+      message: 'build a crease pattern before exporting FOLD artifacts',
+    };
   }
 
   const fold = {
@@ -611,8 +651,7 @@ function foldArtifactsFromFold(fold: FoldDocument): FoldArtifacts {
         elevation: 0,
         is_border: fold.edges_vertices.some(
           (edge, edgeIndex) =>
-            fold.edges_assignment?.[edgeIndex] === 'B' &&
-            (edge[0] === index || edge[1] === index)
+            fold.edges_assignment?.[edgeIndex] === 'B' && (edge[0] === index || edge[1] === index)
         ),
       })),
       creases: fold.edges_vertices.map((vertices, index) => ({
@@ -620,7 +659,12 @@ function foldArtifactsFromFold(fold: FoldDocument): FoldArtifacts {
         source_crease: index,
         vertices,
         kind: 0,
-        fold: fold.edges_assignment?.[index] === 'M' ? 1 : fold.edges_assignment?.[index] === 'V' ? 2 : 3,
+        fold:
+          fold.edges_assignment?.[index] === 'M'
+            ? 1
+            : fold.edges_assignment?.[index] === 'V'
+              ? 2
+              : 3,
       })),
       facets: fold.faces_vertices.map((vertices, index) => ({
         id: index,
@@ -671,7 +715,8 @@ const editableCpFoldText = JSON.stringify({
  * it. `editableCpFoldText` is that sheet's FOLD.
  */
 function unitSquareSheetIndex(): CpSheetIndex {
-  const lines = useWorkspaceStore.getState().oristudioCpDocument?.document.crease_pattern.line_segments ?? [];
+  const lines =
+    useWorkspaceStore.getState().oristudioCpDocument?.document.crease_pattern.line_segments ?? [];
   const lineSheet = lines.map((line) => {
     const x = (line.a.x + line.b.x) / 2;
     const y = (line.a.y + line.b.y) / 2;
@@ -744,7 +789,8 @@ function refreshMockTopology(snapshot: TreeSnapshot): TreeSnapshot {
 function createMockEngineApi(initialSnapshot: TreeSnapshot) {
   let snapshotState = cloneSnapshot(initialSnapshot);
   let saveCount = 0;
-  let nextConditionId = Math.max(0, ...snapshotState.conditions.map((condition) => condition.index)) + 1;
+  let nextConditionId =
+    Math.max(0, ...snapshotState.conditions.map((condition) => condition.index)) + 1;
 
   const setSnapshot = (snapshot: TreeSnapshot) => {
     snapshotState = cloneSnapshot(snapshot);
@@ -860,22 +906,26 @@ function createMockEngineApi(initialSnapshot: TreeSnapshot) {
           break;
         case 'add_edge':
           createdEdge = nextId(snapshotState.edges);
-          snapshotState = refreshMockTopology(makeSnapshot({
-            ...snapshotState,
-            edges: [
-              ...snapshotState.edges,
-              edgeSnapshot(createdEdge, [edit.node1, edit.node2], {
-                label: edit.label ?? `e${createdEdge}`,
-                length: edit.length ?? 1,
-              }),
-            ],
-          }));
+          snapshotState = refreshMockTopology(
+            makeSnapshot({
+              ...snapshotState,
+              edges: [
+                ...snapshotState.edges,
+                edgeSnapshot(createdEdge, [edit.node1, edit.node2], {
+                  label: edit.label ?? `e${createdEdge}`,
+                  length: edit.length ?? 1,
+                }),
+              ],
+            })
+          );
           break;
         case 'delete_edge':
-          snapshotState = refreshMockTopology(makeSnapshot({
-            ...snapshotState,
-            edges: snapshotState.edges.filter((edge) => edge.id !== edit.id),
-          }));
+          snapshotState = refreshMockTopology(
+            makeSnapshot({
+              ...snapshotState,
+              edges: snapshotState.edges.filter((edge) => edge.id !== edit.id),
+            })
+          );
           break;
         case 'update_edge':
           snapshotState = makeSnapshot({
@@ -953,21 +1003,22 @@ function createMockEngineApi(initialSnapshot: TreeSnapshot) {
           createdEdge = nextId(snapshotState.edges);
           const newNode = createdNode;
           const newEdge = createdEdge;
-          snapshotState = refreshMockTopology(makeSnapshot({
-            ...snapshotState,
-            nodes: [
-              ...snapshotState.nodes,
-              nodeSnapshot(newNode, { x: 0.5, y: 0.5 }),
-            ],
-            edges: [
-              ...snapshotState.edges.map((candidate) =>
-                candidate.id === edit.edge
-                  ? { ...candidate, nodes: [candidate.nodes[0], newNode], length: edit.distance }
-                  : candidate
-              ),
-              edgeSnapshot(newEdge, [newNode, edge.nodes[1]], { length: edge.length - edit.distance }),
-            ],
-          }));
+          snapshotState = refreshMockTopology(
+            makeSnapshot({
+              ...snapshotState,
+              nodes: [...snapshotState.nodes, nodeSnapshot(newNode, { x: 0.5, y: 0.5 })],
+              edges: [
+                ...snapshotState.edges.map((candidate) =>
+                  candidate.id === edit.edge
+                    ? { ...candidate, nodes: [candidate.nodes[0], newNode], length: edit.distance }
+                    : candidate
+                ),
+                edgeSnapshot(newEdge, [newNode, edge.nodes[1]], {
+                  length: edge.length - edit.distance,
+                }),
+              ],
+            })
+          );
           break;
         }
         case 'set_edge_lengths':
@@ -1101,27 +1152,29 @@ function configureEngine(api: TestEngineApi) {
     api.replaceSnapshot(snapshot);
     return cloneSnapshot(snapshot);
   });
-  engineMocks.loadTreeFromText.mockReset().mockImplementation(async (_engine: EngineClient, text: string) => {
-    const snapshot = savedSnapshots.get(text) ?? api.snapshotState;
-    api.replaceSnapshot(snapshot);
-    return cloneSnapshot(snapshot);
-  });
+  engineMocks.loadTreeFromText
+    .mockReset()
+    .mockImplementation(async (_engine: EngineClient, text: string) => {
+      const snapshot = savedSnapshots.get(text) ?? api.snapshotState;
+      api.replaceSnapshot(snapshot);
+      return cloneSnapshot(snapshot);
+    });
 }
 
 function loadSnapshotIntoStore(snapshot: TreeSnapshot, title = 'Seed project') {
   // A loaded tree claims the design, exactly as `loadText` does in production —
   // `singleTreemakerDesignTab` installs the kind and the tree together.
   useWorkspaceStore.setState({
-      ...singleTreemakerDesignTab({
-    project: projectFromSnapshot(snapshot, title),
-    lastOptimization: null,
-    viewportFitRequestId: 0,
-    historyPast: [],
-    historyFuture: [],
-    selection: { kind: 'tree' },
-    toolMode: 'select',
-    symmetryAuthoringPairs: []
-      }),
+    ...singleTreemakerDesignTab({
+      project: projectFromSnapshot(snapshot, title),
+      lastOptimization: null,
+      viewportFitRequestId: 0,
+      historyPast: [],
+      historyFuture: [],
+      selection: { kind: 'tree' },
+      toolMode: 'select',
+      symmetryAuthoringPairs: [],
+    }),
     importedCreasePattern: null,
     oristudioCpDocument: null,
     oristudioCpOperationDescriptors: [],
@@ -1143,7 +1196,8 @@ function loadSnapshotIntoStore(snapshot: TreeSnapshot, title = 'Seed project') {
     oristudioCpSelection: emptyOristudioCpSelection(),
     oristudioCpViewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
     foldArtifacts: null,
-    foldArtifactError: null});
+    foldArtifactError: null,
+  });
 }
 
 function sampleBpDocument(): import('../../engine/oristudioBpTypes').OristudioBpDocumentState {
@@ -1288,7 +1342,12 @@ const LAYER_ORDER_DIGEST = '00000000c0ffee01';
 
 /** What the kernel answers a figure folded from {@link LAYER_ORDER_LINES} was folded from. */
 function layerOrderKernelSource(): OristudioCpFoldSource {
-  return { segments: LAYER_ORDER_LINES, starting_face_id: 1, aux_segments: [], digest: LAYER_ORDER_DIGEST };
+  return {
+    segments: LAYER_ORDER_LINES,
+    starting_face_id: 1,
+    aux_segments: [],
+    digest: LAYER_ORDER_DIGEST,
+  };
 }
 
 function foldedFigureSnapshot(): OristudioCpFoldedFigureSnapshot {
@@ -1476,8 +1535,12 @@ function resetStores(snapshot = makeSnapshot()) {
   useLayoutStore.setState(initialLayoutState, true);
   const api = createMockEngineApi(snapshot);
   configureEngine(api);
-  bpMocks.createSampleOristudioBpProject.mockReset().mockImplementation(async () => sampleBpDocument());
-  bpMocks.loadOristudioBpProjectFromText.mockReset().mockImplementation(async () => sampleBpDocument());
+  bpMocks.createSampleOristudioBpProject
+    .mockReset()
+    .mockImplementation(async () => sampleBpDocument());
+  bpMocks.loadOristudioBpProjectFromText
+    .mockReset()
+    .mockImplementation(async () => sampleBpDocument());
   bpMocks.getOristudioBpPortDescriptors.mockReset().mockResolvedValue([]);
   bpMocks.exportOristudioBpProjectAsBps
     .mockReset()
@@ -1493,14 +1556,14 @@ function resetStores(snapshot = makeSnapshot()) {
     .mockReset()
     .mockImplementation(async () => blankCpDocumentState());
   oristudioCpMocks.releaseOristudioCpDocument.mockReset().mockResolvedValue(undefined);
-  oristudioCpMocks.exportOristudioCpDocumentAsCp
-    .mockReset()
-    .mockResolvedValue('1 0 0 1 0\n');
+  oristudioCpMocks.exportOristudioCpDocumentAsCp.mockReset().mockResolvedValue('1 0 0 1 0\n');
   oristudioCpMocks.exportOristudioCpDocumentAsFold
     .mockReset()
     .mockResolvedValue(editableCpFoldText);
   // The kernel's sheet index and one sheet's lines, for the same unit square.
-  oristudioCpMocks.fetchOristudioCpSheetIndex.mockReset().mockImplementation(async () => unitSquareSheetIndex());
+  oristudioCpMocks.fetchOristudioCpSheetIndex
+    .mockReset()
+    .mockImplementation(async () => unitSquareSheetIndex());
   oristudioCpMocks.exportOristudioCpLinesAsFold.mockReset().mockResolvedValue(editableCpFoldText);
   oristudioCpMocks.exportOristudioCpDocumentAsOri
     .mockReset()
@@ -1514,6 +1577,9 @@ function resetStores(snapshot = makeSnapshot()) {
   // A 3D fold that places, by default: a refusal is what a test opts into, not
   // what it gets for forgetting to say.
   oristudioCpMocks.fold3dOristudioCpDocument.mockReset().mockResolvedValue(folded3dPlaced());
+  oristudioCpMocks.fold3dWithOrderOristudioCpDocument
+    .mockReset()
+    .mockResolvedValue(folded3dPlaced());
   oristudioCpMocks.fold3dOristudioCpFigureAnother.mockReset().mockResolvedValue({
     snapshot: folded3dSnapshot({ discovered_fold_cases: 2, current_fold_case: 2 }),
     render: folded3dRenderModelFixture(),
@@ -1525,32 +1591,30 @@ function resetStores(snapshot = makeSnapshot()) {
   // Default: no flat-foldability violations, so the pre-fold warning gate folds
   // straight through. Reset here so its call count / queued results don't leak
   // between tests now that folding runs CheckCamv up front.
-  oristudioCpMocks.runOristudioCpCheckCommand
-    .mockReset()
-    .mockResolvedValue({
-      operation: 'CheckCamv',
-      status: 'OracleTested',
-      diagnostics: [],
-      diagnostic_entries: [],
-    });
+  oristudioCpMocks.runOristudioCpCheckCommand.mockReset().mockResolvedValue({
+    operation: 'CheckCamv',
+    status: 'OracleTested',
+    diagnostics: [],
+    diagnostic_entries: [],
+  });
   oristudioCpMocks.foldOristudioCpFigureAnother
     .mockReset()
     .mockResolvedValue({ ...foldedFigureSnapshot(), discovered_fold_cases: 2 });
-  oristudioCpMocks.foldOristudioCpFigureToCase
-    .mockReset()
-    .mockResolvedValue({
-      snapshot: { ...foldedFigureSnapshot(), discovered_fold_cases: 3 },
-      discovered_case_numbers: [1, 2, 3],
-    });
+  oristudioCpMocks.foldOristudioCpFigureToCase.mockReset().mockResolvedValue({
+    snapshot: { ...foldedFigureSnapshot(), discovered_fold_cases: 3 },
+    discovered_case_numbers: [1, 2, 3],
+  });
   oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot
     .mockReset()
     .mockResolvedValue(foldedRenderSnapshot());
   oristudioCpMocks.setOristudioCpFoldedFigureModel
     .mockReset()
-    .mockImplementation(async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({
-      ...foldedFigureSnapshot(),
-      model,
-    }));
+    .mockImplementation(
+      async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({
+        ...foldedFigureSnapshot(),
+        model,
+      })
+    );
   oristudioCpMocks.duplicateOristudioCpFoldedFigure
     .mockReset()
     .mockResolvedValue({ handle: 8, snapshot: foldedFigureSnapshot() });
@@ -1562,25 +1626,48 @@ function resetStores(snapshot = makeSnapshot()) {
     handle: 9,
     snapshot: { ...foldedFigureSnapshot(), outcome: 'Solved', shown_order: 'given' },
   });
-  oristudioCpMocks.getOristudioCpFoldedFigureDigest.mockReset().mockResolvedValue(LAYER_ORDER_DIGEST);
+  oristudioCpMocks.getOristudioCpFoldedFigureDigest
+    .mockReset()
+    .mockResolvedValue(LAYER_ORDER_DIGEST);
   oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockReset().mockResolvedValue(null);
-  oristudioCpMocks.getOristudioCpFoldedFigureSource.mockReset().mockResolvedValue(layerOrderKernelSource());
+  oristudioCpMocks.getOristudioCpFoldedFigureSource
+    .mockReset()
+    .mockResolvedValue(layerOrderKernelSource());
   // The kernel shows what the figure on that handle says, unless a test says otherwise.
-  oristudioCpMocks.getOristudioCpFoldedFigureSnapshot.mockReset().mockImplementation(async (handle: number) => {
-    const shown = useWorkspaceStore.getState().oristudioCpFoldedFigures.find((figure) => figure.handle === handle);
-    return shown?.snapshot ?? foldedFigureSnapshot();
-  });
-  oristudioCpMocks.getOristudioCpSelectionFoldSource.mockReset().mockResolvedValue(layerOrderKernelSource());
+  oristudioCpMocks.getOristudioCpFoldedFigureSnapshot
+    .mockReset()
+    .mockImplementation(async (handle: number) => {
+      const shown = useWorkspaceStore
+        .getState()
+        .oristudioCpFoldedFigures.find((figure) => figure.handle === handle);
+      return shown?.snapshot ?? foldedFigureSnapshot();
+    });
+  oristudioCpMocks.getOristudioCpSelectionFoldSource
+    .mockReset()
+    .mockResolvedValue(layerOrderKernelSource());
   hostEngineMocks.resolveLayerOrder.mockReset();
   dialogGatewayMocks.openLayerOrderDialog.mockReset().mockResolvedValue({ kind: 'cancelled' });
   oristudioCpMocks.setOristudioCpDocumentSource.mockReset();
-  oristudioCpMocks.loadOristudioCpDocumentFromText
-    .mockReset()
-    .mockImplementation(async (_text: string, source: { format: 'cp' | 'fold' | 'ori' | 'orh'; filename: string; path?: string | null; title?: string }) => ({
+  oristudioCpMocks.loadOristudioCpDocumentFromText.mockReset().mockImplementation(
+    async (
+      _text: string,
+      source: {
+        format: 'cp' | 'fold' | 'ori' | 'orh';
+        filename: string;
+        path?: string | null;
+        title?: string;
+      }
+    ) => ({
       handle: 2,
       loadSerial: 1,
       document: {
-        title: source.title ?? (source.format === 'ori' ? 'native ori' : source.format === 'orh' ? 'orh model' : 'square'),
+        title:
+          source.title ??
+          (source.format === 'ori'
+            ? 'native ori'
+            : source.format === 'orh'
+              ? 'orh model'
+              : 'square'),
         crease_pattern: {
           line_segments: [],
           circles: [],
@@ -1606,7 +1693,13 @@ function resetStores(snapshot = makeSnapshot()) {
         metadata: {},
       },
       summary: {
-        title: source.title ?? (source.format === 'ori' ? 'native ori' : source.format === 'orh' ? 'orh model' : 'square'),
+        title:
+          source.title ??
+          (source.format === 'ori'
+            ? 'native ori'
+            : source.format === 'orh'
+              ? 'orh model'
+              : 'square'),
         line_segments: 5,
         circles: 0,
         points: 0,
@@ -1622,12 +1715,11 @@ function resetStores(snapshot = makeSnapshot()) {
       },
       operationDescriptors: cpOperationDescriptors,
       lastCommandResult: null,
-    }));
+    })
+  );
   oristudioCpMocks.importAddOristudioCpDocumentFromText
     .mockReset()
-    .mockImplementation(async () =>
-      editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })])
-    );
+    .mockImplementation(async () => editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]));
   oristudioCpMocks.restoreOristudioCpDocument
     .mockReset()
     .mockImplementation(
@@ -1690,7 +1782,8 @@ function resetStores(snapshot = makeSnapshot()) {
                 document.crease_pattern.texts.length ===
               0,
           },
-          source: source ?? current?.source ?? { format: 'cp', filename: 'Untitled.cp', path: null },
+          source: source ??
+            current?.source ?? { format: 'cp', filename: 'Untitled.cp', path: null },
           operationDescriptors: cpOperationDescriptors,
           lastCommandResult,
         };
@@ -1892,8 +1985,7 @@ describe('workspace store slices', () => {
       })
     );
     const savedNativeTreeOptions = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-      | SaveTextFileOptions
-      | undefined;
+      SaveTextFileOptions | undefined;
     const savedNativeTree = parseNativeProjectFile(savedNativeTreeOptions?.contents ?? '');
     expect(activeNativeDesign(savedNativeTree)).toMatchObject({
       payload: { kind: 'treemaker', format: 'tmd5' },
@@ -1927,7 +2019,11 @@ describe('workspace store slices', () => {
     expect(exportMocks.serializeCreasePatternSvg).toHaveBeenCalledWith(
       expect.objectContaining({ edges_vertices: expect.any(Array) }),
       expect.any(Array),
-      expect.objectContaining({ segmentId: null, includeUnassigned: true, showBackgroundColor: true }),
+      expect.objectContaining({
+        segmentId: null,
+        includeUnassigned: true,
+        showBackgroundColor: true,
+      }),
       { foldedFigure: null, grid: null }
     );
 
@@ -1935,7 +2031,11 @@ describe('workspace store slices', () => {
     expect(exportMocks.renderCreasePatternPng).toHaveBeenCalledWith(
       expect.objectContaining({ edges_vertices: expect.any(Array) }),
       expect.any(Array),
-      expect.objectContaining({ segmentId: null, includeUnassigned: true, showBackgroundColor: true }),
+      expect.objectContaining({
+        segmentId: null,
+        includeUnassigned: true,
+        showBackgroundColor: true,
+      }),
       { foldedFigure: null, grid: null }
     );
     expect(fileService.saveBinaryFile).toHaveBeenCalledWith(
@@ -2351,9 +2451,10 @@ describe('workspace store slices', () => {
       await expect(useWorkspaceStore.getState().saveProject(fileService), workspace).resolves.toBe(
         true
       );
-      await expect(useWorkspaceStore.getState().saveProjectAs(fileService), workspace).resolves.toBe(
-        true
-      );
+      await expect(
+        useWorkspaceStore.getState().saveProjectAs(fileService),
+        workspace
+      ).resolves.toBe(true);
       expect(fileService.saveTextFile, workspace).toHaveBeenCalledTimes(2);
       expect(fileService.saveTextFile, workspace).toHaveBeenLastCalledWith(
         expect.objectContaining({ title: 'Save Ori Studio Project As', extensions: ['osf'] })
@@ -2414,9 +2515,10 @@ describe('workspace store slices', () => {
         expect(useWorkspaceStore.getState().activeEditingContext).toBe(context);
         useWorkspaceStore.setState({ dirty: true });
 
-        await expect(useWorkspaceStore.getState().saveProject(fileService), workspace).resolves.toBe(
-          true
-        );
+        await expect(
+          useWorkspaceStore.getState().saveProject(fileService),
+          workspace
+        ).resolves.toBe(true);
         expect(fileService.saveTextFile, workspace).toHaveBeenLastCalledWith(
           expect.objectContaining({
             title: 'Save Ori Studio Project',
@@ -2448,9 +2550,10 @@ describe('workspace store slices', () => {
         expect(useWorkspaceStore.getState().activeEditingContext).toBe(context);
         useWorkspaceStore.setState({ dirty: true });
 
-        await expect(useWorkspaceStore.getState().saveProject(fileService), workspace).resolves.toBe(
-          true
-        );
+        await expect(
+          useWorkspaceStore.getState().saveProject(fileService),
+          workspace
+        ).resolves.toBe(true);
         expect(fileService.saveTextFile, workspace).toHaveBeenLastCalledWith(
           expect.objectContaining({
             title: 'Save Oriedita ORI Document',
@@ -2572,6 +2675,39 @@ describe('workspace store slices', () => {
     );
   });
 
+  // Open sends every file it does not recognise to the tree loader, and a
+  // phone's picker offers any file at all. A file that cannot be read must
+  // leave the open crease pattern in the kernel as well as on the canvas, or
+  // nothing can edit it, fold it or read its sheets (ORI-STUDIO-19).
+  describe('a file that cannot be read leaves the open crease pattern loaded', () => {
+    it.each([
+      ['an unrecognised file the tree loader refuses', 'photo.png'],
+      ['a crease pattern file that does not parse', 'broken.fold'],
+    ])('%s', async (_case, name) => {
+      resetStores(seedSnapshot());
+      loadSnapshotIntoStore(seedSnapshot());
+      const open = blankCpDocumentState();
+      useWorkspaceStore.setState({
+        oristudioCpDocument: open,
+        status: 'crease_pattern_ready',
+        dirty: false,
+      });
+      engineMocks.loadTreeFromText.mockRejectedValueOnce(new Error('not a TreeMaker file'));
+      oristudioCpMocks.releaseOristudioCpDocument.mockClear();
+
+      await expect(
+        useWorkspaceStore
+          .getState()
+          .openProject(createFileService({ text: 'not a design file', name, path: null }))
+      ).resolves.toBe(false);
+
+      expect(useWorkspaceStore.getState().status).toBe('error');
+      expect(useWorkspaceStore.getState().oristudioCpDocument).toBe(open);
+      expect(oristudioCpMocks.releaseOristudioCpDocument).not.toHaveBeenCalled();
+      expect(oristudioCpMocks.loadOristudioCpDocumentFromText).not.toHaveBeenCalled();
+    });
+  });
+
   it('opens native editable CP projects through the CP runtime', async () => {
     resetStores(seedSnapshot());
     loadSnapshotIntoStore(seedSnapshot());
@@ -2618,14 +2754,11 @@ describe('workspace store slices', () => {
 
     await expect(useWorkspaceStore.getState().openProject(fileService)).resolves.toBe(true);
 
-    expect(oristudioCpMocks.restoreOristudioCpDocument).toHaveBeenCalledWith(
-      document,
-      {
-        format: 'osf',
-        filename: 'native-cp.osf',
-        path: '/tmp/native-cp.osf',
-      }
-    );
+    expect(oristudioCpMocks.restoreOristudioCpDocument).toHaveBeenCalledWith(document, {
+      format: 'osf',
+      filename: 'native-cp.osf',
+      path: '/tmp/native-cp.osf',
+    });
     expect(useWorkspaceStore.getState()).toMatchObject({
       currentFileName: 'native-cp.osf',
       currentFilePath: '/tmp/native-cp.osf',
@@ -2701,9 +2834,13 @@ describe('workspace store slices', () => {
     await expect(
       useWorkspaceStore
         .getState()
-        .openProject(createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' }))
+        .openProject(
+          createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' })
+        )
     ).resolves.toBe(true);
-    expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.layerOrder).toEqual(held.layerOrder);
+    expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.layerOrder).toEqual(
+      held.layerOrder
+    );
 
     const fileService = createFileService();
     await expect(useWorkspaceStore.getState().saveProjectAs(fileService)).resolves.toBe(true);
@@ -2711,7 +2848,77 @@ describe('workspace store slices', () => {
       (fileService.saveTextFile.mock.calls.at(-1)?.[0] as SaveTextFileOptions).contents
     );
     expect(written.workspace.creasePattern.extensions).toEqual(savedBag);
-    expect(written.workspace.creasePattern.viewState.foldedFigures[0]).not.toHaveProperty('layerOrder');
+    expect(written.workspace.creasePattern.viewState.foldedFigures[0]).not.toHaveProperty(
+      'layerOrder'
+    );
+  });
+
+  it('takes the sheets’ held spots out of the bag on open, holds them where undo reaches them, and saves them back', async () => {
+    resetStores(seedSnapshot());
+    loadSnapshotIntoStore(seedSnapshot());
+    // Keyed to a sheet this pattern does not have: kept, never dropped, and written back as it came.
+    const spot = {
+      region: {
+        boundary: [
+          [
+            { x: 900, y: 900 },
+            { x: 901, y: 900 },
+            { x: 901, y: 901 },
+          ],
+        ],
+        bounds: { minX: 900, minY: 900, maxX: 901, maxY: 901 },
+        segmentIdHint: 7,
+      },
+      fingerprint: 'rc1:00000000000000aa',
+      at: { x: 0.5, y: 0.25 },
+    };
+    const newer = { ...spot, fingerprint: 'rc9:later' };
+    const nativeText = serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile({
+        title: 'Native CP',
+        filename: 'held.osf',
+        path: '/tmp/held.osf',
+        document: blankCpDocumentState().document,
+        source: null,
+        foldProjection: JSON.parse(editableCpFoldText) as FoldDocument,
+        foldArtifacts: null,
+        creaseColorMode: 'mvf',
+        selection: emptyOristudioCpSelection(),
+        viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+        foldedFigures: [],
+        activeFoldedFigureId: null,
+        lineage: importedCpLineage(),
+        extensions: { futureDocFeature: { a: 1 } },
+        heldSpots: [
+          { kind: 'spot', spot },
+          { kind: 'newer', saved: newer },
+        ],
+        appVersion: '0.1.1',
+      })
+    );
+    const savedBag = JSON.parse(nativeText).workspace.creasePattern.extensions;
+    expect(savedBag[HELD_FACES_KEY]).toEqual({ sheets: [spot, newer] });
+
+    await expect(
+      useWorkspaceStore
+        .getState()
+        .openProject(
+          createFileService({ text: nativeText, name: 'held.osf', path: '/tmp/held.osf' })
+        )
+    ).resolves.toBe(true);
+    expect(useWorkspaceStore.getState().oristudioCpHeldSpots).toEqual([
+      { kind: 'spot', spot },
+      { kind: 'newer', saved: newer },
+    ]);
+    // Out of the session's bag: the store holds them, and history with it.
+    expect(useWorkspaceStore.getState().oristudioCpDocumentExtensions[HELD_FACES_KEY]).toEqual({});
+
+    const fileService = createFileService();
+    await expect(useWorkspaceStore.getState().saveProjectAs(fileService)).resolves.toBe(true);
+    const written = JSON.parse(
+      (fileService.saveTextFile.mock.calls.at(-1)?.[0] as SaveTextFileOptions).contents
+    );
+    expect(written.workspace.creasePattern.extensions).toEqual(savedBag);
   });
 
   it('attaches a saved spread and its scene on open, and saves the scene a live fold has now', async () => {
@@ -2774,7 +2981,9 @@ describe('workspace store slices', () => {
     await expect(
       useWorkspaceStore
         .getState()
-        .openProject(createFileService({ text: nativeText, name: 'spread.osf', path: '/tmp/spread.osf' }))
+        .openProject(
+          createFileService({ text: nativeText, name: 'spread.osf', path: '/tmp/spread.osf' })
+        )
     ).resolves.toBe(true);
     const opened = useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!;
     expect(opened).toMatchObject({ handle: null, spread, spreadScene: paperScene(1) });
@@ -2785,15 +2994,17 @@ describe('workspace store slices', () => {
     const fileService = createFileService();
     await expect(useWorkspaceStore.getState().saveProjectAs(fileService)).resolves.toBe(true);
     const written = () =>
-      JSON.parse((fileService.saveTextFile.mock.calls.at(-1)?.[0] as SaveTextFileOptions).contents).workspace
-        .creasePattern;
+      JSON.parse((fileService.saveTextFile.mock.calls.at(-1)?.[0] as SaveTextFileOptions).contents)
+        .workspace.creasePattern;
     expect(written().extensions).toEqual(savedBag);
     expect(written().viewState.foldedFigures[0]).not.toHaveProperty('spread');
     expect(oristudioCpMocks.getOristudioCpFoldedFigurePaperScene).not.toHaveBeenCalled();
 
     // Folded again, live: the save reads the scene its fold has now from the kernel.
     useWorkspaceStore.setState({
-      oristudioCpFoldedFigures: [{ ...withoutSavedSpreadScene(opened), handle: 7, status: 'ready' }],
+      oristudioCpFoldedFigures: [
+        { ...withoutSavedSpreadScene(opened), handle: 7, status: 'ready' },
+      ],
     });
     oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockResolvedValueOnce(paperScene(2));
     await expect(useWorkspaceStore.getState().saveProjectAs(fileService)).resolves.toBe(true);
@@ -2805,7 +3016,9 @@ describe('workspace store slices', () => {
       JSON.stringify(paperScene(2))
     );
     // The store's own figure is untouched: the scene went to the file alone.
-    expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]).not.toHaveProperty('spreadScene');
+    expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]).not.toHaveProperty(
+      'spreadScene'
+    );
 
     // An undo of Another solution puts the figure back, not its handle, which shows the later
     // layer order: that scene is not the figure's, so none is saved, and the file reopens it flat.
@@ -2815,7 +3028,9 @@ describe('workspace store slices', () => {
     });
     oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockResolvedValueOnce(paperScene(3));
     await expect(useWorkspaceStore.getState().saveProjectAs(fileService)).resolves.toBe(true);
-    expect(written().extensions[FOLDED_FIGURE_SPREADS_KEY].figures['generated-4']).not.toHaveProperty('scene');
+    expect(
+      written().extensions[FOLDED_FIGURE_SPREADS_KEY].figures['generated-4']
+    ).not.toHaveProperty('scene');
   });
 
   it('restores reference images from a native CP project', async () => {
@@ -2878,13 +3093,7 @@ describe('workspace store slices', () => {
     // that killed the Edit shortcuts after an open.
     const activateWorkspace = vi.fn(useLayoutStore.getState().activateWorkspace);
     useLayoutStore.setState({ activateWorkspace });
-    const cpText = [
-      '1 0 0 1 0',
-      '1 1 0 1 1',
-      '1 1 1 0 1',
-      '1 0 1 0 0',
-      '2 0 0 1 1',
-    ].join('\n');
+    const cpText = ['1 0 0 1 0', '1 1 0 1 1', '1 1 1 0 1', '1 0 1 0 0', '2 0 0 1 1'].join('\n');
     const fileService = createFileService({
       text: cpText,
       name: 'square.cp',
@@ -2968,8 +3177,7 @@ describe('workspace store slices', () => {
       })
     );
     const savedNativeCpOptions = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-      | SaveTextFileOptions
-      | undefined;
+      SaveTextFileOptions | undefined;
     const savedNativeCp = parseNativeProjectFile(savedNativeCpOptions?.contents ?? '');
     expect(savedNativeCp.workspace.creasePattern).toMatchObject({
       creasePattern: {
@@ -3227,7 +3435,8 @@ describe('workspace store slices', () => {
       title: 'Projection only',
       filename: 'projection.osf',
       path: '/tmp/projection.osf',
-      document: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 }, { color: 'Red1' })]).document,
+      document: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 }, { color: 'Red1' })])
+        .document,
       source: { format: 'cp', filename: 'projection.cp', path: null },
       foldProjection: JSON.parse(editableCpFoldText),
       sourceFold: null,
@@ -3251,8 +3460,7 @@ describe('workspace store slices', () => {
     await expect(useWorkspaceStore.getState().saveProject(fileService)).resolves.toBe(true);
 
     const savedOptions = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-      | SaveTextFileOptions
-      | undefined;
+      SaveTextFileOptions | undefined;
     const saved = parseNativeProjectFile(savedOptions?.contents ?? '');
     expect(saved.workspace.creasePattern?.creasePattern.foldProjection).not.toBeNull();
     expect(saved.workspace.creasePattern?.creasePattern.sourceFold).toBeNull();
@@ -3307,8 +3515,7 @@ describe('workspace store slices', () => {
     await expect(useWorkspaceStore.getState().saveProject(fileService)).resolves.toBe(true);
 
     const savedOptions = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-      | SaveTextFileOptions
-      | undefined;
+      SaveTextFileOptions | undefined;
     const savedProject = parseNativeProjectFile(savedOptions?.contents ?? '');
     expect(savedProject.workspace.creasePattern).toMatchObject({
       creasePattern: {
@@ -3398,9 +3605,9 @@ describe('workspace store slices', () => {
       path: '/tmp/line.cp',
     });
 
-    await expect(useWorkspaceStore.getState().executeOristudioCpCommand('DrawCreaseFree')).resolves.toBe(
-      false
-    );
+    await expect(
+      useWorkspaceStore.getState().executeOristudioCpCommand('DrawCreaseFree')
+    ).resolves.toBe(false);
 
     expect(oristudioCpMocks.executeOristudioCpCommand).toHaveBeenCalledWith('DrawCreaseFree', {});
     expect(useWorkspaceStore.getState().oristudioCpDocument?.source.filename).toBe('line.cp');
@@ -3423,9 +3630,9 @@ describe('workspace store slices', () => {
       path: '/tmp/import.cp',
     });
 
-    await expect(
-      useWorkspaceStore.getState().importAddCreasePattern(fileService)
-    ).resolves.toBe(true);
+    await expect(useWorkspaceStore.getState().importAddCreasePattern(fileService)).resolves.toBe(
+      true
+    );
 
     expect(fileService.openTextFile).toHaveBeenCalledWith(
       expect.objectContaining({ extensions: ['fold', 'cp', 'ori', 'orh'] })
@@ -3451,9 +3658,9 @@ describe('workspace store slices', () => {
       path: '/tmp/notes.txt',
     });
 
-    await expect(
-      useWorkspaceStore.getState().importAddCreasePattern(fileService)
-    ).resolves.toBe(false);
+    await expect(useWorkspaceStore.getState().importAddCreasePattern(fileService)).resolves.toBe(
+      false
+    );
     expect(oristudioCpMocks.importAddOristudioCpDocumentFromText).not.toHaveBeenCalled();
     expect(useWorkspaceStore.getState().error).toMatchObject({ code: 'invalid_operation' });
   });
@@ -3466,9 +3673,9 @@ describe('workspace store slices', () => {
       path: '/tmp/import.cp',
     });
 
-    await expect(
-      useWorkspaceStore.getState().importAddCreasePattern(fileService)
-    ).resolves.toBe(false);
+    await expect(useWorkspaceStore.getState().importAddCreasePattern(fileService)).resolves.toBe(
+      false
+    );
     expect(fileService.openTextFile).not.toHaveBeenCalled();
     expect(oristudioCpMocks.importAddOristudioCpDocumentFromText).not.toHaveBeenCalled();
   });
@@ -3531,10 +3738,9 @@ describe('workspace store slices', () => {
       })
     ).resolves.toBe(true);
 
-    expect(oristudioCpMocks.executeOristudioCpCommand).toHaveBeenCalledWith(
-      'CreaseMakeMountain',
-      { line_ids: [1, 2] }
-    );
+    expect(oristudioCpMocks.executeOristudioCpCommand).toHaveBeenCalledWith('CreaseMakeMountain', {
+      line_ids: [1, 2],
+    });
     expect(useWorkspaceStore.getState().oristudioCpSelection.lines).toEqual([1, 2]);
     expect(useWorkspaceStore.getState().dirty).toBe(true);
     expect(useWorkspaceStore.getState().foldArtifactStatus).toBe('stale');
@@ -3625,9 +3831,9 @@ describe('workspace store slices', () => {
     // and useless for deciding whether a refold is warranted.
     insertAppendsToDocument();
     await expect(
-      useWorkspaceStore.getState().insertOristudioCpLineSegments([
-        cpLine({ x: 5, y: 5 }, { x: 6, y: 6 }),
-      ])
+      useWorkspaceStore
+        .getState()
+        .insertOristudioCpLineSegments([cpLine({ x: 5, y: 5 }, { x: 6, y: 6 })])
     ).resolves.toBe(true);
     expect(
       isFoldedFigureStale(
@@ -3639,9 +3845,9 @@ describe('workspace store slices', () => {
     // An edit touching the region does mark it out of date.
     insertAppendsToDocument();
     await expect(
-      useWorkspaceStore.getState().insertOristudioCpLineSegments([
-        cpLine({ x: 0, y: 0 }, { x: 1, y: 1 }),
-      ])
+      useWorkspaceStore
+        .getState()
+        .insertOristudioCpLineSegments([cpLine({ x: 0, y: 0 }, { x: 1, y: 1 })])
     ).resolves.toBe(true);
 
     expect(useWorkspaceStore.getState().oristudioCpRevision).toBe(2);
@@ -3687,7 +3893,14 @@ describe('workspace store slices', () => {
       await expect(useWorkspaceStore.getState().simulateOristudioCpSheet(0)).resolves.toBe(true);
 
       expect(useWorkspaceStore.getState().oristudioCpSimulateSheet).toEqual({
-        boundary: [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]],
+        boundary: [
+          [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+          ],
+        ],
         bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
         segmentIdHint: 0,
       });
@@ -3723,17 +3936,12 @@ describe('workspace store slices', () => {
       cpLine(
         { x: 0, y: 0 },
         { x: 1, y: 1 },
-        magnitude === undefined
-          ? { color: 'Red1' }
-          : { color: 'Red1', fold_magnitude: magnitude }
+        magnitude === undefined ? { color: 'Red1' } : { color: 'Red1', fold_magnitude: magnitude }
       );
 
     /** The unit square of `editableCpFoldText`, with its diagonal folded to 90°. */
     function nonFlatSquare() {
-      return editableCpState([
-        ...BORDER,
-        diagonal(90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE),
-      ]);
+      return editableCpState([...BORDER, diagonal(90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE)]);
     }
 
     const WHOLE_REGION = [1, 2, 3, 4, 5];
@@ -3839,6 +4047,91 @@ describe('workspace store slices', () => {
       expect(figure?.scene?.items.length).toBeGreaterThan(0);
       expect(figure?.renderSnapshot).toBeNull();
       expect(figure?.camera).toBeTruthy();
+    });
+
+    it('folds a 3D send with the order it came with, through its own door and with no pre-fold check (fold-3d-folds, "Send to Edit")', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(nonFlatSquare(), []);
+      const givenOrder = {
+        faces: [
+          [-100, 50],
+          [100, -50],
+        ] as [number, number][],
+        orders: [[0, 1, 1]] as [number, number, number][],
+      };
+      // The kernel keeps the order on the snapshot as one compact string.
+      const kept = JSON.stringify(givenOrder);
+      oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockResolvedValueOnce({
+        ...folded3dPlaced(),
+        snapshot: folded3dSnapshot({ given_order: kept }),
+      });
+
+      await expect(
+        useWorkspaceStore
+          .getState()
+          .foldOristudioCpDocument({ startingFaceId: 1, lineIds: WHOLE_REGION, givenOrder })
+      ).resolves.toBe(true);
+
+      expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).toHaveBeenCalledWith(
+        WHOLE_REGION,
+        1,
+        givenOrder,
+        undefined,
+        A_RUN_ID
+      );
+      expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+      // A send's creases are a state Fold's gate admitted: no "fold anyway?" over the canvas.
+      expect(oristudioCpMocks.runOristudioCpCheckCommand).not.toHaveBeenCalled();
+      const figure = useWorkspaceStore.getState().oristudioCpFoldedFigures[0];
+      expect(figure?.folded3d?.given_order).toBe(kept);
+      const vias = analyticsMocks.track.mock.calls
+        .filter(([event]) => event === 'fold attempted' || event === 'fold completed')
+        .map(([event, properties]) => [event, (properties as { via?: string }).via]);
+      expect(vias).toEqual([
+        ['fold attempted', 'fold_send'],
+        ['fold completed', 'fold_send'],
+      ]);
+    });
+
+    it('says a given order too large for the figure to keep is too large, folding nothing', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(nonFlatSquare(), []);
+      oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockRejectedValueOnce({
+        code: 'fold_3d_given_order_too_large',
+        message:
+          'the given layer order does not fit: the order is 1048577 bytes, past the 1048576 a figure keeps',
+      });
+
+      await expect(
+        useWorkspaceStore.getState().foldOristudioCpDocument({
+          startingFaceId: 1,
+          lineIds: WHOLE_REGION,
+          givenOrder: { faces: [], orders: [] },
+        })
+      ).resolves.toBe(false);
+
+      const message =
+        'This layer order is too large to save with a folded model, so nothing was folded.';
+      expect(useWorkspaceStore.getState().oristudioCpError).toBe(message);
+      expect(useWorkspaceStore.getState().error).toEqual({
+        code: 'fold_3d_given_order_too_large',
+        message,
+      });
+      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures).toHaveLength(0);
+    });
+
+    it('refuses a given order on creases that fold flat, folding nothing', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(editableCpState([...BORDER, diagonal()]), []);
+      const givenOrder = { faces: [], orders: [] };
+
+      await expect(
+        useWorkspaceStore.getState().foldOristudioCpDocument({ lineIds: WHOLE_REGION, givenOrder })
+      ).resolves.toBe(false);
+
+      expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).not.toHaveBeenCalled();
+      expect(oristudioCpMocks.foldOristudioCpDocument).not.toHaveBeenCalled();
+      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures).toHaveLength(0);
     });
 
     it('routes a black crease carrying a fold angle to the 3D folder', async () => {
@@ -4425,8 +4718,9 @@ describe('workspace store slices', () => {
       await expect(
         useWorkspaceStore.getState().foldAnotherOristudioCpFigure(figure.id)
       ).resolves.toBe(true);
-      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.folded3d?.current_fold_case)
-        .toBe(1);
+      expect(
+        useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.folded3d?.current_fold_case
+      ).toBe(1);
       const cycled = () =>
         analyticsMocks.track.mock.calls
           .filter(([name]) => name === 'fold solution cycled')
@@ -4442,9 +4736,7 @@ describe('workspace store slices', () => {
       await expect(useWorkspaceStore.getState().foldOristudioCpDocument()).resolves.toBe(true);
       const flat = useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!;
       useWorkspaceStore.setState({
-        oristudioCpFoldedFigures: [
-          { ...flat, snapshot: { ...flat.snapshot!, ...exhausted } },
-        ],
+        oristudioCpFoldedFigures: [{ ...flat, snapshot: { ...flat.snapshot!, ...exhausted } }],
       });
       await expect(
         useWorkspaceStore.getState().foldAnotherOristudioCpFigure(flat.id)
@@ -4552,9 +4844,7 @@ describe('workspace store slices', () => {
        * one and then taking those away, so the entry is exactly what the app
        * would have written and read back.
        */
-      async function reopened3dFigure(
-        overrides: Partial<OristudioCpFoldedFigureEntry> = {}
-      ) {
+      async function reopened3dFigure(overrides: Partial<OristudioCpFoldedFigureEntry> = {}) {
         const folded = await fold3dFigure();
         dropFolded3dRenderModel(folded.handle);
         const entry: OristudioCpFoldedFigureEntry = {
@@ -4610,10 +4900,7 @@ describe('workspace store slices', () => {
           sourceFingerprint: 'folded-from-creases-that-have-since-moved',
         });
         expect(
-          isFoldedFigureStale(
-            useWorkspaceStore.getState().oristudioCpDocument!.document,
-            figure
-          )
+          isFoldedFigureStale(useWorkspaceStore.getState().oristudioCpDocument!.document, figure)
         ).toBe(true);
 
         await expect(
@@ -4650,6 +4937,55 @@ describe('workspace store slices', () => {
         // takes two steps to get back to the layer order it is drawn with.
         expect(oristudioCpMocks.fold3dOristudioCpFigureAnother).toHaveBeenCalledTimes(2);
         expect(figureNow().folded3d?.current_fold_case).toBe(3);
+      });
+
+      it('folds a figure whose order came with its creases with that order again, never a search', async () => {
+        const givenOrder = {
+          faces: [
+            [-100, 50],
+            [100, -50],
+          ] as [number, number][],
+          orders: [[0, 1, -1]] as [number, number, number][],
+        };
+        // Saved as the kernel keeps it, one compact string; folded with what it reads as.
+        const kept = JSON.stringify(givenOrder);
+        const figure = await reopened3dFigure({
+          folded3d: folded3dSnapshot({ given_order: kept }),
+        });
+        oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockResolvedValueOnce({
+          ...folded3dPlaced(),
+          snapshot: folded3dSnapshot({ given_order: kept }),
+        });
+
+        await expect(
+          useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id)
+        ).resolves.toBe(true);
+
+        expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).toHaveBeenCalledWith(
+          expect.any(Array),
+          1,
+          givenOrder,
+          expect.anything(),
+          expect.any(Number)
+        );
+        expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+        expect(oristudioCpMocks.fold3dOristudioCpFigureAnother).not.toHaveBeenCalled();
+        expect(figureNow().handle).not.toBeNull();
+        expect(figureNow().folded3d?.given_order).toBe(kept);
+      });
+
+      it('leaves a figure whose saved order does not read as it was, folding nothing', async () => {
+        const figure = await reopened3dFigure({
+          folded3d: folded3dSnapshot({ given_order: '{"faces": [' }),
+        });
+
+        await expect(
+          useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id)
+        ).resolves.toBe(false);
+
+        expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).not.toHaveBeenCalled();
+        expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+        expect(figureNow().handle).toBeNull();
       });
 
       it('refuses geometry that would land on a different solution', async () => {
@@ -4703,9 +5039,7 @@ describe('workspace store slices', () => {
             })
         );
 
-        const quiet = useWorkspaceStore
-          .getState()
-          .rehydrateOristudioCpFolded3dFigure(figure.id);
+        const quiet = useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id);
         // The background pass must not put "Folding…" under a figure nobody
         // touched: that is a change to what the user sees, on load.
         expect(figureNow().status).toBe('ready');
@@ -4738,9 +5072,7 @@ describe('workspace store slices', () => {
             })
         );
 
-        const first = useWorkspaceStore
-          .getState()
-          .rehydrateOristudioCpFolded3dFigure(figure.id);
+        const first = useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id);
         // The second caller is refused rather than queued: two folds of one
         // figure allocate two sessions, and only one of them can be adopted.
         await expect(
@@ -4773,9 +5105,9 @@ describe('workspace store slices', () => {
     });
     insertAppendsToDocument();
     await expect(
-      useWorkspaceStore.getState().insertOristudioCpLineSegments([
-        cpLine({ x: 0, y: 0 }, { x: 1, y: 1 }),
-      ])
+      useWorkspaceStore
+        .getState()
+        .insertOristudioCpLineSegments([cpLine({ x: 0, y: 0 }, { x: 1, y: 1 })])
     ).resolves.toBe(true);
 
     await expect(
@@ -4792,10 +5124,7 @@ describe('workspace store slices', () => {
     expect(after.status).toBe('ready');
     // Re-baselined, so it reads as up to date until the creases move again.
     expect(
-      isFoldedFigureStale(
-        useWorkspaceStore.getState().oristudioCpDocument!.document,
-        after
-      )
+      isFoldedFigureStale(useWorkspaceStore.getState().oristudioCpDocument!.document, after)
     ).toBe(false);
   });
 
@@ -5071,9 +5400,10 @@ describe('workspace store slices', () => {
       expect(Atomics.load(view, 0)).toBe(runId);
       // Still listed, and now saying so: the fold is in the kernel until it
       // unwinds, and an indicator that vanished at the press would lie.
-      expect(
-        Object.values(useWorkspaceStore.getState().oristudioCpFoldRuns)[0]
-      ).toMatchObject({ runId, stopping: true });
+      expect(Object.values(useWorkspaceStore.getState().oristudioCpFoldRuns)[0]).toMatchObject({
+        runId,
+        stopping: true,
+      });
 
       fold.cancel();
       await expect(folding).resolves.toBe(false);
@@ -5112,9 +5442,10 @@ describe('workspace store slices', () => {
       // Re-aimed as the executing run left, so a single press really does stop
       // every run it claimed to.
       expect(Atomics.load(view, 0)).toBe(newer);
-      expect(
-        Object.values(useWorkspaceStore.getState().oristudioCpFoldRuns)[0]
-      ).toMatchObject({ runId: newer, stopping: true });
+      expect(Object.values(useWorkspaceStore.getState().oristudioCpFoldRuns)[0]).toMatchObject({
+        runId: newer,
+        stopping: true,
+      });
 
       second.cancel();
       await expect(secondFolding).resolves.toBe(false);
@@ -5140,9 +5471,9 @@ describe('workspace store slices', () => {
       });
 
       expect(useWorkspaceStore.getState().stopOristudioCpFolds()).toBe(false);
-      expect(
-        Object.values(useWorkspaceStore.getState().oristudioCpFoldRuns)[0]
-      ).toMatchObject({ stopping: false });
+      expect(Object.values(useWorkspaceStore.getState().oristudioCpFoldRuns)[0]).toMatchObject({
+        stopping: false,
+      });
     });
 
     it('leaves no error, no debris and the selection intact', async () => {
@@ -5217,7 +5548,6 @@ describe('workspace store slices', () => {
         },
       ]);
     });
-
   });
 
   /**
@@ -5426,9 +5756,7 @@ describe('workspace store slices', () => {
       seedFlatSquare();
       await expect(useWorkspaceStore.getState().foldOristudioCpDocument()).resolves.toBe(true);
 
-      await expect(
-        useWorkspaceStore.getState().foldAnotherOristudioCpFigure()
-      ).resolves.toBe(true);
+      await expect(useWorkspaceStore.getState().foldAnotherOristudioCpFigure()).resolves.toBe(true);
 
       // The seeded snapshot has another solution waiting, which is exactly the
       // predicate the button labels itself from.
@@ -5521,7 +5849,10 @@ describe('workspace store slices', () => {
       async function steppedToThird() {
         resetStores(seedSnapshot());
         seedFlatSquare();
-        oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({ handle: 7, snapshot: at(1, 1, true) });
+        oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({
+          handle: 7,
+          snapshot: at(1, 1, true),
+        });
         await expect(useWorkspaceStore.getState().foldOristudioCpDocument()).resolves.toBe(true);
         oristudioCpMocks.foldOristudioCpFigureAnother
           .mockResolvedValueOnce(at(2, 2, true))
@@ -5560,15 +5891,23 @@ describe('workspace store slices', () => {
         // fewer, and the handle's search has still reached three.
         for (let undo = 0; undo < 3; undo += 1) {
           await useWorkspaceStore.getState().undo();
-          expect(foldedFigureFrontier(figure()), `undo ${undo + 1}`).toEqual({ cases: 3, complete: true });
+          expect(foldedFigureFrontier(figure()), `undo ${undo + 1}`).toEqual({
+            cases: 3,
+            complete: true,
+          });
         }
         expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.handle).toBe(7);
       });
 
       it('starts a refold’s new handle fresh', async () => {
         await steppedToThird();
-        oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({ handle: 11, snapshot: at(1, 1, true) });
-        await expect(useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(figure().id)).resolves.toBe(true);
+        oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({
+          handle: 11,
+          snapshot: at(1, 1, true),
+        });
+        await expect(
+          useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(figure().id)
+        ).resolves.toBe(true);
         expect(figure().handle).toBe(11);
         expect(foldedFigureFrontier(figure())).toEqual({ cases: 1, complete: false });
       });
@@ -5578,7 +5917,10 @@ describe('workspace store slices', () => {
         // The slot freed and given to a new fold, as the kernel may.
         useWorkspaceStore.setState({ oristudioCpFoldedFigures: [] });
         seedFlatSquare();
-        oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({ handle: 7, snapshot: at(1, 1, true) });
+        oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({
+          handle: 7,
+          snapshot: at(1, 1, true),
+        });
         await expect(useWorkspaceStore.getState().foldOristudioCpDocument()).resolves.toBe(true);
         expect(figure().handle).toBe(7);
         expect(foldedFigureFrontier(figure())).toEqual({ cases: 1, complete: false });
@@ -5645,9 +5987,7 @@ describe('workspace store slices', () => {
       resetStores(seedSnapshot());
       seedFlatSquare();
       await expect(useWorkspaceStore.getState().foldOristudioCpDocument()).resolves.toBe(true);
-      await expect(
-        useWorkspaceStore.getState().foldAnotherOristudioCpFigure()
-      ).resolves.toBe(true);
+      await expect(useWorkspaceStore.getState().foldAnotherOristudioCpFigure()).resolves.toBe(true);
 
       const values = analyticsMocks.track.mock.calls
         .filter(([name]) => String(name).startsWith('fold'))
@@ -5823,7 +6163,11 @@ describe('workspace store slices', () => {
 
       // The same spread again leaves the very list, and records nothing.
       const list = state().oristudioCpFoldedFigures;
-      await setFoldedFigureSpreadAsEntry(figure.id, { kind: 'record', spread: { ...DEFAULT_CONNECTED_SPREAD } }, t);
+      await setFoldedFigureSpreadAsEntry(
+        figure.id,
+        { kind: 'record', spread: { ...DEFAULT_CONNECTED_SPREAD } },
+        t
+      );
       expect(state().oristudioCpFoldedFigures).toBe(list);
       expect(state().oristudioCpHistoryPast).toHaveLength(before + 1);
 
@@ -5840,13 +6184,24 @@ describe('workspace store slices', () => {
 
       const token = foldedFigureGesture.begin('pane:spreadAmount');
       expect(token).not.toBeNull();
-      writeFoldedFigureSpreadEdit(figure.id, { verb: 'spread-amount', amount: 0.8, kind: 'connected' });
-      writeFoldedFigureSpreadEdit(figure.id, { verb: 'spread-amount', amount: 1.2, kind: 'connected' });
+      writeFoldedFigureSpreadEdit(figure.id, {
+        verb: 'spread-amount',
+        amount: 0.8,
+        kind: 'connected',
+      });
+      writeFoldedFigureSpreadEdit(figure.id, {
+        verb: 'spread-amount',
+        amount: 1.2,
+        kind: 'connected',
+      });
       // An edit for another kind, as an undo under a drag can leave, changes nothing.
       writeFoldedFigureSpreadEdit(figure.id, { verb: 'spread-direction', toward: 'up' });
       await foldedFigureGesture.commit(token!, 'Change layer spread');
 
-      expect(foldedFigureSpreadOptions(figureNow())).toMatchObject({ kind: 'connected', amount: 1.2 });
+      expect(foldedFigureSpreadOptions(figureNow())).toMatchObject({
+        kind: 'connected',
+        amount: 1.2,
+      });
       expect(state().oristudioCpHistoryPast).toHaveLength(before + 1);
       await state().undo();
       expect(foldedFigureSpreadOptions(figureNow())).toEqual(DEFAULT_CONNECTED_SPREAD);
@@ -6305,10 +6660,7 @@ describe('workspace store slices', () => {
     }
 
     oristudioCpMocks.setOristudioCpFoldedFigureModel.mockClear();
-    await Promise.all([
-      useWorkspaceStore.getState().undo(),
-      useWorkspaceStore.getState().undo(),
-    ]);
+    await Promise.all([useWorkspaceStore.getState().undo(), useWorkspaceStore.getState().undo()]);
     // Whatever order the round-trips completed in, the kernel ends on the state
     // the burst settled on — never on the intermediate it passed through.
     await vi.waitFor(() =>
@@ -6549,9 +6901,7 @@ describe('workspace store slices', () => {
 
       await useWorkspaceStore.getState().undo();
       expect(useWorkspaceStore.getState().oristudioCpInlineSimulations).toHaveLength(1);
-      expect(useWorkspaceStore.getState().oristudioCpInlineSimulations[0].id).toBe(
-        'inline-sim-1'
-      );
+      expect(useWorkspaceStore.getState().oristudioCpInlineSimulations[0].id).toBe('inline-sim-1');
     });
 
     it('takes the window away again on redo', async () => {
@@ -6566,10 +6916,12 @@ describe('workspace store slices', () => {
       seedWindow();
       const moved = { center: { x: 40, y: 40 }, width: 100, height: 100, rotation: 0 };
       // What a drag looks like: one checkpoint, many updates, one commit.
-      useWorkspaceStore.getState().recordInlineSimulationHistory(
-        useWorkspaceStore.getState().oristudioCpInlineSimulations,
-        'Move simulation window'
-      );
+      useWorkspaceStore
+        .getState()
+        .recordInlineSimulationHistory(
+          useWorkspaceStore.getState().oristudioCpInlineSimulations,
+          'Move simulation window'
+        );
       for (let x = 10; x <= 40; x += 10) {
         useWorkspaceStore.getState().updateOristudioCpInlineSimulation('inline-sim-1', {
           box: { ...moved, center: { x, y: x } },
@@ -6578,9 +6930,10 @@ describe('workspace store slices', () => {
       expect(useWorkspaceStore.getState().oristudioCpHistoryPast).toHaveLength(1);
 
       await useWorkspaceStore.getState().undo();
-      expect(
-        useWorkspaceStore.getState().oristudioCpInlineSimulations[0].box.center
-      ).toEqual({ x: 0, y: 0 });
+      expect(useWorkspaceStore.getState().oristudioCpInlineSimulations[0].box.center).toEqual({
+        x: 0,
+        y: 0,
+      });
     });
 
     it('leaves focus, scrubbing and playback out of history', () => {
@@ -6601,9 +6954,7 @@ describe('workspace store slices', () => {
       useWorkspaceStore.getState().removeOristudioCpInlineSimulation('inline-sim-1');
 
       await useWorkspaceStore.getState().undo();
-      expect(
-        useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId
-      ).toBeNull();
+      expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).toBeNull();
     });
 
     it('leaves live windows alone for an entry that never captured them', async () => {
@@ -6656,10 +7007,7 @@ describe('workspace store slices', () => {
         useWorkspaceStore
           .getState()
           .updateOristudioCpFoldedFigureModel(figure.id, { state: 'Back1' }),
-      () =>
-        useWorkspaceStore
-          .getState()
-          .setOristudioCpFoldedFigureDisplayStyle(figure.id, 'Wire2'),
+      () => useWorkspaceStore.getState().setOristudioCpFoldedFigureDisplayStyle(figure.id, 'Wire2'),
       () => useWorkspaceStore.getState().deleteOristudioCpFoldedFigure(figure.id),
     ]) {
       useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure], dirty: false });
@@ -6700,9 +7048,15 @@ describe('workspace store slices', () => {
       .getState()
       .updateOristudioCpFoldedFigureModel(figure.id, { transparent_transparency: 200 });
 
-    resolvers[1]({ ...foldedFigureSnapshot(), model: { ...foldedFigureSnapshot().model, transparent_transparency: 200 } });
+    resolvers[1]({
+      ...foldedFigureSnapshot(),
+      model: { ...foldedFigureSnapshot().model, transparent_transparency: 200 },
+    });
     await second;
-    resolvers[0]({ ...foldedFigureSnapshot(), model: { ...foldedFigureSnapshot().model, transparent_transparency: 10 } });
+    resolvers[0]({
+      ...foldedFigureSnapshot(),
+      model: { ...foldedFigureSnapshot().model, transparent_transparency: 10 },
+    });
     await first;
 
     expect(
@@ -6783,17 +7137,13 @@ describe('workspace store slices', () => {
       width: 1,
       height: 1,
     });
-    const selectCreases = () =>
-      useWorkspaceStore.getState().toggleOristudioCpLineSelection(3);
+    const selectCreases = () => useWorkspaceStore.getState().toggleOristudioCpLineSelection(3);
     const state = () => useWorkspaceStore.getState();
 
     for (const [name, select] of [
       ['annotation', () => state().setSelectedAnnotation(annotation.id)],
       ['folded figure', () => state().setOristudioCpActiveFoldedFigure(figure.id)],
-      [
-        'inline simulation',
-        () => state().focusOristudioCpInlineSimulation('inline-sim-1'),
-      ],
+      ['inline simulation', () => state().focusOristudioCpInlineSimulation('inline-sim-1')],
     ] as const) {
       useWorkspaceStore.setState({
         oristudioCpFoldedFigures: [figure],
@@ -6864,14 +7214,10 @@ describe('workspace store slices', () => {
     });
 
     useWorkspaceStore.getState().setOristudioCpSelection(emptyOristudioCpSelection());
-    expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).toBe(
-      'inline-sim-1'
-    );
+    expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).toBe('inline-sim-1');
 
     useWorkspaceStore.getState().clearOristudioCpSelection();
-    expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).toBe(
-      'inline-sim-1'
-    );
+    expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).toBe('inline-sim-1');
   });
 
   it('rerenders folded figure selected markers when the active figure changes', async () => {
@@ -7013,9 +7359,7 @@ describe('workspace store slices', () => {
     });
 
     await expect(
-      useWorkspaceStore
-        .getState()
-        .executeOristudioCpCommand('CreaseMakeMountain', null as never)
+      useWorkspaceStore.getState().executeOristudioCpCommand('CreaseMakeMountain', null as never)
     ).resolves.toBe(true);
 
     expect(oristudioCpMocks.executeOristudioCpCommand).toHaveBeenCalledWith(
@@ -7025,9 +7369,7 @@ describe('workspace store slices', () => {
 
     oristudioCpMocks.executeOristudioCpCommand.mockClear();
     await expect(
-      useWorkspaceStore
-        .getState()
-        .executeOristudioCpCommand('CreaseMakeMountain', ['bad'] as never)
+      useWorkspaceStore.getState().executeOristudioCpCommand('CreaseMakeMountain', ['bad'] as never)
     ).resolves.toBe(false);
 
     expect(oristudioCpMocks.executeOristudioCpCommand).not.toHaveBeenCalled();
@@ -7053,9 +7395,9 @@ describe('workspace store slices', () => {
       },
     });
 
-    await expect(useWorkspaceStore.getState().executeOristudioCpCommand('CreaseMakeMountain')).resolves.toBe(
-      true
-    );
+    await expect(
+      useWorkspaceStore.getState().executeOristudioCpCommand('CreaseMakeMountain')
+    ).resolves.toBe(true);
     oristudioCpMocks.exportOristudioCpDocumentAsFold.mockRejectedValueOnce({
       code: 'export_failed',
       message: 'Fold export failed',
@@ -7100,10 +7442,9 @@ describe('workspace store slices', () => {
     ).resolves.toBe(true);
 
     // The edit applied + rendered immediately, without awaiting CAMV.
-    expect(oristudioCpMocks.executeOristudioCpCommand).toHaveBeenCalledWith(
-      'CreaseMakeMountain',
-      { line_ids: [1, 2] }
-    );
+    expect(oristudioCpMocks.executeOristudioCpCommand).toHaveBeenCalledWith('CreaseMakeMountain', {
+      line_ids: [1, 2],
+    });
     expect(useWorkspaceStore.getState().oristudioCpDocument?.lastCommandResult).toEqual(
       commandResult
     );
@@ -7205,9 +7546,7 @@ describe('workspace store slices', () => {
 
     expect(useWorkspaceStore.getState().oristudioCpHistoryPast).toHaveLength(0);
     expect(useWorkspaceStore.getState().dirty).toBe(false);
-    expect(useWorkspaceStore.getState().oristudioCpActiveDiagnosticId).toBe(
-      'FlatFoldableCheck-1'
-    );
+    expect(useWorkspaceStore.getState().oristudioCpActiveDiagnosticId).toBe('FlatFoldableCheck-1');
     // Adopted, but it reports no geometry, so there is nothing to frame and the
     // count stays where the Check1 jump left it.
     expect(frameModelBounds).toHaveBeenCalledTimes(1);
@@ -7329,9 +7668,7 @@ describe('workspace store slices', () => {
       })
     ).resolves.toBe(true);
 
-    expect(useWorkspaceStore.getState().oristudioCpSelection).toEqual(
-      emptyOristudioCpSelection()
-    );
+    expect(useWorkspaceStore.getState().oristudioCpSelection).toEqual(emptyOristudioCpSelection());
   });
 
   it('syncs editable CP selection from kernel line selection commands', async () => {
@@ -7566,9 +7903,7 @@ describe('workspace store slices', () => {
     });
 
     useWorkspaceStore.getState().clearOristudioCpSelection();
-    expect(useWorkspaceStore.getState().oristudioCpSelection).toEqual(
-      emptyOristudioCpSelection()
-    );
+    expect(useWorkspaceStore.getState().oristudioCpSelection).toEqual(emptyOristudioCpSelection());
   });
 
   it('unselects one crease without touching the rest of the selection', () => {
@@ -7602,9 +7937,7 @@ describe('workspace store slices', () => {
       dirty: false,
     });
 
-    await expect(useWorkspaceStore.getState().setOristudioCpGridSize(32.8)).resolves.toBe(
-      true
-    );
+    await expect(useWorkspaceStore.getState().setOristudioCpGridSize(32.8)).resolves.toBe(true);
 
     expect(oristudioCpMocks.restoreOristudioCpDocumentInPlace).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -7698,21 +8031,25 @@ describe('workspace store slices', () => {
     loadSnapshotIntoStore(api.snapshotState);
 
     await useWorkspaceStore.getState().addNodeAt({ x: 0.75, y: 0.75 }, 1);
-    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => node.id)).toEqual([1, 2, 3]);
+    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => node.id)).toEqual([
+      1, 2, 3,
+    ]);
     expect(selectSelection(useWorkspaceStore.getState())).toEqual({ kind: 'node', id: 3 });
     expect(useWorkspaceStore.getState().status).toBe('needs_optimization');
     expect(selectHistoryPast(useWorkspaceStore.getState()).at(-1)?.label).toBe('Add node');
 
     await useWorkspaceStore.getState().moveNode(3, { x: 0.8, y: 0.7 });
-    expect(selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 3)?.loc).toEqual({
+    expect(
+      selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 3)?.loc
+    ).toEqual({
       x: 0.8,
       y: 0.7,
     });
 
     await useWorkspaceStore.getState().updateNodeLabel(3, 'new tip');
-    expect(selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 3)?.label).toBe(
-      'new tip'
-    );
+    expect(
+      selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 3)?.label
+    ).toBe('new tip');
 
     await useWorkspaceStore.getState().addEdge(2, 3);
     expect(selectSelection(useWorkspaceStore.getState())).toEqual({ kind: 'edge', id: 3 });
@@ -7720,26 +8057,42 @@ describe('workspace store slices', () => {
     await useWorkspaceStore
       .getState()
       .updateEdge(3, { label: 'span', length: 2, strain: 0.1, stiffness: 4 });
-    expect(selectProject(useWorkspaceStore.getState()).edges.find((edge) => edge.id === 3)).toMatchObject({
+    expect(
+      selectProject(useWorkspaceStore.getState()).edges.find((edge) => edge.id === 3)
+    ).toMatchObject({
       label: 'span',
       length: 2,
       strain: 0.1,
       stiffness: 4,
     });
 
-    useWorkspaceStore.getState().select({ kind: 'multi', nodes: [1, 2], edges: [], paths: [], creases: [], facets: [], conditions: [] });
+    useWorkspaceStore.getState().select({
+      kind: 'multi',
+      nodes: [1, 2],
+      edges: [],
+      paths: [],
+      creases: [],
+      facets: [],
+      conditions: [],
+    });
     useWorkspaceStore.getState().selectPathBetweenSelectedNodes();
     expect(selectSelection(useWorkspaceStore.getState())).toEqual({ kind: 'path', id: 1 });
 
     useWorkspaceStore.getState().selectAll();
-    expect(selectSelection(useWorkspaceStore.getState())).toMatchObject({ kind: 'multi', nodes: [1, 2, 3] });
+    expect(selectSelection(useWorkspaceStore.getState())).toMatchObject({
+      kind: 'multi',
+      nodes: [1, 2, 3],
+    });
     useWorkspaceStore.getState().selectNone();
     expect(selectSelection(useWorkspaceStore.getState())).toEqual({ kind: 'tree' });
     useWorkspaceStore.getState().setToolMode('node');
     expect(selectToolMode(useWorkspaceStore.getState())).toBe('node');
 
     await useWorkspaceStore.getState().updatePaper({ width: 2, height: 3 });
-    expect(selectProject(useWorkspaceStore.getState()).paper).toMatchObject({ width: 2, height: 3 });
+    expect(selectProject(useWorkspaceStore.getState()).paper).toMatchObject({
+      width: 2,
+      height: 3,
+    });
 
     await useWorkspaceStore
       .getState()
@@ -7752,7 +8105,9 @@ describe('workspace store slices', () => {
     await useWorkspaceStore.getState().addCondition(nodeFixedCondition(2));
     expect(selectProject(useWorkspaceStore.getState()).conditions).toHaveLength(2);
     await useWorkspaceStore.getState().deleteCondition(1);
-    expect(selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.id)).toEqual([2]);
+    expect(
+      selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.id)
+    ).toEqual([2]);
     await useWorkspaceStore.getState().clearConditions();
     expect(selectProject(useWorkspaceStore.getState()).conditions).toEqual([]);
 
@@ -7781,9 +8136,7 @@ describe('workspace store slices', () => {
           { id: 1, vertices: [1, 2, 3], color: 1, corridor_edge: 1 },
           { id: 2, vertices: [1, 3, 2], color: 2, corridor_edge: 2 },
         ],
-        conditions: [
-          conditionSnapshot(1, { type: 'edge_length_fixed', edge: 2 }),
-        ],
+        conditions: [conditionSnapshot(1, { type: 'edge_length_fixed', edge: 2 })],
       })
     );
     loadSnapshotIntoStore(api.snapshotState);
@@ -7875,16 +8228,15 @@ describe('workspace store slices', () => {
 
     useWorkspaceStore.getState().select({ kind: 'path', id: 1 });
     await useWorkspaceStore.getState().deleteConditionsForSelectedPaths();
-    expect(selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind.type)).toEqual([
-      'node_fixed',
-      'edge_length_fixed',
-    ]);
+    expect(
+      selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind.type)
+    ).toEqual(['node_fixed', 'edge_length_fixed']);
 
     useWorkspaceStore.getState().select({ kind: 'node', id: 2 });
     await useWorkspaceStore.getState().deleteConditionsForSelectedNodes();
-    expect(selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind.type)).toEqual([
-      'edge_length_fixed',
-    ]);
+    expect(
+      selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind.type)
+    ).toEqual(['edge_length_fixed']);
 
     useWorkspaceStore.getState().select({ kind: 'edge', id: 1 });
     await useWorkspaceStore.getState().deleteConditionsForSelectedEdges();
@@ -7911,10 +8263,13 @@ describe('workspace store slices', () => {
       [1, 2],
       [1, 3],
     ]);
-    expect(selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind)).toEqual([
-      { type: 'nodes_paired', node1: 2, node2: 3 },
-    ]);
-    expect(selectSelection(useWorkspaceStore.getState())).toMatchObject({ kind: 'multi', nodes: [2, 3] });
+    expect(
+      selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind)
+    ).toEqual([{ type: 'nodes_paired', node1: 2, node2: 3 }]);
+    expect(selectSelection(useWorkspaceStore.getState())).toMatchObject({
+      kind: 'multi',
+      nodes: [2, 3],
+    });
     expect(selectHistoryPast(useWorkspaceStore.getState())).toHaveLength(1);
     expect(selectHistoryPast(useWorkspaceStore.getState())[0].label).toBe('Add mirrored branch');
   });
@@ -7929,18 +8284,16 @@ describe('workspace store slices', () => {
           nodeSnapshot(3, { x: 0.72, y: 0.5 }),
         ],
         edges: [edgeSnapshot(1, [1, 2]), edgeSnapshot(2, [1, 3])],
-        conditions: [
-          conditionSnapshot(1, { type: 'nodes_paired', node1: 2, node2: 3 }),
-        ],
+        conditions: [conditionSnapshot(1, { type: 'nodes_paired', node1: 2, node2: 3 })],
       })
     );
     loadSnapshotIntoStore(api.snapshotState);
 
     await useWorkspaceStore.getState().addNodeWithSymmetry({ x: 0.16, y: 0.7 }, 2);
 
-    expect(selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind)).toEqual([
-      { type: 'nodes_paired', node1: 4, node2: 5 },
-    ]);
+    expect(
+      selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind)
+    ).toEqual([{ type: 'nodes_paired', node1: 4, node2: 5 }]);
     expect(selectSymmetryAuthoringPairs(useWorkspaceStore.getState())).toEqual([
       { node1: 2, node2: 3 },
       { node1: 4, node2: 5 },
@@ -7958,7 +8311,9 @@ describe('workspace store slices', () => {
     expect(nodeLocs[5]).toEqual({ x: 0.14, y: 0.3 });
     expect(nodeLocs[6]?.x).toBeCloseTo(0.86);
     expect(nodeLocs[6]?.y).toBeCloseTo(0.3);
-    expect(selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind)).toEqual([
+    expect(
+      selectProject(useWorkspaceStore.getState()).conditions.map((condition) => condition.kind)
+    ).toEqual([
       { type: 'nodes_paired', node1: 4, node2: 5 },
       { type: 'nodes_paired', node1: 6, node2: 7 },
     ]);
@@ -7978,7 +8333,9 @@ describe('workspace store slices', () => {
     expect(selectProject(useWorkspaceStore.getState()).nodes).toHaveLength(2);
     expect(selectProject(useWorkspaceStore.getState()).nodes[1].loc.x).toBeCloseTo(0.5);
     expect(selectProject(useWorkspaceStore.getState()).nodes[1].loc.y).toBeCloseTo(0.72);
-    expect(selectProject(useWorkspaceStore.getState()).edges.map((edge) => edge.nodes)).toEqual([[1, 2]]);
+    expect(selectProject(useWorkspaceStore.getState()).edges.map((edge) => edge.nodes)).toEqual([
+      [1, 2],
+    ]);
     expect(selectProject(useWorkspaceStore.getState()).conditions).toEqual([]);
     expect(useWorkspaceStore.getState().projectMessage).toBe('Added axial node');
   });
@@ -7992,20 +8349,22 @@ describe('workspace store slices', () => {
           nodeSnapshot(2, { x: 0.2, y: 0.25 }),
           nodeSnapshot(3, { x: 0.8, y: 0.25 }),
         ],
-        conditions: [
-          conditionSnapshot(1, { type: 'nodes_paired', node1: 2, node2: 3 }),
-        ],
+        conditions: [conditionSnapshot(1, { type: 'nodes_paired', node1: 2, node2: 3 })],
       })
     );
     loadSnapshotIntoStore(api.snapshotState);
 
     await useWorkspaceStore.getState().moveNodeWithSymmetry(2, { x: 0.3, y: 0.4 });
 
-    expect(selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 2)?.loc).toEqual({
+    expect(
+      selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 2)?.loc
+    ).toEqual({
       x: 0.3,
       y: 0.4,
     });
-    expect(selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 3)?.loc).toEqual({
+    expect(
+      selectProject(useWorkspaceStore.getState()).nodes.find((node) => node.id === 3)?.loc
+    ).toEqual({
       x: 0.7,
       y: 0.4,
     });
@@ -8023,9 +8382,7 @@ describe('workspace store slices', () => {
           nodeSnapshot(3, { x: 0.8, y: 0.3 }),
         ],
         edges: [edgeSnapshot(1, [1, 2]), edgeSnapshot(2, [1, 3])],
-        conditions: [
-          conditionSnapshot(1, { type: 'nodes_paired', node1: 2, node2: 3 }),
-        ],
+        conditions: [conditionSnapshot(1, { type: 'nodes_paired', node1: 2, node2: 3 })],
       })
     );
     loadSnapshotIntoStore(api.snapshotState);
@@ -8033,8 +8390,7 @@ describe('workspace store slices', () => {
     await useWorkspaceStore.getState().updateEdge(1, { length: 2.5 });
 
     expect(selectProject(useWorkspaceStore.getState()).edges.map((edge) => edge.length)).toEqual([
-      2.5,
-      2.5,
+      2.5, 2.5,
     ]);
     expect(selectHistoryPast(useWorkspaceStore.getState())).toHaveLength(1);
     expect(selectHistoryPast(useWorkspaceStore.getState())[0].label).toBe('Edit mirrored edges');
@@ -8058,13 +8414,15 @@ describe('workspace store slices', () => {
     await useWorkspaceStore.getState().deleteSelection();
 
     expect(api.applyEdit).toHaveBeenCalledWith(1, { type: 'delete_node', id: 2 });
-    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => [node.id, node.label])).toEqual([
+    expect(
+      selectProject(useWorkspaceStore.getState()).nodes.map((node) => [node.id, node.label])
+    ).toEqual([
       [1, 'root'],
       [2, 'right'],
     ]);
-    expect(selectProject(useWorkspaceStore.getState()).edges.map((edge) => [edge.id, edge.nodes])).toEqual([
-      [1, [1, 2]],
-    ]);
+    expect(
+      selectProject(useWorkspaceStore.getState()).edges.map((edge) => [edge.id, edge.nodes])
+    ).toEqual([[1, [1, 2]]]);
     expect(selectSelection(useWorkspaceStore.getState())).toEqual({ kind: 'tree' });
     expect(useWorkspaceStore.getState()).toMatchObject({
       status: 'needs_optimization',
@@ -8097,7 +8455,9 @@ describe('workspace store slices', () => {
     });
 
     await useWorkspaceStore.getState().pasteClipboard();
-    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => node.id)).toEqual([1, 2, 3, 4]);
+    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => node.id)).toEqual([
+      1, 2, 3, 4,
+    ]);
     expect(selectSelection(useWorkspaceStore.getState())).toMatchObject({
       kind: 'multi',
       nodes: [3, 4],
@@ -8107,17 +8467,18 @@ describe('workspace store slices', () => {
     await useWorkspaceStore.getState().cutSelection();
     const clipboard = useWorkspaceStore.getState().clipboard;
     expect(clipboard?.kind).toBe('tree');
-    expect(clipboard?.kind === 'tree' ? clipboard.nodes.map((node) => node.sourceId) : []).toEqual([3, 4]);
-    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => node.id)).toEqual([1, 2]);
+    expect(clipboard?.kind === 'tree' ? clipboard.nodes.map((node) => node.sourceId) : []).toEqual([
+      3, 4,
+    ]);
+    expect(selectProject(useWorkspaceStore.getState()).nodes.map((node) => node.id)).toEqual([
+      1, 2,
+    ]);
   });
 
   it('copies and pastes selected editable CP lines', async () => {
     resetStores(seedSnapshot());
     const sourceLine = cpLine({ x: 0, y: 0 }, { x: 2, y: 0 }, { color: 'Blue2' });
-    const documentState = editableCpState([
-      sourceLine,
-      cpLine({ x: 0, y: 1 }, { x: 2, y: 1 }),
-    ]);
+    const documentState = editableCpState([sourceLine, cpLine({ x: 0, y: 1 }, { x: 2, y: 1 })]);
     useWorkspaceStore.setState({
       activePanelId: 'crease-pattern',
       oristudioCpDocument: documentState,
@@ -8175,9 +8536,7 @@ describe('workspace store slices', () => {
     );
 
     await expect(
-      useWorkspaceStore
-        .getState()
-        .transformOristudioCpSelection({ kind: 'flip-horizontal' })
+      useWorkspaceStore.getState().transformOristudioCpSelection({ kind: 'flip-horizontal' })
     ).resolves.toBe(true);
 
     expect(oristudioCpMocks.replaceOristudioCpLineSegments).toHaveBeenCalledWith(
@@ -8460,8 +8819,7 @@ describe('workspace store slices', () => {
       await expect(useWorkspaceStore.getState().saveProject(fileService)).resolves.toBe(true);
 
       const options = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-        | SaveTextFileOptions
-        | undefined;
+        SaveTextFileOptions | undefined;
       expect(options?.extensions).toEqual(['osf']);
       const saved = parseNativeProjectFile(options?.contents ?? '');
       const active = activeNativeDesign(saved);
@@ -8492,8 +8850,7 @@ describe('workspace store slices', () => {
       await expect(useWorkspaceStore.getState().saveProject(fileService)).resolves.toBe(true);
 
       const options = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-        | SaveTextFileOptions
-        | undefined;
+        SaveTextFileOptions | undefined;
       const saved = parseNativeProjectFile(options?.contents ?? '');
       expect(saved.workspace.designs.map((design) => design.payload.kind)).toEqual(['box-pleat']);
       expect(saved.workspace.creasePattern).not.toBeNull();
@@ -8509,14 +8866,15 @@ describe('workspace store slices', () => {
         path: null,
       });
       // A design coexists with a CP on the always-live Edit canvas.
-      useWorkspaceStore.setState({ oristudioCpDocument: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]) });
+      useWorkspaceStore.setState({
+        oristudioCpDocument: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]),
+      });
 
       const fileService = createFileService();
       await expect(useWorkspaceStore.getState().saveProject(fileService)).resolves.toBe(true);
 
       const options = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-        | SaveTextFileOptions
-        | undefined;
+        SaveTextFileOptions | undefined;
       const saved = parseNativeProjectFile(options?.contents ?? '');
       expect(saved.workspace.designs.map((design) => design.payload.kind)).toEqual(['box-pleat']);
       expect(saved.workspace.creasePattern).not.toBeNull();
@@ -8534,8 +8892,7 @@ describe('workspace store slices', () => {
       await expect(useWorkspaceStore.getState().exportBps(fileService)).resolves.toBe(true);
 
       const options = fileService.saveTextFile.mock.calls.at(-1)?.[0] as
-        | SaveTextFileOptions
-        | undefined;
+        SaveTextFileOptions | undefined;
       expect(options?.contents).toBe('{"exported":true}');
       expect(options?.extensions).toEqual(['bps']);
       expect(options?.suggestedName.endsWith('.bps')).toBe(true);
@@ -8565,7 +8922,11 @@ describe('workspace store slices', () => {
         })
       );
       useWorkspaceStore.setState({ engineReady: true, status: 'ready', dirty: false });
-      const fileService = createFileService({ text: osf, name: 'crane.osf', path: '/tmp/crane.osf' });
+      const fileService = createFileService({
+        text: osf,
+        name: 'crane.osf',
+        path: '/tmp/crane.osf',
+      });
 
       await expect(useWorkspaceStore.getState().openProject(fileService)).resolves.toBe(true);
 
@@ -8914,7 +9275,9 @@ describe('workspace store slices', () => {
         await expect(
           useWorkspaceStore
             .getState()
-            .openProject(createFileService({ text: osf, name: 'crane.osf', path: '/tmp/crane.osf' }))
+            .openProject(
+              createFileService({ text: osf, name: 'crane.osf', path: '/tmp/crane.osf' })
+            )
         ).resolves.toBe(true);
       } finally {
         unsubscribe();
@@ -9001,7 +9364,9 @@ describe('workspace store slices', () => {
         await expect(
           useWorkspaceStore
             .getState()
-            .openProject(createFileService({ text: osf, name: 'crane.osf', path: '/tmp/crane.osf' }))
+            .openProject(
+              createFileService({ text: osf, name: 'crane.osf', path: '/tmp/crane.osf' })
+            )
         ).resolves.toBe(true);
       } finally {
         unsubscribe();
@@ -9030,7 +9395,11 @@ describe('workspace store slices', () => {
         })
       );
       useWorkspaceStore.setState({ engineReady: true, status: 'ready', dirty: false });
-      const fileService = createFileService({ text: osf, name: 'crane.osf', path: '/tmp/crane.osf' });
+      const fileService = createFileService({
+        text: osf,
+        name: 'crane.osf',
+        path: '/tmp/crane.osf',
+      });
 
       await expect(useWorkspaceStore.getState().openProject(fileService)).resolves.toBe(true);
 
@@ -9165,7 +9534,13 @@ describe('workspace store slices', () => {
           filename: 'crane.osf',
           path: null,
           bps: '{"title":"Crane"}',
-          symmetry: { enabled: true, fold: 'book', quarterTurn: false, sidesSwapped: false, pairs: [{ v1: 1, v2: 99 }] },
+          symmetry: {
+            enabled: true,
+            fold: 'book',
+            quarterTurn: false,
+            sidesSwapped: false,
+            pairs: [{ v1: 1, v2: 99 }],
+          },
           appVersion: '0.0.0',
         })
       );
@@ -9222,9 +9597,9 @@ describe('workspace store slices', () => {
       await useWorkspaceStore.getState().chooseDesignMethod('box-pleat');
       expectInvariant();
 
-      await useWorkspaceStore.getState().duplicateDesignTab(
-        useWorkspaceStore.getState().activeDesignId
-      );
+      await useWorkspaceStore
+        .getState()
+        .duplicateDesignTab(useWorkspaceStore.getState().activeDesignId);
       expectInvariant();
 
       useWorkspaceStore.getState().startNewDesign();
@@ -9344,8 +9719,11 @@ describe('workspace store slices', () => {
       await useWorkspaceStore.getState().chooseDesignMethod('box-pleat');
       const before = selectOristudioBpDocument(useWorkspaceStore.getState());
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), { historyPast: [], historyFuture: [] 
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          historyPast: [],
+          historyFuture: [],
+        }),
+      });
       // The snapshot the history entry must capture is the state *before* the
       // run, so the export mocked here is the pre-optimize project.
       bpMocks.exportOristudioBpProjectAsSessionBps.mockResolvedValueOnce('{"before":"optimize"}');
@@ -9414,17 +9792,18 @@ describe('workspace store slices', () => {
       const leaves = tree.vertices.filter((vertex) => vertex.isLeaf);
       // The blank design has two leaves; pair them across a vertical axis.
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
-        symmetry: {
-          enabled: true,
-          fold: 'book',
-          quarterTurn: false,
-          sidesSwapped: false,
-          angle: 90,
-          loc: { x: tree.sheet.width / 2, y: tree.sheet.height / 2 },
-          pairs: [{ v1: leaves[0].id, v2: leaves[1].id }],
-        }
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          symmetry: {
+            enabled: true,
+            fold: 'book',
+            quarterTurn: false,
+            sidesSwapped: false,
+            angle: 90,
+            loc: { x: tree.sheet.width / 2, y: tree.sheet.height / 2 },
+            pairs: [{ v1: leaves[0].id, v2: leaves[1].id }],
+          },
+        }),
+      });
       bpMocks.optimizeOristudioBpLayout.mockResolvedValueOnce({
         document: sampleBpDocument(),
         eventCount: 0,
@@ -9463,30 +9842,31 @@ describe('workspace store slices', () => {
       // no mirror to give and the run must say so rather than quietly drop it.
       const leaves = tree.vertices.filter((vertex) => vertex.isLeaf).map((vertex) => vertex.id);
       useWorkspaceStore.setState({
-      ...singleBoxPleatDesignTab({
-        document: {
-          ...document,
-          snapshot: {
-            ...document.snapshot,
-            tree: {
-              ...tree,
-              vertices: [
-                ...tree.vertices,
-                { ...tree.vertices[1], id: 99, name: 'stray', loc: { x: 3, y: 4 } },
-              ],
+        ...singleBoxPleatDesignTab({
+          document: {
+            ...document,
+            snapshot: {
+              ...document.snapshot,
+              tree: {
+                ...tree,
+                vertices: [
+                  ...tree.vertices,
+                  { ...tree.vertices[1], id: 99, name: 'stray', loc: { x: 3, y: 4 } },
+                ],
+              },
             },
           },
-        },
-        symmetry: {
-          enabled: true,
-          fold: 'book',
-          quarterTurn: false,
-          sidesSwapped: false,
-          angle: 90,
-          loc: { x: tree.sheet.width / 2, y: tree.sheet.height / 2 },
-          pairs: [{ v1: Math.min(leaves[0], leaves[1]), v2: Math.max(leaves[0], leaves[1]) }],
-        }
-      }),} as never);
+          symmetry: {
+            enabled: true,
+            fold: 'book',
+            quarterTurn: false,
+            sidesSwapped: false,
+            angle: 90,
+            loc: { x: tree.sheet.width / 2, y: tree.sheet.height / 2 },
+            pairs: [{ v1: Math.min(leaves[0], leaves[1]), v2: Math.max(leaves[0], leaves[1]) }],
+          },
+        }),
+      } as never);
 
       await expect(
         useWorkspaceStore.getState().optimizeOristudioBpLayout({
@@ -9500,7 +9880,9 @@ describe('workspace store slices', () => {
 
       expect(bpMocks.optimizeOristudioBpLayout).not.toHaveBeenCalled();
       // Names the flap, and the verbs that would pair it.
-      expect(useWorkspaceStore.getState().oristudioBpError).toContain('Nothing is paired with stray');
+      expect(useWorkspaceStore.getState().oristudioBpError).toContain(
+        'Nothing is paired with stray'
+      );
       expect(useWorkspaceStore.getState().oristudioBpError).toContain('Pair with mirror');
     });
 
@@ -9510,17 +9892,18 @@ describe('workspace store slices', () => {
       const tree = selectOristudioBpDocument(useWorkspaceStore.getState())!.snapshot.tree;
       const leaves = tree.vertices.filter((vertex) => vertex.isLeaf).map((vertex) => vertex.id);
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
-        symmetry: {
-          enabled: true,
-          fold: 'book',
-          quarterTurn: false,
-          sidesSwapped: false,
-          angle: 90,
-          loc: { x: tree.sheet.width / 2, y: tree.sheet.height / 2 },
-          pairs: [{ v1: leaves[0], v2: leaves[1] }],
-        }
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          symmetry: {
+            enabled: true,
+            fold: 'book',
+            quarterTurn: false,
+            sidesSwapped: false,
+            angle: 90,
+            loc: { x: tree.sheet.width / 2, y: tree.sheet.height / 2 },
+            pairs: [{ v1: leaves[0], v2: leaves[1] }],
+          },
+        }),
+      });
 
       bpMocks.optimizeOristudioBpLayout.mockResolvedValueOnce({
         document: sampleBpDocument(),
@@ -9542,14 +9925,16 @@ describe('workspace store slices', () => {
       expect((call[0] as { symmetry: unknown }).symmetry).not.toBeNull();
     });
 
-
     it('leaves the document and history untouched when the optimizer is cancelled', async () => {
       useWorkspaceStore.getState().startNewDesign();
       await useWorkspaceStore.getState().chooseDesignMethod('box-pleat');
       const before = selectOristudioBpDocument(useWorkspaceStore.getState());
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), { historyPast: [], historyFuture: [] 
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          historyPast: [],
+          historyFuture: [],
+        }),
+      });
       bpMocks.optimizeOristudioBpLayout.mockRejectedValueOnce({
         code: 'optimization_cancelled',
         message: 'Box Pleat optimization cancelled',
@@ -9580,8 +9965,11 @@ describe('workspace store slices', () => {
       await useWorkspaceStore.getState().chooseDesignMethod('box-pleat');
       const before = selectOristudioBpDocument(useWorkspaceStore.getState());
       useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), { historyPast: [], historyFuture: [] 
-      }),});
+        ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          historyPast: [],
+          historyFuture: [],
+        }),
+      });
       bpMocks.optimizeOristudioBpLayout.mockRejectedValueOnce({
         code: 'optimization_failed',
         message: 'Solution exceeds maximal sheet size.',
@@ -9958,7 +10346,7 @@ describe('one canvas selection', () => {
     expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).toBeNull();
   });
 
-  it('releases only the releaser\'s own claim', () => {
+  it("releases only the releaser's own claim", () => {
     const { image } = seedEverything();
     const store = useWorkspaceStore.getState();
     store.setSelectedAnnotation(image.id);
@@ -10318,7 +10706,10 @@ describe('the project diagram', () => {
     expect(state().diagram).toBeNull();
     const { first } = authorTwoSteps();
 
-    expect(stepsIn(state().diagram!).map((step) => step.text)).toEqual(['Fold in half.', 'Unfold.']);
+    expect(stepsIn(state().diagram!).map((step) => step.text)).toEqual([
+      'Fold in half.',
+      'Unfold.',
+    ]);
     expect(state().dirty).toBe(true);
     expect(state().diagramHistory.past).toHaveLength(4);
 
@@ -10385,9 +10776,9 @@ describe('the project diagram', () => {
 
     expect(state().setDiagramStepText(first, 'Late', { loadId })).toBe(false);
     expect(stepsIn(state().diagram!)[0].text).toBe('Fold in half.');
-    expect(
-      state().setDiagramStepText(first, 'On time', { loadId: state().diagramLoadId })
-    ).toBe(true);
+    expect(state().setDiagramStepText(first, 'On time', { loadId: state().diagramLoadId })).toBe(
+      true
+    );
   });
 
   it('undoes and redoes the diagram from the Diagram, and touches no other history', async () => {
@@ -10534,14 +10925,20 @@ describe('the project diagram', () => {
   it('opens a flow diagram saved before its pages were packed, takes in their packing as no edit, and saves and reopens them held (`diagram-flow-packing.md`, Decision 5)', async () => {
     const steps = Array.from({ length: 11 }, (_, index) => ({
       ...cpStep(`step-${index}`),
-      text: index % 3 === 0 ? 'Fold the bottom edge up to the top edge, crease firmly, then unfold.' : 'Fold in half.',
+      text:
+        index % 3 === 0
+          ? 'Fold the bottom edge up to the top edge, crease firmly, then unfold.'
+          : 'Fold in half.',
     }));
-    const document = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-old' }), steps, 0), {
-      layout: 'flow',
-      stepsPerPage: 4,
-      // No title block, as no diagram of then had one.
-      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-    });
+    const document = setPageSetup(
+      insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-old' }), steps, 0),
+      {
+        layout: 'flow',
+        stepsPerPage: 4,
+        // No title block, as no diagram of then had one.
+        titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      }
+    );
     state().installDiagram({ document, readOnly: false, raw: {} });
     const saving = createFileService();
     await state().saveProjectAs(saving);
@@ -10553,12 +10950,20 @@ describe('the project diagram', () => {
       resetStores(seedSnapshot());
       useLayoutStore.setState({ activateWorkspace: vi.fn() });
       useWorkspaceStore.setState({ engineReady: true, status: 'ready' });
-      await expect(state().openProject(createFileService({ text, name: 'crane.osf', path: '/tmp/crane.osf' }))).resolves.toBe(true);
+      await expect(
+        state().openProject(createFileService({ text, name: 'crane.osf', path: '/tmp/crane.osf' }))
+      ).resolves.toBe(true);
       return state().diagram!;
     };
     // The Pages view's layout, with the real fonts.
     const layOut = (diagram: DiagramDocument) =>
-      layoutDiagram(diagram, fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, diagram.hanStyle));
+      layoutDiagram(
+        diagram,
+        fontTextSetter(
+          (key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null,
+          diagram.hanStyle
+        )
+      );
 
     // Opened, it holds no packing, and every page is packed: four steps, four and three.
     const first = layOut(await open(old));
@@ -10583,7 +10988,11 @@ describe('the project diagram', () => {
     const again = createFileService();
     await expect(state().saveProject(again)).resolves.toBe(true);
     const saved = writtenFile(again).options.contents;
-    expect(Object.keys(JSON.parse(saved).workspace.diagrams[0].pageArrangements)).toEqual(['step-0', 'step-4', 'step-8']);
+    expect(Object.keys(JSON.parse(saved).workspace.diagrams[0].pageArrangements)).toEqual([
+      'step-0',
+      'step-4',
+      'step-8',
+    ]);
     expect(state().dirty).toBe(false);
 
     // Reopened, every page holds what was saved, and draws as it was packed: nothing is packed again.
@@ -10592,7 +11001,9 @@ describe('the project diagram', () => {
     const held = layOut(reopened);
     expect(held.packed).toBeUndefined();
     expect(held.pages.map((page) => page.packing?.packed)).toEqual([false, false, false]);
-    expect(held.pages.map((page) => [page.cells, page.band, page.turns])).toEqual(packed.pages.map((page) => [page.cells, page.band, page.turns]));
+    expect(held.pages.map((page) => [page.cells, page.band, page.turns])).toEqual(
+      packed.pages.map((page) => [page.cells, page.band, page.turns])
+    );
     expect(state().dirty).toBe(false);
   });
 
@@ -10603,7 +11014,13 @@ describe('the project diagram', () => {
     const file = JSON.parse(writtenFile(fileService).options.contents);
     const shown = file.workspace.diagrams[0];
     // What a later build that keeps several diagrams in a project would write.
-    const other = { formatVersion: 1, id: 'diagram-frog', title: 'Frog', steps: [], futureField: { kept: true } };
+    const other = {
+      formatVersion: 1,
+      id: 'diagram-frog',
+      title: 'Frog',
+      steps: [],
+      futureField: { kept: true },
+    };
     file.workspace.diagrams = [shown, other];
 
     resetStores(seedSnapshot());
@@ -10723,7 +11140,10 @@ describe('the project diagram', () => {
       useWorkspaceStore.setState({ engineReady: true, status: 'ready' });
       analyticsMocks.track.mockClear();
       await expect(
-        state().openProject(createFileService({ text: options.contents, name: 'Crane.osf', path: null }), openOptions)
+        state().openProject(
+          createFileService({ text: options.contents, name: 'Crane.osf', path: null }),
+          openOptions
+        )
       ).resolves.toBe(true);
 
       expect(state().oristudioCpDocument).not.toBeNull();
@@ -10763,7 +11183,9 @@ describe('the project diagram', () => {
 
       await state().saveProject(fileService);
 
-      const steps = writtenFile(fileService).file.workspace.diagrams?.[0]?.steps as { text: string }[];
+      const steps = writtenFile(fileService).file.workspace.diagrams?.[0]?.steps as {
+        text: string;
+      }[];
       expect(steps[0].text).toBe('Typed, not committed.');
       expect(state().dirty).toBe(false);
     });
@@ -10799,7 +11221,9 @@ describe('the project diagram', () => {
 
     await state().saveProjectAs(fileService);
 
-    const steps = writtenFile(fileService).file.workspace.diagrams?.[0]?.steps as { text: string }[];
+    const steps = writtenFile(fileService).file.workspace.diagrams?.[0]?.steps as {
+      text: string;
+    }[];
     expect(steps[1].text).toBe('Unfold.');
     expect(state().dirty).toBe(true);
   });
@@ -10820,7 +11244,9 @@ describe('the project diagram', () => {
     oristudioCpMocks.restoreOristudioCpDocument.mockRejectedValueOnce(new Error('kernel refused'));
 
     await expect(
-      state().openProject(createFileService({ text: cpOnlyText, name: 'other.osf', path: '/tmp/other.osf' }))
+      state().openProject(
+        createFileService({ text: cpOnlyText, name: 'other.osf', path: '/tmp/other.osf' })
+      )
     ).resolves.toBe(false);
 
     expect(state().currentFilePath).toBe(path);
@@ -10838,7 +11264,9 @@ describe('the project diagram', () => {
     const document = state().oristudioCpDocument;
     bpMocks.loadOristudioBpProjectFromText.mockRejectedValueOnce(new Error('not a .bps'));
 
-    await state().openProject(createFileService({ text: 'garbage', name: 'x.bps', path: '/tmp/x.bps' }));
+    await state().openProject(
+      createFileService({ text: 'garbage', name: 'x.bps', path: '/tmp/x.bps' })
+    );
 
     expect(state().oristudioCpDocument).toBe(document);
     const again = createFileService();
@@ -10867,7 +11295,9 @@ describe('the project diagram', () => {
     expect(state().status).toBe('error');
     expect(state().error).toMatchObject({
       code: 'project_file_damaged',
-      message: expect.stringContaining('neither a design, a crease pattern, a diagram nor a fold sequence'),
+      message: expect.stringContaining(
+        'neither a design, a crease pattern, a diagram nor a fold sequence'
+      ),
     });
   });
 
@@ -10930,10 +11360,13 @@ describe('the project diagram', () => {
   // And every one that only adds to the project, or rebuilds a part of it.
   it.each([
     ['closing the crease pattern', () => state().clearOristudioCpDocument()],
-    ['Edit seeding its own canvas', async () => {
-      useWorkspaceStore.setState({ oristudioCpDocument: null });
-      await state().ensureEditCreasePattern();
-    }],
+    [
+      'Edit seeding its own canvas',
+      async () => {
+        useWorkspaceStore.setState({ oristudioCpDocument: null });
+        await state().ensureEditCreasePattern();
+      },
+    ],
     ['choosing a design method', () => state().createNewProject({ preserveEditCanvas: true })],
     [
       'seeding a box-pleat design',
@@ -10964,7 +11397,14 @@ describe('the project diagram', () => {
         { idPrefix: id, mode: 'import' }
       );
       if (!result.ok) throw new Error(result.error);
-      return { id, kind: 'svg', svg: result.svg, widthPx: side, heightPx: side, bytes: result.svg.length };
+      return {
+        id,
+        kind: 'svg',
+        svg: result.svg,
+        widthPx: side,
+        heightPx: side,
+        bytes: result.svg.length,
+      };
     }
 
     const assetOf = (stepId: string) => {
@@ -10977,7 +11417,10 @@ describe('the project diagram', () => {
       state().selectDiagramStep(first);
       const past = state().diagramHistory.past.length;
 
-      expect(state().addDiagramPictures([svgAsset('asset-a')])).toEqual({ stepIds: [first], filled: true });
+      expect(state().addDiagramPictures([svgAsset('asset-a')])).toEqual({
+        stepIds: [first],
+        filled: true,
+      });
 
       expect(state().diagram?.steps).toHaveLength(2);
       expect(assetOf(first)).toBe('asset-a');
@@ -10994,7 +11437,11 @@ describe('the project diagram', () => {
       const added = state().addDiagramPictures([svgAsset('asset-a'), svgAsset('asset-b')])!;
 
       expect(added.filled).toBe(false);
-      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([first, ...added.stepIds, second]);
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([
+        first,
+        ...added.stepIds,
+        second,
+      ]);
       expect(added.stepIds.map(assetOf)).toEqual(['asset-a', 'asset-b']);
       expect(state().diagramSelectedStepId).toBe(added.stepIds[1]);
       expect(state().diagramHistory.past).toHaveLength(past + 1);
@@ -11021,7 +11468,9 @@ describe('the project diagram', () => {
       // A file opened while the pictures were being read.
       state().installDiagram(null);
       expect(state().addDiagramPictures([svgAsset('asset-a')], { loadId })).toBeNull();
-      expect(state().setDiagramStepPicture('anything', svgAsset('asset-b'), { loadId })).toBe(false);
+      expect(state().setDiagramStepPicture('anything', svgAsset('asset-b'), { loadId })).toBe(
+        false
+      );
       expect(state().diagram).toBeNull();
     });
 
@@ -11051,7 +11500,8 @@ describe('the project diagram', () => {
         return { id, kind: 'raster', src, widthPx: 1, heightPx: 1, bytes: src.length };
       };
       state().addDiagramPictures([big('asset-0')]);
-      for (let index = 1; index <= 80; index++) state().setDiagramStepPicture(first, big(`asset-${index}`));
+      for (let index = 1; index <= 80; index++)
+        state().setDiagramStepPicture(first, big(`asset-${index}`));
 
       // Only the picture on show is in the diagram.
       expect(Object.keys(state().diagram!.assets)).toEqual(['asset-80']);
@@ -11099,11 +11549,13 @@ describe('the project diagram', () => {
       await state().openProject(
         createFileService({ text: options.contents, name: 'crane.osf', path: '/tmp/crane.osf' })
       );
-      expect(stepsIn(state().diagram!).map((step) => stepAsset(state().diagram!, step)?.id)).toEqual([
-        'asset-b',
-        'asset-c',
+      expect(
+        stepsIn(state().diagram!).map((step) => stepAsset(state().diagram!, step)?.id)
+      ).toEqual(['asset-b', 'asset-c']);
+      expect(stepsIn(state().diagram!).map((step) => step.text)).toEqual([
+        'Fold in half.',
+        'Unfold.',
       ]);
-      expect(stepsIn(state().diagram!).map((step) => step.text)).toEqual(['Fold in half.', 'Unfold.']);
     });
 
     it('opens a step in detail, and closes it with whatever clears the selection', () => {
@@ -11111,7 +11563,11 @@ describe('the project diagram', () => {
       useWorkspaceStore.setState({ dirty: false });
       expect(state().openDiagramStep('missing')).toBe(false);
       expect(state().openDiagramStep(second)).toBe(true);
-      expect(state()).toMatchObject({ diagramSelectedStepId: second, diagramDetail: 'pose', dirty: false });
+      expect(state()).toMatchObject({
+        diagramSelectedStepId: second,
+        diagramDetail: 'pose',
+        dirty: false,
+      });
 
       // The detail follows the selection from step to step.
       state().selectDiagramStep(first);
@@ -11139,7 +11595,11 @@ describe('the project diagram', () => {
       expect(state().openDiagramPatternPicker('missing')).toBe(false);
       expect(state().openDiagramPatternPicker(second)).toBe(true);
       // Choosing selects the step, and is view state: nothing to save.
-      expect(state()).toMatchObject({ diagramSelectedStepId: second, diagramPatternPicker: second, dirty: false });
+      expect(state()).toMatchObject({
+        diagramSelectedStepId: second,
+        diagramPatternPicker: second,
+        dirty: false,
+      });
       // The picker belongs to its step: selecting it again keeps it, another closes it.
       state().selectDiagramStep(second);
       expect(state().diagramPatternPicker).toBe(second);
@@ -11159,13 +11619,17 @@ describe('the project diagram', () => {
       state().addDiagramPictures([svgAsset('asset-a')]);
       const past = state().diagramHistory.past.length;
 
-      expect(state().setDiagramStepPose(first, { rotationQuarterTurns: 3, mirrored: false })).toBe(true);
+      expect(state().setDiagramStepPose(first, { rotationQuarterTurns: 3, mirrored: false })).toBe(
+        true
+      );
       expect(stepsIn(state().diagram!)[0].source).toMatchObject({ rotationQuarterTurns: 3 });
       expect(state().diagramHistory.past).toHaveLength(past + 1);
       state().undoDiagram();
       expect(stepsIn(state().diagram!)[0].source).toMatchObject({ rotationQuarterTurns: 0 });
       const plain = stepsIn(state().diagram!)[1].id;
-      expect(state().setDiagramStepPose(plain, { rotationQuarterTurns: 1, mirrored: false })).toBe(false);
+      expect(state().setDiagramStepPose(plain, { rotationQuarterTurns: 1, mirrored: false })).toBe(
+        false
+      );
     });
 
     it('warns about a heavy file by what it holds, not by what undo keeps', async () => {
@@ -11189,10 +11653,21 @@ describe('the project diagram', () => {
     });
   });
 
-
   describe('annotating a step', () => {
-    const ARROW: KnownDiagramAnnotation = { id: 'a-1', kind: 'valley-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 };
-    const LABEL: KnownDiagramAnnotation = { id: 'a-2', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'A' };
+    const ARROW: KnownDiagramAnnotation = {
+      id: 'a-1',
+      kind: 'valley-arrow',
+      from: [0.1, 0.2],
+      to: [0.5, 0.2],
+      bend: 0.1,
+    };
+    const LABEL: KnownDiagramAnnotation = {
+      id: 'a-2',
+      kind: 'label',
+      from: [0.5, 0.5],
+      to: [0.5, 0.5],
+      text: 'A',
+    };
 
     function pictured(): string {
       const result = sanitizeSvg(
@@ -11201,15 +11676,25 @@ describe('the project diagram', () => {
       );
       if (!result.ok) throw new Error(result.error);
       state().addDiagramPictures([
-        { id: 'asset-pic', kind: 'svg', svg: result.svg, widthPx: 40, heightPx: 30, bytes: result.svg.length },
+        {
+          id: 'asset-pic',
+          kind: 'svg',
+          svg: result.svg,
+          widthPx: 40,
+          heightPx: 30,
+          bytes: result.svg.length,
+        },
       ]);
       const stepId = state().diagramSelectedStepId!;
       state().openDiagramStep(stepId, 'annotate');
       return stepId;
     }
-    const step = (stepId: string) => stepsIn(state().diagram!)[stepIndex(state().diagram!, stepId)]!;
+    const step = (stepId: string) =>
+      stepsIn(state().diagram!)[stepIndex(state().diagram!, stepId)]!;
     const add = (stepId: string, annotation: KnownDiagramAnnotation) =>
-      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [...list, annotation], { select: annotation.id });
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [...list, annotation], {
+        select: annotation.id,
+      });
 
     it('adds one as one undo step, selected, drawn on the picture the step has', () => {
       const stepId = pictured();
@@ -11228,7 +11713,12 @@ describe('the project diagram', () => {
       add(stepId, LABEL);
       const past = state().diagramHistory.past.length;
       const text = (value: string, session: number) =>
-        state().editDiagramAnnotations(stepId, 'Edit label', (list) => list.map((a) => ({ ...a, text: value })), { session });
+        state().editDiagramAnnotations(
+          stepId,
+          'Edit label',
+          (list) => list.map((a) => ({ ...a, text: value })),
+          { session }
+        );
       text('B', 7);
       text('BC', 7);
       expect(state().diagramHistory.past).toHaveLength(past + 1);
@@ -11279,7 +11769,14 @@ describe('the project diagram', () => {
         { idPrefix: 'asset-new', mode: 'import' }
       );
       if (!result.ok) throw new Error(result.error);
-      state().setDiagramStepPicture(stepId, { id: 'asset-new', kind: 'svg', svg: result.svg, widthPx: 10, heightPx: 10, bytes: 1 });
+      state().setDiagramStepPicture(stepId, {
+        id: 'asset-new',
+        kind: 'svg',
+        svg: result.svg,
+        widthPx: 10,
+        heightPx: 10,
+        bytes: 1,
+      });
       expect(annotationsOutOfStep(step(stepId))).toBe(true);
       expect(state().keepDiagramAnnotations(stepId)).toBe(true);
       expect(annotationsOutOfStep(step(stepId))).toBe(false);
@@ -11397,7 +11894,12 @@ describe('the project fold sequences', () => {
     expect(state().foldReader).toEqual(reader);
     // Nothing but fold sequences: it opens on Fold, not Design's chooser.
     expect(useLayoutStore.getState().activateWorkspace).toHaveBeenLastCalledWith('fold');
-    expect(state()).toMatchObject({ workspaceTitle: 'Crane', currentFileName: 'crane.osf', dirty: false, error: null });
+    expect(state()).toMatchObject({
+      workspaceTitle: 'Crane',
+      currentFileName: 'crane.osf',
+      dirty: false,
+      error: null,
+    });
     expect(state().foldHistory).toEqual({ past: [], future: [] });
   });
 
@@ -11482,7 +11984,11 @@ describe('the project fold sequences', () => {
 
   it('writes a newer build’s sequence back as it came', async () => {
     // Newer than this build writes, whatever that is now.
-    const raw = { ...writtenSequence(), formatVersion: FOLD_SEQUENCE_FORMAT_VERSION + 1, hologram: true };
+    const raw = {
+      ...writtenSequence(),
+      formatVersion: FOLD_SEQUENCE_FORMAT_VERSION + 1,
+      hologram: true,
+    };
     useWorkspaceStore.setState({ ...singleDesignTab('treemaker') });
     state().installFoldSequences(readFoldSequences([raw]), null);
 
@@ -11505,12 +12011,18 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
   const state = () => useWorkspaceStore.getState();
   const figureNow = () => state().oristudioCpFoldedFigures[0]!;
   // Identity `t` with English plurals, as the catalog tests use.
-  const t = ((_key: string, fallback: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+  const t = ((
+    _key: string,
+    fallback: string | Record<string, unknown>,
+    options?: Record<string, unknown>
+  ) => {
     const values = typeof fallback === 'string' ? options : fallback;
     const text =
       typeof fallback === 'string'
         ? fallback
-        : String((values?.count === 1 ? values.defaultValue_one : values?.defaultValue_other) ?? '');
+        : String(
+            (values?.count === 1 ? values.defaultValue_one : values?.defaultValue_other) ?? ''
+          );
     return text.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => String(values?.[name] ?? ''));
   }) as unknown as TFunction;
 
@@ -11518,7 +12030,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
   /** The whole chosen order, as the dialog hands it over: `[upper, lower, …]`. */
   const RELATIONS = Uint32Array.of(0, 1, 2, 1);
   /** The picture the constrained fold draws: not the one the figure had. */
-  const CONSTRAINED_PICTURE: OristudioCpFoldedRenderSnapshot = { ...foldedRenderSnapshot(), pass: 'constrained' };
+  const CONSTRAINED_PICTURE: OristudioCpFoldedRenderSnapshot = {
+    ...foldedRenderSnapshot(),
+    pass: 'constrained',
+  };
 
   function held(record = twoConstraintRecord()) {
     const made = foldedFigureLayerOrder(record);
@@ -11527,17 +12042,25 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
   }
 
   function applied(record = twoConstraintRecord()): LayerOrderApplied {
-    return { record, relations: RELATIONS, source: layerOrderSourceOf(layerOrderKernelSource(), MODEL) };
+    return {
+      record,
+      relations: RELATIONS,
+      source: layerOrderSourceOf(layerOrderKernelSource(), MODEL),
+    };
   }
 
-  const solvedSnapshot = (overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}): OristudioCpFoldedFigureSnapshot => ({
+  const solvedSnapshot = (
+    overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}
+  ): OristudioCpFoldedFigureSnapshot => ({
     ...foldedFigureSnapshot(),
     outcome: 'Solved',
     ...overrides,
   });
 
   /** A flat figure folded from the X, on handle 3 unless `handle` says otherwise; the store holds only it. */
-  function seedFigure(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+  function seedFigure(
+    overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+  ): OristudioCpFoldedFigureEntry {
     resetStores(seedSnapshot());
     const figure: OristudioCpFoldedFigureEntry = {
       id: 'generated-1',
@@ -11576,12 +12099,16 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
 
   /** `folded figure rehydrated`, as sent since the last reset. */
   const rehydratedEvents = () =>
-    analyticsMocks.track.mock.calls.filter(([name]) => name === 'folded figure rehydrated').map(([, properties]) => properties);
+    analyticsMocks.track.mock.calls
+      .filter(([name]) => name === 'folded figure rehydrated')
+      .map(([, properties]) => properties);
 
   /** Every call made to the CP kernel since the last reset, in the order made. */
   function kernelCalls(): string[] {
     return Object.entries(oristudioCpMocks)
-      .flatMap(([name, mock]) => mock.mock.invocationCallOrder.map((order) => [order, name] as const))
+      .flatMap(([name, mock]) =>
+        mock.mock.invocationCallOrder.map((order) => [order, name] as const)
+      )
       .sort(([a], [b]) => a - b)
       .map(([, name]) => name);
   }
@@ -11594,7 +12121,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
   describe('Apply', () => {
     it('folds the analysed segments again with the chosen order, checks its faces, and lands as one entry', async () => {
       const figure = seedFigure();
-      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(CONSTRAINED_PICTURE);
+      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(
+        CONSTRAINED_PICTURE
+      );
 
       await expect(applyAsEntry(figure.id, applied())).resolves.toBe(true);
 
@@ -11616,7 +12145,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         sourceBounds: figure.sourceBounds,
         placement: figure.placement,
       });
-      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Set layer order']);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual([
+        'Set layer order',
+      ]);
       expect(state().dirty).toBe(true);
       // The old fold stays with history, for an undo to show: held by the entry alone.
       expect(oristudioCpMocks.freeOristudioCpFoldedFigure).not.toHaveBeenCalledWith(3);
@@ -11626,7 +12157,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
 
     it('undoes to the order before, which a restyle then draws from the old fold; redo brings the chosen one back', async () => {
       const figure = seedFigure();
-      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(CONSTRAINED_PICTURE);
+      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(
+        CONSTRAINED_PICTURE
+      );
       await applyAsEntry(figure.id, applied());
 
       await state().undo();
@@ -11641,7 +12174,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       clearKernelCalls();
       await state().setOristudioCpFoldedFigureDisplayStyle(figure.id, 'Transparent3');
       const rendered = () =>
-        oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mock.calls.map(([handle]) => handle as number);
+        oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mock.calls.map(
+          ([handle]) => handle as number
+        );
       expect(rendered()).toEqual([3]);
 
       await state().redo();
@@ -11695,14 +12230,21 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       const figure = seedFigure();
       oristudioCpMocks.foldOristudioCpWithOrder.mockResolvedValueOnce({
         status: 'refused',
-        refusal: { code: 'digest_mismatch', expected: LAYER_ORDER_DIGEST, actual: 'ffffffffffffffff' },
+        refusal: {
+          code: 'digest_mismatch',
+          expected: LAYER_ORDER_DIGEST,
+          actual: 'ffffffffffffffff',
+        },
       });
       await expect(applyAsEntry(figure.id, applied())).resolves.toBe(false);
       expect(figureNow()).toBe(figure);
       expect(state().oristudioCpHistoryPast).toEqual([]);
 
       useWorkspaceStore.setState({ oristudioCpError: null, error: null });
-      oristudioCpMocks.foldOristudioCpWithOrder.mockRejectedValueOnce({ code: 'fold_cancelled', message: 'stopped' });
+      oristudioCpMocks.foldOristudioCpWithOrder.mockRejectedValueOnce({
+        code: 'fold_cancelled',
+        message: 'stopped',
+      });
       await expect(applyAsEntry(figure.id, applied())).resolves.toBe(false);
       expect(figureNow()).toBe(figure);
       expect(state().oristudioCpHistoryPast).toEqual([]);
@@ -11711,7 +12253,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
 
     it('writes nothing for the record the figure already shows (D16)', async () => {
-      const figure = seedFigure({ snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held() });
+      const figure = seedFigure({
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+      });
 
       await expect(applyAsEntry(figure.id, applied())).resolves.toBe(false);
 
@@ -11724,13 +12269,19 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       'lands on nothing after %s took the figure while it folded: its fold goes, the old one stays with history',
       async (meanwhile) => {
         const figure = seedFigure();
-        if (meanwhile === 'an undo') await setFoldedFigurePlacementAsEntry(figure.id, { rotation: 1 }, 'Rotate folded form');
+        if (meanwhile === 'an undo')
+          await setFoldedFigurePlacementAsEntry(figure.id, { rotation: 1 }, 'Rotate folded form');
         clearKernelCalls();
         let answer: (() => void) | null = null;
         oristudioCpMocks.foldOristudioCpWithOrder.mockImplementationOnce(
           () =>
             new Promise((resolve) => {
-              answer = () => resolve({ status: 'folded', handle: 9, snapshot: solvedSnapshot({ shown_order: 'given' }) });
+              answer = () =>
+                resolve({
+                  status: 'folded',
+                  handle: 9,
+                  snapshot: solvedSnapshot({ shown_order: 'given' }),
+                });
             })
         );
 
@@ -11756,7 +12307,15 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
 
   describe('Layer order… (the verb)', () => {
     it('opens the dialog on the figure’s own fold, with Edit’s look, and writes nothing unless it applies', async () => {
-      const scene = { schema_version: 3, flipped: false, sheet: 1, faces: [], subfaces: [], aux_lines: [], sheet_points: [] };
+      const scene = {
+        schema_version: 3,
+        flipped: false,
+        sheet: 1,
+        faces: [],
+        subfaces: [],
+        aux_lines: [],
+        sheet_points: [],
+      };
       for (const kind of ['unchanged', 'cancelled', 'busy', 'unavailable'] as const) {
         const figure = seedFigure({
           displayStyle: 'Transparent3',
@@ -11780,13 +12339,16 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe(kind);
 
         expect(oristudioCpMocks.getOristudioCpFoldedFigureSource).toHaveBeenCalledWith(3);
-        const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+        const request = dialogGatewayMocks.openLayerOrderDialog.mock
+          .calls[0]![0] as LayerOrderRequest;
         expect(request).toEqual({
           surface: 'edit_figure',
           source: layerOrderSourceOf(layerOrderKernelSource(), MODEL),
           record: null,
           look: {
-            style: expect.objectContaining({ paper: expect.objectContaining({ front: '#ff0000' }) }),
+            style: expect.objectContaining({
+              paper: expect.objectContaining({ front: '#ff0000' }),
+            }),
             policy: expect.objectContaining({ surface: 'folded-flat' }),
             turnDeg: 135,
             side: 'front',
@@ -11809,47 +12371,74 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
             ],
             auxSegments: [],
           },
+          // The Hold still pin: held by no saved spot (a figure from before held faces), and once
+          // held anew, at Rotation 0°, so at the canvas's own turn.
+          held: { spot: null, restTurnDeg: 45 },
         });
         expect(oristudioCpMocks.foldOristudioCpWithOrder, kind).not.toHaveBeenCalled();
-        expect(figureNow(), kind).toMatchObject({ handle: 3, renderSnapshot: figure.renderSnapshot });
+        expect(figureNow(), kind).toMatchObject({
+          handle: 3,
+          renderSnapshot: figure.renderSnapshot,
+        });
         expect(figureNow().layerOrder, kind).toBeUndefined();
         expect(state().oristudioCpHistoryPast, kind).toEqual([]);
       }
     });
 
     it('opens on the back when the figure shows its back', async () => {
-      const figure = seedFigure({ snapshot: solvedSnapshot({ model: { ...MODEL, state: 'Back1' } }) });
+      const figure = seedFigure({
+        snapshot: solvedSnapshot({ model: { ...MODEL, state: 'Back1' } }),
+      });
 
       await openFoldedFigureLayerOrder(figure.id, t);
 
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request.look).toMatchObject({ side: 'back', lineStyle: 'color', lineWidth: 1 });
     });
 
     it('commits an Apply as one “Set layer order” entry', async () => {
-      const figure = seedFigure({ layerOrder: held(twoConstraintRecord({ constraints: [[0, 1, 1]] })) });
-      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied() });
+      const figure = seedFigure({
+        layerOrder: held(twoConstraintRecord({ constraints: [[0, 1, 1]] })),
+      });
+      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+        kind: 'applied',
+        applied: applied(),
+      });
 
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('applied');
 
       // The record goes in as the dialog takes it (Edit's frame is the crease pattern's own).
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request.record).toEqual(twoConstraintRecord({ constraints: [[0, 1, 1]] }));
       expect(figureNow()).toMatchObject({ handle: 9, layerOrder: held() });
-      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Set layer order']);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual([
+        'Set layer order',
+      ]);
     });
 
     it('turns the figure as the dialog’s Rotate left it, in the Apply’s one entry, and an undo turns it back', async () => {
-      const figure = seedFigure({ layerOrder: held(twoConstraintRecord({ constraints: [[0, 1, 1]] })) });
+      const figure = seedFigure({
+        layerOrder: held(twoConstraintRecord({ constraints: [[0, 1, 1]] })),
+      });
       // The canvas turned an eighth: the dialog's 90° is the figure's own 45°.
-      useWorkspaceStore.setState({ oristudioCpCamera: { centerX: 0, centerY: 0, zoom: 1, rotation: Math.PI / 4 } });
-      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied(), turnDeg: 90 });
+      useWorkspaceStore.setState({
+        oristudioCpCamera: { centerX: 0, centerY: 0, zoom: 1, rotation: Math.PI / 4 },
+      });
+      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+        kind: 'applied',
+        applied: applied(),
+        turnDeg: 90,
+      });
 
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('applied');
 
       expect(figureNow()).toMatchObject({ handle: 9, layerOrder: held() });
       expect(figureNow().placement.rotation).toBeCloseTo(Math.PI / 4, 12);
-      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Set layer order']);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual([
+        'Set layer order',
+      ]);
       endOpenCanvasSessions('history');
       await state().undo();
       expect(figureNow()).toMatchObject({ handle: 3, placement: figure.placement });
@@ -11857,7 +12446,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
 
     it('an Apply that only turned the figure is its own “Rotate folded form” entry, and writes no order', async () => {
       const figure = seedFigure();
-      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'unchanged', turnDeg: 345 });
+      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+        kind: 'unchanged',
+        turnDeg: 345,
+      });
 
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('unchanged');
 
@@ -11865,7 +12457,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       expect(figureNow()).toMatchObject({ handle: 3 });
       expect(figureNow().layerOrder).toBeUndefined();
       expect(figureNow().placement.rotation).toBeCloseTo(-Math.PI / 12, 12);
-      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Rotate folded form']);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual([
+        'Rotate folded form',
+      ]);
       endOpenCanvasSessions('history');
       await state().undo();
       expect(figureNow().placement).toEqual(figure.placement);
@@ -11873,7 +12467,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
 
     it('opens on the order the figure shows when an undo left its kernel on another, on a fold of its own', async () => {
       // Another solution, then Undo: the entry is back on solution 1, the handle still on 2.
-      const figure = seedFigure({ snapshot: solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 1 }) });
+      const figure = seedFigure({
+        snapshot: solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 1 }),
+      });
       oristudioCpMocks.getOristudioCpFoldedFigureSnapshot.mockResolvedValueOnce(
         solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 2 })
       );
@@ -11882,9 +12478,17 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         handle: 15,
         snapshot: solvedSnapshot({ discovered_fold_cases: 1, current_fold_case: 1 }),
       });
-      const first = { schema_version: 3, flipped: false, sheet: 1, faces: [], subfaces: [], aux_lines: [], sheet_points: [] };
-      oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockImplementation(async (handle: number) =>
-        handle === 15 ? first : null
+      const first = {
+        schema_version: 3,
+        flipped: false,
+        sheet: 1,
+        faces: [],
+        subfaces: [],
+        aux_lines: [],
+        sheet_points: [],
+      };
+      oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockImplementation(
+        async (handle: number) => (handle === 15 ? first : null)
       );
 
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('cancelled');
@@ -11897,7 +12501,8 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         A_RUN_ID
       );
       expect(oristudioCpMocks.foldOristudioCpFigureToCase).not.toHaveBeenCalled();
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request.shown).toBe(first);
       // That fold goes once the dialog closes; the figure and its handle are as they were.
       expect(oristudioCpMocks.freeOristudioCpFoldedFigure.mock.calls).toEqual([[15]]);
@@ -11907,7 +12512,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
 
     it('lets its own fold go when the dialog closes, but not across a document replaced while it was open', async () => {
-      const figure = seedFigure({ snapshot: solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 1 }) });
+      const figure = seedFigure({
+        snapshot: solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 1 }),
+      });
       oristudioCpMocks.getOristudioCpFoldedFigureSnapshot.mockResolvedValueOnce(
         solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 2 })
       );
@@ -11927,24 +12534,31 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('cancelled');
 
       // Freed once, by the replace; the new document's fold in that slot stays.
-      expect(oristudioCpMocks.freeOristudioCpFoldedFigure.mock.calls.filter(([handle]) => handle === 15)).toHaveLength(1);
+      expect(
+        oristudioCpMocks.freeOristudioCpFoldedFigure.mock.calls.filter(([handle]) => handle === 15)
+      ).toHaveLength(1);
       expect(foldedFigureHandleRefCount(15)).toBe(1);
     });
 
     it('opens a constrained figure whose kernel shows another order on the source alone, to restore its record', async () => {
       const figure = seedFigure({ layerOrder: held() });
-      oristudioCpMocks.getOristudioCpFoldedFigureSnapshot.mockResolvedValueOnce(solvedSnapshot({ current_fold_case: 2 }));
+      oristudioCpMocks.getOristudioCpFoldedFigureSnapshot.mockResolvedValueOnce(
+        solvedSnapshot({ current_fold_case: 2 })
+      );
 
       await openFoldedFigureLayerOrder(figure.id, t);
 
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request).toMatchObject({ record: twoConstraintRecord() });
       expect(request).not.toHaveProperty('shown');
       expect(oristudioCpMocks.foldOristudioCpWithOrder).not.toHaveBeenCalled();
     });
 
     it('opens nothing on a figure it is held on', async () => {
-      const figure = seedFigure({ layerOrder: { kind: 'newer', saved: { figureKey: 'fk9:x', record: '{"v":2}' } } });
+      const figure = seedFigure({
+        layerOrder: { kind: 'newer', saved: { figureKey: 'fk9:x', record: '{"v":2}' } },
+      });
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('not-opened');
       expect(dialogGatewayMocks.openLayerOrderDialog).not.toHaveBeenCalled();
       expect(kernelCalls()).toEqual([]);
@@ -11952,9 +12566,15 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
   });
 
   describe('a figure reopened from a file', () => {
-    const restored = (record = twoConstraintRecord()): Extract<LayerOrderResolution, { outcome: 'applied' }> => ({
+    const restored = (
+      record = twoConstraintRecord()
+    ): Extract<LayerOrderResolution, { outcome: 'applied' }> => ({
       outcome: 'applied',
-      applied: { record, relations: RELATIONS, source: layerOrderSourceOf(layerOrderKernelSource(), MODEL) },
+      applied: {
+        record,
+        relations: RELATIONS,
+        source: layerOrderSourceOf(layerOrderKernelSource(), MODEL),
+      },
       found: {
         saved_constraints: record.constraints.map(() => ({ status: 'intact' as const })),
         carried: [],
@@ -11965,7 +12585,11 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
 
     it('is folded again with its record only on the press, through the host engine, and keeps that fold', async () => {
-      const figure = seedFigure({ handle: null, snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held() });
+      const figure = seedFigure({
+        handle: null,
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+      });
       hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce(restored());
       oristudioCpMocks.foldOristudioCpWithOrder.mockResolvedValueOnce({
         status: 'folded',
@@ -11989,14 +12613,20 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         A_RUN_ID
       );
       // The same picture, now live; nothing about the document changed.
-      expect(figureNow()).toMatchObject({ handle: 11, status: 'ready', renderSnapshot: figure.renderSnapshot, layerOrder: held() });
+      expect(figureNow()).toMatchObject({
+        handle: 11,
+        status: 'ready',
+        renderSnapshot: figure.renderSnapshot,
+        layerOrder: held(),
+      });
       expect(foldedFigureHandleRefCount(11)).toBe(1);
       expect(state().oristudioCpHistoryPast).toEqual([]);
       expect(state().dirty).toBe(false);
       expect(rehydratedEvents()).toEqual([{ trigger: 'press', outcome: 'adopted', mode: 'flat' }]);
       // The dialog opened on that fold, with the record: the source the fold folded, its picture read first.
       expect(oristudioCpMocks.getOristudioCpFoldedFigurePaperScene).toHaveBeenCalledWith(11);
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request.record).toEqual(twoConstraintRecord());
       expect(request.source).toEqual(layerOrderSourceOf(layerOrderKernelSource(), MODEL));
 
@@ -12011,10 +12641,17 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
 
     it('still opens, on its source and record, when the record does not fold back to the order it shows', async () => {
       // The approved Refusals board: the dialog restores the record itself and says why in its own frames.
-      const figure = seedFigure({ handle: null, snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held() });
+      const figure = seedFigure({
+        handle: null,
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+      });
       const error = vi.spyOn(toast, 'error').mockImplementation(() => 1);
       const fallsShort: LayerOrderResolution[] = [
-        { ...restored(), found: { ...restored().found, opened_on: { kind: 'closest', moved: 2, ignored: 0 } } },
+        {
+          ...restored(),
+          found: { ...restored().found, opened_on: { kind: 'closest', moved: 2, ignored: 0 } },
+        },
         {
           outcome: 'clash',
           clashing: [0],
@@ -12022,20 +12659,39 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           record: twoConstraintRecord(),
           attention: { reason: 'conflict', count: 1 },
         },
-        { outcome: 'timed_out', limit: 'deadline', nodes: 9, found: null, record: twoConstraintRecord(), attention: { reason: 'timeout', count: 2 } },
-        { outcome: 'lost', cause: 'crashed', record: twoConstraintRecord(), attention: { reason: 'timeout', count: 2 } },
+        {
+          outcome: 'timed_out',
+          limit: 'deadline',
+          nodes: 9,
+          found: null,
+          record: twoConstraintRecord(),
+          attention: { reason: 'timeout', count: 2 },
+        },
+        {
+          outcome: 'lost',
+          cause: 'crashed',
+          record: twoConstraintRecord(),
+          attention: { reason: 'timeout', count: 2 },
+        },
       ];
       try {
         for (const resolution of fallsShort) {
           hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce(resolution);
           dialogGatewayMocks.openLayerOrderDialog.mockClear();
           analyticsMocks.track.mockClear();
-          await expect(openFoldedFigureLayerOrder(figure.id, t), resolution.outcome).resolves.toBe('cancelled');
-          const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
-          expect(request.source, resolution.outcome).toEqual(layerOrderSourceOf(layerOrderKernelSource(), MODEL));
+          await expect(openFoldedFigureLayerOrder(figure.id, t), resolution.outcome).resolves.toBe(
+            'cancelled'
+          );
+          const request = dialogGatewayMocks.openLayerOrderDialog.mock
+            .calls[0]![0] as LayerOrderRequest;
+          expect(request.source, resolution.outcome).toEqual(
+            layerOrderSourceOf(layerOrderKernelSource(), MODEL)
+          );
           expect(request.record, resolution.outcome).toEqual(twoConstraintRecord());
           expect(request, resolution.outcome).not.toHaveProperty('shown');
-          expect(rehydratedEvents(), resolution.outcome).toEqual([{ trigger: 'press', outcome: 'refused', mode: 'flat' }]);
+          expect(rehydratedEvents(), resolution.outcome).toEqual([
+            { trigger: 'press', outcome: 'refused', mode: 'flat' },
+          ]);
         }
         expect(error).not.toHaveBeenCalled();
       } finally {
@@ -12047,7 +12703,11 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
 
     it('says only that the engine didn’t load, as the dialog would, when it couldn’t load at all', async () => {
-      const figure = seedFigure({ handle: null, snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held() });
+      const figure = seedFigure({
+        handle: null,
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+      });
       const error = vi.spyOn(toast, 'error').mockImplementation(() => 1);
       hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce({
         outcome: 'lost',
@@ -12058,9 +12718,12 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       try {
         await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('not-opened');
         // With the reload that alone retries a load that failed (`layerOrderReloadAction`).
-        expect(error).toHaveBeenCalledWith('Layer order didn’t load. Reload Ori Studio to try again.', {
-          action: { label: 'Reload', onClick: expect.any(Function) },
-        });
+        expect(error).toHaveBeenCalledWith(
+          'Layer order didn’t load. Reload Ori Studio to try again.',
+          {
+            action: { label: 'Reload', onClick: expect.any(Function) },
+          }
+        );
       } finally {
         error.mockRestore();
       }
@@ -12069,14 +12732,20 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
 
     it('lets go of a fold it could not read once, through the count, and says refused once', async () => {
-      const figure = seedFigure({ handle: null, snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held() });
+      const figure = seedFigure({
+        handle: null,
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+      });
       hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce(restored());
       oristudioCpMocks.foldOristudioCpWithOrder.mockResolvedValueOnce({
         status: 'folded',
         handle: 11,
         snapshot: solvedSnapshot({ shown_order: 'given' }),
       });
-      oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockRejectedValueOnce(new Error('the scene failed'));
+      oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockRejectedValueOnce(
+        new Error('the scene failed')
+      );
 
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('cancelled');
       await resetFoldedFigureHandles();
@@ -12085,12 +12754,17 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       expect(oristudioCpMocks.freeOristudioCpFoldedFigure.mock.calls).toEqual([[11]]);
       expect(rehydratedEvents()).toEqual([{ trigger: 'press', outcome: 'refused', mode: 'flat' }]);
       expect(figureNow()).toBe(figure);
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request).not.toHaveProperty('shown');
     });
 
     it('puts back a figure deleted while the press folds as it was before the press, never waiting', async () => {
-      const figure = seedFigure({ handle: null, snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held() });
+      const figure = seedFigure({
+        handle: null,
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+      });
       let answer: (resolution: LayerOrderResolution) => void = () => {};
       hostEngineMocks.resolveLayerOrder.mockReturnValueOnce(
         new Promise<LayerOrderResolution>((resolve) => {
@@ -12113,15 +12787,27 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     it('with no record, opens on a fold of its own, stepped to the case it shows, which goes once the dialog closes', async () => {
       const figure = seedFigure({
         handle: null,
-        snapshot: solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 2, find_another_overlap_valid: true }),
+        snapshot: solvedSnapshot({
+          discovered_fold_cases: 2,
+          current_fold_case: 2,
+          find_another_overlap_valid: true,
+        }),
       });
       oristudioCpMocks.foldOristudioCpWithOrder.mockResolvedValueOnce({
         status: 'folded',
         handle: 14,
-        snapshot: solvedSnapshot({ discovered_fold_cases: 1, current_fold_case: 1, find_another_overlap_valid: true }),
+        snapshot: solvedSnapshot({
+          discovered_fold_cases: 1,
+          current_fold_case: 1,
+          find_another_overlap_valid: true,
+        }),
       });
       oristudioCpMocks.foldOristudioCpFigureToCase.mockResolvedValueOnce({
-        snapshot: solvedSnapshot({ discovered_fold_cases: 2, current_fold_case: 2, find_another_overlap_valid: true }),
+        snapshot: solvedSnapshot({
+          discovered_fold_cases: 2,
+          current_fold_case: 2,
+          find_another_overlap_valid: true,
+        }),
         discovered_case_numbers: [1, 2],
       });
 
@@ -12142,7 +12828,12 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         MODEL,
         A_RUN_ID
       );
-      expect(oristudioCpMocks.foldOristudioCpFigureToCase).toHaveBeenCalledWith(14, 2, 'Order5', A_RUN_ID);
+      expect(oristudioCpMocks.foldOristudioCpFigureToCase).toHaveBeenCalledWith(
+        14,
+        2,
+        'Order5',
+        A_RUN_ID
+      );
       expect(oristudioCpMocks.freeOristudioCpFoldedFigure).toHaveBeenCalledWith(14);
       expect(hostEngineMocks.resolveLayerOrder).not.toHaveBeenCalled();
       // The figure itself stays as it was reopened.
@@ -12152,22 +12843,33 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
   });
 
   it('refuses to refold a figure with a newer build’s layer order, called directly, with the toolbar’s reason', async () => {
-    const figure = seedFigure({ layerOrder: { kind: 'newer', saved: { figureKey: 'fk9:x', record: '{"v":2}' } } });
+    const figure = seedFigure({
+      layerOrder: { kind: 'newer', saved: { figureKey: 'fk9:x', record: '{"v":2}' } },
+    });
     clearKernelCalls();
 
     await expect(state().refoldOristudioCpFoldedFigure(figure.id)).resolves.toBe(false);
 
     expect(kernelCalls()).toEqual([]);
     expect(figureNow()).toBe(figure);
-    expect(state().oristudioCpError).toBe('Made with a newer Ori Studio: its layer constraints can’t be changed here.');
+    expect(state().oristudioCpError).toBe(
+      'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
+    );
   });
 
   describe('refold with its layer order, staleness, 3D and attention (H4)', () => {
     /** The host engine's answer that drew `record`'s order, with what it left out (`attention`). */
-    function restoredAs(record = twoConstraintRecord(), attention: LayerOrderAttention | null = null): LayerOrderResolution {
+    function restoredAs(
+      record = twoConstraintRecord(),
+      attention: LayerOrderAttention | null = null
+    ): LayerOrderResolution {
       return {
         outcome: 'applied',
-        applied: { record, relations: RELATIONS, source: layerOrderSourceOf(layerOrderKernelSource(), MODEL) },
+        applied: {
+          record,
+          relations: RELATIONS,
+          source: layerOrderSourceOf(layerOrderKernelSource(), MODEL),
+        },
         found: {
           saved_constraints: record.constraints.map(() => ({ status: 'intact' as const })),
           carried: [],
@@ -12179,7 +12881,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     }
 
     /** The host engine's answer that drew nothing (D10): the record asked about, flagged. */
-    function notDrawn(outcome: 'clash' | 'timed_out' | 'refused', attention: LayerOrderAttention): LayerOrderResolution {
+    function notDrawn(
+      outcome: 'clash' | 'timed_out' | 'refused',
+      attention: LayerOrderAttention
+    ): LayerOrderResolution {
       const record = twoConstraintRecord({ attention });
       const found = {
         saved_constraints: [{ status: 'clashing' as const }, { status: 'clashing' as const }],
@@ -12192,13 +12897,22 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         case 'timed_out':
           return { outcome, limit: 'deadline', nodes: 9, found: null, record, attention };
         case 'refused':
-          return { outcome, refusal: { code: 'source_non_convex_face', face: 1 }, record, attention };
+          return {
+            outcome,
+            refusal: { code: 'source_non_convex_face', face: 1 },
+            record,
+            attention,
+          };
       }
     }
 
     /** A flat figure that shows the order its record was given with. */
     const constrained = (overrides: Partial<OristudioCpFoldedFigureEntry> = {}) =>
-      seedFigure({ snapshot: solvedSnapshot({ shown_order: 'given' }), layerOrder: held(), ...overrides });
+      seedFigure({
+        snapshot: solvedSnapshot({ shown_order: 'given' }),
+        layerOrder: held(),
+        ...overrides,
+      });
 
     /** Refold as the toolbar runs it: one entry through the folded layer's bracket; what it said, kept. */
     async function refoldAsEntry(id: string) {
@@ -12229,7 +12943,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       const figure = constrained({ sourceFingerprint: 'cs1:before' });
       const shown = twoConstraintRecord({ order: [[2, 0, -1]] });
       hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce(restoredAs(shown));
-      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(CONSTRAINED_PICTURE);
+      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(
+        CONSTRAINED_PICTURE
+      );
       clearKernelCalls();
 
       const { done, said } = await refoldAsEntry(figure.id);
@@ -12249,7 +12965,12 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         undefined,
         { signal: expect.any(AbortSignal) }
       );
-      expect(oristudioCpMocks.foldOristudioCpWithOrder).toHaveBeenCalledWith(layerOrderKernelSource(), RELATIONS, MODEL, A_RUN_ID);
+      expect(oristudioCpMocks.foldOristudioCpWithOrder).toHaveBeenCalledWith(
+        layerOrderKernelSource(),
+        RELATIONS,
+        MODEL,
+        A_RUN_ID
+      );
       expect(figureNow()).toMatchObject({
         handle: 9,
         status: 'ready',
@@ -12277,7 +12998,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       hostEngineMocks.resolveLayerOrder.mockResolvedValue(restoredAs(twoConstraintRecord(), left));
 
       const first = await refoldAsEntry(figure.id);
-      expect(figureNow()).toMatchObject({ handle: 9, layerOrder: held(twoConstraintRecord({ attention: left })) });
+      expect(figureNow()).toMatchObject({
+        handle: 9,
+        layerOrder: held(twoConstraintRecord({ attention: left })),
+      });
       expect(first.said).toEqual([{ kind: 'applied', attention: left }]);
       expect(attentionEvents()).toEqual([{ surface: 'edit_figure', broken_count_bucket: '<=1' }]);
 
@@ -12296,38 +13020,44 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       ['clash', { reason: 'conflict', count: 2 }],
       ['timed_out', { reason: 'timeout', count: 2 }],
       ['refused', { reason: 'unresolved', count: 2 }],
-    ] as const)('keeps its picture on %s and flags its record, applying nothing (D10)', async (outcome, attention) => {
-      const figure = constrained();
-      hostEngineMocks.resolveLayerOrder.mockResolvedValue(notDrawn(outcome, attention));
-      clearKernelCalls();
+    ] as const)(
+      'keeps its picture on %s and flags its record, applying nothing (D10)',
+      async (outcome, attention) => {
+        const figure = constrained();
+        hostEngineMocks.resolveLayerOrder.mockResolvedValue(notDrawn(outcome, attention));
+        clearKernelCalls();
 
-      const { done, said } = await refoldAsEntry(figure.id);
+        const { done, said } = await refoldAsEntry(figure.id);
 
-      expect(done).toBe(false);
-      expect(kernelCalls()).toEqual(['getOristudioCpSelectionFoldSource']);
-      // Its picture, its fold and its creases' baseline: all as they were; only the record says why.
-      expect(figureNow()).toEqual({ ...figure, layerOrder: held(twoConstraintRecord({ attention })) });
-      expect(labels()).toEqual(['Refold folded model']);
-      expect(state().dirty).toBe(true);
-      expect(said).toEqual([{ kind: 'kept', outcome, attention }]);
-      expect(attentionEvents()).toEqual([{ surface: 'edit_figure', broken_count_bucket: '<=2' }]);
-      // The dialog never opens by itself (D14).
-      expect(dialogGatewayMocks.openLayerOrderDialog).not.toHaveBeenCalled();
+        expect(done).toBe(false);
+        expect(kernelCalls()).toEqual(['getOristudioCpSelectionFoldSource']);
+        // Its picture, its fold and its creases' baseline: all as they were; only the record says why.
+        expect(figureNow()).toEqual({
+          ...figure,
+          layerOrder: held(twoConstraintRecord({ attention })),
+        });
+        expect(labels()).toEqual(['Refold folded model']);
+        expect(state().dirty).toBe(true);
+        expect(said).toEqual([{ kind: 'kept', outcome, attention }]);
+        expect(attentionEvents()).toEqual([{ surface: 'edit_figure', broken_count_bucket: '<=2' }]);
+        // The dialog never opens by itself (D14).
+        expect(dialogGatewayMocks.openLayerOrderDialog).not.toHaveBeenCalled();
 
-      await state().undo();
-      await flushMicrotasks();
-      expect(figureNow().layerOrder).toEqual(held());
-      await state().redo();
-      await flushMicrotasks();
+        await state().undo();
+        await flushMicrotasks();
+        expect(figureNow().layerOrder).toEqual(held());
+        await state().redo();
+        await flushMicrotasks();
 
-      // Again on the flagged figure: nothing new to keep, so no entry and no event.
-      const flagged = figureNow();
-      const entries = state().oristudioCpHistoryPast.length;
-      await refoldAsEntry(figure.id);
-      expect(figureNow()).toBe(flagged);
-      expect(state().oristudioCpHistoryPast).toHaveLength(entries);
-      expect(attentionEvents()).toHaveLength(1);
-    });
+        // Again on the flagged figure: nothing new to keep, so no entry and no event.
+        const flagged = figureNow();
+        const entries = state().oristudioCpHistoryPast.length;
+        await refoldAsEntry(figure.id);
+        expect(figureNow()).toBe(flagged);
+        expect(state().oristudioCpHistoryPast).toHaveLength(entries);
+        expect(attentionEvents()).toHaveLength(1);
+      }
+    );
 
     it('keeps its picture, flagged, when the kernel can’t draw the order rebuilt, and lets that fold go', async () => {
       const unresolved = { reason: 'unresolved', count: 2 } as const;
@@ -12337,40 +13067,54 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         if (why === 'refused') {
           oristudioCpMocks.foldOristudioCpWithOrder.mockResolvedValueOnce({
             status: 'refused',
-            refusal: { code: 'digest_mismatch', expected: LAYER_ORDER_DIGEST, actual: 'ffffffffffffffff' },
+            refusal: {
+              code: 'digest_mismatch',
+              expected: LAYER_ORDER_DIGEST,
+              actual: 'ffffffffffffffff',
+            },
           });
         } else {
-          oristudioCpMocks.getOristudioCpFoldedFigureDigest.mockResolvedValueOnce('ffffffffffffffff');
+          oristudioCpMocks.getOristudioCpFoldedFigureDigest.mockResolvedValueOnce(
+            'ffffffffffffffff'
+          );
         }
         oristudioCpMocks.freeOristudioCpFoldedFigure.mockClear();
 
         const { said } = await refoldAsEntry(figure.id);
 
-        expect(figureNow(), why).toEqual({ ...figure, layerOrder: held(twoConstraintRecord({ attention: unresolved })) });
+        expect(figureNow(), why).toEqual({
+          ...figure,
+          layerOrder: held(twoConstraintRecord({ attention: unresolved })),
+        });
         expect(said, why).toEqual([{ kind: 'kept', outcome: 'refused', attention: unresolved }]);
-        expect(oristudioCpMocks.freeOristudioCpFoldedFigure.mock.calls, why).toEqual(why === 'digest' ? [[9]] : []);
+        expect(oristudioCpMocks.freeOristudioCpFoldedFigure.mock.calls, why).toEqual(
+          why === 'digest' ? [[9]] : []
+        );
       }
     });
 
-    it.each(['load', 'crashed'] as const)('writes nothing when the engine isn’t there (%s), and says so', async (cause) => {
-      const figure = constrained();
-      hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce({
-        outcome: 'lost',
-        cause,
-        record: twoConstraintRecord(),
-        attention: { reason: 'timeout', count: 2 },
-      });
+    it.each(['load', 'crashed'] as const)(
+      'writes nothing when the engine isn’t there (%s), and says so',
+      async (cause) => {
+        const figure = constrained();
+        hostEngineMocks.resolveLayerOrder.mockResolvedValueOnce({
+          outcome: 'lost',
+          cause,
+          record: twoConstraintRecord(),
+          attention: { reason: 'timeout', count: 2 },
+        });
 
-      const { done, said } = await refoldAsEntry(figure.id);
+        const { done, said } = await refoldAsEntry(figure.id);
 
-      expect(done).toBe(false);
-      expect(figureNow()).toBe(figure);
-      expect(state().oristudioCpHistoryPast).toEqual([]);
-      expect(state().dirty).toBe(false);
-      expect(state().oristudioCpError).toBeNull();
-      expect(said).toEqual([{ kind: 'lost', cause }]);
-      expect(attentionEvents()).toEqual([]);
-    });
+        expect(done).toBe(false);
+        expect(figureNow()).toBe(figure);
+        expect(state().oristudioCpHistoryPast).toEqual([]);
+        expect(state().dirty).toBe(false);
+        expect(state().oristudioCpError).toBeNull();
+        expect(said).toEqual([{ kind: 'lost', cause }]);
+        expect(attentionEvents()).toEqual([]);
+      }
+    );
 
     it('stops through the Refold’s own run: the host engine’s resolve gets its Stop, and the figure goes back quietly', async () => {
       const isolated = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
@@ -12380,7 +13124,12 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         const figure = constrained();
         let signal: AbortSignal | undefined;
         hostEngineMocks.resolveLayerOrder.mockImplementationOnce(
-          (_source: unknown, _record: unknown, _limits: unknown, options: { signal: AbortSignal }) =>
+          (
+            _source: unknown,
+            _record: unknown,
+            _limits: unknown,
+            options: { signal: AbortSignal }
+          ) =>
             new Promise((resolve) => {
               signal = options.signal;
               signal.addEventListener('abort', () => resolve({ outcome: 'cancelled' }));
@@ -12431,7 +13180,12 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       expect(kernelCalls()).toEqual(['fold3dOristudioCpDocument']);
       expect(hostEngineMocks.resolveLayerOrder).not.toHaveBeenCalled();
       const waiting = held(twoConstraintRecord({ attention: { reason: 'route-3d', count: 2 } }));
-      expect(figureNow()).toMatchObject({ handle: 11, snapshot: null, sourceKind: 'generated-3d', layerOrder: waiting });
+      expect(figureNow()).toMatchObject({
+        handle: 11,
+        snapshot: null,
+        sourceKind: 'generated-3d',
+        layerOrder: waiting,
+      });
       expect(said).toEqual([]);
       expect(attentionEvents()).toEqual([{ surface: 'edit_figure', broken_count_bucket: '<=2' }]);
 
@@ -12457,9 +13211,15 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       resetStores(seedSnapshot());
       loadSnapshotIntoStore(seedSnapshot());
       await expect(
-        state().openProject(createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' }))
+        state().openProject(
+          createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' })
+        )
       ).resolves.toBe(true);
-      expect(figureNow()).toMatchObject({ handle: null, sourceKind: 'generated-3d', layerOrder: waiting });
+      expect(figureNow()).toMatchObject({
+        handle: null,
+        sourceKind: 'generated-3d',
+        layerOrder: waiting,
+      });
 
       // The idle 3D rehydrate makes it live, as any reopened 3D figure, and never asks about its record.
       analyticsMocks.track.mockClear();
@@ -12479,7 +13239,11 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         undefined,
         { signal: expect.any(AbortSignal) }
       );
-      expect(figureNow()).toMatchObject({ snapshot: { shown_order: 'given' }, folded3d: null, layerOrder: held() });
+      expect(figureNow()).toMatchObject({
+        snapshot: { shown_order: 'given' },
+        folded3d: null,
+        layerOrder: held(),
+      });
     });
 
     it('treats a 3D figure whose creases fold flat again, and whose record then clashes, as a stale flat one: flagged, Review…, Apply refolds it flat', async () => {
@@ -12497,15 +13261,26 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       expect(flagged.folded3d).not.toBeNull();
       expect(isFoldedFigureStale(state().oristudioCpDocument!.document, flagged)).toBe(true);
       // Flagged, with Review…, and Layer order… open: not a dead end.
-      expect(foldedFigureNotice(t, flagged)).toMatchObject({ id: 'layer-order-attention', action: { id: 'review-layer-order' } });
+      expect(foldedFigureNotice(t, flagged)).toMatchObject({
+        id: 'layer-order-attention',
+        action: { id: 'review-layer-order' },
+      });
       expect(layerOrderCommand(flagged, { t, openLayerOrder: vi.fn() })?.disabled).toBe(false);
 
       // Review… opens on the creases as they are now, the model from the 3D snapshot.
       clearKernelCalls();
-      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied() });
-      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(CONSTRAINED_PICTURE);
-      await expect(openFoldedFigureLayerOrder(flagged.id, t, { via: 'review' })).resolves.toBe('applied');
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+        kind: 'applied',
+        applied: applied(),
+      });
+      oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(
+        CONSTRAINED_PICTURE
+      );
+      await expect(openFoldedFigureLayerOrder(flagged.id, t, { via: 'review' })).resolves.toBe(
+        'applied'
+      );
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request).toMatchObject({
         review: true,
         applyRefolds: true,
@@ -12514,7 +13289,12 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       });
       expect(oristudioCpMocks.getOristudioCpSelectionFoldSource).toHaveBeenCalledWith([1, 2], 1);
       // Its Apply refolds it flat, in the order applied, up to date.
-      expect(oristudioCpMocks.foldOristudioCpWithOrder).toHaveBeenCalledWith(layerOrderKernelSource(), RELATIONS, MODEL, A_RUN_ID);
+      expect(oristudioCpMocks.foldOristudioCpWithOrder).toHaveBeenCalledWith(
+        layerOrderKernelSource(),
+        RELATIONS,
+        MODEL,
+        A_RUN_ID
+      );
       expect(figureNow()).toMatchObject({
         handle: 9,
         folded3d: null,
@@ -12529,7 +13309,15 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
 
     it('lands nothing when the document was replaced while it resolved: kept and lost alike (the handle generation)', async () => {
-      for (const answer of [notDrawn('clash', { reason: 'conflict', count: 2 }), { outcome: 'lost' as const, cause: 'load' as const, record: twoConstraintRecord(), attention: { reason: 'timeout' as const, count: 2 } }]) {
+      for (const answer of [
+        notDrawn('clash', { reason: 'conflict', count: 2 }),
+        {
+          outcome: 'lost' as const,
+          cause: 'load' as const,
+          record: twoConstraintRecord(),
+          attention: { reason: 'timeout' as const, count: 2 },
+        },
+      ]) {
         const figure = constrained();
         let release: (() => void) | null = null;
         hostEngineMocks.resolveLayerOrder.mockImplementationOnce(
@@ -12563,7 +13351,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       /** What a fold of the figure's region on `lines` is baselined on. */
       const fingerprintOn = (lines: OristudioCpLineSegment[]) => {
         const document = cpDocument(lines);
-        return foldedSourceFingerprint(cpLinesByIds(document, reselectFoldableLineIds(document, BOUNDS)));
+        return foldedSourceFingerprint(
+          cpLinesByIds(document, reselectFoldableLineIds(document, BOUNDS))
+        );
       };
       /** The figure as this build saved it: folded from the creases before the edit, in its chosen order. */
       const savedFigure = (): OristudioCpFoldedFigureEntry => ({
@@ -12591,7 +13381,11 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
        */
       const refoldedByAnOlderBuild = (): OristudioCpFoldedFigureEntry => {
         const { layerOrder: _notThatBuildsToWrite, ...figure } = savedFigure();
-        return { ...figure, snapshot: solvedSnapshot(), sourceFingerprint: fingerprintOn(EDITED_LINES) };
+        return {
+          ...figure,
+          snapshot: solvedSnapshot(),
+          sourceFingerprint: fingerprintOn(EDITED_LINES),
+        };
       };
       /** A project file as this build writes one, its bag from `extensions`. */
       const projectFile = (
@@ -12624,7 +13418,13 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         resetStores(seedSnapshot());
         loadSnapshotIntoStore(seedSnapshot());
         await expect(
-          state().openProject(createFileService({ text: JSON.stringify(json), name: 'layers.osf', path: '/tmp/layers.osf' }))
+          state().openProject(
+            createFileService({
+              text: JSON.stringify(json),
+              name: 'layers.osf',
+              path: '/tmp/layers.osf',
+            })
+          )
         ).resolves.toBe(true);
       }
 
@@ -12641,12 +13441,24 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       }
 
       /** The bag the open project saves. */
-      const savedBag = () => withFoldedFigureLayerOrders(state().oristudioCpDocumentExtensions, state().oristudioCpFoldedFigures);
+      const savedBag = () =>
+        withFoldedFigureLayerOrders(
+          state().oristudioCpDocumentExtensions,
+          state().oristudioCpFoldedFigures
+        );
       const detachedIn = () => detachedFoldedFigureLayerOrders(savedBag());
       /** The open project saved, then opened again; `edit` changes its figures between, as a later session's fold. */
-      async function saveAndReopen(edit: (figures: OristudioCpFoldedFigureEntry[]) => OristudioCpFoldedFigureEntry[] = (f) => f) {
+      async function saveAndReopen(
+        edit: (figures: OristudioCpFoldedFigureEntry[]) => OristudioCpFoldedFigureEntry[] = (f) => f
+      ) {
         const { document } = state().oristudioCpDocument!;
-        await openFile(projectFile(document, edit(state().oristudioCpFoldedFigures), state().oristudioCpDocumentExtensions));
+        await openFile(
+          projectFile(
+            document,
+            edit(state().oristudioCpFoldedFigures),
+            state().oristudioCpDocumentExtensions
+          )
+        );
       }
       const notice = () => foldedFigureNotice(t, figureNow());
 
@@ -12657,16 +13469,27 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         expect(state().oristudioCpDocument!.document.crease_pattern.line_segments).toHaveLength(3);
         expect(isFoldedFigureStale(state().oristudioCpDocument!.document, opened)).toBe(false);
         expect(opened.layerOrder).toBeUndefined();
-        expect(foldedFigureNotice(t, opened)).toMatchObject({ label: 'Not applied', action: { id: 'review-layer-order' } });
+        expect(foldedFigureNotice(t, opened)).toMatchObject({
+          label: 'Not applied',
+          action: { id: 'review-layer-order' },
+        });
         expect(detachedIn()).toHaveLength(1);
 
         clearKernelCalls();
-        dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied() });
-        await expect(openFoldedFigureLayerOrder(opened.id, t, { via: 'review' })).resolves.toBe('applied');
+        dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+          kind: 'applied',
+          applied: applied(),
+        });
+        await expect(openFoldedFigureLayerOrder(opened.id, t, { via: 'review' })).resolves.toBe(
+          'applied'
+        );
         // Never seeds a fold: the dialog opened on Oriedita's own search, with the record to restore itself.
         expect(hostEngineMocks.resolveLayerOrder).not.toHaveBeenCalled();
-        expect(oristudioCpMocks.foldOristudioCpWithOrder.mock.calls[0]![1]).toEqual(new Uint32Array());
-        const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+        expect(oristudioCpMocks.foldOristudioCpWithOrder.mock.calls[0]![1]).toEqual(
+          new Uint32Array()
+        );
+        const request = dialogGatewayMocks.openLayerOrderDialog.mock
+          .calls[0]![0] as LayerOrderRequest;
         expect(request).toMatchObject({
           review: true,
           record: twoConstraintRecord({ attention: { reason: 'detached', count: 2 } }),
@@ -12692,8 +13515,13 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         expect(labels()).toEqual(['Dismiss layer constraints']);
         expect(state().dirty).toBe(true);
         expect(detachedIn()).toEqual([]);
-        expect(analyticsMocks.track.mock.calls.filter(([name]) => name === 'layer constraints dismissed')).toEqual([
-          ['layer constraints dismissed', { surface: 'edit_figure', constraint_count_bucket: '<=2' }],
+        expect(
+          analyticsMocks.track.mock.calls.filter(([name]) => name === 'layer constraints dismissed')
+        ).toEqual([
+          [
+            'layer constraints dismissed',
+            { surface: 'edit_figure', constraint_count_bucket: '<=2' },
+          ],
         ]);
 
         await state().undo();
@@ -12713,7 +13541,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         await openedAfterAnOlderBuild();
         // Edited here too, so the figure is stale, and refolded: plainly, as its record is not its own.
         useWorkspaceStore.setState({
-          oristudioCpDocument: editableCpState([...EDITED_LINES, cpLine({ x: 0, y: 0.5 }, { x: 0.5, y: 0.5 })]),
+          oristudioCpDocument: editableCpState([
+            ...EDITED_LINES,
+            cpLine({ x: 0, y: 0.5 }, { x: 0.5, y: 0.5 }),
+          ]),
         });
         expect(isFoldedFigureStale(state().oristudioCpDocument!.document, figureNow())).toBe(true);
         clearKernelCalls();
@@ -12727,7 +13558,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         await saveAndReopen();
         expect(figureNow().layerOrder).toBeUndefined();
         expect(notice()).toMatchObject({ label: 'Not applied' });
-        expect(detachedIn()).toMatchObject([{ figureId: 'generated-1', reason: 'order-not-given' }]);
+        expect(detachedIn()).toMatchObject([
+          { figureId: 'generated-1', reason: 'order-not-given' },
+        ]);
       });
 
       it('shows nothing on a figure the older build moved or made again, and keeps the entry', async () => {
@@ -12739,7 +13572,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           await openedAfterAnOlderBuild(refolded);
           expect(figureNow().layerOrder).toBeUndefined();
           expect(notice()).toBeNull();
-          expect(detachedIn()).toMatchObject([{ figureId: 'generated-1', reason: 'order-not-given' }]);
+          expect(detachedIn()).toMatchObject([
+            { figureId: 'generated-1', reason: 'order-not-given' },
+          ]);
         }
       });
 
@@ -12748,15 +13583,23 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           await openedAfterAnOlderBuild();
           expect(notice()).toMatchObject({ label: 'Not applied' });
           if (takenUpFirst) {
-            dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied() });
-            await expect(openFoldedFigureLayerOrder(figureNow().id, t, { via: 'review' })).resolves.toBe('applied');
+            dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+              kind: 'applied',
+              applied: applied(),
+            });
+            await expect(
+              openFoldedFigureLayerOrder(figureNow().id, t, { via: 'review' })
+            ).resolves.toBe('applied');
             expect(figureNow().layerOrder).toMatchObject({ kind: 'record' });
           }
           // Had the figure stayed, the same figure made again on its id would be shown it.
           const before = state().oristudioCpDocumentExtensions;
           await deleteFoldedFigure(figureNow().id, t);
           expect(state().oristudioCpFoldedFigures).toEqual([]);
-          expect(detachedIn().map((entry) => entry.reason), String(takenUpFirst)).toEqual(['figure-missing']);
+          expect(
+            detachedIn().map((entry) => entry.reason),
+            String(takenUpFirst)
+          ).toEqual(['figure-missing']);
 
           // Saved and reopened; the same creases folded again, on the reused id; saved and reopened.
           await saveAndReopen();
@@ -12766,7 +13609,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           expect(detachedIn().map((entry) => entry.reason)).toEqual(['figure-missing']);
 
           if (!takenUpFirst) {
-            await openFile(projectFile(cpDocument(EDITED_LINES), [refoldedByAnOlderBuild()], before));
+            await openFile(
+              projectFile(cpDocument(EDITED_LINES), [refoldedByAnOlderBuild()], before)
+            );
             expect(notice()).toMatchObject({ label: 'Not applied' });
           }
         }
@@ -12779,7 +13624,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         return (files.saveTextFile.mock.calls.at(-1)![0] as SaveTextFileOptions).contents;
       }
       const detachedSaved = (text: string) =>
-        detachedFoldedFigureLayerOrders(JSON.parse(text).workspace.creasePattern.extensions as Record<string, unknown>);
+        detachedFoldedFigureLayerOrders(
+          JSON.parse(text).workspace.creasePattern.extensions as Record<string, unknown>
+        );
 
       it('never hands a figure folded this session an id the file or its layer order bag names', async () => {
         resetFoldedFigureIds();
@@ -12795,9 +13642,14 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
             },
           })
         );
-        useWorkspaceStore.setState({ oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1, 2, 3] } });
+        useWorkspaceStore.setState({
+          oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1, 2, 3] },
+        });
         await expect(state().foldOristudioCpDocument()).resolves.toBe(true);
-        expect(state().oristudioCpFoldedFigures.map((entry) => entry.id)).toEqual(['generated-1', 'generated-8']);
+        expect(state().oristudioCpFoldedFigures.map((entry) => entry.id)).toEqual([
+          'generated-1',
+          'generated-8',
+        ]);
       });
 
       it('once deleted, its id is not taken by a fold in the same session: saved and reopened, nothing is shown', async () => {
@@ -12807,15 +13659,21 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         expect(notice()).toMatchObject({ label: 'Not applied' });
         await deleteFoldedFigure(figureNow().id, t);
         // Folded again, the same creases, with no save between.
-        useWorkspaceStore.setState({ oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1, 2, 3] } });
+        useWorkspaceStore.setState({
+          oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1, 2, 3] },
+        });
         await expect(state().foldOristudioCpDocument()).resolves.toBe(true);
         const fresh = state().oristudioCpFoldedFigures[0]!;
         expect(fresh.id).not.toBe('generated-1');
         expect(foldedFigureNotice(t, fresh)).toBeNull();
         const text = await save();
-        expect(detachedSaved(text)).toMatchObject([{ figureId: 'generated-1', reason: 'figure-missing' }]);
+        expect(detachedSaved(text)).toMatchObject([
+          { figureId: 'generated-1', reason: 'figure-missing' },
+        ]);
         await openFile(JSON.parse(text));
-        expect(state().oristudioCpFoldedFigures.map((entry) => foldedFigureNotice(t, entry))).toEqual([null]);
+        expect(
+          state().oristudioCpFoldedFigures.map((entry) => foldedFigureNotice(t, entry))
+        ).toEqual([null]);
       });
 
       it('keeps an entry a save dropped dropped: settled, saved, then deleted and saved, and an undo writes it again', async () => {
@@ -12824,7 +13682,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           if (settle === 'dismiss') {
             await dismissFoldedFigureDetachedLayerOrder(figureNow().id, t);
           } else {
-            dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied() });
+            dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+              kind: 'applied',
+              applied: applied(),
+            });
             await openFoldedFigureLayerOrder(figureNow().id, t, { via: 'review' });
           }
           expect(detachedSaved(await save()), settle).toEqual([]);
@@ -12839,7 +13700,11 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           await flushMicrotasks();
           expect(notice(), settle).toMatchObject({ label: 'Not applied' });
           expect(detachedSaved(await save()), settle).toMatchObject([
-            { figureId: 'generated-1', reason: 'order-not-given', refoldKey: foldedFigureRefoldKey(figureNow()) },
+            {
+              figureId: 'generated-1',
+              reason: 'order-not-given',
+              refoldKey: foldedFigureRefoldKey(figureNow()),
+            },
           ]);
         }
       });
@@ -12852,7 +13717,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         await flushMicrotasks();
         expect(notice()).toMatchObject({ label: 'Not applied' });
         const text = await save();
-        expect(detachedSaved(text)).toMatchObject([{ figureId: 'generated-1', reason: 'order-not-given' }]);
+        expect(detachedSaved(text)).toMatchObject([
+          { figureId: 'generated-1', reason: 'order-not-given' },
+        ]);
         await openFile(JSON.parse(text));
         expect(notice()).toMatchObject({ label: 'Not applied' });
       });
@@ -12864,21 +13731,33 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         constrained({ sourceFingerprint: 'cs1:before', ...overrides });
 
       it('opens Layer order… on the creases as they are now, and says Apply also refolds; the figure stays as it is', async () => {
-        const first = { schema_version: 3, flipped: false, sheet: 1, faces: [], subfaces: [], aux_lines: [], sheet_points: [] };
+        const first = {
+          schema_version: 3,
+          flipped: false,
+          sheet: 1,
+          faces: [],
+          subfaces: [],
+          aux_lines: [],
+          sheet_points: [],
+        };
         for (const layerOrder of [undefined, held()]) {
           const figure = stale({ layerOrder });
           expect(isFoldedFigureStale(state().oristudioCpDocument!.document, figure)).toBe(true);
           clearKernelCalls();
           dialogGatewayMocks.openLayerOrderDialog.mockClear();
-          oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockImplementation(async (handle: number) =>
-            handle === 9 ? first : null
+          oristudioCpMocks.getOristudioCpFoldedFigurePaperScene.mockImplementation(
+            async (handle: number) => (handle === 9 ? first : null)
           );
 
           await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('cancelled');
 
-          expect(oristudioCpMocks.getOristudioCpSelectionFoldSource).toHaveBeenCalledWith([1, 2], 1);
+          expect(oristudioCpMocks.getOristudioCpSelectionFoldSource).toHaveBeenCalledWith(
+            [1, 2],
+            1
+          );
           expect(hostEngineMocks.resolveLayerOrder).not.toHaveBeenCalled();
-          const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+          const request = dialogGatewayMocks.openLayerOrderDialog.mock
+            .calls[0]![0] as LayerOrderRequest;
           expect(request).toMatchObject({
             surface: 'edit_figure',
             source: layerOrderSourceOf(layerOrderKernelSource(), MODEL),
@@ -12946,21 +13825,40 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
           [twoConstraintRecord(), null],
         ] as const) {
           const figure = stale({ handle });
-          dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({ kind: 'applied', applied: applied(record) });
-          oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(CONSTRAINED_PICTURE);
+          dialogGatewayMocks.openLayerOrderDialog.mockResolvedValueOnce({
+            kind: 'applied',
+            applied: applied(record),
+          });
+          oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce(
+            CONSTRAINED_PICTURE
+          );
 
           await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('applied');
 
-          expect(oristudioCpMocks.foldOristudioCpWithOrder).toHaveBeenCalledWith(layerOrderKernelSource(), RELATIONS, MODEL, A_RUN_ID);
-          expect(figureNow()).toMatchObject({ handle: 9, renderSnapshot: CONSTRAINED_PICTURE, layerOrder: held(record) });
-          expect(isFoldedFigureStale(state().oristudioCpDocument!.document, figureNow())).toBe(false);
+          expect(oristudioCpMocks.foldOristudioCpWithOrder).toHaveBeenCalledWith(
+            layerOrderKernelSource(),
+            RELATIONS,
+            MODEL,
+            A_RUN_ID
+          );
+          expect(figureNow()).toMatchObject({
+            handle: 9,
+            renderSnapshot: CONSTRAINED_PICTURE,
+            layerOrder: held(record),
+          });
+          expect(isFoldedFigureStale(state().oristudioCpDocument!.document, figureNow())).toBe(
+            false
+          );
           expect(labels()).toEqual(['Refold with layer order']);
         }
       });
 
       it('leaves it stale when its creases moved again while the dialog was open', async () => {
         const figure = stale();
-        const moved = editableCpState([...LAYER_ORDER_LINES, cpLine({ x: 0, y: 0.5 }, { x: 1, y: 0.5 })]);
+        const moved = editableCpState([
+          ...LAYER_ORDER_LINES,
+          cpLine({ x: 0, y: 0.5 }, { x: 1, y: 0.5 }),
+        ]);
         dialogGatewayMocks.openLayerOrderDialog.mockImplementationOnce(async () => {
           useWorkspaceStore.setState({ oristudioCpDocument: moved });
           return { kind: 'applied', applied: applied() };
@@ -12997,21 +13895,36 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       const figure = constrained({ layerOrder: held(flagged) });
 
       await openFoldedFigureLayerOrder(figure.id, t, { via: 'review' });
-      const reviewed = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const reviewed = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       // The record as flagged: the dialog works out its rows' statuses itself.
       expect(reviewed).toMatchObject({ review: true, record: flagged });
 
       await openFoldedFigureLayerOrder(figure.id, t);
-      expect(dialogGatewayMocks.openLayerOrderDialog.mock.calls[1]![0]).not.toHaveProperty('review');
+      expect(dialogGatewayMocks.openLayerOrderDialog.mock.calls[1]![0]).not.toHaveProperty(
+        'review'
+      );
     });
 
     it('says what a refold came to: kept and lost, once each; drawn, nothing', () => {
       const message = vi.spyOn(toast, 'message').mockImplementation(() => 1);
       const error = vi.spyOn(toast, 'error').mockImplementation(() => 1);
       try {
-        sayFoldedFigureLayerOrderRefold({ kind: 'applied', attention: { reason: 'unresolved', count: 1 } }, 'Kabuto', t);
-        sayFoldedFigureLayerOrderRefold({ kind: 'kept', outcome: 'clash', attention: { reason: 'conflict', count: 2 } }, 'Kabuto', t);
-        sayFoldedFigureLayerOrderRefold({ kind: 'kept', outcome: 'timed_out', attention: { reason: 'timeout', count: 0 } }, 'Kabuto', t);
+        sayFoldedFigureLayerOrderRefold(
+          { kind: 'applied', attention: { reason: 'unresolved', count: 1 } },
+          'Kabuto',
+          t
+        );
+        sayFoldedFigureLayerOrderRefold(
+          { kind: 'kept', outcome: 'clash', attention: { reason: 'conflict', count: 2 } },
+          'Kabuto',
+          t
+        );
+        sayFoldedFigureLayerOrderRefold(
+          { kind: 'kept', outcome: 'timed_out', attention: { reason: 'timeout', count: 0 } },
+          'Kabuto',
+          t
+        );
         sayFoldedFigureLayerOrderRefold({ kind: 'lost', cause: 'load' }, 'Kabuto', t);
         sayFoldedFigureLayerOrderRefold({ kind: 'lost', cause: 'crashed' }, 'Kabuto', t);
         expect(message.mock.calls.map(([text]) => text)).toEqual([
@@ -13057,8 +13970,15 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         });
         await expect(state().foldOristudioCpDocument()).resolves.toBe(true);
         const waiting = held(twoConstraintRecord({ attention: { reason: 'route-3d', count: 2 } }));
-        const spatial = { ...state().oristudioCpFoldedFigures[0]!, id: 'generated-3', layerOrder: waiting };
-        const flat = (id: string, overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry => ({
+        const spatial = {
+          ...state().oristudioCpFoldedFigures[0]!,
+          id: 'generated-3',
+          layerOrder: waiting,
+        };
+        const flat = (
+          id: string,
+          overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+        ): OristudioCpFoldedFigureEntry => ({
           id,
           title: id,
           handle: null,
@@ -13093,7 +14013,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
               flat('generated-1'),
               flat('generated-2', {
                 sourceFingerprint: 'cs1:before',
-                layerOrder: held(twoConstraintRecord({ attention: { reason: 'conflict', count: 1 } })),
+                layerOrder: held(
+                  twoConstraintRecord({ attention: { reason: 'conflict', count: 1 } })
+                ),
               }),
               spatial,
             ],
@@ -13107,13 +14029,21 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         loadSnapshotIntoStore(seedSnapshot());
 
         await expect(
-          state().openProject(createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' }))
+          state().openProject(
+            createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' })
+          )
         ).resolves.toBe(true);
-        expect(state().oristudioCpFoldedFigures.map((entry) => entry.layerOrder?.kind)).toEqual(['record', 'record', 'record']);
+        expect(state().oristudioCpFoldedFigures.map((entry) => entry.layerOrder?.kind)).toEqual([
+          'record',
+          'record',
+          'record',
+        ]);
 
         for (const opened of state().oristudioCpFoldedFigures) {
           state().setOristudioCpActiveFoldedFigure(opened.id);
-          const selected = state().oristudioCpFoldedFigures.find((entry) => entry.id === opened.id)!;
+          const selected = state().oristudioCpFoldedFigures.find(
+            (entry) => entry.id === opened.id
+          )!;
           buildFoldedFigureActions(selected, {
             t,
             flip: vi.fn(),
@@ -13133,36 +14063,42 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
             runNoticeAction: vi.fn(),
             isStale: (figure) => isFoldedFigureStale(state().oristudioCpDocument!.document, figure),
           });
-          buildFoldedFigureProperties({ kind: 'folded-figure', id: selected.id, figure: selected }, {
-            t,
-            stale: isFoldedFigureStale(state().oristudioCpDocument!.document, selected),
-            held: false,
-            begin: () => true,
-            end: vi.fn(),
-            commitModel: vi.fn(),
-            style: DEFAULT_PAPER_STYLE,
-            inherited: DEFAULT_PAPER_STYLE,
-            overrides: undefined,
-            writeOverride: vi.fn(),
-            commitOverrides: vi.fn(),
-            setDisplayStyle: vi.fn(),
-            setCamera: vi.fn(),
-            liveCamera: { read: () => ({ yaw: 0, pitch: 0, zoom: 1 }), subscribe: () => () => {} },
-            setPlacement: vi.fn(),
-            foldAnother: vi.fn(),
-            foldPrevious: vi.fn(),
-            exportFigure: vi.fn(),
-            duplicate: vi.fn(),
-            remove: vi.fn(),
-            openLayerOrder: vi.fn(),
-            reviewLayerOrder: vi.fn(),
-            dismissDetachedLayerOrder: vi.fn(),
-            locale: 'en',
-            spreadStatus: null,
-            spreadStarts: () => DEFAULT_SPREAD_STARTS,
-            setSpread: vi.fn(),
-            writeSpread: vi.fn(),
-          });
+          buildFoldedFigureProperties(
+            { kind: 'folded-figure', id: selected.id, figure: selected },
+            {
+              t,
+              stale: isFoldedFigureStale(state().oristudioCpDocument!.document, selected),
+              held: false,
+              begin: () => true,
+              end: vi.fn(),
+              commitModel: vi.fn(),
+              style: DEFAULT_PAPER_STYLE,
+              inherited: DEFAULT_PAPER_STYLE,
+              overrides: undefined,
+              writeOverride: vi.fn(),
+              commitOverrides: vi.fn(),
+              setDisplayStyle: vi.fn(),
+              setCamera: vi.fn(),
+              liveCamera: {
+                read: () => ({ yaw: 0, pitch: 0, zoom: 1 }),
+                subscribe: () => () => {},
+              },
+              setPlacement: vi.fn(),
+              foldAnother: vi.fn(),
+              foldPrevious: vi.fn(),
+              exportFigure: vi.fn(),
+              duplicate: vi.fn(),
+              remove: vi.fn(),
+              openLayerOrder: vi.fn(),
+              reviewLayerOrder: vi.fn(),
+              dismissDetachedLayerOrder: vi.fn(),
+              locale: 'en',
+              spreadStatus: null,
+              spreadStarts: () => DEFAULT_SPREAD_STARTS,
+              setSpread: vi.fn(),
+              writeSpread: vi.fn(),
+            }
+          );
         }
         // The idle queue's 3D rehydrate.
         await expect(state().rehydrateOristudioCpFolded3dFigure('generated-3')).resolves.toBe(true);
@@ -13182,7 +14118,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
     });
     clearKernelCalls();
     await expect(state().foldAnotherOristudioCpFigure(figure.id)).resolves.toBe(true);
-    expect(kernelCalls()).toEqual(['foldOristudioCpFigureAnother', 'getOristudioCpFoldedFigureRenderSnapshot']);
+    expect(kernelCalls()).toEqual([
+      'foldOristudioCpFigureAnother',
+      'getOristudioCpFoldedFigureRenderSnapshot',
+    ]);
 
     clearKernelCalls();
     await expect(state().refoldOristudioCpFoldedFigure(figure.id)).resolves.toBe(true);
@@ -13192,7 +14131,13 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       'getOristudioCpFoldedFigureRenderSnapshot',
       'freeOristudioCpFoldedFigure',
     ]);
-    expect(oristudioCpMocks.foldOristudioCpDocument).toHaveBeenCalledWith(1, 'Order5', expect.anything(), [1, 2], A_RUN_ID);
+    expect(oristudioCpMocks.foldOristudioCpDocument).toHaveBeenCalledWith(
+      1,
+      'Order5',
+      expect.anything(),
+      [1, 2],
+      A_RUN_ID
+    );
 
     clearKernelCalls();
     await expect(state().duplicateOristudioCpFoldedFigure(figureNow().id)).resolves.toBe(true);
@@ -13203,7 +14148,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       'getOristudioCpFoldedFigureRenderSnapshot',
     ]);
     expect(hostEngineMocks.resolveLayerOrder).not.toHaveBeenCalled();
-    expect(state().oristudioCpFoldedFigures.every((entry) => entry.layerOrder === undefined)).toBe(true);
+    expect(state().oristudioCpFoldedFigures.every((entry) => entry.layerOrder === undefined)).toBe(
+      true
+    );
   });
 
   /**
@@ -13247,7 +14194,10 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       };
       const document = {
         ...blankCpDocumentState().document,
-        crease_pattern: { ...blankCpDocumentState().document.crease_pattern, line_segments: LAYER_ORDER_LINES },
+        crease_pattern: {
+          ...blankCpDocumentState().document.crease_pattern,
+          line_segments: LAYER_ORDER_LINES,
+        },
       };
       const nativeText = serializeNativeProjectFile(
         createNativeCreasePatternProjectFile({
@@ -13269,7 +14219,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       );
 
       await expect(
-        state().openProject(createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' }))
+        state().openProject(
+          createFileService({ text: nativeText, name: 'layers.osf', path: '/tmp/layers.osf' })
+        )
       ).resolves.toBe(true);
       const opened = figureNow();
       expect(opened).toMatchObject({ handle: null, layerOrder: held() });
@@ -13294,37 +14246,44 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         openLayerOrder: vi.fn(),
         isStale: () => false,
       });
-      expect(actions.some((action) => action.kind === 'command' && action.id === 'layer-order' && !action.disabled)).toBe(true);
-      buildFoldedFigureProperties({ kind: 'folded-figure', id: selected.id, figure: selected }, {
-        t,
-        stale: false,
-        held: false,
-        begin: () => true,
-        end: vi.fn(),
-        commitModel: vi.fn(),
-        style: DEFAULT_PAPER_STYLE,
-        inherited: DEFAULT_PAPER_STYLE,
-        overrides: undefined,
-        writeOverride: vi.fn(),
-        commitOverrides: vi.fn(),
-        setDisplayStyle: vi.fn(),
-        setCamera: vi.fn(),
-        liveCamera: { read: () => ({ yaw: 0, pitch: 0, zoom: 1 }), subscribe: () => () => {} },
-        setPlacement: vi.fn(),
-        foldAnother: vi.fn(),
-        foldPrevious: vi.fn(),
-        exportFigure: vi.fn(),
-        duplicate: vi.fn(),
-        remove: vi.fn(),
-        openLayerOrder: vi.fn(),
-        reviewLayerOrder: vi.fn(),
-        dismissDetachedLayerOrder: vi.fn(),
-        locale: 'en',
-        spreadStatus: null,
-        spreadStarts: () => DEFAULT_SPREAD_STARTS,
-        setSpread: vi.fn(),
-        writeSpread: vi.fn(),
-      });
+      expect(
+        actions.some(
+          (action) => action.kind === 'command' && action.id === 'layer-order' && !action.disabled
+        )
+      ).toBe(true);
+      buildFoldedFigureProperties(
+        { kind: 'folded-figure', id: selected.id, figure: selected },
+        {
+          t,
+          stale: false,
+          held: false,
+          begin: () => true,
+          end: vi.fn(),
+          commitModel: vi.fn(),
+          style: DEFAULT_PAPER_STYLE,
+          inherited: DEFAULT_PAPER_STYLE,
+          overrides: undefined,
+          writeOverride: vi.fn(),
+          commitOverrides: vi.fn(),
+          setDisplayStyle: vi.fn(),
+          setCamera: vi.fn(),
+          liveCamera: { read: () => ({ yaw: 0, pitch: 0, zoom: 1 }), subscribe: () => () => {} },
+          setPlacement: vi.fn(),
+          foldAnother: vi.fn(),
+          foldPrevious: vi.fn(),
+          exportFigure: vi.fn(),
+          duplicate: vi.fn(),
+          remove: vi.fn(),
+          openLayerOrder: vi.fn(),
+          reviewLayerOrder: vi.fn(),
+          dismissDetachedLayerOrder: vi.fn(),
+          locale: 'en',
+          spreadStatus: null,
+          spreadStarts: () => DEFAULT_SPREAD_STARTS,
+          setSpread: vi.fn(),
+          writeSpread: vi.fn(),
+        }
+      );
       await flushMicrotasks();
       expect(spawned).toEqual([]);
       expect(hostEngineMocks.resolveLayerOrder).not.toHaveBeenCalled();
@@ -13336,7 +14295,8 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       // That worker never came here, so the figure keeps its picture, and the
       // dialog opens on its source and record, to restore it itself.
       expect(figureNow()).toMatchObject({ handle: null, renderSnapshot: figure.renderSnapshot });
-      const request = dialogGatewayMocks.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+      const request = dialogGatewayMocks.openLayerOrderDialog.mock
+        .calls[0]![0] as LayerOrderRequest;
       expect(request).toMatchObject({ surface: 'edit_figure', record: twoConstraintRecord() });
       expect(request).not.toHaveProperty('shown');
       expect(error).not.toHaveBeenCalled();

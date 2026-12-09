@@ -15,7 +15,10 @@ function coveredByMarks({ from, to }: Segment, marks: readonly Segment[]): boole
   const intervals: [number, number][] = [];
   for (const mark of marks) {
     if (Math.abs(sideOf(line, mark.from)) > TOL || Math.abs(sideOf(line, mark.to)) > TOL) continue;
-    intervals.push([(alongLine(line, mark.from) - start) / length, (alongLine(line, mark.to) - start) / length]);
+    intervals.push([
+      (alongLine(line, mark.from) - start) / length,
+      (alongLine(line, mark.to) - start) / length,
+    ]);
   }
   return uncoveredSpans(intervals, TOL / length).length === 0;
 }
@@ -27,7 +30,8 @@ export function entirelyPrecreased(before: Pattern, after: Pattern): boolean {
   let latest = 0;
   for (const crease of before.creases.values()) latest = Math.max(latest, crease.made_at);
   for (const mark of marks) latest = Math.max(latest, mark.made_at);
-  const isNew = (segment: Segment) => segment.made_at > latest && (marks.length === 0 || !coveredByMarks(segment, marks));
+  const isNew = (segment: Segment) =>
+    segment.made_at > latest && (marks.length === 0 || !coveredByMarks(segment, marks));
   for (const crease of after.creases.values()) {
     if (crease.kind !== 'border' && isNew(crease)) return false;
   }

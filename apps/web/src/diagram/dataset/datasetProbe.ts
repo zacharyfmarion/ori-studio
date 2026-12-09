@@ -26,6 +26,7 @@ import type { DiagramCpSource, DiagramDocument, DiagramStep } from '../document/
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { captureForRefresh, captureSkipReason } from './datasetCapture';
 import { sha256 } from './datasetCorpus';
+import { CORPUS_HELD_SPOTS } from './datasetHold';
 import { cpKernel, freePattern, loadPattern, reread } from './datasetKernel';
 import type { ProbeRecord } from './datasetResults';
 import { probeSegment } from './probeSegment';
@@ -33,7 +34,8 @@ import { probeSegment } from './probeSegment';
 /** What a capture drew, as one string: equal for the same picture. */
 function drawn(result: Extract<CaptureStepResult, { status: 'captured' }>): string {
   const { captured } = result;
-  if (captured.kind === 'over-budget') return `over-budget:${sha256(JSON.stringify(captured.scene satisfies PaperScene))}`;
+  if (captured.kind === 'over-budget')
+    return `over-budget:${sha256(JSON.stringify(captured.scene satisfies PaperScene))}`;
   const { picture } = captured;
   return picture.kind === 'scene' ? picture.key : `${picture.kind}:${picture.key}`;
 }
@@ -45,7 +47,8 @@ export async function auxProbe(
   env?: SanitizeEnv
 ): Promise<Map<string, ProbeRecord>> {
   const records = new Map<string, ProbeRecord>();
-  const skip = (step: DiagramStep, reason: string) => records.set(step.id, { outcome: 'skipped', reason });
+  const skip = (step: DiagramStep, reason: string) =>
+    records.set(step.id, { outcome: 'skipped', reason });
   const index = await loadPattern(cpDocument);
   const bySheet = new Map<number, DiagramStep[]>();
   try {
@@ -79,37 +82,62 @@ export async function auxProbe(
     try {
       const refreshed = new Map<string, { source: DiagramCpSource; drawn: string }>();
       for (const step of onSheet) {
-        const { result, error } = await captureForRefresh(pattern, diagram, step, env ? { env } : {});
+        const { result, error } = await captureForRefresh(
+          pattern,
+          diagram,
+          step,
+          env ? { env } : {}
+        );
         if (!result || result.status !== 'captured') {
           skip(step, `it could not be refreshed first (${result?.status ?? error ?? 'unknown'})`);
           continue;
         }
         refreshed.set(step.id, { source: result.source, drawn: drawn(result) });
       }
-      const segment = sheetId < pattern.sheets.sheetCount ? probeSegment(await pattern.sheetFold(sheetId)) : null;
+      const segment =
+        sheetId < pattern.sheets.sheetCount ? probeSegment(await pattern.sheetFold(sheetId)) : null;
       if (!segment) {
-        for (const step of onSheet) if (refreshed.has(step.id)) skip(step, 'its sheet has no face to draw in');
+        for (const step of onSheet)
+          if (refreshed.has(step.id)) skip(step, 'its sheet has no face to draw in');
         continue;
       }
       // As the Line tool draws an aux line: DrawCreaseFree in the aux colour. Inside a face it crosses
       // nothing, so it splits nothing.
-      await cpKernel().executeCommand(pattern.handle, 'DrawCreaseFree', { points: [segment.a, segment.b], line_color: 'Cyan3' });
+      await cpKernel().executeCommand(pattern.handle, 'DrawCreaseFree', {
+        points: [segment.a, segment.b],
+        line_color: 'Cyan3',
+      });
       const edited = await reread(pattern);
-      const added = edited.document.crease_pattern.line_segments.length - pattern.document.crease_pattern.line_segments.length;
+      const added =
+        edited.document.crease_pattern.line_segments.length -
+        pattern.document.crease_pattern.line_segments.length;
       if (added !== 1) {
-        for (const step of onSheet) if (refreshed.has(step.id)) skip(step, `the probe's line went in as ${added} lines, not one`);
+        for (const step of onSheet)
+          if (refreshed.has(step.id))
+            skip(step, `the probe's line went in as ${added} lines, not one`);
         continue;
       }
       for (const step of onSheet) {
         const before = refreshed.get(step.id);
         if (!before) continue;
-        const { result, error } = await captureForRefresh(edited, diagram, step, { source: before.source, ...(env ? { env } : {}) });
+        const { result, error } = await captureForRefresh(edited, diagram, step, {
+          source: before.source,
+          ...(env ? { env } : {}),
+        });
         if (!result || result.status !== 'captured') {
-          skip(step, `it could not be captured after the edit (${result?.status ?? error ?? 'unknown'})`);
+          skip(
+            step,
+            `it could not be captured after the edit (${result?.status ?? error ?? 'unknown'})`
+          );
           continue;
         }
         const captureChanged = drawn(result) !== before.drawn;
-        const statusAfter = linkStatus(before.source, edited.document, edited.sheets);
+        const statusAfter = linkStatus(
+          before.source,
+          edited.document,
+          edited.sheets,
+          CORPUS_HELD_SPOTS
+        );
         const problem =
           captureChanged && statusAfter === 'current'
             ? 'an aux line added inside its sheet changes its picture, but the step still reads current'

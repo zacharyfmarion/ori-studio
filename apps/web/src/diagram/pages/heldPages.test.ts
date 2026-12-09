@@ -29,7 +29,7 @@ import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
 import { PACKER_VERSION } from './flowArrangement';
 import { FIXTURE_FONTS } from '../fonts/diagramFonts.fixtures';
 import type { LayoutCell, LayoutPage } from './diagramPageLayout';
-import { layoutDiagram } from './diagramPages';
+import { diagramLayoutSteps, layoutDiagram } from './diagramPages';
 import { fontTextSetter } from './fontTextSetter';
 import { setFrameScale } from '../zoom/zoomFrames';
 import { zoomReadout } from '../zoom/zoomActions';
@@ -51,26 +51,43 @@ import { captionStartShift } from './captionMeasure';
  */
 
 const layOut = (document: DiagramDocument) =>
-  layoutDiagram(document, fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, document.hanStyle));
+  layoutDiagram(
+    document,
+    fontTextSetter(
+      (key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null,
+      document.hanStyle
+    )
+  );
 
 /** The fixture as the store holds it once the Pages view has laid it out: its flow pages' packing adopted. */
-const adopted = (document: DiagramDocument) => adoptPageArrangements(document, layOut(document).packed ?? {});
+const adopted = (document: DiagramDocument) =>
+  adoptPageArrangements(document, layOut(document).packed ?? {});
 
 /** `edited` as the store's `commit` lands it on `before`: arrangements following their pages, frames off their page sent home. */
-const committed = (before: DiagramDocument, edited: DiagramDocument) => settlePlaces(before, followPageArrangements(before, edited)).document;
+const committed = (before: DiagramDocument, edited: DiagramDocument) =>
+  settlePlaces(before, followPageArrangements(before, edited)).document;
 
 /** Every step's cell, by its id. */
 const cellsOf = (document: DiagramDocument) =>
-  new Map(layOut(document).pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell] as const)));
+  new Map(
+    layOut(document).pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell] as const))
+  );
 
 /** A step's cell in a layout, by its id. */
 const cellOf = (layout: ReturnType<typeof layOut>, stepId: string) =>
   layout.pages.flatMap((page) => page.cells).find((cell) => cell.stepId === stepId)!;
 
 /** Where a step is at home: its frame, its number and its caption's start and measure. */
-const home = ({ cellMm, numberAt, text }: LayoutCell) => ({ cellMm, numberAt, text: { x: text.x, widthMm: text.widthMm } });
+const home = ({ cellMm, numberAt, text }: LayoutCell) => ({
+  cellMm,
+  numberAt,
+  text: { x: text.x, widthMm: text.widthMm },
+});
 
-const LONG = 'Fold the bottom edge up to the top edge, crease firmly, unfold, then fold both sides in to meet the centre line. '.repeat(3);
+const LONG =
+  'Fold the bottom edge up to the top edge, crease firmly, unfold, then fold both sides in to meet the centre line. '.repeat(
+    3
+  );
 
 /** A capture twice as wide as the fixtures' square sheet: a re-pose, the picture's measure kept. */
 const WIDE: DiagramScenePicture = {
@@ -102,22 +119,48 @@ const PHOTO: DiagramRasterAsset = {
   bytes: 120,
 };
 
-const EDITS: readonly { name: string; edit: (document: DiagramDocument, stepId: string) => DiagramDocument; picture: boolean }[] = [
-  { name: 'a long caption', edit: (document, id) => setStepText(document, id, LONG), picture: false },
-  { name: 'an emptied caption', edit: (document, id) => setStepText(document, id, ''), picture: false },
-  { name: 'a wider capture', edit: (document, id) => setLinkedPicture(document, id, { source: cpSource(), picture: WIDE }), picture: true },
+const EDITS: readonly {
+  name: string;
+  edit: (document: DiagramDocument, stepId: string) => DiagramDocument;
+  picture: boolean;
+}[] = [
+  {
+    name: 'a long caption',
+    edit: (document, id) => setStepText(document, id, LONG),
+    picture: false,
+  },
+  {
+    name: 'an emptied caption',
+    edit: (document, id) => setStepText(document, id, ''),
+    picture: false,
+  },
+  {
+    name: 'a wider capture',
+    edit: (document, id) => setLinkedPicture(document, id, { source: cpSource(), picture: WIDE }),
+    picture: true,
+  },
   { name: 'a photo', edit: (document, id) => setStepPicture(document, id, PHOTO), picture: true },
 ];
 
 /** The steps enlarged from an area marked on `stepId`'s picture. */
 function enlargedFrom(document: DiagramDocument, stepId: string): Set<string> {
-  const areas = new Set(stepsOf(document).find((step) => step.id === stepId)?.annotations.map((annotation) => annotation.id));
-  return new Set(stepsOf(document).flatMap((step) => (step.zoom && areas.has(step.zoom.from) ? [step.id] : [])));
+  const areas = new Set(
+    stepsOf(document)
+      .find((step) => step.id === stepId)
+      ?.annotations.map((annotation) => annotation.id)
+  );
+  return new Set(
+    stepsOf(document).flatMap((step) => (step.zoom && areas.has(step.zoom.from) ? [step.id] : []))
+  );
 }
 
 /** Every step this build reads, page by page. */
 function readable(document: DiagramDocument): string[] {
-  const ours = new Set(stepsOf(document).filter((step) => !isLockedStep(step)).map((step) => step.id));
+  const ours = new Set(
+    stepsOf(document)
+      .filter((step) => !isLockedStep(step))
+      .map((step) => step.id)
+  );
   return cellSlots(document).pages.flatMap((ids) => ids.filter((id) => ours.has(id)));
 }
 
@@ -125,12 +168,26 @@ function readable(document: DiagramDocument): string[] {
  * Every fixture of the page goldens twice: as it is, the title block off, as
  * every file saved before the block reads; and with the block, as a new
  * diagram has it, its first page shorter and every later page holding other
- * steps.
+ * steps. A flow fixture a third time, its numbers by the drawing, as a new
+ * diagram places them (`stepNumberPlace.ts`).
  */
 function heldFixtures(): [string, DiagramDocument][] {
   return pageLayoutFixtures().flatMap(({ name, document }): [string, DiagramDocument][] => [
     [name, document],
-    [`${name}, with the title block`, setPageSetup(document, { titleBlock: { ...PAGE_SETTINGS.titleBlock.default, enabled: true } })],
+    [
+      `${name}, with the title block`,
+      setPageSetup(document, {
+        titleBlock: { ...PAGE_SETTINGS.titleBlock.default, enabled: true },
+      }),
+    ],
+    ...(document.page.layout === 'flow'
+      ? [
+          [
+            `${name}, numbers by the drawing`,
+            setPageSetup(document, { stepNumbers: 'ink' }),
+          ] satisfies [string, DiagramDocument],
+        ]
+      : []),
   ]);
 }
 
@@ -141,7 +198,11 @@ describe('a held page', () => {
       const document = adopted(fixture);
       const flow = document.page.layout === 'flow';
       const before = cellsOf(document);
-      const pictured = new Set(stepsOf(document).filter(stepHasPicture).map((step) => step.id));
+      const pictured = new Set(
+        stepsOf(document)
+          .filter(stepHasPicture)
+          .map((step) => step.id)
+      );
       const signatures = cellSlots(document).signatures;
       let edits = 0;
       for (const stepId of readable(document)) {
@@ -151,40 +212,62 @@ describe('a held page', () => {
           if (edited === document) continue;
           edits += 1;
           const landed = committed(document, edited);
-          const restructured = cellSlots(landed).signatures.flatMap((signature, page) => (signature === signatures[page] ? [] : [page]));
+          const restructured = cellSlots(landed).signatures.flatMap((signature, page) =>
+            signature === signatures[page] ? [] : [page]
+          );
           if (restructured.length > 0) {
             // A photo filling an enlarged step that waits for its picture drops its window (`startsWhole`): an edit
             // of its page's structure, which packs that page alone, every other drawn as it was.
             const label = `${name}: ${edit} on ${stepId}`;
-            expect([edit, stepsOf(document).find((step) => step.id === stepId)?.zoom !== undefined], label).toEqual(['a photo', true]);
+            expect(
+              [edit, stepsOf(document).find((step) => step.id === stepId)?.zoom !== undefined],
+              label
+            ).toEqual(['a photo', true]);
             const pages = layOut(landed).pages;
             const page = cellSlots(landed).pages.findIndex((ids) => ids.includes(stepId));
             expect(restructured, label).toEqual([page]);
             for (const [index, each] of pages.entries()) {
-              if (index !== page) for (const cell of each.cells) expect(cell, `${label}: ${cell.stepId}`).toEqual(before.get(cell.stepId));
+              if (index !== page)
+                for (const cell of each.cells)
+                  expect(cell, `${label}: ${cell.stepId}`).toEqual(before.get(cell.stepId));
             }
             continue;
           }
           // The edit keeps every page's arrangement: nothing is packed again.
-          expect(landed.pageArrangements, `${name}: ${edit} on ${stepId}`).toBe(document.pageArrangements);
+          expect(landed.pageArrangements, `${name}: ${edit} on ${stepId}`).toBe(
+            document.pageArrangements
+          );
           const layout = layOut(landed);
           expect(layout.packed, `${name}: ${edit} on ${stepId}`).toBeUndefined();
-          const after = new Map(layout.pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell] as const)));
+          const after = new Map(
+            layout.pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell] as const))
+          );
           const fromEdited = enlargedFrom(document, stepId);
           for (const [id, cell] of before) {
             const label = `${name}: ${id}, ${edit} on ${stepId}`;
-            // Every step keeps its home, the edited one too.
-            expect(home(after.get(id)!), label).toEqual(home(cell));
+            // Every step keeps its home, the edited one too — but for a number by the drawing, which goes with its
+            // step's new picture.
+            const follows = picture && id === stepId && document.page.stepNumbers === 'ink';
+            const kept = (each: LayoutCell) =>
+              follows ? { ...home(each), numberAt: null } : home(each);
+            expect(kept(after.get(id)!), label).toEqual(kept(cell));
             if (!flow) continue;
             // On a flow page every other step is drawn as it was, whole — a step enlarged from the edited one's area
             // too, though what it prints against that area, its read-out, follows the area's new picture. A caption
             // edit draws the step's own picture as it was too; an empty step's placeholder, which only fills the
             // room its box leaves, gives way to it.
-            if (fromEdited.has(id)) expect({ ...after.get(id), zoom: { ...after.get(id)!.zoom!, printed: 0 } }, label).toEqual({ ...cell, zoom: { ...cell.zoom!, printed: 0 } });
+            if (fromEdited.has(id))
+              expect(
+                { ...after.get(id), zoom: { ...after.get(id)!.zoom!, printed: 0 } },
+                label
+              ).toEqual({ ...cell, zoom: { ...cell.zoom!, printed: 0 } });
             else if (id !== stepId) expect(after.get(id), label).toEqual(cell);
             else if (!picture && pictured.has(id)) {
               expect(after.get(id)!.drawMm, label).toEqual(cell.drawMm);
-              expect([after.get(id)!.mmPerUnit, after.get(id)!.frameMm], label).toEqual([cell.mmPerUnit, cell.frameMm]);
+              expect([after.get(id)!.mmPerUnit, after.get(id)!.frameMm], label).toEqual([
+                cell.mmPerUnit,
+                cell.frameMm,
+              ]);
             }
           }
         }
@@ -198,7 +281,9 @@ describe('a held page', () => {
 describe('the lane between two held pages (Zach’s crane, 2026-10-14: "the end of the ribbon on the 2nd page and the start of the ribbon on the 3rd don’t line up")', () => {
   it('leaves one page and comes into the next at one height, over every spine and every page turn it hands over at, packing nothing', () => {
     let [spines, turns] = [0, 0];
-    for (const [name, fixture] of heldFixtures().filter(([, document]) => document.page.layout === 'flow')) {
+    for (const [name, fixture] of heldFixtures().filter(
+      ([, document]) => document.page.layout === 'flow'
+    )) {
       for (const firstPageSide of ['left', 'right'] as const) {
         const document = adopted(setPageSetup(fixture, { firstPageSide }));
         const layout = layOut(document);
@@ -217,7 +302,10 @@ describe('the lane between two held pages (Zach’s crane, 2026-10-14: "the end 
           // The diagram's first page alone on the right reads down from step 1 and leaves at its foot, the next
           // starting at its head: each runs off at its own picture's height.
           if (plan.exit === 'turn' && !plan.up) {
-            expect([out.y, into.y], label).toEqual([page.flow!.stops.at(-1)!.y, next.flow!.stops[0]!.y]);
+            expect([out.y, into.y], label).toEqual([
+              page.flow!.stops.at(-1)!.y,
+              next.flow!.stops[0]!.y,
+            ]);
             return;
           }
           expect(into.y, label).toBeCloseTo(out.y, 9);
@@ -240,24 +328,42 @@ describe('a caption resized on a held page (`diagram-caption-resize.md`)', () =>
       const first = layOut(document);
       const before = cellsOf(document);
       // A fixture with no caption (no steps, only enlarged or a newer build's) has none to resize.
-      const texted = readable(document).filter((id) => (before.get(id)?.text.lines.length ?? 0) > 0);
+      const texted = readable(document).filter(
+        (id) => (before.get(id)?.text.lines.length ?? 0) > 0
+      );
       if (texted.length === 0) return;
       for (const stepId of texted) {
         const at = before.get(stepId)!;
-        for (const textWidth of [at.text.widthMm + 25, Math.max(14, at.text.widthMm - 10)].map((mm) => Math.round(mm * 10) / 10)) {
+        for (const textWidth of [at.text.widthMm + 25, Math.max(14, at.text.widthMm - 10)].map(
+          (mm) => Math.round(mm * 10) / 10
+        )) {
           const label = `${name}: ${stepId} at ${textWidth} mm`;
           const landed = committed(document, setStepPlace(document, stepId, { textWidth }));
           // Not structure: every page keeps its arrangement, and nothing is packed again.
           expect(landed.pageArrangements, label).toBe(document.pageArrangements);
           const layout = layOut(landed);
           expect(layout.packed, label).toBeUndefined();
-          const after = new Map(layout.pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell] as const)));
-          for (const [id, cell] of before) if (id !== stepId) expect(JSON.stringify(after.get(id)), `${label}: ${id}`).toBe(JSON.stringify(cell));
+          const after = new Map(
+            layout.pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell] as const))
+          );
+          for (const [id, cell] of before)
+            if (id !== stepId)
+              expect(JSON.stringify(after.get(id)), `${label}: ${id}`).toBe(JSON.stringify(cell));
           const cell = after.get(stepId)!;
-          expect([cell.cellMm, cell.numberAt, cell.drawMm, cell.mmPerUnit, cell.frameMm], label).toEqual([at.cellMm, at.numberAt, at.drawMm, at.mmPerUnit, at.frameMm]);
+          expect(
+            [cell.cellMm, cell.numberAt, cell.drawMm, cell.mmPerUnit, cell.frameMm],
+            label
+          ).toEqual([at.cellMm, at.numberAt, at.drawMm, at.mmPerUnit, at.frameMm]);
           expect(cell.text.widthMm, label).toBeCloseTo(textWidth, 9);
-          expect(cell.text.x, label).toBeCloseTo(at.text.x + captionStartShift(at, undefined, textWidth), 9);
-          if (flow) expect(layout.pages.map((page) => page.band), label).toEqual(first.pages.map((page) => page.band));
+          expect(cell.text.x, label).toBeCloseTo(
+            at.text.x + captionStartShift(at, undefined, textWidth),
+            9
+          );
+          if (flow)
+            expect(
+              layout.pages.map((page) => page.band),
+              label
+            ).toEqual(first.pages.map((page) => page.band));
         }
       }
       if (!flow) return;
@@ -270,7 +376,9 @@ describe('a caption resized on a held page (`diagram-caption-resize.md`)', () =>
       const cell = cellsOf(repacked).get(stepId)!;
       expect(cell.cellMm.w, name).toBeGreaterThanOrEqual(textWidth + 4 - 0.01);
       expect(cell.text.x, name).toBeGreaterThanOrEqual(cell.cellMm.x + 1.75 - 0.01);
-      expect(cell.text.x + textWidth, name).toBeLessThanOrEqual(cell.cellMm.x + cell.cellMm.w - 1.75 + 0.01);
+      expect(cell.text.x + textWidth, name).toBeLessThanOrEqual(
+        cell.cellMm.x + cell.cellMm.w - 1.75 + 0.01
+      );
       expect(pastItsBox(cell), name).toBeNull();
     }
   );
@@ -283,14 +391,23 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
    * out from no stored arrangement, and the scale the pin asks for.
    */
   const pinnedAt = (factor: number, per: number, page: Partial<DiagramPageSetup> = {}) => {
-    const steps = Array.from({ length: 9 }, (_, index) => ({ ...cpStep(`s${index}`), text: 'Fold the corner up.' }));
-    const base = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-      layout: 'flow',
-      stepsPerPage: per,
-      ...page,
-    });
+    const steps = Array.from({ length: 9 }, (_, index) => ({
+      ...cpStep(`s${index}`),
+      text: 'Fold the corner up.',
+    }));
+    const base = setPageSetup(
+      insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+      {
+        layout: 'flow',
+        stepsPerPage: per,
+        ...page,
+      }
+    );
     const auto = cellOf(layOut(base), 's3');
-    const scale: DiagramPlaceScale = auto.mmPerUnit !== null ? { mmPerUnit: auto.mmPerUnit * factor } : { frameMm: auto.frameMm! * factor };
+    const scale: DiagramPlaceScale =
+      auto.mmPerUnit !== null
+        ? { mmPerUnit: auto.mmPerUnit * factor }
+        : { frameMm: auto.frameMm! * factor };
     return { base, pinned: setStepPlace(base, 's3', { scale }), pin: scale };
   };
   /** What a pin asks a cell to print at: its scale in the pin's measure. */
@@ -309,10 +426,14 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
           const cell = cellOf(layout, 's3');
           const label = `${per} a page ${JSON.stringify(page)}, ×${factor}`;
           // It prints at its pin, and its box holds it there.
-          expect(printedAt(cell), label).toBeCloseTo('mmPerUnit' in pin ? pin.mmPerUnit : pin.frameMm, 9);
+          expect(printedAt(cell), label).toBeCloseTo(
+            'mmPerUnit' in pin ? pin.mmPerUnit : pin.frameMm,
+            9
+          );
           expect(pastItsBox(cell), label).toBeNull();
           // Every other step on the page in its box too.
-          for (const other of at.cells) expect(pastItsBox(other), `${label}: ${other.stepId}`).toBeNull();
+          for (const other of at.cells)
+            expect(pastItsBox(other), `${label}: ${other.stepId}`).toBeNull();
         }
       }
     }
@@ -326,7 +447,10 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
     // Every step pinned at four times the size it prints at: no plan holds them at any page scale.
     const pinned = stepsOf(base).reduce((document, step) => {
       const cell = cellOf(before, step.id);
-      const scale: DiagramPlaceScale = cell.mmPerUnit !== null ? { mmPerUnit: cell.mmPerUnit * 4 } : { frameMm: cell.frameMm! * 4 };
+      const scale: DiagramPlaceScale =
+        cell.mmPerUnit !== null
+          ? { mmPerUnit: cell.mmPerUnit * 4 }
+          : { frameMm: cell.frameMm! * 4 };
       return setStepPlace(document, step.id, { scale });
     }, base);
     const layout = layOut(pinned);
@@ -338,7 +462,8 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
     for (const cell of cells) {
       const was = cellOf(before, cell.stepId);
       expect(cell.band, cell.stepId).toBe(was.band);
-      if (cell.band === 0) expect({ ...cell.cellMm, x: 0 }, cell.stepId).toEqual({ ...was.cellMm, x: 0 });
+      if (cell.band === 0)
+        expect({ ...cell.cellMm, x: 0 }, cell.stepId).toEqual({ ...was.cellMm, x: 0 });
       else expect(cell.cellMm, cell.stepId).toEqual(was.cellMm);
       expect(pastItsBox(cell), cell.stepId).toBe('picture');
     }
@@ -348,7 +473,9 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
     const first = cellOf(layout, 's0');
     expect(first.cellMm.x).toBeGreaterThan(areaLeft);
     expect(first.drawMm.x).toBeLessThan(areaLeft);
-    const row = cells.filter((cell) => cell.band === 0 && !cell.bend).sort((a, b) => a.cellMm.x - b.cellMm.x);
+    const row = cells
+      .filter((cell) => cell.band === 0 && !cell.bend)
+      .sort((a, b) => a.cellMm.x - b.cellMm.x);
     const wasRow = row.map((cell) => cellOf(before, cell.stepId));
     row.slice(1).forEach((cell, j) => {
       const gap = cell.cellMm.x - (row[j]!.cellMm.x + row[j]!.cellMm.w);
@@ -364,12 +491,19 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
     const { base, pinned } = pinnedAt(2.4, 9);
     const held = adopted(base);
     // A pin is not structure: the page keeps its arrangement, and nothing is packed.
-    const landed = committed(held, setStepPlace(held, 's3', { scale: stepsOf(pinned).find((step) => step.id === 's3')!.place!.scale! }));
+    const landed = committed(
+      held,
+      setStepPlace(held, 's3', {
+        scale: stepsOf(pinned).find((step) => step.id === 's3')!.place!.scale!,
+      })
+    );
     expect(landed.pageArrangements).toBe(held.pageArrangements);
     const layout = layOut(landed);
     expect(layout.packed).toBeUndefined();
     const before = cellsOf(held);
-    expect(home(cellOf(layout, 's3'))).toEqual(home(before.get('s3')!));
+    // Its box and caption stay; its number, by the drawing on a new diagram, goes with its larger picture.
+    const stays = ({ cellMm, text }: ReturnType<typeof home>) => ({ cellMm, text });
+    expect(stays(home(cellOf(layout, 's3')))).toEqual(stays(home(before.get('s3')!)));
     expect(pastItsBox(cellOf(layout, 's3'))).toBe('picture');
     // Re-pack Page packs it at its pin: its new box holds it.
     const repacked = adopted(committed(landed, repackPages(landed, 0)));
@@ -382,7 +516,8 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
 
 describe('an enlarged run on a held page', () => {
   /** The flow fixture with an enlarged run: an area on `step-area`, `step-zoom-1` and `step-zoom-2` enlarged after it. */
-  const fixture = () => pageLayoutFixtures().find(({ name }) => name.startsWith('enlarged steps'))!.document;
+  const fixture = () =>
+    pageLayoutFixtures().find(({ name }) => name.startsWith('enlarged steps'))!.document;
 
   it('re-packs nothing for the arrow that a picture or a mark brings or takes away', () => {
     const document = adopted(fixture());
@@ -396,7 +531,11 @@ describe('an enlarged run on a held page', () => {
     const edits: [string, DiagramDocument, DiagramDocument][] = [
       ['the enlarged step’s picture removed', document, removeStepPicture(document, 'step-zoom-1')],
       ['the area deleted', document, withoutArea],
-      ['the area put back', withoutArea, editStepAnnotations(withoutArea, 'step-area', () => [...area])],
+      [
+        'the area put back',
+        withoutArea,
+        editStepAnnotations(withoutArea, 'step-area', () => [...area]),
+      ],
     ];
     expect(layOut(document).pages[0]!.zoomArrows.length).toBe(1);
     // A step as drawn, less its read-out: an enlarged step is measured against its run's area, which these edits change.
@@ -435,7 +574,8 @@ describe('an enlarged run on a held page', () => {
       const layout = layOut(landed);
       expect(layout.packed, `×${size}`).toBeUndefined();
       for (const [id, cell] of before)
-        if (id !== 'step-zoom-2') expect(JSON.stringify(cellOf(layout, id)), `×${size}: ${id}`).toBe(JSON.stringify(cell));
+        if (id !== 'step-zoom-2')
+          expect(JSON.stringify(cellOf(layout, id)), `×${size}: ${id}`).toBe(JSON.stringify(cell));
       return { landed, cell: cellOf(layout, 'step-zoom-2') };
     };
 
@@ -445,7 +585,12 @@ describe('an enlarged run on a held page', () => {
     expect(home(small)).toEqual(home(was));
     expect(pastItsBox(small)).toBeNull();
     expect(perMm(small)).toBeCloseTo(perMm(was), 12);
-    expect(zoomReadout(small.zoom!)).toEqual({ kind: 'prints', asked: 1.25, printed: 1.25, warn: false });
+    expect(zoomReadout(small.zoom!)).toEqual({
+      kind: 'prints',
+      asked: 1.25,
+      printed: 1.25,
+      warn: false,
+    });
 
     // Larger than its box holds: drawn at it all the same, past its box, as a size pinned by hand is
     // (Zach, 2026-10-12) — its home kept, its caption under it, and its read-out the Size asked.
@@ -470,13 +615,29 @@ describe('an enlarged run on a held page', () => {
     const packed = cellOf(layOut(repacked), 'step-zoom-2');
     expect(pastItsBox(packed)).toBeNull();
     expect(repacked.pageArrangements!['step-a']!.steps['step-zoom-2']!.zoomScale).toBe(6);
-    expect(zoomReadout(packed.zoom!)).toEqual({ kind: 'prints', asked: 6, printed: 6, warn: false });
+    expect(zoomReadout(packed.zoom!)).toEqual({
+      kind: 'prints',
+      asked: 6,
+      printed: 6,
+      warn: false,
+    });
   });
 });
 
 describe('a structural edit', () => {
   /** Where a step prints and how, whatever its number. */
-  const drawn = ({ stepId, cellMm, numberAt, pictureMm, drawMm, mmPerUnit, frameMm, text, band, bend }: LayoutCell) => ({
+  const drawn = ({
+    stepId,
+    cellMm,
+    numberAt,
+    pictureMm,
+    drawMm,
+    mmPerUnit,
+    frameMm,
+    text,
+    band,
+    bend,
+  }: LayoutCell) => ({
     stepId,
     cellMm,
     numberAt,
@@ -496,12 +657,19 @@ describe('a structural edit', () => {
   };
 
   /** Each flow fixture's steps, and edits of its structure. */
-  const STRUCTURAL: readonly { name: string; edit: (document: DiagramDocument) => DiagramDocument }[] = [
+  const STRUCTURAL: readonly {
+    name: string;
+    edit: (document: DiagramDocument) => DiagramDocument;
+  }[] = [
     {
       name: 'a turn before the last step',
       edit: (document) => {
         const last = stepsOf(document).at(-1)!;
-        return insertSteps(document, [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-held')], stepIndex(document, last.id));
+        return insertSteps(
+          document,
+          [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-held')],
+          stepIndex(document, last.id)
+        );
       },
     },
     {
@@ -511,18 +679,25 @@ describe('a structural edit', () => {
         return second.length > 1 ? setStepBreakBefore(document, second.at(-1)!, true) : document;
       },
     },
-    { name: 'the first step removed', edit: (document) => removeSteps(document, [stepsOf(document)[0]!.id]) },
+    {
+      name: 'the first step removed',
+      edit: (document) => removeSteps(document, [stepsOf(document)[0]!.id]),
+    },
     { name: 'less nesting', edit: (document) => setPageSetup(document, { flowNesting: 0.3 }) },
   ];
 
   it('packs only the pages whose signature it changed, and draws every other page as it was', () => {
     let held = 0;
     let packed = 0;
-    for (const { name, document: fixture } of pageLayoutFixtures().filter(({ document }) => document.page.layout === 'flow')) {
+    for (const { name, document: fixture } of pageLayoutFixtures().filter(
+      ({ document }) => document.page.layout === 'flow'
+    )) {
       const document = adopted(fixture);
       if (stepsOf(document).length === 0) continue;
       const kept = new Set(signed(document));
-      const pagesBefore = new Map(layOut(document).pages.map((page) => [page.cells[0]!.stepId, page] as const));
+      const pagesBefore = new Map(
+        layOut(document).pages.map((page) => [page.cells[0]!.stepId, page] as const)
+      );
       for (const { name: edit, edit: apply } of STRUCTURAL) {
         const edited = apply(document);
         if (edited === document) continue;
@@ -531,7 +706,19 @@ describe('a structural edit', () => {
         // The pages it changed: a page that starts with another step, or holds another structure.
         const changed = signed(landed).map((page) => !kept.has(page));
         const layout = layOut(landed);
-        expect(layout.pages.map((page) => page.packing!.packed), label).toEqual(changed);
+        // A page-break turn can switch pages as the ribbon changes. It still prints once, in order.
+        expect(
+          layout.pages.flatMap((page) => page.turns.map((turn) => [turn.id, turn.beforeStepId])),
+          label
+        ).toEqual(
+          diagramLayoutSteps(landed).flatMap((step) =>
+            step.turnsBefore.map((turn) => [turn.id, step.id])
+          )
+        );
+        expect(
+          layout.pages.map((page) => page.packing!.packed),
+          label
+        ).toEqual(changed);
         expect(Object.keys(layout.packed ?? {}), label).toEqual(
           layout.pages.filter((_, index) => changed[index]).map((page) => page.cells[0]!.stepId)
         );
@@ -552,17 +739,18 @@ describe('a structural edit', () => {
           // Beside a page packed again, the lane leaving it or coming into it may meet the other page's at another
           // height over their spine or page turn (halfway between the two, `handoverHeight`). Through the same stops as before, it
           // is one curve (`flowLane.ts`, "(b4)"), so all of it is drawn again — and a glyph standing on it between
-          // two steps, midway along it between their pictures, with it. A glyph at the page's first or last step
-          // stands as it was.
-          const stopsOf = ({ handoverIn: _in, handoverOut: _out, ...rest }: NonNullable<LayoutPage['flow']>) => rest;
+          // two steps, midway along it between their pictures, with it. A page-break glyph can move to either side.
+          const stopsOf = ({
+            handoverIn: _in,
+            handoverOut: _out,
+            ...rest
+          }: NonNullable<LayoutPage['flow']>) => rest;
           expect(stopsOf(page.flow!), at).toEqual(stopsOf(was.flow!));
-          page.turns.forEach((turn, t) => {
-            const old = was.turns[t]!;
-            expect({ ...turn, at: old.at }, at).toEqual(old);
-            if (turn.at.x === old.at.x && turn.at.y === old.at.y) return;
-            const k = page.cells.findIndex((cell) => cell.stepId === turn.beforeStepId);
-            expect(k, `${at}, ${turn.id}`).toBeGreaterThan(0);
-          });
+          const interiorTurns = (p: LayoutPage) =>
+            p.turns
+              .filter((turn) => p.cells.slice(1).some((cell) => cell.stepId === turn.beforeStepId))
+              .map(({ at: _position, ...turn }) => turn);
+          expect(interiorTurns(page), at).toEqual(interiorTurns(was));
         });
       }
     }
@@ -572,7 +760,9 @@ describe('a structural edit', () => {
   });
 
   it('packs only the last page for a turn before the diagram’s last step', () => {
-    for (const { name, document: fixture } of pageLayoutFixtures().filter(({ document }) => document.page.layout === 'flow')) {
+    for (const { name, document: fixture } of pageLayoutFixtures().filter(
+      ({ document }) => document.page.layout === 'flow'
+    )) {
       const document = adopted(fixture);
       const steps = stepsOf(document);
       if (steps.length === 0) continue;

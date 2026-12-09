@@ -186,7 +186,7 @@ export function clipConvex(polygon: readonly Point[], line: FoldModelLine, keep:
     const sa = keep * sideOf(line, a);
     const sb = keep * sideOf(line, b);
     if (sa >= 0) out.push(a);
-    if ((sa >= 0) !== (sb >= 0)) {
+    if (sa >= 0 !== sb >= 0) {
       const t = sa / (sa - sb);
       out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
@@ -196,9 +196,15 @@ export function clipConvex(polygon: readonly Point[], line: FoldModelLine, keep:
 
 /**
  * Where a line crosses a convex polygon, as parameters along it
- * ({@link alongLine}); null when it misses or only touches a corner.
+ * ({@link alongLine}); null when it misses or only touches a corner. A
+ * corner within `epsilon` of the line is on it: a polygon whose corners
+ * carry roundoff still holds a line along its side.
  */
-export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine): [number, number] | null {
+export function chordOfConvex(
+  polygon: readonly Point[],
+  line: FoldModelLine,
+  epsilon = 0
+): [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0; i < polygon.length; i += 1) {
@@ -211,8 +217,8 @@ export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine): [
       lo = Math.min(lo, t);
       hi = Math.max(hi, t);
     };
-    if (sa === 0) take(a);
-    if ((sa < 0 && sb > 0) || (sa > 0 && sb < 0)) {
+    if (Math.abs(sa) <= epsilon) take(a);
+    if ((sa < -epsilon && sb > epsilon) || (sa > epsilon && sb < -epsilon)) {
       const t = sa / (sa - sb);
       take({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
@@ -246,5 +252,10 @@ export function boundsOf(points: Iterable<Point>): Bounds | null {
 export function boundsToUser(bounds: Bounds): Bounds {
   const a = foldUnitToUser({ x: bounds.minX, y: bounds.minY });
   const b = foldUnitToUser({ x: bounds.maxX, y: bounds.maxY });
-  return { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
+  return {
+    minX: Math.min(a.x, b.x),
+    minY: Math.min(a.y, b.y),
+    maxX: Math.max(a.x, b.x),
+    maxY: Math.max(a.y, b.y),
+  };
 }

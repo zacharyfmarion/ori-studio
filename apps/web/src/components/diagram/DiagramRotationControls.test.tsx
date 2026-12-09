@@ -63,11 +63,16 @@ function show(initial: DiagramRotation, disabled = false) {
   );
 }
 
-const group = (name: string) => host!.querySelector<HTMLElement>(`[role="group"][aria-label="${name}"]`)!;
+const group = (name: string) =>
+  host!.querySelector<HTMLElement>(`[role="group"][aria-label="${name}"]`)!;
 const option = (groupName: string, label: string) =>
-  [...group(groupName).querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((button) => button.textContent === label)!;
+  [...group(groupName).querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(
+    (button) => button.textContent === label
+  )!;
 const pressed = (groupName: string) =>
-  [...group(groupName).querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]')].map((button) => button.textContent);
+  [...group(groupName).querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]')].map(
+    (button) => button.textContent
+  );
 const angleField = () => host!.querySelector<HTMLInputElement>('input[aria-label="Angle"]');
 
 function type(field: HTMLInputElement, value: string, commit: 'Enter' | 'blur' = 'Enter') {
@@ -77,7 +82,8 @@ function type(field: HTMLInputElement, value: string, commit: 'Enter' | 'blur' =
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   act(() => {
-    if (commit === 'Enter') field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (commit === 'Enter')
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     else field.blur();
   });
 }
@@ -85,7 +91,9 @@ function type(field: HTMLInputElement, value: string, commit: 'Enter' | 'blur' =
 describe('DiagramRotationControls', () => {
   it('offers the three presets and Custom, with no Angle while a preset is chosen', () => {
     show({ amount: 'quarter', direction: 'cw' });
-    expect([...group('Amount').querySelectorAll('button')].map((button) => button.textContent)).toEqual(['1/8', '1/4', '1/2', 'Custom']);
+    expect(
+      [...group('Amount').querySelectorAll('button')].map((button) => button.textContent)
+    ).toEqual(['1/8', '1/4', '1/2', 'Custom']);
     expect(pressed('Amount')).toEqual(['1/4']);
     expect(angleField()).toBeNull();
     expect(pressed('Direction')).toEqual(['Clockwise']);
@@ -99,8 +107,12 @@ describe('DiagramRotationControls', () => {
     const field = angleField()!;
     expect(field.value).toBe('180');
     // Under the Amount row, over Direction: nothing above the control pressed moves.
-    expect(group('Amount').compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(field.compareDocumentPosition(group('Direction')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      group('Amount').compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      field.compareDocumentPosition(group('Direction')) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(analytics.trackDiagramRotationCustomized).toHaveBeenCalledExactlyOnceWith('turn');
     // Custom pressed again changes nothing and sends nothing.
     act(() => option('Amount', 'Custom').click());
@@ -140,6 +152,8 @@ describe('DiagramRotationControls', () => {
   it('changes nothing while the diagram is read-only', () => {
     show({ amount: 'degrees', degrees: 135, direction: 'cw' }, true);
     expect(angleField()!.disabled).toBe(true);
-    expect([...group('Amount').querySelectorAll('button')].every((button) => button.disabled)).toBe(true);
+    expect([...group('Amount').querySelectorAll('button')].every((button) => button.disabled)).toBe(
+      true
+    );
   });
 });

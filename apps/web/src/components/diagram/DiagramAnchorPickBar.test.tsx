@@ -22,8 +22,11 @@ function pointer(coarse: boolean) {
 
 /** A step open in Annotate with an enlarge area and an x-ray on it, the one `target` names selected. */
 function annotating(target: 'area' | 'xray'): string {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
-  store().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+  store().addDiagramPictures([
+    { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+  ]);
   const stepId = store().diagramSelectedStepId!;
   store().editDiagramAnnotations(stepId, 'Add annotation', () => [
     { id: 'area', kind: 'zoom', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.1 },
@@ -68,7 +71,9 @@ describe('the anchor pick’s bar on a touch screen (review of 18f)', () => {
     render();
     expect(bar()!.getAttribute('role')).toBe('group');
     expect(bar()!.textContent).toContain('Tap the point where peeling starts');
-    const cancel = [...bar()!.querySelectorAll('button')].find((button) => button.textContent === 'Cancel')!;
+    const cancel = [...bar()!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Cancel'
+    )!;
     act(() => cancel.click());
     expect(store().diagramAnchorPick).toBeNull();
     render();

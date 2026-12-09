@@ -14,8 +14,10 @@
  *   to its frame inside the frame's cut, so the cut is drawn whole across it.
  * - Pose draws the rim alone (R3-19 A): its inside is the stored picture's,
  *   which a live pose is not.
- * - A close-up over a window shows the picture plain (R3-20 B): no surface
- *   hands its close-ups' insides a painter.
+ * - A close-up whose area takes in a window shows it inside, larger (R3-20
+ *   A): the painter a surface hands `paintAnnotations` paints its close-ups'
+ *   insides too, and the canvas's close-ups draw theirs as its own windows
+ *   are drawn (`useCloseUpInsides`).
  *
  * Pure: no DOM, no store.
  */
@@ -36,7 +38,13 @@ import { zoomEdgePen } from '../zoom/paintZoomed';
 import { viewOfStep, type StepZoomView } from '../zoom/stepView';
 import { fromBox, intoBox, outlineIntoBox } from '../zoom/zoomFrames';
 import { zoomOutlineInset, zoomOutlinePoints } from '../zoom/zoomModel';
-import { xrayFacesOf, xrayInside, xrayRimMarkup, xrayWindowMarkup, type XRayFaces } from './xrayScene';
+import {
+  xrayFacesOf,
+  xrayInside,
+  xrayRimMarkup,
+  xrayWindowMarkup,
+  type XRayFaces,
+} from './xrayScene';
 
 /** How a surface draws a window: its inside and rim, or its rim alone (Pose, R3-19 A). */
 export type XRayLook = 'window' | 'rim';
@@ -155,10 +163,13 @@ function sceneOnSurface(
 }
 
 /** The x-rays among `annotations`, by id: each window's depth and anchor. */
-export function xrayMarks(annotations: readonly DiagramAnnotation[]): Map<string, KnownDiagramAnnotation> {
+export function xrayMarks(
+  annotations: readonly DiagramAnnotation[]
+): Map<string, KnownDiagramAnnotation> {
   const marks = new Map<string, KnownDiagramAnnotation>();
   for (const annotation of annotations) {
-    if (isKnownAnnotation(annotation) && annotation.kind === 'x-ray') marks.set(annotation.id, annotation);
+    if (isKnownAnnotation(annotation) && annotation.kind === 'x-ray')
+      marks.set(annotation.id, annotation);
   }
   return marks;
 }
@@ -175,7 +186,8 @@ export function xrayPainter(surface: XRaySurface, style: DiagramStyle): XRayPain
     const marks = surface.look === 'window' ? xrayMarks(annotations) : null;
     return drawing.xRays
       .map((drawn, index) => {
-        if (!marks) return `<g data-x-ray-window="">${xrayRimMarkup(placedWindow(drawn, place.box, k), placedRim(drawn, k))}</g>`;
+        if (!marks)
+          return `<g data-x-ray-window="">${xrayRimMarkup(placedWindow(drawn, place.box, k), placedRim(drawn, k))}</g>`;
         const mark = marks.get(drawn.id);
         if (!mark) return '';
         return `<g data-x-ray-window="">${xrayWindowOn(surface, drawn, mark, place, style, `${idPrefix}${index}-`).markup}</g>`;

@@ -235,10 +235,14 @@ export function usePaperExportDialog(
   const { format, keepHiddenFaces, background, sheet, paddingMm, marks } = draft;
   const keepsHiddenFaces = paperExportKeepsHiddenFaces(target, { format, keepHiddenFaces });
   const session = useMemo(
-    () => createPaperExportSession(target, PAPER_EXPORT_SCENE_CACHE_SIZE * (pages?.list.length ?? 1)),
+    () =>
+      createPaperExportSession(target, PAPER_EXPORT_SCENE_CACHE_SIZE * (pages?.list.length ?? 1)),
     [target, pages]
   );
-  const style = useMemo(() => paperExportStyle(target, draft.style, rows), [target, draft.style, rows]);
+  const style = useMemo(
+    () => paperExportStyle(target, draft.style, rows),
+    [target, draft.style, rows]
+  );
   const paintedStyle = useMemo(() => target.paintStyle(style), [target, style]);
   // An OBJ's spread, prepared once OBJ is chosen: a draft, as every option here is.
   const objSpread = usePaperObjSpread(target.obj?.spread, format === 'obj');
@@ -278,7 +282,8 @@ export function usePaperExportDialog(
   // another would show neither. While the next builds, the preview keeps its
   // image.
   const painted = useMemo(
-    () => fixedPage ?? (scene ? paintPaperExport(target, scene, deferredStyle, deferredPage) : null),
+    () =>
+      fixedPage ?? (scene ? paintPaperExport(target, scene, deferredStyle, deferredPage) : null),
     [fixedPage, scene, target, deferredStyle, deferredPage]
   );
   const preview = usePreviewImage(painted, status === 'building');
@@ -295,8 +300,11 @@ export function usePaperExportDialog(
   // How the last press of Export ended; read only if the reader then closes.
   const lastSave = useRef<Exclude<PaperExportLastSave, 'stopped'>>('none');
   const canExport =
-    !saving && (format === 'obj'
-      ? target.obj !== undefined && target.obj.unavailableReason === null && (objSpread?.writable ?? true)
+    !saving &&
+    (format === 'obj'
+      ? target.obj !== undefined &&
+        target.obj.unavailableReason === null &&
+        (objSpread?.writable ?? true)
       : status === 'ready' && caughtUp && shown !== null && shown === painted && !pngTooLarge);
 
   // Aborted when the dialog goes, so a PNG still encoding, or a ZIP's pages
@@ -351,16 +359,20 @@ export function usePaperExportDialog(
       remember(kind, draft);
       trackPaperExported(
         // The density the file was written at, which a fixed picture sets itself.
-        paperExportedEvent(target.surface, { ...draft, pngDpi }, {
-          keepsHiddenFaces,
-          style: draft.style,
-          rows,
-          changed: !sameOptions(draft, seed),
-          scope,
-          pageCount: scenes.length,
-          marks: target.marks ?? [],
-          objSpread: objSpread?.value ?? null,
-        })
+        paperExportedEvent(
+          target.surface,
+          { ...draft, pngDpi },
+          {
+            keepsHiddenFaces,
+            style: draft.style,
+            rows,
+            changed: !sameOptions(draft, seed),
+            scope,
+            pageCount: scenes.length,
+            marks: target.marks ?? [],
+            objSpread: objSpread?.value ?? null,
+          }
+        )
       );
       toast.success(t('toasts:paperExport.saved', 'Exported {{name}}', { name }));
       close();
@@ -452,7 +464,10 @@ export function usePaperExportDialog(
  * it is still the image's `src`, which would blank an image still loading
  * during a quick run of repaints — and every URL is revoked on unmount.
  */
-function usePreviewImage(page: PaperSvgResult | null, building: boolean): PaperExportPreviewImage | null {
+function usePreviewImage(
+  page: PaperSvgResult | null,
+  building: boolean
+): PaperExportPreviewImage | null {
   const [image, setImage] = useState<PaperExportPreviewImage | null>(null);
   const retired = useRef<string[]>([]);
   useEffect(() => {

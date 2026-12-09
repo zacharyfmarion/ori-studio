@@ -13,8 +13,12 @@
  *
  * Pure.
  */
-import type { DiagramArrangedStep, DiagramPageArrangement, DiagramPlaceScale } from '../document/diagramDocument';
-import { roundPageArrangement } from '../document/pageArrangements';
+import type {
+  DiagramArrangedStep,
+  DiagramPageArrangement,
+  DiagramPlaceScale,
+} from '../document/diagramDocument';
+import { roundPageArrangement, toHundredth } from '../document/pageArrangements';
 import {
   CAPTION_TOP_MM,
   NUMBER_ROOM_MM,
@@ -61,8 +65,20 @@ const LEAST_SCALE = 0.01;
  * where it kept half a share of the spare width (Zach: step 1 at the top
  * left), and a first step whose picture prints past its box (a size pin no
  * plan holds) stands in as far as that picture needs to start there.
+ * `pack-8` (2026-12-08, `step-number-placement.md`): on a diagram whose numbers
+ * go by the drawing (`DiagramPageSetup.stepNumbers` `'ink'`), each box holds
+ * its number where its drawing puts it, picture, number and caption together,
+ * and keeps the room over its picture that took (`DiagramArrangedStep.numberRoom`).
+ * A diagram with numbers at the corner packs as `pack-7` did.
+ * `pack-9` (2026-12-08): every step's reference scale found by its paper
+ * alone (`frameFit`), its marks left to its box, so an arrow reaching past
+ * the paper no longer draws that step, or its run, smaller. An enlarged
+ * step is measured by its paper and what of its marks lies inside its
+ * window, never the window's empty part, and at Fill prints its paper as
+ * large as the steps' either side of its run, as far as its room holds
+ * (2026-12-09: before, as large as its room held).
  */
-export const PACKER_VERSION = 'pack-7';
+export const PACKER_VERSION = 'pack-9';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it
@@ -93,15 +109,21 @@ export function packedArrangement(
       band: step.band,
       ...(step.bend ? { bend: true as const } : {}),
       ...(zoomScale !== undefined ? { zoomScale } : {}),
+      ...(step.numberRoom !== undefined ? { numberRoom: step.numberRoom } : {}),
     };
   }
   return roundPageArrangement({ signature, packer: PACKER_VERSION, k: packing.k, steps });
 }
 
-/** A step's box, as a rectangle. */
-export function arrangedBox(step: DiagramArrangedStep): PackRect {
+/** A packed box on the page. Reflect its position at the stored precision when the first row starts on the right. */
+export function arrangedBox(step: DiagramArrangedStep, mirrorAcrossWidth?: number): PackRect {
   const [x, y, w, h] = step.box;
-  return { x, y, w, h };
+  return {
+    x: mirrorAcrossWidth === undefined ? x : toHundredth(mirrorAcrossWidth - x - w),
+    y,
+    w,
+    h,
+  };
 }
 
 /**
@@ -123,15 +145,25 @@ function captionHeight(lines: number): number {
 
 /**
  * The room a step's box leaves its picture, mm: its width less the side
- * room, its height less its number and a caption of `lines` lines. What a
- * picture of another measure than the one kept — a new picture — is fitted
- * into, and an empty step's placeholder fills.
+ * room, its height less its number's room (`numberRoom`, its arrangement's)
+ * and a caption of `lines` lines. What a picture of another measure than the
+ * one kept — a new picture — is fitted into, and an empty step's placeholder
+ * fills.
  */
-export function arrangedPictureRoom(box: PackRect, lines: number): { w: number; h: number } {
+export function arrangedPictureRoom(
+  box: PackRect,
+  lines: number,
+  numberRoom: number = NUMBER_ROOM_MM
+): { w: number; h: number } {
   return {
     w: Math.max(0, box.w - PICTURE_SIDE_MM),
-    h: Math.max(0, box.h - NUMBER_ROOM_MM - captionHeight(lines)),
+    h: Math.max(0, box.h - numberRoom - captionHeight(lines)),
   };
+}
+
+/** The room over its picture a step's box keeps for its number, mm: as packed, or the fixed room. */
+export function arrangedNumberRoom(step: DiagramArrangedStep): number {
+  return step.numberRoom ?? NUMBER_ROOM_MM;
 }
 
 /**
@@ -146,15 +178,23 @@ export function arrangedPictureRoom(box: PackRect, lines: number): { w: number; 
  * its middle, taller at its foot — and moves back, by no more than it grew,
  * where that would take it out of `area`. The same box otherwise.
  */
-export function grownToHold(box: PackRect, picture: { w: number; h: number }, lines: number, area: PackRect): PackRect {
+export function grownToHold(
+  box: PackRect,
+  picture: { w: number; h: number },
+  lines: number,
+  area: PackRect,
+  numberRoom: number = NUMBER_ROOM_MM
+): PackRect {
   const lackW = picture.w + PICTURE_SIDE_MM - box.w;
-  const lackH = NUMBER_ROOM_MM + picture.h + captionHeight(lines) - box.h;
+  const lackH = numberRoom + picture.h + captionHeight(lines) - box.h;
   const growW = lackW > ARRANGED_SLACK_MM / 2 ? lackW : 0;
   const growH = lackH > ARRANGED_SLACK_MM / 2 ? lackH : 0;
   if (growW === 0 && growH === 0) return box;
   const [w, h] = [box.w + growW, box.h + growH];
   let x = box.x - growW / 2;
-  x += Math.min(growW / 2, Math.max(0, area.x - x)) - Math.min(growW / 2, Math.max(0, x + w - (area.x + area.w)));
+  x +=
+    Math.min(growW / 2, Math.max(0, area.x - x)) -
+    Math.min(growW / 2, Math.max(0, x + w - (area.x + area.w)));
   const y = box.y - Math.min(growH, Math.max(0, box.y + h - (area.y + area.h)));
   return { x, y, w, h };
 }
@@ -167,6 +207,11 @@ export function grownToHold(box: PackRect, picture: { w: number; h: number }, li
 export function arrangementFits(arrangement: DiagramPageArrangement, area: PackRect): boolean {
   return Object.values(arrangement.steps).every(({ box: [x, y, w, h] }) => {
     const slack = ARRANGED_SLACK_MM;
-    return x >= area.x - slack && y >= area.y - slack && x + w <= area.x + area.w + slack && y + h <= area.y + area.h + slack;
+    return (
+      x >= area.x - slack &&
+      y >= area.y - slack &&
+      x + w <= area.x + area.w + slack &&
+      y + h <= area.y + area.h + slack
+    );
   });
 }

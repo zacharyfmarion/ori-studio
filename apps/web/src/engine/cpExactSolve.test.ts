@@ -10,10 +10,7 @@ import {
   requestCpExactSolveStop,
   resetCpExactSolveRuns,
 } from './cpExactSolveRuns';
-import {
-  CpExactSolveCancelledError,
-  isCpExactSolveCancelledError,
-} from './cpExactSolveSession';
+import { CpExactSolveCancelledError, isCpExactSolveCancelledError } from './cpExactSolveSession';
 import type {
   CpExactSolveFoldResult,
   CpExactSolveMovementReport,
@@ -60,14 +57,21 @@ const FOLD = { vertices_coords: [[0, 0]], edges_vertices: [] };
 
 it('runs recognition fallback once with construction recovery and the remaining total budget', async () => {
   const bridge = solver(ACCEPTED);
-  const result = await runCpExactSolve({}, {
-    timeoutSeconds: 30, recognitionFallback: true, solver: async () => bridge,
-  });
+  const result = await runCpExactSolve(
+    {},
+    {
+      timeoutSeconds: 30,
+      recognitionFallback: true,
+      solver: async () => bridge,
+    }
+  );
   expect(bridge.solveExact).not.toHaveBeenCalled();
   expect(bridge.solveExactToFold).toHaveBeenCalledTimes(1);
   const options = JSON.parse(bridge.solveExactToFold.mock.calls[0][1] as string);
   expect(options).toMatchObject({
-    polish: true, recognition_fallback: true, construction_recovery: 'constructions',
+    polish: true,
+    recognition_fallback: true,
+    construction_recovery: 'constructions',
   });
   expect(options.timeout_seconds).toBeGreaterThan(29);
   expect(options.timeout_seconds).toBeLessThanOrEqual(30);
@@ -76,14 +80,22 @@ it('runs recognition fallback once with construction recovery and the remaining 
 
 it('asks the bridge for the box-pleat grid snap only when the caller does', async () => {
   const snapping = solver(ACCEPTED);
-  await runCpExactSolve({}, { recognitionFallback: true, gridSnap: true, solver: async () => snapping });
+  await runCpExactSolve(
+    {},
+    { recognitionFallback: true, gridSnap: true, solver: async () => snapping }
+  );
   expect(JSON.parse(snapping.solveExactToFold.mock.calls[0][1] as string)).toMatchObject({
     grid_snap: 'box_pleat',
   });
   // Omitted rather than "off", so an ordinary solve's options are unchanged.
   const plain = solver(ACCEPTED);
-  await runCpExactSolve({}, { recognitionFallback: true, gridSnap: false, solver: async () => plain });
-  expect(JSON.parse(plain.solveExactToFold.mock.calls[0][1] as string)).not.toHaveProperty('grid_snap');
+  await runCpExactSolve(
+    {},
+    { recognitionFallback: true, gridSnap: false, solver: async () => plain }
+  );
+  expect(JSON.parse(plain.solveExactToFold.mock.calls[0][1] as string)).not.toHaveProperty(
+    'grid_snap'
+  );
 });
 
 it('keeps a connected AUX timeout preview separate from an accepted fold', async () => {
@@ -91,11 +103,18 @@ it('keeps a connected AUX timeout preview separate from an accepted fold', async
   const partial = { vertices_coords: [[0.45, 0.5]], edges_vertices: [], edges_assignment: ['F'] };
   bridge.solveExactToFold.mockResolvedValue({
     schema: 'oristudio/cp-detect/solve-exact-fold-v1',
-    solved: graph({ ...REJECTED, timed_out: true, attempted_moved_vertices: ACCEPTED.moved_vertices }),
+    solved: graph({
+      ...REJECTED,
+      timed_out: true,
+      attempted_moved_vertices: ACCEPTED.moved_vertices,
+    }),
     fold: FOLD,
     partial_fold: partial,
   });
-  const result = await runCpExactSolve({}, { recognitionFallback: true, solver: async () => bridge });
+  const result = await runCpExactSolve(
+    {},
+    { recognitionFallback: true, solver: async () => bridge }
+  );
   expect(result.outcome.kind).toBe('timeout');
   expect(result.fold).toBeNull();
   expect(result.previewFold).toEqual(partial);
@@ -103,7 +122,10 @@ it('keeps a connected AUX timeout preview separate from an accepted fold', async
 
 it('keeps an ambiguous AUX export as a preview without accepting it automatically', async () => {
   const bridge = solver(ACCEPTED, ACCEPTED, { stage2: 'ambiguous' });
-  const result = await runCpExactSolve({}, { recognitionFallback: true, solver: async () => bridge });
+  const result = await runCpExactSolve(
+    {},
+    { recognitionFallback: true, solver: async () => bridge }
+  );
   expect(result.outcome.kind).toBe('ambiguous');
   expect(result.fold).toBeNull();
   expect(result.previewFold).toEqual(FOLD);
@@ -119,13 +141,11 @@ function solver(
 } {
   return {
     solveExact: vi.fn(async () => graph(stage1, statuses.stage1)),
-    solveExactToFold: vi.fn(
-      async (): Promise<CpExactSolveFoldResult> => ({
-        schema: 'oristudio/cp-detect/solve-exact-fold-v1',
-        solved: graph(stage2, statuses.stage2),
-        fold: FOLD,
-      })
-    ),
+    solveExactToFold: vi.fn(async (): Promise<CpExactSolveFoldResult> => ({
+      schema: 'oristudio/cp-detect/solve-exact-fold-v1',
+      solved: graph(stage2, statuses.stage2),
+      fold: FOLD,
+    })),
   };
 }
 
@@ -277,8 +297,8 @@ describe('runCpExactSolve', () => {
 
 describe('the shared budget across the two stages', () => {
   function stageTimeouts(fake: ReturnType<typeof solver>): [unknown, unknown] {
-    const parse = (json: unknown) => (JSON.parse(json as string) as Record<string, unknown>)
-      .timeout_seconds;
+    const parse = (json: unknown) =>
+      (JSON.parse(json as string) as Record<string, unknown>).timeout_seconds;
     return [parse(fake.solveExact.mock.calls[0][1]), parse(fake.solveExactToFold.mock.calls[0][1])];
   }
 
@@ -545,7 +565,10 @@ describe('runCpExactSolve analytics', () => {
       { vertices: [] },
       {
         solver: async () =>
-          solver({ status: 'not_run', blockers: ['selected span 12 references missing vertex 300'] }),
+          solver({
+            status: 'not_run',
+            blockers: ['selected span 12 references missing vertex 300'],
+          }),
       }
     );
 

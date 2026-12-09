@@ -17,15 +17,28 @@
 import {
   isLockedStep,
   isTurn,
+  setPageSetup,
   stepIndex,
   type DiagramDocument,
   type DiagramPlaceReset,
   type DiagramStep,
+  type DiagramStepNumberPlace,
   type DiagramStepPlace,
 } from './diagramDocument';
 
 // Keep the editing API stable while the layout consumes only the value layer.
-export { PLACE_OFFSETS, PLACE_OFFSET_STEP_MM, placeOffset, placeScale, placeTextWidth, normalizeStepPlace, patchedStepPlace, samePlace, resetPlace, type DiagramStepPlacePatch } from './placeValues';
+export {
+  PLACE_OFFSETS,
+  PLACE_OFFSET_STEP_MM,
+  placeOffset,
+  placeScale,
+  placeTextWidth,
+  normalizeStepPlace,
+  patchedStepPlace,
+  samePlace,
+  resetPlace,
+  type DiagramStepPlacePatch,
+} from './placeValues';
 import { patchedStepPlace, samePlace, resetPlace, type DiagramStepPlacePatch } from './placeValues';
 
 /** Whether a step is placed by hand: by this build, or by a newer one this build carries. */
@@ -51,7 +64,11 @@ function withPlace(step: DiagramStep, place: DiagramStepPlace | undefined): Diag
 }
 
 /** One step's edit, by id: a turn, an id not there or a newer build's step is left as it is. */
-function editStep(document: DiagramDocument, stepId: string, edit: (step: DiagramStep) => DiagramStep): DiagramDocument {
+function editStep(
+  document: DiagramDocument,
+  stepId: string,
+  edit: (step: DiagramStep) => DiagramStep
+): DiagramDocument {
   const index = stepIndex(document, stepId);
   const entry = document.steps[index];
   if (!entry || isTurn(entry) || isLockedStep(entry)) return document;
@@ -69,7 +86,11 @@ function editStep(document: DiagramDocument, stepId: string, edit: (step: Diagra
  * scale — its Size is its pin — so a patch that pins one there changes
  * nothing; one that clears one it kept from before goes through.
  */
-export function setStepPlace(document: DiagramDocument, stepId: string, patch: DiagramStepPlacePatch): DiagramDocument {
+export function setStepPlace(
+  document: DiagramDocument,
+  stepId: string,
+  patch: DiagramStepPlacePatch
+): DiagramDocument {
   return editStep(document, stepId, (step) => {
     if (placementBlocker(step) !== null) return step;
     if (step.zoom && patch.scale) return step;
@@ -82,7 +103,11 @@ export function setStepPlace(document: DiagramDocument, stepId: string, patch: D
  * or all of it (`all`), which alone also drops a newer build's placement.
  * The same document when there was nothing to reset.
  */
-export function resetStepPlace(document: DiagramDocument, stepId: string, part: DiagramPlaceReset): DiagramDocument {
+export function resetStepPlace(
+  document: DiagramDocument,
+  stepId: string,
+  part: DiagramPlaceReset
+): DiagramDocument {
   return editStep(document, stepId, (step) => {
     if (part === 'all') return clearedPlacement(step);
     if (placementBlocker(step) !== null) return step;
@@ -95,10 +120,14 @@ export function resetStepPlace(document: DiagramDocument, stepId: string, part: 
  * null — reset whole, a newer build's included: Reset This Page and Reset
  * All. Steps of a newer build are left as they are.
  */
-export function resetStepPlaces(document: DiagramDocument, stepIds: ReadonlySet<string> | null): DiagramDocument {
+export function resetStepPlaces(
+  document: DiagramDocument,
+  stepIds: ReadonlySet<string> | null
+): DiagramDocument {
   let steps: DiagramDocument['steps'] | null = null;
   document.steps.forEach((entry, index) => {
-    if (isTurn(entry) || isLockedStep(entry) || (stepIds !== null && !stepIds.has(entry.id))) return;
+    if (isTurn(entry) || isLockedStep(entry) || (stepIds !== null && !stepIds.has(entry.id)))
+      return;
     const cleared = clearedPlacement(entry);
     if (cleared === entry) return;
     steps ??= document.steps.slice();
@@ -129,4 +158,22 @@ function clearedPlacement(step: DiagramStep): DiagramStep {
   if (!isPlacedStep(step)) return step;
   const { place: _place, placeNewer: _newer, ...rest } = step;
   return rest;
+}
+
+/**
+ * The diagram's step numbers placed by `rule` (`DiagramPageSetup.stepNumbers`),
+ * each number a hand moved given `offsets` for it: its offset from the spot
+ * the new rule gives, so it stays where it was on its page
+ * (`pages/stepNumberSwitch.ts`), or null for one that lands there. One edit:
+ * the same document when the rule is already `rule`.
+ */
+export function setStepNumberRule(
+  document: DiagramDocument,
+  rule: DiagramStepNumberPlace,
+  offsets: ReadonlyMap<string, [number, number] | null>
+): DiagramDocument {
+  if (document.page.stepNumbers === rule) return document;
+  let next = setPageSetup(document, { stepNumbers: rule });
+  for (const [stepId, number] of offsets) next = setStepPlace(next, stepId, { number });
+  return next;
 }

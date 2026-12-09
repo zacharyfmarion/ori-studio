@@ -23,7 +23,12 @@ export function CpDetectGridLines({ cells }: { cells: number }) {
   const offsets = Array.from({ length: Math.max(0, cells - 1) }, (_, index) => (index + 1) / cells);
   const opacity = Math.max(MIN_OPACITY, Math.min(1, FULL_STRENGTH_CELLS / cells));
   return (
-    <g className={styles.grid} opacity={opacity} data-cp-detect-grid-cells={cells} aria-hidden="true">
+    <g
+      className={styles.grid}
+      opacity={opacity}
+      data-cp-detect-grid-cells={cells}
+      aria-hidden="true"
+    >
       {offsets.map((offset) => (
         <line key={`x${offset}`} x1={offset} y1={0} x2={offset} y2={1} />
       ))}

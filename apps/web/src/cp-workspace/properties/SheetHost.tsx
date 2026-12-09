@@ -32,7 +32,9 @@ export function SheetHost({
     <PropertySheetView
       sheet={sheet}
       surfaceProps={CANVAS_COMPANION_PROPS}
-      onCommit={(property) => trackCanvasObjectPropertyChanged({ objectKind: target.kind, property })}
+      onCommit={(property) =>
+        trackCanvasObjectPropertyChanged({ objectKind: target.kind, property })
+      }
       onAction={(action) => trackCanvasObjectActionUsed({ objectKind: target.kind, action })}
     />
   );

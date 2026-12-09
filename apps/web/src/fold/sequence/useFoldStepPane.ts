@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction } from '../../commands/menuActions';
-import type { FoldBranchPosition, FoldPendingFold, FoldStepPaneStep, FoldStepStatus } from '../../components/fold/FoldStepPane';
+import type {
+  FoldBranchPosition,
+  FoldPendingFold,
+  FoldStepPaneStep,
+  FoldStepStatus,
+} from '../../components/fold/FoldStepPane';
 import type { NoticeAction } from '../../components/ui/Notice';
 import { isLockedStep } from '../document/foldSequenceDocument';
 import { foldCommand } from '../foldActions';
@@ -46,14 +51,18 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   const { t } = useTranslation();
   const { document, entries, frames, words, cursor, pending, readOnly } = view;
   const entry = entries[cursor];
-  const summarised = useFoldStateQuery(entry?.id ? entry.session.state : null, FOLD_STEP_SUMMARY_QUERY);
+  const summarised = useFoldStateQuery(
+    entry?.id ? entry.session.state : null,
+    FOLD_STEP_SUMMARY_QUERY
+  );
   const pendingSummary = useFoldStateQuery(pending?.state ?? null, FOLD_STEP_SUMMARY_QUERY);
   const frame = frames[cursor] ?? null;
 
   return useMemo((): FoldStepPaneModel => {
     const node = entry?.node ?? null;
     const summary = summarised?.summary ?? null;
-    const imported = node !== null && !isLockedStep(node) && node.op.kind === 'cp-jump' ? node.op : null;
+    const imported =
+      node !== null && !isLockedStep(node) && node.op.kind === 'cp-jump' ? node.op : null;
     const compound = entry ? foldCompoundPaneRows(entry.session.compound) : undefined;
     // Its own refusal only: a step broken above it says so instead.
     const cap = entry?.status === 'broken' ? entry.session.refusal?.cap : undefined;
@@ -77,16 +86,24 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     const pendingFold: FoldPendingFold | null = pending
       ? {
           words: pending.words,
-          diff: landedSummary ? foldCreaseDiff(landedSummary, pending.frame?.creases ?? null) : null,
+          diff: landedSummary
+            ? foldCreaseDiff(landedSummary, pending.frame?.creases ?? null)
+            : null,
           refused: pending.status === 'refused',
         }
       : null;
     const atTip = cursor === entries.length - 1;
-    const remove = foldCommand(foldActionsAt(t, document, entries, cursor, readOnly), 'delete-step');
+    const remove = foldCommand(
+      foldActionsAt(t, document, entries, cursor, readOnly),
+      'delete-step'
+    );
     return {
       step,
       pending: pendingFold,
-      branch: atTip || pending?.branch === false ? null : { at: numberAt(entries, cursor), total: foldedStepCount(entries) },
+      branch:
+        atTip || pending?.branch === false
+          ? null
+          : { at: numberAt(entries, cursor), total: foldedStepCount(entries) },
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled
           ? [
@@ -99,5 +116,17 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
             ]
           : [],
     };
-  }, [t, document, entries, words, cursor, entry, summarised, frame, pending, pendingSummary, readOnly]);
+  }, [
+    t,
+    document,
+    entries,
+    words,
+    cursor,
+    entry,
+    summarised,
+    frame,
+    pending,
+    pendingSummary,
+    readOnly,
+  ]);
 }

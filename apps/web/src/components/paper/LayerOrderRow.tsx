@@ -49,7 +49,10 @@ export const LayerOrderRow = forwardRef<
     layout?: 'row' | 'stacked';
     onEditIntent?: () => void;
   }
->(function LayerOrderRow({ pager, edit, disabled, note, noteKind = 'reason', layout = 'row', onEditIntent }, editRef) {
+>(function LayerOrderRow(
+  { pager, edit, disabled, note, noteKind = 'reason', layout = 'row', onEditIntent },
+  editRef
+) {
   const { t } = useTranslation();
   const labelId = useId();
   const label = t('panels:diagram.pose.layerOrder', 'Layer order');
@@ -108,23 +111,24 @@ export function LayerOrderReadoutReserved() {
  * order"): refused rather than disabled, so it keeps the focus a press gave
  * it, and says why on hover.
  */
-const LayerOrderEntry = forwardRef<HTMLButtonElement, { entry: LayerOrderRowEntry; onIntent?: () => void }>(
-  function LayerOrderEntry({ entry, onIntent }, ref) {
-    const held = entry.disabled || entry.waiting;
-    return (
-      <Button
-        ref={ref}
-        size="sm"
-        variant="secondary"
-        aria-label={entry.name}
-        title={held && entry.hint ? entry.hint : entry.name}
-        aria-disabled={held || undefined}
-        onPointerEnter={onIntent}
-        onFocus={onIntent}
-        onClick={entry.run}
-      >
-        {entry.label}
-      </Button>
-    );
-  }
-);
+const LayerOrderEntry = forwardRef<
+  HTMLButtonElement,
+  { entry: LayerOrderRowEntry; onIntent?: () => void }
+>(function LayerOrderEntry({ entry, onIntent }, ref) {
+  const held = entry.disabled || entry.waiting;
+  return (
+    <Button
+      ref={ref}
+      size="sm"
+      variant="secondary"
+      aria-label={entry.name}
+      title={held && entry.hint ? entry.hint : entry.name}
+      aria-disabled={held || undefined}
+      onPointerEnter={onIntent}
+      onFocus={onIntent}
+      onClick={entry.run}
+    >
+      {entry.label}
+    </Button>
+  );
+});

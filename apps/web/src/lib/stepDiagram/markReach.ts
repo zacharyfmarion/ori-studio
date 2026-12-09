@@ -62,22 +62,24 @@ export type DiagramMarkPrimitive = Extract<
   }
 >;
 
-const MARK_KINDS: ReadonlySet<StepDiagramPrimitive['kind']> = new Set<DiagramMarkPrimitive['kind']>([
-  'fold-arrow',
-  'one-way-arrow',
-  'path-arrow',
-  'push-arrow',
-  'white-arrow',
-  'turn-over',
-  'rotate',
-  'point',
-  'right-angle',
-  'angle-mark',
-  'divisions',
-  'star',
-  'eye',
-  'pleat-arrow',
-]);
+const MARK_KINDS: ReadonlySet<StepDiagramPrimitive['kind']> = new Set<DiagramMarkPrimitive['kind']>(
+  [
+    'fold-arrow',
+    'one-way-arrow',
+    'path-arrow',
+    'push-arrow',
+    'white-arrow',
+    'turn-over',
+    'rotate',
+    'point',
+    'right-angle',
+    'angle-mark',
+    'divisions',
+    'star',
+    'eye',
+    'pleat-arrow',
+  ]
+);
 
 export function isDiagramMark(primitive: StepDiagramPrimitive): primitive is DiagramMarkPrimitive {
   return MARK_KINDS.has(primitive.kind);
@@ -118,11 +120,12 @@ export function markReach(
     for (const { x, y } of [head.tip, ...head.barbs]) take(x, y, 0);
   };
   const mountainHead = (head: Arrowhead, centre: SvgPoint) => {
-    for (const { x, y } of strokedOutlinePoints(halfArrowheadCorners(head, centre), pen)) take(x, y, 0);
+    for (const { x, y } of strokedOutlinePoints(halfArrowheadCorners(head, centre), pen))
+      take(x, y, 0);
   };
   switch (primitive.kind) {
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, marks);
+      const arrow = foldArrowDrawn(primitive.out, project, marks, primitive.constantHead === true);
       if (!arrow) break;
       arcStroke(arrow.out);
       arcStroke(arrow.back);
@@ -130,14 +133,26 @@ export function markReach(
       break;
     }
     case 'one-way-arrow': {
-      const arrow = oneWayArrowDrawn(primitive.out, project, marks);
+      const arrow = oneWayArrowDrawn(
+        primitive.out,
+        project,
+        marks,
+        primitive.constantHead === true
+      );
       arcStroke(arrow.shaft);
       if (primitive.fold === 'mountain') mountainHead(arrow.head, project(primitive.out.center));
       else filledHead(arrow.head);
       break;
     }
     case 'path-arrow': {
-      const arrow = pathArrowDrawn(primitive.path, primitive.fold, project, marks, primitive.back);
+      const arrow = pathArrowDrawn(
+        primitive.path,
+        primitive.fold,
+        project,
+        marks,
+        primitive.back,
+        primitive.constantHead === true
+      );
       if (!arrow) break;
       cubicStroke(arrow.shaft ?? []);
       polylineStroke(arrow.back ?? []);
@@ -148,7 +163,14 @@ export function markReach(
     case 'pleat-arrow': {
       // Its bolt, half its pen round each point and its Zs' mitres out past
       // that, and its head, filled.
-      const arrow = pleatArrowDrawn(primitive.from, primitive.to, primitive.kinks, primitive.mirrored, project);
+      const arrow = pleatArrowDrawn(
+        primitive.from,
+        primitive.to,
+        primitive.kinks,
+        primitive.mirrored,
+        project,
+        primitive.constantHead === true
+      );
       if (!arrow) break;
       const shaft = arrow.shaft ?? [];
       polylineStroke(shaft.map(({ x, y }) => [x, y] as const));
@@ -168,7 +190,8 @@ export function markReach(
       // limit, past which a corner is bevelled.
       const outline = whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project);
       if (!outline) break;
-      for (const { x, y } of strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT)) take(x, y, 0);
+      for (const { x, y } of strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT))
+        take(x, y, 0);
       break;
     }
     case 'turn-over': {
@@ -183,13 +206,20 @@ export function markReach(
       // its sides — and its heads, filled, which a heavy pen makes longer.
       const glyph = rotateGlyphDrawn(primitive.at, primitive.direction, project);
       take(glyph.centre.x, glyph.centre.y, glyph.radius + pen / 2);
-      for (const head of glyph.heads) for (const { x, y } of [head.tip, head.notch, ...head.barbs]) take(x, y, 0);
+      for (const head of glyph.heads)
+        for (const { x, y } of [head.tip, head.notch, ...head.barbs]) take(x, y, 0);
       break;
     }
     case 'point': {
       // The ring's outer edge: its radius and half its stroke.
       const { x, y } = project(primitive.at);
-      take(x, y, primitive.radius === undefined ? markOuterRadius(project) : primitive.radius * project.scale + markRingWidth(project) / 2);
+      take(
+        x,
+        y,
+        primitive.radius === undefined
+          ? markOuterRadius(project)
+          : primitive.radius * project.scale + markRingWidth(project) / 2
+      );
       break;
     }
     case 'right-angle': {
@@ -205,7 +235,13 @@ export function markReach(
     }
     case 'angle-mark': {
       // Its arc and its ticks' ends, butt, in the ring's pen.
-      const shape = angleMarkDrawn(primitive.at, primitive.arms, primitive.ticks, project, primitive.radiusInk);
+      const shape = angleMarkDrawn(
+        primitive.at,
+        primitive.arms,
+        primitive.ticks,
+        project,
+        primitive.radiusInk
+      );
       if (!shape) break;
       const pad = markRingWidth(project) / 2;
       for (const { x, y } of angleMarkArcPoints(shape)) take(x, y, pad);
@@ -235,7 +271,10 @@ export function markReach(
       // Its tips, turned and scaled: a filled star's own, an outlined one's
       // stroke mitred round them, as it is drawn.
       const star = starDrawn(primitive.at, primitive.angle, primitive.scale, project);
-      const points = primitive.fill === 'black' ? star.points : strokedOutlinePoints(star.points, star.pen, STAR_MITER_LIMIT);
+      const points =
+        primitive.fill === 'black'
+          ? star.points
+          : strokedOutlinePoints(star.points, star.pen, STAR_MITER_LIMIT);
       for (const { x, y } of points) take(x, y, 0);
       break;
     }

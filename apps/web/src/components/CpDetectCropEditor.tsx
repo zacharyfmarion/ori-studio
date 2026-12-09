@@ -51,7 +51,12 @@ interface Drag {
   changed: boolean;
 }
 
-export function CpDetectCropEditor({ source, quad, onQuadChange, onDragEnd }: CpDetectCropEditorProps) {
+export function CpDetectCropEditor({
+  source,
+  quad,
+  onQuadChange,
+  onDragEnd,
+}: CpDetectCropEditorProps) {
   const imageRef = useRef<HTMLImageElement>(null);
   const loupeRef = useRef<HTMLCanvasElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -68,23 +73,26 @@ export function CpDetectCropEditor({ source, quad, onQuadChange, onDragEnd }: Cp
     latestQuad.current = quad;
   }, [quad]);
 
-  const beginDrag = useCallback((event: ReactPointerEvent<SVGCircleElement>, handle: CpDetectQuadHandle) => {
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Nothing to capture without a live pointer (a synthetic event); the
-      // move and release still reach the pane.
-    }
-    const rect = imageRef.current?.getBoundingClientRect();
-    const started: Drag = {
-      handle,
-      pane: { width: rect?.width ?? 0, height: rect?.height ?? 0 },
-      changed: false,
-    };
-    dragRef.current = started;
-    setDrag(started);
-  }, []);
+  const beginDrag = useCallback(
+    (event: ReactPointerEvent<SVGCircleElement>, handle: CpDetectQuadHandle) => {
+      event.preventDefault();
+      try {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Nothing to capture without a live pointer (a synthetic event); the
+        // move and release still reach the pane.
+      }
+      const rect = imageRef.current?.getBoundingClientRect();
+      const started: Drag = {
+        handle,
+        pane: { width: rect?.width ?? 0, height: rect?.height ?? 0 },
+        changed: false,
+      };
+      dragRef.current = started;
+      setDrag(started);
+    },
+    []
+  );
 
   const moveDrag = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -101,7 +109,11 @@ export function CpDetectCropEditor({ source, quad, onQuadChange, onDragEnd }: Cp
         Math.abs(rect.width - active.pane.width) > 0.5 ||
         Math.abs(rect.height - active.pane.height) > 0.5;
       if (!active.changed || paneMoved) {
-        const changed = { ...active, changed: true, pane: { width: rect.width, height: rect.height } };
+        const changed = {
+          ...active,
+          changed: true,
+          pane: { width: rect.width, height: rect.height },
+        };
         dragRef.current = changed;
         setDrag(changed);
       }

@@ -142,7 +142,9 @@ function PaneList({
                       }}
                     >
                       <span>{pane.title}</span>
-                      {pane.component === active.component && <Check size={15} aria-hidden="true" />}
+                      {pane.component === active.component && (
+                        <Check size={15} aria-hidden="true" />
+                      )}
                     </button>
                   </li>
                 ))}

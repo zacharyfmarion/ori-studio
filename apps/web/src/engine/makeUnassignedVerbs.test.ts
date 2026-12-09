@@ -71,9 +71,10 @@ type CreaseState = [string, OristudioCpFoldDirectionHint | undefined];
 
 function creases(handle: number): CreaseState[] {
   const snapshot = document_snapshot(handle) as OristudioCpDocumentSnapshot;
-  return snapshot.crease_pattern.line_segments.map(
-    (segment): CreaseState => [segment.color, segment.fold_direction_hint]
-  );
+  return snapshot.crease_pattern.line_segments.map((segment): CreaseState => [
+    segment.color,
+    segment.fold_direction_hint,
+  ]);
 }
 
 describe('Make Unassigned, through the real kernel', () => {

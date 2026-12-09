@@ -2,11 +2,12 @@ import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
+import { announceUprightSet } from '../../lib/uprightFeedback';
 import {
   antipodalCamera,
   DEFAULT_FOLDED_3D_CAMERA,
   type FoldedFigureCamera,
-} from '../../cp-workspace/folded/folded3dCamera';
+} from '../../paper3d/folded3dCamera';
 import { withSpreadCamera, type SpreadPresentation } from '../../layer-spread/presentation';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -25,7 +26,8 @@ export function useFoldSpreadCamera(step: DiagramStep | null, live: boolean) {
   const id = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const busy = useWorkspaceStore((state) => id !== null && !!state.diagramCaptures[id]);
-  const blocked = readOnly || !!step?.unknown || !!step?.annotations.some((a) => a.unknown !== undefined);
+  const blocked =
+    readOnly || !!step?.unknown || !!step?.annotations.some((a) => a.unknown !== undefined);
   const [view, setView] = useState<SimulatorViewHandle | null>(null);
   const registerLiveView = useCallback((next: SimulatorViewHandle) => {
     setView(next);
@@ -41,7 +43,8 @@ export function useFoldSpreadCamera(step: DiagramStep | null, live: boolean) {
         // The inspector and live viewport have distinct hook lifetimes. A mode
         // change in the inspector must invalidate the viewport's queued orbit.
         if (
-          current() && queued() &&
+          current() &&
+          queued() &&
           state.diagramLoadId === loadId &&
           stored?.kind === 'fold-step' &&
           stored.render.mode === 'folded-flat' &&
@@ -62,28 +65,41 @@ export function useFoldSpreadCamera(step: DiagramStep | null, live: boolean) {
   }, [queue, live]);
   const onCamera = useCallback(
     (camera: FoldedFigureCamera) => {
-      if (
-        !live ||
-        blocked ||
-        flat?.presentation?.kind !== 'perspective'
-      )
-        return;
+      if (!live || blocked || flat?.presentation?.kind !== 'perspective') return;
       if (sameCamera(camera, flat.presentation.camera)) {
         queue.cancel();
         return;
       }
       queue.offer(withSpreadCamera(flat.presentation, camera));
     },
-    [live, blocked, flat, queue],
+    [live, blocked, flat, queue]
   );
   const actions = useMemo(() => {
-    if (!id || !flat || flat.spread?.kind !== 'connected' || flat.presentation?.kind !== 'perspective') return null;
+    if (
+      !id ||
+      !flat ||
+      flat.spread?.kind !== 'connected' ||
+      flat.presentation?.kind !== 'perspective'
+    )
+      return null;
     const presentation = flat.presentation;
     return buildDiagramLinkedPoseActions(
-      { render: flat, readOnly: blocked, busy, solutions: null, seeThrough: false, liveView: !!view },
+      {
+        render: flat,
+        readOnly: blocked,
+        busy,
+        solutions: null,
+        seeThrough: false,
+        liveView: !!view,
+      },
       {
         t,
-        setUpright: () => view?.setUpright(),
+        // Said and counted as every surface's Set Upright is: the view itself does neither.
+        setUpright: () => {
+          if (!view) return;
+          view.setUpright();
+          announceUprightSet(t);
+        },
         pose: (verb) => {
           queue.cancel();
           if (verb === 'spread-layers') {
@@ -98,7 +114,7 @@ export function useFoldSpreadCamera(step: DiagramStep | null, live: boolean) {
                 : DEFAULT_FOLDED_3D_CAMERA;
           void presentDiagramFoldStep(id, withSpreadCamera(presentation, camera));
         },
-      },
+      }
     ).filter((action) => !action.id.startsWith('show-'));
   }, [id, flat, blocked, busy, view, t, queue]);
   return { onCamera, registerLiveView, actions, cancelCamera: queue.cancel };

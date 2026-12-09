@@ -21,11 +21,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { divisionsPartsOf, type PicturePoint } from './annotationModel';
-import {
-  crossingsNear,
-  PICTURE_POINT_EPSILON,
-  type PicturePointKind,
-} from './pictureGeometry';
+import { crossingsNear, PICTURE_POINT_EPSILON, type PicturePointKind } from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
 import { insideXRay, xraySnap } from '../xray/xraySnap';
 
@@ -89,7 +85,8 @@ export function pictureSnapTarget(
       if (vertex && !inWindow(vertex.at)) candidates.push(vertex);
     }
     for (const at of xray.corners) {
-      if (Math.hypot(at[0] - point[0], at[1] - point[1]) <= radius) candidates.push({ at, kind: 'vertex' });
+      if (Math.hypot(at[0] - point[0], at[1] - point[1]) <= radius)
+        candidates.push({ at, kind: 'vertex' });
     }
   }
   // Equal parts on the page are equal on the paper only where the picture
@@ -99,8 +96,10 @@ export function pictureSnapTarget(
     // A circle's centre is a point the picture marks, as References' ring is
     // (17d): a ring lifted from a card snaps as the card's point did, and so
     // does one drawn by hand. A star's names a point as a ring does (Revision 3).
-    const kind: SnapTargetKind = annotation.kind === 'circle' || annotation.kind === 'star' ? 'point' : 'annotation';
-    for (const at of annotationSnapPoints(annotation, { divisionPoints })) candidates.push({ at, kind });
+    const kind: SnapTargetKind =
+      annotation.kind === 'circle' || annotation.kind === 'star' ? 'point' : 'annotation';
+    for (const at of annotationSnapPoints(annotation, { divisionPoints }))
+      candidates.push({ at, kind });
   }
   // In a window, the drawn lines' crossings with each other and with the edges it shows: the picture's own lines there
   // are the faces taken away.
@@ -119,7 +118,10 @@ export function pictureSnapTarget(
     if (distance > radius) continue;
     // Two targets on one point are one: the better kind of it is reported.
     const tie = best !== null && Math.abs(distance - bestDistance) <= PICTURE_POINT_EPSILON;
-    if (best === null || (tie ? TARGET_RANK[candidate.kind] > TARGET_RANK[best.kind] : distance < bestDistance)) {
+    if (
+      best === null ||
+      (tie ? TARGET_RANK[candidate.kind] > TARGET_RANK[best.kind] : distance < bestDistance)
+    ) {
       // A copy: what the caller does with it never reaches the picture's cache.
       best = { at: [candidate.at[0], candidate.at[1]], kind: candidate.kind };
       bestDistance = distance;
@@ -129,7 +131,10 @@ export function pictureSnapTarget(
 }
 
 /** The known annotations a snap reads, less the one it is ignoring. */
-export function annotationsOf(step: DiagramStep, { annotations, ignore }: SnapOptions): KnownDiagramAnnotation[] {
+export function annotationsOf(
+  step: DiagramStep,
+  { annotations, ignore }: SnapOptions
+): KnownDiagramAnnotation[] {
   return (annotations ?? step.annotations).filter(
     (annotation): annotation is KnownDiagramAnnotation =>
       isKnownAnnotation(annotation) && !annotation.hidden && annotation.id !== ignore
@@ -155,7 +160,11 @@ export function annotationSnapPoints(
       if (!divisionPoints) return [from, to];
       const parts = divisionsPartsOf(annotation);
       return Array.from({ length: parts + 1 }, (_, i): PicturePoint =>
-        i === 0 ? from : i === parts ? to : [from[0] + ((to[0] - from[0]) * i) / parts, from[1] + ((to[1] - from[1]) * i) / parts]
+        i === 0
+          ? from
+          : i === parts
+            ? to
+            : [from[0] + ((to[0] - from[0]) * i) / parts, from[1] + ((to[1] - from[1]) * i) / parts]
       );
     }
     case 'valley-line':

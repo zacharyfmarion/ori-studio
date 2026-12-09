@@ -150,7 +150,11 @@ export function layerSpreadControls(
       pressed,
       disabled,
       waiting,
-      hint: held ?? (waiting ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured') : undefined),
+      hint:
+        held ??
+        (waiting
+          ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
+          : undefined),
       run: () => {
         if (!disabled && !waiting && !pressed) choose(value);
       },
@@ -164,16 +168,26 @@ export function layerSpreadControls(
     disabled: hint !== undefined,
     hint,
     ...(valuesHeld !== undefined ? { valuesHeld } : {}),
-    kinds: SPREAD_KINDS.map((each) => choice(each, spreadKindLabel(each, t), each === spread.kind, kind, hint)),
+    kinds: SPREAD_KINDS.map((each) =>
+      choice(each, spreadKindLabel(each, t), each === spread.kind, kind, hint)
+    ),
     directions:
       spread.kind === 'depth'
         ? SPREAD_DIRECTIONS.map((toward) =>
-            choice(toward, spreadDirectionLabel(toward, t), toward === spread.toward, direction, valueHint)
+            choice(
+              toward,
+              spreadDirectionLabel(toward, t),
+              toward === spread.toward,
+              direction,
+              valueHint
+            )
           )
         : [],
     keeps:
       spread.kind === 'affine'
-        ? SPREAD_KEEPS.map((each) => choice(each, spreadKeepLabel(each, t), each === spread.keep, keep, valueHint))
+        ? SPREAD_KEEPS.map((each) =>
+            choice(each, spreadKeepLabel(each, t), each === spread.keep, keep, valueHint)
+          )
         : [],
   };
 }
@@ -189,9 +203,15 @@ export function spreadFailedReason(t: TFunction): string {
 }
 
 /** Whether a spread's own values — its sliders, pad and choices but its kind — can be changed now, and if not, why. */
-export function spreadValuesHold(controls: LayerSpreadControls): { disabled: boolean; hint?: string } {
+export function spreadValuesHold(controls: LayerSpreadControls): {
+  disabled: boolean;
+  hint?: string;
+} {
   const hint = controls.hint ?? controls.valuesHeld;
-  return { disabled: controls.disabled || controls.valuesHeld !== undefined, ...(hint !== undefined ? { hint } : {}) };
+  return {
+    disabled: controls.disabled || controls.valuesHeld !== undefined,
+    ...(hint !== undefined ? { hint } : {}),
+  };
 }
 
 /**
@@ -199,10 +219,16 @@ export function spreadValuesHold(controls: LayerSpreadControls): { disabled: boo
  * an amount as a fraction — of the kind it was dragged on, so it is dropped
  * on a spread switched to the other kind meanwhile — a skew, or an axis.
  */
-export function spreadSliderEdit(slider: SpreadSlider, kind: SpreadKind, value: number): LayerSpreadEdit {
+export function spreadSliderEdit(
+  slider: SpreadSlider,
+  kind: SpreadKind,
+  value: number
+): LayerSpreadEdit {
   switch (slider) {
-    case 'reveal-x': return { verb: 'spread-reveal-axis', axis: 0, value };
-    case 'reveal-y': return { verb: 'spread-reveal-axis', axis: 1, value };
+    case 'reveal-x':
+      return { verb: 'spread-reveal-axis', axis: 0, value };
+    case 'reveal-y':
+      return { verb: 'spread-reveal-axis', axis: 1, value };
     case 'amount':
       return { verb: 'spread-amount', amount: clampSpreadAmount(kind, value), kind };
     case 'skew':
@@ -234,7 +260,13 @@ export function spreadAmountSlider(kind: SpreadKind, amount: number): SpreadAmou
   const percent = (fraction: number) => Number((fraction * scale).toFixed(6));
   const min = Math.ceil(percent(SPREAD_AMOUNT_RANGE[kind].min));
   const max = Math.floor(percent(SPREAD_AMOUNT_RANGE[kind].max));
-  return { scale, min, max, step: 1, value: Math.min(max, Math.max(min, Math.round(percent(amount)))) };
+  return {
+    scale,
+    min,
+    max,
+    step: 1,
+    value: Math.min(max, Math.max(min, Math.round(percent(amount)))),
+  };
 }
 
 /** A kind's name, as its segment says it. */

@@ -95,7 +95,9 @@ describe('AnalyticsRuntimeProvider paper style sync', () => {
   it('registers both on mount, and again only when a name changes', () => {
     const client = makeFakeClient();
     act(() => root.render(createElement(AnalyticsRuntimeProvider, { client, children: null })));
-    expect(registered(client)).toEqual([{ paper_display_style: 'default', paper_export_style: 'linked' }]);
+    expect(registered(client)).toEqual([
+      { paper_display_style: 'default', paper_export_style: 'linked' },
+    ]);
 
     // A colour drag writes the store per move; while the name holds, nothing
     // is registered again.

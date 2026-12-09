@@ -1,11 +1,18 @@
 import { useMemo } from 'react';
-import { cpPatternStrokes, type CpPatternStrokes } from '../../cp-workspace/adapters/cpPatternStrokes';
+import {
+  cpPatternStrokes,
+  type CpPatternStrokes,
+} from '../../cp-workspace/adapters/cpPatternStrokes';
 import { cpCreaseStrokeWidthPx } from '../../cp-workspace/cpSizingScales';
 import { useFoldAngleDisplay } from '../../cp-workspace/foldAngle/useFoldAngleDisplay';
 import { DEFAULT_ORISTUDIO_CP_LINE_STYLE } from '../../lib/creasePatternViewport';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { FoldLetter } from '../engine/foldEngineWire';
-import { foldLetterLineColor, type FoldCreasePatternLines } from './foldCreasePatternLines';
+import {
+  FOLD_AUX_LINE_COLOR,
+  foldLetterLineColor,
+  type FoldCreasePatternLines,
+} from './foldCreasePatternLines';
 
 /**
  * How much wider the instruction is drawn than a crease: the step's own lines
@@ -41,7 +48,9 @@ export function foldPaneStrokeWidthPx(
   creases: FoldCreasePatternStrokes | null,
   frame: { ratio: number; widthBoost: number }
 ): number {
-  return creases ? cpCreaseStrokeWidthPx(creases.lineWidth, frame) : OVERLAY_STROKE_CSS * frame.ratio * frame.widthBoost;
+  return creases
+    ? cpCreaseStrokeWidthPx(creases.lineWidth, frame)
+    : OVERLAY_STROKE_CSS * frame.ratio * frame.widthBoost;
 }
 
 /**
@@ -59,15 +68,21 @@ export function useFoldCreasePatternStrokes(
   element: Element | null,
   themeKey: string
 ): FoldCreasePatternStrokes | null {
-  const lineStyle = useWorkspaceStore((state) => state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE);
+  const lineStyle = useWorkspaceStore(
+    (state) => state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE
+  );
   const lineWidth = useWorkspaceStore((state) => state.oristudioCpViewport.lineWidth ?? 1);
   const foldAngleDisplay = useFoldAngleDisplay();
   return useMemo(() => {
     if (!element || !lines) return null;
-    const groups = LETTERS.map((letter) => ({
-      color: foldLetterLineColor(letter),
-      segments: lines.instruction.filter((line) => line.letter === letter),
-    }));
+    // A crease to be left open (Collapse's) in Edit's auxiliary colour, under the folds.
+    const groups = [
+      { color: FOLD_AUX_LINE_COLOR, segments: lines.instruction.filter((line) => line.open) },
+      ...LETTERS.map((letter) => ({
+        color: foldLetterLineColor(letter),
+        segments: lines.instruction.filter((line) => !line.open && line.letter === letter),
+      })),
+    ];
     return cpPatternStrokes(
       lines.creases,
       element,

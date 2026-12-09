@@ -12,7 +12,11 @@
  */
 
 import type { WasmErrorEnvelope } from '../../engine/types';
-import { foldPathDigest, type FoldPathDigest, type FoldStateFingerprint } from '../document/foldDigest';
+import {
+  foldPathDigest,
+  type FoldPathDigest,
+  type FoldStateFingerprint,
+} from '../document/foldDigest';
 import type {
   FoldNodeReplay,
   FoldReplayProgress,
@@ -28,6 +32,7 @@ import {
 } from '../document/foldSequenceDocument';
 import { foldStepTree, pathTo } from '../document/foldStepTree';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
+import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type {
   FoldAnalysis,
@@ -43,7 +48,11 @@ import type {
  * creates (the slice's `base`), so a tool can fold it before anything is
  * saved. Never written; its id names nothing in a file.
  */
-export const FOLD_BLANK_SEQUENCE: FoldSequenceDocument = createFoldSequence(SQUARE_PAPER, '', () => 'fold-blank');
+export const FOLD_BLANK_SEQUENCE: FoldSequenceDocument = createFoldSequence(
+  SQUARE_PAPER,
+  '',
+  () => 'fold-blank'
+);
 
 /** What the engine said of a landed state, beside its handle. */
 export interface FoldStateDetails {
@@ -52,6 +61,13 @@ export interface FoldStateDetails {
   readonly report: FoldReport | null;
   /** What a compound fold of any family did, tagged by its family; absent for any other step. */
   readonly compound?: FoldCompoundReport;
+  /** What a 3D fold turned: the newest raised hinge the pane's default view tilts about. Absent for any other step. */
+  readonly spatial?: FoldSpatialFoldReport;
+  /**
+   * How the step moved the model frame when its plane came to the table
+   * (D5): the camera follows it. Absent for every other step.
+   */
+  readonly rebase?: FoldRigidMotion;
 }
 
 /**
@@ -60,11 +76,15 @@ export interface FoldStateDetails {
  * preview, a commit, or a step a compound family's own call landed — so a
  * compound fold of any family keeps its report wherever it landed.
  */
-export function foldStateDetailsOf(answer: Pick<FoldStepLanded, 'summary' | 'report' | 'compound'>): FoldStateDetails {
+export function foldStateDetailsOf(
+  answer: Pick<FoldStepLanded, 'summary' | 'report' | 'compound' | 'spatial' | 'rebase'>
+): FoldStateDetails {
   return {
     summary: answer.summary,
     report: answer.report,
     ...(answer.compound ? { compound: answer.compound } : {}),
+    ...(answer.spatial ? { spatial: answer.spatial } : {}),
+    ...(answer.rebase ? { rebase: answer.rebase } : {}),
   };
 }
 
@@ -82,6 +102,10 @@ export interface FoldSessionNode {
   readonly report: FoldReport | null;
   /** What a compound fold of any family did, once landed; absent for any other step. */
   readonly compound?: FoldCompoundReport;
+  /** What a 3D fold turned, once landed; absent for any other step. */
+  readonly spatial?: FoldSpatialFoldReport;
+  /** How the step re-based the model frame (D5), once landed; absent for every other step. */
+  readonly rebase?: FoldRigidMotion;
   /** Set when broken: the node that refused (null for the sheet) and the engine's code. */
   readonly refusal: FoldReplayRefusal | null;
 }
@@ -123,7 +147,11 @@ export interface FoldStepRequest {
  */
 export type FoldPendingStep =
   | { readonly status: 'idle' }
-  | { readonly status: 'working'; readonly request: FoldStepRequest; readonly parent: FoldEngineStateHandle }
+  | {
+      readonly status: 'working';
+      readonly request: FoldStepRequest;
+      readonly parent: FoldEngineStateHandle;
+    }
   | {
       readonly status: 'landed';
       readonly request: FoldStepRequest;
@@ -132,6 +160,8 @@ export type FoldPendingStep =
       readonly summary: FoldStateSummary;
       readonly report: FoldReport | null;
       readonly compound?: FoldCompoundReport;
+      readonly spatial?: FoldSpatialFoldReport;
+      readonly rebase?: FoldRigidMotion;
     }
   | {
       readonly status: 'refused';
@@ -212,11 +242,16 @@ export interface FoldSessionSnapshot {
 
 /** The node on screen: the cursor's step, or the sheet. */
 export function selectFoldCursorNode(snapshot: FoldSessionSnapshot): FoldSessionNode {
-  return snapshot.cursor === null ? snapshot.sheet : (snapshot.nodes.get(snapshot.cursor) ?? FOLD_PENDING_NODE);
+  return snapshot.cursor === null
+    ? snapshot.sheet
+    : (snapshot.nodes.get(snapshot.cursor) ?? FOLD_PENDING_NODE);
 }
 
 /** A step of the shown sequence — the sheet for null — or null for none. */
-export function selectFoldNode(snapshot: FoldSessionSnapshot, id: string | null): FoldSessionNode | null {
+export function selectFoldNode(
+  snapshot: FoldSessionSnapshot,
+  id: string | null
+): FoldSessionNode | null {
   return id === null ? snapshot.sheet : (snapshot.nodes.get(id) ?? null);
 }
 
@@ -232,7 +267,10 @@ export function selectFoldActivePath(snapshot: FoldSessionSnapshot): readonly st
 // Derivation
 
 /** Whether two handles name one state. */
-export function sameFoldState(a: FoldEngineStateHandle | null, b: FoldEngineStateHandle | null): boolean {
+export function sameFoldState(
+  a: FoldEngineStateHandle | null,
+  b: FoldEngineStateHandle | null
+): boolean {
   return a === b || (a !== null && b !== null && a.generation === b.generation && a.id === b.id);
 }
 
@@ -249,7 +287,9 @@ function sessionNode(
   previous: FoldSessionNode | undefined
 ): FoldSessionNode {
   if (replay.status === 'pending') {
-    return previous && previous.status !== 'pending' && previous.path === replay.path ? previous : FOLD_PENDING_NODE;
+    return previous && previous.status !== 'pending' && previous.path === replay.path
+      ? previous
+      : FOLD_PENDING_NODE;
   }
   const known = replay.state ? details(replay.state) : undefined;
   const node: FoldSessionNode = {
@@ -260,6 +300,8 @@ function sessionNode(
     summary: known?.summary ?? null,
     report: known?.report ?? null,
     ...(known?.compound ? { compound: known.compound } : {}),
+    ...(known?.spatial ? { spatial: known.spatial } : {}),
+    ...(known?.rebase ? { rebase: known.rebase } : {}),
     refusal: replay.refusal,
   };
   return previous && sameNode(previous, node) ? previous : node;
@@ -274,6 +316,8 @@ function sameNode(a: FoldSessionNode, b: FoldSessionNode): boolean {
     a.summary === b.summary &&
     a.report === b.report &&
     a.compound === b.compound &&
+    a.spatial === b.spatial &&
+    a.rebase === b.rebase &&
     a.refusal?.at === b.refusal?.at &&
     a.refusal?.code === b.refusal?.code
   );
@@ -305,7 +349,8 @@ export function foldProgressStillValid(
   progress: FoldReplayProgress<FoldEngineStateHandle>,
   document: FoldSequenceDocument
 ): FoldReplayProgress<FoldEngineStateHandle> {
-  if (progress.sequenceId !== document.id || progress.sheet.path !== foldSheetPath(document.paper)) return progress;
+  if (progress.sequenceId !== document.id || progress.sheet.path !== foldSheetPath(document.paper))
+    return progress;
   const tree = foldStepTree(document.steps);
   const steps = new Map<string, FoldNodeReplay<FoldEngineStateHandle>>();
   for (const node of document.steps) {
@@ -336,7 +381,9 @@ export function deriveFoldSessionNodes(
   previous: Pick<FoldSessionSnapshot, 'sheet' | 'nodes'> | null
 ): { sheet: FoldSessionNode; nodes: ReadonlyMap<string, FoldSessionNode> } {
   const samePaper = progress !== null && progress.sheet.path === foldSheetPath(document.paper);
-  const sheet = samePaper ? sessionNode(progress.sheet, details, previous?.sheet) : FOLD_PENDING_NODE;
+  const sheet = samePaper
+    ? sessionNode(progress.sheet, details, previous?.sheet)
+    : FOLD_PENDING_NODE;
   const steps = samePaper && progress.sequenceId === document.id ? progress.steps : null;
   const nodes = new Map<string, FoldSessionNode>();
   let unchanged = previous !== null && previous.nodes.size === document.steps.length;
@@ -378,7 +425,13 @@ export function foldLandedAhead(
     sequenceId: document.id,
     id,
     // Committed at this fingerprint: its `expect`, so `ok`.
-    replay: { status: 'ok', path: foldPathDigest(document.paper, path), state, fingerprint, refusal: null },
+    replay: {
+      status: 'ok',
+      path: foldPathDigest(document.paper, path),
+      state,
+      fingerprint,
+      refusal: null,
+    },
   };
 }
 
@@ -403,7 +456,8 @@ export function withLandedAhead(
   ahead: FoldLandedAhead | null,
   document: FoldSequenceDocument
 ): FoldReplayProgress<FoldEngineStateHandle> | null {
-  if (!progress || !ahead || ahead.loadId !== progress.loadId || ahead.sequenceId !== document.id) return progress;
+  if (!progress || !ahead || ahead.loadId !== progress.loadId || ahead.sequenceId !== document.id)
+    return progress;
   if (settlesLandedAhead(progress, ahead)) return progress;
   // The first commit gives the blank sequence an id: none of the progress's steps are its.
   const steps = new Map(progress.sequenceId === document.id ? progress.steps : []);
@@ -436,12 +490,19 @@ export function foldSessionProgress(
 
 /** `next`, or `previous` when it holds the same ids in the same order. */
 export function sameIds(previous: readonly string[], next: readonly string[]): readonly string[] {
-  return previous.length === next.length && previous.every((id, k) => id === next[k]) ? previous : next;
+  return previous.length === next.length && previous.every((id, k) => id === next[k])
+    ? previous
+    : next;
 }
 
 /** `next`, or `previous` when every field is the same. */
-export function sameProgress(previous: FoldSessionProgress, next: FoldSessionProgress): FoldSessionProgress {
-  return (Object.keys(next) as (keyof FoldSessionProgress)[]).every((key) => previous[key] === next[key])
+export function sameProgress(
+  previous: FoldSessionProgress,
+  next: FoldSessionProgress
+): FoldSessionProgress {
+  return (Object.keys(next) as (keyof FoldSessionProgress)[]).every(
+    (key) => previous[key] === next[key]
+  )
     ? previous
     : next;
 }

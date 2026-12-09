@@ -40,9 +40,7 @@ const BOX_PLEAT_HIDDEN_CAPABILITIES: readonly WorkspaceCapabilityId[] = [
   'file.exportStl',
 ];
 
-export function createBoxPleatCodec(
-  getClient: () => Promise<OristudioBpClient>
-): DesignKindCodec {
+export function createBoxPleatCodec(getClient: () => Promise<OristudioBpClient>): DesignKindCodec {
   return {
     async create() {
       const api = await getClient();

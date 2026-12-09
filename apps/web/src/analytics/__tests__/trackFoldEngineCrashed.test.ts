@@ -20,8 +20,17 @@ it('sends the reason, the outcome and the crash count, bucketed', () => {
   trackFoldEngineCrashed({ cause: 'worker_error', attempt: 3, outcome: 'gave_up' });
   trackFoldEngineCrashed({ cause: 'engine_poisoned', attempt: 4, outcome: 'gave_up' });
   expect(runtime.track.mock.calls).toEqual([
-    ['fold engine crashed', { reason: 'wasm_trap', outcome: 'recovered', restart_count_bucket: '<=1' }],
-    ['fold engine crashed', { reason: 'worker_error', outcome: 'gave_up', restart_count_bucket: '<=3' }],
-    ['fold engine crashed', { reason: 'engine_poisoned', outcome: 'gave_up', restart_count_bucket: '>3' }],
+    [
+      'fold engine crashed',
+      { reason: 'wasm_trap', outcome: 'recovered', restart_count_bucket: '<=1' },
+    ],
+    [
+      'fold engine crashed',
+      { reason: 'worker_error', outcome: 'gave_up', restart_count_bucket: '<=3' },
+    ],
+    [
+      'fold engine crashed',
+      { reason: 'engine_poisoned', outcome: 'gave_up', restart_count_bucket: '>3' },
+    ],
   ]);
 });

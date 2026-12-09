@@ -123,7 +123,10 @@ function FoldCards({ browser, style }: { browser: FoldBrowser; style: DiagramSty
   if (cards.status === 'empty') {
     return (
       <PullBrowserMessage
-        text={t('panels:diagram.fold.empty', 'Fold a step in Fold, and the sequence’s steps appear here.')}
+        text={t(
+          'panels:diagram.fold.empty',
+          'Fold a step in Fold, and the sequence’s steps appear here.'
+        )}
         action={{ label: t('panels:diagram.fold.openFold', 'Open Fold'), run: browser.openFold }}
       />
     );
@@ -149,14 +152,19 @@ function FoldCards({ browser, style }: { browser: FoldBrowser; style: DiagramSty
                         first: card.number ?? '',
                         last: card.through,
                       })
-                    : t('panels:diagram.fold.card', 'Step {{number}}', { number: card.number ?? '' })
+                    : t('panels:diagram.fold.card', 'Step {{number}}', {
+                        number: card.number ?? '',
+                      })
                   : card.kind === 'turn-over'
                     ? t('panels:diagram.fold.turnCard', 'Turn')
                     : t('panels:diagram.references.finished', 'Finished')
               }
               why={
                 card.step === null
-                  ? t('panels:diagram.fold.notLanded', 'Fold hasn’t folded this step, so it can’t be added yet.')
+                  ? t(
+                      'panels:diagram.fold.notLanded',
+                      'Fold hasn’t folded this step, so it can’t be added yet.'
+                    )
                   : undefined
               }
               inDiagram={browser.inDiagram.get(card.index) ?? null}
@@ -215,7 +223,10 @@ function joinHint(card: FoldBrowserCard, next: FoldBrowserCard, t: TFunction): s
         { first, next: after }
       );
     case 'repeat':
-      return t('panels:diagram.fold.joinRepeat', 'Join the Repeat with the steps it repeats, into one step.');
+      return t(
+        'panels:diagram.fold.joinRepeat',
+        'Join the Repeat with the steps it repeats, into one step.'
+      );
     default:
       return t(
         'panels:diagram.fold.joinMirror',
@@ -229,7 +240,8 @@ function joinHint(card: FoldBrowserCard, next: FoldBrowserCard, t: TFunction): s
 function browserTitle(browser: FoldBrowser, t: TFunction): string {
   const { anchor } = browser.state;
   const number = browser.anchorNumber;
-  if (number === null || anchor.kind === 'end') return t('panels:diagram.fold.titleEnd', 'Add from Fold');
+  if (number === null || anchor.kind === 'end')
+    return t('panels:diagram.fold.titleEnd', 'Add from Fold');
   if (anchor.kind === 'fill' && browser.anchorTakesFirst) {
     return t('panels:diagram.references.titleFill', 'Fill step {{number}}', { number });
   }
