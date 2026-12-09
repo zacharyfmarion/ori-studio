@@ -77,9 +77,10 @@ const LEAST_SCALE = 0.01;
  * window, never the window's empty part, and at Fill prints its paper as
  * large as the steps' either side of its run, as far as its room holds
  * (2026-12-09: before, as large as its room held).
- * `pack-10` (2026-12-09): a number by the drawing stands 4 mm over its ink
- * (`NUMBER_INK_GAP_MM`, 5 before), so its box keeps up to a millimetre less
- * room over its picture for it.
+ * `pack-10` (2026-12-09): a number by the drawing stands 4 mm from its ink
+ * (`NUMBER_INK_GAP_MM`, 5 before), so its box keeps less room over its
+ * picture for it: a millimetre less over a level top, more beside a slanted
+ * edge, which the number drops further down (2 mm at 45°).
  */
 export const PACKER_VERSION = 'pack-10';
 
