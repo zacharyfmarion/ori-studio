@@ -3,7 +3,7 @@
     "annotate": {
       "arrows": {
         "alt": "Annotate on a crane step: push arrows at both sides, curved fold arrows, and mountain and valley lines on the paper, with the tool rail at the left.",
-        "body": "An inside reverse fold on both flaps. Push arrows show where to press, and the mountain and valley lines show which way each crease goes.",
+        "body": "Ori Studio supports a wide range of annotation symbols for diagramming, with more on the way!",
         "title": "Arrows and lines"
       },
       "callouts": {
@@ -36,12 +36,12 @@
     "annotateBody": "Give the reader both a direction and a destination. Snap a valley or mountain arrow to the paper, mark where the crease belongs, and enlarge a small detail. For a flap hidden under another layer, add an X-ray window.",
     "annotateTitle": "Annotate a step",
     "boat": "Paper boat",
-    "boatDetail": "A rectangle opens into a boat with one last pull.",
+    "boatDetail": "Traditional origami boat",
     "box": "Origami box",
-    "boxDetail": "Flat folds establish the base. Angled views show how the walls stand up.",
+    "boxDetail": "Origami box design, showcasing Ori Studio’s ability to solve the layer ordering of 3D models",
     "crane": "Traditional crane",
     "craneAlt": "The final diagram step shows a pink paper crane with its wings open.",
-    "craneDetail": "Follow the reverse folds that shape the neck, tail and beak.",
+    "craneDetail": "The traditional origami crane",
     "craneStep": "Step 28 of 28",
     "description": "Create origami diagrams in your browser. Spread layers, annotate folds and capture 3D steps. Explore printable boat, box and crane examples.",
     "details": {
@@ -67,20 +67,19 @@
         "title": "Captions in your script"
       },
       "svg": "Every page on one sheet, with the text still text.",
-      "title": "From the first arrow to the print file",
+      "title": "From the first arrow to the final diagram",
       "turns": {
         "body": "Turns sit between steps, and their symbol prints in the gap.",
         "title": "Turn over and rotate"
       }
     },
     "examples": "Printable diagram examples",
-    "examplesLead": "Three diagrams laid out and exported in Ori Studio. Open one to see the result at print size.",
     "eyebrow": "Free origami diagram software",
     "features": "Diagram editor features",
     "featuresLead": "Every picture below is a capture from the editor.",
     "fileDetails": "{{steps}} steps · {{pages}} pages · PDF",
     "fold": {
-      "body": "Work the sequence out in the Fold workspace, on paper you fold with the pointer: valley and mountain folds, reverse folds, squashes, petal folds. Every step keeps its folded shape and its crease pattern, and each one is a diagram step waiting to be picked.",
+      "body": "Work the sequence out in the Fold workspace, digitally folding a model as you would with your hands. Every step keeps its folded shape and its crease pattern, and each one can be imported into the Diagram workspace with its annotations already drawn.",
       "import": {
         "alt": "Diagram’s Add from Fold window: a card for each fold of the bird base with its arrows and instruction, the first three selected.",
         "body": "In Diagram, choose the folds to bring across. Each arrives drawn, with its fold lines, arrows and instruction. Diagram also imports crease-pattern files and Defox projects.",
@@ -89,29 +88,30 @@
       "label": "From Fold to Diagram",
       "sequence": {
         "alt": "The Fold workspace: a strip of ten folding steps above a yellow petal-folded flap and its crease pattern, with the fold tools at the left.",
-        "body": "A bird base in the Fold workspace, which is in beta. The steps run along the top; below them, the paper as it stands at step 7 and the creases that got it there.",
+        "body": "The Fold workspace allows you to perform folding actions sequentially on paper — precreasing, mountain, valley, swivel, etc. all work like they would on a physical sheet of paper. This allows you to build up your model one step at a time and saves huge amounts of time spent drawing manual crease patterns for each step.",
         "title": "Fold the model"
       },
       "title": "Fold the model on screen first"
     },
-    "lead": "Start with a crease pattern or a folding sequence. Ori Studio draws each step from your model. Choose the view, add arrows and captions, then export a printable PDF.",
+    "lead": "Ori Studio allows you to draw professional diagrams without ever having to touch a vector graphics editor.",
     "openWeb": "Open on web",
     "pageTitle": "Free Origami Diagram Software | Ori Studio",
     "pose": {
       "crane": {
         "alt": "The pointed layers of a flat pink crane fan apart, first to one side and then to the other.",
-        "body": "The crane’s two wings overlap in a flat drawing. Change the direction of the spread to bring either wing into view.",
+        "body": "Spread can be applied to flat models too, showing the 3D form of the hidden layers to clearly visualize the current state of the figure.",
         "title": "Crane · 2D"
       },
+      "designedBy": "Designed by {{designer}}",
       "fan": {
         "alt": "A flat stack of pleats opens, then turns edge-on to show the zigzag folds of the fan.",
-        "body": "Open a stack of pleats, then turn the flat-folded fan in perspective. From the end, you can count the folds and follow their zigzag.",
+        "body": "You can capture a simulation as a step, allowing you to show complex collapses that are time-consuming to draw by hand.",
         "title": "Pleated fan · 2D"
       },
       "label": "Pose examples",
       "penguin": {
         "alt": "The penguin’s flippers lift away from its body as the view turns toward its side.",
-        "body": "Look under the penguin’s flipper. A little space between the layers reveals its lower edge. Turning the model shows where it joins the body.",
+        "body": "Spread can be applied to 3D folded figures, allowing for realistic visualization of complex models.",
         "title": "Penguin · 3D"
       },
       "play": "Play animation",
@@ -120,13 +120,9 @@
     "simulate": {
       "alt": "Kawasaki Rose, step 16, simulated at {{amount}}% folded.",
       "amount": "Fold amount",
-      "folded": "The four ridges form a pinwheel around the center. The white side of the paper peeks through the openings.",
-      "half": "Four ridges rise around the center. You can still trace each one back to its crease in the open sheet.",
-      "open": "Start with the rose crease pattern open. Four sets of creases meet around the small center square.",
-      "quarter": "The corners rise off the table as the paper starts to bend around the center.",
-      "threeQuarters": "The white underside comes into view between the ridges as the corners tuck in."
+      "caption": "This example shows part of the Kawasaki Rose collapse."
     },
-    "simulateBody": "In step 16 of the Kawasaki Rose, all four corners push inward around the center. Scrub through the collapse to see where the paper lifts. In the editor, you can turn the simulation and save the angle and fold amount as a diagram step.",
+    "simulateBody": "Ori Studio allows for simulating the collapse of a model and snapshotting the paper at any point in the simulation. This is incredibly useful for visualizing complex collapses.",
     "simulateTitle": "Capture a simulated fold",
     "spatial": {
       "box": {
@@ -141,9 +137,9 @@
       }
     },
     "spatialAlt": "Two angled views of the Kawasaki Rose collapse show how the center twists and the sides rise.",
-    "spatialBody": "A top view shows where a crease lands. A lower angle shows how high a wall stands or which way a pocket opens. Choose the angle for each step, especially when a flat sheet starts to take shape.",
+    "spatialBody": "A 3D step renders crisply at any angle, with perspective, ensuring that your diagram is as physically accurate as possible.",
     "spatialTitle": "Show a fold in 3D",
-    "spreadBody": "When two flaps share an outline, which one should the folder lift? Spread the layers of a flat fold to show them separately, or turn a 3D model until the flap is easy to see.",
+    "spreadBody": "Ori Studio allows for posing the folded figure at any angle, and provides methods for showing the 3D shape of hidden layers using ‘spread’.",
     "spreadTitle": "Pose the folded figure",
     "start": {
       "body": "The editor opens in your browser with nothing to install. An empty diagram offers a finished crane to open, if you would rather start from an example.",

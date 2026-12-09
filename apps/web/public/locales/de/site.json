@@ -3,7 +3,7 @@
     "annotate": {
       "arrows": {
         "alt": "Ein Kranich-Schritt in Annotieren: Eindrückpfeile auf beiden Seiten, gebogene Faltpfeile sowie Berg- und Talfaltlinien auf dem Papier, links die Werkzeugleiste.",
-        "body": "Ein innerer Gegenbruch an beiden Laschen. Eindrückpfeile zeigen, wo gedrückt wird, und die Berg- und Talfaltlinien, in welche Richtung jede Falte geht.",
+        "body": "Ori Studio unterstützt eine große Auswahl an Anmerkungssymbolen für Diagramme – und es kommen noch weitere hinzu!",
         "title": "Pfeile und Linien"
       },
       "callouts": {
@@ -36,12 +36,12 @@
     "annotateBody": "Wer nachfaltet, braucht eine Richtung und ein Ziel. Lass einen Tal- oder Bergfaltpfeil am Papier einrasten, markiere, wo die Falte hingehört, und vergrößere ein kleines Detail. Für eine Lasche, die unter einer anderen Lage verborgen ist, fügst du ein Röntgenfenster hinzu.",
     "annotateTitle": "Einen Schritt beschriften",
     "boat": "Papierboot",
-    "boatDetail": "Ein letzter Zug öffnet das gefaltete Rechteck zu einem Boot.",
+    "boatDetail": "Traditionelles Origami-Boot",
     "box": "Origami-Schachtel",
-    "boxDetail": "Flache Faltungen bilden den Boden. Schrägansichten zeigen, wie sich die Seitenwände aufrichten.",
+    "boxDetail": "Origami-Schachtel, die zeigt, wie Ori Studio die Lagenfolge von 3D-Modellen löst",
     "crane": "Traditioneller Kranich",
     "craneAlt": "Der letzte Schritt zeigt einen rosa Papierkranich mit geöffneten Flügeln.",
-    "craneDetail": "Sieh dir die Gegenbrüche an, die Hals, Schwanz und Schnabel formen.",
+    "craneDetail": "Der traditionelle Origami-Kranich",
     "craneStep": "Schritt 28 von 28",
     "description": "Erstelle Origami-Diagramme im Browser. Fächere Lagen auf, zeichne Faltpfeile und zeige Schritte in 3D. Entdecke druckbare Anleitungen für Boot, Schachtel und Kranich.",
     "details": {
@@ -67,20 +67,19 @@
         "title": "Beschriftungen in deiner Schrift"
       },
       "svg": "Alle Seiten auf einem Bogen, und der Text bleibt Text.",
-      "title": "Vom ersten Pfeil bis zur Druckdatei",
+      "title": "Vom ersten Pfeil bis zum fertigen Diagramm",
       "turns": {
         "body": "Wendungen stehen zwischen den Schritten, und ihr Symbol wird in die Lücke gedruckt.",
         "title": "Umdrehen und Drehen"
       }
     },
     "examples": "Faltanleitungen zum Ausdrucken",
-    "examplesLead": "Drei Diagramme, in Ori Studio gesetzt und exportiert. Öffne eines, um das Ergebnis in Druckgröße zu sehen.",
     "eyebrow": "Kostenlose Software für Origami-Faltanleitungen",
     "features": "Funktionen des Diagrammeditors",
     "featuresLead": "Jedes Bild unten ist eine Aufnahme aus dem Editor.",
     "fileDetails": "{{steps}} Schritte · {{pages}} Seiten · PDF",
     "fold": {
-      "body": "Erarbeite die Faltfolge im Arbeitsbereich Falten, auf Papier, das du mit dem Zeiger faltest: Tal- und Bergfalten, Gegenbrüche, Quetschfalten, Blütenblattfalten. Jeder Schritt behält seine gefaltete Form und sein Faltmuster, und jeder wartet nur darauf, als Diagrammschritt ausgewählt zu werden.",
+      "body": "Erarbeite die Faltfolge im Arbeitsbereich Falten, indem du das Modell digital faltest, wie du es mit den Händen tun würdest. Jeder Schritt behält seine gefaltete Form und sein Faltmuster, und jeder lässt sich mit bereits gezeichneten Anmerkungen in den Arbeitsbereich Diagramm importieren.",
       "import": {
         "alt": "Das Fenster „Aus Falten hinzufügen“ in Diagramm: eine Karte für jede Faltung der Vogelgrundform mit ihren Pfeilen und ihrer Anleitung, die ersten drei sind ausgewählt.",
         "body": "Wähle in Diagramm die Faltungen aus, die du übernehmen möchtest. Jede kommt fertig gezeichnet an, mit Faltlinien, Pfeilen und Anleitung. Diagramm importiert auch Faltmuster-Dateien und Defox-Projekte.",
@@ -89,29 +88,30 @@
       "label": "Von Falten zu Diagramm",
       "sequence": {
         "alt": "Der Arbeitsbereich Falten: eine Leiste mit zehn Faltschritten über einer gelben, als Blütenblattfalte gefalteten Lasche und ihrem Faltmuster, links die Faltwerkzeuge.",
-        "body": "Eine Vogelgrundform im Arbeitsbereich Falten, der noch in der Beta ist. Die Schritte laufen oben entlang; darunter das Papier, wie es bei Schritt 7 aussieht, und die Falten, die dorthin geführt haben.",
+        "body": "Im Arbeitsbereich Falten führst du Faltschritte nacheinander am Papier aus – Vorfalten, Berg-, Tal- und Schwenkfalten usw. funktionieren wie bei einem echten Blatt Papier. So baust du dein Modell Schritt für Schritt auf und sparst enorm viel Zeit, die sonst für das Zeichnen eines Faltmusters zu jedem Schritt draufginge.",
         "title": "Das Modell falten"
       },
       "title": "Das Modell zuerst am Bildschirm falten"
     },
-    "lead": "Beginne mit einem Faltmuster oder einer Faltfolge. Ori Studio zeichnet jeden Schritt anhand deines Modells. Wähle die Ansicht, ergänze Pfeile und Beschriftungen und exportiere ein PDF zum Ausdrucken.",
+    "lead": "Mit Ori Studio zeichnest du professionelle Diagramme, ohne jemals ein Vektorgrafikprogramm anfassen zu müssen.",
     "openWeb": "Im Browser öffnen",
     "pageTitle": "Kostenlose Software für Origami-Faltanleitungen | Ori Studio",
     "pose": {
       "crane": {
         "alt": "Die spitzen Lagen eines flachen rosa Kranichs fächern sich auf, erst zur einen, dann zur anderen Seite.",
-        "body": "In einer flachen Zeichnung überlappen sich die beiden Flügel des Kranichs. Ändere die Richtung der Auffächerung, um den einen oder den anderen Flügel sichtbar zu machen.",
+        "body": "Die Auffächerung funktioniert auch bei flachen Modellen: Sie zeigt die 3D-Form der verdeckten Lagen, sodass der aktuelle Zustand der Figur klar zu sehen ist.",
         "title": "Kranich · 2D"
       },
+      "designedBy": "Entworfen von {{designer}}",
       "fan": {
         "alt": "Ein flacher Stapel von Falten öffnet sich und dreht sich dann auf die Kante, sodass die Zickzackfalten des Fächers zu sehen sind.",
-        "body": "Öffne einen Stapel von Zickzackfalten und drehe den flach gefalteten Fächer dann in der Perspektive. Vom Ende her kannst du die Falten zählen und ihrem Zickzack folgen.",
+        "body": "Du kannst eine Simulation als Schritt festhalten und so komplexe Faltvorgänge zeigen, die von Hand nur mühsam zu zeichnen wären.",
         "title": "Faltfächer · 2D"
       },
       "label": "Beispiele für Posen",
       "penguin": {
         "alt": "Die Flügel des Pinguins heben sich vom Körper ab, während sich die Ansicht zu seiner Seite dreht.",
-        "body": "Schau unter den Flügel des Pinguins. Etwas Abstand zwischen den Lagen legt seine Unterkante frei. Drehst du das Modell, siehst du, wo er am Körper ansetzt.",
+        "body": "Die Auffächerung lässt sich auf 3D-gefaltete Figuren anwenden und macht komplexe Modelle realistisch sichtbar.",
         "title": "Pinguin · 3D"
       },
       "play": "Animation abspielen",
@@ -120,13 +120,9 @@
     "simulate": {
       "alt": "Kawasaki-Rose, Schritt 16, simuliert, zu {{amount}} % gefaltet.",
       "amount": "Faltgrad",
-      "folded": "Die vier Grate bilden ein Windrad um die Mitte. Durch die Öffnungen blitzt die weiße Seite des Papiers hervor.",
-      "half": "Vier Grate erheben sich um die Mitte. Jeder lässt sich noch zu seiner Faltlinie im offenen Blatt zurückverfolgen.",
-      "open": "Beginne mit dem offenen Faltmuster der Rose. Vier Gruppen von Faltlinien treffen sich um das kleine Quadrat in der Mitte.",
-      "quarter": "Die Ecken heben sich vom Tisch, während sich das Papier um die Mitte zu biegen beginnt.",
-      "threeQuarters": "Zwischen den Graten wird die weiße Unterseite sichtbar, während sich die Ecken nach innen legen."
+      "caption": "Dieses Beispiel zeigt einen Teil des Zusammenfaltens der Kawasaki-Rose."
     },
-    "simulateBody": "In Schritt 16 der Kawasaki-Rose werden alle vier Ecken um die Mitte nach innen gedrückt. Fahre mit dem Regler durch das Zusammenfalten, um zu sehen, wo sich das Papier hebt. Im Editor kannst du die Simulation drehen und Winkel und Faltgrad als Diagrammschritt speichern.",
+    "simulateBody": "Ori Studio kann das Zusammenfalten eines Modells simulieren und das Papier an jedem beliebigen Punkt der Simulation festhalten. Das ist enorm hilfreich, um komplexe Faltvorgänge anschaulich zu machen.",
     "simulateTitle": "Eine simulierte Faltung festhalten",
     "spatial": {
       "box": {
@@ -141,9 +137,9 @@
       }
     },
     "spatialAlt": "Zwei Ansichten der Kawasaki-Rose zeigen, wie sich die Mitte dreht und sich die Seiten aufrichten.",
-    "spatialBody": "Eine Draufsicht zeigt, wo eine Falte landet. Ein flacherer Blickwinkel zeigt, wie hoch eine Wand steht oder in welche Richtung sich eine Tasche öffnet. Wähle den Blickwinkel für jeden Schritt, besonders wenn ein flaches Blatt Form annimmt.",
+    "spatialBody": "Ein 3D-Schritt wird aus jedem Winkel gestochen scharf und perspektivisch dargestellt, damit dein Diagramm physikalisch so genau wie möglich ist.",
     "spatialTitle": "Eine Faltung in 3D zeigen",
-    "spreadBody": "Wenn zwei Laschen denselben Umriss haben, welche soll man dann anheben? Fächere die Lagen einer flachen Faltung auf, um sie getrennt zu zeigen, oder drehe ein 3D-Modell, bis die Lasche gut zu sehen ist.",
+    "spreadBody": "Mit Ori Studio kannst du die gefaltete Figur in jedem Winkel zeigen, und mit der „Auffächerung“ machst du die 3D-Form verdeckter Lagen sichtbar.",
     "spreadTitle": "Die gefaltete Figur ausrichten",
     "start": {
       "body": "Der Editor öffnet sich im Browser, ohne dass du etwas installieren musst. Ein leeres Diagramm bietet einen fertigen Kranich zum Öffnen an, falls du lieber mit einem Beispiel beginnst.",
