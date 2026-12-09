@@ -2,19 +2,16 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cameraUniforms } from '@treemaker/origami-simulator';
-import { floorTransform, paperFloorSource } from '../../../paper3d/paperFloor';
-import {
-  FOLD_TOP_VIEW,
-  foldOrbitRotation,
-  type FoldOrbitAngles,
-} from '../../../fold/canvas/placed/foldPlacedCamera';
-import { FOLD_FLOOR_SIDE, FoldFloor } from './FoldFloor';
+import { floorTransform, paperFloorSource } from '../../paper3d/paperFloor';
+import { roomRotation, type OrbitAngles } from '../../paper3d/roomCamera';
+import { PAPER_FLOOR_SIDE, PaperFloor } from './PaperFloor';
 
 /**
- * The floor's layer in Fold's 3D pane (`implementation-plans/fold-3d-hold-still.md`,
- * L31–L34): its square placed outside React, one write of its style each time
- * a painted frame moves the floor and none when one does not; hidden where no
- * floor is drawn; nothing anyone presses or reads.
+ * The floor's layer (`implementation-plans/fold-3d-hold-still.md`, L31–L34),
+ * laid on a pane as Fold's 3D pane lays it: its square placed outside React,
+ * one write of its style each time a painted frame moves the floor and none
+ * when one does not; hidden where no floor is drawn; nothing anyone presses
+ * or reads.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,10 +19,17 @@ import { FOLD_FLOOR_SIDE, FoldFloor } from './FoldFloor';
 /** The pane's box, CSS px, that the frame (twice as many device px) is stretched over. */
 const BOX = { width: 800, height: 600 };
 
+/**
+ * The top view: the orbit at its home, whose room is the display's own, the
+ * eye straight down. Fold names it `FOLD_TOP_VIEW`, which the shared
+ * components may not import (`implementation-plans/pose-floor-rotation.md`, L17).
+ */
+const TOP_VIEW: OrbitAngles = { yaw: 0, pitch: 0, roll: 0 };
+
 /** A frame's camera as the core builds one, and the room its orbit turns. */
-function frameAt(angles: FoldOrbitAngles) {
+function frameAt(angles: OrbitAngles) {
   const camera = cameraUniforms({ ...angles, zoom: 1.2 }, [0, 0, 0], 260, 1600, 1200, [12, -8]);
-  return { camera, room: foldOrbitRotation(angles) };
+  return { camera, room: roomRotation(angles) };
 }
 
 let root: Root | null = null;
@@ -53,10 +57,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('FoldFloor', () => {
+describe('PaperFloor', () => {
   it('writes its square’s style once for each painted frame that moves the floor, and never for one that leaves it', () => {
     const source = paperFloorSource();
-    act(() => root?.render(<FoldFloor floor={source} />));
+    act(() => root?.render(<PaperFloor floor={source} ground="pane" />));
     const plane = host!.querySelector<HTMLElement>('[data-fold-floor-plane]')!;
     // The counter is the test's: the app keeps none.
     const observer = new MutationObserver(() => undefined);
@@ -77,8 +81,8 @@ describe('FoldFloor', () => {
     // Where the last frame shows it: its matrix onto the pane's box, and its fade.
     const shown = source.shown()!;
     expect(plane.style.display).toBe('block');
-    expect(plane.style.width).toBe(`${FOLD_FLOOR_SIDE}px`);
-    expect(plane.style.transform).toBe(floorTransform(shown, BOX, FOLD_FLOOR_SIDE));
+    expect(plane.style.width).toBe(`${PAPER_FLOOR_SIDE}px`);
+    expect(plane.style.transform).toBe(floorTransform(shown, BOX, PAPER_FLOOR_SIDE));
     expect(plane.style.opacity).toBe(String(shown.opacity));
     // The worker's redraw of the same frame, a late frame of a camera since passed, one never asked: no write.
     source.painted(frames.at(-1)!.camera);
@@ -86,7 +90,7 @@ describe('FoldFloor', () => {
     source.painted(frameAt({ yaw: 2, pitch: -1, roll: 0 }).camera);
     expect(writes()).toBe(0);
     // Turned to the top view: hidden in one write, and nothing more while the eye stays there.
-    const top = frameAt(FOLD_TOP_VIEW);
+    const top = frameAt(TOP_VIEW);
     source.asked(top.camera.rotation, top.room, -90);
     source.painted(top.camera);
     expect(writes()).toBe(1);
@@ -97,8 +101,9 @@ describe('FoldFloor', () => {
   });
 
   it('is the pane’s ground and nothing anyone presses, reads or reaches by keyboard', () => {
-    act(() => root?.render(<FoldFloor floor={paperFloorSource()} />));
+    act(() => root?.render(<PaperFloor floor={paperFloorSource()} ground="pane" />));
     const floor = host!.querySelector<HTMLElement>('[data-fold-floor]')!;
+    expect(floor.dataset.ground).toBe('pane');
     expect(floor.getAttribute('aria-hidden')).toBe('true');
     expect(floor.querySelector('[role], [tabindex], button, input')).toBeNull();
   });

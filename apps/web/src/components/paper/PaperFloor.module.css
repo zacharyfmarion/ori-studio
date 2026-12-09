@@ -1,5 +1,6 @@
 /*
- * The floor in Fold's 3D pane (FoldFloor.tsx): the pane's ground, and on it
+ * The floor under a folded model in 3D (PaperFloor.tsx). Laid on a pane
+ * (`data-ground="pane"`, Fold's 3D pane), it is the pane's ground, and on it
  * the room's floor, a square placed by a `matrix3d` each frame. What it shows
  * is a disc as wide as the square, which fades to nothing over its outer 40%:
  * a faint fill and a grid, both the text's colour mixed thin, so either theme

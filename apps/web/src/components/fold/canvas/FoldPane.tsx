@@ -7,7 +7,7 @@ import {
 } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
 import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
-import { FoldFloor } from './FoldFloor';
+import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
 import { FoldRotateRingsOver } from './FoldRotateRings';
@@ -242,7 +242,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
       layer: (
         <>
           {spreadRenderer && <FoldPaperBitmap canvasRef={bitmapRef} />}
-          {leavingFloor && <FoldFloor floor={leavingFloor} />}
+          {leavingFloor && <PaperFloor floor={leavingFloor} ground="pane" />}
         </>
       ),
       ...(spreadRenderer
