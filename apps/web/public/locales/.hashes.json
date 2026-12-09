@@ -7249,7 +7249,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14501,7 +14504,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21755,7 +21761,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28574,7 +28583,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35393,7 +35405,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -42645,7 +42660,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -49897,7 +49915,10 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -56716,6 +56737,9 @@
     "tools:fold.rotate.spin": "b9e96ae52a7b",
     "tools:fold.rotate.spinTitle": "de2b54edea9c",
     "tools:fold.steps.rotate3dLook": "b6b15050162c",
-    "tools:fold.steps.rotate3dTurn": "9c8193577ec2"
+    "tools:fold.steps.rotate3dTurn": "9c8193577ec2",
+    "panels:diagram.pose.turnHint": "007b89694f3e",
+    "panels:diagram.pose.turnModel": "b6345d8050a2",
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
   }
 }
