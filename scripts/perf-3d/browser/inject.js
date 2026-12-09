@@ -245,7 +245,8 @@
    * A drag at `hz` along a Lissajous path about `at` (default the element's
    * centre) for `ms`: button 0 orbits a 3D step, button 1 with buttons 4 pans;
    * `hover` moves with no button. `pauseAt`/`pauseMs` hold the pointer still,
-   * button down, partway through.
+   * button down, partway through. `shiftKey` holds Shift through it, which
+   * makes a drag in Pose's 3D view a roll.
    */
   P.drag = async ({
     selector,
@@ -261,6 +262,7 @@
     at = null,
     pauseAt = null,
     pauseMs = 0,
+    shiftKey = false,
   }) => {
     const el = P.element(selector);
     const r = el.getBoundingClientRect();
@@ -268,7 +270,7 @@
     const cy = at ? at[1] : r.top + r.height / 2;
     const costs = [];
     const tDown = now();
-    if (!hover) fire(el, 'pointerdown', cx, cy, { button, buttons });
+    if (!hover) fire(el, 'pointerdown', cx, cy, { button, buttons, shiftKey });
     const t0 = now();
     let x = cx;
     let y = cy;
@@ -289,12 +291,14 @@
         const t = pauseAt !== null && elapsed >= pauseAt + pauseMs ? elapsed - pauseMs : elapsed;
         x = cx + ampX * Math.sin((2 * Math.PI * t) / periodX);
         y = cy + ampY * Math.sin((2 * Math.PI * t) / periodY);
-        costs.push(fire(el, 'pointermove', x, y, { button: -1, buttons: hover ? 0 : buttons }));
+        costs.push(
+          fire(el, 'pointermove', x, y, { button: -1, buttons: hover ? 0 : buttons, shiftKey })
+        );
       };
       ticker.postMessage('start');
     });
     const tUp = now();
-    if (!hover) fire(el, 'pointerup', x, y, { button, buttons: 0 });
+    if (!hover) fire(el, 'pointerup', x, y, { button, buttons: 0, shiftKey });
     return { tDown, tUp, end: [x, y], moves: costs.length, paused, moveCost: P.stat(costs) };
   };
   /** A drag along exact points, one move every `stepMs`: the same camera every time. */

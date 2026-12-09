@@ -6,8 +6,8 @@ import {
   type FoldPaneDisplay,
 } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
-import type { FoldFloorBinding } from '../../../fold/canvas/placed/foldFloor';
-import { FoldFloor } from './FoldFloor';
+import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
+import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
 import { FoldRotateRingsOver } from './FoldRotateRings';
@@ -138,7 +138,7 @@ export interface FoldPaneProps {
      * (`useFoldPlacedPane`'s `floor`): mounted under the moved picture,
      * which then carries no ground of its own; null otherwise.
      */
-    floor?: FoldFloorBinding | null;
+    floor?: PaperFloorBinding | null;
     orbit: () => CpSurfaceOrbit | null;
     onCanvas: (canvas: HTMLCanvasElement | null) => void;
     picture: PaperPanePictureHost;
@@ -242,7 +242,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
       layer: (
         <>
           {spreadRenderer && <FoldPaperBitmap canvasRef={bitmapRef} />}
-          {leavingFloor && <FoldFloor floor={leavingFloor} />}
+          {leavingFloor && <PaperFloor floor={leavingFloor} ground="pane" />}
         </>
       ),
       ...(spreadRenderer

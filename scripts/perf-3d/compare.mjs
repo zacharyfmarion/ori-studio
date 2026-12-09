@@ -35,6 +35,9 @@ const max = (xs) => {
 };
 const rows = (r, phase) => r.phases?.[phase]?.rows ?? [];
 const diagram = (r) => r.phases?.diagram ?? {};
+/** The diagram phase's roll rows and their control (none on a run from before them). */
+const poseRoll = (r) => diagram(r).poseRoll ?? [];
+const poseRollControl = (r) => diagram(r).poseRollControl ?? [];
 const perSecond = (row) => (row.frames ? (row.frames.during / row.activeMs) * 1000 : 0);
 const glRow = (r, k) => rows(r, 'gl')[k];
 /** The `rings` phase's rows of one kind: `noTool`, `orbit`, `ringDrag` or `hover` (none of the last two on a build without the rings). */
@@ -501,6 +504,63 @@ const BROWSER = [
     'Pose drag resting 800 ms, button down: longest block during',
     'ms',
     (r) => diagram(r).poseRest?.[0]?.main.blocksDuring.longestMs,
+  ],
+  // A roll (Shift-drag) and the same drag's plain orbit, its control, in turn
+  // (browser.mjs): a roll turns the model on Pose's floor, which measures the
+  // paper again each frame where an orbit reuses its height.
+  [
+    'Diagram',
+    'Pose roll (Shift-drag): presented frames a second',
+    'fps',
+    (r) => median(poseRoll(r).map((x) => x.present.fps)),
+  ],
+  [
+    'Diagram',
+    'Pose roll: worker frame',
+    'ms',
+    (r) => median(poseRoll(r).map((x) => x.worker?.renderAvgMs)),
+  ],
+  [
+    'Diagram',
+    'Pose roll: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(poseRoll(r).map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Diagram',
+    'Pose roll: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(poseRoll(r).map(blockedPerSecond)),
+  ],
+  [
+    'Diagram',
+    'Pose roll control (no Shift): presented frames a second',
+    'fps',
+    (r) => median(poseRollControl(r).map((x) => x.present.fps)),
+  ],
+  [
+    'Diagram',
+    'Pose roll control: a pointer move on the main thread (mean)',
+    'ms',
+    (r) => median(poseRollControl(r).map((x) => x.driver?.moveCost?.mean)),
+  ],
+  [
+    'Diagram',
+    'Pose roll control: main thread in blocks over 12 ms',
+    'ms/s',
+    (r) => median(poseRollControl(r).map(blockedPerSecond)),
+  ],
+  [
+    'Diagram',
+    'Pose roll less its control: frames a second',
+    'fps',
+    (r) => less(poseRoll(r), poseRollControl(r), (x) => x.present.fps),
+  ],
+  [
+    'Diagram',
+    'Pose roll less its control: a pointer move (mean)',
+    'ms',
+    (r) => less(poseRoll(r), poseRollControl(r), (x) => x.driver?.moveCost?.mean),
   ],
   [
     'Diagram',

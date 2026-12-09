@@ -2,9 +2,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
-import type { FoldFloorPlacement } from '../../../fold/canvas/placed/foldFloor';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import type { FloorPlacement } from '../../../paper3d/paperFloor';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
 
 /**
@@ -87,7 +87,7 @@ function layerOf(
 
 /** A floor as the pane's source tells it: `show` moves it, or hides it with null. */
 function floorOf() {
-  let shown: FoldFloorPlacement | null = null;
+  let shown: FloorPlacement | null = null;
   const listeners = new Set<() => void>();
   return {
     shown: () => shown,
@@ -95,14 +95,14 @@ function floorOf() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    show: (next: FoldFloorPlacement | null) => {
+    show: (next: FloorPlacement | null) => {
       shown = next;
       for (const listener of listeners) listener();
     },
   };
 }
 
-const PLACEMENT: FoldFloorPlacement = {
+const PLACEMENT: FloorPlacement = {
   homography: [1, 0, 0, 0, 1, 0, 0, 0, 1],
   width: 100,
   height: 100,

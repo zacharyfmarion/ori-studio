@@ -66,15 +66,16 @@ function baseOf(convention) {
 
 /**
  * The convention of a checkout's orbit angles, from the text of its
- * `foldPlacedCamera.ts`: Facing you named the camera its orbit turns from
- * `FACING`, and main, before it and again from stage 5, names it `FACE_ON`.
- * Text that names neither is refused rather than guessed.
+ * `foldPlacedCamera.ts`, and of the `paper3d/roomCamera.ts` that `FACE_ON`
+ * later moved to (`lib.mjs`, `orbitConvention`): Facing you named the camera
+ * its orbit turns from `FACING`, and main, before it and again from stage 5,
+ * names it `FACE_ON`. Text that names neither is refused rather than guessed.
  */
 export function orbitConventionOf(source) {
   if (/\bconst FACING\b/.test(source)) return 'facing';
   if (/\bconst FACE_ON\b/.test(source)) return 'table';
   throw new Error(
-    'foldPlacedCamera.ts names neither FACING nor FACE_ON: the bench cannot tell what its orbit angles mean'
+    'foldPlacedCamera.ts and roomCamera.ts name neither FACING nor FACE_ON: the bench cannot tell what its orbit angles mean'
   );
 }
 

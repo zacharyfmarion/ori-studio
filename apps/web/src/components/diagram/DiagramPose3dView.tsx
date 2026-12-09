@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrbitView } from '@treemaker/origami-simulator';
+import type { CameraUniforms, OrbitView } from '@treemaker/origami-simulator';
 import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import {
@@ -16,8 +16,12 @@ import {
   folded3dWindowRenderSettings,
   folded3dWindowView,
 } from '../../paper3d/folded3dWindow';
-import { useFolded3dMeshRuntime } from '../../paper3d/useFolded3dMeshRuntime';
+import {
+  useFolded3dMeshRuntime,
+  type Folded3dMeshFrameSource,
+} from '../../paper3d/useFolded3dMeshRuntime';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/useDiagramLinkedPose';
+import { usePoseFloor } from '../../diagram/capture/usePoseFloor';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramPaperStyle } from '../../diagram/pictures/diagramPaperStyle';
 import { cameraDegrees } from '../../diagram/pictures/cameraDegrees';
@@ -32,6 +36,7 @@ import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry'
 import { sameCamera } from '../../diagram/capture/poseController';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { usePreparedSpatialMesh } from '../../cp-workspace/folded/useSpatialFoldedMesh';
+import { PaperFloor } from '../paper/PaperFloor';
 import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStage';
 
 /**
@@ -46,6 +51,9 @@ import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStag
  * step's annotations ghosted (`ghost`) while the view shows the camera they
  * were drawn at — the capture's frame is found on the view by
  * `folded3dCaptureFrame`. A turn away hides them: they belong to that picture.
+ * Under it, Fold's floor where the table is (`usePoseFloor`), a layer on the
+ * stage that no frame or capture has
+ * (`implementation-plans/pose-floor-rotation.md`, section 4).
  *
  * Where the worker cannot draw — no WebGL2 there — `fallback` (the captured
  * picture) is shown instead, and the toolbar's named views still turn it.
@@ -90,9 +98,15 @@ export function DiagramPose3dView({
   const { mesh: spatialMesh } = usePreparedSpatialMesh(view.model, view.aux, !!spread);
   const mesh = spreadDrawn ? spatialMesh : legacyMesh;
   const amount = spread?.amount ?? 0;
+  // The floor under the model, laid on the stage under the canvas: never in a frame or a capture.
+  const floor = usePoseFloor(mesh, amount);
   const present = useCallback(
-    (bitmap: ImageBitmap) => viewportRef.current?.presentBitmap(bitmap),
-    []
+    (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => {
+      viewportRef.current?.presentBitmap(bitmap);
+      // In the task that presents the frame: the floor moves with the paper, never ahead of it.
+      floor.painted(camera, drawn);
+    },
+    [floor]
   );
   const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({
     mesh,
@@ -138,6 +152,11 @@ export function DiagramPose3dView({
 
   const pushCamera = useCallback(
     (orbit: OrbitView, width: number, height: number) => {
+      // A step's camera has no roll of its own: a Shift-drag or the cube's
+      // ring is kept in its orientation, so what is captured is what is shown.
+      const kept = withRollAbsorbed(orbit);
+      // The floor first, from that kept camera, so the frame this camera paints finds it asked (L4).
+      floor.ask(orbit, kept);
       // The frame is the model's bounding sphere, as in Edit's window and in
       // the captured scene (`folded3dSceneCamera`), so the two agree.
       setCamera(
@@ -145,9 +164,6 @@ export function DiagramPose3dView({
         width,
         height
       );
-      // A step's camera has no roll of its own: a Shift-drag or the cube's
-      // ring is kept in its orientation, so what is captured is what is shown.
-      const kept = withRollAbsorbed(orbit);
       const shown: FoldedFigureCamera = kept.orient
         ? { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom, orient: kept.orient }
         : { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom };
@@ -156,7 +172,7 @@ export function DiagramPose3dView({
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
       onCamera(shown);
     },
-    [setCamera, onCamera, showDegrees]
+    [floor, setCamera, onCamera, showDegrees]
   );
   // A new stored camera (the view rested and was captured, or an undo) is the
   // view's own: the next push says whether the view still shows it.
@@ -170,6 +186,10 @@ export function DiagramPose3dView({
   }, [ghost, size, frameRadius, style]);
 
   const live = mesh !== null && status !== 'error';
+  // Down, the stage and its canvas give way to the picture, and the floor goes with them.
+  useLayoutEffect(() => {
+    if (!live) floor.hide();
+  }, [floor, live]);
   useEffect(
     () =>
       live && registerLiveView
@@ -182,6 +202,7 @@ export function DiagramPose3dView({
   return (
     <DiagramPoseStage
       status={status}
+      under={<PaperFloor floor={floor.layer} ground="stage" />}
       ghost={ghostMarkup && atStored && size ? { markup: ghostMarkup, ...size } : null}
       yaw={yaw}
       pitch={pitch}

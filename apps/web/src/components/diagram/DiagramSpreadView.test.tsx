@@ -87,6 +87,13 @@ it('uses the captured artwork only once idle and decoded, keeping the live canva
   expect(final()).not.toBeNull();
 });
 
+it('lays nothing under its canvas: Fold’s floor is the 3D view’s alone (pose-floor-rotation)', async () => {
+  await show();
+  expect(host.querySelector('[data-status="ready"] canvas')).not.toBeNull();
+  expect(host.querySelector('[data-under]')).toBeNull();
+  expect(host.querySelector('[data-fold-floor]')).toBeNull();
+});
+
 it('reveals half a unit for a drag of 5.5% of the smaller viewport dimension', async () => {
   await show();
   const stage = host.querySelector<HTMLElement>('[data-reveal]')!;

@@ -2,6 +2,9 @@
 // phases compare two checkouts at these rotations, so the conversion is
 // tested here rather than trusted from a pixel run (`npm run test:scripts`).
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   CAMERA_ORBITS,
@@ -163,4 +166,31 @@ test('a checkout’s convention is read from its foldPlacedCamera.ts', () => {
   );
   // This checkout's own: main's frame again since Hold still's stage 5, its cameras reached by drags.
   assert.equal(orbitConvention(REPO_ROOT), 'table');
+});
+
+test('a checkout’s convention is read where FACE_ON is, before and after it moved to roomCamera.ts', (t) => {
+  const CAMERA = 'apps/web/src/fold/canvas/placed/foldPlacedCamera.ts';
+  const ROOM = 'apps/web/src/paper3d/roomCamera.ts';
+  const checkout = (files) => {
+    const repo = mkdtempSync(join(tmpdir(), 'perf-3d-convention-'));
+    t.after(() => rmSync(repo, { recursive: true, force: true }));
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), text);
+    }
+    return repo;
+  };
+  // Main before Pose shared the room's camera: FACE_ON in foldPlacedCamera.ts, and no roomCamera.ts.
+  const before = checkout({ [CAMERA]: 'const FACE_ON: Mat3 = viewRotation(0, 0);' });
+  assert.equal(orbitConvention(before), 'table');
+  // After: foldPlacedCamera.ts imports it from roomCamera.ts, which defines it.
+  const after = checkout({
+    [CAMERA]: "import { FACE_ON } from '../../../paper3d/roomCamera';",
+    [ROOM]: 'export const FACE_ON: Mat3 = viewRotation(0, 0);',
+  });
+  assert.equal(orbitConvention(after), 'table');
+  // Facing you's stages 1–4, from before the move.
+  const facing = checkout({ [CAMERA]: 'const FACING: Mat3 = viewRotation(0, -Math.PI / 2);' });
+  assert.equal(orbitConvention(facing), 'facing');
+  assert.throws(() => orbitConvention(checkout({ [ROOM]: '' })), /is .* a checkout/);
 });

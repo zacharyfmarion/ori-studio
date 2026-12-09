@@ -14,7 +14,7 @@ import {
   type Folded3dMeshFrameSource,
   type Folded3dMeshStatus,
 } from '../../../paper3d/useFolded3dMeshRuntime';
-import { FoldFloor } from './FoldFloor';
+import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldRotateRingsUnder, type FoldRotateRingsProps } from './FoldRotateRings';
 
@@ -32,7 +32,7 @@ import { FoldRotateRingsUnder, type FoldRotateRingsProps } from './FoldRotateRin
  * canvas, and this view only counts as shown. Until the worker's answer is
  * in, nothing is drawn and the pane shows its loading mark.
  *
- * Under the paper, the floor (`FoldFloor`, `implementation-plans/fold-3d-hold-still.md`,
+ * Under the paper, the floor (`PaperFloor`, `implementation-plans/fold-3d-hold-still.md`,
  * L31) carries the pane's ground, and the Rotate tool's far rings, while they
  * are up, are drawn over it: the paper's canvas is clear over them, its frames
  * clear transparent where there is no paper (`FoldPlacedBitmap`).
@@ -61,7 +61,7 @@ export function FoldPlacedPaper({
   return (
     <>
       {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}
-      <FoldFloor floor={layer.floor} />
+      <PaperFloor floor={layer.floor} ground="pane" />
       {rings && <FoldRotateRingsUnder {...rings} />}
       <FoldPlacedBitmap layer={layer} overRings={!!rings} />
     </>

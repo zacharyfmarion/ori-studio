@@ -61,7 +61,11 @@
 //             `oristudio:perf-3d` switch this driver sets)
 //   diagram   From Fold... -> Finished -> Add step (3 times); Pose open; Pose
 //             orbit (3 s); a drag that rests with the button down; release;
-//             the stored picture after a fixed Pose drag; Pages zoom and scroll
+//             the stored picture and Pose's own canvas after a fixed Pose drag
+//             that keeps the floor in view, and the floor's layer there; Pose
+//             again from that camera: a roll (Shift-drag, 3 s) beside the same
+//             drag's plain orbit, its control, three of each in turn; Pages
+//             zoom and scroll
 //
 // --control <group> skips the fill-mask draws of one group in every frame
 // (the group after that many stencil-1 clears, `gl-shim.js`), so a pixel run
@@ -262,6 +266,18 @@ const measure = (name, run, opts) =>
     ([n, r, o]) => window.__perf3d.measure(n, () => window.__perf3d[r.fn](r.args), o),
     [name, run, opts]
   );
+/**
+ * Pose's floor as its layer shows it (`PaperFloor` on the 3D view's stage,
+ * `implementation-plans/pose-floor-rotation.md`): `shown` while it is drawn,
+ * with its opacity. Null on a build with no floor in Pose.
+ */
+const poseFloor = () =>
+  page.$eval(POSE, (canvas) => {
+    const plane = canvas.closest('[data-under]')?.querySelector('[data-fold-floor-plane]');
+    if (!plane) return null;
+    const shown = plane.style.display === 'block';
+    return { shown, opacity: shown ? Number(plane.style.opacity) : 0 };
+  });
 const sleep = (ms) => page.waitForTimeout(ms);
 /**
  * With --max-load, a phase starts only once the 1-minute load is at or under
@@ -1256,12 +1272,18 @@ await phase('diagram', async (entry) => {
   );
   await settle(1000, 2000);
   const pose = { selector: POSE };
+  // Pose's floor before and after each of these two rows, so a run shows they
+  // were timed with it in view (`implementation-plans/pose-floor-rotation.md`,
+  // Lane 6): `poseOrbitFloor` and `poseRestFloor`.
+  const orbitFloor = await poseFloor();
   entry.poseOrbit = await repeat(
     3,
     'pose orbit',
     () => ({ fn: 'drag', args: { ...pose, ms: 3000, ampX: 150, ampY: 60 } }),
     { canvas: POSE, tailMs: 3500 }
   );
+  entry.poseOrbitFloor = { before: orbitFloor, after: await poseFloor() };
+  const restFloor = await poseFloor();
   entry.poseRest = await repeat(
     1,
     'pose drag resting 800 ms with the button down',
@@ -1271,6 +1293,7 @@ await phase('diagram', async (entry) => {
     }),
     { canvas: POSE, tailMs: 3500 }
   );
+  entry.poseRestFloor = { before: restFloor, after: await poseFloor() };
   // The stored picture after a fixed drag from the view cube's Front, as the
   // Steps view paints it. The control ends the drag a pixel further (0.01 rad),
   // to show the diff sees a change in the stored picture too.
@@ -1284,7 +1307,11 @@ await phase('diagram', async (entry) => {
     const r = el.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];
   });
-  const points = Array.from({ length: 17 }, (_, k) => [box[0] + 5 * k, box[1] - 2 * k]);
+  // Down the stage: from Front, level with the table, the eye rises 0.32 rad
+  // above it, so Pose's floor is in view through the drag and at its end. (Up
+  // the stage, as before pose-floor-rotation, the eye went under the table,
+  // where no floor is drawn: a run from before it poses another picture.)
+  const points = Array.from({ length: 17 }, (_, k) => [box[0] + 5 * k, box[1] + 2 * k]);
   if (controlled) points.push([points.at(-1)[0] + 1, points.at(-1)[1]]);
   await page.evaluate((args) => window.__perf3d.dragPath(args), {
     selector: POSE,
@@ -1292,6 +1319,17 @@ await phase('diagram', async (entry) => {
     stepMs: 16,
   });
   await settle(1500, 3000);
+  // Pose's own canvas there, and the floor's layer under it. The floor is in
+  // neither picture, so both compare with a build that has no floor. The
+  // canvas shows the worker's bitmap (`bitmaprenderer`): its width and height
+  // stay 300 by 150, so the size is the PNG's own (its header).
+  const canvas = Buffer.from(
+    await page.$eval(POSE, (c) => c.toDataURL('image/png').split(',')[1]),
+    'base64'
+  );
+  writeFileSync(join(out, 'pixels', 'diagram-pose-canvas.png'), canvas);
+  entry.poseCanvas = { size: [canvas.readUInt32BE(16), canvas.readUInt32BE(20)] };
+  entry.poseFloor = await poseFloor();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const picture = `${STEP_CARD}[data-step-id="${posed}"] ${PREVIEW}`;
   await page.waitForSelector(picture, { timeout: 60_000 });
@@ -1303,6 +1341,45 @@ await phase('diagram', async (entry) => {
   }));
   writeFileSync(join(out, 'pixels', 'diagram-pose-picture.png'), Buffer.from(png.data, 'base64'));
   entry.posePicture = { size: [png.width, png.height] };
+  // A roll, and the same drag's plain orbit as its control, in turn. A roll
+  // turns the model on the floor, so the floor measures the paper again each
+  // frame where an orbit reuses its height
+  // (`implementation-plans/pose-floor-rotation.md`, section 4). In Pose again,
+  // from the camera the fixed drag stored, which has the floor in view; after
+  // the stored picture, so the orient a roll leaves never reaches it.
+  await page.evaluate(
+    async ([card, canvas]) => {
+      const P = window.__perf3d;
+      const t0 = performance.now();
+      document.querySelector(card).querySelector('button[title="Adjust Pose"]').click();
+      for (let i = 0; i < 1200 && !P.presentsOn(canvas, t0).length; i++) await P.sleep(25);
+    },
+    [`${STEP_CARD}[data-step-id="${posed}"]`, POSE]
+  );
+  await settle(1000, 2000);
+  entry.poseRollFloor = await poseFloor();
+  entry.poseRoll = [];
+  entry.poseRollControl = [];
+  const rollDrag = { ...pose, ms: 3000, ampX: 150, ampY: 60 };
+  for (let k = 1; k <= 3; k++) {
+    const roll = await measure(
+      `pose roll ${k}`,
+      { fn: 'drag', args: { ...rollDrag, shiftKey: true } },
+      { canvas: POSE, tailMs: 3500 }
+    );
+    entry.poseRoll.push({ ...roll, floor: await poseFloor() });
+    await settle();
+    entry.poseRollControl.push(
+      await measure(
+        `pose roll control ${k}`,
+        { fn: 'drag', args: rollDrag },
+        { canvas: POSE, tailMs: 3500 }
+      )
+    );
+    await settle();
+  }
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await settle(1000, 2000);
   // Pages: open (the tab takes a real press), then zoom (ctrl+wheel) and scroll (wheel), 3 s each.
   const t0 = await page.evaluate(() => performance.now());
   await page.getByRole('tab', { name: 'Pages' }).click();

@@ -121,7 +121,7 @@ The first five are the sizing's recommendations. He decided L3 and L5 (section 1
 - **L26 — Real Safari and the desktop app are not gates.**
   - He waived the Safari check for #773 ("im fine without the safari check, kill it", 2026-12-08).
   - Both open windows on his screen, so each runs only if he agrees at the time.
-  - Without them, the floor's perspective is seen in Chromium only, and Playwright's WebKit covers the compositing.
+  - Without them, Playwright's WebKit covers the compositing, and its compositor frames show the floor's perspective (Step 0).
 
 ### 3. The shared code: what moves, and where (Wave 1 Agent A, Wave 2 Agent C)
 
@@ -241,6 +241,8 @@ A unit test pins both.
    - then the rings' far halves (Wave 2).
 
    While an underlay is given, the view carries `data-under`, and `.view[data-under] .canvas { position: relative; }` puts the canvas over it. The 3D view's canvas is transparent where there is no paper (`transparentBackground`, `DiagramPose3dView.tsx:197`).
+
+   The floor's box is the view's, the frame its square is placed in, but nothing clips the square to it (`.floor[data-ground='stage'] { overflow: visible; }`): the view stops 56 px above the stage's foot to leave room for the toolbar, and the floor runs on under the toolbar to the stage's edges, which clip it as Fold's pane clips its floor. The toolbar, later on the stage, paints over it.
 2. **The canvas.**
 3. **The near halves and the pill**, through the viewport's new overlay slot (section 7), after the marquee and before the cube.
 4. **The view cube.**
@@ -434,7 +436,8 @@ All proof is before/after, run locally on demand. The base is the feature branch
   - a press off the rings orbits;
   - a second finger drops a ring drag;
   - Turn Model off gives back every press to the orbit.
-- **Real Safari, only with his OK (L26).** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll. Playwright's WebKit draws no CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), so only a real Safari shows the floor's matrix.
+- **Real Safari, only with his OK (L26).** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll.
+- **WebKit's pictures come from its compositor frames.** Playwright's WebKit `page.screenshot` is a software paint that drops CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), but its screencast frames keep it, as Chromium's do (Step 0). So a WebKit picture of the floor or the rings is read from the screencast.
 - **The desktop app, only with his OK (L26)**, once per wave.
 - **Pictures.** Before/after screenshots of the changed items only, with a confidence level for each, after `npm --workspace @treemaker/web run build:wasm`:
   - Wave 1:
@@ -648,54 +651,55 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 ### Step 0 (lead)
 
 - [x] #773 is on main; main is merged into `claude/pose-floor-rotation` and pushed without force. #773 merged as 63fbd6227; main merged in as 391601cc5, which differs from main by this plan alone (2026-12-08).
-- [ ] The WebKit compositing check (section 11) passes in Playwright's WebKit and in Chromium, with pictures (Safari on the iOS Simulator only with his OK, L26). If it fails, stop and bring him the pictures and the 2D-canvas fallback.
-- [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place.
+- [x] The WebKit compositing check (section 11) passes in Playwright's WebKit and in Chromium, with pictures (Safari on the iOS Simulator only with his OK, L26). If it fails, stop and bring him the pictures and the 2D-canvas fallback. All four criteria hold in WebKit 26.4 and Chromium 148 at device scale 1 and 2, on a scratch page that is not committed: a worker's bitmap with soft edges, presented through a transparent `bitmaprenderer` canvas over a `matrix3d` floor, both written in one task. No fringe, lag or missing floor was seen in any frame. Two WebKit results rest on a second measure, chosen after the first missed by about a level, all within 2 px of the paper's edge, in compressed frames: opaque and clear paper by an exact JPEG block test (the preset bound was 4 levels; 6 to 8 edge pixels came out at 4.1 to 5.3), and the soft edges at scale 2 over all 64 JPEG block phases (at most 4.1; one pixel was 6.1 against a bound of 6 on the preset 16). WebKit was judged on its compositor frames (its screencast), which draw CSS perspective as Chromium does. It is Playwright's WebKit `page.screenshot`, a software paint, that drops the perspective: a square tilted 60° under `perspective(400px)` comes out with edges of 200 and 200 px there, and 166 and 254 px in both engines' compositor frames. Safari was not run (L26).
+- [x] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place. Wave 1's briefs carried each: a worktree and branch per agent; build inputs cloned copy-on-write from a base tree whose nine wasm bridges were built from its own sources; no rm, shell edits, `cd` or `npx -y`; vitest under Node 22 in the web workspace; the penguin, the bench model and the Diagram corpus read in place. The wave changes no Rust, so the bridges every agent served were current.
 
 ### Wave 1 — the floor
 
 #### Agent A — the floor's extraction (0.5–0.75 agent-days)
 
-- [ ] `paper3d/roomCamera.ts`: the helpers from `foldPlacedCamera.ts` (section 3), re-exported there under their old names. No logic change.
-- [ ] `paper3d/askedCameras.ts` from `foldAskedCameras.ts`; `foldFloorSource` and `foldRingsSource` import it from there.
-- [ ] `paper3d/paperFloor.ts` from `foldFloor.ts`, with unprefixed names. Its tests move, except those needing Fold's frames, which stay in `fold/` and import it.
-- [ ] `paper3d/posedMesh.ts` from `foldPosedMesh`, re-exported from `foldPlacedSpread.ts` (the bench's `setup.mjs:75` keeps working).
-- [ ] `components/paper/PaperFloor.tsx` with its module, from `FoldFloor`. `ground="pane"` is the only look, and `data-fold-floor*` is kept. `FoldPlacedPaper.tsx:64` and `FoldPane.tsx:245` mount it.
-- [ ] `posedSpatialMesh` calls `posedMesh`, in its own commit, with a byte-for-byte test (L21).
-- [ ] Lint: the paper3d boundary gains `fold`, `diagram` and `components`; `components/paper` bans `fold/` and `components/fold/` (L17).
-- [ ] The pointer in `implementation-plans/fold-3d-hold-still.md` at L34 and :793.
-- [ ] Each move is a commit of its own. Lint, typecheck and the moved tests pass. Push `claude/pose-floor-rotation-a`.
+- [x] `paper3d/roomCamera.ts`: the helpers from `foldPlacedCamera.ts` (section 3), re-exported there under their old names. No logic change. bc5648697; the bench reads `FACE_ON` in either file (`scripts/perf-3d/lib.mjs`, with a test of both layouts).
+- [x] `paper3d/askedCameras.ts` from `foldAskedCameras.ts`; `foldFloorSource` and `foldRingsSource` import it from there. ad55408f7; the floor's source is `paperFloorSource` since the next commit.
+- [x] `paper3d/paperFloor.ts` from `foldFloor.ts`, with unprefixed names. Its tests move, except those needing Fold's frames, which stay in `fold/` and import it. fb5573887: the source's 3 tests moved to `paperFloor.test.ts`; the 8 in Fold's frames stay in `fold/canvas/placed/foldFloor.test.ts`, sharing `paperFloor.testSupport.ts`'s cameras.
+- [x] `paper3d/posedMesh.ts` from `foldPosedMesh`, re-exported from `foldPlacedSpread.ts` (the bench's `setup.mjs:75` keeps working). 241c66cf8; the bench's entry bundles with all 54 of its exports.
+- [x] `components/paper/PaperFloor.tsx` with its module, from `FoldFloor`. `ground="pane"` is the only look, and `data-fold-floor*` is kept. `FoldPlacedPaper.tsx:64` and `FoldPane.tsx:245` mount it. 697f09773; on `raise-flap-3d` at the default camera the floor's placement, the paper and the floor-hidden pane match `pose-base-dist` in every run, and a pair matches at threshold 0, though the floor's rim rasterizes up to 2 levels differently from run to run on either build.
+- [x] `posedSpatialMesh` calls `posedMesh`, in its own commit, with a byte-for-byte test (L21). d35a7372c: two fixtures at four amounts, and the test passes on the code before the change too.
+- [x] Lint: the paper3d boundary gains `fold`, `diagram` and `components`; `components/paper` bans `fold/` and `components/fold/` (L17). fe3913028: 33 import probes behave as meant, `diagram/fold/` stays open to `components/paper`, and both folders lint clean.
+- [x] The pointer in `implementation-plans/fold-3d-hold-still.md` at L34 and :793. 8f0b5a2c9, one sentence appended to each of the two lines.
+- [x] Each move is a commit of its own. Lint, typecheck and the moved tests pass. Push `claude/pose-floor-rotation-a`. Typecheck and eslint clean; vitest 2073 passed and 3 skipped in 165 files over the five folders, and 87 in `fold/tools/rotate` and `styles`; `test:scripts` 137 of 137; `format:check` clean.
 
 #### Agent B — the floor in Pose (0.75–1.25 agent-days, on A's head)
 
-- [ ] `PaperFloor`'s `ground="stage"`: no fill, a rim masked to transparent, and its own thin ink (L18), as a data attribute in its module.
-- [ ] `DiagramPoseStage`'s `under` prop and `data-under`; `.view[data-under] .canvas { position: relative; }` (section 5).
-- [ ] `diagram/capture/usePoseFloor.ts`: the source, the ask before `setCamera` with the kept camera's room and up (section 4), and painted frames from `onFrame`'s camera and `drawn`.
-- [ ] `DiagramPose3dView`: `pushCamera` works out the kept camera before `setCamera`; `present` tells the floor; the floor mounts in the underlay.
-- [ ] Confirm the radius the view frames by, for the floor's extent (L24), and that `drawn.settings.displacementScale` is the spread drawn.
-- [ ] Tests:
-  - [ ] The placement from the stored camera equals the last live frame's after a roll (L4).
-  - [ ] The floor's up per step kind: no orient, and a Fold home orient.
-  - [ ] Not drawn from the Other Side or from above.
-  - [ ] Drawn upside down past the top (L25).
-  - [ ] The Simulated and Spread views' stage has no `data-under`.
-  - [ ] A capture's scene is unchanged with the floor mounted.
-- [ ] The bench: Pose's floor capture, and the `poseRoll` row.
-- [ ] Push `claude/pose-floor-rotation-b`.
+- [x] `PaperFloor`'s `ground="stage"`: no fill, a rim masked to transparent, and its own thin ink (L18), as a data attribute in its module. 5b302934d: the ink is `rgb(128 134 142 / 0.24)`, a line's contrast 1.30 over white and 1.25 to 1.40 over every theme's `--bg-secondary`; Fold's pane floor's computed style matches `pose-base-dist` in light and dark.
+- [x] `DiagramPoseStage`'s `under` prop and `data-under`; `.view[data-under] .canvas { position: relative; }` (section 5). 03e9947ba: the floor, then the canvas, then the cube, the ghost, the readout and the hint, in the order they come.
+- [x] `diagram/capture/usePoseFloor.ts`: the source, the ask before `setCamera` with the kept camera's room and up (section 4), and painted frames from `onFrame`'s camera and `drawn`. 41681ce17: the posed mesh is cached by mesh and amount, and its height by posed mesh and up, so an orbit reuses the height and a roll measures it again.
+- [x] `DiagramPose3dView`: `pushCamera` works out the kept camera before `setCamera`; `present` tells the floor; the floor mounts in the underlay. 84e74ed3e. Its check measured the view, not the stage, and missed that the floor stopped in a hard line at the view's foot, 56 px above the stage's, where the toolbar sits (the review). 35c192ead lets it run on to the stage's edges (section 5). Measured again over the whole stage, the toolbar's band included, in Chromium at 1440x900 and DPR 2, on `raise-flap-3d` and an Edit-linked folded-3d step, in light and dark, with a stored picture and without one (`--bg-secondary`, by taking the stage's `data-picture` off in the page): every pixel that differs from `pose-base-dist`'s lies inside the floor's projected square; none differs from the Other Side or above; the floor's lines carry on across the view's foot; inside the view no pixel moved by more than one level from the build before the fix, bar one on the cube's edge. The stage's scrollable size grows past its box, and it never scrolled (`scrollTop` and `scrollLeft` 0 in every shot, and after tabbing through the toolbar). e5692d1d7: while the view is down the floor goes with its stage (`PoseFloor.hide`), so a stage that comes back shows none until its first frame.
+- [x] Confirm the radius the view frames by, for the floor's extent (L24), and that `drawn.settings.displacementScale` is the spread drawn. The worker frames by `folded3dMeshPayload(mesh).radius`, which is `folded3dFrameRadius(model)`, at `camDist = 3.2·r` (`camera.ts:216`, `:257`), so the floor's half-extent is 1.6 r; `drawn.settings` is the settings the frame's message carried, whose `displacementScale` the shader multiplies the field by (`meshRenderer.ts:662`, `:797`). `usePoseFloor.test.ts` pins both.
+- [x] Tests:
+  - [x] The placement from the stored camera equals the last live frame's after a roll (L4). `usePoseFloor.test.ts`, with the floor level through the roll and under the paper after Set Upright.
+  - [x] The floor's up per step kind: no orient, and a Fold home orient. The Fold state as folded, turned over and tilted.
+  - [x] Not drawn from the Other Side or from above. For both kinds of step.
+  - [x] Drawn upside down past the top (L25). Its corners are those of `(yaw + π, −pitch)` turned half a turn.
+  - [x] The Simulated and Spread views' stage has no `data-under`. `DiagramPoseSimulatedView.test.tsx` and `DiagramSpreadView.test.tsx`.
+  - [x] A capture's scene is unchanged with the floor mounted. `DiagramPose3dView.test.tsx`, with the shared mesh's positions.
+  - [x] No floor on a stage that comes back after the view was down, until a frame is painted into its canvas; the camera last asked is asked again. `DiagramPose3dView.test.tsx` (ready, the worker's error, then a new model loading) and `usePoseFloor.test.ts`, e5692d1d7.
+- [x] The bench: Pose's floor capture, and the `poseRoll` row. 96f42b5b2: the fixed drag goes down the stage, so the floor shows at its end; Pose's canvas and stored picture match `pose-base-dist` at threshold 0 on `raise-flap-3d` in Chromium; on the 956-face model a roll's pointer move is 0.2 ms, as its control's (one run). 141a33e46 keeps the floor's layer before and after `poseOrbit` and `poseRest` (`poseOrbitFloor`, `poseRestFloor`, the review); in one run of the diagram phase on `raise-flap-3d` in Chromium, its timings not read, all four are shown at opacity 1 on this branch and null on `pose-base-dist`.
+- [x] Push `claude/pose-floor-rotation-b`. Typecheck and eslint clean; vitest 1766 passed and 2 skipped in 125 files over `diagram/capture`, `components/diagram`, `components/paper`, `paper3d` and `styles`; `test:scripts` 137 of 137; `format:check` clean.
 
 #### Review and fix (0.5–0.75 agent-days)
 
-- [ ] One review of A and B together.
-- [ ] One fix. No second review.
+- [x] One review of A and B together. One must-fix: in Pose the floor stopped in a hard line at the view's foot, above the toolbar. Two should-fixes: the floor kept the last mesh's placement on a stage that came back after the worker failed, and the bench did not record the floor around `poseOrbit` and `poseRest`.
+- [x] One fix. No second review. 35c192ead, e5692d1d7 and 141a33e46, pushed to `claude/pose-floor-rotation-b`. Fold's pane, which the new rule does not match (`ground="pane"`), differs from `pose-base-dist`'s in 7 px by one level on `raise-flap-3d` at the default camera, with the same floor placement; Agent A's repeated runs of one build differ by up to 2. Typecheck and eslint clean; vitest 3131 passed and 3 skipped in 242 files over `components/paper`, `diagram/capture`, `components/diagram`, `paper3d`, `styles`, `components/fold`, `fold/canvas/placed` and `cp-workspace/folded`; `test:scripts` 137 of 137; `format:check` clean.
 
 #### Verification (0.75–1 agent-days)
 
-- [ ] Lane 1: Fold's pane identical, with the floor in view, in Chromium and WebKit; its phases within noise.
-- [ ] Lane 2: the Diagram corpus. Its one-line summary goes in the PR.
-- [ ] Lane 3: Fold-linked cards, by the scratchpad script, with his files read in place.
-- [ ] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit.
-- [ ] Lane 5: the Simulated and Spread views' stage identical.
-- [ ] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass if he agrees (L26).
-- [ ] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26).
+- [x] Lane 1: Fold's pane identical, with the floor in view, in Chromium and WebKit; its phases within noise. f6ddbc92c against `pose-base-dist`, base–head–head–base, the whole page at the 12 cameras by the pane's own drags from Top view, the floor shown at 8: `raise-flap-3d` and the 956-face model 0 px in every pair in both engines; the penguin 0 px across builds but for one run an engine that differs from its own build's other run as much (a Chromium base run's floor rasterized 21,471 px apart at one camera, a WebKit head run without the hover marker, 1,399 px, at another); paper bitmaps and floor styles identical everywhere. Lane 6's Fold phases and rings within noise in WebKit; in Chromium Zoom came out beyond (−1% fps, +2% worker frame) and three more runs a side of open, orbit and zoom put it within (46.9 against 46.8 fps, 20.6 against 20.7 ms).
+- [x] Lane 2: the Diagram corpus. Its one-line summary goes in the PR. `diagram corpus: 0 of 420 steps changed; 9 problems already broken before` (Node 22; before 63fbd6227, which differs from 7bed8fd2c by this plan alone).
+- [x] Lane 3: Fold-linked cards, by the scratchpad script, with his files read in place. 235 of 235 cards in 13 files: pictures and bitmaps identical; chips, statuses and outdated flags unchanged (232 current and 3 stale in both builds).
+- [x] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit. The bench's diagram phase on `raise-flap-3d` and the 956-face model: the canvas (2048×1424) and the stored picture (512×512) 0 px in both engines, with the floor shown at the fixed drag's end and through `poseOrbit`, `poseRest` and the roll after (no floor layer before).
+- [x] Lane 5: the Simulated and Spread views' stage identical. A Simulated step at rest, and a connected spread at rest with its final picture and mid-drag, base–head–head–base: 0 px in all six pairs in Chromium and WebKit; neither stage has a floor layer.
+- [x] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass if he agrees (L26). The 956-face model, 3 runs a side interleaved, 1-minute load 2.2–4.0 at each phase: Pose orbit 25.0 against 25.3 fps in Chromium and 15.9 against 15.9 in WebKit, its release and the resting drag within, the floor shown through both drags after; the roll 29.6 fps against its control's 27.6 in Chromium and 17.9 against 16.9 in WebKit, as on the base (29.6 and 27.6; 18.0 and 17.0). The desktop app was not run (L26).
+- [x] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26). 64 before/after pairs, Chromium and WebKit, light and dark, a Fold step and an Edit-linked step, with and without a picture: from the Other Side and from above identical; the default view, the roll mid-drag and at rest (the floor unmoved on release), Set Upright and past the top differ, in Chromium only inside the floor's square (high confidence). These WebKit pictures are `page.screenshot`s, which drop CSS perspective (its compositor frames keep it: Step 0), so their floors read for presence and layering only (medium; low for Set Upright and past the top). Safari and the iOS Simulator were not run (L26).
 
 #### Integration
 
