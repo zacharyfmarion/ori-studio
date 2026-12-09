@@ -49,8 +49,8 @@ import {
 } from '../tools/foldToolState';
 import type { FoldExtentMode } from '../tools/precrease/precreaseExtent';
 import { isLineTool, isSinkTool, isVertexTool, type FoldKeyLabel } from '../tools/foldToolCatalog';
-import { SWIVEL_TARGET_FROM } from '../tools/vertex/vertexInputs';
-import { nearestDirection, squashAimable, swivelFoldPick } from '../tools/vertex/vertexStep';
+import { FOLD_SWIVEL_INPUT_DEFAULT, SWIVEL_TARGET_FROM } from '../tools/vertex/vertexInputs';
+import { nearestDirection, squashAimable } from '../tools/vertex/vertexStep';
 import { swivelReachesNothing } from '../tools/vertex/swivelReach';
 import type { FoldVertexWindowView } from '../tools/vertex/vertexToolWindow';
 import { boundsOf } from './foldCanvasGeometry';
@@ -387,15 +387,15 @@ export function foldVertexWindowView(
       : tool === 'swivel' && !valleyMountain
         ? tools.swivelTarget
         : null;
-  // A swivel whose creases meet on a folded edge has no ridge; every swivel
+  // The tool's swivels meet on a folded edge, so have no ridge; every swivel
   // folds the way and kind asked, and offers the others that land.
-  const onFold = valleyMountain || swivelFoldPick(tools) !== null;
+  const onFold = tool === 'swivel';
   const directions = vertex?.directions;
   // A swivel on a folded edge's kind folded, and the kinds that land either way.
   const kinds = vertex?.kinds;
   const swivelKinds = onFold && kinds ? FOLD_SWIVEL_KINDS.filter((_, k) => kinds[k]) : null;
-  // A swivel's meeting point nothing can swing from: its next click takes another.
-  const nothingSwings =
+  // A swivel's line that lands on nothing: its next click takes another.
+  const landsNowhere =
     tool === 'swivel' &&
     !valleyMountain &&
     tools.picks.length === 1 &&
@@ -410,7 +410,7 @@ export function foldVertexWindowView(
     ...(onFold ? { onFold } : {}),
     ...(tool === 'swivel'
       ? {
-          swivelInput: tools.swivelInput ?? 'edge',
+          swivelInput: tools.swivelInput ?? FOLD_SWIVEL_INPUT_DEFAULT,
           lineTaken: tools.takenLine !== undefined,
           lineLocated: preview.locatedLine != null,
           // The other end of a crease a second swivel can share: offered once
@@ -435,7 +435,7 @@ export function foldVertexWindowView(
     ...(swivelKinds ? { swivelKinds } : {}),
     // A swivel's valley that reads two ways: the layer it is read on, and which land.
     ...(vertex?.valley ? { swivelValley: vertex.valley } : {}),
-    ...(nothingSwings ? { nothingSwings } : {}),
+    ...(landsNowhere ? { landsNowhere } : {}),
     described: vertex?.base != null,
     known: preview.step !== null,
     target: tools.compound.squashTarget ? 'point' : 'hinge',
@@ -575,14 +575,12 @@ export function foldFreeLineStart(tools: FoldToolState): FoldFreePick | FoldPoin
 }
 
 /**
- * The picks the panes draw: every one clicked, but a swivel's pivot and
- * target once the engine has described its fold — the creases meet where the
- * pivot sits moved onto the bisector of the edge and the target, which the
- * vertex overlay draws in its place, never the click (owner feedback,
- * 2026-10-12), and the edge's landing on the target is drawn bold where the
- * target lies. The edge it moves stays lit. So too while a swivel is
- * previewed under the pointer before its last click (`hovering`): its
- * meeting point gives way to the vertex the preview draws.
+ * The picks the panes draw: every one clicked, but a swivel's target once
+ * the engine has described its fold — the line's landing on it is drawn
+ * bold where it lies, and the vertex overlay draws where the creases meet
+ * (owner feedback, 2026-10-12). The line it moves stays lit. So too while a
+ * swivel is previewed under the pointer before its last click
+ * (`hovering`).
  */
 export function foldShownPicks(
   tools: FoldToolState,
@@ -593,7 +591,7 @@ export function foldShownPicks(
     hovering ||
     (preview.vertex?.answer ?? preview.vertex?.base)?.analysis.kind === 'swivel-by-edge';
   return tools.tool === 'swivel' && described
-    ? tools.picks.slice(1, SWIVEL_TARGET_FROM)
+    ? tools.picks.slice(0, SWIVEL_TARGET_FROM)
     : tools.picks;
 }
 

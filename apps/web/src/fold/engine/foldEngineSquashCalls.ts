@@ -21,6 +21,8 @@ import { foldStateFingerprint } from '../document/foldDigest';
 import type { FoldChoices, FoldVertexOp } from '../document/foldSequenceDocument';
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
 import type {
+  FoldSwivelSites,
+  FoldSwivelSitesOp,
   FoldVertexFingerprinted,
   FoldVertexLanded,
   FoldVertexTried,
@@ -32,6 +34,7 @@ export interface FoldWasmVertexEngine {
   vertex_fold(state: number, op: unknown, choices: unknown): unknown;
   vertex_pick(pending: number, choice: Uint32Array): unknown;
   release_vertex_choices(pending: Uint32Array): number;
+  swivel_sites(state: number, ops: unknown[]): unknown;
   canonical_keys(state: number): string[];
 }
 
@@ -70,6 +73,8 @@ export interface FoldEngineVertexCalls {
   ): FoldEngineOutcome<FoldVertexFingerprinted>;
   /** Let pending choices go; how many were held. */
   releaseVertexChoices(pending: readonly number[]): number;
+  /** Where a line can be laid onto each op's target by a swivel, nearest where the two meet first: each line once. */
+  swivelSites(state: number, ops: readonly FoldSwivelSitesOp[]): FoldSwivelSites;
 }
 
 /** What the bridge's `vertex_fold` returns: a landing has no fingerprint yet. */
@@ -106,6 +111,14 @@ export function createFoldEngineVertexCalls(engine: FoldWasmVertexEngine): FoldE
         requireHandle(`pending[${k}]`, value)
       );
       return handles.length === 0 ? 0 : engine.release_vertex_choices(handles);
+    },
+
+    swivelSites(state, ops) {
+      if (!Array.isArray(ops)) throw invalidInput('ops must be an array');
+      return engine.swivel_sites(
+        requireHandle('state', state),
+        ops.map((op, k) => requireObject(`ops[${k}]`, op))
+      ) as FoldSwivelSites;
     },
   };
 }

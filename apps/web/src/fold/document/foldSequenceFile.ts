@@ -468,8 +468,10 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
 
 /**
  * A swivel by its edge's keys (`via: 'edge'`), at a free vertex or on a
- * folded edge (`fold`, which no build before it knew, and `swivel` for the
- * inside kind, which none before that knew); its rays form's are `OP_KEYS`'.
+ * folded edge (`fold`, which no build before it knew, `swivel` for the
+ * inside kind, which none before that knew, and `lineOntoLine` for one line
+ * laid onto another, which none before that knew); its rays form's are
+ * `OP_KEYS`'.
  */
 const SWIVEL_EDGE_KEYS = new Set([
   'plane',
@@ -483,6 +485,7 @@ const SWIVEL_EDGE_KEYS = new Set([
   'direction',
   'ridge',
   'swivel',
+  'lineOntoLine',
 ]);
 
 /**
@@ -977,9 +980,9 @@ function readSwivelValleyMountainOp(
  * the step does not store), the layers, and the ridge when the folder took
  * the other one. On a folded edge, `fold` in place of the pivot and no seed
  * or ridge: a `fold` beside any of them does not read; and `swivel:
- * 'inside'` for the inside swivel — the only value it is written with (an
- * open one spells none), and only on a folded edge. Any other `via` is a
- * newer build's form.
+ * 'inside'` for the inside swivel, `lineOntoLine: true` for one line laid
+ * onto another — the only values they are written with, and only on a
+ * folded edge. Any other `via` is a newer build's form.
  */
 function readSwivelEdgeOp(
   value: Record<string, unknown>,
@@ -994,7 +997,9 @@ function readSwivelEdgeOp(
       value.pivot === undefined && value.seed === undefined && value.ridge === undefined;
     const inside = value.swivel === 'inside';
     const kind = inside || value.swivel === undefined;
-    return alone && kind && fold && edge && target && target.via !== 'axiom'
+    const lineOntoLine = value.lineOntoLine === true;
+    const reads = lineOntoLine || value.lineOntoLine === undefined;
+    return alone && kind && reads && fold && edge && target && target.via !== 'axiom'
       ? {
           kind: 'swivel',
           via: 'edge',
@@ -1003,10 +1008,11 @@ function readSwivelEdgeOp(
           target,
           direction,
           ...(inside ? { swivel: 'inside' as const } : {}),
+          ...(lineOntoLine ? { lineOntoLine: true as const } : {}),
         }
       : null;
   }
-  if (value.swivel !== undefined) return null;
+  if (value.swivel !== undefined || value.lineOntoLine !== undefined) return null;
   const pivot = readPoint(value.pivot);
   const seed = readSeed(value.seed);
   const ridge = value.ridge === undefined ? undefined : readModelDirection(value.ridge);
@@ -1739,7 +1745,8 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
       if ('via' in op && 'fold' in op) {
         // On a folded edge: `fold` where the free form has its pivot, and
         // neither a seed nor a ridge; last, and only when inside, its kind,
-        // so an open swivel is written as it always was.
+        // then only for one line laid onto another, `lineOntoLine`, so every
+        // other swivel is written as it always was.
         return {
           kind: op.kind,
           via: op.via,
@@ -1748,6 +1755,7 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
           target: writeLine(op.target),
           direction: op.direction,
           ...(op.swivel === 'inside' ? { swivel: op.swivel } : {}),
+          ...(op.lineOntoLine === true ? { lineOntoLine: true } : {}),
         };
       }
       if ('via' in op) {

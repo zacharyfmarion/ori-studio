@@ -284,7 +284,7 @@ export interface FoldToolState {
    */
   petalHinge: FoldLineBy;
   swivelTarget: FoldLineBy;
-  /** How a swivel is constructed: by its edge onto a line, or by its valley and mountain. Kept from fold to fold. */
+  /** How a swivel is constructed: one line onto another, or by its valley and mountain. Kept from fold to fold. */
   swivelInput: FoldSwivelInput;
   /** A squash's hinge: the folded edge it infers, or a line drawn with the line modes. Kept from fold to fold. */
   squashHinge?: FoldSquashHinge;
@@ -816,7 +816,7 @@ export interface FoldTools {
   setVertexDirection(direction: FoldDirection): void;
   /** Name a petal fold's hinge by a crease or by its two ends: its clicks start again. */
   setPetalHinge(hinge: FoldLineBy): void;
-  /** Construct a swivel by its edge onto a line, or by its valley and mountain: its picks start again. */
+  /** Construct a swivel one line onto another, or by its valley and mountain: its picks start again. */
   setSwivelInput(mode: FoldSwivelInput): void;
   /** Take the line located (`locatesTakenLine`): a swivel's valley, or a squash's hinge. The picks start again, for what comes next. */
   takeLine(line: NonNullable<FoldToolState['takenLine']>): void;
@@ -1393,7 +1393,7 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     setSwivelTarget(swivelTarget) {
       set((state) => {
         if (state.swivelTarget === swivelTarget) return state;
-        // The pivot and the edge stay: only the target is clicked anew.
+        // The line that moves stays: only the target is clicked anew.
         const picks =
           state.tool === 'swivel' ? state.picks.slice(0, SWIVEL_TARGET_FROM) : state.picks;
         return {

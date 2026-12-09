@@ -45,14 +45,14 @@ import type { FoldStateView } from '../useFoldStateView';
  * (owner feedback, 2026-10-12: "did you test that both still work?") — the
  * tool's own pipeline over the session and the real bridge, in-process: the
  * canvas's hit test and pick for each click (`useFoldCanvasVerbs`, whose
- * line clicks take only what the swivel's reach lights), the preview and its
- * reach (`useFoldToolPreview`, `useFoldVertexStep`, `useFoldSwivelReach`),
+ * target click takes only what the swivel's reach lights), the preview and
+ * its reach (`useFoldToolPreview`, `useFoldVertexStep`, `useFoldSwivelReach`),
  * the window's Kind control (`foldVertexWindowView`) and the commit. On the
- * owner's squash (`swivel-on-edge.osf` to its sixth step), the README's three
- * clicks — the kite's upper-left edge where the creases meet, the model's
- * lower-left edge, the centre line — commit the open swivel the example
- * stores, to its fingerprint; with Inside chosen in the window, the inside
- * swivel `swivel-inside.osf` stores.
+ * owner's squash (`swivel-on-edge.osf` to its sixth step), one line onto
+ * another (owner feedback, 2026-12-08) — the model's lower-left edge, then
+ * the centre line it lands on — commits the open swivel the example stores,
+ * to its fingerprint; with Inside chosen in the window, the inside swivel
+ * `swivel-inside.osf` stores.
  *
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
@@ -63,7 +63,8 @@ import type { FoldStateView } from '../useFoldStateView';
  * The README's clicks on the folded pane, in its scene frame (the squash,
  * turned an eighth so the open corner points down): the kite's upper-left
  * edge runs from its left corner to its top, and the creases meet a little
- * past half way up it; the model's lower-left edge; the centre line.
+ * past half way up it; the model's lower-left edge, the line that moves; the
+ * centre line, the line it lands on.
  */
 const KITE_LEFT = { x: -0.2071067811865476, y: 0.2071067811865476 };
 const KITE_TOP = { x: 0, y: 0.7071067811865476 };
@@ -123,7 +124,7 @@ async function squashWithSwivel(): Promise<{
   const index = await shownPickIndex(session);
   const tools = createFoldTools();
   tools.selectTool('swivel');
-  tools.setSwivelInput('edge');
+  tools.setSwivelInput('line');
   const seen: { current: Seen | null } = { current: null };
   const view = { index } as FoldStateView;
   await act(async () => {
@@ -141,8 +142,12 @@ function readyReach(seen: { current: Seen | null }): FoldSwivelReachView | null 
   return reach?.status === 'ready' ? reach : null;
 }
 
-/** The README's three clicks, the lit edges and lines checked as each is offered, kept the folder's way. */
-async function threeClicks(
+/**
+ * The README's two clicks — the model's lower-left edge, the line that
+ * moves, then the centre line it lands on — the centre line checked as it
+ * is offered, kept the folder's way.
+ */
+async function twoClicks(
   seen: { current: Seen | null },
   index: FoldPickIndex,
   stored: FoldStep,
@@ -153,23 +158,20 @@ async function threeClicks(
   const edge = lineThrough(index, stored.op.edge);
   const line = stored.op.target.via === 'crease' ? lineThrough(index, stored.op.target.at) : -1;
 
-  // 1. On the kite's upper-left edge: a point on a folded edge.
-  const meet = await click(seen, MEET);
-  expect(meet?.pick).toMatchObject({ kind: 'point', fold: { kind: 'segment', segment: 'bend' } });
+  // 1. The model's lower-left edge: the line that moves.
+  const moving = await click(seen, EDGE);
+  expect(moving?.pick).toMatchObject({ kind: 'segment', edge });
   const reach = await until(() => readyReach(seen), 'the reach');
-  // The edge that swings is lit, and the centre line among the lines it lands on, open.
-  expect(reach.edges.has(edge)).toBe(true);
+  // The centre line among the lines it lands on, open, as it will be folded.
+  expect(reach.lines.has(edge)).toBe(true);
   const landing = reach.targets.get(edge)?.get(line);
-  expect(landing?.op).toMatchObject({ kind: 'swivel', via: 'edge', direction });
+  expect(landing?.op).toMatchObject({ kind: 'swivel', via: 'edge', direction, lineOntoLine: true });
   expect(landing && 'swivel' in landing.op).toBe(false);
-  expect(landing?.kinds).toEqual([true, true]);
 
-  // 2. The model's lower-left edge: taken, as a lit edge.
-  const swung = await click(seen, EDGE);
-  expect(swung?.pick).toMatchObject({ kind: 'segment', edge });
-  // 3. The centre line: taken, as a line that edge lands on.
+  // 2. The centre line: taken, as a line it lands on.
   const landed = await click(seen, CENTRE_LINE);
   expect(landed?.pick).toMatchObject({ kind: 'segment', edge: line });
+  return landing;
 }
 
 /** The step the tool previews, once the engine has described it: of the kind asked. */
@@ -527,7 +529,7 @@ describe.skipIf(!available)(
       const index = await shownPickIndex(session);
       const tools = createFoldTools();
       tools.selectTool('swivel');
-      tools.setSwivelInput('edge');
+      tools.setSwivelInput('line');
       const seen: { current: Seen | null } = { current: null };
       await act(async () => {
         root.render(
@@ -540,9 +542,9 @@ describe.skipIf(!available)(
         );
         await settle();
       });
-      await clickPane(seen, { x: t / 2, y: 0.5 }, 'crease-pattern');
-      await until(() => readyReach(seen), 'the matching swivel reach');
+      // The top edge, the line that moves, onto the diagonal: the first swivel's mirror image.
       await clickPane(seen, { x: (t + 1) / 2, y: 1 }, 'crease-pattern');
+      await until(() => readyReach(seen), 'the matching swivel reach');
       await clickPane(seen, { x: 0.5, y: 0.5 }, 'crease-pattern');
       await until(
         () => seen.current?.preview.orderResolution?.required && seen.current.preview.landed,
@@ -586,58 +588,46 @@ describe.skipIf(!available)(
     it('commits the open swivel by default, Kind offering both, to the fingerprint swivel-on-edge.osf stores', async () => {
       const stored = storedSwivel('swivel-on-edge.osf');
       const { tools, index, seen } = await squashWithSwivel();
-      await threeClicks(seen, index, stored);
+      const landing = await twoClicks(seen, index, stored);
+      expect(landing?.kinds).toEqual([true, true]);
       const step = await until(() => previewed(seen, 'open'), 'the open preview');
       expect(step.op).toMatchObject({
         kind: 'swivel',
         via: 'edge',
         direction: 'valley',
         target: { via: 'crease' },
+        lineOntoLine: true,
       });
-      // The window offers both kinds, Open taken; no Direction (only valley lands).
+      // The window offers both kinds, Open taken, and both ways: one line
+      // onto another reads either layer, so a mountain lands too.
       const window = foldVertexWindowView(tools.store.getState(), seen.current!.preview);
       expect(window).toMatchObject({
         onFold: true,
         swivelKind: 'open',
         swivelKinds: ['open', 'inside'],
-        directions: [true, false],
+        directions: [true, true],
       });
       const committed = await commit(seen);
-      expect(committed.op).toMatchObject({ kind: 'swivel', via: 'edge', direction: 'valley' });
+      expect(committed.op).toMatchObject({
+        kind: 'swivel',
+        via: 'edge',
+        direction: 'valley',
+        lineOntoLine: true,
+      });
       expect('swivel' in committed.op).toBe(false);
       expect(committed.fingerprint).toBe(stored.expect);
     });
 
-    it('takes the kite edge with Option held, the lower-left edge along its whole length, and commits the same open swivel from either end of it', async () => {
-      // Owner report, 2026-10-13: a click on the kite's edge, level with the
-      // model's side corners, lit the upper-left outer edge and the lower-right
-      // one, never the lower-left edge, and the centre line then previewed a
-      // fan over the whole left side — a pivot through every layer, which is
-      // what Alt held (or stuck) made of that click.
+    it('takes the lower-left edge along its whole length as the line that moves, and commits the same open swivel from either end of it', async () => {
+      // Owner report, 2026-10-13: a click on the lower-left edge took the
+      // lower-right one, or nothing, depending on where along it.
       const stored = storedSwivel('swivel-on-edge.osf');
       for (const end of [
         { x: -0.3, y: 0.3 },
         { x: -0.1036, y: 0.1036 },
       ]) {
         const { seen } = await squashWithSwivel();
-        const level = {
-          x: KITE_LEFT.x + 0.293 * (KITE_TOP.x - KITE_LEFT.x),
-          y: KITE_LEFT.y + 0.293 * (KITE_TOP.y - KITE_LEFT.y),
-        };
-        syncHeldModifiersFromEvent({
-          ctrlKey: false,
-          altKey: true,
-          shiftKey: false,
-          metaKey: false,
-        });
-        const meet = await click(seen, level);
-        clearHeldModifiers();
-        expect(meet?.pick).toMatchObject({
-          kind: 'point',
-          fold: { kind: 'segment', segment: 'bend' },
-        });
-        await until(() => readyReach(seen), 'the reach');
-        // Every point of the lower-left edge, from the left corner to the tip, takes an edge that swings.
+        // Every point of the lower-left edge, from the left corner to the tip, takes a line.
         for (let k = 1; k < 20; k += 1) {
           const u = k / 20;
           const hit = seen.current!.verbs.hitTest(
@@ -647,8 +637,9 @@ describe.skipIf(!available)(
           );
           expect(hit?.pick?.kind, `lower-left edge at ${u}`).toBe('segment');
         }
-        const swung = await click(seen, end);
-        expect(swung?.pick?.kind).toBe('segment');
+        const moving = await click(seen, end);
+        expect(moving?.pick?.kind).toBe('segment');
+        await until(() => readyReach(seen), 'the reach');
         const landed = await click(seen, CENTRE_LINE);
         expect(landed?.pick?.kind).toBe('segment');
         await until(() => previewed(seen, 'open'), 'the open preview');
@@ -664,7 +655,7 @@ describe.skipIf(!available)(
     it('commits the inside swivel when Inside is chosen in the window, to the fingerprint swivel-inside.osf stores', async () => {
       const stored = storedSwivel('swivel-inside.osf');
       const { tools, index, seen } = await squashWithSwivel();
-      await threeClicks(seen, index, stored);
+      await twoClicks(seen, index, stored);
       await until(() => previewed(seen, 'open'), 'the open preview');
       await act(async () => {
         seen.current?.verbs.setSwivelKind('inside');
@@ -676,6 +667,7 @@ describe.skipIf(!available)(
         via: 'edge',
         direction: 'valley',
         swivel: 'inside',
+        lineOntoLine: true,
       });
       expect(foldVertexWindowView(tools.store.getState(), seen.current!.preview)).toMatchObject({
         swivelKind: 'inside',
@@ -691,44 +683,40 @@ describe.skipIf(!available)(
       expect(committed.fingerprint).toBe(stored.expect);
     });
 
-    it('refuses the swivel asked as a mountain, which lands only as a valley, and folds it the other way only at the fix', async () => {
+    it('folds the swivel asked as a mountain as one, never refused, and the stored valley again when the way is turned back', async () => {
       const stored = storedSwivel('swivel-on-edge.osf');
       const { tools, index, seen } = await squashWithSwivel();
       await act(async () => {
         tools.setVertexDirection('mountain');
         await settle();
       });
-      await threeClicks(seen, index, stored, 'mountain');
-      // Asked as a mountain, it is previewed as a mountain, and refused: never valley without a word.
-      const refused = await until(() => seen.current?.preview.refused, 'the mountain refused');
-      expect(seen.current?.preview.vertex?.direction).toBe('mountain');
-      expect(seen.current?.preview.step).toBeNull();
-      expect(refused.fixes).toContainEqual({ fix: 'opposite_direction' });
+      await twoClicks(seen, index, stored, 'mountain');
+      // Asked as a mountain, it is folded as one, onto the same line.
+      const mountain = await until(() => previewed(seen, 'open'), 'the mountain preview');
+      expect(mountain.op).toMatchObject({ direction: 'mountain', lineOntoLine: true });
+      expect(seen.current?.preview.refused ?? null).toBeNull();
       expect(foldVertexWindowView(tools.store.getState(), seen.current!.preview)).toMatchObject({
         direction: 'mountain',
-        directions: [true, false],
+        directions: [true, true],
       });
-      // The fix folds it the other way: the folder's own press.
+      // Turned back, the valley: the swivel the example stores.
       await act(async () => {
-        seen.current!.verbs.vertexOtherWay();
+        tools.setVertexDirection('valley');
         await settle();
       });
-      const step = await until(
-        () => !seen.current?.preview.refused && previewed(seen, 'open'),
-        'the valley preview'
-      );
-      expect(step.op).toMatchObject({ direction: 'valley' });
+      const valley = await until(() => {
+        const step = previewed(seen, 'open');
+        return step && 'direction' in step.op && step.op.direction === 'valley' ? step : null;
+      }, 'the valley preview');
+      expect(valley.op).toMatchObject({ lineOntoLine: true });
       const committed = await commit(seen);
-      expect('swivel' in committed.op).toBe(false);
       expect(committed.fingerprint).toBe(stored.expect);
     });
 
-    it('commits a swivel at a free pivot, Option held, as swivel-fold.osf stores its first branch: no Kind to choose', async () => {
+    it('says when the line that moves lands on no line, and takes the next line clicked in its place', async () => {
       const example = opened('swivel-fold.osf');
-      const stored = stepAt(example, 1);
-      if (stored.op.kind !== 'swivel' || !('pivot' in stored.op))
-        throw new Error('step 2 is a swivel at a pivot');
-      // The precreased diagonal on screen: the file's first step.
+      // The precreased diagonal on screen: the file's first step. Flat
+      // paper has no folded edge for a swivel's creases to meet on.
       const document = { ...example, steps: example.steps.slice(0, 1) };
       const precrease = stepAt(document, 0);
       const reader = withFoldCursor(initialFoldReaderState(document.id), document, precrease.id);
@@ -740,7 +728,7 @@ describe.skipIf(!available)(
       const index = await shownPickIndex(session);
       const tools = createFoldTools();
       tools.selectTool('swivel');
-      tools.setSwivelInput('edge');
+      tools.setSwivelInput('line');
       const seen: { current: Seen | null } = { current: null };
       await act(async () => {
         root.render(
@@ -753,45 +741,25 @@ describe.skipIf(!available)(
         );
         await settle();
       });
-      // On the crease-pattern pane, in sheet units: the pivot with Option held, the bottom edge, the diagonal.
-      const [px, py] = stored.op.pivot;
-      syncHeldModifiersFromEvent({ ctrlKey: false, altKey: true, shiftKey: false, metaKey: false });
-      const pivot = seen.current!.verbs.hitTest('crease-pattern', { x: px, y: py }, RADII);
-      clearHeldModifiers();
-      expect(pivot?.pick).toMatchObject({ kind: 'point', sheet: [px, py] });
-      await act(async () => {
-        seen.current!.verbs.pick(pivot);
-        await settle();
-      });
+      // On the crease-pattern pane, in sheet units: the bottom edge.
+      const bottom = await clickPane(seen, { x: 0.5, y: 0.002 }, 'crease-pattern');
+      expect(bottom?.pick).toMatchObject({ kind: 'segment', segment: 'raw_edge' });
       const reach = await until(() => readyReach(seen), 'the reach');
-      const edge = lineThrough(index, stored.op.edge);
-      const line = stored.op.target.via === 'crease' ? lineThrough(index, stored.op.target.at) : -1;
-      expect(reach.targets.get(edge)?.has(line)).toBe(true);
-      for (const at of [
-        { x: 0.5, y: 0.002 },
-        { x: 0.5, y: 0.5 },
-      ]) {
-        const hit = seen.current!.verbs.hitTest('crease-pattern', at, RADII);
-        expect(hit?.pick?.kind).toBe('segment');
-        await act(async () => {
-          seen.current!.verbs.pick(hit);
-          await settle();
-        });
-      }
-      const step = await until(() => seen.current?.preview.step, 'the preview');
-      expect(step.op).toEqual(stored.op);
+      expect(reach.lines.size).toBe(0);
+      // The window says so in the step in hand; nothing is previewed.
       const window = foldVertexWindowView(tools.store.getState(), seen.current!.preview);
-      expect(window?.onFold).toBeUndefined();
-      expect(window?.swivelKinds).toBeUndefined();
-      const committed = await commit(seen);
-      expect(committed.op).toEqual(stored.op);
-      expect(committed.fingerprint).toBe(stored.expect);
+      expect(window?.landsNowhere).toBe(true);
+      expect(seen.current?.preview.step ?? null).toBeNull();
+      // The next line clicked, the diagonal, takes its place.
+      const diagonal = await clickPane(seen, { x: 0.5, y: 0.5 }, 'crease-pattern');
+      expect(diagonal?.pick).toMatchObject({ kind: 'segment', segment: 'crease' });
+      expect(tools.store.getState().picks).toEqual([diagonal?.pick]);
     });
 
     it('commits the open swivel again after Inside was chosen and taken back', async () => {
       const stored = storedSwivel('swivel-on-edge.osf');
       const { index, seen } = await squashWithSwivel();
-      await threeClicks(seen, index, stored);
+      await twoClicks(seen, index, stored);
       await until(() => previewed(seen, 'open'), 'the open preview');
       await act(async () => {
         seen.current?.verbs.setSwivelKind('inside');

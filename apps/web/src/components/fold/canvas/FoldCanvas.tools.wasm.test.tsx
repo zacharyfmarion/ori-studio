@@ -554,12 +554,9 @@ const RECIPES: Record<FoldToolId, Recipe> = {
   },
   swivel: {
     from: { example: 'swivel-on-edge.osf', steps: 6 },
-    take: (tools) => (tools.selectTool('swivel'), tools.setSwivelInput('edge')),
-    clicks: [
-      paper(0.7250000003221826, 0.5931980516673988),
-      paper(1, 0.8535533905932738),
-      paper(0.75, 0.5),
-    ],
+    take: (tools) => (tools.selectTool('swivel'), tools.setSwivelInput('line')),
+    // The model's lower-left edge, the line that moves, then the centre line it lands on.
+    clicks: [paper(1, 0.8535533905932738), paper(0.75, 0.5)],
   },
   'divide-line': {
     from: [BOOK],

@@ -111,6 +111,58 @@ function swivelFoldSentence(
       );
 }
 
+/** One line laid onto another's sentence: the line onto the crease or the other line, its creases meeting on the folded edge. */
+function swivelLineSentence(
+  t: TFunction,
+  direction: FoldDirection,
+  target: 'crease' | 'free',
+  inside: boolean
+): string {
+  const crease = target === 'crease';
+  if (inside) {
+    if (direction === 'mountain') {
+      return crease
+        ? t(
+            'panels:fold.sentence.behind.swivelInsideLineCrease',
+            'Inside-swivel the line behind onto the crease, the creases meeting on the folded edge.'
+          )
+        : t(
+            'panels:fold.sentence.behind.swivelInsideLineLine',
+            'Inside-swivel the line behind onto the other line, the creases meeting on the folded edge.'
+          );
+    }
+    return crease
+      ? t(
+          'panels:fold.sentence.swivelInsideLineCrease',
+          'Inside-swivel the line onto the crease, the creases meeting on the folded edge.'
+        )
+      : t(
+          'panels:fold.sentence.swivelInsideLineLine',
+          'Inside-swivel the line onto the other line, the creases meeting on the folded edge.'
+        );
+  }
+  if (direction === 'mountain') {
+    return crease
+      ? t(
+          'panels:fold.sentence.behind.swivelLineCrease',
+          'Swivel the line behind onto the crease, the creases meeting on the folded edge.'
+        )
+      : t(
+          'panels:fold.sentence.behind.swivelLineLine',
+          'Swivel the line behind onto the other line, the creases meeting on the folded edge.'
+        );
+  }
+  return crease
+    ? t(
+        'panels:fold.sentence.swivelLineCrease',
+        'Swivel the line onto the crease, the creases meeting on the folded edge.'
+      )
+    : t(
+        'panels:fold.sentence.swivelLineLine',
+        'Swivel the line onto the other line, the creases meeting on the folded edge.'
+      );
+}
+
 /**
  * The step's sentence: "Squash-fold the flap.", "Squash-fold the flap
  * behind.", "Squash-fold the pockets together." when pockets on one lower
@@ -151,7 +203,9 @@ export function vertexSentence(
   if (form && 'swivel' in form && form.swivel === 'edge')
     return swivelEdgeSentence(t, direction, form.target);
   if (form && 'swivel' in form && form.swivel === 'fold') {
-    return swivelFoldSentence(t, direction, form.target, form.inside === true);
+    return form.line === true
+      ? swivelLineSentence(t, direction, form.target, form.inside === true)
+      : swivelFoldSentence(t, direction, form.target, form.inside === true);
   }
   const scores = form !== undefined && 'hinge' in form && form.hinge === 'points';
   // About a drawn hinge, only the flap's end beyond it squashes.
@@ -394,10 +448,16 @@ export function vertexRows(
       {
         label: t('panels:fold.step.creasesMeet', 'Creases meet'),
         value: t('panels:fold.words.meetOnFold', 'On a folded edge'),
-        help: t(
-          'panels:fold.step.creasesMeetHelp',
-          'Where the line halfway between the edge and the line it lands on crosses the folded edge. The other layer at that edge folds along a second crease too.'
-        ),
+        help:
+          form.line === true
+            ? t(
+                'panels:fold.step.creasesMeetLineHelp',
+                'Where the line halfway between the line that moves and the line it lands on crosses the folded edge, or where the two lines meet on it. The other layer at that edge folds along a second crease too.'
+              )
+            : t(
+                'panels:fold.step.creasesMeetHelp',
+                'Where the line halfway between the edge and the line it lands on crosses the folded edge. The other layer at that edge folds along a second crease too.'
+              ),
       },
       swivelKindRow(t, form.inside === true),
     ];

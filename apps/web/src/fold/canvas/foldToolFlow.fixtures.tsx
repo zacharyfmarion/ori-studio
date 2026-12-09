@@ -73,7 +73,8 @@ export function exampleStep(document: FoldSequenceDocument, n: number): FoldStep
 /**
  * The worker's calls over the real bridge, in-process: the engine's, the
  * compound and vertex folds', and the swivel's reach composed over the
- * compound question as `foldSequenceWorker` composes it.
+ * compound question and the swivel's sites as `foldSequenceWorker` composes
+ * it.
  */
 export async function foldFlowBridge() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
@@ -81,17 +82,22 @@ export async function foldFlowBridge() {
   const calls = (): FoldEngineCalls => {
     const engine = new wasm.FoldEngine();
     const compound = createFoldEngineCompoundCalls(engine);
+    const vertex = createFoldEngineVertexCalls(engine);
     return {
       ...createFoldEngineCalls(engine),
       ...compound,
       ...createFoldEngineCrimpTuckCalls(engine),
-      ...createFoldEngineVertexCalls(engine),
+      ...vertex,
       // The fold angle row's reach, as `foldSequenceWorker` composes it.
       ...createFoldEngineReachCalls(engine),
       // A 3D state's planes: their landmarks, sections and axiom roots, as the worker composes them.
       ...createFoldEnginePlaneCalls(engine),
       swivelReach: (state: number, ask: FoldSwivelReachAsk) =>
-        swivelReach((op) => compound.compoundAnalysis(state, op), ask),
+        swivelReach(
+          (op) => compound.compoundAnalysis(state, op),
+          (ops) => vertex.swivelSites(state, ops),
+          ask
+        ),
     } as FoldEngineCalls;
   };
   return inProcessFoldRuntime(calls, wasm.fold_engine_version());

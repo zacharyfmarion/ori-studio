@@ -16,18 +16,16 @@
  *   part that lifts (`useFoldPetalMarks`).
  * - **Rabbit ear**: the triangle's three corners (`point` landmarks, or with
  *   Alt any point), then the region containing the hinge crease (`free`).
- * - **Swivel**, by its edge (`FoldSwivelEdgeOp`): where its creases meet — a
- *   point on a folded edge, near one and away from any landmark, for the
- *   classic swivel whose creases meet on that edge (`resolveFoldEdgePoint`,
- *   `FoldSwivelOnFoldOp`), or a pivot (`point`, Alt for any point) — the
- *   edge to swing — a raw or folded edge, never a flat crease, which the
- *   engine refuses; only one that can swing from there is offered
- *   (`swivelReach`) — and the line it lands on, as
- *   {@link FoldVertexLines.swivelTarget} names it: a crease or an edge it
- *   lands on, or two points. By its valley and mountain, it takes no clicks
- *   of its own: each line is located with the line modes, as a valley fold's
- *   is (`foldToolRegistry`). A swivel stored by its rays still replays; the
- *   tool no longer makes one.
+ * - **Swivel**, one line onto another (`FoldSwivelOnFoldOp` with
+ *   `lineOntoLine`): the line that moves — any crease or edge — then the
+ *   line it lands on, as {@link FoldVertexLines.swivelTarget} names it: a
+ *   crease or an edge, only one the line lands on offered (`swivelReach`),
+ *   or two points. Where the swivel meets, on a folded edge, is the
+ *   engine's to find. By its valley and mountain, it takes no clicks of its
+ *   own: each line is located with the line modes, as a valley fold's is
+ *   (`foldToolRegistry`). A swivel stored by its rays, or by its edge at a
+ *   pivot or on a folded edge clicked, still replays; the tool no longer
+ *   makes one.
  *
  * Which layer a flap click names is not decided by the click: it depends on
  * the direction (`vertexStep`), which the folder may change afterwards, so the
@@ -48,23 +46,16 @@ const HINGE: FoldLocateStep = {
   edges: false,
   kinds: ['crease'],
 };
-/** A swivel's edge: the paper's raw edge or a folded edge. A flat crease is no edge. */
-const EDGE: FoldLocateStep = {
-  snap: 'crease-required',
-  slot: null,
-  edges: true,
-  kinds: ['raw_edge', 'bend'],
-};
-/** The line a swivel lays its edge on: any crease or edge. */
+/** A swivel's line that moves, or the line it lands on: any crease or edge. */
 const LINE: FoldLocateStep = { snap: 'crease-required', slot: null, edges: true };
 
 /**
  * How a swivel is constructed, as the window's Construct by control switches
- * it: by the edge that swings onto a line (the clicks below), or by its
- * valley and mountain on the layer that faces the viewer, each located with
- * the line modes, the valley first (`FoldSwivelValleyMountainOp`).
+ * it: one line laid onto another (the clicks below), or by its valley and
+ * mountain on the layer that faces the viewer, each located with the line
+ * modes, the valley first (`FoldSwivelValleyMountainOp`).
  */
-export type FoldSwivelInput = 'edge' | 'valley-mountain';
+export type FoldSwivelInput = 'line' | 'valley-mountain';
 
 /** The construction a swivel starts with: its valley and mountain, the creases the diagrams draw. */
 export const FOLD_SWIVEL_INPUT_DEFAULT: FoldSwivelInput = 'valley-mountain';
@@ -110,8 +101,8 @@ const PETAL: Readonly<Record<FoldLineBy, FoldInputModel>> = {
 };
 const RABBIT_EAR: FoldInputModel = { steps: [POINT, POINT, POINT, FREE] };
 const SWIVEL: Readonly<Record<FoldLineBy, FoldInputModel>> = {
-  crease: { steps: [POINT, EDGE, LINE] },
-  points: { steps: [POINT, EDGE, POINT, POINT] },
+  crease: { steps: [LINE, LINE] },
+  points: { steps: [LINE, POINT, POINT] },
 };
 
 /** The clicks a vertex fold collects. */
@@ -136,8 +127,8 @@ export function lineByClicks(lineBy: FoldLineBy): number {
   return lineBy === 'crease' ? 1 : 2;
 }
 
-/** The clicks before a swivel's target: its pivot and its edge. */
-export const SWIVEL_TARGET_FROM = 2;
+/** The clicks before a swivel's target: the line that moves. */
+export const SWIVEL_TARGET_FROM = 1;
 
 /** What a vertex fold's clicks are asked on: a finger has no key to hold for a free point. */
 export interface FoldVertexStepsHost {
@@ -191,18 +182,17 @@ function petalSteps(t: TFunction, hinge: FoldLineBy, coarse: boolean): string[] 
 }
 
 /**
- * A swivel's clicks, each naming what the folder sees by its part in the
- * fold (owner feedback, 2026-10-12: "the edge that moves" named nothing — a
- * bunch of edges move): where the creases meet, the edge to swing, the line
- * it lands on. The canvas lights what each click can take. From a point
- * nothing can swing from, the second click says so and takes another point
- * (`nothingSwings`).
+ * A swivel's clicks, one line onto another (owner feedback, 2026-12-08: a
+ * swivel puts one line onto another): the line that moves, then the line it
+ * lands on, which the canvas lights once the first is clicked. A line that
+ * lands on nothing says so in the step in hand, and the next click takes
+ * another line in its place (`landsNowhere`).
  */
 function swivelSteps(
   t: TFunction,
   target: FoldLineBy,
   host: FoldVertexStepsHost,
-  nothingSwings: boolean
+  landsNowhere: boolean
 ): string[] {
   const { coarse } = host;
   const onto =
@@ -224,46 +214,34 @@ function swivelSteps(
             t('tools:fold.vertex.steps.swivelLandsFirst', 'Click a point on the line it lands on.'),
             t('tools:fold.vertex.steps.swivelOntoSecond', 'Click a second point on that line.'),
           ];
-  const swing = nothingSwings
-    ? coarse
-      ? t(
-          'tools:fold.vertex.steps.swivelNothingSwingsTouch',
-          'Nothing can swing from there: tap another point.'
-        )
-      : t(
-          'tools:fold.vertex.steps.swivelNothingSwings',
-          'Nothing can swing from there: click another point.'
-        )
-    : coarse
-      ? t('tools:fold.vertex.steps.swivelSwingTouch', 'Tap the edge to swing onto a line.')
-      : t('tools:fold.vertex.steps.swivelSwing', 'Click the edge to swing onto a line.');
-  return [
-    coarse
-      ? t(
-          'tools:fold.vertex.steps.swivelMeetTouch',
-          'Tap the folded edge the creases meet on, anywhere along it. On flat paper, tap where they meet, or turn on Free point for any point.'
-        )
-      : t(
-          'tools:fold.vertex.steps.swivelMeet',
-          'Click the folded edge the creases meet on, anywhere along it. On flat paper, click where they meet, or hold {{modifier}} for any point.',
-          { modifier: host.alt }
-        ),
-    swing,
-    ...onto,
-  ];
+  const moves = coarse
+    ? t('tools:fold.vertex.steps.swivelLineTouch', 'Tap the line that moves: a crease or an edge.')
+    : t('tools:fold.vertex.steps.swivelLine', 'Click the line that moves: a crease or an edge.');
+  if (!landsNowhere) return [moves, ...onto];
+  // In the step in hand, the window's shape kept.
+  const nowhere = coarse
+    ? t(
+        'tools:fold.vertex.steps.swivelLineLandsNowhereTouch',
+        'That line cannot swivel onto any line: tap another.'
+      )
+    : t(
+        'tools:fold.vertex.steps.swivelLineLandsNowhere',
+        'That line cannot swivel onto any line: click another.'
+      );
+  return [moves, nowhere, ...onto.slice(1)];
 }
 
 /**
  * The clicks a vertex fold takes, one instruction each in click order: the
- * window's numbered steps. `nothingSwings`: a swivel's meeting point from
- * which no edge can swing, whose next click picks another point.
+ * window's numbered steps. `landsNowhere`: a swivel's line that moves lands
+ * on no line, and its next click picks another line.
  */
 export function vertexToolSteps(
   t: TFunction,
   tool: FoldVertexToolId,
   lines: FoldVertexLines = FOLD_VERTEX_LINES_DEFAULT,
   host: FoldVertexStepsHost = { coarse: false, alt: 'Alt' },
-  nothingSwings = false
+  landsNowhere = false
 ): string[] {
   switch (tool) {
     case 'squash':
@@ -310,6 +288,6 @@ export function vertexToolSteps(
             ),
           ];
     case 'swivel':
-      return swivelSteps(t, lines.swivelTarget, host, nothingSwings);
+      return swivelSteps(t, lines.swivelTarget, host, landsNowhere);
   }
 }

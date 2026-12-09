@@ -102,6 +102,8 @@ const engine = {
     stored: {},
   })),
   release: vi.fn(async () => 1),
+  // A swivel's reach from the line it moves (`swivelReach`): it lands nowhere by default.
+  swivelReach: vi.fn(async (): Promise<unknown> => ({ landings: [] })),
   // The Fold angle row's reach (`foldReachQuery`): nothing in the way by default.
   reach: vi.fn(async (): Promise<unknown> => ({
     status: 'ok',
@@ -968,50 +970,57 @@ describe('a vertex fold’s step', () => {
     tool: 'rabbit-ear',
     picks: [point(0, 1), point(1, 1), point(1, 0), free(0.3, 0.3)],
   };
-  const RIDGES: [number, number][] = [
-    [0, -1],
-    [0.5, -0.5],
-  ];
-  /** The compound question of a swivel by its edge: its two ridges, as `emergents` says each lands. */
-  const swivelAnswer = (op: { ridge?: [number, number] }, emergents: boolean[]) => ({
+  /** Where the swivel's reach found the bottom edge swivels onto the left one. */
+  const SITE: [number, number] = [0.3, 0.3];
+  /** The compound question of a swivel on a folded edge: no ridges, and the ways it lands. */
+  const swivelAnswer = (directions: [boolean, boolean]) => ({
     status: 'ok',
     family: 'vertex',
     analysis: {
       kind: 'swivel-by-edge',
-      pivot: [0.8, 0.3],
-      vertex: [0.8, 0.33],
+      pivot: SITE,
+      vertex: SITE,
       meet: [0, 0],
       edge: [
         [0, 0],
         [1, 0],
       ],
       edge_faces: [0],
-      foot: [0.8, 0],
+      foot: [0.3, 0],
       target: { n: [1, 0], d: 0 },
       rotation: 0.78,
       landed: [],
       creases: [],
-      ridges: RIDGES,
-      // The engine names the ridge nearest the one asked for: the foot's when none is.
-      ridge: op.ridge ? 1 : 0,
+      ridges: [],
+      ridge: 0,
       layers: [0],
       regions: [],
     },
-    emergents,
+    emergents: [],
+    directions,
+    kinds: [directions, [false, false]],
     orders: null,
   });
   const edges = view.index!.folded.segments;
+  const bottom = edges.find((edge) => edge.edge === 0)!;
+  const left = edges.find((edge) => edge.edge === 3)!;
   const SWIVEL: FoldToolState = {
     ...FOLD_TOOL_INITIAL,
     tool: 'swivel',
-    swivelInput: 'edge',
-    // The pivot, the bottom edge, the left edge it lands on.
-    picks: [
-      point(0.8, 0.3),
-      edges.find((edge) => edge.edge === 0)!,
-      edges.find((edge) => edge.edge === 3)!,
-    ],
+    swivelInput: 'line',
+    // The bottom edge, the line that moves, and the left edge it lands on.
+    picks: [bottom, left],
   };
+  /** The op the swivel's reach keeps for the bottom edge onto the left one, at its site. */
+  const SWIVEL_OP = {
+    kind: 'swivel',
+    via: 'edge',
+    fold: SITE,
+    edge: [0.5, 0],
+    target: { via: 'crease', at: [0, 0.5] },
+    direction: 'valley',
+    lineOntoLine: true,
+  } as const;
 
   const reverseTip = engine.compoundAnalysis.getMockImplementation();
   const unpictured = engine.action.getMockImplementation();
@@ -1104,42 +1113,50 @@ describe('a vertex fold’s step', () => {
     expect(verbs.preview).not.toHaveBeenCalled();
   });
 
-  it('asks a swivel by its edge, takes the foot’s ridge by storing none, and still folds its own when no ridge lands', async () => {
-    let lands = [true, true];
-    engine.compoundAnalysis.mockImplementation((async (
-      _at: unknown,
-      op: { ridge?: [number, number] }
-    ) => swivelAnswer(op, lands)) as never);
+  it('asks one line onto another at the site its reach found, once, with no ridge', async () => {
+    engine.swivelReach.mockImplementation(async () => ({
+      landings: [
+        {
+          line: 0,
+          target: 3,
+          directions: [true, false],
+          kinds: [true, false],
+          op: SWIVEL_OP,
+          answer: swivelAnswer([true, false]),
+        },
+      ],
+    }));
+    engine.compoundAnalysis.mockImplementation((async () => swivelAnswer([true, false])) as never);
     await render(SWIVEL);
     for (let k = 0; k < 3; k += 1) await render(SWIVEL);
-    // Asked once: the foot's ridge is the one asked with.
+    // The reach is asked once, from the line that moves; the step's op, once, at the site it found.
+    expect(engine.swivelReach).toHaveBeenCalledTimes(1);
+    expect(
+      (engine.swivelReach.mock.calls[0] as unknown as [unknown, { line: unknown }])[1].line
+    ).toEqual({ id: 0, at: [0.5, 0] });
     expect(engine.compoundAnalysis).toHaveBeenCalledTimes(1);
     expect(
       (engine.compoundAnalysis.mock.calls[0] as unknown as [unknown, unknown] | undefined)?.[1]
-    ).toMatchObject({
-      kind: 'swivel',
-      via: 'edge',
-      pivot: [0.8, 0.3],
-      edge: [0.5, 0],
-      target: { via: 'crease', at: [0, 0.5] },
-      seed: { scope: 'all' },
-    });
-    expect(seen?.step?.op).not.toHaveProperty('ridge');
-    expect(seen?.vertex).toMatchObject({ emergent: 0, fourths: [0, 1], layers: 0 });
-    expect(tracked.offered).toHaveBeenCalledWith('ridge', 2);
-    // The other ridge taken: stored as its direction, asked again.
-    await render({ ...SWIVEL, compound: { ...SWIVEL.compound, emergent: 1 } });
-    for (let k = 0; k < 3; k += 1)
-      await render({ ...SWIVEL, compound: { ...SWIVEL.compound, emergent: 1 } });
-    expect(seen?.step?.op).toMatchObject({ ridge: RIDGES[1] });
-    // Neither lands: the step is the foot's, previewed, so the engine's refusal says why.
-    lands = [false, false];
-    const other = { ...SWIVEL, vertexDirection: 'mountain' as const };
-    await render(other);
-    for (let k = 0; k < 3; k += 1) await render(other);
-    expect(seen?.vertex).toMatchObject({ emergent: 0, fourths: [] });
-    expect(seen?.step?.op).toMatchObject({ kind: 'swivel', via: 'edge', direction: 'mountain' });
+    ).toEqual(SWIVEL_OP);
+    expect(seen?.step?.op).toEqual(SWIVEL_OP);
+    expect(seen?.vertex).toMatchObject({ fourths: [], directions: [true, false] });
+    expect(tracked.offered).not.toHaveBeenCalledWith('ridge', expect.anything());
     expect(verbs.preview).toHaveBeenLastCalledWith(seen?.step?.op, undefined);
+  });
+
+  it('refuses one line onto another its reach lands nowhere, before the engine is asked', async () => {
+    // Asked of a target named by two points, which the canvas cannot hold back.
+    const byPoints: FoldToolState = {
+      ...SWIVEL,
+      swivelTarget: 'points',
+      picks: [bottom, point(0, 1), point(0, 0.5)],
+    };
+    await render(byPoints);
+    for (let k = 0; k < 3; k += 1) await render(byPoints);
+    expect(engine.swivelReach).toHaveBeenCalledTimes(1);
+    expect(engine.compoundAnalysis).not.toHaveBeenCalled();
+    expect(seen?.step).toBeNull();
+    expect(seen?.refused?.refusal).toMatchObject({ code: 'swivel_misses_fold' });
   });
 
   it('says why before the engine is asked: a click that names no paper', async () => {

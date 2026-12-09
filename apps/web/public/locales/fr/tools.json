@@ -1116,21 +1116,21 @@
         "petalHinge": "Soulever la pointe inférieure d’un rabat le long d’une charnière pendant que ses côtés se replient le long de deux plis en cerf-volant.",
         "rabbitEar": "Replier les coins d’un triangle le long de leurs bissectrices, pour qu’une pointe se dresse.",
         "squash": "Ouvrir un rabat de deux couches et l’aplatir, son dos sur sa charnière.",
-        "swivelEdge": "Faire pivoter un bord sur une ligne, autour d’un point."
+        "swivelLine": "Faire pivoter une ligne sur une autre, le papier tournant autour d’un point d’un bord plié."
       },
       "hingeRegionBlocked": "Cette région de charnière ne peut pas se plier avec ces couches. Cliquez sur une autre région ou changez les couches.",
       "hingeRegionBlockedTouch": "Cette région de charnière ne peut pas se plier avec ces couches. Touchez une autre région ou changez les couches.",
       "hingeRegionFits": "Le pli de charnière se trouve dans la région sélectionnée.",
       "input": {
-        "edge": "Bord sur ligne",
-        "edgeHelp": "Choisir un bord et la ligne sur laquelle il doit se poser",
         "label": "Construire par",
+        "line": "Ligne sur ligne",
+        "lineHelp": "Choisir la ligne qui bouge, puis la ligne où elle se pose",
         "valleyMountain": "Vallée et montagne",
         "valleyMountainHelp": "Choisir la vallée et la montagne sur la couche visible, qui se rejoignent sur un bord plié ; le pli de derrière en découle"
       },
       "intro": {
         "petalLift": "Soulève la pointe d’un rabat le long d’une charnière.",
-        "swivelSwing": "Fait pivoter un bord du papier sur une ligne."
+        "swivelLineOntoLine": "Fait pivoter une ligne du papier sur une autre."
       },
       "layers": "Couches",
       "layersAll_one": "Les {{count}}",
@@ -1167,7 +1167,7 @@
         "snapOrFree": "Les points s’accrochent aux coins, aux croisements, aux repères et aux milieux : maintenez {{modifier}} pour en poser un n’importe où.",
         "snapOrFreeTouch": "Les points s’accrochent aux coins, aux croisements, aux repères et aux milieux : activez Point libre pour en poser un n’importe où.",
         "squashFlap": "Un rabat s’écrase quand ses deux couches ne sont reliées que par sa charnière et que rien ne repose dessus.",
-        "swivelPicture": "Les plis se rejoignent au point, le bord se pose sur le trait gras, et le papier éclairé bouge.",
+        "swivelPicture": "Les plis se rejoignent au point, la ligne qui bouge se pose sur le trait gras, et le papier éclairé bouge.",
         "swivelValleyBehindPicture": "Les plis se rejoignent au point. La vallée est le pli en pointillé, sur la couche de derrière ; le pli sur la couche visible découle de celle-ci et de la montagne, et le papier éclairé bouge.",
         "swivelValleyMountainPicture": "Les plis se rejoignent au point. Le pli en pointillé est sur la couche de derrière et découle de la vallée et de la montagne ; le papier éclairé bouge."
       },
@@ -1186,7 +1186,7 @@
         "blocked": {
           "steppers": "Un pli buterait sur du papier qui ne plie pas avec lui, ou le papier retiendrait ensemble deux parties du pliage. Faites défiler Couches pour plier plus de couches, ou Quatrième pli pour en prendre un autre.",
           "swivelEdge": "Un pli buterait sur du papier qui ne plie pas avec lui, ou le papier retiendrait ensemble deux parties du pliage. Choisissez un autre pivot, ou une autre ligne où poser le bord.",
-          "swivelOnFold": "Un pli buterait sur une pliure avant d’atteindre le bord du papier, ou le papier retiendrait ensemble deux parties du pli pivoté. Choisissez un autre bord plié, ou une autre ligne où poser le bord.",
+          "swivelOnFold": "Un pli buterait sur une pliure avant d’atteindre le bord du papier, ou le papier retiendrait ensemble deux parties du pli pivoté. Choisissez une autre ligne à déplacer, ou une autre ligne où la poser.",
           "swivelValleyMountain": "Un pli buterait sur une pliure avant d’atteindre le bord du papier, ou le papier retiendrait ensemble deux parties du pli pivoté. Choisissez une autre vallée ou une autre montagne.",
           "title": "Du papier gêne"
         },
@@ -1282,12 +1282,12 @@
           "title": "Le bord s’arrête avant de tourner"
         },
         "swivelEdgeStays": {
-          "onFold": "Aucune des deux couches que relie le bord plié ne porte le bord qui bouge : il resterait en place. Choisissez un bord plié de la couche de ce bord, ou un autre bord.",
+          "lineOnFold": "Aucune des deux couches que relie le bord plié ne porte la ligne qui bouge jusqu’à sa cible : elle resterait en place. Appuyez sur Échap et choisissez une autre ligne.",
           "text": "Le papier le long du bord resterait en place, ou se plierait par-dessus la charnière, au lieu de tourner sur la ligne. Choisissez un pivot plus près du bord, ou un autre bord.",
           "title": "Le bord resterait en place"
         },
         "swivelFoldWide": {
-          "creaseTwice": "Du côté du bord qui bouge, le pli pivoté rencontre le bord plié à angle droit ou plus, donc la couche du bord doit être pliée deux fois, en vallée et en montagne, et Bord sur ligne ne la plie qu’une fois. Passez à Vallée et montagne et choisissez les deux plis, ou choisissez une ligne qui fasse tourner le bord davantage.",
+          "creaseTwice": "Du côté de la ligne qui bouge, le pli pivoté rencontre le bord plié à angle droit ou plus, donc cette couche doit être pliée deux fois, en vallée et en montagne, et Ligne sur ligne ne la plie qu’une fois. Passez à Vallée et montagne et choisissez les deux plis, ou choisissez une ligne qui tourne davantage.",
           "title": "Le pli pivoté rencontre le bord trop à pic"
         },
         "swivelInsideFree": {
@@ -1295,8 +1295,8 @@
           "title": "Un pli pivot intérieur demande un bord plié"
         },
         "swivelMissesFold": {
-          "text": "Le pli pivoté suit la ligne à mi-chemin entre le bord et la ligne où il se pose, et cette ligne ne croise pas ce bord plié entre ses extrémités. Appuyez sur Échap et choisissez le bord plié qu’elle croise, ou une autre ligne.",
-          "title": "Les plis ne peuvent pas se rejoindre sur ce bord"
+          "halfwayLine": "Le pli pivoté suit la ligne à mi-chemin entre la ligne qui bouge et la ligne où elle se pose, et ici cette ligne ne croise aucun bord plié où les deux peuvent pivoter. Appuyez sur Échap et choisissez une autre ligne, ou passez à Vallée et montagne.",
+          "landsNowhere": "Aucun pli pivoté ne la pose là"
         },
         "swivelNoFlap": {
           "text": "La vallée et la montagne partent du bord plié vers l’intérieur du papier, dans deux directions, avec le rabat entre elles. L’une d’elles longe le bord plié, ou les deux sont sur une même ligne : choisissez-en une autre.",
@@ -1378,14 +1378,12 @@
         "swivelLandsFirst": "Cliquez sur un point de la ligne où il se pose.",
         "swivelLandsFirstTouch": "Touchez un point de la ligne où il se pose.",
         "swivelLandsTouch": "Touchez la ligne où il se pose.",
-        "swivelMeet": "Cliquez sur le bord plié où les plis se rejoignent, n’importe où le long de celui-ci. Sur du papier à plat, cliquez là où ils se rejoignent, ou maintenez {{modifier}} pour n’importe quel point.",
-        "swivelMeetTouch": "Touchez le bord plié où les plis se rejoignent, n’importe où le long de celui-ci. Sur du papier à plat, touchez là où ils se rejoignent, ou activez Point libre pour n’importe quel point.",
-        "swivelNothingSwings": "Rien ne peut pivoter depuis ce point : cliquez sur un autre point.",
-        "swivelNothingSwingsTouch": "Rien ne peut pivoter depuis ce point : touchez un autre point.",
+        "swivelLine": "Cliquez sur la ligne qui bouge : un pli ou un bord.",
+        "swivelLineLandsNowhere": "Cette ligne ne peut pivoter sur aucune ligne : cliquez sur une autre.",
+        "swivelLineLandsNowhereTouch": "Cette ligne ne peut pivoter sur aucune ligne : touchez-en une autre.",
+        "swivelLineTouch": "Touchez la ligne qui bouge : un pli ou un bord.",
         "swivelOntoSecond": "Cliquez sur un deuxième point de cette ligne.",
-        "swivelOntoSecondTouch": "Touchez un deuxième point de cette ligne.",
-        "swivelSwing": "Cliquez sur le bord à faire pivoter sur une ligne.",
-        "swivelSwingTouch": "Touchez le bord à faire pivoter sur une ligne."
+        "swivelOntoSecondTouch": "Touchez un deuxième point de cette ligne."
       },
       "swivelInside": "Intérieur",
       "swivelInsideHelp": "Pli pivot intérieur : la bande se glisse entre les couches",

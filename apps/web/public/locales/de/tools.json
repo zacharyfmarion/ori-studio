@@ -1093,21 +1093,21 @@
         "petalHinge": "Die untere Spitze einer Lasche entlang eines Scharniers anheben, während sich ihre Seiten entlang zweier Drachenlinien einfalten.",
         "rabbitEar": "Die Ecken eines Dreiecks entlang ihrer Winkelhalbierenden einfalten, sodass sich eine Spitze aufstellt.",
         "squash": "Eine zweilagige Lasche öffnen und flach drücken, ihren Rücken auf ihr Scharnier.",
-        "swivelEdge": "Eine Kante um einen Drehpunkt auf eine Linie schwenken."
+        "swivelLine": "Eine Linie auf eine andere schwenken; das Papier dreht sich um einen Punkt auf einer gefalteten Kante."
       },
       "hingeRegionBlocked": "Dieser Scharnierbereich lässt sich mit diesen Lagen nicht falten. Klicke auf einen anderen Bereich oder ändere die Lagen.",
       "hingeRegionBlockedTouch": "Dieser Scharnierbereich lässt sich mit diesen Lagen nicht falten. Tippe auf einen anderen Bereich oder ändere die Lagen.",
       "hingeRegionFits": "Der Scharnierfalz liegt im gewählten Bereich.",
       "input": {
-        "edge": "Kante auf Linie",
-        "edgeHelp": "Eine Kante und die Linie wählen, auf der sie landen soll",
         "label": "Konstruieren über",
+        "line": "Linie auf Linie",
+        "lineHelp": "Die Linie wählen, die sich bewegt, dann die Linie, auf der sie landet",
         "valleyMountain": "Tal und Berg",
         "valleyMountainHelp": "Tal und Berg auf der sichtbaren Lage wählen, die sich auf einer gefalteten Kante treffen; die Faltlinie dahinter ergibt sich daraus"
       },
       "intro": {
         "petalLift": "Hebt die Spitze einer Lasche entlang eines Scharniers an.",
-        "swivelSwing": "Schwenkt eine Kante des Papiers auf eine Linie."
+        "swivelLineOntoLine": "Schwenkt eine Linie des Papiers auf eine andere."
       },
       "layers": "Lagen",
       "layersAll_one": "Alle {{count}}",
@@ -1141,7 +1141,7 @@
         "snapOrFree": "Punkte rasten an Ecken, Kreuzungen, Markierungen und Mittelpunkten ein: Halte {{modifier}} gedrückt, um einen beliebig zu setzen.",
         "snapOrFreeTouch": "Punkte rasten an Ecken, Kreuzungen, Markierungen und Mittelpunkten ein: Schalte Freier Punkt ein, um einen beliebig zu setzen.",
         "squashFlap": "Eine Lasche lässt sich quetschen, wenn ihre beiden Lagen nur an ihrem Scharnier verbunden sind und nichts auf ihr liegt.",
-        "swivelPicture": "Die Faltlinien treffen sich am Punkt, die Kante landet auf der fetten Linie, und das hervorgehobene Papier bewegt sich.",
+        "swivelPicture": "Die Faltlinien treffen sich am Punkt, die Linie, die sich bewegt, landet auf der fetten Linie, und das hervorgehobene Papier bewegt sich.",
         "swivelValleyBehindPicture": "Die Faltlinien treffen sich am Punkt. Das Tal ist die gepunktete Faltlinie auf der Lage dahinter; die Faltlinie auf der sichtbaren Lage ergibt sich aus ihr und dem Berg, und das hervorgehobene Papier bewegt sich.",
         "swivelValleyMountainPicture": "Die Faltlinien treffen sich am Punkt. Die gepunktete Faltlinie liegt auf der Lage dahinter und ergibt sich aus Tal und Berg; das hervorgehobene Papier bewegt sich."
       },
@@ -1160,7 +1160,7 @@
         "blocked": {
           "steppers": "Eine Faltlinie würde auf Papier treffen, das nicht mitfaltet, oder Papier würde zwei Teile der Faltung zusammenhalten. Blättere bei Lagen, um mehr Lagen zu falten, oder bei Vierte Faltlinie zu einer anderen.",
           "swivelEdge": "Eine Faltlinie würde auf Papier treffen, das nicht mitfaltet, oder Papier würde zwei Teile der Faltung zusammenhalten. Wähle einen anderen Drehpunkt oder eine andere Linie, auf der die Kante landen soll.",
-          "swivelOnFold": "Eine Faltlinie würde auf eine Faltung treffen, bevor sie die Papierkante erreicht, oder Papier würde zwei Teile der Schwenkfalte zusammenhalten. Wähle eine andere gefaltete Kante oder eine andere Linie, auf der die Kante landen soll.",
+          "swivelOnFold": "Eine Faltlinie würde auf eine Faltung treffen, bevor sie die Papierkante erreicht, oder Papier würde zwei Teile der Schwenkfalte zusammenhalten. Wähle eine andere Linie zum Bewegen oder eine andere Linie, auf der sie landen soll.",
           "swivelValleyMountain": "Eine Faltlinie würde auf eine Faltung treffen, bevor sie die Papierkante erreicht, oder Papier würde zwei Teile der Schwenkfalte zusammenhalten. Wähle eine andere Tallinie oder eine andere Berglinie.",
           "title": "Papier ist im Weg"
         },
@@ -1256,12 +1256,12 @@
           "title": "Die Kante endet, bevor sie sich drehen würde"
         },
         "swivelEdgeStays": {
-          "onFold": "Keine der beiden Lagen, die die gefaltete Kante verbindet, trägt die Kante, die sich bewegt, also bliebe sie liegen. Wähle eine gefaltete Kante in der Lage dieser Kante oder eine andere Kante.",
+          "lineOnFold": "Keine der beiden Lagen, die die gefaltete Kante verbindet, trägt die Linie, die sich bewegt, auf ihr Ziel, also bliebe sie liegen. Drücke Esc und wähle eine andere Linie.",
           "text": "Das Papier entlang der Kante würde liegen bleiben oder über das Scharnier falten, statt sich auf die Linie zu drehen. Wähle einen Drehpunkt näher an der Kante oder eine andere Kante.",
           "title": "Die Kante würde liegen bleiben"
         },
         "swivelFoldWide": {
-          "creaseTwice": "Auf der Seite der bewegten Kante trifft die Schwenkfaltlinie die gefaltete Kante in einem rechten oder stumpfen Winkel, sodass die Lage der Kante zweimal gefaltet werden muss, als Tal und als Berg, und Kante auf Linie faltet sie nur einmal. Wechsle zu Tal und Berg und wähle die beiden Faltlinien, oder wähle eine Linie, die die Kante weiter dreht.",
+          "creaseTwice": "Auf der Seite der bewegten Linie trifft die Schwenkfaltlinie die gefaltete Kante in einem rechten oder stumpfen Winkel, sodass diese Lage zweimal gefaltet werden muss, als Tal und als Berg, und Linie auf Linie faltet sie nur einmal. Wechsle zu Tal und Berg und wähle die beiden Faltlinien, oder wähle eine Linie, die sich weiter dreht.",
           "title": "Die Schwenkfaltlinie trifft die Kante zu steil"
         },
         "swivelInsideFree": {
@@ -1269,8 +1269,8 @@
           "title": "Eine innere Drehfalte braucht eine gefaltete Kante"
         },
         "swivelMissesFold": {
-          "text": "Die Schwenkfalte faltet entlang der Linie in der Mitte zwischen der Kante und der Linie, auf der sie landet, und diese Linie kreuzt diese gefaltete Kante nicht zwischen ihren Enden. Drücke Esc und wähle die gefaltete Kante, die sie kreuzt, oder eine andere Linie.",
-          "title": "Die Faltlinien können sich auf dieser Kante nicht treffen"
+          "halfwayLine": "Eine Schwenkfalte faltet entlang der Linie in der Mitte zwischen der Linie, die sich bewegt, und der Linie, auf der sie landet, und hier kreuzt diese Linie keine gefaltete Kante, an der die beiden schwenken können. Drücke Esc und wähle eine andere Linie, oder wechsle zu Tal und Berg.",
+          "landsNowhere": "Keine Schwenkfalte legt sie dorthin"
         },
         "swivelNoFlap": {
           "text": "Tal und Berg verlaufen von der gefalteten Kante aus ins Papier, in zwei Richtungen, mit der Lasche dazwischen. Eine davon läuft entlang der gefalteten Kante, oder beide liegen auf einer Linie: Wähle eine andere.",
@@ -1352,14 +1352,12 @@
         "swivelLandsFirst": "Klicke auf einen Punkt der Linie, auf der sie landet.",
         "swivelLandsFirstTouch": "Tippe auf einen Punkt der Linie, auf der sie landet.",
         "swivelLandsTouch": "Tippe auf die Linie, auf der sie landet.",
-        "swivelMeet": "Klicke auf die gefaltete Kante, auf der sich die Faltlinien treffen, an einer beliebigen Stelle. Auf flachem Papier klicke dorthin, wo sie sich treffen, oder halte {{modifier}} gedrückt für einen beliebigen Punkt.",
-        "swivelMeetTouch": "Tippe auf die gefaltete Kante, auf der sich die Faltlinien treffen, an einer beliebigen Stelle. Auf flachem Papier tippe dorthin, wo sie sich treffen, oder schalte Freier Punkt ein für einen beliebigen Punkt.",
-        "swivelNothingSwings": "Von dort lässt sich nichts schwenken: Klicke auf einen anderen Punkt.",
-        "swivelNothingSwingsTouch": "Von dort lässt sich nichts schwenken: Tippe auf einen anderen Punkt.",
+        "swivelLine": "Klicke auf die Linie, die sich bewegt: eine Faltlinie oder eine Kante.",
+        "swivelLineLandsNowhere": "Diese Linie lässt sich auf keine Linie schwenken: Klicke auf eine andere.",
+        "swivelLineLandsNowhereTouch": "Diese Linie lässt sich auf keine Linie schwenken: Tippe auf eine andere.",
+        "swivelLineTouch": "Tippe auf die Linie, die sich bewegt: eine Faltlinie oder eine Kante.",
         "swivelOntoSecond": "Klicke auf einen zweiten Punkt dieser Linie.",
-        "swivelOntoSecondTouch": "Tippe auf einen zweiten Punkt dieser Linie.",
-        "swivelSwing": "Klicke auf die Kante, die auf eine Linie geschwenkt wird.",
-        "swivelSwingTouch": "Tippe auf die Kante, die auf eine Linie geschwenkt wird."
+        "swivelOntoSecondTouch": "Tippe auf einen zweiten Punkt dieser Linie."
       },
       "swivelInside": "Innen",
       "swivelInsideHelp": "Innere Drehfalte: der Streifen steckt zwischen den Lagen",

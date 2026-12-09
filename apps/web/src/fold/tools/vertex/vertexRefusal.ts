@@ -20,10 +20,10 @@
  *   the Precrease tool on the edge-to-edge axiom that makes them. The engine
  *   cannot offer these: it cannot know the kite's corner before the kite is
  *   creased;
- * - a swivel by its edge onto a line whose crease meets the folded edge too
- *   steeply (`swivel_fold_wide`) needs the edge's layer creased twice, the
- *   branch that form does not build and Valley and mountain folds: the tool
- *   switches to it.
+ * - a swivel of one line onto another whose crease meets the folded edge
+ *   too steeply (`swivel_fold_wide`) needs the moving line's layer creased
+ *   twice, the branch that form does not build and Valley and mountain
+ *   folds: the tool switches to it.
  *
  * A petal fold with no flap says what its cause names more precisely, where
  * the engine does (`FoldNoPetalDetail`): a hinge that misses the flap, or
@@ -71,10 +71,12 @@ export interface FoldVertexRefusalContext {
   /** How a petal fold's hinge was named: a crease already there, or its two ends. A crease when unknown. */
   hinge?: FoldLineBy;
   /**
-   * A swivel's form: by its edge — whose creases are computed and whose
-   * fourth is its ridge — by its edge with its creases meeting on a folded
-   * edge (`fold`), by its valley and mountain (`valley-mountain`), or by its
-   * rays (a stored step's). By its rays when unknown.
+   * A swivel's form: by its edge at a pivot — whose creases are computed
+   * and whose fourth is its ridge, a stored step's —, one line onto another
+   * with its creases meeting on a folded edge (`fold`, the tool's, as a
+   * stored edge laid onto a line there), by its valley and mountain
+   * (`valley-mountain`), or by its rays (a stored step's). By its rays when
+   * unknown.
    */
   swivel?: 'edge' | 'fold' | 'valley-mountain' | 'rays';
 }
@@ -115,7 +117,7 @@ export interface FoldVertexFixVerbs {
   precreaseKite?: () => void;
   /** The same petal fold with its hinge named by its two ends, so the fold creases the kite creases it lacks. */
   petalByEnds?: () => void;
-  /** Construct the swivel another way: one too steep for its edge onto a line, by its valley and mountain. */
+  /** Construct the swivel another way: one too steep for one line onto another, by its valley and mountain. */
   setSwivelInput?: (mode: FoldSwivelInput) => void;
 }
 
@@ -209,8 +211,9 @@ function noPetal(
 
 /**
  * A swivel's own refusals (`FOLD_SWIVEL_REFUSAL_CODES`), in its words: by its
- * edge at a pivot, or with its creases meeting on a folded edge (`onFold`),
- * or by its valley and mountain.
+ * edge at a pivot (a stored step's), one line onto another with its creases
+ * meeting on a folded edge (`onFold`, as a stored edge laid onto a line
+ * there reads too), or by its valley and mountain.
  */
 function swivelWords(
   t: TFunction,
@@ -248,12 +251,12 @@ function swivelWords(
     case 'swivel_misses_fold':
       return {
         title: t(
-          'tools:fold.vertex.refusal.swivelMissesFold.title',
-          'The creases cannot meet on that edge'
+          'tools:fold.vertex.refusal.swivelMissesFold.landsNowhere',
+          'No swivel lays it there'
         ),
         text: t(
-          'tools:fold.vertex.refusal.swivelMissesFold.text',
-          'The swivel folds along the line halfway between the edge and the line it lands on, and that line does not cross this folded edge between its ends. Press Esc and pick the folded edge it crosses, or another line.'
+          'tools:fold.vertex.refusal.swivelMissesFold.halfwayLine',
+          'A swivel folds along the line halfway between the line that moves and the line it lands on, and here that line crosses no folded edge where the two can swivel. Press Esc and pick another line, or switch to Valley and mountain.'
         ),
       };
     case 'swivel_inside_free':
@@ -276,7 +279,7 @@ function swivelWords(
         // The other branch of the same swivel is what Valley and mountain folds: its button says so.
         text: t(
           'tools:fold.vertex.refusal.swivelFoldWide.creaseTwice',
-          'On the moving edge’s side the swivel crease meets the folded edge at a right angle or more, so the edge’s layer has to crease twice, a valley and a mountain, and Edge onto line folds it once. Switch to Valley and mountain and pick the two creases, or pick a line that turns the edge further.'
+          'On the moving line’s side the swivel crease meets the folded edge at a right angle or more, so that layer has to crease twice, a valley and a mountain, and Line onto line folds it once. Switch to Valley and mountain and pick the two creases, or pick a line that turns further.'
         ),
       };
     case 'swivel_not_an_edge':
@@ -325,8 +328,8 @@ function swivelWords(
         title: t('tools:fold.vertex.refusal.swivelEdgeStays.title', 'The edge would stay put'),
         text: onFold
           ? t(
-              'tools:fold.vertex.refusal.swivelEdgeStays.onFold',
-              'Neither layer the folded edge joins holds the edge that moves, so it would stay put. Pick a folded edge of the edge’s own layer, or another edge.'
+              'tools:fold.vertex.refusal.swivelEdgeStays.lineOnFold',
+              'Neither layer the folded edge joins carries the line that moves onto its target, so it would stay put. Press Esc and pick another line.'
             )
           : t(
               'tools:fold.vertex.refusal.swivelEdgeStays.text',
@@ -471,7 +474,7 @@ export function vertexRefusalWords(
             : context.swivel === 'fold'
               ? t(
                   'tools:fold.vertex.refusal.blocked.swivelOnFold',
-                  'A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another folded edge, or another line for the edge to land on.'
+                  'A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another line to move, or another line for it to land on.'
                 )
               : context.swivel === 'edge'
                 ? t(
@@ -705,7 +708,7 @@ export function vertexExtraActions(
       // The hinge precreased is the engine's own fix (`precrease_first`), offered where it lands.
       return [];
     case 'swivel_fold_wide': {
-      // Its edge onto a line folds the layer once; by its valley and mountain, twice.
+      // One line onto another folds the layer once; by its valley and mountain, twice.
       const { setSwivelInput } = verbs;
       if (context.swivel === 'valley-mountain' || !setSwivelInput) return [];
       return action(

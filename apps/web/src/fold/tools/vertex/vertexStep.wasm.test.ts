@@ -40,7 +40,6 @@ import {
   vertexAskedOp,
   vertexChosenOp,
   vertexStepFrom,
-  withEmergent,
   type FoldVertexBuilt,
   type FoldVertexIntent,
   type FoldVertexTaken,
@@ -767,60 +766,6 @@ describe.skipIf(!available)(
           });
         }
       expect(compared).toBeGreaterThan(100);
-    });
-
-    it('swivels the bottom edge onto the precreased diagonal by its edge, stepping its ridge among those that land', async () => {
-      const engined = await engine();
-      const { calls } = engined;
-      const sheet = landed(calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
-      const diagonal = landed(
-        calls.step(sheet, {
-          kind: 'precrease',
-          direction: 'valley',
-          line: {
-            via: 'free',
-            through: [
-              [0, 0],
-              [1, 1],
-            ],
-          },
-          moving: [0, 1],
-          seed: { scope: 'all' },
-        })
-      ).state;
-      const index = indexOf(calls, diagonal);
-      const edge = index.folded.segments.find(
-        (segment) => segment.segment === 'raw_edge' && segment.scene.every((end) => end.y === 0)
-      );
-      const crease = index.folded.segments.find((segment) => segment.segment === 'crease');
-      if (!edge || !crease) throw new Error('no edge or precrease');
-      // The pivot past the incenter, a point clicked freely; the edge; the diagonal it lands on.
-      const pivot = pointAt(index, p(0.8, 0.3));
-      const wanted = intent({ tool: 'swivel', picks: [pivot, edge, crease] });
-      const swivel = vertexFold(engined, diagonal, wanted);
-      const analysis = swivel.first.analysis;
-      if (analysis.kind !== 'swivel-by-edge') throw new Error('not a swivel by its edge');
-      // Where the creases meet: the pivot moved onto the bisector from the corner, y = x·tan 22.5°.
-      expect(analysis.vertex[1]).toBeCloseTo(analysis.vertex[0] * Math.tan(Math.PI / 8), 9);
-      expect(analysis.creases.map((each) => each.ray)).toEqual(['meet', 'foot', 'end', 'hinge']);
-      const fourths = landingFourths(swivel.first);
-      expect(fourths.length).toBeGreaterThan(0);
-      const fingerprints = new Set<string>();
-      swivel.first.emergents.forEach((lands, ridge) => {
-        // What the question says of each ridge is what landing it does.
-        const asIs = calls.step(diagonal, withEmergent(swivel.base, swivel.first, ridge));
-        expect(asIs.status === 'ok', `ridge ${ridge}`).toBe(lands);
-        // One that does not land is never taken: the first that does is, in its place.
-        const stepped = vertexFold(engined, diagonal, wanted, { ...NONE, emergent: ridge });
-        expect(stepped.emergent).toBe(lands ? ridge : fourths[0]);
-        // The foot's ridge is stored as no ridge at all; the end's by its direction.
-        expect('ridge' in stepped.built.step.op).toBe(stepped.emergent === 1);
-        const folded = landed(
-          calls.step(diagonal, stepped.built.step.op, stepped.built.step.choices)
-        );
-        fingerprints.add(folded.fingerprint);
-      });
-      expect(fingerprints.size).toBe(fourths.length);
     });
 
     it('uses exactly the hinge region picked, with no separate fourth-crease control', async () => {

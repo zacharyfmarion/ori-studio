@@ -777,6 +777,16 @@ export interface FoldSwivelFreeOp {
  * swivel reads and writes as it always did; a build before the inside
  * swivel reads `swivel` as a key it does not know and locks the step rather
  * than fold it open.
+ *
+ * With `lineOntoLine`, one line laid onto another (engine
+ * `SwivelByEdge::line_onto_line`): `edge` names any line that folds, a flat
+ * crease too, and the swivel is the one meeting on the folded edge through
+ * `fold` that lays it onto `target` — the line halfway between the two is
+ * one of its creases, and which part of the paper carries the line is the
+ * engine's to find. The Swivel tool's Line onto line makes these; where a
+ * line can swivel is the engine's `swivel_sites`. Only `true` is written, so
+ * every other step reads and writes as it always did; a build before it
+ * reads `lineOntoLine` as a key it does not know and locks the step.
  */
 export interface FoldSwivelOnFoldOp {
   plane?: FoldWorkingPlane;
@@ -787,6 +797,7 @@ export interface FoldSwivelOnFoldOp {
   target: FoldSwivelTarget;
   direction: FoldDirection;
   swivel?: 'inside';
+  lineOntoLine?: true;
 }
 
 /** A line as a step stores it to locate it again: how it was located, and an axiom's root taken. */

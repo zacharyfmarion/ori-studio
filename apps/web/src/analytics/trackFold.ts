@@ -172,8 +172,8 @@ function vertexFormProperties(form: FoldStepVertexForm): Record<string, string> 
     };
   }
   if (form.swivelForm === 'rays') return { swivel_form: 'rays' };
-  if (form.swivelForm === 'fold')
-    return { swivel_form: 'fold', target: form.target, swivel_kind: form.swivelKind };
+  if (form.swivelForm === 'fold' || form.swivelForm === 'line_onto_line')
+    return { swivel_form: form.swivelForm, target: form.target, swivel_kind: form.swivelKind };
   return { swivel_form: form.swivelForm, target: form.target };
 }
 

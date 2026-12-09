@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../../lib/geometry';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from '../../canvas/foldCanvas.fixtures';
 import { foldPickIndex, type FoldPick } from '../../canvas/foldPicking';
+import type { SheetPoint } from '../../document/foldSequenceDocument';
 import type { FoldVertexAnalysed, FoldVertexOrders } from '../../engine/foldEngineSquashWire';
 import type { FoldScene } from '../../engine/foldEngineWire';
 import { toPoint } from '../../canvas/foldCanvasGeometry';
@@ -18,12 +19,10 @@ import {
   landingFourths,
   layerSheetPointAt,
   nearestDirection,
-  parallelSegments,
   petalHingeOf,
   petalRegionKey,
   picksFanHinge,
   picksPetalRegion,
-  picksSwivelPivot,
   PLACEHOLDER_RAY,
   squashAimable,
   squashOpeningToFold,
@@ -31,7 +30,6 @@ import {
   squashTargetToward,
   steppedFourth,
   swivelDirectionsOf,
-  swivelFoldPick,
   swivelKindsLanding,
   swivelLinesOf,
   swivelValleyFrom,
@@ -346,7 +344,7 @@ describe('a swivel by its valley and mountain', () => {
   });
 });
 
-describe('a swivel by its edge', () => {
+describe('one line swivelled onto another', () => {
   const index = book();
   const fold = {
     kind: 'segment',
@@ -369,23 +367,25 @@ describe('a swivel by its edge', () => {
     scene: [p(0, 0), p(0.5, 0)],
   } as const;
 
-  it('is asked with its pivot, the edge it moves and the line that edge lands on, every layer cut', () => {
-    const picks = [point(0.25, 0.6), bottom, fold];
-    expect(vertexAskedOp(intent({ tool: 'swivel', picks }), index)).toEqual({
+  it('is asked with the line that moves, the line it lands on, and where its reach found they swivel', () => {
+    const picks = [bottom, fold];
+    const site: SheetPoint = [0.5, 0.3];
+    expect(vertexAskedOp(intent({ tool: 'swivel', picks, swivelSite: site }), index)).toEqual({
       kind: 'swivel',
       via: 'edge',
-      pivot: [0.25, 0.6],
+      fold: [0.5, 0.3],
       edge: [0.25, 0],
       target: { via: 'crease', at: [0.5, 0.5] },
-      seed: { scope: 'all' },
       direction: 'valley',
+      lineOntoLine: true,
     });
     // The line through two points.
     const byPoints = vertexAskedOp(
       intent({
         tool: 'swivel',
         swivelTarget: 'points',
-        picks: [point(0.25, 0.6), bottom, point(0, 1), point(0.5, 0.5)],
+        swivelSite: site,
+        picks: [bottom, point(0, 1), point(0.5, 0.5)],
       }),
       index
     );
@@ -397,49 +397,27 @@ describe('a swivel by its edge', () => {
           [0.5, 0.5],
         ],
       },
+      lineOntoLine: true,
     });
-    // Its target still to click: nothing yet.
-    expect(vertexAskedOp(intent({ tool: 'swivel', picks: picks.slice(0, 2) }), index)).toBeNull();
-    // A swivel has no given rays and no paper that stays to pick: the edge form computes them.
-    expect(fanGiven({ tool: 'swivel', picks })).toBeNull();
-    expect(picksFanHinge('swivel', 3)).toBe(false);
-  });
-
-  it('is asked by the folded edge its pivot was clicked on, with no seed: the creases meet on that edge', () => {
-    const onFold: FoldPick = {
-      kind: 'point',
-      provenance: 'fold',
-      sheet: [0.5, 0.3],
-      mark: null,
-      scene: p(0.5, 0.3),
-      fold,
-    };
-    const picks = [onFold, bottom, point(0, 1)];
-    // The pivot's step takes a folded edge; no other step does.
-    expect(picksSwivelPivot('swivel', 0)).toBe(true);
-    expect(picksSwivelPivot('swivel', 1)).toBe(false);
-    expect(picksSwivelPivot('rabbit-ear', 0)).toBe(false);
-    expect(swivelFoldPick({ tool: 'swivel', picks })).toBe(fold);
-    expect(swivelFoldPick({ tool: 'swivel', picks: [point(0.5, 0.3)] })).toBeNull();
+    // The kind asked.
     expect(
       vertexAskedOp(
-        intent({ tool: 'swivel', swivelTarget: 'crease', picks: [onFold, bottom, bottom] }),
+        intent({ tool: 'swivel', picks, swivelSite: site, swivelKind: 'inside' }),
         index
       )
-    ).toEqual({
-      kind: 'swivel',
-      via: 'edge',
-      fold: [0.5, 0.3],
-      edge: [0.25, 0],
-      target: { via: 'crease', at: [0.25, 0] },
-      direction: 'valley',
-    });
-  });
-
-  it('tells a target parallel to its edge', () => {
-    expect(parallelSegments([p(0, 0), p(1, 0)], [p(0, 1), p(1, 1)])).toBe(true);
-    expect(parallelSegments([p(0, 0), p(1, 0)], [p(1, 1), p(0, 1)])).toBe(true);
-    expect(parallelSegments([p(0, 0), p(1, 0)], [p(0, 0), p(1, 1)])).toBe(false);
+    ).toMatchObject({ swivel: 'inside', lineOntoLine: true });
+    // Its target still to click, or its reach not answered yet: nothing to ask.
+    expect(
+      vertexAskedOp(intent({ tool: 'swivel', picks: [bottom], swivelSite: site }), index)
+    ).toBeNull();
+    expect(vertexAskedOp(intent({ tool: 'swivel', picks }), index)).toBeNull();
+    // Its reach found nowhere it lands on that line: refused before the engine is asked.
+    expect(vertexAskedOp(intent({ tool: 'swivel', picks, swivelSite: null }), index)).toMatchObject(
+      { status: 'refused', refusal: { code: 'swivel_misses_fold' } }
+    );
+    // A swivel has no given rays and no paper that stays to pick: the engine computes them.
+    expect(fanGiven({ tool: 'swivel', picks })).toBeNull();
+    expect(picksFanHinge('swivel', 2)).toBe(false);
   });
 });
 

@@ -3,7 +3,6 @@ import type { FillGeometry } from '../../../cp-workspace/renderer/types';
 import { vertexDirectionOf } from '../../document/foldSequenceDocument';
 import type { FoldToolState } from '../../tools/foldToolState';
 import {
-  swivelImpliedLanding,
   swivelLanding,
   swivelOffered,
   type FoldSwivelLanding,
@@ -18,9 +17,9 @@ import { swivelRegionsTint, vertexCreaseLines, vertexOverlayMarks } from './vert
 /** What a swivel's next click is offered and would make, drawn on the panes before it is clicked. */
 export interface FoldSwivelMarks {
   /**
-   * The lines a click takes, on each pane, lit under the picks: the edges
-   * that can swing, then the lines the edge picked lands on. Null when the
-   * swivel's reach offers nothing to choose among.
+   * The lines a click takes, on each pane, lit under the picks: the lines
+   * the line that moves lands on. Null when the swivel's reach offers
+   * nothing to choose among.
    */
   offered: Readonly<Record<FoldPaneId, readonly FoldSegmentPick[]>> | null;
   /** The swivel the line under the pointer would make, as it will be folded; null for none. */
@@ -38,18 +37,11 @@ export interface FoldSwivelMarks {
 /**
  * A swivel's marks before its fold is previewed (owner feedback, 2026-10-12:
  * offer only what lands, and show it at every pick), from its reach
- * (`useFoldSwivelReach`):
- *
- * - **The edges that can swing**, once the meeting point is clicked, lit on
- *   both panes; the one under the pointer brighter. An edge whose line is
- *   implied — every line it lands on is one line of the folded form —
- *   previews that swivel as the pointer crosses it
- *   (`swivelImpliedLanding`).
- * - **The lines the edge picked lands on**, lit the same way; the one under
- *   the pointer previews the whole swivel — its creases in the diagram pens,
- *   its moving paper lit, the edge where it lands bold, the dot where the
- *   creases meet — exactly as the click on it previews it, from the same
- *   answer.
+ * (`useFoldSwivelReach`): once the line that moves is clicked, **the lines
+ * it lands on**, lit on both panes, the one under the pointer brighter. That
+ * one previews the whole swivel — its creases in the diagram pens, its
+ * moving paper lit, the line where it lands bold, the dot where the creases
+ * meet — exactly as the click on it previews it, from the same answer.
  *
  * Every mark is read from the reach the worker answered once for the pick,
  * so a pointer move asks nothing; it re-renders only when the line under it
@@ -87,14 +79,13 @@ export function useFoldSwivelMarks(
     };
   }, [offer, index]);
 
-  // The swivel under the pointer: a line the edge picked lands on, or an edge whose line is implied.
+  // The swivel under the pointer: a line the line that moves lands on.
   const line = offer ? hoveredLine : null;
   const hovered = useMemo(() => {
-    if (line === null || !reach) return null;
-    const edge = picks[1];
-    return edge?.kind === 'segment'
-      ? swivelLanding(reach, edge.edge, line)
-      : swivelImpliedLanding(reach, line);
+    const moving = picks[0];
+    return line === null || moving?.kind !== 'segment'
+      ? null
+      : swivelLanding(reach, moving.edge, line);
   }, [line, reach, picks]);
 
   const drawn = useMemo(() => {

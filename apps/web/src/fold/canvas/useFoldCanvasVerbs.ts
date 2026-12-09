@@ -91,24 +91,17 @@ import {
   fanHasNoFourth,
   fanHingeRegion,
   nearestDirection,
-  parallelSegments,
   petalHingeClicks,
   petalRegionKey,
   picksFanHinge,
   picksPetalRegion,
-  picksSwivelPivot,
   squashAimable,
   squashTargetToward,
   steppedFourth,
-  swivelEdgePick,
   swivelValleyFrom,
   type FoldSwivelValleyFrom,
 } from '../tools/vertex/vertexStep';
-import {
-  SWIVEL_TARGET_FROM,
-  type FoldSquashHinge,
-  type FoldSwivelInput,
-} from '../tools/vertex/vertexInputs';
+import { type FoldSquashHinge, type FoldSwivelInput } from '../tools/vertex/vertexInputs';
 import {
   swivelOffered,
   swivelReachesNothing,
@@ -120,7 +113,6 @@ import { resolveAlongPick } from './foldAlongLine';
 import { repeatAxisHit, repeatHit } from '../repeat/repeatDrawn';
 import { toPair, transformLine } from './foldCanvasGeometry';
 import {
-  resolveFoldEdgePoint,
   resolveFoldPick,
   sameTarget,
   snappedPick,
@@ -242,7 +234,7 @@ export interface FoldCanvasVerbs {
   tuckTarget: (face: number) => void;
   // The vertex folds (`tools/vertex`), and what their refusals' buttons do.
   setVertexDirection: (direction: FoldDirection) => void;
-  /** How a swivel is constructed: by its edge onto a line, or by its valley and mountain. */
+  /** How a swivel is constructed: one line onto another, or by its valley and mountain. */
   setSwivelInput: (mode: FoldSwivelInput) => void;
   /** A squash's hinge: the folded edge, or a line drawn. */
   setSquashHinge: (hinge: FoldSquashHinge) => void;
@@ -480,6 +472,8 @@ function vertexFormOf(op: FoldOp, swivel: FoldSwivelCommitted): FoldStepVertexFo
     };
   }
   if (!isSwivelEdgeOp(op)) return { swivelForm: 'rays' };
+  if (isSwivelOnFoldOp(op) && op.lineOntoLine === true)
+    return { swivelForm: 'line_onto_line', target: op.target.via, swivelKind: swivelKindOf(op) };
   if (isSwivelOnFoldOp(op))
     return { swivelForm: 'fold', target: op.target.via, swivelKind: swivelKindOf(op) };
   return { swivelForm: 'edge', target: op.target.via };
@@ -545,15 +539,14 @@ function trackCommitted(
   });
 }
 
-/** A swivel's meeting point, clicked again: its first click's rule (`vertexInputs`). */
-const SWIVEL_MEET_RULE = { snap: 'point', edges: true } as const;
+/** A swivel's line that moves, clicked again: its first click's rule (`vertexInputs`). */
+const SWIVEL_LINE_RULE = { snap: 'crease-required', edges: true } as const;
 
 /**
  * What a swivel's next line click may take: once its reach is known, only
- * an edge that can swing, then only a line that edge lands on — nothing
- * while the worker is asked (`swivelOffered`). Without a reach — a target
- * named by two points — any line but one parallel to the edge, which no
- * turn lays it on. Nothing to add for any other tool.
+ * a line the line that moves lands on — nothing while the worker is asked
+ * (`swivelOffered`). Nothing to add before then, for a target named by two
+ * points, or for any other tool.
  */
 function swivelOffer(
   tool: FoldToolState,
@@ -561,10 +554,7 @@ function swivelOffer(
 ): Pick<FoldPickRule, 'accept'> {
   if (tool.tool !== 'swivel' || tool.swivelInput === 'valley-mountain') return {};
   const offered = swivelOffered(reach, tool.picks);
-  if (offered) return { accept: (segment: FoldSegmentPick) => offered(segment.edge) };
-  const edge = swivelEdgePick(tool);
-  if (!edge || tool.picks.length !== SWIVEL_TARGET_FROM) return {};
-  return { accept: (segment: FoldSegmentPick) => !parallelSegments(segment.scene, edge.scene) };
+  return offered ? { accept: (segment: FoldSegmentPick) => offered(segment.edge) } : {};
 }
 
 /** Within this many sheet units, a second depth pick is the same spot, and goes a layer deeper. */
@@ -918,34 +908,23 @@ export function useFoldCanvasVerbs(
           ? swivelMeetingPick(swivelMeetings(index, meetingLine), pane, at, radii.point, step.snap)
           : null;
       if (meeting) return { pane, at, pick: meeting };
-      // A swivel's meeting point from which nothing can swing: a click
-      // picks another point in its place, as its first click would.
+      // A swivel's line that lands on nothing: a click picks another line
+      // in its place, as its first click would.
       const reach = live.current.preview.vertex?.reach ?? null;
-      const byEdge = tool.swivelInput !== 'valley-mountain';
-      const remeet =
-        tool.tool === 'swivel' && byEdge && tool.picks.length === 1 && swivelReachesNothing(reach);
+      const lineOntoLine = tool.swivelInput !== 'valley-mountain';
+      const reline =
+        tool.tool === 'swivel' &&
+        lineOntoLine &&
+        tool.picks.length === 1 &&
+        swivelReachesNothing(reach);
       const pick = resolveFoldPick(index, pane, at, radii, {
-        ...(remeet
-          ? SWIVEL_MEET_RULE
+        ...(reline
+          ? SWIVEL_LINE_RULE
           : { snap: step.snap, edges: step.edges, ...(step.kinds ? { kinds: step.kinds } : {}) }),
         free,
         snapFree: step.snapFree && tool.freeLineSnap,
-        ...(remeet ? {} : swivelOffer(tool, reach)),
+        ...(reline ? {} : swivelOffer(tool, reach)),
       });
-      // A swivel's pivot may sit on a folded edge, where its creases meet:
-      // the edge lights under the pointer. With the free-point key held
-      // too — the engine finds where along it they meet, so a point placed
-      // freely there would only make a pivot through every layer, which
-      // no folder means on a folded edge (owner feedback, 2026-10-13).
-      // By its valley and mountain, a swivel takes the line modes' picks instead.
-      if ((byEdge && picksSwivelPivot(tool.tool, tool.picks.length)) || remeet) {
-        const onFold = free ? resolveFoldEdgePoint(index, pane, at, radii, null) : null;
-        return {
-          pane,
-          at,
-          pick: onFold ?? (free ? pick : resolveFoldEdgePoint(index, pane, at, radii, pick)),
-        };
-      }
       // On a 3D state, Existing crease mode's first click on a flap, off every
       // crease, takes the crease it stands on (`foldFlapHinge`) — but not in a
       // refused crease's place: a click on a flap then picks its layers.
@@ -1129,11 +1108,12 @@ export function useFoldCanvasVerbs(
           return;
         }
         if (!hit.pick) return;
-        // A swivel's meeting point from which nothing can swing: the point clicked takes its place.
+        // A swivel's line that lands on nothing: the line clicked takes its place.
         if (
           tool.tool === 'swivel' &&
+          tool.swivelInput !== 'valley-mountain' &&
           tool.picks.length === 1 &&
-          hit.pick.kind === 'point' &&
+          hit.pick.kind === 'segment' &&
           swivelReachesNothing(live.current.preview.vertex?.reach ?? null)
         ) {
           tools.repick(hit.pick);

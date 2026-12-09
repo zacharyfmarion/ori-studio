@@ -745,12 +745,19 @@ const api = {
   },
 
   /**
-   * What a swivel can do from where its creases meet: every edge offered
-   * against every line, through the compound question here, what lands kept
-   * (`fold/tools/vertex/swivelReach.ts`) — one round trip for a pick.
+   * Where the line a swivel moves can land: every line offered, where the
+   * engine finds it can swivel, through the compound question here, what
+   * lands kept (`fold/tools/vertex/swivelReach.ts`) — one round trip for a
+   * pick.
    */
   async swivelReach(state: number, ask: FoldSwivelReachAsk): Promise<FoldSwivelReach> {
-    return call((calls) => swivelReach((op) => calls.compoundAnalysis(state, op), ask));
+    return call((calls) =>
+      swivelReach(
+        (op) => calls.compoundAnalysis(state, op),
+        (ops) => calls.swivelSites(state, ops),
+        ask
+      )
+    );
   },
 
   // A sink tool's own queries (`fold/engine/foldEngineSinkCalls.ts`); a sink

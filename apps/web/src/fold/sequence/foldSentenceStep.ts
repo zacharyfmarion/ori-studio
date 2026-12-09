@@ -301,6 +301,7 @@ export function foldSentenceStepOf(
                 swivel: 'fold',
                 target: op.target.via,
                 ...(op.swivel === 'inside' ? { inside: true as const } : {}),
+                ...(op.lineOntoLine === true ? { line: true as const } : {}),
               }
             : { swivel: 'edge', target: op.target.via, ridge: op.ridge ? 'end' : 'foot' },
       };

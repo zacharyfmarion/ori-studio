@@ -160,21 +160,17 @@ const FOLDS: {
     },
   },
   {
-    name: 'a swivel fold by its edge',
+    name: 'a swivel fold, one line onto another',
     tool: 'swivel',
-    swivelInput: 'edge',
+    swivelInput: 'line',
     op: {
       kind: 'swivel',
-      vertex: [0.5, 0.25],
-      toward: [
-        [1, 0.5],
-        [0, 0.5],
-        [0.5, 0],
-      ],
-      emergent: [0, 1],
-      seed: ALL,
-      stayer: [0.15, 0.15],
+      via: 'edge',
+      fold: [0.5, 0.25],
+      edge: [0.5, 0],
+      target: { via: 'crease', at: [0, 0.5] },
       direction: 'valley',
+      lineOntoLine: true,
     },
   },
   {
