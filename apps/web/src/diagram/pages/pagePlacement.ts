@@ -62,13 +62,16 @@ export function translateCell(
  * finished sizing. The homes the Pages view draws a moved part's ghost at
  * (`homeParts`): the frame's, the step's parts together where the layout
  * puts them; a part's, where it sits in its frame once the frame has moved,
- * since its offset is from there.
+ * since its offset is from there. A number placed by its drawing
+ * (`numberByDrawing`, `stepNumberPlace.ts`) is at home beside its picture
+ * wherever a hand put the picture, so it goes with it.
  */
 export function placeCell(
   cell: LayoutCell,
   step: LayoutStep,
   rightToLeft: boolean,
-  setter: TextSetter
+  setter: TextSetter,
+  numberByDrawing = false
 ): LayoutCell {
   const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
   let next: LayoutCell = {
@@ -83,6 +86,9 @@ export function placeCell(
   };
   const frame = partBox(next, 'frame');
   next = translateCell(next, 'frame', ...pageOffset(step.place, 'frame', rightToLeft));
+  if (numberByDrawing) {
+    next = translateCell(next, 'number', ...pageOffset(step.place, 'picture', rightToLeft));
+  }
   next.homeParts = {
     frame,
     number: partBox(next, 'number'),

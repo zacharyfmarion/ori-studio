@@ -8,9 +8,11 @@ import {
   createTurn,
   DEFAULT_DIAGRAM_STYLE,
   insertSteps,
+  setPageSetup,
   stepsOf,
   type DiagramDocument,
   type DiagramStep,
+  type DiagramStepNumberPlace,
   type DiagramStepPlace,
 } from '../document/diagramDocument';
 import { cpStep, referencesStep, scenePicture } from '../document/diagramSteps.fixtures';
@@ -147,6 +149,42 @@ describe('prepareStepFiles', () => {
       ...[...long.querySelectorAll('tspan')].map((span) => Number(span.getAttribute('y')))
     );
     expect(lastY).toBeLessThan(viewBox[1]! + viewBox[3]!);
+  });
+
+  it('puts a cropped file’s number 5 mm over its sheet where the diagram’s numbers go by the drawing, else 1 mm over its drawing’s corner', () => {
+    /** Step 1's number in its cropped file: how far left of its sheet's left edge, and over its top, mm. */
+    const numberBySheet = (rule: DiagramStepNumberPlace) => {
+      const files = prepareStepFiles(
+        setPageSetup(diagram(), { stepNumbers: rule }),
+        FIXTURE_FONTS,
+        subsetter,
+        { ...SAME, sameSize: false }
+      );
+      const svg = parse(files.compose(0).svg);
+      const number = svg.querySelector('text tspan')!;
+      expect(number.textContent).toBe('1');
+      const sheet = svg.querySelector('polygon, path')!;
+      const values = sheet
+        .getAttribute(sheet.tagName === 'polygon' ? 'points' : 'd')!
+        .match(/-?[\d.]+/g)!
+        .map(Number);
+      const xs = values.filter((_, index) => index % 2 === 0);
+      const ys = values.filter((_, index) => index % 2 === 1);
+      return {
+        left: (Math.min(...xs) - Number(number.getAttribute('x'))) / PT_PER_MM,
+        over: (Math.min(...ys) - Number(number.getAttribute('y'))) / PT_PER_MM,
+      };
+    };
+    // By the drawing: on its sheet's left edge, the gap over its top edge — each less half the edge's pen.
+    const byInk = numberBySheet('ink');
+    expect(byInk.left).toBeGreaterThanOrEqual(0);
+    expect(byInk.left).toBeLessThan(0.3);
+    expect(byInk.over).toBeGreaterThan(5);
+    expect(byInk.over).toBeLessThan(5.3);
+    // At the corner: over the corner of all it draws, as every file was before.
+    const corner = numberBySheet('box');
+    expect(corner.over).toBeGreaterThan(1);
+    expect(corner.over).toBeLessThan(1.3);
   });
 
   it('draws annotated steps as large as their marks let them, every one inside its box, at any size (review)', () => {

@@ -71,6 +71,7 @@ import type {
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
@@ -506,7 +507,8 @@ export function trackDiagramTutorialOpened(): void {
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
- * never the colour.
+ * never the colour; and where the step numbers now go, by rule, never a
+ * position.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -521,6 +523,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockNote?: DiagramTitleBlockTextShown;
     titleBlockSize?: DiagramTitleBlockSize;
     titleBlockBand?: DiagramTitleBlockBand;
+    stepNumbers?: DiagramStepNumbersChoice;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -545,6 +548,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockNote ? { title_block_note: detail.titleBlockNote } : {}),
     ...(detail.titleBlockSize ? { title_block_size: detail.titleBlockSize } : {}),
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
+    ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
   });
 }
 

@@ -819,6 +819,25 @@ describe('DiagramPagePanel › Packing', () => {
     ]);
   });
 
+  it('places a new diagram’s step numbers by the drawing, and puts them at the corner in one undo step and one count, every page kept', async () => {
+    expect(state().diagram?.page.stepNumbers).toBe('ink');
+    expect(segment('Step numbers', 'By drawing').getAttribute('aria-pressed')).toBe('true');
+    adoptPacking();
+    const held = stored();
+    const past = state().diagramHistory.past.length;
+    await act(async () => segment('Step numbers', 'At corner').click());
+    expect(state().diagram?.page.stepNumbers).toBe('box');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
+      stepNumbers: 'box',
+    });
+    // No part of a page's structure: every page keeps its layout.
+    expect(stored()).toEqual(held);
+    expect(segment('Step numbers', 'At corner').getAttribute('aria-pressed')).toBe('true');
+    act(() => useWorkspaceStore.getState().undoDiagram());
+    expect(state().diagram?.page.stepNumbers).toBe('ink');
+  });
+
   it('re-packs the current page, or every page, each one undo step and one count', () => {
     // Before the pages are packed and taken in, offered all the same: there is nothing to let go, and nothing happens.
     expect(button('Re-pack Page')?.disabled).toBe(false);
@@ -862,6 +881,7 @@ describe('DiagramPagePanel › Packing', () => {
     expect(button('Re-pack All Pages')?.disabled).toBe(true);
     act(() => segment('Bands', '5').click());
     expect(state().diagram?.page.flowBands).toBe('auto');
+    expect((segment('Step numbers', 'At corner') as HTMLButtonElement).disabled).toBe(true);
     expect(analytics.trackDiagramPageSetupChanged).not.toHaveBeenCalled();
   });
 });

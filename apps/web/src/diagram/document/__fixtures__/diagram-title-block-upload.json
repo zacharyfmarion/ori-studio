@@ -95,6 +95,7 @@
     "flowBendSteps": true,
     "flowNesting": 0.8,
     "flowSteadiness": 0.5,
+    "stepNumbers": "box",
     "titleBlock": {
       "enabled": true,
       "heightShare": 0.23
