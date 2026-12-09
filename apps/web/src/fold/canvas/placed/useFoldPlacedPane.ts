@@ -50,7 +50,7 @@ import {
   releaseSimulatorClient,
   retainSimulatorClient,
 } from '../../../store/workspaceStore/simulatorRuntime';
-import { foldStepLandsAtTurnView } from '../../document/foldSequenceDocument';
+import { foldStepLandsAtTurnView, type FoldTurn3d } from '../../document/foldSequenceDocument';
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { useFoldTools } from '../../tools/foldToolState';
 import { foldRingsSource, type FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
@@ -421,6 +421,7 @@ export function useFoldPlacedPane(options: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pendingOn?.turn, pendingOn?.upright]
   );
+  const ringTurn = pendingOn?.turn ?? FOLD_TURN_NONE;
   const shownHome = useMemo(
     () => (pendingTurn ? multiplyMat3(pendingTurn, home) : home),
     [pendingTurn, home]
@@ -550,7 +551,7 @@ export function useFoldPlacedPane(options: {
     scene3d,
     // The turn composed into the camera; the fields' turn, which nests the rings; and whether they are up.
     pendingTurn,
-    ringTurn: pendingOn?.turn ?? null,
+    ringTurn,
     ringsUp,
   };
   const live = useRef(liveNow);
@@ -694,6 +695,8 @@ export function useFoldPlacedPane(options: {
   const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
   /** The Rotate tool's rings as each frame on screen shows them: told every camera asked for and painted. */
   const ringsSource = useMemo(() => foldRingsSource(), []);
+  /** The fields' turn the rings were last asked with: a commit that brings another asks them again. */
+  const ringsAskedRef = useRef<FoldTurn3d | null>(null);
   /** The floor (L31) as each frame on screen shows it: told, as the rings are, every camera asked for and painted. */
   const floorSource = useMemo(() => foldFloorSource(), []);
   const paint = useCallback(
@@ -902,12 +905,8 @@ export function useFoldPlacedPane(options: {
     const { ringsUp: rings, ringTurn } = live.current;
     if (rings) {
       // The rings sit in the room; the fields' turn nests them (§5).
-      ringsSource.asked(
-        rotation,
-        room,
-        ringTurn ?? FOLD_TURN_NONE,
-        FOLD_RING_RADIUS * meshPivot.radius
-      );
+      ringsSource.asked(rotation, room, ringTurn, FOLD_RING_RADIUS * meshPivot.radius);
+      ringsAskedRef.current = ringTurn;
     }
     // The floor at the lowest point of the paper as this camera draws it: its orient carries the shown turn (L32).
     const floor = shownMesh
@@ -1281,6 +1280,13 @@ export function useFoldPlacedPane(options: {
     if (sameMat3(now.orient, orient)) return;
     orbit.setView({ ...now, orient });
   }, [pendingTurn, orient, orbit, shownTurnRef]);
+
+  // Set upright, and Cancel after one, move the camera before React commits the turn they leave
+  // (`useFoldPlacedTurn`): the rings were asked with the last commit's turn, and the camera composes this
+  // one already, so nothing above asks again. Asked again, the frame on screen draws them with it at once (§6).
+  useLayoutEffect(() => {
+    if (live.current.ringsUp && ringsAskedRef.current !== ringTurn) push();
+  }, [ringTurn, push]);
 
   // A turn in flight would call into a pane that has gone.
   useEffect(() => () => stopTween(), [stopTween]);
