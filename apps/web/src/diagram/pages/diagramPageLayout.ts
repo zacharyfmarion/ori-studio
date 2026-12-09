@@ -51,9 +51,10 @@
  *
  * An enlarged step (Revision 2) is laid out as its window — what its frame
  * takes in, of its content where its frame is cut — in runs of its own, never
- * the Fit each runs: as large as its room allows, at most six times the area
- * it enlarges as that prints, or at its Size times that, past its room if
- * need be, as a size pinned by hand is ({@link zoomScales}).
+ * the Fit each runs: at Fill, its paper as large as the steps' round it, as
+ * far as its room holds, at least the area it enlarges as that prints and at
+ * most six times it, or at its Size times that, past its room if need be, as
+ * a size pinned by hand is ({@link zoomScales}).
  * The enlarge arrow before one, when the step before it shows an area, takes
  * a turn's places and gutter, after any turns standing there; a flow page
  * keeps that gutter before every enlarged step after another, whether the
@@ -226,9 +227,10 @@ const ROTATE_GLYPH_MM = 8.8;
 /** The clear space between two turns standing in one gutter, one above another. */
 export const TURN_STACK_CLEAR_MM = 1.5;
 /**
- * Fill (Revision 2, Z4): an enlarged step prints as large as its room allows,
- * never smaller than the area it enlarges as that prints, nor more than six
- * times it; a Size is held the same.
+ * Fill (Revision 2, Z4): an enlarged step prints its paper as large as the
+ * steps' round it, as far as its room allows (2026-12-09: before, as large as
+ * its room allowed), never smaller than the area it enlarges as that prints,
+ * nor more than six times it; a Size is held the same.
  */
 export const ZOOM_FILL = { min: 1, max: 6 } as const;
 
@@ -1497,8 +1499,7 @@ export function layoutDiagramPages(
     pinStates.set(entry, 'applied');
   }
   // Then the enlarged steps, every other scale known: an area's step may be on an earlier page, or after.
-  // A Fill is found with its marks, in the flow too: by its paper alone a close-up with marks printed
-  // half again as large, while its box stayed its whole window (the whale, 2026-12-08).
+  // A Fill's room holds its marks, in the flow too: what of them lies inside its window, which its box keeps.
   const { read: zoomed, areas: zoomAreasOf } = zoomScales(
     all,
     cellFit(false),
@@ -2348,17 +2349,20 @@ function packStep(
  * along the run, a step captured from an earlier enlarged step included
  * (Zach, 2026-10-07): a Size starts no run of its own.
  *
- * - **Fill**: the run's Fill frames print at one size, the largest every one
- *   of them fits its room at, held to 1–6 times the area. A step its room
- *   cannot hold at that size — a long instruction took it — is drawn
- *   smaller, alone, and says so.
+ * - **Fill**: the run's Fill frames print at one size, the one at which
+ *   their paper is, on average, as large as the paper of the steps either
+ *   side of the run (`likeNeighbours`; Zach, 2026-12-09: an enlarged step is
+ *   sized like any other step, by the steps round it), or the largest every
+ *   one of them fits its room at where that is smaller, held to 1–6 times
+ *   the area. A step its room cannot hold at that size — a long instruction
+ *   took it — is drawn smaller, alone, and says so.
  * - **Size**: that many times the area, held the same, and drawn so, past
  *   its room if need be, as a size pinned by hand is (Zach, 2026-10-12).
  *
  * A frame that is turned is smaller than its window, which is what the step
  * is laid out in. What each prints at against its area is the read-out, by
- * step (`read`); a run whose area's size is not known fills its room, and
- * has none. And for each step
+ * step (`read`); a run whose area's size is not known is held to no
+ * multiple of it, and has none. And for each step
  * of a run measured against an area an arrow leaves, that area's step and
  * the area's share of its picture (`areas`), so a flow page drawn at its own
  * scale can say the read-out as it prints.
@@ -2410,6 +2414,46 @@ function zoomScales<T extends { step: LayoutStep }>(
     return zoom.frameShare * whole;
   };
   const frameInWindow = (item: T) => frameInWindowOf(item.step.zoom!);
+  /** The area `item`'s paper prints at, mm², at the scale it was given: its frame's two sides. */
+  const printedArea = (item: T): number | null => {
+    const longer = printedFrame(item);
+    const frame = item.step.picture?.frame;
+    const side = frame ? Math.max(frame.width, frame.height) : 0;
+    return longer !== null && longer > 0 && frame && side > 0
+      ? (longer * longer * Math.min(frame.width, frame.height)) / side
+      : null;
+  };
+  /**
+   * The printed frame at which the paper of a run's Fill steps (`filling`)
+   * is, on average, as large as that of the steps either side of the run —
+   * the nearest each way that is not enlarged, on any page — on average.
+   * Infinite with neither, so the run fills its room.
+   */
+  const likeNeighbours = (run: readonly number[], filling: readonly { at: number }[]): number => {
+    const nearest = (from: number, by: number): number | null => {
+      for (let index = from; index >= 0 && index < all.length; index += by) {
+        const other = all[index]!;
+        if (other.step.zoom || other.step.zoomPending) continue;
+        const area = printedArea(other);
+        if (area !== null) return area;
+      }
+      return null;
+    };
+    const around = [nearest(run[0]! - 1, -1), nearest(run[run.length - 1]! + 1, 1)].filter(
+      (area): area is number => area !== null
+    );
+    // Each one's paper over its frame's square: its window units, the window's longer side one.
+    const shares = filling.flatMap(({ at }) => {
+      const item = all[at]!;
+      const frame = item.step.picture!.frame;
+      const share = (frame.width * frame.height) / frameInWindow(item) ** 2;
+      return share > 0 ? [share] : [];
+    });
+    if (around.length === 0 || shares.length === 0) return Infinity;
+    const mean = (values: readonly number[]) =>
+      values.reduce((sum, value) => sum + value, 0) / values.length;
+    return Math.sqrt(mean(around) / mean(shares));
+  };
 
   const runs: number[][] = [];
   let current: number[] | null = null;
@@ -2441,14 +2485,14 @@ function zoomScales<T extends { step: LayoutStep }>(
     const held = (mm: number) => (known ? Math.min(most, Math.max(least, mm)) : mm);
     /** The Size a step of the run asks for, against the run's area; null for Fill, or where the area's size is not known. */
     const sizeOf = (at: number) => (known ? all[at]!.step.zoom!.scale : null);
-    // The printed frame its Fill steps ask for: the most every one of their rooms holds.
-    const fillMm = held(
-      Math.min(
-        ...run.map((at, n) =>
-          sizeOf(at) === null && fits[n] ? fits[n]!.shared * frameInWindow(all[at]!) : Infinity
-        )
-      )
-    );
+    // Its Fill steps: those that ask no Size, with a room.
+    const filling = run.flatMap((at, n) => {
+      const fit = fits[n];
+      return sizeOf(at) === null && fit ? [{ at, fit }] : [];
+    });
+    // The printed frame they ask for: their paper as large as the steps' round them, as far as every room holds.
+    const roomMm = Math.min(...filling.map(({ at, fit }) => fit.shared * frameInWindow(all[at]!)));
+    const fillMm = held(Math.min(roomMm, likeNeighbours(run, filling)));
     run.forEach((at, n) => {
       const item = all[at]!;
       const fit = fits[n];

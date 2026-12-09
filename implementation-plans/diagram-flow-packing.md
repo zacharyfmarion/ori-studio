@@ -92,7 +92,9 @@ prototype does; only real steps are kept):
   fitted by its paper alone (`frameFit`, `pack-9`, 2026-12-08: before, with
   its marks, so an arrow reaching past the paper drew that step and its run
   smaller); the step's box is still packed with its marks, measured at that
-  scale. Never its own page's cell: a page's side, its
+  scale. An enlarged step at Fill prints its paper as large as the steps'
+  either side of its run, as far as its room holds (`pack-9`, 2026-12-09,
+  `diagram-step-sizing.md`). Never its own page's cell: a page's side, its
   spine, its own count and the odd rows a left page that hands over takes size
   no picture (F2, below). The page scale `k` multiplies every reference scale
   on the page, so steadiness on `k` is steadiness of printed size.

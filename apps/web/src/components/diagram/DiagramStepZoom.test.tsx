@@ -450,7 +450,7 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     await enlarge();
     annotate();
     const readout = () => host!.querySelector<HTMLElement>('[data-step-enlarged] [data-readout]')!;
-    expect(readout().textContent).toBe('Prints as large as its room allows, up to ×6 the area.');
+    expect(readout().textContent).toBe('Prints about as large as the steps around it, up to ×6 the area.');
     printed.zoom = { asked: null, printed: 4.43, reduced: false };
     panel();
     expect(readout().textContent).toBe('Prints ×4.4');

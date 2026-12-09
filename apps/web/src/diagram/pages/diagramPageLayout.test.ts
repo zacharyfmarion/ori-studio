@@ -2558,6 +2558,51 @@ describe('enlarged steps on the page (Revision 2)', () => {
     expect(huge[1]!.zoom!.printed).toBeLessThan(1);
   });
 
+  /** The paper a cell prints, mm²: its frame at its scale — a fitted picture's longer side at `frameMm`, an enlarged step's window `frameMm` across. */
+  const paperArea = (cell: LayoutCell, picture: NonNullable<LayoutStep['picture']>) => {
+    const { width, height } = picture.frame;
+    const per =
+      cell.mmPerUnit ??
+      (picture.kind === 'zoom' ? cell.frameMm! : cell.frameMm! / Math.max(width, height));
+    return width * per * height * per;
+  };
+
+  it('prints its paper under Fill as large as the steps either side of it, not as large as its room (Zach, 2026-12-09)', () => {
+    // Long, flat models either side, as a whole model's views are, and a close-up its paper fills the window
+    // of: as large as its room, it printed as wide as they do and twice their paper.
+    const flat = upload(400, 150)!;
+    for (const setup of [{}, { layout: 'flow' as const }]) {
+      const list = steps(3, (index) =>
+        index === 1 ? enlarged({ arrowFrom: from('step-0') }) : { picture: flat }
+      );
+      const [before, zoomed, after] = cellsOf(layout(list, setup));
+      const around = (paperArea(before!, flat) + paperArea(after!, flat)) / 2;
+      // A flow page keeps its scales as the store does, rounded.
+      expect(paperArea(zoomed!, window()!) / around, setup.layout).toBeCloseTo(1, 4);
+      expect(zoomed!.frameMm!, setup.layout).toBeLessThan(0.7 * before!.frameMm!);
+      // Its read-out against its area as that prints: 0.3 of the flat step's frame.
+      expect(zoomed!.zoom).toEqual({
+        asked: null,
+        printed: expect.closeTo(zoomed!.frameMm! / (0.3 * before!.frameMm!), 9),
+        reduced: false,
+      });
+    }
+  });
+
+  it('prints its paper under Fill only as large as its room holds, where the steps either side are larger', () => {
+    // A tall, narrow close-up between square steps: as large as their paper, it would stand twice their height.
+    const narrow = window(0.25, 1);
+    const list = steps(3, (index) =>
+      index === 1 ? enlarged({ arrowFrom: from('step-0') }, narrow) : {}
+    );
+    const [before, zoomed, after] = cellsOf(layout(list));
+    const square = paper(400)!;
+    const around = (paperArea(before!, square) + paperArea(after!, square)) / 2;
+    expect(paperArea(zoomed!, narrow!) / around).toBeLessThan(0.9);
+    expect(zoomed!.frameMm!).toBeLessThan(1.5 * 400 * before!.mmPerUnit!);
+    expect(zoomed!.zoom!.reduced).toBe(false);
+  });
+
   it('prints a run of enlarged steps at one size, the run’s least room, and a long caption makes only its own step smaller', () => {
     const narrow = window(1, 1, { width: 16, height: 0 });
     const list = steps(5, (index) =>
