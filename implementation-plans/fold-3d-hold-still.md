@@ -62,6 +62,7 @@ Only these are decisions.
 | 2026-12-08 | "I want to walk back the table view facing me - keep it the way it was before. the table should be the ground plane" | Facing you is walked back to main's frame: the held face on the table, main's default view, Top view. The turns, the rings and Set upright are re-expressed in the table's axes (stage 5, section 15). |
 | 2026-12-08 | "Say what it does" (asked "How should Reset view's tooltip read after a 3D turn?") | Reset view's title says where it goes. Ordinary steps keep main's. At a state a 3D turn landed, and while a turn is pending, the row has its own (section 14). |
 | 2026-12-08 | "Not now" (asked "Do you still want Wave 2 of Hold still?") | Wave 2 and Q4 are parked, to be revisited if Swap on every fold of a 3D model becomes a chore (section 12). |
+| 2026-12-08 | "ah yes please show them, in same PR" (on the viewport toolbar's menus drawing no row's tooltip) | Those menus show each row's tooltip on hover, as right-click menus do, in #781; each title in them is checked for what picking the row does (section 14). |
 | standing | "I never want to show a simpler / incorrect picture, worse performance is better than wrong"; "Yes desktop performance is important as well" | An exact preview. Performance is measured on desktop (WebKit) too. |
 
 Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747, both a change of held face and a turn of the model are purely rigid.
@@ -807,8 +808,12 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Stage 5, from its review: Reset view's title. Asked "How should Reset view's tooltip read after a 3D turn?", he answered "Say what it does" (2026-12-08).
   - Ordinary steps keep main's title, "Tilt back to the step’s own view, toward its newest raised flap".
   - At a state a 3D turn landed, and while a turn is pending, the row has its own: "Tilt back to the turned model’s own view, from the front and above" (`view3d.resetTurnTitle`, in the 9 locales).
-  - The menu picks it by the answer Reset view turns by: `resetsToTurnView` on the view verbs (`useFoldPlacedPane.ts`), so the two cannot disagree. Built on `claude/fold-reset-view-title`.
-  - The ⋯ menu's rows draw no title today: `ViewportToolbarMenuRow` passes none to its `MenuItem`. So neither title shows on screen yet.
+  - With no raised flap to look toward, D9's view is the top view, so that row has its own too: "Tilt back to the step’s own view, straight down at the model" (`view3d.resetTopTitle`, in the 9 locales). The engine makes a state with no open crease flat, so only an open angle within 1e-6° of flat reaches it; it is titled all the same, so the menu cannot disagree with the action.
+  - The menu picks among the three by the answer Reset view turns by: `resetsTo` on the view verbs (`useFoldPlacedPane.ts`), read from the one hinge the default view uses, so the two cannot disagree. Built on `claude/fold-reset-view-title`, #781.
+- The viewport toolbar's menus show each row's tooltip ("ah yes please show them, in same PR", 2026-12-08). Built in #781.
+  - `ViewportToolbarMenuRow` gives a row its action's `title`, as `ContextMenu` gives a row its hint, when the title says more than the label. Fold's 3D view menu shows all three rows' titles, and the Fold header's ⋯ menu, when the header is too narrow for its verbs, Send to Edit's. The layers menus show none: their rows have no title of their own. The bar's own ⋯ overflow is drawn only for a touch pointer.
+  - Every title they now show was checked for what picking the row does. Two did not say it: Reset view's with no raised flap (above), and Face this paper's (below).
+  - A disabled row keeps its title, as a right-click menu's does, and in neither does it show: `Menu.module.css` takes a disabled row out of hit testing (`pointer-events: none`), so the pointer rests on the menu instead. Below, for the owner.
 
 **Decided by the lead and built that way. He may overrule any of them.**
 
@@ -824,6 +829,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - L33. The floor's size, its fade near the top view and at grazing eyes, and its look, the faint grid included; it is not drawn at the top view, so Home, the 2D⇄3D switch and the flat pane stay main's to the pixel.
   - L35. Turns saved by stage 1–4 builds are read in the table's axes, not converted.
   - L15. Every Top view and View From Above wears one mark, the Pose's own.
+- #781, once the menus showed their rows' titles: Face this paper, picked from the 3D view menu, faces the paper in the middle of the view, and its title says so: "Turn to look straight at the paper in the middle of the view". It faced the paper under the last place the pointer moved on the picture, which from a menu is where the pointer left the picture for the bar: on `raise-flap-3d.osf`, bare table, and the row did nothing, in Chromium and WebKit alike. The P key still faces the paper under the pointer.
 
 **Dropped.**
 
@@ -833,6 +839,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 - Q4. Wave 2: does picking a face also make it the face that holds still in later folds? Stage 5: the picked face lies on the table rather than facing you (section 12). Asked before Wave 2 starts.
   - Parked. Asked "Do you still want Wave 2 of Hold still?", he answered "Not now" (2026-12-08). Q4 and Wave 2 wait, to be revisited if Swap on every fold of a 3D model becomes a chore.
+- A disabled row's reason, such as "Fold a step first." on Unfold to step, does not show on hover in any menu, right-click menus included (section 14, #781). Showing it means letting a disabled row take the pointer in `Menu.module.css`, which every menu in the app shares; #781 leaves the stylesheet as it is.
 - Every other stage 5 call is listed above, for him to overrule at QA.
 
 ### 15. Stage 5: the table again, its floor, and Apply putting Rotate down
@@ -1080,11 +1087,17 @@ Then an integration PR into the feature branch, merged on local green. #773 then
 - The floor, new: `fold/canvas/placed/foldFloor.ts`, `components/fold/canvas/FoldFloor.tsx` and `FoldFloor.module.css`; changed: `FoldPlacedPaper.tsx`, `FoldPaperBitmap.tsx`, `FoldRotateRings.module.css`, `useFoldPlacedPane.ts`.
 - The 9 locales, and `.hashes.json`.
 
+**Reset view's title and the menus' tooltips** (#781, section 14):
+
+- `fold/canvas/placed/foldViewVerbs.ts`, `useFoldPlacedPane.ts` and `fold/canvas/useFoldCanvasShortcuts.ts`, with their tests and `FoldViewportToolbar.test.tsx`;
+- `components/panels/ViewportToolbarMenuRow.tsx`, and its new test;
+- the 9 locales, and `.hashes.json`.
+
 **Not touched:**
 
 - flat Fold tools;
 - `apps/tauri`, unless the menu check says so;
-- `components/panels/`.
+- `components/panels/`, but for #781's `ViewportToolbarMenuRow.tsx`.
 
 ## Checklist
 
@@ -1445,6 +1458,7 @@ Lanes 1–6 and 8 ran against main b4e6cbdd7 on stage 3's head b8723d427, which 
 - [x] #773 updated: the corpus line, the harness, the letters, the performance table with the floor, the pictures, and the open questions, stage 4's ring drag and Reset view's title (section 14) among them. Title and body rewritten for stage 5 on 2026-12-08: the table, the floor and Apply in what it adds; Lanes 1–8, with the corpus line; the performance table with the floor in view; the QA page's stage 5 pictures; Reset view's title and Q4 as questions; the lead's calls, the ring drag among them.
 - [x] QA fix (the owner's note, 2026-12-08): after Set upright following a left/right tilt or a spin, the rings kept the turn from before the press until the view moved, because the press moves the camera before React commits the turn it leaves, so `push` asked with the last commit's turn, and that commit asks nothing since the camera composes its turn already; the pane asks again, in a layout effect, when the committed fields' turn is not the one the rings were last asked with, so the frame on screen draws them with it at once, after a Cancel that follows a press too; `useFoldPlacedPane.test.tsx`, "draws the rings with the turn a Set upright press or a Cancel leaves", which fails without it.
 - [x] Reset view's title, his answer of 2026-12-08 (section 14): its own title at a state a 3D turn landed and while a turn is pending, picked by the answer Reset view turns by. A draft PR into main from `claude/fold-reset-view-title`.
+- [x] The viewport toolbar's menus show each row's tooltip, his answer of 2026-12-08 (section 14), in #781. Every title they now show was checked against what picking the row does; Reset view's no-flap title and Face this paper from a menu were fixed. Chromium and WebKit, `raise-flap-3d.osf`'s last step and Design's layers menu: each row's title in the DOM with the pointer on the row, both menus equal to the base build's at threshold 0, and the arrow keys, Enter and Escape giving the base build's focus and state.
 - [ ] The owner QAs stage 5.
 
 ### Wave 2
