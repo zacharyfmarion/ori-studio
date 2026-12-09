@@ -10,6 +10,7 @@ import {
   foldPathMoves,
   foldPathTip,
   followerCount,
+  isTurnStep,
 } from './foldSequencePath';
 
 const node = (status: FoldSessionNode['status'], refusalAt?: string | null): FoldSessionNode => ({
@@ -44,6 +45,33 @@ describe('foldPathEntries', () => {
     ]);
     expect(foldedStepCount(entries)).toBe(2);
     expect(foldPathTip(entries)).toBe('b');
+  });
+
+  it('numbers no 3D turn: it moves no paper, so it is a turn as Turn over and Rotate are', () => {
+    const turned = step('r', 'a', {
+      kind: 'rotate-3d',
+      turn: { frontBack: 20, leftRight: -35.5, spin: 30 },
+    });
+    const withTurn = sequenceOf([step('a', null, valleyAt(0.5)), turned, step('b', 'r')]);
+    const entries = foldPathEntries(
+      withTurn,
+      ['a', 'r', 'b'],
+      OK,
+      new Map([
+        ['a', OK],
+        ['r', OK],
+        ['b', OK],
+      ]),
+      FOLD_PENDING_NODE
+    );
+    expect(isTurnStep(turned)).toBe(true);
+    expect(entries.map((entry) => [entry.key, entry.kind, entry.number])).toEqual([
+      ['', 'sheet', 0],
+      ['a', 'fold', 1],
+      ['r', 'turn', null],
+      ['b', 'fold', 2],
+    ]);
+    expect(foldedStepCount(entries)).toBe(2);
   });
 
   it('gives a step its branches: its siblings, in the order they were made', () => {

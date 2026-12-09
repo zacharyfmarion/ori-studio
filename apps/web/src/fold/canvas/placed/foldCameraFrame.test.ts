@@ -99,12 +99,12 @@ describe('foldNextFrame', () => {
   const held = (shown: FoldShownAt, frame = KEPT): FoldHeldFrame => ({
     frame,
     sequence: 'seq',
-    homeKey: 'false|0',
+    frameKey: 'false|0',
     shown,
   });
   const next = (shown: FoldShownAt, overrides: Partial<FoldFrameNext> = {}): FoldFrameNext => ({
     sequence: 'seq',
-    homeKey: 'false|0',
+    frameKey: 'false|0',
     shown,
     own: OWN,
     reach: () => 280,
@@ -128,8 +128,16 @@ describe('foldNextFrame', () => {
     expect(
       foldNextFrame({ ...held(answer(null, 84)), sequence: 'other' }, next(answer(null, 45)))
     ).toBe(own);
-    expect(foldNextFrame(held(at('s1')), next(at('s2'), { homeKey: 'true|0' }))).toBe(own);
+    expect(foldNextFrame(held(at('s1')), next(at('s2'), { frameKey: 'true|0' }))).toBe(own);
     expect(foldNextFrame(held(at('s1')), next(at('s3')))).toBe(own);
+  });
+
+  it('keeps the frame through a 3D turn, whose key leaves out the tilt the turn adds (L14)', () => {
+    // A 3D turn's step tilts the view and keeps its untilted part, so the key
+    // the pane passes is the same before and after it: the turn moves the eye,
+    // never the point it turns about.
+    const before = held(at('s1'));
+    expect(foldNextFrame(before, next(at('s2'), { frameKey: 'false|0' }))).toBe(before.frame);
   });
 
   it('takes the state’s own frame across a re-base, which the switch follows (D5)', () => {

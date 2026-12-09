@@ -289,6 +289,91 @@ describe('linkStatus after the pattern moved', () => {
   });
 });
 
+/**
+ * {@link TWO_SQUARES} with the left diagonal cut in two where the aux line
+ * meets it, as drawing that aux line cuts it in Edit. Nothing drawn changed.
+ */
+const CUT_DIAGONAL: FixtureLine[] = TWO_SQUARES.flatMap((line, i): FixtureLine[] =>
+  i === 7
+    ? [
+        [0, 0, 50, 50, 'Red1'],
+        [50, 50, 100, 100, 'Red1'],
+      ]
+    : [line]
+);
+const cutSheets = twoSquaresIndex({ lines: CUT_DIAGONAL });
+
+// implementation-plans/drawing-fingerprint.md: a link is of the drawing, so
+// Edit cutting a line into pieces, or Delete Extra Vertices joining them, is
+// not a change.
+describe('linkStatus when its sheet’s lines are only cut or joined', () => {
+  it('reads a link current with its lines cut into pieces since, or joined again', () => {
+    for (const render of [CREASE_PATTERN, ...FOLDED_RENDERS]) {
+      const whole = linked(regionScope, cpDocument(), render);
+      expect(linkStatus(whole, cpDocument(CUT_DIAGONAL), cutSheets, NO_HELD_SPOTS)).toBe('current');
+      const cut = linked(regionScope, cpDocument(CUT_DIAGONAL), render, cutSheets);
+      expect(cut.fingerprint).toBe(whole.fingerprint);
+      expect(linkStatus(cut, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+    }
+  });
+
+  it('still reads a cut piece recoloured as a change', () => {
+    const recut = cpDocument(
+      CUT_DIAGONAL.map((line, i): FixtureLine =>
+        i === 8 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line
+      )
+    );
+    for (const render of [CREASE_PATTERN, ...FOLDED_RENDERS]) {
+      expect(
+        linkStatus(linked(regionScope, cpDocument(), render), recut, cutSheets, NO_HELD_SPOTS)
+      ).toBe('stale');
+    }
+  });
+
+  it('reads a link kept piece by piece (`rc1:`, from before) by that rule, a cut included', () => {
+    const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
+    if (choice.status !== 'found') throw new Error('found');
+    for (const [render, fingerprint] of [
+      [FOLDED, choice.creases.pieces.fingerprint],
+      [CREASE_PATTERN, choice.creases.pieces.drawnFingerprint],
+    ] as const) {
+      const old = { scope: regionScope, render, fingerprint };
+      expect(fingerprint.startsWith('rc1:')).toBe(true);
+      expect(linkStatus(old, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+      expect(linkStatus(old, edited(), sheets, NO_HELD_SPOTS)).toBe('stale');
+      // Its pieces are what it remembers: until a capture rewrites it, a cut is a change.
+      expect(linkStatus(old, cpDocument(CUT_DIAGONAL), cutSheets, NO_HELD_SPOTS)).toBe('stale');
+      // And it still finds its sheet after a move, by its own rule.
+      const [dx, dy] = [-503.7, 0.1 + 0.2];
+      expect(
+        linkStatus(
+          old,
+          cpDocument(movedLines(TWO_SQUARES, dx, dy)),
+          twoSquaresIndex({ dx, dy }),
+          NO_HELD_SPOTS
+        )
+      ).toBe('current');
+    }
+  });
+
+  it('reads a folded picture’s drawn lines kept piece by piece by that rule', () => {
+    const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
+    if (choice.status !== 'found') throw new Error('found');
+    // As a build before the drawing's fingerprint saved a folded step.
+    const old = {
+      scope: regionScope,
+      render: FOLDED,
+      fingerprint: choice.creases.pieces.fingerprint,
+      drawnFingerprint: choice.creases.pieces.drawnFingerprint,
+    };
+    expect(linkStatus(old, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+    const auxMoved = cpDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
+    expect(linkStatus(old, auxMoved, sheets, NO_HELD_SPOTS)).toBe('stale');
+  });
+});
+
 // A spot picked on a sheet in Edit (`implementation-plans/hold-still-face.md`,
 // build decision 11): the sheet's folded steps hold another face than it asks.
 describe('linkStatus and the face a fold holds still', () => {

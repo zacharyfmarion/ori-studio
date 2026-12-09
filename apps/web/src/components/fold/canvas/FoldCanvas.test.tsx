@@ -572,6 +572,7 @@ describe("the Fold canvas's spread and arrow on a 3D picture", () => {
       canvasRef: { current: null },
       cpu: { subscribe: () => () => undefined, shown: () => null },
       fills: null,
+      floor: { subscribe: () => () => undefined, shown: () => null },
       mesh: {},
       onFrame: () => undefined,
     };

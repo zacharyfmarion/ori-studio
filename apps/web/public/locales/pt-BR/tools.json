@@ -475,10 +475,13 @@
       "swapSide": "Trocar o lado que se move"
     },
     "keys": {
+      "facePaper": "Olhar este papel de frente",
       "nextBranch": "Próximo ramo",
       "nextStep": "Próximo passo",
       "previousBranch": "Ramo anterior",
-      "previousStep": "Passo anterior"
+      "previousStep": "Passo anterior",
+      "resetView": "Redefinir vista 3D",
+      "topView": "Vista de cima"
     },
     "latch": {
       "freePoint": "Ponto livre"
@@ -511,6 +514,8 @@
       "freeTouch": "Sem ajuste: a linha passa exatamente pelos pontos em que você toca.",
       "openSinkSquare": "A linha que cruza a ponta define o quanto ela afunda, e precisa ser exatamente perpendicular à sua linha central: o axioma 4 traça uma.",
       "queued": "Dobrando assim que a prévia estiver pronta…",
+      "rotate3dCancel": "Esc devolve o modelo ao lugar sem adicionar o giro.",
+      "rotate3dSteps": "Os anéis, − / + e as setas giram em graus inteiros. Segure Shift para avançar de 15° em 15°.",
       "rotateCancel": "Esc larga a ferramenta Girar sem adicionar o giro.",
       "rotatePreview": "O painel dobrado mostra o modelo girado como ficará.",
       "rotateRefused": "Este giro não pode ser adicionado aqui.",
@@ -675,6 +680,10 @@
         "pinch": "Este beliscão é curto demais para o papel pegar um vinco. Vinque uma parte maior da linha.",
         "segment": "Os dois pontos estão perto demais ao longo da linha para vincar entre eles. Clique em dois pontos mais afastados, ou belisque ali em vez disso.",
         "title": "Curto demais para vincar"
+      },
+      "flatParent": {
+        "text": "Aqui o modelo está plano, então não pode girar em 3D. Exclua este passo ou, em vez disso, use Girar ou Virar.",
+        "title": "Precisa de um modelo 3D"
       },
       "insideInfeasible": {
         "title": "Não dá para ir para dentro"
@@ -940,9 +949,18 @@
     },
     "rotate": {
       "amount": "Quantidade",
+      "apply": "Aplicar",
       "degrees": "Ângulo exato",
       "direction": "Sentido",
-      "presetTooltip": "{{fraction}} de volta, {{degrees}}°"
+      "frontBack": "Inclinar frente/trás",
+      "frontBackTitle": "Inclina o topo para a frente (+) ou para trás (−)",
+      "leftRight": "Inclinar esquerda/direita",
+      "leftRightTitle": "Inclina o topo para a direita (+) ou para a esquerda (−)",
+      "presetTooltip": "{{fraction}} de volta, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Tomar a direção que aponta para cima na tela como o topo do modelo",
+      "spin": "Pivotar",
+      "spinTitle": "Gira o modelo em torno da vertical: no sentido anti-horário visto de cima (+) ou no sentido horário (−)"
     },
     "scopeLabel": "dobra",
     "section": {
@@ -1041,6 +1059,8 @@
       "repeatRange": "Escolha o primeiro e o último passo a repetir. A repetição é adicionada depois do passo mostrado na tela.",
       "reverseFinish": "Escolha quais abas se invertem e pressione Enter.",
       "reverseFinishTouch": "Escolha quais abas se invertem e toque em {{action}}.",
+      "rotate3dLook": "Arraste num espaço vazio para olhar ao redor dele.",
+      "rotate3dTurn": "Arraste um anel ou digite um ângulo para girar o modelo.",
       "rotateCommit": "Pressione Enter para adicionar o giro.",
       "rotateCommitTouch": "Toque em {{action}} para adicionar o giro.",
       "rotateDirection": "Escolha para que lado ele gira.",

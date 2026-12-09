@@ -62,6 +62,19 @@ export const FOLD_RAISED_ELEVATION = (38 * Math.PI) / 180;
  */
 export const FOLD_DEFAULT_LEAN = (30 * Math.PI) / 180;
 
+/**
+ * The turn view (`implementation-plans/fold-3d-hold-still.md`, L28): yaw 0 at
+ * the default view's height, {@link FOLD_DEFAULT_ELEVATION}, with no lean.
+ * What a state a 3D turn landed is seen at, and where Reset view goes while a
+ * turn is pending: the turn chose the model's front, so the eye stands in
+ * front of it, and from that height the table reads as a plane under it.
+ */
+export const FOLD_TURN_VIEW: FoldOrbitAngles = {
+  yaw: 0,
+  pitch: FOLD_DEFAULT_ELEVATION - Math.PI / 2,
+  roll: 0,
+};
+
 /** Below this a flap lies flat: 1e-7° is Edit's unit, so anything this close is 0 or 180. */
 const FLAT_DEGREES = 1e-6;
 
@@ -344,6 +357,23 @@ function leanYaw(lean: Vec3 | null): number {
 }
 
 /**
+ * The view a state is seen at by default (`implementation-plans/fold-3d-hold-still.md`,
+ * L9, L28): the turn view ({@link FOLD_TURN_VIEW}) for a state a 3D turn
+ * landed (`atTurnView`, which only `foldStepLandsAtTurnView` answers) — the
+ * turn chose the model's front — and otherwise D9's view of its newest
+ * raised flap ({@link foldDefaultView}), read from the home after any
+ * earlier turn, `hinge` asked only then. The one answer the folded pane
+ * turns to the first time a sequence is 3D and on Reset view, and that
+ * Import CP reads the side seen from before the first orbit.
+ */
+export function foldLandedDefaultView(
+  atTurnView: boolean,
+  hinge: () => FoldRaisedHinge | null
+): FoldOrbitAngles {
+  return atTurnView ? { ...FOLD_TURN_VIEW } : foldDefaultView(hinge());
+}
+
+/**
  * A state's raised hinge read off the state alone, as its `fs1` reads it:
  * of the creases that stand, the one first by its place on the sheet (its
  * end points, the smaller first, as `fs1`'s `c:` key spells a crease), and
@@ -380,13 +410,18 @@ export function foldStateHinge(
  * have turned different paper, so the pane's view after a step may differ;
  * this one is the state's, which its card is drawn at and its words are read
  * from (`implementation-plans/fold-3d-folds.md` §4: the card key names one
- * picture).
+ * picture, with whether it is seen at the turn view).
+ *
+ * `atTurnView`: a 3D turn landed the state (`foldStepLandsAtTurnView`), so it
+ * is seen at the turn view ({@link FOLD_TURN_VIEW}, L28), as the pane sees it
+ * ({@link foldLandedDefaultView}) and the Diagram draws it.
  */
 export function foldStateDefaultView(
   scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>,
-  home: Mat3
+  home: Mat3,
+  atTurnView = false
 ): FoldOrbitAngles {
-  return foldDefaultView(foldStateHinge(scene, home));
+  return atTurnView ? { ...FOLD_TURN_VIEW } : foldDefaultView(foldStateHinge(scene, home));
 }
 
 /** The eye direction an orbit looks from, in the display frame. */
@@ -603,4 +638,17 @@ export function foldOrbitTurnAt(
   if (!turn) return from;
   const t = 0.5 - Math.cos(Math.PI * Math.max(0, progress)) / 2;
   return foldOrbitAnglesOf(multiplyMat3(rotationAbout(turn.axis, turn.angle * t), start));
+}
+
+/**
+ * Whether `from` and `to` (both under one home camera) show the model the
+ * same way to within rounding, so {@link foldOrbitTurnAt} has no turn to make
+ * between them. A 3D turn's step lands the picture its preview already showed
+ * (`implementation-plans/fold-3d-hold-still.md` §5), with the angles it
+ * records kept to a millionth of a degree, so the switch reads the turn left
+ * over as none and lands at once rather than tweening a few 1e-8 rad.
+ */
+export function isFoldOrbitStill(from: FoldOrbitAngles, to: FoldOrbitAngles): boolean {
+  const between = multiplyMat3(foldOrbitRotation(to), transposeMat3(foldOrbitRotation(from)));
+  return axisAngle(between) === null;
 }

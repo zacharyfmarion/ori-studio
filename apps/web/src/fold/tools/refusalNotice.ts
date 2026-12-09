@@ -810,13 +810,25 @@ function words(
           'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.'
         ),
       };
-    // A stored step whose side to face up names paper it is not on: as stored, it cannot fold.
+    // A stored step whose side to face up names paper it is not on, which no tool offers:
+    // as stored, it cannot fold.
     case 'up_not_in_face':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
         text: t(
           'tools:fold.refusal.unsupported.text',
           'This version of Ori Studio cannot fold it as it is stored.'
+        ),
+      };
+    // A stored 3D turn (`rotate-3d`) whose parent now lies flat, after an edit above it: no
+    // tool offers one there, and flat paper keeps no tilt. Placed paper's twin is
+    // `placed_parent`; on flat paper Rotate and Turn over do what a turn can.
+    case 'flat_parent':
+      return {
+        title: t('tools:fold.refusal.flatParent.title', 'Needs a 3D model'),
+        text: t(
+          'tools:fold.refusal.flatParent.text',
+          'The model lies flat here, so it can’t turn in 3D. Delete this step, or use Rotate or Turn over instead.'
         ),
       };
     // A shape standing out of flat the engine itself could not make valid: a

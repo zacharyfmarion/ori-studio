@@ -7,7 +7,7 @@ import type {
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { projectCpImport } from './projectCpImport';
-import { projectCpRevision } from './projectCpRevision';
+import { linkedCpRevision, projectCpRevision } from './projectCpRevision';
 import type { FoldCpJumpOp } from '../document/foldSequenceDocument';
 import type { FoldImportFingerprinted } from '../engine/foldEngineIoWire';
 
@@ -126,7 +126,7 @@ describe('one linked Edit pattern', () => {
     );
     expect(exportCp).not.toHaveBeenCalled();
     expect(capture?.link.region).toEqual(region);
-    expect(capture?.link.revision).toMatch(/^rc1:/);
+    expect(capture?.link.revision).toMatch(/^rc2:/);
     expect(capture?.source).toEqual({ format: 'fold', text: '{"region":true}' });
   });
 
@@ -204,6 +204,46 @@ describe('one linked Edit pattern', () => {
       return '{}';
     });
     expect(await projectCpImport(undefined, region)).toBeNull();
+  });
+});
+
+// implementation-plans/drawing-fingerprint.md: whether the sheet an import
+// came from changed since, as the Collapse card asks.
+describe('a linked import’s revision now', () => {
+  /** The left diagonal cut in two where the aux line meets it: nothing drawn changed. */
+  const cutDiagonal = TWO_SQUARES.flatMap((line, i): (typeof TWO_SQUARES)[number][] =>
+    i === 7
+      ? [
+          [0, 0, 50, 50, 'Red1'],
+          [50, 50, 100, 100, 'Red1'],
+        ]
+      : [line]
+  );
+  const cutSheets = twoSquaresIndex({ lines: cutDiagonal });
+
+  it('is the saved one with the sheet’s lines cut since, and not once a crease changed', async () => {
+    const { cp, region } = regionSource();
+    const { link } = (await projectCpImport(undefined, region))!;
+    expect(linkedCpRevision(cp.document, link, twoSquaresIndex())).toBe(link.revision);
+    expect(linkedCpRevision(cpDocument(cutDiagonal), link, cutSheets)).toBe(link.revision);
+    const recoloured = cpDocument(TWO_SQUARES, (line, id) =>
+      id === 8 ? { ...line, color: 'Blue2' } : line
+    );
+    expect(linkedCpRevision(recoloured, link, twoSquaresIndex())).not.toBe(link.revision);
+  });
+
+  it('reads an import kept piece by piece (`rc1:`, from before) by that rule', () => {
+    const { cp, region } = regionSource();
+    const creases = foldedSheetCreases(cp.document, twoSquaresIndex(), LEFT_FOLD_LINE_IDS)!;
+    const link = {
+      documentId: 'crease-pattern',
+      revision: creases.pieces.drawnFingerprint,
+      region,
+    };
+    expect(link.revision).toMatch(/^rc1:/);
+    expect(linkedCpRevision(cp.document, link, twoSquaresIndex())).toBe(link.revision);
+    // Its pieces are what it remembers: a cut reads as a change until it is updated.
+    expect(linkedCpRevision(cpDocument(cutDiagonal), link, cutSheets)).not.toBe(link.revision);
   });
 });
 

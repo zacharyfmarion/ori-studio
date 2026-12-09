@@ -475,10 +475,13 @@
       "swapSide": "Cambiar el lado que se mueve"
     },
     "keys": {
+      "facePaper": "Mirar este papel de frente",
       "nextBranch": "Rama siguiente",
       "nextStep": "Paso siguiente",
       "previousBranch": "Rama anterior",
-      "previousStep": "Paso anterior"
+      "previousStep": "Paso anterior",
+      "resetView": "Restablecer vista 3D",
+      "topView": "Vista superior"
     },
     "latch": {
       "freePoint": "Punto libre"
@@ -511,6 +514,8 @@
       "freeTouch": "Sin ajuste: la línea pasa exactamente por los puntos que tocas.",
       "openSinkSquare": "La línea que cruza la punta fija cuánto se hunde, y debe ser exactamente perpendicular a su línea central: el axioma 4 traza una.",
       "queued": "Se plegará en cuanto la vista previa esté lista…",
+      "rotate3dCancel": "Esc devuelve el modelo a su sitio sin añadir el giro.",
+      "rotate3dSteps": "Los anillos, − / + y las flechas giran en grados enteros. Mantén Mayús para avanzar de 15° en 15°.",
       "rotateCancel": "Esc suelta la herramienta Girar sin añadir el giro.",
       "rotatePreview": "El panel plegado muestra el modelo girado tal como quedará.",
       "rotateRefused": "Este giro no se puede añadir aquí.",
@@ -675,6 +680,10 @@
         "pinch": "Este pellizco es demasiado corto para que el papel tome un pliegue. Marca más parte de la línea.",
         "segment": "Los dos puntos están demasiado cerca a lo largo de la línea para marcar entre ellos. Haz clic en dos puntos más separados o pellizca ahí en su lugar.",
         "title": "Demasiado corto para marcar"
+      },
+      "flatParent": {
+        "text": "Aquí el modelo está plano, así que no puede girar en 3D. Elimina este paso o, en su lugar, usa Girar o Dar la vuelta.",
+        "title": "Necesita un modelo 3D"
       },
       "insideInfeasible": {
         "title": "No puede ir hacia dentro"
@@ -940,9 +949,18 @@
     },
     "rotate": {
       "amount": "Cantidad",
+      "apply": "Aplicar",
       "degrees": "Ángulo exacto",
       "direction": "Sentido",
-      "presetTooltip": "{{fraction}} de vuelta, {{degrees}}°"
+      "frontBack": "Inclinar adelante/atrás",
+      "frontBackTitle": "Inclina la parte superior hacia delante (+) o hacia atrás (−)",
+      "leftRight": "Inclinar izquierda/derecha",
+      "leftRightTitle": "Inclina la parte superior hacia la derecha (+) o hacia la izquierda (−)",
+      "presetTooltip": "{{fraction}} de vuelta, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Toma como arriba del modelo la dirección que apunta hacia arriba en la pantalla",
+      "spin": "Pivotar",
+      "spinTitle": "Gira el modelo alrededor de la vertical: en sentido antihorario visto desde arriba (+) o en sentido horario (−)"
     },
     "scopeLabel": "plegado",
     "section": {
@@ -1041,6 +1059,8 @@
       "repeatRange": "Elige el primer y el último paso que se repiten. La repetición se añade después del paso que está en pantalla.",
       "reverseFinish": "Elige qué solapas se invierten y pulsa Intro.",
       "reverseFinishTouch": "Elige qué solapas se invierten y toca {{action}}.",
+      "rotate3dLook": "Arrastra en un espacio vacío para mirarlo desde otro ángulo.",
+      "rotate3dTurn": "Arrastra un anillo o escribe un ángulo para girar el modelo.",
       "rotateCommit": "Pulsa Intro para añadir el giro.",
       "rotateCommitTouch": "Toca {{action}} para añadir el giro.",
       "rotateDirection": "Elige hacia qué lado gira.",

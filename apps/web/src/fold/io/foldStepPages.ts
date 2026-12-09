@@ -9,8 +9,8 @@
  * earlier steps made in the fold pens, the precreases and unfolded creases in
  * the crease pen, and this step's own creases in the diagram-crease pens — the
  * instruction. Letters are front-relative, so a page is read from the front
- * whatever the view. Turns and rotations change no crease and are not
- * numbered, so they get no page.
+ * whatever the view. Turns over, rotations and 3D turns change no crease and
+ * are not numbered, so they get no page.
  *
  * Pure: no React, no store, no engine.
  */
@@ -34,7 +34,7 @@ import type {
   StepDiagramPrimitive,
 } from '../../lib/stepDiagram/stepDiagramModel';
 import { madeByStep } from '../canvas/foldPaneScenes';
-import type { FoldOp } from '../document/foldSequenceDocument';
+import { isFoldTurnOp, type FoldOp } from '../document/foldSequenceDocument';
 import type { FoldSceneCrease } from '../engine/foldEngineWire';
 
 /** A crease's role on its step's page: its letter when it is the step's own, its instruction. */
@@ -107,9 +107,9 @@ export function foldStepCreaseDiagram(
   return { sheet, primitives: [...primitives, ...lines, ...instructions] };
 }
 
-/** Whether a step gets a page, and a number: everything but a turn or a rotation. */
+/** Whether a step gets a page, and a number: everything but a turn (`isFoldTurnOp`). */
 export function foldStepIsNumbered(op: FoldOp): boolean {
-  return op.kind !== 'turn' && op.kind !== 'rotate';
+  return !isFoldTurnOp(op);
 }
 
 /** One page: its diagram, and the step's number on the active path. */

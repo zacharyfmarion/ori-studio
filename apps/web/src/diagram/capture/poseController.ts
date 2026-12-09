@@ -71,7 +71,7 @@ import {
 } from '../document/diagramDocument';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { storedCpSource } from '../document/diagramFile';
-import { isRelativeFingerprint } from '../../cp-workspace/regions/regionIdentity';
+import { fingerprintRule } from '../../cp-workspace/regions/regionIdentity';
 import {
   chooseStepCreases,
   creasesFingerprint,
@@ -1574,8 +1574,8 @@ export function createPoseController(
             { model: held.fold.render, aux: held.aux },
             linkedFoldKey(stepId, {
               scope: linked.scope,
-              // The step's own fingerprint while its creases match it (a `cs1:`
-              // one included): the key the live view is looked for by.
+              // The step's own fingerprint while its creases match it (one by
+              // an older rule included): the key the live view is looked for by.
               fingerprint: creasesMatch(choice.creases, knownCreasesOf(linked))
                 ? linked.fingerprint
                 : creasesFingerprint(choice.creases, linked.render),
@@ -1701,10 +1701,10 @@ function needsRecapture(stepId: string, linked: DiagramCpSource): boolean {
 /**
  * The step's source after a pose: the same scope — or its sheet where it moved
  * to — its creases fingerprinted as the new render shows them. A pose of a
- * step that keeps a fingerprint from before (`cs1:`) keeps it while its
- * creases still match it and the render takes it over the same lines: a turn
- * is not a new picture, and its annotations carry. Show as, Refresh and
- * Relink write the relative one. Its held face is the one it had: a pose
+ * step that keeps a fingerprint by an older rule (`rc1:` or `cs1:`) keeps it
+ * while its creases still match it and the render takes it over the same
+ * lines: a turn is not a new picture, and its annotations carry. Show as,
+ * Refresh and Relink write the drawing's (`rc2:`). Its held face is the one it had: a pose
  * folds from it (`stepOwnHold`), and only a capture moves it.
  */
 function linkedSource(
@@ -1717,7 +1717,7 @@ function linkedSource(
   const sameLines =
     (previous.render.mode === 'crease-pattern') === (render.mode === 'crease-pattern');
   const keep =
-    !isRelativeFingerprint(previous.fingerprint) &&
+    fingerprintRule(previous.fingerprint) !== 'drawing' &&
     sameLines &&
     creasesMatch(creases, knownCreasesOf(previous));
   const layerOrder = layerOrderAfterPose(previous, render, shown);

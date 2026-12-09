@@ -633,10 +633,11 @@ fn the_crease_on_the_strip_keeps_its_hinges_letter() {
 
 /// Every classic swivel, named by its crease behind as its valley and the
 /// mountain it already names, is the same fold: the same three lines, the
-/// computed crease now the front layer's.
+/// computed crease now the front layer's — one line, where the crease behind
+/// lies under the mountain.
 #[test]
 fn every_swivel_named_by_its_crease_behind_is_the_same_fold() {
-    let mut compared = 0;
+    let (mut compared, mut one_line) = (0, 0);
     for c in cases::fold_swivel_cases() {
         for kind in [SwivelKind::Open, SwivelKind::Inside] {
             let edge = SwivelByEdge {
@@ -662,13 +663,24 @@ fn every_swivel_named_by_its_crease_behind_is_the_same_fold() {
                 valley_on: SwivelValleyOn::Behind,
                 ..front.clone()
             };
-            // Where the crease behind lies under the mountain (Abrashi's
-            // open swivel turns its flap twice the mountain's angle), the
-            // two lines name no point: that swivel is named in front only.
+            // Where the crease behind lies under the mountain (an open
+            // swivel turns its flap twice the mountain's angle), the two
+            // lines are one line, which read behind and open is the same
+            // fold too (the module docs, "Along one line") — unless it meets
+            // another folded edge a swivel compiles on: Abrashi's runs on
+            // past the vertex across another, a meeting it does not settle.
             let n = front.mountain.n;
             if (n[0] * swivel[0] + n[1] * swivel[1]).abs() < 1e-9 {
-                assert!(c.state.analyse_swivel_valley_mountain(&behind).is_err());
-                continue;
+                assert_eq!(kind, SwivelKind::Open, "{}", c.name);
+                if c.name == "Abrashi's swivel" {
+                    let refused = c
+                        .state
+                        .analyse_swivel_valley_mountain(&behind)
+                        .expect_err("one line crossing two folded edges");
+                    assert_eq!(refused.refusal.code(), "swivel_line_meeting");
+                    continue;
+                }
+                one_line += 1;
             }
             let (a, b) = (landed(&c.state, &front), landed(&c.state, &behind));
             assert_eq!(a.len(), b.len(), "{} {kind:?}", c.name);
@@ -679,6 +691,7 @@ fn every_swivel_named_by_its_crease_behind_is_the_same_fold() {
         }
     }
     assert!(compared > 0);
+    assert!(one_line > 0);
 }
 
 /// A flap whose layer behind is taller than the one in front: the sheet

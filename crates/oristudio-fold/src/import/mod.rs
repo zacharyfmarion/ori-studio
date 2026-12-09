@@ -337,12 +337,15 @@ impl ImportTarget<'_> {
         }
     }
 
+    /// The view the import keeps: after a 3D state, its face-on view, which
+    /// is its view unless a 3D turn tilted it (plan
+    /// `fold-3d-hold-still.md` §4, L13).
     fn view(&self) -> View {
         match self {
             ImportTarget::Empty { start } => View::starting(*start),
             ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => state.view(),
             #[cfg(feature = "kernel")]
-            ImportTarget::AfterSpatial { state, .. } => state.parts().view,
+            ImportTarget::AfterSpatial { state, .. } => state.parts().face_on_view(),
         }
     }
 

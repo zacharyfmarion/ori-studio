@@ -274,6 +274,16 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:fold.key.nextRoot', 'Next root');
     case 'fold.commit':
       return t('tools:fold.key.commit', 'Commit fold');
+    // The folded pane's 3D views.
+    case 'fold.topView':
+      return t('tools:fold.keys.topView', 'Top View');
+    case 'fold.resetView':
+      return t('tools:fold.keys.resetView', 'Reset 3D View');
+    case 'fold.facePaper':
+      return t('tools:fold.keys.facePaper', 'Face This Paper');
+    // The 3D Rotate window's button, in Edit's words.
+    case 'fold.setUpright':
+      return t('panels:simulator.setUpright', 'Set upright');
     // The Pages view's placement keys.
     case 'diagram.nudgePlacementLeft':
       return t('tools:diagram.nudgePlacementLeft', 'Nudge Placement Left');

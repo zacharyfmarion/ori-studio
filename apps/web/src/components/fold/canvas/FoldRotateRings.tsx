@@ -1,0 +1,304 @@
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
+import type {
+  FoldRingFocus,
+  FoldRingFocusStore,
+} from '../../../fold/canvas/placed/useFoldRotateRings';
+import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import {
+  isFoldRingSegmentFar,
+  type FoldRingSample,
+  type FoldRingsDrawn,
+} from '../../../fold/tools/rotate/foldRotateRings';
+import type { FoldRing } from '../../../fold/tools/rotate/foldTurnGimbal';
+import { useFoldTurnPending } from '../../../fold/tools/rotate/foldTurnPending';
+import { foldRingLabel } from '../../../fold/tools/rotate/rotate3dToolWindow';
+import { formatNumber } from '../../../lib/geometry';
+import styles from './FoldRotateRings.module.css';
+
+/** A half of the rings: the far one, drawn under the paper, or the near one, over it. */
+export type FoldRingsHalf = 'near' | 'far';
+
+/** The rings' colours, as the module's custom properties resolve them in the theme now. */
+export interface FoldRingInks {
+  frontBack: string;
+  leftRight: string;
+  spin: string;
+  /** The line down the middle of the ring lit. */
+  core: string;
+}
+
+/** The rings' drawing order, the one lit drawn last, over the others (the mockup's). */
+const ORDER: readonly FoldRing[] = ['spin', 'leftRight', 'frontBack'];
+
+function inksOf(element: Element): FoldRingInks {
+  const style = getComputedStyle(element);
+  const read = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    frontBack: read('--ring-front-back'),
+    leftRight: read('--ring-left-right'),
+    spin: read('--ring-spin'),
+    core: read('--ring-core'),
+  };
+}
+
+/**
+ * One half of a ring, as runs of its polyline: the segments on that half
+ * ({@link isFoldRingSegmentFar}, which the grab reads too). Each segment is
+ * drawn once, by one canvas or the other, so the two halves meet without a gap.
+ */
+function strokeRuns(
+  context: CanvasRenderingContext2D,
+  samples: readonly FoldRingSample[],
+  near: boolean
+): void {
+  context.beginPath();
+  let pen = false;
+  for (let i = 0; i + 1 < samples.length; i += 1) {
+    if (isFoldRingSegmentFar(samples, i) === near) {
+      pen = false;
+      continue;
+    }
+    const from = samples[i]!;
+    const to = samples[i + 1]!;
+    if (!pen) context.moveTo(from.x, from.y);
+    context.lineTo(to.x, to.y);
+    pen = true;
+  }
+  context.stroke();
+}
+
+/**
+ * One half of the rings as a painted frame shows them
+ * (`implementation-plans/fold-3d-hold-still.md`, section 5): the near halves
+ * 2.5 px wide, the one under the pointer 4 px with a core, the one in hand
+ * 5 px with a glow and a core; the far halves faint, 2 px at 0.38, the one lit
+ * 3 px at 0.6. Never dashed: dashes mean valley folds. `cssPx` is the drawn
+ * frame's px per CSS px, which every width is given in.
+ */
+export function drawFoldRingsHalf(
+  context: CanvasRenderingContext2D,
+  drawn: FoldRingsDrawn,
+  half: FoldRingsHalf,
+  focus: FoldRingFocus | null,
+  inks: FoldRingInks,
+  cssPx: number
+): void {
+  const near = half === 'near';
+  const lit = focus?.ring ?? null;
+  const order = lit === null ? ORDER : [...ORDER.filter((ring) => ring !== lit), lit];
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.setLineDash([]);
+  for (const ring of order) {
+    const samples = drawn.rings[ring].samples;
+    const ink = inks[ring];
+    const isLit = ring === lit;
+    context.strokeStyle = ink;
+    if (!near) {
+      context.globalAlpha = isLit ? 0.6 : 0.38;
+      context.lineWidth = (isLit ? 3 : 2) * cssPx;
+      strokeRuns(context, samples, false);
+      continue;
+    }
+    context.globalAlpha = 1;
+    if (isLit && focus?.dragging) {
+      context.shadowColor = ink;
+      context.shadowBlur = 10 * cssPx;
+      context.lineWidth = 5 * cssPx;
+      strokeRuns(context, samples, true);
+      context.shadowBlur = 0;
+      context.shadowColor = 'transparent';
+      context.strokeStyle = inks.core;
+      context.lineWidth = 1.5 * cssPx;
+      strokeRuns(context, samples, true);
+    } else if (isLit) {
+      context.lineWidth = 4 * cssPx;
+      strokeRuns(context, samples, true);
+      context.strokeStyle = inks.core;
+      context.globalAlpha = 0.55;
+      context.lineWidth = cssPx;
+      strokeRuns(context, samples, true);
+    } else {
+      context.lineWidth = 2.5 * cssPx;
+      strokeRuns(context, samples, true);
+    }
+  }
+  context.globalAlpha = 1;
+}
+
+/** What a rings canvas shows: everything {@link drawFoldRingsHalf} draws from, but the theme's inks. */
+interface RingsShown {
+  drawn: FoldRingsDrawn | null;
+  ring: FoldRing | null;
+  dragging: boolean;
+  /** The canvas's width on screen, CSS px, which the widths are given in. */
+  box: number;
+}
+
+function sameRingsShown(a: RingsShown, b: RingsShown): boolean {
+  return a.drawn === b.drawn && a.ring === b.ring && a.dragging === b.dragging && a.box === b.box;
+}
+
+/**
+ * A half of the rings on its canvas, drawn when a frame is painted and when
+ * the ring lit changes: outside React, at the worker's rate. The canvas is
+ * the drawn frame's size, so the rings sit on the picture px for px.
+ *
+ * Drawn only when what it shows changes ({@link RingsShown}): the pointer
+ * moving along a ring moves the pill alone. Chromium flushes a 2D canvas to
+ * the GPU process after every task that draws on it, and waits on that
+ * process when the canvases are drawn more often than the page is; with the
+ * simulator keeping it busy, the same rings drawn again blocked the main
+ * thread (`implementation-plans/fold-3d-hold-still.md`, stage 4).
+ */
+function useRingsCanvas(
+  canvasRef: RefObject<HTMLCanvasElement | null>,
+  half: FoldRingsHalf,
+  binding: FoldRingsBinding,
+  focus: FoldRingFocusStore,
+  inkKey: string
+): void {
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d') ?? null;
+    if (!canvas || !context) return;
+    // Read again when the theme changes (`inkKey`).
+    const inks = inksOf(canvas);
+    let shown: RingsShown | null = null;
+    const draw = () => {
+      const drawn = binding.drawn();
+      const lit = focus.focus();
+      const next: RingsShown = {
+        drawn,
+        ring: lit?.ring ?? null,
+        dragging: lit?.dragging ?? false,
+        box: drawn ? canvas.clientWidth : 0,
+      };
+      if (shown && sameRingsShown(shown, next)) return;
+      shown = next;
+      if (!drawn) {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      const { width, height } = drawn.camera;
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      context.clearRect(0, 0, width, height);
+      drawFoldRingsHalf(context, drawn, half, lit, inks, next.box > 0 ? width / next.box : 1);
+    };
+    // A context the browser lost comes back blank: drawn again, though nothing else changed.
+    const restored = () => {
+      shown = null;
+      draw();
+    };
+    draw();
+    const stopDrawn = binding.subscribe(draw);
+    const stopFocus = focus.subscribe(draw);
+    canvas.addEventListener('contextrestored', restored);
+    return () => {
+      stopDrawn();
+      stopFocus();
+      canvas.removeEventListener('contextrestored', restored);
+    };
+  }, [canvasRef, half, binding, focus, inkKey]);
+}
+
+export interface FoldRotateRingsProps {
+  binding: FoldRingsBinding;
+  /** The ring under the pointer or in hand (`useFoldRotateRings`). */
+  focus: FoldRingFocusStore;
+  /** Theme colours are DOM-resolved; they are read again when this changes. */
+  inkKey: string;
+}
+
+/**
+ * The rings' far halves, under the paper (`FoldPlacedPaper`), whose canvas is
+ * clear where there is none, and over the floor, which carries the pane's
+ * ground.
+ */
+export function FoldRotateRingsUnder({ binding, focus, inkKey }: FoldRotateRingsProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useRingsCanvas(canvasRef, 'far', binding, focus, inkKey);
+  return (
+    <canvas
+      ref={canvasRef}
+      className={styles.rings}
+      data-half="far"
+      data-fold-rings="far"
+      aria-hidden="true"
+    />
+  );
+}
+
+/** How far the pill keeps from the pane's edges, CSS px. */
+const PILL_MARGIN = 8;
+
+/** The ring under the pointer, or in hand, named beside the pointer with its angle. */
+function FoldRingPill({ focus }: { focus: FoldRingFocus }) {
+  const { t } = useTranslation();
+  const angle = useFoldTurnPending((state) => state.turn[focus.ring]);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const pill = ref.current;
+    const pane = pill?.offsetParent;
+    if (!pill || !(pane instanceof HTMLElement)) return;
+    const x = Math.min(
+      Math.max(PILL_MARGIN, focus.x + 16),
+      pane.clientWidth - pill.offsetWidth - PILL_MARGIN
+    );
+    const y = Math.min(
+      Math.max(PILL_MARGIN, focus.y - 34),
+      pane.clientHeight - pill.offsetHeight - PILL_MARGIN
+    );
+    pill.style.transform = `translate(${x}px, ${y}px)`;
+  });
+  const tenths = Math.round(angle * 10) / 10;
+  return (
+    <div
+      ref={ref}
+      className={styles.pill}
+      data-ring={focus.ring}
+      data-fold-ring-pill=""
+      aria-hidden="true"
+    >
+      {t('tools:fold.rotate.ringPill', '{{ring}} {{angle}}°', {
+        ring: foldRingLabel(t, focus.ring),
+        angle: formatNumber(tenths === 0 ? 0 : tenths, 1),
+      })}
+    </div>
+  );
+}
+
+/**
+ * The rings' near halves, over the paper and the tools' canvas, and the pill.
+ * Mounted in the pane itself, whose pointer leaving it lights nothing.
+ */
+export function FoldRotateRingsOver({ binding, focus, inkKey }: FoldRotateRingsProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useRingsCanvas(canvasRef, 'near', binding, focus, inkKey);
+  const focused = useSyncExternalStore(focus.subscribe, focus.focus);
+  useEffect(() => {
+    const pane = canvasRef.current?.parentElement;
+    if (!pane) return;
+    pane.addEventListener('pointerleave', focus.leave);
+    return () => pane.removeEventListener('pointerleave', focus.leave);
+  }, [focus]);
+  return (
+    <>
+      <canvas
+        ref={canvasRef}
+        className={styles.rings}
+        data-half="near"
+        data-fold-rings="near"
+        aria-hidden="true"
+      />
+      {focused && <FoldRingPill focus={focused} />}
+    </>
+  );
+}
+
+/** A ring's colour, beside its field in the Rotate window. */
+export function FoldRingSwatch({ ring }: { ring: FoldRing }) {
+  return <span className={styles.swatch} data-ring={ring} aria-hidden="true" />;
+}
