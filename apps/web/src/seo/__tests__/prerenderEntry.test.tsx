@@ -188,7 +188,7 @@ describe('each content page says what it is for', () => {
     for (const format of ['PDF', 'SVG', 'PNG']) expect(details).toContain(format);
   });
 
-  it('shows each feature in reading order and links the penguin attribution and tutorial', () => {
+  it('shows each feature in reading order, credits the penguin and fan designers, and links the tutorial', () => {
     const markup = renderPageMarkup(DIAGRAMS_PAGE);
     let previous = -1;
     for (const heading of [
@@ -204,6 +204,7 @@ describe('each content page says what it is for', () => {
     }
     expect(markup).toContain('href="https://www.instagram.com/theplantpsychologist"');
     expect(markup).toContain('Brandon Wong');
+    expect(markup).toContain('Designed by Malcolm Smith');
     expect(markup).toContain('href="https://www.youtube.com/watch?v=OMLFtb368is"');
     expect(markup).toContain('earlier version of the editor');
     expect(markup).toContain('type="range"');
