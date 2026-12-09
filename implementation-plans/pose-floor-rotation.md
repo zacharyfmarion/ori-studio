@@ -116,6 +116,10 @@ The first five are the sizing's recommendations. He said yes to L1, L2, L3 and L
   - The free orbit wraps pitch (`apps/web/src/paper3d/orbit/simulatorOrbit.ts:112`). Past the top the eye is still above the table, so the picture is correct.
   - No extra fade is added unless he asks.
   - From below the table, the floor fades out as Fold's does.
+- **L26 — Real Safari and the desktop app are not gates.**
+  - He waived the Safari check for #773 ("im fine without the safari check, kill it", 2026-12-08).
+  - Both open windows on his screen, so each runs only if he agrees at the time.
+  - Without them, the floor's perspective is seen in Chromium only, and Playwright's WebKit covers the compositing.
 
 ### 3. The shared code: what moves, and where (Wave 1 Agent A, Wave 2 Agent C)
 
@@ -414,7 +418,7 @@ All proof is before/after, run locally on demand. The base is the feature branch
    - Two new rows report their cost, with a control:
      - `poseRoll` (Wave 1): a Shift-drag, which runs the height pass each frame;
      - `poseRingDrag` (Wave 2): a ring drag, against an orbit drag of the same length.
-   - One manual pass in the desktop app (`npm run dev:desktop`).
+   - One manual pass in the desktop app (`npm run dev:desktop`), only with his OK (L26).
 
 ### 9. New behaviour checks
 
@@ -428,8 +432,8 @@ All proof is before/after, run locally on demand. The base is the feature branch
   - a press off the rings orbits;
   - a second finger drops a ring drag;
   - Turn Model off gives back every press to the orbit.
-- **Real Safari.** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll. Playwright's WebKit draws no CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), so only a real Safari shows the floor's matrix.
-- **The desktop app**, once per wave.
+- **Real Safari, only with his OK (L26).** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll. Playwright's WebKit draws no CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), so only a real Safari shows the floor's matrix.
+- **The desktop app, only with his OK (L26)**, once per wave.
 - **Pictures.** Before/after screenshots of the changed items only, with a confidence level for each, after `npm --workspace @treemaker/web run build:wasm`:
   - Wave 1:
     - an Edit-linked step and a Fold step at their default view, with the floor;
@@ -484,7 +488,7 @@ All proof is before/after, run locally on demand. The base is the feature branch
 **Step 0 (lead), before any wiring.**
 
 1. Once #773 is on main, merge main into `claude/pose-floor-rotation`.
-2. Run the WebKit compositing check. Pose's paper arrives as an `ImageBitmap` presented through a transparent `bitmaprenderer` canvas (`bitmapPresent`, `transparentBackground`; `SimulatorViewport.tsx:455-468`). Fold's floor has only ever been composited under a 2D canvas that draws the bitmap (`useFoldPlacedPane.ts:699-716`). So a scratch page, not committed, composes exactly what Pose will: a worker's bitmap with soft paper edges, over a DOM square placed by `matrix3d`, both updated in the same task each frame. It is checked in Safari on the iOS Simulator, in Playwright's WebKit for everything but the perspective, and in Chromium as the control. It passes when:
+2. Run the WebKit compositing check. Pose's paper arrives as an `ImageBitmap` presented through a transparent `bitmaprenderer` canvas (`bitmapPresent`, `transparentBackground`; `SimulatorViewport.tsx:455-468`). Fold's floor has only ever been composited under a 2D canvas that draws the bitmap (`useFoldPlacedPane.ts:699-716`). So a scratch page, not committed, composes exactly what Pose will: a worker's bitmap with soft paper edges, over a DOM square placed by `matrix3d`, both updated in the same task each frame. It is checked in Playwright's WebKit for everything but the perspective, and in Chromium as the control. Safari on the iOS Simulator adds the perspective, only if he agrees at the time (L26). It passes when:
    - the paper's opaque pixels cover the floor, and its clear pixels show it;
    - the paper's soft edges show no fringe over the floor that they do not show over the plain stage;
    - a marker drawn at one point in both layers stays aligned in 20 screenshots taken mid-motion, so the floor never runs a frame ahead of the paper;
@@ -642,7 +646,7 @@ None. Every fork has a default in section 2, which he may overrule.
 ### Step 0 (lead)
 
 - [ ] #773 is on main; main is merged into `claude/pose-floor-rotation` and pushed without force.
-- [ ] The WebKit compositing check (section 11) passes in Safari on the iOS Simulator, in Playwright's WebKit and in Chromium, with pictures. If it fails, stop and bring him the pictures and the 2D-canvas fallback.
+- [ ] The WebKit compositing check (section 11) passes in Playwright's WebKit and in Chromium, with pictures (Safari on the iOS Simulator only with his OK, L26). If it fails, stop and bring him the pictures and the 2D-canvas fallback.
 - [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place.
 
 ### Wave 1 — the floor
@@ -688,8 +692,8 @@ None. Every fork has a default in section 2, which he may overrule.
 - [ ] Lane 3: Fold-linked cards, by the scratchpad script, with his files read in place.
 - [ ] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit.
 - [ ] Lane 5: the Simulated and Spread views' stage identical.
-- [ ] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass.
-- [ ] Section 9's Wave 1 pictures, with a confidence level for each, in both themes and in Safari on the iOS Simulator.
+- [ ] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass if he agrees (L26).
+- [ ] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26).
 
 #### Integration
 
@@ -756,8 +760,8 @@ None. Every fork has a default in section 2, which he may overrule.
 - [ ] Lanes 2 and 3: the corpus summary, and Fold-linked cards.
 - [ ] Lane 4: Pose's pictures identical with Turn Model on and no ring touched.
 - [ ] Lane 5: the Simulated and Spread views, plus Simulate's pane, Edit's 3D window, the inline simulation and the OBJ preview.
-- [ ] Lane 6: `poseRingDrag` reported; `poseRoll` again; the desktop app pass.
-- [ ] Section 9's Wave 2 pictures, with a confidence level for each: both themes, touch, and Safari on the iOS Simulator.
+- [ ] Lane 6: `poseRingDrag` reported; `poseRoll` again; the desktop app pass if he agrees (L26).
+- [ ] Section 9's Wave 2 pictures, with a confidence level for each: both themes and touch (Safari on the iOS Simulator only with his OK, L26).
 
 #### Integration
 
