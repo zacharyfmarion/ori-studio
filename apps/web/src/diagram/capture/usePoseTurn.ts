@@ -17,15 +17,23 @@
  *   are while it is dragged.
  * - **A turn** — a ring dragged, a field committed — sets the view's camera
  *   (`setView`), keeping its yaw, pitch and zoom, its orient the turn's from
- *   the step's rest pose (`poseTurnOrient`, L6, L11). Nothing new commits it:
+ *   the count's zero (`poseTurnOrient`, L6, L11). Nothing new commits it:
  *   the view reports that camera as it reports an orbit's, and it is captured
  *   once the view rests, one undo step a drag, and one for field edits
  *   within a rest of each other (L3).
- * - **The angles shown** are the ones last set while the orient is still the
- *   one they make, and read from the orient otherwise (`poseTurnShown`, L12).
+ * - **The count** starts at 0 at the pose on screen, the model unmoved, as
+ *   Fold's window counts from the pose it opened on (L13): when Turn Model
+ *   comes on, when another step opens, and when Set Upright runs (`restart`).
+ *   Reset and View From Above bring the step's rest pose, where it starts
+ *   again too. An orbit, the view cube's Top and the Other Side keep it.
+ * - **The angles shown** are the memo's (`poseTurnRead`, L12): the pose on
+ *   screen keeps its angles while the orient is still its own; an undo or a
+ *   redo reads the angles a stored camera last showed, and the zero then, or
+ *   starts the count at a pose the fields never showed. Nothing of the count
+ *   is stored: the step keeps its camera, as it always has.
  * - **A ring in hand** goes back to where it was taken on Escape or a second
- *   finger (`cancelDrag`), with the angles and what turned the model as they
- *   were then: the camera is the one shown at the take, which the view
+ *   finger (`cancelDrag`), with the angles, the zero and what turned the model
+ *   as they were then: the camera is the one shown at the take, which the view
  *   captures as nothing, or as what was waiting then (L10).
  * - **What turned it** — the rings, the fields, or both — since the view last
  *   showed the step's stored camera, said with every camera (`turned`) for the
@@ -60,15 +68,28 @@ import {
 import { registerDiagramGestureCancel } from '../useDiagramShortcuts';
 import { publishOpenPoseTurn, withdrawOpenPoseTurn, type OpenPoseTurn } from './openPoseTurn';
 import { sameCamera } from './poseController';
-import { poseTurnOrient, poseTurnShown, withTurnInput, type PoseTurnInput } from './poseTurn';
+import {
+  poseTurnOrient,
+  poseTurnRead,
+  poseTurnStart,
+  withPoseTurnRead,
+  withTurnInput,
+  type PoseTurnInput,
+  type PoseTurnMemo,
+  type PoseTurnStep,
+} from './poseTurn';
 
 /** What Turn Model needs of the view, as it renders. */
 export interface PoseTurnConfig {
-  /** The step the view shows: another starts with no angles set and nothing turned. */
+  /** The step the view shows: another starts its count at its own camera, with nothing turned (L13). */
   stepId: string;
   /** Turn Model is on for this view: on, and the step's pose can change. */
   on: boolean;
-  /** The step's rest pose: none on an Edit-linked step, its state's home orient on a Fold step (L6). */
+  /**
+   * The step's rest pose: none on an Edit-linked step, its state's home orient
+   * on a Fold step (L6). The count starts again where the step's camera comes
+   * back to it, and a turn back to 0 there writes it itself (L11).
+   */
   rest: Mat3 | undefined;
   /** The mesh the view draws, at the spread `amount`: the rings' radius, and the paper over a far half. */
   mesh: Folded3dMesh | null;
@@ -100,6 +121,8 @@ export interface PoseTurnSource {
   setRing: (ring: TurnRing, degrees: number) => void;
   /** The ring in hand put back where it was taken, and whether one was: Escape (L10), or a second finger. */
   cancelDrag: () => boolean;
+  /** The count starts again at 0 at the pose on screen, the rings level: Set Upright ran (L13). */
+  restart: () => void;
   /** The view's state, told when it changes, before the view pushes a camera with it. */
   update: (config: PoseTurnConfig) => void;
   /** The view went away: nothing in hand, and nothing published. */
@@ -124,15 +147,17 @@ export function poseTurnSource(): PoseTurnSource {
   let last: { view: SimulatorOrbitView; kept: SimulatorOrbitView } | null = null;
   /** The camera of the frame on screen: none while the view is down. */
   let onScreen: CameraUniforms | null = null;
-  /** The angles last set (L12), while the orient is the one they make. */
-  let memo: Turn3d | null = null;
+  /** The memo (L12): what the fields read at each pose, and the zero then, the pose on screen first. */
+  let memo: readonly PoseTurnMemo[] = [];
+  /** The count starts again at the next pose read: Turn Model came on, or Set Upright ran (L13). */
+  let fresh = false;
   /** What turned the model since the view showed the stored camera (L14). */
   let input: DiagramTurnModelInput | undefined;
   /** The ring in hand, and what goes back if its drag is dropped. */
   let drag: {
     ring: TurnRing;
     view: SimulatorOrbitView;
-    memo: Turn3d | null;
+    memo: readonly PoseTurnMemo[];
     input: DiagramTurnModelInput | undefined;
   } | null = null;
   /** The turn the rings show: null while they are down. */
@@ -171,17 +196,20 @@ export function poseTurnSource(): PoseTurnSource {
 
   const ask = (view: SimulatorOrbitView, kept: SimulatorOrbitView) => {
     last = { view, kept };
+    const atStored = config !== null && sameCamera(stepCamera(kept), config.stored);
     // Back at the stored camera: nothing is turned since (L14).
-    if (config && sameCamera(stepCamera(kept), config.stored)) input = undefined;
+    if (atStored) input = undefined;
     const mesh = config?.mesh;
     if (!up() || !config || !mesh) return show(null);
-    const turn = poseTurnShown(kept.orient, config.rest, memo);
-    // The orient moved otherwise than to the angles set: they are read from it now (L12).
-    if (turn !== memo) memo = null;
+    // What the fields read here (L12, L13): the count starting again, or the memo's reading.
+    const step: PoseTurnStep = { rest: config.rest, stored: config.stored.orient, atStored };
+    const read = fresh ? poseTurnStart(kept.orient, step) : poseTurnRead(memo, kept.orient, step);
+    fresh = false;
+    memo = withPoseTurnRead(memo, read);
     // The room the kept camera turns, no roll in it (L4); matched to its frame by the rotation drawn, roll and all.
     const room = roomRotation({ yaw: kept.yaw, pitch: kept.pitch, roll: 0 });
-    rings.asked(viewRotationFor(view), room, turn, TURN_RING_RADIUS * mesh.radius);
-    show(turn);
+    rings.asked(viewRotationFor(view), room, read.turn, TURN_RING_RADIUS * mesh.radius);
+    show(read.turn);
   };
 
   /** Ask again for the last camera asked, and draw the rings at the frame on screen: they come up at once. */
@@ -193,14 +221,15 @@ export function poseTurnSource(): PoseTurnSource {
 
   /** One ring set, by a drag or a field: the view turns the model, keeping its yaw, pitch and zoom. */
   const turnTo = (ring: TurnRing, degrees: number, by: PoseTurnInput) => {
-    if (!up() || !config || !last || !shown) return;
+    const counted = memo[0];
+    if (!up() || !config || !last || !shown || !counted) return;
     const next = withTurnRing(shown, ring, degrees);
     if (next[ring] === shown[ring]) return;
-    // Before the view hears the camera: it reads them as it reports it.
-    memo = next;
+    // From the count's zero, and read before the view hears the camera: it reads them as it reports it.
+    const orient = poseTurnOrient(next, counted.zero);
+    memo = withPoseTurnRead(memo, { orient, turn: next, zero: counted.zero, stored: false });
     input = withTurnInput(input, by);
     const { yaw, pitch, zoom } = last.kept;
-    const orient = poseTurnOrient(next, config.rest);
     config.setView(orient ? { yaw, pitch, zoom, orient } : { yaw, pitch, zoom });
   };
 
@@ -268,15 +297,24 @@ export function poseTurnSource(): PoseTurnSource {
     },
     setRing,
     cancelDrag,
+    restart: () => {
+      if (!up()) return;
+      fresh = true;
+      askAgain();
+    },
     update: (next) => {
       const was = config;
       const wasUp = up();
       config = next;
       if (was && was.stepId !== next.stepId) {
-        // Another step: no angles set on it, nothing turned, nothing in hand.
-        memo = null;
+        // Another step: nothing read on it, so its count starts at its camera; nothing turned, nothing in hand.
+        memo = [];
+        fresh = false;
         input = undefined;
         drag = null;
+      } else if (was && !was.on && next.on) {
+        // Turn Model came on: the count starts at the pose on screen (L13).
+        fresh = true;
       }
       if (!up()) {
         drag = null;

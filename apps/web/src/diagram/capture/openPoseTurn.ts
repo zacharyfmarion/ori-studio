@@ -1,7 +1,7 @@
 /**
  * Turn Model on the step open in Pose's 3D view, passed on to the Step pane,
  * whose three fields show and set it (`implementation-plans/pose-floor-rotation.md`,
- * section 6, L8): the turn the view shows from the step's rest pose, and the
+ * section 6, L8): the turn the view shows from the count's zero (L13), and the
  * setter that turns the model there. The view publishes it while Turn Model is
  * on (`usePoseTurn`), so the pane needs no live view of its own, as it reads
  * the open step's linked Pose (`openLinkedPose.ts`, whose shape this is).
@@ -15,7 +15,7 @@ import type { Turn3d, TurnRing } from '../../paper3d/turn/turnGimbal';
 
 /** Turn Model on the open step's 3D view, as the Step pane's fields read and set it. */
 export interface OpenPoseTurn {
-  /** The turn shown, degrees per ring from the rest pose; null until the live view is up. */
+  /** The turn shown, degrees per ring from the count's zero (L13); null until the live view is up. */
   turn: Turn3d | null;
   /** One ring set from its field: the view turns the model, and the camera is captured as an orbit's is. */
   setRing: (ring: TurnRing, degrees: number) => void;

@@ -82,19 +82,30 @@ vi.mock('../../cp-workspace/folded/useSpatialFoldedMesh', () => ({
   usePreparedSpatialMesh: () => ({ mesh: null, status: 'preparing' }),
 }));
 let viewport: ComponentProps<typeof import('../../simulator/SimulatorViewport').SimulatorViewport>;
-/** Whether the viewport's `setView` pushes the camera to the view, as the orbit camera does: a test's call. */
-const handle = vi.hoisted(() => ({ pushes: false }));
+/**
+ * Whether the viewport's `setView` and `setUpright` push the camera to the
+ * view, as the orbit camera does: a test's call. `view` is the camera it
+ * shows, as the test or the view last set it.
+ */
+const handle = vi.hoisted(() => ({ pushes: false, view: null as OrbitView | null }));
 vi.mock('../../simulator/SimulatorViewport', async () => {
   const { useImperativeHandle } = await import('react');
+  const { setUprightView } = await import('../../paper3d/orbit/simulatorOrbit');
   return {
     SimulatorViewport: (props: typeof viewport) => {
       viewport = props;
       useImperativeHandle(props.ref, () => ({
         setView: (view: OrbitView) => {
+          handle.view = view;
           if (handle.pushes) props.pushCamera(view, 1200, 800);
         },
         presentBitmap: () => undefined,
-        setUpright: () => undefined,
+        // The orbit camera's: the picture held, screen up the axis an orbit turns about.
+        setUpright: () => {
+          if (!handle.pushes || !handle.view) return;
+          handle.view = setUprightView(handle.view);
+          props.pushCamera(handle.view, 1200, 800);
+        },
         resetView: () => undefined,
         zoomBy: () => undefined,
         showFrame: () => undefined,
@@ -312,6 +323,7 @@ describe('Turn Model on the view (section 6)', () => {
   });
   afterEach(() => {
     handle.pushes = false;
+    handle.view = null;
   });
 
   const stageCanvas = () => host.querySelector<HTMLCanvasElement>('canvas[aria-label]')!;
@@ -447,5 +459,39 @@ describe('Turn Model on the view (section 6)', () => {
     });
     expect(onCamera).toHaveBeenCalledTimes(reported);
     expect(escape.cancel?.()).toBe(false);
+  });
+
+  it('counts from where the model is when Turn Model comes on, and again from the upright the live view’s Set Upright sets (L13)', () => {
+    let live: { setUpright: () => void } | null = null;
+    const registerLiveView = (view: { setUpright: () => void }) => {
+      live = view;
+      return () => {
+        live = null;
+      };
+    };
+    const onCamera = vi.fn();
+    const turned: FoldedFigureCamera = {
+      ...DEFAULT_FOLDED_3D_CAMERA,
+      orient: poseTurnOrient({ frontBack: 30, leftRight: 0, spin: 50 }, undefined)!,
+    };
+    show({ turnModel: true, camera: turned, registerLiveView, onCamera });
+    handle.pushes = true;
+    worker.setCamera.mockImplementation(paint);
+    const start = folded3dWindowView(turned);
+    handle.view = start;
+    act(() => viewport.pushCamera(start, 1200, 800));
+    // On at a turned camera: 0 there.
+    expect(openPoseTurnOf('step-3d')?.turn).toEqual(TURN_NONE);
+    act(() => openPoseTurnOf('step-3d')!.setRing('spin', 30));
+    expect(openPoseTurnOf('step-3d')?.turn).toEqual({ frontBack: 0, leftRight: 0, spin: 30 });
+    const reported = onCamera.mock.calls.length;
+    act(() => live!.setUpright());
+    // The upright camera is reported as Set Upright always reports it, and the count starts there.
+    expect(onCamera).toHaveBeenCalledTimes(reported + 1);
+    expect((onCamera.mock.lastCall as [FoldedFigureCamera])[0]).toMatchObject({
+      yaw: 0,
+      pitch: -Math.PI / 2,
+    });
+    expect(openPoseTurnOf('step-3d')?.turn).toEqual(TURN_NONE);
   });
 });

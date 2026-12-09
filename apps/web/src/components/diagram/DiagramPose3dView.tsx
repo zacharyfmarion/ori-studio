@@ -224,9 +224,15 @@ export function DiagramPose3dView({
   useEffect(
     () =>
       live && registerLiveView
-        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
+        ? registerLiveView({
+            setUpright: () => {
+              viewportRef.current?.setUpright();
+              // Turn Model counts from the upright it sets, as Fold's window does (L13).
+              turnSource.restart();
+            },
+          })
         : undefined,
-    [live, registerLiveView]
+    [live, registerLiveView, turnSource]
   );
 
   if (!live) return <>{fallback}</>;
