@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { foldFloorTransform, type FoldFloorBinding } from '../../../fold/canvas/placed/foldFloor';
+import { floorTransform, type PaperFloorBinding } from '../../../paper3d/paperFloor';
 import styles from './FoldFloor.module.css';
 
 /** The floor's square, CSS px a side: its fill, grid and fade are drawn in shares of it, this finely. */
@@ -11,10 +11,10 @@ export const FOLD_FLOOR_SIDE = 1024;
  * paper, and on it the room's floor as the frame on screen shows it. Placed
  * outside React, at the worker's rate: one write of its square's style each
  * time the floor moves, its `matrix3d` and its opacity
- * (`foldFloorSource`), and none while it does not. Nothing reads it back: it
+ * (`paperFloorSource`), and none while it does not. Nothing reads it back: it
  * is not in the picks' map, a capture or a card (L34).
  */
-export function FoldFloor({ floor }: { floor: FoldFloorBinding }) {
+export function FoldFloor({ floor }: { floor: PaperFloorBinding }) {
   const planeRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const plane = planeRef.current;
@@ -29,7 +29,7 @@ export function FoldFloor({ floor }: { floor: FoldFloorBinding }) {
       const next =
         shown && box.width > 0 && box.height > 0
           ? `display: block; width: ${FOLD_FLOOR_SIDE}px; height: ${FOLD_FLOOR_SIDE}px; ` +
-            `transform: ${foldFloorTransform(shown, box, FOLD_FLOOR_SIDE)}; opacity: ${shown.opacity};`
+            `transform: ${floorTransform(shown, box, FOLD_FLOOR_SIDE)}; opacity: ${shown.opacity};`
           : '';
       if (next === written) return;
       written = next;

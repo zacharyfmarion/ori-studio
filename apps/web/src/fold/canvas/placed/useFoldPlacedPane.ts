@@ -35,6 +35,12 @@ import { folded3dWindowRenderSettings } from '../../../paper3d/folded3dWindow';
 import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 import { useOrbitCamera, type OrbitViewCubeBinding } from '../../../paper3d/orbit/useOrbitCamera';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import {
+  floorHeight,
+  floorUp,
+  paperFloorSource,
+  type PaperFloorBinding,
+} from '../../../paper3d/paperFloor';
 import type {
   Folded3dMeshFrameSource,
   Folded3dMeshRuntime,
@@ -104,7 +110,6 @@ import {
   type FoldPlacedCpuInputs,
 } from './foldPlacedCpuScene';
 import { foldFramePivot, foldFramedMesh, foldFrameReach } from './foldCameraFrame';
-import { foldFloorHeight, foldFloorSource, foldFloorUp, type FoldFloorBinding } from './foldFloor';
 import { foldPlacedMesh } from './foldPlacedMesh';
 import { foldPosedMesh } from './foldPlacedSpread';
 import {
@@ -187,7 +192,7 @@ export interface FoldPlacedLayer {
    * L31), as the frame on screen shows it: the 3D state's, at the paper's
    * lowest point, or the table under a flat state a preview keeps 3D. Stable.
    */
-  floor: FoldFloorBinding;
+  floor: PaperFloorBinding;
 }
 
 /**
@@ -215,7 +220,7 @@ export interface FoldPlacedPane {
    * the moved picture. Null otherwise, and never with a 3D layer. Stable
    * while it is not null.
    */
-  floor: FoldFloorBinding | null;
+  floor: PaperFloorBinding | null;
   /** What the flat painter draws: the flat state shown, the last one while the entry crossfades, nothing over a 3D state. */
   paperScene: PaperScene | null;
   /** Where the pane's frame is shown while a 3D state is drawn: its display offset. Null otherwise. */
@@ -698,7 +703,7 @@ export function useFoldPlacedPane(options: {
   /** The fields' turn the rings were last asked with: a commit that brings another asks them again. */
   const ringsAskedRef = useRef<FoldTurn3d | null>(null);
   /** The floor (L31) as each frame on screen shows it: told, as the rings are, every camera asked for and painted. */
-  const floorSource = useMemo(() => foldFloorSource(), []);
+  const floorSource = useMemo(() => paperFloorSource(), []);
   const paint = useCallback(
     (bitmap: ImageBitmap, camera: CameraUniforms, drawn?: Folded3dMeshFrameSource) => {
       const canvas = bitmapRef.current;
@@ -823,13 +828,13 @@ export function useFoldPlacedPane(options: {
   const floorHeightRef = useRef<{ mesh: Folded3dMesh; up: Vec3; height: number | null } | null>(
     null
   );
-  const floorHeight = useCallback((posed: Folded3dMesh, orient: Mat3): number | null => {
-    const up = foldFloorUp(orient);
+  const keptFloorHeight = useCallback((posed: Folded3dMesh, orient: Mat3): number | null => {
+    const up = floorUp(orient);
     const kept = floorHeightRef.current;
     if (kept && kept.mesh === posed && kept.up.every((value, k) => value === up[k]))
       return kept.height;
     // One pass over the vertices, never one a frame: an orbit moves neither.
-    const height = foldFloorHeight(posed, up);
+    const height = floorHeight(posed, up);
     floorHeightRef.current = { mesh: posed, up, height };
     return height;
   }, []);
@@ -910,7 +915,7 @@ export function useFoldPlacedPane(options: {
     }
     // The floor at the lowest point of the paper as this camera draws it: its orient carries the shown turn (L32).
     const floor = shownMesh
-      ? floorHeight(posedMesh(shownMesh, amount), request.view.orient ?? IDENTITY)
+      ? keptFloorHeight(posedMesh(shownMesh, amount), request.view.orient ?? IDENTITY)
       : null;
     if (by === 'cpu') {
       // The pane's own picture is drawn at this camera now: its frame settles as a GPU frame does, for the picks' map.
@@ -930,7 +935,7 @@ export function useFoldPlacedPane(options: {
     runtime.setCamera(request.view, request.width, request.height, request.principal);
     // The frame on screen, when it is of this camera's turn already (rings just up, a pan): the rings at once.
     if (rings && drawnRef.current) ringsSource.painted(drawnRef.current);
-  }, [paintCpu, checkSettled, ringsSource, floorSource, floorHeight, posedMesh]);
+  }, [paintCpu, checkSettled, ringsSource, floorSource, keptFloorHeight, posedMesh]);
   useLayoutEffect(() => {
     pushRef.current = push;
   }, [push]);

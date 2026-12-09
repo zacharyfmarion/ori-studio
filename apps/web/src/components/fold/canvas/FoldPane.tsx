@@ -6,7 +6,7 @@ import {
   type FoldPaneDisplay,
 } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
-import type { FoldFloorBinding } from '../../../fold/canvas/placed/foldFloor';
+import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
 import { FoldFloor } from './FoldFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
@@ -138,7 +138,7 @@ export interface FoldPaneProps {
      * (`useFoldPlacedPane`'s `floor`): mounted under the moved picture,
      * which then carries no ground of its own; null otherwise.
      */
-    floor?: FoldFloorBinding | null;
+    floor?: PaperFloorBinding | null;
     orbit: () => CpSurfaceOrbit | null;
     onCanvas: (canvas: HTMLCanvasElement | null) => void;
     picture: PaperPanePictureHost;

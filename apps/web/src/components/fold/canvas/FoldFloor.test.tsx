@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cameraUniforms } from '@treemaker/origami-simulator';
-import { foldFloorSource, foldFloorTransform } from '../../../fold/canvas/placed/foldFloor';
+import { floorTransform, paperFloorSource } from '../../../paper3d/paperFloor';
 import {
   FOLD_TOP_VIEW,
   foldOrbitRotation,
@@ -55,7 +55,7 @@ afterEach(() => {
 
 describe('FoldFloor', () => {
   it('writes its square’s style once for each painted frame that moves the floor, and never for one that leaves it', () => {
-    const source = foldFloorSource();
+    const source = paperFloorSource();
     act(() => root?.render(<FoldFloor floor={source} />));
     const plane = host!.querySelector<HTMLElement>('[data-fold-floor-plane]')!;
     // The counter is the test's: the app keeps none.
@@ -78,7 +78,7 @@ describe('FoldFloor', () => {
     const shown = source.shown()!;
     expect(plane.style.display).toBe('block');
     expect(plane.style.width).toBe(`${FOLD_FLOOR_SIDE}px`);
-    expect(plane.style.transform).toBe(foldFloorTransform(shown, BOX, FOLD_FLOOR_SIDE));
+    expect(plane.style.transform).toBe(floorTransform(shown, BOX, FOLD_FLOOR_SIDE));
     expect(plane.style.opacity).toBe(String(shown.opacity));
     // The worker's redraw of the same frame, a late frame of a camera since passed, one never asked: no write.
     source.painted(frames.at(-1)!.camera);
@@ -97,7 +97,7 @@ describe('FoldFloor', () => {
   });
 
   it('is the pane’s ground and nothing anyone presses, reads or reaches by keyboard', () => {
-    act(() => root?.render(<FoldFloor floor={foldFloorSource()} />));
+    act(() => root?.render(<FoldFloor floor={paperFloorSource()} />));
     const floor = host!.querySelector<HTMLElement>('[data-fold-floor]')!;
     expect(floor.getAttribute('aria-hidden')).toBe('true');
     expect(floor.querySelector('[role], [tabindex], button, input')).toBeNull();

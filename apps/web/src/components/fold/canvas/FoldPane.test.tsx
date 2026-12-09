@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../../lib/paper/paperStyleResolve';
-import type { FoldFloorBinding } from '../../../fold/canvas/placed/foldFloor';
+import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import type { FoldLiveRenderer } from '../../../fold/canvas/foldRenderProtocol';
 
@@ -74,7 +74,7 @@ function mount(props: {
   scene: PaperScene | null;
   spreadRenderer?: FoldLiveRenderer | null;
   layer?: FoldPlacedLayer | null;
-  floor?: FoldFloorBinding | null;
+  floor?: PaperFloorBinding | null;
 }) {
   act(() =>
     root?.render(
@@ -136,7 +136,7 @@ describe('FoldPane', () => {
   });
 
   it('lays the floor under the moved picture on the way back to 2D, over the spread paper that picture carries, and keeps that paper’s canvas as the floor goes', () => {
-    const floor: FoldFloorBinding = { subscribe: () => () => undefined, shown: () => null };
+    const floor: PaperFloorBinding = { subscribe: () => () => undefined, shown: () => null };
     const leaving = mount({ scene: FLAT, spreadRenderer: {} as FoldLiveRenderer, floor });
     const external = leaving.externalPaper as { ground?: boolean; picture?: () => unknown };
     // The floor carries the ground: the moved picture has none of its own.
