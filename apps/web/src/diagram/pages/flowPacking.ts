@@ -16,8 +16,9 @@
  * starts on its left) — or, where its picture prints wider than its box
  * (`PackStep.drawnWidth`), as far in as lets the picture start there. Five
  * things the prototype never met are decided here:
- * a fixed even band count on a left page that hands over at its spine takes
- * the odd count either side that packs larger (Decision 7); a fixed count past
+ * a fixed even band count on a page that hands the lane on
+ * ({@link FlowPageInput.handsOver}) takes the odd count either side that packs
+ * larger (Decision 7); a fixed count past
  * the page's steps is held to them; Prefer three bands weighs only in Auto; a
  * step stands in a bend only with a real step after it, never before only a
  * short last page's stand-ins; and a page no plan fits even at the least scale
@@ -169,7 +170,10 @@ export interface FlowPageInput {
   area: PackRect;
   /** Its bands stack from the foot: a right page the lane comes into at its spine. */
   up: boolean;
-  /** It hands over at its spine, so it takes an odd number of bands and its last band ends there. */
+  /**
+   * The lane leaves it for the next page at its right edge — over the spine from a left page, round the leaf's edge
+   * from a right page (`handsLaneOn` in `flowLane.ts`) — so it takes an odd number of bands and its last band ends there.
+   */
   handsOver: boolean;
   settings: FlowPackingSettings;
   /** The page before's scale, which steadiness holds this one's to; null on the first page. */
@@ -328,7 +332,7 @@ export interface BandGroup {
 
 /**
  * The band counts a page of `n` steps tries: Auto 1–3 for a page of up to
- * four, else 2–5, odd only on a page that hands over at its spine. A fixed
+ * four, else 2–5, odd only on a page that hands the lane on. A fixed
  * count is held to the steps; an even one on such a page tries the odd count
  * either side (Decision 7).
  */

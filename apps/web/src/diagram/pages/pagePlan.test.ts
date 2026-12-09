@@ -5,7 +5,7 @@ import {
   STEPS_PER_PAGE_RANGE,
   type DiagramPageSetup,
 } from '../document/diagramDocument';
-import { flowPagePlan } from './flowLane';
+import { flowPagePlan, handsLaneOn } from './flowLane';
 import {
   asksForPage,
   balancedRows,
@@ -231,7 +231,7 @@ describe('paginate: what each flow page is laid out for', () => {
     ).toMatchObject({ layoutCount: 1, rows: 1 });
   });
 
-  it('cuts its rows for the largest pictures, as flowShape does, on a right page and on the last', () => {
+  it('cuts its rows for the largest pictures, as flowShape does, on a page that hands the lane on to none', () => {
     // A single page is the last; 7, 9 and 12 on A4 upright are 3, 3 and 4 rows.
     for (const count of [2, 4, 7, 9, 12, 16, 30]) {
       const [page] = paginate(
@@ -240,7 +240,7 @@ describe('paginate: what each flow page is laid out for', () => {
       );
       expect(page!.rows, `${count}`).toBe(flowShape(count, printableArea(FLOW)).rows);
     }
-    // Page two of a spread falls on the right: free to take 4 rows.
+    // Page two of a spread falls on the right, and ends the diagram: free to take 4 rows.
     const pages = paginate(
       steps(24, (index) => (index % 12 === 0 ? { pageSteps: 12 } : {})),
       FLOW
@@ -253,36 +253,38 @@ describe('paginate: what each flow page is laid out for', () => {
     });
   });
 
-  it('holds a left page that hands over at its spine to an odd number of rows', () => {
-    // 12 a page: on the left, handing over, 5 rows of 3 · 3 · 2 · 2 · 2; on the right, 4 of 3.
+  it('holds every page that hands the lane on to an odd number of rows, a right page at its page turn too', () => {
+    // 12 a page: on the left, handing over at the spine, 5 rows of 3 · 3 · 2 · 2 · 2; on the right, handing on at
+    // the page turn, the same (Zach, 2026-12-09: with 4, its last row ended at the spine).
     const twelve = paginate(
       steps(30, (index) => (index % 12 === 0 ? { pageSteps: 12 } : {})),
       FLOW
     );
     expect(twelve.map((page) => [page.rows, page.rowCounts])).toEqual([
       [5, [3, 3, 2, 2, 2]],
-      [4, [3, 3, 3, 3]],
+      [5, [3, 3, 2, 2, 2]],
       // The last page, on the left, hands over to nothing: laid out for its count of 12, 4 rows of 3, its 6 steps filling two.
       [4, [3, 3, 3, 3]],
     ]);
-    // 4 a page: 2 rows of 2 where it may, 3 rows of 2 · 1 · 1 where it hands over.
+    // 4 a page: 3 rows of 2 · 1 · 1 where it hands the lane on, 2 rows of 2 on the last page.
     const four = paginate(
       steps(12, () => ({})),
       { ...FLOW, stepsPerPage: 4 }
     );
     expect(four.map((page) => page.rowCounts)).toEqual([
       [2, 1, 1],
-      [2, 2],
+      [2, 1, 1],
       [2, 2],
     ]);
-    // The first page on the right: it hands over by a page turn, and the second, on the left, at its spine.
+    // The first page on the right: it hands the lane on by a page turn, and the second, on the left, at its spine.
     const right = paginate(steps(12), { ...FLOW, stepsPerPage: 4, firstPageSide: 'right' });
-    expect(right.map((page) => page.rows)).toEqual([2, 3, 2]);
-    // Every left page but the last, by flowPagePlan's own rule; each one's rows odd.
+    expect(right.map((page) => page.rows)).toEqual([3, 3, 2]);
+    // Every page but the last, by flowLane's own rule; each one's rows odd.
     const many = paginate(steps(60), { ...FLOW, stepsPerPage: 6 });
     many.forEach((page, index) => {
-      const spine = flowPagePlan(index, many.length, FLOW, page.rows).exit === 'spine';
-      if (spine) expect(page.rows % 2, `page ${index}`).toBe(1);
+      const handsOn = handsLaneOn(flowPagePlan(index, many.length, FLOW, page.rows));
+      expect(handsOn, `page ${index}`).toBe(index < many.length - 1);
+      if (handsOn) expect(page.rows % 2, `page ${index}`).toBe(1);
     });
   });
 
