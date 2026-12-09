@@ -725,12 +725,12 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Agent D — the viewport's slots (0.5–1 agent-days, beside C)
 
-- [ ] `SimulatorViewport`'s `gesture` prop: asked first on down, move and end; a lost capture ends it; a double-click it took does not reset.
-- [ ] `SimulatorViewport`'s `overlay` prop, after the marquee and before the cube.
-- [ ] `useOrbitCamera`'s outside hold, joined in `sayHeld`.
-- [ ] The Escape gesture rung moved above Annotate's block, with its tests.
-- [ ] Tests: with neither prop, each of the eight render sites behaves as today.
-- [ ] Push `claude/pose-floor-rotation-d`.
+- [x] `SimulatorViewport`'s `gesture` prop: asked first on down, move and end; a lost capture ends it; a double-click it took does not reset. On a press it is asked after the `interactive` gate, as `PaperPane` asks Fold's after `blocked` (`SimulatorViewport.tsx:901-910`), then first on move (:966), release (:985-988) and lost capture (:1017-1020); a double click on either of the last two presses it took keeps the view (:1028-1032). Eight tests in `SimulatorViewport.slots.test.tsx`.
+- [x] `SimulatorViewport`'s `overlay` prop, after the marquee and before the cube. Rendered at `SimulatorViewport.tsx:1087`, with no box of its own; two tests read the layers' order.
+- [x] `useOrbitCamera`'s outside hold, joined in `sayHeld`. `setOutsideHold` (`useOrbitCamera.ts:214`, :450-456) is joined with the orbit and the ring at :277-282 and let go on unmount (:463); the viewport sets it on a press the gesture takes and clears it when that pointer is released, cancelled or loses its capture, whatever the gesture answers (`SimulatorViewport.tsx:862-878`). The hold and double-click tests fail with the change taken out.
+- [x] The Escape gesture rung moved above Annotate's block, with its tests. `diagramShortcuts.ts:306`; Annotate's rung tests unchanged; four new tests, of which the three ladder and hook ones fail on the old rung. In Chromium, Escape in a flat connected spread's reveal drag closes the detail on the base and keeps it open on the head, whose release then commits nothing (0 px against before the drag).
+- [x] Tests: with neither prop, each of the eight render sites behaves as today. `SimulatorViewport.slots.test.tsx` drives the viewport with each site's props (ten rows: the eight, a flat spread, Simulate under Orbit), and the sites' own suites pass unchanged. In Chromium against `pose-w2-base-dist`, base–head–head–base, the Simulated and Spread views and Simulate's pane, at rest and orbited, are 0 px in every pair; Simulate folded to 60% is 0 px in 9 of 10 runs, the tenth a head run that differs from the other head run by as much as from the base.
+- [x] Push `claude/pose-floor-rotation-d`. f03135b22, 00fa35d46 and 1ce91b60d, then this tick.
 
 #### Agent E — Turn Model in Pose (2–3 agent-days, on C and D)
 
