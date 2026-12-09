@@ -76,7 +76,7 @@ export interface DiagramKeyActions {
   /** Move Edit Path's selected node by `delta`, in picture units. */
   nudgePathNode?: (delta: [number, number]) => void;
   flipArc?: () => void;
-  /** Drop the drag the canvas has in hand, if it has one; whether it had. */
+  /** Drop the drag a view of the detail has in hand (Annotate's canvas, Pose's Spread view), if one has; whether it had. */
   cancelGesture?: () => boolean;
   /** Leave the anchor's pick mode (Revision 2). */
   endAnchorPick?: () => void;
@@ -265,11 +265,16 @@ export function runDiagramAnnotateShortcut(
 /**
  * Escape in the Diagram: one ladder, each press undoing the innermost thing
  * (D12) — close the References browser, leave an anchor's pick mode
- * (Revision 2), drop the drag in progress; in Edit
+ * (Revision 2), drop the drag in progress, whichever view holds it; in Edit
  * Path deselect the node, then put Edit Path down, back to Select with the
  * arrow still selected; put the tool down, deselect the annotation, leave the
  * step detail, deselect the step — and then it declines, so Escape reaches
  * whatever is beneath.
+ *
+ * The drag is asked for above Annotate's rungs, not among them, because Pose's
+ * views hold drags too (`implementation-plans/pose-floor-rotation.md`, L10):
+ * the Spread view's reveal goes back to where it began rather than the detail
+ * closing under the hand. In Annotate it is still the first of its rungs.
  */
 export function runDiagramCancel(
   state: Pick<
@@ -297,8 +302,9 @@ export function runDiagramCancel(
     actions.endAnchorPick();
     return true;
   }
+  // The drag in hand, in Annotate or in Pose: whichever view holds one registered its cancel.
+  if (actions.cancelGesture?.()) return true;
   if (state.annotate) {
-    if (actions.cancelGesture?.()) return true;
     if (state.annotate.tool === EDIT_PATH) {
       if ((state.annotate.selectedPathNode ?? null) !== null && actions.selectPathNode) {
         actions.selectPathNode(null);
