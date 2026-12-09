@@ -76,6 +76,7 @@ import type {
   DiagramHanStyle,
   DiagramPageArrangement,
   DiagramPageSetup,
+  DiagramStepNumberPlace,
   DiagramTitleBlockContentPatch,
   KnownDiagramAnnotation,
   DiagramStyle,
@@ -2800,6 +2801,15 @@ export interface DiagramSliceActions {
    * its picker — are one undo step.
    */
   setDiagramPage: (patch: Partial<DiagramPageSetup>, options?: { session?: number }) => boolean;
+  /**
+   * Place the diagram's step numbers by `rule` (`DiagramPageSetup.stepNumbers`),
+   * each number a hand moved given its offset in `offsets`, which keeps it
+   * where it was (`pages/stepNumberSwitch.ts`): one undo step.
+   */
+  setDiagramStepNumbers: (
+    rule: DiagramStepNumberPlace,
+    offsets: ReadonlyMap<string, [number, number] | null>
+  ) => boolean;
   /**
    * Turn the first page's title block on or off, as its toggle does
    * (`setTitleBlockShown`): on at today's share, with a new diagram's title

@@ -96,8 +96,9 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       return foldViewVerbs()?.topView() ?? false;
     case 'fold.resetView':
       return foldViewVerbs()?.resetView() ?? false;
+    // The paper under the pointer: the key is pressed with it on the picture.
     case 'fold.facePaper':
-      return foldViewVerbs()?.facePaper() ?? false;
+      return foldViewVerbs()?.facePaper('pointer') ?? false;
     // Only while the 3D Rotate window is open, which registers the verb; otherwise the key falls through.
     case 'fold.setUpright':
       return foldTurnVerbs()?.setUpright() ?? false;
