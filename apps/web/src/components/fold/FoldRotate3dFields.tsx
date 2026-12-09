@@ -1,8 +1,5 @@
 import { useId } from 'react';
-import type {
-  FoldRotate3dControls,
-  FoldRotate3dField,
-} from '../../fold/tools/rotate/rotate3dToolWindow';
+import type { TurnControls, TurnField } from '../../paper3d/turn/turnFields';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberField } from '../ui/NumberField';
 import { FoldRingSwatch } from './canvas/FoldRotateRings';
@@ -11,13 +8,7 @@ import styles from './FoldRotate3dFields.module.css';
 /** Room for a signed three-digit angle, so a field keeps one width from 0 to −180. */
 const ANGLE_CHARS = 4;
 
-function FoldRotate3dFieldRow({
-  field,
-  disabled,
-}: {
-  field: FoldRotate3dField;
-  disabled: boolean;
-}) {
+function FoldRotate3dFieldRow({ field, disabled }: { field: TurnField; disabled: boolean }) {
   const inputId = useId();
   return (
     <FieldRow
@@ -56,7 +47,7 @@ function FoldRotate3dFieldRow({
  * every `NumberField` does — on Enter, a blur or a step — and Enter there
  * settles the field, never adds the turn.
  */
-export function FoldRotate3dFields({ controls }: { controls: FoldRotate3dControls }) {
+export function FoldRotate3dFields({ controls }: { controls: TurnControls }) {
   return (
     <div className={styles.fields} data-fold-rotate-3d="">
       {controls.fields.map((field) => (

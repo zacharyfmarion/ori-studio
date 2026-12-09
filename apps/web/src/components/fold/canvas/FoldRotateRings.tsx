@@ -9,7 +9,7 @@ import {
   type TurnRingsDrawn,
 } from '../../../paper3d/turn/turnRings';
 import { useFoldTurnPending } from '../../../fold/tools/rotate/foldTurnPending';
-import { foldRingLabel } from '../../../fold/tools/rotate/rotate3dToolWindow';
+import { turnRingLabel } from '../../../paper3d/turn/turnFields';
 import { formatNumber } from '../../../lib/geometry';
 import styles from './FoldRotateRings.module.css';
 
@@ -260,7 +260,7 @@ function FoldRingPill({ focus }: { focus: TurnRingFocus }) {
       aria-hidden="true"
     >
       {t('tools:fold.rotate.ringPill', '{{ring}} {{angle}}°', {
-        ring: foldRingLabel(t, focus.ring),
+        ring: turnRingLabel(t, focus.ring),
         angle: formatNumber(tenths === 0 ? 0 : tenths, 1),
       })}
     </div>
