@@ -10,7 +10,7 @@
  * (the orbit's turn alone, `foldOrbitRotation`), the fields' turn that nests
  * them, and their radius — and when a frame is painted, the rings are drawn
  * at the camera it was painted with, from what was said with that camera
- * (matched by its rotation, to 1e-12: `foldAskedCameras`, which the floor's
+ * (matched by its rotation, to 1e-12: `askedCameras`, which the floor's
  * frames take too). A frame of a camera asked for before the rings were up
  * draws none.
  *
@@ -27,7 +27,7 @@
  * Outside React: the frames come in at the worker's rate.
  */
 import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
-import { foldAskedCameras } from '../../canvas/placed/foldAskedCameras';
+import { askedCameras } from '../../../paper3d/askedCameras';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import type { FoldRing } from './foldTurnGimbal';
 import { foldRingsDrawn, type FoldRingsDrawn } from './foldRotateRings';
@@ -75,7 +75,7 @@ export interface FoldRingsSource {
 }
 
 export function foldRingsSource(): FoldRingsSource {
-  const asks = foldAskedCameras<FoldRingsAsked>();
+  const asks = askedCameras<FoldRingsAsked>();
   let drawn: FoldRingsDrawn | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {

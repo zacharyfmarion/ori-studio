@@ -13,6 +13,10 @@
  * (`painted`'s `takes`): a frame of the last state, painted after the next
  * state's camera was asked for, keeps what was asked with its own.
  *
+ * Moved out of Fold (`foldAskedCameras`) so Pose's 3D view matches its
+ * frames to its asks with the same code (`implementation-plans/pose-floor-rotation.md`,
+ * section 3).
+ *
  * Outside React: the frames come in at the worker's rate.
  */
 
@@ -29,7 +33,7 @@ function sameRotation(a: readonly number[], b: readonly number[]): boolean {
   return true;
 }
 
-export interface FoldAskedCameras<T> {
+export interface AskedCameras<T> {
   /** A camera was asked for: `asked` is what a frame painted with it is drawn with. */
   ask: (rotation: readonly number[], asked: T) => void;
   /**
@@ -44,7 +48,7 @@ export interface FoldAskedCameras<T> {
   clear: () => void;
 }
 
-export function foldAskedCameras<T>(): FoldAskedCameras<T> {
+export function askedCameras<T>(): AskedCameras<T> {
   let queue: { rotation: readonly number[]; asked: T }[] = [];
   return {
     ask: (rotation, asked) => {

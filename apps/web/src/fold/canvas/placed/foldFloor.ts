@@ -28,9 +28,9 @@
  * Pure: no React, no DOM, no worker.
  */
 import { transposeMat3, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
+import { askedCameras } from '../../../paper3d/askedCameras';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../../paper3d/folded3dFrame';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
-import { foldAskedCameras } from './foldAskedCameras';
 import {
   applyMat3,
   displayToOrbitDirection,
@@ -245,7 +245,7 @@ interface FoldFloorAsked {
  * it asks for, the room, the floor's height a frame painted with it shows and
  * the scene it is drawn from, and the floor follows each frame painted, at
  * the camera it was painted with, from the ask of that camera and scene
- * (`foldAskedCameras`, as the rings do): never ahead of the paper, nor at the
+ * (`askedCameras`, as the rings do): never ahead of the paper, nor at the
  * next state's height under the last state's frame. A picture on screen at
  * once (the main-thread picture, a flat picture turned) places it at once.
  * The layer is told only when the floor moves.
@@ -285,7 +285,7 @@ const sameFloorScene = (asked: FoldFloorScene, drawn: FoldFloorScene) =>
   asked.mesh === drawn.mesh && asked.amount === drawn.amount;
 
 export function foldFloorSource(): FoldFloorSource {
-  const asks = foldAskedCameras<FoldFloorAsked>();
+  const asks = askedCameras<FoldFloorAsked>();
   let shown: FoldFloorPlacement | null = null;
   const listeners = new Set<() => void>();
   const show = (next: FoldFloorPlacement | null) => {
