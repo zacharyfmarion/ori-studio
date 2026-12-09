@@ -105,10 +105,11 @@ export interface OrbitCameraOptions {
   perfSurface: string;
   /**
    * A drag began (`true`) or let go (`false`), on the surface, on the view
-   * cube or on its roll ring: whether a pointer is turning the camera now,
-   * said only when that changes. A surface that captures the view once it
-   * rests waits for the press to let go (Pose). A drag whose capture is lost,
-   * or that the surface is unmounted under, lets go. Read live.
+   * cube or on its roll ring, or one the camera does not follow
+   * ({@link OrbitCamera.setOutsideHold}): whether a pointer is turning the
+   * camera now, said only when that changes. A surface that captures the view
+   * once it rests waits for the press to let go (Pose). A drag whose capture
+   * is lost, or that the surface is unmounted under, lets go. Read live.
    */
   onGesture?: (active: boolean) => void;
   /**
@@ -203,6 +204,15 @@ export interface OrbitCamera {
   /** Multiply the zoom, clamped to the range the wheel uses. */
   zoomBy: (factor: number) => void;
   /**
+   * A drag the camera does not follow took hold (`true`) or let go (`false`):
+   * a gesture the surface's host lends it (`SimulatorViewport`'s `gesture`,
+   * Pose's rings), which turns the camera through {@link setView}. It is held
+   * beside the orbit's drag and the cube ring's, and
+   * {@link OrbitCameraOptions.onGesture} says a drag is held while any of the
+   * three is. The surface goes away under it: it lets go then, as they do.
+   */
+  setOutsideHold: (held: boolean) => void;
+  /**
    * The drag as three verbs, for a surface that tracks its pointers itself.
    * {@link pointer} and the cube both drive these.
    */
@@ -254,13 +264,18 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   const originRef = useRef<SimulatorOrbitDrag | null>(null);
   const modeRef = useRef<SimulatorOrbitMode>('orbit');
   const followRef = useRef<FollowedPress | null>(null);
-  // Whether the cube's roll ring is being dragged, and whether `onGesture` last said a drag is held.
+  // Whether the cube's roll ring is being dragged, whether a drag the camera does not follow holds it
+  // (`setOutsideHold`), and whether `onGesture` last said a drag is held.
   const rollingRef = useRef(false);
+  const outsideRef = useRef(false);
   const heldRef = useRef(false);
 
-  /** Say whether a drag is held — the orbit's or the ring's — when that changed (`onGesture`). */
+  /**
+   * Say whether a drag is held — the orbit's, the ring's or one from outside — when that changed
+   * (`onGesture`). The one place the three are joined, so whoever waits on them hears one answer.
+   */
   const sayHeld = useCallback(() => {
-    const held = originRef.current !== null || rollingRef.current;
+    const held = originRef.current !== null || rollingRef.current || outsideRef.current;
     if (held === heldRef.current) return;
     heldRef.current = held;
     optionsRef.current.onGesture?.(held);
@@ -432,11 +447,20 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
     [sayHeld]
   );
 
+  const setOutsideHold = useCallback(
+    (held: boolean) => {
+      outsideRef.current = held;
+      sayHeld();
+    },
+    [sayHeld]
+  );
+
   // A drag the surface goes away under never hears its release: say it let go,
   // or whoever waits for it (`onGesture`) would wait for ever.
   const abandonGesture = useCallback(() => {
     originRef.current = null;
     rollingRef.current = false;
+    outsideRef.current = false;
     sayHeld();
   }, [sayHeld]);
   useEffect(() => abandonGesture, [abandonGesture]);
@@ -532,7 +556,31 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   );
 
   return useMemo(
-    () => ({ view, setView, turnTo, lookFrom, reset, setUpright, zoomBy, gesture, pointer, cube }),
-    [view, setView, turnTo, lookFrom, reset, setUpright, zoomBy, gesture, pointer, cube]
+    () => ({
+      view,
+      setView,
+      turnTo,
+      lookFrom,
+      reset,
+      setUpright,
+      zoomBy,
+      setOutsideHold,
+      gesture,
+      pointer,
+      cube,
+    }),
+    [
+      view,
+      setView,
+      turnTo,
+      lookFrom,
+      reset,
+      setUpright,
+      zoomBy,
+      setOutsideHold,
+      gesture,
+      pointer,
+      cube,
+    ]
   );
 }
