@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Minus, Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramTitleBlockCredit } from '../../diagram/document/diagramDocument';
 import { Button } from '../ui/Button';
@@ -27,7 +27,6 @@ export function DiagramTitleBlockCredits({
   stepCount,
   hasStepCount,
   disabled = false,
-  nested = false,
   onAdd,
   onAddStepCount,
   onRemove,
@@ -41,8 +40,6 @@ export function DiagramTitleBlockCredits({
   /** Whether a credit follows the step count already. */
   hasStepCount: boolean;
   disabled?: boolean;
-  /** A step in, under the toggle the credits belong to (`FieldRow.nested`). */
-  nested?: boolean;
   onAdd: () => void;
   onAddStepCount: () => void;
   onRemove: (at: number) => void;
@@ -87,7 +84,6 @@ export function DiagramTitleBlockCredits({
         'panels:diagram.pagePane.titleBlock.creditsHelp',
         'A row under the title: each credit prints its label over its value. A value can be the step count, kept up to date.'
       )}
-      nested={nested}
       disabled={disabled}
       role="group"
       aria-labelledby={headId}
@@ -175,7 +171,7 @@ export function DiagramTitleBlockCredits({
                   data-credit-part="remove"
                   onClick={() => remove(at)}
                 >
-                  <Minus size={14} aria-hidden="true" />
+                  <Trash2 size={14} aria-hidden="true" />
                 </IconButton>
               </li>
             );

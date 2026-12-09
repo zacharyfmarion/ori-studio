@@ -39,6 +39,17 @@ export function textCjkKey(text: string, hanStyle: DiagramHanStyle): CjkFontKey 
   return hanStyle;
 }
 
+/**
+ * Whether a text's CJK characters are set in the diagram's Han style
+ * (`textCjkKey`): it has some — Han, Bopomofo or wide CJK punctuation — and no
+ * kana or Hangul to say which language they are.
+ */
+export function textUsesHanStyle(text: string): boolean {
+  if (KANA.test(text) || HANGUL.test(text)) return false;
+  for (const character of text) if (kindOf(character) === 'cjk') return true;
+  return false;
+}
+
 // Joiners and variation selectors draw as nothing; a tab or a line break, as
 // a space or nothing (a page's text and an upload's alike).
 const NO_GLYPH = /^[\t\n\r]$|\p{Default_Ignorable_Code_Point}/u;

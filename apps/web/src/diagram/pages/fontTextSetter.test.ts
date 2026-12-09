@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import type { DiagramFontKey, DiagramFontWeight } from '../fonts/diagramFontFaces';
 import { readFontMetrics, type FontMetrics } from '../fonts/fontMetrics';
-import { assignFonts, textCjkKey } from '../fonts/fontScripts';
+import { assignFonts, textCjkKey, textUsesHanStyle } from '../fonts/fontScripts';
 import { fontTextSetter, type FontLookup } from './fontTextSetter';
 
 /**
@@ -61,6 +61,18 @@ describe('assignFonts', () => {
     expect(textCjkKey('鶴を折ります', 'sc')).toBe('jp');
     expect(textCjkKey('종이학', 'tc')).toBe('kr');
     expect(textCjkKey('千纸鹤', 'tc')).toBe('tc');
+  });
+
+  it('says a text is set in the Han style where it has Han, Bopomofo or wide punctuation and no kana or Hangul', () => {
+    expect(textUsesHanStyle('千纸鹤')).toBe(true);
+    expect(textUsesHanStyle('Crane 鶴')).toBe(true);
+    expect(textUsesHanStyle('ㄓˇ')).toBe(true);
+    expect(textUsesHanStyle('Fold、then')).toBe(true);
+    // Kana or Hangul say which language the Han is: the style sets none of it.
+    expect(textUsesHanStyle('鶴を折ります')).toBe(false);
+    expect(textUsesHanStyle('종이학 鶴')).toBe(false);
+    expect(textUsesHanStyle('Журавлик, crane')).toBe(false);
+    expect(textUsesHanStyle('')).toBe(false);
   });
 
   it('falls back to another CJK font for a character its own lacks, and reports one none has', () => {
