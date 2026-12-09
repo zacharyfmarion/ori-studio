@@ -12,33 +12,22 @@
  * spatial control goes, as it spreads a flat one 7% of the way its own does.
  * Off, or no spread, is 0: the rest pose.
  *
+ * The mesh posed at that amount is the 3D paper core's (`posedMesh`), named
+ * here as Fold and the bench (`scripts/perf-3d/setup.mjs`) have always
+ * called it.
+ *
  * Pure: no React, no worker.
  */
 import type { LayerSpreadOptions } from '../../../cp-workspace/folded/foldedLayerSpread';
 import { spreadAmountSlider } from '../../../cp-workspace/folded/layerSpreadControls';
 import { spatialSpreadFromPercent } from '../../../cp-workspace/folded/spatialSpreadSettings';
-import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { clampSpatialSpreadAmount } from '../../../paper3d/spatialSpreadAmount';
+
+export { posedMesh as foldPosedMesh } from '../../../paper3d/posedMesh';
 
 /** The spatial spread amount a step's spread setting draws a 3D state at: 0 for none. */
 export function foldPlacedSpreadAmount(spread: LayerSpreadOptions | null): number {
   if (!spread || !(spread.amount > 0)) return 0;
   const percent = spread.amount * spreadAmountSlider(spread.kind, spread.amount).scale;
   return clampSpatialSpreadAmount(spatialSpreadFromPercent(percent));
-}
-
-/**
- * The mesh as the GPU draws it at `amount`: its positions moved by the
- * displacement field, `positions + amount · displacement`, as the core's
- * shader does with its `displacementScale` uniform and as the Diagram's
- * capture poses it (`posedSpatialMesh`). The mesh itself at 0, or when it
- * carries no field (the rest mesh, the skins mesh).
- */
-export function foldPosedMesh(mesh: Folded3dMesh, amount: number): Folded3dMesh {
-  const field = mesh.displacement;
-  if (!field || amount === 0) return mesh;
-  return {
-    ...mesh,
-    positions: Float32Array.from(mesh.positions, (v, i) => v + amount * field[i]!),
-  };
 }
