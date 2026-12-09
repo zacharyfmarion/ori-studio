@@ -306,6 +306,66 @@ describe('a vertex fold’s words', () => {
     );
   });
 
+  it('say one line swivelled onto another moves a line, its creases meeting on the folded edge', () => {
+    const context = { paper: { kind: 'square' }, marks: [] } as unknown as Parameters<
+      typeof foldSentenceStepOf
+    >[1];
+    const line = {
+      kind: 'swivel' as const,
+      via: 'edge' as const,
+      fold: [0.75, 0.6] as const,
+      edge: [1, 0.85] as const,
+      target: { via: 'crease' as const, at: [0.75, 0.5] as const },
+      direction: 'valley' as const,
+      lineOntoLine: true as const,
+    };
+    const step = foldSentenceStepOf(line, context);
+    expect(step).toEqual({
+      op: 'vertex',
+      fold: 'swivel',
+      direction: 'valley',
+      form: { swivel: 'fold', target: 'crease', line: true },
+    });
+    expect(foldStepSentence(t, step)).toBe(
+      'Swivel the line onto the crease, the creases meeting on the folded edge.'
+    );
+    if (step.op !== 'vertex') throw new Error('no vertex fold');
+    expect(vertexRows(t, step.form)[1]).toMatchObject({
+      label: 'Creases meet',
+      value: 'On a folded edge',
+      help: expect.stringContaining('the line that moves'),
+    });
+    const free = {
+      via: 'free' as const,
+      through: [
+        [0, 0],
+        [1, 1],
+      ] as [[number, number], [number, number]],
+    };
+    for (const [changed, sentence] of [
+      [
+        { direction: 'mountain' as const },
+        'Swivel the line behind onto the crease, the creases meeting on the folded edge.',
+      ],
+      [
+        { target: free },
+        'Swivel the line onto the other line, the creases meeting on the folded edge.',
+      ],
+      [
+        { swivel: 'inside' as const },
+        'Inside-swivel the line onto the crease, the creases meeting on the folded edge.',
+      ],
+      [
+        { swivel: 'inside' as const, direction: 'mountain' as const, target: free },
+        'Inside-swivel the line behind onto the other line, the creases meeting on the folded edge.',
+      ],
+    ] as const) {
+      expect(foldStepSentence(t, foldSentenceStepOf({ ...line, ...changed }, context))).toBe(
+        sentence
+      );
+    }
+  });
+
   it('say an inside swivel tucks its strip: its sentence, name, badge and Kind row', () => {
     const context = { paper: { kind: 'square' }, marks: [] } as unknown as Parameters<
       typeof foldSentenceStepOf

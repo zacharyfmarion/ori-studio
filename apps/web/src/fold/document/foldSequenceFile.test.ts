@@ -923,6 +923,52 @@ describe('tucks with several stationary targets', () => {
   });
 });
 
+describe('one line swivelled onto another', () => {
+  const op = {
+    kind: 'swivel',
+    via: 'edge',
+    fold: [0.5, 0.3],
+    edge: [0.25, 0],
+    target: { via: 'crease', at: [0.5, 0.5] },
+    direction: 'valley',
+    swivel: 'inside',
+    lineOntoLine: true,
+  };
+  it('preserves the flag through save and open, last, and writes none for an edge laid onto a line', () => {
+    const held = readSteps([raw('a', null, { op })]);
+    expect(isLockedStep(held.document.steps[0]!)).toBe(false);
+    const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[])[0]!.op;
+    expect(written).toEqual(op);
+    expect(Object.keys(written).at(-1)).toBe('lineOntoLine');
+    expect(readFoldSequence(writeFoldSequence(held))!.document).toEqual(held.document);
+    // An edge laid onto a line, as files before it hold it: no flag, written as before.
+    const { lineOntoLine: _line, ...edgeOntoLine } = op;
+    const older = readSteps([raw('a', null, { op: edgeOntoLine })]);
+    expect(isLockedStep(older.document.steps[0]!)).toBe(false);
+    expect((writeFoldSequence(older).steps as { op: unknown }[])[0]!.op).toEqual(edgeOntoLine);
+  });
+  it('locks the flag of any other value, and on a swivel about a pivot', () => {
+    for (const bad of [
+      { ...op, lineOntoLine: false },
+      { ...op, lineOntoLine: 'yes' },
+      {
+        kind: 'swivel',
+        via: 'edge',
+        pivot: [0.5, 0.3],
+        edge: [0.25, 0],
+        target: { via: 'crease', at: [0.5, 0.5] },
+        seed: { scope: 'all' },
+        direction: 'valley',
+        lineOntoLine: true,
+      },
+    ]) {
+      const held = readSteps([raw('a', null, { op: bad })]);
+      expect(isLockedStep(held.document.steps[0]!), JSON.stringify(bad)).toBe(true);
+      expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(bad);
+    }
+  });
+});
+
 describe('a swivel by its valley and mountain', () => {
   const valley = {
     line: {

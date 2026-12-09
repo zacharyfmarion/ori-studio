@@ -167,10 +167,9 @@ describe('a vertex fold’s window while its clicks are made', () => {
       calls,
       mouse
     );
-    expect(swivel?.instructions.intro).toBe('Swings an edge of the paper onto a line.');
+    expect(swivel?.instructions.intro).toBe('Swings one line of the paper onto another.');
     expect(swivel?.instructions.items).toEqual([
-      'Click the folded edge the creases meet on, anywhere along it. On flat paper, click where they meet, or hold Option for any point.',
-      'Click the edge to swing onto a line.',
+      'Click the line that moves: a crease or an edge.',
       'Click the line it lands on.',
       'Press Enter to fold.',
     ]);
@@ -194,38 +193,39 @@ describe('a vertex fold’s window while its clicks are made', () => {
       calls,
       mouse
     );
-    expect(points?.instructions.items.slice(2, 4)).toEqual([
+    expect(points?.instructions.items.slice(1, 3)).toEqual([
       'Click a point on the line it lands on.',
       'Click a second point on that line.',
     ]);
-    // A finger taps, and has no key to hold.
+    // A finger taps.
     const touch = foldToolWindow(t, view(vertex({ tool: 'swivel' })), calls, finger);
     expect(touch?.instructions.items).toEqual([
-      'Tap the folded edge the creases meet on, anywhere along it. On flat paper, tap where they meet, or turn on Free point for any point.',
-      'Tap the edge to swing onto a line.',
+      'Tap the line that moves: a crease or an edge.',
       'Tap the line it lands on.',
       'Tap Swivel fold to fold.',
     ]);
     expect(touch?.instructions.notes).toEqual([]);
   });
 
-  it('says in the step in hand when nothing can swing from where the creases meet', () => {
+  it('says in the step in hand when the line that moves lands on no line', () => {
     const nothing = vertex({
       tool: 'swivel',
       lineBy: 'crease',
       described: false,
       known: false,
-      nothingSwings: true,
+      landsNowhere: true,
     });
     const model = foldToolWindow(t, view(nothing, { picks: 1 }), verbs(), mouse);
     expect(model?.instructions.current).toBe(1);
-    expect(model?.instructions.items[1]).toBe('Nothing can swing from there: click another point.');
+    expect(model?.instructions.items[1]).toBe(
+      'That line cannot swivel onto any line: click another.'
+    );
     // In its place, the window's shape kept: no notice, no note below.
     expect(model?.refusal).toBeNull();
     expect(model?.vertex?.note).toBeNull();
     expect(
       foldToolWindow(t, view(nothing, { picks: 1 }), verbs(), finger)?.instructions.items[1]
-    ).toBe('Nothing can swing from there: tap another point.');
+    ).toBe('That line cannot swivel onto any line: tap another.');
   });
 
   it('starts a petal fold on its hinge crease, or its two ends, then the flap that lifts', () => {
@@ -537,16 +537,15 @@ describe('a vertex fold’s window while it previews', () => {
     expect(controls?.layers).toBeNull();
     // How to read the picture, in a line.
     expect(controls?.note).toBe(
-      'The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.'
+      'The creases meet at the dot, the line that moves lands on the bold line, and the lit paper moves.'
     );
     // The same steps, the commit in hand: by key or by button, a stepper above it may hold the focus.
     expect(model?.instructions.items).toEqual([
-      'Click the folded edge the creases meet on, anywhere along it. On flat paper, click where they meet, or hold Option for any point.',
-      'Click the edge to swing onto a line.',
+      'Click the line that moves: a crease or an edge.',
       'Click the line it lands on.',
       'Press Enter, or click Swivel fold, to fold.',
     ]);
-    expect(model?.instructions.current).toBe(3);
+    expect(model?.instructions.current).toBe(2);
     // Both ways land: direction, the line it lands on, the ridge.
     expect(controls?.direction?.options.map((option) => option.disabled ?? false)).toEqual([
       false,
@@ -604,7 +603,7 @@ describe('a vertex fold’s window while it previews', () => {
     expect(controls?.emergentNote).toBeNull();
     expect(controls?.direction).toBeNull();
     expect(controls?.note).toBe(
-      'The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.'
+      'The creases meet at the dot, the line that moves lands on the bold line, and the lit paper moves.'
     );
     expect(model?.instructions.items.at(-1)).toBe('Press Enter to fold.');
     // The line it lands on.

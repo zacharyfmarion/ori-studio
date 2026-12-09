@@ -18,7 +18,7 @@ mod gate;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use oristudio_geometry::Line;
 use oristudio_layer_order::{CheckReport, ConstraintProblem, FoldedView, LayerOrder, check};
@@ -106,6 +106,9 @@ pub(crate) struct Derived {
     pub(crate) view: FoldedView,
     /// Shared with the [`crate::Unordered`] that built it, when one did.
     pub(crate) problem: Arc<ConstraintProblem>,
+    /// Per face position, its flat region ([`State::flat_regions`]): made
+    /// when first asked.
+    pub(crate) flat_regions: OnceLock<Vec<usize>>,
 }
 
 /// A validated flat folded state. Immutable: every operation returns a new
@@ -372,6 +375,12 @@ impl State {
     /// The model-frame line a crease's image lies on: what refolding a
     /// precrease or unfolding a flap folds along.
     pub fn crease_line(&self, id: EdgeId) -> Option<Line> {
+        let [a, b] = self.crease_image(id)?;
+        Line::from_points(a, b)
+    }
+
+    /// A crease's image in the model frame: its two ends where they lie.
+    pub fn crease_image(&self, id: EdgeId) -> Option<[Point; 2]> {
         let k = self
             .parts
             .creases
@@ -379,10 +388,11 @@ impl State {
             .ok()?;
         let f = *self.derived.topology.crease_faces[k].first()?;
         let t = self.derived.geometry.isometries[f];
-        let [a, b] = self.parts.creases[k]
-            .vertices
-            .map(|v| t.apply(self.parts.vertices[v.index()]));
-        Line::from_points(a, b)
+        Some(
+            self.parts.creases[k]
+                .vertices
+                .map(|v| t.apply(self.parts.vertices[v.index()])),
+        )
     }
 
     pub(crate) fn face_position(&self, id: FaceId) -> Option<usize> {
@@ -391,6 +401,38 @@ impl State {
 
     pub(crate) fn topology(&self) -> &Topology {
         &self.derived.topology
+    }
+
+    /// Per face position, the flat region it lies in: faces joined across
+    /// flat creases share one, numbered by their first face. A flat
+    /// precrease subdivides a material layer; a fold bounds it.
+    pub(crate) fn flat_regions(&self) -> &[usize] {
+        self.derived.flat_regions.get_or_init(|| {
+            let topology = &self.derived.topology;
+            let mut region = vec![usize::MAX; self.parts.faces.len()];
+            let mut next = 0;
+            let mut pending = Vec::new();
+            for start in 0..region.len() {
+                if region[start] != usize::MAX {
+                    continue;
+                }
+                region[start] = next;
+                pending.push(start);
+                while let Some(f) = pending.pop() {
+                    for &k in &topology.face_creases[f] {
+                        if matches!(self.parts.creases[k].kind, CreaseKind::Flat(_))
+                            && let Some(g) = topology.across(k, f)
+                            && region[g] == usize::MAX
+                        {
+                            region[g] = next;
+                            pending.push(g);
+                        }
+                    }
+                }
+                next += 1;
+            }
+            region
+        })
     }
 
     pub(crate) fn geometry(&self) -> &Geometry {

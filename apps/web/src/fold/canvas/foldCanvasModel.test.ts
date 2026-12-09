@@ -326,13 +326,13 @@ describe('the Fold canvas model', () => {
       ['mountain']
     );
     expect(letters({ ...squash, squashHinge: 'folded' }, line(0.3))).toBeNull();
-    // Nothing for the swivel by its edge, or with nothing located.
-    expect(letters({ ...swivel, swivelInput: 'edge' }, line(0.3))).toBeNull();
+    // Nothing for one line onto another, or with nothing located.
+    expect(letters({ ...swivel, swivelInput: 'line' }, line(0.3))).toBeNull();
     expect(letters(swivel, null)).toBeNull();
   });
 
   it('runs a live line from a swivel’s first target point, never from a petal fold’s hinge', () => {
-    const swivel: FoldToolState = { ...FOLD_TOOL_INITIAL, tool: 'swivel', swivelInput: 'edge' };
+    const swivel: FoldToolState = { ...FOLD_TOOL_INITIAL, tool: 'swivel', swivelInput: 'line' };
     const point = (x: number, y: number): FoldPick => ({
       kind: 'point',
       provenance: 'vertex',
@@ -356,7 +356,7 @@ describe('the Fold canvas model', () => {
     const byPoints: FoldToolState = {
       ...swivel,
       swivelTarget: 'points',
-      picks: [point(0.5, 0.2), edge, point(0, 1)],
+      picks: [edge, point(0, 1)],
     };
     // The second target point's live line runs from the first; a crease target has none.
     expect(foldFreeLineStart(byPoints)).toEqual(point(0, 1));
@@ -371,31 +371,25 @@ describe('the Fold canvas model', () => {
     expect(foldFreeLineStart(ends)).toBeNull();
   });
 
-  it('shows a swivel’s pivot and target until the engine has drawn the vertex and the landing in their place', () => {
-    const point = (x: number, y: number): FoldPick => ({
-      kind: 'point',
-      provenance: 'free',
-      sheet: [x, y],
-      mark: null,
-      scene: { x, y },
-    });
+  it('shows a swivel’s target until the engine has drawn the landing in its place', () => {
     const swivel: FoldToolState = {
       ...FOLD_TOOL_INITIAL,
       tool: 'swivel',
-      picks: [point(0.8, 0.3), free(0.5, 0), free(0.3, 0.3)],
+      swivelInput: 'line',
+      picks: [free(0.5, 0), free(0.3, 0.3)],
     };
     expect(foldShownPicks(swivel, { vertex: null })).toBe(swivel.picks);
     const analysis = { kind: 'swivel-by-edge' } as unknown as FoldVertexAnalysis;
     const described = {
       vertex: { base: { analysis, emergents: [], orders: null } },
     } as unknown as Pick<FoldToolPreview, 'vertex'>;
-    // The edge it moves stays lit.
+    // The line it moves stays lit.
     expect(foldShownPicks(swivel, described)).toEqual([free(0.5, 0)]);
     expect(foldShownPicks({ ...swivel, tool: 'petal' }, described)).toBe(swivel.picks);
-    // Previewed under the pointer before its last click: its meeting point gives way to the vertex drawn.
-    const twoClicks = { ...swivel, picks: swivel.picks.slice(0, 2) };
-    expect(foldShownPicks(twoClicks, { vertex: null }, true)).toEqual([free(0.5, 0)]);
-    expect(foldShownPicks(twoClicks, { vertex: null }, false)).toBe(twoClicks.picks);
+    // Previewed under the pointer before its last click: the line that moves alone.
+    const oneClick = { ...swivel, picks: swivel.picks.slice(0, 1) };
+    expect(foldShownPicks(oneClick, { vertex: null }, true)).toEqual([free(0.5, 0)]);
+    expect(foldShownPicks(oneClick, { vertex: null }, false)).toBe(oneClick.picks);
   });
 
   it('hands the crimp’s and the tuck’s windows what they choose among, only for their own tool once located', () => {
@@ -566,7 +560,7 @@ describe('the Fold canvas model', () => {
     const swivelTools: FoldToolState = {
       ...FOLD_TOOL_INITIAL,
       tool: 'swivel',
-      swivelInput: 'edge',
+      swivelInput: 'line',
       swivelTarget: 'points',
     };
     const swivelAnalysis = {

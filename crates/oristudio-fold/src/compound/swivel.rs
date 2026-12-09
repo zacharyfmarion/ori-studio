@@ -255,6 +255,42 @@ pub struct SwivelByEdge {
     /// only the open kind (`swivel_inside_free`).
     #[serde(default, skip_serializing_if = "SwivelKind::is_open")]
     pub kind: SwivelKind,
+    /// On a folded edge, one line laid onto another
+    /// (`super::swivel_on_edge`, "One line onto another"): the line that
+    /// moves is any line the paper folds along, on whichever part folds it
+    /// the asked way, and the creases meet where the line halfway between the
+    /// two crosses the folded edge nearest the pivot. Unset, the edge laid
+    /// onto a line, as every earlier op reads and writes. A free vertex
+    /// refuses it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub line_onto_line: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Which of a swivel's two folding parts carries the line that moves onto
+/// the target, on a folded edge (`super::swivel_on_edge`, "One line onto
+/// another"): the crease it folds across is the line halfway between the
+/// line and the target.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwivelEdgeOn {
+    /// The edge layer's wedge between the half of the folded edge that
+    /// opens and the swivel crease, folding across the swivel crease.
+    #[default]
+    Wedge,
+    /// The other layer's strip between its two creases, folding across the
+    /// second: the swivel crease then halves the angle between the half of
+    /// the folded edge that opens and that second crease.
+    Strip,
+}
+
+impl SwivelEdgeOn {
+    pub fn is_wedge(&self) -> bool {
+        *self == SwivelEdgeOn::Wedge
+    }
 }
 
 /// Where a swivel on a folded edge puts the other layer's strip, the paper
@@ -409,6 +445,29 @@ pub struct SwivelFold {
     pub opens: [Point; 2],
     /// The two faces it joins at the vertex, ascending.
     pub faces: Vec<FaceId>,
+    /// The part the line that moves is on.
+    #[serde(skip_serializing_if = "SwivelEdgeOn::is_wedge")]
+    pub edge_on: SwivelEdgeOn,
+}
+
+/// Where one line laid onto another can swivel ([`State::swivel_sites`]):
+/// a folded edge the line halfway between them crosses.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SwivelSite {
+    /// A sheet point on the folded edge that names the crossing: the op's
+    /// `fold`.
+    pub fold: Point,
+    /// Where the creases meet, in the model frame.
+    pub vertex: Point,
+    /// Whether its creases cut the paper valley, then mountain, as the
+    /// viewer sees them: whether it can land that way.
+    pub compiles: [bool; 2],
+    /// How far it turns the paper about the vertex, radians, the smaller of
+    /// the two ways.
+    pub rotation: f64,
+    /// Valley, then mountain: where it lays the line on the target, in the
+    /// model frame, where it compiles that way.
+    pub landed: [Option<[Point; 2]>; 2],
 }
 
 /// A swivel by its edge resolved in its parent: its vertex and rays.
@@ -460,13 +519,33 @@ pub(crate) fn internal(message: &str) -> Refused {
 /// whose sheet segment holds it, run on through every crease of its kind
 /// that continues it straight, on the sheet and in the model frame alike.
 pub(crate) fn edge_run(state: &State, point: Point) -> Result<EdgeRun, Refused> {
+    run_of(state, point, false)
+}
+
+/// The line the sheet point `point` names: as [`edge_run`], but a flat
+/// crease names one too, run on through the flat creases continuing it.
+pub(crate) fn line_run(state: &State, point: Point) -> Result<EdgeRun, Refused> {
+    run_of(state, point, true)
+}
+
+/// Which creases run on from one another: raw edges, folded creases or
+/// flat ones, each only with its own.
+fn crease_class(kind: CreaseKind) -> u8 {
+    match kind {
+        CreaseKind::Border => 0,
+        CreaseKind::Folded(_) => 1,
+        CreaseKind::Flat(_) => 2,
+    }
+}
+
+fn run_of(state: &State, point: Point, flat: bool) -> Result<EdgeRun, Refused> {
     let not_an_edge = || Refused::from(FoldRefusal::SwivelNotAnEdge { point });
     let start = state
         .crease_at(point)
-        .filter(|c| matches!(c.kind, CreaseKind::Border | CreaseKind::Folded(_)))
+        .filter(|c| flat || matches!(c.kind, CreaseKind::Border | CreaseKind::Folded(_)))
         .ok_or_else(not_an_edge)?;
     let creases = state.creases();
-    let border = start.kind == CreaseKind::Border;
+    let class = crease_class(start.kind);
     let image = |v: VertexId| state.vertex_image(v);
     let [a, b] = start.vertices;
     let (Some(ia), Some(ib)) = (image(a), image(b)) else {
@@ -489,10 +568,7 @@ pub(crate) fn edge_run(state: &State, point: Point) -> Result<EdgeRun, Refused> 
             let (sheet_ahead, model_ahead) = (sub(sf, sp), sub(model_from, model_prev));
             let along = Line::from_points(sp, sf);
             let next = creases.iter().enumerate().find_map(|(k, c)| {
-                if used.contains(&k)
-                    || (c.kind == CreaseKind::Border) != border
-                    || matches!(c.kind, CreaseKind::Flat(_))
-                    || !c.vertices.contains(&from)
+                if used.contains(&k) || crease_class(c.kind) != class || !c.vertices.contains(&from)
                 {
                     return None;
                 }
@@ -570,6 +646,10 @@ impl SwivelByEdge {
         if self.kind == SwivelKind::Inside {
             // Only a folded edge has two layers to tuck the strip between.
             return Err(FoldRefusal::SwivelInsideFree { faces }.into());
+        }
+        if self.line_onto_line {
+            // A free vertex has no folded edge to find. The bridge never asks it.
+            return Err(internal("a line onto a line swivels on a folded edge"));
         }
         let [e1, e2] = run.ends;
         let [s1, s2] = run.sheet;
@@ -898,6 +978,33 @@ impl State {
         choices: &VertexChoices,
     ) -> Result<VertexOutcome, CompoundRefused> {
         self.swivel_by_edge_within(op, choices, &CompletionLimits::default())
+    }
+
+    /// [`State::swivel_by_edge`] each of `ways`, a kind and a direction
+    /// (as the viewer sees it) in place of the op's: on a folded edge
+    /// compiled once ([`State::swivel_on_fold_ways`]), otherwise each
+    /// folded on its own.
+    pub fn swivel_by_edge_ways(
+        &self,
+        op: &SwivelByEdge,
+        ways: &[(SwivelKind, Direction)],
+        choices: &VertexChoices,
+    ) -> Vec<Result<VertexOutcome, CompoundRefused>> {
+        let limits = CompletionLimits::default();
+        match op.fold {
+            Some(fold) => self.swivel_on_fold_ways(op, fold, ways, choices, &limits),
+            None => ways
+                .iter()
+                .map(|&(kind, direction)| {
+                    let op = SwivelByEdge {
+                        kind,
+                        direction,
+                        ..op.clone()
+                    };
+                    self.swivel_by_edge_within(&op, choices, &limits)
+                })
+                .collect(),
+        }
     }
 
     /// [`State::swivel_by_edge`] under `limits`. A refusal offers the

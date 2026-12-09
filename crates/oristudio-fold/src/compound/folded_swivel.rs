@@ -70,7 +70,7 @@ use crate::compound::swivel::{SwivelKind, SwivelWedge, dot, internal, sub};
 use crate::compound::vertex::{
     Compiled, VertexChoices, VertexFoldKind, VertexOutcome, angle_between, cross, drop_empty, unit,
 };
-use crate::compound::{Against, CompoundRefused};
+use crate::compound::{Against, CompoundRefused, Prepared};
 use crate::fold::line::Axis;
 use crate::isometry::Isometry;
 use crate::numerics::{Band, MIN_FEATURE, TOL};
@@ -79,7 +79,7 @@ use crate::refusal::{FoldRefusal, NearMissCause, Refused, Side};
 use crate::state::State;
 use crate::view::Direction;
 use oristudio_geometry::{Line, convex};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 type Point = [f64; 2];
 
 /// Three new crease rays around an existing folded edge. The old tip opens.
@@ -156,6 +156,52 @@ pub(super) struct FoldCompiled {
 }
 
 impl FoldCompiled {
+    /// The same reading folded the way `direction` and `kind` ask: whether
+    /// it lands, and where, is the same every way, which only orders the
+    /// paper ([`against_bodies`]). So one compile answers every way.
+    pub(super) fn set_way(&mut self, state: &State, direction: Direction, kind: SwivelKind) {
+        self.compiled.direction = direction;
+        self.compiled.against = Some(against_bodies(
+            state,
+            &self.wedges,
+            [self.edge_layer, self.other_layer],
+            direction,
+            kind,
+        ));
+    }
+
+    /// What [`FoldCompiled::set_way`] makes of it, as a copy.
+    pub(super) fn compiled_way(
+        &self,
+        state: &State,
+        direction: Direction,
+        kind: SwivelKind,
+    ) -> Compiled {
+        let mut compiled = self.compiled.clone();
+        compiled.direction = direction;
+        compiled.against = Some(against_bodies(
+            state,
+            &self.wedges,
+            [self.edge_layer, self.other_layer],
+            direction,
+            kind,
+        ));
+        compiled
+    }
+
+    /// [`FoldCompiled::land`] once prepared (`prepared`), offering the other
+    /// direction when it refuses for want of an order and `other_lands`.
+    pub(super) fn land_prepared(
+        &self,
+        prepared: Result<Prepared, FoldRefusal>,
+        choices: &VertexChoices,
+        limits: &CompletionLimits,
+        other_lands: impl FnOnce() -> bool,
+    ) -> Result<VertexOutcome, CompoundRefused> {
+        self.compiled
+            .land_prepared(prepared, choices, limits, other_lands, self.stacked)
+    }
+
     /// Land it ([`Compiled::land`]); through the stack, each order a choice
     /// offers is landed before it is offered.
     pub(super) fn land(
@@ -173,22 +219,8 @@ impl FoldCompiled {
 /// The subdivisions of one coplanar material layer. A folded attachment
 /// remains a boundary even when its paper overlaps this layer.
 pub(super) fn flat_region(state: &State, start: usize) -> Vec<bool> {
-    let topology = state.topology();
-    let mut region = vec![false; state.faces().len()];
-    region[start] = true;
-    let mut pending = vec![start];
-    while let Some(f) = pending.pop() {
-        for &k in &topology.face_creases[f] {
-            if matches!(state.creases()[k].kind, CreaseKind::Flat(_))
-                && let Some(g) = topology.across(k, f)
-                && !region[g]
-            {
-                region[g] = true;
-                pending.push(g);
-            }
-        }
-    }
-    region
+    let regions = state.flat_regions();
+    regions.iter().map(|&r| r == regions[start]).collect()
 }
 
 /// The faces a crease from `from`, on the boundary of face `start`'s image,
@@ -537,8 +569,8 @@ struct Probe {
     /// The rays and half folded edges the crease runs along there, each by
     /// its fan and index (two rays can coincide).
     lines: Vec<(usize, usize)>,
-    /// Per fan, whether the crease is one of its folded edge's own.
-    edge: Vec<bool>,
+    /// The crease, by position: one of a fan's folded edge's own, or not.
+    crease: usize,
 }
 
 /// A fan's lines by index: its rays ([`S`], [`C`], [`B`]) and the half of
@@ -548,9 +580,15 @@ fn lines_of(built: &FoldFan) -> [Point; 4] {
 }
 
 /// The probes of crease `k`: one per stretch of it between the places it
-/// crosses a fan's line, each just inside both faces.
-fn probes(state: &State, fans: &[Layered], k: usize, faces: [usize; 2]) -> Vec<Probe> {
-    let images = &state.geometry().images;
+/// crosses a fan's line, each just inside both faces, toward each face's
+/// centroid (`centroids`, by face position).
+fn probes(
+    state: &State,
+    fans: &[Layered],
+    k: usize,
+    faces: [usize; 2],
+    centroids: &[Option<Point>],
+) -> Vec<Probe> {
     let [a, b] = state.creases()[k]
         .vertices
         .map(|w| state.geometry().vertex_images[w.index()]);
@@ -573,7 +611,7 @@ fn probes(state: &State, fans: &[Layered], k: usize, faces: [usize; 2]) -> Vec<P
     cuts.sort_by(f64::total_cmp);
     let step = MIN_FEATURE / 4.0;
     let inward = |f: usize, m: Point| {
-        let centre = convex::centroid(&images[f]).unwrap_or(m);
+        let centre = centroids[f].unwrap_or(m);
         let side = if dot(sub(centre, m), n) >= 0.0 {
             1.0
         } else {
@@ -606,7 +644,7 @@ fn probes(state: &State, fans: &[Layered], k: usize, faces: [usize; 2]) -> Vec<P
             Probe {
                 at: faces.map(|f| inward(f, m)),
                 lines,
-                edge: fans.iter().map(|one| one.fan.run.contains(&k)).collect(),
+                crease: k,
             }
         })
         .collect()
@@ -631,12 +669,23 @@ fn assign(state: &State, fans: &Fans) -> Result<Vec<Mode>, Vec<usize>> {
         .iter()
         .map(|one| flat_region(state, one.layers[1]))
         .collect();
-    // The faces each face meets, by the probes of the creases they share.
+    // The faces each face meets, by the probes of the creases they share:
+    // from the other face, the same probes the other way round.
+    let centroids: Vec<Option<Point>> = images.iter().map(|ring| convex::centroid(ring)).collect();
     let mut meets: Vec<Vec<(usize, Vec<Probe>)>> = (0..nf).map(|_| Vec::new()).collect();
     for k in 0..state.creases().len() {
         if let [f, g] = topology.crease_faces[k][..] {
-            meets[f].push((g, probes(state, swivels, k, [f, g])));
-            meets[g].push((f, probes(state, swivels, k, [g, f])));
+            let there = probes(state, swivels, k, [f, g], &centroids);
+            let back = there
+                .iter()
+                .map(|probe| Probe {
+                    at: [probe.at[1], probe.at[0]],
+                    lines: probe.lines.clone(),
+                    crease: probe.crease,
+                })
+                .collect();
+            meets[f].push((g, there));
+            meets[g].push((f, back));
         }
     }
     // Each fan's runs, by sector: its `s` like its edge's layer, its `c` and
@@ -716,20 +765,13 @@ fn assign(state: &State, fans: &Fans) -> Result<Vec<Mode>, Vec<usize>> {
     }
     order.extend((0..nf).filter(|&f| !seen[f]));
     // A flat region is one sheet of paper: it moves with one layer group.
-    let mut region_of = vec![usize::MAX; nf];
+    let region_of = state.flat_regions();
     let mut regions: Vec<Vec<usize>> = Vec::new();
-    for f in 0..nf {
-        if region_of[f] == usize::MAX {
-            let members: Vec<usize> = flat_region(state, f)
-                .into_iter()
-                .enumerate()
-                .filter_map(|(g, belongs)| belongs.then_some(g))
-                .collect();
-            for &g in &members {
-                region_of[g] = regions.len();
-            }
-            regions.push(members);
+    for (f, &r) in region_of.iter().enumerate() {
+        if r == regions.len() {
+            regions.push(Vec::new());
         }
+        regions[r].push(f);
     }
     // Whether face `f`, in `mode`, belongs to fan `i`'s edge layer group
     // (`edge`) or its other one: by its sheet, or by a face of its sheet that
@@ -761,7 +803,7 @@ fn assign(state: &State, fans: &Fans) -> Result<Vec<Mode>, Vec<usize>> {
     let toggles = |f: usize, g: usize, probe: &Probe, (i, line): (usize, usize)| {
         !(in_layers(f) && in_layers(g))
             || if line == H {
-                probe.edge[i]
+                swivels[i].fan.run.contains(&probe.crease)
             } else {
                 fixed[f].is_some() || fixed[g].is_some()
             }
@@ -1097,16 +1139,15 @@ pub(super) fn two_layers_of(
 
     // Paper joined across every crease but the new ones and the opened half.
     let count = scoring.faces.len();
-    let mut sides: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+    let mut sides: Vec<((u32, u32), usize)> = Vec::new();
     for (p, face) in scoring.faces.iter().enumerate() {
         let m = face.ring.len();
         for i in 0..m {
-            sides
-                .entry(key([face.ring[i], face.ring[(i + 1) % m]]))
-                .or_default()
-                .push(p);
+            sides.push((key([face.ring[i], face.ring[(i + 1) % m]]), p));
         }
     }
+    sides.sort_unstable();
+    cut.sort_unstable();
     let mut parent: Vec<usize> = (0..count).collect();
     fn root(parent: &mut [usize], mut a: usize) -> usize {
         while parent[a] != a {
@@ -1115,9 +1156,9 @@ pub(super) fn two_layers_of(
         }
         a
     }
-    for (side, faces) in &sides {
-        if let [p, q] = faces[..]
-            && !cut.contains(side)
+    for pieces in sides.chunk_by(|a, b| a.0 == b.0) {
+        if let [(side, p), (_, q)] = *pieces
+            && cut.binary_search(&side).is_err()
         {
             let (rp, rq) = (root(&mut parent, p), root(&mut parent, q));
             parent[rp.max(rq)] = rp.min(rq);
@@ -1563,45 +1604,13 @@ fn finish(
         }
     }
     let turns = drop_empty(&mut block_of, turns);
-    // Direction places the swinging wedge against its own body, and the
-    // strip against the body across its hinge. It does not place either
-    // against an unrelated flap that it reaches over. Those relations are
-    // choices for completion, while the pipeline still carries every pair
-    // between stationary faces. The turn wedge follows the strip's side;
-    // material continuity determines their order against each other.
-    let toward = direction == Direction::Valley;
-    // A flat precrease subdivides a material layer without changing which
-    // body the hinge belongs to. Include its whole flat-connected region.
-    let body = |layer| {
-        flat_region(state, layer)
-            .into_iter()
-            .enumerate()
-            .filter_map(|(face, belongs)| belongs.then_some(face))
-            .collect::<Vec<_>>()
-    };
-    let edge_body = body(edge_layer);
-    let other_body = body(other_layer);
-    let against = Some(
-        kept.iter()
-            .enumerate()
-            .map(|(block, &wedge)| match wedge {
-                SwivelWedge::Near => Against {
-                    block,
-                    faces: edge_body.clone(),
-                    above: toward,
-                },
-                SwivelWedge::Turn | SwivelWedge::Beyond => Against {
-                    block,
-                    faces: other_body.clone(),
-                    above: if kind == SwivelKind::Open {
-                        toward
-                    } else {
-                        !toward
-                    },
-                },
-            })
-            .collect(),
-    );
+    let against = Some(against_bodies(
+        state,
+        &kept,
+        [edge_layer, other_layer],
+        direction,
+        kind,
+    ));
     Ok(FoldCompiled {
         compiled: Compiled {
             kind: VertexFoldKind::Swivel,
@@ -1625,6 +1634,55 @@ fn finish(
 /// Several swivels' two-layer reading compiled as one fold: each block
 /// turns as the wedges that move as it, and is placed as [`finish`] places
 /// each of them, against its own swivel's body across its hinge.
+/// Where each block of a swivel compiled on its two layers lies, by its
+/// wedge: all of a reading that depends on the way it folds and its kind.
+/// Direction places the swinging wedge against its own body, and the strip
+/// against the body across its hinge. It does not place either against an
+/// unrelated flap that it reaches over. Those relations are choices for
+/// completion, while the pipeline still carries every pair between
+/// stationary faces. The turn wedge follows the strip's side; material
+/// continuity determines their order against each other.
+fn against_bodies(
+    state: &State,
+    wedges: &[SwivelWedge],
+    [edge_layer, other_layer]: [usize; 2],
+    direction: Direction,
+    kind: SwivelKind,
+) -> Vec<Against> {
+    let toward = direction == Direction::Valley;
+    // A flat precrease subdivides a material layer without changing which
+    // body the hinge belongs to. Include its whole flat-connected region.
+    let body = |layer| {
+        flat_region(state, layer)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(face, belongs)| belongs.then_some(face))
+            .collect::<Vec<_>>()
+    };
+    let edge_body = body(edge_layer);
+    let other_body = body(other_layer);
+    wedges
+        .iter()
+        .enumerate()
+        .map(|(block, &wedge)| match wedge {
+            SwivelWedge::Near => Against {
+                block,
+                faces: edge_body.clone(),
+                above: toward,
+            },
+            SwivelWedge::Turn | SwivelWedge::Beyond => Against {
+                block,
+                faces: other_body.clone(),
+                above: if kind == SwivelKind::Open {
+                    toward
+                } else {
+                    !toward
+                },
+            },
+        })
+        .collect()
+}
+
 pub(super) fn finish_together(
     state: &State,
     swivels: &[Layered],

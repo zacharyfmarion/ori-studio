@@ -13,11 +13,41 @@ use std::collections::{BTreeMap, BTreeSet};
 use oristudio_fold::pattern::opposite;
 use oristudio_fold::{
     CompletionLimits, CreaseKind, CreasePatternInput, Direction, FaceId, FanAnalysis, ImportKind,
-    ImportTarget, ImportedPattern, Letter, StartSide, State, VertexFolded,
+    ImportTarget, ImportedPattern, Letter, StartSide, State, VertexFolded, VertexId,
 };
 
 use crate::beloch;
 use crate::support::{Point, assert_valid};
+
+/// What a fold looks like, whatever built it: every sheet vertex with its
+/// image, and the layers on a grid of model points, nearest the model
+/// frame's top first, each named by its sheet point there.
+pub fn picture(state: &State) -> Vec<[i64; 4]> {
+    let r = |x: f64| (x * 1e7).round() as i64;
+    let mut out: Vec<[i64; 4]> = state
+        .vertices()
+        .iter()
+        .enumerate()
+        .map(|(k, s)| {
+            let at = state
+                .vertex_image(VertexId(k as u32))
+                .unwrap_or_else(|| panic!("no image of {s:?}"));
+            [r(s[0]), r(s[1]), r(at[0]), r(at[1])]
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    for i in 0..40 {
+        for j in 0..40 {
+            let p = [f64::from(i) * 0.025 + 0.0071, f64::from(j) * 0.025 + 0.0043];
+            for face in state.stack_at(p).unwrap_or_default() {
+                let s = state.isometry(face).unwrap_or_default().inverse().apply(p);
+                out.push([r(p[0]), r(p[1]), r(s[0]), r(s[1])]);
+            }
+        }
+    }
+    out
+}
 
 /// The motion's legs (plan D15): every leg places every moving face; the
 /// first starts each where the parent had it, the last ends each where it

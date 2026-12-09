@@ -8,7 +8,11 @@ steps and the whole swivel were folded again when those tools changed
 (2026-10-12): the petal fold names its hinge by its two endpoints, and the
 swivel is made by its edge. `swivel-on-edge.osf` was added the same day, for
 the swivel whose creases meet on a folded edge, and `swivel-inside.osf` for
-the inside swivel, its strip tucked between the layers. Open one with File ▸
+the inside swivel, its strip tucked between the layers. Since 2026-12-08 the
+Swivel fold tool lays one line onto another (**Line onto line**): click the
+line that moves, any crease or edge, then the line it lands on, and the tool
+finds where the creases meet. It makes no swivel at a free point any more;
+`swivel-fold.osf`, which holds two, still replays. Open one with File ▸
 Open and the Fold workspace replays it. Step through the strip at the top to
 see each step.
 
@@ -94,6 +98,11 @@ since each hinge is creased through the top layer alone.
 
 ## swivel-fold.osf: an edge swivelled onto a line, both ridges
 
+The clicks below are the Swivel fold tool's until 2026-12-08. It now lays one
+line onto another, its creases meeting on a folded edge, and makes no swivel
+at a free point, so these two steps can no longer be made afresh; the file
+still replays both branches as it always did.
+
 A swivel as folders diagram it: *swivel this edge onto that line, pivoting
 at this point*. You click where the creases meet, the edge to swing onto a
 line and the line it lands on; the four creases are computed. They meet where the pivot sits
@@ -167,22 +176,22 @@ narrow triangle along the centre line at the bottom.
    corner points down. Press Enter.
 6. **Squash fold**. Click the front flap on the right and press Enter. The
    flap opens into a kite on the centre line.
-7. **Swivel fold**. Click the kite's upper-left edge, anywhere along it:
-   the folded edge the creases meet on. It lights up, with no dot: where
-   along it the creases meet is found once the edge and its line are
-   picked, and holding Option changes nothing on a folded edge. The edges
-   that can swing from there light up: the model's lower-left edge. Click
-   it anywhere along it, the edge to swing; the centre line lights up.
-   Click the centre line, the line it lands on. The window shows a dot
-   where the creases meet, where the line halfway between that edge and the
-   centre line crosses the folded edge, with the creases in their pens and
-   the paper that moves lit. **Kind** offers Open and Inside, Open taken.
-   Only **Valley** folds flat here, so no Direction is offered, and no
-   Ridge: the ridge is the folded edge itself. Press Enter.
+7. **Swivel fold**, **Line onto line**. Click the model's lower-left edge,
+   anywhere along it: the line that moves. The lines it can land on light
+   up, the centre line among them. Click the centre line, the line it lands
+   on. The window shows a dot where the creases meet, on the kite's
+   upper-left edge, where the line halfway between the two crosses it, with
+   the creases in their pens and the paper that moves lit. **Kind** offers
+   Open and Inside, Open taken, and **Direction** Valley and Mountain,
+   Valley taken: Mountain swings the edge behind onto the centre line
+   instead. There is no Ridge: the ridge is the folded edge itself. Press
+   Enter.
 
 The stored step names the folded edge by `fold`, a point on it, in place of
 a pivot and the paper that stays. An older build that does not know `fold`
-locks the step rather than folding something else.
+locks the step rather than folding something else. Made today, the step
+also stores `lineOntoLine: true` and lands the state the file stores; the
+file's step, from before that key, replays as it always did.
 
 ## swivel-inside.osf: the same swivel, its strip tucked inside
 
@@ -198,13 +207,12 @@ back showing below it.
 1. to 6. As in `swivel-on-edge.osf`: the valley fold on the diagonal, the
    other diagonal precreased, the two inside reverse folds, Rotate ⅛ of a
    turn counterclockwise, and the squash of the front flap on the right.
-7. **Swivel fold**. Click the kite's upper-left edge, where the creases meet.
-   Click the model's lower-left edge, the edge to swing. Click the centre
-   line, the line it lands on. The preview shows the open swivel. Both kinds
-   fold flat here, so the window offers **Kind**: choose **Inside**. The
-   preview redraws its creases: the line to the right corner in the mountain
-   pen, the line to the bottom tip in the valley pen. Only **Valley** folds
-   flat, so no Direction is offered. Press Enter.
+7. **Swivel fold**, **Line onto line**. Click the model's lower-left edge,
+   the line that moves, then the centre line, the line it lands on. The
+   preview shows the open swivel. Both kinds fold flat here, so the window
+   offers **Kind**: choose **Inside**. The preview redraws its creases: the
+   line to the right corner in the mountain pen, the line to the bottom tip
+   in the valley pen. Leave **Direction** on Valley and press Enter.
 
 The stored step is `swivel-on-edge.osf`'s with `swivel: "inside"` added. An
 open swivel stores no `swivel` and reads as it always did. A build from

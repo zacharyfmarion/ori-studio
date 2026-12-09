@@ -1136,21 +1136,21 @@
         "petalHinge": "Levantar a ponta de baixo de uma aba ao longo de uma dobradiça enquanto os lados se dobram para dentro por dois vincos de pipa.",
         "rabbitEar": "Dobrar os cantos de um triângulo ao longo das bissetrizes, para que uma ponta se levante.",
         "squash": "Abrir uma aba de duas camadas e achatá-la, com a lombada sobre a dobradiça.",
-        "swivelEdge": "Girar uma borda sobre uma linha, pivotando em um ponto."
+        "swivelLine": "Girar uma linha sobre outra, com o papel girando em torno de um ponto de uma borda dobrada."
       },
       "hingeRegionBlocked": "Não é possível dobrar esta região de articulação com estas camadas. Clique em outra região ou altere as camadas.",
       "hingeRegionBlockedTouch": "Não é possível dobrar esta região de articulação com estas camadas. Toque em outra região ou altere as camadas.",
       "hingeRegionFits": "O vinco de articulação fica na região selecionada.",
       "input": {
-        "edge": "Borda sobre linha",
-        "edgeHelp": "Escolher uma borda e a linha sobre a qual ela deve ficar",
         "label": "Construir por",
+        "line": "Linha sobre linha",
+        "lineHelp": "Escolher a linha que se move e depois a linha onde ela pousa",
         "valleyMountain": "Vale e montanha",
         "valleyMountainHelp": "Escolher o vale e a montanha na camada que você vê, que se encontram em uma borda dobrada; o vinco de trás decorre deles"
       },
       "intro": {
         "petalLift": "Levanta a ponta de uma aba ao longo de uma dobradiça.",
-        "swivelSwing": "Gira uma borda do papel sobre uma linha."
+        "swivelLineOntoLine": "Gira uma linha do papel sobre outra."
       },
       "layers": "Camadas",
       "layersAll_one": "Todas as {{count}}",
@@ -1187,7 +1187,7 @@
         "snapOrFree": "Os pontos se ajustam a cantos, cruzamentos, marcas e pontos médios: segure {{modifier}} para colocar um em qualquer lugar.",
         "snapOrFreeTouch": "Os pontos se ajustam a cantos, cruzamentos, marcas e pontos médios: ative Ponto livre para colocar um em qualquer lugar.",
         "squashFlap": "Uma aba se achata quando suas duas camadas estão unidas só pela dobradiça e nada está por cima dela.",
-        "swivelPicture": "Os vincos se encontram no ponto, a borda pousa na linha grossa e o papel aceso se move.",
+        "swivelPicture": "Os vincos se encontram no ponto, a linha que se move pousa na linha grossa e o papel aceso se move.",
         "swivelValleyBehindPicture": "Os vincos se encontram no ponto. O vale é o vinco pontilhado, na camada de trás; o vinco da camada que você vê decorre dele e da montanha, e o papel aceso se move.",
         "swivelValleyMountainPicture": "Os vincos se encontram no ponto. O vinco pontilhado está na camada de trás e decorre do vale e da montanha; o papel aceso se move."
       },
@@ -1206,7 +1206,7 @@
         "blocked": {
           "steppers": "Um vinco esbarraria em papel que não dobra junto, ou o papel prenderia duas partes da dobra. Passe Camadas para dobrar mais camadas, ou Quarto vinco para outro.",
           "swivelEdge": "Um vinco esbarraria em papel que não dobra junto, ou o papel prenderia duas partes da dobra. Escolha outro pivô, ou outra linha para a borda pousar.",
-          "swivelOnFold": "Um vinco esbarraria em uma dobra antes de chegar à borda do papel, ou o papel prenderia duas partes da dobra pivotante. Escolha outra borda dobrada, ou outra linha para a borda pousar.",
+          "swivelOnFold": "Um vinco esbarraria em uma dobra antes de chegar à borda do papel, ou o papel prenderia duas partes da dobra pivotante. Escolha outra linha para mover, ou outra linha para ela pousar.",
           "swivelValleyMountain": "Um vinco esbarraria em uma dobra antes de chegar à borda do papel, ou o papel prenderia duas partes da dobra pivotante. Escolha outro vale ou outra montanha.",
           "title": "Há papel no caminho"
         },
@@ -1302,12 +1302,12 @@
           "title": "A borda termina antes de girar"
         },
         "swivelEdgeStays": {
-          "onFold": "Nenhuma das duas camadas que a borda dobrada une segura a borda que se move, então ela ficaria parada. Escolha uma borda dobrada da camada dessa borda, ou outra borda.",
+          "lineOnFold": "Nenhuma das duas camadas que a borda dobrada une leva a linha que se move até o destino, então ela ficaria parada. Pressione Esc e escolha outra linha.",
           "text": "O papel ao longo da borda ficaria parado, ou dobraria por cima da dobradiça, em vez de girar sobre a linha. Escolha um pivô mais perto da borda, ou outra borda.",
           "title": "A borda ficaria parada"
         },
         "swivelFoldWide": {
-          "creaseTwice": "Do lado da borda que se move, o vinco pivotante encontra a borda dobrada em ângulo reto ou maior, então a camada da borda precisa ser vincada duas vezes, em vale e em montanha, e Borda sobre linha a dobra só uma vez. Mude para Vale e montanha e escolha os dois vincos, ou escolha uma linha que gire mais a borda.",
+          "creaseTwice": "Do lado da linha que se move, o vinco pivotante encontra a borda dobrada em ângulo reto ou maior, então essa camada precisa ser vincada duas vezes, em vale e em montanha, e Linha sobre linha a dobra só uma vez. Mude para Vale e montanha e escolha os dois vincos, ou escolha uma linha que gire mais.",
           "title": "O vinco pivotante encontra a borda íngreme demais"
         },
         "swivelInsideFree": {
@@ -1315,8 +1315,8 @@
           "title": "Uma dobra giratória interna precisa de uma borda dobrada"
         },
         "swivelMissesFold": {
-          "text": "A dobra pivotante segue a linha a meio caminho entre a borda e a linha onde ela pousa, e essa linha não cruza esta borda dobrada entre as pontas. Pressione Esc e escolha a borda dobrada que ela cruza, ou outra linha.",
-          "title": "Os vincos não podem se encontrar nessa borda"
+          "halfwayLine": "A dobra pivotante segue a linha a meio caminho entre a linha que se move e a linha onde ela pousa, e aqui essa linha não cruza nenhuma borda dobrada onde as duas possam girar. Pressione Esc e escolha outra linha, ou mude para Vale e montanha.",
+          "landsNowhere": "Nenhuma dobra pivotante a coloca ali"
         },
         "swivelNoFlap": {
           "text": "O vale e a montanha saem da borda dobrada para dentro do papel, em duas direções, com a aba entre eles. Uma dessas linhas corre ao longo da borda dobrada, ou as duas estão numa mesma linha: escolha outra.",
@@ -1398,14 +1398,12 @@
         "swivelLandsFirst": "Clique em um ponto da linha onde ela pousa.",
         "swivelLandsFirstTouch": "Toque em um ponto da linha onde ela pousa.",
         "swivelLandsTouch": "Toque na linha onde ela pousa.",
-        "swivelMeet": "Clique na borda dobrada onde os vincos se encontram, em qualquer ponto dela. Em papel plano, clique onde eles se encontram, ou segure {{modifier}} para qualquer ponto.",
-        "swivelMeetTouch": "Toque na borda dobrada onde os vincos se encontram, em qualquer ponto dela. Em papel plano, toque onde eles se encontram, ou ative Ponto livre para qualquer ponto.",
-        "swivelNothingSwings": "Nada pode girar a partir daí: clique em outro ponto.",
-        "swivelNothingSwingsTouch": "Nada pode girar a partir daí: toque em outro ponto.",
+        "swivelLine": "Clique na linha que se move: um vinco ou uma borda.",
+        "swivelLineLandsNowhere": "Essa linha não pode girar sobre nenhuma linha: clique em outra.",
+        "swivelLineLandsNowhereTouch": "Essa linha não pode girar sobre nenhuma linha: toque em outra.",
+        "swivelLineTouch": "Toque na linha que se move: um vinco ou uma borda.",
         "swivelOntoSecond": "Clique em um segundo ponto dessa linha.",
-        "swivelOntoSecondTouch": "Toque em um segundo ponto dessa linha.",
-        "swivelSwing": "Clique na borda que vai girar sobre uma linha.",
-        "swivelSwingTouch": "Toque na borda que vai girar sobre uma linha."
+        "swivelOntoSecondTouch": "Toque em um segundo ponto dessa linha."
       },
       "swivelInside": "Interna",
       "swivelInsideHelp": "Dobra giratória interna: a faixa entra entre as camadas",

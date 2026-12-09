@@ -1481,7 +1481,7 @@ describe('a vertex fold’s choices on the canvas', () => {
     expect(tools.store.getState().picks[2]).toMatchObject({ scene: { x: 0.8, y: 0.8 } });
   });
 
-  it('takes a swivel’s pivot, an edge — never a flat crease — and a line not parallel to it', () => {
+  it('takes as a swivel’s line that moves any crease or edge, then any line, and keeps the line when its target is named by points', () => {
     const tools = createFoldTools();
     const scene = flatSquareScene();
     const precreased = {
@@ -1513,31 +1513,25 @@ describe('a vertex fold’s choices on the canvas', () => {
     );
     act(() => {
       tools.selectTool('swivel');
-      tools.setSwivelInput('edge');
+      tools.setSwivelInput('line');
     });
     const radii = { point: 0.03, line: 0.03 };
-    // The pivot: a landmark — here the top-right corner.
-    act(() =>
-      bound!.verbs.pick(bound!.verbs.hitTest('crease-pattern', { x: 0.99, y: 0.99 }, radii))
-    );
-    // The edge: the diagonal precrease is no edge, so a click on it picks nothing.
-    expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.5 }, radii)?.pick).toBeNull();
-    const bottom = bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.005 }, radii);
-    expect(bottom?.pick).toMatchObject({ kind: 'segment', segment: 'raw_edge' });
-    act(() => bound!.verbs.pick(bottom));
-    // The line it lands on: the top edge runs parallel to it, so nothing; the diagonal does not.
-    expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.995 }, radii)?.pick).toBeNull();
-    expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.5 }, radii)?.pick).toMatchObject({
-      kind: 'segment',
-      segment: 'crease',
-    });
-    // Two points instead: the pivot and the edge stay.
+    const at = (x: number, y: number) => bound!.verbs.hitTest('crease-pattern', { x, y }, radii);
+    // The line that moves: off every line, nothing; a flat crease or an edge alike.
+    expect(at(0.3, 0.7)?.pick).toBeNull();
+    expect(at(0.5, 0.005)?.pick).toMatchObject({ kind: 'segment', segment: 'raw_edge' });
+    const diagonal = at(0.5, 0.5);
+    expect(diagonal?.pick).toMatchObject({ kind: 'segment', segment: 'crease' });
+    act(() => bound!.verbs.pick(diagonal));
+    // The line it lands on: with no reach to say, any line, one parallel to it too.
+    expect(at(0.5, 0.995)?.pick).toMatchObject({ kind: 'segment', segment: 'raw_edge' });
+    // Two points instead: the line that moves stays.
     act(() => bound!.verbs.setVertexLineBy('points'));
     expect(tools.store.getState()).toMatchObject({ swivelTarget: 'points' });
-    expect(tools.store.getState().picks).toHaveLength(2);
+    expect(tools.store.getState().picks).toHaveLength(1);
   });
 
-  it('offers a swivel’s next click only what its reach lands, and takes another meeting point when nothing can swing', () => {
+  it('offers a swivel’s target click only what its reach lands, and takes another line in place of one that lands nowhere', () => {
     const tools = createFoldTools();
     const scene = flatSquareScene();
     const precreased = {
@@ -1557,18 +1551,18 @@ describe('a vertex fold’s choices on the canvas', () => {
     };
     const index = foldPickIndex(precreased, flatSquareLandmarks(), []);
     const view = { index } as unknown as FoldStateView;
-    const landing = (edge: number, target: number): FoldSwivelLanding => ({
-      edge,
+    const landing = (line: number, target: number): FoldSwivelLanding => ({
+      line,
       target,
       directions: [true, true],
       op: {
         kind: 'swivel',
         via: 'edge',
-        pivot: [1, 1],
+        fold: [1, 1],
         edge: [0, 0.5],
         target: { via: 'crease', at: [0.5, 0.5] },
-        seed: { scope: 'all' },
         direction: 'valley',
+        lineOntoLine: true,
       },
       answer: {
         analysis: { kind: 'swivel-by-edge' },
@@ -1604,29 +1598,26 @@ describe('a vertex fold’s choices on the canvas', () => {
     render(null);
     act(() => {
       tools.selectTool('swivel');
-      tools.setSwivelInput('edge');
+      tools.setSwivelInput('line');
     });
     const radii = { point: 0.03, line: 0.03 };
     const at = (x: number, y: number) => bound!.verbs.hitTest('crease-pattern', { x, y }, radii);
-    act(() => bound!.verbs.pick(at(0.99, 0.99)));
-    // While the worker is asked, nothing is offered.
-    render(SWIVEL_REACH_ASKING);
-    expect(at(0.005, 0.5)?.pick).toBeNull();
-    // Only the left edge swings, onto the diagonal: the bottom edge is no choice.
-    render(swivelReachView({ landings: [landing(3, 4)] }));
-    expect(at(0.5, 0.005)?.pick).toBeNull();
     const left = at(0.005, 0.5);
     expect(left?.pick).toMatchObject({ kind: 'segment', edge: 3 });
     act(() => bound!.verbs.pick(left));
-    // Of the lines, only the one it lands on: not the bottom edge, square to it though it is.
+    // While the worker is asked, nothing is offered.
+    render(SWIVEL_REACH_ASKING);
+    expect(at(0.5, 0.5)?.pick).toBeNull();
+    // The left edge lands only on the diagonal: not the bottom edge, square to it though it is.
+    render(swivelReachView({ landings: [landing(3, 4)] }));
     expect(at(0.5, 0.005)?.pick).toBeNull();
     expect(at(0.5, 0.5)?.pick).toMatchObject({ kind: 'segment', edge: 4 });
-    // From a point nothing can swing from, the next click takes another point in its place.
+    // A line that lands nowhere: the next click takes another line in its place.
     act(() => tools.clear());
-    act(() => bound!.verbs.pick(at(0.99, 0.99)));
+    act(() => bound!.verbs.pick(left));
     render(swivelReachView({ landings: [] }));
-    const other = at(0.01, 0.01);
-    expect(other?.pick).toMatchObject({ kind: 'point', sheet: [0, 0] });
+    const other = at(0.5, 0.005);
+    expect(other?.pick).toMatchObject({ kind: 'segment', edge: 0 });
     act(() => bound!.verbs.pick(other));
     expect(tools.store.getState().picks).toEqual([other?.pick]);
   });

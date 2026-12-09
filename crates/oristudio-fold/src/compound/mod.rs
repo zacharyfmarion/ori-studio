@@ -337,6 +337,18 @@ impl Prepared {
         self.fixed.extend(placed);
     }
 
+    /// The same fold placed another way: `placements` in place of every
+    /// placement it has (from [`Prepared::place`] or its `against`), on the
+    /// geometry already landed, as [`Prepared::lands_flipped`] reads it.
+    pub(crate) fn placed_instead(&self, placements: Vec<FixedPair>) -> Prepared {
+        let mut fixed = self.fixed[..self.placed].to_vec();
+        fixed.extend(placements);
+        Prepared {
+            fixed,
+            ..self.clone()
+        }
+    }
+
     /// Whether the same fold placed another way — `pairs` in place of every
     /// placement it has, such as a tuck against another target — has an
     /// order; none when the budget ran out first.

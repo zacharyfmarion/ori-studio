@@ -134,18 +134,75 @@
 //! edge whose line neither layer's wedge `D` has a side along, past where it
 //! meets the target (`swivel_edge_stays`); and no order (`no_order`, offering
 //! the other direction when it lands).
+//!
+//! # One line onto another
+//!
+//! *Swivel this line onto that one* (`SwivelByEdge::line_onto_line`). The
+//! line that moves is any line the paper folds along: a raw edge, a folded
+//! edge or a flat crease, a run of collinear creases read as one line
+//! (`super::swivel::line_run`). The fold line is halfway between it and the
+//! target: one of their two bisectors, or their midline when they are
+//! parallel. Each folding part of the swivel lays a line on the target by
+//! one reflection, so the line may lie on either:
+//!
+//! - on the edge layer's wedge `D`, folding across `s`: the fold line is
+//!   `s`, as when an edge is laid onto a line;
+//! - on the other layer's strip `W₂`, folding across `s′`: the fold line is
+//!   `s′`, and `s` halves the angle from the half of the folded edge that
+//!   opens to it. A roof's 45° crease from its apex, laid onto the roof's
+//!   centre line, is the strip's edge folding across `s′`.
+//!
+//! The two lines may meet where the creases meet: `V` on the moving line is
+//! refused (`swivel_pivot_on_edge`) unless the target meets it there too.
+//! The candidates are at the crossing of a fold line with the folded edge
+//! nearest the point `fold` names, through each fold line that crosses
+//! there (both, where the lines meet on the folded edge), read on the wedge
+//! and then on the strip. Each is compiled with either of the folded edge's
+//! two layers as the edge's, the one the clicked line bounds first. Of every
+//! reading that lands the asked way, the best ranked is taken (`rank`: the
+//! part that moves carries the clicked crease itself, then the other layer
+//! lies on the direction's side of the edge's), the first among equals.
+//! When none lands, the first candidate's refusal is given:
+//! `swivel_edge_stays` when a layer would leave the line where it is, else
+//! the first layer's. So a valley and a mountain can both land at one site,
+//! each with the layers read the way that lands it.
+//!
+//! A step names its site by `fold`, as an edge laid onto a line does, so
+//! replay never searches. `State::swivel_sites` lists the sites: every folded
+//! edge a fold line crosses where a swivel compiles, valley or mountain,
+//! nearest where the lines meet first (where the line was clicked, for
+//! parallel lines), then by the smaller turn. With the flag unset, the op is
+//! an edge laid onto a line and resolves exactly as before.
+//!
+//! A line is laid on another only where their paper overlaps (owner
+//! feedback, 2026-12-08). Each site says where it lays the line, valley and
+//! mountain (`SwivelSite::landed`): the stretch of the line the moving
+//! paper has past where the lines meet, reflected in the fold line. Asked
+//! of stretches of the target (the creases a tool offers), `swivel_sites`
+//! lists only the sites that lay it on one of them by more than a feature
+//! ([`lands_on`]), and passes over a crossing whose paper could not reach
+//! them before compiling it.
+//!
+//! A reading's paper (how its creases cut it, the parts that move and
+//! where they land, where it lays the line) does not depend on the
+//! direction or the kind: those only place the moving paper against what
+//! stays (`folded_swivel::finish`) and rank the readings. So
+//! `State::swivel_on_fold_ways`, which a tool uses to ask every way at
+//! once, compiles each candidate once, scores and lands each reading's
+//! paper once (`Compiled::prepare`), and per way only places it again
+//! (`Compiled::prepare_from`) before searching for its order.
 
 use oristudio_geometry::{Line, convex};
 
-use super::folded_swivel::{FoldCompiled, FoldFan, compile};
+use super::folded_swivel::{FoldCompiled, FoldFan, compile, flat_region};
 use crate::complete::CompletionLimits;
-use crate::compound::CompoundRefused;
 use crate::compound::pieces::Scoring;
 use crate::compound::swivel::{
-    SwivelByEdge, SwivelCrease, SwivelEdgeAnalysis, SwivelFold, SwivelKind, SwivelRay,
-    SwivelRegion, SwivelWedge, dot, edge_run, internal, sub, wrap,
+    SwivelByEdge, SwivelCrease, SwivelEdgeAnalysis, SwivelEdgeOn, SwivelFold, SwivelKind,
+    SwivelRay, SwivelRegion, SwivelSite, SwivelWedge, dot, edge_run, internal, line_run, sub, wrap,
 };
-use crate::compound::vertex::{VertexChoices, VertexOutcome, angle_between, unit};
+use crate::compound::vertex::{Compiled, VertexChoices, VertexOutcome, angle_between, unit};
+use crate::compound::{CompoundRefused, Prepared, first};
 use crate::fold::{ActionKind, FoldActionGeometry, FoldAnalysis, Snap, Within};
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, FaceId, Letter, opposite};
@@ -172,30 +229,108 @@ pub(crate) struct OnFold {
     target: Line,
     rotation: f64,
     landed: Vec<[Point; 2]>,
+    /// The part the edge is on, which folds it across [`OnFold::mirror`].
+    edge_on: SwivelEdgeOn,
 }
 
 impl FoldCompiled {
-    /// Where the edge lies once folded, on the target: the wedge's side
-    /// along it, reflected in the swivel crease.
+    /// Where the edge lies once folded, on the target: the moving part's
+    /// side along it, reflected in the crease it folds across.
     fn landed(&self, built: &OnFold) -> Option<[Point; 2]> {
         let [a, b] = self.reach?;
-        let s_line = built.fan.swivel_line().ok()?;
+        let mirror = built.mirror().ok()?;
         let at = |t: f64| {
             [
                 built.meet[0] + t * built.along[0],
                 built.meet[1] + t * built.along[1],
             ]
         };
-        Some([s_line.reflect_point(at(a)), s_line.reflect_point(at(b))])
+        Some([mirror.reflect_point(at(a)), mirror.reflect_point(at(b))])
     }
 }
 
 impl OnFold {
-    /// The readings of the two layers to try, which is the edge's: the face
-    /// the edge clicked bounds first, when it bounds one of the two.
-    fn readings(&self) -> Vec<usize> {
+    /// The crease the edge folds across onto the target: the swivel crease
+    /// on the wedge, the second crease on the strip.
+    fn mirror(&self) -> Result<Line, Refused> {
+        match self.edge_on {
+            SwivelEdgeOn::Wedge => self.fan.swivel_line(),
+            SwivelEdgeOn::Strip => self.fan.second_line(),
+        }
+    }
+
+    /// The direction of [`OnFold::mirror`] from the vertex, into the paper.
+    fn mirror_ray(&self) -> Point {
+        match self.edge_on {
+            SwivelEdgeOn::Wedge => self.fan.swivel,
+            SwivelEdgeOn::Strip => self.fan.second,
+        }
+    }
+
+    /// The wedge that carries the edge.
+    fn moving(&self) -> SwivelWedge {
+        match self.edge_on {
+            SwivelEdgeOn::Wedge => SwivelWedge::Near,
+            SwivelEdgeOn::Strip => SwivelWedge::Beyond,
+        }
+    }
+
+    /// Whether any reading could lay the line on one of `onto` ([`lands_on`]),
+    /// before one compiles: where a reading lays it ([`FoldCompiled::landed`])
+    /// is a moving face's side along the line past where the lines meet
+    /// (`edge_reach`), so within `paper`'s stretch of the line past there,
+    /// laid across the mirror.
+    fn may_land_on(&self, paper: &[[Point; 2]], onto: &[[Point; 2]]) -> bool {
+        let along = |p: Point| dot(sub(p, self.meet), self.along);
+        let (lo, hi) = paper
+            .iter()
+            .flatten()
+            .map(|&p| along(p))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+                (lo.min(t), hi.max(t))
+            });
+        if hi <= MIN_FEATURE / 2.0 {
+            return false;
+        }
+        let Ok(mirror) = self.mirror() else {
+            return false;
+        };
+        let at = |t: f64| {
+            [
+                self.meet[0] + t * self.along[0],
+                self.meet[1] + t * self.along[1],
+            ]
+        };
+        let reach = [
+            mirror.reflect_point(at(lo.max(0.0))),
+            mirror.reflect_point(at(hi)),
+        ];
+        onto.iter().any(|&section| lands_on(reach, section))
+    }
+
+    /// The readings of the two layers to try, the edge layer first. The
+    /// edge is on one of them: the one whose face the edge clicked bounds,
+    /// or else whose flat region holds it. On the wedge that is the edge
+    /// layer; on the strip it is the other one.
+    fn readings(&self, state: &State) -> Vec<usize> {
         let [a, b] = self.fan.faces;
-        if self.edge_faces_positions.contains(&b) && !self.edge_faces_positions.contains(&a) {
+        let bounds = |f: usize| self.edge_faces_positions.contains(&f);
+        let on_b = if bounds(a) || bounds(b) {
+            bounds(b) && !bounds(a)
+        } else {
+            let holds = |f: usize| {
+                let region = flat_region(state, f);
+                self.edge_faces_positions
+                    .iter()
+                    .any(|&p| region.get(p).copied().unwrap_or(false))
+            };
+            holds(b) && !holds(a)
+        };
+        let edge_layer_is_b = match self.edge_on {
+            SwivelEdgeOn::Wedge => on_b,
+            SwivelEdgeOn::Strip => !on_b,
+        };
+        if edge_layer_is_b {
             vec![b, a]
         } else {
             vec![a, b]
@@ -203,11 +338,94 @@ impl OnFold {
     }
 }
 
+/// The line halfway between two parallel lines; None when they are one
+/// line.
+fn midline(a: &Line, b: &Line) -> Option<Line> {
+    let d = if dot(a.n, b.n) >= 0.0 { b.d } else { -b.d };
+    if (a.d - d).abs() < MIN_FEATURE {
+        return None;
+    }
+    Line::new(a.n, (a.d + d) / 2.0)
+}
+
+/// Where the edge's line meets the target, and the lines a fold across
+/// lays one on the other: their two bisectors through where they meet, or,
+/// parallel, the line halfway between them. None when they are one line.
+fn fold_lines(edge: &Line, target: &Line) -> Option<(Option<Point>, Vec<Line>)> {
+    match edge.intersect(target) {
+        Some(meet) => {
+            let (ue, ut) = (edge.direction(), target.direction());
+            let folds = [
+                [ue[0] + ut[0], ue[1] + ut[1]],
+                [ue[0] - ut[0], ue[1] - ut[1]],
+            ]
+            .into_iter()
+            .filter_map(|d| Line::from_point_direction(meet, unit(d)?))
+            .collect();
+            Some((Some(meet), folds))
+        }
+        None => Some((None, vec![midline(edge, target)?])),
+    }
+}
+
+/// How far `d` turns from `opens`, toward the paper (`paper`, a normal to
+/// the folded edge on its layers' side): from −π to π, positive into the
+/// paper.
+fn turn_from(opens: Point, paper: Point, d: Point) -> f64 {
+    dot(d, paper).atan2(dot(d, opens))
+}
+
+/// A turn's slack: a line along a swivel crease, to rounding.
+const ALONG: f64 = 1e-9;
+
+fn neg(p: Point) -> Point {
+    [-p[0], -p[1]]
+}
+
+fn add(a: Point, b: Point) -> Point {
+    [a[0] + b[0], a[1] + b[1]]
+}
+
+/// Where a line meets a folded edge's run: the vertex, the crease of the
+/// run it lies on, and whether it is an end of the run.
+type Crossing = (Point, usize, bool);
+
 impl SwivelByEdge {
-    /// The vertex on the folded edge through the sheet point `fold`, and
-    /// the creases from it (the module docs).
-    pub(crate) fn on_fold(&self, state: &State, fold: Point) -> Result<OnFold, Refused> {
-        let run = edge_run(state, self.edge)?;
+    /// The swivel on a folded edge through the sheet point `fold`, compiled
+    /// the way `direction` asks (the module docs). An edge laid onto a line:
+    /// its one candidate, compiled or refused. One line onto another: of
+    /// every candidate and reading that compiles, the best ranked
+    /// ([`rank`]), the first among equals; when none compiles, the first
+    /// candidate with its refusal.
+    pub(crate) fn resolve_on_fold(
+        &self,
+        state: &State,
+        fold: Point,
+        direction: Direction,
+    ) -> Result<Resolved, Refused> {
+        let candidates = self.on_fold(state, fold)?;
+        if !self.line_onto_line {
+            let built = candidates
+                .into_iter()
+                .next()
+                .ok_or_else(|| internal("a swivel on a folded edge with no candidate"))?;
+            let compiled = compile_reading(state, &built, direction, self.kind);
+            return Ok(Resolved { built, compiled });
+        }
+        Candidates::compile(state, candidates, direction, self.kind).resolved(state, direction)
+    }
+
+    /// The swivels on the folded edge through the sheet point `fold` to
+    /// compile, in order (the module docs): an edge laid onto a line, on its
+    /// wedge, at the first crossing that makes one; one line onto another,
+    /// at the crossing nearest the pivot, on the wedge and then the strip.
+    /// Never empty.
+    fn on_fold(&self, state: &State, fold: Point) -> Result<Vec<OnFold>, Refused> {
+        let run = if self.line_onto_line {
+            line_run(state, self.edge)?
+        } else {
+            edge_run(state, self.edge)?
+        };
         let edge_faces = run.faces.clone();
         let [e1, e2] = run.ends;
         let edge = Line::from_points(e1, e2).ok_or_else(|| internal("an edge has no length"))?;
@@ -219,7 +437,9 @@ impl SwivelByEdge {
         let target = Line::new(self.target.n, self.target.d)
             .filter(|t| t.d.is_finite())
             .ok_or_else(parallel)?;
-        let meet = edge.intersect(&target).ok_or_else(parallel)?;
+        let (meet, folds) = fold_lines(&edge, &target)
+            .filter(|(meet, _)| meet.is_some() || self.line_onto_line)
+            .ok_or_else(parallel)?;
 
         // The folded edge: the folded crease through the sheet point, run
         // on straight.
@@ -251,18 +471,18 @@ impl SwivelByEdge {
             })
         };
 
-        // Where each bisector crosses the run: inside it, away from its
+        // Where each fold line crosses the run: inside it, away from its
         // physical ends, or exactly at one of them (the module docs, "At the
-        // folded edge's end"); one inside first, then the one nearer the
-        // pivot. An exact flat-precrease subdivision is not a physical end. A
-        // nearby miss still obeys MIN_FEATURE.
-        let (ue, ut) = (edge.direction(), target.direction());
+        // folded edge's end"); for an edge, one inside first, then the one
+        // nearer the pivot; for a line, the one nearer the pivot. An exact
+        // flat-precrease subdivision is not a physical end. A nearby miss
+        // still obeys MIN_FEATURE.
+        let ue = edge.direction();
         let geometry = state.geometry();
         let topology = state.topology();
         let images = &geometry.vertex_images;
-        let crossing = |d: Point| -> Option<(Point, usize, bool)> {
-            let bisector = Line::from_point_direction(meet, unit(d)?)?;
-            let v = bisector.intersect(&fold_line)?;
+        let crossing = |fold_by: &Line| -> Option<Crossing> {
+            let v = fold_by.intersect(&fold_line)?;
             let end = [h1, h2]
                 .into_iter()
                 .find(|e| (v[0] - e[0]).hypot(v[1] - e[1]) <= TOL);
@@ -282,19 +502,38 @@ impl SwivelByEdge {
                 (inside || at_vertex).then_some((v, k, end.is_some()))
             })
         };
-        let mut crossings: Vec<(Point, usize, bool)> = [
-            [ue[0] + ut[0], ue[1] + ut[1]],
-            [ue[0] - ut[0], ue[1] - ut[1]],
-        ]
-        .into_iter()
-        .filter_map(crossing)
-        .collect();
-        crossings.sort_by(|(p, _, p_end), (q, _, q_end)| {
-            let off = |v: &Point| (v[0] - self.pivot[0]).hypot(v[1] - self.pivot[1]);
-            p_end.cmp(q_end).then(off(p).total_cmp(&off(q)))
+        let mut crossings: Vec<(Line, Crossing)> = folds
+            .into_iter()
+            .filter_map(|fold_by| crossing(&fold_by).map(|c| (fold_by, c)))
+            .collect();
+        let off = |v: &Point| (v[0] - self.pivot[0]).hypot(v[1] - self.pivot[1]);
+        crossings.sort_by(|(_, (p, _, p_end)), (_, (q, _, q_end))| {
+            let ends = if self.line_onto_line {
+                std::cmp::Ordering::Equal
+            } else {
+                p_end.cmp(q_end)
+            };
+            ends.then(off(p).total_cmp(&off(q)))
         });
-        let swivel_at = |(vertex, k, at_end): (Point, usize, bool)| -> Result<OnFold, Refused> {
-            if edge.distance_to_point(vertex) < MIN_FEATURE {
+        let lines = Lines {
+            edge: &edge,
+            ue,
+            ends: [e1, e2],
+            meet,
+            fold_line: &fold_line,
+            run: [h1, h2],
+            clicked: state.resolve_point(self.edge),
+            edge_faces: &edge_faces,
+        };
+        let swivel_at = |fold_by: &Line,
+                         (vertex, k, at_end): Crossing,
+                         edge_on: SwivelEdgeOn|
+         -> Result<OnFold, Refused> {
+            // One line onto another may meet it where the creases do;
+            // otherwise the vertex lies off the edge's line.
+            let at_vertex = self.line_onto_line
+                && meet.is_some_and(|m| (m[0] - vertex[0]).hypot(m[1] - vertex[1]) < MIN_FEATURE);
+            if !at_vertex && edge.distance_to_point(vertex) < MIN_FEATURE {
                 return Err(FoldRefusal::SwivelPivotOnEdge {
                     faces: edge_faces.clone(),
                 }
@@ -304,24 +543,38 @@ impl SwivelByEdge {
                 [a, b] => [a, b],
                 _ => return Err(internal("a folded crease does not join two faces")),
             };
-
-            // The edge's half-line from the meeting point that moves: inside
-            // a run, the one on the vertex's side; at an end, where all of the
-            // run opens, the one on the run's side of the swivel crease.
-            let s_line = Line::from_points(meet, vertex).ok_or_else(missed)?;
-            let toward_vertex = dot(sub(vertex, meet), ue) > 0.0;
-            let es = if at_end {
-                let far_end = if (vertex[0] - h1[0]).hypot(vertex[1] - h1[1]) <= TOL {
-                    h2
+            // The side of the folded edge its two layers lie on.
+            let paper = convex::centroid(&geometry.images[faces[0]])
+                .ok_or_else(|| internal("a layer has no centroid"))?;
+            let paper_side = Side::of_point(&fold_line, paper).ok_or_else(missed)?;
+            let into_paper = |d: Point| {
+                if Side::of_point(&fold_line, add(vertex, d)) == Some(paper_side) {
+                    d
                 } else {
-                    h1
-                };
-                let run_side = Side::of_point(&s_line, far_end).ok_or_else(missed)?;
-                Side::of_point(&s_line, [meet[0] + ue[0], meet[1] + ue[1]]) == Some(run_side)
-            } else {
-                toward_vertex
+                    neg(d)
+                }
             };
-            let es = if es { ue } else { [-ue[0], -ue[1]] };
+            let hd = fold_line.direction();
+            let at = Crossed {
+                fold_by,
+                vertex,
+                at_end,
+                at_vertex,
+                paper: into_paper([-hd[1], hd[0]]),
+            };
+            let shape = match edge_on {
+                SwivelEdgeOn::Wedge => lines.on_wedge(&at, into_paper, &missed, &named_faces)?,
+                SwivelEdgeOn::Strip => lines.on_strip(&at, into_paper, &missed, &named_faces)?,
+            };
+            let Shape {
+                meet,
+                es,
+                opens,
+                stays,
+                swivel,
+                second,
+                mirror,
+            } = shape;
             let along = |p: Point| dot(sub(p, meet), es);
             let at = |s: f64| [meet[0] + s * es[0], meet[1] + s * es[1]];
             let foot = at(along(vertex));
@@ -330,46 +583,11 @@ impl SwivelByEdge {
             } else {
                 (e2, e1)
             };
-
-            // The swivel crease into the paper: the side of the folded edge
-            // its two layers lie on.
-            let paper = convex::centroid(&geometry.images[faces[0]])
-                .ok_or_else(|| internal("a layer has no centroid"))?;
-            let paper_side = Side::of_point(&fold_line, paper).ok_or_else(missed)?;
-            let sd = s_line.direction();
-            let tip = [vertex[0] + sd[0], vertex[1] + sd[1]];
-            let swivel = if Side::of_point(&fold_line, tip) == Some(paper_side) {
-                sd
-            } else {
-                [-sd[0], -sd[1]]
-            };
-            // The folded edge's half on the side of the swivel crease the edge
-            // that moves lies on.
-            let hd = fold_line.direction();
-            let edge_side = Side::of_point(&s_line, at(1.0)).ok_or_else(missed)?;
-            let (opens, stays) = if Side::of_point(&s_line, [vertex[0] + hd[0], vertex[1] + hd[1]])
-                == Some(edge_side)
-            {
-                (hd, [-hd[0], -hd[1]])
-            } else {
-                ([-hd[0], -hd[1]], hd)
-            };
-            let alpha = angle_between(opens, swivel);
-            if alpha.abs() >= std::f64::consts::FRAC_PI_2 - 1e-9 {
-                return Err(FoldRefusal::SwivelFoldWide {
-                    faces: named_faces.clone(),
-                }
-                .into());
-            }
-            // The folded edge's half reflected in the swivel crease.
-            let c = 2.0 * dot(opens, swivel);
-            let second = unit([c * swivel[0] - opens[0], c * swivel[1] - opens[1]])
-                .ok_or_else(|| internal("a swivel crease has no direction"))?;
-            let rotation = wrap(2.0 * alpha);
+            let rotation = wrap(2.0 * angle_between(opens, swivel));
             // Where the edge lies once folded: its part from the meeting point
-            // (or its near end) on, reflected in the swivel crease.
+            // (or its near end) on, reflected in the crease it folds across.
             let near_start = if along(near) <= 0.0 { meet } else { near };
-            let landed = vec![[s_line.reflect_point(near_start), s_line.reflect_point(far)]];
+            let landed = vec![[mirror.reflect_point(near_start), mirror.reflect_point(far)]];
             Ok(OnFold {
                 pivot: self.pivot,
                 fan: FoldFan {
@@ -396,25 +614,429 @@ impl SwivelByEdge {
                 target,
                 rotation,
                 landed,
+                edge_on,
             })
         };
-        // The first crossing that makes a swivel at all: one too steep, say,
-        // gives way to the next. When none does, the first one's refusal.
         let mut refused = None;
-        for crossing in crossings {
-            match swivel_at(crossing) {
-                Ok(built) => return Ok(built),
-                Err(refusal) => {
-                    refused.get_or_insert(refusal);
+        if !self.line_onto_line {
+            // The first crossing that makes a swivel at all: one too steep,
+            // say, gives way to the next. When none does, the first one's
+            // refusal.
+            for (fold_by, crossing) in crossings {
+                match swivel_at(&fold_by, crossing, SwivelEdgeOn::Wedge) {
+                    Ok(built) => return Ok(vec![built]),
+                    Err(refusal) => {
+                        refused.get_or_insert(refusal);
+                    }
+                }
+            }
+            return Err(refused.unwrap_or_else(missed));
+        }
+        // One line onto another: the crossing nearest the pivot, through
+        // each fold line that crosses there (both, where the lines meet on
+        // the folded edge), on the wedge and then on the strip.
+        let nearest = crossings.first().map(|(_, (v, _, _))| *v);
+        let here: Vec<&(Line, Crossing)> = crossings
+            .iter()
+            .filter(|(_, (v, _, _))| {
+                nearest.is_some_and(|n| (v[0] - n[0]).hypot(v[1] - n[1]) < MIN_FEATURE)
+            })
+            .collect();
+        let mut built = Vec::new();
+        for edge_on in [SwivelEdgeOn::Wedge, SwivelEdgeOn::Strip] {
+            for (fold_by, crossing) in &here {
+                match swivel_at(fold_by, *crossing, edge_on) {
+                    Ok(b) => built.push(b),
+                    Err(refusal) => {
+                        refused.get_or_insert(refusal);
+                    }
                 }
             }
         }
-        Err(refused.unwrap_or_else(missed))
+        if built.is_empty() {
+            return Err(refused.unwrap_or_else(missed));
+        }
+        Ok(built)
     }
 }
 
-/// Where the swivelling wedge's own paper runs along the edge's line, past
-/// where it meets the target: the stretch of block `near`'s sides on that
+/// Whether the part that moves the line carries the clicked crease itself:
+/// some of its paper is a face the clicked line bounds.
+fn carries_clicked(built: &OnFold, compiled: &FoldCompiled) -> bool {
+    let moving = compiled.wedges.iter().position(|&w| w == built.moving());
+    let c = &compiled.compiled;
+    moving.is_some()
+        && (0..c.scoring.faces.len()).any(|p| {
+            c.block_of[p] == moving && built.edge_faces_positions.contains(&c.scoring.old[p])
+        })
+}
+
+/// A swivel on a folded edge as one candidate built it, and what compiling
+/// it the asked way gave.
+pub(crate) struct Resolved {
+    built: OnFold,
+    compiled: Result<FoldCompiled, Refused>,
+}
+
+/// One line onto another's candidates at a crossing
+/// (`SwivelByEdge::on_fold`), each of their readings compiled
+/// ([`compile_layer`]). Whether a reading lands, and where it lays the line,
+/// is the same either way: the way only orders the paper
+/// (`super::folded_swivel`'s `finish`) and ranks the reading ([`rank`]). So
+/// one compile answers both ways (`State::swivel_sites`).
+struct Candidates {
+    candidates: Vec<OnFold>,
+    /// Every reading that lands, in the order tried: its candidate, by
+    /// index, and what it compiled.
+    lands: Vec<(usize, FoldCompiled)>,
+    /// The first candidate's refusal: what is said when none lands.
+    first: Option<Refused>,
+}
+
+impl Candidates {
+    fn compile(
+        state: &State,
+        candidates: Vec<OnFold>,
+        direction: Direction,
+        kind: SwivelKind,
+    ) -> Self {
+        let mut lands = Vec::new();
+        let mut first = None;
+        for (c, built) in candidates.iter().enumerate() {
+            let mut stays = false;
+            let mut refused = None;
+            for layer in built.readings(state) {
+                match compile_layer(state, built, layer, direction, kind) {
+                    LayerCompiled::Lands(compiled) => lands.push((c, *compiled)),
+                    LayerCompiled::Stays => stays = true,
+                    LayerCompiled::Refused(r) => {
+                        refused.get_or_insert(r);
+                    }
+                }
+            }
+            if first.is_none() {
+                first = Some(if stays {
+                    edge_stays(built)
+                } else {
+                    refused.unwrap_or_else(|| internal("a folded edge with no layers"))
+                });
+            }
+        }
+        Self {
+            candidates,
+            lands,
+            first,
+        }
+    }
+
+    /// The reading `direction` folds, by its index in `lands`: the best
+    /// ranked ([`rank`]), the first among equals.
+    fn best(&self, state: &State, direction: Direction) -> Option<usize> {
+        let mut best: Option<(u8, usize)> = None;
+        for (k, (c, compiled)) in self.lands.iter().enumerate() {
+            let ranked = rank(state, &self.candidates[*c], compiled, direction);
+            if best.is_none_or(|(b, _)| ranked > b) {
+                best = Some((ranked, k));
+            }
+        }
+        best.map(|(_, k)| k)
+    }
+
+    /// The swivel `direction` folds: its best reading, else the first
+    /// candidate with its refusal.
+    fn resolved(mut self, state: &State, direction: Direction) -> Result<Resolved, Refused> {
+        if let Some(k) = self.best(state, direction) {
+            let (c, compiled) = self.lands.swap_remove(k);
+            return Ok(Resolved {
+                built: self.candidates.swap_remove(c),
+                compiled: Ok(compiled),
+            });
+        }
+        let none = || internal("a swivel on a folded edge with no candidate");
+        let refusal = self.first.ok_or_else(none)?;
+        let built = self.candidates.into_iter().next().ok_or_else(none)?;
+        Ok(Resolved {
+            built,
+            compiled: Err(refusal),
+        })
+    }
+}
+
+/// `compiled` prepared ([`Compiled::prepare`]): from `base`, the same
+/// reading prepared another way, when there is one, placed again
+/// ([`Compiled::prepare_from`]); otherwise prepared, and kept as `base`.
+/// Whether it lands does not depend on the way, so neither does a refusal.
+fn placed_way(
+    state: &State,
+    compiled: &Compiled,
+    base: &mut Option<Result<Prepared, FoldRefusal>>,
+) -> Result<Prepared, FoldRefusal> {
+    match base {
+        Some(Ok(base)) => Ok(compiled.prepare_from(state, base)),
+        Some(Err(refusal)) => Err(refusal.clone()),
+        None => base.insert(compiled.prepare(state)).clone(),
+    }
+}
+
+/// The two lines and the folded edge, as a crossing reads them.
+struct Lines<'a> {
+    edge: &'a Line,
+    ue: Point,
+    /// The edge's run's two ends.
+    ends: [Point; 2],
+    /// Where the edge's line meets the target; None when they are parallel.
+    meet: Option<Point>,
+    fold_line: &'a Line,
+    /// The folded edge's run.
+    run: [Point; 2],
+    /// Where the edge was clicked, in the model frame.
+    clicked: Option<Point>,
+    edge_faces: &'a [FaceId],
+}
+
+/// A fold line's crossing of the folded edge.
+struct Crossed<'a> {
+    fold_by: &'a Line,
+    vertex: Point,
+    at_end: bool,
+    /// The edge's line and the target meet there too.
+    at_vertex: bool,
+    /// A unit normal to the folded edge, into its layers' paper.
+    paper: Point,
+}
+
+/// What a crossing makes: where the edge's moving part starts and which way
+/// it runs (`eₛ`), the two halves of the folded edge, the swivel's two
+/// creases and the one the edge folds across.
+struct Shape {
+    meet: Point,
+    es: Point,
+    opens: Point,
+    stays: Point,
+    swivel: Point,
+    second: Point,
+    mirror: Line,
+}
+
+impl Lines<'_> {
+    /// The edge does not lie on the part that would lay it on the target.
+    fn stays(&self) -> Refused {
+        FoldRefusal::SwivelEdgeStays {
+            faces: self.edge_faces.to_vec(),
+        }
+        .into()
+    }
+
+    /// The run's far end from a vertex at one of its ends.
+    fn far_end(&self, vertex: Point) -> Point {
+        let [h1, h2] = self.run;
+        if (vertex[0] - h1[0]).hypot(vertex[1] - h1[1]) <= TOL {
+            h2
+        } else {
+            h1
+        }
+    }
+
+    /// The edge's half-line from `from` toward where it was clicked; when
+    /// it was clicked there, toward its run's farther end.
+    fn toward_clicked(&self, from: Point) -> Point {
+        let ue = self.ue;
+        let reach = |p: Point| dot(sub(p, from), ue);
+        let toward = self
+            .clicked
+            .map(reach)
+            .filter(|t| t.abs() > MIN_FEATURE)
+            .unwrap_or_else(|| {
+                let [a, b] = self.ends.map(reach);
+                if a.abs() >= b.abs() { a } else { b }
+            });
+        if toward >= 0.0 { ue } else { neg(ue) }
+    }
+
+    /// The edge on the edge layer's wedge, folding across the swivel
+    /// crease: the fold line is `s` (the module docs).
+    fn on_wedge(
+        &self,
+        at: &Crossed,
+        into_paper: impl Fn(Point) -> Point,
+        missed: &impl Fn() -> Refused,
+        named_faces: &[FaceId],
+    ) -> Result<Shape, Refused> {
+        let ue = self.ue;
+        let vertex = at.vertex;
+        let s_line = match self.meet {
+            Some(meet) if !at.at_vertex => Line::from_points(meet, vertex).ok_or_else(missed)?,
+            _ => *at.fold_by,
+        };
+        let swivel = into_paper(s_line.direction());
+        // The edge's half-line that moves, from where it starts moving:
+        // inside a run, the one on the vertex's side; at an end, where all of
+        // the run opens, the one on the run's side of the swivel crease. Where
+        // the lines meet at the vertex, the one clicked; along a parallel
+        // edge, from where it crosses the folded edge, into the paper.
+        let (meet, es) = match self.meet {
+            None => {
+                let meet = self.edge.intersect(self.fold_line).ok_or_else(missed)?;
+                (meet, if dot(ue, swivel) >= 0.0 { ue } else { neg(ue) })
+            }
+            Some(meet) => {
+                let meet = if at.at_vertex { vertex } else { meet };
+                let es = if at.at_end {
+                    let run_side =
+                        Side::of_point(&s_line, self.far_end(vertex)).ok_or_else(missed)?;
+                    let on_run = Side::of_point(&s_line, add(meet, ue)) == Some(run_side);
+                    if on_run { ue } else { neg(ue) }
+                } else if at.at_vertex {
+                    self.toward_clicked(vertex)
+                } else if dot(sub(vertex, meet), ue) > 0.0 {
+                    ue
+                } else {
+                    neg(ue)
+                };
+                (meet, es)
+            }
+        };
+        // The folded edge's half on the side of the swivel crease the edge
+        // that moves lies on.
+        let hd = self.fold_line.direction();
+        let edge_side = Side::of_point(&s_line, add(meet, es)).ok_or_else(missed)?;
+        let (opens, stays) = if Side::of_point(&s_line, add(vertex, hd)) == Some(edge_side) {
+            (hd, neg(hd))
+        } else {
+            (neg(hd), hd)
+        };
+        let alpha = angle_between(opens, swivel);
+        if alpha.abs() >= std::f64::consts::FRAC_PI_2 - 1e-9 {
+            return Err(FoldRefusal::SwivelFoldWide {
+                faces: named_faces.to_vec(),
+            }
+            .into());
+        }
+        // Where the lines meet at the vertex, the half that moves lies in
+        // `D`, from `h₋` (the folded edge itself) up to `s`. Both turns are
+        // read toward the paper, which can lie either way round `h₋`.
+        if at.at_vertex {
+            let wedge = turn_from(opens, at.paper, swivel);
+            let turn = turn_from(opens, at.paper, es);
+            if !(-ALONG..wedge - ALONG).contains(&turn) {
+                return Err(self.stays());
+            }
+        }
+        // The folded edge's half reflected in the swivel crease.
+        let c = 2.0 * dot(opens, swivel);
+        let second = unit([c * swivel[0] - opens[0], c * swivel[1] - opens[1]])
+            .ok_or_else(|| internal("a swivel crease has no direction"))?;
+        Ok(Shape {
+            meet,
+            es,
+            opens,
+            stays,
+            swivel,
+            second,
+            mirror: s_line,
+        })
+    }
+
+    /// The edge on the other layer's strip, folding across its second
+    /// crease: the fold line is `s′`, and the swivel crease halves the angle
+    /// from the half of the folded edge that opens to it (the module docs,
+    /// "One line onto another").
+    fn on_strip(
+        &self,
+        at: &Crossed,
+        into_paper: impl Fn(Point) -> Point,
+        missed: &impl Fn() -> Refused,
+        named_faces: &[FaceId],
+    ) -> Result<Shape, Refused> {
+        let ue = self.ue;
+        let vertex = at.vertex;
+        let second_line = *at.fold_by;
+        let second = into_paper(second_line.direction());
+        // The edge's half-line that moves: at an end, the one on the run's
+        // side of the second crease; else the one clicked, from where the
+        // lines meet; along a parallel edge, into the paper.
+        let es = match self.meet {
+            None => {
+                if dot(ue, second) >= 0.0 {
+                    ue
+                } else {
+                    neg(ue)
+                }
+            }
+            Some(meet) => {
+                let meet = if at.at_vertex { vertex } else { meet };
+                if at.at_end {
+                    let run_side =
+                        Side::of_point(&second_line, self.far_end(vertex)).ok_or_else(missed)?;
+                    let on_run = Side::of_point(&second_line, add(meet, ue)) == Some(run_side);
+                    if on_run { ue } else { neg(ue) }
+                } else {
+                    self.toward_clicked(meet)
+                }
+            }
+        };
+        // The half of the folded edge that opens: on the strip's side of the
+        // second crease, the side the edge's moving part lies on.
+        let probe = match self.meet {
+            Some(meet) if !at.at_vertex => add(meet, es),
+            Some(_) => add(vertex, es),
+            None => self.ends[0],
+        };
+        let hd = self.fold_line.direction();
+        let edge_side = Side::of_point(&second_line, probe).ok_or_else(missed)?;
+        let (opens, stays) = if Side::of_point(&second_line, add(vertex, hd)) == Some(edge_side) {
+            (hd, neg(hd))
+        } else {
+            (neg(hd), hd)
+        };
+        let swivel = unit(add(opens, second)).ok_or_else(missed)?;
+        let alpha = angle_between(opens, swivel);
+        if alpha.abs() >= std::f64::consts::FRAC_PI_2 - 1e-9 {
+            return Err(FoldRefusal::SwivelFoldWide {
+                faces: named_faces.to_vec(),
+            }
+            .into());
+        }
+        // Where the lines meet at the vertex, the half that moves lies on
+        // the strip, from `s` (a line along it, the strip's edge) up to
+        // `s′`, and lands on the paper's side of the folded edge: of the two
+        // bisectors there, the one that lays it on the target's half over
+        // the layers. Every turn is read toward the paper, which can lie
+        // either way round `h₋`.
+        if at.at_vertex {
+            let strip = turn_from(opens, at.paper, swivel);
+            let turn = turn_from(opens, at.paper, es);
+            let c = 2.0 * dot(es, second);
+            let lands = [c * second[0] - es[0], c * second[1] - es[1]];
+            let lands_turn = turn_from(opens, at.paper, lands);
+            if !(strip - ALONG..2.0 * strip - ALONG).contains(&turn)
+                || !(ALONG..std::f64::consts::PI - ALONG).contains(&lands_turn)
+            {
+                return Err(self.stays());
+            }
+        }
+        let s_line = Line::from_point_direction(vertex, swivel).ok_or_else(missed)?;
+        let meet = match self.meet {
+            Some(_) if at.at_vertex => vertex,
+            Some(meet) => meet,
+            // Along a parallel edge, the moving part starts where the edge
+            // crosses the swivel crease.
+            None => self.edge.intersect(&s_line).ok_or_else(missed)?,
+        };
+        Ok(Shape {
+            meet,
+            es,
+            opens,
+            stays,
+            swivel,
+            second,
+            mirror: second_line,
+        })
+    }
+}
+
+/// Where the moving wedge's own paper runs along the edge's line, past
+/// where it meets the target: the stretch of block `moving`'s sides on that
 /// line, as distances along `eₛ` from the meeting point. None when it has no
 /// side there, so nothing it carries lands on the target.
 ///
@@ -427,14 +1049,14 @@ fn edge_reach(
     built: &OnFold,
     scoring: &Scoring,
     block_of: &[Option<usize>],
-    near: usize,
+    moving: usize,
 ) -> Option<[f64; 2]> {
     let geometry = state.geometry();
     let line = Line::from_points(built.edge[0], built.edge[1])?;
     let along = |p: Point| dot(sub(p, built.meet), built.along);
     let mut reach: Option<[f64; 2]> = None;
     for (p, face) in scoring.faces.iter().enumerate() {
-        if block_of[p] != Some(near) {
+        if block_of[p] != Some(moving) {
             continue;
         }
         let isometry = geometry.isometries[scoring.old[p]];
@@ -487,6 +1109,69 @@ fn edge_moves_past_meeting(
     })
 }
 
+/// One reading compiled, the edge layer `layer`: what lands the edge on the
+/// target, what compiles with the edge staying, or a refusal.
+enum LayerCompiled {
+    Lands(Box<FoldCompiled>),
+    Stays,
+    Refused(Refused),
+}
+
+fn compile_layer(
+    state: &State,
+    built: &OnFold,
+    layer: usize,
+    direction: Direction,
+    kind: SwivelKind,
+) -> LayerCompiled {
+    match compile(state, &built.fan, layer, direction, kind) {
+        Ok(compiled)
+            if compiled.stacked
+                && edge_moves_past_meeting(
+                    state,
+                    built,
+                    &compiled.compiled.scoring,
+                    &compiled.compiled.block_of,
+                ) =>
+        {
+            LayerCompiled::Refused(
+                FoldRefusal::FanRayBlocked {
+                    faces: built.edge_faces.clone(),
+                }
+                .into(),
+            )
+        }
+        Ok(mut compiled) => {
+            compiled.reach = compiled
+                .wedges
+                .iter()
+                .position(|&w| w == built.moving())
+                .and_then(|moving| {
+                    edge_reach(
+                        state,
+                        built,
+                        &compiled.compiled.scoring,
+                        &compiled.compiled.block_of,
+                        moving,
+                    )
+                });
+            if compiled.reach.is_some() {
+                LayerCompiled::Lands(Box::new(compiled))
+            } else {
+                LayerCompiled::Stays
+            }
+        }
+        Err(refused) => LayerCompiled::Refused(refused),
+    }
+}
+
+fn edge_stays(built: &OnFold) -> Refused {
+    FoldRefusal::SwivelEdgeStays {
+        faces: built.edge_faces.clone(),
+    }
+    .into()
+}
+
 /// The reading that lands the edge on the target, compiled. Otherwise, when
 /// a reading compiled, its edge stays (`swivel_edge_stays`); when none did,
 /// the first reading's refusal.
@@ -497,50 +1182,34 @@ fn compile_reading(
     kind: SwivelKind,
 ) -> Result<FoldCompiled, Refused> {
     let mut first: Option<Refused> = None;
-    let mut compiled_any = false;
-    for layer in built.readings() {
-        match compile(state, &built.fan, layer, direction, kind) {
-            Ok(compiled)
-                if compiled.stacked
-                    && edge_moves_past_meeting(
-                        state,
-                        built,
-                        &compiled.compiled.scoring,
-                        &compiled.compiled.block_of,
-                    ) =>
-            {
-                first.get_or_insert(
-                    FoldRefusal::FanRayBlocked {
-                        faces: built.edge_faces.clone(),
-                    }
-                    .into(),
-                );
-            }
-            Ok(mut compiled) => {
-                compiled.reach = edge_reach(
-                    state,
-                    built,
-                    &compiled.compiled.scoring,
-                    &compiled.compiled.block_of,
-                    0,
-                );
-                if compiled.reach.is_some() {
-                    return Ok(compiled);
-                }
-                compiled_any = true;
-            }
-            Err(refused) => {
+    let mut stays = false;
+    for layer in built.readings(state) {
+        match compile_layer(state, built, layer, direction, kind) {
+            LayerCompiled::Lands(compiled) => return Ok(*compiled),
+            LayerCompiled::Stays => stays = true,
+            LayerCompiled::Refused(refused) => {
                 first.get_or_insert(refused);
             }
         }
     }
-    if compiled_any {
-        return Err(FoldRefusal::SwivelEdgeStays {
-            faces: built.edge_faces.clone(),
-        }
-        .into());
+    if stays {
+        return Err(edge_stays(built));
     }
     Err(first.unwrap_or_else(|| internal("a folded edge with no layers")))
+}
+
+/// How well a compiled reading of one line onto another fits what was
+/// clicked, best highest: the part that moves carries the very crease
+/// clicked, not another layer's along the same line (a line precreased
+/// through every layer lies on both parts); and the other layer lies on the
+/// direction's side of the edge's, as a swivel's does (the module docs), not
+/// the edge layer folding toward it — a larger turn of the paper behind.
+fn rank(state: &State, built: &OnFold, compiled: &FoldCompiled, direction: Direction) -> u8 {
+    let id = |f: usize| state.faces()[f].id;
+    let toward = state
+        .above(id(compiled.other_layer), id(compiled.edge_layer))
+        .is_some_and(|above| above == (direction == Direction::Valley));
+    2 * u8::from(carries_clicked(built, compiled)) + u8::from(toward)
 }
 
 /// How far a crease runs along `u` from `from` before `to`, and where the
@@ -563,19 +1232,18 @@ impl State {
         op: &SwivelByEdge,
         fold: Point,
     ) -> Result<SwivelEdgeAnalysis, Refused> {
-        let built = op.on_fold(self, fold)?;
         let direction = self.view().model_direction(op.direction);
+        let Resolved { built, compiled } = op.resolve_on_fold(self, fold, direction)?;
         let given = match op.direction {
             Direction::Valley => Letter::Valley,
             Direction::Mountain => Letter::Mountain,
         };
-        let compiled = compile_reading(self, &built, direction, op.kind);
         // The layers' order as the direction names it, the nearer first;
         // the edge's layer is the first reading's when nothing compiled.
         let (edge_layer, other_layer) = match &compiled {
             Ok(c) => (c.edge_layer, c.other_layer),
             Err(_) => {
-                let first = built.readings()[0];
+                let first = built.readings(self)[0];
                 let [a, b] = built.fan.faces;
                 (first, if first == a { b } else { a })
             }
@@ -692,6 +1360,7 @@ impl State {
                 edge: built.fan.fold_run,
                 opens: [v, opens_to],
                 faces: built.fan.ids(self),
+                edge_on: built.edge_on,
             }),
         })
     }
@@ -704,16 +1373,96 @@ impl State {
         choices: &VertexChoices,
         limits: &CompletionLimits,
     ) -> Result<VertexOutcome, CompoundRefused> {
-        let built = op.on_fold(self, fold).map_err(CompoundRefused::Refused)?;
         let direction = self.view().model_direction(op.direction);
-        let reading =
-            compile_reading(self, &built, direction, op.kind).map_err(CompoundRefused::Refused)?;
+        let Resolved { built, compiled } = op
+            .resolve_on_fold(self, fold, direction)
+            .map_err(CompoundRefused::Refused)?;
+        let reading = compiled.map_err(CompoundRefused::Refused)?;
         let edge_layer = reading.edge_layer;
         reading.land(self, choices, limits, || {
+            if op.line_onto_line {
+                // The other way may fold the line on the other part.
+                return op
+                    .resolve_on_fold(self, fold, direction.opposite())
+                    .ok()
+                    .and_then(|r| r.compiled.ok())
+                    .map(|c| c.compiled);
+            }
             compile(self, &built.fan, edge_layer, direction.opposite(), op.kind)
                 .ok()
                 .map(|c| c.compiled)
         })
+    }
+
+    /// [`State::swivel_on_fold_within`] each of `ways`, a kind and a
+    /// direction as the viewer sees it in place of the op's, compiled once:
+    /// a reading lands, and lays the line, alike every way, which only
+    /// orders the paper and ranks the readings ([`Candidates`]).
+    pub(crate) fn swivel_on_fold_ways(
+        &self,
+        op: &SwivelByEdge,
+        fold: Point,
+        ways: &[(SwivelKind, Direction)],
+        choices: &VertexChoices,
+        limits: &CompletionLimits,
+    ) -> Vec<Result<VertexOutcome, CompoundRefused>> {
+        let refused_every = |refused: Refused| -> Vec<Result<VertexOutcome, CompoundRefused>> {
+            ways.iter()
+                .map(|_| Err(CompoundRefused::Refused(refused.clone())))
+                .collect()
+        };
+        let none = || internal("a swivel on a folded edge with no candidate");
+        let candidates = match op.on_fold(self, fold) {
+            Ok(candidates) => candidates,
+            Err(refused) => return refused_every(refused),
+        };
+        let asked = self.view().model_direction(op.direction);
+        // An edge laid onto a line folds its first reading that lands, the
+        // same reading every way.
+        let mut readings = if op.line_onto_line {
+            Candidates::compile(self, candidates, asked, op.kind)
+        } else {
+            let Some(built) = candidates.into_iter().next() else {
+                return refused_every(none());
+            };
+            match compile_reading(self, &built, asked, op.kind) {
+                Ok(reading) => Candidates {
+                    candidates: vec![built],
+                    lands: vec![(0, reading)],
+                    first: None,
+                },
+                Err(refused) => return refused_every(refused),
+            }
+        };
+        // Each reading scored and landed once, then only placed again: the
+        // way it folds changes its placements alone.
+        let mut prepared: Vec<Option<Result<Prepared, FoldRefusal>>> =
+            (0..readings.lands.len()).map(|_| None).collect();
+        let mut outcomes = Vec::with_capacity(ways.len());
+        for &(kind, way) in ways {
+            let direction = self.view().model_direction(way);
+            let Some(k) = readings.best(self, direction) else {
+                let refusal = readings.first.clone().unwrap_or_else(none);
+                outcomes.push(Err(CompoundRefused::Refused(refusal)));
+                continue;
+            };
+            readings.lands[k].1.set_way(self, direction, kind);
+            let reading = &readings.lands[k].1;
+            let this = placed_way(self, &reading.compiled, &mut prepared[k]);
+            let readings = &readings;
+            let prepared = &mut prepared;
+            outcomes.push(reading.land_prepared(this, choices, limits, || {
+                // The other way may fold the line on the other part.
+                let opposite = direction.opposite();
+                let Some(other) = readings.best(self, opposite) else {
+                    return false;
+                };
+                let compiled = readings.lands[other].1.compiled_way(self, opposite, kind);
+                placed_way(self, &compiled, &mut prepared[other])
+                    .is_ok_and(|p| p.complete(&[], &first(limits)).is_ok())
+            }));
+        }
+        outcomes
     }
 
     /// The picture of a swivel on a folded edge, with `landed`'s cover at
@@ -726,13 +1475,13 @@ impl State {
         fold: Point,
         landed: Option<&State>,
     ) -> Result<FoldActionGeometry, Refused> {
-        let built = op.on_fold(self, fold)?;
         let direction = self.view().model_direction(op.direction);
-        let reading = compile_reading(self, &built, direction, op.kind)?;
+        let Resolved { built, compiled } = op.resolve_on_fold(self, fold, direction)?;
+        let reading = compiled?;
         let compiled = &reading.compiled;
         let scoring = &compiled.scoring;
         let geometry = self.geometry();
-        let near = reading.wedges.iter().position(|&w| w == SwivelWedge::Near);
+        let near = reading.wedges.iter().position(|&w| w == built.moving());
         let reach: Vec<Vec<Point>> = (0..scoring.faces.len())
             .filter(|&p| near.is_some() && compiled.block_of[p] == near)
             .map(|p| {
@@ -745,7 +1494,7 @@ impl State {
                 convex::normalize(&image)
             })
             .collect();
-        let line = built.fan.swivel_line()?;
+        let line = built.mirror()?;
         let side = reach
             .iter()
             .filter_map(|image| convex::centroid(image))
@@ -772,11 +1521,221 @@ impl State {
             ActionKind::Fold,
             landed,
             Within {
-                ray: Some((built.fan.vertex, built.fan.swivel)),
+                ray: Some((built.fan.vertex, built.mirror_ray())),
                 reach: Some(&reach),
             },
         )
     }
+}
+
+impl State {
+    /// Where the line `op.edge` names, laid onto `op.target`, can swivel
+    /// (the module docs, "One line onto another"): every folded edge a line
+    /// halfway between them crosses, where a swivel compiles valley or
+    /// mountain; nearest where the lines meet first (where the line was
+    /// clicked, for parallel lines), then the smaller turn. Several folded
+    /// edges can end where the lines meet: a roof's two slopes at its apex.
+    /// Each site's `fold` names it: the op with that `fold` and
+    /// `line_onto_line` set swivels there. The op's pivot, fold and
+    /// direction are not read; whether a site lands is the landing's to say.
+    ///
+    /// `onto`, when given, is where on the target the line may land: model
+    /// frame stretches of it, the creases a tool offers. Only the sites that
+    /// lay the line on one of them some way are listed ([`lands_on`]), and a
+    /// crossing that cannot is passed over before it compiles: wherever its
+    /// paper reaches, the line's stretch past where the lines meet, laid
+    /// across the fold line, misses them all. None: anywhere on the target.
+    pub fn swivel_sites(&self, op: &SwivelByEdge, onto: Option<&[[Point; 2]]>) -> Vec<SwivelSite> {
+        let Ok(run) = line_run(self, op.edge) else {
+            return Vec::new();
+        };
+        let Some(edge) = Line::from_points(run.ends[0], run.ends[1]) else {
+            return Vec::new();
+        };
+        let Some(target) = Line::new(op.target.n, op.target.d).filter(|t| t.d.is_finite()) else {
+            return Vec::new();
+        };
+        let Some((meet, folds)) = fold_lines(&edge, &target) else {
+            return Vec::new();
+        };
+        let from = meet.or_else(|| self.resolve_point(op.edge));
+        let paper = paper_along(self, &edge);
+        let creases = self.creases();
+        let images = &self.geometry().vertex_images;
+        let mut seen = vec![false; creases.len()];
+        let mut sites: Vec<SwivelSite> = Vec::new();
+        for k in 0..creases.len() {
+            if seen[k] || !creases[k].kind.is_folded() {
+                continue;
+            }
+            seen[k] = true;
+            let [a, b] = creases[k].vertices.map(|v| self.vertices()[v.index()]);
+            let Ok(fold_run) = edge_run(self, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]) else {
+                continue;
+            };
+            for &c in &fold_run.creases {
+                seen[c] = true;
+            }
+            let [h1, h2] = fold_run.ends;
+            let Some(fold_line) = Line::from_points(h1, h2) else {
+                continue;
+            };
+            let run_length = (h2[0] - h1[0]).hypot(h2[1] - h1[1]);
+            let mut crossings: Vec<Point> = Vec::new();
+            for v in folds.iter().filter_map(|f| f.intersect(&fold_line)) {
+                let along = dot(sub(v, h1), sub(h2, h1)) / run_length;
+                let on_run = (-TOL..=run_length + TOL).contains(&along);
+                if on_run
+                    && !crossings
+                        .iter()
+                        .any(|w| (w[0] - v[0]).hypot(w[1] - v[1]) < MIN_FEATURE)
+                {
+                    crossings.push(v);
+                }
+            }
+            for (i, &v) in crossings.iter().enumerate() {
+                let gap = crossings
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != i)
+                    .map(|(_, w)| (w[0] - v[0]).hypot(w[1] - v[1]))
+                    .fold(f64::INFINITY, f64::min);
+                let Some(fold) = sheet_point_near(self, images, &fold_run.creases, v, gap) else {
+                    continue;
+                };
+                let Some(pivot) = self.resolve_point(fold) else {
+                    continue;
+                };
+                let site_op = SwivelByEdge {
+                    pivot,
+                    fold: Some(fold),
+                    line_onto_line: true,
+                    ..op.clone()
+                };
+                let Ok(candidates) = site_op.on_fold(self, fold) else {
+                    continue;
+                };
+                if onto.is_some_and(|onto| {
+                    !candidates
+                        .iter()
+                        .any(|built| built.may_land_on(&paper, onto))
+                }) {
+                    continue;
+                }
+                // Compiled once for both ways (`Candidates`); each way's
+                // reading, where it lands at this crossing.
+                let asked = self.view().model_direction(op.direction);
+                let compiled = Candidates::compile(self, candidates, asked, op.kind);
+                let ways = [Direction::Valley, Direction::Mountain].map(|way| {
+                    compiled
+                        .best(self, self.view().model_direction(way))
+                        .map(|k| &compiled.lands[k])
+                        .map(|(c, reading)| (&compiled.candidates[*c], reading))
+                        .filter(|(built, _)| {
+                            let at = built.fan.vertex;
+                            (at[0] - v[0]).hypot(at[1] - v[1]) < MIN_FEATURE
+                        })
+                });
+                let turns = ways.map(|way| way.map(|(built, _)| built.rotation.abs()));
+                let Some(rotation) = turns.iter().flatten().copied().reduce(f64::min) else {
+                    continue;
+                };
+                let landed = ways.map(|way| way.and_then(|(built, reading)| reading.landed(built)));
+                let lays = |landed: &[Point; 2]| {
+                    onto.is_none_or(|onto| onto.iter().any(|&section| lands_on(*landed, section)))
+                };
+                if !landed.iter().flatten().any(lays) {
+                    continue;
+                }
+                sites.push(SwivelSite {
+                    fold,
+                    vertex: v,
+                    compiles: turns.map(|t| t.is_some()),
+                    rotation,
+                    landed,
+                });
+            }
+        }
+        let off = |site: &SwivelSite| {
+            from.map_or(0.0, |from| {
+                (site.vertex[0] - from[0]).hypot(site.vertex[1] - from[1])
+            })
+        };
+        sites.sort_by(|p, q| {
+            let near = (off(p) - off(q)).abs() < MIN_FEATURE;
+            let by_turn = p.rotation.total_cmp(&q.rotation);
+            if near {
+                by_turn
+            } else {
+                off(p).total_cmp(&off(q))
+            }
+        });
+        sites
+    }
+}
+
+/// The paper a line has along it, in the model frame: every crease whose
+/// image lies on it.
+fn paper_along(state: &State, line: &Line) -> Vec<[Point; 2]> {
+    let images = &state.geometry().vertex_images;
+    state
+        .creases()
+        .iter()
+        .map(|c| c.vertices.map(|v| images[v.index()]))
+        .filter(|ends| ends.iter().all(|&p| line.distance_to_point(p) <= TOL))
+        .collect()
+}
+
+/// Whether a swivel that lays its line at `landed` lays it on `section`,
+/// another stretch of the target in the model frame: whether they share
+/// more than a feature's length along it (owner feedback, 2026-12-08: a line
+/// is laid on another only where their paper overlaps).
+pub fn lands_on(landed: [Point; 2], section: [Point; 2]) -> bool {
+    let (Some(line), Some(u)) = (
+        Line::from_points(landed[0], landed[1]),
+        unit(sub(landed[1], landed[0])),
+    ) else {
+        return false;
+    };
+    if section.iter().any(|&p| line.distance_to_point(p) > TOL) {
+        return false;
+    }
+    let along = |p: Point| dot(sub(p, landed[0]), u);
+    let (a, b) = (along(section[0]), along(section[1]));
+    along(landed[1]).min(a.max(b)) - a.min(b).max(0.0) > MIN_FEATURE
+}
+
+/// A sheet point on the folded edge's run whose image lies near `v`, on a
+/// crease of the run through or ending at it, nearer `v` than any other
+/// crossing (`gap` away): a point that names the crossing at `v`.
+fn sheet_point_near(
+    state: &State,
+    images: &[Point],
+    run: &[usize],
+    v: Point,
+    gap: f64,
+) -> Option<Point> {
+    run.iter().find_map(|&k| {
+        let vertices = state.creases()[k].vertices;
+        let [a, b] = vertices.map(|w| images[w.index()]);
+        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if length <= MIN_FEATURE {
+            return None;
+        }
+        let t = dot(sub(v, a), sub(b, a)) / length;
+        if !(-TOL..=length + TOL).contains(&t) {
+            return None;
+        }
+        let step = (length / 4.0).min(gap / 3.0);
+        let t = if t <= length / 2.0 {
+            t + step
+        } else {
+            t - step
+        };
+        let [sa, sb] = vertices.map(|w| state.vertices()[w.index()]);
+        let f = t / length;
+        Some([sa[0] + f * (sb[0] - sa[0]), sa[1] + f * (sb[1] - sa[1])])
+    })
 }
 
 /// The paper a swivel on a folded edge moves, by wedge, in the parent's

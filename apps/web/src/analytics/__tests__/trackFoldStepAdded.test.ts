@@ -147,6 +147,16 @@ describe('trackFoldStepAdded for a swivel', () => {
       target: 'free',
       swivel_kind: 'inside',
     });
+    // One line onto another: its target and its kind, as on a folded edge.
+    trackFoldStepAdded('swivel', {
+      vertex: { swivelForm: 'line_onto_line', target: 'crease', swivelKind: 'inside' },
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'swivel',
+      swivel_form: 'line_onto_line',
+      target: 'crease',
+      swivel_kind: 'inside',
+    });
     trackFoldStepAdded('swivel', { vertex: { swivelForm: 'edge', target: 'free' } });
     expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
       op_kind: 'swivel',

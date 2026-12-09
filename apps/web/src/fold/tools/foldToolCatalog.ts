@@ -459,8 +459,8 @@ export function foldToolDescription(t: TFunction, id: FoldToolId): string {
       );
     case 'swivel':
       return t(
-        'tools:fold.vertex.help.swivelEdge',
-        'Swivel an edge onto a line, pivoting at a point.'
+        'tools:fold.vertex.help.swivelLine',
+        'Swivel one line onto another, the paper turning about a point on a folded edge.'
       );
     case 'divide-line':
       return t(

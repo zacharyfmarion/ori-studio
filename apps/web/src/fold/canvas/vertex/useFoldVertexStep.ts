@@ -38,7 +38,11 @@ import {
   type FoldVertexIntent,
   type FoldVertexTaken,
 } from '../../tools/vertex/vertexStep';
-import { swivelPickedLanding, type FoldSwivelReachView } from '../../tools/vertex/swivelReach';
+import {
+  swivelPickedLanding,
+  swivelSiteOf,
+  type FoldSwivelReachView,
+} from '../../tools/vertex/swivelReach';
 import type { FoldPickIndex } from '../foldPicking';
 import { useFoldCompoundAsk } from '../useFoldCompoundAsk';
 import { useFoldSwivelReach } from './useFoldSwivelReach';
@@ -163,17 +167,13 @@ export function useFoldVertexStep(
   const squashOpening = compound.squashOpening ?? null;
   const swivelValleyOn = compound.swivelValleyOn ?? null;
 
-  // --- A swivel by its edge's reach from where its creases meet: what its
-  // next clicks are offered, and which ways and kinds its edge and line land.
-  // It folds the folder's way and kind whatever the reach says.
-  const reach = useFoldSwivelReach(
-    session,
-    stateKey,
-    index,
-    tools,
-    enabled && tool === 'swivel' && swivelInput !== 'valley-mountain'
-  );
+  // --- A swivel's reach from the line it moves: what its next click is
+  // offered, where it swivels onto the line clicked, and which ways and
+  // kinds land. It folds the folder's way and kind whatever the reach says.
+  const lineOntoLine = tool === 'swivel' && swivelInput !== 'valley-mountain';
+  const reach = useFoldSwivelReach(session, stateKey, index, tools, enabled && lineOntoLine);
   const landing = swivelPickedLanding(reach, picks);
+  const swivelSite = lineOntoLine ? swivelSiteOf(reach, picks) : undefined;
   const direction = vertexDirection;
   const plane = takenPlanePick(tools)?.placed;
   const swivelKind = compound.swivelKind ?? 'open';
@@ -197,6 +197,7 @@ export function useFoldVertexStep(
             swivelTarget,
             swivelInput,
             ...(tool === 'swivel' ? swivelLines : {}),
+            ...(lineOntoLine ? { swivelSite } : {}),
             ...(tool === 'squash'
               ? {
                   squashHinge: squashHinge ?? 'folded',
@@ -216,6 +217,8 @@ export function useFoldVertexStep(
       petalHinge,
       swivelTarget,
       swivelInput,
+      lineOntoLine,
+      swivelSite,
       squashHinge,
       line,
       swivelLines,
@@ -355,7 +358,10 @@ export function useFoldVertexStep(
   // A swivel on a folded edge's kind folded, and the ways that land of it.
   const kind = chosen?.kind ?? null;
   const askedKind = base && isFoldedSwivelOp(base) ? swivelKindOf(base) : null;
+  // One line onto another lands each way at a site of its own: the ways are
+  // its reach's, over every site, not only the one it folds at.
   const directions =
+    (lineOntoLine ? landing?.directions : null) ??
     (ways && kind && askedKind ? swivelDirectionsOf(ways, kind, askedKind) : null) ??
     ways?.directions ??
     landing?.directions ??

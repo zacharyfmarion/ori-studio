@@ -300,7 +300,7 @@ describe('foldRailGroups', () => {
       'Petal fold - Lift a flap’s lower point along a hinge while its sides fold in along two kite creases.'
     );
     expect(foldRailTooltip(item(groups, 'swivel'), undefined)).toBe(
-      'Swivel fold - Swivel an edge onto a line, pivoting at a point.'
+      'Swivel fold - Swivel one line onto another, the paper turning about a point on a folded edge.'
     );
     // A squash locates no line: no line mode is what the canvas is doing.
     expect(
@@ -389,7 +389,7 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
 
 describe('swivel line toolbar', () => {
   it('highlights the chosen line mode only for a swivel by its valley and mountain', () => {
-    for (const swivelInput of ['edge', 'valley-mountain'] as const) {
+    for (const swivelInput of ['line', 'valley-mountain'] as const) {
       const groups = foldRailGroups(
         t,
         view({ tool: 'swivel', lineMode: 'axiom-1', construction: { swivelInput } }),

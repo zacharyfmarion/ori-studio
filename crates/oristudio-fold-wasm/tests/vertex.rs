@@ -12,7 +12,7 @@
 use oristudio_fold::random::{self, Rng};
 use oristudio_fold::{PlainFold, Seed, Sheet, StartSide, State};
 use oristudio_fold_wasm::bridge::Bridge;
-use oristudio_fold_wasm::ops_squash_family::Pending;
+use oristudio_fold_wasm::ops_squash_family::{Pending, SwivelSites};
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Op, Outcome, Paper};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1005,6 +1005,7 @@ fn a_swivel_by_its_edge_lands_through_the_bridge() {
         direction: oristudio_fold::Direction::Valley,
         fold: None,
         kind: oristudio_fold::SwivelKind::Open,
+        line_onto_line: false,
     };
     let engine = match bridge
         .flat_state(parent)
@@ -1252,6 +1253,7 @@ fn a_swivel_on_a_folded_edge_lands_through_the_bridge() {
         direction: oristudio_fold::Direction::Valley,
         fold: Some(fold),
         kind: oristudio_fold::SwivelKind::Open,
+        line_onto_line: false,
     };
     let engine =
         match parent_state.swivel_by_edge(&engine_op, &oristudio_fold::VertexChoices::default()) {
@@ -1328,6 +1330,7 @@ fn an_inside_swivel_on_a_folded_edge_lands_through_the_bridge() {
         direction: oristudio_fold::Direction::Valley,
         fold: Some(fold),
         kind: oristudio_fold::SwivelKind::Inside,
+        line_onto_line: false,
     };
     let engine =
         match parent_state.swivel_by_edge(&engine_op, &oristudio_fold::VertexChoices::default()) {
@@ -1443,6 +1446,160 @@ fn a_swivel_on_a_folded_edge_is_refused_by_code_or_thrown() {
         bridge.apply(diagonal, &op(unseeded), &Choices::default()),
         Err(BridgeError::InvalidInput(_))
     ));
+}
+
+/// One line laid onto another through the bridge (`lineOntoLine`): asked
+/// where the kite's lower-left edge can swivel onto the centre line, the
+/// bridge answers sites on folded edges, and the first that lands valley
+/// lands what Abrashi's swivel of that edge onto that line does. The call
+/// asks of a swivel by its edge only; `lineOntoLine` names a folded edge,
+/// never a pivot.
+#[test]
+fn one_line_onto_another_finds_its_sites_and_lands_through_the_bridge() {
+    let mut bridge = Bridge::new();
+    let parent = abrashi_squash(&mut bridge);
+    let edge_onto_line = abrashi_swivel();
+    let mut ask = edge_onto_line.clone();
+    if let Some(o) = ask.as_object_mut() {
+        o.remove("fold");
+    }
+    ask["lineOntoLine"] = json!(true);
+    let answered = json_of(
+        &bridge
+            .swivel_sites(parent, &[op(ask.clone())])
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
+    assert_eq!(answered["line"], json!([0]), "{answered}");
+    let sites = answered["sites"][0].as_array().cloned().unwrap_or_default();
+    assert!(!sites.is_empty(), "{answered}");
+    for site in &sites {
+        assert!(
+            site["fold"].is_array() && site["vertex"].is_array(),
+            "{site}"
+        );
+        assert!(site["rotation"].as_f64().is_some_and(|r| r > 0.0), "{site}");
+    }
+    let parts = |bridge: &Bridge, h: u32| bridge.flat_state(h).map(|s| s.parts().clone()).ok();
+    let expected = land(&mut bridge, parent, edge_onto_line);
+    let landed = sites
+        .iter()
+        .filter(|site| site["compiles"][0] == json!(true))
+        .find_map(|site| {
+            let mut step = ask.clone();
+            step["fold"] = site["fold"].clone();
+            let applied = apply(&mut bridge, parent, step, json!({}));
+            (applied["status"] == "ok")
+                .then(|| applied["state"].as_u64().unwrap_or_default() as u32)
+        })
+        .unwrap_or_else(|| panic!("no site lands: {answered}"));
+    assert_eq!(parts(&bridge, landed), parts(&bridge, expected));
+
+    let squash = json!({ "kind": "squash", "flap": [0.5, 0.5], "direction": "valley" });
+    assert!(matches!(
+        bridge.swivel_sites(parent, &[op(squash)]),
+        Err(BridgeError::InvalidInput(_))
+    ));
+    let mut at_a_pivot = edge_swivel(
+        past_the_incenter(),
+        json!({ "via": "crease", "at": [0.5, 0.5] }),
+    );
+    at_a_pivot["lineOntoLine"] = json!(true);
+    let diagonal = diagonal_square(&mut bridge);
+    assert!(matches!(
+        bridge.apply(diagonal, &op(at_a_pivot), &Choices::default()),
+        Err(BridgeError::InvalidInput(_))
+    ));
+}
+
+/// Asked of many targets at once, as a tool's reach asks of every line, the
+/// bridge finds the sites once per line: on the kite, the centre line and
+/// the diagonals are each several creases, one per layer. A line asked of
+/// several creases lists the sites that lay the line on any of them, and
+/// each target's `onto` marks its own: the sites, and the ways, it answers
+/// that target alone, where only the sites that lay the line on it are
+/// listed. One crease's line differs from another's by rounding, and sites
+/// that tie (one vertex, one turn) are ordered by it, so the sites are
+/// compared as a set. A target no crease runs through names no line.
+#[test]
+fn swivel_sites_answer_each_line_once() {
+    let mut bridge = Bridge::new();
+    let parent = abrashi_squash(&mut bridge);
+    let mut ask = abrashi_swivel();
+    if let Some(o) = ask.as_object_mut() {
+        o.remove("fold");
+    }
+    ask["lineOntoLine"] = json!(true);
+    let flat = bridge.flat_state(parent).unwrap_or_else(|e| panic!("{e}"));
+    let onto = |at: Point| {
+        let mut each = ask.clone();
+        each["target"] = json!({ "via": "crease", "at": at });
+        op(each)
+    };
+    let mut ops: Vec<Op> = flat
+        .creases()
+        .iter()
+        .map(|crease| {
+            let [a, b] = crease.vertices.map(|v| flat.vertices()[v.0 as usize]);
+            onto([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
+        })
+        .collect();
+    // Inside a face, off every crease.
+    ops.push(onto([0.93, 0.41]));
+    let all = bridge
+        .swivel_sites(parent, &ops)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(all.line.len(), ops.len());
+    assert_eq!(all.line.last(), Some(&None), "{:?}", all.line);
+    let named = all.line.iter().flatten().count();
+    assert_eq!(named, ops.len() - 1, "{:?}", all.line);
+    assert!(
+        all.sites.len() < named,
+        "{} lines for {named} creases",
+        all.sites.len()
+    );
+    let near = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-9;
+    // Per op, its line's sites that lay the line on its own target, with
+    // the ways that do.
+    let own = |answer: &SwivelSites, k: usize| {
+        answer.line[k].map(|line| {
+            answer.sites[line]
+                .iter()
+                .zip(&answer.onto[k])
+                .filter(|(_, ways)| ways.contains(&true))
+                .map(|(site, &ways)| (site.clone(), ways))
+                .collect::<Vec<_>>()
+        })
+    };
+    for (k, each) in ops.iter().enumerate() {
+        let alone = bridge
+            .swivel_sites(parent, std::slice::from_ref(each))
+            .unwrap_or_else(|e| panic!("{e}"));
+        if let Some(line) = alone.line[0] {
+            assert_eq!(alone.onto[0].len(), alone.sites[line].len());
+            assert!(
+                alone.onto[0].iter().all(|ways| ways.contains(&true)),
+                "op {k}: {alone:?}"
+            );
+        }
+        let together = own(&all, k);
+        let alone = own(&alone, 0);
+        let same = match (&together, &alone) {
+            (Some(p), Some(q)) => {
+                p.len() == q.len()
+                    && p.iter().all(|(p, ways)| {
+                        q.iter().any(|(q, ways_q)| {
+                            ways == ways_q
+                                && p.compiles == q.compiles
+                                && near(p.fold, q.fold)
+                                && near(p.vertex, q.vertex)
+                                && (p.rotation - q.rotation).abs() < 1e-9
+                        })
+                    })
+            }
+            (p, q) => p.is_none() && q.is_none(),
+        };
+        assert!(same, "op {k}: {together:?} against {alone:?}");
+    }
 }
 
 /// A swivel by its valley and mountain, each a located line.

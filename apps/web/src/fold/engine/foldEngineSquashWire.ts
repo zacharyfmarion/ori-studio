@@ -33,9 +33,11 @@ import type {
   FoldCompletionChoice,
   FoldDirection,
   FoldModelLine,
+  FoldSwivelOnFoldOp,
   FoldSwivelValleyMountainOp,
   FoldSwivelValleyOn,
   FoldVertexOp,
+  SheetPoint,
 } from '../document/foldSequenceDocument';
 import type {
   FoldCompoundFingerprinted,
@@ -265,6 +267,48 @@ export interface FoldSwivelEdgeAnalysis {
   /** On a folded edge (the op's `fold`): that edge and the half of it that opens. Absent for a free vertex. */
   fold?: FoldSwivelFold;
 }
+
+/**
+ * Where one line can be laid onto another (`SwivelSite`): the bridge's
+ * `swivel_sites` lists them nearest where the two lines meet first.
+ */
+export interface FoldSwivelSite {
+  /** A sheet point on the folded edge it meets on: the swivel edge op's `fold`, with `lineOntoLine`. */
+  fold: SheetPoint;
+  /** Where its creases meet, in the parent's model frame. */
+  vertex: FoldModelPoint;
+  /** Valley, then mountain, as the viewer sees them: whether its creases cut the paper that way, landing the line. */
+  compiles: [boolean, boolean];
+  /** How far it turns the paper about the vertex, radians: the smaller of the two ways. */
+  rotation: number;
+  /** Valley, then mountain: where it lays the line on the target, in the parent's model frame, where it compiles that way. */
+  landed: [[FoldModelPoint, FoldModelPoint] | null, [FoldModelPoint, FoldModelPoint] | null];
+}
+
+/**
+ * The bridge's `swivel_sites` answer, for every op asked at once: per op,
+ * the line its target names; per line, where the line that moves can be
+ * laid onto it. Ops alike but for a target on one line share one answer,
+ * found once: on a grid most lines are many creases.
+ */
+export interface FoldSwivelSites {
+  /** Per op asked, in order: its target's line, an index into `sites`; null when the op is refused (no crease there, no working plane). */
+  line: (number | null)[];
+  /** Per line: where the line that moves can be laid onto it, nearest where the two meet first. */
+  sites: FoldSwivelSite[][];
+  /**
+   * Per op asked, in order, per site of its line: valley, then mountain,
+   * whether that way lays the line on the op's own target — the crease it
+   * names, where their paper overlaps; anywhere on the line through two
+   * points. Empty for an op refused.
+   */
+  onto: [boolean, boolean][][];
+}
+
+/** What `swivel_sites` is asked, per target: one line laid onto another, before where it meets is known. */
+export type FoldSwivelSitesOp = Omit<FoldSwivelOnFoldOp, 'fold' | 'lineOntoLine'> & {
+  lineOntoLine: true;
+};
 
 /** The folded edge a swivel's creases meet on (`SwivelFold`), in the parent's model frame. */
 export interface FoldSwivelFold {

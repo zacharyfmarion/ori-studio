@@ -170,9 +170,10 @@ pub use compound::sink::{
 };
 pub use compound::squash::{NoFlap, Squash, SquashAnalysis};
 pub use compound::swivel::{
-    Swivel, SwivelByEdge, SwivelCrease, SwivelEdgeAnalysis, SwivelFold, SwivelKind, SwivelRay,
-    SwivelRegion, SwivelWedge,
+    Swivel, SwivelByEdge, SwivelCrease, SwivelEdgeAnalysis, SwivelEdgeOn, SwivelFold, SwivelKind,
+    SwivelRay, SwivelRegion, SwivelSite, SwivelWedge,
 };
+pub use compound::swivel_on_edge::lands_on;
 pub use compound::swivel_pair::SwivelPair;
 pub use compound::swivel_valley_mountain::{
     SwivelOtherEnd, SwivelShared, SwivelValleyMountain, SwivelValleyMountainAnalysis,

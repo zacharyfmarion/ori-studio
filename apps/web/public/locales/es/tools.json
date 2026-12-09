@@ -1136,21 +1136,21 @@
         "petalHinge": "Levantar la punta inferior de una solapa a lo largo de una bisagra mientras sus lados se pliegan hacia dentro por dos pliegues de cometa.",
         "rabbitEar": "Plegar las esquinas de un triángulo a lo largo de sus bisectrices, para que se levante una punta.",
         "squash": "Abrir una solapa de dos capas y aplastarla, con su lomo sobre su bisagra.",
-        "swivelEdge": "Girar un borde sobre una línea, pivotando en un punto."
+        "swivelLine": "Girar una línea sobre otra, con el papel girando alrededor de un punto de un borde plegado."
       },
       "hingeRegionBlocked": "Esta región de bisagra no se puede plegar con estas capas. Haz clic en otra región o cambia las capas.",
       "hingeRegionBlockedTouch": "Esta región de bisagra no se puede plegar con estas capas. Toca otra región o cambia las capas.",
       "hingeRegionFits": "El pliegue de bisagra está en la región seleccionada.",
       "input": {
-        "edge": "Borde sobre línea",
-        "edgeHelp": "Elegir un borde y la línea sobre la que debe quedar",
         "label": "Construir por",
+        "line": "Línea sobre línea",
+        "lineHelp": "Elegir la línea que se mueve y luego la línea sobre la que cae",
         "valleyMountain": "Valle y monte",
         "valleyMountainHelp": "Elegir el valle y el monte en la capa que ves, que se juntan en un borde plegado; el pliegue de detrás resulta de ellos"
       },
       "intro": {
         "petalLift": "Levanta la punta de una solapa a lo largo de una bisagra.",
-        "swivelSwing": "Gira un borde del papel sobre una línea."
+        "swivelLineOntoLine": "Gira una línea del papel sobre otra."
       },
       "layers": "Capas",
       "layersAll_one": "Las {{count}}",
@@ -1187,7 +1187,7 @@
         "snapOrFree": "Los puntos se ajustan a esquinas, cruces, marcas y puntos medios: mantén {{modifier}} para poner uno en cualquier lugar.",
         "snapOrFreeTouch": "Los puntos se ajustan a esquinas, cruces, marcas y puntos medios: activa Punto libre para poner uno en cualquier sitio.",
         "squashFlap": "Una solapa se aplasta cuando sus dos capas solo están unidas por su bisagra y no tiene nada encima.",
-        "swivelPicture": "Los pliegues se juntan en el punto, el borde cae sobre la línea gruesa y el papel iluminado se mueve.",
+        "swivelPicture": "Los pliegues se juntan en el punto, la línea que se mueve cae sobre la línea gruesa y el papel iluminado se mueve.",
         "swivelValleyBehindPicture": "Los pliegues se juntan en el punto. El valle es el pliegue punteado, en la capa de detrás; el pliegue de la capa que ves resulta de él y del monte, y el papel iluminado se mueve.",
         "swivelValleyMountainPicture": "Los pliegues se juntan en el punto. El pliegue punteado está en la capa de detrás y resulta del valle y el monte; el papel iluminado se mueve."
       },
@@ -1206,7 +1206,7 @@
         "blocked": {
           "steppers": "Un pliegue chocaría con papel que no se pliega con él, o el papel sujetaría juntas dos partes del pliegue. Cambia Capas para plegar más capas, o Cuarto pliegue para pasar a otro.",
           "swivelEdge": "Un pliegue chocaría con papel que no se pliega con él, o el papel sujetaría juntas dos partes del pliegue. Elige otro pivote, u otra línea sobre la que caiga el borde.",
-          "swivelOnFold": "Un pliegue chocaría con un doblez antes de llegar al borde del papel, o el papel sujetaría juntas dos partes del pliegue pivotante. Elige otro borde plegado, u otra línea sobre la que caiga el borde.",
+          "swivelOnFold": "Un pliegue chocaría con un doblez antes de llegar al borde del papel, o el papel sujetaría juntas dos partes del pliegue pivotante. Elige otra línea que mover, u otra línea sobre la que caiga.",
           "swivelValleyMountain": "Un pliegue chocaría con un doblez antes de llegar al borde del papel, o el papel sujetaría juntas dos partes del pliegue pivotante. Elige otro valle u otro monte.",
           "title": "Hay papel en medio"
         },
@@ -1302,12 +1302,12 @@
           "title": "El borde termina antes de girar"
         },
         "swivelEdgeStays": {
-          "onFold": "Ninguna de las dos capas que une el borde plegado sostiene el borde que se mueve, así que se quedaría quieto. Elige un borde plegado de la capa de ese borde, u otro borde.",
+          "lineOnFold": "Ninguna de las dos capas que une el borde plegado lleva la línea que se mueve hasta su destino, así que se quedaría quieta. Pulsa Esc y elige otra línea.",
           "text": "El papel a lo largo del borde se quedaría quieto, o se plegaría por encima de la bisagra, en vez de girar sobre la línea. Elige un pivote más cerca del borde, u otro borde.",
           "title": "El borde se quedaría quieto"
         },
         "swivelFoldWide": {
-          "creaseTwice": "Del lado del borde que se mueve, el pliegue pivotante se encuentra con el borde plegado en ángulo recto o mayor, así que la capa del borde tiene que plegarse dos veces, en valle y en monte, y Borde sobre línea la pliega una sola vez. Cambia a Valle y monte y elige los dos pliegues, o elige una línea que gire más el borde.",
+          "creaseTwice": "Del lado de la línea que se mueve, el pliegue pivotante se encuentra con el borde plegado en ángulo recto o mayor, así que esa capa tiene que plegarse dos veces, en valle y en monte, y Línea sobre línea la pliega una sola vez. Cambia a Valle y monte y elige los dos pliegues, o elige una línea que gire más.",
           "title": "El pliegue pivotante llega al borde demasiado empinado"
         },
         "swivelInsideFree": {
@@ -1315,8 +1315,8 @@
           "title": "Un pliegue giratorio interior necesita un borde plegado"
         },
         "swivelMissesFold": {
-          "text": "El pliegue pivotante sigue la línea a medio camino entre el borde y la línea sobre la que cae, y esa línea no cruza este borde plegado entre sus extremos. Pulsa Esc y elige el borde plegado que cruza, u otra línea.",
-          "title": "Los pliegues no pueden juntarse en ese borde"
+          "halfwayLine": "El pliegue pivotante sigue la línea a medio camino entre la línea que se mueve y la línea sobre la que cae, y aquí esa línea no cruza ningún borde plegado donde las dos puedan girar. Pulsa Esc y elige otra línea, o cambia a Valle y monte.",
+          "landsNowhere": "Ningún pliegue pivotante la deja ahí"
         },
         "swivelNoFlap": {
           "text": "El valle y el monte salen del borde plegado hacia el papel, en dos direcciones, con la solapa entre ellos. Una de estas líneas va a lo largo del borde plegado, o las dos están en una misma línea: elige otra.",
@@ -1398,14 +1398,12 @@
         "swivelLandsFirst": "Haz clic en un punto de la línea sobre la que cae.",
         "swivelLandsFirstTouch": "Toca un punto de la línea sobre la que cae.",
         "swivelLandsTouch": "Toca la línea sobre la que cae.",
-        "swivelMeet": "Haz clic en el borde plegado donde se juntan los pliegues, en cualquier punto de él. En papel plano, haz clic donde se juntan, o mantén {{modifier}} para cualquier punto.",
-        "swivelMeetTouch": "Toca el borde plegado donde se juntan los pliegues, en cualquier punto de él. En papel plano, toca donde se juntan, o activa Punto libre para cualquier punto.",
-        "swivelNothingSwings": "Nada puede girar desde ahí: haz clic en otro punto.",
-        "swivelNothingSwingsTouch": "Nada puede girar desde ahí: toca otro punto.",
+        "swivelLine": "Haz clic en la línea que se mueve: un pliegue o un borde.",
+        "swivelLineLandsNowhere": "Esa línea no puede girar sobre ninguna línea: haz clic en otra.",
+        "swivelLineLandsNowhereTouch": "Esa línea no puede girar sobre ninguna línea: toca otra.",
+        "swivelLineTouch": "Toca la línea que se mueve: un pliegue o un borde.",
         "swivelOntoSecond": "Haz clic en un segundo punto de esa línea.",
-        "swivelOntoSecondTouch": "Toca un segundo punto de esa línea.",
-        "swivelSwing": "Haz clic en el borde que quieres girar sobre una línea.",
-        "swivelSwingTouch": "Toca el borde que quieres girar sobre una línea."
+        "swivelOntoSecondTouch": "Toca un segundo punto de esa línea."
       },
       "swivelInside": "Interior",
       "swivelInsideHelp": "Pliegue giratorio interior: la tira se mete entre las capas",

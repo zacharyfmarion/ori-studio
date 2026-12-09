@@ -151,9 +151,10 @@ export type FoldVertexSentenceForm =
   /**
    * A swivel by its edge whose creases meet on a folded edge: no ridge to
    * choose. `inside` for the inside swivel, its strip tucked between the two
-   * layers; absent for the open one.
+   * layers; absent for the open one. `line` for one line laid onto another,
+   * which moves a line, not only an edge.
    */
-  | { swivel: 'fold'; target: 'crease' | 'free'; inside?: true };
+  | { swivel: 'fold'; target: 'crease' | 'free'; inside?: true; line?: true };
 
 /**
  * How much of its line a precrease creased, when it was not all of it: a

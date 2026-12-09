@@ -558,8 +558,8 @@ describe('FoldToolWindow', () => {
       ],
       [
         'swivel',
-        'Swings an edge of the paper onto a line.',
-        'Click the folded edge the creases meet on, anywhere along it. On flat paper, click where they meet, or hold Alt for any point.',
+        'Swings one line of the paper onto another.',
+        'Click the line that moves: a crease or an edge.',
         'Lands on',
         'Two points',
       ],

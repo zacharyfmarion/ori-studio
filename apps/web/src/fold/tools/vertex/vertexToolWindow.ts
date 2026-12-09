@@ -15,10 +15,10 @@
  * target by a crease or edge or by two points: a control switches each
  * (`lineBy`), in both phases, so the window keeps its shape.
  *
- * A swivel is constructed by its edge onto a line or by its valley and
- * mountain (Construct by). By its edge, it offers no direction while its
- * clicks are made: the canvas lights only the edges and lines that land
- * some way (`swivelReach`). By its valley and mountain, its two lines are
+ * A swivel is constructed one line onto another or by its valley and
+ * mountain (Construct by). One line onto another, it offers no direction
+ * while its clicks are made: the canvas lights only the lines the line that
+ * moves lands on some way (`swivelReach`). By its valley and mountain, its two lines are
  * located with the line modes, each named by its letter on the layer that
  * faces the viewer — the valley taken with Enter, then the mountain — and it
  * has no direction at all: its letters are the viewer's. Either way it
@@ -111,7 +111,7 @@ export interface FoldPetalScores {
 /** What a vertex tool's window is drawn from, beside every tool's view. */
 export interface FoldVertexWindowView {
   tool: FoldVertexToolId;
-  /** How a swivel is constructed: by its edge onto a line, or by its valley and mountain. */
+  /** How a swivel is constructed: one line onto another, or by its valley and mountain. */
   swivelInput?: FoldSwivelInput;
   /** A squash's hinge: the folded edge, or a line drawn. */
   squashHinge?: FoldSquashHinge;
@@ -195,8 +195,8 @@ export interface FoldVertexWindowView {
   swivelValley?: FoldSwivelValleyView;
   /** What a petal fold creases itself, once the engine has described its flap. */
   petalScores?: FoldPetalScores | null;
-  /** A swivel's meeting point from which no edge can swing: its next click picks another point. */
-  nothingSwings?: boolean;
+  /** A swivel's line that moves lands on no line: its next click picks another line. */
+  landsNowhere?: boolean;
 }
 
 /** The vertex folds' own calls in the window; the canvas binds them. */
@@ -386,7 +386,10 @@ function vertexIntro(t: TFunction, tool: FoldVertexToolId): string | null {
     case 'petal':
       return t('tools:fold.vertex.intro.petalLift', 'Lifts a flap’s point up along a hinge.');
     case 'swivel':
-      return t('tools:fold.vertex.intro.swivelSwing', 'Swings an edge of the paper onto a line.');
+      return t(
+        'tools:fold.vertex.intro.swivelLineOntoLine',
+        'Swings one line of the paper onto another.'
+      );
     case 'squash':
     case 'rabbit-ear':
       return null;
@@ -652,7 +655,7 @@ function locateInstructions(
     ...(vertex.squashHinge ? { squashHinge: vertex.squashHinge } : {}),
   };
   const items = [
-    ...vertexToolSteps(t, tool, lines, host, vertex.nothingSwings === true),
+    ...vertexToolSteps(t, tool, lines, host, vertex.landsNowhere === true),
     finishStep(t, tool, host),
   ];
   return {
@@ -996,7 +999,7 @@ function previewNote(t: TFunction, vertex: FoldVertexWindowView): string | null 
     return vertex.described
       ? t(
           'tools:fold.vertex.note.swivelPicture',
-          'The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.'
+          'The creases meet at the dot, the line that moves lands on the bold line, and the lit paper moves.'
         )
       : null;
   }
@@ -1197,11 +1200,11 @@ export function vertexControls(
             value: vertex.swivelInput ?? FOLD_SWIVEL_INPUT_DEFAULT,
             options: [
               {
-                value: 'edge',
-                short: t('tools:fold.vertex.input.edge', 'Edge onto line'),
+                value: 'line',
+                short: t('tools:fold.vertex.input.line', 'Line onto line'),
                 label: t(
-                  'tools:fold.vertex.input.edgeHelp',
-                  'Choose an edge and the line it should land on'
+                  'tools:fold.vertex.input.lineHelp',
+                  'Pick the line that moves, then the line it lands on'
                 ),
                 disabled: false,
                 reason: null,

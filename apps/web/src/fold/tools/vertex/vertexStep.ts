@@ -38,12 +38,12 @@
  * fold creases itself. The flap below it is a region of the folded form the
  * canvas lights from the engine's answer ({@link petalRegionKey}).
  *
- * **A swivel** is made by its edge (`FoldSwivelEdgeOp`): the pivot, the edge
- * clicked and the line it lands on. A pivot clicked on a folded edge makes
- * the classic swivel whose creases meet on that edge
- * (`FoldSwivelOnFoldOp`, `fold`): the point names the edge, and the creases
- * meet where the line halfway between the edge and the target crosses it.
- * Or it is made by its valley and mountain (`FoldSwivelValleyMountainOp`):
+ * **A swivel** lays one line onto another (`FoldSwivelOnFoldOp` with
+ * `lineOntoLine`): the line clicked first, the line it lands on, and where
+ * the two swivel — a point on the folded edge its creases meet on, which
+ * the swivel's reach found (`swivelReach`), never a click: the line halfway
+ * between the two lines is one of its creases. Or it is made by its valley
+ * and mountain (`FoldSwivelValleyMountainOp`):
  * the two lines on the layer that faces the viewer, each located with the
  * line modes, which meet on a folded edge; it has no direction, its letters
  * being the viewer's. On a folded edge it is open — its strip folded up on
@@ -132,8 +132,14 @@ export interface FoldVertexIntent {
   petalHinge: FoldLineBy;
   /** How a swivel's target is named: a crease or an edge, or two points. */
   swivelTarget: FoldLineBy;
-  /** How a swivel is constructed: by its edge onto a line, or by its valley and mountain. */
+  /** How a swivel is constructed: one line onto another, or by its valley and mountain. */
   swivelInput?: FoldSwivelInput;
+  /**
+   * One line onto another: where it swivels, a sheet point on the folded
+   * edge its creases meet on, as its reach found it; null once the reach
+   * found none for the two lines clicked; undefined while it is asked.
+   */
+  swivelSite?: SheetPoint | null;
   /** A swivel by its valley and mountain's valley, once taken, and its mountain, once located. */
   swivelValley?: FoldLocatedLine;
   swivelMountain?: FoldLocatedLine;
@@ -400,7 +406,7 @@ export function squashFlapKey(
 // A swivel's target
 
 /** The line a swivel's target clicks name; null before they are in. */
-function swivelTargetOf(
+export function swivelTargetOf(
   intent: Pick<FoldVertexIntent, 'swivelTarget'>,
   picks: readonly FoldPick[]
 ): FoldSwivelTarget | null {
@@ -410,47 +416,6 @@ function swivelTargetOf(
   const a = sheetOf(first);
   const b = sheetOf(second);
   return a && b ? { via: 'free', through: [a, b] } : null;
-}
-
-/**
- * Whether a click now picks a swivel's pivot — its first — which may sit on a
- * folded edge, where its creases then meet (`resolveFoldEdgePoint`).
- */
-export function picksSwivelPivot(tool: FoldToolId, picks: number): boolean {
-  return tool === 'swivel' && picks === 0;
-}
-
-/**
- * The folded edge a swivel's pivot was clicked on, its creases meeting there
- * (`FoldSwivelOnFoldOp`); null for a pivot anywhere else, and before it is
- * clicked.
- */
-export function swivelFoldPick(intent: {
-  tool: FoldToolId;
-  picks: readonly FoldPick[];
-}): FoldSegmentPick | null {
-  const pivot = intent.tool === 'swivel' ? intent.picks[0] : undefined;
-  return pivot?.kind === 'point' ? (pivot.fold ?? null) : null;
-}
-
-/** The edge a swivel's clicks moved, on the folded pane; null before it is clicked. */
-export function swivelEdgePick(intent: {
-  tool: FoldToolId;
-  picks: readonly FoldPick[];
-}): FoldSegmentPick | null {
-  const edge = intent.tool === 'swivel' ? intent.picks[1] : undefined;
-  return edge?.kind === 'segment' ? edge : null;
-}
-
-/** Whether two scene segments run parallel: a target no turn lays the edge on. */
-export function parallelSegments(
-  [a, b]: readonly [Point, Point],
-  [c, d]: readonly [Point, Point]
-): boolean {
-  const u = { x: b.x - a.x, y: b.y - a.y };
-  const v = { x: d.x - c.x, y: d.y - c.y };
-  const lengths = Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y);
-  return !(lengths > 0) || Math.abs(u.x * v.y - u.y * v.x) / lengths < 1e-6;
 }
 
 // ---------------------------------------------------------------------------
@@ -639,32 +604,24 @@ function vertexInputsOp(
         return withSwivelKind(op, intent.swivelKind ?? 'open');
       }
       if (picks.length < SWIVEL_TARGET_FROM + lineByClicks(intent.swivelTarget)) return null;
-      const [pivotPick, edgePick, ...targetPicks] = picks;
-      const pivot = sheetOf(pivotPick);
+      const [linePick, ...targetPicks] = picks;
       const target = swivelTargetOf(intent, targetPicks);
-      if (!pivot || edgePick?.kind !== 'segment' || !target) return offPaper(null);
-      // A pivot on a folded edge: the creases meet on that edge, through the
-      // two layers it joins — open, or inside when that is asked.
-      if (swivelFoldPick(intent)) {
-        const open = {
-          kind: 'swivel',
-          via: 'edge',
-          fold: pivot,
-          edge: middleOf(edgePick),
-          target,
-          direction,
-        } as const;
-        return withSwivelKind(open, intent.swivelKind ?? 'open');
-      }
-      return {
+      if (linePick?.kind !== 'segment' || !target) return offPaper(null);
+      // Where it swivels is its reach's to find: nothing to ask until it has,
+      // and the halfway line crosses no folded edge where it lands when the
+      // reach found none.
+      if (intent.swivelSite === undefined) return null;
+      if (intent.swivelSite === null) return refusedAs({ code: 'swivel_misses_fold' });
+      const open = {
         kind: 'swivel',
         via: 'edge',
-        pivot,
-        edge: middleOf(edgePick),
+        fold: intent.swivelSite,
+        edge: middleOf(linePick),
         target,
-        seed: { scope: 'all' },
         direction,
-      };
+        lineOntoLine: true,
+      } as const;
+      return withSwivelKind(open, intent.swivelKind ?? 'open');
     }
   }
 }

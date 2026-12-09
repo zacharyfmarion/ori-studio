@@ -1113,21 +1113,21 @@
         "petalHinge": "Lift a flap’s lower point along a hinge while its sides fold in along two kite creases.",
         "rabbitEar": "Fold a triangle’s corners in along their bisectors, so a point stands up.",
         "squash": "Open a two-layer flap and press it flat, its spine onto its hinge.",
-        "swivelEdge": "Swivel an edge onto a line, pivoting at a point."
+        "swivelLine": "Swivel one line onto another, the paper turning about a point on a folded edge."
       },
       "hingeRegionBlocked": "This hinge region cannot fold with these layers. Click another region or change the layers.",
       "hingeRegionBlockedTouch": "This hinge region cannot fold with these layers. Tap another region or change the layers.",
       "hingeRegionFits": "The hinge crease lies in the selected region.",
       "input": {
-        "edge": "Edge onto line",
-        "edgeHelp": "Choose an edge and the line it should land on",
         "label": "Construct by",
+        "line": "Line onto line",
+        "lineHelp": "Pick the line that moves, then the line it lands on",
         "valleyMountain": "Valley and mountain",
         "valleyMountainHelp": "Pick the valley and the mountain on the layer you see, meeting on a folded edge; the crease behind follows"
       },
       "intro": {
         "petalLift": "Lifts a flap’s point up along a hinge.",
-        "swivelSwing": "Swings an edge of the paper onto a line."
+        "swivelLineOntoLine": "Swings one line of the paper onto another."
       },
       "layers": "Layers",
       "layersAll_one": "All {{count}}",
@@ -1161,7 +1161,7 @@
         "snapOrFree": "Points snap to corners, crossings, marks and midpoints: hold {{modifier}} to put one anywhere.",
         "snapOrFreeTouch": "Points snap to corners, crossings, marks and midpoints: turn on Free point to put one anywhere.",
         "squashFlap": "A flap squashes when its two layers are joined only at its hinge and nothing lies on top of it.",
-        "swivelPicture": "The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.",
+        "swivelPicture": "The creases meet at the dot, the line that moves lands on the bold line, and the lit paper moves.",
         "swivelValleyBehindPicture": "The creases meet at the dot. The valley is the dotted crease, on the layer behind; the crease on the layer you see follows from it and the mountain, and the lit paper moves.",
         "swivelValleyMountainPicture": "The creases meet at the dot. The dotted crease is on the layer behind, and follows from the valley and the mountain; the lit paper moves."
       },
@@ -1180,7 +1180,7 @@
         "blocked": {
           "steppers": "A crease would run into paper that does not fold with it, or paper would hold two parts of the fold together. Step Layers to fold more layers, or Fourth crease to another one.",
           "swivelEdge": "A crease would run into paper that does not fold with it, or paper would hold two parts of the fold together. Pick another pivot, or another line for the edge to land on.",
-          "swivelOnFold": "A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another folded edge, or another line for the edge to land on.",
+          "swivelOnFold": "A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another line to move, or another line for it to land on.",
           "swivelValleyMountain": "A crease would run into a fold before it reaches the paper’s edge, or paper would hold two parts of the swivel together. Pick another valley or another mountain.",
           "title": "Paper is in the way"
         },
@@ -1276,12 +1276,12 @@
           "title": "The edge ends before it would turn"
         },
         "swivelEdgeStays": {
-          "onFold": "Neither layer the folded edge joins holds the edge that moves, so it would stay put. Pick a folded edge of the edge’s own layer, or another edge.",
+          "lineOnFold": "Neither layer the folded edge joins carries the line that moves onto its target, so it would stay put. Press Esc and pick another line.",
           "text": "The paper along the edge would stay put, or fold across the hinge, rather than turn onto the line. Pick a pivot nearer the edge, or another edge.",
           "title": "The edge would stay put"
         },
         "swivelFoldWide": {
-          "creaseTwice": "On the moving edge’s side the swivel crease meets the folded edge at a right angle or more, so the edge’s layer has to crease twice, a valley and a mountain, and Edge onto line folds it once. Switch to Valley and mountain and pick the two creases, or pick a line that turns the edge further.",
+          "creaseTwice": "On the moving line’s side the swivel crease meets the folded edge at a right angle or more, so that layer has to crease twice, a valley and a mountain, and Line onto line folds it once. Switch to Valley and mountain and pick the two creases, or pick a line that turns further.",
           "title": "The swivel crease meets the edge too steeply"
         },
         "swivelInsideFree": {
@@ -1289,8 +1289,8 @@
           "title": "An inside swivel needs a folded edge"
         },
         "swivelMissesFold": {
-          "text": "The swivel folds along the line halfway between the edge and the line it lands on, and that line does not cross this folded edge between its ends. Press Esc and pick the folded edge it crosses, or another line.",
-          "title": "The creases cannot meet on that edge"
+          "halfwayLine": "A swivel folds along the line halfway between the line that moves and the line it lands on, and here that line crosses no folded edge where the two can swivel. Press Esc and pick another line, or switch to Valley and mountain.",
+          "landsNowhere": "No swivel lays it there"
         },
         "swivelNoFlap": {
           "text": "The valley and the mountain leave the folded edge into the paper, in two directions, with the flap between them. One of these runs along the folded edge, or both lie on one line: pick another.",
@@ -1372,14 +1372,12 @@
         "swivelLandsFirst": "Click a point on the line it lands on.",
         "swivelLandsFirstTouch": "Tap a point on the line it lands on.",
         "swivelLandsTouch": "Tap the line it lands on.",
-        "swivelMeet": "Click the folded edge the creases meet on, anywhere along it. On flat paper, click where they meet, or hold {{modifier}} for any point.",
-        "swivelMeetTouch": "Tap the folded edge the creases meet on, anywhere along it. On flat paper, tap where they meet, or turn on Free point for any point.",
-        "swivelNothingSwings": "Nothing can swing from there: click another point.",
-        "swivelNothingSwingsTouch": "Nothing can swing from there: tap another point.",
+        "swivelLine": "Click the line that moves: a crease or an edge.",
+        "swivelLineLandsNowhere": "That line cannot swivel onto any line: click another.",
+        "swivelLineLandsNowhereTouch": "That line cannot swivel onto any line: tap another.",
+        "swivelLineTouch": "Tap the line that moves: a crease or an edge.",
         "swivelOntoSecond": "Click a second point on that line.",
-        "swivelOntoSecondTouch": "Tap a second point on that line.",
-        "swivelSwing": "Click the edge to swing onto a line.",
-        "swivelSwingTouch": "Tap the edge to swing onto a line."
+        "swivelOntoSecondTouch": "Tap a second point on that line."
       },
       "swivelInside": "Inside",
       "swivelInsideHelp": "Inside swivel: the strip tucks between the layers",

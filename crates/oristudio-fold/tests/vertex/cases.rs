@@ -36,6 +36,19 @@ fn side(line: &Line, p: Point) -> Side {
     Side::of_point(line, p).unwrap_or_else(|| panic!("{p:?} is on the line"))
 }
 
+/// The line through `at` at `degrees` counter-clockwise from the x axis.
+pub fn ray(at: Point, degrees: f64) -> Line {
+    let t = degrees.to_radians();
+    Line::from_point_direction(at, [t.cos(), t.sin()]).unwrap_or_else(|| panic!("no line"))
+}
+
+/// The square's top corners valley folded to its centre: a roof whose apex,
+/// the top edge's midpoint, is on the paper's edge.
+pub fn house() -> State {
+    let s = valley(&square(), [0.5, 1.0], [0.0, 0.5], [0.0, 1.0]);
+    valley(&s, [0.5, 1.0], [1.0, 0.5], [1.0, 1.0])
+}
+
 /// A valley through every layer on `toward`'s side of `p q`.
 pub fn valley(state: &State, p: Point, q: Point, toward: Point) -> State {
     let l = line(p, q);
@@ -115,6 +128,29 @@ pub fn every(outcome: Result<VertexOutcome, CompoundRefused>) -> Vec<VertexFolde
         }
         Err(_) => Vec::new(),
     }
+}
+
+/// The sheet point under the model point `p` on the `n`th layer the viewer
+/// sees at the model point `inside` (the first on top).
+pub fn seen_sheet(state: &State, inside: Point, p: Point, n: usize) -> Point {
+    let mut stack = state.stack_at(inside).unwrap_or_default();
+    if state.view().flipped {
+        stack.reverse();
+    }
+    let face = *stack
+        .get(n)
+        .unwrap_or_else(|| panic!("no layer {n} at {inside:?}"));
+    state.isometry(face).unwrap_or_default().inverse().apply(p)
+}
+
+/// The one fold a swivel lands.
+pub fn the_one(outcome: Result<VertexOutcome, CompoundRefused>, label: &str) -> VertexFolded {
+    if let Err(e) = &outcome {
+        panic!("{label}: {e} {e:?}");
+    }
+    let mut every = every(outcome);
+    assert_eq!(every.len(), 1, "{label}: one order");
+    every.remove(0)
 }
 
 /// A valley squash of the flap the viewer sees on top at the model point
@@ -638,6 +674,7 @@ pub fn by_edge(pivot: Point, edge: Point, target: Line) -> SwivelByEdge {
         direction: Direction::Valley,
         fold: None,
         kind: SwivelKind::Open,
+        line_onto_line: false,
     }
 }
 
@@ -814,6 +851,7 @@ pub fn on_fold(state: &State, fold: Point, edge: Point, onto: Point) -> SwivelBy
         direction: Direction::Valley,
         fold: Some(fold),
         kind: SwivelKind::Open,
+        line_onto_line: false,
     }
 }
 

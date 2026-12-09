@@ -777,6 +777,7 @@ fn a_swivel_on_a_folded_edge_that_does_not_fit_is_refused_by_code() {
         direction: Direction::Valley,
         fold: Some([0.5, 0.5]),
         kind: SwivelKind::Open,
+        line_onto_line: false,
     };
     let refused = refusal(tri.swivel_by_edge(&op, &none));
     assert_eq!(refused.refusal.code(), "swivel_fold_wide", "{refused:?}");
@@ -845,6 +846,7 @@ fn an_edge_neither_layer_holds_stays() {
         direction: Direction::Valley,
         fold: Some(fold),
         kind: SwivelKind::Open,
+        line_onto_line: false,
     };
     let refused = refusal(state.swivel_by_edge(&op, &VertexChoices::default()));
     assert_eq!(refused.refusal.code(), "swivel_edge_stays", "{refused:?}");
@@ -928,6 +930,7 @@ fn drawn_swivels() -> Vec<(u64, FoldSwivelCase)> {
             },
             fold: Some(mid(fold)),
             kind: SwivelKind::Open,
+            line_onto_line: false,
         };
         out.push((
             seed,

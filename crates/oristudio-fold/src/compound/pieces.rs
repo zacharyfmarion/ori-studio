@@ -10,10 +10,11 @@
 //! over its [`Pieces`]: every scored face with the parent face it came from
 //! and the block it moves with. From there the steps are one implementation.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use oristudio_geometry::convex;
-use oristudio_layer_order::{LayerOrder, Violation};
+use oristudio_layer_order::{ConstraintProblem, LayerOrder, Violation};
 
 use crate::complete::{FixedKind, FixedPair};
 use crate::compound::{Across, Against, Prepared};
@@ -24,7 +25,7 @@ use crate::fold::line::{self, Axis};
 use crate::fold::score;
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
-use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, VertexId};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Pattern, VertexId};
 use crate::refusal::{FoldRefusal, Refused};
 use crate::state::{State, StateParts, Topology, ring_position};
 use crate::unordered::Unordered;
@@ -120,11 +121,15 @@ pub(crate) struct Cut {
 /// no near miss, since the line folds nothing there.
 pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused> {
     let step = state.step() + 1;
-    let mut parts = state.parts().clone();
-    let mut topology = state.topology().clone();
+    // The paper scored so far: the parent's, until a cut splits it.
+    let parent = state.parts();
+    let mut vertices: Cow<'_, [Point]> = Cow::Borrowed(&parent.vertices);
+    let mut creases: Cow<'_, [Crease]> = Cow::Borrowed(&parent.creases);
+    let mut faces: Cow<'_, [Face]> = Cow::Borrowed(&parent.faces);
+    let mut topology: Cow<'_, Topology> = Cow::Borrowed(state.topology());
     let mut isometries = state.geometry().isometries.clone();
     let mut images = state.geometry().vertex_images.clone();
-    let mut old: Vec<usize> = (0..parts.faces.len()).collect();
+    let mut old: Vec<usize> = (0..faces.len()).collect();
     let mut created: Vec<EdgeId> = Vec::new();
     let mut split = 0;
     for cut in cuts {
@@ -132,8 +137,7 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
             .iter()
             .map(|&o| cut.faces.get(o).copied().unwrap_or(false))
             .collect();
-        let mut among: Vec<usize> = parts
-            .faces
+        let mut among: Vec<usize> = faces
             .iter()
             .zip(&may)
             .filter(|(_, may)| **may)
@@ -151,30 +155,29 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
             }
             refused
         })?;
-        let mut classes = vec![0_i8; parts.vertices.len()];
-        let mut distances = vec![0.0; parts.vertices.len()];
+        let mut classes = vec![0_i8; vertices.len()];
+        let mut distances = vec![0.0; vertices.len()];
         for (j, &v) in among.iter().enumerate() {
             classes[v] = classified.classes[j];
             distances[v] = classified.distances[j];
         }
-        let has = |f: usize, class: i8| {
-            parts.faces[f]
-                .ring
-                .iter()
-                .any(|v| classes[v.index()] == class)
-        };
-        let splits: Vec<bool> = (0..parts.faces.len())
+        let has = |f: usize, class: i8| faces[f].ring.iter().any(|v| classes[v.index()] == class);
+        let splits: Vec<bool> = (0..faces.len())
             .map(|f| may[f] && has(f, 1) && has(f, -1))
             .collect();
         if !splits.contains(&true) {
             continue;
         }
         let next_ids = (
-            parts.faces.iter().map(|f| f.id.0 + 1).max().unwrap_or(0),
-            parts.creases.iter().map(|c| c.id.0 + 1).max().unwrap_or(0),
+            faces.iter().map(|f| f.id.0 + 1).max().unwrap_or(0),
+            creases.iter().map(|c| c.id.0 + 1).max().unwrap_or(0),
         );
         let scored = score::score_with_boundary_vertices(
-            parts.pattern(),
+            Pattern {
+                vertices: &vertices,
+                creases: &creases,
+                faces: &faces,
+            },
             &topology,
             &classes,
             &distances,
@@ -190,11 +193,10 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
                 kept_created.push(id);
                 continue;
             }
-            let Some([a, b]) = parts
-                .creases
+            let Some([a, b]) = creases
                 .binary_search_by_key(&id, |c| c.id)
                 .ok()
-                .map(|k| parts.creases[k].vertices)
+                .map(|k| creases[k].vertices)
             else {
                 continue;
             };
@@ -215,7 +217,7 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
         split += scored.split;
 
         // The pieces keep their face's isometry: nothing has moved yet.
-        let old_count = parts.vertices.len();
+        let old_count = vertices.len();
         let next_isometries: Vec<Isometry> =
             scored.faces.iter().map(|s| isometries[s.old]).collect();
         images.resize(scored.vertices.len(), [0.0, 0.0]);
@@ -226,17 +228,22 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
         }
         old = scored.faces.iter().map(|s| old[s.old]).collect();
         isometries = next_isometries;
-        parts.vertices = scored.vertices;
-        parts.creases = scored.creases;
-        parts.faces = scored.faces.into_iter().map(|s| s.face).collect();
-        topology = Topology::build(parts.pattern())?;
+        vertices = Cow::Owned(scored.vertices);
+        creases = Cow::Owned(scored.creases);
+        faces = Cow::Owned(scored.faces.into_iter().map(|s| s.face).collect());
+        topology = Cow::Owned(Topology::build(Pattern {
+            vertices: &vertices,
+            creases: &creases,
+            faces: &faces,
+        })?);
     }
     // Every piece names the parent's face as its own, numbered afresh in
     // order from the parent's next id: a piece one cut made and a later one
     // split again never was (the crimp's rule). Pieces cut once keep theirs.
     let next_face = state.faces().iter().map(|f| f.id.0 + 1).max().unwrap_or(0);
     let mut fresh = next_face;
-    for (face, &o) in parts.faces.iter_mut().zip(&old) {
+    let mut faces = faces.into_owned();
+    for (face, &o) in faces.iter_mut().zip(&old) {
         if face.id.0 >= next_face {
             face.id = FaceId(fresh);
             face.parent = Some(state.faces()[o].id);
@@ -244,10 +251,10 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
         }
     }
     Ok(Scoring {
-        vertices: parts.vertices,
-        faces: parts.faces,
+        vertices: vertices.into_owned(),
+        faces,
         old,
-        creases: parts.creases,
+        creases: creases.into_owned(),
         created,
         split,
     })
@@ -469,23 +476,7 @@ pub(crate) fn prepare_pieces(state: &State, pieces: Pieces) -> Result<Prepared, 
     }
     // Every pair from here on places a block against paper it lands on.
     let placed = fixed.len();
-    for against in &against {
-        let body: Vec<usize> = against
-            .faces
-            .iter()
-            .flat_map(|&p| child_of[p].iter().copied())
-            .filter(|&s| block_of[s].is_none())
-            .collect();
-        for a in (0..ids.len()).filter(|&a| block_of[a] == Some(against.block)) {
-            for &s in &body {
-                fixed.extend(if against.above {
-                    pair(a, s, FixedKind::Seed)
-                } else {
-                    pair(s, a, FixedKind::Seed)
-                });
-            }
-        }
-    }
+    fixed.extend(placements(problem, &ids, &child_of, &block_of, &against));
 
     let moving = (0..nf)
         .filter(|&f| child_of[f].iter().any(|&a| block_of[a].is_some()))
@@ -505,6 +496,47 @@ pub(crate) fn prepare_pieces(state: &State, pieces: Pieces) -> Result<Prepared, 
         relettered,
         split: split_count,
     })
+}
+
+/// Step 7's seeds: each block `against` names placed above or below the
+/// pieces that stay of the parent faces it names, where they overlap. By
+/// landed face: its id (`ids`) and its block; by parent face, its pieces
+/// (`child_of`).
+pub(crate) fn placements(
+    problem: &ConstraintProblem,
+    ids: &[FaceId],
+    child_of: &[Vec<usize>],
+    block_of: &[Option<usize>],
+    against: &[Against],
+) -> Vec<FixedPair> {
+    let pair = |upper: usize, lower: usize| {
+        problem
+            .is_variable(ids[upper], ids[lower])
+            .then_some(FixedPair {
+                upper: ids[upper],
+                lower: ids[lower],
+                kind: FixedKind::Seed,
+            })
+    };
+    let mut seeds = Vec::new();
+    for against in against {
+        let body: Vec<usize> = against
+            .faces
+            .iter()
+            .flat_map(|&p| child_of[p].iter().copied())
+            .filter(|&s| block_of[s].is_none())
+            .collect();
+        for a in (0..ids.len()).filter(|&a| block_of[a] == Some(against.block)) {
+            for &s in &body {
+                seeds.extend(if against.above {
+                    pair(a, s)
+                } else {
+                    pair(s, a)
+                });
+            }
+        }
+    }
+    seeds
 }
 
 /// Whether blocks `x` and `y` move by the same motion.
