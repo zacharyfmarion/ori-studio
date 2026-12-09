@@ -430,7 +430,7 @@ All proof is before/after, run locally on demand. The base is the feature branch
   - on the white stage of a step with a picture;
   - on `--bg-secondary`, for a step with none.
 
-  The ring inks come from theme tokens (`FoldRotateRings.module.css:10-15`), so the dark theme's are checked on white.
+  On Fold's pane the ring inks come from theme tokens (`TurnRings.module.css:9-18`). On Pose's stage, white whatever the theme, a dark theme's success and warning all but vanished (Wave 2's review), so there the rings, their pill and the fields' swatches take `ground="stage"`, as the floor does (L18), and wear fixed inks of the same hues (:34-40). Both themes are still checked on white and on `--bg-secondary`.
 - **Touch.** WebKit with the iPhone profile, and Chromium with real touch:
   - a 22 px grab;
   - a press off the rings orbits;
@@ -456,7 +456,8 @@ All proof is before/after, run locally on demand. The base is the feature branch
     - a turn back to 0 and Reset greyed out;
     - Escape mid-drag;
     - Set Upright with Turn Model on;
-    - a phone's Step drawer with the fields.
+    - a phone's Step drawer with the fields;
+    - Turn Model on in the dark theme, on a step with a picture and on one without, and a ring in hand there.
 
 ### 10. Supporting work
 
@@ -805,8 +806,15 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Review and fix (0.5–0.75 agent-days)
 
-- [ ] One review of C, D and E together.
-- [ ] One fix. No second review.
+- [x] One review of C, D and E together. No must-fix. One should-fix: in a dark theme Pose's rings all but vanished on its white stage, since their colours came from the theme. One Dark's near halves read 2.02:1 and 1.73:1 on white, and its far halves, at 0.38, 1.28:1 and 1.22:1. The WebKit floor check passed with no findings in 32 views, so nothing is added under Wave 1.
+- [x] One fix. No second review. 72954fab8, pushed to `claude/pose-floor-rotation-e`.
+  - `TurnRingsUnder`, `TurnRingsOver`, the pill and `TurnRingSwatch` take `ground`, `'pane'` unless told. It is typed by `PaperGround` (`components/paper/paperGround.ts`), which `PaperFloor` takes too.
+  - On `'stage'` the module gives them fixed inks of the same hues, as dark as the purple, which no theme changes (`TurnRings.module.css:34-40`): front/back `#3d8c40`, spin `#a87410`, the core `#ffffff`. Their near halves read 4.06:1 to 4.23:1 on white, and at least 2.38:1 on every theme's `--bg-secondary` (Nord's; 2.81:1 in every other theme).
+  - Pose passes `'stage'` to its rings and to the Step pane's fields. Fold passes nothing.
+  - The review asked for the inks on the rings only. The pill and the swatches take them too: a fixed ink keeps a theme's hue only roughly (Rosé Pine's success is a teal), and a field's swatch is its ring's colour.
+  - Fold's pane against `pose-w2-base-dist` on `raise-flap-3d`, by Agent C's script, 3 runs a build interleaved, in light and in dark. With the floor hidden, every run is identical at rest and hovered. Every other difference is a level or less on the pane, or in the Rotate window its rows drawn a px off or a number field shaded up to 21 levels apart, and each also shows within one build. In both themes the window's swatches keep the theme's colours.
+  - Pose in Chromium, step 7 of the corpus's `box.osf` with Turn Model on, in both themes: the near canvas's solid pixels are `#3d8c40`, `#8b5cf6` and `#a87410`, but for 6 where two rings cross. Before, they were One Dark's `#98c379` and `#e5c07b`, and Atom One Light's `#50a14f` and `#986801`. The pill's ring and the swatches match. Agent E's 16 pictures, taken again, show the same angles, pills and readouts, and L24's ring check is unchanged.
+  - Typecheck and eslint clean. Vitest over `components/paper`, `components/diagram`, `components/fold`, `styles`, `diagram/capture`, `paper3d/turn` and `DiagramStepPanel`: 1485 passed in 118 files. `format:check` clean. No script or locale changed, so `test:scripts` and `i18n:check` were not run.
 
 #### Verification (1–1.25 agent-days)
 
