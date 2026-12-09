@@ -497,6 +497,7 @@ legacy value.
 - [x] `PACKER_VERSION` bumped to `pack-4` for the enlarged-step packing change (c1bd3d0a2)
 - [x] `PACKER_VERSION` bumped to `pack-7` for step 1 at the top left (`diagram-title-block.md`, 2026-10-15; missed by 3789b31b3, bumped in its review)
 - [x] `PACKER_VERSION` bumped to `pack-8` for step numbers by the drawing, each box keeping its own room for its number (`step-number-placement.md`, 2026-12-08)
+- [x] `PACKER_VERSION` bumped to `pack-9` for flow steps sized by their paper and enlarged steps sized by the steps around them (`diagram-step-sizing.md`, 2026-12-09)
 - [x] Store and layout sign a diagram's first and last pages alike (turns at the ends)
 - [x] Frozen fixture: a file saved before the change opens with every page held, nothing adopted, every step in its box
 - [x] A bumped packer version holds every saved page and packs only a re-packed one, stamped with it

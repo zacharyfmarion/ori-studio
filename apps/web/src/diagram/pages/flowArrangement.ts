@@ -70,8 +70,15 @@ const LEAST_SCALE = 0.01;
  * its number where its drawing puts it, picture, number and caption together,
  * and keeps the room over its picture that took (`DiagramArrangedStep.numberRoom`).
  * A diagram with numbers at the corner packs as `pack-7` did.
+ * `pack-9` (2026-12-08): every step's reference scale found by its paper
+ * alone (`frameFit`), its marks left to its box, so an arrow reaching past
+ * the paper no longer draws that step, or its run, smaller. An enlarged
+ * step is measured by its paper and what of its marks lies inside its
+ * window, never the window's empty part, and at Fill prints its paper as
+ * large as the steps' either side of its run, as far as its room holds
+ * (2026-12-09: before, as large as its room held).
  */
-export const PACKER_VERSION = 'pack-8';
+export const PACKER_VERSION = 'pack-9';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it

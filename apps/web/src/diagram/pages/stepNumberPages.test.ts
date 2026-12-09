@@ -112,11 +112,11 @@ describe('step numbers by the drawing, on the pages', () => {
     expect(slope.numberAt.y).toBeGreaterThan(slope.drawMm.y);
   });
 
-  it('are packed into their boxes, each box keeping the room over its picture it packed, by pack-8', () => {
+  it('are packed into their boxes, each box keeping the room over its picture it packed, since pack-8', () => {
     const document = adopted(flowDiagram('ink'));
     for (const arrangement of Object.values(document.pageArrangements!)) {
       expect(arrangement.packer).toBe(PACKER_VERSION);
-      expect(PACKER_VERSION).toBe('pack-8');
+      expect(Number(PACKER_VERSION.replace('pack-', ''))).toBeGreaterThanOrEqual(8);
       for (const step of Object.values(arrangement.steps)) {
         expect(step.numberRoom).toBeGreaterThanOrEqual(0);
       }

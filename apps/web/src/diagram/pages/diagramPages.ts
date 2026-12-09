@@ -366,7 +366,8 @@ export function leastOverrunHeld(
  * A flow page is drawn from the arrangement the document holds for it, or
  * packed (`implementation-plans/diagram-flow-packing.md`): once, by the
  * first of these layouts, whose arrangement every later one holds, so the
- * measuring never packs a page twice. The pages say what was packed
+ * measuring never packs a page twice. Its runs read each paper alone
+ * (`frameFit`); the measuring sizes its boxes, which hold the marks. The pages say what was packed
  * (`DiagramPagesLayout.packed`); nothing is written back here. On a page
  * packed afresh a frame moved by hand is drawn at its offset only where its
  * step keeps its place, judged against the document's own arrangements in

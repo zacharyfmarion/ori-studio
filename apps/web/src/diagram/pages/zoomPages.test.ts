@@ -26,6 +26,7 @@ import {
 } from './diagramPages';
 import { estimateTextSetter } from './estimateTextSetter';
 import { pageLayoutFixtures } from './pageLayouts.fixtures';
+import { partBox } from './pagePlacement';
 import { cellPicture, layoutPicture, type CellPicture } from './pagePictures';
 import { placedZoomArrows } from './zoomArrows';
 import { enlargeArrowMm, paintEnlargeArrow } from '../zoom/enlargeArrow';
@@ -315,6 +316,9 @@ describe('an enlarged step’s marks on a page (Zach, 2026-10-07)', () => {
     const measured = (marks: KnownDiagramAnnotation[]) =>
       layoutPicture(withMarks(marks), {}, style, { frameMm: 60 })!;
     expect(measured(copied)).toEqual(measured([inside]));
+    // A mark on its paper is measured as its paper is, never as the whole window (2026-12-09).
+    expect(measured([inside])).toEqual(measured([]));
+    expect(measured([inside]).width).toBeLessThan(0.7);
     // Marks only off it: laid out by its content box, as with none.
     expect(measured(copied.slice(2))).toEqual(measured([]));
     expect(measured(copied.slice(2)).frame.width).toBeLessThan(0.7);
@@ -331,6 +335,14 @@ describe('an enlarged step’s marks on a page (Zach, 2026-10-07)', () => {
       cellPicture(withMarks(marks), {}, createDiagram().style, cell, 'c0-', text)!;
     const [alone, withCopied] = [drawn([inside]), drawn(copied)];
     expect(withCopied.boundsPt).toEqual(alone.boundsPt);
+    // A mark on its paper is kept in its room as its paper is, never as the whole window (2026-12-09).
+    const plain = drawn([]).boundsPt;
+    expect(alone.boundsPt).toEqual({
+      x: expect.closeTo(plain.x, 6),
+      y: expect.closeTo(plain.y, 6),
+      width: expect.closeTo(plain.width, 6),
+      height: expect.closeTo(plain.height, 6),
+    });
     expect(withCopied.framePt).toEqual(alone.framePt);
     // Drawn all the same: two more creases.
     const creases = (markup: string) => (markup.match(/stroke-dasharray/g) ?? []).length;
@@ -442,6 +454,34 @@ describe('the enlarge arrow on a page', () => {
       index === 0 ? drawn(numbers - 5, numbers + 35) : drawn(numbers, numbers + 25)
     );
     expect(placed!.at.y + placed!.box.h / 2).toBeCloseTo(numbers + 25, 6);
+  });
+
+  it('is not lifted onto a picture it stood clear of, as a flow page’s lane can stand it over one (the whale, 2026-12-09)', () => {
+    const document = areaThenEnlarged();
+    const pages = preparedPages(document, FIXTURE_FONTS, subsetter);
+    const page = pages.layout.pages[0]!;
+    const steps = new Map(stepsOf(document).map((step) => [step.id, step]));
+    const pictureOf = (index: number) =>
+      cellPicture(
+        steps.get(page.cells[index]!.stepId)!,
+        document.assets,
+        document.style,
+        page.cells[index]!,
+        `c${index}-`,
+        text
+      );
+    // Stood over the area's picture's width, just above it, as the lane between a step and a higher one can stand it:
+    // lifted to the area, it would stand on that picture.
+    const [arrow] = page.zoomArrows;
+    const ink = partBox(page.cells[0]!, 'picture');
+    const above = {
+      ...arrow!,
+      at: { x: ink.x + ink.w - arrow!.box.w, y: ink.y - arrow!.box.h / 2 - 1 },
+    };
+    expect(placedZoomArrows({ ...page, zoomArrows: [above] }, steps, pictureOf)).toEqual([above]);
+    // In the gutter, as before: lifted.
+    const [lifted] = placedZoomArrows(page, steps, pictureOf);
+    expect(lifted!.at.y).not.toBeCloseTo(arrow!.at.y, 1);
   });
 
   it('is not lifted beside a turn, and leads on mirrored in a row read right to left', () => {
