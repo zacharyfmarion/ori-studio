@@ -262,10 +262,12 @@ The first run compiles every Rust engine to WebAssembly and takes a few minutes.
 ### Run the web app in Docker
 
 If you would rather not install the prerequisites, Docker with Compose can run
-the web app instead (<http://localhost:5173>):
+the web app instead (<http://localhost:5173>). Use the wrapper script rather
+than plain `docker compose`; it gives each checkout, worktrees included, its
+own project:
 
 ```sh
-docker compose up web
+docker/compose.sh up web
 ```
 
 The desktop app needs the prerequisites above and runs natively, since a
@@ -274,7 +276,16 @@ container can only run its Linux build.
 The first start compiles every Rust engine and takes several minutes; later
 starts recompile only the engines whose code changed. Until the `VITE … ready`
 line appears in the logs, the browser shows "the page isn't working". After
-changing `docker/` or `rust-toolchain.toml`, rebuild with `docker compose build`.
+changing `docker/` or `rust-toolchain.toml`, rebuild with
+`docker/compose.sh build`.
+
+To run a second checkout at the same time, give it another port:
+`ORI_WEB_PORT=5174 docker/compose.sh up web`. Checkouts share their npm
+dependencies, so if their `package-lock.json` files differ, give one its own
+with `ORI_PRIVATE_NODE_MODULES=1` (on every `docker/compose.sh` command for that
+checkout).
+Before deleting a worktree, run `docker/compose.sh down -v` in it to remove its
+build volume.
 
 ### Use the engines from your own code
 
