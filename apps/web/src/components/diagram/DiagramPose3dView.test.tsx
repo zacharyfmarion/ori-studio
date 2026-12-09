@@ -1,10 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, type ComponentProps } from 'react';
+import { act, type ComponentProps, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms, OrbitView } from '@treemaker/origami-simulator';
+import { openPoseTurnOf } from '../../diagram/capture/openPoseTurn';
+import { poseTurnOrient } from '../../diagram/capture/poseTurn';
+import { roomRotation } from '../../paper3d/roomCamera';
+import { TURN_NONE } from '../../paper3d/turn/turnGimbal';
+import {
+  isTurnRingSegmentFar,
+  TURN_RING_RADIUS,
+  turnRingsDrawn,
+  type TurnRingsDrawn,
+} from '../../paper3d/turn/turnRings';
 import {
   folded3dFigureScene,
   folded3dSceneMesh,
@@ -72,10 +82,46 @@ vi.mock('../../cp-workspace/folded/useSpatialFoldedMesh', () => ({
   usePreparedSpatialMesh: () => ({ mesh: null, status: 'preparing' }),
 }));
 let viewport: ComponentProps<typeof import('../../simulator/SimulatorViewport').SimulatorViewport>;
-vi.mock('../../simulator/SimulatorViewport', () => ({
-  SimulatorViewport: (props: typeof viewport) => {
-    viewport = props;
-    return <canvas aria-label={props.ariaLabel} className={props.className} />;
+/** Whether the viewport's `setView` pushes the camera to the view, as the orbit camera does: a test's call. */
+const handle = vi.hoisted(() => ({ pushes: false }));
+vi.mock('../../simulator/SimulatorViewport', async () => {
+  const { useImperativeHandle } = await import('react');
+  return {
+    SimulatorViewport: (props: typeof viewport) => {
+      viewport = props;
+      useImperativeHandle(props.ref, () => ({
+        setView: (view: OrbitView) => {
+          if (handle.pushes) props.pushCamera(view, 1200, 800);
+        },
+        presentBitmap: () => undefined,
+        setUpright: () => undefined,
+        resetView: () => undefined,
+        zoomBy: () => undefined,
+        showFrame: () => undefined,
+        setModel: () => undefined,
+        cancelToolGesture: () => false,
+        pickDrawnFaces: () => null,
+        drawnCamera: () => null,
+      }));
+      // The host's layers come after the canvas, as the viewport renders them (`overlay`).
+      return (
+        <>
+          <canvas aria-label={props.ariaLabel} className={props.className} />
+          {props.overlay}
+        </>
+      );
+    },
+  };
+});
+/** The cancel Escape would run (`registerDiagramGestureCancel`): the view's, while it holds one. */
+const escape = vi.hoisted(() => ({ cancel: null as null | (() => boolean) }));
+vi.mock('../../diagram/useDiagramShortcuts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../diagram/useDiagramShortcuts')>()),
+  registerDiagramGestureCancel: (cancel: () => boolean) => {
+    escape.cancel = cancel;
+    return () => {
+      if (escape.cancel === cancel) escape.cancel = null;
+    };
   },
 }));
 
@@ -153,6 +199,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   props = {
+    stepId: 'step-3d',
     view: { model: HINGE, aux: null },
     camera: DEFAULT_FOLDED_3D_CAMERA,
     style: DEFAULT_DIAGRAM_STYLE,
@@ -256,4 +303,146 @@ it('changes nothing a capture is built from: the camera it reports, roll kept, a
   expect(onCamera).toHaveBeenLastCalledWith(expected);
   expect(worker.mesh!.positions).toEqual(positions);
   expect(folded3dFigureScene(figure(onCamera.mock.lastCall![0]), HINGE, options)).toEqual(before);
+});
+
+describe('Turn Model on the view (section 6)', () => {
+  beforeEach(() => {
+    // jsdom draws no canvas: the rings' layers find no context, and draw nothing.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  });
+  afterEach(() => {
+    handle.pushes = false;
+  });
+
+  const stageCanvas = () => host.querySelector<HTMLCanvasElement>('canvas[aria-label]')!;
+  const hint = () => host.querySelector('[data-under] > p')?.textContent;
+
+  /** The rings the frame painted for `camera` shows, at no turn: what the view's rings are drawn from. */
+  function ringsAt(camera: CameraUniforms): TurnRingsDrawn {
+    const kept = withRollAbsorbed(folded3dWindowView(DEFAULT_FOLDED_3D_CAMERA));
+    const room = roomRotation({ yaw: kept.yaw, pitch: kept.pitch, roll: 0 });
+    return turnRingsDrawn(camera, room, TURN_RING_RADIUS * worker.mesh!.radius, TURN_NONE);
+  }
+
+  /** A sample on the spin ring's near half, as far from the other rings as any: where a press takes spin. */
+  function onSpinRing(drawn: TurnRingsDrawn, from = 0): { x: number; y: number; index: number } {
+    const spin = drawn.rings.spin.samples;
+    const others = [...drawn.rings.leftRight.samples, ...drawn.rings.frontBack.samples];
+    let best = { x: 0, y: 0, index: -1, clear: -1 };
+    for (let i = from; i + 1 < spin.length; i += 1) {
+      if (isTurnRingSegmentFar(spin, i)) continue;
+      const clear = Math.min(...others.map((s) => Math.hypot(s.x - spin[i]!.x, s.y - spin[i]!.y)));
+      if (clear > best.clear) best = { ...spin[i]!, index: i, clear };
+    }
+    return best;
+  }
+
+  /** A pointer event at drawn px `at` of a frame `width` px wide, on the stage's canvas. */
+  function pointer(type: string, at: { x: number; y: number }, width: number) {
+    const scale = BOX.width / width;
+    const canvas = stageCanvas();
+    return {
+      type,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      buttons: type === 'pointerup' ? 0 : 1,
+      shiftKey: false,
+      clientX: at.x * scale,
+      clientY: at.y * scale,
+      currentTarget: canvas,
+      preventDefault: () => undefined,
+      stopPropagation: () => undefined,
+    } as unknown as ReactPointerEvent;
+  }
+
+  it('changes nothing with Turn Model off: no rings, nothing lent the viewport, and the orbit’s hint', () => {
+    show();
+    expect(host.querySelector('[data-fold-rings]')).toBeNull();
+    expect(viewport.gesture).toBeUndefined();
+    expect(viewport.overlay).toBeUndefined();
+    expect(hint()).toBe('Drag to turn · Double-click to reset');
+    expect(openPoseTurnOf('step-3d')).toBeNull();
+  });
+
+  it('lays the far halves over the floor under the canvas, the near halves over it, lends the press, and says how to turn it', () => {
+    show({ turnModel: true });
+    const stage = host.querySelector<HTMLElement>('[data-under]')!;
+    const floor = stage.querySelector('[data-fold-floor]')!;
+    const far = stage.querySelector('[data-fold-rings="far"]')!;
+    const near = stage.querySelector('[data-fold-rings="near"]')!;
+    const canvas = stageCanvas();
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    // Floor, far halves, the paper, the near halves: the order the stage paints them in (L19).
+    expect(follows(floor, far)).toBe(true);
+    expect(follows(far, canvas)).toBe(true);
+    expect(follows(canvas, near)).toBe(true);
+    expect(viewport.gesture).toBeDefined();
+    expect(hint()).toBe('Drag a ring to turn the model · Drag elsewhere to turn the view');
+    // Off again: as it was.
+    show({ turnModel: false });
+    expect(host.querySelector('[data-fold-rings]')).toBeNull();
+    expect(viewport.gesture).toBeUndefined();
+  });
+
+  it('turns the model by the camera as a ring is dragged, says the rings turned it, and Escape puts it back', () => {
+    const onCamera = vi.fn();
+    show({ turnModel: true, onCamera });
+    handle.pushes = true;
+    worker.setCamera.mockImplementation(paint);
+    const start = folded3dWindowView(DEFAULT_FOLDED_3D_CAMERA);
+    act(() => viewport.pushCamera(start, 1200, 800));
+    const frame = worker.setCamera.mock.lastCall as [OrbitView, number, number];
+    const camera = drawnCamera(
+      {
+        view: frame[0],
+        center: worker.mesh!.center,
+        radius: worker.mesh!.radius,
+        width: 1200,
+        height: 800,
+      },
+      1200,
+      800
+    );
+    // The Step pane's fields have the turn once the frame is on screen.
+    expect(openPoseTurnOf('step-3d')?.turn).toEqual(TURN_NONE);
+    const canvas = stageCanvas();
+    canvas.setPointerCapture = vi.fn();
+    canvas.hasPointerCapture = vi.fn(() => true);
+    canvas.releasePointerCapture = vi.fn();
+    const rings = ringsAt(camera);
+    const grab = onSpinRing(rings);
+    const gesture = viewport.gesture!;
+    let took = false;
+    act(() => {
+      took = gesture.down(pointer('pointerdown', grab, camera.width));
+    });
+    expect(took).toBe(true);
+    // Along the ring, a few samples on: the model spins, its yaw, pitch and zoom kept.
+    const along =
+      rings.rings.spin.samples[(grab.index + 6) % (rings.rings.spin.samples.length - 1)]!;
+    act(() => {
+      gesture.move(pointer('pointermove', along, camera.width));
+    });
+    const [moved, turned] = onCamera.mock.lastCall as [FoldedFigureCamera, string];
+    expect(turned).toBe('rings');
+    expect(moved).toMatchObject({ yaw: start.yaw, pitch: start.pitch, zoom: start.zoom });
+    const spin = openPoseTurnOf('step-3d')!.turn!;
+    expect(spin.spin).not.toBe(0);
+    expect(spin).toEqual({ frontBack: 0, leftRight: 0, spin: spin.spin });
+    expect(moved.orient).toEqual(poseTurnOrient(spin, undefined));
+    // Escape mid-drag: the camera it was taken at, nothing said to have turned it.
+    expect(escape.cancel?.()).toBe(true);
+    expect(onCamera).toHaveBeenLastCalledWith(DEFAULT_FOLDED_3D_CAMERA);
+    expect(openPoseTurnOf('step-3d')?.turn).toEqual(TURN_NONE);
+    // The rest of the drag does nothing; letting go ends it.
+    const reported = onCamera.mock.calls.length;
+    act(() => {
+      gesture.move(pointer('pointermove', grab, camera.width));
+      gesture.end(pointer('pointerup', grab, camera.width));
+    });
+    expect(onCamera).toHaveBeenCalledTimes(reported);
+    expect(escape.cancel?.()).toBe(false);
+  });
 });
