@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Mat3 } from '@treemaker/origami-simulator';
+import type { DiagramTurnModelInput } from '../../analytics';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { announceUprightSet } from '../../lib/uprightFeedback';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -41,9 +43,10 @@ import {
  * per drag, however often it pauses: `settledTask`), a new press stops a
  * capture still running, and the toolbar's verbs — the other side, from
  * above, Set Upright, Spread Layers and Reset Pose — each capture it again
- * from the state. Its spread's Amount is the Step pane's slider, captured
- * when it is let go. None changes the link's status: a pose is not an edit
- * upstream.
+ * from the state. Turn Model puts Fold's rings up on its model, which turn it
+ * from the state's default view (`rest`), each turn resting as an orbit does.
+ * Its spread's Amount is the Step pane's slider, captured when it is let go.
+ * None changes the link's status: a pose is not an edit upstream.
  *
  * What the live view draws is read from the Fold session while Pose shows the
  * step (`readFoldStep3dView`, Fold's code, through the gateway), with the
@@ -54,9 +57,18 @@ import {
 export interface FoldStep3dPose {
   /** The 3D state the live view draws; null until it is read, or when it cannot be. */
   spatial: DiagramPoseSpatialView | null;
+  /**
+   * The pose Turn Model measures a turn from (`poseTurn.ts`, L6): the orient
+   * of the state's default view, the table Fold shows it on; absent while the
+   * state is not read, or when that view has none.
+   */
+  rest: Mat3 | undefined;
+  /** Turn Model's rings are up in the live view and its angles take a turn: on, on a step that can change. */
+  turnModel: boolean;
   /** The toolbar's verbs, Show as left out: it is at the top of the pane. */
   actions: DiagramLinkedPoseAction[];
-  onCamera: (camera: FoldedFigureCamera) => void;
+  /** The live view moved, Turn Model's rings or fields having turned the model into it (`turned`) or not. */
+  onCamera: (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => void;
   /** A drag of the live view began or let go: no capture starts while one is held. */
   onOrbitGesture: (active: boolean) => void;
   registerLiveView: (view: SimulatorViewHandle) => () => void;
@@ -91,6 +103,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   const source = spatialSourceOf(step);
   const id = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
+  const turnModelOn = useWorkspaceStore((state) => state.diagramPoseTurnModel);
   const busy = useWorkspaceStore(
     (state) => id !== null && Object.hasOwn(state.diagramCaptures, id)
   );
@@ -132,25 +145,27 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   }, []);
 
   // An orbit, captured once the view rests with no drag held: the newest wins, a press stops a capture running,
-  // and a verb or an undo drops one waiting.
+  // and a verb or an undo drops one waiting. With it, what turned the model into it, for its count.
   const queue = useMemo(() => {
     const loadId = useWorkspaceStore.getState().diagramLoadId;
-    return settledTask<FoldedFigureCamera>(async (camera, current, signal) => {
-      if (!id) return;
-      await queueStepPoseEdit(id, 'orbit', async (queued) => {
-        const state = useWorkspaceStore.getState();
-        const stored = state.diagram ? stepById(state.diagram, id)?.source : null;
-        if (
-          current() &&
-          queued() &&
-          state.diagramLoadId === loadId &&
-          stored?.kind === 'fold-step' &&
-          stored.render.mode === 'folded-3d'
-        ) {
-          await orbitDiagramFoldStep(id, camera, () => current() && queued(), signal);
-        }
-      });
-    });
+    return settledTask<{ camera: FoldedFigureCamera; turned?: DiagramTurnModelInput }>(
+      async ({ camera, turned }, current, signal) => {
+        if (!id) return;
+        await queueStepPoseEdit(id, 'orbit', async (queued) => {
+          const state = useWorkspaceStore.getState();
+          const stored = state.diagram ? stepById(state.diagram, id)?.source : null;
+          if (
+            current() &&
+            queued() &&
+            state.diagramLoadId === loadId &&
+            stored?.kind === 'fold-step' &&
+            stored.render.mode === 'folded-3d'
+          ) {
+            await orbitDiagramFoldStep(id, camera, () => current() && queued(), signal, turned);
+          }
+        });
+      }
+    );
   }, [id]);
   useEffect(() => {
     if (!live) return;
@@ -163,13 +178,13 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
 
   const stored = source?.render.camera ?? null;
   const onCamera = useCallback(
-    (camera: FoldedFigureCamera) => {
+    (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => {
       if (!live || blocked || !stored) return;
       if (sameCamera(camera, stored)) {
         queue.cancel();
         return;
       }
-      queue.offer(camera);
+      queue.offer(turned ? { camera, turned } : { camera });
     },
     [live, blocked, stored, queue]
   );
@@ -182,7 +197,15 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   const actions = useMemo((): DiagramLinkedPoseAction[] => {
     if (!id || !render) return [];
     const built = buildDiagramLinkedPoseActions(
-      { render, readOnly: blocked, busy, solutions: null, seeThrough: false, liveView: !!view },
+      {
+        render,
+        readOnly: blocked,
+        busy,
+        solutions: null,
+        seeThrough: false,
+        liveView: !!view,
+        turnModel: turnModelOn,
+      },
       {
         t,
         // Said and counted as every surface's Set Upright is: the view itself does neither.
@@ -191,6 +214,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
           view.setUpright();
           announceUprightSet(t);
         },
+        setTurnModel: (on) => useWorkspaceStore.getState().setDiagramPoseTurnModel(on),
         pose: (verb) => {
           queue.cancel();
           if (
@@ -218,7 +242,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
           }
         : action
     );
-  }, [id, render, blocked, busy, view, t, queue, held]);
+  }, [id, render, blocked, busy, view, turnModelOn, t, queue, held]);
 
   // The Amount slider's let-go, behind any capture of the step, as the toolbar's verbs are.
   const controller = useMemo(
@@ -241,6 +265,8 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
       source
         ? {
             spatial: held?.view ?? null,
+            rest: held?.home.orient,
+            turnModel: turnModelOn && !blocked,
             actions,
             onCamera,
             onOrbitGesture,
@@ -248,6 +274,16 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
             spatialAmount,
           }
         : null,
-    [source, held, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount]
+    [
+      source,
+      held,
+      turnModelOn,
+      blocked,
+      actions,
+      onCamera,
+      onOrbitGesture,
+      registerLiveView,
+      spatialAmount,
+    ]
   );
 }

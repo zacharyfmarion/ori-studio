@@ -42,15 +42,18 @@ import {
  *   a mirror axis — step to another layer order, and spread its layers apart
  *   (Phase 13) — on or off here; its kind (by depth or affine) and settings
  *   are the Step pane's ({@link buildDiagramSpreadControls}).
- * - **Folded, in 3D:** look from the other side, or from straight above, and
- *   set which way is up; the view itself is dragged in the picture. Spread
- *   Layers is there too, held, saying it needs a flat fold.
+ * - **Folded, in 3D:** look from the other side, or from straight above, set
+ *   which way is up, and turn the model on Fold's rings (Turn Model); the
+ *   view itself is dragged in the picture. Spread Layers is there too, held,
+ *   saying it needs a flat fold.
  * - **Simulated:** set which way is up; the simulator's transport folds it,
  *   and the view is dragged as the 3D one is.
  *
  * Set Upright is no pose verb: as in Edit's 3D window and in Simulate, it
  * takes the direction pointing up on screen as the model's up, in the live
- * view, which then brings the step's camera to rest as a drag does.
+ * view, which then brings the step's camera to rest as a drag does. Nor is
+ * Turn Model: a toggle of view state that puts the rings up in the live view,
+ * whose turns then come to rest as a drag does.
  */
 export type DiagramLinkedPoseActionId =
   | 'show-crease-pattern'
@@ -64,11 +67,18 @@ export type DiagramLinkedPoseActionId =
   | 'next-solution'
   | 'view-top'
   | 'set-upright'
+  | 'turn-model'
   | 'spread-layers'
   | 'reset';
 
-/** The verbs a pose of the step runs (`linkedPose.ts`): every action but Set Upright, which the live view runs. */
-export type DiagramLinkedPoseVerb = Exclude<DiagramLinkedPoseActionId, 'set-upright'>;
+/**
+ * The verbs a pose of the step runs (`linkedPose.ts`): every action but Set
+ * Upright and Turn Model, which the live view runs.
+ */
+export type DiagramLinkedPoseVerb = Exclude<
+  DiagramLinkedPoseActionId,
+  'set-upright' | 'turn-model'
+>;
 
 export interface DiagramLinkedPoseAction {
   id: DiagramLinkedPoseActionId;
@@ -120,6 +130,8 @@ export interface DiagramLinkedPoseState {
   mirrorAxes?: readonly number[] | null;
   /** A live view of the step shows — 3D, or the simulator — which Set Upright turns. */
   liveView?: boolean;
+  /** Turn Model is on: the live 3D view shows Fold's rings on the model (`diagramPoseTurnModel`). */
+  turnModel?: boolean;
   /**
    * The step keeps a layer order chosen in the Layer order dialog (H7), from
    * its saved source: its ‹ › step through the solutions that fit its
@@ -251,6 +263,8 @@ export function buildDiagramLinkedPoseActions(
     pose: (verb: DiagramLinkedPoseVerb) => void;
     /** Set Upright, in the live view: what pointed up on screen is the model's up. */
     setUpright?: () => void;
+    /** Turn Model on or off: the rings in the live 3D view, and the Step pane's angles. */
+    setTurnModel?: (on: boolean) => void;
   },
   {
     stopsAtLast = false,
@@ -282,26 +296,32 @@ export function buildDiagramLinkedPoseActions(
       hint?: string;
       pressed?: boolean;
       toggle?: boolean;
+      /**
+       * Whether it waits for a capture running, as every verb that changes
+       * the picture does; one that changes none (Turn Model) never does.
+       */
+      waits?: boolean;
       /** What it does, when it is not a pose of the step. */
       run?: () => void;
     } = {}
   ): DiagramLinkedPoseAction => {
     const disabled = readOnly !== undefined || (options.disabled ?? false);
+    const held = waiting && (options.waits ?? true);
     return {
       id,
       label,
       disabled,
-      waiting: waiting && !disabled,
-      hint: readOnly ?? (options.disabled ? options.hint : waiting ? capturing : undefined),
+      waiting: held && !disabled,
+      hint: readOnly ?? (options.disabled ? options.hint : held ? capturing : undefined),
       ...(options.pressed === undefined ? {} : { pressed: options.pressed }),
       run: () => {
         // The way already shown is no verb: pressed again it would capture a
         // Simulated step back at 0%, which only Pose's live solver can hold.
         // A toggle pressed again turns off. A verb that cannot act refuses
         // here too: a surface may keep it focusable rather than disable it.
-        if (waiting || (!options.toggle && options.pressed) || disabled) return;
+        if (held || (!options.toggle && options.pressed) || disabled) return;
         if (options.run) options.run();
-        else if (id !== 'set-upright') deps.pose(id);
+        else if (id !== 'set-upright' && id !== 'turn-model') deps.pose(id);
       },
     };
   };
@@ -343,6 +363,20 @@ export function buildDiagramLinkedPoseActions(
       'Its live view isn’t showing, so there is no up to set'
     ),
     run: deps.setUpright,
+  });
+  // Fold's rings on the live view's model: view state, so it never waits for a capture. Held from
+  // turning on while no live view shows, never from turning off, as Spread Layers is.
+  const turnModelOn = state.turnModel === true;
+  const turnModel = action('turn-model', t('panels:diagram.pose.turnModel', 'Turn Model'), {
+    disabled: !deps.setTurnModel || (!turnModelOn && !state.liveView),
+    hint: t(
+      'panels:diagram.pose.turnModelNeedsView',
+      'Its live view isn’t showing, so there is no model to turn'
+    ),
+    pressed: turnModelOn,
+    toggle: true,
+    waits: false,
+    run: () => deps.setTurnModel?.(!turnModelOn),
   });
   const spreadLayers: DiagramLinkedPoseAction = {
     ...action('spread-layers', t('panels:diagram.pose.spreadLayers', 'Spread Layers'), {
@@ -435,6 +469,7 @@ export function buildDiagramLinkedPoseActions(
         action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side')),
         action('view-top', t('panels:diagram.pose.viewTop', 'View From Above')),
         setUpright,
+        turnModel,
         spreadLayers,
         reset,
       ];

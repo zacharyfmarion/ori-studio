@@ -64,7 +64,15 @@ describe('the linked pose verbs', () => {
     ]);
     expect(
       ids({ render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' } })
-    ).toEqual([...modes, 'turn-over', 'view-top', 'set-upright', 'spread-layers', 'reset']);
+    ).toEqual([
+      ...modes,
+      'turn-over',
+      'view-top',
+      'set-upright',
+      'turn-model',
+      'spread-layers',
+      'reset',
+    ]);
     // A simulation is posed in its own viewport (Pose's transport); here, how it is shown and which way is up.
     expect(
       ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
@@ -102,6 +110,58 @@ describe('the linked pose verbs', () => {
       expect(setUpright).toHaveBeenCalledTimes(1);
       expect(pose).not.toHaveBeenCalled();
     }
+  });
+
+  it('turns Turn Model on and off as a toggle, never as a pose, and never waits for a capture', () => {
+    const render = {
+      mode: 'folded-3d' as const,
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+      side: 'front' as const,
+    };
+    const pose = vi.fn();
+    const setTurnModel = vi.fn();
+    const turnModel = (state: Partial<DiagramLinkedPoseState>) =>
+      buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null, ...state },
+        { t, pose, setTurnModel }
+      ).find((action) => action.id === 'turn-model')!;
+
+    const off = turnModel({ liveView: true });
+    expect(off).toMatchObject({
+      label: 'Turn Model',
+      disabled: false,
+      waiting: false,
+      pressed: false,
+    });
+    off.run();
+    expect(setTurnModel).toHaveBeenLastCalledWith(true);
+    // Pressed again, it turns off.
+    turnModel({ liveView: true, turnModel: true }).run();
+    expect(setTurnModel).toHaveBeenLastCalledWith(false);
+    // A capture running holds every verb that changes the picture, but not this.
+    const busy = turnModel({ liveView: true, busy: true });
+    expect(busy).toMatchObject({ disabled: false, waiting: false });
+    expect(busy.hint).toBeUndefined();
+    busy.run();
+    expect(setTurnModel).toHaveBeenCalledTimes(3);
+    expect(pose).not.toHaveBeenCalled();
+
+    // No live view: held from turning on, saying why, but never from turning off.
+    const held = turnModel({});
+    expect(held).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so there is no model to turn',
+    });
+    held.run();
+    expect(setTurnModel).toHaveBeenCalledTimes(3);
+    expect(turnModel({ turnModel: true })).toMatchObject({ disabled: false, pressed: true });
+    // Read-only still disables it.
+    expect(turnModel({ liveView: true, readOnly: true })).toMatchObject({ disabled: true });
+
+    // Only a 3D picture offers it: not a Simulated step, nor a perspective spread (L5).
+    expect(
+      ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
+    ).not.toContain('turn-model');
   });
 
   it('stands a flat fold upright while its mirror axes are unknown or found, and holds it, saying why, for a fold with none', () => {
