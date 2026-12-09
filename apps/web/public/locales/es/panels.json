@@ -1415,7 +1415,7 @@
       "steadinessHelp": "Cuánto mantiene cada página el tamaño al que la página anterior imprime sus pasos. Más alto mantiene los pasos del mismo tamaño de una página a otra; más bajo deja que cada página se llene por sí misma.",
       "stepNumbers": "Números de paso",
       "stepNumbersBox": "En la esquina",
-      "stepNumbersHelp": "Dónde va el número de cada paso: en la esquina superior izquierda de su recuadro, o a 5 mm de la parte superior izquierda de lo que dibuja el paso. Al cambiarlo, cada página queda como está; reacomoda las páginas para dejar sitio a los números.",
+      "stepNumbersHelp": "Dónde va el número de cada paso: en la esquina superior izquierda de su recuadro, o a 4 mm de la parte superior izquierda de lo que dibuja el paso. Al cambiarlo, cada página queda como está; reacomoda las páginas para dejar sitio a los números.",
       "stepNumbersInk": "Junto al dibujo",
       "title": "Acomodo"
     },

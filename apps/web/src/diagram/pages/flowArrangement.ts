@@ -83,8 +83,12 @@ const LEAST_SCALE = 0.01;
  * last band reads on to its outer edge and the lane leaves there for the page
  * turn. Before, it could take an even number, its last band ending at the
  * spine and the lane stopping there.
+ * `pack-11` (2026-12-09): a number by the drawing stands 4 mm from its ink
+ * (`NUMBER_INK_GAP_MM`, 5 before), so its box keeps less room over its
+ * picture for it: a millimetre less over a level top, more beside a slanted
+ * edge, which the number drops further down (2 mm at 45°).
  */
-export const PACKER_VERSION = 'pack-10';
+export const PACKER_VERSION = 'pack-11';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it
