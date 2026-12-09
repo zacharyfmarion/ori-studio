@@ -228,3 +228,5 @@ function.
 - [x] Before/after page for Zach, the Whale saved, switched and re-packed by the branch's own code (private): https://claude.ai/artifact/EMvQnZV9oVbJL5JBzwUwYW
 - [x] Browser check (Pages view, Page pane): the switch keeps every held page, is one undo step, repaints; Re-pack All Pages stamps `pack-8` with every step's `numberRoom`; two undos restore the saved diagram
 - [x] Record the setting in `diagram-document-evolution.md`
+- [x] Zach (QA): Step numbers is a dropdown, as the pane's other choices are; it works before a diagram exists, as every page setting does
+- [x] Zach (QA): a number placed inside its picture's box could not be picked or dragged once a part was selected, since the picture's click area lay over it. A press now finds the parts top first, as the page paints them — number, caption, picture (`partAt`) — on the first click into a step and in how the part click areas stack

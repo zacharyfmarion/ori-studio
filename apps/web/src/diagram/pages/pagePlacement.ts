@@ -177,6 +177,29 @@ export function partBox(cell: LayoutCell, part: PagePart): PageBox {
 const CELL_PARTS = ['number', 'picture', 'text'] as const;
 
 /**
+ * A step's parts as a press finds them, the top one first: its number and its
+ * caption lie over its picture, as the page paints them, so either is picked
+ * where it sits inside the picture's box — a number placed by its drawing
+ * often does. The number, the smallest, comes before the caption.
+ */
+export const PARTS_TOP_FIRST = ['number', 'text', 'picture'] as const;
+
+/**
+ * The part of `cell` a press at page point (`x`, `y`) mm picks: the top one
+ * there (`PARTS_TOP_FIRST`), or the frame between its parts. A caption with
+ * no lines has nothing to pick.
+ */
+export function partAt(cell: LayoutCell, x: number, y: number): PagePart {
+  return (
+    PARTS_TOP_FIRST.find((part) => {
+      if (part === 'text' && cell.text.lines.length === 0) return false;
+      const box = partBox(cell, part);
+      return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+    }) ?? 'frame'
+  );
+}
+
+/**
  * One thing is said of where a step lands (Zach, 2026-10-12): a step with a
  * part past the margin — or past the paper's edge, which lies past the margin
  * too and may clip the part out of sight — is marked `outsideMargin`. Every
