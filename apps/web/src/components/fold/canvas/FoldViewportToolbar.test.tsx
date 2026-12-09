@@ -72,7 +72,7 @@ describe('FoldViewportToolbar', () => {
     const verbs = {
       topView: vi.fn(() => true),
       resetView: vi.fn(() => true),
-      resetsToTurnView: false,
+      resetsTo: 'flap' as const,
       facePaper: vi.fn(() => true),
     };
     const t = i18n.t.bind(i18n);
@@ -110,5 +110,40 @@ describe('FoldViewportToolbar', () => {
     expect(shapes(row?.querySelector('[data-menu-icon] svg'))).toEqual(mark);
     press(row ?? null);
     expect(verbs.topView).toHaveBeenCalledOnce();
+  });
+
+  it('gives each 3D view row the tooltip its verb has, saying what the row does from the menu', () => {
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    const verbs = {
+      topView: vi.fn(() => true),
+      resetView: vi.fn(() => true),
+      resetsTo: 'turn' as const,
+      facePaper: vi.fn(() => true),
+    };
+    const t = i18n.t.bind(i18n);
+    act(() =>
+      root!.render(
+        <TooltipProvider>
+          <FoldViewportToolbar
+            zoomPercent={100}
+            camera={{ zoomIn: vi.fn(), zoomOut: vi.fn(), fit: vi.fn(), setZoomPercent: vi.fn() }}
+            display={{ stepCreases: true, precreases: true }}
+            onDisplay={vi.fn()}
+            views={foldViewActions(t, verbs)}
+          />
+        </TooltipProvider>
+      )
+    );
+    press(host.querySelector('button[aria-label="3D view"]'));
+    const rows = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
+    expect(rows.map((item) => [item.textContent, item.getAttribute('title')])).toEqual([
+      ['Top view', 'Look straight down at the model, as the step shows it'],
+      ['Reset view', 'Tilt back to the turned model’s own view, from the front and above'],
+      ['Face this paper', 'Turn to look straight at the paper in the middle of the view'],
+    ]);
+    // The pointer is on the menu, not the paper: the row faces the paper in the middle of the view.
+    press(rows[2] ?? null);
+    expect(verbs.facePaper).toHaveBeenCalledWith('middle');
   });
 });

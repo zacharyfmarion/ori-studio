@@ -1950,10 +1950,11 @@
       "toolbar": "Fold view",
       "view3d": {
         "facePaper": "Face this paper",
-        "facePaperTitle": "Turn to look straight at the paper under the pointer",
+        "facePaperTitle": "Turn to look straight at the paper in the middle of the view",
         "menu": "3D view",
         "reset": "Reset view",
         "resetTitle": "Tilt back to the step’s own view, toward its newest raised flap",
+        "resetTopTitle": "Tilt back to the step’s own view, straight down at the model",
         "resetTurnTitle": "Tilt back to the turned model’s own view, from the front and above",
         "top": "Top view",
         "topTitle": "Look straight down at the model, as the step shows it"
