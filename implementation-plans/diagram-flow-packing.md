@@ -89,7 +89,10 @@ prototype does; only real steps are kept):
   Fit each gives it (the existing `scaleRuns`/`zoomScales` path) with every
   step of the diagram in one cell, the cell a page of the diagram's steps per
   page is cut into under `flowShape`'s largest-picture rule (`pageGrid`),
-  measured with its marks. Never its own page's cell: a page's side, its
+  fitted by its paper alone (`frameFit`, `pack-9`, 2026-12-08: before, with
+  its marks, so an arrow reaching past the paper drew that step and its run
+  smaller); the step's box is still packed with its marks, measured at that
+  scale. Never its own page's cell: a page's side, its
   spine, its own count and the odd rows a left page that hands over takes size
   no picture (F2, below). The page scale `k` multiplies every reference scale
   on the page, so steadiness on `k` is steadiness of printed size.

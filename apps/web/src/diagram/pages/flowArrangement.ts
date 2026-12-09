@@ -65,8 +65,14 @@ const LEAST_SCALE = 0.01;
  * where it kept half a share of the spare width (Zach: step 1 at the top
  * left), and a first step whose picture prints past its box (a size pin no
  * plan holds) stands in as far as that picture needs to start there.
+ * `pack-9` (2026-12-08): every step's reference scale found by its paper
+ * alone (`frameFit`), its marks left to its box, so an arrow reaching past
+ * the paper no longer draws that step, or its run, smaller. An enlarged
+ * step's Fill is found as before, with its marks. (`pack-8` is the step
+ * numbers' placement, packed on its own branch the same day: no two packers
+ * share a name.)
  */
-export const PACKER_VERSION = 'pack-7';
+export const PACKER_VERSION = 'pack-9';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it

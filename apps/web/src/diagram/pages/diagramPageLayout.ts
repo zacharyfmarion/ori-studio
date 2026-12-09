@@ -25,7 +25,8 @@
  * run's scale, is drawn smaller, alone. Pictures with no paper — uploads, 3D
  * captures — keep one size of frame the same way. In the flow these are the
  * pictures' reference scales, every step's found in one cell, the one a page
- * of the diagram's steps per page is cut into ({@link pageGrid}), which each
+ * of the diagram's steps per page is cut into ({@link pageGrid}), by its
+ * paper alone ({@link frameFit}) — its box holds its marks — which each
  * page's packing multiplies by its one page scale.
  *
  * Which steps go on which page are the page plan's (`pagePlan.ts`,
@@ -333,18 +334,23 @@ export interface LayoutStep {
    * units. And where the reach lies: how far past each edge of the frame, in
    * the same two parts (`sides`; across, `width` is the frame's and the left
    * and right sides' growth together, `marks` their pt parts) — absent, its
-   * marks are taken as even on both sides. Null for a step with no picture.
+   * marks are taken as even on both sides. How far its paper's own pen
+   * reaches past its frame on every side, in mm at any size (`ink`): part of
+   * the paper, which a flow step is sized by ({@link frameFit}); absent,
+   * none. Null for a step with no picture.
    *
    * An enlarged step's picture is its window (`zoom`): its frame the
    * content box — the window, or for a cut frame the paper inside it and the
    * boundary's pieces — in the window's units, its longer side one, its marks
-   * as any picture's; drawn at the window's printed longer side, in mm.
+   * as any picture's, its ink its boundary's; drawn at the window's printed
+   * longer side, in mm.
    */
   picture: {
     kind: 'paper' | 'fit' | 'zoom';
     width: number;
     height: number;
     frame: { width: number; height: number };
+    ink?: number;
     marks: { width: number; height: number };
     sides?: ReachSides;
   } | null;
@@ -1011,6 +1017,35 @@ export function pictureFit(
 }
 
 /**
+ * The largest scale at which a picture's paper fits a room `across` × `down`
+ * mm, in mm per its unit: its frame and its own pen's ink round it, with
+ * nothing its marks reach past it — {@link pictureFit}'s for the picture
+ * with its marks taken off, so a picture with none fits as it always has. A
+ * flow step's reference scale, whose box the packing grows for its marks as
+ * they print (`packStep`). Null for no picture, or one with no size.
+ */
+export function frameFit(
+  picture: LayoutStep['picture'],
+  across: number,
+  down: number
+): number | null {
+  if (!picture) return null;
+  const ink = picture.ink ?? 0;
+  const edge: ReachLine = { grows: 0, beyond: ink };
+  return pictureFit(
+    {
+      ...picture,
+      width: picture.frame.width,
+      height: picture.frame.height,
+      marks: { width: 2 * ink, height: 2 * ink },
+      sides: { left: edge, right: edge, top: edge, bottom: edge },
+    },
+    across,
+    down
+  );
+}
+
+/**
  * How far a picture's reach, measured at `scale`, hangs out of a room
  * `across` × `down` mm when drawn there, the more of the two ways, placed as
  * the page places it ({@link overrunFit}): nothing when it fits.
@@ -1194,7 +1229,8 @@ export function pictureExtent(
  * adopt. Packing reads each picture at its reference scale: the one Fit each
  * gives it with every step of the diagram in one cell, the cell a page of its
  * steps per page is cut into ({@link pageGrid}, {@link scaleRuns}), whatever
- * page it is on, so a page's side, spine or own count sizes no picture.
+ * page it is on, so a page's side, spine or own count sizes no picture; and
+ * by its paper alone ({@link frameFit}), so its marks size its box, never it.
  *
  * `stored` is what the document keeps (`DiagramDocument.pageArrangements`),
  * where `arrangements` adds what an earlier pass of the same layout packed: a
@@ -1372,16 +1408,29 @@ export function layoutDiagramPages(
         (y + PICTURE_TOP_MM) -
         (text.lines.length > 0 ? TEXT_GAP_MM + (text.lines.length - 1) * STEP_TEXT_LEADING_MM : 0)
     );
-  const fitOf = ({ step, cut, ...placed }: Placed): ScaleFit | null => {
-    const down = roomH(placed);
-    const fit = (across: number, room: number) =>
-      step.fitIn ? step.fitIn(across, room) : pictureFit(step.picture, across, room);
-    const own = fit(cut.roomW, down);
-    const shared = fit(cut.roomW, Math.max(down, cut.fullBox));
-    if (own !== null && step.atMost !== undefined)
-      return shared === null ? null : { own: Math.min(own, step.atMost), shared };
-    return own === null || shared === null ? null : { own, shared };
-  };
+  /** A picture's fit in its cell's room: by its paper alone (`byPaper`, {@link frameFit}), or with its marks. */
+  const cellFit =
+    (byPaper: boolean) =>
+    ({ step, cut, ...placed }: Placed): ScaleFit | null => {
+      const down = roomH(placed);
+      const fit = (across: number, room: number) =>
+        byPaper
+          ? frameFit(step.picture, across, room)
+          : step.fitIn
+            ? step.fitIn(across, room)
+            : pictureFit(step.picture, across, room);
+      const own = fit(cut.roomW, down);
+      const shared = fit(cut.roomW, Math.max(down, cut.fullBox));
+      if (own !== null && step.atMost !== undefined)
+        return shared === null ? null : { own: Math.min(own, step.atMost), shared };
+      return own === null || shared === null ? null : { own, shared };
+    };
+  // A grid's cell is all a picture has, its marks with it. A flow step is
+  // sized by its paper alone, as a diagrammer keeps the paper one size and
+  // lets an arrow reach out past it (Zach, 2026-12-08): its box is packed to
+  // hold its marks, so they neither shrink it nor, through its run, its
+  // neighbours.
+  const fitOf = cellFit(flow);
   const scales = new Map<
     Placed,
     { mmPerUnit: number | null; frameMm: number | null; reduced: boolean }
@@ -1433,9 +1482,11 @@ export function layoutDiagramPages(
     pinStates.set(entry, 'applied');
   }
   // Then the enlarged steps, every other scale known: an area's step may be on an earlier page, or after.
+  // A Fill is found with its marks, in the flow too: by its paper alone a close-up with marks printed
+  // half again as large, while its box stayed its whole window (the whale, 2026-12-08).
   const { read: zoomed, areas: zoomAreasOf } = zoomScales(
     all,
-    fitOf,
+    cellFit(false),
     scales,
     (entry) => entry.cut.fullBox
   );

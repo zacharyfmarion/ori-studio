@@ -467,12 +467,13 @@ export function layoutPicture(
    * reaches with its marks, in px, its frame `frameMm` across its longer
    * side: at the size it prints, a little smaller, and at a vast size. An
    * enlarged step's (`window`): its frame its content, `window` of its units
-   * across, at its window `frameMm` across.
+   * across, at its window `frameMm` across. `ink`, px: how far its paper's
+   * own pen reaches past its frame on every side, whatever its size.
    */
   const measured = (
     units: number | null,
     at: (frameMm: number) => { frame: Rect; reached: Rect } | null,
-    window?: number
+    { window, ink = 0 }: { window?: number; ink?: number } = {}
   ) => {
     const printed = at(frameMm(units));
     const near = at(frameMm(units) * (1 - MEASURE_NEAR));
@@ -529,6 +530,7 @@ export function layoutPicture(
         width: (printed.frame.width / across) * unitsAcross,
         height: (printed.frame.height / across) * unitsAcross,
       },
+      ink: ink * mmPerPx,
       marks: { width: wide.beyond * mmPerPx, height: tall.beyond * mmPerPx },
       sides: {
         left: edge(({ frame, reached }) => frame.x - reached.x, 'width'),
@@ -556,20 +558,24 @@ export function layoutPicture(
   ): LayoutStep['picture'] => {
     const longer = Math.max(width, height);
     if (!(longer > 0) || !Number.isFinite(longer)) return UNSIZED;
-    return measured(units, (mm) => {
-      const framePx = mmToCssPx(mm);
-      const frame = {
-        x: 0,
-        y: 0,
-        width: (width / longer) * framePx,
-        height: (height / longer) * framePx,
-      };
-      const inked = grown(frame, inkPx);
-      return {
-        frame,
-        reached: annotated ? reachedWith(step, frame, inked, style, layers, xRays) : inked,
-      };
-    });
+    return measured(
+      units,
+      (mm) => {
+        const framePx = mmToCssPx(mm);
+        const frame = {
+          x: 0,
+          y: 0,
+          width: (width / longer) * framePx,
+          height: (height / longer) * framePx,
+        };
+        const inked = grown(frame, inkPx);
+        return {
+          frame,
+          reached: annotated ? reachedWith(step, frame, inked, style, layers, xRays) : inked,
+        };
+      },
+      { ink: inkPx }
+    );
   };
   // An enlarged step is its window (Revision 2), laid out by what of it
   // prints: its content box, the boundary's pen half past it, its marks on
@@ -604,7 +610,7 @@ export function layoutPicture(
           : null;
         return { frame: paper, reached: inside ? union(inked, inside) : inked };
       },
-      contentShare
+      { window: contentShare, ink: pen }
     );
   }
   switch (source.kind) {
@@ -626,15 +632,19 @@ export function layoutPicture(
     case 'step-diagram': {
       // Its letters, its marks, its lines' ink past its sheet and its annotations together, measured against its sheet.
       const ink = inkPt(stepDiagramPaintStyle(style)) / PT_PER_CSS_PX;
-      return measured(unitsAcross(source, step), (mm) => {
-        const { drawing, sheet } = stepDiagramBoxes(source.picture, style, mm);
-        if (!(longerOf(sheet) > 0)) return null;
-        const inked = union(drawing, grown(sheet, ink));
-        return {
-          frame: sheet,
-          reached: annotated ? reachedWith(step, sheet, inked, style, layers, xRays) : inked,
-        };
-      });
+      return measured(
+        unitsAcross(source, step),
+        (mm) => {
+          const { drawing, sheet } = stepDiagramBoxes(source.picture, style, mm);
+          if (!(longerOf(sheet) > 0)) return null;
+          const inked = union(drawing, grown(sheet, ink));
+          return {
+            frame: sheet,
+            reached: annotated ? reachedWith(step, sheet, inked, style, layers, xRays) : inked,
+          };
+        },
+        { ink }
+      );
     }
     case 'fixed':
       return framed(null, source.picture.widthPx, source.picture.heightPx);
