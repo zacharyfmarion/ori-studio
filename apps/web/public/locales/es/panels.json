@@ -2025,10 +2025,12 @@
       "toolbar": "Vista de plegado",
       "view3d": {
         "facePaper": "Mirar este papel de frente",
-        "facePaperTitle": "Girar para mirar de frente el papel bajo el puntero",
+        "facePaperTitle": "Girar para mirar de frente el papel en el centro de la vista",
         "menu": "Vista 3D",
         "reset": "Restablecer vista",
         "resetTitle": "Volver a la vista propia del paso, inclinada hacia su última solapa levantada",
+        "resetTopTitle": "Volver a la vista propia del paso, mirando el modelo directamente desde arriba",
+        "resetTurnTitle": "Volver a la vista propia del modelo girado, de frente y desde arriba",
         "top": "Vista superior",
         "topTitle": "Mirar el modelo desde arriba, tal como lo muestra el paso"
       },

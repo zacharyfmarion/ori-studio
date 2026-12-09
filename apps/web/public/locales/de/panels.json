@@ -1954,10 +1954,12 @@
       "toolbar": "Faltansicht",
       "view3d": {
         "facePaper": "Dieses Papier frontal ansehen",
-        "facePaperTitle": "Drehen, bis das Papier unter dem Zeiger frontal zu sehen ist",
+        "facePaperTitle": "Drehen, bis das Papier in der Mitte der Ansicht frontal zu sehen ist",
         "menu": "3D-Ansicht",
         "reset": "Ansicht zurücksetzen",
         "resetTitle": "Zurück zur eigenen Ansicht des Schritts, zur zuletzt aufgestellten Klappe geneigt",
+        "resetTopTitle": "Zurück zur eigenen Ansicht des Schritts, gerade von oben auf das Modell",
+        "resetTurnTitle": "Zurück zur eigenen Ansicht des gedrehten Modells, von vorn und von oben",
         "top": "Draufsicht",
         "topTitle": "Das Modell von oben ansehen, wie der Schritt es zeigt"
       },

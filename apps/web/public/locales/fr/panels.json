@@ -2025,10 +2025,12 @@
       "toolbar": "Vue de pliage",
       "view3d": {
         "facePaper": "Voir ce papier de face",
-        "facePaperTitle": "Tourner pour regarder de face le papier sous le pointeur",
+        "facePaperTitle": "Tourner pour regarder de face le papier au centre de la vue",
         "menu": "Vue 3D",
         "reset": "Réinitialiser la vue",
         "resetTitle": "Revenir à la vue propre à l’étape, inclinée vers son dernier rabat relevé",
+        "resetTopTitle": "Revenir à la vue propre à l’étape, le modèle vu droit d’en haut",
+        "resetTurnTitle": "Revenir à la vue propre au modèle tourné, de face et d’en haut",
         "top": "Vue de dessus",
         "topTitle": "Regarder le modèle d’en haut, tel que l’étape le montre"
       },

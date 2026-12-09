@@ -2025,10 +2025,12 @@
       "toolbar": "Visualização da dobra",
       "view3d": {
         "facePaper": "Olhar este papel de frente",
-        "facePaperTitle": "Girar para olhar de frente o papel sob o ponteiro",
+        "facePaperTitle": "Girar para olhar de frente o papel no centro da vista",
         "menu": "Vista 3D",
         "reset": "Redefinir vista",
         "resetTitle": "Voltar à vista própria do passo, inclinada para a última aba levantada",
+        "resetTopTitle": "Voltar à vista própria do passo, olhando o modelo bem de cima",
+        "resetTurnTitle": "Voltar à vista própria do modelo girado, de frente e de cima",
         "top": "Vista de cima",
         "topTitle": "Olhar o modelo de cima, como o passo o mostra"
       },

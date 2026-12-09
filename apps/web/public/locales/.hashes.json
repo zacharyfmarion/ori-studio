@@ -6863,7 +6863,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -7249,7 +7249,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14115,7 +14117,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -14501,7 +14503,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21369,7 +21373,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -21755,7 +21759,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28231,7 +28237,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -28574,7 +28580,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35050,7 +35058,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -35393,7 +35401,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -42259,7 +42269,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -42645,7 +42655,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -49511,7 +49523,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -49897,7 +49909,9 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -56373,7 +56387,7 @@
     "toasts:diagram.fold.placed": "03b27eb22a8b",
     "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
     "panels:fold.canvas.view3d.facePaper": "8508a714e842",
-    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.facePaperTitle": "bf2eb559af2c",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
@@ -56716,6 +56730,8 @@
     "panels:diagram.packing.stepNumbersHelp": "c4873573bedf",
     "panels:diagram.packing.stepNumbersInk": "995af8a06147",
     "site:diagrams.pose.designedBy": "ae73381a0ae2",
-    "site:diagrams.simulate.caption": "d2f9725852c1"
+    "site:diagrams.simulate.caption": "d2f9725852c1",
+    "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
+    "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb"
   }
 }

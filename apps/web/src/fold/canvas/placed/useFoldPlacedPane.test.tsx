@@ -166,10 +166,13 @@ vi.mock('../../../cp-workspace/folded/useSpatialFoldedMesh', () => ({
     return { mesh: enabled ? solve.mesh : null, status: solve.status };
   },
 }));
+/** Whether a test has taken the raised flap away, as no state the engine makes does (`foldDefaultView`'s null). */
+const hinges = vi.hoisted(() => ({ none: false }));
 // The book's right half stood up: its hinge along y, its face that was up now facing the half that stayed.
 vi.mock('./foldPlacedViews', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPlacedViews')>()),
-  foldRaisedHinge: () => ({ axis: [0, 1, 0], seen: [-1, 0, 0], lean: [-1, 0, 0], raised: false }),
+  foldRaisedHinge: () =>
+    hinges.none ? null : { axis: [0, 1, 0], seen: [-1, 0, 0], lean: [-1, 0, 0], raised: false },
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -215,6 +218,7 @@ afterEach(() => {
   solve.mesh = null;
   solve.status = 'preparing';
   solve.asked = [];
+  hinges.none = false;
 });
 
 const summary = (spatial: boolean): FoldStateSummary =>
@@ -756,6 +760,19 @@ describe('useFoldPlacedPane', () => {
       );
     });
 
+    it('with no raised flap to look at, Reset view goes to the top view, and its verbs say so (D9)', () => {
+      // D9's view looks at the newest raised flap; with none it is the top view (`foldDefaultView`).
+      hinges.none = true;
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
+      const { result } = render({ view: view('s1', '3d'), flat: null });
+      expect(faceOn(foldOrbitOf('fold-test'))).toBeLessThan(0.9);
+      expect(result.current!.verbs!.resetsTo).toBe('top');
+      act(() => {
+        expect(result.current!.verbs!.resetView()).toBe(true);
+      });
+      expect(faceOn(foldOrbitOf('fold-test'))).toBeCloseTo(1, 9);
+    });
+
     describe('the 3D Rotate tool (fold-3d-hold-still.md §5, §6, §15)', () => {
       /** s2 turns s1's model 30° about the table's x, its top toward the front: its home is tilted. */
       const TURNED: FoldStep = {
@@ -856,6 +873,41 @@ describe('useFoldPlacedPane', () => {
           expect(result.current!.verbs!.resetView()).toBe(true);
         });
         sameEye(foldOrbitOf('fold-test'), d9);
+      });
+
+      it('says on the verbs the ⋯ menu is built from where Reset view goes: the turn view at a 3D turn’s state and while a turn is pending, D9’s view again after Cancel (L28)', () => {
+        session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
+        const { result, rerender } = render({ view: turnedView(), flat: null });
+        /** The registered verbs' answer; the canvas builds the menu's rows from the same verbs. */
+        const resetsTo = () => {
+          expect(result.current!.verbs).toBe(foldViewVerbs());
+          return foldViewVerbs()!.resetsTo;
+        };
+        expect(resetsTo()).toBe('turn');
+
+        // s1 raised a flap: D9's view, Rotate in hand or not.
+        const shown = view('s1', '3d');
+        rerender({ view: shown, flat: null });
+        expect(resetsTo()).toBe('flap');
+        act(() => foldTools().selectTool('rotate'));
+        expect(resetsTo()).toBe('flap');
+
+        // A turn pending there, from the fields, then a Set upright press: the turn view until each Cancel.
+        const picture = { sequence: 'fold-test', cursor: 's1', summary: shown.summary! };
+        act(() => setFoldTurnRing(picture, 'frontBack', 20, 'fields'));
+        expect(resetsTo()).toBe('turn');
+        act(() => {
+          expect(foldTurnVerbs()!.cancel()).toBe(true);
+        });
+        expect(resetsTo()).toBe('flap');
+        act(() => {
+          expect(foldTurnVerbs()!.setUpright()).toBe(true);
+        });
+        expect(resetsTo()).toBe('turn');
+        act(() => {
+          expect(foldTurnVerbs()!.cancel()).toBe(true);
+        });
+        expect(resetsTo()).toBe('flap');
       });
 
       it('Undo right after a turn applied after a Set upright press puts the eye back where it was; not once the user moved it', () => {
@@ -2185,7 +2237,7 @@ describe('useFoldPlacedPane', () => {
       );
       let faced = false;
       act(() => {
-        faced = result.current!.verbs!.facePaper();
+        faced = result.current!.verbs!.facePaper('pointer');
       });
       expect(faced).toBe(true);
       await nextFrame();
@@ -2256,7 +2308,7 @@ describe('useFoldPlacedPane', () => {
       );
       let faced = false;
       act(() => {
-        faced = result.current!.verbs!.facePaper();
+        faced = result.current!.verbs!.facePaper('pointer');
       });
       expect(faced).toBe(true);
       const n = state.render.face_normals;
@@ -2274,6 +2326,82 @@ describe('useFoldPlacedPane', () => {
       expect(foldOrbitOf('fold-test')!.roll).toBe(0);
       expect(foldOrbitOf('fold-test')!.pitch).toBeLessThanOrEqual(0);
       expect(foldOrbitOf('fold-test')!.pitch).toBeGreaterThanOrEqual(-Math.PI);
+    });
+
+    it('from a menu, faces the paper in the middle of the view, wherever the pointer last left the picture', () => {
+      const state = realState('hinge_90', 'skins');
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
+      const { result } = render({ view: state.view, flat: null });
+      const layer = result.current!.layer!;
+      // The model drawn about the middle of the frame, as Fit leaves it.
+      const frame = frameAt(110, 510);
+      const setCamera = vi.fn();
+      act(() => layer.attach({ setCamera, invalidate: () => undefined }));
+      act(() => layer.onFrame(frame));
+      const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+      const camera = drawnCamera(
+        {
+          view: orbitView,
+          center: state.skins.center,
+          radius: state.skins.radius,
+          width,
+          height,
+          principal,
+        },
+        width,
+        height
+      );
+      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = paperCanvas();
+      act(() =>
+        layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera)
+      );
+      // The pane's canvas, 400 × 300 CSS px over the 800 × 600 device px frame.
+      const surface = document.createElement('canvas');
+      surface.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      act(() => result.current!.onCanvas(surface));
+      // The paper in the middle of the view, and table with none on its way to the bar.
+      const middle = pickSkinsMesh(state.skins, camera, [400, 300]);
+      expect(middle).not.toBeNull();
+      let table: { x: number; y: number } | null = null;
+      for (let y = 595; y > 300 && !table; y -= 10) {
+        for (let x = 5; x < 800 && !table; x += 10) {
+          if (!pickSkinsMesh(state.skins, camera, [x, y])) table = { x: x / 2, y: y / 2 };
+        }
+      }
+      expect(table).not.toBeNull();
+      surface.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: table!.x, clientY: table!.y })
+      );
+      const before = foldOrbitOf('fold-test')!;
+      // The key there: no paper under the pointer, nothing to face.
+      act(() => {
+        expect(result.current!.verbs!.facePaper('pointer')).toBe(false);
+      });
+      expect(foldOrbitOf('fold-test')).toEqual(before);
+      // A menu's row: the paper in the middle of the view.
+      act(() => {
+        expect(result.current!.verbs!.facePaper('middle')).toBe(true);
+      });
+      const n = state.render.face_normals;
+      const normal = applyMat3(
+        IDENTITY,
+        kernelDirectionToModel(KERNEL, [
+          n[middle!.face * 3]!,
+          n[middle!.face * 3 + 1]!,
+          n[middle!.face * 3 + 2]!,
+        ])
+      );
+      expect(Math.abs(dot(foldEyeDirection(foldOrbitOf('fold-test')!), normal))).toBeCloseTo(1, 6);
     });
 
     it('faces a standing face square on, the table’s normal straight up the screen', () => {
@@ -2332,7 +2460,7 @@ describe('useFoldPlacedPane', () => {
         new MouseEvent('pointermove', { clientX: client!.x, clientY: client!.y })
       );
       act(() => {
-        expect(result.current!.verbs!.facePaper()).toBe(true);
+        expect(result.current!.verbs!.facePaper('pointer')).toBe(true);
       });
       const faced = foldOrbitOf('fold-test')!;
       // Square on to the standing face: the eye level with the table, looking along its normal.

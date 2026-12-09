@@ -117,7 +117,12 @@ import {
   isFoldOrbitStill,
 } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey, type FoldShownAt } from './foldShownFrames';
-import { registerFoldViewVerbs, type FoldViewVerbs } from './foldViewVerbs';
+import {
+  registerFoldViewVerbs,
+  type FoldFacePaperAt,
+  type FoldResetViewTo,
+  type FoldViewVerbs,
+} from './foldViewVerbs';
 import { useFoldCameraFrame } from './useFoldCameraFrame';
 import { useFoldPlacedSpread, type FoldPlacedSpread } from './useFoldPlacedSpread';
 import { useFoldPlacedTurn, type FoldPlacedTurnWindow } from './useFoldPlacedTurn';
@@ -477,14 +482,21 @@ export function useFoldPlacedPane(options: {
       ),
     [shownPreview, shownCursor, steps]
   );
-  // The one default view (D9, L28): the turn view after a 3D turn, as Import CP reads it too (`foldImportUp`).
-  const defaultView = useMemo(
-    () =>
-      foldLandedDefaultView(atTurnView, () =>
-        scene3d ? foldRaisedHinge(scene3d.spatial, home, report) : null
-      ),
+  // The raised flap D9's view looks at; not asked at the turn view, which looks at none.
+  const hinge = useMemo(
+    () => (!atTurnView && scene3d ? foldRaisedHinge(scene3d.spatial, home, report) : null),
     [atTurnView, scene3d, home, report]
   );
+  // The one default view (D9, L28): the turn view after a 3D turn, as Import CP reads it too (`foldImportUp`).
+  const defaultView = useMemo(
+    () => foldLandedDefaultView(atTurnView, () => hinge),
+    [atTurnView, hinge]
+  );
+  // Where Reset view goes (L28): the turn view at a state a 3D turn landed, and while a turn is pending (after a
+  // Set upright press, the new upright from the front); the state's default view otherwise, which looks at its
+  // raised flap or, with none, is the top view (D9). The ⋯ menu says which.
+  const resetsTo: FoldResetViewTo =
+    atTurnView || pendingTurn !== null ? 'turn' : hinge ? 'flap' : 'top';
   // The last flat picture shown, for the crossfade into 3D.
   const lastFlat = useLastPresent<PaperScene>(on ? null : flatScene);
 
@@ -539,6 +551,7 @@ export function useFoldPlacedPane(options: {
     kernel,
     pivot,
     defaultView,
+    resetsTo,
     sequenceId,
     on,
     flatShown,
@@ -549,8 +562,7 @@ export function useFoldPlacedPane(options: {
     style,
     built,
     scene3d,
-    // The turn composed into the camera; the fields' turn, which nests the rings; and whether they are up.
-    pendingTurn,
+    // The fields' turn, which nests the rings, and whether they are up.
     ringTurn,
     ringsUp,
   };
@@ -1368,42 +1380,44 @@ export function useFoldPlacedPane(options: {
 
   // --- The view verbs: the ⋯ menu's rows and the keys. While the pane is 3D, a flat state a preview keeps 3D included.
   const viewing3d = on && (phase === 'entering' || phase === 'placed');
-  const facePaper = useCallback((): boolean => {
-    const { mesh, amount } = live.current;
-    const drawn = drawnRef.current;
-    const surface = surfaceRef.current;
-    // A flat state shown while 3D has no mesh of its own to face.
-    if (live.current.flatShown || !built || !mesh || !drawn || !surface || !scene3d) return false;
-    const box = surface.getBoundingClientRect();
-    const client = pointerRef.current ?? {
-      x: box.left + box.width / 2,
-      y: box.top + box.height / 2,
-    };
-    const at = foldPointerInDrawnFrame(client, box, drawn);
-    // The paper as it is drawn, spread included; the skins fallback has its own pick (no spatial order).
-    const posed = posedMesh(mesh, amount);
-    const point: [number, number] | null = at ? [at.x, at.y] : null;
-    const hit = point
-      ? posed.spatial
-        ? pickSpatialMesh(posed, drawn, point)
-        : pickSkinsMesh(posed, drawn, point)
-      : null;
-    if (!hit) return false;
-    const normals = scene3d.spatial.render.face_normals;
-    // The model as it is shown: a pending 3D turn included.
-    const normal = applyMat3(
-      shownHome,
-      kernelDirectionToModel(built.kernel, [
-        normals[hit.face * 3] ?? 0,
-        normals[hit.face * 3 + 1] ?? 0,
-        normals[hit.face * 3 + 2] ?? 0,
-      ])
-    );
-    const eye = foldEyeDirection(foldOrbitAnglesOfView(orbit.view()));
-    const facing: Vec3 = dot(normal, eye) >= 0 ? normal : [-normal[0], -normal[1], -normal[2]];
-    orbit.lookFrom(displayToOrbitDirection(facing));
-    return true;
-  }, [built, scene3d, shownHome, orbit, posedMesh]);
+  const facePaper = useCallback(
+    (paperAt: FoldFacePaperAt): boolean => {
+      const { mesh, amount } = live.current;
+      const drawn = drawnRef.current;
+      const surface = surfaceRef.current;
+      // A flat state shown while 3D has no mesh of its own to face.
+      if (live.current.flatShown || !built || !mesh || !drawn || !surface || !scene3d) return false;
+      const box = surface.getBoundingClientRect();
+      const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      // The key's paper is where the pointer last was on the picture; a menu row's, picked off it, the middle's.
+      const client = (paperAt === 'pointer' ? pointerRef.current : null) ?? middle;
+      const at = foldPointerInDrawnFrame(client, box, drawn);
+      // The paper as it is drawn, spread included; the skins fallback has its own pick (no spatial order).
+      const posed = posedMesh(mesh, amount);
+      const point: [number, number] | null = at ? [at.x, at.y] : null;
+      const hit = point
+        ? posed.spatial
+          ? pickSpatialMesh(posed, drawn, point)
+          : pickSkinsMesh(posed, drawn, point)
+        : null;
+      if (!hit) return false;
+      const normals = scene3d.spatial.render.face_normals;
+      // The model as it is shown: a pending 3D turn included.
+      const normal = applyMat3(
+        shownHome,
+        kernelDirectionToModel(built.kernel, [
+          normals[hit.face * 3] ?? 0,
+          normals[hit.face * 3 + 1] ?? 0,
+          normals[hit.face * 3 + 2] ?? 0,
+        ])
+      );
+      const eye = foldEyeDirection(foldOrbitAnglesOfView(orbit.view()));
+      const facing: Vec3 = dot(normal, eye) >= 0 ? normal : [-normal[0], -normal[1], -normal[2]];
+      orbit.lookFrom(displayToOrbitDirection(facing));
+      return true;
+    },
+    [built, scene3d, shownHome, orbit, posedMesh]
+  );
   const verbs = useMemo<FoldViewVerbs | null>(
     () =>
       viewing3d
@@ -1413,20 +1427,17 @@ export function useFoldPlacedPane(options: {
               return true;
             },
             resetView: () => {
-              // While a 3D turn is pending the turn view, the new upright from the front after a Set upright
-              // press (L28); the state's own default view otherwise, the turn view for one a 3D turn landed.
-              const {
-                pendingTurn: turned,
-                defaultView: stateView,
-                orient: shownOrient,
-              } = live.current;
-              orbit.turnTo(foldOrbitView(turned ? FOLD_TURN_VIEW : stateView, shownOrient));
+              // The turn view, or the state's own default view: by the answer the ⋯ menu's title gives (L28, D9).
+              const { resetsTo: to, defaultView: stateView, orient: shownOrient } = live.current;
+              orbit.turnTo(foldOrbitView(to === 'turn' ? FOLD_TURN_VIEW : stateView, shownOrient));
               return true;
             },
+            // Fixed for these verbs: new ones are made when it changes, so the menu built from them is current.
+            resetsTo,
             facePaper,
           }
         : null,
-    [viewing3d, orbit, facePaper]
+    [viewing3d, orbit, facePaper, resetsTo]
   );
   useEffect(() => (verbs ? registerFoldViewVerbs(verbs) : undefined), [verbs]);
 
