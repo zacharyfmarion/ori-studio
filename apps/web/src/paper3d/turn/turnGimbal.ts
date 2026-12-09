@@ -1,8 +1,11 @@
 /**
- * The Rotate tool's gimbal on a 3D state (`implementation-plans/fold-3d-hold-still.md`,
- * L1, section 5): the three angles a 3D turn is stored as (`FoldTurn3d`), the
- * rotation they make, the angles of a rotation, and the rings they are turned
- * by.
+ * The gimbal a folded model is turned by in 3D (`implementation-plans/fold-3d-hold-still.md`,
+ * L1, section 5): the three angles a 3D turn is stored as ({@link Turn3d}),
+ * the rotation they make, the angles of a rotation, and the rings they are
+ * turned by. Fold's Rotate tool turns a 3D state by it, and Pose's 3D view
+ * turns a step's model by the same one: it moved here from Fold's
+ * `foldTurnGimbal.ts` with no logic change, its names losing Fold's prefix
+ * (`implementation-plans/pose-floor-rotation.md`, section 3, L16).
  *
  * Everything is in the table's axes, the display axes of the state turned as
  * main's frame lays its held face on the table (section 15): x to the right,
@@ -22,8 +25,8 @@
  *
  * Stages 1–4 stood the held face up, facing you, and composed
  * G₁₋₄ = `Ry(spin) · Rz(−leftRight) · Rx(frontBack)` in those axes. The
- * table's are those turned by M = Rx(90°), so {@link foldTurnMatrix} is
- * `M · G₁₋₄ · Mᵀ` of the same angles, and {@link foldTurnOf} of G is the old
+ * table's are those turned by M = Rx(90°), so {@link turnMatrix} is
+ * `M · G₁₋₄ · Mᵀ` of the same angles, and {@link turnOf} of G is the old
  * reading of `Mᵀ · G · M`. M is a signed permutation, so written out directly,
  * as here, each moves entries and flips signs and no more, and stage 2's
  * handling of the lock carries over (the tests pin both). A turn saved by a
@@ -32,21 +35,42 @@
  * Pure.
  */
 import { multiplyMat3, type Mat3 } from '@treemaker/origami-simulator';
-import type { FoldTurn3d } from '../../document/foldSequenceDocument';
-import { applyMat3, cross, rotationAbout, type Vec3 } from '../../canvas/placed/foldPlacedCamera';
-import { FOLD_ROTATE_DEGREES_BIG_STEP } from './rotateTool';
+import { applyMat3, cross, rotationAbout, type Vec3 } from '../roomCamera';
+
+/**
+ * A 3D turn of the model as it is seen, in degrees, each more than −180 and
+ * at most 180, kept to a millionth ({@link turnKept}). Fold stores one as a
+ * `rotate-3d` step, whose `FoldTurn3d` is this type.
+ */
+export interface Turn3d {
+  /** About the screen's horizontal: + tips the top toward the viewer. */
+  frontBack: number;
+  /** About the line of sight: + tips the top to the right, clockwise on screen. */
+  leftRight: number;
+  /** About the vertical: + turns the model counterclockwise, seen from above. */
+  spin: number;
+}
 
 /** A ring of the gimbal: the angle of the turn it sets. */
-export type FoldRing = keyof FoldTurn3d;
+export type TurnRing = keyof Turn3d;
 
 /** The rings, in the order the window lists their fields. */
-export const FOLD_RINGS: readonly FoldRing[] = ['frontBack', 'leftRight', 'spin'];
+export const TURN_RINGS: readonly TurnRing[] = ['frontBack', 'leftRight', 'spin'];
 
 /** No turn at all: what the fields read when the window opens. */
-export const FOLD_TURN_NONE: FoldTurn3d = Object.freeze({ frontBack: 0, leftRight: 0, spin: 0 });
+export const TURN_NONE: Turn3d = Object.freeze({ frontBack: 0, leftRight: 0, spin: 0 });
 
 /** A turn this small, in radians, is none: nothing is recorded, and Apply waits (section 6). */
-export const FOLD_TURN_NONE_RADIANS = 1e-7;
+export const TURN_NONE_RADIANS = 1e-7;
+
+/** How far an angle field's arrows and its − / + step it: a degree (L18). */
+export const TURN_DEGREES_STEP = 1;
+
+/**
+ * How far they step it with Shift held, and what Shift snaps a ring's angle
+ * to on a 3D state: a twenty-fourth of a turn (L2, L3, L18).
+ */
+export const TURN_DEGREES_BIG_STEP = 15;
 
 /** A stored angle's precision: a millionth of a degree, as a rotation's exact angle is kept. */
 const KEPT = 1e6;
@@ -57,7 +81,7 @@ const DEGREE = Math.PI / 180;
  * An angle in (−180, 180], the range a stored angle is in: a half turn is 180,
  * never −180, and −0 is 0.
  */
-export function foldTurnWrap(degrees: number): number {
+export function turnWrap(degrees: number): number {
   let wrapped = ((((degrees + 180) % 360) + 360) % 360) - 180;
   if (wrapped === -180) wrapped = 180;
   return wrapped === 0 ? 0 : wrapped;
@@ -68,19 +92,19 @@ export function foldTurnWrap(degrees: number): number {
  * a millionth of a degree. Rounded last, because wrapping adds float noise —
  * 192.345679 − 180 is not 12.345679 — that a file refuses as a newer build's.
  */
-export function foldTurnKept(degrees: number): number {
-  const kept = Math.round(foldTurnWrap(degrees) * KEPT) / KEPT;
+export function turnKept(degrees: number): number {
+  const kept = Math.round(turnWrap(degrees) * KEPT) / KEPT;
   return kept === -180 ? 180 : kept === 0 ? 0 : kept;
 }
 
 /** A ring's angle under a drag: whole degrees, or a multiple of 15 with Shift (L3: the angle, not the sweep). */
-export function foldTurnSnap(degrees: number, shift: boolean): number {
-  const step = shift ? FOLD_ROTATE_DEGREES_BIG_STEP : 1;
-  return foldTurnWrap(Math.round(degrees / step) * step);
+export function turnSnap(degrees: number, shift: boolean): number {
+  const step = shift ? TURN_DEGREES_BIG_STEP : 1;
+  return turnWrap(Math.round(degrees / step) * step);
 }
 
 /** G, the rotation a turn makes, in the table's axes. */
-export function foldTurnMatrix(turn: FoldTurn3d): Mat3 {
+export function turnMatrix(turn: Turn3d): Mat3 {
   return multiplyMat3(
     rotationAbout([0, 0, 1], turn.spin * DEGREE),
     multiplyMat3(
@@ -100,7 +124,7 @@ const LOCK = 1e-12;
 
 /**
  * The angles of a rotation of the table's axes: the inverse of
- * {@link foldTurnMatrix}, each kept as a file keeps it. At gimbal lock —
+ * {@link turnMatrix}, each kept as a file keeps it. At gimbal lock —
  * left/right a quarter turn either way — front/back and spin turn about the
  * same axis, and front/back is 0, spin taking the whole turn.
  *
@@ -110,7 +134,7 @@ const LOCK = 1e-12;
  * cos(leftRight), so coarsely, and a spin read this way takes up its error,
  * so the three angles still make the rotation.
  */
-export function foldTurnOf(rotation: Mat3): FoldTurn3d {
+export function turnOf(rotation: Mat3): Turn3d {
   // G's bottom row: −sin b, cos b·sin a, cos b·cos a.
   const cosLeftRight = Math.hypot(rotation[7]!, rotation[8]!);
   const leftRight = Math.atan2(-rotation[6]!, cosLeftRight);
@@ -122,14 +146,14 @@ export function foldTurnOf(rotation: Mat3): FoldTurn3d {
   );
   const spin = Math.atan2(spun[3]! - spun[1]!, spun[0]! + spun[4]!);
   return {
-    frontBack: foldTurnKept(frontBack / DEGREE),
-    leftRight: foldTurnKept(leftRight / DEGREE),
-    spin: foldTurnKept(spin / DEGREE),
+    frontBack: turnKept(frontBack / DEGREE),
+    leftRight: turnKept(leftRight / DEGREE),
+    spin: turnKept(spin / DEGREE),
   };
 }
 
 /** How far a rotation turns, in radians: its angle about its own axis. */
-export function foldTurnAngle(rotation: Mat3): number {
+export function turnAngle(rotation: Mat3): number {
   const trace = rotation[0]! + rotation[4]! + rotation[8]!;
   // Near no turn the trace is 3 to rounding, where acos is coarse: the skew part says how far instead.
   const skew = Math.hypot(
@@ -141,17 +165,17 @@ export function foldTurnAngle(rotation: Mat3): number {
 }
 
 /** Whether a rotation turns nothing a step would record (section 6: more than 1e-7 rad from the identity). */
-export function isFoldTurnNone(rotation: Mat3): boolean {
-  return foldTurnAngle(rotation) <= FOLD_TURN_NONE_RADIANS;
+export function isTurnNone(rotation: Mat3): boolean {
+  return turnAngle(rotation) <= TURN_NONE_RADIANS;
 }
 
 /** A turn with one ring's angle set, wrapped and kept. */
-export function withFoldRing(turn: FoldTurn3d, ring: FoldRing, degrees: number): FoldTurn3d {
-  return { ...turn, [ring]: foldTurnKept(degrees) };
+export function withTurnRing(turn: Turn3d, ring: TurnRing, degrees: number): Turn3d {
+  return { ...turn, [ring]: turnKept(degrees) };
 }
 
 /** Whether every angle of a turn is 0. */
-export function isFoldTurnZero(turn: FoldTurn3d): boolean {
+export function isTurnZero(turn: Turn3d): boolean {
   return turn.frontBack === 0 && turn.leftRight === 0 && turn.spin === 0;
 }
 
@@ -161,7 +185,7 @@ export function isFoldTurnZero(turn: FoldTurn3d): boolean {
  * `w = axis × u`, so an angle measured `atan2(p·w, p·u)` grows as the ring's
  * angle does.
  */
-export interface FoldRingFrame {
+export interface TurnRingFrame {
   axis: Vec3;
   u: Vec3;
   w: Vec3;
@@ -171,9 +195,9 @@ export interface FoldRingFrame {
  * The ring's frame for a turn: spin's never moves, left/right's is spun,
  * front/back's spun and tilted. Each is stage 1–4's frame turned by M.
  */
-export function foldRingFrame(turn: FoldTurn3d, ring: FoldRing): FoldRingFrame {
+export function turnRingFrame(turn: Turn3d, ring: TurnRing): TurnRingFrame {
   const spun = rotationAbout([0, 0, 1], turn.spin * DEGREE);
-  const frame = (axis: Vec3, u: Vec3): FoldRingFrame => ({ axis, u, w: cross(axis, u) });
+  const frame = (axis: Vec3, u: Vec3): TurnRingFrame => ({ axis, u, w: cross(axis, u) });
   switch (ring) {
     case 'spin':
       return frame([0, 0, 1], [1, 0, 0]);
@@ -188,7 +212,7 @@ export function foldRingFrame(turn: FoldTurn3d, ring: FoldRing): FoldRingFrame {
 }
 
 /** The rotation of a pending turn: the fields' turn T after Set upright's P (section 6), or T alone. */
-export function foldPendingRotation(turn: FoldTurn3d, upright: Mat3 | null): Mat3 {
-  const fields = foldTurnMatrix(turn);
+export function pendingTurnRotation(turn: Turn3d, upright: Mat3 | null): Mat3 {
+  const fields = turnMatrix(turn);
   return upright ? multiplyMat3(fields, upright) : fields;
 }

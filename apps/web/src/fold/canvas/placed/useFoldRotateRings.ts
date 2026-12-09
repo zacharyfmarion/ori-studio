@@ -10,7 +10,7 @@ import {
   type FoldRingDrag,
   type FoldRingsDrawn,
 } from '../../tools/rotate/foldRotateRings';
-import { foldTurnSnap, type FoldRing } from '../../tools/rotate/foldTurnGimbal';
+import { turnSnap, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import { cancelFoldRingDrag, foldTurnPending } from '../../tools/rotate/foldTurnPending';
 
 /** A pointer gesture the folded pane takes before its own picks and orbit (`PaperPane`'s `gesture`). */
@@ -22,7 +22,7 @@ export interface FoldPaneGesture {
 
 /** The ring the rings light and the pill names: under the pointer, or in hand; where the pointer is, CSS px in the pane. */
 export interface FoldRingFocus {
-  ring: FoldRing;
+  ring: TurnRing;
   dragging: boolean;
   x: number;
   y: number;
@@ -77,7 +77,7 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
 } {
   const focusRef = useRef<FoldRingFocus | null>(null);
   const listeners = useRef(new Set<() => void>());
-  const dragRef = useRef<{ pointerId: number; ring: FoldRing; drag: FoldRingDrag } | null>(null);
+  const dragRef = useRef<{ pointerId: number; ring: TurnRing; drag: FoldRingDrag } | null>(null);
   const focus = useMemo<FoldRingFocusStore>(() => {
     const store: FoldRingFocusStore = {
       focus: () => focusRef.current,
@@ -185,7 +185,7 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
         if (!place) return true;
         const moved = foldRingDragMove(held.drag, place.point);
         dragRef.current = { ...held, drag: moved.drag };
-        binding.turn(held.ring, foldTurnSnap(held.drag.start + moved.swept, event.shiftKey));
+        binding.turn(held.ring, turnSnap(held.drag.start + moved.swept, event.shiftKey));
         setFocus({ ring: held.ring, dragging: true, x: place.x, y: place.y });
         return true;
       },

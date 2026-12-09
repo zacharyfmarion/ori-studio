@@ -19,7 +19,7 @@ import {
 } from '../../canvas/placed/foldPlacedCamera';
 import type { FoldTilt } from '../../engine/foldEngineWire';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
-import { foldPendingRotation, foldTurnKept } from './foldTurnGimbal';
+import { pendingTurnRotation, turnKept } from '../../../paper3d/turn/turnGimbal';
 import { foldUprightAfter } from './foldUpright';
 
 /** A kernel frame turned off the model's, as a sheet's payload may be. */
@@ -64,9 +64,9 @@ function orbit(next: () => number): FoldOrbitAngles {
 
 function turn(next: () => number): FoldTurn3d {
   return {
-    frontBack: foldTurnKept((next() - 0.5) * 360),
-    leftRight: foldTurnKept((next() - 0.5) * 360),
-    spin: foldTurnKept((next() - 0.5) * 360),
+    frontBack: turnKept((next() - 0.5) * 360),
+    leftRight: turnKept((next() - 0.5) * 360),
+    spin: turnKept((next() - 0.5) * 360),
   };
 }
 
@@ -112,16 +112,16 @@ describe('Set upright (section 6; section 15, L10)', () => {
       // The first press: the fields' turn T, nothing pressed before.
       const eye = orbit(next);
       const fields = turn(next);
-      const before = camera(eye, foldPendingRotation(fields, null), homeRotation);
+      const before = camera(eye, pendingTurnRotation(fields, null), homeRotation);
       const upright = foldUprightAfter(eye, fields, null);
       // The fields go back to none, the eye to the front view: the picture is the same.
-      const after = camera(FOLD_FRONT_VIEW, foldPendingRotation(NO_TURN, upright), homeRotation);
+      const after = camera(FOLD_FRONT_VIEW, pendingTurnRotation(NO_TURN, upright), homeRotation);
       expect(largest(after, before), `case ${i}`).toBeLessThanOrEqual(1e-12);
 
       // Orbited again and the rings turned, a second press composes on the first.
       const eye2 = orbit(next);
       const fields2 = turn(next);
-      const before2 = camera(eye2, foldPendingRotation(fields2, upright), homeRotation);
+      const before2 = camera(eye2, pendingTurnRotation(fields2, upright), homeRotation);
       const upright2 = foldUprightAfter(eye2, fields2, upright);
       const after2 = camera(FOLD_FRONT_VIEW, upright2, homeRotation);
       expect(largest(after2, before2), `case ${i}, second press`).toBeLessThanOrEqual(1e-12);
@@ -135,7 +135,7 @@ describe('Set upright (section 6; section 15, L10)', () => {
       const eye = orbit(next);
       const fields = turn(next);
       // What the pane drew up on screen before the press, as a direction on the paper.
-      const paper = upOnScreen(camera(eye, foldPendingRotation(fields, null), homeRotation));
+      const paper = upOnScreen(camera(eye, pendingTurnRotation(fields, null), homeRotation));
       const upright = foldUprightAfter(eye, fields, null);
       // After it the model is shown by the pending turn alone; the table's normal is display z.
       const room = applyMat3(shownBy(upright, homeRotation), paper);

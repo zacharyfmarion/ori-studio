@@ -10,7 +10,7 @@ import {
   type FoldRingSample,
   type FoldRingsDrawn,
 } from '../../../fold/tools/rotate/foldRotateRings';
-import type { FoldRing } from '../../../fold/tools/rotate/foldTurnGimbal';
+import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
 import { useFoldTurnPending } from '../../../fold/tools/rotate/foldTurnPending';
 import { foldRingLabel } from '../../../fold/tools/rotate/rotate3dToolWindow';
 import { formatNumber } from '../../../lib/geometry';
@@ -29,7 +29,7 @@ export interface FoldRingInks {
 }
 
 /** The rings' drawing order, the one lit drawn last, over the others (the mockup's). */
-const ORDER: readonly FoldRing[] = ['spin', 'leftRight', 'frontBack'];
+const ORDER: readonly TurnRing[] = ['spin', 'leftRight', 'frontBack'];
 
 function inksOf(element: Element): FoldRingInks {
   const style = getComputedStyle(element);
@@ -130,7 +130,7 @@ export function drawFoldRingsHalf(
 /** What a rings canvas shows: everything {@link drawFoldRingsHalf} draws from, but the theme's inks. */
 interface RingsShown {
   drawn: FoldRingsDrawn | null;
-  ring: FoldRing | null;
+  ring: TurnRing | null;
   dragging: boolean;
   /** The canvas's width on screen, CSS px, which the widths are given in. */
   box: number;
@@ -299,6 +299,6 @@ export function FoldRotateRingsOver({ binding, focus, inkKey }: FoldRotateRingsP
 }
 
 /** A ring's colour, beside its field in the Rotate window. */
-export function FoldRingSwatch({ ring }: { ring: FoldRing }) {
+export function FoldRingSwatch({ ring }: { ring: TurnRing }) {
   return <span className={styles.swatch} data-ring={ring} aria-hidden="true" />;
 }

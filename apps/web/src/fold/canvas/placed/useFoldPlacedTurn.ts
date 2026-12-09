@@ -12,7 +12,7 @@ import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import type { FoldRingsBinding, FoldRingsSource } from '../../tools/rotate/foldRingsSource';
 import { applyFoldTurn, canApplyFoldTurn } from '../../tools/rotate/foldTurnCommit';
-import { FOLD_TURN_NONE, isFoldTurnZero, type FoldRing } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE, isTurnZero, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import {
   cancelFoldRingDrag,
   dropFoldTurn,
@@ -59,7 +59,7 @@ export interface FoldPlacedTurnWindow {
   /** Set upright can read the eye: the rings are up on the picture shown, and no Apply is on its way. */
   uprightOffered: boolean;
   /** One field's angle, typed or stepped. */
-  setRing: (ring: FoldRing, degrees: number) => void;
+  setRing: (ring: TurnRing, degrees: number) => void;
   /** Set upright (section 6), the window's button. */
   setUpright: () => void;
 }
@@ -208,7 +208,7 @@ export function useFoldPlacedTurn(options: {
         // From where the eye is now, a turn into 3D or of a model turned over finished first.
         settle();
         const eye = foldOrbitAnglesOfView(orbit.view());
-        const upright = foldUprightAfter(eye, on?.turn ?? FOLD_TURN_NONE, on?.upright ?? null);
+        const upright = foldUprightAfter(eye, on?.turn ?? TURN_NONE, on?.upright ?? null);
         keepFoldEye({
           sequence: shown.sequence,
           node: shown.cursor,
@@ -230,7 +230,7 @@ export function useFoldPlacedTurn(options: {
         if (cancelFoldRingDrag()) return true;
         const shown = pictureNow();
         const on = foldTurnPendingOn(foldTurnPending().getState(), shown);
-        if (!shown || !on || on.applied || (!on.upright && isFoldTurnZero(on.turn))) return false;
+        if (!shown || !on || on.applied || (!on.upright && isTurnZero(on.turn))) return false;
         restoreEye(shown);
         dropFoldTurn();
         return true;
@@ -265,7 +265,7 @@ export function useFoldPlacedTurn(options: {
   }, [offered, source]);
 
   // --- The window: the fields' turn, and whether Apply and Set upright are offered.
-  const turn = pending?.turn ?? FOLD_TURN_NONE;
+  const turn = pending?.turn ?? TURN_NONE;
   const dragging = pending?.dragging != null;
   const applicable = rotating && canApplyFoldTurn(state, picture);
   // As the registered verb refuses it (`setUpright` above): no rings up, or an Apply asked for.

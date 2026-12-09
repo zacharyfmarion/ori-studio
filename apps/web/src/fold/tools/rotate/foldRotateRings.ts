@@ -5,7 +5,7 @@
  *
  * - **Where.** Each ring is a circle of {@link FOLD_RING_RADIUS} times the
  *   frame's radius about the frame's centre, which the camera turns about,
- *   in the ring's plane ({@link foldRingFrame}), sampled
+ *   in the ring's plane ({@link turnRingFrame}), sampled
  *   {@link FOLD_RING_SAMPLES} times and projected through the camera the
  *   frame was drawn with. The room — the display axes, which the rings
  *   belong to — is seen through the orbit alone (`foldOrbitRotation`), never
@@ -33,7 +33,12 @@
 import { projectViewPoint, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import { applyMat3, cross, dot, type Vec3 } from '../../canvas/placed/foldPlacedCamera';
-import { FOLD_RINGS, foldRingFrame, type FoldRing, type FoldRingFrame } from './foldTurnGimbal';
+import {
+  TURN_RINGS,
+  turnRingFrame,
+  type TurnRing,
+  type TurnRingFrame,
+} from '../../../paper3d/turn/turnGimbal';
 
 /** Samples round a ring. */
 export const FOLD_RING_SAMPLES = 144;
@@ -58,7 +63,7 @@ export interface FoldRingSample {
 
 /** One ring as a frame drew it. */
 export interface FoldRingDrawn {
-  frame: FoldRingFrame;
+  frame: TurnRingFrame;
   /** {@link FOLD_RING_SAMPLES} + 1 samples, the last the first again. */
   samples: readonly FoldRingSample[];
 }
@@ -73,7 +78,7 @@ export interface FoldRingsDrawn {
   radius: number;
   /** The fields' turn the rings were drawn for: what nests them. */
   turn: FoldTurn3d;
-  rings: Readonly<Record<FoldRing, FoldRingDrawn>>;
+  rings: Readonly<Record<TurnRing, FoldRingDrawn>>;
 }
 
 /** A display direction scaled to the ring, in view space. */
@@ -83,7 +88,7 @@ function viewOf(room: Mat3, display: Vec3, radius: number): [number, number, num
 }
 
 /** Where a ring's point at angle `t` lies in the display axes, unscaled. */
-function pointOn(frame: FoldRingFrame, t: number): Vec3 {
+function pointOn(frame: TurnRingFrame, t: number): Vec3 {
   const c = Math.cos(t);
   const s = Math.sin(t);
   return [
@@ -100,8 +105,8 @@ export function foldRingsDrawn(
   radius: number,
   turn: FoldTurn3d
 ): FoldRingsDrawn {
-  const ring = (key: FoldRing): FoldRingDrawn => {
-    const frame = foldRingFrame(turn, key);
+  const ring = (key: TurnRing): FoldRingDrawn => {
+    const frame = turnRingFrame(turn, key);
     const samples: FoldRingSample[] = [];
     for (let i = 0; i <= FOLD_RING_SAMPLES; i += 1) {
       const view = viewOf(room, pointOn(frame, (i / FOLD_RING_SAMPLES) * 2 * Math.PI), radius);
@@ -146,7 +151,7 @@ function distanceToSegment(
 
 /** A ring a press grabs, and where on it. */
 export interface FoldRingHit {
-  ring: FoldRing;
+  ring: TurnRing;
   /** The sample the nearest segment starts at. */
   sample: number;
 }
@@ -169,7 +174,7 @@ export function foldRingAt(
   const handicap = FOLD_RING_FAR_PX * cssPx;
   const best = (skipFar: boolean) => {
     let found: (FoldRingHit & { score: number; far: boolean }) | null = null;
-    for (const ring of FOLD_RINGS) {
+    for (const ring of TURN_RINGS) {
       const samples = drawn.rings[ring].samples;
       for (let i = 0; i + 1 < samples.length; i += 1) {
         const far = isFoldRingSegmentFar(samples, i);
@@ -205,7 +210,7 @@ function rayAt(
 /** The angle about a ring's axis of where the line of sight through `point` meets the ring's plane; null edge-on. */
 export function foldRingAngleAt(
   drawn: Pick<FoldRingsDrawn, 'camera' | 'room'>,
-  frame: FoldRingFrame,
+  frame: TurnRingFrame,
   point: readonly [number, number]
 ): number | null {
   const { origin, direction } = rayAt(drawn.camera, point);
@@ -229,10 +234,10 @@ function transpose(m: Mat3): Mat3 {
 
 /** A ring in hand: what a drag measures its sweep from. */
 export interface FoldRingDrag {
-  ring: FoldRing;
+  ring: TurnRing;
   /** The ring's angle when the drag began, degrees. */
   start: number;
-  frame: FoldRingFrame;
+  frame: TurnRingFrame;
   camera: CameraUniforms;
   room: Mat3;
   /** Where the press was, drawn px. */

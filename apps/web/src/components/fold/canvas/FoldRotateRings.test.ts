@@ -2,7 +2,7 @@ import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { foldOrbitRotation } from '../../../fold/canvas/placed/foldPlacedCamera';
 import { foldRingsDrawn, type FoldRingsDrawn } from '../../../fold/tools/rotate/foldRotateRings';
-import { FOLD_RINGS, type FoldRing } from '../../../fold/tools/rotate/foldTurnGimbal';
+import { TURN_RINGS, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import { drawFoldRingsHalf, type FoldRingInks } from './FoldRotateRings';
 
 /**
@@ -84,7 +84,7 @@ const drawn = foldRingsDrawn(
 
 const paint = (
   half: 'near' | 'far',
-  focus: { ring: FoldRing; dragging: boolean } | null,
+  focus: { ring: TurnRing; dragging: boolean } | null,
   cssPx = 2,
   rings: FoldRingsDrawn = drawn
 ) => {
@@ -100,7 +100,7 @@ const paint = (
  */
 function segmentsOf(
   strokes: readonly Stroke[],
-  ring: FoldRing,
+  ring: TurnRing,
   rings: FoldRingsDrawn = drawn
 ): Set<string> {
   const samples = rings.rings[ring].samples;
@@ -154,7 +154,7 @@ describe('drawFoldRingsHalf', () => {
   });
 
   it('draws every segment of a ring once, on the near canvas or the far one, so the halves meet without a gap', () => {
-    for (const ring of FOLD_RINGS) {
+    for (const ring of TURN_RINGS) {
       const near = segmentsOf(paint('near', null), ring);
       const far = segmentsOf(paint('far', null), ring);
       expect(near.size).toBeGreaterThan(0);

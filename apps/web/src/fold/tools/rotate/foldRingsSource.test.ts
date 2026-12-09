@@ -2,7 +2,7 @@ import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { IDENTITY, rotationAbout } from '../../canvas/placed/foldPlacedCamera';
 import { foldRingsSource } from './foldRingsSource';
-import { FOLD_TURN_NONE } from './foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 
 const cameraTurned = (angle: number): CameraUniforms => ({
   center: [0, 0, 0],
@@ -26,7 +26,7 @@ describe('the rings with each frame painted (section 5)', () => {
     });
     const first = cameraTurned(0.1);
     const second = cameraTurned(0.2);
-    source.asked(first.rotation, ROOM_A, FOLD_TURN_NONE, 1);
+    source.asked(first.rotation, ROOM_A, TURN_NONE, 1);
     source.asked(second.rotation, ROOM_B, { frontBack: 10, leftRight: 0, spin: 0 }, 2);
     // The worker is a frame behind: the first camera's frame comes in after the second was asked for.
     source.painted(first);
@@ -48,7 +48,7 @@ describe('the rings with each frame painted (section 5)', () => {
     source.painted(cameraTurned(0.3));
     expect(source.drawn()).toBeNull();
     const camera = cameraTurned(0.3);
-    source.asked(camera.rotation, IDENTITY, FOLD_TURN_NONE, 1);
+    source.asked(camera.rotation, IDENTITY, TURN_NONE, 1);
     source.painted(camera);
     expect(source.drawn()).not.toBeNull();
     // The same camera painted again (a pan) draws again.
@@ -67,13 +67,13 @@ describe('the rings with each frame painted (section 5)', () => {
       told += 1;
     });
     const first = cameraTurned(0.1);
-    source.asked(first.rotation, ROOM_A, FOLD_TURN_NONE, 1);
+    source.asked(first.rotation, ROOM_A, TURN_NONE, 1);
     source.painted(first);
     const shown = source.drawn();
     expect(told).toBe(1);
     // An orbit's move: the pane asks for the next camera and says the frame on screen was painted.
     const second = cameraTurned(0.2);
-    source.asked(second.rotation, ROOM_B, FOLD_TURN_NONE, 1);
+    source.asked(second.rotation, ROOM_B, TURN_NONE, 1);
     source.painted(first);
     // The worker paints the first camera again, as a copy (a frame comes in by message).
     source.painted({
@@ -96,10 +96,10 @@ describe('the rings with each frame painted (section 5)', () => {
       told += 1;
     });
     const camera = cameraTurned(0.3);
-    source.asked(camera.rotation, ROOM_A, FOLD_TURN_NONE, 1);
+    source.asked(camera.rotation, ROOM_A, TURN_NONE, 1);
     source.painted(camera);
     // Asked again at the same rotation in another room (Set upright: the picture stays, the eye goes to the front).
-    source.asked(camera.rotation, ROOM_B, FOLD_TURN_NONE, 1);
+    source.asked(camera.rotation, ROOM_B, TURN_NONE, 1);
     source.painted(camera);
     expect(source.drawn()?.room).toBe(ROOM_B);
     const turned = { frontBack: 0, leftRight: 5, spin: 0 };
@@ -125,7 +125,7 @@ describe('the rings with each frame painted (section 5)', () => {
   it('matches a painted camera to the one asked for to 1e-12', () => {
     const source = foldRingsSource();
     const camera = cameraTurned(0.5);
-    source.asked(camera.rotation, IDENTITY, FOLD_TURN_NONE, 1);
+    source.asked(camera.rotation, IDENTITY, TURN_NONE, 1);
     const off = (by: number): CameraUniforms => ({
       ...camera,
       rotation: camera.rotation.map((value, k) =>

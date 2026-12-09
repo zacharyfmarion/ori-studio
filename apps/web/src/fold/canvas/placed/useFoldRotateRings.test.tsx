@@ -5,7 +5,7 @@ import type { CameraUniforms } from '@treemaker/origami-simulator';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
 import type { FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
 import { foldRingsDrawn } from '../../tools/rotate/foldRotateRings';
-import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import {
   cancelFoldRingDrag,
   dropFoldTurn,
@@ -35,7 +35,7 @@ const CAMERA: CameraUniforms = {
  * At the level front view, no turn: left/right a circle of 112 px about (400, 300), the others edge-on
  * through the centre, as stage 1–4 drew them straight on (section 15).
  */
-const DRAWN = foldRingsDrawn(CAMERA, foldOrbitRotation(FOLD_FRONT_VIEW), 1.12, FOLD_TURN_NONE);
+const DRAWN = foldRingsDrawn(CAMERA, foldOrbitRotation(FOLD_FRONT_VIEW), 1.12, TURN_NONE);
 
 const PICTURE: FoldTurnPicture = {
   sequence: 'fold-a',

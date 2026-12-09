@@ -61,7 +61,7 @@ import { useFoldSessionState } from '../../session/useFoldSession';
 import { useFoldTools } from '../../tools/foldToolState';
 import { foldRingsSource, type FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
 import { FOLD_RING_RADIUS } from '../../tools/rotate/foldRotateRings';
-import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import {
   foldPendingTurnOf,
   foldTurnPendingOn,
@@ -426,7 +426,7 @@ export function useFoldPlacedPane(options: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pendingOn?.turn, pendingOn?.upright]
   );
-  const ringTurn = pendingOn?.turn ?? FOLD_TURN_NONE;
+  const ringTurn = pendingOn?.turn ?? TURN_NONE;
   const shownHome = useMemo(
     () => (pendingTurn ? multiplyMat3(pendingTurn, home) : home),
     [pendingTurn, home]

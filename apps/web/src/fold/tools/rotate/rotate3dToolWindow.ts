@@ -22,8 +22,13 @@ import {
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../foldToolWindow';
-import { FOLD_RINGS, foldTurnKept, type FoldRing } from './foldTurnGimbal';
-import { FOLD_ROTATE_DEGREES_BIG_STEP, FOLD_ROTATE_DEGREES_STEP } from './rotateTool';
+import {
+  TURN_DEGREES_BIG_STEP,
+  TURN_DEGREES_STEP,
+  TURN_RINGS,
+  turnKept,
+  type TurnRing,
+} from '../../../paper3d/turn/turnGimbal';
 
 /** What the 3D Rotate window is drawn from, beside every tool's view. */
 export interface FoldRotate3dWindowView {
@@ -40,14 +45,14 @@ export interface FoldRotate3dWindowView {
 /** What the 3D window sets; the folded pane binds them (`useFoldPlacedTurn`). */
 export interface FoldRotate3dWindowVerbs {
   /** One ring's angle, typed or stepped, degrees. */
-  setRing: (ring: FoldRing, degrees: number) => void;
+  setRing: (ring: TurnRing, degrees: number) => void;
   /** Take the direction pointing up on screen as the model's up (section 6). */
   setUpright: () => void;
 }
 
 /** A ring's field. */
 export interface FoldRotate3dField {
-  ring: FoldRing;
+  ring: TurnRing;
   label: string;
   /** What a growing angle does to the model, the field's tooltip. */
   title: string;
@@ -56,7 +61,7 @@ export interface FoldRotate3dField {
   /** What a step moves by with Shift held (`NumberField.bigStep`). */
   bigStep: number;
   suffix: string;
-  /** Into (−180, 180], kept to a millionth of a degree, as a stored turn is (`foldTurnKept`). */
+  /** Into (−180, 180], kept to a millionth of a degree, as a stored turn is (`turnKept`). */
   normalize: (typed: number) => number;
   set: (degrees: number) => void;
 }
@@ -68,7 +73,7 @@ export interface FoldRotate3dControls {
 }
 
 /** A ring's name, as its field and the pill beside the pointer say it. */
-export function foldRingLabel(t: TFunction, ring: FoldRing): string {
+export function foldRingLabel(t: TFunction, ring: TurnRing): string {
   switch (ring) {
     case 'frontBack':
       return t('tools:fold.rotate.frontBack', 'Tilt front/back');
@@ -79,8 +84,8 @@ export function foldRingLabel(t: TFunction, ring: FoldRing): string {
   }
 }
 
-/** What a growing angle does, as the field's tooltip says (the gimbal's signs, `foldTurnGimbal`). */
-function ringTitle(t: TFunction, ring: FoldRing): string {
+/** What a growing angle does, as the field's tooltip says (the gimbal's signs, `turnGimbal`). */
+function ringTitle(t: TFunction, ring: TurnRing): string {
   switch (ring) {
     case 'frontBack':
       return t(
@@ -104,19 +109,19 @@ function ringTitle(t: TFunction, ring: FoldRing): string {
 export function rotate3dControls(
   t: TFunction,
   turn: FoldTurn3d,
-  setRing: (ring: FoldRing, degrees: number) => void,
+  setRing: (ring: TurnRing, degrees: number) => void,
   disabled: boolean
 ): FoldRotate3dControls {
   return {
-    fields: FOLD_RINGS.map((ring) => ({
+    fields: TURN_RINGS.map((ring) => ({
       ring,
       label: foldRingLabel(t, ring),
       title: ringTitle(t, ring),
       value: turn[ring],
-      step: FOLD_ROTATE_DEGREES_STEP,
-      bigStep: FOLD_ROTATE_DEGREES_BIG_STEP,
+      step: TURN_DEGREES_STEP,
+      bigStep: TURN_DEGREES_BIG_STEP,
       suffix: '°',
-      normalize: foldTurnKept,
+      normalize: turnKept,
       set: (degrees) => setRing(ring, degrees),
     })),
     disabled,

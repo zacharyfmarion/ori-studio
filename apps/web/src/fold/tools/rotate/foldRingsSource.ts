@@ -29,7 +29,7 @@
 import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
 import { askedCameras } from '../../../paper3d/askedCameras';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
-import type { FoldRing } from './foldTurnGimbal';
+import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
 import { foldRingsDrawn, type FoldRingsDrawn } from './foldRotateRings';
 
 /** What the rings need of a camera the pane asked for, beyond the camera. */
@@ -121,9 +121,9 @@ export interface FoldRingsBinding extends Pick<FoldRingsSource, 'drawn' | 'subsc
   /** Whether the paper is drawn at `point` of the frame `drawn` was painted for, drawn px (L5). */
   covered: (drawn: FoldRingsDrawn, point: readonly [number, number]) => boolean;
   /** A ring taken in hand: its angle now, degrees, which the drag adds its sweep to. */
-  take: (ring: FoldRing) => number;
+  take: (ring: TurnRing) => number;
   /** The ring in hand set to `degrees`. */
-  turn: (ring: FoldRing, degrees: number) => void;
+  turn: (ring: TurnRing, degrees: number) => void;
   /** The ring in hand let go. */
   release: () => void;
 }

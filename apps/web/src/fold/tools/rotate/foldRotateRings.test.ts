@@ -27,7 +27,12 @@ import {
   type FoldRingSample,
   type FoldRingsDrawn,
 } from './foldRotateRings';
-import { FOLD_RINGS, FOLD_TURN_NONE, foldRingFrame, type FoldRing } from './foldTurnGimbal';
+import {
+  TURN_NONE,
+  TURN_RINGS,
+  turnRingFrame,
+  type TurnRing,
+} from '../../../paper3d/turn/turnGimbal';
 
 /** A frame 800 × 600 device px, 100 px a world unit, the eye 4 units out. */
 const CAMERA: CameraUniforms = {
@@ -55,10 +60,10 @@ const DEGREE = Math.PI / 180;
 /** Where a ring's point at angle `t` (radians) is drawn, as the rings place it. */
 function drawnAt(
   drawn: Pick<FoldRingsDrawn, 'camera' | 'room' | 'radius' | 'turn'>,
-  ring: FoldRing,
+  ring: TurnRing,
   t: number
 ): [number, number] {
-  const frame = foldRingFrame(drawn.turn, ring);
+  const frame = turnRingFrame(drawn.turn, ring);
   const display: Vec3 = [
     Math.cos(t) * frame.u[0] + Math.sin(t) * frame.w[0],
     Math.cos(t) * frame.u[1] + Math.sin(t) * frame.w[1],
@@ -89,7 +94,7 @@ describe('the rings on screen', () => {
       leftRight: -10,
       spin: 70,
     });
-    for (const ring of FOLD_RINGS) {
+    for (const ring of TURN_RINGS) {
       const { samples } = drawn.rings[ring];
       expect(samples).toHaveLength(FOLD_RING_SAMPLES + 1);
       expect(samples[FOLD_RING_SAMPLES]!.x).toBeCloseTo(samples[0]!.x, 9);
@@ -98,7 +103,7 @@ describe('the rings on screen', () => {
   });
 
   it('shows, at the front view and no turn, left/right as a circle and the others edge-on', () => {
-    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, TURN_NONE);
     for (const sample of drawn.rings.leftRight.samples) {
       expect(Math.hypot(sample.x - 400, sample.y - 300)).toBeCloseTo(112, 9);
       expect(sample.front).toBe(true);
@@ -131,7 +136,7 @@ describe('the rings on screen', () => {
       RADIUS,
       turn
     );
-    for (const ring of FOLD_RINGS) expect(b.rings[ring].samples).toEqual(a.rings[ring].samples);
+    for (const ring of TURN_RINGS) expect(b.rings[ring].samples).toEqual(a.rings[ring].samples);
   });
 });
 
@@ -141,17 +146,17 @@ function line(y: number, front: boolean, frontEnd = front): FoldRingDrawn {
     { x: 0, y, front },
     { x: 200, y, front: frontEnd },
   ];
-  return { frame: foldRingFrame(FOLD_TURN_NONE, 'spin'), samples };
+  return { frame: turnRingFrame(TURN_NONE, 'spin'), samples };
 }
 
 /** Rings as straight lines, to test the grab alone: far away unless placed. */
-function lines(rings: Partial<Record<FoldRing, FoldRingDrawn>>): FoldRingsDrawn {
+function lines(rings: Partial<Record<TurnRing, FoldRingDrawn>>): FoldRingsDrawn {
   const away = line(10_000, true);
   return {
     camera: CAMERA,
     room: IDENTITY,
     radius: RADIUS,
-    turn: FOLD_TURN_NONE,
+    turn: TURN_NONE,
     rings: {
       frontBack: rings.frontBack ?? away,
       leftRight: rings.leftRight ?? away,
@@ -172,7 +177,7 @@ function coverage(answer: boolean) {
 
 describe('which ring a press grabs (L4, L5)', () => {
   it('grabs within 6 px for a mouse and 22 px for a finger, and nothing past them', () => {
-    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, TURN_NONE);
     // Out along the radius at 45°, a sample of left/right's, the other rings 79 px away.
     const out = (distance: number): [number, number] => [
       400 + (112 + distance) * Math.SQRT1_2,
@@ -277,7 +282,7 @@ describe('a drag (L5)', () => {
 
   it('turns a ring by the angle the pointer sweeps on its plane, in perspective', () => {
     const drawn = foldRingsDrawn(ORBITED.camera, ORBITED.room, ORBITED.radius, ORBITED.turn);
-    for (const ring of FOLD_RINGS) {
+    for (const ring of TURN_RINGS) {
       for (const sample of [10, 50, 100]) {
         const t = (sample / FOLD_RING_SAMPLES) * 2 * Math.PI;
         const from = drawnAt(drawn, ring, t);
@@ -304,7 +309,7 @@ describe('a drag (L5)', () => {
 
   it('drags a ring seen nearly edge-on along its screen tangent, in proportion', () => {
     // From the front view, spin's plane is seen edge-on: its near half toward the eye, 45° round to the right.
-    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(CAMERA, FRONT, RADIUS, TURN_NONE);
     const sample = (FOLD_RING_SAMPLES * 7) / 8;
     const from = drawnAt(drawn, 'spin', (7 / 4) * Math.PI);
     const drag = foldRingDragStart(drawn, { ring: 'spin', sample }, from, 0);
@@ -324,7 +329,7 @@ describe('a drag (L5)', () => {
   it('turns a ring seen end-on round its grab by a ring’s radius per radian, up the screen', () => {
     // Without perspective, front/back's top is seen end-on: moving along the ring moves nothing on screen.
     const flat = { ...CAMERA, camDist: 1e9 };
-    const drawn = foldRingsDrawn(flat, FRONT, RADIUS, FOLD_TURN_NONE);
+    const drawn = foldRingsDrawn(flat, FRONT, RADIUS, TURN_NONE);
     const sample = FOLD_RING_SAMPLES / 4;
     const from = drawnAt(drawn, 'frontBack', Math.PI / 2);
     const drag = foldRingDragStart(drawn, { ring: 'frontBack', sample }, from, 0);

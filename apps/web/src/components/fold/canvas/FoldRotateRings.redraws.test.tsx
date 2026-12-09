@@ -12,7 +12,7 @@ import {
   type FoldRingsBinding,
   type FoldRingsSource,
 } from '../../../fold/tools/rotate/foldRingsSource';
-import { FOLD_TURN_NONE } from '../../../fold/tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { FoldRotateRingsOver, FoldRotateRingsUnder } from './FoldRotateRings';
 
 /**
@@ -175,12 +175,7 @@ function mount() {
 function paintAt(source: FoldRingsSource, yaw: number): void {
   const camera = cameraAt(yaw);
   act(() => {
-    source.asked(
-      camera.rotation,
-      foldOrbitRotation({ yaw, pitch: -1, roll: 0 }),
-      FOLD_TURN_NONE,
-      1
-    );
+    source.asked(camera.rotation, foldOrbitRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);
     source.painted(camera);
   });
 }
@@ -195,7 +190,7 @@ describe('the rings’ canvases', () => {
       source.asked(
         first.rotation,
         foldOrbitRotation({ yaw: 0.3, pitch: -1, roll: 0 }),
-        FOLD_TURN_NONE,
+        TURN_NONE,
         1
       );
       source.painted(first);
@@ -207,12 +202,7 @@ describe('the rings’ canvases', () => {
     for (const yaw of [0.32, 0.34, 0.36]) {
       const next = cameraAt(yaw);
       act(() => {
-        source.asked(
-          next.rotation,
-          foldOrbitRotation({ yaw, pitch: -1, roll: 0 }),
-          FOLD_TURN_NONE,
-          1
-        );
+        source.asked(next.rotation, foldOrbitRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);
         source.painted(shown);
       });
       expect(counts()).toEqual([drawn, drawn]);
