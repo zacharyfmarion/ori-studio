@@ -220,7 +220,8 @@ you") turned it from the front view, the held face upright (`FACING`,
 "facing"); stage 5 went back to the table (section 15). The same angles are
 another camera in each, so every script gives a checkout the angles that draw
 the 12 rotations in its own convention, read from whether its
-`foldPlacedCamera.ts` has `FACING` (`lib.mjs`, `orbitConvention`). Two
+`foldPlacedCamera.ts` has `FACING` (`lib.mjs`, `orbitConvention`; `FACE_ON`
+is now in `paper3d/roomCamera.ts`, which is read too). Two
 checkouts' 3D-layer pictures, and `client.mjs`'s frames, then compare at the
 same cameras.
 

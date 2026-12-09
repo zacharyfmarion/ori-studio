@@ -178,14 +178,19 @@ export function checkoutInfo(repo) {
 
 /**
  * What a checkout's Fold orbit angles mean (`cameras.mjs`): 'facing' where
- * its `foldPlacedCamera.ts` has `FACING`, 'table' where it has `FACE_ON`.
- * The bench's 12 cameras are rotations, and `cameraAngles` of this is how
- * that checkout is set to them.
+ * its `foldPlacedCamera.ts` has `FACING`, 'table' where it has `FACE_ON`, or
+ * where its `paper3d/roomCamera.ts` does. `FACE_ON` moved there with the
+ * room's helpers Pose's 3D view shares (`implementation-plans/pose-floor-rotation.md`,
+ * section 3), so both files are read: a checkout from before the move and
+ * one after it each name it once. The bench's 12 cameras are rotations, and
+ * `cameraAngles` of this is how that checkout is set to them.
  */
 export function orbitConvention(repo) {
   const file = join(repo, 'apps/web/src/fold/canvas/placed/foldPlacedCamera.ts');
   if (!existsSync(file)) throw new Error(`no ${file}: is ${repo} a checkout of this repository?`);
-  return orbitConventionOf(readFileSync(file, 'utf8'));
+  const room = join(repo, 'apps/web/src/paper3d/roomCamera.ts');
+  const sources = existsSync(room) ? [file, room] : [file];
+  return orbitConventionOf(sources.map((path) => readFileSync(path, 'utf8')).join('\n'));
 }
 
 /**
