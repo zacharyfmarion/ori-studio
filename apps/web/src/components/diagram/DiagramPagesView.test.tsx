@@ -1126,6 +1126,22 @@ it('lets the selected frame own its picture hit area until a part is chosen', ()
   expect(host.querySelectorAll('[data-place-scale]')).toHaveLength(3);
 });
 
+it('stacks a selected step’s part targets as the page paints its parts, so its number and caption take a press where they lie in its picture’s box', () => {
+  const doc = diagram();
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+  useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
+  useWorkspaceStore.getState().setDiagramView('pages');
+  useWorkspaceStore.getState().selectDiagramStep('step-long');
+  useWorkspaceStore.getState().selectDiagramPagesPart('picture');
+  render(preparedPages(doc, FONTS, subsetter), {}, undefined, doc);
+  // The targets share one z-index, so each lies over those before it: the number on top, the picture under both.
+  expect(
+    [...host.querySelectorAll<HTMLElement>('[data-place-part]')].map(
+      (target) => target.dataset.placePart
+    )
+  ).toEqual(['picture', 'text', 'number']);
+});
+
 /**
  * A view with a size, and its animation frames run when the test says — as a
  * browser runs them, after the commit that asked, and never once cancelled.

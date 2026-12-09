@@ -62,13 +62,16 @@ export function translateCell(
  * finished sizing. The homes the Pages view draws a moved part's ghost at
  * (`homeParts`): the frame's, the step's parts together where the layout
  * puts them; a part's, where it sits in its frame once the frame has moved,
- * since its offset is from there.
+ * since its offset is from there. A number placed by its drawing
+ * (`numberByDrawing`, `stepNumberPlace.ts`) is at home beside its picture
+ * wherever a hand put the picture, so it goes with it.
  */
 export function placeCell(
   cell: LayoutCell,
   step: LayoutStep,
   rightToLeft: boolean,
-  setter: TextSetter
+  setter: TextSetter,
+  numberByDrawing = false
 ): LayoutCell {
   const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
   let next: LayoutCell = {
@@ -83,6 +86,9 @@ export function placeCell(
   };
   const frame = partBox(next, 'frame');
   next = translateCell(next, 'frame', ...pageOffset(step.place, 'frame', rightToLeft));
+  if (numberByDrawing) {
+    next = translateCell(next, 'number', ...pageOffset(step.place, 'picture', rightToLeft));
+  }
   next.homeParts = {
     frame,
     number: partBox(next, 'number'),
@@ -169,6 +175,29 @@ export function partBox(cell: LayoutCell, part: PagePart): PageBox {
 }
 
 const CELL_PARTS = ['number', 'picture', 'text'] as const;
+
+/**
+ * A step's parts as a press finds them, the top one first: its number and its
+ * caption lie over its picture, as the page paints them, so either is picked
+ * where it sits inside the picture's box — a number placed by its drawing
+ * often does. The number, the smallest, comes before the caption.
+ */
+export const PARTS_TOP_FIRST = ['number', 'text', 'picture'] as const;
+
+/**
+ * The part of `cell` a press at page point (`x`, `y`) mm picks: the top one
+ * there (`PARTS_TOP_FIRST`), or the frame between its parts. A caption with
+ * no lines has nothing to pick.
+ */
+export function partAt(cell: LayoutCell, x: number, y: number): PagePart {
+  return (
+    PARTS_TOP_FIRST.find((part) => {
+      if (part === 'text' && cell.text.lines.length === 0) return false;
+      const box = partBox(cell, part);
+      return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+    }) ?? 'frame'
+  );
+}
 
 /**
  * One thing is said of where a step lands (Zach, 2026-10-12): a step with a

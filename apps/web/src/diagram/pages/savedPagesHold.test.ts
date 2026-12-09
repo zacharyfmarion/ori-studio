@@ -132,6 +132,8 @@ describe('a diagram saved with its pages held', () => {
       flowBendSteps: true,
       flowNesting: 0.8,
       flowSteadiness: 0.85,
+      // Saved before numbers could go by the drawing: at their boxes' corners.
+      stepNumbers: 'box',
       // Saved before there was a title block: its first page has none.
       titleBlock: { enabled: false, heightShare: 0.27 },
     };

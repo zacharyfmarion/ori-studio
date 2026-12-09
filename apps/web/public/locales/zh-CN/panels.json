@@ -1301,6 +1301,10 @@
       "repackPage": "重新排布页面",
       "steadiness": "比例稳定度",
       "steadinessHelp": "每页沿用上一页步骤打印尺寸的程度。越高，各页步骤大小越一致；越低，每页各自排满。",
+      "stepNumbers": "步骤编号",
+      "stepNumbersBox": "放在角上",
+      "stepNumbersHelp": "每个步骤的编号放在哪里：其框的左上角，或距步骤所画内容左上方 5 mm 处。切换后各页保持原样；重新排布页面即可为编号留出空间。",
+      "stepNumbersInk": "贴着图",
       "title": "排布"
     },
     "pagePane": {

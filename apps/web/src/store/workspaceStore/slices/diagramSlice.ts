@@ -77,7 +77,12 @@ import {
   withPaperFaces,
 } from '../diagramZoom';
 import { lacksPaperFaces } from '../../../diagram/capture/stepPaperFaces';
-import { resetStepPlace, resetStepPlaces, setStepPlace } from '../../../diagram/document/stepPlace';
+import {
+  resetStepPlace,
+  resetStepPlaces,
+  setStepNumberRule,
+  setStepPlace,
+} from '../../../diagram/document/stepPlace';
 import {
   adoptPacking,
   followPageArrangements,
@@ -650,6 +655,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       remember();
       return true;
     },
+
+    setDiagramStepNumbers: (rule, offsets) =>
+      commit('Place step numbers', (document) => setStepNumberRule(document, rule, offsets)) !==
+      null,
 
     setDiagramTitleBlockShown: (enabled) =>
       commit(enabled ? 'Show title block' : 'Hide title block', (document) =>
