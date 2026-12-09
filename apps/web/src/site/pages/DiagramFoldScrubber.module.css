@@ -52,22 +52,11 @@
   max-width: none;
 }
 
-/* Every caption in one cell: the figure is as tall as the longest, whichever shows. */
 .figure figcaption {
-  display: grid;
   margin-top: 12px;
   color: var(--text-secondary);
   font-size: 0.85rem;
   line-height: 1.5;
-}
-
-.figure figcaption span {
-  grid-area: 1 / 1;
-  visibility: hidden;
-}
-
-.figure figcaption span[data-current] {
-  visibility: visible;
 }
 
 @media (max-width: 720px) {

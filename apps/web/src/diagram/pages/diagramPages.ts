@@ -48,6 +48,7 @@ import { uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
 import {
   layoutPicture,
   measureKey,
+  stepNumberIn,
   wholePictureRoom,
   wholeUnitsAcross,
   type PictureMeasure,
@@ -133,6 +134,8 @@ export function diagramLayoutSteps(
 ): LayoutStep[] {
   const steps: LayoutStep[] = [];
   const index = zoomIndex(document);
+  // A flow diagram whose numbers go by the drawing places each by its picture's ink, as the page draws it.
+  const byInk = document.page.layout === 'flow' && document.page.stepNumbers === 'ink';
   let turns: LayoutTurn[] = [];
   for (const entry of document.steps) {
     if (isTurn(entry)) {
@@ -149,6 +152,20 @@ export function diagramLayoutSteps(
       breakBefore: entry.breakBefore,
       ...(entry.pageSteps !== undefined ? { pageSteps: entry.pageSteps } : {}),
       picture: pictureOf(entry, measureOf(entry.id)),
+      ...(byInk
+        ? {
+            numberIn: (room, scale, number) =>
+              stepNumberIn(
+                entry,
+                document.assets,
+                document.style,
+                document.hanStyle,
+                room,
+                scale,
+                number
+              ),
+          }
+        : {}),
       // A turn is drawn only between two steps (Zach, 12 Oct): one before the first step has none before it.
       turnsBefore: steps.length > 0 ? turns : [],
       turnsAfter: [],

@@ -49,7 +49,7 @@ export function DiagramFeatures() {
         title={t('site:diagrams.spreadTitle', 'Pose the folded figure')}
         body={t(
           'site:diagrams.spreadBody',
-          'When two flaps share an outline, which one should the folder lift? Spread the layers of a flat fold to show them separately, or turn a 3D model until the flap is easy to see.'
+          'Ori Studio allows for posing the folded figure at any angle, and provides methods for showing the 3D shape of hidden layers using ‘spread’.'
         )}
       >
         <LandingSwipeCarousel
@@ -61,7 +61,7 @@ export function DiagramFeatures() {
               title: t('site:diagrams.pose.penguin.title', 'Penguin · 3D'),
               body: t(
                 'site:diagrams.pose.penguin.body',
-                'Look under the penguin’s flipper. A little space between the layers reveals its lower edge. Turning the model shows where it joins the body.'
+                'Spread can be applied to 3D folded figures, allowing for realistic visualization of complex models.'
               ),
               media: (
                 <DiagramPoseAnimation
@@ -79,7 +79,7 @@ export function DiagramFeatures() {
               title: t('site:diagrams.pose.crane.title', 'Crane · 2D'),
               body: t(
                 'site:diagrams.pose.crane.body',
-                'The crane’s two wings overlap in a flat drawing. Change the direction of the spread to bring either wing into view.'
+                'Spread can be applied to flat models too, showing the 3D form of the hidden layers to clearly visualize the current state of the figure.'
               ),
               media: (
                 <DiagramPoseAnimation
@@ -96,7 +96,7 @@ export function DiagramFeatures() {
               title: t('site:diagrams.pose.fan.title', 'Pleated fan · 2D'),
               body: t(
                 'site:diagrams.pose.fan.body',
-                'Open a stack of pleats, then turn the flat-folded fan in perspective. From the end, you can count the folds and follow their zigzag.'
+                'You can capture a simulation as a step, allowing you to show complex collapses that are time-consuming to draw by hand.'
               ),
               media: (
                 <DiagramPoseAnimation
@@ -105,6 +105,9 @@ export function DiagramFeatures() {
                     'site:diagrams.pose.fan.alt',
                     'A flat stack of pleats opens, then turns edge-on to show the zigzag folds of the fan.'
                   )}
+                  credit={t('site:diagrams.pose.designedBy', 'Designed by {{designer}}', {
+                    designer: 'Malcolm Smith',
+                  })}
                 />
               ),
             },
@@ -118,7 +121,7 @@ export function DiagramFeatures() {
         title={t('site:diagrams.fold.title', 'Fold the model on screen first')}
         body={t(
           'site:diagrams.fold.body',
-          'Work the sequence out in the Fold workspace, on paper you fold with the pointer: valley and mountain folds, reverse folds, squashes, petal folds. Every step keeps its folded shape and its crease pattern, and each one is a diagram step waiting to be picked.'
+          'Work the sequence out in the Fold workspace, digitally folding a model as you would with your hands. Every step keeps its folded shape and its crease pattern, and each one can be imported into the Diagram workspace with its annotations already drawn.'
         )}
       >
         <LandingSwipeCarousel
@@ -130,7 +133,7 @@ export function DiagramFeatures() {
               title: t('site:diagrams.fold.sequence.title', 'Fold the model'),
               body: t(
                 'site:diagrams.fold.sequence.body',
-                'A bird base in the Fold workspace, which is in beta. The steps run along the top; below them, the paper as it stands at step 7 and the creases that got it there.'
+                'The Fold workspace allows you to perform folding actions sequentially on paper — precreasing, mountain, valley, swivel, etc. all work like they would on a physical sheet of paper. This allows you to build up your model one step at a time and saves huge amounts of time spent drawing manual crease patterns for each step.'
               ),
               figure: 'diagrams-fold-sequence',
               figureAlt: t(
@@ -173,7 +176,7 @@ export function DiagramFeatures() {
               title: t('site:diagrams.annotate.arrows.title', 'Arrows and lines'),
               body: t(
                 'site:diagrams.annotate.arrows.body',
-                'An inside reverse fold on both flaps. Push arrows show where to press, and the mountain and valley lines show which way each crease goes.'
+                'Ori Studio supports a wide range of annotation symbols for diagramming, with more on the way!'
               ),
               figure: 'diagrams-annotate-arrows',
               figureAlt: t(
@@ -256,7 +259,7 @@ export function DiagramFeatures() {
         title={t('site:diagrams.simulateTitle', 'Capture a simulated fold')}
         body={t(
           'site:diagrams.simulateBody',
-          'In step 16 of the Kawasaki Rose, all four corners push inward around the center. Scrub through the collapse to see where the paper lifts. In the editor, you can turn the simulation and save the angle and fold amount as a diagram step.'
+          'Ori Studio allows for simulating the collapse of a model and snapshotting the paper at any point in the simulation. This is incredibly useful for visualizing complex collapses.'
         )}
         control={scrubber.control}
       >
@@ -268,7 +271,7 @@ export function DiagramFeatures() {
         title={t('site:diagrams.spatialTitle', 'Show a fold in 3D')}
         body={t(
           'site:diagrams.spatialBody',
-          'A top view shows where a crease lands. A lower angle shows how high a wall stands or which way a pocket opens. Choose the angle for each step, especially when a flat sheet starts to take shape.'
+          'A 3D step renders crisply at any angle, with perspective, ensuring that your diagram is as physically accurate as possible.'
         )}
       >
         <LandingSwipeCarousel
