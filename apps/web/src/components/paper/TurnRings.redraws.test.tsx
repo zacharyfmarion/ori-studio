@@ -9,6 +9,7 @@ import {
   type TurnRingsSource,
 } from '../../paper3d/turn/turnRingsSource';
 import { TURN_NONE } from '../../paper3d/turn/turnGimbal';
+import type { PaperGround } from './paperGround';
 import { TurnRingsOver, TurnRingsUnder } from './TurnRings';
 import { focusStore } from './TurnRings.testSupport';
 
@@ -16,7 +17,9 @@ import { focusStore } from './TurnRings.testSupport';
  * The rings' two canvases are drawn only when what they show changes
  * (`implementation-plans/fold-3d-hold-still.md`, stage 4): a frame that moves
  * the rings, the ring lit, the ring taken in hand or let go, the theme's inks,
- * or the canvas's width on screen, which the strokes' widths are given in.
+ * the ground they are laid on, which gives them inks of its own
+ * (`implementation-plans/pose-floor-rotation.md`, L18), or the canvas's width
+ * on screen, which the strokes' widths are given in.
  * Never the frame on screen said again with each camera an orbit asks for, and
  * never the pointer moving along a ring, which moves the pill alone. Chromium
  * flushes a 2D canvas to the GPU process after every task that draws on it.
@@ -78,15 +81,16 @@ function recordingContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 
 /**
  * The theme's ring inks, as the rings read them off their canvas's computed
- * style: jsdom loads no stylesheet. Asked at each read, so a test can change
- * the theme between two.
+ * style: jsdom loads no stylesheet. Asked at each read, of the canvas read,
+ * so a test can change the theme between two, or give a canvas inks by what
+ * it carries, as the module does by its ground.
  */
-function stubInks(inks: () => Record<string, string>): void {
+function stubInks(inks: (canvas: HTMLCanvasElement) => Record<string, string>): void {
   const computed = window.getComputedStyle.bind(window);
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
     element instanceof HTMLCanvasElement
       ? ({
-          getPropertyValue: (name: string) => inks()[name] ?? '',
+          getPropertyValue: (name: string) => inks(element)[name] ?? '',
         } as unknown as CSSStyleDeclaration)
       : computed(element, pseudo)
   );
@@ -134,13 +138,19 @@ function mount() {
     release: () => undefined,
   };
   const focus = focusStore();
-  /** Both halves, rendered as the pane renders them; `inkKey` names the theme. */
-  const render = (inkKey: string) =>
+  /** Both halves, rendered as the pane renders them; `inkKey` names the theme, `ground` what they are laid on. */
+  const render = (inkKey: string, ground?: PaperGround) =>
     act(() =>
       root?.render(
         <>
-          <TurnRingsUnder binding={binding} focus={focus} inkKey={inkKey} />
-          <TurnRingsOver binding={binding} focus={focus} inkKey={inkKey} turn={TURN_NONE} />
+          <TurnRingsUnder binding={binding} focus={focus} inkKey={inkKey} ground={ground} />
+          <TurnRingsOver
+            binding={binding}
+            focus={focus}
+            inkKey={inkKey}
+            ground={ground}
+            turn={TURN_NONE}
+          />
         </>
       )
     );
@@ -249,6 +259,32 @@ describe('the rings’ canvases', () => {
       );
     });
     render('dark');
+    expect(counts()).toEqual([3, 3]);
+  });
+
+  it('draw in the inks of the ground they are laid on, the pane’s unless told, and again when it changes', () => {
+    // The module gives a canvas its inks by the ground it carries: named by that ground here.
+    stubInks((canvas) => themeInks(canvas.dataset.ground ?? 'none'));
+    const { source, render, near, far, counts } = mount();
+    expect([near.dataset.ground, far.dataset.ground]).toEqual(['pane', 'pane']);
+    paintAt(source, 0.5);
+    expect(counts()).toEqual([2, 2]);
+    const pane = [near, far].map((canvas) => [...draws.get(canvas)!.strokes]);
+    for (const strokes of pane) {
+      expect(strokes.length).toBeGreaterThan(0);
+      for (const { ink } of strokes) expect(ink).toMatch(/^pane /);
+    }
+    // Laid on a stage (Pose's): the same strokes, in the stage's inks.
+    render('light', 'stage');
+    expect([near.dataset.ground, far.dataset.ground]).toEqual(['stage', 'stage']);
+    expect(counts()).toEqual([3, 3]);
+    [near, far].forEach((canvas, k) => {
+      const before = pane[k]!;
+      expect(draws.get(canvas)!.strokes.slice(before.length)).toEqual(
+        before.map((stroke) => ({ ...stroke, ink: stroke.ink.replace(/^pane /, 'stage ') }))
+      );
+    });
+    render('light', 'stage');
     expect(counts()).toEqual([3, 3]);
   });
 

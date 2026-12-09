@@ -2,7 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
-import type { Turn3d } from '../../paper3d/turn/turnGimbal';
+import { TURN_NONE, type Turn3d } from '../../paper3d/turn/turnGimbal';
+import type { PaperGround } from './paperGround';
 import { TurnRingsOver } from './TurnRings';
 import { focusStore, NOTHING_DRAWN } from './TurnRings.testSupport';
 
@@ -10,6 +11,7 @@ import { focusStore, NOTHING_DRAWN } from './TurnRings.testSupport';
  * The pill beside the pointer names the ring in focus with its angle in the
  * turn its host passes (`TurnRingsOver`'s `turn`): Fold's pending turn
  * (`FoldTurnRingsOver`), or Pose's. To a tenth of a degree, and never −0.
+ * It is ringed in its ring's ink on the ground the rings are laid on.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,5 +58,30 @@ describe('the rings’ pill', () => {
     expect(pill()?.textContent).toBe('Tilt front/back 0°');
     act(() => focus.leave());
     expect(pill()).toBeNull();
+  });
+
+  it('carries the ground the rings are laid on, as their near canvas does: the pane’s unless told', () => {
+    const focus = focusStore();
+    const render = (ground?: PaperGround) =>
+      act(() =>
+        root?.render(
+          <TurnRingsOver
+            binding={NOTHING_DRAWN}
+            focus={focus}
+            inkKey="light"
+            ground={ground}
+            turn={TURN_NONE}
+          />
+        )
+      );
+    const near = () => document.querySelector('canvas[data-fold-rings="near"]');
+    render();
+    act(() => focus.set({ ring: 'spin', dragging: false, x: 10, y: 10 }));
+    expect(pill()?.getAttribute('data-ground')).toBe('pane');
+    expect(near()?.getAttribute('data-ground')).toBe('pane');
+    // On Pose's stage: the pill's ring, like the ring itself, in the stage's ink.
+    render('stage');
+    expect(pill()?.getAttribute('data-ground')).toBe('stage');
+    expect(near()?.getAttribute('data-ground')).toBe('stage');
   });
 });

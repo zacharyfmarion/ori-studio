@@ -9,6 +9,11 @@
  * pending turn (`implementation-plans/pose-floor-rotation.md`, section 3).
  * The `data-fold-*` attributes and the `--ring-*` properties keep their names
  * (L16), which the 3D bench finds the rings and their inks by.
+ *
+ * What they are laid on (`ground`) sets their inks, as it sets the floor's
+ * look (L18): on Fold's pane the theme's colours, on Pose's stage, which is
+ * white whatever the theme, fixed inks of the same hues. The pill and a
+ * ring's swatch take the same word, so a ring and its key always match.
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,12 +27,13 @@ import {
 } from '../../paper3d/turn/turnRings';
 import { turnRingLabel } from '../../paper3d/turn/turnFields';
 import { formatNumber } from '../../lib/geometry';
+import type { PaperGround } from './paperGround';
 import styles from './TurnRings.module.css';
 
 /** A half of the rings: the far one, drawn under the paper, or the near one, over it. */
 export type TurnRingsHalf = 'near' | 'far';
 
-/** The rings' colours, as the module's custom properties resolve them in the theme now. */
+/** The rings' colours, as the module's custom properties resolve them in the theme and on the ground now. */
 export interface TurnRingInks {
   frontBack: string;
   leftRight: string;
@@ -165,13 +171,14 @@ function useRingsCanvas(
   half: TurnRingsHalf,
   binding: TurnRingsBinding,
   focus: TurnRingFocusStore,
-  inkKey: string
+  inkKey: string,
+  ground: PaperGround
 ): void {
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d') ?? null;
     if (!canvas || !context) return;
-    // Read again when the theme changes (`inkKey`).
+    // Read again when the theme changes (`inkKey`), or the ground the canvas carries, which gives it its own inks.
     const inks = inksOf(canvas);
     let shown: RingsShown | null = null;
     const draw = () => {
@@ -209,7 +216,7 @@ function useRingsCanvas(
       stopFocus();
       canvas.removeEventListener('contextrestored', restored);
     };
-  }, [canvasRef, half, binding, focus, inkKey]);
+  }, [canvasRef, half, binding, focus, inkKey, ground]);
 }
 
 export interface TurnRingsProps {
@@ -218,6 +225,12 @@ export interface TurnRingsProps {
   focus: TurnRingFocusStore;
   /** Theme colours are DOM-resolved; they are read again when this changes. */
   inkKey: string;
+  /**
+   * What the rings are laid on, which sets their inks: `'pane'`, the
+   * default, the theme's colours (Fold's 3D pane); `'stage'`, fixed inks of
+   * the same hues, which read on Pose's stage in any theme.
+   */
+  ground?: PaperGround;
 }
 
 /** The near halves': the rings', and the turn whose angles the pill shows. */
@@ -227,18 +240,19 @@ export interface TurnRingsOverProps extends TurnRingsProps {
 }
 
 /**
- * The rings' far halves, under the paper (Fold's `FoldPlacedPaper`), whose
- * canvas is clear where there is none, and over the floor, which carries the
- * pane's ground.
+ * The rings' far halves, under the paper (Fold's `FoldPlacedPaper`, Pose's
+ * stage under its canvas), whose canvas is clear where there is none, and
+ * over the floor, which carries Fold's pane's ground and lies on Pose's stage.
  */
-export function TurnRingsUnder({ binding, focus, inkKey }: TurnRingsProps) {
+export function TurnRingsUnder({ binding, focus, inkKey, ground = 'pane' }: TurnRingsProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  useRingsCanvas(canvasRef, 'far', binding, focus, inkKey);
+  useRingsCanvas(canvasRef, 'far', binding, focus, inkKey, ground);
   return (
     <canvas
       ref={canvasRef}
       className={styles.rings}
       data-half="far"
+      data-ground={ground}
       data-fold-rings="far"
       aria-hidden="true"
     />
@@ -248,8 +262,16 @@ export function TurnRingsUnder({ binding, focus, inkKey }: TurnRingsProps) {
 /** How far the pill keeps from the pane's edges, CSS px. */
 const PILL_MARGIN = 8;
 
-/** The ring under the pointer, or in hand, named beside the pointer with its angle in `turn`. */
-function TurnRingPill({ focus, turn }: { focus: TurnRingFocus; turn: Turn3d }) {
+/** The ring under the pointer, or in hand, named beside the pointer with its angle in `turn`, ringed in its ink on `ground`. */
+function TurnRingPill({
+  focus,
+  turn,
+  ground,
+}: {
+  focus: TurnRingFocus;
+  turn: Turn3d;
+  ground: PaperGround;
+}) {
   const { t } = useTranslation();
   const angle = turn[focus.ring];
   const ref = useRef<HTMLDivElement | null>(null);
@@ -273,6 +295,7 @@ function TurnRingPill({ focus, turn }: { focus: TurnRingFocus; turn: Turn3d }) {
       ref={ref}
       className={styles.pill}
       data-ring={focus.ring}
+      data-ground={ground}
       data-fold-ring-pill=""
       aria-hidden="true"
     >
@@ -288,9 +311,15 @@ function TurnRingPill({ focus, turn }: { focus: TurnRingFocus; turn: Turn3d }) {
  * The rings' near halves, over the paper and the tools' canvas, and the pill.
  * Mounted in the pane itself, whose pointer leaving it lights nothing.
  */
-export function TurnRingsOver({ binding, focus, inkKey, turn }: TurnRingsOverProps) {
+export function TurnRingsOver({
+  binding,
+  focus,
+  inkKey,
+  ground = 'pane',
+  turn,
+}: TurnRingsOverProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  useRingsCanvas(canvasRef, 'near', binding, focus, inkKey);
+  useRingsCanvas(canvasRef, 'near', binding, focus, inkKey, ground);
   const focused = useSyncExternalStore(focus.subscribe, focus.focus);
   useEffect(() => {
     const pane = canvasRef.current?.parentElement;
@@ -304,15 +333,28 @@ export function TurnRingsOver({ binding, focus, inkKey, turn }: TurnRingsOverPro
         ref={canvasRef}
         className={styles.rings}
         data-half="near"
+        data-ground={ground}
         data-fold-rings="near"
         aria-hidden="true"
       />
-      {focused && <TurnRingPill focus={focused} turn={turn} />}
+      {focused && <TurnRingPill focus={focused} turn={turn} ground={ground} />}
     </>
   );
 }
 
-/** A ring's colour, beside its field (Fold's 3D Rotate window, Pose's Step pane). */
-export function TurnRingSwatch({ ring }: { ring: TurnRing }) {
-  return <span className={styles.swatch} data-ring={ring} aria-hidden="true" />;
+/**
+ * A ring's colour, beside its field (Fold's 3D Rotate window, Pose's Step
+ * pane): its ink on `ground`, what its rings are laid on, wherever the field
+ * itself sits.
+ */
+export function TurnRingSwatch({
+  ring,
+  ground = 'pane',
+}: {
+  ring: TurnRing;
+  ground?: PaperGround;
+}) {
+  return (
+    <span className={styles.swatch} data-ring={ring} data-ground={ground} aria-hidden="true" />
+  );
 }

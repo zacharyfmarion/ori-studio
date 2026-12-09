@@ -10,7 +10,9 @@ import { TurnRingsOver, TurnRingsUnder } from '../paper/TurnRings';
  * sections 5 and 6, L19): the shared rings (`TurnRings`), fed by the view's
  * turn (`usePoseTurn`). The far halves are laid on the stage under the
  * canvas, over the floor; the near halves and the pill go through the
- * viewport's overlay slot, under the view cube.
+ * viewport's overlay slot, under the view cube. Both wear the stage's inks
+ * (`ground="stage"`), as the floor wears its look: the stage is white
+ * whatever the theme, where a dark theme's own ring colours all but vanish.
  */
 interface DiagramPoseTurnRingsProps {
   source: PoseTurnSource;
@@ -23,7 +25,9 @@ const useInkKey = () => useThemeStore((state) => state.currentTheme.name);
 
 /** The far halves, under the paper and over the floor. */
 export function DiagramPoseTurnRingsUnder({ source, focus }: DiagramPoseTurnRingsProps) {
-  return <TurnRingsUnder binding={source.binding} focus={focus} inkKey={useInkKey()} />;
+  return (
+    <TurnRingsUnder binding={source.binding} focus={focus} inkKey={useInkKey()} ground="stage" />
+  );
 }
 
 /**
@@ -38,6 +42,7 @@ export function DiagramPoseTurnRingsOver({ source, focus }: DiagramPoseTurnRings
       binding={source.binding}
       focus={focus}
       inkKey={useInkKey()}
+      ground="stage"
       turn={turn ?? TURN_NONE}
     />
   );

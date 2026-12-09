@@ -2,13 +2,22 @@ import { useId } from 'react';
 import type { TurnControls, TurnField } from '../../paper3d/turn/turnFields';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberField } from '../ui/NumberField';
+import type { PaperGround } from './paperGround';
 import { TurnRingSwatch } from './TurnRings';
 import styles from './TurnFields.module.css';
 
 /** Room for a signed three-digit angle, so a field keeps one width from 0 to −180. */
 const ANGLE_CHARS = 4;
 
-function TurnFieldRow({ field, disabled }: { field: TurnField; disabled: boolean }) {
+function TurnFieldRow({
+  field,
+  disabled,
+  ground,
+}: {
+  field: TurnField;
+  disabled: boolean;
+  ground: PaperGround;
+}) {
   const inputId = useId();
   return (
     <FieldRow
@@ -20,7 +29,7 @@ function TurnFieldRow({ field, disabled }: { field: TurnField; disabled: boolean
       divider={false}
       aside={
         <span className={styles.swatch}>
-          <TurnRingSwatch ring={field.ring} />
+          <TurnRingSwatch ring={field.ring} ground={ground} />
         </span>
       }
     >
@@ -49,12 +58,22 @@ function TurnFieldRow({ field, disabled }: { field: TurnField; disabled: boolean
  * moved out of Fold (`FoldRotate3dFields`) with no logic change, so Pose's
  * Step pane shows the same (`implementation-plans/pose-floor-rotation.md`,
  * section 3). `data-fold-rotate-3d` keeps its name (L16).
+ *
+ * `ground` is what the rings these fields turn are laid on (`TurnRings`), so
+ * each swatch wears its ring's ink there: the theme's beside Fold's pane, the
+ * stage's in Pose, wherever the fields themselves sit.
  */
-export function TurnFields({ controls }: { controls: TurnControls }) {
+export function TurnFields({
+  controls,
+  ground = 'pane',
+}: {
+  controls: TurnControls;
+  ground?: PaperGround;
+}) {
   return (
     <div className={styles.fields} data-fold-rotate-3d="">
       {controls.fields.map((field) => (
-        <TurnFieldRow key={field.ring} field={field} disabled={controls.disabled} />
+        <TurnFieldRow key={field.ring} field={field} disabled={controls.disabled} ground={ground} />
       ))}
     </div>
   );

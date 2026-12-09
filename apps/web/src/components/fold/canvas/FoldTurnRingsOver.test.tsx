@@ -44,6 +44,11 @@ describe('FoldTurnRingsOver', () => {
     );
     act(() => focus.set({ ring: 'leftRight', dragging: true, x: 10, y: 10 }));
     expect(pill()?.textContent).toBe('Tilt left/right -20°');
+    // On the pane's ground, in the theme's ring colours: the near canvas and the pill alike.
+    expect(pill()?.getAttribute('data-ground')).toBe('pane');
+    expect(
+      document.querySelector('canvas[data-fold-rings="near"]')?.getAttribute('data-ground')
+    ).toBe('pane');
     // A ring dragged on: the pending turn changes, and the pill with it.
     act(() => foldTurnPending().setState((state) => ({ turn: { ...state.turn, leftRight: -21 } })));
     expect(pill()?.textContent).toBe('Tilt left/right -21°');

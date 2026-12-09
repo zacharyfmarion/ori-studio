@@ -15,7 +15,8 @@ const noRing = () => undefined;
  * and empty until the view has painted the model it turns; they never pop in
  * as it loads. A field's commit turns the view, and its next rest captures
  * the camera as an orbit's does: fields edited within that rest are one undo
- * step (L3).
+ * step (L3). Each swatch wears its ring's ink on the stage (`ground="stage"`),
+ * so a field and its ring match in any theme.
  */
 export function DiagramPoseTurnFields({ stepId }: { stepId: string }) {
   const { t } = useTranslation();
@@ -23,5 +24,5 @@ export function DiagramPoseTurnFields({ stepId }: { stepId: string }) {
   const turn = open?.turn ?? null;
   const setRing = open?.setRing ?? noRing;
   const controls = useMemo(() => turnControls(t, turn, setRing, turn === null), [t, turn, setRing]);
-  return <TurnFields controls={controls} />;
+  return <TurnFields controls={controls} ground="stage" />;
 }

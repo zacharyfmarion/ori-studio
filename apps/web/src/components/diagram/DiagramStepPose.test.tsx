@@ -72,6 +72,12 @@ it('never lists a Fold step’s 3D turn in the Layers inspector, as the Step pan
   });
   show(step, false);
   expect(angles()).not.toBeNull();
+  // Each swatch in its ring's ink on the stage, where the rings are drawn.
+  expect(
+    Array.from(angles()!.querySelectorAll('[data-ring]')).map((swatch) =>
+      swatch.getAttribute('data-ground')
+    )
+  ).toEqual(['stage', 'stage', 'stage']);
   show(step, true);
   expect(angles()).toBeNull();
   // Its main rows are still there: the side it is seen from.

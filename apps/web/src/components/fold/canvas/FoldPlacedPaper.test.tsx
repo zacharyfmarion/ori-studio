@@ -209,6 +209,8 @@ describe('FoldPlacedPaper', () => {
     const far = host!.querySelector('[data-fold-rings="far"]')!;
     const paper = host!.querySelector('[data-fold-paper-bitmap]')!;
     expect(far.compareDocumentPosition(paper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The pane's ground: the theme's ring colours, as before Pose's stage had inks of its own.
+    expect(far.getAttribute('data-ground')).toBe('pane');
     expect(paper.getAttribute('data-ground')).toBe('none');
     act(() => floor.show(PLACEMENT));
     expect(paper.getAttribute('data-ground')).toBe('none');

@@ -1,21 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import { floorTransform, type PaperFloorBinding } from '../../paper3d/paperFloor';
+import type { PaperGround } from './paperGround';
 import styles from './PaperFloor.module.css';
 
 /** The floor's square, CSS px a side: its fill, grid and fade are drawn in shares of it, this finely. */
 export const PAPER_FLOOR_SIDE = 1024;
-
-/**
- * What the floor is laid on, which sets its look (`implementation-plans/pose-floor-rotation.md`, L18):
- *
- * - `'pane'`: a view whose ground the floor's layer is (Fold's 3D pane),
- *   filled with the ground's colour and the disc's rim fading into it.
- * - `'stage'`: a stage the floor lies on (Pose's 3D view), white or
- *   `--bg-secondary` whatever the theme. No ground and no fill: a grid in an
- *   ink of its own, its rim faded to transparent, and drawn on to the stage's
- *   edges where the stage runs on past the view (under Pose's toolbar).
- */
-export type PaperFloorGround = 'pane' | 'stage';
 
 /**
  * The floor under a folded model in 3D (`implementation-plans/fold-3d-hold-still.md`,
@@ -35,7 +24,18 @@ export function PaperFloor({
   ground,
 }: {
   floor: PaperFloorBinding;
-  ground: PaperFloorGround;
+  /**
+   * What the floor is laid on, which sets its look
+   * (`implementation-plans/pose-floor-rotation.md`, L18):
+   *
+   * - `'pane'`: a view whose ground the floor's layer is (Fold's 3D pane),
+   *   filled with the ground's colour and the disc's rim fading into it.
+   * - `'stage'`: a stage the floor lies on (Pose's 3D view), white or
+   *   `--bg-secondary` whatever the theme. No ground and no fill: a grid in an
+   *   ink of its own, its rim faded to transparent, and drawn on to the stage's
+   *   edges where the stage runs on past the view (under Pose's toolbar).
+   */
+  ground: PaperGround;
 }) {
   const planeRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {

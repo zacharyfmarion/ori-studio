@@ -378,6 +378,9 @@ describe('Turn Model on the view (section 6)', () => {
     expect(follows(floor, far)).toBe(true);
     expect(follows(far, canvas)).toBe(true);
     expect(follows(canvas, near)).toBe(true);
+    // In the stage's inks, as the floor wears the stage's look: its white is every theme's.
+    expect(far.getAttribute('data-ground')).toBe('stage');
+    expect(near.getAttribute('data-ground')).toBe('stage');
     expect(viewport.gesture).toBeDefined();
     expect(hint()).toBe('Drag a ring to turn the model · Drag elsewhere to turn the view');
     // Off again: as it was.
