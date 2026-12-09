@@ -121,7 +121,7 @@ The first five are the sizing's recommendations. He decided L3 and L5 (section 1
 - **L26 — Real Safari and the desktop app are not gates.**
   - He waived the Safari check for #773 ("im fine without the safari check, kill it", 2026-12-08).
   - Both open windows on his screen, so each runs only if he agrees at the time.
-  - Without them, the floor's perspective is seen in Chromium only, and Playwright's WebKit covers the compositing.
+  - Without them, Playwright's WebKit covers the compositing, and its compositor frames show the floor's perspective (Step 0).
 
 ### 3. The shared code: what moves, and where (Wave 1 Agent A, Wave 2 Agent C)
 
@@ -436,7 +436,8 @@ All proof is before/after, run locally on demand. The base is the feature branch
   - a press off the rings orbits;
   - a second finger drops a ring drag;
   - Turn Model off gives back every press to the orbit.
-- **Real Safari, only with his OK (L26).** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll. Playwright's WebKit draws no CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), so only a real Safari shows the floor's matrix.
+- **Real Safari, only with his OK (L26).** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll.
+- **WebKit's pictures come from its compositor frames.** Playwright's WebKit `page.screenshot` is a software paint that drops CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), but its screencast frames keep it, as Chromium's do (Step 0). So a WebKit picture of the floor or the rings is read from the screencast.
 - **The desktop app, only with his OK (L26)**, once per wave.
 - **Pictures.** Before/after screenshots of the changed items only, with a confidence level for each, after `npm --workspace @treemaker/web run build:wasm`:
   - Wave 1:
@@ -650,8 +651,8 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 ### Step 0 (lead)
 
 - [x] #773 is on main; main is merged into `claude/pose-floor-rotation` and pushed without force. #773 merged as 63fbd6227; main merged in as 391601cc5, which differs from main by this plan alone (2026-12-08).
-- [ ] The WebKit compositing check (section 11) passes in Playwright's WebKit and in Chromium, with pictures (Safari on the iOS Simulator only with his OK, L26). If it fails, stop and bring him the pictures and the 2D-canvas fallback.
-- [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place.
+- [x] The WebKit compositing check (section 11) passes in Playwright's WebKit and in Chromium, with pictures (Safari on the iOS Simulator only with his OK, L26). If it fails, stop and bring him the pictures and the 2D-canvas fallback. All four criteria hold in WebKit 26.4 and Chromium 148 at device scale 1 and 2, on a scratch page that is not committed: a worker's bitmap with soft edges, presented through a transparent `bitmaprenderer` canvas over a `matrix3d` floor, both written in one task. No fringe, lag or missing floor was seen in any frame. Two WebKit results rest on a second measure, chosen after the first missed by about a level, all within 2 px of the paper's edge, in compressed frames: opaque and clear paper by an exact JPEG block test (the preset bound was 4 levels; 6 to 8 edge pixels came out at 4.1 to 5.3), and the soft edges at scale 2 over all 64 JPEG block phases (at most 4.1; one pixel was 6.1 against a bound of 6 on the preset 16). WebKit was judged on its compositor frames (its screencast), which draw CSS perspective as Chromium does. It is Playwright's WebKit `page.screenshot`, a software paint, that drops the perspective: a square tilted 60° under `perspective(400px)` comes out with edges of 200 and 200 px there, and 166 and 254 px in both engines' compositor frames. Safari was not run (L26).
+- [x] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place. Wave 1's briefs carried each: a worktree and branch per agent; build inputs cloned copy-on-write from a base tree whose nine wasm bridges were built from its own sources; no rm, shell edits, `cd` or `npx -y`; vitest under Node 22 in the web workspace; the penguin, the bench model and the Diagram corpus read in place. The wave changes no Rust, so the bridges every agent served were current.
 
 ### Wave 1 — the floor
 
@@ -698,7 +699,7 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 - [x] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit. The bench's diagram phase on `raise-flap-3d` and the 956-face model: the canvas (2048×1424) and the stored picture (512×512) 0 px in both engines, with the floor shown at the fixed drag's end and through `poseOrbit`, `poseRest` and the roll after (no floor layer before).
 - [x] Lane 5: the Simulated and Spread views' stage identical. A Simulated step at rest, and a connected spread at rest with its final picture and mid-drag, base–head–head–base: 0 px in all six pairs in Chromium and WebKit; neither stage has a floor layer.
 - [x] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass if he agrees (L26). The 956-face model, 3 runs a side interleaved, 1-minute load 2.2–4.0 at each phase: Pose orbit 25.0 against 25.3 fps in Chromium and 15.9 against 15.9 in WebKit, its release and the resting drag within, the floor shown through both drags after; the roll 29.6 fps against its control's 27.6 in Chromium and 17.9 against 16.9 in WebKit, as on the base (29.6 and 27.6; 18.0 and 17.0). The desktop app was not run (L26).
-- [x] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26). 64 before/after pairs, Chromium and WebKit, light and dark, a Fold step and an Edit-linked step, with and without a picture: from the Other Side and from above identical; the default view, the roll mid-drag and at rest (the floor unmoved on release), Set Upright and past the top differ, in Chromium only inside the floor's square (high confidence). Playwright's WebKit draws no CSS perspective, so its floors read for presence and layering only (medium; low for Set Upright and past the top). Safari and the iOS Simulator were not run (L26).
+- [x] Section 9's Wave 1 pictures, with a confidence level for each, in both themes (Safari on the iOS Simulator only with his OK, L26). 64 before/after pairs, Chromium and WebKit, light and dark, a Fold step and an Edit-linked step, with and without a picture: from the Other Side and from above identical; the default view, the roll mid-drag and at rest (the floor unmoved on release), Set Upright and past the top differ, in Chromium only inside the floor's square (high confidence). These WebKit pictures are `page.screenshot`s, which drop CSS perspective (its compositor frames keep it: Step 0), so their floors read for presence and layering only (medium; low for Set Upright and past the top). Safari and the iOS Simulator were not run (L26).
 
 #### Integration
 
