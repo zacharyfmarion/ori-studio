@@ -8,10 +8,10 @@ import { PAPER_FLOOR_SIDE, PaperFloor } from './PaperFloor';
 
 /**
  * The floor's layer (`implementation-plans/fold-3d-hold-still.md`, L31–L34),
- * laid on a pane as Fold's 3D pane lays it: its square placed outside React,
- * one write of its style each time a painted frame moves the floor and none
- * when one does not; hidden where no floor is drawn; nothing anyone presses
- * or reads.
+ * laid on a pane as Fold's 3D pane lays it, or on a stage as Pose's 3D view
+ * does: its square placed outside React, one write of its style each time a
+ * painted frame moves the floor and none when one does not; hidden where no
+ * floor is drawn; nothing anyone presses or reads.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,5 +106,23 @@ describe('PaperFloor', () => {
     expect(floor.dataset.ground).toBe('pane');
     expect(floor.getAttribute('aria-hidden')).toBe('true');
     expect(floor.querySelector('[role], [tabindex], button, input')).toBeNull();
+  });
+
+  it('on a stage, takes the stage’s look and places its square as on a pane (pose-floor-rotation L18)', () => {
+    const source = paperFloorSource();
+    act(() => root?.render(<PaperFloor floor={source} ground="stage" />));
+    const floor = host!.querySelector<HTMLElement>('[data-fold-floor]')!;
+    const plane = host!.querySelector<HTMLElement>('[data-fold-floor-plane]')!;
+    // The look is its module's, by this attribute alone: the placing is the same code on either ground.
+    expect(floor.dataset.ground).toBe('stage');
+    expect(floor.getAttribute('aria-hidden')).toBe('true');
+    expect(floor.querySelector('[role], [tabindex], button, input')).toBeNull();
+    const { camera, room } = frameAt({ yaw: 0.3, pitch: -0.8, roll: 0 });
+    source.asked(camera.rotation, room, -90);
+    source.painted(camera);
+    const shown = source.shown()!;
+    expect(plane.style.display).toBe('block');
+    expect(plane.style.transform).toBe(floorTransform(shown, BOX, PAPER_FLOOR_SIDE));
+    expect(plane.style.opacity).toBe(String(shown.opacity));
   });
 });

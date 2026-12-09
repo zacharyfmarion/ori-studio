@@ -6,20 +6,25 @@ import styles from './PaperFloor.module.css';
 export const PAPER_FLOOR_SIDE = 1024;
 
 /**
- * What the floor is laid on, which sets its look: `'pane'`, a view whose
- * ground the floor's layer is (Fold's 3D pane), filled with the ground's
- * colour and the disc's rim fading into it.
+ * What the floor is laid on, which sets its look (`implementation-plans/pose-floor-rotation.md`, L18):
+ *
+ * - `'pane'`: a view whose ground the floor's layer is (Fold's 3D pane),
+ *   filled with the ground's colour and the disc's rim fading into it.
+ * - `'stage'`: a stage the floor lies on (Pose's 3D view), white or
+ *   `--bg-secondary` whatever the theme. No ground and no fill: a grid in an
+ *   ink of its own, its rim faded to transparent.
  */
-export type PaperFloorGround = 'pane';
+export type PaperFloorGround = 'pane' | 'stage';
 
 /**
  * The floor under a folded model in 3D (`implementation-plans/fold-3d-hold-still.md`,
- * L31–L34): in Fold's 3D pane, the pane's ground, under the Rotate tool's far
- * rings and the paper, and on it the room's floor as the frame on screen
- * shows it. Placed outside React, at the worker's rate: one write of its
- * square's style each time the floor moves, its `matrix3d` and its opacity
- * (`paperFloorSource`), and none while it does not. Nothing reads it back: it
- * is not in the picks' map, a capture or a card (L34).
+ * L31–L34): under the paper, and under the Rotate tool's far rings in Fold, the
+ * room's floor as the frame on screen shows it. In Fold's 3D pane it is the
+ * pane's ground too; in Pose's 3D view it lies on the stage, under the view's
+ * transparent canvas. Placed outside React, at the worker's rate: one write
+ * of its square's style each time the floor moves, its `matrix3d` and its
+ * opacity (`paperFloorSource`), and none while it does not. Nothing reads it
+ * back: it is not in the picks' map, a capture or a card (L34).
  *
  * Moved out of Fold (`FoldFloor`) so Pose's 3D view lays the same floor
  * (`implementation-plans/pose-floor-rotation.md`, section 3).
