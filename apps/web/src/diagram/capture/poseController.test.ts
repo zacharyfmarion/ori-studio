@@ -1614,6 +1614,68 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       vi.useRealTimers();
     }
   });
+
+  it('counts a camera Turn Model turned the model into as its turn, saying what turned it, once per capture', async () => {
+    const stepId = await sentStep(JSON.stringify(order));
+    await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
+    });
+    const source = render(stepId);
+    if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d')
+      throw new Error('expected a 3D step');
+    const stored = source.render.camera;
+    // A quarter turn about the paper's normal, then a little more: two cameras of one ring's drag.
+    const quarter = [0, -1, 0, 1, 0, 0, 0, 0, 1] as const;
+    const further = [0.6, -0.8, 0, 0.8, 0.6, 0, 0, 0, 1] as const;
+    vi.useFakeTimers();
+    try {
+      const commits = vi.fn(state().commitDiagramCapture);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+      // A ring's drag: held, each camera saying the rings turned the model, one capture once it lets go.
+      controller.pressOrbit(true);
+      controller.orbit({ ...stored, orient: quarter }, stored, 'rings');
+      controller.orbit({ ...stored, orient: further }, stored, 'rings');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).not.toHaveBeenCalled();
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+        ['turn_model', '3d', { turnInput: 'rings' }],
+      ]);
+      // A camera both fed, waiting through a press that lets go with no move: still the turn, counted once.
+      const now = render(stepId);
+      if (now?.kind !== 'cp' || now.render.mode !== 'folded-3d') throw new Error('3D');
+      controller.orbit({ ...now.render.camera, orient: quarter }, now.render.camera, 'mixed');
+      controller.pressOrbit(true);
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(2);
+      // An orbit no turn fed: an orbit, as always.
+      const then = render(stepId);
+      if (then?.kind !== 'cp' || then.render.mode !== 'folded-3d') throw new Error('3D');
+      controller.orbit(
+        { ...then.render.camera, yaw: then.render.camera.yaw + 0.3 },
+        then.render.camera
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(3);
+      expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+        ['turn_model', '3d', { turnInput: 'rings' }],
+        ['turn_model', '3d', { turnInput: 'mixed' }],
+        ['orbit', '3d', {}],
+      ]);
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('a step with a layer order, posed (H7)', () => {

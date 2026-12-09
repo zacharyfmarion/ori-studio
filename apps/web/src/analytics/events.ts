@@ -441,7 +441,8 @@ export type DiagramArrowShapeGesture =
  * Pose's simulator to rest at a fold % and camera, or spread a flat fold's
  * layers: on, off, the other kind, another amount or direction, or an affine
  * spread's other layer held still, skew or axis; or put a crease pattern's
- * paper on the colour of one side, or flip its creases on its back).
+ * paper on the colour of one side, or flip its creases on its back; or turn
+ * a 3D model on Turn Model's rings or by its angles, `turn_model`).
  */
 export type DiagramPoseAction =
   | 'rotate_left'
@@ -459,6 +460,8 @@ export type DiagramPoseAction =
   | 'choose_way'
   | 'view_top'
   | 'orbit'
+  // A 3D picture's camera captured with a turn of Turn Model's in it: said how by `input`.
+  | 'turn_model'
   | 'rotate_to'
   | 'upright'
   | 'show_simulated'
@@ -492,6 +495,13 @@ export type DiagramPictureSide = 'front' | 'back';
  * slider (dragged, or stepped by a key), or an angle typed.
  */
 export type DiagramTurnedBy = 'stop' | 'slider' | 'typed';
+
+/**
+ * What turned a 3D model in Pose since its camera was last captured, for
+ * `diagram picture posed`'s `turn_model`: Turn Model's rings, the Step pane's
+ * angle fields, or both. Never an angle.
+ */
+export type DiagramTurnModelInput = 'rings' | 'fields' | 'mixed';
 
 /** How a flat fold's layers are spread (13g): stepped by depth, or DEFOX's affine opening. */
 export type DiagramSpreadKind = 'depth' | 'affine';

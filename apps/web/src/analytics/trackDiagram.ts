@@ -43,6 +43,7 @@ import type {
   DiagramPictureKind,
   DiagramPictureSide,
   DiagramTurnedBy,
+  DiagramTurnModelInput,
   DiagramPageSetting,
   DiagramRepackScope,
   DiagramRepackVia,
@@ -288,7 +289,8 @@ export function trackDiagramArrowShaped(
  * order host engine rather than the kernel's orders, is `constrained` (sent
  * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
  * slider says how (`turned_by`): let go on a stop, between stops, by a key,
- * or typed.
+ * or typed. A 3D camera captured with a turn of Turn Model's in it says what
+ * turned it (`input`): the rings, the fields, or both — never an angle.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -298,11 +300,13 @@ export function trackDiagramPicturePosed(
     side,
     constrained,
     turnedBy,
+    turnInput,
   }: {
     spread?: DiagramSpreadTracking;
     side?: DiagramPictureSide;
     constrained?: true;
     turnedBy?: DiagramTurnedBy;
+    turnInput?: DiagramTurnModelInput;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
@@ -312,6 +316,7 @@ export function trackDiagramPicturePosed(
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
     ...(turnedBy ? { turned_by: turnedBy } : {}),
+    ...(turnInput ? { input: turnInput } : {}),
   });
 }
 
