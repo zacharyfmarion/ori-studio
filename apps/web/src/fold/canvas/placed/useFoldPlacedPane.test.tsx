@@ -42,7 +42,9 @@ import { useFoldCanvasVerbs, type FoldCanvasVerbBinding } from '../useFoldCanvas
 import type { FoldStateView } from '../useFoldStateView';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import { foldTools } from '../../tools/foldToolState';
+import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
 import { dropFoldTurn, setFoldTurnRing } from '../../tools/rotate/foldTurnPending';
+import { foldTurnVerbs } from '../../tools/rotate/foldTurnVerbs';
 import {
   foldEyeMemo,
   foldOrbitOf,
@@ -53,6 +55,7 @@ import {
 } from './foldOrbitStore';
 import { FOLD_FLOOR_EXTENT, type FoldFloorPlacement } from './foldFloor';
 import {
+  FOLD_FRONT_VIEW,
   FOLD_TOP_VIEW,
   IDENTITY,
   applyHomography,
@@ -892,6 +895,59 @@ describe('useFoldPlacedPane', () => {
         const moved = foldOrbitOf('fold-test')!;
         rerender({ view: view('s1', '3d'), flat: null });
         sameEye(foldOrbitOf('fold-test'), moved);
+      });
+
+      it('draws the rings with the turn a Set upright press or a Cancel leaves, at once: over the frame on screen, and with the frame of the camera they ask for (§6)', () => {
+        session.snapshot = { sequence: { steps: [STEPS[0]!] }, nodes: new Map() };
+        const shown = view('s1', '3d');
+        const { result } = render({ view: shown, flat: null });
+        const layer = () => result.current!.layer!;
+        const setCamera = vi.fn();
+        act(() => foldTools().selectTool('rotate'));
+        act(() => layer().attach({ setCamera, invalidate: () => undefined }));
+        (layer().canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
+        act(() => layer().onFrame(FRAME));
+        /** The worker's frame at the camera last asked for. */
+        const paintAsked = () => {
+          const [v, width, height, principal] = setCamera.mock.calls.at(-1)! as [
+            OrbitView,
+            number,
+            number,
+            [number, number],
+          ];
+          const camera = cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
+          act(() =>
+            layer().paint(
+              { width, height, close: () => undefined } as unknown as ImageBitmap,
+              camera
+            )
+          );
+        };
+        const rings = result.current!.rings!;
+        const picture = { sequence: 'fold-test', cursor: 's1', summary: shown.summary! };
+        act(() => setFoldTurnRing(picture, 'leftRight', 28, 'fields'));
+        paintAsked();
+        expect(rings.drawn()!.turn).toEqual({ ...FOLD_TURN_NONE, leftRight: 28 });
+
+        // The press holds the picture, so the frame on screen is of its camera's turn already: the rings are
+        // drawn over it at once, in the front view's room, nested by the turn the press leaves, none.
+        act(() => {
+          expect(foldTurnVerbs()!.setUpright()).toBe(true);
+        });
+        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.room).toEqual(foldOrbitRotation(FOLD_FRONT_VIEW));
+        paintAsked();
+        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+
+        // A turn after the press, then Cancel: the eye from before the press, and no turn to nest the rings.
+        act(() => setFoldTurnRing(picture, 'spin', 20, 'fields'));
+        paintAsked();
+        expect(rings.drawn()!.turn).toEqual({ ...FOLD_TURN_NONE, spin: 20 });
+        act(() => {
+          expect(foldTurnVerbs()!.cancel()).toBe(true);
+        });
+        paintAsked();
+        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
       });
 
       it('puts Rotate down at an Apply by Enter, the picture unchanged at the put-down and at the landing, and adds nothing for an Enter during the scene load after it (L30, §15)', async () => {
