@@ -714,14 +714,20 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Agent C — the turn's extraction (1–1.75 agent-days)
 
-- [ ] `paper3d/turn/turnGimbal.ts`, `turnRings.ts` and `turnRingsSource.ts` from Fold's modules, with unprefixed names. `FoldTurn3d` becomes an alias of `Turn3d`.
-- [ ] `paper3d/turn/useTurnRings.ts` from `useFoldRotateRings.ts`. The pending turn becomes a target the caller passes; Fold passes `foldTurnPending`.
-- [ ] `foldPointerInDrawnFrame` moves to `roomCamera.ts`, re-exported.
-- [ ] `paper3d/turn/turnFields.ts`: the ring label, the field descriptors and the degree steps. i18n keys unchanged.
-- [ ] `components/paper/TurnRings.tsx` and `TurnFields.tsx` with their modules. `data-fold-*` and `--ring-*` are kept, and the pill's angle is a prop.
-- [ ] `FoldPaneGesture` and `PaperPane`'s `gesture` are retyped as `PointerGesture`.
-- [ ] The bench's either-path ring check (`rings.mjs:29`, `browser.mjs:826-832`, `rings.test.mjs:116`).
-- [ ] Each move is a commit of its own. Fold's tests pass unchanged. Push `claude/pose-floor-rotation-c`.
+- [x] `paper3d/turn/turnGimbal.ts`, `turnRings.ts` and `turnRingsSource.ts` from Fold's modules, with unprefixed names. `FoldTurn3d` becomes an alias of `Turn3d`. 436a83478, 7c5381add and 3bf2bd2bd. `FoldTurn3d = Turn3d` is in `foldSequenceDocument.ts`. 30 tests moved beside the core (15, 10 and 5). The 9 that need Fold's named views or file format stay in `foldTurnGimbal.test.ts` (3) and `foldRotateRings.test.ts` (6), sharing helpers from `*.testSupport.ts`.
+- [x] `paper3d/turn/useTurnRings.ts` from `useFoldRotateRings.ts`. The pending turn becomes a target the caller passes; Fold passes `foldTurnPending`. 03250af32. The target is `TurnRingsTarget`, with `dragging()` and `cancelDrag()`. Fold passes `FOLD_TURN_RINGS_TARGET` (`foldTurnPending.ts`), which reads the pending store and calls `cancelFoldRingDrag` where the hook did. Fold's 7 tests stay beside Fold's code with that target, and 4 new tests drive the hook with a fake one.
+- [x] `foldPointerInDrawnFrame` moves to `roomCamera.ts`, re-exported. c5beab469. It is now `pointerInDrawnFrame`, and `foldPlacedCamera.ts` re-exports it as `foldPointerInDrawnFrame`. Its test moved to `roomCamera.test.ts` with every assertion intact.
+- [x] `paper3d/turn/turnFields.ts`: the ring label, the field descriptors and the degree steps. i18n keys unchanged. 78ebd5bcc. It holds `turnRingLabel` and `turnControls`, and the keys are still `tools:fold.rotate.*` (`i18n:check` passes). The window's builder stays in `rotate3dToolWindow.ts`. The degree steps went to `turnGimbal.ts` instead (`TURN_DEGREES_STEP`, `TURN_DEGREES_BIG_STEP`), because `turnSnap` takes the big step and the fields import the gimbal. `rotateTool.ts` re-exports them under their old names for the flat window.
+- [x] `components/paper/TurnRings.tsx` and `TurnFields.tsx` with their modules. `data-fold-*` and `--ring-*` are kept, and the pill's angle is a prop. 5846f48ba and 38b991cfe. `TurnRingsOver` takes `turn`. Fold passes its pending turn through `FoldTurnRingsOver`, so a turn renders the near half and the pill, never the pane. New tests cover the pill, `FoldTurnRingsOver` and the fields.
+- [x] `FoldPaneGesture` and `PaperPane`'s `gesture` are retyped as `PointerGesture`. a445e874e. The two had the same shape, and `FoldPaneGesture` is gone.
+- [x] The bench's either-path ring check (`rings.mjs:29`, `browser.mjs:826-832`, `rings.test.mjs:116`). 7388e5734. `RINGS_SOURCES` names both paths, and `checkoutHasRingsOf` accepts either. A test covers both layouts and a checkout with neither. `test:scripts` 138 of 138.
+- [x] Each move is a commit of its own. Fold's tests pass unchanged. Push `claude/pose-floor-rotation-c`.
+  - Ten commits. In every Fold test only names, imports and line breaks changed; no assertion did. Tests that need no Fold frame moved beside the core.
+  - Typecheck and eslint clean. Vitest over `fold`, `components/fold`, `paper3d`, `components/paper`, `cp-workspace/surface` and `cp-workspace/folded`: 4206 passed, 10 skipped and 1 expected fail, in 420 files. `test:scripts` 138 of 138; `format:check` clean.
+  - Pixel proof on `raise-flap-3d` with Rotate up: at rest, a ring hovered with its pill, and a drag stopped at −13°. Five runs per build, interleaved with `pose-w2-base-dist`.
+  - With the floor hidden, all ten runs are identical at rest and hovered.
+  - Every other difference is at most a level, or a tool-window row drawn a px off. Each also shows within one build, and in every state some base and head runs match at threshold 0.
+  - Floor styles, pills, fields and paper digests are identical in every run.
 
 #### Agent D — the viewport's slots (0.5–1 agent-days, beside C)
 
