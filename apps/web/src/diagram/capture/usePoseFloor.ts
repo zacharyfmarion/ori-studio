@@ -26,7 +26,10 @@
  *   it draws; each frame presented tells the floor the camera and the scene
  *   it was drawn with (`askedCameras`). So the floor moves with the frame on
  *   screen, never ahead of it, and a new mesh or spread asks again for the
- *   camera already on screen.
+ *   camera already on screen. While the view is down (its stored picture
+ *   shown instead) no frame is on screen, so no floor is either: the stage
+ *   that comes back has a blank canvas, and the floor waits for its first
+ *   frame.
  */
 import { useLayoutEffect, useMemo } from 'react';
 import { viewRotationFor, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
@@ -54,6 +57,13 @@ export interface PoseFloor {
   ask: (view: SimulatorOrbitView, kept: SimulatorOrbitView) => void;
   /** A frame is presented, drawn with `camera` from `drawn`: told in the task that presents it. */
   painted: (camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => void;
+  /**
+   * The view is down: its stage, with the canvas frames were presented into,
+   * gave way to the stored picture (no mesh, or no worker to draw it). No
+   * floor until a frame is painted into the next stage's canvas; the last
+   * camera asked is kept, so a new mesh asks again for it.
+   */
+  hide: () => void;
 }
 
 /** The floor's source outside React: {@link usePoseFloor}'s, and its tests'. */
@@ -103,6 +113,7 @@ export function poseFloorSource(): PoseFloorSource {
     ask,
     painted: (camera, drawn) =>
       source.painted(camera, { mesh: drawn.mesh, amount: drawn.settings?.displacementScale }),
+    hide: () => source.clear(),
     draws: (next, spread) => {
       if (next === mesh && spread === amount) return;
       mesh = next;

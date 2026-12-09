@@ -429,6 +429,22 @@ describe('the floor in Pose: in step with the paper', () => {
     expect(paint(floor, camera)).not.toBeNull();
   });
 
+  it('hides while the view is down, and a new mesh asks again for the camera last asked', () => {
+    const floor = floorFor();
+    const view = viewOf(DEFAULT_FOLDED_3D_CAMERA);
+    const camera = push(floor, view);
+    expect(paint(floor, camera)).not.toBeNull();
+    // The stage gave way to the stored picture: its canvas, and the frame on it, are gone.
+    floor.hide();
+    expect(floor.layer.shown()).toBeNull();
+    expect(paint(floor, camera)).toBeNull();
+    // Another mesh while it is down: its first frame at that camera places the floor at its own height.
+    floor.draws(SPREAD, 0);
+    expect(paint(floor, frameOf(view, SPREAD), SPREAD, 0)).toEqual(
+      floorPlacement(camera, roomOf(view), floorHeight(SPREAD, UP)!)
+    );
+  });
+
   it('measures the paper once for each mesh, spread and up: an orbit reuses it, a roll or a spread does not', () => {
     const floor = floorFor(SPREAD, 0);
     const start = viewOf(DEFAULT_FOLDED_3D_CAMERA);

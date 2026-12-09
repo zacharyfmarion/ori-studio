@@ -186,6 +186,10 @@ export function DiagramPose3dView({
   }, [ghost, size, frameRadius, style]);
 
   const live = mesh !== null && status !== 'error';
+  // Down, the stage and its canvas give way to the picture, and the floor goes with them.
+  useLayoutEffect(() => {
+    if (!live) floor.hide();
+  }, [floor, live]);
   useEffect(
     () =>
       live && registerLiveView
