@@ -1,0 +1,774 @@
+# Pose: the floor under a step's model, and turning the model
+
+## Goal
+
+Bring Fold's floor and Fold's Rotate rings to the Diagram's 3D Pose view, for Edit-linked and Fold-linked steps shown folded in 3D:
+
+- **The floor** shows where the table is under the step's folded model, as Fold's 3D pane shows it.
+- **Turn Model** is a toggle in Pose's toolbar. It shows Fold's three rings on the model, and the Step pane shows three angle fields, so a step's model can be stood, tipped and spun freely.
+
+Both are built once and shared with Fold, not copied.
+
+Two bars hold throughout:
+
+- **Nothing that exists today changes.** These stay identical before and after, proven by before/after runs on demand, never by goldens:
+  - Fold's 3D pane, the floor and the rings included;
+  - every stored Diagram picture, Fold-linked cards included;
+  - Pose's pictures;
+  - the Simulated and Spread views.
+- **The floor is never in a picture.** It is a layer on screen. What Pose captures at a camera is what it captured at that camera before.
+
+## Approach
+
+### 0. Before any code
+
+- **Line numbers** are at 34883531a. That is the head of #773's branch (`claude/fold-3d-hold-still`) and of this branch when this plan was written. #773's merge and main's merge into this branch will shift some of them, so re-find a line by its symbol.
+- **#773 merges first.** Everything here stands on it:
+  - the floor and its source (`apps/web/src/fold/canvas/placed/foldFloor.ts`);
+  - the rings (`apps/web/src/fold/tools/rotate/`);
+  - the frame callback's `drawn` argument, which says which mesh and settings a frame was drawn from (`apps/web/src/paper3d/useFolded3dMeshRuntime.ts:174`, :315).
+
+  Once #773 is on main, the lead merges main into `claude/pose-floor-rotation` before Wave 1 starts.
+- **The feature branch** `claude/pose-floor-rotation` holds only this plan when it is pushed. It is never force-pushed.
+- **Owner models are read in place.** This covers the penguin, the 956-face bench model, and his Diagram files with Fold-linked cards. None of them ever enters the repo or becomes a fixture.
+- **This plan supersedes two lines of `implementation-plans/fold-3d-hold-still.md`:**
+  - L34 (:170) keeps the floor out of Pose;
+  - the deferral at :793 lists "A floor anywhere but Fold's 3D pane (the Diagram, Pose, cards, OBJ)".
+
+  Pose's 3D view now gets the floor. Cards, the Pages view, the exports and the OBJ export stay without it (L2). Wave 1 adds a pointer in that plan.
+
+### 1. Decisions: the owner's words
+
+Only these are decisions.
+
+| When | His words | What it decides |
+| --- | --- | --- |
+| 2026-12-08 | "Can you tell me how large of a task it would be to add the floor rendering and like rotation to the three D pose view in the diagram workspace? And like whether we could like kind of cleanly do that without duplicating a bunch of code." | The scope: the floor and turning the model, in Pose's 3D view. Fold's code is shared, not copied (section 3). |
+| 2026-12-08 | "Okay makes sense, yes please plan it." | His yes to the sizing's defaults: (a) the floor is an on-screen aid only; (b) a Turn Model toggle shows Fold's three rings, and the Step pane gets three angle fields; (c) each drag applies at once as one undo step, with no Apply or Cancel; (d) the turn is saved in the camera orient the step already stores, so the file format does not change; (e) it covers Edit-linked and Fold-linked folded-3d steps, and the Simulated pose is out of scope; (f) about 8 agent-days, the floor first and then rotation, after #773 merges. |
+| 2026-12-08 (Fold) | "I think its not clear to me where the "table" is - can you actually render a semi-transparent floor plane? that way set upright actually looks like its changing something other than just the orientation of the 3 axis tools" (`implementation-plans/fold-3d-hold-still.md:61`) | Context, not a new decision: what the floor is for. Pose's floor is Fold's floor. |
+| standing | "I never want to show a simpler / incorrect picture, worse performance is better than wrong" (`implementation-plans/fold-3d-hold-still.md:63`) | The floor and the rings are placed exactly, from the camera of the frame on screen. A cost is measured, never traded for an approximation. |
+
+### 2. The lead's calls (he may overrule any of them)
+
+The first five are the sizing's recommendations. He said yes to L1, L2, L3 and L5; L4 is the lead's own. The investigators found nothing against any of them; what they found is handled by L11, L12 and L25.
+
+- **L1 — The turn is stored in the step camera's existing `orient`.** There is no file format change. A turn of the model and an orbit are both written as a camera, the way the step already stores one (`FoldedFigureCamera`).
+- **L2 — The floor is a layer on screen in Pose's 3D view, and nothing else.**
+  - It never enters the worker's frame, a capture, a card, the Pages view, an export or the bench's paper pictures.
+  - Cards are vector scenes rebuilt from the stored camera (`apps/web/src/diagram/capture/captureFolded.ts:411-439`), so a layer on screen cannot reach them.
+- **L3 — A turn applies as you go.**
+  - Each ring drag is one undo step.
+  - Field edits that land within the view's 450 ms rest of each other are one step (`apps/web/src/diagram/capture/poseController.ts:154`, `apps/web/src/diagram/capture/settledTask.ts:30-33`).
+  - There is no Apply and no Cancel.
+- **L4 — Pose keeps its free orbit.** The floor and the rings are drawn from the camera with its roll folded into the orient (`withRollAbsorbed`, `apps/web/src/paper3d/orbit/simulatorOrbit.ts:247-255`). So a Shift-drag roll turns the model on a level floor, and nothing jumps when the view comes to rest (section 4).
+- **L5 — The scope is the 3D Pose view of Edit-linked and Fold-linked folded-3d steps.** The Simulated pose and the connected Spread view's perspective camera are out.
+- **L6 — A turn is measured from the step's rest pose.**
+  - An Edit-linked step's rest pose is no orient: the identity, where the held face's plane is the table.
+  - A Fold step's rest pose is the orient of its state's home camera (`FoldStep3dView.home`, `apps/web/src/diagram/fold/foldStep3dView.ts:23-27`, :42).
+  - The fields read 0 at the rest pose.
+- **L7 — Turn Model is a toggle in Pose's toolbar.**
+  - It comes after Set Upright and wears Fold's Rotate icon, `RotateCw`.
+  - Its state is a Diagram-scoped store field. It is off when a step opens from the list, and kept while walking steps.
+  - It never waits on a capture.
+- **L8 — The three fields show in the Step pane only while Turn Model is on and the step is open in Pose's 3D view.**
+  - They are disabled until the live view is up, so they never pop in as it loads.
+  - They come after the step's other Pose rows.
+  - They never show in the Pages view's Layers inspector (`main`, `apps/web/src/components/diagram/DiagramStepPose.tsx:60-63`).
+- **L9 — No keyboard shortcut.** R is Annotate's Rectangle (`apps/web/src/keyboard/shortcuts.ts:809`). A toggle used this rarely does not earn a key.
+- **L10 — Escape.**
+  - The gesture rung moves above Annotate's block (`apps/web/src/diagram/actions/diagramShortcuts.ts:300-301`), so it drops a ring drag in hand.
+  - A second rung then puts Turn Model down before the detail closes, as Escape puts Annotate's tool down first (:312-316).
+  - The Spread view's reveal-drag cancel (`apps/web/src/components/diagram/DiagramSpreadView.tsx:188-198`) comes alive in Pose by the same move. The PR names it.
+- **L11 — A turn back to zero writes the rest pose itself.**
+  - An Edit-linked step gets no orient; a Fold step gets the home orient's own numbers. It is never a product that differs in the last bit.
+  - Without this, `isDefaultRender` (`apps/web/src/diagram/actions/diagramLinkedPoseActions.ts:513-522`) and `sameCamera` (`apps/web/src/diagram/capture/poseController.ts:1790-1795`) treat an identity orient as different from none, and Reset would stay lit.
+- **L12 — The fields and the rings show the angles last set while the orient still matches them.** This needs a memo, because the angles cannot always be read back from the stored matrix: `foldTurnOf` reads left/right only in [−90°, 90°] (`apps/web/src/fold/tools/rotate/foldTurnGimbal.ts:113`). Any other change of the orient drops the memo and reads the angles again.
+- **L13 — Set Upright, Reset, View From Above and the Other Side are unchanged.**
+  - Set Upright keeps its toast. Afterwards the fields read the new orient's turn from the rest pose, where Fold's window reads 0.
+  - Reset and View From Above drop the turn.
+  - The view cube's Top and the Other Side keep it.
+- **L14 — Analytics.** `diagram picture posed` gains the action `turn_model`, with an `input` property: `rings`, `fields` or `mixed`. It is sent once per capture. The toggle itself sends no event.
+- **L15 — Words.** Three new keys, `panels:diagram.pose.turnModel`, `turnModelNeedsView` and `turnHint`, go into all nine locales. The rings' and the fields' words reuse `tools:fold.rotate.*`.
+- **L16 — Names.**
+  - Shared modules drop the `fold` prefix.
+  - `data-fold-*` attributes, `--ring-*` custom properties and i18n keys are kept through the moves.
+  - `foldPlacedCamera.ts` and `foldPlacedSpread.ts` re-export what moved out of them under the old names, so none of their importers change.
+- **L17 — Lint.**
+  - `src/paper3d/` may not import `fold/`, `diagram/` or `components/`.
+  - `src/components/paper/` may not import `fold/` or `components/fold/`.
+- **L18 — The floor's look is a prop of the shared component, `ground`.**
+  - `'pane'` is Fold's look, unchanged.
+  - `'stage'` has no ground fill and a rim faded to transparent, with ink that reads on Pose's white stage and on `--bg-secondary`, in both themes.
+- **L19 — Layering.**
+  - The stage gets an underlay, under a positioned canvas, only when it is given one. The floor goes there, then the rings' far halves.
+  - The near halves and the pill go through the viewport's overlay slot, under the view cube.
+  - The annotation ghost stays over everything, as today.
+- **L20 — The far-half coverage test runs on the CPU against the posed mesh,** as Fold's does (`apps/web/src/fold/canvas/placed/useFoldPlacedPane.ts:1083-1100`). Pose's GPU path has no picking (`apps/web/src/simulator/SimulatorViewport.tsx:210`).
+- **L21 — `posedSpatialMesh` calls the shared posed-mesh helper** (`apps/web/src/cp-workspace/folded/folded3dSpread.ts:59-74`). This is a commit of its own, proven byte-identical.
+- **L22 — Workflow.**
+  - One feature branch.
+  - Agent branches per wave, with one review and one fix per wave, and no loops.
+  - An integration PR per wave into the feature branch, on local green.
+  - He QAs the final PR into main, which merges once.
+- **L23 — A ring has no cursor of its own, as in Fold.** The lit ring and the pill answer a hover.
+- **L24 — The rings are centred where the view's orient turns the model.** They are sized at `FOLD_RING_RADIUS` (1.12, `apps/web/src/fold/tools/rotate/foldRotateRings.ts:41`) times the radius the view frames by. Agent E confirms both against the runtime: a ring drag must leave the rings where they are.
+- **L25 — Past the top, the floor is drawn upside down with the model.**
+  - The free orbit wraps pitch (`apps/web/src/paper3d/orbit/simulatorOrbit.ts:112`). Past the top the eye is still above the table, so the picture is correct.
+  - No extra fade is added unless he asks.
+  - From below the table, the floor fades out as Fold's does.
+
+### 3. The shared code: what moves, and where (Wave 1 Agent A, Wave 2 Agent C)
+
+**The rule.**
+
+- A module that moves whole is imported from its new home by every caller, Fold's included, and the old file goes.
+- A Fold module that keeps Fold code re-exports what moved out of it, under its old names (L16). This covers `foldPlacedCamera.ts` (68 importing files) and `foldPlacedSpread.ts` (which the bench imports, `scripts/perf-3d/setup.mjs:75`).
+- Every move is a commit of its own with no logic change, and its tests move with it.
+- The exception is tests that need Fold's frames (`FOLD_TOP_VIEW`, `foldHomeOrient`, `FoldKernelFrame`, as `apps/web/src/fold/canvas/placed/foldFloor.test.ts:21-35` imports them). These stay beside Fold's code and import the moved module, because L17 keeps paper3d's tests from importing `fold/`.
+- Fold's pane is proven pixel-identical after each wave (section 8, Lane 1).
+
+About 1,700 lines of TypeScript move, plus their stylesheets.
+
+**Wave 1 (Agent A): the floor.**
+
+| From (at 34883531a) | To |
+| --- | --- |
+| `apps/web/src/fold/canvas/placed/foldPlacedCamera.ts`: `Vec3` :55, `IDENTITY` :57, `FACE_ON` :63 (exported now), `applyMat3` :65, `dot` :73, `cross` :77, `normalize` :81, `rotationAbout` :87, `displayToOrbitDirection` :197-199, `FoldOrbitAngles` :202-206, `rollMatrix` :257-261, `foldOrbitRotation` :267-272, `FoldHomography` :485, `foldHomographyMatrix3d` :614-617 | `apps/web/src/paper3d/roomCamera.ts`. Its names are `OrbitAngles`, `roomRotation`, `Homography`, `homographyMatrix3d`; the rest keep theirs. Re-exported from `foldPlacedCamera.ts`. |
+| `apps/web/src/fold/canvas/placed/foldAskedCameras.ts` (68 lines, no imports) | `apps/web/src/paper3d/askedCameras.ts` |
+| `apps/web/src/fold/canvas/placed/foldFloor.ts` (317 lines) | `apps/web/src/paper3d/paperFloor.ts` (`paperFloorSource`, `floorUp`, `floorHeight`, `PAPER_FLOOR_EXTENT`, and so on) |
+| `foldPosedMesh` (`apps/web/src/fold/canvas/placed/foldPlacedSpread.ts:37-44`) | `apps/web/src/paper3d/posedMesh.ts` (`posedMesh`), re-exported |
+| `apps/web/src/components/fold/canvas/FoldFloor.tsx` (60 lines) with `FoldFloor.module.css` (48 lines) | `apps/web/src/components/paper/PaperFloor.tsx` with `PaperFloor.module.css`. Agent A moves the `'pane'` look unchanged; Agent B adds `'stage'`. |
+
+Then `posedSpatialMesh` calls `posedMesh` (L21). That commit's test compares the positions byte for byte. `posedSpatialMesh` keeps its own `null` for no spread.
+
+**Wave 2 (Agent C): the turn.**
+
+| From | To |
+| --- | --- |
+| `apps/web/src/fold/tools/rotate/foldTurnGimbal.ts` (194 lines, 21 importing files) | `apps/web/src/paper3d/turn/turnGimbal.ts` (`turnMatrix`, `turnOf`, `turnSnap`, `turnKept`, `TURN_RINGS`, `TurnRing`, `Turn3d`). `FoldTurn3d` stays in `foldSequenceDocument.ts` as an alias of `Turn3d`. |
+| `apps/web/src/fold/tools/rotate/foldRotateRings.ts` (310 lines) | `apps/web/src/paper3d/turn/turnRings.ts` |
+| `apps/web/src/fold/tools/rotate/foldRingsSource.ts` (129 lines) | `apps/web/src/paper3d/turn/turnRingsSource.ts` |
+| `apps/web/src/fold/canvas/placed/useFoldRotateRings.ts` (214 lines) | `apps/web/src/paper3d/turn/useTurnRings.ts`. Its writes to Fold's pending turn (`foldTurnPending`, `cancelFoldRingDrag`: :14, :147, :182) become a target the caller passes; Fold passes its pending store, which stays in `fold/`. |
+| `foldPointerInDrawnFrame` (`foldPlacedCamera.ts:446-457`) | `apps/web/src/paper3d/roomCamera.ts`, re-exported |
+| `foldRingLabel`, `rotate3dControls`, `FoldRotate3dField`, `FoldRotate3dControls` (`apps/web/src/fold/tools/rotate/rotate3dToolWindow.ts:48-124`), with the degree steps they use (`rotateTool`) | `apps/web/src/paper3d/turn/turnFields.ts`. The window's own builder stays in Fold. |
+| `apps/web/src/components/fold/canvas/FoldRotateRings.tsx` (304 lines) with its module | `apps/web/src/components/paper/TurnRings.tsx` with its module. The pill's angle comes in as a prop instead of from `useFoldTurnPending` (:14). |
+| `apps/web/src/components/fold/FoldRotate3dFields.tsx` (67 lines) with its module | `apps/web/src/components/paper/TurnFields.tsx` with its module |
+| `FoldPaneGesture` (`useFoldRotateRings.ts:17-21`) and `PaperPane`'s inline `gesture` type (`apps/web/src/cp-workspace/surface/PaperPane.tsx:120-125`) | `PointerGesture` in `apps/web/src/lib/pointerGesture.ts`. The lead adds the file before C and D fork; C retypes Fold's two uses, and D uses it for the viewport. |
+
+**The bench.** Two of its paths need care:
+
+- It tells a build with the rings by whether `apps/web/src/components/fold/canvas/FoldRotateRings.tsx` exists (`scripts/perf-3d/rings.mjs:29`, `scripts/perf-3d/browser.mjs:826-832`, `scripts/perf-3d/rings.test.mjs:116`). Agent C makes it accept the old path or the new one, so a base checkout from before the move still measures.
+- Its selectors (`data-fold-rings`, `data-fold-ring-pill`, `browser.mjs:256-259`) are kept by L16.
+
+### 4. The floor in Pose (Wave 1, Agent B)
+
+**What is drawn.** Fold's floor, from Pose's camera. All of its rules come with it:
+
+- Its height is the lowest point of the paper as drawn (`foldFloorHeight`, `foldFloor.ts:77-91`).
+- Its extent is a disc of 1.6 r, and a frame whose corner comes within 0.1 of the eye draws none (:43, :46).
+- It is not drawn within 5° of straight down, and is full from 20° (:49).
+- It is drawn only while the eye is above its plane, fading from 6° to 1° (:52).
+
+**The up axis, per step kind.** The floor's up in the model's frame is `orientᵀ·FACE_ONᵀ·ẑ` (`foldFloorUp`, `foldFloor.ts:67-69`), read from the step camera's orient:
+
+- **An Edit-linked step** with no orient: the identity, which is the axis Pose's yaw already spins about (`apps/web/src/paper3d/orbit/simulatorOrbit.ts:13-17`). That is the held face's plane, as Edit lays the figure.
+- **A Fold step**: its home orient, from `foldStateDiagramCamera` (`apps/web/src/diagram/fold/foldStep3dCamera.ts:55-71`). So the floor is the table Fold's pane shows for that state.
+- A turn (Wave 2) or Set Upright changes the orient, and the floor lies under the new up.
+
+**The roll, folded in (L4).** Pose writes a camera without roll. A Shift-drag, or the cube's ring, is kept in the orient (`DiagramPose3dView.tsx:148-153`), and the floor is placed from that kept camera:
+
+- `kept = withRollAbsorbed(view)`;
+- `room = roomRotation({ yaw: kept.yaw, pitch: kept.pitch, roll: 0 })`;
+- `up = floorUp(kept.orient ?? IDENTITY)`.
+
+The worker draws R = Roll·C·orient, with C the yaw-and-pitch rotation. That equals C·orient′, where orient′ = Cᵀ·Roll·C·orient (`simulatorOrbit.ts:243-244`). So R·up = room·ẑ:
+
+- the floor stays level on screen while a roll turns the model on it;
+- at rest, the stored camera places it exactly where the last live frame did.
+
+A unit test pins both.
+
+**The wiring.** It is the same route Fold's pane takes (`useFoldPlacedPane.ts:699-727` paints, :845-934 pushes).
+
+- `pushCamera` (`apps/web/src/components/diagram/DiagramPose3dView.tsx:139-160`) works out the kept camera first, which is pure. It then asks the floor with the rotation the worker will draw, its room and its height, and only then calls `setCamera`.
+- `present` (:93-96) tells the floor the camera and scene each frame was drawn at, in the same task as `presentBitmap`.
+- The source matches a frame to its ask by rotation, within 1e-12, and by scene (`askedCameras`). So the floor moves with the frame on screen and never runs ahead of the paper.
+- This lives in a hook, `apps/web/src/diagram/capture/usePoseFloor.ts`. The view stays a composition.
+
+**Its height.**
+
+- It is the least `up·(p − c)` over the mesh posed at the drawn spread: `posedMesh(mesh, drawn.settings.displacementScale)`, the amount Pose sets (`DiagramPose3dView.tsx:103-113`).
+- It is cached by mesh, amount and orient, as Fold caches it (`useFoldPlacedPane.ts:819-832`).
+- An orbit reuses the cached height. A roll changes the orient every frame, so the pass runs each frame during a roll. Wave 1 measures that (section 8, Lane 6). If it costs, the remedy is the exact one: the same least value taken over the posed mesh's convex hull, built once per pose.
+
+**Where it is not drawn.** These follow from Fold's fade and are what the geometry says:
+
+- From the Other Side the eye is under the table: `antipodalCamera` keeps the orient and turns the eye to the other side (`apps/web/src/paper3d/folded3dCamera.ts:135-146`). So the floor is not drawn there.
+- From View From Above it is within 5° of straight down, so it is not drawn.
+- Past the top it is drawn upside down with the model (L25).
+
+**The `'stage'` look (L18).**
+
+- Fold's floor sits on the pane's ground: `.floor` is filled with `--bg-primary`, and the disc's rim fades into it (`FoldFloor.module.css:8-14`, :31-32).
+- Pose's stage is white whenever the step has a picture, whatever the theme, and `--bg-secondary` when it has none (`apps/web/src/components/diagram/DiagramStepDetail.module.css:33-46`; the hint's note, `DiagramPoseStage.module.css:39-44`).
+- So `ground="stage"` has:
+  - no fill;
+  - a rim faded to transparent by a mask rather than painted in a colour;
+  - a fixed thin ink, a module-local custom property, that reads on white in both themes, and is checked on `--bg-secondary` too.
+- No token is added. The look is a data attribute inside `PaperFloor.module.css`, set by the prop.
+
+### 5. The stage's layering (Wave 1, Agent B; Wave 2, Agents D and E)
+
+**Today.** The stage (`apps/web/src/components/diagram/DiagramPoseStage.tsx:65-99`) is the positioned `.view`, holding in order:
+
+- the final picture, if any (only the Spread view passes one: `DiagramSpreadView.tsx:329-339`);
+- the viewport's fragment:
+  - the canvas, which is not positioned (`DiagramPoseStage.module.css:21-27`);
+  - the marquee, only with tool input;
+  - the view cube, last, deliberately without a `z-index` (`apps/web/src/simulator/SimulatorViewport.tsx:988-1008`, `apps/web/src/paper3d/orbit/viewCube/SimulatorViewCube.module.css:9-11`);
+- the annotation ghost, the readout and the hint.
+
+**After (L19).** From the bottom up:
+
+1. **The underlay**, a new `under` prop on `DiagramPoseStage`, rendered first:
+   - the floor (Wave 1);
+   - then the rings' far halves (Wave 2).
+
+   While an underlay is given, the view carries `data-under`, and `.view[data-under] .canvas { position: relative; }` puts the canvas over it. The 3D view's canvas is transparent where there is no paper (`transparentBackground`, `DiagramPose3dView.tsx:197`).
+2. **The canvas.**
+3. **The near halves and the pill**, through the viewport's new overlay slot (section 7), after the marquee and before the cube.
+4. **The view cube.**
+5. **The ghost, the readout and the hint**, as today.
+
+**The Simulated and Spread views** pass no underlay, so their stage's markup and rules are unchanged by construction. The pixel lane still checks both (section 8, Lane 5). The Spread view's final picture is positioned, and today it paints over the unpositioned canvas (`DiagramSpreadView.module.css:15-24`).
+
+### 6. Turning the model in Pose (Wave 2, Agent E)
+
+**Turn Model, the verb (L7).**
+
+- It is a new catalog id, `'turn-model'`, in `DiagramLinkedPoseActionId` (`apps/web/src/diagram/actions/diagramLinkedPoseActions.ts:55-68`). It is left out of the pose verbs, as `'set-upright'` is (:70-71).
+- It sits in the folded-3d list right after Set Upright (:432-440), as a toggle, pressed while on. It is held, with the `turnModelNeedsView` hint, while no live view shows, as Set Upright is (:338-346).
+- It never waits on a capture. Today `action()` refuses every run while a capture runs (:275, :302), so it gains an option for a verb that changes no picture. Read-only still disables it.
+- Its icon is `RotateCw` in `LINKED_POSE_ICONS` (`apps/web/src/components/diagram/DiagramLinkedPoseControls.tsx:29-43`). That is Fold's Rotate icon (`apps/web/src/components/fold/FoldToolGlyph.tsx:194-195`; `apps/web/src/components/fold/FoldActionIcon.tsx:36-38`, "one icon for the one concept"). Pose's Rotate Right also wears it (:31), but only on a flat step's bar, never beside Turn Model. It renders as Spread Layers' toggle does (:125-127).
+- **Its state.** A store field, `diagramPoseTurnModel`, sits beside `diagramAnnotateTool`:
+  - type at `apps/web/src/store/types.ts:2543-2549`;
+  - in `DIAGRAM_SCOPED_KEYS` (`apps/web/src/store/diagramState.ts:36-61`), initially false (:366);
+  - setter beside :561 in `apps/web/src/store/slices/diagramSlice.ts`;
+  - turned off by `openDiagramStep` when a step opens from the list (:810-826, :823).
+- **Both kinds from one place.** An Edit-linked step's toolbar comes from the catalog through `useDiagramLinkedPose` (`apps/web/src/diagram/capture/useDiagramLinkedPose.ts:386-403`), and a Fold step's through `useFoldStep3dPose`, which builds the same catalog (`apps/web/src/diagram/fold/useFoldStep3dPose.ts:182-221`).
+
+**The rings.** While Turn Model is on and the live view is up, the view draws Fold's rings:
+
+- the far halves in the stage's underlay, over the floor;
+- the near halves and the pill through the viewport's overlay slot.
+
+They are asked before `setCamera`, as the floor is and as Fold asks them (`useFoldPlacedPane.ts:903-911`), and told each painted frame. The gesture comes from `useTurnRings` through the viewport's gesture slot, ported as it is:
+
+- A press within reach of a ring takes it: 6 px for a mouse or a pen, 22 px for a finger (`foldRotateRings.ts:43-45`).
+- A press that grabs none orbits, as today.
+- Shift snaps a ring to 15°.
+- A second finger drops the drag (`useFoldRotateRings.ts:141-166`).
+- A covered far half does not grab (L20).
+
+Each move sets the view's orient to the turn, keeping yaw, pitch and zoom, through the viewport's `setView`. The drag's hold joins the orbit's (section 7), so no capture starts while a ring is in hand. While the rings are up, the stage's hint says `turnHint` instead of the orbit hint (`DiagramPoseStage.tsx:96-98`).
+
+**The fields (L8).**
+
+- `TurnFields` shows three rows: Tilt front/back, Tilt left/right and Spin, each in its ring's colour. They go in the Step pane's Pose section, after a folded-3d step's other rows (`DiagramStepPose.tsx:189-207` for a Fold step, :231-298 for an Edit-linked one).
+- A field commits as every `NumberField` does: on Enter, a blur or a step. A step moves by 1°, and by 15° with Shift.
+- The open view publishes its turn, its readiness and a setter in a module store, `apps/web/src/diagram/capture/openPoseTurn.ts`, shaped like `openLinkedPose.ts:23-39`. The Step pane reads it by step id. So the pane needs no live view of its own, as it already does for the linked pose (`DiagramStepPose.tsx:82`).
+
+**The turn's maths (L6, L11, L12).** These live in `apps/web/src/diagram/capture/poseTurn.ts`, pure and unit-tested.
+
+- G = Rz(spin)·Ry(leftRight)·Rx(frontBack), in the table's axes: Fold's gimbal (`turnMatrix`).
+- `poseTurnOrient(turn, rest) = FACE_ONᵀ·G·FACE_ON·(rest ?? I)`. A zero turn returns `rest` itself: undefined on an Edit-linked step (L11).
+- `poseTurnOf(orient, rest)` is the gimbal's `turnOf` applied to `FACE_ON·(orient ?? I)·(rest ?? I)ᵀ·FACE_ONᵀ`.
+- The memo keeps the angles last set while `poseTurnOrient(memo, rest)` still equals the orient within 1e-9.
+- `FoldStep3dPose` (`useFoldStep3dPose.ts:54-65`) gains the rest pose, `held.home.orient`. An Edit-linked step's rest pose is undefined.
+
+**Commit and undo (L3).** Nothing new is added to the commit path; a turn is a camera, as an orbit is.
+
+- **An Edit-linked step:**
+  1. The view's `onCamera` calls `controller.orbit(camera, stored)` (`useDiagramLinkedPose.ts:308-311`).
+  2. The view rests 450 ms (`poseController.ts:154`).
+  3. `drainOrbit` (:1327-1355) runs the capture.
+
+  While a ring is held, so is the orbit (`pressOrbit`, :1381-1395).
+- **A Fold step:**
+  1. `onCamera` offers the camera to the settled queue (`useFoldStep3dPose.ts:136-175`).
+  2. `orbitDiagramFoldStep` (`apps/web/src/diagram/fold/foldStepActions.ts:367-379`) captures it.
+  3. `poseAs` labels the undo step 'Adjust pose' (:271-297).
+
+  A press holds the queue (`settledTask.ts:5-9`).
+- So one drag is one capture and one undo step, and field edits within the rest are one.
+
+**Escape (L10).** The ladder becomes:
+
+1. the browser;
+2. the anchor pick;
+3. **the gesture in hand**: a ring drag goes back to where it began;
+4. **Turn Model, if on**: off;
+5. Annotate's rungs;
+6. close the detail;
+7. deselect.
+
+Nothing is committed by a dropped drag:
+
+- the camera then equals the stored one, so `controller.orbit` returns at once (`poseController.ts:1374-1379`), and the Fold queue cancels (`useFoldStep3dPose.ts:168-171`);
+- a Fold step's capture is skipped when nothing changed (`foldStepActions.ts:282`).
+
+**Registering the cancels.**
+
+- The ring drag's cancel is registered through `registerDiagramGestureCancel` (`apps/web/src/diagram/useDiagramShortcuts.ts:137-142`), which holds one cancel at a time. That is enough here: the 3D view and the Spread view never mount together (`DiagramStepDetail.tsx:418-496`), and Annotate's canvas mounts only in Annotate (:393).
+- `keyState` (`useDiagramShortcuts.ts:42-72`) gains Turn Model's state.
+
+**Set Upright, Reset, View From Above and the Other Side (L13).** All four are unchanged.
+
+- **Set Upright** turns the live view (`useFoldStep3dPose.ts:189-193`; `DiagramPose3dView.tsx:172-179`) and announces itself (`apps/web/src/lib/uprightFeedback.ts:33-36`). The fields then read the new orient from the rest pose.
+- **Reset** writes `defaultCaptureCamera('front')` on an Edit-linked step (`apps/web/src/diagram/capture/linkedPose.ts:585-586`), and the state's home view on a Fold step (`foldStateHomeView`, `foldStep3dCamera.ts:79-81`). Either way the turn goes.
+- **View From Above** writes `{ yaw: 0, pitch: 0, zoom: 1 }` (`linkedPose.ts:208`, :583-584), or a Fold state's top view with its home orient (`foldStep3dCamera.ts:55-71`). The turn goes.
+- **The view cube's Top** keeps the orient (`useOrbitCamera.ts:329-334`), and so keeps the turn.
+- **The Other Side** keeps it too (`folded3dCamera.ts:135-146`).
+
+**Analytics (L14).**
+
+- The view says why each camera moved: a ring drag or a field.
+- Each commit path keeps the union of causes since the last capture and passes it to that capture's count: `trackPose` (`poseController.ts:220-240`) on an Edit-linked step, `poseAs` (`foldStepActions.ts:294-295`) on a Fold step.
+- A capture is counted as `turn_model` when any turn fed it, and as `orbit` when none did.
+- It is sent through `trackDiagramPicturePosed` (`apps/web/src/analytics/trackDiagram.ts:293-315`). `DiagramPoseAction` gains `'turn_model'` (`apps/web/src/analytics/events.ts:446-479`), and the `diagram picture posed` row gains `turn_model` and `input` (`docs/analytics.md:396`).
+- Never an angle: the privacy contract keeps measured values out.
+
+**Words (L15).** `panels:diagram.pose.*` sits in `apps/web/public/locales/en/panels.json:1571-1689`. Drafts:
+
+- `turnModel`: "Turn Model".
+- `turnModelNeedsView`: "Its live view isn't showing, so there is no model to turn" (beside `setUprightNeedsView`, :1627).
+- `turnHint`: "Drag a ring to turn the model · Drag elsewhere to turn the view".
+
+The fields' labels, tooltips and pill reuse `tools:fold.rotate.frontBack`, `leftRight`, `spin`, their `*Title`s and `ringPill`. All nine locales are translated, and `.hashes.json` is stamped (`npm run i18n:stamp`).
+
+### 7. The viewport's optional input and overlay slots (Wave 2, Agent D)
+
+`SimulatorViewport` is drawn at eight places in seven files:
+
+- `DiagramPose3dView.tsx:190`, `DiagramPoseSimulatedView.tsx:153`, `DiagramSpreadView.tsx:358`;
+- `SimulatorPanel.tsx:502`;
+- `Folded3dWindowLayer.tsx:277`, `InlineSimulationLayer.tsx:565`;
+- `ObjSpreadPreview.tsx:139`, :215.
+
+Both new props are optional. With neither given, every path runs as today, and a test says so.
+
+- **`gesture?: PointerGesture`.** It is asked first on each pointer event, before the tool input and the orbit:
+  - down (`SimulatorViewport.tsx:841-895`), move (:897-914) and end (:916-938);
+  - a lost pointer capture ends it as it ends the orbit (:944-946);
+  - a double-click whose presses the gesture took does not reset the view (:950-952).
+
+  This is the shape `PaperPane` already gives Fold's rings (`PaperPane.tsx:120-125`, :515-539).
+- **`overlay?: ReactNode`.** It is rendered after the marquee and before the cube (:1006-1007), so the near rings sit over the paper and under the cube.
+- **An outside hold in `useOrbitCamera`.** `sayHeld` (`apps/web/src/paper3d/orbit/useOrbitCamera.ts:261-267`) covers the orbit and the cube's ring today, and gains a hold the gesture sets. So `onGesture`, and through it `onOrbitGesture`, says a drag is held while a ring is. Both `pressOrbit` and the settled queue take one boolean, so the union is made in one place.
+- **The Escape rung moves** above Annotate's block (`diagramShortcuts.ts:300-301`), with its tests: an Annotate drag still cancels first, and the Spread view's reveal drag now cancels in Pose.
+
+### 8. What stays identical, and how each is proven
+
+All proof is before/after, run locally on demand. The base is the feature branch before the wave's agents merge, which is main with #773; the after is the wave's integration head. There are no goldens and nothing runs in CI. No lane runs while another measured bench is running on the machine.
+
+| Stays identical | Why | Proof |
+| --- | --- | --- |
+| Fold's 3D pane, with the floor and the rings in view | The moves change no logic (section 3), and Fold keeps its own layering and look (`ground="pane"`) | Lane 1, each wave |
+| Every stored Diagram picture | The floor is a layer on screen; no capture path changes; a step without a turn keeps its camera | Lane 2 |
+| Fold-linked cards | The same, and the Fold step's home camera is unchanged | Lane 3 (the corpus skips them, `apps/web/src/diagram/dataset/datasetCapture.ts:42`) |
+| Pose's pictures, Chromium and WebKit | The floor and the rings never enter the worker's frame or the stored scene (L2) | Lane 4 |
+| The Simulated and Spread views | They pass no underlay (section 5); with no `gesture` and no `overlay`, the viewport runs as today (section 7) | Lane 5 |
+| Performance with Turn Model off | The floor costs a style write per painted frame and a cached height; the rings exist only while Turn Model is on | Lane 6 |
+
+**What changes on purpose.** These are listed in the PR, not failed:
+
+- the floor in Pose's 3D view;
+- Turn Model, its rings and its fields;
+- the `turn_model` count;
+- Escape dropping a ring drag and putting Turn Model down;
+- the Spread view's reveal drag now cancelling with Escape in Pose (L10).
+
+**Lanes.**
+
+1. **Fold's pane.**
+   - Playwright drives Chromium and WebKit, base against after, through main's own drag path to the bench's 12 cameras, with the floor in view.
+   - Wave 2 adds Rotate in hand (the rings), a hovered ring with its pill, and a ring drag stopped halfway.
+   - Whole-page screenshots must be identical at threshold 0.
+   - The bench's Fold phases with no tool in hand, and its `rings` phase, must be within noise. They run interleaved base and after, with the order turning about (`implementation-plans/fold-3d-hold-still.md:589-602`).
+2. **The Diagram corpus.** Run `npm run diagram-corpus` (Node 22) on base and after. Its one-line summary goes in the PR. Expected: 0 changed.
+3. **Fold-linked cards.** A scratchpad script, not committed, opens his Diagram files with Fold-linked cards in both builds. It compares each card's shown picture and its outdated flag, as `fold-3d-hold-still.md`'s Lane 2 does (:573-575). The files are read in place.
+4. **Pose's pictures.**
+   - The bench's stored Pose picture after its fixed drag (`scripts/perf-3d/browser.mjs:1274-1305`) must be identical in Chromium and WebKit:
+     - Wave 1, with the floor in view through the drag;
+     - Wave 2, with Turn Model on and no ring touched.
+   - Pose's own canvas, at the same cameras, must be identical too. The floor lies outside it.
+5. **The Simulated and Spread views.**
+   - Stage screenshots must be identical in Chromium and WebKit for:
+     - a Simulated step at rest;
+     - a connected spread at rest, with its final picture;
+     - a connected spread mid-drag.
+   - Wave 2 adds the viewport's other users, each opened and orbited, identical: Simulate's pane, Edit's 3D window, the inline simulation and the OBJ preview.
+6. **Performance.**
+   - The 956-face model is read in place and timed in Chrome and WebKit, base against after.
+   - Pose's `poseOrbit` and `poseRest` rows (`browser.mjs:1258-1273`) must be within noise with the floor in view.
+   - Two new rows report their cost, with a control:
+     - `poseRoll` (Wave 1): a Shift-drag, which runs the height pass each frame;
+     - `poseRingDrag` (Wave 2): a ring drag, against an orbit drag of the same length.
+   - One manual pass in the desktop app (`npm run dev:desktop`).
+
+### 9. New behaviour checks
+
+- **Both themes.** The floor and the rings in light and dark:
+  - on the white stage of a step with a picture;
+  - on `--bg-secondary`, for a step with none.
+
+  The ring inks come from theme tokens (`FoldRotateRings.module.css:10-15`), so the dark theme's are checked on white.
+- **Touch.** WebKit with the iPhone profile, and Chromium with real touch:
+  - a 22 px grab;
+  - a press off the rings orbits;
+  - a second finger drops a ring drag;
+  - Turn Model off gives back every press to the orbit.
+- **Real Safari.** Safari on the iOS Simulator, on the dev server: the floor's plane, the rings, a ring drag and a roll. Playwright's WebKit draws no CSS perspective (`implementation-plans/fold-3d-hold-still.md:1432`), so only a real Safari shows the floor's matrix.
+- **The desktop app**, once per wave.
+- **Pictures.** Before/after screenshots of the changed items only, with a confidence level for each, after `npm --workspace @treemaker/web run build:wasm`:
+  - Wave 1:
+    - an Edit-linked step and a Fold step at their default view, with the floor;
+    - a Shift-drag roll mid-drag and at rest, with no jump;
+    - after Set Upright;
+    - from the Other Side, no floor;
+    - from above, no floor;
+    - past the top, upside down (L25).
+  - Wave 2:
+    - Turn Model on, at the default view and orbited;
+    - a ring in hand with its pill;
+    - a Shift snap;
+    - a covered far half not grabbing;
+    - a field typed, then Undo;
+    - a turn back to 0 and Reset greyed out;
+    - Escape mid-drag;
+    - Set Upright with Turn Model on;
+    - a phone's Step drawer with the fields.
+
+### 10. Supporting work
+
+**Analytics.** Section 6 covers it. The event is placed by hand, because Pose's toolbar is not a menu action. There is no new event: `turn_model` is one more action on `diagram picture posed`. Its tests sit beside `trackPose` and the Fold step's `poseAs`.
+
+**i18n.** Section 6 covers it: three keys in nine locales, and the stamp.
+
+**Keyboard.** No shortcut (L9). Escape is section 6's ladder, implemented in the Diagram's shortcut executor (`diagramShortcuts.ts`), never as a `keydown` on a component.
+
+**Tauri.** No shell change. Pose's verbs are not in the menu bar: there is no hit for `set-upright` or `view-top` in `apps/web/src/commands`, `apps/web/src/menus` or `apps/tauri/src-tauri/src`.
+
+**CSS modules.**
+
+- Every component that moves takes its module with it: `PaperFloor.module.css`, `TurnRings.module.css` and `TurnFields.module.css`.
+- `DiagramPoseStage.module.css` gains the `[data-under]` rule.
+- Each is a one-owner module already, so nothing moves out of global CSS and the ratchet does not move.
+- Tests find the floor and the rings by their data attributes, never by a module class.
+
+**Where code lives.**
+
+- Pure geometry and sources go in `src/paper3d/`: `roomCamera.ts`, `askedCameras.ts`, `posedMesh.ts`, `paperFloor.ts` and `turn/`.
+- Shared components go in `src/components/paper/`.
+- The pointer gesture type goes in `src/lib/pointerGesture.ts`.
+- Pose's bindings go in `src/diagram/capture/`: `usePoseFloor.ts`, `poseTurn.ts`, `usePoseTurn.ts` and `openPoseTurn.ts`.
+- `DiagramPose3dView.tsx` and `DiagramStepDetail.tsx` only compose.
+
+**Lint (L17).**
+
+- `noPaper3dWorkspaceImports` (`apps/web/eslint.config.js:66-78`) gains `fold`, `diagram` and `components`. paper3d imports none of them today.
+- A block for `src/components/paper/**` bans `fold/` and `components/fold/`. It already imports `diagram/` and `cp-workspace/`, so those stay allowed.
+
+### 11. The build: steps, waves, sizes, workflow
+
+**Step 0 (lead), before any wiring.**
+
+1. Once #773 is on main, merge main into `claude/pose-floor-rotation`.
+2. Run the WebKit compositing check. Pose's paper arrives as an `ImageBitmap` presented through a transparent `bitmaprenderer` canvas (`bitmapPresent`, `transparentBackground`; `SimulatorViewport.tsx:455-468`). Fold's floor has only ever been composited under a 2D canvas that draws the bitmap (`useFoldPlacedPane.ts:699-716`). So a scratch page, not committed, composes exactly what Pose will: a worker's bitmap with soft paper edges, over a DOM square placed by `matrix3d`, both updated in the same task each frame. It is checked in Safari on the iOS Simulator, in Playwright's WebKit for everything but the perspective, and in Chromium as the control. It passes when:
+   - the paper's opaque pixels cover the floor, and its clear pixels show it;
+   - the paper's soft edges show no fringe over the floor that they do not show over the plain stage;
+   - a marker drawn at one point in both layers stays aligned in 20 screenshots taken mid-motion, so the floor never runs a frame ahead of the paper;
+   - the floor never vanishes for a frame.
+
+**If Step 0 fails, nothing is wired.** The lead brings him the pictures and one way to keep the rest of the plan: Pose draws its frames into a 2D canvas, as Fold's pane does, behind a viewport prop, proven pixel-identical to today's present. That adds about 0.5 agent-day, and it is his decision before Wave 1 goes on.
+
+**Waves and sizes (agent-days).**
+
+| Wave | Part | What | Size |
+| --- | --- | --- | --- |
+| 1 — the floor | Step 0 (lead) | Merge main after #773; the WebKit compositing check | 0.25 |
+| 1 | Agent A | The floor's extraction (section 3), the posed-mesh dedupe, the lint, the plan pointer | 0.5–0.75 |
+| 1 | Agent B, on A's head | The floor in Pose: `usePoseFloor`, the `'stage'` look, the stage's underlay, the `poseRoll` row | 0.75–1.25 |
+| 1 | Review and fix | One review of A and B, one fix | 0.5–0.75 |
+| 1 | Verification | Lanes 1–6 with the bench's floor capture; the floor's new-behaviour checks | 0.75–1 |
+| 1 | **Total** | | **2.75–4** |
+| 2 — the turn | Lead | Merge Wave 1; add `lib/pointerGesture.ts` | inside review time |
+| 2 | Agent C | The turn's extraction, the shared rings, fields and hook, and the bench's either-path check | 1–1.75 |
+| 2 | Agent D, beside C | The viewport's gesture and overlay slots, the outside hold, the Escape rung | 0.5–1 |
+| 2 | Agent E, on C and D | Turn Model in Pose: the toggle, the rings, the fields, the turn's maths, Escape, analytics, words, the `poseRingDrag` row | 2–3 |
+| 2 | Review and fix | One review of C, D and E, one fix | 0.5–0.75 |
+| 2 | Verification | Lanes 1–6 with the bench's ring captures; the rings' new-behaviour checks | 1–1.25 |
+| 2 | **Total** | | **5–7.75** |
+| | **Both waves** | | **7.75–11.75** |
+
+That is 1.5 agent-days over the single-pass figure he was given (6.25–10.25):
+
+- 0.75 for building in two waves, each with its own review and verification;
+- 0.25 for Step 0;
+- 0.5 for the bench captures and rows the investigators found missing.
+
+Agent E is likely toward its upper end, for the seams in section 6.
+
+**The critical path** is about 7.25–10.75 days: Wave 1 runs in sequence, and in Wave 2 C and D run side by side before E.
+
+**Workflow (L22).**
+
+- Each agent works in its own worktree and pushes a branch:
+  - `claude/pose-floor-rotation-a`, `-b`, `-c`, `-d`, `-e`;
+  - B is cut from A's head, and E from C and D merged.
+- Each wave gets one review and one fix, with no loops.
+- The lead merges each wave into the feature branch through an integration PR, on local green. CI does not block; whatever it finds is fixed before the final PR.
+- The final PR, `claude/pose-floor-rotation` into main, is a draft for his QA. It merges once.
+
+**Agent briefs.**
+
+- Worktree setup:
+  - work in a worktree and switch to the agent's branch;
+  - run `scripts/setup-worktree.sh`;
+  - clone `apps/web/node_modules` too.
+- Commands to avoid: rm, shell file edits, `cd ... &&`, and `npx -y`.
+- Run vitest under Node 22 from `apps/web`.
+- Run `npm --workspace @treemaker/web run build:wasm` before handing over any URL.
+- Owner models and his Diagram files are read in place.
+
+### 12. Deferred
+
+- The floor in any picture: cards, the Pages view, the exports, the OBJ export (decision (a), L2).
+- The Simulated pose, and the connected Spread view's perspective camera (decision (e), L5).
+- A turn stored apart from the camera (decision (d), L1).
+- A pending turn with Apply and Cancel (decision (c), L3).
+- A turntable for Pose (L4).
+- A keyboard shortcut for Turn Model (L9).
+- A switch to hide the floor, as in Fold (`implementation-plans/fold-3d-hold-still.md:793`).
+- Renaming Fold's callers of the re-exported helpers (L16).
+- The convex-hull height pass, unless `poseRoll` or `poseRingDrag` asks for it (section 4).
+
+### 13. Unknowns
+
+- How WebKit composites a transparent `bitmaprenderer` canvas over a `matrix3d` layer (Step 0).
+- The point the view's orient turns the model about, and the radius it frames by. Agents B and E confirm both against the runtime (L24). The floor's extent and the rings' size hang on the radius.
+- Whether `drawn.settings.displacementScale` is the amount the floor must pose the mesh at. It is expected from `DiagramPose3dView.tsx:103-113` and `useFolded3dMeshRuntime.ts:315`; Agent B's test checks it.
+- Whether the upside-down floor past the top reads well (L25, a QA picture).
+- Whether a 22 px touch grab leaves enough of a phone's stage to orbit (section 9).
+- The height pass's cost on a large model during a roll or a ring drag (Lane 6).
+
+### 14. Questions
+
+None. Every fork has a default in section 2, which he may overrule.
+
+## Affected Areas
+
+**The shared 3D core (`apps/web/src/paper3d/`)**
+
+- New: `roomCamera.ts`, `askedCameras.ts`, `posedMesh.ts`, `paperFloor.ts`, and `turn/` with `turnGimbal.ts`, `turnRings.ts`, `turnRingsSource.ts`, `useTurnRings.ts` and `turnFields.ts`, with their tests.
+- `orbit/useOrbitCamera.ts`: the outside hold.
+
+**Shared components (`apps/web/src/components/paper/`)**
+
+- New: `PaperFloor.tsx` with `PaperFloor.module.css`, `TurnRings.tsx` with `TurnRings.module.css`, and `TurnFields.tsx` with `TurnFields.module.css`, with their tests.
+
+**Shared helpers (`apps/web/src/lib/`)**
+
+- New: `pointerGesture.ts`.
+
+**The simulator viewport**
+
+- `apps/web/src/simulator/SimulatorViewport.tsx`: the gesture and overlay slots, with tests for each user.
+
+**Fold (moves only, no behaviour change)**
+
+- `fold/canvas/placed/`: `foldPlacedCamera.ts` (re-exports), `foldPlacedSpread.ts` (re-export), `foldFloor.ts` and `foldAskedCameras.ts` (gone), `useFoldRotateRings.ts` (gone), `useFoldPlacedPane.ts`, `useFoldPlacedTurn.ts`, and the tests that keep Fold's frames.
+- `fold/tools/rotate/`: `foldTurnGimbal.ts`, `foldRotateRings.ts` and `foldRingsSource.ts` (gone); `rotate3dToolWindow.ts`, `rotateTool.ts` and `foldTurnPending.ts` (imports).
+- `fold/document/foldSequenceDocument.ts`: `FoldTurn3d` as an alias.
+- `components/fold/canvas/`: `FoldFloor.tsx` and `FoldRotateRings.tsx` with their modules (gone); `FoldPlacedPaper.tsx` and `FoldPane.tsx` (imports).
+- `components/fold/`: `FoldRotate3dFields.tsx` with its module (gone), and the Rotate window's importer.
+
+**The CP workspace**
+
+- `cp-workspace/surface/PaperPane.tsx`: `gesture` typed as `PointerGesture`.
+- `cp-workspace/folded/folded3dSpread.ts`: `posedSpatialMesh` calls `posedMesh` (L21).
+
+**The Diagram: Pose**
+
+- `components/diagram/`: `DiagramPose3dView.tsx`, `DiagramPoseStage.tsx` with `DiagramPoseStage.module.css`, `DiagramStepDetail.tsx`, `DiagramStepPose.tsx`, `DiagramLinkedPoseControls.tsx`.
+- `diagram/actions/diagramLinkedPoseActions.ts`: the toggle, and the option that never waits.
+- `diagram/capture/`: new `usePoseFloor.ts`, `poseTurn.ts`, `usePoseTurn.ts` and `openPoseTurn.ts`; `useDiagramLinkedPose.ts` and `poseController.ts` (the cause of a camera).
+- `diagram/fold/`: `useFoldStep3dPose.ts` (the rest pose, the cause) and `foldStepActions.ts` (the cause in `orbitDiagramFoldStep`).
+
+**The store**
+
+- `store/types.ts`, `store/diagramState.ts` and `store/slices/diagramSlice.ts`: `diagramPoseTurnModel`.
+
+**Keyboard**
+
+- `diagram/actions/diagramShortcuts.ts`: the Escape rungs.
+- `diagram/useDiagramShortcuts.ts`: `keyState` and the ring drag's cancel.
+
+**Analytics**
+
+- `analytics/events.ts`, `analytics/trackDiagram.ts` and `docs/analytics.md`: `turn_model` and `input`.
+
+**i18n**
+
+- `apps/web/public/locales/*/panels.json` (nine locales): three keys.
+- `apps/web/public/locales/.hashes.json`: the stamp.
+
+**Lint**
+
+- `apps/web/eslint.config.js`: the paper3d and components/paper boundaries.
+
+**The bench (`scripts/perf-3d/`)**
+
+- `rings.mjs`, `browser.mjs` and `rings.test.mjs`: the either-path check, `poseRoll`, `poseRingDrag`, and Pose's floor and ring captures.
+- `README.md`: the new rows.
+
+**Plans**
+
+- `implementation-plans/pose-floor-rotation.md`: this plan.
+- `implementation-plans/fold-3d-hold-still.md`: a pointer at L34 and the deferral at :793.
+
+## Checklist
+
+### Step 0 (lead)
+
+- [ ] #773 is on main; main is merged into `claude/pose-floor-rotation` and pushed without force.
+- [ ] The WebKit compositing check (section 11) passes in Safari on the iOS Simulator, in Playwright's WebKit and in Chromium, with pictures. If it fails, stop and bring him the pictures and the 2D-canvas fallback.
+- [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Node 22 vitest, `build:wasm` before a URL, owner files read in place.
+
+### Wave 1 — the floor
+
+#### Agent A — the floor's extraction (0.5–0.75 agent-days)
+
+- [ ] `paper3d/roomCamera.ts`: the helpers from `foldPlacedCamera.ts` (section 3), re-exported there under their old names. No logic change.
+- [ ] `paper3d/askedCameras.ts` from `foldAskedCameras.ts`; `foldFloorSource` and `foldRingsSource` import it from there.
+- [ ] `paper3d/paperFloor.ts` from `foldFloor.ts`, with unprefixed names. Its tests move, except those needing Fold's frames, which stay in `fold/` and import it.
+- [ ] `paper3d/posedMesh.ts` from `foldPosedMesh`, re-exported from `foldPlacedSpread.ts` (the bench's `setup.mjs:75` keeps working).
+- [ ] `components/paper/PaperFloor.tsx` with its module, from `FoldFloor`. `ground="pane"` is the only look, and `data-fold-floor*` is kept. `FoldPlacedPaper.tsx:64` and `FoldPane.tsx:245` mount it.
+- [ ] `posedSpatialMesh` calls `posedMesh`, in its own commit, with a byte-for-byte test (L21).
+- [ ] Lint: the paper3d boundary gains `fold`, `diagram` and `components`; `components/paper` bans `fold/` and `components/fold/` (L17).
+- [ ] The pointer in `implementation-plans/fold-3d-hold-still.md` at L34 and :793.
+- [ ] Each move is a commit of its own. Lint, typecheck and the moved tests pass. Push `claude/pose-floor-rotation-a`.
+
+#### Agent B — the floor in Pose (0.75–1.25 agent-days, on A's head)
+
+- [ ] `PaperFloor`'s `ground="stage"`: no fill, a rim masked to transparent, and its own thin ink (L18), as a data attribute in its module.
+- [ ] `DiagramPoseStage`'s `under` prop and `data-under`; `.view[data-under] .canvas { position: relative; }` (section 5).
+- [ ] `diagram/capture/usePoseFloor.ts`: the source, the ask before `setCamera` with the kept camera's room and up (section 4), and painted frames from `onFrame`'s camera and `drawn`.
+- [ ] `DiagramPose3dView`: `pushCamera` works out the kept camera before `setCamera`; `present` tells the floor; the floor mounts in the underlay.
+- [ ] Confirm the radius the view frames by, for the floor's extent (L24), and that `drawn.settings.displacementScale` is the spread drawn.
+- [ ] Tests:
+  - [ ] The placement from the stored camera equals the last live frame's after a roll (L4).
+  - [ ] The floor's up per step kind: no orient, and a Fold home orient.
+  - [ ] Not drawn from the Other Side or from above.
+  - [ ] Drawn upside down past the top (L25).
+  - [ ] The Simulated and Spread views' stage has no `data-under`.
+  - [ ] A capture's scene is unchanged with the floor mounted.
+- [ ] The bench: Pose's floor capture, and the `poseRoll` row.
+- [ ] Push `claude/pose-floor-rotation-b`.
+
+#### Review and fix (0.5–0.75 agent-days)
+
+- [ ] One review of A and B together.
+- [ ] One fix. No second review.
+
+#### Verification (0.75–1 agent-days)
+
+- [ ] Lane 1: Fold's pane identical, with the floor in view, in Chromium and WebKit; its phases within noise.
+- [ ] Lane 2: the Diagram corpus. Its one-line summary goes in the PR.
+- [ ] Lane 3: Fold-linked cards, by the scratchpad script, with his files read in place.
+- [ ] Lane 4: Pose's stored picture and canvas identical, in Chromium and WebKit.
+- [ ] Lane 5: the Simulated and Spread views' stage identical.
+- [ ] Lane 6: `poseOrbit` and `poseRest` within noise; `poseRoll` reported; the desktop app pass.
+- [ ] Section 9's Wave 1 pictures, with a confidence level for each, in both themes and in Safari on the iOS Simulator.
+
+#### Integration
+
+- [ ] An integration PR from A and B into `claude/pose-floor-rotation`, merged on local green: lint, typecheck, unit tests and `build:web`.
+
+### Wave 2 — turning the model
+
+#### Lead, before forking
+
+- [ ] Wave 1 is merged into the feature branch.
+- [ ] `apps/web/src/lib/pointerGesture.ts` is added and pushed, so C and D fork from one definition.
+
+#### Agent C — the turn's extraction (1–1.75 agent-days)
+
+- [ ] `paper3d/turn/turnGimbal.ts`, `turnRings.ts` and `turnRingsSource.ts` from Fold's modules, with unprefixed names. `FoldTurn3d` becomes an alias of `Turn3d`.
+- [ ] `paper3d/turn/useTurnRings.ts` from `useFoldRotateRings.ts`. The pending turn becomes a target the caller passes; Fold passes `foldTurnPending`.
+- [ ] `foldPointerInDrawnFrame` moves to `roomCamera.ts`, re-exported.
+- [ ] `paper3d/turn/turnFields.ts`: the ring label, the field descriptors and the degree steps. i18n keys unchanged.
+- [ ] `components/paper/TurnRings.tsx` and `TurnFields.tsx` with their modules. `data-fold-*` and `--ring-*` are kept, and the pill's angle is a prop.
+- [ ] `FoldPaneGesture` and `PaperPane`'s `gesture` are retyped as `PointerGesture`.
+- [ ] The bench's either-path ring check (`rings.mjs:29`, `browser.mjs:826-832`, `rings.test.mjs:116`).
+- [ ] Each move is a commit of its own. Fold's tests pass unchanged. Push `claude/pose-floor-rotation-c`.
+
+#### Agent D — the viewport's slots (0.5–1 agent-days, beside C)
+
+- [ ] `SimulatorViewport`'s `gesture` prop: asked first on down, move and end; a lost capture ends it; a double-click it took does not reset.
+- [ ] `SimulatorViewport`'s `overlay` prop, after the marquee and before the cube.
+- [ ] `useOrbitCamera`'s outside hold, joined in `sayHeld`.
+- [ ] The Escape gesture rung moved above Annotate's block, with its tests.
+- [ ] Tests: with neither prop, each of the eight render sites behaves as today.
+- [ ] Push `claude/pose-floor-rotation-d`.
+
+#### Agent E — Turn Model in Pose (2–3 agent-days, on C and D)
+
+- [ ] The store: `diagramPoseTurnModel`, scoped, reset when a step opens from the list.
+- [ ] The catalog: the `'turn-model'` toggle after Set Upright; never waits; held without a live view. The `RotateCw` icon.
+- [ ] `diagram/capture/poseTurn.ts`: `poseTurnOrient`, `poseTurnOf`, the zero rule (L11), the memo (L12). Unit-tested, round trips included.
+- [ ] The rest pose: none for an Edit-linked step, `held.home.orient` for a Fold step (`FoldStep3dPose` gains it).
+- [ ] `diagram/capture/usePoseTurn.ts` and `openPoseTurn.ts`; the view's rings through the underlay and the overlay slot; the gesture slot; the CPU coverage test (L20); the stage hint.
+- [ ] Confirm the rings' centre and radius against the runtime (L24).
+- [ ] The Step pane's fields after the step's other Pose rows, disabled until the live view is up (L8).
+- [ ] Escape: the ring drag's cancel registered; Turn Model's rung (L10).
+- [ ] Analytics: `turn_model` with `input`, through both commit paths; `events.ts`, `trackDiagram.ts`, `docs/analytics.md:396`.
+- [ ] Words: three keys in nine locales; `i18n:stamp`.
+- [ ] Tests, for both step kinds:
+  - [ ] One ring drag is one undo step.
+  - [ ] Escape mid-drag leaves no step.
+  - [ ] A field commit within the rest is one step.
+  - [ ] A turn back to 0 writes no orient on an Edit-linked step, and the home orient on a Fold step.
+  - [ ] Reset and View From Above drop the turn; the cube's Top and the Other Side keep it.
+  - [ ] Set Upright re-reads the fields.
+  - [ ] The count is sent once per capture.
+- [ ] The bench: the `poseRingDrag` row and Pose's ring captures.
+- [ ] Push `claude/pose-floor-rotation-e`.
+
+#### Review and fix (0.5–0.75 agent-days)
+
+- [ ] One review of C, D and E together.
+- [ ] One fix. No second review.
+
+#### Verification (1–1.25 agent-days)
+
+- [ ] Lane 1: Fold's pane identical with Rotate in hand and mid ring drag; the `rings` phase within noise.
+- [ ] Lanes 2 and 3: the corpus summary, and Fold-linked cards.
+- [ ] Lane 4: Pose's pictures identical with Turn Model on and no ring touched.
+- [ ] Lane 5: the Simulated and Spread views, plus Simulate's pane, Edit's 3D window, the inline simulation and the OBJ preview.
+- [ ] Lane 6: `poseRingDrag` reported; `poseRoll` again; the desktop app pass.
+- [ ] Section 9's Wave 2 pictures, with a confidence level for each: both themes, touch, and Safari on the iOS Simulator.
+
+#### Integration
+
+- [ ] An integration PR from C, D and E into `claude/pose-floor-rotation`, merged on local green.
+
+### Final PR
+
+- [ ] `claude/pose-floor-rotation` into main, as a draft. Its body carries:
+  - both waves' corpus lines;
+  - the identical lanes;
+  - the performance rows;
+  - the pictures;
+  - the changes on purpose, the Spread view's Escape among them.
+- [ ] His QA; one merge.
