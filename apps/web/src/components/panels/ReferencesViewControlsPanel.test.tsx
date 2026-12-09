@@ -256,9 +256,7 @@ describe('ReferencesViewControlsPanel export action', () => {
     expect(lead?.textContent?.trim()).toBe('Export all steps…');
     // The section that used to hold it is gone.
     expect(
-      [...rendered.querySelectorAll('.collapsible-section__title')].map(
-        (title) => title.textContent
-      )
+      [...rendered.querySelectorAll('[data-section-title]')].map((title) => title.textContent)
     ).not.toContain('Export');
   });
 

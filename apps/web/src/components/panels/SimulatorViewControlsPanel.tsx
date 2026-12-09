@@ -13,7 +13,7 @@ import { useSimulatorPaperStyle } from '../../simulator/useSimulatorPaperStyle';
 import { useSimulationInHand } from '../../simulator/useSimulatorShortcuts';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { PaperColorRows } from '../paper/PaperColorRows';
-import { CollapsibleSection } from '../ui/CollapsibleSection';
+import { CollapsibleSection, CollapsibleSectionAction } from '../ui/CollapsibleSection';
 import { ColorField } from '../ui/ColorField';
 import { SegmentedRow, SliderRow, ToggleRow } from '../ui/fieldRows';
 import { ViewControlsAction, ViewControlsActions } from './ViewControlsActions';
@@ -139,15 +139,12 @@ export function SimulatorViewControlsPanel() {
           title={t('panels:simulatorViewControls.paper', 'Paper')}
           collapsible
           action={
-            <button
-              type="button"
-              className="collapsible-section__action"
-              title={t('panels:simulatorViewControls.resetStyle', 'Reset style')}
-              aria-label={t('panels:simulatorViewControls.resetStyle', 'Reset style')}
+            <CollapsibleSectionAction
+              label={t('panels:simulatorViewControls.resetStyle', 'Reset style')}
               onClick={paper.reset}
             >
               <RotateCcw size={12} />
-            </button>
+            </CollapsibleSectionAction>
           }
         >
           <div className="simulator-view-controls-panel__colors">
@@ -201,15 +198,12 @@ export function SimulatorViewControlsPanel() {
             'How the paper resists stretching and folding.'
           )}
           action={
-            <button
-              type="button"
-              className="collapsible-section__action"
-              title={t('panels:simulatorViewControls.resetMaterial', 'Reset material')}
-              aria-label={t('panels:simulatorViewControls.resetMaterial', 'Reset material')}
+            <CollapsibleSectionAction
+              label={t('panels:simulatorViewControls.resetMaterial', 'Reset material')}
               onClick={resetMaterial}
             >
               <RotateCcw size={12} />
-            </button>
+            </CollapsibleSectionAction>
           }
         >
           <SettingSliderRow

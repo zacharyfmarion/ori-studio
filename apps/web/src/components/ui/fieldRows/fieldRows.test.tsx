@@ -903,16 +903,16 @@ describe('CollapsibleSection', () => {
     );
     expect(view.querySelector('[data-testid="body"]')).toBeNull();
     expect(
-      view.querySelector(
-        '.collapsible-section__header button[type="button"]:not(.collapsible-section__toggle)'
-      )
-    ).toBeNull();
-    const toggle = view.querySelector<HTMLButtonElement>('.collapsible-section__toggle');
+      [...view.querySelectorAll('button')].some((button) => button.textContent === 'reset')
+    ).toBe(false);
+    const toggle = view.querySelector<HTMLButtonElement>('[data-section-toggle]');
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     act(() => toggle?.click());
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
     expect(view.querySelector('[data-testid="body"]')).not.toBeNull();
-    expect(view.querySelector('.collapsible-section')?.getAttribute('data-open')).toBe('true');
+    expect(view.querySelector('[data-collapsible-section]')?.getAttribute('data-open')).toBe(
+      'true'
+    );
   });
 
   it('follows an open state held outside, and asks to change it', () => {
@@ -922,7 +922,7 @@ describe('CollapsibleSection', () => {
         <div data-testid="body" />
       </CollapsibleSection>
     );
-    const toggle = view.querySelector<HTMLButtonElement>('.collapsible-section__toggle');
+    const toggle = view.querySelector<HTMLButtonElement>('[data-section-toggle]');
     act(() => toggle?.click());
     expect(onOpenChange).toHaveBeenCalledWith(true);
     // Held closed from outside: the click asked, and nothing opened.
@@ -942,7 +942,7 @@ describe('CollapsibleSection', () => {
         <div data-testid="body" />
       </CollapsibleSection>
     );
-    expect(view.querySelector('.collapsible-section__toggle')).toBeNull();
+    expect(view.querySelector('[data-section-toggle]')).toBeNull();
     expect(view.querySelector('[data-testid="body"]')).not.toBeNull();
   });
 });

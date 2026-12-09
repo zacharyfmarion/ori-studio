@@ -1,0 +1,84 @@
+/* A titled group of rows, optionally folded behind its title. Shared by every
+   options pane; see CollapsibleSection.tsx. */
+.section {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px var(--space-3) 4px;
+}
+
+.title {
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toggle:hover .title {
+  color: var(--text-primary);
+}
+
+.chevron {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: transform 0.12s ease;
+}
+
+.section[data-open] .chevron {
+  transform: rotate(90deg);
+}
+
+/* A closed section is just its header, so the extra bottom padding that spaces a
+   header from its controls would read as a gap. */
+.section:not([data-open]) .header {
+  padding-bottom: 8px;
+}
+
+.hint {
+  margin: 0;
+  padding: 0 var(--space-3) 6px;
+  color: var(--text-tertiary);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+/* The header's small control (a reset, `CollapsibleSectionAction`), shown only while open. */
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--surface-hover, rgb(255 255 255 / 8%));
+  color: var(--text-primary);
+}
