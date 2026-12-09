@@ -315,6 +315,9 @@ describe('an enlarged step’s marks on a page (Zach, 2026-10-07)', () => {
     const measured = (marks: KnownDiagramAnnotation[]) =>
       layoutPicture(withMarks(marks), {}, style, { frameMm: 60 })!;
     expect(measured(copied)).toEqual(measured([inside]));
+    // A mark on its paper is measured as its paper is, never as the whole window (2026-12-09).
+    expect(measured([inside])).toEqual(measured([]));
+    expect(measured([inside]).width).toBeLessThan(0.7);
     // Marks only off it: laid out by its content box, as with none.
     expect(measured(copied.slice(2))).toEqual(measured([]));
     expect(measured(copied.slice(2)).frame.width).toBeLessThan(0.7);
@@ -331,6 +334,14 @@ describe('an enlarged step’s marks on a page (Zach, 2026-10-07)', () => {
       cellPicture(withMarks(marks), {}, createDiagram().style, cell, 'c0-', text)!;
     const [alone, withCopied] = [drawn([inside]), drawn(copied)];
     expect(withCopied.boundsPt).toEqual(alone.boundsPt);
+    // A mark on its paper is kept in its room as its paper is, never as the whole window (2026-12-09).
+    const plain = drawn([]).boundsPt;
+    expect(alone.boundsPt).toEqual({
+      x: expect.closeTo(plain.x, 6),
+      y: expect.closeTo(plain.y, 6),
+      width: expect.closeTo(plain.width, 6),
+      height: expect.closeTo(plain.height, 6),
+    });
     expect(withCopied.framePt).toEqual(alone.framePt);
     // Drawn all the same: two more creases.
     const creases = (markup: string) => (markup.match(/stroke-dasharray/g) ?? []).length;

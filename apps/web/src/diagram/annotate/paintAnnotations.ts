@@ -40,6 +40,7 @@ import {
   annotationReach,
   annotationScene,
   closeUpMarks,
+  marksReach,
   type AnnotationDrawing,
   type AnnotationPaper,
 } from './annotationPrimitives';
@@ -140,6 +141,8 @@ export function paintAnnotations(
 export interface PlacedAnnotations {
   /** What they reach, in the target's units: past the frame where an arrow starts off it. */
   bounds: PictureBox;
+  /** What they reach without the frame, in the target's units ({@link marksReach}); null where nothing. */
+  inkBounds: PictureBox | null;
   /**
    * Their markup, as {@link paintAnnotations} makes it with `paint`'s
    * close-up insides and text setting, from the compile `bounds` measured.
@@ -171,13 +174,16 @@ export function placeAnnotations(
   // Target units per drawing px: the frame's size there over its size here.
   const k = Math.max(box.width, box.height) / framePx;
   const reach = annotationReach(drawing, { xRays: windows !== null });
+  const ink = marksReach(drawing, { xRays: windows !== null });
+  const onBox = (at: { x: number; y: number; width: number; height: number }) => ({
+    x: box.x + at.x * k,
+    y: box.y + at.y * k,
+    width: at.width * k,
+    height: at.height * k,
+  });
   return {
-    bounds: {
-      x: box.x + reach.x * k,
-      y: box.y + reach.y * k,
-      width: reach.width * k,
-      height: reach.height * k,
-    },
+    bounds: onBox(reach),
+    inkBounds: ink && onBox(ink),
     markup: (paint = {}) => {
       const setText = paint.setText ?? ((markup: string) => markup);
       const body = scene

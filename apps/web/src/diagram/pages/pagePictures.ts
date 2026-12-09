@@ -80,7 +80,7 @@ import {
   placeAnnotations,
   type CloseUpPicture,
 } from '../annotate/paintAnnotations';
-import { annotationDrawing, annotationReach } from '../annotate/annotationPrimitives';
+import { annotationDrawing, annotationReach, marksReach } from '../annotate/annotationPrimitives';
 import { frameOf } from '../annotate/annotationModel';
 import type { PictureLayers } from '../annotate/pictureGeometry';
 import {
@@ -381,6 +381,28 @@ function reachedWith(
   return union(picture, { ...reach, x: frame.x + reach.x, y: frame.y + reach.y });
 }
 
+/**
+ * What of a step's marks lies inside an enlarged step's `window`, in its px
+ * as {@link reachedWith}'s frame: the marks alone, cut to it, the window's
+ * empty part left out; null where none of them lies inside it.
+ */
+function marksInWindow(
+  step: DiagramStep,
+  window: Rect,
+  style: DiagramStyle,
+  layers: PictureLayers | null,
+  xRays: boolean
+): Rect | null {
+  const pictureFrame = frameOf(window.width, window.height);
+  const framePx = longerOf(window);
+  if (!pictureFrame || !(framePx > 0)) return null;
+  const reach = marksReach(
+    annotationDrawing(step.annotations, pictureFrame, framePx, style, layers),
+    { xRays }
+  );
+  return reach && intersection({ ...reach, x: window.x + reach.x, y: window.y + reach.y }, window);
+}
+
 function longerOf(rect: Rect): number {
   return Math.max(rect.width, rect.height);
 }
@@ -607,9 +629,7 @@ export function layoutPicture(
           height: content.height * unitPx,
         };
         const inked = grown(paper, pen);
-        const inside = marked
-          ? intersection(reachedWith(sizedBy, frame, inked, style, layers, xRays), frame)
-          : null;
+        const inside = marked ? marksInWindow(sizedBy, frame, style, layers, xRays) : null;
         return { frame: paper, reached: inside ? union(inked, inside) : inked };
       },
       { window: contentShare, ink: pen }
@@ -733,7 +753,7 @@ export function cellPicture(
       touching === step.annotations
         ? marks
         : placeAnnotations(touching, drawn.framePt, framePx, style, layers, placing);
-    const inside = counted ? intersection(counted.bounds, drawn.framePt) : null;
+    const inside = counted?.inkBounds ? intersection(counted.inkBounds, drawn.framePt) : null;
     return { drawn, marks, reached: inside ? union(drawn.boundsPt, inside) : drawn.boundsPt };
   };
   let placed = place(box);
