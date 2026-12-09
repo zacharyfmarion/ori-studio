@@ -6,14 +6,24 @@ import {
   available,
   engine,
   landed,
+  RAISE,
   raised,
   SQUARE,
   STANDING_POINT,
   TABLE_POINT,
 } from '../canvas/placed/foldPlacedPicks.fixtures';
+import { applyMat3, foldHomeRotation } from '../canvas/placed/foldPlacedCamera';
 import { foldStepSentence } from '../stepSentence';
 import { operationBadge } from '../stepWords';
-import { flatSeenSide, foldDefaultEye, foldPlacedSides, placedSeenSide } from './foldSeenSides';
+import {
+  flatSeenSide,
+  FOLD_TOP_EYE,
+  FOLD_TURN_EYE,
+  foldCardEye,
+  foldDefaultEye,
+  foldPlacedSides,
+  placedSeenSide,
+} from './foldSeenSides';
 import { foldSentenceStepOf } from './foldSentenceStep';
 import { foldStateFrame } from './foldStateFrame';
 
@@ -31,6 +41,44 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     expect(placedSeenSide(sides, [2, 2])).toBeNull();
   });
 
+  it('reads a card at its own eye (L20): a face its default view sees one way, the turn view and the view from above the other', async () => {
+    // Raised a little past standing, the half's front leans back over the table half: turned away from
+    // the turn view's eye, in front and 50° up, and from above, still toward the default view's, which
+    // leans over the table half.
+    const { scene } = await raised([], { ...RAISE, angle: 105 });
+    const atDefault = foldPlacedSides(scene)!;
+    const atTurnView = foldPlacedSides(scene, FOLD_TURN_EYE)!;
+    const fromAbove = foldPlacedSides(scene, FOLD_TOP_EYE)!;
+    expect(placedSeenSide(atDefault, TABLE_POINT)).toBe('front');
+    expect(placedSeenSide(atTurnView, TABLE_POINT)).toBe('front');
+    expect(placedSeenSide(fromAbove, TABLE_POINT)).toBe('front');
+    expect(placedSeenSide(atDefault, STANDING_POINT)).toBe('front');
+    expect(placedSeenSide(atTurnView, STANDING_POINT)).toBe('back');
+    expect(placedSeenSide(fromAbove, STANDING_POINT)).toBe('back');
+    // So a Valley stored on that half's front says Valley at the default view, and Mountain at the turn view.
+    const onIt: FoldPlainOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0.5],
+          [1, 0.5],
+        ],
+      },
+      moving: [0.75, 0.75],
+      seed: { scope: 'all' },
+      angle: 90,
+      on: STANDING_POINT,
+    };
+    const none = { parent: null, child: null, report: null };
+    expect(foldSentenceStepOf(onIt, { ...none, placedParent: atDefault })).toMatchObject({
+      direction: 'valley',
+    });
+    expect(foldSentenceStepOf(onIt, { ...none, placedParent: atTurnView })).toMatchObject({
+      direction: 'mountain',
+    });
+  });
+
   it('gives where a 3D state’s default view looks from in the model frame, seeing what its sides say; a flat state, nothing', async () => {
     const { scene } = await raised();
     const eye = foldDefaultEye(scene)!;
@@ -40,6 +88,29 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     expect(eye[0]).toBeLessThan(0);
     const e = await engine();
     expect(foldDefaultEye(e.calls.scene(landed(e.calls.sheet(SQUARE)).state))).toBeNull();
+  });
+
+  it('looks from the turn view for a state a 3D turn landed (L28), at the card’s eye, where its sides are read', async () => {
+    const { scene } = await raised([], { ...RAISE, angle: 105 });
+    const eye = foldDefaultEye(scene, true)!;
+    expect(Math.hypot(...eye)).toBeCloseTo(1, 12);
+    // In the model frame: the turn view's eye, from the front and 50° up, taken back through the home.
+    const seen = applyMat3(foldHomeRotation(scene.view), eye);
+    expect(seen).toEqual(FOLD_TURN_EYE.map((v) => expect.closeTo(v, 12)));
+    expect(FOLD_TURN_EYE).toEqual([
+      expect.closeTo(0, 12),
+      expect.closeTo(-Math.cos((50 * Math.PI) / 180), 12),
+      expect.closeTo(Math.sin((50 * Math.PI) / 180), 12),
+    ]);
+    // The turn view is not the default view's eye on this state, which leans over the table half.
+    const atDefault = foldDefaultEye(scene)!;
+    expect(
+      Math.hypot(eye[0] - atDefault[0], eye[1] - atDefault[1], eye[2] - atDefault[2])
+    ).toBeGreaterThan(0.1);
+    // The card's eye: the turn view's (`foldCardEye`), so its letters are read as its picture shows.
+    expect(foldCardEye(true)).toBe(FOLD_TURN_EYE);
+    expect(foldCardEye(false)).toBeUndefined();
+    expect(placedSeenSide(foldPlacedSides(scene, foldCardEye(true))!, STANDING_POINT)).toBe('back');
   });
 
   it('says a Valley raised from a turned-over sheet as the Valley the folder saw, though it is stored as a Mountain from the front', async () => {

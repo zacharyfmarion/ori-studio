@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
+import { announceUprightSet } from '../../lib/uprightFeedback';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -184,7 +185,12 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
       { render, readOnly: blocked, busy, solutions: null, seeThrough: false, liveView: !!view },
       {
         t,
-        setUpright: () => view?.setUpright(),
+        // Said and counted as every surface's Set Upright is: the view itself does neither.
+        setUpright: () => {
+          if (!view) return;
+          view.setUpright();
+          announceUprightSet(t);
+        },
         pose: (verb) => {
           queue.cancel();
           if (

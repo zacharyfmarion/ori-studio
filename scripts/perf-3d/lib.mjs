@@ -1,5 +1,6 @@
 // Shared by the 3D performance bench (`scripts/perf-3d/`): arguments, timing,
-// statistics, the machine and its load, the measured checkout, the model.
+// statistics, the machine and its load, the measured checkout and its orbit
+// convention, the model. The 12 fixed cameras are in cameras.mjs.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { cpus, loadavg, release, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { orbitConventionOf } from './cameras.mjs';
 
 /** The repository this bench lives in: its `artifacts/perf/` holds every output. */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -57,6 +59,20 @@ export function stats(runs) {
 }
 
 /**
+ * Whether two sides' runs are within noise of each other, by the bench's
+ * coarse rule: their ranges across runs, [min, max], overlap ('within'), or
+ * one side's every run lies past the other's ('beyond'). With three runs a
+ * side it is a generous rule: 'beyond' says no run of one side came near the
+ * other. Null when a side has no value.
+ */
+export function noise(base, after) {
+  const a = stats(base);
+  const b = stats(after);
+  if (!a.n || !b.n) return null;
+  return a.min <= b.max && b.min <= a.max ? 'within' : 'beyond';
+}
+
+/**
  * Run `f` `reps` times (after `warm` untimed runs), each with a fresh input
  * from `setup` when given. A run longer than `stopAfterMs` ends the
  * repetitions there (`truncated`), so one pathological run cannot hold the
@@ -94,13 +110,13 @@ export function machine() {
 /** The 1, 5 and 15 minute load averages, as `uptime` prints them. */
 export const load = () => loadavg().map((x) => Math.round(x * 100) / 100);
 
-/** Milliseconds for a table: two decimals under 10, one under 100, none above. */
+/** Milliseconds for a table: two decimals under 10, one under 100, none above (a difference may be negative). */
 export const fmt = (ms) =>
   ms === undefined || ms === null
     ? '-'
-    : ms < 10
+    : Math.abs(ms) < 10
       ? ms.toFixed(2)
-      : ms < 100
+      : Math.abs(ms) < 100
         ? ms.toFixed(1)
         : ms.toFixed(0);
 
@@ -161,20 +177,29 @@ export function checkoutInfo(repo) {
 }
 
 /**
- * The 12 fixed cameras, as Fold orbit angles from the state's home camera
- * (the pane's Top view is yaw 0, pitch 0, `FOLD_TOP_VIEW`): eight around from
- * above at two tilts, four from below. client.mjs counts a frame at each; the
- * browser driver turns the pane to them for the pixel captures (Top view, then
- * a drag of -yaw/0.01 by pitch/0.01 CSS px: `SIMULATOR_ORBIT_SENSITIVITY`).
+ * What a checkout's Fold orbit angles mean (`cameras.mjs`): 'facing' where
+ * its `foldPlacedCamera.ts` has `FACING`, 'table' where it has `FACE_ON`.
+ * The bench's 12 cameras are rotations, and `cameraAngles` of this is how
+ * that checkout is set to them.
  */
-export const CAMERA_ORBITS = [
-  ...Array.from({ length: 8 }, (_, i) => ({
-    yaw: (i * Math.PI) / 4,
-    pitch: i % 2 === 0 ? -0.65 : -1.1,
-    roll: 0,
-  })),
-  ...Array.from({ length: 4 }, (_, i) => ({ yaw: (i * Math.PI) / 2, pitch: -2.4, roll: 0 })),
-];
+export function orbitConvention(repo) {
+  const file = join(repo, 'apps/web/src/fold/canvas/placed/foldPlacedCamera.ts');
+  if (!existsSync(file)) throw new Error(`no ${file}: is ${repo} a checkout of this repository?`);
+  return orbitConventionOf(readFileSync(file, 'utf8'));
+}
+
+/**
+ * The orbit convention a Node bench build recorded (setup.mjs, `build.json`).
+ * A build from before the record is made again rather than guessed at: its
+ * angles would draw other cameras in the other convention.
+ */
+export function buildConvention(build) {
+  if (build.orbitConvention === 'table' || build.orbitConvention === 'facing')
+    return build.orbitConvention;
+  throw new Error(
+    `the build for ${build.label} records no orbit convention: run setup.mjs for it again`
+  );
+}
 
 /**
  * Playwright's Chromium or WebKit as every browser run of the bench launches

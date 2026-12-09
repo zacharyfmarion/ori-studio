@@ -29,6 +29,7 @@ import {
   toPoint,
   transformLine,
 } from '../canvas/foldCanvasGeometry';
+import { foldHomeRotation } from '../canvas/placed/foldPlacedCamera';
 import type { FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
 import type {
@@ -171,8 +172,25 @@ export function segmentHolds(s: RepeatSegment, p: Point): boolean {
 export function seenSide(pose: RepeatPose, eye: FoldVec3): FoldPaperSide {
   return dot(frontOf(pose), eye) < -REPEAT_TOL ? 'back' : 'front';
 }
-/** The eye of a state's view, straight down its line of sight: from above the table, or from below where the view is turned over. */
-export const viewEye = (view: Pick<FoldView, 'flipped'>): FoldVec3 => [0, 0, view.flipped ? -1 : 1];
+/**
+ * The eye of a state's home camera, in its model frame, straight down its line
+ * of sight: from above the table, or from below where the view is turned over.
+ * A state turned in 3D looks along its tilt's last row, the same way round
+ * (the home camera is the view's turn after the tilt: `foldHomeRotation`).
+ */
+export function viewEye(view: Pick<FoldView, 'flipped' | 'tilt'>): FoldVec3 {
+  const side = view.flipped ? -1 : 1;
+  if (!view.tilt) return [0, 0, side];
+  const [x, y, z] = view.tilt[2];
+  return [side * x, side * y, side * z];
+}
+/**
+ * Whether a state's view looks at the table from below: turned over, or turned
+ * in 3D past edge on. Two views compare by this, never by `flipped`, so a tilt
+ * counts (`implementation-plans/fold-3d-hold-still.md`, section 8).
+ */
+export const seenFromBelow = (view: Pick<FoldView, 'flipped' | 'tilt'>): boolean =>
+  viewEye(view)[2] < 0;
 /**
  * The isometry taking the source state's model frame to the target's for the
  * paper at sheet point `at`: read through a source face holding `at`, and the
@@ -262,6 +280,51 @@ export function viewFrameBetween(
   }
   if (read.length && read.every((frame) => sameTurn(frame, read[0]!))) return read[0]!;
   throw new RepeatFailure('repeat_view_axis');
+}
+
+/**
+ * The map from the source state's display to the target's through `frame`,
+ * the frame between their model frames (`viewFrameBetween`), as the plane
+ * isometry it is down the line of sight: what a view operation's mirror is
+ * read through (R13). Each display is the model as its home camera shows it,
+ * a state turned in 3D through its tilt (`foldHomeRotation`), so this is
+ * `H_t·F·H_sᵀ` — its linear part alone, since a view operation turns
+ * directions and reads no place. Where it tilts the line of sight, the
+ * mirror of a turn over is no turn over: it has none (`repeat_view_axis`).
+ *
+ * Between two views with no tilt it is, to rounding, the plane's reading:
+ * each view's transform about `planeOfFrame(frame)`, which Repeat keeps
+ * there to the bit (`mirrorOperation`).
+ */
+export function displayFrameBetween(
+  source: FoldView,
+  frame: RepeatPose,
+  target: FoldView
+): FoldIsometry {
+  const turn: RepeatPose = [
+    frame[0],
+    frame[1],
+    frame[2],
+    0,
+    frame[4],
+    frame[5],
+    frame[6],
+    0,
+    frame[8],
+    frame[9],
+    frame[10],
+    0,
+  ];
+  const display = composePose(homePose(target), composePose(turn, invertPose(homePose(source))));
+  const plane = poseAlongSight(display, REPEAT_TOL);
+  if (!plane) throw new RepeatFailure('repeat_view_axis');
+  return plane;
+}
+
+/** A view's home camera (`foldHomeRotation`) as a motion of space: the turn alone, no translation. */
+function homePose(view: FoldView): RepeatPose {
+  const m = foldHomeRotation(view);
+  return [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
 }
 
 /**

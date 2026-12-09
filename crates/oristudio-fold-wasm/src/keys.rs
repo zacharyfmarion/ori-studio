@@ -158,6 +158,8 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
         ],
         "turn" => &[&["kind", "axis"]],
         "rotate" => &[&["kind", "rotate"]],
+        // A 3D turn of the home camera (`implementation-plans/fold-3d-hold-still.md`).
+        "rotate-3d" => &[&["kind", "turn"]],
         // `source` is the client's alone: replay reads the stored text.
         // `heldAt` is the face a first import holds still
         // (`implementation-plans/hold-still-face.md`, build decision 12);
@@ -349,6 +351,7 @@ mod tests {
             json!({ "kind": "unfold", "crease": [0.5, 0.5], "direction": "valley", "seed": seed }),
             json!({ "kind": "turn", "axis": "vertical" }),
             json!({ "kind": "rotate", "rotate": { "amount": "quarter", "direction": "cw" } }),
+            json!({ "kind": "rotate-3d", "turn": { "frontBack": 10, "leftRight": 0, "spin": -5 } }),
             json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "cp", "source": { "documentId": "d", "revision": "r" }, "up": "back" }),
             json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "cp", "turnDeg": 90, "turnedOver": true }),
             json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "project_cp", "heldAt": [0.25, 0.75], "spatial": true }),

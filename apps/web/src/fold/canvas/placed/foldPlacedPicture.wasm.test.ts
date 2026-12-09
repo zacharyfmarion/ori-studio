@@ -29,6 +29,7 @@ import {
   engine,
 } from './foldPlacedPicks.fixtures';
 import {
+  FOLD_TURN_VIEW,
   foldDefaultView,
   foldEyeDirection,
   foldRaisedHinge,
@@ -151,6 +152,15 @@ describe.skipIf(!available)('a 3D state’s card (plan §4, D8)', () => {
     );
     expect(eye[0]).toBeCloseTo(-Math.cos((50 * Math.PI) / 180) * Math.sin((30 * Math.PI) / 180), 9);
     expect(eye[2]).toBeCloseTo(Math.sin((50 * Math.PI) / 180), 9);
+    // A state a 3D turn landed is drawn at the turn view (L28): from the front, 50° above the table, no lean.
+    expect(foldStateDefaultView(scene, home, true)).toEqual(FOLD_TURN_VIEW);
+    const turnEye = eyeOf(foldPlacedCardCamera(scene, built, built.mesh, true));
+    expect(turnEye).toEqual(foldEyeDirection(FOLD_TURN_VIEW).map((v) => expect.closeTo(v, 9)));
+    expect(turnEye).toEqual([
+      expect.closeTo(0, 9),
+      expect.closeTo(-Math.cos((50 * Math.PI) / 180), 9),
+      expect.closeTo(Math.sin((50 * Math.PI) / 180), 9),
+    ]);
   });
 
   it('names one picture per state: the same state landed another way draws the same card', async () => {

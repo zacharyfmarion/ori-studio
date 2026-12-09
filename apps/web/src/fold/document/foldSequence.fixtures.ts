@@ -612,6 +612,12 @@ export function writtenSequence(): Record<string, unknown> {
           up: 'front',
         },
       },
+      // A 3D state turned in 3D (`implementation-plans/fold-3d-hold-still.md`).
+      {
+        id: 'fstep-32',
+        parent: 'fstep-29',
+        op: { kind: 'rotate-3d', turn: { frontBack: 20, leftRight: -35.5, spin: 180 } },
+      },
     ],
   };
 }

@@ -38,6 +38,8 @@ export type FoldStepAddedOpKind =
   | 'refold'
   | 'turn'
   | 'rotate'
+  // A 3D turn of a 3D state, from the Rotate tool's rings, fields or Set upright.
+  | 'rotate_3d'
   // Adjust order: the layer order alone, chosen in the Layer order dialog.
   | 'adjust_order'
   // Collapse: the state collapsed along creases it already has.
@@ -1915,6 +1917,14 @@ export const ANALYTICS_EVENTS = {
    * properties: an angle is a measured value about someone's model.
    */
   foldViewOrbited: 'fold view orbited',
+  /**
+   * A 3D turn was applied with the Rotate tool on a 3D state: once per step
+   * it added, beside `fold step added`'s `rotate_3d`. `input`: what made it
+   * (`rings`, `fields`, `set_upright`, or `mixed`); `axes`: which of its
+   * angles it turned (`front_back`, `left_right`, `spin`, or `several`).
+   * Never the angles: an orientation is a measured value about a design.
+   */
+  foldModelTurned: 'fold model turned',
   /**
    * The Fold engine crashed and the session restarted it, or gave up: how
    * often, why, and whether the steps came back (`trackFoldEngine.ts`).

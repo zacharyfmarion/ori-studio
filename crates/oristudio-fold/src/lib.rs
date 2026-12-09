@@ -135,7 +135,7 @@ pub use kernel::{
 pub use spatial::{
     Admitted, CreaseMotion, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder,
     SpatialFold, SpatialFoldReport, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused,
-    SpatialState, Turn, UpSide, Upward, WayReach,
+    SpatialState, Turn, Turn3d, UpSide, Upward, WayReach,
 };
 
 pub use anchor::SheetSegment;
@@ -215,7 +215,7 @@ pub use state::{State, StateParts};
 pub use summary::{CreaseCounts, CreaseDiff, StepSummary};
 pub use turn::TurnAxis;
 pub use unordered::Unordered;
-pub use view::{Direction, StartSide, View};
+pub use view::{Direction, HomeView, StartSide, View};
 pub use witness::{Broken, BrokenWitness, WitnessOrder};
 
 /// The engine's behaviour version: bumped when the same inputs can land a

@@ -1,0 +1,48 @@
+/*
+ * The floor in Fold's 3D pane (FoldFloor.tsx): the pane's ground, and on it
+ * the room's floor, a square placed by a `matrix3d` each frame. What it shows
+ * is a disc as wide as the square, which fades to nothing over its outer 40%:
+ * a faint fill and a grid, both the text's colour mixed thin, so either theme
+ * carries them. Nothing on it is ever pressed.
+ */
+.floor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg-primary);
+}
+
+.plane {
+  --floor-fill: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --floor-line: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  /* A line, in the square's own px; the lines are a quarter of the frame's radius apart (3.2 radii across). */
+  --floor-line-width: 2px;
+  --floor-cell: calc(100% / 12.8);
+
+  /* Shown, and sized, by the frame placing it. */
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  /* The disc's edge is the ground, drawn over the grid and the fill from 60% of its radius out. */
+  background:
+    radial-gradient(circle closest-side, transparent 60%, var(--bg-primary) 100%),
+    linear-gradient(
+        to right,
+        transparent calc(50% - var(--floor-line-width) / 2),
+        var(--floor-line) 0 calc(50% + var(--floor-line-width) / 2),
+        transparent 0
+      )
+      center / var(--floor-cell) 100%,
+    linear-gradient(
+        to bottom,
+        transparent calc(50% - var(--floor-line-width) / 2),
+        var(--floor-line) 0 calc(50% + var(--floor-line-width) / 2),
+        transparent 0
+      )
+      center / 100% var(--floor-cell),
+    var(--floor-fill);
+}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownToLine, Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
+import { ArrowDownToDot, Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
 import type { LayerSpreadToggle } from '../../../cp-workspace/folded/layerSpreadControls';
 import type { FoldPaneDisplay } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldViewAction } from '../../../fold/canvas/placed/foldViewVerbs';
@@ -10,7 +10,8 @@ import type { ViewportToolbarAction } from '../../panels/viewportToolbarLayout';
 import { FoldFlatCreasesIcon } from './FoldFlatCreasesIcon';
 
 const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
-  'top-view': <ArrowDownToLine size={14} />,
+  // The mark a Fold step's Pose draws for View From Above (`DiagramLinkedPoseControls`): one concept, one mark.
+  'top-view': <ArrowDownToDot size={14} />,
   'reset-view': <RotateCcw size={14} />,
   'face-paper': <Focus size={14} />,
 };

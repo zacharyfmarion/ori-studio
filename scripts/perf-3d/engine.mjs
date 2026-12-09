@@ -17,7 +17,18 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { fmt, load, machine, now, options, perfDir, readModel, stats } from './lib.mjs';
+import { cameraAngles } from './cameras.mjs';
+import {
+  buildConvention,
+  fmt,
+  load,
+  machine,
+  now,
+  options,
+  perfDir,
+  readModel,
+  stats,
+} from './lib.mjs';
 
 const opt = options();
 if (!opt.get('label') || !opt.get('osf')) {
@@ -41,6 +52,8 @@ const wasm = await import(
 );
 wasm.initSync({ module: readFileSync(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm_bg.wasm')) });
 const build = JSON.parse(readFileSync(join(buildDir, 'build.json'), 'utf8'));
+/** The bench's first fixed camera (cameras.mjs) in this build's orbit angles: where the settle's ask points are read (--landmarks). */
+const firstCamera = () => cameraAngles(buildConvention(build))[0];
 
 const sequences = (model.doc.workspace?.foldSequences ?? []).map((raw, index) => ({
   index,
@@ -119,11 +132,7 @@ function planePoints(scene, key) {
     viewport: { width: 1600, height: 1000, dpr: 2 },
   };
   const camera = app.foldPlacedCameraUniforms(
-    app.foldPlacedCamera(
-      frame,
-      pivot,
-      app.foldOrbitView({ yaw: 0, pitch: -0.65, roll: 0 }, orient)
-    ),
+    app.foldPlacedCamera(frame, pivot, app.foldOrbitView(firstCamera(), orient)),
     built.mesh
   );
   const map = app.foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh });

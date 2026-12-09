@@ -108,8 +108,23 @@ export function rotationAbout(axis: Vec3, angle: number): Mat3 {
  * over is the model seen from −z, a half turn about y, then the rotation
  * about z. Its x and y on the table are the flat scene's (`view_transform`),
  * and it is a proper rotation, so it turns paper rather than mirroring it.
+ * A state turned in 3D adds its tilt first (`FoldView.tilt`), so the home is
+ * that untilted turn after the tilt, as the engine's `SpatialParts::home`
+ * reads it for `fs1`'s `v:` key.
  */
 export function foldHomeRotation(view: FoldView): Mat3 {
+  const untilted = foldUntiltedHomeRotation(view);
+  const { tilt } = view;
+  return tilt ? multiplyMat3(untilted, [...tilt[0], ...tilt[1], ...tilt[2]]) : untilted;
+}
+
+/**
+ * The home camera without a 3D state's tilt: the step's view alone, turned
+ * over and rotated (`foldHomeRotation` before the tilt). The pane places its
+ * camera frame by it, so a 3D turn turns the model in place rather than
+ * moving the frame (`implementation-plans/fold-3d-hold-still.md`, L14).
+ */
+export function foldUntiltedHomeRotation(view: FoldView): Mat3 {
   const c = Math.cos(view.rotation);
   const s = Math.sin(view.rotation);
   const turn: Mat3 = [c, -s, 0, s, c, 0, 0, 0, 1];
@@ -191,6 +206,15 @@ export interface FoldOrbitAngles {
 }
 
 export const FOLD_TOP_VIEW: FoldOrbitAngles = { yaw: 0, pitch: 0, roll: 0 };
+
+/**
+ * The level front view, the view cube's Front: yaw 0, the eye come down from
+ * straight above to the table's level in front of the step (display −y), so
+ * the table's normal is up on screen. Set upright alone turns to it
+ * (`foldUprightAfter`; `implementation-plans/fold-3d-hold-still.md`, L10):
+ * the press keeps the picture and makes screen up the room's up.
+ */
+export const FOLD_FRONT_VIEW: FoldOrbitAngles = { yaw: 0, pitch: -Math.PI / 2, roll: 0 };
 
 /**
  * The pane's orbit is a turntable (the mockup's camera; owner, 2026-11-30:
@@ -573,18 +597,22 @@ export function isIdentityHomography(
  */
 export function foldHomographyCss(h: FoldHomography, dpr: number): string {
   // D⁻¹ · H · D, D = diag(dpr, dpr, 1).
-  const m = [h[0], h[1], h[2] / dpr, h[3], h[4], h[5] / dpr, h[6] * dpr, h[7] * dpr, h[8]];
-  const [a, b, c, d, e, f, g, i, j] = m as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
+  return foldHomographyMatrix3d([
+    h[0],
+    h[1],
+    h[2] / dpr,
+    h[3],
+    h[4],
+    h[5] / dpr,
+    h[6] * dpr,
+    h[7] * dpr,
+    h[8],
+  ]);
+}
+
+/** A homography of CSS px as the `matrix3d` that applies it to an element, origin at its top left. */
+export function foldHomographyMatrix3d(m: FoldHomography): string {
+  const [a, b, c, d, e, f, g, i, j] = m;
   return `matrix3d(${a}, ${d}, 0, ${g}, ${b}, ${e}, 0, ${i}, 0, 0, 1, 0, ${c}, ${f}, 0, ${j})`;
 }
 

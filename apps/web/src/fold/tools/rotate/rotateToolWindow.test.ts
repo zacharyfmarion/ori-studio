@@ -73,11 +73,13 @@ describe('the Rotate tool’s window', () => {
       ['quarter', '1/4', '1/4 turn, 90°'],
       ['half', '1/2', '1/2 turn, 180°'],
     ]);
+    // A degree a step, and 15° with Shift (L18): the one change from the window before 3D turns.
     expect(rotate.degrees).toMatchObject({
       label: 'Exact angle',
       value: 90,
       suffix: '°',
-      step: 15,
+      step: 1,
+      bigStep: 15,
     });
     expect(rotate.direction.value).toBe('cw');
     expect(rotate.direction.options.map((option) => option.label)).toEqual([

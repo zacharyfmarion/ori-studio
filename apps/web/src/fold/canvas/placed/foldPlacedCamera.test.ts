@@ -4,14 +4,18 @@ import {
   multiplyMat3,
   projectViewPoint,
   toViewSpace,
+  transposeMat3,
+  viewRotation,
   viewRotationFor,
   type CameraUniforms,
+  type Mat3,
 } from '@treemaker/origami-simulator';
 import { toSimBasis } from '../../../paper3d/folded3dMesh';
 import { drawnCamera } from '../../../simulator/simulatorSession';
 import { FOLDED_3D_SILHOUETTE_FACTOR } from '../../../paper3d/folded3dFrame';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
 import {
+  FOLD_FRONT_VIEW,
   FOLD_TOP_VIEW,
   applyHomography,
   applyMat3,
@@ -30,6 +34,7 @@ import {
   foldPlacedPivot,
   foldPointerInDrawnFrame,
   foldTableShrink,
+  foldUntiltedHomeRotation,
   isIdentityHomography,
   kernelToModel,
   rotationAbout,
@@ -140,6 +145,28 @@ describe('the home camera', () => {
     }
   });
 
+  it('turns a 3D state’s tilt first, then the view, and is the view alone, bit for bit, with none', () => {
+    const tilt = multiplyMat3(rotationAbout([0, 1, 0], 0.9), rotationAbout([1, 0, 0], -0.4));
+    const rows = [
+      [tilt[0], tilt[1], tilt[2]],
+      [tilt[3], tilt[4], tilt[5]],
+      [tilt[6], tilt[7], tilt[8]],
+    ] as const;
+    for (const home of HOMES) {
+      expect(foldHomeRotation(home)).toEqual(foldUntiltedHomeRotation(home));
+      const tilted = { ...home, tilt: rows };
+      // The view's own turn is the untilted home, whatever the tilt.
+      expect(foldUntiltedHomeRotation(tilted)).toEqual(foldUntiltedHomeRotation(home));
+      // A model point is tilted, then seen as the view sees it.
+      const h = foldHomeRotation(tilted);
+      for (const point of [...TABLE, CENTROID_MODEL, [0.2, -0.3, 0.6] as const]) {
+        const seen = applyMat3(h, point);
+        const expected = applyMat3(foldHomeRotation(home), applyMat3(tilt, point));
+        seen.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 12));
+      }
+    }
+  });
+
   it('reads the kernel frame back: scale, orthogonal linear part, offset', () => {
     expect(kernel.scale).toBeCloseTo(400, 9);
     const m: Vec3 = [0.3, 0.7, 0.2];
@@ -172,6 +199,109 @@ describe('the orbit camera at the top view', () => {
   it('names the display z as the cube’s Top: the frame the camera’s angles turn in', () => {
     expect(displayToOrbitDirection([0, 0, 1])).toEqual([0, 1, 0]);
     expect(displayToOrbitDirection([1, 0, 0])).toEqual([1, 0, 0]);
+  });
+});
+
+/**
+ * Main's camera, copied in so the two are compared rather than one with
+ * itself: the orbit turned from `FACE_ON = viewRotation(0, 0)`, the y/z swap,
+ * its top view yaw 0, pitch 0 and roll 0. Stages 1–4 turned it from the front
+ * view instead, the held face standing up facing you; stage 5 walked that back
+ * to the table (`implementation-plans/fold-3d-hold-still.md`, sections 3 and
+ * 15), and this pins it there.
+ */
+const MAIN_FACE_ON: Mat3 = [1, 0, 0, 0, 0, 1, 0, 1, 0];
+const SIM_BASIS: Mat3 = [1, 0, 0, 0, 0, 1, 0, -1, 0];
+const mainOrient = (h: Mat3): Mat3 =>
+  multiplyMat3(
+    transposeMat3(MAIN_FACE_ON),
+    multiplyMat3(h, multiplyMat3(transposeMat3(kernel.linear), transposeMat3(SIM_BASIS)))
+  );
+const mainOrbitRotation = (angles: FoldOrbitAngles): Mat3 => {
+  const c = Math.cos(angles.roll);
+  const s = Math.sin(angles.roll);
+  return multiplyMat3(
+    multiplyMat3([c, s, 0, -s, c, 0, 0, 0, 1], viewRotation(angles.yaw, angles.pitch)),
+    transposeMat3(MAIN_FACE_ON)
+  );
+};
+
+describe('the camera is main’s own (sections 3 and 15)', () => {
+  const frames = [
+    frameOf(1.3, [450, 300]),
+    frameOf(0.62, [-120, 940], -1.1),
+    frameOf(2.4, [700, 120], 0.35),
+    frameOf(5, [10, 20], Math.PI, { width: 1800, height: 1000, dpr: 2 }),
+  ];
+  const centroids: Vec3[] = [
+    CENTROID,
+    modelToKernel([0.1, 0.9, -0.3]),
+    modelToKernel([0.5, 0.5, 0]),
+  ];
+  const views: FoldOrbitAngles[] = [
+    FOLD_TOP_VIEW,
+    FOLD_FRONT_VIEW,
+    { yaw: 0, pitch: -0.65, roll: 0 },
+    { yaw: Math.PI / 4, pitch: -1.1, roll: 0 },
+    { yaw: Math.PI, pitch: -2.4, roll: 0 },
+    { yaw: -2.1, pitch: -0.3, roll: 0.4 },
+  ];
+
+  it('draws with main’s camera at the same angles to 1e-12, over views, frames, pivots, zooms and 2D turns', () => {
+    for (const home of HOMES) {
+      const h = foldHomeRotation(home);
+      for (const centroid of centroids) {
+        for (const radius of [RADIUS, 37]) {
+          const pivot = foldPlacedPivot(kernel, h, centroid, radius);
+          for (const frame of frames) {
+            for (const angles of views) {
+              const now = foldPlacedCamera(
+                frame,
+                pivot,
+                foldOrbitView(angles, foldHomeOrient(h, kernel))
+              );
+              const main = foldPlacedCamera(frame, pivot, foldOrbitView(angles, mainOrient(h)));
+              const a = cameraUniforms(
+                now.view,
+                [0, 0, 0],
+                radius,
+                now.width,
+                now.height,
+                now.principal
+              );
+              const b = cameraUniforms(
+                main.view,
+                [0, 0, 0],
+                radius,
+                main.width,
+                main.height,
+                main.principal
+              );
+              a.rotation.forEach((value, i) =>
+                expect(Math.abs(value - b.rotation[i]!)).toBeLessThanOrEqual(1e-12)
+              );
+              expect({ ...a, rotation: null }).toEqual({ ...b, rotation: null });
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('turns the display frame as main’s orbit did, at every view', () => {
+    for (const angles of views) {
+      const now = foldOrbitRotation(angles);
+      const main = mainOrbitRotation(angles);
+      now.forEach((value, i) => expect(Math.abs(value - main[i]!)).toBeLessThanOrEqual(1e-15));
+    }
+  });
+
+  it('keeps main’s level front view for Set upright: the eye in front, the table’s normal up on screen', () => {
+    // View x is the display's x, view y its z (the table's normal), and depth toward the eye its −y.
+    const front = foldOrbitRotation(FOLD_FRONT_VIEW);
+    [1, 0, 0, 0, 0, 1, 0, -1, 0].forEach((value, i) =>
+      expect(Math.abs(front[i]! - value)).toBeLessThanOrEqual(1e-15)
+    );
   });
 });
 

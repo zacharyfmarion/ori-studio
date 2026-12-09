@@ -14,9 +14,12 @@
  *   orbit kept relative to the home camera, a re-base followed. Where the
  *   home camera turned (Turn over, Rotate) and nothing re-based, the camera
  *   starts from the picture on screen (`turnFrom`) and turns to that orbit,
- *   so the model turns in the hands rather than flipping at once. Where a
- *   re-base tilted the new table under the picture kept, it starts from that
- *   picture and turns to the turntable's view with the same eye, up up.
+ *   so the model turns in the hands rather than flipping at once. A 3D turn
+ *   (`rotate-3d`) is the exception that proves it: its preview already showed
+ *   the picture its step lands, so the turn left over is none and the camera
+ *   lands at once (`isFoldOrbitStill`). Where a re-base tilted the new table
+ *   under the picture kept, it starts from that picture and turns to the
+ *   turntable's view with the same eye, up up.
  * - **Back to 2D** (`leave`), once the flat state's own scene is in: from the
  *   orbit the re-base leaves (`foldFollowingOrbit`) to the top view, the flat
  *   picture turned about the last 3D pivot carried into the new frame, so
@@ -43,6 +46,7 @@ import {
   foldFollowingOrbit,
   foldPictureKeptOrbit,
   invertFrameMotion,
+  isFoldOrbitStill,
   isFrameMotionIdentity,
   type FoldFrameMotion,
 } from './foldPlacedViews';
@@ -281,10 +285,13 @@ export function foldPaneSwitch(
     };
   }
   // The home camera turned with nothing re-based (Turn over, Rotate): turn from the picture on screen.
-  const turnFrom =
+  // A 3D turn's preview showed the picture its step lands, so the turn left over is none and is not made.
+  // Across a re-base the picture kept turns on to the turntable's view, however little it rolls.
+  const turned =
     !rebased && last.homeKey !== input.homeKey
       ? foldPictureKeptOrbit(input.shownOrbit ?? input.orbit, last.home, input.home)
-      : kept;
+      : null;
+  const turnFrom = turned ? (isFoldOrbitStill(turned, orbit) ? null : turned) : kept;
   return {
     next: record(input.pivot),
     change: { kind: 'stay', orbit, rebased, warp: null, turnFrom },

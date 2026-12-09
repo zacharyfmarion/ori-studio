@@ -6,9 +6,14 @@ import {
   type FoldPaneDisplay,
 } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
+import type { FoldFloorBinding } from '../../../fold/canvas/placed/foldFloor';
+import { FoldFloor } from './FoldFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
+import { FoldRotateRingsOver } from './FoldRotateRings';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import { useFoldRotateRings } from '../../../fold/canvas/placed/useFoldRotateRings';
+import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
 import { foldPlacedCpuFaceInks } from '../../../fold/canvas/placed/foldPlacedCpuScene';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
@@ -21,13 +26,18 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
 import type { FoldedSceneInk } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
 import type { FillGeometry } from '../../../cp-workspace/renderer/types';
-import { PaperPane, type PaperPanePictureHost } from '../../../cp-workspace/surface/PaperPane';
+import {
+  PaperPane,
+  type ExternalPaperLayer,
+  type PaperPanePictureHost,
+} from '../../../cp-workspace/surface/PaperPane';
 import type { CpSurfaceControls, CpSurfaceInset } from '../../../cp-workspace/surface/useCpSurface';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
@@ -123,14 +133,27 @@ export interface FoldPaneProps {
    */
   placed?: {
     layer: FoldPlacedLayer | null;
+    /**
+     * The floor on the way back to 2D, its 3D layer gone
+     * (`useFoldPlacedPane`'s `floor`): mounted under the moved picture,
+     * which then carries no ground of its own; null otherwise.
+     */
+    floor?: FoldFloorBinding | null;
     orbit: () => CpSurfaceOrbit | null;
     onCanvas: (canvas: HTMLCanvasElement | null) => void;
     picture: PaperPanePictureHost;
+    /**
+     * The Rotate tool's rings on a 3D state (`useFoldPlacedPane`), while they
+     * are up: drawn about the model, and taken in hand before the pane's own
+     * picks and orbit.
+     */
+    rings?: FoldRingsBinding | null;
     chrome?: ReactNode;
   };
 }
 
 const NO_FRAME = () => null;
+const NO_FRAME_TOLD = () => undefined;
 const NO_REDRAW = () => () => undefined;
 const NO_SUBSCRIBE = () => () => undefined;
 const NO_SHOWN = () => null;
@@ -195,27 +218,75 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
   const placedLayer = placed?.layer ?? null;
   const [placedStatus, setPlacedStatus] = useState<Folded3dMeshStatus>('idle');
   const { bitmapRef } = paper;
-  const externalPaper = useMemo(
-    () =>
-      placedLayer
-        ? {
-            layer: <FoldPlacedPaper layer={placedLayer} onStatus={setPlacedStatus} />,
-            onFrame: placedLayer.onFrame,
-            presentedFrame: NO_FRAME,
-            registerRedraw: NO_REDRAW,
-          }
-        : spreadRenderer
-          ? {
-              layer: <FoldPaperBitmap canvasRef={bitmapRef} />,
-              onFrame: paper.onFrame,
-              presentedFrame: paper.presentedFrame,
-              registerRedraw,
-              // The spread paper is part of the flat picture: the hand-off from 3D turns it too.
-              picture: () => bitmapRef.current,
-            }
-          : undefined,
-    [placedLayer, spreadRenderer, bitmapRef, paper.onFrame, paper.presentedFrame, registerRedraw]
+  // The Rotate tool's rings, while they are up: their far halves under the paper, their near halves over it.
+  const ringsBinding = placedLayer ? (placed?.rings ?? null) : null;
+  const ringsInput = useFoldRotateRings(ringsBinding);
+  const rings = useMemo(
+    () => (ringsBinding ? { binding: ringsBinding, focus: ringsInput.focus, inkKey } : null),
+    [ringsBinding, ringsInput.focus, inkKey]
   );
+  // The floor on the way back to 2D, once the 3D layer that carries it is gone.
+  const leavingFloor = placedLayer ? null : (placed?.floor ?? null);
+  const externalPaper = useMemo((): ExternalPaperLayer | undefined => {
+    if (placedLayer)
+      return {
+        layer: <FoldPlacedPaper layer={placedLayer} rings={rings} onStatus={setPlacedStatus} />,
+        onFrame: placedLayer.onFrame,
+        presentedFrame: NO_FRAME,
+        registerRedraw: NO_REDRAW,
+      };
+    if (!spreadRenderer && !leavingFloor) return undefined;
+    return {
+      // One shape with the floor or without it, so the spread paper's canvas is kept as the floor goes.
+      // The floor over the spread paper: the moved picture carries that paper, turned.
+      layer: (
+        <>
+          {spreadRenderer && <FoldPaperBitmap canvasRef={bitmapRef} />}
+          {leavingFloor && <FoldFloor floor={leavingFloor} />}
+        </>
+      ),
+      ...(spreadRenderer
+        ? {
+            onFrame: paper.onFrame,
+            presentedFrame: paper.presentedFrame,
+            registerRedraw,
+            // The spread paper is part of the flat picture: the hand-off from 3D turns it too.
+            picture: () => bitmapRef.current,
+          }
+        : { onFrame: NO_FRAME_TOLD, presentedFrame: NO_FRAME, registerRedraw: NO_REDRAW }),
+      // The floor carries the ground on the way back to 2D: the moved picture has none of its own.
+      ...(leavingFloor ? { ground: true } : {}),
+    };
+  }, [
+    placedLayer,
+    rings,
+    spreadRenderer,
+    leavingFloor,
+    bitmapRef,
+    paper.onFrame,
+    paper.presentedFrame,
+    registerRedraw,
+  ]);
+  // A ring grabbed takes the press before the reveal, the picks and the orbit; one grabbed is a
+  // press on the pane like any other, so the pane takes the focus, and Escape and Enter are the canvas's.
+  const { onActivate } = surface;
+  const ringsGesture = ringsInput.gesture;
+  const gesture = useMemo(() => {
+    if (!ringsGesture) return revealGesture;
+    return {
+      down: (event: PointerEvent) => {
+        if (!ringsGesture.down(event)) return revealGesture?.down(event) ?? false;
+        onActivate?.();
+        const pane = event.currentTarget;
+        if (pane instanceof HTMLElement && document.activeElement !== pane)
+          pane.focus({ preventScroll: true });
+        return true;
+      },
+      move: (event: PointerEvent) =>
+        ringsGesture.move(event) || (revealGesture?.move(event) ?? false),
+      end: (event: PointerEvent) => ringsGesture.end(event) || (revealGesture?.end(event) ?? false),
+    };
+  }, [ringsGesture, revealGesture, onActivate]);
   // Where the worker cannot draw, the 3D state is the core's vector scene, painted here as the pane's own paper.
   const cpu = placedLayer?.drawer === 'cpu' ? placedLayer.cpu : null;
   const cpuShown = useSyncExternalStore(cpu?.subscribe ?? NO_SUBSCRIBE, cpu?.shown ?? NO_SHOWN);
@@ -246,7 +317,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
     <PaperPane<FoldHit>
       {...surface}
       ref={ref}
-      gesture={revealGesture}
+      gesture={gesture}
       blocked={blocked}
       externalPaper={externalPaper}
       {...(placed
@@ -269,6 +340,8 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
               )}
             </ViewportStatusReadout>
           )}
+          {/* Over the paper and the tools' canvas, under the view cube. */}
+          {rings && <FoldRotateRingsOver {...rings} />}
           {placed?.chrome}
         </>
       }
