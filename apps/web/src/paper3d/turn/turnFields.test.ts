@@ -38,6 +38,16 @@ describe('the turn’s fields', () => {
     expect(turnControls(t, TURN_NONE, vi.fn(), true).disabled).toBe(true);
   });
 
+  it('leaves every field empty for a host with no turn to show yet', () => {
+    const controls = turnControls(t, null, vi.fn(), true);
+    expect(controls.fields.map(({ ring, value }) => ({ ring, value }))).toEqual([
+      { ring: 'frontBack', value: null },
+      { ring: 'leftRight', value: null },
+      { ring: 'spin', value: null },
+    ]);
+    expect(controls.disabled).toBe(true);
+  });
+
   it('sets a ring through the host’s verb, and keeps a typed angle as a stored turn keeps it', () => {
     const setRing = vi.fn();
     const [frontBack, leftRight] = turnControls(t, TURN_NONE, setRing, false).fields;

@@ -451,6 +451,17 @@ describe('the Step pane’s fields (L8)', () => {
     expect(view.source.turn()).toEqual(poseTurnOf(lastOf(view).camera.orient, undefined));
     view.source.dispose();
   });
+
+  it('are handed to the next step a view walks to, even at the same angles', () => {
+    // An Edit-linked step's view is not keyed by its step: walking steps keeps it, and its turn moves on.
+    const view = mounted();
+    const before = openPoseTurnOf('step-a')!.turn;
+    view.update({ stepId: 'step-b' });
+    expect(openPoseTurnOf('step-a')).toBeNull();
+    expect(openPoseTurnOf('step-b')!.turn).toEqual(before);
+    view.source.dispose();
+    expect(openPoseTurnOf('step-b')).toBeNull();
+  });
 });
 
 describe('the pose verbs with Turn Model on (L13)', () => {

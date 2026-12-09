@@ -28,7 +28,8 @@ export interface TurnField {
   label: string;
   /** What a growing angle does to the model, the field's tooltip. */
   title: string;
-  value: number;
+  /** Empty while the host has no turn to show yet: Pose's, until its live view is up. */
+  value: number | null;
   step: number;
   /** What a step moves by with Shift held (`NumberField.bigStep`). */
   bigStep: number;
@@ -77,10 +78,14 @@ function ringTitle(t: TFunction, ring: TurnRing): string {
   }
 }
 
-/** The fields, bound to the pending turn. */
+/**
+ * The fields, bound to the pending turn. No turn leaves them empty, as Pose's
+ * Step pane shows them until its view is up (`DiagramPoseTurnFields`); its
+ * host disables them then.
+ */
 export function turnControls(
   t: TFunction,
-  turn: Turn3d,
+  turn: Turn3d | null,
   setRing: (ring: TurnRing, degrees: number) => void,
   disabled: boolean
 ): TurnControls {
@@ -89,7 +94,7 @@ export function turnControls(
       ring,
       label: turnRingLabel(t, ring),
       title: ringTitle(t, ring),
-      value: turn[ring],
+      value: turn ? turn[ring] : null,
       step: TURN_DEGREES_STEP,
       bigStep: TURN_DEGREES_BIG_STEP,
       suffix: '°',

@@ -139,8 +139,9 @@ export function poseTurnSource(): PoseTurnSource {
   let shown: Turn3d | null = null;
   /** The mesh posed at the spread drawn, for the coverage test: built once per pose. */
   let posed: { mesh: Folded3dMesh; amount: number; posed: Folded3dMesh } | null = null;
-  /** What the Step pane was last handed. */
+  /** What the Step pane was last handed, and for which step. */
   let published: OpenPoseTurn | null = null;
+  let publishedFor: string | null = null;
 
   const up = (): boolean => config !== null && config.on && config.mesh !== null;
 
@@ -151,11 +152,13 @@ export function poseTurnSource(): PoseTurnSource {
     if (!config?.on) {
       if (published) withdrawOpenPoseTurn(published);
       published = null;
+      publishedFor = null;
       return;
     }
     const turn = up() && onScreen ? shown : null;
-    if (published?.turn === turn) return;
+    if (published?.turn === turn && publishedFor === config.stepId) return;
     published = { turn, setRing };
+    publishedFor = config.stepId;
     publishOpenPoseTurn(config.stepId, published);
   };
 
@@ -298,6 +301,7 @@ export function poseTurnSource(): PoseTurnSource {
       rings.clear();
       if (published) withdrawOpenPoseTurn(published);
       published = null;
+      publishedFor = null;
       config = null;
       shown = null;
     },
