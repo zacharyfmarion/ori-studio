@@ -1,18 +1,19 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DiagramShortcutId } from '../keyboard/shortcuts';
+import type { DiagramShortcutId, ViewportShortcutId } from '../keyboard/shortcuts';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { EDIT_PATH } from './annotate/annotateTools';
 import { ARROW_BEND } from './annotate/annotationModel';
 import type { KnownDiagramAnnotation } from './document/diagramDocument';
 import { stepsIn } from './document/diagramSteps.fixtures';
-import { useDiagramShortcuts } from './useDiagramShortcuts';
+import { registerDiagramGestureCancel, useDiagramShortcuts } from './useDiagramShortcuts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const runtime = vi.hoisted(() => ({
   diagram: null as ((id: DiagramShortcutId) => boolean) | null,
+  viewport: null as ((id: ViewportShortcutId) => boolean) | null,
   armed: null as (() => boolean) | null,
 }));
 vi.mock('../keyboard/shortcutRuntime', () => ({
@@ -25,7 +26,15 @@ vi.mock('../keyboard/shortcutRuntime', () => ({
       runtime.diagram = null;
     };
   },
-  registerViewportShortcutExecutor: () => () => {},
+  registerViewportShortcutExecutor: (
+    _surface: 'diagram',
+    executor: (id: ViewportShortcutId) => boolean
+  ) => {
+    runtime.viewport = executor;
+    return () => {
+      runtime.viewport = null;
+    };
+  },
   registerArmedMode: (armed: () => boolean) => {
     runtime.armed = armed;
     return () => {
@@ -118,6 +127,32 @@ describe('the anchor’s pick mode and the touch View sheet’s Escape (review o
     useWorkspaceStore.setState({ activePanelId: 'crease-pattern' });
     expect(state().activeEditingContext).toBe('crease-pattern');
     expect(runtime.armed!()).toBe(false);
+  });
+});
+
+describe('Escape over a drag a Pose view holds (pose-floor-rotation, L10)', () => {
+  it('drops the drag and keeps the detail open, and leaves the detail on the next press', () => {
+    const stepId = state().addDiagramStep()!;
+    state().openDiagramStep(stepId, 'pose');
+    // A drag in hand in Pose (the Spread view's reveal), registered as that view registers it.
+    let inHand = true;
+    const cancel = vi.fn(() => {
+      const had = inHand;
+      inHand = false;
+      return had;
+    });
+    const release = registerDiagramGestureCancel(cancel);
+    try {
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(state().diagramDetail).toBe('pose');
+      // Nothing in hand now: the next Escape leaves the detail, as ever.
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(state().diagramDetail).toBeNull();
+      expect(state().diagramSelectedStepId).toBe(stepId);
+    } finally {
+      release();
+    }
   });
 });
 

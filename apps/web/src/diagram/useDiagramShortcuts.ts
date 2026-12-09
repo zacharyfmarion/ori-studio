@@ -130,10 +130,14 @@ function keyActions(state: WorkspaceState): DiagramKeyActions {
   };
 }
 
-/** The Annotate canvas's drag, which Escape's first rung drops. */
+/**
+ * The drag a view of the detail has in hand — Annotate's canvas, or Pose's
+ * Spread view — which Escape drops after the browser and the anchor's pick
+ * (`runDiagramCancel`). One at a time: those views never mount together.
+ */
 let gestureCancel: (() => boolean) | null = null;
 
-/** Hand Escape the canvas's drag: `cancel` drops it and says whether there was one. Returns its release. */
+/** Hand Escape a view's drag: `cancel` drops it and says whether there was one. Returns its release. */
 export function registerDiagramGestureCancel(cancel: () => boolean): () => void {
   gestureCancel = cancel;
   return () => {

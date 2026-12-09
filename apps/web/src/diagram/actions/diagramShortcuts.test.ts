@@ -122,6 +122,42 @@ describe('the Diagram’s Escape ladder', () => {
     expect(closeBrowser).toHaveBeenCalledOnce();
     expect(select).not.toHaveBeenCalled();
   });
+
+  it('drops a drag a Pose view has in hand, outside Annotate, before leaving the detail (pose-floor-rotation, L10)', () => {
+    const select = vi.fn();
+    const close = vi.fn();
+    const cancelGesture = vi.fn(() => true);
+    const pose = { selectedStepId: 'b', detailOpen: true, annotate: null };
+    expect(runDiagramCancel(pose, { select, close, cancelGesture })).toBe(true);
+    expect(cancelGesture).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    // Nothing in hand: the detail closes, then the step is deselected, as ever.
+    cancelGesture.mockReturnValue(false);
+    expect(runDiagramCancel(pose, { select, close, cancelGesture })).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+    expect(runDiagramCancel({ selectedStepId: 'b' }, { select, close, cancelGesture })).toBe(true);
+    expect(select).toHaveBeenCalledWith(null);
+  });
+
+  it('asks for the drag after the References browser and the anchor’s pick, wherever it is held', () => {
+    const actions = {
+      select: vi.fn(),
+      close: vi.fn(),
+      closeBrowser: vi.fn(),
+      endAnchorPick: vi.fn(),
+      cancelGesture: vi.fn(() => true),
+    };
+    const pose = { selectedStepId: 'b', detailOpen: true };
+    runDiagramCancel({ ...pose, browserOpen: true, anchorPick: true }, actions);
+    expect(actions.closeBrowser).toHaveBeenCalledOnce();
+    runDiagramCancel({ ...pose, anchorPick: true }, actions);
+    expect(actions.endAnchorPick).toHaveBeenCalledOnce();
+    expect(actions.cancelGesture).not.toHaveBeenCalled();
+    runDiagramCancel(pose, actions);
+    expect(actions.cancelGesture).toHaveBeenCalledOnce();
+    expect(actions.close).not.toHaveBeenCalled();
+  });
 });
 
 describe('the step keys while the References browser is open', () => {
