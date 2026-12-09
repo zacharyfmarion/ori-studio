@@ -1359,7 +1359,7 @@
       "steadinessHelp": "How closely each page keeps to the size the page before it prints its steps at. Higher keeps the steps one size from page to page; lower lets each page fill itself.",
       "stepNumbers": "Step numbers",
       "stepNumbersBox": "At corner",
-      "stepNumbersHelp": "Where each step’s number goes: the top left corner of its box, or 5 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.",
+      "stepNumbersHelp": "Where each step’s number goes: the top left corner of its box, or 4 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.",
       "stepNumbersInk": "By drawing",
       "title": "Packing"
     },

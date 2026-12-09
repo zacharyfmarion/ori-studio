@@ -1359,7 +1359,7 @@
       "steadinessHelp": "Wie genau jede Seite die Größe beibehält, in der die Seite davor ihre Schritte druckt. Höher hält die Schritte von Seite zu Seite gleich groß; niedriger lässt jede Seite sich selbst füllen.",
       "stepNumbers": "Schrittnummern",
       "stepNumbersBox": "In der Ecke",
-      "stepNumbersHelp": "Wo die Nummer jedes Schritts steht: in der oberen linken Ecke seines Kastens oder 5 mm links oberhalb dessen, was der Schritt zeichnet. Beim Umschalten bleibt jede Seite, wie sie ist; packe die Seiten neu, um Platz für die Nummern zu schaffen.",
+      "stepNumbersHelp": "Wo die Nummer jedes Schritts steht: in der oberen linken Ecke seines Kastens oder 4 mm links oberhalb dessen, was der Schritt zeichnet. Beim Umschalten bleibt jede Seite, wie sie ist; packe die Seiten neu, um Platz für die Nummern zu schaffen.",
       "stepNumbersInk": "An der Zeichnung",
       "title": "Packen"
     },

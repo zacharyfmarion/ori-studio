@@ -143,7 +143,7 @@ export function DiagramPagePacking({
         label={t('panels:diagram.packing.stepNumbers', 'Step numbers')}
         help={t(
           'panels:diagram.packing.stepNumbersHelp',
-          'Where each step’s number goes: the top left corner of its box, or 5 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.'
+          'Where each step’s number goes: the top left corner of its box, or 4 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.'
         )}
         value={page.stepNumbers}
         disabled={readOnly}

@@ -49,7 +49,9 @@ before it meets ink, on an 8 px/mm raster (±0.13 mm).
    number's left edge goes there.
 2. Start the number with its box G = 5 mm above the highest ink. Zach,
    2026-12-08: "Lets do 5", after finding 2 mm too close and comparing 4, 5
-   and 6 mm on the comparison page.
+   and 6 mm on the comparison page. 2026-12-09, after #782 merged: 4 mm
+   (`pack-10`), changed in place because 5 had reached only the web, that
+   day, and no release.
 3. Lower it until its box, grown by G, meets ink.
 
 Step 3 always stops inside the top half: the anchor's ink lies under the number.
@@ -214,7 +216,7 @@ function.
 - [x] Render the grid row options (by its drawing / one line per row / one line when nearly level) on the comparison page
 - [x] Zach: grid rows — grid pages keep today's placement (2026-12-08)
 - [x] Render 4, 5 and 6 mm gaps on the comparison page (Zach: 2 mm too close)
-- [x] Zach: the gap — 5 mm (2026-12-08)
+- [x] Zach: the gap — 5 mm (2026-12-08); 4 mm (2026-12-09)
 - [x] Zach: go-ahead to build, migration by the Page pane alone ("page pane is enough", 2026-12-08)
 - [x] Ink outline from the picture's markup, with unit tests (square, rising shape, low arrow tail, close-up arc, upload, empty)
 - [x] The rule as a pure function, with unit tests

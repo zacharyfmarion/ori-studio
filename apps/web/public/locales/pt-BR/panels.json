@@ -1415,7 +1415,7 @@
       "steadinessHelp": "Quanto cada página mantém o tamanho em que a página anterior imprime seus passos. Mais alto mantém os passos do mesmo tamanho de página em página; mais baixo deixa cada página se preencher sozinha.",
       "stepNumbers": "Números dos passos",
       "stepNumbersBox": "No canto",
-      "stepNumbersHelp": "Onde fica o número de cada passo: no canto superior esquerdo do seu quadro, ou a 5 mm do alto à esquerda do que o passo desenha. Ao trocar, cada página fica como está; rearranje as páginas para abrir espaço para os números.",
+      "stepNumbersHelp": "Onde fica o número de cada passo: no canto superior esquerdo do seu quadro, ou a 4 mm do alto à esquerda do que o passo desenha. Ao trocar, cada página fica como está; rearranje as páginas para abrir espaço para os números.",
       "stepNumbersInk": "Junto ao desenho",
       "title": "Arranjo"
     },
