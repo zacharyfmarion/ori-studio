@@ -1,8 +1,9 @@
 /*
- * The Rotate tool's rings on a 3D state (FoldRotateRings.tsx): each half of
- * the rings on a canvas of its own the size of the pane, the far halves under
- * the paper and the near halves over it; the pill that names the ring under
- * the pointer; and the swatch the window's fields wear in the same colours.
+ * The turn's rings on a 3D model (TurnRings.tsx; Fold's Rotate tool on a 3D
+ * state, Pose's 3D view): each half of the rings on a canvas of its own the
+ * size of the pane, the far halves under the paper and the near halves over
+ * it; the pill that names the ring under the pointer; and the swatch the
+ * fields wear in the same colours.
  */
 .rings,
 .pill,

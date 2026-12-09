@@ -2,15 +2,15 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
-import { foldOrbitRotation } from '../../../fold/canvas/placed/foldPlacedCamera';
+import { roomRotation } from '../../paper3d/roomCamera';
 import {
   turnRingsSource,
   type TurnRingsBinding,
   type TurnRingsSource,
-} from '../../../paper3d/turn/turnRingsSource';
-import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
-import type { TurnRingFocus, TurnRingFocusStore } from '../../../paper3d/turn/useTurnRings';
-import { FoldRotateRingsOver, FoldRotateRingsUnder } from './FoldRotateRings';
+} from '../../paper3d/turn/turnRingsSource';
+import { TURN_NONE } from '../../paper3d/turn/turnGimbal';
+import { TurnRingsOver, TurnRingsUnder } from './TurnRings';
+import { focusStore } from './TurnRings.testSupport';
 
 /**
  * The rings' two canvases are drawn only when what they show changes
@@ -20,13 +20,15 @@ import { FoldRotateRingsOver, FoldRotateRingsUnder } from './FoldRotateRings';
  * Never the frame on screen said again with each camera an orbit asks for, and
  * never the pointer moving along a ring, which moves the pill alone. Chromium
  * flushes a 2D canvas to the GPU process after every task that draws on it.
+ * The orbit is the room's (`roomRotation`), which Fold re-exports as
+ * `foldOrbitRotation`.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const cameraAt = (yaw: number): CameraUniforms => ({
   center: [0, 0, 0],
-  rotation: foldOrbitRotation({ yaw, pitch: -Math.PI / 2 + 0.44, roll: 0 }),
+  rotation: roomRotation({ yaw, pitch: -Math.PI / 2 + 0.44, roll: 0 }),
   scale: 100,
   width: 800,
   height: 600,
@@ -120,25 +122,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The ring in focus, as `useTurnRings` keeps it: every change told, the pointer's place included. */
-function focusStore(): TurnRingFocusStore & { set: (next: TurnRingFocus | null) => void } {
-  let focus: TurnRingFocus | null = null;
-  const listeners = new Set<() => void>();
-  const set = (next: TurnRingFocus | null) => {
-    focus = next;
-    for (const listener of listeners) listener();
-  };
-  return {
-    focus: () => focus,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    leave: () => set(null),
-    set,
-  };
-}
-
 /** The rings as the pane feeds them: asked with each camera, told of each frame painted. */
 function mount() {
   const source = turnRingsSource();
@@ -156,8 +139,8 @@ function mount() {
     act(() =>
       root?.render(
         <>
-          <FoldRotateRingsUnder binding={binding} focus={focus} inkKey={inkKey} />
-          <FoldRotateRingsOver binding={binding} focus={focus} inkKey={inkKey} />
+          <TurnRingsUnder binding={binding} focus={focus} inkKey={inkKey} />
+          <TurnRingsOver binding={binding} focus={focus} inkKey={inkKey} turn={TURN_NONE} />
         </>
       )
     );
@@ -172,7 +155,7 @@ function mount() {
 function paintAt(source: TurnRingsSource, yaw: number): void {
   const camera = cameraAt(yaw);
   act(() => {
-    source.asked(camera.rotation, foldOrbitRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);
+    source.asked(camera.rotation, roomRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);
     source.painted(camera);
   });
 }
@@ -184,12 +167,7 @@ describe('the rings’ canvases', () => {
     expect(counts()).toEqual([1, 1]);
     const first = cameraAt(0.3);
     act(() => {
-      source.asked(
-        first.rotation,
-        foldOrbitRotation({ yaw: 0.3, pitch: -1, roll: 0 }),
-        TURN_NONE,
-        1
-      );
+      source.asked(first.rotation, roomRotation({ yaw: 0.3, pitch: -1, roll: 0 }), TURN_NONE, 1);
       source.painted(first);
     });
     expect(counts()).toEqual([2, 2]);
@@ -199,7 +177,7 @@ describe('the rings’ canvases', () => {
     for (const yaw of [0.32, 0.34, 0.36]) {
       const next = cameraAt(yaw);
       act(() => {
-        source.asked(next.rotation, foldOrbitRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);
+        source.asked(next.rotation, roomRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);
         source.painted(shown);
       });
       expect(counts()).toEqual([drawn, drawn]);

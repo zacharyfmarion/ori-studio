@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { TurnControls, TurnField } from '../../paper3d/turn/turnFields';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberField } from '../ui/NumberField';
-import { FoldRingSwatch } from './canvas/FoldRotateRings';
+import { TurnRingSwatch } from '../paper/TurnRings';
 import styles from './FoldRotate3dFields.module.css';
 
 /** Room for a signed three-digit angle, so a field keeps one width from 0 to −180. */
@@ -20,7 +20,7 @@ function FoldRotate3dFieldRow({ field, disabled }: { field: TurnField; disabled:
       divider={false}
       aside={
         <span className={styles.swatch}>
-          <FoldRingSwatch ring={field.ring} />
+          <TurnRingSwatch ring={field.ring} />
         </span>
       }
     >

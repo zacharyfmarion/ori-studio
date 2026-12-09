@@ -10,7 +10,7 @@ import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
 import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
-import { FoldRotateRingsOver } from './FoldRotateRings';
+import { FoldTurnRingsOver } from './FoldTurnRingsOver';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import { FOLD_TURN_RINGS_TARGET } from '../../../fold/tools/rotate/foldTurnPending';
 import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
@@ -342,7 +342,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
             </ViewportStatusReadout>
           )}
           {/* Over the paper and the tools' canvas, under the view cube. */}
-          {rings && <FoldRotateRingsOver {...rings} />}
+          {rings && <FoldTurnRingsOver {...rings} />}
           {placed?.chrome}
         </>
       }
