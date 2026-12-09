@@ -275,9 +275,10 @@ container can only run its Linux build.
 
 The first start compiles every Rust engine and takes several minutes; later
 starts recompile only the engines whose code changed. Until the `VITE … ready`
-line appears in the logs, the browser shows "the page isn't working". After
-changing `docker/` or `rust-toolchain.toml`, rebuild with
-`docker/compose.sh build`.
+line appears in the logs, the browser shows "the page isn't working". Checkouts
+on the same toolchain share one image; a branch that changes `docker/Dockerfile`
+or a toolchain pin gets its own, built automatically. Old ones are listed by
+`docker images ori-studio-dev` and removed with `docker rmi`.
 
 To run a second checkout at the same time, give it another port:
 `ORI_WEB_PORT=5174 docker/compose.sh up web`. Checkouts share their npm

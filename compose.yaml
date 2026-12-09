@@ -7,6 +7,13 @@
 # could hand a checkout another checkout's build. What is keyed by content is
 # shared between all of them: node_modules (reinstalled when package-lock.json
 # changes), the npm and cargo download caches, and sccache's compiled crates.
+# Those shared volumes are `external` (docker/compose.sh creates them), so
+# `down -v` in one checkout removes only its own target/ and never the caches
+# other checkouts are using.
+#
+# The image is shared too: docker/compose.sh tags it with a hash of the files
+# that define it, so every checkout on the same toolchain uses one image, and a
+# branch that changes the toolchain gets its own, built on its first `up`.
 #
 # Each start rebuilds only the wasm units whose inputs changed
 # (scripts/wasm-bridges.mjs, the script CI uses), then starts Vite with
@@ -14,6 +21,7 @@
 services:
   web:
     build: { context: ., dockerfile: docker/Dockerfile }
+    image: ori-studio-dev:${ORI_IMAGE_TAG:-local}
     user: '${ORI_UID:-1000}:${ORI_GID:-1000}'
     ports: ['127.0.0.1:${ORI_WEB_PORT:-5173}:5173']
     environment:
@@ -50,11 +58,15 @@ services:
 
 volumes:
   target:
-  # docker/compose.sh sets this prefix to the project's own name when started
-  # with ORI_PRIVATE_NODE_MODULES=1, giving the checkout its own node_modules.
-  node_modules: { name: '${ORI_NODE_MODULES_PREFIX:-ori-studio-shared}-node-modules' }
-  web_node_modules: { name: '${ORI_NODE_MODULES_PREFIX:-ori-studio-shared}-web-node-modules' }
-  npm_cache: { name: ori-studio-shared-npm-cache }
-  sccache: { name: ori-studio-shared-sccache }
-  cargo_registry: { name: ori-studio-shared-cargo-registry }
-  cargo_git: { name: ori-studio-shared-cargo-git }
+  # Shared unless docker/compose.sh runs with ORI_PRIVATE_NODE_MODULES=1, which
+  # gives the checkout its own (named after the project, removed by `down -v`).
+  node_modules:
+    name: ${ORI_NODE_MODULES_PREFIX:-ori-studio-shared}-node-modules
+    external: ${ORI_NODE_MODULES_SHARED:-true}
+  web_node_modules:
+    name: ${ORI_NODE_MODULES_PREFIX:-ori-studio-shared}-web-node-modules
+    external: ${ORI_NODE_MODULES_SHARED:-true}
+  npm_cache: { name: ori-studio-shared-npm-cache, external: true }
+  sccache: { name: ori-studio-shared-sccache, external: true }
+  cargo_registry: { name: ori-studio-shared-cargo-registry, external: true }
+  cargo_git: { name: ori-studio-shared-cargo-git, external: true }

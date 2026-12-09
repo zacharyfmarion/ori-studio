@@ -21,9 +21,24 @@ case "$name" in
   ori-studio*) export COMPOSE_PROJECT_NAME="$name" ;;
   *) export COMPOSE_PROJECT_NAME="ori-studio-$name" ;;
 esac
+
+# One image per toolchain, shared by every checkout on it: the tag is a hash of
+# the files that define the image.
+ORI_IMAGE_TAG="$(cd "$checkout" && cat docker/Dockerfile rust-toolchain.toml scripts/reference-finder-emsdk.json | git hash-object --stdin | cut -c1-12)"
+export ORI_IMAGE_TAG
+
+# The shared volumes are `external` in compose.yaml so that `down -v` never
+# removes them; create them here (a no-op when they exist).
+shared=(npm-cache sccache cargo-registry cargo-git)
 if [ "${ORI_PRIVATE_NODE_MODULES:-}" = 1 ]; then
-  export ORI_NODE_MODULES_PREFIX="$COMPOSE_PROJECT_NAME"
+  export ORI_NODE_MODULES_PREFIX="$COMPOSE_PROJECT_NAME" ORI_NODE_MODULES_SHARED=false
+else
+  shared+=(node-modules web-node-modules)
 fi
+for volume in "${shared[@]}"; do
+  docker volume create "ori-studio-shared-$volume" >/dev/null
+done
+
 ORI_GIT_COMMON_DIR="$(git -C "$checkout" rev-parse --path-format=absolute --git-common-dir)"
 ORI_UID="$(id -u)"
 ORI_GID="$(id -g)"
