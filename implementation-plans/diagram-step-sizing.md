@@ -29,7 +29,11 @@ diagram, a whale of 38 steps (not committed):
   That was the intent on 2026-10-07 ("by its content and its marks clipped to
   its window"), defeated by the marks' measure starting from the window's own
   corners (`annotationReach`'s `includeFrame`). Step-file export goes through
-  the same two functions.
+  the same two functions. A page that holds its saved arrangement keeps each
+  box's place, size and scale and re-places the drawing in it, top and
+  centred, as it does for any picture whose measure changes: on the whale's
+  saved pages 8 of 10 enlarged drawings (every one with marks) move up under
+  their numbers, which stood at the old window's corner.
 - Fill: a run of enlarged steps prints at the size at which their paper is,
   on average, as large as the paper of the nearest step that is not enlarged
   on each side of the run (`likeNeighbours` in `zoomScales`), or as large as
@@ -74,6 +78,6 @@ diagram, a whale of 38 steps (not committed):
 - [x] An enlarge arrow never lifted onto a step it stood clear of
 - [x] Tests: flat neighbours, room cap, a marked close-up measured as its paper; the enlarged-step golden re-recorded after reading its diff
 - [x] Whale before (main) and after, kept out of the repo
-- [ ] Diagram corpus
-- [ ] Browser check on the dev server
-- [ ] Draft PR
+- [x] Diagram corpus: 0 of 420 steps changed; 9 problems already broken before
+- [x] Browser check on the dev server: step 17's box on the saved page and after Re-pack, beside main's
+- [x] Draft PR
