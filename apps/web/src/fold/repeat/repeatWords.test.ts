@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
-import type { FoldRefusalBody } from '../engine/foldEngineWire';
+import type { FoldRefusalBody, FoldTilt, FoldView } from '../engine/foldEngineWire';
 import { foldRefusalNotice } from '../tools/refusalNotice';
 import {
   repeatAxisName,
@@ -243,6 +243,90 @@ describe("Repeat's refusal words", () => {
       'Center line, top to bottom',
       'Center line, left to right',
     ]);
+  });
+
+  describe('through a 3D turn, as its home camera shows the model (fold-3d-hold-still §8)', () => {
+    const s = Math.SQRT1_2;
+    const AXES: [number, number][] = [
+      [1, 0],
+      [0, 1],
+      [-s, s],
+      [s, s],
+      [-Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)],
+    ];
+    const named = (view: FoldView | null) =>
+      AXES.map((n) => repeatAxisName(t, { n, d: 0.5 }, view));
+    /** A turn about the line of sight at rest, counterclockwise: a left/right turn's tilt. */
+    const aboutSight = (radians: number): FoldTilt => [
+      [Math.cos(radians), -Math.sin(radians), 0],
+      [Math.sin(radians), Math.cos(radians), 0],
+      [0, 0, 1],
+    ];
+    /** A front/back turn's tilt, about the sheet's x. */
+    const frontBack = (degrees: number): FoldTilt => {
+      const a = (degrees * Math.PI) / 180;
+      return [
+        [1, 0, 0],
+        [0, Math.cos(a), -Math.sin(a)],
+        [0, Math.sin(a), Math.cos(a)],
+      ];
+    };
+
+    it('names a turn about the line of sight as the same rotation of the view', () => {
+      expect(named({ flipped: false, rotation: 0, tilt: aboutSight(Math.PI / 2) })).toEqual([
+        'Center line, left to right',
+        'Center line, top to bottom',
+        'Diagonal, top left to bottom right',
+        'Diagonal, bottom left to top right',
+        'Line through the center at 120°',
+      ]);
+      for (const degrees of [90, -90, 45, 30, 135]) {
+        const a = (degrees * Math.PI) / 180;
+        expect(named({ flipped: false, rotation: 0, tilt: aboutSight(a) })).toEqual(
+          named({ flipped: false, rotation: a })
+        );
+        // Turned over, the camera sees the turn from below: the rotation the other way.
+        expect(named({ flipped: true, rotation: 0, tilt: aboutSight(a) })).toEqual(
+          named({ flipped: true, rotation: -a })
+        );
+      }
+    });
+
+    it('names a line tipped toward the eye by the way it runs on screen', () => {
+      // Tipped front/back 60°, the sheet's up-and-down shows at half its length: its diagonals run flatter.
+      expect(named({ flipped: false, rotation: 0, tilt: frontBack(60) })).toEqual([
+        'Center line, top to bottom',
+        'Center line, left to right',
+        'Line through the center at 27°',
+        'Line through the center at 153°',
+        'Line through the center at 16°',
+      ]);
+    });
+
+    it('names a sheet seen edge on as the crease pattern shows it, so no two axes share a name', () => {
+      for (const flipped of [false, true])
+        expect(named({ flipped, rotation: 0.4, tilt: frontBack(90) })).toEqual(named(null));
+    });
+
+    it('names an untilted view as it always did', () => {
+      // The way a line runs before 3D turns: mirrored x ↦ −x when turned over, then rotated.
+      const before = (n: [number, number], view: FoldView) => {
+        const x = view.flipped ? n[1] : -n[1];
+        const [cos, sin] = [Math.cos(view.rotation), Math.sin(view.rotation)];
+        const [dx, dy] = [cos * x - sin * n[0], sin * x + cos * n[0]];
+        return repeatAxisName(t, { n: [dy, -dx], d: 0.5 }, null);
+      };
+      for (const flipped of [false, true])
+        for (let r = -12; r <= 12; r++)
+          for (let k = 0; k < 24; k++) {
+            const view = { flipped, rotation: (r * Math.PI) / 12 + 0.1 * (r % 2) };
+            const n: [number, number] = [
+              Math.cos((k * Math.PI) / 24),
+              Math.sin((k * Math.PI) / 24),
+            ];
+            expect(repeatAxisName(t, { n, d: 0.5 }, view)).toBe(before(n, view));
+          }
+    });
   });
 
   it("says a sink's refusal by the sink tool's headline", () => {

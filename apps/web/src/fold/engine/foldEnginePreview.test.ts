@@ -93,9 +93,16 @@ describe('a preview’s turn', () => {
     });
   });
 
-  it('asks only what the step wants: nothing of the parent for a rotation, no analysis for a vertex fold', () => {
+  it('asks only what the step wants: nothing of the parent for any turn of the model, no analysis for a vertex fold', () => {
+    expect(foldPreviewWants({ kind: 'turn', axis: 'vertical' })).toEqual({
+      analysis: false,
+      action: false,
+    });
     expect(
       foldPreviewWants({ kind: 'rotate', rotate: { amount: 'half', direction: 'cw' } })
+    ).toEqual({ analysis: false, action: false });
+    expect(
+      foldPreviewWants({ kind: 'rotate-3d', turn: { frontBack: 20, leftRight: 0, spin: -5 } })
     ).toEqual({ analysis: false, action: false });
     expect(
       foldPreviewWants({ kind: 'squash', flap: [0.2, 0.2], direction: 'valley' } as FoldEngineOp)

@@ -459,10 +459,13 @@
       "swapSide": "Bewegte Seite tauschen"
     },
     "keys": {
+      "facePaper": "Dieses Papier frontal ansehen",
       "nextBranch": "Nächster Zweig",
       "nextStep": "Nächster Schritt",
       "previousBranch": "Vorheriger Zweig",
-      "previousStep": "Vorheriger Schritt"
+      "previousStep": "Vorheriger Schritt",
+      "resetView": "3D-Ansicht zurücksetzen",
+      "topView": "Draufsicht"
     },
     "latch": {
       "freePoint": "Freier Punkt"
@@ -495,6 +498,8 @@
       "freeTouch": "Kein Einrasten: Die Linie verläuft genau durch die Punkte, die du antippst.",
       "openSinkSquare": "Die Linie quer über die Spitze legt fest, wie tief sie versenkt wird, und muss genau rechtwinklig zu ihrer Mittellinie liegen: Axiom 4 zieht eine solche.",
       "queued": "Wird gefaltet, sobald die Vorschau bereit ist…",
+      "rotate3dCancel": "Esc setzt das Modell zurück, ohne die Drehung hinzuzufügen.",
+      "rotate3dSteps": "Ringe, − / + und die Pfeiltasten drehen in ganzen Grad. Halte Umschalt gedrückt, um in Schritten von 15° zu drehen.",
       "rotateCancel": "Esc legt das Drehen-Werkzeug weg, ohne die Drehung hinzuzufügen.",
       "rotatePreview": "Die gefaltete Ansicht zeigt das Modell so gedreht, wie es sein wird.",
       "rotateRefused": "Diese Drehung kann hier nicht hinzugefügt werden.",
@@ -655,6 +660,10 @@
         "pinch": "Dieser Kniff ist zu kurz, als dass das Papier eine Faltlinie annimmt. Falte mehr von der Linie vor.",
         "segment": "Die beiden Punkte liegen entlang der Linie zu dicht beieinander, um dazwischen vorzufalten. Klicke zwei weiter auseinanderliegende Punkte an, oder kneife stattdessen dort.",
         "title": "Zu kurz zum Vorfalten"
+      },
+      "flatParent": {
+        "text": "Das Modell liegt hier flach und kann sich daher nicht in 3D drehen. Lösche diesen Schritt oder verwende stattdessen „Drehen“ oder „Umdrehen“.",
+        "title": "Braucht ein 3D-Modell"
       },
       "insideInfeasible": {
         "title": "Nach innen geht es nicht"
@@ -919,9 +928,18 @@
     },
     "rotate": {
       "amount": "Drehung",
+      "apply": "Anwenden",
       "degrees": "Genauer Winkel",
       "direction": "Richtung",
-      "presetTooltip": "{{fraction}} Drehung, {{degrees}}°"
+      "frontBack": "Kippen vorn/hinten",
+      "frontBackTitle": "Kippt die Oberseite nach vorn (+) oder nach hinten (−)",
+      "leftRight": "Kippen links/rechts",
+      "leftRightTitle": "Kippt die Oberseite nach rechts (+) oder nach links (−)",
+      "presetTooltip": "{{fraction}} Drehung, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Die Richtung, die auf dem Bildschirm nach oben zeigt, wird zur Oberseite des Modells",
+      "spin": "Drehen um Hochachse",
+      "spinTitle": "Dreht das Modell um die Senkrechte: von oben gesehen gegen den Uhrzeigersinn (+) oder im Uhrzeigersinn (−)"
     },
     "scopeLabel": "falten",
     "section": {
@@ -1020,6 +1038,8 @@
       "repeatRange": "Wähle den ersten und den letzten Schritt, die wiederholt werden. Die Wiederholung wird nach dem angezeigten Schritt eingefügt.",
       "reverseFinish": "Wähle die Laschen für den Gegenbruch, dann drücke die Eingabetaste.",
       "reverseFinishTouch": "Wähle die Laschen für den Gegenbruch, dann tippe auf {{action}}.",
+      "rotate3dLook": "Ziehe auf einer freien Fläche, um es von allen Seiten anzusehen.",
+      "rotate3dTurn": "Ziehe einen Ring oder gib einen Winkel ein, um das Modell zu drehen.",
       "rotateCommit": "Drücke die Eingabetaste, um die Drehung hinzuzufügen.",
       "rotateCommitTouch": "Tippe auf {{action}}, um die Drehung hinzuzufügen.",
       "rotateDirection": "Wähle, in welche Richtung es sich dreht.",

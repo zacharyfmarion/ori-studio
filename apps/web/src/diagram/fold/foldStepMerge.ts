@@ -20,7 +20,11 @@
  */
 
 import { applyIsometry, polygonArea } from '../../fold/canvas/foldCanvasGeometry';
-import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
+import {
+  isFoldTurnOp,
+  isLockedStep,
+  type FoldStepNode,
+} from '../../fold/document/foldSequenceDocument';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
 import { modelMap, overlap, sheetRing } from '../../fold/repeat/repeatGeometry';
 import {
@@ -31,25 +35,17 @@ import {
 import type { Point } from '../../lib/geometry';
 
 /**
- * The steps that are not one move of paper the reader could make beside
- * another: a turn or rotation of the whole model, a collapse into a crease
- * pattern or along the creases already there, an unfold back to an earlier
- * step, a Repeat (its own steps are the moves), a new order of the layers
- * (no crease, so nothing to mirror).
+ * The steps besides a turn of the whole model (`isFoldTurnOp`) that are not
+ * one move of paper the reader could make beside another: a collapse into a
+ * crease pattern or along the creases already there, an unfold back to an
+ * earlier step, a Repeat (its own steps are the moves), a new order of the
+ * layers (no crease, so nothing to mirror).
  */
-const ENDS_A_GROUP = new Set([
-  'turn',
-  'rotate',
-  'cp-jump',
-  'collapse',
-  'unfold-to',
-  'repeat',
-  'adjust-order',
-]);
+const ENDS_A_GROUP = new Set(['cp-jump', 'collapse', 'unfold-to', 'repeat', 'adjust-order']);
 
 /** Whether a path step may be drawn with others: a fold, precrease, unfold or compound move, in this build's terms. */
 export function isMergeableStep(node: FoldStepNode | null | undefined): boolean {
-  return !!node && !isLockedStep(node) && !ENDS_A_GROUP.has(node.op.kind);
+  return !!node && !isLockedStep(node) && !isFoldTurnOp(node.op) && !ENDS_A_GROUP.has(node.op.kind);
 }
 
 /** A run of a path's steps one Diagram step draws, first to last: two or more. */

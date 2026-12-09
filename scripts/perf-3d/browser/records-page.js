@@ -93,6 +93,7 @@ async function load(index) {
   const home = app.foldHomeRotation({ flipped: false, rotation: 0 });
   const orient = app.foldHomeOrient(home, kernel);
   const pivot = app.foldPlacedPivot(kernel, home, app.modelCentroid(render), mesh.radius);
+  // Only the zoom is read off this orbit, and no orbit changes it (`foldPlacedCamera`): any angles do.
   const frame = fittedFrame(pivot, app.foldOrbitView({ yaw: 0, pitch: 0, roll: 0 }, orient));
   const settings = {
     ...app.folded3dWindowRenderSettings({

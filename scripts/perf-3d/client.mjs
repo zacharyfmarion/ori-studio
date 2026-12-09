@@ -18,7 +18,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CAMERA_ORBITS, fmt, load, machine, options, perfDir, timed } from './lib.mjs';
+import { cameraAngles } from './cameras.mjs';
+import { buildConvention, fmt, load, machine, options, perfDir, timed } from './lib.mjs';
 
 const opt = options();
 if (!opt.get('label') || !opt.get('model')) {
@@ -50,7 +51,8 @@ spreadWasm.initSync({
 });
 const build = JSON.parse(readFileSync(join(buildDir, 'build.json'), 'utf8'));
 
-const ORBITS = CAMERA_ORBITS;
+/** The 12 fixed cameras (cameras.mjs) in the bundled checkout's own orbit angles. */
+const ORBITS = cameraAngles(buildConvention(build));
 
 // renderSpatialMesh took the GL first until the draw batch sent only the state
 // that changes (item 8); since then it reaches the GL through the batch. A
@@ -443,7 +445,7 @@ function benchState(state) {
   for (const [i, f] of frames.entries()) {
     const r = f.recorded;
     console.log(
-      `  camera ${i} (yaw ${((f.angles.yaw * 180) / Math.PI).toFixed(0)}, pitch ${((f.angles.pitch * 180) / Math.PI).toFixed(0)}): ` +
+      `  camera ${i} (yaw ${((f.angles.yaw * 180) / Math.PI).toFixed(0)}, pitch ${((f.angles.pitch * 180) / Math.PI).toFixed(0)}, roll ${((f.angles.roll * 180) / Math.PI).toFixed(0)}): ` +
         `draws ${r.totalDraws} [fill mask ${r.draws.fillMask}, paint ${r.draws.paint}, ink mask ${r.draws.inkMask}, rank ${r.draws.rankField}, coverage ${r.draws.coverage}, strokes ${r.draws.stroke}] ` +
         `+ clears ${r.totalClears} = ${f.gpuCommands} GPU commands; WebGL calls ${f.webglCalls}; mask triangles ${r.maskTriangles}`
     );

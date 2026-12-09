@@ -105,6 +105,40 @@ impl View {
     }
 }
 
+/// A state's home camera as the wire sends it (`FoldView` in TS): the stored
+/// [`View`], and a 3D state's tilt when it has one (`SpatialParts::tilt`,
+/// plan `fold-3d-hold-still.md` §4), its rotation row by row in the model
+/// frame. The home camera is then the view's turn after the tilt. A view
+/// with no tilt sends no `tilt` key, so every flat view, and every 3D view
+/// never turned in 3D, reads as it always has.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct HomeView {
+    pub flipped: bool,
+    pub rotation: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tilt: Option<[[f64; 3]; 3]>,
+}
+
+impl HomeView {
+    /// The stored view, without the tilt.
+    pub fn view(&self) -> View {
+        View {
+            flipped: self.flipped,
+            rotation: self.rotation,
+        }
+    }
+}
+
+impl From<View> for HomeView {
+    fn from(view: View) -> HomeView {
+        HomeView {
+            flipped: view.flipped,
+            rotation: view.rotation,
+            tilt: None,
+        }
+    }
+}
+
 /// The same angle in (−π, π].
 fn normalize_angle(angle: f64) -> f64 {
     let tau = std::f64::consts::TAU;

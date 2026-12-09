@@ -576,7 +576,10 @@ fn land_spatial(
         creases,
         faces,
         marks,
+        // The goal's camera, as the goal's view is the flat return's: its
+        // tilt with it.
         view: goal.view,
+        tilt: goal.tilt,
         step,
         open,
         order: SideOrder::new(),

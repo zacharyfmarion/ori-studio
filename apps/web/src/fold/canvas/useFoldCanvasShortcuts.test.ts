@@ -4,15 +4,23 @@ import { installFocusOriginTracker } from '../../keyboard/focusOrigin';
 import {
   handleShortcutRuntimeKeyDown,
   registerConditionalScopeExecutor,
+  registerViewportShortcutExecutor,
 } from '../../keyboard/shortcutRuntime';
 import {
   getResolvedShortcuts,
   shortcutLabelForAction,
   SHORTCUT_DEFINITIONS,
 } from '../../keyboard/shortcuts';
+import { focusOwnsTextEditing } from '../../menus/textEditingFocus';
 import { FOLD_LINE_MODE_SHORTCUTS, FOLD_TOOL_SHORTCUTS } from '../tools/foldToolCatalog';
-import { registerFoldKeyHandler, runFoldKey } from '../sequence/foldKeys';
-import { registerFoldCanvasVerbs } from './foldCanvasCommands';
+import { registerFoldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
+import {
+  registerFoldCancel,
+  registerFoldKeyHandler,
+  runFoldCancel,
+  runFoldKey,
+} from '../sequence/foldKeys';
+import { foldCanvasVerbs, registerFoldCanvasVerbs } from './foldCanvasCommands';
 import type { FoldCanvasVerbs } from './useFoldCanvasVerbs';
 import { focusLeavesEnterToFold, runFoldCanvasShortcut } from './useFoldCanvasShortcuts';
 
@@ -298,6 +306,145 @@ describe('the fold scope’s shared executor', () => {
     // With none left to claim it, the key falls through.
     expect(press('a')).toBe(false);
     offScope();
+  });
+});
+
+describe('the 3D Rotate window’s keys, through the registry (fold-3d-hold-still.md §5, §6)', () => {
+  /** A key pressed with focus on `target`, handed to the runtime as the app's keydown listener hands it. */
+  const pressOn = (target: Element, key: string) => {
+    let claimed = false;
+    const listen = (event: Event) => {
+      claimed = handleShortcutRuntimeKeyDown(event as KeyboardEvent, {
+        context: { activeEditingContext: 'fold', activeViewportSurface: 'fold' },
+        menu: () => undefined,
+      });
+    };
+    target.addEventListener('keydown', listen);
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    target.removeEventListener('keydown', listen);
+    return claimed;
+  };
+  /** Fold's executors and the canvas's rungs, as `useFoldKeyboard` and `useFoldCanvasShortcuts` register them. */
+  const mount = (bound: FoldCanvasVerbs) => {
+    const offs = [
+      registerFoldCanvasVerbs(bound),
+      registerConditionalScopeExecutor('fold', runFoldKey),
+      registerViewportShortcutExecutor('fold', (id) =>
+        id === 'viewport.cancel' ? runFoldCancel() : false
+      ),
+      registerFoldKeyHandler((id) => runFoldCanvasShortcut(id, document.activeElement)),
+      registerFoldCancel(() => foldCanvasVerbs()?.cancel() ?? false),
+    ];
+    return () => offs.forEach((off) => off());
+  };
+
+  it('leaves Escape and Enter to a field: it puts back or takes what was typed, and blurs', () => {
+    const bound = verbs();
+    release = mount(bound);
+    const field = document.createElement('input');
+    field.type = 'text';
+    document.body.append(field);
+    field.focus();
+    expect(pressOn(field, 'Escape')).toBe(false);
+    expect(pressOn(field, 'Enter')).toBe(false);
+    expect(bound.cancel).not.toHaveBeenCalled();
+    expect(bound.commit).not.toHaveBeenCalled();
+    // Blurred, the next press is the window's.
+    field.blur();
+    expect(pressOn(document.body, 'Escape')).toBe(true);
+    expect(bound.cancel).toHaveBeenCalledTimes(1);
+    expect(pressOn(document.body, 'Enter')).toBe(true);
+    expect(bound.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives an angle field, a number input as NumberField renders it, the macOS menu bar’s text editing and its own Enter and Escape; blurred, both keys are the window’s', () => {
+    const bound = verbs();
+    release = mount(bound);
+    const field = document.createElement('input');
+    field.type = 'number';
+    document.body.append(field);
+    field.focus();
+    // The menu bar's Undo, Paste and the rest act on the field's text (`menus/textEditingFocus.ts`) …
+    expect(focusOwnsTextEditing()).toBe(true);
+    // … and the field settles or puts back what was typed on Enter and Escape: neither applies nor cancels.
+    expect(pressOn(field, 'Enter')).toBe(false);
+    expect(pressOn(field, 'Escape')).toBe(false);
+    expect(bound.commit).not.toHaveBeenCalled();
+    expect(bound.cancel).not.toHaveBeenCalled();
+    field.blur();
+    expect(focusOwnsTextEditing()).toBe(false);
+    expect(pressOn(document.body, 'Enter')).toBe(true);
+    expect(bound.commit).toHaveBeenCalledTimes(1);
+    expect(pressOn(document.body, 'Escape')).toBe(true);
+    expect(bound.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels on Escape from a button, and applies on Enter from one a pointer pressed; a button the keyboard reached keeps its Enter', () => {
+    const bound = verbs();
+    release = mount(bound);
+    const offOrigin = installFocusOriginTracker(window);
+    const pressed = document.createElement('button');
+    const tabbed = document.createElement('button');
+    document.body.append(pressed, tabbed);
+    try {
+      pressed.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      pressed.focus();
+      expect(pressOn(pressed, 'Escape')).toBe(true);
+      expect(bound.cancel).toHaveBeenCalledTimes(1);
+      expect(pressOn(pressed, 'Enter')).toBe(true);
+      expect(bound.commit).toHaveBeenCalledTimes(1);
+      tabbed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      tabbed.focus();
+      expect(pressOn(tabbed, 'Escape')).toBe(true);
+      expect(bound.cancel).toHaveBeenCalledTimes(2);
+      expect(pressOn(tabbed, 'Enter')).toBe(false);
+      expect(bound.commit).toHaveBeenCalledTimes(1);
+    } finally {
+      offOrigin();
+    }
+  });
+
+  it('leaves both keys to a portalled menu open over the window', () => {
+    const bound = verbs();
+    release = mount(bound);
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('div');
+    item.setAttribute('role', 'menuitem');
+    item.tabIndex = -1;
+    menu.append(item);
+    const popper = document.createElement('div');
+    popper.setAttribute('data-radix-popper-content-wrapper', '');
+    const option = document.createElement('div');
+    option.tabIndex = -1;
+    popper.append(option);
+    document.body.append(menu, popper);
+    for (const target of [item, option]) {
+      target.focus();
+      expect(pressOn(target, 'Escape')).toBe(false);
+      expect(pressOn(target, 'Enter')).toBe(false);
+    }
+    expect(bound.cancel).not.toHaveBeenCalled();
+    expect(bound.commit).not.toHaveBeenCalled();
+  });
+
+  it('runs Set upright’s key only while the 3D Rotate window has registered it; it has no default key', () => {
+    const bound = verbs();
+    release = registerFoldCanvasVerbs(bound);
+    expect(runFoldCanvasShortcut('fold.setUpright', null)).toBe(false);
+    const setUpright = vi.fn(() => true);
+    const offTurn = registerFoldTurnVerbs({ setUpright, cancel: vi.fn(), apply: vi.fn() });
+    try {
+      expect(runFoldCanvasShortcut('fold.setUpright', null)).toBe(true);
+      expect(setUpright).toHaveBeenCalledTimes(1);
+      // Refused (a ring in hand): the key falls through.
+      setUpright.mockReturnValue(false);
+      expect(runFoldCanvasShortcut('fold.setUpright', null)).toBe(false);
+    } finally {
+      offTurn();
+    }
+    expect(runFoldCanvasShortcut('fold.setUpright', null)).toBe(false);
+    expect(getResolvedShortcuts('fold.setUpright')).toEqual([]);
   });
 });
 

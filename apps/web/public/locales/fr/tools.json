@@ -475,10 +475,13 @@
       "swapSide": "Inverser le côté qui bouge"
     },
     "keys": {
+      "facePaper": "Voir ce papier de face",
       "nextBranch": "Branche suivante",
       "nextStep": "Étape suivante",
       "previousBranch": "Branche précédente",
-      "previousStep": "Étape précédente"
+      "previousStep": "Étape précédente",
+      "resetView": "Réinitialiser la vue 3D",
+      "topView": "Vue de dessus"
     },
     "latch": {
       "freePoint": "Point libre"
@@ -511,6 +514,8 @@
       "freeTouch": "Sans magnétisme : la ligne passe exactement par les points que vous touchez.",
       "openSinkSquare": "La ligne en travers de la pointe fixe la profondeur de l’enfoncement, et doit être exactement perpendiculaire à sa ligne médiane : l’axiome 4 en trace une.",
       "queued": "Pliage dès que l’aperçu est prêt…",
+      "rotate3dCancel": "Échap remet le modèle en place sans ajouter la rotation.",
+      "rotate3dSteps": "Les anneaux, − / + et les flèches tournent par degrés entiers. Maintenez Maj pour avancer de 15°.",
       "rotateCancel": "Échap repose Tourner sans ajouter la rotation.",
       "rotatePreview": "Le panneau plié montre le modèle tourné tel qu’il sera.",
       "rotateRefused": "Cette rotation ne peut pas être ajoutée ici.",
@@ -675,6 +680,10 @@
         "pinch": "Ce pincement est trop court pour que le papier prenne un pli. Marquez une plus grande partie de la ligne.",
         "segment": "Les deux points sont trop proches le long de la ligne pour marquer entre eux. Cliquez deux points plus éloignés, ou pincez à cet endroit à la place.",
         "title": "Trop court pour marquer"
+      },
+      "flatParent": {
+        "text": "Ici, le modèle est à plat, il ne peut donc pas tourner en 3D. Supprimez cette étape ou utilisez plutôt Tourner ou Retourner.",
+        "title": "Il faut un modèle 3D"
       },
       "insideInfeasible": {
         "title": "Il ne peut pas rentrer à l’intérieur"
@@ -940,9 +949,18 @@
     },
     "rotate": {
       "amount": "Quantité",
+      "apply": "Appliquer",
       "degrees": "Angle exact",
       "direction": "Sens",
-      "presetTooltip": "{{fraction}} de tour, {{degrees}}°"
+      "frontBack": "Incliner avant/arrière",
+      "frontBackTitle": "Incline le haut vers l’avant (+) ou vers l’arrière (−)",
+      "leftRight": "Incliner gauche/droite",
+      "leftRightTitle": "Incline le haut vers la droite (+) ou vers la gauche (−)",
+      "presetTooltip": "{{fraction}} de tour, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Prendre la direction qui pointe vers le haut à l’écran comme le haut du modèle",
+      "spin": "Pivoter",
+      "spinTitle": "Fait tourner le modèle autour de la verticale : dans le sens antihoraire vu du dessus (+) ou dans le sens horaire (−)"
     },
     "scopeLabel": "pliage",
     "section": {
@@ -1041,6 +1059,8 @@
       "repeatRange": "Choisissez la première et la dernière étape à répéter. La répétition est ajoutée après l’étape affichée.",
       "reverseFinish": "Choisissez les rabats à inverser, puis appuyez sur Entrée.",
       "reverseFinishTouch": "Choisissez les rabats à inverser, puis touchez {{action}}.",
+      "rotate3dLook": "Faites glisser dans le vide pour le regarder sous un autre angle.",
+      "rotate3dTurn": "Faites glisser un anneau, ou saisissez un angle, pour tourner le modèle.",
       "rotateCommit": "Appuyez sur Entrée pour ajouter la rotation.",
       "rotateCommitTouch": "Touchez {{action}} pour ajouter la rotation.",
       "rotateDirection": "Choisissez dans quel sens il tourne.",
