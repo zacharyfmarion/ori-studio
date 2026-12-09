@@ -1,7 +1,7 @@
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { foldOrbitRotation } from '../../../fold/canvas/placed/foldPlacedCamera';
-import { foldRingsDrawn, type FoldRingsDrawn } from '../../../fold/tools/rotate/foldRotateRings';
+import { turnRingsDrawn, type TurnRingsDrawn } from '../../../paper3d/turn/turnRings';
 import { TURN_RINGS, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import { drawFoldRingsHalf, type FoldRingInks } from './FoldRotateRings';
 
@@ -75,7 +75,7 @@ function recorder() {
 }
 
 /** Seen from 25° above the table and 40° round: every ring shows a near and a far half. */
-const drawn = foldRingsDrawn(
+const drawn = turnRingsDrawn(
   CAMERA,
   foldOrbitRotation({ yaw: 0.7, pitch: -Math.PI / 2 + 0.44, roll: 0 }),
   1.12,
@@ -86,7 +86,7 @@ const paint = (
   half: 'near' | 'far',
   focus: { ring: TurnRing; dragging: boolean } | null,
   cssPx = 2,
-  rings: FoldRingsDrawn = drawn
+  rings: TurnRingsDrawn = drawn
 ) => {
   const { context, strokes } = recorder();
   drawFoldRingsHalf(context, rings, half, focus ? { ...focus, x: 0, y: 0 } : null, INKS, cssPx);
@@ -101,7 +101,7 @@ const paint = (
 function segmentsOf(
   strokes: readonly Stroke[],
   ring: TurnRing,
-  rings: FoldRingsDrawn = drawn
+  rings: TurnRingsDrawn = drawn
 ): Set<string> {
   const samples = rings.rings[ring].samples;
   const covered = new Set<string>();
@@ -172,7 +172,7 @@ describe('drawFoldRingsHalf', () => {
   it('draws a lone sample’s segment once: on the half the sample is on, not on both', () => {
     // Near, near, far alone, near, near.
     const samples = [true, true, false, true, true].map((front, i) => ({ x: 10 * i, y: 0, front }));
-    const lone: FoldRingsDrawn = {
+    const lone: TurnRingsDrawn = {
       ...drawn,
       rings: { ...drawn.rings, spin: { frame: drawn.rings.spin.frame, samples } },
     };

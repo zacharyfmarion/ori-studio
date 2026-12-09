@@ -1,28 +1,32 @@
 /**
- * The Rotate tool's rings on a 3D state, on screen (`implementation-plans/fold-3d-hold-still.md`,
+ * The rings a folded model is turned by in 3D, on screen (`implementation-plans/fold-3d-hold-still.md`,
  * section 5, L4, L5): where each ring is drawn in a frame the pane painted,
- * which ring a press grabs, and how far a drag has turned it.
+ * which ring a press grabs, and how far a drag has turned it. Fold's Rotate
+ * tool draws them on a 3D state, and Pose's 3D view on a step's model: they
+ * moved here from Fold's `foldRotateRings.ts` with no logic change, their
+ * names losing Fold's prefix (`implementation-plans/pose-floor-rotation.md`,
+ * section 3, L16).
  *
- * - **Where.** Each ring is a circle of {@link FOLD_RING_RADIUS} times the
+ * - **Where.** Each ring is a circle of {@link TURN_RING_RADIUS} times the
  *   frame's radius about the frame's centre, which the camera turns about,
  *   in the ring's plane ({@link turnRingFrame}), sampled
- *   {@link FOLD_RING_SAMPLES} times and projected through the camera the
+ *   {@link TURN_RING_SAMPLES} times and projected through the camera the
  *   frame was drawn with. The room — the display axes, which the rings
- *   belong to — is seen through the orbit alone (`foldOrbitRotation`), never
+ *   belong to — is seen through the orbit alone (`roomRotation`), never
  *   through the turn the model is shown with, so the rings stay where they
  *   are while the model turns inside them. A sample is on the ring's near
  *   half when it is no farther from the eye than the centre, and a segment
- *   is on the half its first sample is on ({@link isFoldRingSegmentFar}),
+ *   is on the half its first sample is on ({@link isTurnRingSegmentFar}),
  *   both where it is drawn and where it grabs.
  * - **Grab (L4, L5).** A press grabs the ring nearest it within
- *   {@link FOLD_RING_GRAB_PX} CSS px, {@link FOLD_RING_GRAB_TOUCH_PX} for a
- *   finger. A far half scores {@link FOLD_RING_FAR_PX} CSS px more, so a near
+ *   {@link TURN_RING_GRAB_PX} CSS px, {@link TURN_RING_GRAB_TOUCH_PX} for a
+ *   finger. A far half scores {@link TURN_RING_FAR_PX} CSS px more, so a near
  *   half wins a tie; and where the paper covers the press, a far half, drawn
  *   under the paper, is not there to grab. The paper is asked once at most,
  *   and only when a far half would win.
  * - **Drag.** The sweep about the ring's axis, measured where the line of sight
  *   through the pointer meets the ring's plane; a ring seen nearly edge-on
- *   (|eye·axis| < {@link FOLD_RING_GRAZING}) is dragged along its screen
+ *   (|eye·axis| < {@link TURN_RING_GRAZING}) is dragged along its screen
  *   tangent instead, where a plane seen edge-on would measure nothing.
  *
  * Points are in the drawn frame's device px (`CameraUniforms`), which a
@@ -31,30 +35,30 @@
  * Pure.
  */
 import { projectViewPoint, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
-import type { FoldTurn3d } from '../../document/foldSequenceDocument';
-import { applyMat3, cross, dot, type Vec3 } from '../../canvas/placed/foldPlacedCamera';
+import { applyMat3, cross, dot, type Vec3 } from '../roomCamera';
 import {
   TURN_RINGS,
   turnRingFrame,
+  type Turn3d,
   type TurnRing,
   type TurnRingFrame,
-} from '../../../paper3d/turn/turnGimbal';
+} from './turnGimbal';
 
 /** Samples round a ring. */
-export const FOLD_RING_SAMPLES = 144;
+export const TURN_RING_SAMPLES = 144;
 /** A ring's radius, as a share of the frame's: just outside the model at every orbit. */
-export const FOLD_RING_RADIUS = 1.12;
+export const TURN_RING_RADIUS = 1.12;
 /** How near a press must be to a ring to grab it, CSS px: a mouse or a pen (L4). */
-export const FOLD_RING_GRAB_PX = 6;
+export const TURN_RING_GRAB_PX = 6;
 /** The same for a finger (L4). */
-export const FOLD_RING_GRAB_TOUCH_PX = 22;
+export const TURN_RING_GRAB_TOUCH_PX = 22;
 /** What a far half adds to its distance, CSS px: a near half wins a tie (L5). */
-export const FOLD_RING_FAR_PX = 3;
+export const TURN_RING_FAR_PX = 3;
 /** Below this |eye·axis| a ring is seen nearly edge-on, and dragged along its tangent (L5). */
-export const FOLD_RING_GRAZING = 0.22;
+export const TURN_RING_GRAZING = 0.22;
 
 /** A sample of a ring on screen. */
-export interface FoldRingSample {
+export interface TurnRingSample {
   x: number;
   y: number;
   /** On the near half: no farther from the eye than the centre. */
@@ -62,23 +66,23 @@ export interface FoldRingSample {
 }
 
 /** One ring as a frame drew it. */
-export interface FoldRingDrawn {
+export interface TurnRingDrawn {
   frame: TurnRingFrame;
-  /** {@link FOLD_RING_SAMPLES} + 1 samples, the last the first again. */
-  samples: readonly FoldRingSample[];
+  /** {@link TURN_RING_SAMPLES} + 1 samples, the last the first again. */
+  samples: readonly TurnRingSample[];
 }
 
 /** The rings as one painted frame shows them. */
-export interface FoldRingsDrawn {
+export interface TurnRingsDrawn {
   /** The camera the frame was drawn with. */
   camera: CameraUniforms;
-  /** The display axes in view space: the orbit's turn alone (`foldOrbitRotation`). */
+  /** The display axes in view space: the orbit's turn alone (`roomRotation`). */
   room: Mat3;
   /** A ring's radius, in the camera's world units. */
   radius: number;
   /** The fields' turn the rings were drawn for: what nests them. */
-  turn: FoldTurn3d;
-  rings: Readonly<Record<TurnRing, FoldRingDrawn>>;
+  turn: Turn3d;
+  rings: Readonly<Record<TurnRing, TurnRingDrawn>>;
 }
 
 /** A display direction scaled to the ring, in view space. */
@@ -99,17 +103,17 @@ function pointOn(frame: TurnRingFrame, t: number): Vec3 {
 }
 
 /** The rings as a frame drawn with `camera` shows them, for the fields' turn `turn`. */
-export function foldRingsDrawn(
+export function turnRingsDrawn(
   camera: CameraUniforms,
   room: Mat3,
   radius: number,
-  turn: FoldTurn3d
-): FoldRingsDrawn {
-  const ring = (key: TurnRing): FoldRingDrawn => {
+  turn: Turn3d
+): TurnRingsDrawn {
+  const ring = (key: TurnRing): TurnRingDrawn => {
     const frame = turnRingFrame(turn, key);
-    const samples: FoldRingSample[] = [];
-    for (let i = 0; i <= FOLD_RING_SAMPLES; i += 1) {
-      const view = viewOf(room, pointOn(frame, (i / FOLD_RING_SAMPLES) * 2 * Math.PI), radius);
+    const samples: TurnRingSample[] = [];
+    for (let i = 0; i <= TURN_RING_SAMPLES; i += 1) {
+      const view = viewOf(room, pointOn(frame, (i / TURN_RING_SAMPLES) * 2 * Math.PI), radius);
       const [x, y] = projectViewPoint(view, camera);
       samples.push({ x, y, front: view[2] >= -1e-9 * radius });
     }
@@ -130,14 +134,14 @@ export function foldRingsDrawn(
  * near canvases each draw it or not, never both, and a press grabs it as the
  * half it is drawn on.
  */
-export function isFoldRingSegmentFar(samples: readonly FoldRingSample[], i: number): boolean {
+export function isTurnRingSegmentFar(samples: readonly TurnRingSample[], i: number): boolean {
   return !samples[i]!.front;
 }
 
 function distanceToSegment(
   point: readonly [number, number],
-  a: FoldRingSample,
-  b: FoldRingSample
+  a: TurnRingSample,
+  b: TurnRingSample
 ): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -150,7 +154,7 @@ function distanceToSegment(
 }
 
 /** A ring a press grabs, and where on it. */
-export interface FoldRingHit {
+export interface TurnRingHit {
   ring: TurnRing;
   /** The sample the nearest segment starts at. */
   sample: number;
@@ -163,21 +167,21 @@ export interface FoldRingHit {
  * frame's px. `covered` says whether the paper is drawn at `point`: asked once
  * at most, only when a far half would win.
  */
-export function foldRingAt(
-  drawn: FoldRingsDrawn,
+export function turnRingAt(
+  drawn: TurnRingsDrawn,
   point: readonly [number, number],
   grab: number,
   cssPx: number,
   covered: () => boolean
-): FoldRingHit | null {
+): TurnRingHit | null {
   const reach = grab * cssPx;
-  const handicap = FOLD_RING_FAR_PX * cssPx;
+  const handicap = TURN_RING_FAR_PX * cssPx;
   const best = (skipFar: boolean) => {
-    let found: (FoldRingHit & { score: number; far: boolean }) | null = null;
+    let found: (TurnRingHit & { score: number; far: boolean }) | null = null;
     for (const ring of TURN_RINGS) {
       const samples = drawn.rings[ring].samples;
       for (let i = 0; i + 1 < samples.length; i += 1) {
-        const far = isFoldRingSegmentFar(samples, i);
+        const far = isTurnRingSegmentFar(samples, i);
         if (skipFar && far) continue;
         const distance = distanceToSegment(point, samples[i]!, samples[i + 1]!);
         if (distance > reach) continue;
@@ -208,8 +212,8 @@ function rayAt(
 }
 
 /** The angle about a ring's axis of where the line of sight through `point` meets the ring's plane; null edge-on. */
-export function foldRingAngleAt(
-  drawn: Pick<FoldRingsDrawn, 'camera' | 'room'>,
+export function turnRingAngleAt(
+  drawn: Pick<TurnRingsDrawn, 'camera' | 'room'>,
   frame: TurnRingFrame,
   point: readonly [number, number]
 ): number | null {
@@ -233,7 +237,7 @@ function transpose(m: Mat3): Mat3 {
 }
 
 /** A ring in hand: what a drag measures its sweep from. */
-export interface FoldRingDrag {
+export interface TurnRingDrag {
   ring: TurnRing;
   /** The ring's angle when the drag began, degrees. */
   start: number;
@@ -249,12 +253,12 @@ export interface FoldRingDrag {
 }
 
 /** Take a ring in hand at a press that grabbed it. */
-export function foldRingDragStart(
-  drawn: FoldRingsDrawn,
-  hit: FoldRingHit,
+export function turnRingDragStart(
+  drawn: TurnRingsDrawn,
+  hit: TurnRingHit,
   point: readonly [number, number],
   start: number
-): FoldRingDrag {
+): TurnRingDrag {
   const { frame } = drawn.rings[hit.ring];
   const { direction } = rayAt(drawn.camera, point);
   const length = Math.hypot(...direction);
@@ -263,8 +267,8 @@ export function foldRingDragStart(
     direction[1] / length,
     direction[2] / length,
   ]);
-  const grazing = Math.abs(dot(eye, frame.axis)) < FOLD_RING_GRAZING;
-  const angle = grazing ? null : foldRingAngleAt(drawn, frame, point);
+  const grazing = Math.abs(dot(eye, frame.axis)) < TURN_RING_GRAZING;
+  const angle = grazing ? null : turnRingAngleAt(drawn, frame, point);
   const base = {
     ring: hit.ring,
     start,
@@ -275,7 +279,7 @@ export function foldRingDragStart(
   };
   if (angle !== null) return { ...base, plane: { last: angle, swept: 0 }, tangent: null };
   // Edge-on: along the ring's screen tangent at the grab, a thousandth of a radian measured.
-  const grab = pointOn(frame, (hit.sample / FOLD_RING_SAMPLES) * 2 * Math.PI);
+  const grab = pointOn(frame, (hit.sample / TURN_RING_SAMPLES) * 2 * Math.PI);
   const along = cross(frame.axis, grab);
   const step = 1e-3;
   const project = (display: Vec3) =>
@@ -297,12 +301,12 @@ export function foldRingDragStart(
 const DEGREE = Math.PI / 180;
 
 /** The sweep of a drag at `point`, degrees, and the drag carried on to it. */
-export function foldRingDragMove(
-  drag: FoldRingDrag,
+export function turnRingDragMove(
+  drag: TurnRingDrag,
   point: readonly [number, number]
-): { drag: FoldRingDrag; swept: number } {
+): { drag: TurnRingDrag; swept: number } {
   if (drag.plane) {
-    const now = foldRingAngleAt(drag, drag.frame, point);
+    const now = turnRingAngleAt(drag, drag.frame, point);
     if (now === null) return { drag, swept: drag.plane.swept / DEGREE };
     const step = Math.atan2(Math.sin(now - drag.plane.last), Math.cos(now - drag.plane.last));
     const swept = drag.plane.swept + step;

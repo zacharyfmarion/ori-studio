@@ -30,7 +30,7 @@ import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
 import { askedCameras } from '../../../paper3d/askedCameras';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
 import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
-import { foldRingsDrawn, type FoldRingsDrawn } from './foldRotateRings';
+import { turnRingsDrawn, type TurnRingsDrawn } from '../../../paper3d/turn/turnRings';
 
 /** What the rings need of a camera the pane asked for, beyond the camera. */
 interface FoldRingsAsked {
@@ -70,13 +70,13 @@ export interface FoldRingsSource {
   /** The rings are down: nothing asked for is drawn, and nothing is shown. */
   clear: () => void;
   /** The rings as the last frame painted with them shows them; null while none was. */
-  drawn: () => FoldRingsDrawn | null;
+  drawn: () => TurnRingsDrawn | null;
   subscribe: (listener: () => void) => () => void;
 }
 
 export function foldRingsSource(): FoldRingsSource {
   const asks = askedCameras<FoldRingsAsked>();
-  let drawn: FoldRingsDrawn | null = null;
+  let drawn: TurnRingsDrawn | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of listeners) listener();
@@ -95,7 +95,7 @@ export function foldRingsSource(): FoldRingsSource {
         drawn.radius === asked.radius
       )
         return;
-      drawn = foldRingsDrawn(camera, asked.room, asked.radius, asked.turn);
+      drawn = turnRingsDrawn(camera, asked.room, asked.radius, asked.turn);
       tell();
     },
     clear: () => {
@@ -119,7 +119,7 @@ export function foldRingsSource(): FoldRingsSource {
  */
 export interface FoldRingsBinding extends Pick<FoldRingsSource, 'drawn' | 'subscribe'> {
   /** Whether the paper is drawn at `point` of the frame `drawn` was painted for, drawn px (L5). */
-  covered: (drawn: FoldRingsDrawn, point: readonly [number, number]) => boolean;
+  covered: (drawn: TurnRingsDrawn, point: readonly [number, number]) => boolean;
   /** A ring taken in hand: its angle now, degrees, which the drag adds its sweep to. */
   take: (ring: TurnRing) => number;
   /** The ring in hand set to `degrees`. */

@@ -5,12 +5,12 @@ import type {
   FoldRingFocusStore,
 } from '../../../fold/canvas/placed/useFoldRotateRings';
 import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
-import {
-  isFoldRingSegmentFar,
-  type FoldRingSample,
-  type FoldRingsDrawn,
-} from '../../../fold/tools/rotate/foldRotateRings';
 import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
+import {
+  isTurnRingSegmentFar,
+  type TurnRingSample,
+  type TurnRingsDrawn,
+} from '../../../paper3d/turn/turnRings';
 import { useFoldTurnPending } from '../../../fold/tools/rotate/foldTurnPending';
 import { foldRingLabel } from '../../../fold/tools/rotate/rotate3dToolWindow';
 import { formatNumber } from '../../../lib/geometry';
@@ -44,18 +44,18 @@ function inksOf(element: Element): FoldRingInks {
 
 /**
  * One half of a ring, as runs of its polyline: the segments on that half
- * ({@link isFoldRingSegmentFar}, which the grab reads too). Each segment is
+ * ({@link isTurnRingSegmentFar}, which the grab reads too). Each segment is
  * drawn once, by one canvas or the other, so the two halves meet without a gap.
  */
 function strokeRuns(
   context: CanvasRenderingContext2D,
-  samples: readonly FoldRingSample[],
+  samples: readonly TurnRingSample[],
   near: boolean
 ): void {
   context.beginPath();
   let pen = false;
   for (let i = 0; i + 1 < samples.length; i += 1) {
-    if (isFoldRingSegmentFar(samples, i) === near) {
+    if (isTurnRingSegmentFar(samples, i) === near) {
       pen = false;
       continue;
     }
@@ -78,7 +78,7 @@ function strokeRuns(
  */
 export function drawFoldRingsHalf(
   context: CanvasRenderingContext2D,
-  drawn: FoldRingsDrawn,
+  drawn: TurnRingsDrawn,
   half: FoldRingsHalf,
   focus: FoldRingFocus | null,
   inks: FoldRingInks,
@@ -129,7 +129,7 @@ export function drawFoldRingsHalf(
 
 /** What a rings canvas shows: everything {@link drawFoldRingsHalf} draws from, but the theme's inks. */
 interface RingsShown {
-  drawn: FoldRingsDrawn | null;
+  drawn: TurnRingsDrawn | null;
   ring: TurnRing | null;
   dragging: boolean;
   /** The canvas's width on screen, CSS px, which the widths are given in. */

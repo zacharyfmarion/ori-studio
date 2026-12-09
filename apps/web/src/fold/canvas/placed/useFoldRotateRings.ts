@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { foldPointerInDrawnFrame } from './foldPlacedCamera';
 import type { FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
-import {
-  FOLD_RING_GRAB_PX,
-  FOLD_RING_GRAB_TOUCH_PX,
-  foldRingAt,
-  foldRingDragMove,
-  foldRingDragStart,
-  type FoldRingDrag,
-  type FoldRingsDrawn,
-} from '../../tools/rotate/foldRotateRings';
 import { turnSnap, type TurnRing } from '../../../paper3d/turn/turnGimbal';
+import {
+  TURN_RING_GRAB_PX,
+  TURN_RING_GRAB_TOUCH_PX,
+  turnRingAt,
+  turnRingDragMove,
+  turnRingDragStart,
+  type TurnRingDrag,
+  type TurnRingsDrawn,
+} from '../../../paper3d/turn/turnRings';
 import { cancelFoldRingDrag, foldTurnPending } from '../../tools/rotate/foldTurnPending';
 
 /** A pointer gesture the folded pane takes before its own picks and orbit (`PaperPane`'s `gesture`). */
@@ -38,7 +38,7 @@ export interface FoldRingFocusStore {
 
 /** The pointer's place in the frame the rings were drawn in, drawn px, and drawn px per CSS px. */
 function placeIn(
-  drawn: FoldRingsDrawn,
+  drawn: TurnRingsDrawn,
   event: PointerEvent
 ): { point: [number, number]; scale: number; x: number; y: number } | null {
   const box = event.currentTarget.getBoundingClientRect();
@@ -58,8 +58,8 @@ function placeIn(
  * within reach of a ring takes it in hand, and a press that grabs none
  * orbits, as it does with no tool.
  *
- * - **Reach** is decided per press by the pointer's kind: {@link FOLD_RING_GRAB_PX}
- *   for a mouse or a pen, {@link FOLD_RING_GRAB_TOUCH_PX} for a finger (L4).
+ * - **Reach** is decided per press by the pointer's kind: {@link TURN_RING_GRAB_PX}
+ *   for a mouse or a pen, {@link TURN_RING_GRAB_TOUCH_PX} for a finger (L4).
  *   A far half the paper covers does not grab (L5), asked of the paper only
  *   when a far half would win.
  * - **A drag** sets the ring's angle to where it was taken plus the sweep, in
@@ -77,7 +77,7 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
 } {
   const focusRef = useRef<FoldRingFocus | null>(null);
   const listeners = useRef(new Set<() => void>());
-  const dragRef = useRef<{ pointerId: number; ring: TurnRing; drag: FoldRingDrag } | null>(null);
+  const dragRef = useRef<{ pointerId: number; ring: TurnRing; drag: TurnRingDrag } | null>(null);
   const focus = useMemo<FoldRingFocusStore>(() => {
     const store: FoldRingFocusStore = {
       focus: () => focusRef.current,
@@ -125,14 +125,14 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
       event.stopPropagation();
     };
     const reach = (event: PointerEvent) =>
-      event.pointerType === 'touch' ? FOLD_RING_GRAB_TOUCH_PX : FOLD_RING_GRAB_PX;
+      event.pointerType === 'touch' ? TURN_RING_GRAB_TOUCH_PX : TURN_RING_GRAB_PX;
     /** The ring a press at the event would take, and where it is. */
     const hitAt = (event: PointerEvent) => {
       const drawn = binding.drawn();
       if (!drawn) return null;
       const place = placeIn(drawn, event);
       if (!place) return null;
-      const hit = foldRingAt(drawn, place.point, reach(event), place.scale, () =>
+      const hit = turnRingAt(drawn, place.point, reach(event), place.scale, () =>
         binding.covered(drawn, place.point)
       );
       return hit ? { drawn, hit, place } : null;
@@ -159,7 +159,7 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
         dragRef.current = {
           pointerId: event.pointerId,
           ring: hit.ring,
-          drag: foldRingDragStart(drawn, hit, place.point, start),
+          drag: turnRingDragStart(drawn, hit, place.point, start),
         };
         setFocus({ ring: hit.ring, dragging: true, x: place.x, y: place.y });
         return true;
@@ -183,7 +183,7 @@ export function useFoldRotateRings(binding: FoldRingsBinding | null): {
         const drawn = binding.drawn();
         const place = drawn ? placeIn(drawn, event) : null;
         if (!place) return true;
-        const moved = foldRingDragMove(held.drag, place.point);
+        const moved = turnRingDragMove(held.drag, place.point);
         dragRef.current = { ...held, drag: moved.drag };
         binding.turn(held.ring, turnSnap(held.drag.start + moved.swept, event.shiftKey));
         setFocus({ ring: held.ring, dragging: true, x: place.x, y: place.y });

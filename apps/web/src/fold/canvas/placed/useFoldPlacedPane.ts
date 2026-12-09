@@ -60,8 +60,8 @@ import { foldStepLandsAtTurnView, type FoldTurn3d } from '../../document/foldSeq
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { useFoldTools } from '../../tools/foldToolState';
 import { foldRingsSource, type FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
-import { FOLD_RING_RADIUS } from '../../tools/rotate/foldRotateRings';
 import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
+import { TURN_RING_RADIUS } from '../../../paper3d/turn/turnRings';
 import {
   foldPendingTurnOf,
   foldTurnPendingOn,
@@ -910,7 +910,7 @@ export function useFoldPlacedPane(options: {
     const { ringsUp: rings, ringTurn } = live.current;
     if (rings) {
       // The rings sit in the room; the fields' turn nests them (§5).
-      ringsSource.asked(rotation, room, ringTurn, FOLD_RING_RADIUS * meshPivot.radius);
+      ringsSource.asked(rotation, room, ringTurn, TURN_RING_RADIUS * meshPivot.radius);
       ringsAskedRef.current = ringTurn;
     }
     // The floor at the lowest point of the paper as this camera draws it: its orient carries the shown turn (L32).

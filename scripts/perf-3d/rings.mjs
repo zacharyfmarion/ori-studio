@@ -8,7 +8,8 @@
 // pixel is given the ring whose ink it wears (the inks as the page resolves
 // them), and the paper's bitmap says where the paper covers. From those, the
 // points the phase presses and hovers at, chosen to exercise one path of
-// `foldRingAt` (`apps/web/src/fold/tools/rotate/foldRotateRings.ts`) each:
+// `turnRingAt` (`apps/web/src/paper3d/turn/turnRings.ts`; `foldRingAt` in
+// `apps/web/src/fold/tools/rotate/foldRotateRings.ts` before it moved) each:
 //
 // - an empty point, where a press grabs no ring and orbits;
 // - a point on one ring's near half, away from every other ring and from the
@@ -293,7 +294,7 @@ export function ringsLayout(snapshot) {
   }
   if (ring) ring = centred(ring, near, 2 * css);
 
-  // The far-half test's points: one kind each of the paths through `foldRingAt`.
+  // The far-half test's points: one kind each of the paths through `turnRingAt`.
   const clearOf = (p) =>
     grid.nearest(p, CLEAR_CSS * css, (s) => s.ring !== p.ring || s.half !== p.half) === Infinity;
   const candidates = {
