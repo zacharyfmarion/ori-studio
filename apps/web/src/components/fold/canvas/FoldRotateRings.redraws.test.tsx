@@ -8,10 +8,10 @@ import type {
   FoldRingFocusStore,
 } from '../../../fold/canvas/placed/useFoldRotateRings';
 import {
-  foldRingsSource,
-  type FoldRingsBinding,
-  type FoldRingsSource,
-} from '../../../fold/tools/rotate/foldRingsSource';
+  turnRingsSource,
+  type TurnRingsBinding,
+  type TurnRingsSource,
+} from '../../../paper3d/turn/turnRingsSource';
 import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { FoldRotateRingsOver, FoldRotateRingsUnder } from './FoldRotateRings';
 
@@ -144,8 +144,8 @@ function focusStore(): FoldRingFocusStore & { set: (next: FoldRingFocus | null) 
 
 /** The rings as the pane feeds them: asked with each camera, told of each frame painted. */
 function mount() {
-  const source = foldRingsSource();
-  const binding: FoldRingsBinding = {
+  const source = turnRingsSource();
+  const binding: TurnRingsBinding = {
     drawn: source.drawn,
     subscribe: source.subscribe,
     covered: () => false,
@@ -172,7 +172,7 @@ function mount() {
 }
 
 /** A frame painted at `yaw`, asked for with the rings up, as the pane does it. */
-function paintAt(source: FoldRingsSource, yaw: number): void {
+function paintAt(source: TurnRingsSource, yaw: number): void {
   const camera = cameraAt(yaw);
   act(() => {
     source.asked(camera.rotation, foldOrbitRotation({ yaw, pitch: -1, roll: 0 }), TURN_NONE, 1);

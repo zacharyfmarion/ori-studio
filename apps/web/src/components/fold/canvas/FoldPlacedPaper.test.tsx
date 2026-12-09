@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
-import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import type { FloorPlacement } from '../../../paper3d/paperFloor';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
 
@@ -193,7 +193,7 @@ describe('FoldPlacedPaper', () => {
       binding: {
         drawn: () => null,
         subscribe: () => () => undefined,
-      } as unknown as FoldRingsBinding,
+      } as unknown as TurnRingsBinding,
       focus: { focus: () => null, subscribe: () => () => undefined, leave: () => undefined },
       inkKey: '',
     };

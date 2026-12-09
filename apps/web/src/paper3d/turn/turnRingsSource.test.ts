@@ -1,8 +1,8 @@
 import type { CameraUniforms, Mat3 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
-import { IDENTITY, rotationAbout } from '../../canvas/placed/foldPlacedCamera';
-import { foldRingsSource } from './foldRingsSource';
-import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
+import { IDENTITY, rotationAbout } from '../roomCamera';
+import { TURN_NONE } from './turnGimbal';
+import { turnRingsSource } from './turnRingsSource';
 
 const cameraTurned = (angle: number): CameraUniforms => ({
   center: [0, 0, 0],
@@ -19,7 +19,7 @@ const ROOM_B: Mat3 = rotationAbout([1, 0, 0], 0.4);
 
 describe('the rings with each frame painted (section 5)', () => {
   it('draws a frame at the camera it was painted with, from what was asked with that camera', () => {
-    const source = foldRingsSource();
+    const source = turnRingsSource();
     let told = 0;
     source.subscribe(() => {
       told += 1;
@@ -44,7 +44,7 @@ describe('the rings with each frame painted (section 5)', () => {
   });
 
   it('draws no frame of a camera asked for before the rings were up, and nothing once cleared', () => {
-    const source = foldRingsSource();
+    const source = turnRingsSource();
     source.painted(cameraTurned(0.3));
     expect(source.drawn()).toBeNull();
     const camera = cameraTurned(0.3);
@@ -61,7 +61,7 @@ describe('the rings with each frame painted (section 5)', () => {
   });
 
   it('tells no one when a frame would draw the rings as they are: the camera they are at, from an equal ask', () => {
-    const source = foldRingsSource();
+    const source = turnRingsSource();
     let told = 0;
     source.subscribe(() => {
       told += 1;
@@ -90,7 +90,7 @@ describe('the rings with each frame painted (section 5)', () => {
   });
 
   it('draws the frame on screen again when what was asked with its rotation changed, or any of its camera did', () => {
-    const source = foldRingsSource();
+    const source = turnRingsSource();
     let told = 0;
     source.subscribe(() => {
       told += 1;
@@ -123,7 +123,7 @@ describe('the rings with each frame painted (section 5)', () => {
   });
 
   it('matches a painted camera to the one asked for to 1e-12', () => {
-    const source = foldRingsSource();
+    const source = turnRingsSource();
     const camera = cameraTurned(0.5);
     source.asked(camera.rotation, IDENTITY, TURN_NONE, 1);
     const off = (by: number): CameraUniforms => ({

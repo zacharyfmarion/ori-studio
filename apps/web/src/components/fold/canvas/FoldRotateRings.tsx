@@ -4,8 +4,8 @@ import type {
   FoldRingFocus,
   FoldRingFocusStore,
 } from '../../../fold/canvas/placed/useFoldRotateRings';
-import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
 import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import {
   isTurnRingSegmentFar,
   type TurnRingSample,
@@ -155,7 +155,7 @@ function sameRingsShown(a: RingsShown, b: RingsShown): boolean {
 function useRingsCanvas(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   half: FoldRingsHalf,
-  binding: FoldRingsBinding,
+  binding: TurnRingsBinding,
   focus: FoldRingFocusStore,
   inkKey: string
 ): void {
@@ -205,7 +205,7 @@ function useRingsCanvas(
 }
 
 export interface FoldRotateRingsProps {
-  binding: FoldRingsBinding;
+  binding: TurnRingsBinding;
   /** The ring under the pointer or in hand (`useFoldRotateRings`). */
   focus: FoldRingFocusStore;
   /** Theme colours are DOM-resolved; they are read again when this changes. */

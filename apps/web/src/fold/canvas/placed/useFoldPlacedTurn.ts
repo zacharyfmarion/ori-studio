@@ -10,7 +10,7 @@ import { multiplyMat3, type CameraUniforms, type Mat3 } from '@treemaker/origami
 import { countUprightSet } from '../../../lib/uprightFeedback';
 import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldTurn3d } from '../../document/foldSequenceDocument';
-import type { FoldRingsBinding, FoldRingsSource } from '../../tools/rotate/foldRingsSource';
+import type { TurnRingsBinding, TurnRingsSource } from '../../../paper3d/turn/turnRingsSource';
 import { applyFoldTurn, canApplyFoldTurn } from '../../tools/rotate/foldTurnCommit';
 import { TURN_NONE, isTurnZero, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import {
@@ -68,7 +68,7 @@ export interface FoldPlacedTurn {
   /** The pending turn on the picture shown, while Rotate is in hand; null otherwise. */
   pending: FoldTurnPendingState | null;
   /** The rings' binding while they are offered; null otherwise. Stable while they are up. */
-  rings: FoldRingsBinding | null;
+  rings: TurnRingsBinding | null;
   /** The 3D window's view of the turn, while Rotate is in hand on a 3D state; null otherwise. */
   window: FoldPlacedTurnWindow | null;
   /**
@@ -126,7 +126,7 @@ export function useFoldPlacedTurn(options: {
   /** Whether the paper is drawn at `point` of a frame drawn with `camera`, drawn px (L5). */
   covered: (camera: CameraUniforms, point: readonly [number, number]) => boolean;
   /** The rings' frames, as the pane paints them. */
-  source: FoldRingsSource;
+  source: TurnRingsSource;
   readOnly: boolean;
 }): FoldPlacedTurn {
   const { rotating, offered, picture, orbit, settle, source } = options;
@@ -245,7 +245,7 @@ export function useFoldPlacedTurn(options: {
   useEffect(() => {
     if (!offered) source.clear();
   }, [offered, source]);
-  const rings = useMemo<FoldRingsBinding | null>(() => {
+  const rings = useMemo<TurnRingsBinding | null>(() => {
     if (!offered) return null;
     const shownNow = () => live.current.picture;
     return {

@@ -59,9 +59,9 @@ import {
 import { foldStepLandsAtTurnView, type FoldTurn3d } from '../../document/foldSequenceDocument';
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { useFoldTools } from '../../tools/foldToolState';
-import { foldRingsSource, type FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
 import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { TURN_RING_RADIUS } from '../../../paper3d/turn/turnRings';
+import { turnRingsSource, type TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import {
   foldPendingTurnOf,
   foldTurnPendingOn,
@@ -262,7 +262,7 @@ export interface FoldPlacedPane {
    * section 5), while its own picture is up and the camera has settled into
    * 3D; null otherwise.
    */
-  rings: FoldRingsBinding | null;
+  rings: TurnRingsBinding | null;
   /** What the 3D Rotate window shows and sets, while Rotate is in hand on a 3D state; null otherwise. */
   turnWindow: FoldPlacedTurnWindow | null;
 }
@@ -699,7 +699,7 @@ export function useFoldPlacedPane(options: {
   // the simulator's worker is started only for a 3D state, never for flat folding.
   const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
   /** The Rotate tool's rings as each frame on screen shows them: told every camera asked for and painted. */
-  const ringsSource = useMemo(() => foldRingsSource(), []);
+  const ringsSource = useMemo(() => turnRingsSource(), []);
   /** The fields' turn the rings were last asked with: a commit that brings another asks them again. */
   const ringsAskedRef = useRef<FoldTurn3d | null>(null);
   /** The floor (L31) as each frame on screen shows it: told, as the rings are, every camera asked for and painted. */

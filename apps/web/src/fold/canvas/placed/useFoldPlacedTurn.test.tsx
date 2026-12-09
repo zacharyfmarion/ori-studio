@@ -17,7 +17,7 @@ import { ANALYTICS_EVENTS } from '../../../analytics/events';
 import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
 import type { FoldCommitOutcome } from '../../session/foldSession';
-import { foldRingsSource } from '../../tools/rotate/foldRingsSource';
+import { turnRingsSource } from '../../../paper3d/turn/turnRingsSource';
 import { TURN_NONE, pendingTurnRotation } from '../../../paper3d/turn/turnGimbal';
 import {
   appliedFoldTurn,
@@ -101,7 +101,7 @@ function options(orbit: OrbitCamera, extra: Partial<Options> = {}): Options {
     frame: () => ({ home: HOME, kernel: KERNEL }),
     settle: vi.fn(),
     covered: () => false,
-    source: foldRingsSource(),
+    source: turnRingsSource(),
     readOnly: false,
     ...extra,
   };

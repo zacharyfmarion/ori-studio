@@ -13,7 +13,7 @@ import { FoldPlacedPaper } from './FoldPlacedPaper';
 import { FoldRotateRingsOver } from './FoldRotateRings';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import { useFoldRotateRings } from '../../../fold/canvas/placed/useFoldRotateRings';
-import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import { foldPlacedCpuFaceInks } from '../../../fold/canvas/placed/foldPlacedCpuScene';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
@@ -147,7 +147,7 @@ export interface FoldPaneProps {
      * are up: drawn about the model, and taken in hand before the pane's own
      * picks and orbit.
      */
-    rings?: FoldRingsBinding | null;
+    rings?: TurnRingsBinding | null;
     chrome?: ReactNode;
   };
 }

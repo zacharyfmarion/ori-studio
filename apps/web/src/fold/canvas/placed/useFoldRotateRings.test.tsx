@@ -3,9 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
-import type { FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
 import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { turnRingsDrawn } from '../../../paper3d/turn/turnRings';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import {
   cancelFoldRingDrag,
   dropFoldTurn,
@@ -50,7 +50,7 @@ function onCircle(degrees: number, out = 0): [number, number] {
 }
 
 /** The pending turn's store, as the pane binds the rings to it. */
-function binding(): FoldRingsBinding & { turned: ReturnType<typeof vi.fn> } {
+function binding(): TurnRingsBinding & { turned: ReturnType<typeof vi.fn> } {
   const turned = vi.fn((ring: 'frontBack' | 'leftRight' | 'spin', degrees: number) =>
     setFoldTurnRing(PICTURE, ring, degrees, 'rings')
   );
@@ -104,7 +104,7 @@ let host: HTMLDivElement;
 let root: Root;
 let rings: ReturnType<typeof useFoldRotateRings>;
 
-function Harness({ bound }: { bound: FoldRingsBinding | null }) {
+function Harness({ bound }: { bound: TurnRingsBinding | null }) {
   const value = useFoldRotateRings(bound);
   useEffect(() => {
     rings = value;
@@ -112,7 +112,7 @@ function Harness({ bound }: { bound: FoldRingsBinding | null }) {
   return null;
 }
 
-const mount = (bound: FoldRingsBinding | null) => act(() => root.render(<Harness bound={bound} />));
+const mount = (bound: TurnRingsBinding | null) => act(() => root.render(<Harness bound={bound} />));
 
 beforeEach(() => {
   host = document.createElement('div');

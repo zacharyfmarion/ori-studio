@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, type PointerEvent } from 'react';
 import { foldPointerInDrawnFrame } from './foldPlacedCamera';
-import type { FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
 import { turnSnap, type TurnRing } from '../../../paper3d/turn/turnGimbal';
 import {
   TURN_RING_GRAB_PX,
@@ -11,6 +10,7 @@ import {
   type TurnRingDrag,
   type TurnRingsDrawn,
 } from '../../../paper3d/turn/turnRings';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import { cancelFoldRingDrag, foldTurnPending } from '../../tools/rotate/foldTurnPending';
 
 /** A pointer gesture the folded pane takes before its own picks and orbit (`PaperPane`'s `gesture`). */
@@ -71,7 +71,7 @@ function placeIn(
  *
  * Null `binding`, no rings: no gesture.
  */
-export function useFoldRotateRings(binding: FoldRingsBinding | null): {
+export function useFoldRotateRings(binding: TurnRingsBinding | null): {
   gesture: FoldPaneGesture | undefined;
   focus: FoldRingFocusStore;
 } {
