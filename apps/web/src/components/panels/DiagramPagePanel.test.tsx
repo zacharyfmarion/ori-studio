@@ -819,13 +819,28 @@ describe('DiagramPagePanel › Packing', () => {
     ]);
   });
 
-  it('places a new diagram’s step numbers by the drawing, and puts them at the corner in one undo step and one count, every page kept', async () => {
+  /** The Step numbers dropdown, and a pick from it as the keyboard makes one, its options as listed. */
+  const stepNumbers = () =>
+    host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Step numbers"]')!;
+  const pickStepNumbers = async (name: string) => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const enter = (element: HTMLElement) =>
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    act(() => enter(stepNumbers()));
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    await act(async () => enter(options.find((option) => option.textContent === name)!));
+    return options.map((option) => option.textContent);
+  };
+
+  it('places a new diagram’s step numbers by the drawing, and puts them at the corner from its dropdown in one undo step and one count, every page kept', async () => {
     expect(state().diagram?.page.stepNumbers).toBe('ink');
-    expect(segment('Step numbers', 'By drawing').getAttribute('aria-pressed')).toBe('true');
+    expect(stepNumbers().textContent).toContain('By drawing');
     adoptPacking();
     const held = stored();
     const past = state().diagramHistory.past.length;
-    await act(async () => segment('Step numbers', 'At corner').click());
+    expect(await pickStepNumbers('At corner')).toEqual(['At corner', 'By drawing']);
     expect(state().diagram?.page.stepNumbers).toBe('box');
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
@@ -833,9 +848,20 @@ describe('DiagramPagePanel › Packing', () => {
     });
     // No part of a page's structure: every page keeps its layout.
     expect(stored()).toEqual(held);
-    expect(segment('Step numbers', 'At corner').getAttribute('aria-pressed')).toBe('true');
+    expect(stepNumbers().textContent).toContain('At corner');
     act(() => useWorkspaceStore.getState().undoDiagram());
     expect(state().diagram?.page.stepNumbers).toBe('ink');
+  });
+
+  it('makes the diagram when there is none yet, as every page setting does', async () => {
+    act(() => useWorkspaceStore.setState(initialState, true));
+    expect(state().diagram).toBeNull();
+    expect(stepNumbers().textContent).toContain('By drawing');
+    await pickStepNumbers('At corner');
+    expect(state().diagram?.page.stepNumbers).toBe('box');
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
+      stepNumbers: 'box',
+    });
   });
 
   it('re-packs the current page, or every page, each one undo step and one count', () => {
@@ -881,7 +907,7 @@ describe('DiagramPagePanel › Packing', () => {
     expect(button('Re-pack All Pages')?.disabled).toBe(true);
     act(() => segment('Bands', '5').click());
     expect(state().diagram?.page.flowBands).toBe('auto');
-    expect((segment('Step numbers', 'At corner') as HTMLButtonElement).disabled).toBe(true);
+    expect(stepNumbers().disabled).toBe(true);
     expect(analytics.trackDiagramPageSetupChanged).not.toHaveBeenCalled();
   });
 });

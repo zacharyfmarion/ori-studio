@@ -35,30 +35,35 @@ export function setPageSetting(patch: Partial<DiagramPageSetup>, setting: Diagra
  * number a hand moved stays where it is (`stepNumberSwitch.ts`). Its spot
  * under each rule is laid out with the diagram's fonts, loaded first where a
  * number was moved; without them it is switched all the same, and a moved
- * number keeps its offset from the new spot.
+ * number keeps its offset from the new spot. With no diagram yet the store
+ * makes one, as it does for every page setting.
  */
 export async function setStepNumbers(rule: DiagramStepNumberPlace): Promise<void> {
   const loaded = useWorkspaceStore.getState().diagram;
-  if (!loaded || loaded.page.stepNumbers === rule) return;
-  const moved = stepsOf(loaded).some((step) => step.place?.number !== undefined);
-  const fonts = moved
-    ? await loadDiagramFonts(diagramFontTexts(loaded), loaded.hanStyle, browserFontSource).catch(
-        (error: unknown) => {
-          reportError(error, { surface: 'diagram:step-numbers' });
-          return null;
-        }
-      )
-    : null;
+  if (loaded?.page.stepNumbers === rule) return;
+  const moved = loaded !== null && stepsOf(loaded).some((step) => step.place?.number !== undefined);
+  const fonts =
+    loaded && moved
+      ? await loadDiagramFonts(diagramFontTexts(loaded), loaded.hanStyle, browserFontSource).catch(
+          (error: unknown) => {
+            reportError(error, { surface: 'diagram:step-numbers' });
+            return null;
+          }
+        )
+      : null;
   // The diagram as it is now, the fonts in hand: laid out and committed in one go, so no edit falls between.
   const document = useWorkspaceStore.getState().diagram;
-  if (!document) return;
-  const offsets = fonts
-    ? keptNumberOffsets(
-        document,
-        rule,
-        fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, document.hanStyle)
-      )
-    : new Map<string, [number, number] | null>();
+  const offsets =
+    fonts && document
+      ? keptNumberOffsets(
+          document,
+          rule,
+          fontTextSetter(
+            (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+            document.hanStyle
+          )
+        )
+      : new Map<string, [number, number] | null>();
   if (useWorkspaceStore.getState().setDiagramStepNumbers(rule, offsets)) {
     trackDiagramPageSetupChanged('step_numbers', { stepNumbers: rule });
   }

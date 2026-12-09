@@ -10,7 +10,7 @@ import {
 import { useDiagramPageActions } from '../../diagram/pages/useDiagramPageActions';
 import { Button } from '../ui/Button';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
-import { SegmentedRow, SliderRow, ToggleRow } from '../ui/fieldRows';
+import { SegmentedRow, SelectRow, SliderRow, ToggleRow } from '../ui/fieldRows';
 import styles from './DiagramPagePacking.module.css';
 
 /**
@@ -139,7 +139,7 @@ export function DiagramPagePacking({
           'How closely each page keeps to the size the page before it prints its steps at. Higher keeps the steps one size from page to page; lower lets each page fill itself.'
         )
       )}
-      <SegmentedRow
+      <SelectRow
         label={t('panels:diagram.packing.stepNumbers', 'Step numbers')}
         help={t(
           'panels:diagram.packing.stepNumbersHelp',
