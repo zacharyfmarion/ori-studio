@@ -655,15 +655,15 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
 
 #### Agent A — the floor's extraction (0.5–0.75 agent-days)
 
-- [ ] `paper3d/roomCamera.ts`: the helpers from `foldPlacedCamera.ts` (section 3), re-exported there under their old names. No logic change.
-- [ ] `paper3d/askedCameras.ts` from `foldAskedCameras.ts`; `foldFloorSource` and `foldRingsSource` import it from there.
-- [ ] `paper3d/paperFloor.ts` from `foldFloor.ts`, with unprefixed names. Its tests move, except those needing Fold's frames, which stay in `fold/` and import it.
-- [ ] `paper3d/posedMesh.ts` from `foldPosedMesh`, re-exported from `foldPlacedSpread.ts` (the bench's `setup.mjs:75` keeps working).
-- [ ] `components/paper/PaperFloor.tsx` with its module, from `FoldFloor`. `ground="pane"` is the only look, and `data-fold-floor*` is kept. `FoldPlacedPaper.tsx:64` and `FoldPane.tsx:245` mount it.
-- [ ] `posedSpatialMesh` calls `posedMesh`, in its own commit, with a byte-for-byte test (L21).
-- [ ] Lint: the paper3d boundary gains `fold`, `diagram` and `components`; `components/paper` bans `fold/` and `components/fold/` (L17).
-- [ ] The pointer in `implementation-plans/fold-3d-hold-still.md` at L34 and :793.
-- [ ] Each move is a commit of its own. Lint, typecheck and the moved tests pass. Push `claude/pose-floor-rotation-a`.
+- [x] `paper3d/roomCamera.ts`: the helpers from `foldPlacedCamera.ts` (section 3), re-exported there under their old names. No logic change. bc5648697; the bench reads `FACE_ON` in either file (`scripts/perf-3d/lib.mjs`, with a test of both layouts).
+- [x] `paper3d/askedCameras.ts` from `foldAskedCameras.ts`; `foldFloorSource` and `foldRingsSource` import it from there. ad55408f7; the floor's source is `paperFloorSource` since the next commit.
+- [x] `paper3d/paperFloor.ts` from `foldFloor.ts`, with unprefixed names. Its tests move, except those needing Fold's frames, which stay in `fold/` and import it. fb5573887: the source's 3 tests moved to `paperFloor.test.ts`; the 8 in Fold's frames stay in `fold/canvas/placed/foldFloor.test.ts`, sharing `paperFloor.testSupport.ts`'s cameras.
+- [x] `paper3d/posedMesh.ts` from `foldPosedMesh`, re-exported from `foldPlacedSpread.ts` (the bench's `setup.mjs:75` keeps working). 241c66cf8; the bench's entry bundles with all 54 of its exports.
+- [x] `components/paper/PaperFloor.tsx` with its module, from `FoldFloor`. `ground="pane"` is the only look, and `data-fold-floor*` is kept. `FoldPlacedPaper.tsx:64` and `FoldPane.tsx:245` mount it. 697f09773; on `raise-flap-3d` at the default camera the floor's placement, the paper and the floor-hidden pane match `pose-base-dist` in every run, and a pair matches at threshold 0, though the floor's rim rasterizes up to 2 levels differently from run to run on either build.
+- [x] `posedSpatialMesh` calls `posedMesh`, in its own commit, with a byte-for-byte test (L21). d35a7372c: two fixtures at four amounts, and the test passes on the code before the change too.
+- [x] Lint: the paper3d boundary gains `fold`, `diagram` and `components`; `components/paper` bans `fold/` and `components/fold/` (L17). fe3913028: 33 import probes behave as meant, `diagram/fold/` stays open to `components/paper`, and both folders lint clean.
+- [x] The pointer in `implementation-plans/fold-3d-hold-still.md` at L34 and :793. 8f0b5a2c9, one sentence appended to each of the two lines.
+- [x] Each move is a commit of its own. Lint, typecheck and the moved tests pass. Push `claude/pose-floor-rotation-a`. Typecheck and eslint clean; vitest 2073 passed and 3 skipped in 165 files over the five folders, and 87 in `fold/tools/rotate` and `styles`; `test:scripts` 137 of 137; `format:check` clean.
 
 #### Agent B — the floor in Pose (0.75–1.25 agent-days, on A's head)
 
