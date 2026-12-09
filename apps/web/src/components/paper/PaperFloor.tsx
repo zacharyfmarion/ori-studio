@@ -12,7 +12,8 @@ export const PAPER_FLOOR_SIDE = 1024;
  *   filled with the ground's colour and the disc's rim fading into it.
  * - `'stage'`: a stage the floor lies on (Pose's 3D view), white or
  *   `--bg-secondary` whatever the theme. No ground and no fill: a grid in an
- *   ink of its own, its rim faded to transparent.
+ *   ink of its own, its rim faded to transparent, and drawn on to the stage's
+ *   edges where the stage runs on past the view (under Pose's toolbar).
  */
 export type PaperFloorGround = 'pane' | 'stage';
 

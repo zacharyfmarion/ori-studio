@@ -11,7 +11,9 @@
  *   white under a step with a picture whatever the theme, and
  *   `--bg-secondary` under one without. So it has no ground and no fill, a
  *   grid in an ink of its own that reads on any of those, and its edge faded
- *   out by a mask rather than painted in a colour.
+ *   out by a mask rather than painted in a colour. The stage runs on past
+ *   the floor's box, which is the view's: the floor runs on with it, to the
+ *   stage's own edges.
  */
 .floor {
   position: absolute;
@@ -22,6 +24,17 @@
 
 .floor[data-ground='pane'] {
   background: var(--bg-primary);
+}
+
+/*
+ * Its box stays the view's, the frame its square is placed in, but nothing
+ * clips the square to it: Pose's stage runs on under the toolbar at its foot,
+ * and clips the floor at its own edges, as Fold's pane clips its floor at the
+ * pane's. Cut at the view's foot, the floor would end in a hard line across
+ * the stage. The toolbar, later on the stage, still paints over it.
+ */
+.floor[data-ground='stage'] {
+  overflow: visible;
 }
 
 .plane {
