@@ -1954,6 +1954,7 @@
         "menu": "3D-Ansicht",
         "reset": "Ansicht zurücksetzen",
         "resetTitle": "Zurück zur eigenen Ansicht des Schritts, zur zuletzt aufgestellten Klappe geneigt",
+        "resetTurnTitle": "Zurück zur eigenen Ansicht des gedrehten Modells, von vorn und von oben",
         "top": "Draufsicht",
         "topTitle": "Das Modell von oben ansehen, wie der Schritt es zeigt"
       },

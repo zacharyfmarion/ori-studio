@@ -2025,6 +2025,7 @@
         "menu": "Vista 3D",
         "reset": "Restablecer vista",
         "resetTitle": "Volver a la vista propia del paso, inclinada hacia su última solapa levantada",
+        "resetTurnTitle": "Volver a la vista propia del modelo girado, de frente y desde arriba",
         "top": "Vista superior",
         "topTitle": "Mirar el modelo desde arriba, tal como lo muestra el paso"
       },

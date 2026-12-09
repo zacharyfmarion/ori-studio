@@ -858,6 +858,41 @@ describe('useFoldPlacedPane', () => {
         sameEye(foldOrbitOf('fold-test'), d9);
       });
 
+      it('says on the verbs the ⋯ menu is built from where Reset view goes: the turn view at a 3D turn’s state and while a turn is pending, D9’s view again after Cancel (L28)', () => {
+        session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
+        const { result, rerender } = render({ view: turnedView(), flat: null });
+        /** The registered verbs' answer; the canvas builds the menu's rows from the same verbs. */
+        const toTurnView = () => {
+          expect(result.current!.verbs).toBe(foldViewVerbs());
+          return foldViewVerbs()!.resetsToTurnView;
+        };
+        expect(toTurnView()).toBe(true);
+
+        // s1 raised a flap: D9's view, Rotate in hand or not.
+        const shown = view('s1', '3d');
+        rerender({ view: shown, flat: null });
+        expect(toTurnView()).toBe(false);
+        act(() => foldTools().selectTool('rotate'));
+        expect(toTurnView()).toBe(false);
+
+        // A turn pending there, from the fields, then a Set upright press: the turn view until each Cancel.
+        const picture = { sequence: 'fold-test', cursor: 's1', summary: shown.summary! };
+        act(() => setFoldTurnRing(picture, 'frontBack', 20, 'fields'));
+        expect(toTurnView()).toBe(true);
+        act(() => {
+          expect(foldTurnVerbs()!.cancel()).toBe(true);
+        });
+        expect(toTurnView()).toBe(false);
+        act(() => {
+          expect(foldTurnVerbs()!.setUpright()).toBe(true);
+        });
+        expect(toTurnView()).toBe(true);
+        act(() => {
+          expect(foldTurnVerbs()!.cancel()).toBe(true);
+        });
+        expect(toTurnView()).toBe(false);
+      });
+
       it('Undo right after a turn applied after a Set upright press puts the eye back where it was; not once the user moved it', () => {
         session.snapshot = { sequence: { steps: [STEPS[0]!, TURNED] }, nodes: new Map() };
         const { result, rerender } = render({ view: view('s1', '3d'), flat: null });

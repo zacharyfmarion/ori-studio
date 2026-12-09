@@ -485,6 +485,9 @@ export function useFoldPlacedPane(options: {
       ),
     [atTurnView, scene3d, home, report]
   );
+  // Where Reset view goes (L28): the turn view at a state a 3D turn landed, and while a turn is pending (after a
+  // Set upright press, the new upright from the front); the state's default view otherwise. The ⋯ menu says which.
+  const resetsToTurnView = atTurnView || pendingTurn !== null;
   // The last flat picture shown, for the crossfade into 3D.
   const lastFlat = useLastPresent<PaperScene>(on ? null : flatScene);
 
@@ -539,6 +542,7 @@ export function useFoldPlacedPane(options: {
     kernel,
     pivot,
     defaultView,
+    resetsToTurnView,
     sequenceId,
     on,
     flatShown,
@@ -549,8 +553,7 @@ export function useFoldPlacedPane(options: {
     style,
     built,
     scene3d,
-    // The turn composed into the camera; the fields' turn, which nests the rings; and whether they are up.
-    pendingTurn,
+    // The fields' turn, which nests the rings, and whether they are up.
     ringTurn,
     ringsUp,
   };
@@ -1413,20 +1416,21 @@ export function useFoldPlacedPane(options: {
               return true;
             },
             resetView: () => {
-              // While a 3D turn is pending the turn view, the new upright from the front after a Set upright
-              // press (L28); the state's own default view otherwise, the turn view for one a 3D turn landed.
+              // The turn view, or the state's own default view: by the answer the ⋯ menu's title gives (L28).
               const {
-                pendingTurn: turned,
+                resetsToTurnView: toTurnView,
                 defaultView: stateView,
                 orient: shownOrient,
               } = live.current;
-              orbit.turnTo(foldOrbitView(turned ? FOLD_TURN_VIEW : stateView, shownOrient));
+              orbit.turnTo(foldOrbitView(toTurnView ? FOLD_TURN_VIEW : stateView, shownOrient));
               return true;
             },
+            // Fixed for these verbs: new ones are made when it changes, so the menu built from them is current.
+            resetsToTurnView,
             facePaper,
           }
         : null,
-    [viewing3d, orbit, facePaper]
+    [viewing3d, orbit, facePaper, resetsToTurnView]
   );
   useEffect(() => (verbs ? registerFoldViewVerbs(verbs) : undefined), [verbs]);
 

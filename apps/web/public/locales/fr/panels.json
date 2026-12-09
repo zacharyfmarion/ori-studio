@@ -2025,6 +2025,7 @@
         "menu": "Vue 3D",
         "reset": "Réinitialiser la vue",
         "resetTitle": "Revenir à la vue propre à l’étape, inclinée vers son dernier rabat relevé",
+        "resetTurnTitle": "Revenir à la vue propre au modèle tourné, de face et d’en haut",
         "top": "Vue de dessus",
         "topTitle": "Regarder le modèle d’en haut, tel que l’étape le montre"
       },

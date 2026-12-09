@@ -11,12 +11,13 @@ import {
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 
-function views(): FoldViewVerbs & { calls: string[] } {
+function views(resetsToTurnView = false): FoldViewVerbs & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
     topView: () => (calls.push('top'), true),
     resetView: () => (calls.push('reset'), true),
+    resetsToTurnView,
     facePaper: () => (calls.push('face'), true),
   };
 }
@@ -40,6 +41,14 @@ describe('the 3D view verbs', () => {
     ]);
     for (const action of actions) action.run();
     expect(verbs.calls).toEqual(['top', 'reset', 'face']);
+  });
+
+  it('title Reset view by where it goes: the step’s own view, or the turned model’s from the front (L28)', () => {
+    const title = (resetsToTurnView: boolean) =>
+      foldViewActions(t, views(resetsToTurnView)).find((action) => action.id === 'reset-view')!
+        .title;
+    expect(title(false)).toBe('Tilt back to the step’s own view, toward its newest raised flap');
+    expect(title(true)).toBe('Tilt back to the turned model’s own view, from the front and above');
   });
 });
 

@@ -1954,6 +1954,7 @@
         "menu": "3D view",
         "reset": "Reset view",
         "resetTitle": "Tilt back to the step’s own view, toward its newest raised flap",
+        "resetTurnTitle": "Tilt back to the turned model’s own view, from the front and above",
         "top": "Top view",
         "topTitle": "Look straight down at the model, as the step shows it"
       },

@@ -14,8 +14,18 @@ import type { TFunction } from 'i18next';
 export interface FoldViewVerbs {
   /** Look straight down at the step's face-on view: the cube's Top. */
   topView: () => boolean;
-  /** Back to the state's default view, the tilt the pane first turned to (D9). */
+  /**
+   * Back to the state's default view, the tilt the pane first turned to (D9);
+   * while a 3D turn is pending, the turn view (L28).
+   */
   resetView: () => boolean;
+  /**
+   * Whether Reset view goes to the turn view (`FOLD_TURN_VIEW`), not D9's: at
+   * a state a 3D turn landed, and while a turn is pending (L28). `resetView`
+   * goes by the same answer. The pane makes new verbs whenever it changes, so
+   * the ⋯ menu's rows, built from them, say where Reset view goes.
+   */
+  readonly resetsToTurnView: boolean;
   /** Turn to look straight at the paper under the pointer. */
   facePaper: () => boolean;
 }
@@ -43,7 +53,10 @@ export interface FoldViewAction {
   run: () => void;
 }
 
-/** The ⋯ menu's 3D view rows, in their order: Top view, Reset view, Face this paper. */
+/**
+ * The ⋯ menu's 3D view rows, in their order: Top view, Reset view, Face this
+ * paper. Reset view's title says where it goes (`resetsToTurnView`).
+ */
 export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAction[] {
   return [
     {
@@ -58,10 +71,15 @@ export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAct
     {
       id: 'reset-view',
       label: t('panels:fold.canvas.view3d.reset', 'Reset view'),
-      title: t(
-        'panels:fold.canvas.view3d.resetTitle',
-        'Tilt back to the step’s own view, toward its newest raised flap'
-      ),
+      title: verbs.resetsToTurnView
+        ? t(
+            'panels:fold.canvas.view3d.resetTurnTitle',
+            'Tilt back to the turned model’s own view, from the front and above'
+          )
+        : t(
+            'panels:fold.canvas.view3d.resetTitle',
+            'Tilt back to the step’s own view, toward its newest raised flap'
+          ),
       run: () => void verbs.resetView(),
     },
     {

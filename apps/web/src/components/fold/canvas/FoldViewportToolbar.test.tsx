@@ -72,6 +72,7 @@ describe('FoldViewportToolbar', () => {
     const verbs = {
       topView: vi.fn(() => true),
       resetView: vi.fn(() => true),
+      resetsToTurnView: false,
       facePaper: vi.fn(() => true),
     };
     const t = i18n.t.bind(i18n);
