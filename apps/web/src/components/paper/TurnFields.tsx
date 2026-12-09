@@ -2,13 +2,13 @@ import { useId } from 'react';
 import type { TurnControls, TurnField } from '../../paper3d/turn/turnFields';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberField } from '../ui/NumberField';
-import { TurnRingSwatch } from '../paper/TurnRings';
-import styles from './FoldRotate3dFields.module.css';
+import { TurnRingSwatch } from './TurnRings';
+import styles from './TurnFields.module.css';
 
 /** Room for a signed three-digit angle, so a field keeps one width from 0 to −180. */
 const ANGLE_CHARS = 4;
 
-function FoldRotate3dFieldRow({ field, disabled }: { field: TurnField; disabled: boolean }) {
+function TurnFieldRow({ field, disabled }: { field: TurnField; disabled: boolean }) {
   const inputId = useId();
   return (
     <FieldRow
@@ -41,17 +41,20 @@ function FoldRotate3dFieldRow({ field, disabled }: { field: TurnField; disabled:
 }
 
 /**
- * The Rotate window's fields on a 3D state (`implementation-plans/fold-3d-hold-still.md`,
- * section 5): Tilt front/back, Tilt left/right and Spin, each in its ring's
- * colour, stepping by a degree and by 15° with Shift. A field commits as
- * every `NumberField` does — on Enter, a blur or a step — and Enter there
- * settles the field, never adds the turn.
+ * The turn's fields (`implementation-plans/fold-3d-hold-still.md`, section 5):
+ * Tilt front/back, Tilt left/right and Spin, each in its ring's colour,
+ * stepping by a degree and by 15° with Shift. A field commits as every
+ * `NumberField` does — on Enter, a blur or a step — and Enter there settles
+ * the field, never adds the turn. Fold's 3D Rotate window shows them; they
+ * moved out of Fold (`FoldRotate3dFields`) with no logic change, so Pose's
+ * Step pane shows the same (`implementation-plans/pose-floor-rotation.md`,
+ * section 3). `data-fold-rotate-3d` keeps its name (L16).
  */
-export function FoldRotate3dFields({ controls }: { controls: TurnControls }) {
+export function TurnFields({ controls }: { controls: TurnControls }) {
   return (
     <div className={styles.fields} data-fold-rotate-3d="">
       {controls.fields.map((field) => (
-        <FoldRotate3dFieldRow key={field.ring} field={field} disabled={controls.disabled} />
+        <TurnFieldRow key={field.ring} field={field} disabled={controls.disabled} />
       ))}
     </div>
   );
