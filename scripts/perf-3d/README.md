@@ -154,8 +154,12 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
 ### Pixels
 
 Every run saves the 3D layer's bitmap at the 12 fixed cameras (see Cameras
-below) and the Diagram's stored Pose picture after a fixed drag from the view
-cube's Front, as the Steps view paints it. Diff two runs of one engine:
+below), and two pictures after a fixed drag from the view cube's Front: the
+Diagram's stored Pose picture, as the Steps view paints it
+(`diagram-pose-picture.png`), and Pose's own canvas at the end of the drag
+(`diagram-pose-canvas.png`). The drag goes down the stage, so the eye rises
+0.32 rad above the table and Pose's floor is in view through it (Pose's floor,
+below). Diff two runs of one engine:
 
 ```sh
 $NODE scripts/perf-3d/pixels.mjs artifacts/perf/<base>/chromium/<model>/run-1 artifacts/perf/<after>/chromium/<model>/run-1 --expect same --out artifacts/perf/<after>/diff-chromium
@@ -208,6 +212,29 @@ control, came out the same in Chromium.
 The 3D layer at the 12 cameras came out the same in Chromium and WebKit here;
 the stored Pose picture did not (5.7% of its pixels), so diff within one
 engine.
+
+### Pose's floor
+
+Pose's 3D view lays Fold's floor on its stage, under the canvas
+(`implementation-plans/pose-floor-rotation.md`, section 4). It is a layer on
+the page and nothing else, so neither Pose picture has it: both compare,
+`--expect same`, with a build that has no floor, when both runs come from
+this version of the bench. The drag went up the stage before it, which took
+the eye under the table, where no floor is drawn; a run from before then
+posed another picture and does not compare. `results.json` keeps the floor's
+layer at the end of the drag (`phases.diagram.poseFloor`: `shown` and its
+`opacity`; null on a build with no floor in Pose).
+
+Then the phase opens Pose again, from the camera the drag stored, and times a
+roll beside its control, three of each in turn: a 3 s Shift-drag
+(`poseRoll`), which turns the model on the floor, and the same drag with no
+Shift (`poseRollControl`), an orbit. A roll moves the floor's up every frame,
+so the floor measures the paper again each frame, where an orbit reuses the
+height it measured. Its cost is in the pointer move: the move's handler asks
+the floor before the worker. Each roll row keeps the floor's layer at its
+end (`floor`), and the floor before the first (`poseRollFloor`). The rows
+come after the stored picture, so the orient a roll leaves never reaches it.
+`compare.mjs` prints them under Diagram, with the roll less its control.
 
 ### Cameras
 
