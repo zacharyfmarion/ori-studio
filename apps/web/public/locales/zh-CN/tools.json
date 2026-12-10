@@ -435,6 +435,14 @@
       "sequence": "序列",
       "sink": "沉折"
     },
+    "insert": {
+      "broken_other": "加入这条折痕后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
+      "brokenLast": "加入这条折痕后，第 {{step}} 步无法再折叠。",
+      "differs": "加入这条折痕后，第 {{steps}} 步的折叠结果会改变。",
+      "differsStep": "加入这条折痕后，第 {{step}} 步的折叠结果会改变。",
+      "offPath_other": "另外 {{count}} 个分支上的步骤也会改变。",
+      "stops": "折痕在第 {{step}} 步中断，这一步导入了折痕图。"
+    },
     "key": {
       "commit": "完成折叠",
       "cycleExtent": "切换预折范围",
@@ -1390,6 +1398,7 @@
       "cancel": "取消",
       "creaseMade": "这条折痕已经折出",
       "finding": "正在查找折线处的层…",
+      "insertAnyway": "仍然插入",
       "instructions": "操作说明",
       "kind": "折法",
       "label": "折叠工具选项",
@@ -1402,11 +1411,17 @@
       "layersMoving_other": "{{count}} 层中有 {{moving}} 层移动",
       "lineMode": "确定折线",
       "movingSide": "移动的一侧",
+      "placementBranch": "新分支",
+      "placementBranchTip": "折痕从这里开始一个新分支。之后的步骤仍留在原来的分支上。",
+      "placementInsert": "插入",
+      "placementInsertTip": "折痕插入到下一步之前，之后的步骤会在它之上重新折叠。",
+      "placementLabel": "折痕加在哪里",
       "precreaseLayersFlatOnly": "只给所选的层压出折痕需要平放的纸。在 3D 模型上，每次选择都会给整个翼片压出折痕。",
       "precreaseLayersHelp": "单击层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
       "precreaseLayersHelpTouch": "轻点层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
       "precreaseLayersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击层可只给这些层压出折痕。",
       "precreaseLayersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点层可只给这些层压出折痕。",
+      "refolding": "正在重新折叠 {{done}} / {{total}}",
       "settings_other": "{{count}} 项设置",
       "snapFreeLine": "吸附到点",
       "swap": "交换"

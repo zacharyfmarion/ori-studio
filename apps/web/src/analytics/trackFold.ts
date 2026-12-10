@@ -16,6 +16,7 @@ import type {
   FoldStepAngleInput,
   FoldStepExtent,
   FoldStepLayerScope,
+  FoldStepPlacement,
   FoldStepPlane,
   FoldStepPleatEnd,
   FoldStepPrecreaseLayers,
@@ -92,12 +93,20 @@ type FoldStepAddedDetails =
  * its line was picked on paper on the table or standing (`fold_plane`), and,
  * once the angle control reports it, which part set the angle
  * (`fold_angle_input`); a flat-only step carries none of them.
+ * Any step says where it went on the path, when the caller read it before the
+ * commit moved the reader onto the step (`placement`): after the last step, on
+ * a new branch, or in before the next step.
  */
 export function trackFoldStepAdded(
   opKind: FoldStepAddedOpKind,
-  details?: FoldStepAddedDetails
+  details?: FoldStepAddedDetails,
+  placement?: FoldStepPlacement
 ): void {
-  track(ANALYTICS_EVENTS.foldStepAdded, { op_kind: opKind, ...detailProperties(details) });
+  track(ANALYTICS_EVENTS.foldStepAdded, {
+    op_kind: opKind,
+    ...detailProperties(details),
+    ...(placement ? { placement } : {}),
+  });
 }
 
 function detailProperties(details: FoldStepAddedDetails | undefined): Record<string, string> {

@@ -16,6 +16,7 @@ import {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
+import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
@@ -680,6 +681,8 @@ export function useFoldRepeatTool(
     if (pending.status !== 'landed' || canonicalJson(pending.request.op) !== canonicalJson(op))
       return;
     const individual = tools.repeatIndividual;
+    // Where the repeat goes on the path, read before the commit moves the cursor onto it.
+    const placement = foldAddedPlacement(now);
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
     const source: RepeatAxisSource =
       hovered >= 0 && hovered !== axis ? 'listed' : tools.repeatAxisSource;
@@ -704,16 +707,20 @@ export function useFoldRepeatTool(
     // An update in place is no step added, as an Unfold's rebuild is not.
     if (rebuilding) trackFoldRepeatRebuilt();
     else
-      trackFoldStepAdded('repeat', {
-        repeat: {
-          mode: individual ? 'individual' : 'grouped',
-          count: op.steps.length,
-          axisSource: source,
-          side,
-          rangeEnd: range.last.id === cursorId ? 'current' : 'earlier',
-          paper,
+      trackFoldStepAdded(
+        'repeat',
+        {
+          repeat: {
+            mode: individual ? 'individual' : 'grouped',
+            count: op.steps.length,
+            axisSource: source,
+            side,
+            rangeEnd: range.last.id === cursorId ? 'current' : 'earlier',
+            paper,
+          },
         },
-      });
+        placement
+      );
     putDown();
   };
 

@@ -12,7 +12,7 @@ import {
   type FoldShortcutId,
   type FoldToolId,
 } from '../../fold/tools/foldToolCatalog';
-import type { FoldToolWindowModel } from '../../fold/tools/foldToolWindow';
+import type { FoldWindowButton, FoldToolWindowModel } from '../../fold/tools/foldToolWindow';
 import type { FoldExtentMode } from '../../fold/tools/precrease/precreaseExtent';
 import type { FoldKindChoice } from '../../fold/tools/reverse/reverseToolWindow';
 import { STORAGE_KEYS } from '../../lib/storage';
@@ -27,6 +27,7 @@ import { SliderRow } from '../ui/fieldRows/SliderRow';
 import { TextRow } from '../ui/fieldRows/TextRow';
 import { ToggleRow } from '../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { Spinner } from '../ui/Spinner';
 import { ToolHintInstructions } from '../ui/tools/ToolHintInstructions';
 import { ToolHintWindow } from '../ui/tools/ToolHintWindow';
 import { FoldCrossSectionPicker } from './FoldCrossSectionPicker';
@@ -47,6 +48,26 @@ import styles from './FoldToolWindow.module.css';
 
 /** The Locate line list's menu: as tall as the window allows, not the shared cap (`SelectContent.fit`). */
 const LINE_MODE_CONTENT = { fit: 'available' } as const;
+
+/** A few named ways, across the window: each by its short name, its whole name in its tooltip. */
+function ChoiceControl<K extends string>({ choice }: { choice: FoldKindChoice<K> }) {
+  return (
+    <SegmentedControl<K>
+      size="sm"
+      fill
+      aria-label={choice.label}
+      value={choice.value}
+      disabled={choice.disabled}
+      options={choice.options.map((option) => ({
+        value: option.value,
+        label: option.short,
+        tooltip: option.label,
+        disabled: option.disabled,
+      }))}
+      onChange={choice.set}
+    />
+  );
+}
 
 /**
  * A choice of a few named ways, under a heading of its own so their names
@@ -69,22 +90,47 @@ function ChoiceSegments<K extends string>({
       data-fold-squash-hinge={section === 'squashHinge' ? '' : undefined}
     >
       <span className={styles.heading}>{choice.label}</span>
-      <SegmentedControl<K>
-        size="sm"
-        fill
-        aria-label={choice.label}
-        value={choice.value}
-        disabled={choice.disabled}
-        options={choice.options.map((option) => ({
-          value: option.value,
-          label: option.short,
-          tooltip: option.label,
-          disabled: option.disabled,
-        }))}
-        onChange={choice.set}
-      />
+      <ChoiceControl choice={choice} />
       {choice.note && <p className={styles.note}>{choice.note}</p>}
     </div>
+  );
+}
+
+/**
+ * Cancel or the commit, its key in its title. A busy one — the commit while
+ * an insert folds the later steps again — turns a spinner before its label
+ * and takes no click; its label is cut short rather than widening its column,
+ * and said whole in its title.
+ */
+function FooterButton({
+  button,
+  variant,
+  title,
+}: {
+  button: FoldWindowButton;
+  variant: 'primary' | 'secondary';
+  title: string;
+}) {
+  const busy = button.busy === true;
+  return (
+    <Button
+      size="sm"
+      variant={variant}
+      className={busy ? styles.busy : undefined}
+      title={busy ? button.label : title}
+      disabled={button.disabled || busy}
+      aria-busy={busy || undefined}
+      onClick={button.run}
+    >
+      {busy ? (
+        <>
+          <Spinner size={13} />
+          <span className={styles.busyLabel}>{button.label}</span>
+        </>
+      ) : (
+        button.label
+      )}
+    </Button>
   );
 }
 
@@ -664,26 +710,24 @@ export function FoldToolWindow({
                     {footer.aside.label}
                   </Button>
                 )}
+                {/* Where the crease goes: a row of its own above the pair, named but with no heading. */}
+                {footer.placement && (
+                  <div className={styles.aside} data-fold-placement="">
+                    <ChoiceControl choice={footer.placement} />
+                  </div>
+                )}
                 {footer.cancel && (
-                  <Button
-                    size="sm"
+                  <FooterButton
+                    button={footer.cancel}
                     variant="secondary"
                     title={titled(footer.cancel.label, footer.cancel.shortcut)}
-                    disabled={footer.cancel.disabled}
-                    onClick={footer.cancel.run}
-                  >
-                    {footer.cancel.label}
-                  </Button>
+                  />
                 )}
-                <Button
-                  size="sm"
+                <FooterButton
+                  button={footer.commit}
                   variant="primary"
                   title={titled(footer.commit.label, footer.commit.shortcut)}
-                  disabled={footer.commit.disabled}
-                  onClick={footer.commit.run}
-                >
-                  {footer.commit.label}
-                </Button>
+                />
               </div>
             </div>
           )}

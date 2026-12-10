@@ -15,7 +15,9 @@ import type { FoldStepAddedOpKind, FoldStepVertexForm } from '../../analytics';
 import { readHeldModifiers } from '../../keyboard/heldModifiers';
 import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
+import { foldAddedPlacement, type FoldAddedPlacement } from '../insert/foldInsertPlacement';
 import {
   isFoldTurnOp,
   isLockedStep,
@@ -500,12 +502,14 @@ function vertexFormOf(op: FoldOp, swivel: FoldSwivelCommitted): FoldStepVertexFo
 /**
  * `defaulted`: the tools' seed was still the default top flap when the step
  * was committed, so a flaps seed is the top flap taken by default, not
- * flaps the folder picked (`layer_scope: top`).
+ * flaps the folder picked (`layer_scope: top`). `placement`: where the step
+ * went on the path, read before the commit moved the cursor onto it.
  */
 function trackCommitted(
   op: FoldOp,
   defaulted: boolean,
   swivel: FoldSwivelCommitted,
+  placement: FoldAddedPlacement,
   collapseOrders = 1,
   fold3d?: FoldStep3dDetails
 ): void {
@@ -513,13 +517,13 @@ function trackCommitted(
   if (!kind || op.kind === 'rotate-3d') return;
   // A rotation says how far it turned, bucketed: a preset, or `other` for an exact angle.
   if (op.kind === 'rotate') {
-    trackFoldStepAdded(kind, { amount: rotationBucket(op.rotate) });
+    trackFoldStepAdded(kind, { amount: rotationBucket(op.rotate) }, placement);
     return;
   }
   // A vertex fold takes no line and no layer scope of a plain fold's: how it named its own lines instead.
   if (isVertexOp(op)) {
     const vertex = vertexFormOf(op, swivel);
-    trackFoldStepAdded(kind, vertex ? { vertex } : undefined);
+    trackFoldStepAdded(kind, vertex ? { vertex } : undefined, placement);
     return;
   }
   if (
@@ -529,32 +533,40 @@ function trackCommitted(
     op.kind === 'unfold-to' ||
     op.kind === 'repeat'
   ) {
-    trackFoldStepAdded(kind);
+    trackFoldStepAdded(kind, undefined, placement);
     return;
   }
   // A Collapse locates no line and takes no layers: how many stretches it changed, and among how many orders.
   if (op.kind === 'collapse') {
-    trackFoldStepAdded(kind, { collapse: { creases: op.creases.length, orders: collapseOrders } });
+    trackFoldStepAdded(
+      kind,
+      { collapse: { creases: op.creases.length, orders: collapseOrders } },
+      placement
+    );
     return;
   }
   const via = 'line' in op ? op.line.via : 'crease';
   // A precrease says how much of its line it creased.
   const extent = op.kind === 'precrease' ? (op.extent?.kind ?? 'whole') : null;
   const layerScope = defaulted && op.seed.scope === 'flaps' ? 'top' : op.seed.scope;
-  trackFoldStepAdded(kind, {
-    layerScope,
-    via,
-    ...(extent ? { extent } : {}),
-    ...(op.kind === 'precrease' ? { precreaseLayers: op.layers ?? 'carried' } : {}),
-    ...(op.kind === 'tuck' ? { targetCount: 1 + (op.additionalTargets?.length ?? 0) } : {}),
-    ...((op.kind === 'valley' || op.kind === 'mountain') && op.landing?.kind === 'against'
-      ? { targetCount: op.landing.targets.length }
-      : {}),
-    // A pleat says which end moved: the valley's by default, the mountain's with Swap.
-    ...(op.kind === 'pleat' ? { pleatEnd: op.end ?? 'valley' } : {}),
-    // A 3D step says how far it went and on what paper (`foldStep3dDetails`).
-    ...(fold3d ? { fold3d } : {}),
-  });
+  trackFoldStepAdded(
+    kind,
+    {
+      layerScope,
+      via,
+      ...(extent ? { extent } : {}),
+      ...(op.kind === 'precrease' ? { precreaseLayers: op.layers ?? 'carried' } : {}),
+      ...(op.kind === 'tuck' ? { targetCount: 1 + (op.additionalTargets?.length ?? 0) } : {}),
+      ...((op.kind === 'valley' || op.kind === 'mountain') && op.landing?.kind === 'against'
+        ? { targetCount: op.landing.targets.length }
+        : {}),
+      // A pleat says which end moved: the valley's by default, the mountain's with Swap.
+      ...(op.kind === 'pleat' ? { pleatEnd: op.end ?? 'valley' } : {}),
+      // A 3D step says how far it went and on what paper (`foldStep3dDetails`).
+      ...(fold3d ? { fold3d } : {}),
+    },
+    placement
+  );
 }
 
 /** A swivel's meeting point, clicked again: its first click's rule (`vertexInputs`). */
@@ -652,11 +664,13 @@ export function useFoldCanvasVerbs(
         // Which part of the Fold angle row set the angle (`fold_angle_input`), read before the commit clears it.
         tools.store.getState().angleInput ?? undefined
       );
+      // Where the step goes on the path, read before the commit moves the cursor onto it.
+      const placement = foldAddedPlacement(foldSession().store.getState());
       void live.current.session.commitStep(op, choices).then(
         (outcome) => {
           committing.current = false;
           if (outcome.status !== 'committed') return;
-          trackCommitted(op, defaulted, swivel, collapseOrders, fold3d);
+          trackCommitted(op, defaulted, swivel, placement, collapseOrders, fold3d);
           tools.clear();
           // A rotation applied puts Rotate down, as Turn over is done at once:
           // left in hand, it would preview another turn on the step just made.

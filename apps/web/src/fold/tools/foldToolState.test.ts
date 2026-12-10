@@ -63,6 +63,38 @@ describe('the Fold tools’ state', () => {
     expect(tools.store.getState().freeLineSnap).toBe(false);
   });
 
+  it('keeps where a precrease goes for the session, through Escape, every new locate and a commit, asking for no other fold', () => {
+    const tools = createFoldTools();
+    // Insert by default (plan D1).
+    expect(tools.store.getState().insertPlacement).toBe('insert');
+    tools.selectTool('precrease');
+    tools.pick(point(1, 0));
+    const key = foldToolInputKey(tools.store.getState());
+    tools.setInsertPlacement('branch');
+    expect(foldToolInputKey(tools.store.getState())).toBe(key);
+    expect(tools.store.getState().picks).toEqual([point(1, 0)]);
+    // Escape's rung, which is also what a commit leaves.
+    tools.clear();
+    expect(tools.store.getState()).toMatchObject({ insertPlacement: 'branch', picks: [] });
+    // A new locate: another line mode, another tool, one held for a step and put down.
+    tools.selectLineMode('free');
+    tools.selectTool('valley');
+    tools.selectTool('unfold-to');
+    tools.putDown();
+    tools.selectTool('precrease');
+    expect(tools.store.getState().insertPlacement).toBe('branch');
+    // The same choice again changes nothing.
+    let changes = 0;
+    const stop = tools.store.subscribe(() => {
+      changes += 1;
+    });
+    tools.setInsertPlacement('branch');
+    stop();
+    expect(changes).toBe(0);
+    tools.setInsertPlacement('insert');
+    expect(tools.store.getState().insertPlacement).toBe('insert');
+  });
+
   it('locates once every click is in, and takes no click past the last', () => {
     const tools = createFoldTools();
     expect(tools.pick(point(1, 0))).toBe(true);

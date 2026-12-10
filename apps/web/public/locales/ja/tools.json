@@ -435,6 +435,14 @@
       "sequence": "シーケンス",
       "sink": "沈め折り"
     },
+    "insert": {
+      "broken_other": "この折り筋を入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
+      "brokenLast": "この折り筋を入れると、ステップ {{step}} は折れなくなります。",
+      "differs": "この折り筋を入れると、ステップ {{steps}} の折れ方が変わります。",
+      "differsStep": "この折り筋を入れると、ステップ {{step}} の折れ方が変わります。",
+      "offPath_other": "ほかの {{count}} 個の分岐にあるステップも変わります。",
+      "stops": "折り筋はステップ {{step}} で途切れます。このステップは展開図をインポートします。"
+    },
     "key": {
       "commit": "折りを確定",
       "cycleExtent": "折り筋の範囲を切り替え",
@@ -1390,6 +1398,7 @@
       "cancel": "キャンセル",
       "creaseMade": "この折り線はすでについています",
       "finding": "線上の層を探しています…",
+      "insertAnyway": "このまま挿入",
       "instructions": "手順",
       "kind": "折り",
       "label": "折りツールのオプション",
@@ -1402,11 +1411,17 @@
       "layersMoving_other": "{{count}} 層中 {{moving}} 層が動く",
       "lineMode": "線を決める",
       "movingSide": "動く側",
+      "placementBranch": "新しい分岐",
+      "placementBranchTip": "折り筋はここから新しい分岐を始めます。その後のステップは元の分岐に残ります。",
+      "placementInsert": "挿入",
+      "placementInsertTip": "折り筋は次のステップの前に挿入され、その後のステップはその上で折り直されます。",
+      "placementLabel": "折り筋を入れる位置",
       "precreaseLayersFlatOnly": "選んだ層だけに折り筋をつけるには、平らな紙が必要です。3D モデルでは、選ぶとそのフラップ全体に折り筋がつきます。",
       "precreaseLayersHelp": "層をクリックすると、その層だけに折り筋をつけます。線上で括弧がつなぐ層は一緒に折り筋がつきます。",
       "precreaseLayersHelpTouch": "層をタップすると、その層だけに折り筋をつけます。線上で括弧がつなぐ層は一緒に折り筋がつきます。",
       "precreaseLayersHelpWoven": "これらの層は互いに入り組んでいるため、ポインター位置の重なりを表示しています。層をクリックすると、その層だけに折り筋をつけます。",
       "precreaseLayersHelpWovenTouch": "これらの層は互いに入り組んでいるため、最後に線に触れた位置の重なりを表示しています。層をタップすると、その層だけに折り筋をつけます。",
+      "refolding": "折り直し中 {{done}} / {{total}}",
       "settings_other": "{{count}} 件の設定",
       "snapFreeLine": "ポイントにスナップ",
       "swap": "入れ替え"

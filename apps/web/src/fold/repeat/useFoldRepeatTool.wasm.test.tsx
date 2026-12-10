@@ -389,9 +389,67 @@ describe('the Repeat tool', () => {
     const added = useWorkspaceStore.getState().foldSequences[0]!.document.steps[2]!;
     expect(added.op?.kind).toBe('repeat');
     expect(foldTools().store.getState().tool).toBe('valley');
-    // The step added says the paper it folds (R19): every state it reads lies flat.
+    // The step added says the paper it folds (R19): every state it reads lies flat. Added
+    // after the path's tip, it is appended.
     expect(analytics.added).toEqual([
-      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }],
+      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }, 'append'],
+    ]);
+  });
+
+  it('says a repeat added at a step before the path’s tip starts a branch, read before the commit moves the cursor', async () => {
+    // A precrease on the left half after s1, the step on screen still s1: the repeat folds from s1, beside it.
+    const longer: FoldSequenceDocument = {
+      ...document,
+      steps: [
+        ...document.steps,
+        {
+          id: 's2',
+          parent: 's1',
+          op: {
+            kind: 'precrease',
+            direction: 'valley',
+            line: {
+              via: 'free',
+              through: [
+                [0.25, 0],
+                [0.25, 1],
+              ],
+            },
+            moving: [0.1, 0.5],
+            seed: { scope: 'all' },
+          },
+        },
+      ],
+    };
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .installFoldSequences(
+          [{ document: longer, readOnlyRaw: null }],
+          withFoldCursor(initialFoldReaderState(longer.id), longer, 's1')
+        );
+    });
+    await until(
+      () =>
+        session.store.getState().cursor === 's1' &&
+        session.store.getState().activePath.length === 3 &&
+        selectFoldCursorNode(session.store.getState()).status === 'ok',
+      's1 on screen, s2 after it'
+    );
+    await taken(MIDDLE);
+    await until(() => seen?.view.phase.kind === 'ready' && previewed(), 'the preview');
+    act(() => {
+      expect(seen!.primary()).toBe(true);
+    });
+    const steps = () => useWorkspaceStore.getState().foldSequences[0]!.document.steps;
+    await until(() => steps().length === 4, 'the added repeat');
+    const added = steps()[3]!;
+    expect(added).toMatchObject({ parent: 's1', op: { kind: 'repeat' } });
+    // The commit put the cursor on the repeat, the tip of its own path: read after it, it would say appended.
+    await until(() => session.store.getState().cursor === added.id, 'the repeat on screen');
+    expect(session.store.getState().activePath).toEqual(['s0', 's1', added.id]);
+    expect(analytics.added).toEqual([
+      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }, 'branch'],
     ]);
   });
 
@@ -445,7 +503,7 @@ describe('the Repeat tool', () => {
     });
     await until(() => analytics.added.length > 0, 'the added repeat');
     expect(analytics.added).toEqual([
-      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: '3d' }) }],
+      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: '3d' }) }, 'append'],
     ]);
   });
 

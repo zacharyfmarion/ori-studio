@@ -66,7 +66,25 @@
   grid-template-columns: 1fr;
 }
 
-/* A verb of the tool's own that is no step (Rotate's Set upright on a 3D state): the window's width, above the pair. */
+/*
+ * A row of the window's width above the pair: a verb of the tool's own that is
+ * no step (Rotate's Set upright on a 3D state), or where a precrease goes.
+ */
 .aside {
   grid-column: 1 / -1;
+}
+
+/*
+ * A busy button ("Refolding 120 of 480"): its column keeps its share of the
+ * width however long the label, which is cut short instead.
+ */
+.busy {
+  min-width: 0;
+}
+
+.busyLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

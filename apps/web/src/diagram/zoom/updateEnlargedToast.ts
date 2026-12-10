@@ -17,7 +17,7 @@ import { humanizeError } from '../../lib/toastMessages';
 import { reportError } from '../../monitoring';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { stepNumber, type DiagramDocument } from '../document/diagramDocument';
-import { formatStepRuns } from '../stepNumberList';
+import { formatStepRuns } from '../../lib/stepNumberList';
 import { updateTargets, type EnlargedUpdate } from './areaStatus';
 
 export type UpdateEnlargedToast =

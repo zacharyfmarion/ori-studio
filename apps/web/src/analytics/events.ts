@@ -104,6 +104,13 @@ export type FoldStepAngleInput = 'slider' | 'typed';
 export type FoldStepPlane = 'table' | 'raised';
 
 /**
+ * Where a Fold step went on the path (`placement`, since 2026-12-09): after
+ * its last step, as the first step of a new branch from an earlier one, or
+ * put in before the next step, the steps after it folded again on top of it.
+ */
+export type FoldStepPlacement = 'append' | 'branch' | 'insert';
+
+/**
  * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
  * folds from, passes through or lands a 3D state, else `flat`.
  */

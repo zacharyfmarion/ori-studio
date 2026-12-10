@@ -101,7 +101,7 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
           refused: pending.status === 'refused',
           words: pending.words,
           picture: pendingPicture,
-          branch: pending.branch,
+          placement: pending.placement,
         },
       }),
     [t, paper, entries, words, pictures, cursor, pending, pendingPicture]

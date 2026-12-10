@@ -6,6 +6,7 @@ import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { FoldAdjustOrderOpening } from '../engine/foldEngineIoWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldImportView } from '../io/foldImportLayerOrder';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { foldTools, type FoldToolState } from '../tools/foldToolState';
@@ -128,6 +129,8 @@ export function useFoldAdjustOrderTool(
           return;
         }
         const landed = picked.value;
+        // Where the step goes on the path, read before the commit moves the cursor onto it.
+        const placement = foldAddedPlacement(fold.store.getState());
         const committed = await fold.commitLanded({
           state: { generation: parent.generation, id: landed.state },
           parent,
@@ -136,7 +139,7 @@ export function useFoldAdjustOrderTool(
           summary: landed.summary,
         });
         if (committed.status === 'committed') {
-          trackFoldStepAdded('adjust_order');
+          trackFoldStepAdded('adjust_order', undefined, placement);
           foldTools().putDown();
         } else {
           setFailed(key);

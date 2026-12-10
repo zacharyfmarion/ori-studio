@@ -61,6 +61,12 @@ export interface StepFilmstripCard {
   /** Where it stands; absent for a committed step, which is all References has. */
   state?: StepFilmstripCardState;
   /**
+   * The card recedes, its picture and its number, whatever its state: a step
+   * the one being made leaves where it is. A look only, as `state` is; say it
+   * in words too. References never sets it.
+   */
+  dimmed?: boolean;
+  /**
    * A word ahead of the sentence while the card is active — "Next", "Jump" —
    * for what the sentence describes as against what is on the canvas. Absent
    * or empty for none.
@@ -312,6 +318,7 @@ function StepFilmstripView<Card extends StepFilmstripCard>({
                     className={styles.card}
                     data-kind={step.kind}
                     data-state={step.state}
+                    data-dimmed={step.dimmed || undefined}
                     data-ways={step.ways ? true : undefined}
                     onClick={() => onSelectStep(item.index)}
                     // Named by its number, described by its sentence: `title`
