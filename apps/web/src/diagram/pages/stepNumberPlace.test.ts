@@ -40,8 +40,9 @@ describe('numberByInk', () => {
     const ink = inMm('<path d="M0,40L40,0L40,40Z"/>');
     const place = numberByInk(ink, NUMBER)!;
     expect(place.x).toBeCloseTo(20, 9);
-    // The slope under the box's grown right edge, 31 mm across, is 9 mm down.
-    expect(place.baseline).toBeCloseTo(9 - NUMBER_INK_GAP_MM, 9);
+    // The slope, 40 − x down, is highest under the box's grown right edge.
+    const right = 20 + NUMBER.width + NUMBER_INK_GAP_MM;
+    expect(place.baseline).toBeCloseTo(40 - right - NUMBER_INK_GAP_MM, 9);
     expect(gapOf(ink, place)).toBeCloseTo(NUMBER_INK_GAP_MM, 3);
   });
 
@@ -62,8 +63,9 @@ describe('numberByInk', () => {
     );
     const place = numberByInk(ink, NUMBER)!;
     near(place.x, 30);
-    // The arc's highest point under the box grown by the gap, 41 mm across.
-    near(place.baseline, 50 - Math.sqrt(400 - 81) - NUMBER_INK_GAP_MM);
+    // The arc's highest point under the box grown by the gap is under its right edge, short of the centre.
+    const right = 30 + NUMBER.width + NUMBER_INK_GAP_MM;
+    near(place.baseline, 50 - Math.sqrt(400 - (50 - right) ** 2) - NUMBER_INK_GAP_MM);
     near(gapOf(ink, place), NUMBER_INK_GAP_MM);
   });
 
@@ -73,7 +75,7 @@ describe('numberByInk', () => {
     );
     const place = numberByInk(ink, NUMBER)!;
     expect(place.x).toBeCloseTo(10, 9);
-    expect(place.baseline).toBeCloseTo(15, 9);
+    expect(place.baseline).toBeCloseTo(20 - NUMBER_INK_GAP_MM, 9);
   });
 
   it('leaves a picture that draws nothing to its box', () => {

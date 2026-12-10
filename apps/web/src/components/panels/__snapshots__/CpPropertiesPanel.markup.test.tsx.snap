@@ -46,12 +46,12 @@ exports[`CpPropertiesPanel markup > draws the simulation window sheet as it alwa
     <div>
       <h2>
         "Simulation window"
-  <div data-open="true">
+  <div data-collapsible-section="" data-open="true">
     <div>
-      <span>
+      <span data-section-title="">
         "Simulator settings"
-    <div aria-label="Simulator settings" role="group">
-      <p>
+    <div aria-label="Simulator settings" data-section-body="" role="group">
+      <p data-section-hint="">
         "Shared with the Simulate workspace and every window"
       <div data-field-row="">
         <span data-field-label="">
@@ -67,12 +67,12 @@ exports[`CpPropertiesPanel markup > draws the simulation window sheet as it alwa
         <div data-field-value="toggle">
           <button aria-checked="true" aria-label="Crease lines" data-state="checked" role="switch">
             <span data-state="checked">
-  <div data-open="true">
+  <div data-collapsible-section="" data-open="true">
     <div>
-      <span>
+      <span data-section-title="">
         "Paper"
-    <div aria-label="Paper" role="group">
-      <p>
+    <div aria-label="Paper" data-section-body="" role="group">
+      <p data-section-hint="">
         "Follows the paper style unless overridden"
       <div data-field-row="">
         <label data-field-label="">
@@ -165,11 +165,11 @@ exports[`CpPropertiesPanel markup > draws the suppression region sheet as it alw
     <div>
       <h2>
         "Suppression region"
-  <div data-open="true">
+  <div data-collapsible-section="" data-open="true">
     <div>
-      <span>
+      <span data-section-title="">
         "Region"
-    <div aria-label="Region" role="group">
+    <div aria-label="Region" data-section-body="" role="group">
       <div data-field-row="">
         <span data-field-label="">
           "Opacity"
@@ -179,11 +179,11 @@ exports[`CpPropertiesPanel markup > draws the suppression region sheet as it alw
             <span data-max="100%" data-min="0%">
               <span>
                 "100%"
-  <div data-open="true">
+  <div data-collapsible-section="" data-open="true">
     <div>
-      <span>
+      <span data-section-title="">
         "Suppressed checks"
-    <div aria-label="Suppressed checks" role="group">
+    <div aria-label="Suppressed checks" data-section-body="" role="group">
       <div data-field-row="">
         <span data-field-label="">
           "Kawasaki (angles)"

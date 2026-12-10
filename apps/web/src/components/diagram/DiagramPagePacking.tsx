@@ -14,9 +14,11 @@ import { SegmentedRow, SelectRow, SliderRow, ToggleRow } from '../ui/fieldRows';
 import styles from './DiagramPagePacking.module.css';
 
 /**
- * The band counts offered: Auto and the odd counts. A left page that hands over
- * at its spine must end its last band there, so it takes an odd count; an even
- * one would be rounded on such a page, so it is not offered (Zach, 12 Oct).
+ * The band counts offered: Auto and the odd counts. A page that hands the lane
+ * on in a spread — a left page over its spine, a right page at its page turn
+ * (`handsLaneOn`) — must end its last band at its right edge, so it takes an
+ * odd count; an even one would be rounded on such a page, so it is not offered
+ * (Zach, 12 Oct).
  */
 const BANDS: readonly DiagramFlowBands[] = ['auto', 3, 5];
 
@@ -143,7 +145,7 @@ export function DiagramPagePacking({
         label={t('panels:diagram.packing.stepNumbers', 'Step numbers')}
         help={t(
           'panels:diagram.packing.stepNumbersHelp',
-          'Where each step’s number goes: the top left corner of its box, or 5 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.'
+          'Where each step’s number goes: the top left corner of its box, or 4 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.'
         )}
         value={page.stepNumbers}
         disabled={readOnly}
