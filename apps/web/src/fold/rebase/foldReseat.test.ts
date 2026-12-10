@@ -431,7 +431,11 @@ describe('reseatFoldStep: the refine pass', () => {
     const left: RepeatSegment = { a: P(0.4, 0), b: P(0.4, 1) };
     const right: RepeatSegment = { a: P(0.6, 0), b: P(0.6, 1) };
     const parent = poses({
-      faces: [{ ring: rect(0, 0, 0.4, 1) }, { ring: rect(0.4, 0, 0.6, 1) }, { ring: rect(0.6, 0, 1, 1) }],
+      faces: [
+        { ring: rect(0, 0, 0.4, 1) },
+        { ring: rect(0.4, 0, 0.6, 1) },
+        { ring: rect(0.6, 0, 1, 1) },
+      ],
       creases: [
         [left.a, left.b],
         [right.a, right.b],
