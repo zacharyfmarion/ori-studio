@@ -36,7 +36,11 @@ import {
 } from '../document/foldSequenceDocument';
 import { foldStepSpread } from '../document/foldStepSpread';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
-import { foldNextStepNumber, type FoldCommitPlacement } from '../insert/foldInsertPlacement';
+import {
+  foldNextStepNumber,
+  foldNumberAfterInsert,
+  type FoldCommitPlacement,
+} from '../insert/foldInsertPlacement';
 import { foldStepSentence, isTurnSentence, type FoldSentenceStep } from '../stepSentence';
 import { operationBadge } from '../stepWords';
 import type { FoldEntryStatus, FoldPathEntry } from './foldSequencePath';
@@ -220,11 +224,12 @@ export function foldStripCards(
     const card = cards[index];
     if (!card) continue;
     if (placement === 'branch') cards[index] = { ...card, dimmed: true };
-    // An insert that takes a number moves every later one on, and the sentences that name them.
+    // An insert that takes a number moves every later one on, and the sentences that name them,
+    // as its review numbers them.
     else if (placement === 'insert' && !turn)
       cards[index] = {
         ...card,
-        number: card.number === null ? null : card.number + 1,
+        number: foldNumberAfterInsert(entries, cursor, index),
         sentence: foldStepSentence(t, numberedOn(words[index] ?? { op: 'unknown' }, next)),
       };
   }

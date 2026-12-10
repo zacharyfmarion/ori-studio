@@ -8,9 +8,10 @@ import {
   foldAddedPlacement,
   foldCommitPlacement,
   foldCommittedPlacement,
+  foldInsertNumberOf,
   foldInsertRefoldCount,
   foldNextStepNumber,
-  foldNumbersAfterInsert,
+  foldNumberAfterInsert,
   foldPathInsertTarget,
   foldPlacementNotice,
   foldPrecreaseRow,
@@ -162,23 +163,57 @@ describe('what an insert folds again, and the numbers after it', () => {
     expect(foldInsertRefoldCount(null, { status: 'insert', before: 'a' })).toBe(0);
   });
 
-  it('moves every later numbered step on by one, past a turn, from where the crease goes in', () => {
+  // The path as the strip numbers it: the sheet 0, a 1, the turn none, b 2, c 3.
+  const entries = foldPathEntries(document, path, FOLD_PENDING_NODE, new Map(), FOLD_PENDING_NODE);
+
+  it('numbers each entry its own number, moved on by one past where the crease goes in', () => {
+    // After step 1 (entry 1): the crease is 2, b is 3 and c is 4; the turn has none.
+    expect(entries.map((_, index) => foldNumberAfterInsert(entries, 1, index))).toEqual([
+      0,
+      1,
+      null,
+      3,
+      4,
+    ]);
+    // After the sheet: every step moves on, and the sheet stays 0.
+    expect(entries.map((_, index) => foldNumberAfterInsert(entries, 0, index))).toEqual([
+      0,
+      2,
+      null,
+      3,
+      4,
+    ]);
+  });
+
+  it('names the review’s steps by those numbers, past a turn, from where the crease goes in', () => {
+    const numbers = (after: string | null) => {
+      const numberOf = foldInsertNumberOf(entries, after);
+      return path.map((id) => [id, numberOf(id)]);
+    };
     // After step 1: the crease is 2, b is 3 and c is 4; the turn has none.
-    expect([...foldNumbersAfterInsert(document, path, 'a')]).toEqual([
+    expect(numbers('a')).toEqual([
       ['a', 1],
+      ['t', null],
       ['b', 3],
       ['c', 4],
     ]);
     // After the turn, the crease takes the number after a's.
-    expect(foldNumbersAfterInsert(document, path, 't').get('b')).toBe(3);
+    expect(numbers('t')).toEqual(numbers('a'));
     // After the sheet, every step moves on.
-    expect([...foldNumbersAfterInsert(document, path, null)]).toEqual([
+    expect(numbers(null)).toEqual([
       ['a', 2],
+      ['t', null],
       ['b', 3],
       ['c', 4],
     ]);
-    // A step off the path has none.
-    expect(foldNumbersAfterInsert(document, path, 'a').has('d')).toBe(false);
+    // A step off the path has none; a crease after one moves nothing on.
+    expect(foldInsertNumberOf(entries, 'a')('d')).toBeNull();
+    expect(numbers('d')).toEqual([
+      ['a', 1],
+      ['t', null],
+      ['b', 2],
+      ['c', 3],
+    ]);
   });
 });
 

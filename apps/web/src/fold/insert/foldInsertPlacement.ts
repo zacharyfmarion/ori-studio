@@ -17,7 +17,7 @@ import {
   type FoldInsertTarget,
 } from '../document/foldSequenceEdits';
 import { foldStepTree, parentKey, subtreeIds } from '../document/foldStepTree';
-import { foldedStepCount, isTurnStep, type FoldPathEntry } from '../sequence/foldSequencePath';
+import { foldedStepCount, type FoldPathEntry } from '../sequence/foldSequencePath';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
 import type { FoldToolId } from '../tools/foldToolCatalog';
 import type { FoldToolState } from '../tools/foldToolState';
@@ -200,31 +200,39 @@ export function foldInsertRefoldCount(
 }
 
 /**
- * The numbers the path's steps are shown with once a step goes in after
- * `after` — null for the flat sheet — on a path given by its step ids from
- * the first: the new step takes the number after `after`'s, and every step
- * that folds after it moves on by one (the sheet is 0; a turn has none, and
- * is left out). A step off the path has none here.
+ * The number path entry `index` is shown with once a step that takes a
+ * number goes in after entry `after`: the entry's own (`foldPathEntries`
+ * numbers the path: the sheet is 0, a turn has none), moved on by one past
+ * `after`. The one reading of "the numbers once it is written": the strip's
+ * later cards while the step being folded would go in, and an insert's
+ * review ({@link foldInsertNumberOf}).
  */
-export function foldNumbersAfterInsert(
-  document: FoldSequenceDocument,
-  path: readonly string[],
+export function foldNumberAfterInsert(
+  entries: readonly Pick<FoldPathEntry, 'number'>[],
+  after: number,
+  index: number
+): number | null {
+  const number = entries[index]?.number ?? null;
+  return number !== null && index > after ? number + 1 : number;
+}
+
+/**
+ * Each step's number, by id, once an insert puts its crease after `after` —
+ * null for the flat sheet — on the path `entries` ({@link foldNumberAfterInsert};
+ * the crease is a precrease, plan D2, so it always takes a number): what the
+ * review names the steps it asks about by. A step off the path has none, and
+ * where `after` is off it nothing on it moves.
+ */
+export function foldInsertNumberOf(
+  entries: readonly Pick<FoldPathEntry, 'id' | 'number'>[],
   after: string | null
-): ReadonlyMap<string, number> {
-  const tree = foldStepTree(document.steps);
-  const numbers = new Map<string, number>();
-  // The inserted step is a precrease (plan D2): it always takes a number.
-  let number = after === null ? 1 : 0;
-  for (const id of path) {
-    const node = tree.byId.get(id);
-    if (!node) continue;
-    if (!isTurnStep(node)) {
-      number += 1;
-      numbers.set(id, number);
-    }
-    if (id === after) number += 1;
-  }
-  return numbers;
+): (id: string) => number | null {
+  const at = entries.findIndex((entry) => entry.id === after);
+  const from = at < 0 ? entries.length : at;
+  return (id) => {
+    const index = entries.findIndex((entry) => entry.id === id);
+    return index < 0 ? null : foldNumberAfterInsert(entries, from, index);
+  };
 }
 
 /**

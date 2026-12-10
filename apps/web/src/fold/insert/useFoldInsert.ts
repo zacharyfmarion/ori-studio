@@ -3,13 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { FoldOp } from '../document/foldSequenceDocument';
+import { useFoldPath } from '../sequence/useFoldPath';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
 import { useFoldSessionState } from '../session/useFoldSession';
 import { foldTools, useFoldTools } from '../tools/foldToolState';
 import type { FoldKindChoice } from '../tools/reverse/reverseToolWindow';
 import {
+  foldInsertNumberOf,
   foldInsertRefoldCount,
-  foldNumbersAfterInsert,
   foldPlacementAt,
   foldPrecreaseRow,
   type FoldInsertChoice,
@@ -66,10 +67,11 @@ export function useFoldInsert(): FoldInsertBinding {
   const { t, i18n } = useTranslation();
   const target = useFoldInsertTarget();
   const sequence = useFoldSessionState((snapshot) => snapshot.sequence);
-  const activePath = useFoldSessionState((snapshot) => snapshot.activePath);
   const readOnly = useFoldSessionState((snapshot) => snapshot.readOnly);
   const kind = useFoldSessionState(builtKind);
   const insert = useFoldSessionState((snapshot) => snapshot.insert);
+  // The path, numbered as the strip numbers it: read only while a review asks.
+  const { entries } = useFoldPath(insert.status === 'review');
   const tool = useFoldTools((state) => state.tool);
   const rebuild = useFoldTools((state) => state.rebuild);
   const chosen = useFoldTools((state) => state.insertPlacement);
@@ -93,14 +95,13 @@ export function useFoldInsert(): FoldInsertBinding {
   const total = useMemo(() => foldInsertRefoldCount(sequence, target), [sequence, target]);
   // The review's step numbers are the steps' once the insert is written.
   const review = useMemo(() => {
-    if (insert.status !== 'review' || !insert.report || !sequence) return null;
-    const numbers = foldNumbersAfterInsert(sequence, activePath, insert.after);
+    if (insert.status !== 'review' || !insert.report) return null;
     return foldInsertReviewText(t, {
       report: insert.report,
-      numberOf: (id) => numbers.get(id) ?? null,
+      numberOf: foldInsertNumberOf(entries, insert.after),
       language,
     });
-  }, [t, insert, sequence, activePath, language]);
+  }, [t, insert, entries, language]);
 
   return useMemo(
     () => ({ placement, choice, insert, busy, total, review, confirm, cancel }),
