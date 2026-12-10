@@ -6,19 +6,22 @@
  * states it landed (`repeatExecution.ts`), and a precrease inserted above it
  * changes every one of them, though each entry folds as it did.
  *
- * {@link recordRepeat} folds the entries again on the new parent, as the
- * Repeat's execution folds them, and records what each lands:
+ * {@link recordRepeat} first folds the saved entries again on the old
+ * parent, as the Repeat's execution folds them, its pins checked there as
+ * the execution checks them: a Repeat they no longer hold for was broken
+ * before the insert, and is refused rather than re-pinned, so it stays
+ * broken instead of coming back without a word. Then it folds the entries
+ * again on the new parent and records what each lands:
  *
  * - an entry's stored points are re-seated first, by the caller's rule,
- *   against the two states the entry was folded between before the insert
- *   and the state it folds from now; the old states come from folding the
- *   saved entries again on the old parent;
+ *   against the two states the entry was folded between on the old parent
+ *   and the state it folds from now;
  * - a nested Repeat is recorded again the same way, its points as they are;
  * - an unfold entry's source names the states it now unfolds between.
  *
  * Every state it lands is released, however it ends. The caller folds the
  * recorded op once more to land it, as a replay does, so each entry folds
- * twice; that costs only time.
+ * three times; that costs only time.
  *
  * Pure orchestration over the engine's calls: no React, no store.
  */
@@ -31,6 +34,7 @@ import type {
   FoldRepeatOp,
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
+import { runFoldSearch, type FoldSearch } from '../engine/foldSearch';
 import type { RepeatSegment } from './repeatGeometry';
 
 /** What re-seating one entry is asked: its op, the inserted creases, and the states around it. */
@@ -99,33 +103,72 @@ export function foldRepeatEntry(
 export interface RepeatEntriesFolded {
   /** Each state an entry landed, in entry order: the caller's to release, however they ended. */
   states: number[];
-  /** The first entry that did not land, and the code it was refused with; null when all landed. */
+  /**
+   * The first entry that did not land, and the code it was refused with, or,
+   * pinned, the first that landed elsewhere than its `expect`
+   * (`repeat_step_changed`); null when all landed.
+   */
   refused: { code: string; at: number } | null;
+}
+
+/** How a Repeat's entries are folded. */
+export interface RepeatEntriesOptions {
+  /**
+   * Each entry's landing checked against its saved `expect`, as the Repeat's
+   * execution checks it (`repeatExecution.ts`): for entries folded on the
+   * paper they were saved on.
+   */
+  pinned?: boolean;
 }
 
 /**
  * A Repeat's entries folded in turn from `parent` (`foldRepeatEntry`), a
  * nested Repeat's with its saved pins: the states the Repeat passed through,
- * as it stood. Stops at the first entry that is refused. Should the engine
- * throw, the states landed so far are released before it rethrows.
+ * as it stood. Stops at the first entry that is refused.
+ *
+ * A search (`engine/foldSearch.ts`): it yields before each entry, so a long
+ * Repeat never holds its driver past one fold. Stopped at a yield, or should
+ * the engine throw, it releases the states it landed before it lets the
+ * error through; once it returns, they are the caller's.
  */
+export function* foldRepeatEntriesSearch(
+  engine: FoldEngineCalls,
+  parent: number,
+  entries: readonly FoldRepeatEntry[],
+  options: RepeatEntriesOptions = {}
+): FoldSearch<RepeatEntriesFolded> {
+  const states: number[] = [];
+  let refused: RepeatEntriesFolded['refused'] = null;
+  let returned = false;
+  try {
+    for (const [at, entry] of entries.entries()) {
+      yield;
+      const landed = foldRepeatEntry(engine, [parent, ...states], entry);
+      if (landed.status !== 'ok') {
+        refused = { code: landed.code, at };
+        break;
+      }
+      states.push(landed.state);
+      if (options.pinned && landed.fingerprint !== entry.expect) {
+        refused = { code: 'repeat_step_changed', at };
+        break;
+      }
+    }
+    returned = true;
+    return { states, refused };
+  } finally {
+    if (!returned) engine.release(states);
+  }
+}
+
+/** {@link foldRepeatEntriesSearch} run to its end at once, never stopped: for the synchronous calls. */
 export function foldRepeatEntries(
   engine: FoldEngineCalls,
   parent: number,
-  entries: readonly FoldRepeatEntry[]
+  entries: readonly FoldRepeatEntry[],
+  options: RepeatEntriesOptions = {}
 ): RepeatEntriesFolded {
-  const states: number[] = [];
-  try {
-    for (const [at, entry] of entries.entries()) {
-      const landed = foldRepeatEntry(engine, [parent, ...states], entry);
-      if (landed.status !== 'ok') return { states, refused: { code: landed.code, at } };
-      states.push(landed.state);
-    }
-    return { states, refused: null };
-  } catch (error) {
-    engine.release(states);
-    throw error;
-  }
+  return runFoldSearch(foldRepeatEntriesSearch(engine, parent, entries, options), Infinity);
 }
 
 /**
@@ -134,9 +177,15 @@ export function foldRepeatEntries(
  * Repeats recorded again, unfold sources named anew) with the fingerprint it
  * lands as its `expect`. Its axis, side, source steps and returns are kept.
  *
- * With no inserted creases there is nothing to re-seat, so the old states are
- * not folded at all, as the walk re-seats no step then either. Every state
- * this folds is released, in every path.
+ * Its saved pins are checked first, on the old parent, as its execution
+ * checks them. Where they no longer hold (the old parent is not the paper it
+ * was made on, `repeat_parent_changed`, or an entry lands elsewhere than it
+ * did, `repeat_step_changed`), it was broken before the insert. It is then
+ * refused, not re-pinned: it stays broken rather than coming back working
+ * without a word. The old states that check lands are what the entries are
+ * re-seated against; with no inserted creases nothing is re-seated, as the
+ * walk re-seats no step then either. Every state this folds is released, in
+ * every path.
  */
 export function recordRepeat(
   engine: FoldEngineCalls,
@@ -145,6 +194,9 @@ export function recordRepeat(
 ): RepeatRecorded {
   const owned: number[] = [];
   try {
+    const old = foldedAsSaved(engine, input.oldParent, input.op);
+    owned.push(...old.states);
+    if (old.refused) return { status: 'refused', ...old.refused };
     return recordOn(
       engine,
       { state: input.parent, fingerprint: engine.fingerprint(input.parent) },
@@ -152,7 +204,7 @@ export function recordRepeat(
       input.revision,
       owned,
       input.inserted.length
-        ? { oldParent: input.oldParent, inserted: input.inserted, reseat }
+        ? { old: [input.oldParent, ...old.states], inserted: input.inserted, reseat }
         : null
     );
   } finally {
@@ -160,9 +212,26 @@ export function recordRepeat(
   }
 }
 
+/**
+ * The states `op` passes through on `parent`, its pins checked as its
+ * execution checks them (`repeatExecution.ts`): `parent` is the state it was
+ * made on, and each entry lands where it did. A nested Repeat's own pins are
+ * checked by that execution, as it folds the entry.
+ */
+function foldedAsSaved(
+  engine: FoldEngineCalls,
+  parent: number,
+  op: FoldRepeatOp
+): RepeatEntriesFolded {
+  if (engine.fingerprint(parent) !== op.parentState)
+    return { states: [], refused: { code: 'repeat_parent_changed', at: 0 } };
+  return foldRepeatEntries(engine, parent, op.steps, { pinned: true });
+}
+
 /** What re-seating a Repeat's entries needs; null for a Repeat whose points stay as they are. */
 interface Reseating {
-  oldParent: number;
+  /** The old parent, then each state an entry landed on it: entry `i` folded from `old[i]` to `old[i + 1]`. */
+  old: readonly number[];
   inserted: readonly RepeatSegment[];
   reseat: RepeatReseat;
 }
@@ -170,7 +239,9 @@ interface Reseating {
 /**
  * `op` recorded again on `parent`, every state it lands added to `owned`. A
  * nested Repeat is recorded by the same rule, without re-seating, under its
- * own revision: its source is a range of its own.
+ * own revision: its source is a range of its own. Its saved pins were
+ * checked on the old parent already, as the outer Repeat's entries folded
+ * there.
  */
 function recordOn(
   engine: FoldEngineCalls,
@@ -180,14 +251,6 @@ function recordOn(
   owned: number[],
   reseating: Reseating | null
 ): RepeatRecorded {
-  // The states the entries were folded between before the insert, each one's result by its index.
-  let old: readonly number[] = [];
-  if (reseating) {
-    const folded = foldRepeatEntries(engine, reseating.oldParent, op.steps);
-    owned.push(...folded.states);
-    if (folded.refused) return { status: 'refused', ...folded.refused };
-    old = folded.states;
-  }
   const states = [parent.state];
   const prints = [parent.fingerprint];
   const steps: FoldRepeatEntry[] = [];
@@ -204,8 +267,8 @@ function recordOn(
         op: entry.op,
         ...(entry.choices ? { choices: entry.choices } : {}),
         inserted: reseating.inserted,
-        oldParent: at === 0 ? reseating.oldParent : old[at - 1]!,
-        oldResult: old[at]!,
+        oldParent: reseating.old[at]!,
+        oldResult: reseating.old[at + 1]!,
         newParent: current.state,
       });
       folded = withStep(entry, seated.op, seated.choices);

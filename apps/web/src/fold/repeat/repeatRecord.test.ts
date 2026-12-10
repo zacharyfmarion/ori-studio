@@ -490,6 +490,74 @@ describe('recordRepeat', () => {
     expect(fake.calls.live()).toBe(live);
   });
 
+  it.each([
+    ['with creases inserted', INSERTED],
+    ['with none inserted', []],
+  ] as const)(
+    'refuses a Repeat made on other paper than the old parent, %s: broken before the insert, it is not re-pinned',
+    (_label, inserted) => {
+      const fake = fakeWasm();
+      const [oldParent, parent] = [fake.root('old'), fake.root('new')];
+      const live = fake.calls.live();
+      // Saved on `older`: its execution refused it on the old parent, so it was broken before the insert.
+      const { op } = saved('older', [
+        { op: valley(0.125), sourceStep: 'sA' },
+        { op: valley(0.25), sourceStep: 'sB' },
+      ]);
+      expect(fake.calls.step(oldParent, op)).toMatchObject({
+        status: 'refused',
+        refusal: { code: 'repeat_failed', reason: 'repeat_parent_changed' },
+      });
+      const { asked, reseat } = recording(fake);
+      const folds = fake.folded.length;
+
+      expect(
+        recordRepeat(fake.calls, { parent, oldParent, op, revision: 'fh1:new', inserted }, reseat)
+      ).toEqual({ status: 'refused', code: 'repeat_parent_changed', at: 0 });
+      expect(asked).toEqual([]);
+      expect(fake.folded.slice(folds)).toEqual([]);
+      expect(fake.calls.live()).toBe(live);
+    }
+  );
+
+  it.each([
+    ['with creases inserted', INSERTED],
+    ['with none inserted', []],
+  ] as const)(
+    'refuses a Repeat an entry of which lands elsewhere than saved on the old parent, %s: broken before the insert, it is not re-pinned',
+    (_label, inserted) => {
+      const fake = fakeWasm();
+      const [oldParent, parent] = [fake.root('old'), fake.root('new')];
+      const live = fake.calls.live();
+      const { op: made } = saved('old', [
+        { op: valley(0.125), sourceStep: 'sA' },
+        { op: valley(0.25), sourceStep: 'sB' },
+        { op: valley(0.375), sourceStep: 'sC' },
+      ]);
+      // Its second entry saved landing elsewhere: its execution refused it there before the insert.
+      const op: FoldRepeatOp = {
+        ...made,
+        steps: made.steps.map((entry, i) =>
+          i === 1 ? { ...entry, expect: print('old>valley@0.125>elsewhere') } : entry
+        ),
+      };
+      expect(fake.calls.step(oldParent, op)).toMatchObject({
+        status: 'refused',
+        refusal: { code: 'repeat_failed', reason: 'repeat_step_changed', step: 1 },
+      });
+      const { asked, reseat } = recording(fake);
+      const folds = fake.folded.length;
+
+      expect(
+        recordRepeat(fake.calls, { parent, oldParent, op, revision: 'fh1:new', inserted }, reseat)
+      ).toEqual({ status: 'refused', code: 'repeat_step_changed', at: 1 });
+      expect(asked).toEqual([]);
+      // Stopped where the execution stops: the third entry is never folded, nor anything on the new parent.
+      expect(fake.folded.slice(folds)).toEqual(['old', 'old>valley@0.125']);
+      expect(fake.calls.live()).toBe(live);
+    }
+  );
+
   it('lets every state go when the engine fails part way', () => {
     const fake = fakeWasm({ fail: (op) => foldOpLabel(op) === 'valley@0.875' });
     const [oldParent, parent] = [fake.root('old'), fake.root('new')];
@@ -514,7 +582,64 @@ describe('recordRepeat', () => {
     expect(fake.calls.live()).toBe(live);
   });
 
-  it('with nothing inserted, re-seats nothing and folds nothing on the old parent', () => {
+  it('lets every state go when the engine fails while the saved entries fold on the old parent', () => {
+    // The saved second entry: the old pass folds it as saved; on the new parent it folds re-seated, at 0.75.
+    const fake = fakeWasm({ fail: (op) => foldOpLabel(op) === 'valley@0.25' });
+    const [oldParent, parent] = [fake.root('old'), fake.root('new')];
+    const live = fake.calls.live();
+    const { op } = saved('old', [
+      { op: valley(0.125), sourceStep: 'sA' },
+      { op: valley(0.25), sourceStep: 'sB' },
+      { op: valley(0.375), sourceStep: 'sC' },
+    ]);
+    const { asked, reseat } = recording(fake);
+
+    let thrown: unknown = null;
+    try {
+      recordRepeat(
+        fake.calls,
+        { parent, oldParent, op, revision: 'fh1:new', inserted: INSERTED },
+        reseat
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'engine_trap' });
+    // It failed on the old parent, past its first entry, before any re-seat.
+    expect(fake.folded).toEqual(['old', 'old>valley@0.125']);
+    expect(asked).toEqual([]);
+    expect(fake.calls.live()).toBe(live);
+  });
+
+  it('lets every state go when the re-seat throws part way', () => {
+    const fake = fakeWasm();
+    const [oldParent, parent] = [fake.root('old'), fake.root('new')];
+    const live = fake.calls.live();
+    const { op } = saved('old', [
+      { op: valley(0.125), sourceStep: 'sA' },
+      { op: valley(0.25), sourceStep: 'sB' },
+      { op: valley(0.375), sourceStep: 'sC' },
+    ]);
+    const seated: string[] = [];
+    const failure = new Error('the re-seat failed');
+
+    expect(() =>
+      recordRepeat(
+        fake.calls,
+        { parent, oldParent, op, revision: 'fh1:new', inserted: INSERTED },
+        (input) => {
+          seated.push(foldOpLabel(input.op));
+          if (seated.length === 2) throw failure;
+          return { op: raised(input.op) };
+        }
+      )
+    ).toThrow(failure);
+    // The old pass's three states and the first entry's new one were held when it threw.
+    expect(seated).toEqual(['valley@0.125', 'valley@0.25']);
+    expect(fake.calls.live()).toBe(live);
+  });
+
+  it('with nothing inserted, re-seats nothing, and folds the saved entries on the old parent only to check its pins', () => {
     const fake = fakeWasm();
     const [oldParent, parent] = [fake.root('old'), fake.root('new')];
     const live = fake.calls.live();
@@ -531,7 +656,11 @@ describe('recordRepeat', () => {
     );
 
     expect(asked).toEqual([]);
-    expect(fake.folded.filter((trail) => trail.startsWith('old'))).toEqual([]);
+    // Its saved entries as they are, each landing checked against its saved pin.
+    expect(fake.folded.filter((trail) => trail.startsWith('old'))).toEqual([
+      'old',
+      'old>valley@0.125',
+    ]);
     expect(result).toEqual({
       status: 'recorded',
       op: {

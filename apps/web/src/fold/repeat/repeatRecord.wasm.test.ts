@@ -179,6 +179,51 @@ describe.skipIf(!existsSync(WASM))(
       }
     );
 
+    it('repeat-behind-diagonal.osf: a saved Repeat whose own pins refused it before the insert is refused again, not re-pinned', async () => {
+      const e = await engine();
+      const live = e.live();
+      const { steps, old, now, x, held } = twice(
+        e,
+        opened('repeat-behind-diagonal.osf'),
+        (all) => all.length - 1
+      );
+      const saved = steps.at(-1)!.op;
+      if (saved.kind !== 'repeat') throw new Error('the last step is no Repeat');
+      const asked = { parent: now.at(-1)!, revision: 'fh1:inserted', inserted: madeBy(e, x) };
+
+      // Folded from the step before its own parent, as if that step had changed since it was saved.
+      const moved = old.at(-3)!;
+      expect(e.step(moved, saved)).toMatchObject({
+        status: 'refused',
+        refusal: { code: 'repeat_failed', reason: 'repeat_parent_changed' },
+      });
+      expect(recordRepeat(e, { ...asked, oldParent: moved, op: saved }, IDENTITY)).toEqual({
+        status: 'refused',
+        code: 'repeat_parent_changed',
+        at: 0,
+      });
+
+      // Its second entry saved landing elsewhere than it does.
+      const drifted: FoldRepeatOp = {
+        ...saved,
+        steps: saved.steps.map((entry, i) =>
+          i === 1 ? { ...entry, expect: saved.parentState } : entry
+        ),
+      };
+      expect(e.step(old.at(-2)!, drifted)).toMatchObject({
+        status: 'refused',
+        refusal: { code: 'repeat_failed', reason: 'repeat_step_changed', step: 1 },
+      });
+      expect(recordRepeat(e, { ...asked, oldParent: old.at(-2)!, op: drifted }, IDENTITY)).toEqual({
+        status: 'refused',
+        code: 'repeat_step_changed',
+        at: 1,
+      });
+
+      e.release(held);
+      expect(e.live()).toBe(live);
+    });
+
     it('repeat-diagonal-precrease.osf: the diagonal precrease repeated across the vertical center line, recorded again with the corner precrease in, lands', async () => {
       const e = await engine();
       const live = e.live();
