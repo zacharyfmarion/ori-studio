@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { foldAskedCameras } from './foldAskedCameras';
-import { rotationAbout } from './foldPlacedCamera';
+import { askedCameras } from './askedCameras';
+import { rotationAbout } from './roomCamera';
 
 /** The cameras asked of the worker, matched to the frames it paints by their rotation (the rings', the floor's). */
-describe('foldAskedCameras', () => {
+describe('askedCameras', () => {
   const turned = (angle: number) => rotationAbout([0, 1, 0], angle);
 
   it('answers a frame painted with what was asked with its camera, the newest ask first, dropping older ones', () => {
-    const asks = foldAskedCameras<string>();
+    const asks = askedCameras<string>();
     asks.ask(turned(0.1), 'a');
     asks.ask(turned(0.2), 'b');
     asks.ask(turned(0.1), 'c');
@@ -22,7 +22,7 @@ describe('foldAskedCameras', () => {
   });
 
   it('answers a frame that says what it was drawn from with the newest ask of its camera that takes it', () => {
-    const asks = foldAskedCameras<{ scene: string; floor: number }>();
+    const asks = askedCameras<{ scene: string; floor: number }>();
     // One camera asked for twice, the second time for another scene (a spread changed, the orbit did not).
     asks.ask(turned(0.1), { scene: 'last', floor: -100 });
     asks.ask(turned(0.1), { scene: 'next', floor: -50 });
@@ -38,7 +38,7 @@ describe('foldAskedCameras', () => {
   });
 
   it('keeps the last eight asked: the worker is never more than a few behind', () => {
-    const asks = foldAskedCameras<number>();
+    const asks = askedCameras<number>();
     for (let k = 0; k < 9; k += 1) asks.ask(turned(k / 10), k);
     expect(asks.painted(turned(0))).toBeUndefined();
     expect(asks.painted(turned(0.1))).toBe(1);

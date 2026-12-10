@@ -52,6 +52,7 @@ import {
   type TurnOverAxis,
   type TurnRotation,
 } from '../../lib/steps/turn';
+import type { Turn3d } from '../../paper3d/turn/turnGimbal';
 
 /** This build's `formatVersion`: one per sequence, so a newer sequence opens read-only on its own. */
 export const FOLD_SEQUENCE_FORMAT_VERSION = 2;
@@ -416,15 +417,12 @@ export interface FoldRotateOp {
  * orbit, so it replays without a camera. Spin 180 is Turn over about the
  * vertical axis, frontBack 180 Turn over about the horizontal one, and
  * leftRight θ a clockwise Rotate by θ.
+ *
+ * The angles are the shared gimbal's, which Pose's 3D view turns a model by
+ * too (`paper3d/turn/turnGimbal.ts`, `implementation-plans/pose-floor-rotation.md`,
+ * section 3).
  */
-export interface FoldTurn3d {
-  /** About the screen's horizontal: + tips the top toward the viewer. */
-  frontBack: number;
-  /** About the line of sight: + tips the top to the right, clockwise on screen. */
-  leftRight: number;
-  /** About the vertical: + turns the model counterclockwise, seen from above. */
-  spin: number;
-}
+export type FoldTurn3d = Turn3d;
 
 /**
  * Turn a 3D state in 3D: the view only, a tilt of its home camera that moves

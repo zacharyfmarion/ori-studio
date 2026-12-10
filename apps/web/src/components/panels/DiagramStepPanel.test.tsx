@@ -18,6 +18,7 @@ import {
   buildDiagramSpreadControls,
 } from '../../diagram/actions/diagramLinkedPoseActions';
 import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
+import { publishOpenPoseTurn } from '../../diagram/capture/openPoseTurn';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { ANNOTATE_TOOL_GROUPS, annotateToolHelp } from '../../diagram/annotate/annotateTools';
 import i18n from '../../i18n';
@@ -1015,6 +1016,149 @@ describe('DiagramStepPanel', () => {
         })
       );
       expect(host!.querySelector('button[role="switch"][aria-label="Spread layers"]')).toBeNull();
+    });
+
+    describe('Turn Model’s angles (L8)', () => {
+      const ANGLES = ['Tilt front/back', 'Tilt left/right', 'Spin'];
+      const angle = (label: string) =>
+        host!.querySelector<HTMLInputElement>(`[data-fold-rotate-3d] input[aria-label="${label}"]`);
+      const CAMERA = { yaw: Math.PI / 4, pitch: -0.955, zoom: 1 };
+
+      afterEach(() => {
+        act(() => publishOpenPoseTurn(null, null));
+        act(() => publishOpenLinkedPose(null, null));
+      });
+
+      /** Type `text` into a field and press Enter, which commits it. */
+      function typeAngle(label: string, text: string) {
+        const field = angle(label)!;
+        act(() => field.focus());
+        setField(field, text);
+        act(() =>
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        );
+      }
+
+      it('lists a Fold step’s 3D turn after its other rows while Turn Model is on, held and empty until its view is up', () => {
+        const render = { mode: 'folded-3d' as const, camera: CAMERA, side: 'front' as const };
+        act(() => {
+          useWorkspaceStore.setState({
+            diagram: {
+              ...createDiagram({ newId: () => 'diagram-1' }),
+              steps: [foldStepStep('step-f3d', { moment: 'after', render })],
+            },
+          });
+          state().openDiagramStep('step-f3d');
+        });
+        // Off: none.
+        for (const label of ANGLES) expect(angle(label)).toBeNull();
+        act(() => state().setDiagramPoseTurnModel(true));
+        // On, with no view up yet: there from the start, so nothing pops in, but empty and held.
+        for (const label of ANGLES) {
+          expect(angle(label)!.value).toBe('');
+          expect(angle(label)!.disabled).toBe(true);
+        }
+        // After every other row of its Pose section: Side, and Spread layers.
+        const toggle = host!.querySelector('button[role="switch"][aria-label="Spread layers"]')!;
+        expect(
+          toggle.compareDocumentPosition(angle('Tilt front/back')!) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+        // Its view up: the turn it shows, and a field committed turns the model there.
+        const setRing = vi.fn();
+        act(() =>
+          publishOpenPoseTurn('step-f3d', {
+            turn: { frontBack: 20, leftRight: 0, spin: -45 },
+            setRing,
+          })
+        );
+        expect(ANGLES.map((label) => angle(label)!.value)).toEqual(['20', '0', '-45']);
+        expect(ANGLES.every((label) => !angle(label)!.disabled)).toBe(true);
+        typeAngle('Spin', '30');
+        expect(setRing).toHaveBeenLastCalledWith('spin', 30);
+        // Another step's view says nothing of this one.
+        act(() =>
+          publishOpenPoseTurn('step-other', {
+            turn: { frontBack: 1, leftRight: 2, spin: 3 },
+            setRing,
+          })
+        );
+        expect(angle('Spin')!.value).toBe('');
+        expect(angle('Spin')!.disabled).toBe(true);
+        // Off again: gone.
+        act(() => state().setDiagramPoseTurnModel(false));
+        for (const label of ANGLES) expect(angle(label)).toBeNull();
+      });
+
+      it('lists an Edit-linked step’s 3D turn while its Pose has Turn Model on, never a flat fold’s', () => {
+        const t = ((_key: string, fallback: string) => fallback) as never;
+        const publish = (render: DiagramCpRender, turnModel: boolean) => {
+          const actions = buildDiagramLinkedPoseActions(
+            { render, readOnly: false, busy: false, solutions: null, turnModel },
+            { t, pose: vi.fn() }
+          );
+          publishOpenLinkedPose(stepId, {
+            actions,
+            toolbar: actions,
+            layerOrder: null,
+            layerOrderEdit: null,
+            editLayerOrder: async () => false,
+            spatial: null,
+            turnModel,
+            connected: null,
+            connectedPreparing: false,
+            connectedSpread: null,
+            setPresentation: async () => {},
+            onReveal: () => {},
+            onCamera: () => {},
+            registerLiveView: () => () => {},
+            turn: null,
+            showAs: async () => true,
+            setSide: async () => true,
+            setFlipCreases: async () => true,
+            simulate: async () => {},
+            wantsSave: () => false,
+            spread: null,
+            preview: null,
+          });
+        };
+        const stepId = 'step-3d';
+        const spatial = { mode: 'folded-3d' as const, camera: CAMERA, side: 'front' as const };
+        act(() => {
+          useWorkspaceStore.setState({
+            diagram: {
+              ...createDiagram({ newId: () => 'diagram-1' }),
+              steps: [cpStep(stepId, spatial)],
+            },
+          });
+          state().openDiagramStep(stepId);
+          publish(spatial, false);
+        });
+        for (const label of ANGLES) expect(angle(label)).toBeNull();
+        act(() => publish(spatial, true));
+        expect(ANGLES.every((label) => angle(label)!.disabled)).toBe(true);
+        const setRing = vi.fn();
+        act(() =>
+          publishOpenPoseTurn(stepId, { turn: { frontBack: 0, leftRight: 120, spin: 0 }, setRing })
+        );
+        expect(angle('Tilt left/right')!.value).toBe('120');
+        typeAngle('Tilt front/back', '-15');
+        expect(setRing).toHaveBeenLastCalledWith('frontBack', -15);
+        // The same step shown as a flat fold: no model to turn, so no angles.
+        const flat = {
+          mode: 'folded-flat' as const,
+          side: 'front' as const,
+          rotationDeg: 0,
+          foldCase: 1,
+        };
+        act(() => {
+          useWorkspaceStore.setState({
+            diagram: { ...state().diagram!, steps: [cpStep(stepId, flat)] },
+          });
+          publish(flat, true);
+        });
+        for (const label of ANGLES) expect(angle(label)).toBeNull();
+      });
     });
 
     it('says what the picture is, what sanitizing changed, and removes it', () => {

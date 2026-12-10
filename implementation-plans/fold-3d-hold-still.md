@@ -122,6 +122,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
   - Reset view goes to the default view (L9), or the turn view (L28).
   - The shortcut labels stages 1–4 translated stay translated (`shortcutLabels.ts`); Home's says "Top View" (`tools:fold.keys.topView`).
   - One concept, one icon, as stages 1–4 kept it: every Top view and View From Above wears the Pose's own mark, `ArrowDownToDot` (`DiagramLinkedPoseControls.tsx:40`). So a Fold step's Pose is main's again, label and mark, and Fold's 3D view menu row trades main's `ArrowDownToLine` for that mark: the one change from main here. `FrontViewIcon` and the per-verb mark override (`DiagramLinkedPoseIcon`, `LINKED_POSE_ICON_MARKS`) go. Both arrows are also sink tools' glyphs (`FoldToolGlyph.tsx:146-147`), as on main; a mark of its own is a follow-up only if he asks.
+  - On 2026-12-09 Pose dropped View From Above, by his answer, so the mark is Fold's Top view's alone (`FoldViewportToolbar.tsx`); see `pose-floor-rotation.md`, QA round 3.
 - **L16 — Analytics.**
   - A new event, `fold model turned`, with the enum properties `input` and `axes`.
   - `fold step added` gains `rotate_3d`.
@@ -170,7 +171,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
   - Opacity, as a function of the camera alone: 0 within 5° of straight down, full from 20° (main's default view is 40° off straight down); full while the eye is 6° or more above the floor's plane, as seen from the floor's centre, 0 at 1° and below. At the top view the floor is not drawn, so Home, the 2D⇄3D switch and the flat pane stay main's to the pixel. After Set upright the eye is level and the floor is seen 4–17° below level, for a floor 0.25–1 r below the pivot, so it shows.
   - Look: a translucent fill and a faint grid, both from `--text-primary` through `color-mix`, fading to nothing over the disc's outer 40%. Module-local custom properties, no new token. The grid is the lead's call: his note says he cannot tell where the table is, and a plain tint reads as a shadow. Dropping it is one rule.
   - No toggle, no new row, no words.
-- **L34 — The floor is the pane's only (stage 5).** `pointer-events: none`; not in the picks' map, not in the far-half coverage test (`frontmostFaceAt` reads the mesh), and not in the strip's cards, the Diagram's 3D pictures, Pose, the OBJ export or the bench's paper captures (`canvas[data-fold-paper-bitmap]`). The rings stay above it: their far halves are drawn over the floor and under the paper.
+- **L34 — The floor is the pane's only (stage 5).** `pointer-events: none`; not in the picks' map, not in the far-half coverage test (`frontmostFaceAt` reads the mesh), and not in the strip's cards, the Diagram's 3D pictures, Pose, the OBJ export or the bench's paper captures (`canvas[data-fold-paper-bitmap]`). The rings stay above it: their far halves are drawn over the floor and under the paper. Superseded for Pose: Pose's 3D view gets the floor under `implementation-plans/pose-floor-rotation.md`, while the cards, the Pages view, the exports and the OBJ export stay without it (that plan's L2).
 - **L35 — Turns saved by stages 1–4 are not converted (stage 5).** `rotate-3d` has never shipped, so its stored angles change meaning without a format or engine bump (L12). A QA file saved with a stage 1–4 build replays its turns about the table's axes: pure turns as their relabelled kin (stages 1–4's spin a is the table's left/right a, their left/right a the table's spin −a), mixed turns differently. Cards captured by those builds keep the facing orient in Pose. The final PR says so.
 - **L36 — Proof against main again (stage 5).** With the frame main's, the lanes compare the branch with main directly, not with the stage-1 tree, and Lane 6 drives both builds by main's own drag path. The app's set-orbit route existed only because Facing you could not reach a rolled camera by a drag, so it goes; the bench keeps its convention check, so it can still drive stage 1–4 builds for before/after pictures (section 15).
 
@@ -795,7 +796,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - Item 14, and Waves 3 and 4, of the 3D view performance plan.
 - Reusing the mesh across view-only steps (measure first).
 - A drawn table: no longer deferred. Stage 5 builds it as the floor (L31), at his ask.
-- A floor anywhere but Fold's 3D pane (the Diagram, Pose, cards, OBJ), or a switch to hide it (L34).
+- A floor anywhere but Fold's 3D pane (the Diagram, Pose, cards, OBJ), or a switch to hide it (L34). Pose's 3D view now gets it under `implementation-plans/pose-floor-rotation.md`; the cards, the Pages view, the exports and the OBJ export stay without it (that plan's L2).
 - Converting turns saved by stage 1–4 builds to the table's axes (L35).
 - Import keeping Edit's upright. The owner dropped it.
 - A turn right after Import CP joining that import step. The owner kept it separate for now.

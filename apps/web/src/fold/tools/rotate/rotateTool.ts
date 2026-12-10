@@ -13,18 +13,22 @@
  * Pure.
  */
 import { turnRotationOfDegrees, type TurnRotation } from '../../../lib/steps/turn';
+import { TURN_DEGREES_BIG_STEP, TURN_DEGREES_STEP } from '../../../paper3d/turn/turnGimbal';
 import type { FoldRotateOp } from '../../document/foldSequenceDocument';
 
 export const FOLD_ROTATION_DEFAULT: TurnRotation = { amount: 'eighth', direction: 'cw' };
 
-/** How far an angle field's arrows and its − / + step it: a degree (L18). */
-export const FOLD_ROTATE_DEGREES_STEP = 1;
-
 /**
- * How far they step it with Shift held, and what Shift snaps a ring's angle
- * to on a 3D state: a twenty-fourth of a turn (L2, L3, L18).
+ * How far an angle field's arrows and its − / + step it, and the same with
+ * Shift held: the 3D turn's degree steps, which the flat window's exact angle
+ * steps by too (L18). They moved with the gimbal, whose snap uses the second
+ * (`paper3d/turn/turnGimbal.ts`, `implementation-plans/pose-floor-rotation.md`,
+ * section 3), and keep their old names here.
  */
-export const FOLD_ROTATE_DEGREES_BIG_STEP = 15;
+export {
+  TURN_DEGREES_BIG_STEP as FOLD_ROTATE_DEGREES_BIG_STEP,
+  TURN_DEGREES_STEP as FOLD_ROTATE_DEGREES_STEP,
+};
 
 /** The step the tool adds. */
 export function rotateStepOp(rotation: TurnRotation): FoldRotateOp {

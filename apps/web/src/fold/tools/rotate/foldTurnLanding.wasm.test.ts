@@ -21,7 +21,7 @@ import type {
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
 import { isPlacedFoldScene, type FoldEngineOutcome } from '../../engine/foldEngineWire';
 import { foldTurnStepOp } from './foldTurnCommit';
-import { foldPendingRotation, foldTurnKept } from './foldTurnGimbal';
+import { pendingTurnRotation, turnKept } from '../../../paper3d/turn/turnGimbal';
 import type { FoldTurnPendingState } from './foldTurnPending';
 
 /**
@@ -86,9 +86,9 @@ function random(seed: number): () => number {
 
 function turn(next: () => number): FoldTurn3d {
   return {
-    frontBack: foldTurnKept(Math.round((next() - 0.5) * 3600) / 10),
-    leftRight: foldTurnKept(Math.round((next() - 0.5) * 3600) / 10),
-    spin: foldTurnKept(Math.round((next() - 0.5) * 3600) / 10),
+    frontBack: turnKept(Math.round((next() - 0.5) * 3600) / 10),
+    leftRight: turnKept(Math.round((next() - 0.5) * 3600) / 10),
+    spin: turnKept(Math.round((next() - 0.5) * 3600) / 10),
   };
 }
 
@@ -166,7 +166,7 @@ describe.skipIf(!available)('a pending 3D turn’s preview is its landing', () =
         const preview = viewRotationFor(
           foldOrbitView(
             eye,
-            foldHomeOrient(multiplyMat3(foldPendingRotation(fields, press), home), kernel)
+            foldHomeOrient(multiplyMat3(pendingTurnRotation(fields, press), home), kernel)
           )
         );
         const child = landed(calls.step(parent, op)).state;

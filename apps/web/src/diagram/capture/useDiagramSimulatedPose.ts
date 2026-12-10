@@ -11,7 +11,8 @@ import type { FoldDocument as SimulatorFoldDocument } from '@treemaker/origami-s
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { KnownCreases } from './captureCreases';
 import { stepSheet } from './linkStatus';
-import { withRollAbsorbed, type SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
+import { foldedFigureCameraOf } from '../../paper3d/folded3dCamera';
+import type { SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS, simulatorMaterialOptions } from '../../lib/simulatorSettings';
 import { FoldPlayhead } from '../../simulator/foldPlayhead';
 import type { SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
@@ -78,14 +79,6 @@ function keptWithoutPositions(render: DiagramSimulatedPoseRender): boolean {
   return (
     render.foldPercent === 0 || (render.shape !== undefined && savedShapeOf(render.shape) === null)
   );
-}
-
-/** A step's camera as the viewport's orbit holds it: its roll kept in the orientation. */
-function poseView(orbit: SimulatorOrbitView): DiagramSimulatedView {
-  const kept = withRollAbsorbed(orbit);
-  return kept.orient
-    ? { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom, orient: kept.orient }
-    : { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom };
 }
 
 /**
@@ -399,7 +392,8 @@ export function useDiagramSimulatedPose({
   const pushCamera = useCallback(
     (orbit: SimulatorOrbitView, width: number, height: number) => {
       setCamera(orbit, width, height);
-      const shown = poseView(orbit);
+      // As the step stores it: its roll kept in the orientation.
+      const shown = foldedFigureCameraOf(orbit);
       viewRef.current = shown;
       setView(shown);
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));

@@ -1,8 +1,10 @@
 /*
- * The Rotate tool's rings on a 3D state (FoldRotateRings.tsx): each half of
- * the rings on a canvas of its own the size of the pane, the far halves under
- * the paper and the near halves over it; the pill that names the ring under
- * the pointer; and the swatch the window's fields wear in the same colours.
+ * The turn's rings on a 3D model (TurnRings.tsx; Fold's Rotate tool on a 3D
+ * state, Pose's 3D view): each half of the rings on a canvas of its own the
+ * size of the pane, the far halves under the paper and the near halves over
+ * it; the pill that names the ring under the pointer; and the swatch the
+ * fields wear in the same colours. What the rings are laid on
+ * (`data-ground`) sets those colours.
  */
 .rings,
 .pill,
@@ -13,6 +15,28 @@
   --ring-spin: var(--status-warning);
   /* The line down the middle of the ring in hand, or under the pointer. */
   --ring-core: var(--bg-paper);
+}
+
+/*
+ * On Pose's stage, which is white under a step with a picture whatever the
+ * theme, and `--bg-secondary` under one without. A dark theme's success and
+ * warning are pale, made for its own dark ground, and all but vanish on
+ * white: One Dark's near halves read 2.02:1 and 1.73:1 there, and its far
+ * halves, drawn at 0.38, 1.28:1 and 1.22:1. So on a stage the rings wear
+ * fixed inks of the same hues, as dark as the purple, which no theme
+ * changes. Over white the near halves read 4.18:1 (front/back), 4.23:1
+ * (left/right) and 4.06:1 (spin), and the far halves 1.60:1 to 1.64:1. Over
+ * every theme's `--bg-secondary`, the near halves read at least 2.38:1 and
+ * the far halves 1.37:1 (both Nord's); in every other theme the near halves
+ * read 2.81:1 or more. The pill and the swatches beside Pose's fields take
+ * the ground too, so each wears its ring's ink as the stage shows it.
+ */
+.rings[data-ground='stage'],
+.pill[data-ground='stage'],
+.swatch[data-ground='stage'] {
+  --ring-front-back: #3d8c40;
+  --ring-spin: #a87410;
+  --ring-core: #ffffff;
 }
 
 .rings {
