@@ -24,7 +24,7 @@ esac
 
 # One image per toolchain, shared by every checkout on it: the tag is a hash of
 # the files that define the image.
-ORI_IMAGE_TAG="$(cd "$checkout" && cat docker/Dockerfile rust-toolchain.toml scripts/reference-finder-emsdk.json | git hash-object --stdin | cut -c1-12)"
+ORI_IMAGE_TAG="$(cd "$checkout" && cat docker/Dockerfile rust-toolchain.toml scripts/reference-finder-emsdk.json scripts/wasm-pack.json | git hash-object --stdin | cut -c1-12)"
 export ORI_IMAGE_TAG
 
 # The shared volumes are `external` in compose.yaml so that `down -v` never

@@ -224,10 +224,11 @@ live in the workspace alongside the TreeMaker engine.
   ```
 
 - [wasm-pack](https://rustwasm.github.io/wasm-pack/), which compiles the Rust
-  engines to WebAssembly:
+  engines to WebAssembly, at the version pinned in `scripts/wasm-pack.json`
+  (run from the repo root):
 
   ```sh
-  cargo install wasm-pack --version 0.13.1 --locked
+  cargo install wasm-pack --locked --version "$(node -p "require('./scripts/wasm-pack.json').version")"
   ```
 
 - For the desktop app only, your platform's

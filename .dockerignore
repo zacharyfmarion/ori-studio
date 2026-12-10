@@ -2,3 +2,4 @@
 *
 !rust-toolchain.toml
 !scripts/reference-finder-emsdk.json
+!scripts/wasm-pack.json

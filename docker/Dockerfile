@@ -8,12 +8,23 @@ ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/ca
 COPY rust-toolchain.toml /opt/toolchain/
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
  && cd /opt/toolchain && rustup toolchain install
-# wasm-pack: same version as .github/actions/install-wasm-pack.
 # sccache: the compile cache compose.yaml shares between checkouts.
 RUN cd /opt/toolchain \
- && cargo install wasm-pack --version 0.13.1 --locked \
  && cargo install sccache --version 0.10.0 --locked --no-default-features \
  && rm -rf "$CARGO_HOME/registry" "$CARGO_HOME/git"
+# wasm-pack: the prebuilt release binary, checked against the sha256 in
+# scripts/wasm-pack.json, as .github/actions/install-wasm-pack does in CI.
+COPY scripts/wasm-pack.json /opt/toolchain/
+RUN target="$(uname -m)-unknown-linux-musl" \
+ && version="$(node -p "require('/opt/toolchain/wasm-pack.json').version")" \
+ && sha256="$(node -p "require('/opt/toolchain/wasm-pack.json').sha256['$target']")" \
+ && archive="wasm-pack-v$version-$target" \
+ && curl -fsSL -o /tmp/wasm-pack.tar.gz "https://github.com/rustwasm/wasm-pack/releases/download/v$version/$archive.tar.gz" \
+ && echo "$sha256  /tmp/wasm-pack.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/wasm-pack.tar.gz -C /tmp \
+ && mv "/tmp/$archive/wasm-pack" "$CARGO_HOME/bin/wasm-pack" \
+ && rm -rf /tmp/wasm-pack.tar.gz "/tmp/$archive" \
+ && wasm-pack --version
 # Same pin as .github/actions/install-emsdk.
 COPY scripts/reference-finder-emsdk.json /opt/toolchain/
 RUN version="$(node -p "require('/opt/toolchain/reference-finder-emsdk.json').emsdk")" \
