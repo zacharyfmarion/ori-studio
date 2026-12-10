@@ -76,6 +76,7 @@ export function FoldPaperPane({
             'The paper, pens and diagram creases this sequence is drawn in. A style from Settings is copied into the sequence when you pick it.'
           )}
           keptLabel={t('panels:fold.paper.keptStyle', 'This sequence’s own')}
+          surface="fold"
           onChange={onStyleChange}
         />
       </CollapsibleSection>

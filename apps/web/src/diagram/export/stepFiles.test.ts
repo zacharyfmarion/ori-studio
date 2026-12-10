@@ -20,6 +20,7 @@ import { FIXTURE_FONTS, fixtureSubsetter } from '../fonts/diagramFonts.fixtures'
 import type { FontSubsetter } from '../fonts/fontSubset';
 import { pictureExtent } from '../pages/diagramPageLayout';
 import { cellPicture, layoutPicture, printedFrameMm } from '../pages/pagePictures';
+import { NUMBER_INK_GAP_MM } from '../pages/stepNumberPlace';
 import { diagramLayoutSteps, preparedPages } from '../pages/diagramPages';
 import { paintEnlargeArrow } from '../zoom/enlargeArrow';
 import { estimateTextSetter } from '../pages/estimateTextSetter';
@@ -151,7 +152,7 @@ describe('prepareStepFiles', () => {
     expect(lastY).toBeLessThan(viewBox[1]! + viewBox[3]!);
   });
 
-  it('puts a cropped file’s number 5 mm over its sheet where the diagram’s numbers go by the drawing, else 1 mm over its drawing’s corner', () => {
+  it('puts a cropped file’s number the gap over its sheet where the diagram’s numbers go by the drawing, else 1 mm over its drawing’s corner', () => {
     /** Step 1's number in its cropped file: how far left of its sheet's left edge, and over its top, mm. */
     const numberBySheet = (rule: DiagramStepNumberPlace) => {
       const files = prepareStepFiles(
@@ -179,8 +180,8 @@ describe('prepareStepFiles', () => {
     const byInk = numberBySheet('ink');
     expect(byInk.left).toBeGreaterThanOrEqual(0);
     expect(byInk.left).toBeLessThan(0.3);
-    expect(byInk.over).toBeGreaterThan(5);
-    expect(byInk.over).toBeLessThan(5.3);
+    expect(byInk.over).toBeGreaterThan(NUMBER_INK_GAP_MM);
+    expect(byInk.over).toBeLessThan(NUMBER_INK_GAP_MM + 0.3);
     // At the corner: over the corner of all it draws, as every file was before.
     const corner = numberBySheet('box');
     expect(corner.over).toBeGreaterThan(1);

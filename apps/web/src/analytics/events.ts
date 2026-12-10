@@ -1062,6 +1062,9 @@ export type SettingsSectionName = 'general' | 'appearance' | 'paper' | 'shortcut
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
 
+/** The surfaces that pick a document's own paper style: the Diagram's Page pane and Fold's Paper pane. */
+export type PaperStyleSurface = 'diagram' | 'fold';
+
 /** The surfaces that export a paper picture through the shared painter. */
 export type PaperExportSurface =
   'simulator' | 'inline-simulation' | 'folded-3d' | 'folded-flat' | 'references' | 'fold';
@@ -1711,6 +1714,12 @@ export const ANALYTICS_EVENTS = {
    * context-menu verbs the menu chokepoint does not see.
    */
   paperExportOpened: 'paper export opened',
+  /**
+   * New style… picked at the end of a document's paper-style list (`surface`),
+   * which opens Settings ▸ Paper: `settings section viewed` counts the dialog,
+   * not where it was opened from.
+   */
+  paperStyleSettingsOpened: 'paper style settings opened',
   /**
    * The reader closed the export dialog without writing a file — the funnel's
    * other ending, so every dialog the reader ends is one `paper exported` or

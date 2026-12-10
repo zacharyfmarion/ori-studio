@@ -14,7 +14,7 @@ import {
 } from '../document/diagramDocument';
 import { browserFontSource } from '../fonts/browserFontSource';
 import { loadDiagramFonts } from '../fonts/diagramFonts';
-import { diagramFontTexts } from './diagramPages';
+import { diagramFontTexts, diagramUsesHanStyle } from './diagramPages';
 import type { DiagramStyleChoice } from './diagramStyleChoices';
 import { fontTextSetter } from './fontTextSetter';
 import { pageCapacity, paginate } from './pagePlan';
@@ -71,7 +71,8 @@ export async function setStepNumbers(rule: DiagramStepNumberPlace): Promise<void
 
 /**
  * The Page pane's store bindings (AGENTS.md › Panel components): the page
- * setup, a flow page's own count of steps, style and Han style, each change
+ * setup, a flow page's own count of steps, style and Han style (and whether
+ * any text the Han style sets is in the diagram), each change
  * one undo step and one count of which setting changed, and how many pages
  * the steps make.
  *
@@ -86,6 +87,10 @@ export function useDiagramPageSetup() {
     (state) =>
       state.diagram?.hanStyle ??
       defaultHanStyle(typeof document === 'undefined' ? null : document.documentElement.lang)
+  );
+  // Offered only while a text it sets is in the diagram.
+  const usesHanStyle = useWorkspaceStore((state) =>
+    state.diagram ? diagramUsesHanStyle(state.diagram) : false
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const steps = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram) : NO_STEPS));
@@ -113,6 +118,7 @@ export function useDiagramPageSetup() {
     page,
     style,
     hanStyle,
+    usesHanStyle,
     readOnly,
     stepCount: steps.length,
     perPage,

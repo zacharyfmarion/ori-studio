@@ -19,8 +19,13 @@
  */
 import { inkLeftBetween, inkTopBetween, type PictureInk } from './pictureInk';
 
-/** How far a number stands from its drawing's ink, mm: Zach, 2026-12-08, "Lets do 5", over 2, 4 and 6. */
-export const NUMBER_INK_GAP_MM = 5;
+/**
+ * How far a number stands from its drawing's ink, mm: Zach, 2026-12-08, "Lets
+ * do 5", over 2, 4 and 6; 2026-12-09, 4. Changed here rather than as a new
+ * value of the setting because 5 had reached only the web, that day, and no
+ * release.
+ */
+export const NUMBER_INK_GAP_MM = 4;
 
 /** A step number as set: its advance width, and how far its figures reach above and below its baseline, mm. */
 export interface SetNumber {
