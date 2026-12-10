@@ -294,9 +294,12 @@ Answered by Zach, 2026-12-10:
   - One predicate answers where a commit goes: `foldCommitPlacement`
     (`fold/insert/foldInsertPlacement.ts`) gives `append`, `insert`, `replace`,
     or `blocked` with a reason (`not_insertable`, `locked` or `read_only`). The session's `commitStep` and `commitLanded`
-    refuse a commit away from the tip (`not-at-tip`), and so does the store's
-    `commitFoldSteps`. D1's Insert | New branch row, the remembered choice and
-    the strip's dimmed New branch state are gone.
+    refuse a commit away from the tip (`not-at-tip`) — `commitStep` again once
+    its step has folded, as a redo meanwhile can put a step back after it —
+    and so does the store's `commitFoldSteps`; the store's `commitFoldStep`
+    writes nothing after a step that has one after it. D1's Insert | New
+    branch row, the remembered choice and the strip's dimmed New branch state
+    are gone.
   - What can go in stays one predicate, `canInsertFoldOp`: a precrease, or a
     Repeat whose stored entries are all precreases. Part way along the path,
     Repeat's range holds only precreases (`repeatRange`'s `partWay`); a Repeat
@@ -306,8 +309,9 @@ Answered by Zach, 2026-12-10:
     the canvas, the rail and the tools' keys, the header and step menus, the
     Fold menu, Import CP (one file or several), Turn over, Rotate, Collapse,
     Adjust order, Unfold to step and Repeat. `fold step added` no longer sends
-    `placement: branch`, and `fold step blocked` counts a step in hand that
-    cannot go in, by `op_kind`.
+    `placement: branch`, and `fold step blocked` counts a fold reached for
+    there that cannot go in — its line picked and folding, not a tool merely
+    in hand while the reader steps back — by `op_kind`.
 
 ## Affected Areas
 
@@ -1171,4 +1175,10 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       port, `insertedOf`, re-seating and D4 handle a Repeat X, with unit
       tests, a wasm end-to-end test and the Repeat tool inserting at an old
       step; the corpus check builds a Repeat X after each folded step
+- [x] I, review fixes: `commitStep` asks again once its step has folded, so a
+      redo meanwhile starts no branch, and the canvas, the step menu's turn
+      and the 3D Rotate say why; the store's `commitFoldStep` writes nothing
+      after a step with one after it; `fold step blocked` counts a fold
+      located away from the tip, not a tool in hand while the reader steps
+      back
 - [ ] Draft PR to main, with the corpus counts in its description only
