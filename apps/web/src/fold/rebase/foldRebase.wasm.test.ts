@@ -1,21 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
-import { lineThrough } from '../canvas/foldCanvasGeometry';
-import { foldPickIndex, resolveFoldPick, sheetToScene, type FoldPick } from '../canvas/foldPicking';
+import { resolveFoldPick, type FoldPick } from '../canvas/foldPicking';
 import { foldPlacedHitTest } from '../canvas/placed/foldPlacedPicking';
 import { FOLD_TOP_VIEW } from '../canvas/placed/foldPlacedCamera';
 import { picking, raised, RADII } from '../canvas/placed/foldPlacedPicks.fixtures';
 import { canonicalJson } from '../document/foldDigest';
 import { rebaseFoldSteps, type FoldRebaseNode } from '../document/foldRebase';
-import {
-  initialFoldReaderState,
-  readFoldReaderState,
-  settleFoldReaderState,
-  withFoldCursor,
-  type FoldReaderState,
-} from '../document/foldReaderState';
+import { withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
 import { createFoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
 import {
   foldStepLandsAtTurnView,
@@ -26,15 +18,21 @@ import {
   type SheetPoint,
 } from '../document/foldSequenceDocument';
 import { foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
-import { readFoldSequences } from '../document/foldSequenceFile';
 import { foldStepTree, subtreeIds } from '../document/foldStepTree';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
-import { buildFoldStep, freePicksAlong, type FoldStepIntent } from '../tools/foldStepBuilder';
-import { FOLD_EVERY_LAYER, type FoldResolvedSeed } from '../tools/foldToolState';
-import { lineSectionProbe, topFlapSeed } from '../tools/topFlapSeed';
+import { buildFoldStep } from '../tools/foldStepBuilder';
+import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
+import {
+  flatPrecrease,
+  FOLD_INSERT_AFTER_SHEET,
+  FOLD_INSERT_CASES,
+  foldReplaySaid,
+  openedFoldFixture,
+  type FoldInsertAt,
+} from './foldRebase.fixtures';
 import { createFoldRebaseInProcess, type FoldRebaseInProcess } from './foldRebaseInProcess';
 
 /**
@@ -51,7 +49,6 @@ import { createFoldRebaseInProcess, type FoldRebaseInProcess } from './foldRebas
  */
 const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
-const FIXTURES = resolve(ROOT, '../../tests/fixtures');
 
 /** X's id: one no fixture holds. */
 const X = 'fstep-inserted';
@@ -70,80 +67,6 @@ async function bridge() {
   return { flat, port };
 }
 type Bridge = Awaited<ReturnType<typeof bridge>>;
-
-function opened(file: string): { document: FoldSequenceDocument; reader: FoldReaderState } {
-  const text = readFileSync(resolve(FIXTURES, file), 'utf8');
-  const project = parseNativeProjectFile(text);
-  const [held] = readFoldSequences(project.workspace.foldSequences);
-  if (!held) throw new Error(`${file}: no sequence`);
-  const { document } = held;
-  const saved = readFoldReaderState(
-    (JSON.parse(text) as { workspace?: { viewState?: { fold?: unknown } } }).workspace?.viewState
-      ?.fold
-  );
-  const reader = saved
-    ? settleFoldReaderState(saved, document)
-    : initialFoldReaderState(document.id);
-  return { document, reader };
-}
-
-/** Where X goes: after the sheet, or after a step, along a line through the paper. */
-interface Insert {
-  after: string | null;
-  /** Two sheet points the line runs through where the folded pane shows them. */
-  through: readonly [SheetPoint, SheetPoint];
-  /**
-   * Every layer; the tool's default, the top flap at the line; or a depth
-   * clicked on the folded paper, the top layers at a sheet point.
-   */
-  seed: 'every-layer' | 'top-flap' | { depth: SheetPoint; layers: number };
-}
-
-/** X as the Precrease tool builds it on a flat state: two clicks along the line, a whole-line precrease. */
-function flatPrecrease(
-  e: Bridge,
-  state: number,
-  { through, seed: wanted }: Insert
-): { op: FoldOp; choices?: FoldChoices } {
-  const scene = e.flat.scene(state);
-  const index = foldPickIndex(scene, e.flat.landmarks(state, []), []);
-  const [p, q] = through.map((sheet) => sheetToScene(scene, sheet));
-  const line = p && q && lineThrough(p, q);
-  const picks = line && freePicksAlong(index, line);
-  if (!picks) throw new Error('the line misses the paper');
-  const intent = (seed: FoldResolvedSeed): FoldStepIntent => ({
-    kind: 'precrease',
-    precreaseDirection: 'valley',
-    lineMode: 'free',
-    picks,
-    candidate: null,
-    swapped: false,
-    seed,
-  });
-  let seed = FOLD_EVERY_LAYER;
-  if (wanted === 'top-flap') {
-    // The top flap at the line, as the canvas resolves it (`useFoldLineSection`).
-    const tools = {
-      tool: 'precrease' as const,
-      lineMode: 'free' as const,
-      picks,
-      swapped: false,
-      override: null,
-    };
-    const probe = lineSectionProbe(tools, index, null);
-    if (!probe) throw new Error('no line to section');
-    const sectioned = e.flat.crossSection(state, probe.line, probe.side);
-    if (sectioned.status !== 'ok') throw new Error(`no section: ${JSON.stringify(sectioned)}`);
-    seed = topFlapSeed(sectioned.section);
-  } else if (wanted !== 'every-layer') {
-    const at = sheetToScene(scene, wanted.depth);
-    if (!at) throw new Error(`${wanted.depth} is off the paper`);
-    seed = { scope: 'depth', at: wanted.depth, scene: at, choice: wanted.layers };
-  }
-  const built = buildFoldStep(intent(seed), index);
-  if (built.status !== 'built') throw new Error(`not built: ${JSON.stringify(built)}`);
-  return { op: built.op, ...(built.choices ? { choices: built.choices } : {}) };
-}
 
 /**
  * X as the Precrease tool builds it on raise-flap-3d's first step, the right
@@ -193,21 +116,7 @@ async function placedPrecrease(
   return { op: built.op, fingerprint: r.e.calls.fingerprint(r.state) };
 }
 
-/** What a replay said of a step, as the test compares it. */
-function said(
-  replay:
-    | { status: string; path: string; fingerprint: string | null; refusal: { code: string } | null }
-    | undefined
-) {
-  return replay
-    ? {
-        status: replay.status,
-        path: replay.path,
-        fingerprint: replay.fingerprint,
-        code: replay.refusal?.code ?? null,
-      }
-    : null;
-}
+const said = foldReplaySaid;
 
 /** The pins a replay refuses when the walk recorded them wrong: never one of these. */
 const PIN_REFUSALS = new Set([
@@ -315,109 +224,26 @@ async function replayed(
   return old;
 }
 
-/** A whole-line precrease after the sheet, across the paper at three eighths. */
-const AFTER_SHEET: Insert = {
-  after: null,
-  through: [
-    [0, 0.375],
-    [1, 0.375],
-  ],
-  seed: 'every-layer',
-};
-
-/** A petal fold's hinge, the line its two `ends` name: a precrease along it is the classic step before it. */
-function petalEnds(document: FoldSequenceDocument, id: string): readonly [SheetPoint, SheetPoint] {
-  const step = document.steps.find((each) => each.id === id);
-  if (!step || isLockedStep(step) || step.op.kind !== 'petal' || !('ends' in step.op))
-    throw new Error(`${id} is no petal fold through two ends`);
-  return step.op.ends;
-}
-
-interface Case {
-  file: string;
-  /** The step part way along the path X goes in after, and the line it folds along there. */
-  partWay: (document: FoldSequenceDocument) => Insert;
-}
-
-const CASES: readonly Case[] = [
-  {
-    // After the fold in half, before the import: X's crease stops at the import.
-    file: 'fold-regressions/unfold-to-after-import.osf',
-    partWay: () => ({
-      after: 'fstep-unfold-after-import-2',
-      through: [
-        [0.25, 0.5],
-        [0.25, 1],
-      ],
-      seed: 'top-flap',
-    }),
-  },
-  {
-    // Both diagonals precreased: a crease through the corner the Repeat's source folds.
-    file: 'fold-regressions/repeat-after-repeat.osf',
-    partWay: () => ({
-      after: 'fstep-6111e1f1-a0f4-402e-acb1-4d1efb525794',
-      through: [
-        [0, 0.25],
-        [1, 0.25],
-      ],
-      seed: 'top-flap',
-    }),
-  },
-  {
-    // Its path is one step, so X can go in after the sheet only: a second line there.
-    file: 'fold-regressions/repeat-diagonal-precrease.osf',
-    partWay: () => ({
-      after: null,
-      through: [
-        [0.5, 0],
-        [0.5, 1],
-      ],
-      seed: 'top-flap',
-    }),
-  },
-  {
-    file: 'fold-regressions/collapse-person-step-28.osf',
-    partWay: () => ({
-      after: 'fstep-person-14',
-      through: [
-        [0.3, 0.4],
-        [0.7, 0.45],
-      ],
-      seed: 'top-flap',
-    }),
-  },
-  {
-    // The preliminary base: the first petal fold's hinge precreased on the front flap.
-    file: 'fold-examples/petal-fold.osf',
-    partWay: (document) => ({
-      after: 'fstep-d46193ff-f93d-409b-91ad-3b86d0387a0e',
-      through: petalEnds(document, 'fstep-028e5e48-b9d2-405d-84ba-45ce2411f470'),
-      seed: 'top-flap',
-    }),
-  },
-];
-
 /** Each insert, X built on its parent as the tool builds it. */
 async function insertedAt(
   e: Bridge,
   document: FoldSequenceDocument,
   reader: FoldReaderState,
   old: FoldReplayProgress<number>,
-  where: Insert
+  where: FoldInsertAt
 ): Promise<Inserted> {
   const parent = where.after === null ? old.sheet.state : old.steps.get(where.after)?.state;
   if (parent == null) throw new Error(`${where.after} did not land`);
-  return insert(e, document, reader, old, where.after, flatPrecrease(e, parent, where));
+  return insert(e, document, reader, old, where.after, flatPrecrease(e.flat, parent, where));
 }
 
 describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the replay)', () => {
-  for (const { file, partWay } of CASES) {
+  for (const { file, partWay } of FOLD_INSERT_CASES) {
     it(`predicts every step of ${file}, after the sheet and part way`, async () => {
       const e = await bridge();
-      const { document, reader } = opened(file);
+      const { document, reader } = openedFoldFixture(file);
       const old = await replayed(e.port, document, reader);
-      for (const where of [AFTER_SHEET, partWay(document)]) {
+      for (const where of [FOLD_INSERT_AFTER_SHEET, partWay(document)]) {
         const inserted = await insertedAt(e, document, reader, old, where);
         expect(inserted.mismatches, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
       }
@@ -426,9 +252,9 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
 
   it('rebuilds a Repeat whose range now holds X, and it lands (repeat-behind-diagonal)', async () => {
     const e = await bridge();
-    const { document, reader } = opened('fold-regressions/repeat-behind-diagonal.osf');
+    const { document, reader } = openedFoldFixture('fold-regressions/repeat-behind-diagonal.osf');
     const old = await replayed(e.port, document, reader);
-    const after = await insertedAt(e, document, reader, old, AFTER_SHEET);
+    const after = await insertedAt(e, document, reader, old, FOLD_INSERT_AFTER_SHEET);
     expect(after.mismatches, 'after the sheet').toEqual([]);
     // Inside the range, through every layer between the kite's two creases: it cuts the edges
     // the second one's axiom names, so that step is written with its points re-seated.
@@ -464,9 +290,9 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
 
   it('predicts every step of fold-examples/raise-flap-3d.osf, after the sheet and on the raised model', async () => {
     const e = await bridge();
-    const { document, reader } = opened('fold-examples/raise-flap-3d.osf');
+    const { document, reader } = openedFoldFixture('fold-examples/raise-flap-3d.osf');
     const old = await replayed(e.port, document, reader);
-    const first = await insertedAt(e, document, reader, old, AFTER_SHEET);
+    const first = await insertedAt(e, document, reader, old, FOLD_INSERT_AFTER_SHEET);
     expect(first.mismatches, 'after the sheet').toEqual([]);
     // On the 3D state: a line cutting off the top left corner of the half on the table, which
     // no other paper holds there.
