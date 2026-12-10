@@ -1,13 +1,17 @@
 /**
- * What Collapse picks (`implementation-plans/fold-collapse-existing-creases.md`):
- * the stretches of the state's own lines a click can set.
+ * What Collapse picks (`implementation-plans/fold-collapse-existing-creases.md`,
+ * `implementation-plans/fold-collapse-new-creases.md`): the stretches of
+ * lines a click can set.
  *
- * A piece is a crease of the state — an edge of its face graph, a fold or a
- * flat crease — or a crease mark, cut wherever a crease mark ends on it or
- * crosses it: there another line meets it, so the two sides can fold
- * differently (a diagonal valley on one side of where pinches end, mountain
- * on the other). The border is no piece. Every piece is named by its sheet
- * ends, which is what a Collapse step stores (`FoldCollapseCrease`).
+ * A piece is part of a crease of the state (an edge of its face graph, a fold
+ * or a flat crease), of a crease mark, or of a new line Collapse has drawn.
+ * Each line is cut wherever another crosses it or ends on it: there the two
+ * sides can fold differently (a diagonal valley on one side of where pinches
+ * end, mountain on the other; a reverse fold changes a crease's letter where
+ * the new line meets it). Two creases never cut one another, since the face
+ * graph already ends them where they meet. The border is no piece. Every
+ * piece is named by its sheet ends, which is what a Collapse step stores
+ * (`FoldCollapseCrease`).
  *
  * Where a piece is on each pane:
  *
@@ -23,8 +27,16 @@ import { LineHitIndex } from '../../cp-workspace/picking/lineHitIndex';
 import type { Point } from '../../lib/geometry';
 import type { FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldLetter, FoldScene } from '../engine/foldEngineWire';
-import { applyIsometry, insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
+import { applyIsometry, insideConvex, toPair, toPoint } from '../canvas/foldCanvasGeometry';
 import type { FoldPaneId } from '../canvas/foldPicking';
+import { collapseFacesOf, insideBeside, segmentBox, boxesMeet } from './creaseCollapseFaces';
+import {
+  MIN_FEATURE,
+  SAME,
+  overlapOn,
+  stretchAlong,
+  type FoldCollapseNewLine,
+} from './creaseCollapseStretches';
 
 /** One stretch a click sets (see the module docs). */
 export interface FoldCollapsePiece {
@@ -36,10 +48,9 @@ export interface FoldCollapsePiece {
   letter: FoldLetter;
   /** A crease mark's, beside the face graph. */
   mark: boolean;
+  /** Part of a new line Collapse has drawn: its index among them. Absent for the paper's own lines. */
+  line?: number;
 }
-
-/** How far apart, in sheet units, two points are one: the engine's tolerance. */
-const SAME = 1e-6;
 
 interface Line {
   a: Point;
@@ -47,6 +58,10 @@ interface Line {
   now: FoldCollapseTo;
   letter: FoldLetter;
   mark: boolean;
+  line?: number;
+  /** Beside the face graph (a crease mark, a new line): cut by every line, and cuts every line. */
+  loose: boolean;
+  box: readonly [number, number, number, number];
 }
 
 /** Where `p` lies along a–b as a fraction, when it lies on the segment strictly inside it; null otherwise. */
@@ -77,33 +92,56 @@ function crossing(a: Point, b: Point, c: Point, d: Point): number | null {
   return inside(t, lr) && inside(u, ls) ? t : null;
 }
 
-/** The state's pieces (see the module docs), creases first in edge order, then the crease marks'. */
-export function collapsePieces(scene: FoldScene): FoldCollapsePiece[] {
+function lineOf(a: Point, b: Point, rest: Omit<Line, 'a' | 'b' | 'box'>): Line {
+  return { a, b, ...rest, box: segmentBox(a, b) };
+}
+
+/**
+ * The state's pieces with `newLines` drawn on it (see the module docs):
+ * creases first in edge order, then the crease marks', then the new lines'.
+ */
+export function collapsePieces(
+  scene: FoldScene,
+  newLines: readonly FoldCollapseNewLine[] = []
+): FoldCollapsePiece[] {
   const lines: Line[] = [];
   for (const crease of scene.creases) {
     if (crease.kind === 'border' || !crease.letter) continue;
-    lines.push({
-      a: crease.from,
-      b: crease.to,
-      now: crease.kind === 'fold' ? crease.letter : 'open',
-      letter: crease.letter,
-      mark: false,
-    });
+    lines.push(
+      lineOf(crease.from, crease.to, {
+        now: crease.kind === 'fold' ? crease.letter : 'open',
+        letter: crease.letter,
+        mark: false,
+        loose: false,
+      })
+    );
   }
   for (const mark of scene.crease_marks ?? []) {
-    lines.push({ a: mark.from, b: mark.to, now: 'open', letter: mark.letter, mark: true });
+    lines.push(
+      lineOf(mark.from, mark.to, { now: 'open', letter: mark.letter, mark: true, loose: true })
+    );
   }
+  newLines.forEach((drawn, k) => {
+    lines.push(
+      lineOf(toPoint(drawn.a), toPoint(drawn.b), {
+        now: drawn.to,
+        letter: drawn.letter,
+        mark: false,
+        line: k,
+        loose: true,
+      })
+    );
+  });
+  const loose = lines.filter((line) => line.loose);
   const pieces: FoldCollapsePiece[] = [];
   for (const line of lines) {
     const cuts = [0, 1];
-    for (const other of lines) {
-      if (other === line || (!line.mark && !other.mark)) continue;
-      // A mark's end on this line, or this mark's on a crease, and wherever the two cross.
-      if (other.mark) {
-        for (const end of [other.a, other.b]) {
-          const t = strictlyOn(line.a, line.b, end);
-          if (t !== null) cuts.push(t);
-        }
+    for (const other of line.loose ? lines : loose) {
+      if (other === line || !boxesMeet(line.box, other.box)) continue;
+      // Where the other ends on this line, and where the two cross.
+      for (const end of [other.a, other.b]) {
+        const t = strictlyOn(line.a, line.b, end);
+        if (t !== null) cuts.push(t);
       }
       const t = crossing(line.a, line.b, other.a, other.b);
       if (t !== null) cuts.push(t);
@@ -121,6 +159,7 @@ export function collapsePieces(scene: FoldScene): FoldCollapsePiece[] {
         now: line.now,
         letter: line.letter,
         mark: line.mark,
+        ...(line.line === undefined ? {} : { line: line.line }),
       });
     }
   }
@@ -134,6 +173,11 @@ export interface FoldCollapseImage {
   visible: boolean;
   /** The face it is drawn through shows its front. */
   frontUp: boolean;
+  /**
+   * It lies on a folded edge: the faces on its two sides show opposite sides
+   * of the paper, so no one letter is right for it as seen.
+   */
+  folded: boolean;
 }
 
 /** The pieces, indexed where each pane finds them. */
@@ -146,32 +190,28 @@ export interface FoldCollapsePieceIndex {
   creasePattern: LineHitIndex;
   /** The visible images, by index into `images` + 1. */
   folded: LineHitIndex;
-}
-
-/** A face's sheet outline, from the scene's sheet points. */
-function sheetRing(scene: FoldScene, face: number): Point[] | null {
-  const points = scene.faces[face]?.points;
-  if (!points) return null;
-  const ring = points.map((vertex) => scene.sheet_points[vertex]);
-  return ring.some((p) => p === undefined) ? null : (ring as Point[]);
-}
-
-/** The face on top at a scene point, by the scene's cells; null off the paper. */
-function topAt(scene: FoldScene, p: Point): number | null {
-  for (const cell of scene.subfaces) {
-    if (insideConvex(cell.polygon, p, -1e-9)) return cell.faces_top_to_bottom[0] ?? null;
-  }
-  return null;
+  /** The new lines the pieces were cut with: a piece's `line` indexes them. */
+  newLines: readonly FoldCollapseNewLine[];
+  /** The step before the Collapse, which the pieces are of. */
+  parent: FoldScene;
+  /** The scene on screen, which the folded pane draws. */
+  shown: FoldScene;
+  /** The paper's edge on the sheet, as the parent's border creases. */
+  borders: readonly (readonly [SheetPoint, SheetPoint])[];
 }
 
 /**
- * The pieces of `parent` (the step on screen) indexed on both panes, the
- * folded pane's through `shown` — the step on screen itself, or the Collapse
- * it previews, whose sheet is the same.
+ * The pieces of `parent` (the step on screen) with `newLines` drawn on it,
+ * indexed on both panes, the folded pane's through `shown` — the step on
+ * screen itself, or the Collapse it previews, whose sheet is the same.
  */
-export function collapsePieceIndex(parent: FoldScene, shown: FoldScene): FoldCollapsePieceIndex {
-  const pieces = collapsePieces(parent);
-  const rings = shown.faces.map((_, face) => sheetRing(shown, face));
+export function collapsePieceIndex(
+  parent: FoldScene,
+  shown: FoldScene,
+  newLines: readonly FoldCollapseNewLine[] = []
+): FoldCollapsePieceIndex {
+  const pieces = collapsePieces(parent, newLines);
+  const faces = collapseFacesOf(shown);
   const images: FoldCollapseImage[] = [];
   const imagesOf: number[][] = [];
   pieces.forEach((piece, k) => {
@@ -179,34 +219,28 @@ export function collapsePieceIndex(parent: FoldScene, shown: FoldScene): FoldCol
     const b = toPoint(piece.sheet[1]);
     const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const seen: FoldCollapseImage[] = [];
-    rings.forEach((ring, face) => {
-      const transform = shown.face_transforms[face];
-      if (!ring || !transform || !insideConvex(ring, middle, 1e-7)) return;
+    for (const f of faces.facesAtSheet(middle)) {
+      const face = faces.faces[f];
+      if (!face?.ring || !insideConvex(face.ring, middle, 1e-7)) continue;
       // A point just inside the face beside the piece's middle: whether that paper is on top.
-      const centre = ring.reduce(
-        (sum, p) => ({ x: sum.x + p.x / ring.length, y: sum.y + p.y / ring.length }),
-        { x: 0, y: 0 }
-      );
-      const toward = Math.hypot(centre.x - middle.x, centre.y - middle.y) || 1;
-      const inside = {
-        x: middle.x + ((centre.x - middle.x) / toward) * 1e-4,
-        y: middle.y + ((centre.y - middle.y) / toward) * 1e-4,
-      };
+      const inside = insideBeside(face.ring, middle);
       const image: FoldCollapseImage = {
         piece: k,
-        scene: [applyIsometry(transform, a), applyIsometry(transform, b)],
-        visible: topAt(shown, applyIsometry(transform, inside)) === face,
-        frontUp: transform[0] * transform[4] - transform[1] * transform[3] > 0,
+        scene: [applyIsometry(face.transform, a), applyIsometry(face.transform, b)],
+        visible: faces.topAt(applyIsometry(face.transform, inside)) === f,
+        frontUp: face.frontUp,
+        folded: false,
       };
-      // A fold's two faces draw it in one place: one image, seen if either face is.
+      // A crease's two faces draw it in one place: one image, seen if either face is.
       const same = seen.find((other) => sameSegment(other.scene, image.scene));
       if (same) {
+        if (same.frontUp !== image.frontUp) same.folded = true;
         if (image.visible && !same.visible)
           Object.assign(same, { visible: true, frontUp: image.frontUp });
-        return;
+        continue;
       }
       seen.push(image);
-    });
+    }
     imagesOf.push(seen.map((_, n) => images.length + n));
     images.push(...seen);
   });
@@ -222,7 +256,20 @@ export function collapsePieceIndex(parent: FoldScene, shown: FoldScene): FoldCol
       image.visible ? [{ id: k + 1, a: image.scene[0], b: image.scene[1] }] : []
     )
   );
-  return { pieces, images, imagesOf, creasePattern, folded };
+  const borders = parent.creases.flatMap((crease) =>
+    crease.kind === 'border' ? [[toPair(crease.from), toPair(crease.to)] as const] : []
+  );
+  return {
+    pieces,
+    images,
+    imagesOf,
+    creasePattern,
+    folded,
+    newLines,
+    parent,
+    shown,
+    borders,
+  };
 }
 
 function sameSegment([a, b]: readonly [Point, Point], [c, d]: readonly [Point, Point]): boolean {
@@ -241,6 +288,8 @@ export interface FoldCollapsePieceHit {
    * clicked reads from that side (`collapseLetterOnSheet`).
    */
   frontUp: boolean;
+  /** The image clicked, by index into the index's `images`: on the folded pane only, null on the crease pattern. */
+  image: number | null;
 }
 
 /** The piece a pointer on a pane is over, within `radius` of it (the pane's frame); null for none. */
@@ -255,9 +304,49 @@ export function collapsePieceAt(
     if (hit < 1) return null;
     const mine = (index.imagesOf[hit - 1] ?? []).map((n) => index.images[n]!);
     const image = mine.find((each) => each.visible) ?? mine[0];
-    return { piece: hit - 1, scene: image?.scene ?? null, frontUp: true };
+    return { piece: hit - 1, scene: image?.scene ?? null, frontUp: true, image: null };
   }
   const hit = index.folded.query(at.x, at.y, radius);
   const image = hit > 0 ? index.images[hit - 1] : undefined;
-  return image ? { piece: image.piece, scene: image.scene, frontUp: image.frontUp } : null;
+  return image
+    ? { piece: image.piece, scene: image.scene, frontUp: image.frontUp, image: hit - 1 }
+    : null;
+}
+
+/** A piece lying on the one clicked, in another layer: on the sheet it takes the other letter when `flip`. */
+export interface FoldCollapseLying {
+  piece: number;
+  flip: boolean;
+}
+
+/**
+ * The pieces lying on a clicked piece in the other layers, which Crease
+ * through all layers sets with it: each other piece with an image on the
+ * same line as one of the clicked piece's, overlapping it for longer than the
+ * engine's smallest feature. On the folded pane that is the image clicked; on
+ * the crease pattern, every image of the piece. A layer facing the other way
+ * from the image it lies on takes the other letter on the sheet (`flip`), as
+ * a stack folded together does. A piece on a folded edge is left out: its two
+ * sides face opposite ways, and no letter is right for it.
+ */
+export function collapsePiecesLyingOn(
+  index: FoldCollapsePieceIndex,
+  hit: Pick<FoldCollapsePieceHit, 'piece' | 'image'>
+): FoldCollapseLying[] {
+  const references = hit.image === null ? (index.imagesOf[hit.piece] ?? []) : [hit.image];
+  const found = new Map<number, boolean>();
+  for (const r of references) {
+    const reference = index.images[r];
+    if (!reference) continue;
+    const along = { a: toPair(reference.scene[0]), b: toPair(reference.scene[1]) };
+    const box = segmentBox(reference.scene[0], reference.scene[1]);
+    for (const image of index.images) {
+      if (image.piece === hit.piece || image.folded || found.has(image.piece)) continue;
+      if (!boxesMeet(box, segmentBox(image.scene[0], image.scene[1]))) continue;
+      const on = stretchAlong(along, { a: toPair(image.scene[0]), b: toPair(image.scene[1]) });
+      if (!on || overlapOn(along, on) <= MIN_FEATURE) continue;
+      found.set(image.piece, image.frontUp !== reference.frontUp);
+    }
+  }
+  return [...found].map(([piece, flip]) => ({ piece, flip }));
 }
