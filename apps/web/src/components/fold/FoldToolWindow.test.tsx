@@ -2,11 +2,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { valleyAt } from '../../fold/document/foldSequence.fixtures';
+import type { FoldPrecreaseOp } from '../../fold/document/foldSequenceDocument';
 import type { FoldCrossSection } from '../../fold/engine/foldEngineWire';
+import { foldInsertChoice, foldInsertWindow } from '../../fold/insert/foldInsertWindow';
+import type { FoldInsertProgress } from '../../fold/session/foldSessionInsert';
 import type { FoldShortcutId } from '../../fold/tools/foldToolCatalog';
 import {
   foldToolWindow,
-  type FoldPlacementWindowView,
   type FoldPreview,
   type FoldToolWindowModel,
   type FoldToolWindowVerbs,
@@ -112,17 +115,56 @@ function render(
 }
 
 /** A model as the canvas would build it, drawn as it is: what a later lane sets on it (busy, a review's tone). */
-function show(model: FoldToolWindowModel) {
+function show(
+  model: FoldToolWindowModel | null,
+  keyLabel?: (id: FoldShortcutId) => string | undefined
+) {
   act(() =>
     root.render(
       <TooltipProvider delayDuration={0}>
-        <FoldToolWindow container={viewport} model={model} />
+        <FoldToolWindow container={viewport} model={model} keyLabel={keyLabel} />
       </TooltipProvider>
     )
   );
 }
 
-const INSERTING: FoldPlacementWindowView = { placement: 'insert', row: { value: 'insert' } };
+/** The Precrease tool's window with its line previewed and its Insert | New branch row, as the canvas builds it. */
+function precreaseWindow(calls = verbs(), set = vi.fn()) {
+  return foldToolWindow(
+    t,
+    {
+      tool: 'precrease',
+      lineMode: 'axiom-2',
+      readOnly: null,
+      picks: 2,
+      preview: preview(),
+      placement: foldInsertChoice(t, 'insert', set),
+    },
+    calls,
+    { coarse: false, alt: 'Alt' }
+  );
+}
+
+const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.5), kind: 'precrease', direction: 'valley' };
+
+/** An insert under way after step 1, in the phase asked, `done` of `total` later steps folded again. */
+const underWay = (
+  status: 'refolding' | 'review',
+  done: number,
+  total: number
+): FoldInsertProgress => ({
+  status,
+  after: 'a',
+  before: 'b',
+  stepId: 'x',
+  op: PRECREASE,
+  state: { generation: 1, id: 9 },
+  fingerprint: 'fs1:x',
+  done,
+  total,
+  nodes: new Map(),
+  report: null,
+});
 
 const fold = () => document.querySelector<HTMLElement>('[aria-label="Fold tool options"]');
 
@@ -1157,8 +1199,8 @@ describe('FoldToolWindow', () => {
   });
 
   it('offers where a precrease goes in a row of its own above Cancel and the commit, with no heading, and passes a pick on', () => {
-    const calls = { ...verbs(), setPlacement: vi.fn() };
-    render({ tool: 'precrease', picks: 2, preview: preview(), placement: INSERTING }, calls);
+    const set = vi.fn();
+    show(precreaseWindow(verbs(), set));
     const footer = fold()!.querySelector<HTMLElement>('[data-footer]')!;
     const row = footer.querySelector<HTMLElement>('[data-fold-placement]')!;
     const group = byRole(row, 'group', 'Where the crease goes');
@@ -1181,26 +1223,101 @@ describe('FoldToolWindow', () => {
       'Precrease',
     ]);
     act(() => byRole(group, 'button', 'New branch').click());
-    expect(calls.setPlacement).toHaveBeenCalledWith('branch');
+    expect(set).toHaveBeenCalledWith('branch');
+    // A valley branches: no row for it (plan D2).
+    render({
+      tool: 'valley',
+      picks: 2,
+      preview: preview(),
+      placement: foldInsertChoice(t, 'insert', set),
+    });
+    expect(fold()!.querySelector('[data-fold-placement]')).toBeNull();
   });
 
-  it('holds the placement row in place, disabled, when asked, and draws none for a valley', () => {
-    const calls = { ...verbs(), setPlacement: vi.fn() };
-    render(
-      {
-        tool: 'precrease',
-        picks: 2,
-        preview: preview(),
-        placement: { ...INSERTING, disabled: true },
-      },
-      calls
-    );
-    const group = byRole(fold()!, 'group', 'Where the crease goes');
+  it('counts the later steps on a busy commit while an insert refolds, holds the row still, and stops it on Cancel', () => {
+    const calls = verbs();
+    const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };
+    const keys = (id: FoldShortcutId) =>
+      ({ 'fold.commit': 'Enter', 'viewport.cancel': 'Esc' })[id as string];
+    const busy = (progress: FoldInsertProgress) =>
+      show(
+        foldInsertWindow(t, precreaseWindow(calls), {
+          ...insert,
+          busy: true,
+          insert: progress,
+          total: 5,
+          review: null,
+        }),
+        keys
+      );
+    // Waiting for the replay, its step still landing: at 0 of every step it will fold again.
+    busy({ status: 'idle' });
+    const footer = () => fold()!.querySelector<HTMLElement>('[data-footer]')!;
+    const waiting = byRole(footer(), 'button', 'Refolding 0 of 5') as HTMLButtonElement;
+    expect([waiting.getAttribute('aria-busy'), waiting.disabled]).toEqual(['true', true]);
+
+    busy(underWay('refolding', 2, 5));
+    const refolding = byRole(footer(), 'button', 'Refolding 2 of 5') as HTMLButtonElement;
+    expect([refolding.getAttribute('aria-busy'), refolding.disabled]).toEqual(['true', true]);
+    // Enter does nothing while it refolds: the busy commit names no key.
+    expect(refolding.title).toBe('Refolding 2 of 5');
+    // The row stays where it was, taking no pick.
+    const row = footer().querySelector<HTMLElement>('[data-fold-placement]')!;
+    const group = byRole(row, 'group', 'Where the crease goes');
     expect(
       allByRole(group, 'button').map((button) => (button as HTMLButtonElement).disabled)
     ).toEqual([true, true]);
-    render({ tool: 'valley', picks: 2, preview: preview(), placement: INSERTING }, calls);
-    expect(fold()!.querySelector('[data-fold-placement]')).toBeNull();
+    // Cancel stops the insert, not the tool, and Escape is its key.
+    const cancel = byRole(footer(), 'button', 'Cancel');
+    expect(cancel.getAttribute('title')).toBe('Cancel (Esc)');
+    act(() => cancel.click());
+    expect(insert.cancel).toHaveBeenCalledTimes(1);
+    expect(calls.cancel).not.toHaveBeenCalled();
+    act(() => refolding.click());
+    expect(calls.commit).not.toHaveBeenCalled();
+    expect(insert.confirm).not.toHaveBeenCalled();
+  });
+
+  it('says the review as a warning with no buttons of its own, over Cancel and Insert anyway, which takes a click', () => {
+    const calls = verbs();
+    const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };
+    const keys = (id: FoldShortcutId) =>
+      ({ 'fold.commit': 'Enter', 'viewport.cancel': 'Esc' })[id as string];
+    show(
+      foldInsertWindow(t, precreaseWindow(calls), {
+        ...insert,
+        busy: true,
+        insert: underWay('review', 5, 5),
+        total: 5,
+        review: 'Step 3 no longer folds with this crease.',
+      }),
+      keys
+    );
+    const window = fold()!;
+    const notice = byRole(window, 'status', /^Step 3 no longer folds/);
+    expect(notice.getAttribute('data-tone')).toBe('warning');
+    expect(queryByRole(window, 'alert', /no longer folds/)).toBeNull();
+    expect(allByRole(notice, 'button')).toEqual([]);
+    const footer = window.querySelector<HTMLElement>('[data-footer]')!;
+    expect(window.querySelector('[data-fold-window-dock]')?.contains(notice)).toBe(true);
+    // The row, held still; Cancel; and Insert anyway, which no key runs.
+    expect(allByRole(footer, 'button').map((button) => button.textContent)).toEqual([
+      'Insert',
+      'New branch',
+      'Cancel',
+      'Insert anyway',
+    ]);
+    const anyway = byRole(footer, 'button', 'Insert anyway') as HTMLButtonElement;
+    expect([anyway.disabled, anyway.hasAttribute('aria-busy'), anyway.title]).toEqual([
+      false,
+      false,
+      'Insert anyway',
+    ]);
+    act(() => anyway.click());
+    expect(insert.confirm).toHaveBeenCalledTimes(1);
+    act(() => byRole(footer, 'button', 'Cancel').click());
+    expect(insert.cancel).toHaveBeenCalledTimes(1);
+    expect([calls.commit, calls.cancel].map((verb) => verb.mock.calls.length)).toEqual([0, 0]);
   });
 
   it('draws a busy commit with a spinner before its whole label, which takes no click', () => {

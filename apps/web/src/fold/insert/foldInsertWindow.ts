@@ -16,23 +16,25 @@
  */
 import type { TFunction } from 'i18next';
 import type { FoldInsertProgress } from '../session/foldSessionInsert';
-import type { FoldKindChoice } from '../tools/reverse/reverseToolWindow';
 import type { FoldToolWindowModel, FoldWindowButton } from '../tools/foldToolWindow';
+import type { FoldKindChoice } from '../tools/reverse/reverseToolWindow';
 import type { FoldInsertChoice } from './foldInsertPlacement';
 import { foldInsertAnywayLabel, foldRefoldingLabel } from './foldInsertWords';
 
-/** The review's notice, by its code: what its tests and the dock find it by. */
+/** The review's notice, by its code: what the dock and its tests find it by. */
 export const FOLD_INSERT_REVIEW = 'insert_review';
 
-/** What the tool window shows of an insert: `useFoldInsert`'s binding, as far as the window reads it. */
+/** What the tool window shows of an insert (`useFoldInsert`'s binding, as far as the window reads it). */
 export interface FoldInsertWindowView {
-  /** The Precrease tool's Insert | New branch row; null where a precrease can go only one way. */
-  choice: FoldKindChoice<FoldInsertChoice> | null;
   /** An insert is under way: from the moment it starts until it is written or stopped. */
   busy: boolean;
   /** Its phase and counts: idle while it waits for the replay and lands its step. */
   insert: FoldInsertProgress;
-  /** How many steps it folds again: what the commit counts to while the insert waits to start. */
+  /**
+   * How many steps an insert after the step on screen folds again, counted
+   * over the shown document (`foldInsertRefoldCount`): what the commit counts
+   * to while the insert waits to start, before the refold says.
+   */
   total: number;
   /** The review's words, once the refold asks; null while no review waits. */
   review: string | null;
@@ -44,13 +46,13 @@ export interface FoldInsertWindowView {
 
 /**
  * Where a precrease goes, in a row above Cancel and the commit: in before the
- * next step, or on a branch of its own. Its name is the row's, with no
- * heading over it; `disabled` holds it still while an insert runs.
+ * next step, or on a branch of its own, `value` chosen. Its name is the
+ * row's, with no heading over it; the window holds it still while an insert
+ * runs ({@link foldInsertWindow}).
  */
 export function foldInsertChoice(
   t: TFunction,
   value: FoldInsertChoice,
-  disabled: boolean,
   set: (choice: FoldInsertChoice) => void
 ): FoldKindChoice<FoldInsertChoice> {
   return {
@@ -78,7 +80,7 @@ export function foldInsertChoice(
         reason: null,
       },
     ],
-    disabled,
+    disabled: false,
     note: null,
     set,
   };
@@ -93,24 +95,22 @@ const NOTHING = () => undefined;
  * busy and taking no click; in review, the refusal slot holds the review's
  * words, a warning with no title and no buttons of its own, and the commit
  * reads Insert anyway. Cancel stops the insert either way. The row, where
- * the window has one, stays, held still. With no insert under way, `model`
- * as it is.
+ * the window has one, stays, held still. With no insert under way, or no
+ * window, `model` as it is.
  */
 export function foldInsertWindow(
   t: TFunction,
-  model: FoldToolWindowModel,
+  model: FoldToolWindowModel | null,
   view: FoldInsertWindowView
-): FoldToolWindowModel {
-  if (!view.busy) return model;
+): FoldToolWindowModel | null {
+  if (!view.busy || !model) return model;
   const { insert } = view;
   const placement = model.footer?.placement;
   const cancel: FoldWindowButton = {
     label: t('tools:fold.window.cancel', 'Cancel'),
     shortcut: 'viewport.cancel',
     disabled: false,
-    run: () => {
-      view.cancel();
-    },
+    run: () => void view.cancel(),
   };
   const footer = (commit: FoldWindowButton): FoldToolWindowModel['footer'] => ({
     ...(model.footer?.aside ? { aside: model.footer.aside } : {}),

@@ -74,6 +74,19 @@ export function foldInsertReviewSentences(
   return sentences;
 }
 
+/**
+ * The review's words as the window's notice says them: its sentences
+ * ({@link foldInsertReviewSentences}) one after another, set side by side as
+ * the language sets two sentences — with a space between, or none.
+ */
+export function foldInsertReviewText(t: TFunction, input: FoldInsertReviewInput): string {
+  const [first = '', ...rest] = foldInsertReviewSentences(t, input);
+  return rest.reduce(
+    (said, next) => t('tools:fold.insert.then', '{{said}} {{next}}', { said, next }),
+    first
+  );
+}
+
 /** The step that no longer folds, and how many after it cannot be shown; with none after it, the first sentence alone. */
 function brokenSentence(t: TFunction, step: number, after: number): string {
   if (after === 0) {

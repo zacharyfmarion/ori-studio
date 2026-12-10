@@ -123,9 +123,8 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
       entries,
       cursor,
       pending,
-      target: before ? { status: 'insert', before } : { status: 'append' },
-      readOnly: false,
-      chosen: 'insert',
+      // Insert chosen, where a precrease can go in before a next step.
+      precrease: before ? 'insert' : null,
     });
     return notice && say(notice);
   };

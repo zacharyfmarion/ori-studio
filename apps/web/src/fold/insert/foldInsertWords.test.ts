@@ -4,6 +4,7 @@ import type { FoldRebaseReport } from '../document/foldRebase';
 import {
   foldInsertAnywayLabel,
   foldInsertReviewSentences,
+  foldInsertReviewText,
   foldRefoldingLabel,
 } from './foldInsertWords';
 
@@ -99,5 +100,31 @@ describe('the words of an insert', () => {
       'The crease stops at step 30, which imports a crease pattern.',
       'Steps on 3 other branches change too.',
     ]);
+  });
+
+  it('sets the sentences side by side for the window’s notice, as the language sets two sentences', () => {
+    const report: FoldRebaseReport = {
+      ...CLEAN,
+      path: { broken: null, differs: ['s9'], stopsAt: 's30' },
+    };
+    expect(foldInsertReviewText(t, { report, numberOf, language: 'en' })).toBe(
+      'Step 9 folds differently with this crease. The crease stops at step 30, which imports a crease pattern.'
+    );
+    // One sentence is said alone; none is nothing.
+    expect(
+      foldInsertReviewText(t, {
+        report: { ...CLEAN, path: { ...CLEAN.path, differs: ['s9'] } },
+        numberOf,
+        language: 'en',
+      })
+    ).toBe('Step 9 folds differently with this crease.');
+    expect(foldInsertReviewText(t, { report: CLEAN, numberOf, language: 'en' })).toBe('');
+    // A language that sets no space between sentences says so in its catalog: the join is a key of its own.
+    i18n.addResourceBundle('ja', 'tools', { fold: { insert: { then: '{{said}}{{next}}' } } }, true);
+    const ja = i18n.getFixedT('ja');
+    const [first, second] = foldInsertReviewSentences(ja, { report, numberOf, language: 'ja' });
+    expect(foldInsertReviewText(ja, { report, numberOf, language: 'ja' })).toBe(
+      `${first}${second}`
+    );
   });
 });

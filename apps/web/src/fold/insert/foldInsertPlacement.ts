@@ -20,6 +20,7 @@ import { foldStepTree, parentKey, subtreeIds } from '../document/foldStepTree';
 import { foldedStepCount, isTurnStep, type FoldPathEntry } from '../sequence/foldSequencePath';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
 import type { FoldToolId } from '../tools/foldToolCatalog';
+import type { FoldToolState } from '../tools/foldToolState';
 
 /** The folder's choice where both are possible (plan D1: Insert by default, remembered for the session). */
 export type FoldInsertChoice = 'insert' | 'branch';
@@ -99,6 +100,52 @@ export function foldWindowCommitOp(
   built: Pick<FoldOp, 'kind'> | null
 ): Pick<FoldOp, 'kind'> | null {
   return built ?? (tool === 'precrease' ? PRECREASE : null);
+}
+
+/** The session's snapshot, as far as where a commit goes reads it. */
+export type FoldPlacementSnapshot = Pick<
+  FoldSessionSnapshot,
+  'sequence' | 'activePath' | 'cursor' | 'readOnly'
+>;
+
+/** The tools' state, as far as where a commit goes reads it. */
+export type FoldPlacementTools = Pick<FoldToolState, 'tool' | 'rebuild' | 'insertPlacement'>;
+
+/**
+ * Where a commit of `built` — the step the tools built; null while there is
+ * none, the window's commit then being the tool's own
+ * ({@link foldWindowCommitOp}) — goes from the step on screen, after which
+ * `target` says what follows on the path: the one reading the tool window,
+ * the strip, the Step pane (`useFoldInsert`) and the commit all make.
+ */
+export function foldPlacementAt(
+  target: FoldInsertTarget,
+  readOnly: boolean,
+  tools: FoldPlacementTools,
+  built: Pick<FoldOp, 'kind'> | null
+): FoldPlacement {
+  const op = foldWindowCommitOp(tools.tool, built);
+  return foldCommitPlacement({
+    op,
+    rebuilding: op !== null && tools.rebuild?.tool === op.kind,
+    readOnly,
+    target,
+    chosen: tools.insertPlacement,
+  });
+}
+
+/**
+ * {@link foldPlacementAt} as the session's snapshot and the tools' state
+ * stand now: read when a verb runs rather than when a surface draws, so a
+ * commit reads it before it moves the cursor onto its step.
+ */
+export function foldPlacementOf(
+  snapshot: FoldPlacementSnapshot,
+  tools: FoldPlacementTools,
+  built: Pick<FoldOp, 'kind'> | null
+): FoldPlacement {
+  const target = foldPathInsertTarget(snapshot.sequence, snapshot.activePath, snapshot.cursor);
+  return foldPlacementAt(target, snapshot.readOnly, tools, built);
 }
 
 /**
