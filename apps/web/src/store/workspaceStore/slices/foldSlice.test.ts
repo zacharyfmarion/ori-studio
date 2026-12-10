@@ -493,6 +493,40 @@ describe('the Fold slice', () => {
     expect(state().foldHistory.past).toEqual([]);
   });
 
+  it('keeps the reader where it is while an insert is under way, though the insert’s own write moves it', () => {
+    const { a, b } = foldTwo();
+    expect(state().moveFoldCursor(a)).toBe(true);
+    expect(state().foldInsertBusy).toBe(false);
+    useWorkspaceStore.setState({ dirty: false });
+    const past = state().foldHistory.past.length;
+
+    state().setFoldInsertBusy(true);
+    expect(state().foldInsertBusy).toBe(true);
+    // Every way to move the cursor comes through here: none moves it.
+    expect(state().moveFoldCursor(b)).toBe(false);
+    expect(state().moveFoldCursor(null)).toBe(false);
+    expect(cursor()).toBe(a);
+    // The flag is neither history nor unsaved work.
+    expect(state().foldHistory.past).toHaveLength(past);
+    expect(state().dirty).toBe(false);
+
+    // The insert lands X and puts the cursor on it, busy or not.
+    const id = state().insertFoldStep(insertAfter(a, b), new Map([[b, again(0.25)]]), {
+      loadId: state().foldLoadId,
+      id: 'fstep-inserted',
+    });
+    expect(id).toBe('fstep-inserted');
+    expect(cursor()).toBe(id);
+
+    state().setFoldInsertBusy(false);
+    expect(state().moveFoldCursor(b)).toBe(true);
+    expect(cursor()).toBe(b);
+    // Undoing the insert leaves the flag alone.
+    state().setFoldInsertBusy(true);
+    expect(state().undoFold()).toBe(true);
+    expect(state().foldInsertBusy).toBe(true);
+  });
+
   it('undoes and redoes the sequence from Fold, and Edit’s Undo is live off its stack', async () => {
     state().setActivePanelId('fold');
     expect(state().activeEditingContext).toBe('fold');
