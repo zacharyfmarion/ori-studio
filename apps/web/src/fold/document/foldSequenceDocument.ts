@@ -2,11 +2,15 @@
  * A Fold sequence: the sheet it starts from and the steps folded on it, as the
  * project file holds it (`workspace.foldSequences`, plan D6 and D7).
  *
- * The steps are an **append-only tree**, stored flat and parent-linked. A node
- * with `parent: null` folds from the flat sheet; there is no synthetic root.
- * A node's state is fixed by its path, so a node id is a complete link target,
- * and folding differently from an earlier step makes a branch rather than an
- * edit.
+ * The steps are an **append-only tree**, stored flat and parent-linked, but
+ * for one edit: Insert puts a precrease in between a step and the next step on
+ * the path, which then folds from it with everything below it
+ * (`implementation-plans/fold-insert-step.md`). A node with `parent: null`
+ * folds from the flat sheet; there is no synthetic root. A node's state is
+ * fixed by its path, so a node id is a complete link target — Insert keeps
+ * every id on its step, and changes the path of the steps below the one it
+ * puts in — and folding differently from an earlier step makes a branch
+ * rather than an edit.
  *
  * What a step stores is chosen so it survives replay (research §10):
  *
@@ -1424,7 +1428,10 @@ export interface FoldSequenceDocument {
   appearance?: Readonly<Record<string, unknown>>;
   /** Marks made on the flat sheet, visible to every step. */
   sheetMarks?: readonly FoldMarkEntry[];
-  /** Flat and parent-linked; siblings in the order they were made. */
+  /**
+   * Flat and parent-linked; siblings in the order they were made, but that a
+   * step Insert put in takes the slot of the step it went in before.
+   */
   steps: readonly FoldStepNode[];
   /** Sequence-level keys a newer build wrote, carried verbatim and written back after this build's own (plan D7). */
   carried?: Readonly<Record<string, unknown>>;
