@@ -103,33 +103,41 @@ them, and the later steps would fold something else without saying so.
 
 1. Click the step the crease belongs after, and precrease, as today. The step
    being folded is drawn after the step on screen, as today.
-2. When the step on screen has later steps, the Precrease tool's window shows
-   one choice above Cancel / Precrease: **Insert** | **New branch** (D1:
-   Insert by default, the last choice remembered for the session). It
-   follows the window's existing aside slot (`.aside`: a row of the window's
-   width above the pair). No other tool shows it: they can only branch, as
-   today.
-   - **Insert**: the later cards stay in line after the new one, numbered one
-     on, and the tag under the strip reads "Insert".
-   - **New branch**: the later cards are dimmed, because the new path will
-     not hold them. (Today they look as if they stay, which is the confusion
-     in the report.)
-   - The Step pane's "folding here starts a new branch" says what the chosen
-     option does: "You are at step 2 of 21: this crease goes in as step 3,
-     and the 19 steps after it fold again on top of it." / "… folding here
-     starts a new branch. Steps 3–21 stay on the branch they are on." With
-     no tool in hand it says both: "You are at step 2 of 21: a precrease here
-     goes in before step 3. Any other fold starts a new branch."
-   - Where no insert is possible (a locked step below, a read-only sequence)
-     the row isn't shown and the pane keeps today's sentence.
-3. **Precrease** (or Enter) with Insert chosen: the new step is the one
+2. When the step on screen has later steps, a step committed there goes in
+   before the next one, or cannot be made: **no step starts a new branch**
+   (D7, 2026-12-10, which replaced the Insert | New branch choice of D1).
+   Branches already in a file still load, draw and switch. Whether a step
+   appends, goes in, replaces or is blocked, and why, is one predicate
+   (`foldCommitPlacement`, which `foldPlacementOf` reads from the session);
+   every surface that adds a step reads it.
+   - A precrease goes in: the later cards stay in line after the new one,
+     numbered one on, and the tag under the strip reads "Insert". So does a
+     Repeat of precreases: part way along the path, Repeat's range holds
+     precreases alone (the precrease on screen, or the last one before it),
+     and its creases go in as one step.
+   - Any other step is blocked. The tool window says why in place of its
+     commit, with **Go to last step** ("Only a precrease can go in part way
+     through. Go to the last step to make this fold."), and the strip's
+     pending card reads "Blocked". The tools whose step can never go in
+     (Rotate, Collapse, Adjust order, Unfold to step) are greyed out on the
+     rail and refused by their keys, with the same reason; Repeat is, where
+     no precrease comes at or before the step on screen. Import CP, single
+     or several files, is disabled with its reason, and Turn over adds
+     nothing and says why.
+   - The Step pane says what a step committed here does: "You are at step 2
+     of 21: this crease goes in as step 3, and the 19 steps after it fold
+     again on top of it." A Repeat's reads "these creases". With no tool in
+     hand: "You are at step 2 of 21: a precrease here goes in before step 3.
+     Other folds are made at the last step."
+   - Where nothing can go in (a step from a newer build below, a read-only
+     sequence), every step is blocked, and the window says which.
+3. **Precrease** (or Enter, or Repeat's commit): the new step is the one
    previewed; the later steps fold again, the path on screen first. Each
    later card shows that it is refolding until its new picture is in. The
    commit button reads "Refolding 3 of 19" beside a spinner, and Cancel (or
-   Esc) stops it and goes back to the preview, so New branch is one click
-   away. While it refolds, and while it waits for an answer, the strip and the
-   arrow keys don't move the cursor and the canvas takes no picks; the camera
-   still moves.
+   Esc) stops it and goes back to the preview. While it refolds, and while it
+   waits for an answer, the strip and the arrow keys don't move the cursor
+   and the canvas takes no picks; the camera still moves.
    **Nothing is written until the refold is done**, so a save, an undo or a
    crash meanwhile finds the sequence as it was.
 4. Every later step folds as it did, plus the crease: the sequence is written
@@ -231,7 +239,7 @@ pose, the sides and each crease's angle.
 | Insert before step 1 | Allowed from the flat sheet card: X folds from the sheet, the old first step from X. |
 | The fork has other branches | Only the branch on screen moves under X. The others stay, and "Branch 1 of 2" now chooses between X and them. |
 | Branches further down | Everything under C moves and refolds, every branch; problems are counted by branch. |
-| Not a precrease | Branch only, as today; the choice is not shown. |
+| Not a precrease | Blocked, with why and Go to last step (D7); a Repeat of precreases goes in. Until D7 it started a branch. |
 | A later Unfold to step | Re-recorded; keeps the crease. |
 | A later Repeat | Re-recorded; rebuilt from its source when its range holds X (D4). If the mirror of the new crease is refused (on the axis, or already there), the Repeat breaks and is reported. |
 | A later Import CP | The import replaces the paper, so the crease stops there; steps after it are unchanged. Reported once: "The crease stops at step 30, which imports a crease pattern." |
@@ -239,7 +247,7 @@ pose, the sides and each crease's angle.
 | A later step's line within snapping distance of the crease | It may now snap onto the crease and fold slightly differently: reported as folding differently. |
 | A later step's choice no longer resolves to one result | Broken, reported. Flat creases only add forced orders, so this should be rare. |
 | The crease splits a face past the face cap (4,096) | That step is refused (`too_many_faces`), reported as broken. |
-| A locked step (newer build) under C | Insert is not offered there (no Insert \| New branch row; the commit branches, as today). Its pins cannot be re-recorded. |
+| A locked step (newer build) under C | Nothing can go in there: every step is blocked, and the window says why (D7). Its pins cannot be re-recorded. |
 | Read-only sequence | No insert, as no other edit. |
 | Step on screen broken or still replaying | Blocked, as adding any step is. |
 | Edit during the refold | The refold stops; nothing is written. |
@@ -269,6 +277,37 @@ Answered by Zach, 2026-12-09:
   40–60 here" in this build.
 - **D6. The Diagram.** Follow-up: Send Step to Diagram still appends an
   inserted step at the end.
+
+Answered by Zach, 2026-12-10:
+
+- **D7. Insert only: no new branches.** "I think I want to remove the option
+  for creating folding branches for now. Like I still want them to work on
+  existing files, like be able to navigate them, but from now on, it should
+  just only be insertions so that there's not like the switch back and forth
+  option in the tool." And: "repeat on an old step does not appear to work
+  properly - it just creates a new branch, but it should insert if precrease
+  or be disabled if unable to replay".
+  - A step committed at a step that is not the active path's tip goes in
+    before the next step, or cannot be made. It never starts a branch. At
+    the tip a commit appends, and a rebuild replaces, as before. Branches
+    already in a file still load, draw and switch.
+  - One predicate answers where a commit goes: `foldCommitPlacement`
+    (`fold/insert/foldInsertPlacement.ts`) gives `append`, `insert`, `replace`,
+    or `blocked` with a reason (`not_insertable`, `locked` or `read_only`). The session's `commitStep` and `commitLanded`
+    refuse a commit away from the tip (`not-at-tip`), and so does the store's
+    `commitFoldSteps`. D1's Insert | New branch row, the remembered choice and
+    the strip's dimmed New branch state are gone.
+  - What can go in stays one predicate, `canInsertFoldOp`: a precrease, or a
+    Repeat whose stored entries are all precreases. Part way along the path,
+    Repeat's range holds only precreases (`repeatRange`'s `partWay`); a Repeat
+    of anything else is disabled there, with why.
+  - Every verb that adds a step reads the predicate at a step that is not the
+    tip, and goes in or is disabled with its reason: the tool window, Enter on
+    the canvas, the rail and the tools' keys, the header and step menus, the
+    Fold menu, Import CP (one file or several), Turn over, Rotate, Collapse,
+    Adjust order, Unfold to step and Repeat. `fold step added` no longer sends
+    `placement: branch`, and `fold step blocked` counts a step in hand that
+    cannot go in, by `op_kind`.
 
 ## Affected Areas
 
@@ -861,6 +900,10 @@ insertFoldStep: (draft: FoldInsertDraft, repins: ReadonlyMap<string, FoldStepRep
 
 ### UI (lanes G1 and G2)
 
+As built in waves 2 and 3. D7 (lane I) has since removed the choice, the
+`branch` placement and the New branch state: where this section and D7
+differ, D7 holds.
+
 **Placement predicate** (`fold/insert/foldInsertPlacement.ts`):
 
 ```ts
@@ -1110,4 +1153,22 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       sheet and part way along a repo fixture and `envelop.osf`; a review of
       steps that differ; Cancel and Insert anyway; Esc while refolding; undo
       and redo at a fork; Diagram Refresh all after an insert
+- [x] D7 answered (2026-12-10): insert only, no new branches; Repeat
+      inserts a repeat of precreases or is disabled
+- [x] I: one placement predicate with a blocked reason; the session's and
+      the store's commits refuse away from the tip; the Insert | New branch
+      row, the remembered choice, the `branch` placement and the strip's New
+      branch state removed, with their words in every locale; existing
+      branches still navigate
+- [x] I: every verb that adds a step goes in or is disabled with its reason
+      away from the tip (tool window with Go to last step, canvas, rail,
+      keys, header and step menus, Fold menu, Import CP one file or several,
+      Turn over, Rotate, Collapse, Adjust order, Unfold to step, Repeat);
+      the Step pane's and the strip's words; `fold step blocked`, and
+      `placement` without `branch`
+- [x] I: `canInsertFoldOp` takes a Repeat of precreases; Repeat's range part
+      way holds precreases only; the walk, session `insertStep`, the worker
+      port, `insertedOf`, re-seating and D4 handle a Repeat X, with unit
+      tests, a wasm end-to-end test and the Repeat tool inserting at an old
+      step; the corpus check builds a Repeat X after each folded step
 - [ ] Draft PR to main, with the corpus counts in its description only
