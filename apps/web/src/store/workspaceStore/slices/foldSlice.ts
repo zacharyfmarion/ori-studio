@@ -158,6 +158,24 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       set({ foldReader: withFoldCursor(reader, next[0].document, id) });
       return id;
     },
+
+    insertFoldStep: (draft, repins, { loadId, id }) => {
+      const shown = shownFoldSequence(get());
+      const reader = get().foldReader;
+      if (outlived(loadId) || !shown || !reader || reader.cursor !== draft.after) return null;
+      const target = foldEdits.foldInsertTarget(shown.document, reader.activeChild, draft.after);
+      if (target.status !== 'insert' || target.before !== draft.before) return null;
+      const next = commitShown(
+        'Insert step',
+        (document) =>
+          foldEdits.insertFoldStep(document, draft, repins, () => id)?.document ?? document
+      );
+      const after = get().foldReader;
+      if (!next?.[0] || !after) return null;
+      // X is the step on screen, and the active path runs through it.
+      set({ foldReader: withFoldCursor(after, next[0].document, id) });
+      return id;
+    },
     updateFoldRepeat: (stepId, expected, op, expect, loadId) =>
       !outlived(loadId) &&
       commitShown('Update Repeat from source', (document) =>
