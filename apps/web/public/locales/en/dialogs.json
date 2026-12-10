@@ -336,8 +336,8 @@
     "placement": {
       "afterSheet": "Adds a step after the flat sheet, its folded state computed from the creases.",
       "afterStep": "Adds a step after step {{number}}, its folded state computed from the creases.",
-      "branch": "It starts a new branch.",
       "empty": "Starts the sequence on the crease pattern’s sheet, folded along its creases. Use it when a state can’t be reached one fold at a time.",
+      "notAtTip": "A crease pattern is added after the last step, never part way through: go to the last step to import one.",
       "sheet": "Takes the pattern’s outline as the sheet the sequence starts from: any convex shape of 3 to 8 sides. Its creases are not imported; use Import CP to fold from them.",
       "sheetStartsOver_one": "The sequence starts over: its {{count}} step is cleared. Undo brings it back.",
       "sheetStartsOver_other": "The sequence starts over: its {{count}} steps are cleared. Undo brings them back.",
@@ -405,6 +405,10 @@
       "noState": {
         "text": "The step on screen has no folded state, so nothing can be added after it. Go to a step that folds.",
         "title": "This step does not fold"
+      },
+      "notAtTip": {
+        "text": "Only a precrease can go in part way through. Go to the last step to import a crease pattern.",
+        "title": "Not at the last step"
       },
       "notFlat": {
         "text": "Folded along its mountains and valleys, the pattern does not lie flat.",

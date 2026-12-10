@@ -317,6 +317,16 @@
       "standing": "Steht jetzt bei {{angle}}",
       "touch": "Bis zur Berührung: {{angle}}"
     },
+    "blocked": {
+      "locked": "Ein späterer Schritt stammt aus einer neueren Version von Ori Studio, daher lässt sich davor nichts einfügen.",
+      "lockedTitle": "Hier lässt sich nichts einfügen",
+      "notAtTip": "Nur eine Vorfalte kann mitten in die Folge eingefügt werden. Gehe zum letzten Schritt, um diesen Schritt hinzuzufügen.",
+      "notInsertable": "Nur eine Vorfalte kann mitten in die Folge eingefügt werden. Gehe zum letzten Schritt, um diese Faltung zu machen.",
+      "notInsertableRepeat": "Nur eine Wiederholung von Vorfalten kann mitten in die Folge eingefügt werden. Gehe zum letzten Schritt, um diese Schritte zu wiederholen.",
+      "notInsertableTitle": "Nicht beim letzten Schritt",
+      "readOnlyTitle": "Schreibgeschützt",
+      "repeatNotAtTip": "Nur eine Wiederholung von Vorfalten kann mitten in die Folge eingefügt werden, und vor diesem Schritt kommt keine Vorfalte. Gehe zum letzten Schritt, um Schritte zu wiederholen."
+    },
     "categoryLabel": "Falt-Arbeitsbereich",
     "chooser": {
       "noKeys": {
@@ -455,11 +465,17 @@
       "broken_one": "Mit dieser Faltlinie lässt sich Schritt {{step}} nicht mehr falten. Der Schritt danach kann nicht gezeigt werden.",
       "broken_other": "Mit dieser Faltlinie lässt sich Schritt {{step}} nicht mehr falten. Die {{count}} Schritte danach können nicht gezeigt werden.",
       "brokenLast": "Mit dieser Faltlinie lässt sich Schritt {{step}} nicht mehr falten.",
+      "brokenLastRepeat": "Mit diesen Faltlinien lässt sich Schritt {{step}} nicht mehr falten.",
+      "brokenRepeat_one": "Mit diesen Faltlinien lässt sich Schritt {{step}} nicht mehr falten. Der Schritt danach kann nicht gezeigt werden.",
+      "brokenRepeat_other": "Mit diesen Faltlinien lässt sich Schritt {{step}} nicht mehr falten. Die {{count}} Schritte danach können nicht gezeigt werden.",
       "differs": "Mit dieser Faltlinie falten sich die Schritte {{steps}} anders.",
+      "differsRepeat": "Mit diesen Faltlinien falten sich die Schritte {{steps}} anders.",
       "differsStep": "Mit dieser Faltlinie faltet sich Schritt {{step}} anders.",
+      "differsStepRepeat": "Mit diesen Faltlinien faltet sich Schritt {{step}} anders.",
       "offPath_one": "Schritte auf einem anderen Zweig ändern sich ebenfalls.",
       "offPath_other": "Schritte auf {{count}} anderen Zweigen ändern sich ebenfalls.",
       "stops": "Die Faltlinie endet bei Schritt {{step}}, der ein Faltmuster importiert.",
+      "stopsRepeat": "Die Faltlinien enden bei Schritt {{step}}, der ein Faltmuster importiert.",
       "then": "{{said}} {{next}}"
     },
     "key": {
@@ -1441,11 +1457,6 @@
       "layersMoving_other": "{{moving}} von {{count}} Lagen bewegen sich",
       "lineMode": "Linie bestimmen",
       "movingSide": "Bewegte Seite",
-      "placementBranch": "Neuer Zweig",
-      "placementBranchTip": "Die Faltlinie beginnt hier einen neuen Zweig. Die Schritte danach bleiben auf ihrem Zweig.",
-      "placementInsert": "Einfügen",
-      "placementInsertTip": "Die Faltlinie wird vor dem nächsten Schritt eingefügt, und die Schritte danach werden darauf neu gefaltet.",
-      "placementLabel": "Wohin die Faltlinie kommt",
       "precreaseLayersFlatOnly": "Nur die gewählten Lagen vorzufalten braucht flaches Papier. An einem 3D-Modell faltet jede Wahl ihre ganze Lasche vor.",
       "precreaseLayersHelp": "Klicke auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
       "precreaseLayersHelpTouch": "Tippe auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
@@ -1455,7 +1466,8 @@
       "settings_one": "{{count}} Einstellung",
       "settings_other": "{{count}} Einstellungen",
       "snapFreeLine": "An Punkten einrasten",
-      "swap": "Tauschen"
+      "swap": "Tauschen",
+      "toLastStep": "Zum letzten Schritt gehen"
     }
   },
   "foldAngleDisplay": {

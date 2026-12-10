@@ -309,6 +309,16 @@
       "standing": "当前角度：{{angle}}",
       "touch": "折到相碰为止：{{angle}}"
     },
+    "blocked": {
+      "locked": "后面的某一步来自更新版本的 Ori Studio，因此无法在它之前插入任何内容。",
+      "lockedTitle": "无法在此插入",
+      "notAtTip": "只有预折可以插入到序列中途。请转到最后一步再添加这一步。",
+      "notInsertable": "只有预折可以插入到序列中途。请转到最后一步再进行这次折叠。",
+      "notInsertableRepeat": "只有预折的重复可以插入到序列中途。请转到最后一步再重复这些步骤。",
+      "notInsertableTitle": "不在最后一步",
+      "readOnlyTitle": "只读",
+      "repeatNotAtTip": "只有预折的重复可以插入到序列中途，而这一步之前没有预折。请转到最后一步再重复步骤。"
+    },
     "categoryLabel": "折叠工作区",
     "chooser": {
       "noKeys": {
@@ -438,10 +448,15 @@
     "insert": {
       "broken_other": "加入这条折痕后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
       "brokenLast": "加入这条折痕后，第 {{step}} 步无法再折叠。",
+      "brokenLastRepeat": "加入这些折痕后，第 {{step}} 步无法再折叠。",
+      "brokenRepeat_other": "加入这些折痕后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
       "differs": "加入这条折痕后，第 {{steps}} 步的折叠结果会改变。",
+      "differsRepeat": "加入这些折痕后，第 {{steps}} 步的折叠结果会改变。",
       "differsStep": "加入这条折痕后，第 {{step}} 步的折叠结果会改变。",
+      "differsStepRepeat": "加入这些折痕后，第 {{step}} 步的折叠结果会改变。",
       "offPath_other": "另外 {{count}} 个分支上的步骤也会改变。",
       "stops": "折痕在第 {{step}} 步中断，这一步导入了折痕图。",
+      "stopsRepeat": "这些折痕在第 {{step}} 步中断，这一步导入了折痕图。",
       "then": "{{said}}{{next}}"
     },
     "key": {
@@ -1412,11 +1427,6 @@
       "layersMoving_other": "{{count}} 层中有 {{moving}} 层移动",
       "lineMode": "确定折线",
       "movingSide": "移动的一侧",
-      "placementBranch": "新分支",
-      "placementBranchTip": "折痕从这里开始一个新分支。之后的步骤仍留在原来的分支上。",
-      "placementInsert": "插入",
-      "placementInsertTip": "折痕插入到下一步之前，之后的步骤会在它之上重新折叠。",
-      "placementLabel": "折痕加在哪里",
       "precreaseLayersFlatOnly": "只给所选的层压出折痕需要平放的纸。在 3D 模型上，每次选择都会给整个翼片压出折痕。",
       "precreaseLayersHelp": "单击层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
       "precreaseLayersHelpTouch": "轻点层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
@@ -1425,7 +1435,8 @@
       "refolding": "正在重新折叠 {{done}} / {{total}}",
       "settings_other": "{{count}} 项设置",
       "snapFreeLine": "吸附到点",
-      "swap": "交换"
+      "swap": "交换",
+      "toLastStep": "转到最后一步"
     }
   },
   "foldAngleDisplay": {

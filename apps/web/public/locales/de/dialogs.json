@@ -336,8 +336,8 @@
     "placement": {
       "afterSheet": "Fügt nach dem flachen Blatt einen Schritt hinzu; sein gefalteter Zustand wird aus den Falten berechnet.",
       "afterStep": "Fügt nach Schritt {{number}} einen Schritt hinzu; sein gefalteter Zustand wird aus den Falten berechnet.",
-      "branch": "Er beginnt einen neuen Zweig.",
       "empty": "Beginnt die Folge auf dem Blatt des Faltmusters, entlang seiner Falten gefaltet. Nutze es, wenn sich ein Zustand nicht Faltung für Faltung erreichen lässt.",
+      "notAtTip": "Ein Faltmuster wird nach dem letzten Schritt hinzugefügt, nie mitten in der Folge: Gehe zum letzten Schritt, um eines zu importieren.",
       "sheet": "Übernimmt den Umriss des Faltmusters als Blatt, mit dem die Folge beginnt: jede konvexe Form mit 3 bis 8 Seiten. Seine Falten werden nicht importiert; nutze „CP importieren“, um aus ihnen zu falten.",
       "sheetStartsOver_one": "Die Folge beginnt von vorn: ihr {{count}} Schritt wird entfernt. Rückgängig holt ihn zurück.",
       "sheetStartsOver_other": "Die Folge beginnt von vorn: ihre {{count}} Schritte werden entfernt. Rückgängig holt sie zurück.",
@@ -405,6 +405,10 @@
       "noState": {
         "text": "Der angezeigte Schritt hat keinen gefalteten Zustand, daher lässt sich nichts danach hinzufügen. Gehe zu einem Schritt, der sich falten lässt.",
         "title": "Dieser Schritt lässt sich nicht falten"
+      },
+      "notAtTip": {
+        "text": "Nur eine Vorfalte kann mitten in die Folge eingefügt werden. Gehe zum letzten Schritt, um ein Faltmuster zu importieren.",
+        "title": "Nicht beim letzten Schritt"
       },
       "notFlat": {
         "text": "Entlang seiner Berg- und Talfalten gefaltet, liegt das Muster nicht flach.",
