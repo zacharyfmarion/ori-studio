@@ -239,34 +239,45 @@ describe('the Fold canvas’s commit', () => {
   });
 
   it('says where the step went on the path, read before the commit: after the tip, or from a step before it on a branch', async () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
-      Promise.resolve({
-        status: 'committed' as const,
-        id: 'fstep-p',
-        fingerprint: 'fs1:0',
-      } as never)
-    );
-    const tools = createFoldTools();
-    act(() =>
-      root.render(<Harness session={session(commitStep)} tools={tools} preview={preview()} />)
-    );
-    const at = (cursor: string) => ({
+    const at = (activePath: readonly string[], cursor: string) => ({
       sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
-      activePath: ['a', 'b'],
+      activePath,
       cursor,
       sheet: FOLD_PENDING_NODE,
       nodes: new Map(),
     });
+    // As the session commits: the new step follows the step on screen, and the cursor moves onto
+    // it, the tip of the path it is on. Read after the commit, every step would say it was appended.
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => {
+      const { activePath, cursor } = gateSession.snapshot as ReturnType<typeof at>;
+      gateSession.snapshot = at(
+        [...activePath.slice(0, activePath.indexOf(cursor) + 1), 'fstep-p'],
+        'fstep-p'
+      );
+      return Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-p',
+        fingerprint: 'fs1:0',
+      } as never);
+    });
+    const tools = createFoldTools();
+    act(() =>
+      root.render(<Harness session={session(commitStep)} tools={tools} preview={preview()} />)
+    );
     try {
-      gateSession.snapshot = at('b');
+      gateSession.snapshot = at(['a', 'b'], 'b');
       await act(async () => void bound!.verbs.commit());
       expect(tracked.added).toHaveBeenLastCalledWith(
         'valley',
         { layerScope: 'all', via: 'free' },
         'append'
       );
-      gateSession.snapshot = at('a');
+      gateSession.snapshot = at(['a', 'b'], 'a');
       await act(async () => void bound!.verbs.commit());
+      expect(gateSession.snapshot).toMatchObject({
+        activePath: ['a', 'fstep-p'],
+        cursor: 'fstep-p',
+      });
       expect(tracked.added).toHaveBeenLastCalledWith(
         'valley',
         { layerScope: 'all', via: 'free' },
