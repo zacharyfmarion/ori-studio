@@ -204,6 +204,9 @@ export function reseatFoldStep(engine: FoldEngineCalls, input: FoldReseatInput):
         refined += 1;
       }
     }
+    // The first leg's completion names faces of the state between the legs,
+    // which no handle here holds; it is refined against the old result's,
+    // exact where the second leg leaves those faces where they lay.
     if (next.kind === 'pleat' && next.resolved) {
       const leg = (placement: FoldPleatPlacement): FoldPleatPlacement => {
         const completion = placement.completion && refinedCompletion(placement.completion, refine);
