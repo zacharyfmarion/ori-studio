@@ -12,7 +12,7 @@ import type { DiagramPageSetup } from '../../diagram/document/diagramDocument';
 import { outsideMarginSentence } from '../../diagram/pages/marginLabels';
 import { exportUnfitSentence } from '../../diagram/pages/overflowLabels';
 import { pageSetupSummary, pageSideLabel } from '../../diagram/pages/pageSetupLabels';
-import { formatStepNumbers } from '../../diagram/stepNumberList';
+import { formatStepNumbers } from '../../lib/stepNumberList';
 import { Button } from '../ui/Button';
 import { NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
