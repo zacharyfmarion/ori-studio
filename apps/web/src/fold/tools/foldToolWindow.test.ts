@@ -429,7 +429,9 @@ describe('foldToolWindow’s row for where a precrease goes', () => {
       foldToolWindow(t, precrease({ tool: 'valley' }), calls, mouse)?.footer
     ).not.toHaveProperty('placement');
     // No footer until the line previews.
-    expect(foldToolWindow(t, precrease({ picks: 1, preview: null }), calls, mouse)?.footer).toBeNull();
+    expect(
+      foldToolWindow(t, precrease({ picks: 1, preview: null }), calls, mouse)?.footer
+    ).toBeNull();
     expect(foldToolWindow(t, precrease(), verbs(), mouse)?.footer).not.toHaveProperty('placement');
   });
 

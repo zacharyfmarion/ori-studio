@@ -1214,7 +1214,10 @@ describe('FoldToolWindow', () => {
     const footer = model.footer!;
     show({
       ...model,
-      footer: { ...footer, commit: { ...footer.commit, label: 'Refolding 120 of 480', busy: true } },
+      footer: {
+        ...footer,
+        commit: { ...footer.commit, label: 'Refolding 120 of 480', busy: true },
+      },
     });
     const dock = fold()!.querySelector<HTMLElement>('[data-footer]')!;
     const busy = byRole(dock, 'button', 'Refolding 120 of 480') as HTMLButtonElement;

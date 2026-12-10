@@ -79,9 +79,7 @@ describe('the words of an insert', () => {
   });
 
   it('counts the other branches that change, never more than do', () => {
-    expect(said({}, { brokenBranches: 2 })).toEqual([
-      'Steps on 2 other branches change too.',
-    ]);
+    expect(said({}, { brokenBranches: 2 })).toEqual(['Steps on 2 other branches change too.']);
     expect(said({}, { differsBranches: 1 })).toEqual(['Steps on another branch change too.']);
     // One branch can hold a step that breaks and one that differs.
     expect(said({}, { brokenBranches: 1, differsBranches: 2 })).toEqual([

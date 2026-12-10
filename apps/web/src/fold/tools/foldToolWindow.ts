@@ -1283,7 +1283,8 @@ function toolWindow(
   const madeAlready = hinge?.made === true;
   const made = t('tools:fold.window.creaseMade', 'The crease is made already');
   // Only a precrease can go in part way along the path (plan D2).
-  const placement = kind === 'precrease' ? placementRow(t, view.placement, verbs.setPlacement) : null;
+  const placement =
+    kind === 'precrease' ? placementRow(t, view.placement, verbs.setPlacement) : null;
   return {
     phase: 'preview',
     title,
