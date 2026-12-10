@@ -39,7 +39,8 @@ const document = sequenceOf([
 function strip(
   nodes: Record<string, FoldSessionNode>,
   cursor: number,
-  pending: FoldStripPending | null = null
+  pending: FoldStripPending | null = null,
+  words: readonly FoldSentenceStep[] = [{ op: 'unknown' }, VALLEY, TURN, VALLEY, { op: 'unknown' }]
 ) {
   const entries = foldPathEntries(
     document,
@@ -51,7 +52,7 @@ function strip(
   return foldStripCards(t, {
     paper: SQUARE_PAPER,
     entries,
-    words: [{ op: 'unknown' }, VALLEY, TURN, VALLEY, { op: 'unknown' }],
+    words,
     pictures: entries.map(() => null),
     cursor,
     pending,
@@ -95,7 +96,7 @@ describe('foldStripCards', () => {
       refused: false,
       words: VALLEY,
       picture: null,
-      branch: false,
+      placement: 'append',
     };
     const { cards, active } = strip(OK, 4, preview);
     expect(cards).toHaveLength(6);
@@ -107,16 +108,71 @@ describe('foldStripCards', () => {
       tag: 'Next',
       entry: null,
     });
+    expect(cards.some((card) => card.dimmed)).toBe(false);
   });
 
-  it('says the step being folded starts a branch, or was refused', () => {
-    const branch = strip(OK, 1, { refused: false, words: VALLEY, picture: null, branch: true });
+  it('says the step being folded starts a branch, and dims the steps it leaves where they are', () => {
+    const branch = strip(OK, 1, {
+      refused: false,
+      words: VALLEY,
+      picture: null,
+      placement: 'branch',
+    });
     expect(branch.active).toBe(2);
     expect(branch.cards[2]).toMatchObject({ number: 2, state: 'new-branch', tag: 'New branch' });
-    // The path goes on after it, numbered as it was.
-    expect(branch.cards[4]?.number).toBe(2);
+    // The path goes on after it, numbered as it was, and receded: none of it is on the new branch.
+    expect(branch.cards.map((card) => [card.number, card.dimmed ?? false])).toEqual([
+      [0, false],
+      [1, false],
+      [2, false],
+      [null, true],
+      [2, true],
+      [3, true],
+    ]);
+    // Receding is no standing: a locked step stays locked.
+    expect(branch.cards[5]?.state).toBe('locked');
+  });
 
-    const refused = strip(OK, 4, { refused: true, words: TURN, picture: null, branch: true });
+  it('says the step being folded goes in before the next step, and numbers the path on after it', () => {
+    const insert = strip(
+      OK,
+      1,
+      { refused: false, words: VALLEY, picture: null, placement: 'insert' },
+      [
+        { op: 'unknown' },
+        VALLEY,
+        TURN,
+        // Before the insert, and after it: only a step from the insert on is renumbered.
+        { op: 'unfold-to', sheet: false, number: 1 },
+        { op: 'repeat', count: 1, earlier: { first: 2, last: 2 } },
+      ]
+    );
+    expect(insert.active).toBe(2);
+    expect(insert.cards[2]).toMatchObject({ number: 2, state: 'preview', tag: 'Insert' });
+    expect(insert.cards.map((card) => [card.number, card.dimmed ?? false])).toEqual([
+      [0, false],
+      [1, false],
+      [2, false],
+      [null, false],
+      [3, false],
+      [4, false],
+    ]);
+    expect(insert.cards[4]?.sentence).toBe('Return to step 1, keeping all creases.');
+    expect(insert.cards[5]?.sentence).toBe('Repeat step 3 on the other side.');
+  });
+
+  it('leaves the path as it is for a step rebuilt in place, or refused', () => {
+    const rebuilt = strip(OK, 1, { refused: false, words: VALLEY, picture: null, placement: null });
+    expect(rebuilt.cards[2]).toMatchObject({ number: 2, state: 'preview', tag: 'Next' });
+    expect(rebuilt.cards.map((card) => card.number)).toEqual([0, 1, 2, null, 2, 3]);
+    expect(rebuilt.cards.some((card) => card.dimmed)).toBe(false);
+
+    const refused = strip(OK, 4, {
+      refused: true,
+      words: TURN,
+      picture: null,
+      placement: 'branch',
+    });
     expect(refused.cards[5]).toMatchObject({
       number: null,
       kind: 'turn-over',
@@ -125,6 +181,18 @@ describe('foldStripCards', () => {
     });
     // It will be nothing once committed: there is nothing to commit.
     expect(refused.cards[5]).not.toHaveProperty('tag');
+    // Nor does it move the path: a refused insert numbers nothing on, a refused branch dims nothing.
+    for (const placement of ['insert', 'branch'] as const) {
+      const cards = strip(OK, 1, { refused: true, words: VALLEY, picture: null, placement }).cards;
+      expect(cards.map((card) => [card.number, card.dimmed ?? false])).toEqual([
+        [0, false],
+        [1, false],
+        [2, false],
+        [null, false],
+        [2, false],
+        [3, false],
+      ]);
+    }
   });
 
   it('says a polygon sheet by its sides, and the back up', () => {

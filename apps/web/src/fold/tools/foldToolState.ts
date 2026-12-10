@@ -40,6 +40,7 @@ import {
 import type { FoldReverseKind } from '../engine/foldEngineReverseWire';
 import type { FoldSwivelShared } from '../engine/foldEngineSquashWire';
 import type { FoldFlap } from '../engine/foldEngineWire';
+import type { FoldInsertChoice } from '../insert/foldInsertPlacement';
 import {
   isLineTool,
   isOneStepTool,
@@ -247,6 +248,13 @@ export interface FoldToolState {
   lineMode: FoldLineModeId;
   /** Optional point snapping for free-line endpoints; retained between folds. */
   freeLineSnap: boolean;
+  /**
+   * Where a precrease committed part way along the path goes: in before the
+   * next step, or on a branch of its own (`fold/insert/foldInsertPlacement`;
+   * plan D1, Insert by default). Kept for the session through every locate,
+   * Escape and commit, as `freeLineSnap` is; never saved, never undone.
+   */
+  insertPlacement: FoldInsertChoice;
   /** The references clicked so far, in click order. */
   picks: readonly FoldPick[];
   /** The axiom root chosen, by index into the candidates the engine gave for the picks. */
@@ -413,6 +421,7 @@ export const FOLD_TOOL_INITIAL: FoldToolState = {
   // The design opens on point to point, the first fold of most models.
   lineMode: 'axiom-2',
   freeLineSnap: true,
+  insertPlacement: 'insert',
   picks: [],
   root: 0,
   swapped: false,
@@ -574,11 +583,12 @@ export function swivelMeetingLine(
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
   // The letter a fold that stands gives back asks for nothing until it is in hand, and
-  // the line a retake replaced asks for nothing at all.
+  // the line a retake replaced asks for nothing at all. Where a commit goes folds nothing.
   const {
     hoveredFlap: _hovered,
     hoveredLayer: _hoveredLayer,
     freeLineSnap: _snap,
+    insertPlacement: _placement,
     angleInput: _input,
     chosenLetter: _chosen,
     retakeOf: _retakeOf,
@@ -863,6 +873,8 @@ export interface FoldTools {
   /** Mirror across this axis, by its sheet line: what Repeat remembers as the last axis chosen, and how it was (offered, by default). */
   setRepeatAxis(axis: FoldModelLine, source?: FoldToolState['repeatAxisSource']): void;
   setRepeatIndividual(individual: boolean): void;
+  /** Where a precrease committed part way along the path goes, from now on (`FoldToolState.insertPlacement`). */
+  setInsertPlacement(placement: FoldInsertChoice): void;
   /**
    * Take up the tool that rebuilds `rebuild`'s step in place, its settings
    * read from the step: an unfold's target, a repeat's range and axis.
@@ -1510,6 +1522,12 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     setRepeatIndividual(repeatIndividual) {
       set((state) =>
         state.repeatIndividual === repeatIndividual ? state : { ...state, repeatIndividual }
+      );
+    },
+
+    setInsertPlacement(insertPlacement) {
+      set((state) =>
+        state.insertPlacement === insertPlacement ? state : { ...state, insertPlacement }
       );
     },
 

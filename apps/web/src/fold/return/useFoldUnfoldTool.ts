@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { canonicalJson } from '../document/foldDigest';
 import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
+import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { useFoldSessionState } from '../session/useFoldSession';
@@ -158,12 +159,14 @@ export function useFoldUnfoldTool(
     }
     committing.current = true;
     setBusy(true);
+    // Where the step goes on the path, read before the commit moves the cursor onto it.
+    const placement = foldAddedPlacement(now);
     void session.commitStep(op).then(
       (answer) => {
         committing.current = false;
         setBusy(false);
         if (answer.status === 'committed') {
-          trackFoldStepAdded('unfold_to');
+          trackFoldStepAdded('unfold_to', undefined, placement);
           foldTools().putDown();
         } else {
           setFailure({

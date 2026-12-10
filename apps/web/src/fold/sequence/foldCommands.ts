@@ -34,6 +34,7 @@ import {
   type FoldKind,
   type FoldStateStatus,
 } from '../foldActions';
+import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { FOLD_IO_ACTION_DEPS } from '../io/foldIoActions';
 import {
   FOLD_BLANK_SEQUENCE,
@@ -189,12 +190,17 @@ export function foldActionsAt(
     turn: (turn) => {
       fromHere();
       const op = turnOp(turn);
+      // Where the turn goes on the path: after the step it folds from, read before the commit moves the cursor.
+      const placement = foldAddedPlacement({
+        activePath: session.store.getState().activePath,
+        cursor: entries[at]?.id ?? null,
+      });
       // Counted as the step it adds, as the rail's and T's turn is: `command invoked` counted only the press.
       void session.commitStep(op).then((outcome) => {
         if (outcome.status !== 'committed') return;
         if (op.kind === 'rotate')
-          trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) });
-        else trackFoldStepAdded('turn');
+          trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) }, placement);
+        else trackFoldStepAdded('turn', undefined, placement);
       });
     },
     // Rotate is a tool: taken in hand on the canvas, at the step it is asked for there.

@@ -35,6 +35,18 @@ vi.mock('../../../analytics/trackFold', async (original) => ({
   trackFoldModelTurned: tracked.modelTurned,
 }));
 
+/** The app's session as the step's placement reads it: the path, and the step on screen. */
+const app = vi.hoisted(() => ({
+  snapshot: { activePath: ['fstep-1'], cursor: 'fstep-1' } as {
+    activePath: readonly string[];
+    cursor: string | null;
+  },
+}));
+vi.mock('../../../store/workspaceStore/foldSession', async (original) => ({
+  ...(await original<typeof import('../../../store/workspaceStore/foldSession')>()),
+  foldSession: () => ({ store: { getState: () => app.snapshot } }),
+}));
+
 const SUMMARY = {} as FoldStateSummary;
 const PICTURE: FoldTurnPicture = { sequence: 'seq', cursor: 'fstep-1', summary: SUMMARY };
 const UPRIGHT = rotationAbout(normalize([1, 2, 0.5])!, 0.7);
@@ -140,9 +152,25 @@ describe('Apply (section 6, L12, L16)', () => {
     expect(putDown).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([{ applied: { step: 'fstep-2' } }]);
     expect(tracked.stepAdded).toHaveBeenCalledTimes(1);
-    expect(tracked.stepAdded).toHaveBeenCalledWith('rotate_3d');
+    // Added after the path's tip, the step on screen: appended.
+    expect(tracked.stepAdded).toHaveBeenCalledWith('rotate_3d', undefined, 'append');
     expect(tracked.modelTurned).toHaveBeenCalledTimes(1);
     expect(tracked.modelTurned).toHaveBeenCalledWith('mixed', foldTurnAxesOf(op.turn));
+  });
+
+  it('counts a turn applied at a step before the path’s tip as the first step of a branch', async () => {
+    app.snapshot = { activePath: ['fstep-1', 'fstep-9'], cursor: 'fstep-1' };
+    try {
+      setFoldTurnRing(PICTURE, 'spin', 12, 'rings');
+      const commit = vi.fn(async (_op: FoldRotate3dOp) => committed('fstep-2'));
+      expect(applyFoldTurn(commit, PICTURE, puttingDown().putDown)).toBe(true);
+      // Read before the commit: the cursor moving onto the new step does not make it an append.
+      app.snapshot = { activePath: ['fstep-1', 'fstep-2'], cursor: 'fstep-2' };
+      await settle();
+      expect(tracked.stepAdded).toHaveBeenCalledWith('rotate_3d', undefined, 'branch');
+    } finally {
+      app.snapshot = { activePath: ['fstep-1'], cursor: 'fstep-1' };
+    }
   });
 
   it('records nothing for a turn of 1e-7 rad or less', () => {

@@ -213,16 +213,79 @@ describe('the Fold canvas’s commit', () => {
       );
       await act(async () => void bound!.verbs.commit());
     };
-    // The tools still hold the default: the flap the step names is the top flap.
+    // The tools still hold the default: the flap the step names is the top flap. (Each is
+    // appended: the app's session, unloaded, is at the tip of an empty path.)
     await commitWith(topFlap);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'top', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'top', via: 'free' },
+      'append'
+    );
     // The same flap pressed by the folder.
     act(() => tools.setSeed({ scope: 'flaps', flaps: [{ faces: [2], witness: [0.75, 0.5] }] }));
     await commitWith(topFlap);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'flaps', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'flaps', via: 'free' },
+      'append'
+    );
     // A moving side of one flap: the default is every layer, and reads so.
     await commitWith(BOOK);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free' },
+      'append'
+    );
+  });
+
+  it('says where the step went on the path, read before the commit: after the tip, or from a step before it on a branch', async () => {
+    const at = (activePath: readonly string[], cursor: string) => ({
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath,
+      cursor,
+      sheet: FOLD_PENDING_NODE,
+      nodes: new Map(),
+    });
+    // As the session commits: the new step follows the step on screen, and the cursor moves onto
+    // it, the tip of the path it is on. Read after the commit, every step would say it was appended.
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => {
+      const { activePath, cursor } = gateSession.snapshot as ReturnType<typeof at>;
+      gateSession.snapshot = at(
+        [...activePath.slice(0, activePath.indexOf(cursor) + 1), 'fstep-p'],
+        'fstep-p'
+      );
+      return Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-p',
+        fingerprint: 'fs1:0',
+      } as never);
+    });
+    const tools = createFoldTools();
+    act(() =>
+      root.render(<Harness session={session(commitStep)} tools={tools} preview={preview()} />)
+    );
+    try {
+      gateSession.snapshot = at(['a', 'b'], 'b');
+      await act(async () => void bound!.verbs.commit());
+      expect(tracked.added).toHaveBeenLastCalledWith(
+        'valley',
+        { layerScope: 'all', via: 'free' },
+        'append'
+      );
+      gateSession.snapshot = at(['a', 'b'], 'a');
+      await act(async () => void bound!.verbs.commit());
+      expect(gateSession.snapshot).toMatchObject({
+        activePath: ['a', 'fstep-p'],
+        cursor: 'fstep-p',
+      });
+      expect(tracked.added).toHaveBeenLastCalledWith(
+        'valley',
+        { layerScope: 'all', via: 'free' },
+        'branch'
+      );
+    } finally {
+      gateSession.snapshot = null;
+    }
   });
 
   it('counts a 3D step’s angle, bucketed, and the paper its line was picked on; a flat step says neither', async () => {
@@ -259,11 +322,11 @@ describe('the Fold canvas’s commit', () => {
     };
     // Raised from flat paper: on the table.
     await commitWith(raised, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90', plane: 'table' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } },
+      'append'
+    );
     // On 3D paper, the plane its line was picked on: plane 0 lies on the table, plane 1 stands at x = ½.
     const placedScene = {
       spatial: {
@@ -280,42 +343,50 @@ describe('the Fold canvas’s commit', () => {
     };
     const on3d = { placed: true, placedScene } as unknown as FoldStateView;
     await commitWith({ ...raised, angle: 37 } as FoldOp, on3d, 1);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'other', plane: 'raised' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'other', plane: 'raised' } },
+      'append'
+    );
     await commitWith(raised, on3d, 0);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90', plane: 'table' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } },
+      'append'
+    );
     // Folded flat on 3D paper, with no angle stored: still a 3D step, at 180°.
     await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, on3d, 1);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'flat', plane: 'raised' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'flat', plane: 'raised' } },
+      'append'
+    );
     // On 3D paper with no pick to read a plane off: the plane goes unsaid.
     await commitWith(raised, on3d);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90' } },
+      'append'
+    );
     // A flat-only step: nothing new.
     await commitWith(BOOK, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free' },
+      'append'
+    );
     // Which part of the Fold angle row set the angle: the slider, or its exact field.
     act(() => tools.store.setState({ angleInput: 'typed' }));
     await commitWith(raised, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90', plane: 'table', angleInput: 'typed' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      {
+        layerScope: 'all',
+        via: 'free',
+        fold3d: { angle: 'deg90', plane: 'table', angleInput: 'typed' },
+      },
+      'append'
+    );
   });
 
   it('applies Rotate’s turn as a step, says how far in a bucket, and puts Rotate down; Escape puts it down unapplied', async () => {
@@ -348,7 +419,7 @@ describe('the Fold canvas’s commit', () => {
     expect(applied).toBe(true);
     expect(commitStep).toHaveBeenCalledWith(op, undefined);
     // Never the angle: an exact one is `other`.
-    expect(tracked.added).toHaveBeenCalledWith('rotate', { amount: 'other' });
+    expect(tracked.added).toHaveBeenCalledWith('rotate', { amount: 'other' }, 'append');
     // The tool it was taken up from is back in hand: no second turn previewed on the step just made.
     expect(tools.store.getState().tool).toBe('precrease');
 
@@ -373,7 +444,7 @@ describe('the Fold canvas’s commit', () => {
       )
     );
     await act(async () => void bound!.verbs.commit());
-    expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' });
+    expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' }, 'append');
   });
 
   it('hands Rotate’s Enter and Escape on a 3D state to its rings: Apply adds the turn and puts Rotate down once it is added (L30); Escape cancels the turn before it puts Rotate down', async () => {

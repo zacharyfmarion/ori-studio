@@ -170,6 +170,25 @@ describe('a sequence being built', () => {
     ]);
   });
 
+  it('dims the cards the caller asks to recede, whatever their state, and no others', () => {
+    show({
+      steps: steps.map((step) =>
+        step.key === 'turn' || step.key === 'refused' ? { ...step, dimmed: true } : step
+      ),
+    });
+    expect(cards().map((c) => c.getAttribute('data-dimmed'))).toEqual([
+      null,
+      null,
+      'true',
+      null,
+      'true',
+    ]);
+    // A look on top of a card's standing, not one: the refused card is still blocked.
+    expect(cards()[4]?.getAttribute('data-state')).toBe('blocked');
+    show();
+    expect(cards().some((c) => c.hasAttribute('data-dimmed'))).toBe(false);
+  });
+
   it('puts the active card’s tag ahead of its number and sentence', () => {
     show({ activeStep: 3 });
     const caption = [...(container?.querySelectorAll('p') ?? [])].find((p) =>

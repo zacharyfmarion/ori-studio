@@ -21,12 +21,29 @@ import {
   SQUARE_PAPER,
   type FoldIdFactory,
 } from '../document/foldSequenceDocument';
-import { appendFoldStep, type FoldStepDraft } from '../document/foldSequenceEdits';
+import {
+  appendFoldStep,
+  foldInsertTarget,
+  insertFoldStep,
+  type FoldInsertDraft,
+  type FoldStepDraft,
+  type FoldStepRepin,
+} from '../document/foldSequenceEdits';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { previewStep, resolveOrdersWithPreview } from '../engine/foldEnginePreview';
 import { axiomRootsWithSections } from '../engine/foldEngineRoots';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
+import type { FoldStatePoses } from '../engine/foldEngineSpatialWire';
+import { runFoldSearch } from '../engine/foldSearch';
+import {
+  rebaseCompareIn,
+  rebaseInsertedIn,
+  rebaseRebuildRepeatSearch,
+  rebaseRecordRepeatIn,
+  rebaseReseatIn,
+} from '../rebase/foldRebaseCalls';
+import { REPEAT_PREPARATION_MS } from '../repeat/repeatPreparation';
 import type {
   FoldAnalysis,
   FoldEngineOp,
@@ -68,14 +85,20 @@ export interface FakeFoldEngine extends FoldEngineCalls {
 }
 
 export interface FakeFoldEngineOptions {
-  /** A refusal code for a step, or null to land it. */
-  refuse?: (op: FoldEngineOp) => FoldRefusalCode | null;
+  /** A refusal code for a step from the state `parent` labels, or null to land it. */
+  refuse?: (op: FoldEngineOp, parent: readonly string[]) => FoldRefusalCode | null;
   /** An error to throw for a step, as a broken bridge would. */
   fail?: (op: FoldEngineOp) => { code: string; message: string } | null;
   /** A compound fold's report for a step, landed in place of a plain fold's, as the bridge lands one; null for none. */
   compound?: (op: FoldEngineOp) => FoldCompoundReport | null;
   /** What a plain fold's report changes from the stock one — an unfold's creases, say; null for none. */
   report?: (op: FoldEngineOp) => Partial<FoldReport> | null;
+  /**
+   * Answer `poses` with the flat unit square, the same for every state: what
+   * Insert's refold reads to judge whether a step folds as it did, so every
+   * step it folds again does, unless it is refused.
+   */
+  flatPoses?: boolean;
 }
 
 const REPORT: FoldReport = {
@@ -149,8 +172,51 @@ function notFaked(call: string): never {
   throw { code: 'not_faked', message: `the fake fold engine has no ${call}` };
 }
 
-const fingerprintOf = (trail: readonly string[]) =>
+/** The fingerprint of the fake's state that `trail` lands: what a step's `expect` names. */
+export const fakeFoldFingerprint = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
+
+/** The flat unit square, one face lying on the table, as `poses` gives it after `trail`. */
+function flatPosesOf(trail: readonly string[]): FoldStatePoses {
+  return {
+    step: trail.length - 1,
+    outline: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    sheet_points: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ],
+    faces: [
+      {
+        id: 0,
+        ring: [0, 1, 2, 3],
+        pose: {
+          r: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ],
+          t: [0, 0, 0],
+        },
+        plane: 0,
+        in_plane: [1, 0, 0, 1, 0, 0],
+      },
+    ],
+    planes: [{ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] }],
+    sides: [],
+    creases: [],
+    marks: [],
+    root: 0,
+    view: { flipped: trail.includes('turn'), rotation: 0 },
+    view_transform: [1, 0, 0, 1, 0, 0],
+  };
+}
 
 /** States that are the labels of the steps that landed them: a step's state is its path, as the engine's is. */
 export function fakeFoldEngine({
@@ -158,6 +224,7 @@ export function fakeFoldEngine({
   fail,
   compound,
   report: plain,
+  flatPoses = false,
 }: FakeFoldEngineOptions = {}): FakeFoldEngine {
   const states = new Map<number, readonly string[]>();
   const log: string[] = [];
@@ -193,7 +260,7 @@ export function fakeFoldEngine({
     const parent = held(state);
     const failure = fail?.(op);
     if (failure) throw failure;
-    const code = refuse?.(op) ?? null;
+    const code = refuse?.(op, parent) ?? null;
     if (code) return refused(code);
     const trail = [...parent, foldOpLabel(op)];
     const folded = compound?.(op) ?? null;
@@ -219,14 +286,14 @@ export function fakeFoldEngine({
         status: 'ok',
         state: land(trail),
         summary: summaryOf(trail),
-        fingerprint: fingerprintOf(trail),
+        fingerprint: fakeFoldFingerprint(trail),
       };
     },
 
     analyse(state, op) {
       log.push(`analyse:${foldOpLabel(op)}`);
-      held(state);
-      const code = refuse?.(op) ?? null;
+      const parent = held(state);
+      const code = refuse?.(op, parent) ?? null;
       return code ? refused(code) : { status: 'ok', analysis: ANALYSIS };
     },
 
@@ -239,7 +306,7 @@ export function fakeFoldEngine({
       log.push(`step:${foldOpLabel(op)}`);
       const landed = apply(state, op);
       return landed.status === 'ok'
-        ? { ...landed, fingerprint: fingerprintOf(held(landed.state)) }
+        ? { ...landed, fingerprint: fakeFoldFingerprint(held(landed.state)) }
         : landed;
     },
 
@@ -252,7 +319,7 @@ export function fakeFoldEngine({
         state: land(trail),
         report: null,
         summary: summaryOf(trail),
-        fingerprint: fingerprintOf(trail),
+        fingerprint: fakeFoldFingerprint(trail),
       };
     },
 
@@ -263,7 +330,7 @@ export function fakeFoldEngine({
 
     fingerprint(state) {
       log.push('fingerprint');
-      return fingerprintOf(held(state));
+      return fakeFoldFingerprint(held(state));
     },
 
     release(handles) {
@@ -286,7 +353,7 @@ export function fakeFoldEngine({
     stepSummary: () => notFaked('stepSummary'),
     stepAction: () => notFaked('stepAction'),
     scene: () => notFaked('scene'),
-    poses: () => notFaked('poses'),
+    poses: (state) => (flatPoses ? flatPosesOf(held(state)) : notFaked('poses')),
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),
     defaultPinchLength: () => notFaked('defaultPinchLength'),
@@ -357,6 +424,17 @@ function workerOver(calls: FoldEngineCalls, version: number): FoldSessionWorker 
     landmarks: async (state, marks) => calls.landmarks(state, marks),
     topVisibleAt: async (state, at) => calls.topVisibleAt(state, at),
     defaultPinchLength: async (state) => calls.defaultPinchLength(state),
+    // Insert's refold, composed as the worker composes it (`foldRebaseCalls.ts`).
+    rebaseInserted: async (state, op) => rebaseInsertedIn(calls, state, op),
+    rebaseReseat: async (input) => rebaseReseatIn(calls, input),
+    rebaseCompare: async (input) => rebaseCompareIn(calls, input),
+    rebaseRecordRepeat: async (input) => rebaseRecordRepeatIn(calls, input),
+    // In one go, as the worker's slices add up to: a test cancels nothing midway.
+    rebaseRebuildRepeat: async (input) =>
+      runFoldSearch(
+        rebaseRebuildRepeatSearch(calls as FoldEngineCalls & FoldEngineCompoundCalls, input),
+        REPEAT_PREPARATION_MS
+      ),
   } satisfies Partial<FoldSessionWorker>;
   // Any other call the engine has — the queries, Import CP's and the
   // exports', when a test hands in an engine that has them — passes through
@@ -486,12 +564,19 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
   readonly commits: FoldStepDraft[];
   /** The undo batch each of {@link commits} was committed under, if any. */
   readonly batches: (number | undefined)[];
+  /** Every insert written, in order. */
+  readonly inserts: {
+    readonly draft: FoldInsertDraft;
+    readonly repins: ReadonlyMap<string, FoldStepRepin>;
+    readonly id: string;
+  }[];
 }
 
 /**
  * The shown sequence, held as the slice holds it. A commit appends under its
  * parent — creating the sequence for the first — and puts the cursor on the
- * new step, as `commitFoldStep` does.
+ * new step, as `commitFoldStep` does; an insert puts X in before the cursor's
+ * active child and the cursor on X, as `insertFoldStep` does.
  */
 export function memoryFoldDocument(
   initial: Partial<FoldSessionDocument> = {},
@@ -501,6 +586,7 @@ export function memoryFoldDocument(
   const listeners = new Set<() => void>();
   const commits: FoldStepDraft[] = [];
   const batches: (number | undefined)[] = [];
+  const inserts: MemoryFoldDocument['inserts'] = [];
   const set = (next: Partial<FoldSessionDocument>) => {
     value = { ...value, ...next };
     for (const listener of [...listeners]) listener();
@@ -532,6 +618,22 @@ export function memoryFoldDocument(
         reader: withFoldCursor(reader, appended.document, appended.id),
       });
       return appended.id;
+    },
+    inserts,
+    insert: (draft, repins, loadId, id) => {
+      const { held, reader } = value;
+      if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
+      if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
+      const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
+      if (target.status !== 'insert' || target.before !== draft.before) return null;
+      const inserted = insertFoldStep(held.document, draft, repins, () => id);
+      if (!inserted) return null;
+      inserts.push({ draft, repins, id });
+      set({
+        held: { document: inserted.document, readOnlyRaw: null },
+        reader: withFoldCursor(reader, inserted.document, inserted.id),
+      });
+      return inserted.id;
     },
   };
 }

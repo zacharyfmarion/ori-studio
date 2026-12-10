@@ -45,6 +45,8 @@ export function foldSessionDocumentSource(
         }
       }),
     commit: (draft, loadId, batch) => store.getState().commitFoldStep(draft, { loadId, batch }),
+    insert: (draft, repins, loadId, id) =>
+      store.getState().insertFoldStep(draft, repins, { loadId, id }),
   };
 }
 

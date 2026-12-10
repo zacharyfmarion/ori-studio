@@ -172,7 +172,20 @@ describe('running the verbs', () => {
     expect(shownSteps().map((node) => node.op)).toEqual([{ kind: 'turn', axis: 'vertical' }]);
     expect(state().foldReader?.cursor).toBe(shownSteps()[0]?.id);
     // The step it added is counted as the rail's and T's turn is; the press was `command invoked`'s.
-    expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn']]);
+    // Added after the path's tip — the sheet, here — it is appended.
+    expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'append']]);
+  });
+
+  it('counts a turn from a step before the path’s tip as the first step of a branch', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await app.session!.commitStep(valleyAt(0.25));
+    await settle();
+    state().moveFoldCursor(shownSteps()[0]!.id);
+    await settle();
+    analytics.trackFoldStepAdded.mockClear();
+    expect(runFoldMenuVerb(t, { kind: 'command', id: 'turn-over' })).toBe(true);
+    await settle();
+    expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'branch']]);
   });
 
   it('deletes the step on screen and what follows, and nothing at the sheet', async () => {

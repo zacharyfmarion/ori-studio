@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction } from '../../commands/menuActions';
 import type {
-  FoldBranchPosition,
   FoldPendingFold,
   FoldStepPaneStep,
   FoldStepStatus,
@@ -10,11 +9,13 @@ import type {
 import type { NoticeAction } from '../../components/ui/Notice';
 import { isLockedStep } from '../document/foldSequenceDocument';
 import { foldCommand } from '../foldActions';
+import { foldPlacementNotice, type FoldPlacementNotice } from '../insert/foldInsertPlacement';
 import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery } from '../session/useFoldSession';
+import { useFoldTools } from '../tools/foldToolState';
 import { foldActionsAt, foldCommandActionId } from './foldCommands';
 import { foldCompoundPaneRows } from './foldCompoundRows';
-import { foldedStepCount, type FoldEntryStatus, type FoldPathEntry } from './foldSequencePath';
+import type { FoldEntryStatus } from './foldSequencePath';
 import { foldCreaseDiff } from './foldStepDiff';
 import type { FoldSequenceView } from './useFoldSequenceView';
 
@@ -27,29 +28,22 @@ function paneStatus(status: FoldEntryStatus): FoldStepStatus {
 export interface FoldStepPaneModel {
   step: FoldStepPaneStep | null;
   pending: FoldPendingFold | null;
-  branch: FoldBranchPosition | null;
+  placement: FoldPlacementNotice | null;
   fixes: NoticeAction[];
-}
-
-/** The number a fold made at `index` would follow: the last numbered entry up to it. */
-function numberAt(entries: readonly FoldPathEntry[], index: number): number {
-  for (let at = index; at >= 0; at -= 1) {
-    const number = entries[at]?.number;
-    if (number !== null && number !== undefined) return number;
-  }
-  return 0;
 }
 
 /**
  * The Step pane of the sequence on screen (plan D14): the step at the cursor
  * in the words the strip uses, the engine's summary of it — its layers, its
- * crease counts and what it changed — the step a tool is folding, where
- * folding would start a branch, and a broken step's way out (its Delete, as
- * the catalog words it).
+ * crease counts and what it changed — the step a tool is folding, where a
+ * step folded here would go (in before the next step, or on a new branch),
+ * and a broken step's way out (its Delete, as the catalog words it).
  */
 export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   const { t } = useTranslation();
-  const { document, entries, frames, words, cursor, pending, readOnly } = view;
+  const { document, entries, frames, words, cursor, pending, readOnly, insertTarget } = view;
+  // The Insert | New branch choice: with no step being folded, New branch is what every fold here does.
+  const chosen = useFoldTools((state) => state.insertPlacement);
   const entry = entries[cursor];
   const summarised = useFoldStateQuery(
     entry?.id ? entry.session.state : null,
@@ -92,7 +86,6 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
           refused: pending.status === 'refused',
         }
       : null;
-    const atTip = cursor === entries.length - 1;
     const remove = foldCommand(
       foldActionsAt(t, document, entries, cursor, readOnly),
       'delete-step'
@@ -100,10 +93,14 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     return {
       step,
       pending: pendingFold,
-      branch:
-        atTip || pending?.branch === false
-          ? null
-          : { at: numberAt(entries, cursor), total: foldedStepCount(entries) },
+      placement: foldPlacementNotice({
+        entries,
+        cursor,
+        pending: pending ? pending.placement : undefined,
+        target: insertTarget,
+        readOnly,
+        chosen,
+      }),
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled
           ? [
@@ -128,5 +125,7 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     pending,
     pendingSummary,
     readOnly,
+    insertTarget,
+    chosen,
   ]);
 }

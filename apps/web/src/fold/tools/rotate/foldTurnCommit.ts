@@ -22,8 +22,10 @@ import {
   type FoldModelTurnedInput,
 } from '../../../analytics/trackFold';
 import { reportError } from '../../../monitoring';
+import { foldSession } from '../../../store/workspaceStore/foldSession';
 import { followFoldEye } from '../../canvas/placed/foldOrbitStore';
 import type { FoldRotate3dOp, FoldTurn3d } from '../../document/foldSequenceDocument';
+import { foldAddedPlacement } from '../../insert/foldInsertPlacement';
 import type { FoldCommitOutcome } from '../../session/foldSession';
 import { foldTurnOf, isFoldTurnNone } from './foldTurnGimbal';
 import {
@@ -88,6 +90,8 @@ export function applyFoldTurn(
   const op = foldTurnStepOp(pending);
   if (!op) return false;
   const input = foldTurnInputOf(pending.inputs);
+  // Where the step goes on the path, read before the commit moves the cursor onto it.
+  const placement = foldAddedPlacement(foldSession().store.getState());
   applyingFoldTurn(picture);
   void commitStep(op).then(
     (outcome) => {
@@ -99,7 +103,7 @@ export function applyFoldTurn(
       appliedFoldTurn(outcome.stepId);
       // Applied first, so the turn the pane composes outlives the tool it is put down with.
       putDown();
-      trackFoldStepAdded('rotate_3d');
+      trackFoldStepAdded('rotate_3d', undefined, placement);
       trackFoldModelTurned(input, foldTurnAxesOf(op.turn));
     },
     (error: unknown) => {

@@ -9,7 +9,11 @@ import {
   type FoldOp,
 } from '../../../fold/document/foldSequenceDocument';
 import { readFoldSequences, writeFoldSequences } from '../../../fold/document/foldSequenceFile';
-import type { FoldStepDraft } from '../../../fold/document/foldSequenceEdits';
+import type {
+  FoldInsertDraft,
+  FoldStepDraft,
+  FoldStepRepin,
+} from '../../../fold/document/foldSequenceEdits';
 import { selectWorkspaceCapabilities } from '../capabilities';
 import { useWorkspaceStore } from '../store';
 
@@ -27,6 +31,37 @@ function foldTwo() {
   const b = state().commitFoldStep(valley(a, 0.25))!;
   return { a, b };
 }
+
+/** A whole-line precrease: the one kind of step an insert puts in. */
+const CREASE: FoldOp = {
+  kind: 'precrease',
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
+  direction: 'valley',
+  moving: [0.75, 0.5],
+  seed: { scope: 'all' },
+};
+
+/** X, the crease, between `after` and `before`, at the state its refold landed. */
+const insertAfter = (after: string | null, before: string): FoldInsertDraft => ({
+  after,
+  before,
+  op: CREASE,
+  expect: 'fs1:inserted',
+});
+
+/** A valley at `y` as an insert's refold re-pins it: the same op, at a new state. */
+const again = (y: number): FoldStepRepin => ({
+  expected: valleyAt(y),
+  op: valleyAt(y),
+  choices: undefined,
+  expect: `fs1:again-${y}`,
+});
 
 beforeEach(() => {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
@@ -369,6 +404,93 @@ describe('the Fold slice', () => {
     expect(state().foldSequences).toBe(read);
     expect(state().foldHistory.past).toEqual([]);
     expect(state().moveFoldCursor('fstep-9')).toBe(true);
+  });
+
+  it('inserts a step between the one on screen and its active child as one undo step, the cursor on it', () => {
+    const { a, b } = foldTwo();
+    expect(state().moveFoldCursor(a)).toBe(true);
+    const past = state().foldHistory.past.length;
+
+    const id = state().insertFoldStep(insertAfter(a, b), new Map([[b, again(0.25)]]), {
+      loadId: state().foldLoadId,
+      id: 'fstep-inserted',
+    });
+
+    expect(id).toBe('fstep-inserted');
+    // X takes b's slot; b folds from X, at the state its refold recorded.
+    expect(shown().steps.map((node) => [node.id, node.parent])).toEqual([
+      [a, null],
+      [id, a],
+      [b, id],
+    ]);
+    expect(shown().steps[1]).toMatchObject({ op: CREASE, expect: 'fs1:inserted' });
+    expect(shown().steps[2]).toMatchObject({ op: valleyAt(0.25), expect: 'fs1:again-0.25' });
+    expect(state().foldHistory.past).toHaveLength(past + 1);
+    expect(state().foldHistory.past.at(-1)?.label).toBe('Insert step');
+    expect(state().dirty).toBe(true);
+    expect(cursor()).toBe(id);
+    expect(state().foldReader?.activeChild[a]).toBe(id);
+
+    // Undo takes X out, the cursor back on a; redo puts it back, the cursor on X.
+    expect(state().undoFold()).toBe(true);
+    expect(shown().steps.map((node) => [node.id, node.parent])).toEqual([
+      [a, null],
+      [b, a],
+    ]);
+    expect(cursor()).toBe(a);
+    expect(state().redoFold()).toBe(true);
+    expect(stepIds()).toEqual([a, id, b]);
+    expect(cursor()).toBe(id);
+  });
+
+  it('writes nothing for an insert the sequences, the reader or the document have moved on from', () => {
+    const { a, b } = foldTwo();
+    const write = (
+      draft: FoldInsertDraft,
+      repins: ReadonlyMap<string, FoldStepRepin> = new Map(),
+      loadId = state().foldLoadId
+    ) => state().insertFoldStep(draft, repins, { loadId, id: 'fstep-inserted' });
+    const recorded = () => ({
+      sequences: state().foldSequences,
+      past: state().foldHistory.past.length,
+    });
+
+    // The cursor is on b, not on a.
+    let before = recorded();
+    expect(write(insertAfter(a, b))).toBeNull();
+    expect(recorded()).toEqual(before);
+
+    // The sequences were replaced since.
+    expect(state().moveFoldCursor(a)).toBe(true);
+    const loadId = state().foldLoadId;
+    state().installFoldSequences(state().foldSequences, state().foldReader);
+    before = recorded();
+    expect(write(insertAfter(a, b), new Map(), loadId)).toBeNull();
+    expect(recorded()).toEqual(before);
+
+    // A newer branch at a is a's active child now: an insert after a goes before it, not b.
+    const c = state().commitFoldStep(valley(a, 0.75))!;
+    expect(state().moveFoldCursor(a)).toBe(true);
+    before = recorded();
+    expect(write(insertAfter(a, b))).toBeNull();
+    // A re-pin of a step that no longer holds the op its refold read.
+    expect(write(insertAfter(a, c), new Map([[c, again(0.25)]]))).toBeNull();
+    expect(recorded()).toEqual(before);
+    expect(stepIds()).toEqual([a, b, c]);
+    expect(cursor()).toBe(a);
+  });
+
+  it('inserts nothing into a newer build’s sequence', () => {
+    const raw = { ...writtenSequence(), formatVersion: FOLD_SEQUENCE_FORMAT_VERSION + 1 };
+    const read = readFoldSequences([raw]);
+    state().installFoldSequences(read, null);
+    expect(state().moveFoldCursor('fstep-6')).toBe(true);
+
+    expect(
+      state().insertFoldStep(insertAfter('fstep-6', 'fstep-7'), new Map(), { id: 'fstep-inserted' })
+    ).toBeNull();
+    expect(state().foldSequences).toBe(read);
+    expect(state().foldHistory.past).toEqual([]);
   });
 
   it('undoes and redoes the sequence from Fold, and Edit’s Undo is live off its stack', async () => {
