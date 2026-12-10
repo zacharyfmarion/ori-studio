@@ -238,7 +238,7 @@ pose, the sides and each crease's angle.
 | A later Collapse | It rebuilds its pattern from its parent each replay, so it takes the crease and leaves it flat (it names only the creases it changes). Its stored order is re-recorded on the faces the crease cuts. The most fragile op in the spike: a Collapse can land with the whole model turned over, because the face that stays still is now on other paper; that is reported as folding differently. |
 | A later step's line within snapping distance of the crease | It may now snap onto the crease and fold slightly differently: reported as folding differently. |
 | A later step's choice no longer resolves to one result | Broken, reported. Flat creases only add forced orders, so this should be rare. |
-| A later reverse fold or crimp whose raised paper the crease cuts | Its stored opening is chosen again among those the engine offers on the new parent: the one that raises the pieces of the same faces that still move ("Re-seating a stored opening"). With no one such opening it keeps what it stores, and breaks as before. |
+| A later reverse fold or crimp whose raised paper the crease cuts | Its stored opening is chosen again among those the engine offers on the new parent: the one that raises the pieces of the same faces that still move ("Re-seating a stored opening"). With no one such opening, or none the engine finds again, its witnesses are re-seated as before: one on the crease moves into the larger part of its face. The step folds, or breaks, as it did without this choice. |
 | The crease splits a face past the face cap (4,096) | That step is refused (`too_many_faces`), reported as broken. |
 | A locked step (newer build) under C | Insert is not offered there (no Insert \| New branch row; the commit branches, as today). Its pins cannot be re-recorded. |
 | Read-only sequence | No insert, as no other edit. |
@@ -702,11 +702,11 @@ States are read with `posesRepeatState(engine.poses(n))` (repeatState.ts:210), f
     - each half-plane is shrunk by 1e-6;
     - the remaining area exceeds 1e-12.
 
-**Move pass** (397–451). It skips the paths the refine pass owns: role `order`, or a path containing `.completion.`. It also skips a stored opening's witnesses (`opening[i].upper`), which the opening's re-seat owns (below).
+**Move pass** (397–451). It skips the paths the refine pass owns: role `order`, or a path containing `.completion.`. A stored opening's witnesses (`opening[i].upper`) move with the rest; the opening's re-seat (below) replaces them where it chooses the opening again.
 
 - **Which points move:** points within ON = 1e-6 of an inserted segment, at a spot where the new parent has a face-graph crease (`creasedIn`, 562–588).
 - **Points on a pinch never move.** A crease mark cuts no face (foldEngineWire.ts:719–737). [code]
-- **paper points** move to the centroid of the larger part of the face that holds them. Look in the old result first, then the old parent (margin 1e-9). The face is cut by the line through the segment.
+- **paper, witness and order points** move to the centroid of the larger part of the face that holds them. Look in the old result first, then the old parent (margin 1e-9). The face is cut by the line through the segment.
 - **crease points** move along their crease, looking in the old parent first, then the old result:
   - `t = sa/(sa−sb)`;
   - `s = t > 0.5 ? t/2 : (1+t)/2`;
@@ -724,15 +724,16 @@ States are read with `posesRepeatState(engine.poses(n))` (repeatState.ts:210), f
 - Repeat entries, re-seated against the old Repeat's intermediate states.
 - Old intermediate states walked through nested Repeats.
 
-**Re-seating a stored opening** (lane J, `foldReseatOpening.ts`). A reverse fold or a crimp stores, for each flap of its tip that opens more than one way, the opening it took: one witness per face of the upper block, that face's centroid on the sheet (`FoldOpeningChoice`; `reverse.rs` `Tip::choose` and `Tip::named` resolve it). X can cut a face of that block so that only one piece still moves, with the old centroid on the other piece. The stored opening then names a face outside the tip and the step breaks (`choice_broken`, `opening`), though neither the paper nor the fold changed. Moving the witness into "the larger part" could pick the wrong piece. So after the move pass, `reseatFoldStep` chooses the opening again, for a step that landed before. Every rule must find exactly one answer, or the step keeps what it stores:
+**Re-seating a stored opening** (lane J, `foldReseatOpening.ts`). A reverse fold or a crimp stores, for each flap of its tip that opens more than one way, the opening it took: one witness per face of the upper block, that face's centroid on the sheet (`FoldOpeningChoice`; `reverse.rs` `Tip::choose` and `Tip::named` resolve it). X can cut a face of that block so that only one piece still moves, with the old centroid on the other piece. The stored opening then names a face outside the tip and the step breaks (`choice_broken`, `opening`), though neither the paper nor the fold changed. The move pass moves a witness on X's crease into "the larger part" of its face, which keeps most such steps the same, but the larger part can be the piece that no longer moves. So after the move pass, `reseatFoldStep` chooses the opening again, from the opening as stored, for a step that landed before. Every rule must find exactly one answer. The opening chosen replaces the witnesses the move pass left; with none chosen they stay as it left them, and the step folds, or breaks, as it did without this choice:
 
-1. **The opening stored.** Ask the engine for the analysis on the old parent, with the op as stored and no opening named (`compoundAnalysis`, with the step's `root` only). For each stored opening, take the offered opening whose own witnesses equal the stored ones within 1e-9. Failing that, take the one whose upper block holds every face a witness lies in, provided no offered lower block also holds them all (the engine reads lower blocks for a step started the other way up). Each stored opening must name exactly one, no two of the same flap, and every flap that opens more than one way must be named. Every flap's openings are read, not only those of flaps that open several ways: a file can name the one opening of a flap that opens one way, and `Tip::named` accepts it. Some files in the external corpus do. A first version read only the flaps that open several ways, and it broke steps whose witness lay on X's crease, which the old "larger part" move had kept the same. U is their upper faces.
+1. **The opening stored.** Ask the engine for the analysis on the old parent, with the op as stored and no opening named (`compoundAnalysis`, with the step's `root` only). For each stored opening, take the offered opening whose own witnesses equal the stored ones within 1e-9. Failing that, take the one whose upper block holds every face a witness lies in, provided no offered lower block also holds them all (the engine reads lower blocks for a step started the other way up). Each stored opening must name exactly one, no two of the same flap, and every flap that opens more than one way must be named. Every flap's openings are read, not only those of flaps that open several ways: a file can name the one opening of a flap that opens one way, and `Tip::named` accepts it. Some files in the external corpus do. A first version read only the flaps that open several ways, and it broke steps whose witness lay on X's crease, which the "larger part" move alone had kept the same. U is their upper faces.
 2. **Only where X cut it.** Continue only if an inserted segment cuts a face of U, by the refine pass's test. Otherwise the stored value comes back untouched, the same object.
 3. **The openings offered now.** Ask again on the new parent, with the re-seated op. The number of flaps that open more than one way must be unchanged.
 4. **The pieces.** Each face of the new tip is a piece of one old face: the one holding its centroid more than 1e-9 inside, and holding every vertex within 1e-6. For each stored opening, T is the pieces of its block's faces. Every face of U must keep a piece in the new tip.
 5. **The match.** Per stored opening, find the one offered opening whose upper block is T, no two of the same flap. Every flap that opens more than one way must be matched. Store each match's own witnesses, in the new parent's flap order.
+6. **Found again.** Ask the new parent once more, with those openings named, as a replay will (`Tip::choose`). The engine's own witness is a face's centroid, and in a piece too thin to hold it more than the engine's tolerance (1e-6) inside, it names no face. Where the engine refuses them, nothing is chosen (`unresolved`).
 
-The walk then folds and compares the step as any other, so a wrong pick would show as broken or different, never as the same. `FoldReseated.reopened` counts it, and so does the corpus check's re-seat line. Sinks' pocket choices are not covered.
+The walk then folds and compares the step as any other, so a wrong pick would show as broken or different, never as the same. `FoldReseated.reopened` counts it, and so does the corpus check's re-seat line. Every ask reads the offered openings through `askOpeningTip` (`fold/engine/foldEngineOpenings.ts`), as Repeat's openings behind (`repeatPreparation.ts`) does. Sinks' pocket choices are not covered.
 
 ### Repeat steps: re-pinning and the headless rebuild (lane C)
 
@@ -1124,13 +1125,12 @@ Only counts go into the PR. No corpus file is named or committed, and the report
 - [x] J: `foldReseatOpening.ts` chooses a reverse fold's or crimp's stored
       opening again where X cut its paper: the one opening the engine
       offers on the new parent that raises the same paper, or none. The
-      move pass leaves opening witnesses to it; the re-seat takes the
-      compound calls, through `foldRebaseCalls.ts`, the worker and the
-      in-process port. Unit tests on a stand-in engine; wasm tests on
-      `kite-outside-reverse.osf` (X along the vertical middle),
-      `chain-fish-base-outside-reverse.osf` (X along the anti-diagonal,
-      through a stored witness), and an opening X does not cut, kept byte
-      for byte
+      re-seat takes the compound calls, through `foldRebaseCalls.ts`, the
+      worker and the in-process port. Unit tests on a stand-in engine;
+      wasm tests on `kite-outside-reverse.osf` (X along the vertical
+      middle), `chain-fish-base-outside-reverse.osf` (X along the
+      anti-diagonal, through a stored witness), and an opening X does not
+      cut, kept byte for byte
 - [x] J: corpus check on `tests/fixtures/fold-regressions` and
       `tests/fixtures/fold-examples`, before and after: `choice_broken` 19
       → 0 (each an outside reverse fold's `opening`); steps under X same
@@ -1139,4 +1139,20 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       the same changed. On the external corpus no step that was the same
       changed and no `opening` break is left; both runs 0 mismatches, 0
       leaks, 0 errors; its counts kept out of the repository
+- [x] J, after review: an opening not chosen again is re-seated as before
+      lane J, its witnesses moved by the move pass (one on X's crease into
+      the larger part of its face); the opening chosen replaces them. It
+      is written only where the new parent, asked with it named, finds it
+      again (`unresolved` otherwise: a piece too thin to hold its witness).
+      One reading of a reverse fold's or crimp's offered openings,
+      `askOpeningTip` (`fold/engine/foldEngineOpenings.ts`), shared with
+      Repeat's openings behind. Tests for a face both of whose pieces stay
+      in the tip, the 1e-9 bound, declines with a witness on X, the thin
+      piece, and an opening X does not cut whose stored witnesses no
+      engine gives (removing the rule fails it)
+- [x] J, after review: the fixtures corpus counts are unchanged (29
+      openings chosen again, `choice_broken` 0, no step that was the same
+      changed); on the external corpus no step that was the same changed
+      and no `opening` break is left; both runs 0 mismatches, 0 leaks, 0
+      errors
 - [ ] Draft PR to main, with the corpus counts in its description only
