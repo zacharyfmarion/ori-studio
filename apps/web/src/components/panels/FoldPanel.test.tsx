@@ -217,6 +217,27 @@ describe('the Fold panel', () => {
     expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
   });
 
+  it('keeps the reader where it is when a card is clicked while an insert is under way', async () => {
+    stubPointer(false);
+    await render();
+    await act(async () => {
+      await app.session!.commitStep(valleyAt(0.5));
+      await settle();
+    });
+    const step = useWorkspaceStore.getState().foldReader?.cursor;
+    expect(step).not.toBeNull();
+    const clickSheet = () =>
+      act(() => stripCards()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    clickSheet();
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBe(step);
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    clickSheet();
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
+  });
+
   it('runs the tool rail down its whole side, beside the header', async () => {
     stubPointer(false);
     foldTools().selectTool('valley');
