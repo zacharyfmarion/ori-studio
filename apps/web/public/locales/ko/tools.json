@@ -435,6 +435,14 @@
       "sequence": "시퀀스",
       "sink": "가라앉혀 접기"
     },
+    "insert": {
+      "broken_other": "이 접는 선을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다. 그 뒤의 {{count}}개 단계는 표시할 수 없습니다.",
+      "brokenLast": "이 접는 선을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "differs": "이 접는 선을 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsStep": "이 접는 선을 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "offPath_other": "다른 분기 {{count}}개의 단계도 바뀝니다.",
+      "stops": "접는 선은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다."
+    },
     "key": {
       "commit": "접기 확정",
       "cycleExtent": "미리 접기 범위 바꾸기",
@@ -1390,6 +1398,7 @@
       "cancel": "취소",
       "creaseMade": "이 접는 선은 이미 접혀 있습니다",
       "finding": "선 위의 겹을 찾는 중…",
+      "insertAnyway": "그래도 삽입",
       "instructions": "사용법",
       "kind": "접기",
       "label": "접기 도구 옵션",
@@ -1402,11 +1411,17 @@
       "layersMoving_other": "{{count}}겹 중 {{moving}}겹이 움직임",
       "lineMode": "선 정하기",
       "movingSide": "움직이는 쪽",
+      "placementBranch": "새 분기",
+      "placementBranchTip": "접는 선이 여기서 새 분기를 시작합니다. 그 뒤의 단계는 원래 분기에 그대로 남습니다.",
+      "placementInsert": "삽입",
+      "placementInsertTip": "접는 선이 다음 단계 앞에 삽입되고, 그 뒤의 단계는 그 위에서 다시 접힙니다.",
+      "placementLabel": "접는 선을 넣을 위치",
       "precreaseLayersFlatOnly": "고른 겹에만 접는 선을 내려면 평평한 종이가 필요합니다. 3D 모델에서는 고를 때마다 그 플랩 전체에 접는 선이 납니다.",
       "precreaseLayersHelp": "겹을 클릭하면 그 겹에만 접는 선을 냅니다. 선 위에서 괄호로 이어진 겹은 함께 접는 선이 납니다.",
       "precreaseLayersHelpTouch": "겹을 탭하면 그 겹에만 접는 선을 냅니다. 선 위에서 괄호로 이어진 겹은 함께 접는 선이 납니다.",
       "precreaseLayersHelpWoven": "이 겹들은 서로 엮여 있어 포인터 아래의 겹 더미를 보여 줍니다. 겹을 클릭하면 그 겹에만 접는 선을 냅니다.",
       "precreaseLayersHelpWovenTouch": "이 겹들은 서로 엮여 있어 마지막으로 선을 터치한 곳의 겹 더미를 보여 줍니다. 겹을 탭하면 그 겹에만 접는 선을 냅니다.",
+      "refolding": "다시 접는 중… {{total}}개 중 {{done}}개",
       "settings_other": "설정 {{count}}개",
       "snapFreeLine": "점에 스냅",
       "swap": "바꾸기"

@@ -214,7 +214,8 @@ export function foldPlacementSentence(
           : t('panels:fold.step.branchKeeps', 'Steps {{steps}} stay on the branch they are on.', {
               steps: formatStepRuns(later, language),
             });
-      return `${branch} ${keeps}`;
+      // A key of its own, so a language that sets no space between sentences drops it.
+      return t('panels:fold.step.branchThenKeeps', '{{branch}} {{keeps}}', { branch, keeps });
     }
   }
 }

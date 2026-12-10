@@ -2792,6 +2792,7 @@
       "stripLabel": "步骤",
       "switchBranch": "切换分支",
       "tagBranch": "新分支",
+      "tagInsert": "插入",
       "tagNext": "下一步"
     },
     "spread": {
@@ -2800,8 +2801,11 @@
     "step": {
       "blocks": "整块",
       "blocksHelp": "作为整体一起转动的纸叠：每处张开的下部与上部，以及整体移动的每个翼片。",
+      "branchKeeps": "第 {{steps}} 步仍留在原来的分支上。",
+      "branchKeepsStep": "第 {{step}} 步仍留在原来的分支上。",
       "branchSheet": "你位于平整的纸：在这里折叠会开始新的分支。",
       "branchStep": "你位于第 {{at}} 步（共 {{total}} 步）：在这里折叠会开始新的分支。",
+      "branchThenKeeps": "{{branch}}{{keeps}}",
       "broken": "此步骤已无法折叠：构成它的元素在它之前的纸上已不存在。此步骤及之后的步骤只能删除。",
       "brokenAbove": "此前的某个步骤已无法折叠，因此无法显示此步骤。",
       "changed": "此步骤的折叠结果与保存时不同。请检查其输入及之前的步骤。",
@@ -2823,6 +2827,10 @@
       "hinge": "铰链",
       "hingeHelp": "翼片抬起所沿的线：已有的折痕，或经过两点的线，由折叠在最上层压出。",
       "imported": "导入的折痕图：此步骤用折痕图的状态取代折叠状态。",
+      "insertAnySheet": "你位于平整的纸：在这里预折会插入到第 1 步之前。其他折法会开始新的分支。",
+      "insertAnyStep": "你位于第 {{at}} 步（共 {{total}} 步）：在这里预折会插入到第 {{next}} 步之前。其他折法会开始新的分支。",
+      "insertSheet_other": "你位于平整的纸：这条折痕会作为第 1 步插入，之后的 {{count}} 步会在它之上重新折叠。",
+      "insertStep_other": "你位于第 {{at}} 步（共 {{total}} 步）：这条折痕会作为第 {{next}} 步插入，之后的 {{count}} 步会在它之上重新折叠。",
       "landsOn": "落在",
       "layerOrder": "层序",
       "layers": "层数",
