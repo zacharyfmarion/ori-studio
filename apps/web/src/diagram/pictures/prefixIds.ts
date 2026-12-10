@@ -10,9 +10,11 @@
  * Every id a fragment declares or refers to, renamed under `prefix`: in
  * `id="…"`, `href="#…"` (and `xlink:href`) and `url(#…)`, inside tags only, so
  * no text a picture draws is touched. Our painters and the sanitizer write
- * references in no other form.
+ * references in no other form. An empty prefix renames nothing, and the
+ * markup is returned as it is.
  */
 export function prefixIds(markup: string, prefix: string): string {
+  if (prefix === '') return markup;
   return markup.replace(/<[^>]*>/g, (tag) =>
     tag
       .replace(/(\sid=")([^"]*)"/g, (_, head: string, id: string) => `${head}${prefix}${id}"`)
