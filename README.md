@@ -290,6 +290,8 @@ checkout).
 Before deleting a worktree, run `docker/compose.sh down -v` in it to remove its
 build volume.
 
+NOTE: the Docker image is currently about 4.83GB.
+
 ### Use the engines from your own code
 
 Use the Rust API:
