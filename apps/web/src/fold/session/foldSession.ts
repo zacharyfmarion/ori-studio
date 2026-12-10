@@ -1953,8 +1953,12 @@ export function createFoldSession({
       } finally {
         inserting = null;
         committing = false;
-        showInsert(FOLD_INSERT_IDLE);
-        source.insertBusy(false);
+        // Not busy however it ended: a publish that throws must not leave the store locked.
+        try {
+          showInsert(FOLD_INSERT_IDLE);
+        } finally {
+          source.insertBusy(false);
+        }
       }
     },
 
