@@ -7,11 +7,20 @@ import type {
   SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
+import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import type { FoldCompoundAnalysis } from '../engine/foldEngineCompoundWire';
 import type {
   FoldPlaneFrame,
   FoldRigidMotion,
   FoldStatePoses,
 } from '../engine/foldEngineSpatialWire';
+import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import {
+  ANALYSIS_REFUSED,
+  offeredFlap,
+  offeredOpening,
+  reverseAsked,
+} from '../engine/foldReverseAsked.fixtures';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
 import { insertedOf, REBASE_ON, reseatFoldStep, type FoldReseatInput } from './foldReseat';
 
@@ -115,9 +124,24 @@ const PRECREASED = poses({
   creases: [X_CREASE],
 });
 
-/** A stub engine holding poses by handle: 1 the old parent, 2 the old result, 3 the new parent. */
-function engineOf(states: Record<number, FoldStatePoses>) {
+/** How the stub engine answers `compoundAnalysis`, by state and the choices asked with. */
+type Analysis = (
+  state: number,
+  choices: FoldChoices | undefined
+) => FoldEngineOutcome<FoldCompoundAnalysis>;
+
+/**
+ * A stub engine holding poses by handle: 1 the old parent, 2 the old result,
+ * 3 the new parent. By default it refuses every analysis, so a stored
+ * opening is kept (`foldReseatOpening.test.ts` chooses one again); `asks`
+ * names the states it was asked of.
+ */
+function engineOf(
+  states: Record<number, FoldStatePoses>,
+  analysis: Analysis = () => ANALYSIS_REFUSED
+) {
   const reads: number[] = [];
+  const asks: number[] = [];
   const engine = {
     poses(state: number): FoldStatePoses {
       reads.push(state);
@@ -125,8 +149,12 @@ function engineOf(states: Record<number, FoldStatePoses>) {
       if (!held) throw new Error(`unknown_state ${state}`);
       return held;
     },
-  } as unknown as FoldEngineCalls;
-  return { engine, reads };
+    compoundAnalysis(state: number, _op: unknown, choices?: FoldChoices) {
+      asks.push(state);
+      return analysis(state, choices);
+    },
+  } as unknown as FoldEngineCalls & FoldEngineCompoundCalls;
+  return { engine, reads, asks };
 }
 
 function reseat(
@@ -137,18 +165,20 @@ function reseat(
     oldParent = SHEET,
     oldResult = BOOK,
     newParent = PRECREASED,
+    analysis,
   }: {
     choices?: FoldChoices;
     inserted?: readonly RepeatSegment[];
     oldParent?: FoldStatePoses | null;
     oldResult?: FoldStatePoses | null;
     newParent?: FoldStatePoses;
+    analysis?: Analysis;
   } = {}
 ) {
   const states: Record<number, FoldStatePoses> = { 3: newParent };
   if (oldParent) states[1] = oldParent;
   if (oldResult) states[2] = oldResult;
-  const { engine, reads } = engineOf(states);
+  const { engine, reads, asks } = engineOf(states, analysis);
   const input: FoldReseatInput = {
     op,
     choices,
@@ -157,7 +187,7 @@ function reseat(
     oldResult: oldResult ? 2 : null,
     newParent: 3,
   };
-  return { ...reseatFoldStep(engine, input), reads };
+  return { ...reseatFoldStep(engine, input), reads, asks };
 }
 
 /** A valley along y = ½ moving the paper at `moving`: the one stored point the move pass reads. */
@@ -327,16 +357,48 @@ describe('reseatFoldStep: the move pass', () => {
     expect(result.moved).toBe(1);
   });
 
-  it('moves a witness of an opening as paper', () => {
+  it('moves a witness of an opening as paper where the reopen pass keeps what the step stores, and the paper and orders beside it as before', () => {
     const op: FoldOp = {
       kind: 'inside-reverse',
       line: { via: 'crease', at: [0.9, 0.5] },
+      moving: [0.4, 0.8],
       seed: { scope: 'all' },
     };
-    const result = reseat(op, { choices: { opening: [{ upper: [[0.4, 0.2]] }] } });
-    // The old result's bottom half, [0, 1] × [0, ½]: its larger part right of x = 0.4.
+    const completion: FoldCompletionChoice = {
+      faces: [
+        [0.2, 0.25],
+        [0.2, 0.75],
+      ],
+      orders: [[0, 1, 1]],
+    };
+    const opening = [{ upper: [[0.4, 0.2]] as SheetPoint[] }];
+    const result = reseat(op, { choices: { opening, completion } });
+    // The analysis the reopen pass asks first is refused, so the witness is
+    // re-seated as it was before that pass: the old result's bottom half,
+    // [0, 1] × [0, ½], its larger part right of x = 0.4.
     near(result.choices?.opening?.[0]?.upper[0], 0.7, 0.25);
-    expect(result.op).toBe(op);
+    expect(result.asks).toEqual([1]);
+    expect(result).toMatchObject({ moved: 2, left: 0, reopened: 0 });
+    // The paper moves as it did; the completion is refined as it is without an opening.
+    near(movingOf(result.op), 0.7, 0.75);
+    const without = reseat(op, { choices: { completion } });
+    expect(result.choices?.completion).toEqual(without.choices?.completion);
+    expect(result.refined).toBe(without.refined);
+    expect(without.asks).toEqual([]);
+  });
+
+  it('moves the witness of an opening that did not land before as paper, asking nothing', () => {
+    const op: FoldOp = {
+      kind: 'outside-reverse',
+      line: { via: 'crease', at: [0.9, 0.5] },
+      seed: { scope: 'all' },
+    };
+    const opening = [{ upper: [[0.4, 0.2]] as SheetPoint[] }];
+    const result = reseat(op, { choices: { opening }, oldResult: null });
+    // The old parent's face is the sheet: its larger part is [0.4, 1] × [0, 1].
+    near(result.choices?.opening?.[0]?.upper[0], 0.7, 0.5);
+    expect(result.asks).toEqual([]);
+    expect(result).toMatchObject({ moved: 1, left: 0, reopened: 0 });
   });
 
   it('leaves points that place a line, and an Import CP’s own pattern, and counts neither', () => {
@@ -406,6 +468,79 @@ describe('reseatFoldStep: the move pass', () => {
     const result = reseat(op, { inserted: [] });
     expect(result.op).toBe(op);
     expect(result.reads).toEqual([]);
+  });
+});
+
+describe('reseatFoldStep: the reopen pass', () => {
+  // The book is the old parent: an outside reverse fold raised its bottom
+  // half, stored by a witness on x = 0.4. X along x = 0.4 cuts both halves,
+  // and only their left pieces still move: faces 1 and 3 of the new parent.
+  const CUT_BOOK = poses({
+    faces: [
+      { ring: rect(0, 0, 0.4, 0.5) },
+      { ring: rect(0.4, 0, 1, 0.5) },
+      { ring: rect(0, 0.5, 0.4, 1), motion: FOLDED_DOWN },
+      { ring: rect(0.4, 0.5, 1, 1), motion: FOLDED_DOWN },
+    ],
+    creases: [[P(0, 0.5), P(1, 0.5)], X_CREASE],
+  });
+  const WITNESS: SheetPoint = [0.4, 0.25];
+  const ON_BOOK = reverseAsked(
+    [1, 2],
+    [offeredFlap(0, [offeredOpening([1], [2], [WITNESS]), offeredOpening([2], [1], [[0.5, 0.75]])])]
+  );
+  /** The left pieces' openings on the new parent: the bottom one raised, or the top one. */
+  const LEFT_PIECES = [
+    offeredOpening([1], [3], [[0.2, 0.25]]),
+    offeredOpening([3], [1], [[0.2, 0.75]]),
+  ];
+  const op: FoldOp = {
+    kind: 'outside-reverse',
+    line: { via: 'crease', at: [0.9, 0.5] },
+    moving: [0.4, 0.8],
+    seed: { scope: 'all' },
+  };
+  const choices: FoldChoices = { opening: [{ upper: [WITNESS] }] };
+  /** Asked of the book, the step's opening as offered there; of the cut book, `now`. */
+  const reopening =
+    (now: FoldEngineOutcome<FoldCompoundAnalysis>): Analysis =>
+    (state) =>
+      state === 1 ? ON_BOOK : state === 3 ? now : ANALYSIS_REFUSED;
+
+  it('replaces the witness the move pass moved with the opening chosen again, and counts that move for nothing', () => {
+    const result = reseat(op, {
+      choices,
+      oldParent: BOOK,
+      newParent: CUT_BOOK,
+      analysis: reopening(reverseAsked([1, 3], [offeredFlap(0, LEFT_PIECES)])),
+    });
+    // The move pass would have put it in the bottom half's larger part,
+    // (0.7, 0.25), which no longer moves: the engine's own witness of the
+    // bottom half's left piece is written instead.
+    expect(result.choices?.opening).toEqual([{ upper: [[0.2, 0.25]] }]);
+    expect(result).toMatchObject({ moved: 1, left: 0, reopened: 1 });
+    near(movingOf(result.op), 0.7, 0.75);
+  });
+
+  it('keeps the witness as the move pass moved it where the opening is not chosen again', () => {
+    for (const now of [
+      // No offered opening raises the bottom half's left piece alone.
+      reverseAsked(
+        [1, 3],
+        [offeredFlap(0, [LEFT_PIECES[1]!, offeredOpening([1, 3], [], [[0.2, 0.5]])])]
+      ),
+      // The flap opens one way only now.
+      reverseAsked([1, 3], [offeredFlap(0, [LEFT_PIECES[0]!])]),
+    ]) {
+      const result = reseat(op, {
+        choices,
+        oldParent: BOOK,
+        newParent: CUT_BOOK,
+        analysis: reopening(now),
+      });
+      near(result.choices?.opening?.[0]?.upper[0], 0.7, 0.25);
+      expect(result).toMatchObject({ moved: 2, left: 0, reopened: 0 });
+    }
   });
 });
 

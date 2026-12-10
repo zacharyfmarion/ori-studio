@@ -319,7 +319,7 @@ const api = {
   async rebaseInserted(state: number, op: FoldOp): Promise<RepeatSegment[]> {
     return call((calls) => rebaseInsertedIn(calls, state, op));
   },
-  /** A step's stored points moved off the inserted creases. */
+  /** A step's stored points moved off the inserted creases, and its stored opening chosen again where they cut it. */
   async rebaseReseat(input: FoldReseatInput): Promise<FoldReseated> {
     return call((calls) => rebaseReseatIn(calls, input));
   },

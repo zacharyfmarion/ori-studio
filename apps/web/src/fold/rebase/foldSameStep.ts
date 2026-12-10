@@ -30,7 +30,12 @@ import {
   type RepeatSegment,
 } from '../repeat/repeatGeometry';
 import { composePose, invertPose, placedApart } from '../repeat/repeatPose';
-import { posesRepeatState, type RepeatCrease, type RepeatState } from '../repeat/repeatState';
+import {
+  posesRepeatState,
+  type RepeatCrease,
+  type RepeatFace,
+  type RepeatState,
+} from '../repeat/repeatState';
 import { verifySameStep } from '../repeat/repeatVerification';
 
 /** What of a step's landing changed, the first that did, in the order {@link samePlacement} asks. */
@@ -174,6 +179,17 @@ export function faceInsideOrNull(state: RepeatState, p: Point): number | null {
       ring.every((a, i) => distanceToSegment(p.x, p.y, a, ring[(i + 1) % ring.length]!) > HELD)
   );
   return f < 0 ? null : f;
+}
+
+/**
+ * The face {@link faceInsideOrNull} finds, itself (`faceHoldingOrNull` takes
+ * a point up to 1e-6 outside a face): how the re-seat and the opening's
+ * re-seat look a sheet point up. A point on one of `state`'s creases lies in
+ * none.
+ */
+export function faceHolding(state: RepeatState, p: Point): RepeatFace | undefined {
+  const f = faceInsideOrNull(state, p);
+  return f === null ? undefined : state.faces[f];
 }
 
 /**

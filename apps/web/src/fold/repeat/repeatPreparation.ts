@@ -39,6 +39,7 @@ import type {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { askOpeningTip } from '../engine/foldEngineOpenings';
 import type { FoldRigidMotion, FoldVec3 } from '../engine/foldEngineSpatialWire';
 import {
   flatSceneOf,
@@ -60,7 +61,6 @@ import {
   toPoint,
   transformLine,
 } from '../canvas/foldCanvasGeometry';
-import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
 import {
   faceHolding,
   faceHoldingOrNull,
@@ -1017,24 +1017,14 @@ function openingsBehind(
   mirrored: RepeatMirrored
 ): RepeatMirrored | null {
   const { op, choices } = mirrored;
-  if (
-    !choices?.opening?.length ||
-    (op.kind !== 'inside-reverse' && op.kind !== 'outside-reverse' && op.kind !== 'crimp')
-  )
-    return null;
+  if (!choices?.opening?.length) return null;
   const { opening: stored, ...rest } = choices;
-  const asked = engine.compoundAnalysis(
+  const flaps = askOpeningTip(
+    engine,
     state,
-    op as FoldEngineCompoundOp,
+    op,
     Object.keys(rest).length ? rest : undefined
-  );
-  if (asked.status !== 'ok') return null;
-  const flaps =
-    asked.family === 'reverse'
-      ? asked.analysis.flaps
-      : asked.family === 'crimp'
-        ? asked.analysis.tip.flaps
-        : null;
+  )?.flaps;
   if (!flaps) return null;
   const at = new Map(target.faces.map((face, index) => [face.id, index]));
   const holds = (faces: readonly number[], point: SheetPoint) =>
