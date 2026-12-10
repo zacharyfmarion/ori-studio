@@ -1079,15 +1079,22 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       against the old result, not the state between its legs (F counts it)
 - [x] C: `recordRepeat` and `rebuildSavedRepeatSearch` + unit and wasm tests
 - [x] Wave 1 integrated on `claude/fold-insert-step`, green locally (#793)
-- [ ] D: worker entries, the session's port, the in-process port, and the
-      end-to-end `foldRebase.wasm.test.ts`
-- [ ] D: session `insertStep`, `confirmInsert` and `cancelInsert`; the
-      insert slot; adoption; landed-ahead for many steps + tests
-- [ ] D: store `insertFoldStep` ("Insert step") + tests
-- [ ] G1: placement predicate, the row, the remembered choice; strip
+- [x] D: worker entries, the session's port, the in-process port, and the
+      end-to-end `foldRebase.wasm.test.ts`. Known limit: a Repeat whose
+      range holds X cannot be rebuilt where X creases the paper its
+      mirrored steps are located on (`segment_not_on_a_face`); the walk
+      reports it broken and the replay agrees (F counts it)
+- [x] D: session `insertStep`, `confirmInsert` and `cancelInsert`; the
+      insert slot; adoption; landed-ahead for many steps + tests. The slot
+      stays idle while `insertStep` waits for the replay and lands X, so G2
+      sets the store's busy flag from its start (review finding D-5)
+- [x] D: store `insertFoldStep` ("Insert step") + tests
+- [x] G1: placement predicate, the row, the remembered choice; strip
       numbering, tag and dimming; the Step pane's words; Spinner;
       `formatStepRuns` moved; `placement` on `fold step added`; i18n
-- [ ] Wave 2 integrated; lint, typecheck, tests and `build:web` green
+- [x] Wave 2 integrated; lint, typecheck, tests and `build:web` green
+      (#795). The session's `insertStep` run through the real worker in the
+      browser, after the sheet and after step 2, with undo and redo
 - [ ] F: corpus script and README section, run on `tests/fixtures` and the
       external corpus; 0 mismatches; counts kept out of the repository
 - [ ] Lead reads F's counts before G2 merges: inserts after a folded step,
