@@ -12,6 +12,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   chosenFiles,
+  fileRows,
+  FOLDED_VARIANTS,
   insertPositions,
   inventory,
   runFailed,
@@ -245,9 +247,17 @@ test('the summary counts what the rows hold', () => {
   );
   assert.equal(
     line('relative check in shadow'),
-    'relative check in shadow: 2 steps landed before and after; agrees with the walk 1; disagrees 1'
+    'relative check in shadow: 2 steps landed before and after'
   );
-  assert.equal(line('  walk differs'), '  walk differs, relative same: 1 (squash 1)');
+  assert.equal(
+    line('  judged by the absolute check'),
+    '  judged by the absolute check: 2; the relative check agrees 1, disagrees 1'
+  );
+  assert.equal(line('    walk differs'), '    walk differs, relative same: 1 (squash 1)');
+  assert.equal(
+    line('  judged by the relative check'),
+    '  judged by the relative check itself, so agreeing by construction: 0; agrees 0, disagrees 0'
+  );
   assert.equal(
     line('differs after a folded step'),
     'differs after a folded step that the relative check calls the same: 1 (squash 1)'
@@ -256,7 +266,10 @@ test('the summary counts what the rows hold', () => {
   assert.ok(line('repeats under X').includes('repeat_choice refusals 1'));
   assert.equal(line('steps over 200 ms'), 'steps over 200 ms: 1 (repeat 1)');
   assert.equal(line('  under 50'), '  under 50: n 1, p50 2.0, p90 2.0, p99 2.0, max 2.0');
-  assert.equal(line('leaks'), 'leaks: 1 inserts, 2 states');
+  assert.equal(
+    line('leaks'),
+    'leaks: 1 inserts held 2 states; 0 inserts released 0 states they did not land'
+  );
   assert.equal(
     line('mismatches'),
     'mismatches: 1 in 1 inserts; by op kind squash 1; by position third 1; by what predicted 1'
@@ -275,4 +288,191 @@ test('a run fails on a mismatch, a leak or an error, and only then', () => {
   assert.equal(runFailed(clean), false);
   assert.equal(runFailed([...clean, { ...ROWS[2], leak: 1 }]), true);
   assert.equal(runFailed([...clean, { kind: 'error', file: FILE, error: 'x' }]), true);
+});
+
+test('an insert that let go of a state it did not land fails the run, and is counted apart from one that held states', () => {
+  const clean = ROWS.filter((row) => row.kind !== 'error' && !(row.mismatches?.length > 0));
+  const overReleased = { ...ROWS[2], leak: -1 };
+  assert.equal(runFailed([...clean, overReleased]), true);
+  const lines = summaryLines([...clean, overReleased, { ...ROWS[2], leak: 3 }], {
+    files: 1,
+    found: 1,
+    seconds: 1,
+    jobs: 1,
+  });
+  assert.equal(
+    lines.find((each) => each.startsWith('leaks')),
+    'leaks: 1 inserts held 3 states; 1 inserts released 1 states they did not land'
+  );
+});
+
+test("after a folded step X runs along each line and the segment through every layer, and on the top flap, the Precrease tool's default, each named apart", () => {
+  assert.deepEqual(
+    FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => [variant, degrees, extent, seed]),
+    [
+      ['line_0', 0, 'whole', 'every-layer'],
+      ['line_45', 45, 'whole', 'every-layer'],
+      ['line_90', 90, 'whole', 'every-layer'],
+      ['line_135', 135, 'whole', 'every-layer'],
+      ['segment_45', 45, 'segment', 'every-layer'],
+      ['line_0_top', 0, 'whole', 'top-flap'],
+      ['line_45_top', 45, 'whole', 'top-flap'],
+      ['line_90_top', 90, 'whole', 'top-flap'],
+      ['line_135_top', 135, 'whole', 'top-flap'],
+      ['segment_45_top', 45, 'segment', 'top-flap'],
+    ]
+  );
+});
+
+/** The summary's lines from the first that starts with `start`. */
+const linesFrom = (lines, start) => lines.slice(lines.findIndex((each) => each.startsWith(start)));
+
+/** An insert after a folded step, walked, and the one step under it. */
+const afterFolded = (variant, segments, node) => [
+  at({
+    kind: 'insert',
+    after: 'secret-step-1',
+    position: 'third',
+    variant,
+    status: 'walked',
+    segments,
+    nodes: 1,
+    report: cleanReport,
+    mismatches: [],
+    leak: 0,
+    ms: 1,
+  }),
+  at({
+    kind: 'node',
+    after: 'secret-step-1',
+    position: 'third',
+    variant,
+    step: 'secret-step-5',
+    before: 'ok',
+    placed: false,
+    ms: 1,
+    faces: 20,
+    ...node,
+  }),
+];
+
+test('the summary splits what X made by variant, and the inserts after a folded step by seed', () => {
+  const rows = [
+    ...ROWS.slice(2, 4),
+    ...afterFolded('segment_45_top', 1, { op: 'valley', outcome: 'same', by: 'placement' }),
+    ...afterFolded('line_45', 4, {
+      op: 'repeat',
+      outcome: 'broken',
+      code: 'segment_not_on_a_face',
+      repeat: { walk: 'rebuild', code: 'segment_not_on_a_face' },
+    }),
+    ...afterFolded('line_45_top', 2, {
+      op: 'repeat',
+      outcome: 'same',
+      by: 'placement',
+      rebuilt: true,
+      repeat: { walk: 'rebuild' },
+    }),
+    ...afterFolded('segment_45', 7, { op: 'valley', outcome: 'same', by: 'fingerprint' }),
+  ];
+  const lines = summaryLines(rows, { files: 1, found: 1, seconds: 1, jobs: 1 });
+  assert.deepEqual(linesFrom(lines, "X's creases and marks").slice(0, 6), [
+    "X's creases and marks, after the sheet: 1 1",
+    "X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer):",
+    '  line_45: 3-5 1',
+    '  segment_45: 6+ 1',
+    '  line_45_top: 2 1',
+    '  segment_45_top: 1 1',
+  ]);
+  assert.deepEqual(linesFrom(lines, 'after a folded step').slice(0, 2), [
+    'after a folded step, through every layer: 2 inserts walked; steps under X 2: same 1, broken 1; newly broken 1; D4 rebuilds 1 (segment_not_on_a_face 1)',
+    "after a folded step, on the top flap (the tool's default): 2 inserts walked; steps under X 2: same 2; newly broken 0; D4 rebuilds 1 (ok 1)",
+  ]);
+});
+
+test("the walk's own relative judgements are counted apart from the absolute ones the shadow tests", () => {
+  const node = (step, outcome, extra) =>
+    at({
+      kind: 'node',
+      after: 'secret-step-1',
+      position: 'third',
+      variant: 'line_0',
+      step,
+      op: 'valley',
+      outcome,
+      before: 'ok',
+      placed: false,
+      ms: 1,
+      faces: 10,
+      ...extra,
+    });
+  const said = (outcome, code) => ({ outcome, ...(code ? { code } : {}), ms: 1 });
+  const rows = [
+    node('secret-a', 'same', { by: 'fingerprint', relative: said('same') }),
+    node('secret-b', 'same', { by: 'placement', relative: said('differs', 'repeat_material') }),
+    node('secret-c', 'differs', {
+      code: 'moved_whole',
+      relative: said('differs', 'repeat_material'),
+    }),
+    node('secret-d', 'same', { by: 'relative', relative: said('same') }),
+    node('secret-e', 'differs', {
+      code: 'repeat_creases',
+      relative: said('differs', 'repeat_creases'),
+    }),
+    node('secret-f', 'unchecked', {
+      code: 'repeat_limit',
+      relative: said('unchecked', 'repeat_limit'),
+    }),
+    node('secret-g', 'differs', { code: 'repeat_order', relative: said('error', 'Error: #') }),
+  ];
+  const lines = summaryLines(rows, { files: 1, found: 1, seconds: 1, jobs: 1 });
+  assert.deepEqual(linesFrom(lines, 'relative check in shadow').slice(0, 6), [
+    'relative check in shadow: 7 steps landed before and after',
+    '  judged by the absolute check: 3; the relative check agrees 2, disagrees 1',
+    '    walk same (placement), relative differs: 1 (valley 1)',
+    '  judged by the relative check itself, so agreeing by construction: 4; agrees 3, disagrees 1',
+    '    walk differs, relative error: 1 (valley 1)',
+    'differs after a folded step that the relative check calls the same: 0',
+  ]);
+});
+
+test("a sequence that throws ends only itself: the file's other sequences still run, and the summary counts it", async () => {
+  const opened = (id) => ({
+    document: { id, steps: [] },
+    reader: { activeChild: {} },
+    readOnly: false,
+  });
+  const app = {
+    openedFoldSequences: () => [
+      opened('secret-sequence-1'),
+      opened('secret-sequence-2'),
+      opened('secret-sequence-3'),
+    ],
+    foldInsertBridge: () => ({ port: {} }),
+    createFoldReplayer: () => ({
+      run: async ({ sequence }) => {
+        if (sequence.id === 'secret-sequence-1') throw new Error('the engine lost state 12');
+        // The sheet did not land: the sequence is skipped whole, as a sequence that ran.
+        return { done: true, sheet: { state: null } };
+      },
+      clear: () => {},
+    }),
+  };
+  const wasm = { FoldEngine: class { free() {} } };
+  const rows = await fileRows(app, wasm, { path: path.join(REPO, 'package.json'), name: FILE });
+  assert.deepEqual(rows, [
+    {
+      kind: 'error',
+      file: FILE,
+      sequence: 'secret-sequence-1',
+      error: 'Error: the engine lost state #',
+    },
+    { kind: 'sequence', file: FILE, sequence: 'secret-sequence-2', skipped: 'sheet' },
+    { kind: 'sequence', file: FILE, sequence: 'secret-sequence-3', skipped: 'sheet' },
+  ]);
+  const [first] = summaryLines(rows, { files: 1, found: 1, seconds: 1, jobs: 1 });
+  assert.equal(
+    first,
+    'files: 1 run of 1 found; sequences 3, skipped whole 2 (sheet 2); errors 1 (sequence 1)'
+  );
 });
