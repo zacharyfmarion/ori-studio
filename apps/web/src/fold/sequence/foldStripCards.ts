@@ -16,7 +16,9 @@
  * - **The path's later steps** read as committing the step being folded
  *   would leave them: numbered on by one past an insert, their sentences
  *   too; receded (`dimmed`) under a new branch, which leaves them where they
- *   are.
+ *   are. While an insert folds them again, each stands as its refold says
+ *   ({@link foldRefoldedStatus}): still folding until it has, then changed,
+ *   broken, or as it will once the insert is written.
  *
  * Pure: words in, cards out.
  */
@@ -25,7 +27,15 @@ import type {
   StepFilmstripCard,
   StepFilmstripCardState,
 } from '../../components/steps/StepFilmstrip';
-import type { FoldPaper } from '../document/foldSequenceDocument';
+import type { FoldRebaseNode, FoldRebaseOutcome } from '../document/foldRebase';
+import type { FoldStepStatus } from '../document/foldReplay';
+import {
+  foldStepLandsAtTurnView,
+  type FoldPaper,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
+import { foldStepSpread } from '../document/foldStepSpread';
+import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldNextStepNumber, type FoldCommitPlacement } from '../insert/foldInsertPlacement';
 import { foldStepSentence, isTurnSentence, type FoldSentenceStep } from '../stepSentence';
 import { operationBadge } from '../stepWords';
@@ -37,7 +47,7 @@ import {
   sheetSentence,
   statusBadge,
 } from './foldSequenceWords';
-import type { FoldCardPictureSource } from './useFoldCardPictures';
+import { foldCardPictureSource, type FoldCardPictureSource } from './foldCardPictureSource';
 
 /** A card, and what it is a card of. */
 export interface FoldStripCard extends StepFilmstripCard {
@@ -73,6 +83,71 @@ export interface FoldStripInput {
   /** The step on screen, by entry index. */
   cursor: number;
   pending: FoldStripPending | null;
+  /**
+   * While an insert is under way: what its refold has said so far of the
+   * steps it folds again, by id. The path's steps after the one on screen
+   * stand as it says ({@link foldRefoldedStatus}); null or absent while no
+   * insert runs.
+   */
+  refolded?: ReadonlyMap<string, FoldRefoldedNode> | null;
+}
+
+/** What an insert's refold says of a step it folded again: how it came out, and what the written sequence's replay will say of it. */
+export interface FoldRefoldedNode {
+  readonly outcome: FoldRebaseOutcome;
+  readonly replay: { readonly status: FoldStepStatus };
+}
+
+/**
+ * A later step's standing while an insert folds it again: still folding
+ * until the refold reaches it; changed where it lands otherwise, broken
+ * where it no longer folds, broken above where it folds from a step that
+ * broke; else as the written sequence's replay will say of it — a step that
+ * lands with nothing to judge it by included.
+ */
+export function foldRefoldedStatus(node: FoldRefoldedNode | undefined): FoldEntryStatus {
+  if (!node) return 'pending';
+  switch (node.outcome) {
+    case 'differs':
+      return 'changed';
+    case 'broken':
+      return 'broken';
+    case 'inherited':
+      return 'brokenAbove';
+    case 'same':
+    case 'unchecked':
+      return node.replay.status;
+  }
+}
+
+/**
+ * Each entry's picture, by index: the state it landed at, kept by its
+ * fingerprint across replays, with the layer spread the folded pane shows it
+ * with, and at the turn view where a 3D turn landed it (L28). While an insert
+ * folds the path's later steps again (`refolded`), each is shown as its
+ * refold landed it — none until the refold reaches it, nor where it broke.
+ */
+export function foldStripPictures(
+  document: FoldSequenceDocument,
+  entries: readonly FoldPathEntry[],
+  cursor: number,
+  refolded: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> | null
+): (FoldCardPictureSource | null)[] {
+  return entries.map((entry, index) => {
+    const spread = foldStepSpread(document, entry.id);
+    const atTurnView = foldStepLandsAtTurnView(entry.node);
+    if (refolded && index > cursor) {
+      const node = entry.id === null ? undefined : refolded.get(entry.id);
+      if (!node) return null;
+      return foldCardPictureSource(node.replay.state, node.replay.fingerprint, spread, atTurnView);
+    }
+    return foldCardPictureSource(
+      entry.session.state,
+      entry.session.fingerprint,
+      spread,
+      atTurnView
+    );
+  });
 }
 
 /** The card state for an entry's standing; none for a step that stands as it should. */
@@ -94,7 +169,7 @@ function cardState(status: FoldEntryStatus, imported: boolean): StepFilmstripCar
 
 export function foldStripCards(
   t: TFunction,
-  { paper, entries, words, pictures, cursor, pending }: FoldStripInput
+  { paper, entries, words, pictures, cursor, pending, refolded = null }: FoldStripInput
 ): { cards: FoldStripCard[]; active: number } {
   const cards: FoldStripCard[] = entries.map((entry, index): FoldStripCard => {
     const picture = pictures[index] ?? null;
@@ -115,14 +190,19 @@ export function foldStripCards(
       };
     }
     const stepWords = words[index] ?? { op: 'unknown' as const };
+    // A step an insert is folding again stands as its refold says.
+    const status =
+      refolded && index > cursor && entry.id !== null
+        ? foldRefoldedStatus(refolded.get(entry.id))
+        : entry.status;
     return {
       key: entry.key,
       kind: entry.kind === 'turn' ? 'turn-over' : 'fold',
       number: entry.number,
-      badge: statusBadge(t, entry.status) ?? operationBadge(t, stepWords),
+      badge: statusBadge(t, status) ?? operationBadge(t, stepWords),
       sentence: foldStepSentence(t, stepWords),
       ways,
-      state: cardState(entry.status, stepWords.op === 'cp-jump'),
+      state: cardState(status, stepWords.op === 'cp-jump'),
       entry: index,
       picture,
     };
