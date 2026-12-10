@@ -168,7 +168,7 @@ describe.skipIf(!available)('Collapse against a real Import CP', () => {
 
     const precreased = landed(calls, parent, PRECREASE);
     const creases: FoldCollapseCrease[] = SET.map(([a, b, to]) => ({ a, b, to }));
-    const opened = calls.collapseOpen(precreased, creases);
+    const opened = calls.collapseOpen(precreased, { creases, newCreases: [], newMarks: [] });
     if (opened.status !== 'ok') throw new Error(`refused: ${JSON.stringify(opened.refusal)}`);
     expect(opened.count).toEqual({ orders: 4, exact: true });
     const step = calls.collapseOp(opened.import, collapseChoice(opened.components, 3));
