@@ -348,7 +348,7 @@
     },
     "collapse": {
       "cannot": "Estas dobras não podem colapsar assim.",
-      "click": "Clique em uma dobra para defini-la com o tipo escolhido abaixo.",
+      "click": "Clique em uma linha para defini-la com o tipo escolhido abaixo.",
       "count_one": "{{count}} dobra definida",
       "count_many": "{{count}} dobras definidas",
       "count_other": "{{count}} dobras definidas",
@@ -366,6 +366,8 @@
       "orders_one": "Fica plano.",
       "orders_many": "Fica plano, {{count}} ordens de camadas.",
       "orders_other": "Fica plano, {{count}} ordens de camadas.",
+      "single": "Segure {{modifier}} para definir só o trecho sob o ponteiro.",
+      "singleTouch": "Ative Ponto livre para definir só o trecho que você tocar.",
       "valley": "Vale",
       "working": "Calculando a dobra…"
     },

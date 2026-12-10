@@ -24,6 +24,7 @@ const inks: FoldCanvasInks = {
   danger: [...INK],
   overlay: { accent: [...INK], mark: [...INK], outline: [...INK], selection: [...INK] },
   ground: 'black',
+  creases: { mountain: [...INK], valley: [...INK], open: [...INK] },
 };
 
 /** A swivel the engine described: its vertex, where its edge lands, a piece that turns. */

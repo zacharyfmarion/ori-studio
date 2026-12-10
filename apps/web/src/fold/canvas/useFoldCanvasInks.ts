@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
+import { resolveCpLineColor } from '../../cp-workspace/adapters/cpLineColor';
 import { readCssVarColor } from '../../cp-workspace/renderer/cssColor';
 import type { Rgba } from '../../cp-workspace/renderer/types';
+import { FOLD_AUX_LINE_COLOR, foldLetterLineColor } from './foldCreasePatternLines';
 import type { FoldOverlayInks } from './foldPaneOverlays';
 
 /** The theme colours the Fold canvas draws its tool feedback in, resolved against its element. */
@@ -16,6 +18,12 @@ export interface FoldCanvasInks {
    * reads only hex, and an `rgb()` there reads as black.
    */
   ground: string;
+  /**
+   * Edit's crease inks, as the crease-pattern pane draws an instruction in
+   * them (`foldLetterLineColor`, `FOLD_AUX_LINE_COLOR`): a mountain, a valley,
+   * and a crease left open.
+   */
+  creases: { mountain: Rgba; valley: Rgba; open: Rgba };
 }
 
 const ACCENT_FALLBACK: Rgba = [0.33, 0.69, 0.64, 1];
@@ -36,8 +44,9 @@ const hex = ([r, g, b]: Rgba) =>
 /**
  * The canvas's theme inks: the accent a theme gives what is picked and what
  * moves — drawn over the paper, never a paper colour (plan D11) — the danger
- * accent of a refused fold, and the ground. DOM-resolved, so read again when
- * `themeKey` changes; null until the canvas's element is there to read them.
+ * accent of a refused fold, the ground, and Edit's crease inks. DOM-resolved,
+ * so read again when `themeKey` changes; null until the canvas's element is
+ * there to read them.
  */
 export function useFoldCanvasInks(
   element: Element | null,
@@ -50,11 +59,17 @@ export function useFoldCanvasInks(
     const ground = readCssVarColor(element, '--bg-primary', GROUND_FALLBACK);
     // Edit's selection colour, which a theme keeps clear of the fold colours (themes/applyTheme).
     const selection = readCssVarColor(element, '--cp-selection', SELECTION_FALLBACK);
+    const crease = (color: string) => resolveCpLineColor(color, 'mvf', element);
     return {
       accent,
       danger,
       overlay: { accent, mark: accent, outline: ground, selection },
       ground: hex(ground),
+      creases: {
+        mountain: crease(foldLetterLineColor('mountain')),
+        valley: crease(foldLetterLineColor('valley')),
+        open: crease(FOLD_AUX_LINE_COLOR),
+      },
     };
     // The theme is read off the element: its key is what says it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps

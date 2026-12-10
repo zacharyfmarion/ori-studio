@@ -60,8 +60,11 @@ describe('the Collapse tool’s window', () => {
       layers: null,
       refusal: null,
     });
-    expect(model.instructions.items).toEqual(['Click a crease to set it to the letter below.']);
-    expect(model.instructions.notes).toEqual(['Enter collapses; Esc lets go of the creases set.']);
+    expect(model.instructions.items).toEqual(['Click a line to set it to the letter below.']);
+    expect(model.instructions.notes).toEqual([
+      `Hold ${HOST.alt} to set just the segment under the pointer.`,
+      'Enter collapses; Esc lets go of the creases set.',
+    ]);
     expect(model.creaseCollapse?.letter).toMatchObject({
       label: 'Set to',
       value: 'valley',
@@ -137,8 +140,9 @@ describe('the Collapse tool’s window', () => {
     )!;
     expect(locked.creaseCollapse?.letter.disabled).toBe(true);
     expect(locked.footer?.commit.disabled).toBe(true);
+    // A finger sets one segment with Free point on, as it puts a point down anywhere.
     expect(
       foldToolWindow(t, view(), verbs(), { ...HOST, coarse: true })!.instructions.notes
-    ).toEqual([]);
+    ).toEqual(['Turn on Free point to set just the segment you tap.']);
   });
 });

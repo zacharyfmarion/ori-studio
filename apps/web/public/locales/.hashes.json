@@ -6812,7 +6812,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_one": "fedc08c0a7aa",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
@@ -7251,7 +7251,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14066,7 +14068,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_one": "fedc08c0a7aa",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
@@ -14505,7 +14507,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21322,7 +21326,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_one": "fedc08c0a7aa",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
@@ -21761,7 +21765,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28188,7 +28194,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
     "tools:fold.collapse.failed": "950f221203c7",
@@ -28582,7 +28588,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35009,7 +35017,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
     "tools:fold.collapse.failed": "950f221203c7",
@@ -35403,7 +35411,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -42218,7 +42228,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_one": "fedc08c0a7aa",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
@@ -42657,7 +42667,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -49472,7 +49484,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_one": "fedc08c0a7aa",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
@@ -49911,7 +49923,9 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -56338,7 +56352,7 @@
     "panels:diagram.fold.instruction.valleyPointsOntoLines": "d300e0d50f89",
     "panels:fold.sentence.collapseCreases": "9ed0e7e74917",
     "tools:fold.collapse.cannot": "6edbc8dbcb46",
-    "tools:fold.collapse.click": "054e2c19e064",
+    "tools:fold.collapse.click": "22140248b5c8",
     "tools:fold.collapse.count_other": "384ccff4d262",
     "tools:fold.collapse.enter": "43996a0835fb",
     "tools:fold.collapse.failed": "950f221203c7",
@@ -56732,6 +56746,8 @@
     "panels:fold.canvas.view3d.resetTurnTitle": "365bae0d917e",
     "panels:fold.canvas.view3d.resetTopTitle": "7b84f3b35fdb",
     "panels:diagram.pagePane.diagramSection": "913c5e96ccce",
-    "panels:diagram.pagePane.newStyle": "b61dd88d6412"
+    "panels:diagram.pagePane.newStyle": "b61dd88d6412",
+    "tools:fold.collapse.single": "bbacf32ab05d",
+    "tools:fold.collapse.singleTouch": "3e18935435cc"
   }
 }

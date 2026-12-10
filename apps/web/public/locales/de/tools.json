@@ -340,7 +340,7 @@
     },
     "collapse": {
       "cannot": "Diese Falzlinien lassen sich so nicht zusammenfalten.",
-      "click": "Klicke auf eine Falzlinie, um ihr die unten gewählte Art zu geben.",
+      "click": "Klicke auf eine Linie, um ihr die unten gewählte Art zu geben.",
       "count_one": "{{count}} Falzlinie gesetzt",
       "count_other": "{{count}} Falzlinien gesetzt",
       "enter": "Eingabetaste faltet zusammen; Esc verwirft die gesetzten Falzlinien.",
@@ -356,6 +356,8 @@
       "open": "Offen",
       "orders_one": "Liegt flach.",
       "orders_other": "Liegt flach, {{count}} Lagenreihenfolgen.",
+      "single": "Halte {{modifier}} gedrückt, um nur das Teilstück unter dem Zeiger zu setzen.",
+      "singleTouch": "Schalte Freier Punkt ein, um nur das angetippte Teilstück zu setzen.",
       "valley": "Tal",
       "working": "Faltung wird berechnet …"
     },

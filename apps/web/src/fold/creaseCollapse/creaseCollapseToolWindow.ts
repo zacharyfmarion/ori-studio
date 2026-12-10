@@ -3,7 +3,9 @@
  * as the plain descriptor the one Fold window renderer draws
  * (`components/fold/FoldToolWindow`).
  *
- * - **One line** says what to do: click creases to set them.
+ * - **One line** says what to do: click lines to set them — a whole line,
+ *   through the flat creases it crosses; with Alt (on a touch screen, Free
+ *   point) one segment of it.
  * - **The letter in hand** — Valley, Mountain or Open — is a segmented
  *   control, each by the mark the rest of Fold draws it with.
  * - **What is set** is said in words, never by an icon: how many creases,
@@ -140,8 +142,17 @@ export function creaseCollapseToolWindow(
     refused: collapse.status === 'refused',
   };
   const notes = host.coarse
-    ? []
-    : [t('tools:fold.collapse.enter', 'Enter collapses; Esc lets go of the creases set.')];
+    ? [t('tools:fold.collapse.singleTouch', 'Turn on Free point to set just the segment you tap.')]
+    : [
+        t(
+          'tools:fold.collapse.single',
+          'Hold {{modifier}} to set just the segment under the pointer.',
+          {
+            modifier: host.alt,
+          }
+        ),
+        t('tools:fold.collapse.enter', 'Enter collapses; Esc lets go of the creases set.'),
+      ];
   return {
     phase: collapse.picks > 0 ? 'preview' : 'locate',
     title: foldToolLabel(t, 'collapse'),
@@ -149,7 +160,7 @@ export function creaseCollapseToolWindow(
     instructions: {
       heading: t('tools:fold.window.instructions', 'Instructions'),
       intro: foldToolDescription(t, 'collapse'),
-      items: [t('tools:fold.collapse.click', 'Click a crease to set it to the letter below.')],
+      items: [t('tools:fold.collapse.click', 'Click a line to set it to the letter below.')],
       current: collapse.picks > 0 ? 1 : 0,
       notes,
     },

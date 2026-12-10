@@ -406,3 +406,45 @@ describe('a free line drawn on the crease-pattern pane', () => {
     expect(foldHoverRetaken(null, retaken)).toBeNull();
   });
 });
+
+describe('Collapse’s hover', () => {
+  it('lights the whole line a click sets, not only the piece under the pointer', () => {
+    const lit = [
+      [
+        { x: 0, y: 0.5 },
+        { x: 0.4, y: 0.5 },
+      ],
+      [
+        { x: 0.4, y: 0.5 },
+        { x: 1, y: 0.5 },
+      ],
+    ] as const;
+    const strokes = foldPaneOverlay({
+      pane: 'crease-pattern',
+      scene: bookScene(),
+      picks: [],
+      hovered: {
+        pane: 'crease-pattern',
+        at: { x: 0.2, y: 0.5 },
+        pick: {
+          kind: 'segment',
+          edge: -1_000_000,
+          segment: 'crease',
+          sheet: [
+            [0, 0.5],
+            [0.4, 0.5],
+          ],
+          scene: lit[0],
+        },
+        collapse: { piece: 0, single: false, frontUp: true, lit },
+      },
+      freeFrom: null,
+      marks: [],
+      inks: INKS,
+    }).strokes!;
+    expect(strokes.count).toBe(2);
+    expect([round(strokes.a[2]!), round(strokes.b[2]!)]).toEqual([0.4, 1]);
+    // A hover, not a pick: fainter than the accent.
+    expect(round(strokes.color[3]!)).toBeLessThan(1);
+  });
+});

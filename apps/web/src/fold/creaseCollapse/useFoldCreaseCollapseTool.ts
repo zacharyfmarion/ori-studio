@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldRefused } from '../../analytics';
 import { reportError } from '../../monitoring';
 import type { Point } from '../../lib/geometry';
-import type { FoldHit, FoldPaneId } from '../canvas/foldPicking';
+import { toPoint } from '../canvas/foldCanvasGeometry';
+import type { FoldCollapseHit, FoldHit, FoldPaneId } from '../canvas/foldPicking';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import type { FoldCollapseOp, FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldImportOpened } from '../engine/foldEngineIoWire';
@@ -13,12 +14,15 @@ import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery, type FoldSessionSurface } from '../session/useFoldSession';
 import { foldToolInputKey, foldTools, type FoldToolState } from '../tools/foldToolState';
 import {
+  collapseLineAt,
   collapsePieceAt,
   collapsePieceIndex,
   type FoldCollapsePieceIndex,
 } from './creaseCollapsePieces';
 import {
-  clickPiece,
+  clickLine,
+  collapseCreaseCount,
+  collapseLetterOnSheet,
   collapsePicksKey,
   collapseStretches,
   picksOn,
@@ -52,8 +56,11 @@ export interface FoldCreaseCollapseTool {
   index: FoldCollapsePieceIndex | null;
   /** Where a refusal says the creases do not fold, in sheet coordinates. */
   marked: readonly SheetPoint[];
-  /** What a pointer at `at` on a pane is over: the piece a click would set. */
-  hitTest: (pane: FoldPaneId, at: Point, radius: number) => FoldHit;
+  /**
+   * What a pointer at `at` on a pane is over: the line a click would set
+   * through the piece there, or with `single` (Alt held) that piece alone.
+   */
+  hitTest: (pane: FoldPaneId, at: Point, radius: number, single: boolean) => FoldHit;
   /** A click on what `hitTest` found. */
   pick: (hit: FoldHit) => void;
 }
@@ -106,8 +113,9 @@ export function collapseProblem(refused: FoldEngineRefused): {
 
 /**
  * Collapse, the tool (`implementation-plans/fold-collapse-existing-creases.md`):
- * while it is in hand, a click on a crease of the step on screen sets it to
- * the letter in hand (`clickPiece`), and the engine collapses the creases set
+ * while it is in hand, a click on a crease of the step on screen sets its
+ * line to the letter in hand as the paper clicked shows it (`clickLine`,
+ * `collapseLetterOnSheet`), and the engine collapses the creases set
  * a moment after the last click (`collapseOpen`, held under an import
  * handle): its ‹ n of m ›, and the `collapse` op of the order shown
  * (`collapseOp`), which the session previews as any step — so the folded
@@ -279,37 +287,60 @@ export function useFoldCreaseCollapseTool(
   const setTo = useCallback((to: FoldCollapseTo) => foldTools().setCollapseTo(to), []);
   const pieceIndex = index;
   const hitTest = useCallback(
-    (pane: FoldPaneId, at: Point, radius: number): FoldHit => {
+    (pane: FoldPaneId, at: Point, radius: number, single: boolean): FoldHit => {
       const found = pieceIndex ? collapsePieceAt(pieceIndex, pane, at, radius) : null;
       const piece = found ? pieceIndex?.pieces[found.piece] : undefined;
-      if (!found || !piece) return { pane, at, pick: null };
-      const image = found.scene ?? [
-        { x: piece.sheet[0][0], y: piece.sheet[0][1] },
-        { x: piece.sheet[1][0], y: piece.sheet[1][1] },
-      ];
+      if (!pieceIndex || !found || !piece) return { pane, at, pick: null };
+      const line = collapseLineAt(pieceIndex, found.piece, single);
+      // Where the pane draws the line: its pieces on the sheet, or the images seen of them.
+      const lit =
+        pane === 'crease-pattern'
+          ? line.flatMap((k) => {
+              const each = pieceIndex.pieces[k];
+              return each ? [[toPoint(each.sheet[0]), toPoint(each.sheet[1])] as const] : [];
+            })
+          : line.flatMap((k) =>
+              (pieceIndex.imagesOf[k] ?? []).flatMap((n) => {
+                const image = pieceIndex.images[n];
+                return image?.visible ? [image.scene] : [];
+              })
+            );
+      const collapse: FoldCollapseHit = { piece: found.piece, single, frontUp: found.frontUp, lit };
       return {
         pane,
         at,
         pick: {
           kind: 'segment',
-          edge: -1_000_000 - found.piece,
+          // Unlike any edge, and unlike itself with Alt held: the hover follows what a click sets.
+          edge: -1_000_000 - (2 * found.piece + (single ? 1 : 0)),
           segment: 'crease',
           sheet: piece.sheet,
-          scene: image,
+          scene: found.scene ?? [toPoint(piece.sheet[0]), toPoint(piece.sheet[1])],
         },
+        collapse,
       };
     },
     [pieceIndex]
   );
   const pick = useCallback(
     (hit: FoldHit) => {
-      if (!pieceIndex || hit.pick?.kind !== 'segment' || hit.pick.edge > -1_000_000) return;
-      const piece = pieceIndex.pieces[-1_000_000 - hit.pick.edge];
-      if (!piece) return;
+      const found = hit.collapse;
+      if (!pieceIndex || !found) return;
+      const line = collapseLineAt(pieceIndex, found.piece, found.single).flatMap((k) => {
+        const piece = pieceIndex.pieces[k];
+        return piece ? [piece] : [];
+      });
+      if (line.length === 0) return;
       const state = foldTools().store.getState();
-      foldTools().setCollapsePicks(clickPiece(state.collapsePicks, piece, state.collapseTo));
+      const to = collapseLetterOnSheet(state.collapseTo, found.frontUp);
+      foldTools().setCollapsePicks(clickLine(state.collapsePicks, line, to));
     },
     [pieceIndex]
+  );
+  // A line clicked whole is one crease, however many flat creases cross it.
+  const creases = useMemo(
+    () => (index ? collapseCreaseCount(picks, index) : picks.length),
+    [index, picks]
   );
 
   if (!active) return null;
@@ -328,7 +359,7 @@ export function useFoldCreaseCollapseTool(
   return {
     view: {
       to: tools.collapseTo,
-      picks: picks.length,
+      picks: creases,
       status,
       problem: refused?.problem ?? null,
       orders: live ? count : null,

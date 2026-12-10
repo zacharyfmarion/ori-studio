@@ -874,7 +874,7 @@ export interface FoldTools {
   // Collapse's (`fold/creaseCollapse`).
   /** Set creases to this letter with the next clicks. */
   setCollapseTo(to: FoldCollapseTo): void;
-  /** The creases set, as a click leaves them (`clickPiece`). */
+  /** The creases set, as a click leaves them (`clickLine`). */
   setCollapsePicks(picks: readonly FoldCollapsePick[]): void;
 }
 

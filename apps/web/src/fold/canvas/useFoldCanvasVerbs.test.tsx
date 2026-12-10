@@ -23,6 +23,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
 });
 
 import { toast } from 'sonner';
+import { clearHeldModifiers, syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
@@ -1946,8 +1947,16 @@ describe('Collapse on the canvas', () => {
       { point: 0.02, line: 0.02 }
     );
     expect(found).toBe(hit);
-    expect(hitTest).toHaveBeenCalledWith('crease-pattern', { x: 0.25, y: 0.25 }, 0.02);
+    expect(hitTest).toHaveBeenCalledWith('crease-pattern', { x: 0.25, y: 0.25 }, 0.02, false);
     act(() => bound!.verbs.pick(found));
     expect(pick).toHaveBeenCalledWith(hit);
+    // Alt held: the piece under the pointer alone, not its line.
+    syncHeldModifiersFromEvent({ ctrlKey: false, altKey: true, shiftKey: false, metaKey: false });
+    try {
+      bound!.verbs.hitTest('crease-pattern', { x: 0.25, y: 0.25 }, { point: 0.02, line: 0.02 });
+      expect(hitTest).toHaveBeenLastCalledWith('crease-pattern', { x: 0.25, y: 0.25 }, 0.02, true);
+    } finally {
+      clearHeldModifiers();
+    }
   });
 });

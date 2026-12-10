@@ -506,7 +506,16 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   for (const pick of along?.picks ?? []) draw(pick, false);
   if (input.echo) draw(input.echo, false);
 
-  if (hovered?.pick) draw(hovered.pick, true);
+  // Collapse lights the whole line a click sets, where the pane draws it.
+  if (hovered?.collapse) {
+    for (const [a, b] of hovered.collapse.lit)
+      strokes.push({
+        a,
+        b,
+        color: withAlpha(inks.accent, HOVER_LINE_ALPHA),
+        widthMul: LINE_WIDTH_MUL,
+      });
+  } else if (hovered?.pick) draw(hovered.pick, true);
   // A segment being drawn along the line, on the folded pane: from its first
   // end to where a click would put the other.
   const [first] = along?.picks ?? [];

@@ -34,6 +34,9 @@ const index = {
     },
   ],
   images: [],
+  imagesOf: [[]],
+  lines: [[0]],
+  lineOf: [0],
   creasePattern: null,
   folded: null,
 } as unknown as FoldCollapsePieceIndex;

@@ -862,12 +862,16 @@ export function useFoldCanvasVerbs(
       tool: FoldToolState,
       retaking: boolean
     ): FoldHit | null => {
-      // Collapse: the crease under the pointer, on either pane, whatever the
-      // line mode. Its pieces are its own, not the pick index, which is
-      // prepared again for each landing it previews: a click while that
-      // runs still sets a crease.
+      // Collapse: the line under the pointer, on either pane, whatever the
+      // line mode — with the free-point key held, the one piece of it there.
+      // Its pieces are its own, not the pick index, which is prepared again
+      // for each landing it previews: a click while that runs still sets a
+      // crease.
       if (tool.tool === 'collapse')
-        return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
+        return (
+          live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line, freePointHeld()) ??
+          null
+        );
       const { view: shown, picking: drawn } = live.current;
       const index = picked ?? (drawn === undefined ? shown.index : drawn);
       // While a 3D state is on screen, Repeat's axes need no index before a
@@ -1090,7 +1094,7 @@ export function useFoldCanvasVerbs(
         )
           return;
         const tool = state();
-        // Collapse: a click sets the crease to the letter in hand, or lets it go.
+        // Collapse: a click sets the line to the letter in hand, or lets it go.
         if (tool.tool === 'collapse') {
           live.current.preview.creaseCollapse?.pick(hit);
           return;

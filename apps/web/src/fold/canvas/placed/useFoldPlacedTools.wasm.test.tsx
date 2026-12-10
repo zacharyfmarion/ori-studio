@@ -173,6 +173,7 @@ const INKS: FoldCanvasInks = {
     outline: [1, 1, 1, 1],
     selection: [1, 1, 0, 1],
   },
+  creases: { mountain: [1, 0, 0, 1], valley: [0, 0, 1, 1], open: [0, 1, 1, 1] },
 };
 
 interface Mounted {

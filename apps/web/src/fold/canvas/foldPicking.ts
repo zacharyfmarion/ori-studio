@@ -192,6 +192,24 @@ export interface FoldHit {
    * it as they are on its plane, which taking it puts in their place.
    */
   retaken?: readonly FoldPick[];
+  /** With Collapse in hand: what a click sets (`FoldCollapseHit`). */
+  collapse?: FoldCollapseHit;
+}
+
+/**
+ * What a click with Collapse in hand sets
+ * (`implementation-plans/fold-collapse-lines-and-letters.md`): the line
+ * through the piece under the pointer, or with Alt held that piece alone.
+ */
+export interface FoldCollapseHit {
+  /** The piece under the pointer, by its index among the step's pieces. */
+  piece: number;
+  /** Alt held: the piece alone, not its line. */
+  single: boolean;
+  /** The paper under the pointer shows its front, as the letter in hand reads it there. */
+  frontUp: boolean;
+  /** Where the pane draws what the click sets, in the pane's frame: the hover lights these. */
+  lit: readonly (readonly [Point, Point])[];
 }
 
 /**
