@@ -14,9 +14,9 @@
  * - **The count's zero (L6, L13)** is the pose the model had when the count
  *   started, as Fold's window counts from the pose it opened on: when Turn
  *   Model came on, another step opened, Set Upright ran, or the step's camera
- *   came back to its rest pose (Reset, View From Above). The rest pose is no
- *   orient on an Edit-linked step, where the held face's plane is the table,
- *   and its state's home orient on a Fold step.
+ *   came back to its rest pose (Reset). The rest pose is no orient on an
+ *   Edit-linked step, where the held face's plane is the table, and its
+ *   state's home orient on a Fold step.
  * - **A zero turn is the zero itself (L11):** the rest pose's own numbers
  *   when the zero is the rest pose (no orient on an Edit-linked step), the
  *   stored camera's own when it is that camera's pose ({@link poseTurnZero});
@@ -127,10 +127,10 @@ export function poseTurnStart(orient: Mat3 | undefined, step: PoseTurnStep): Pos
  * - The pose on screen's own reading, while the orient is still its own: an
  *   orbit, the view cube's Top, the Other Side, a capture's echo.
  * - Nothing read yet: the count starts there.
- * - The step's stored camera, come from outside the view: Reset or View From
- *   Above bring the rest pose, which reads 0; an undo or a redo brings a pose
- *   the fields read before, with those angles and that zero, or one they never
- *   showed, where the count starts.
+ * - The step's stored camera, come from outside the view: Reset brings the
+ *   rest pose, which reads 0; an undo or a redo brings a pose the fields read
+ *   before, with those angles and that zero, or one they never showed, where
+ *   the count starts.
  * - Otherwise the view's own hand moved the orient (a roll): read from the
  *   zero.
  */

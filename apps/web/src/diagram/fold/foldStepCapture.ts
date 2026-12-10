@@ -82,8 +82,8 @@ export interface FoldStepCaptureRequest {
   /**
    * A view the state names to picture a 3D state from (`foldStateDiagramCamera`),
    * in place of the render's camera, from the render's side: its default
-   * view (Reset Pose) or straight down (View From Above). Absent, the
-   * render's own camera, or the default view for a state newly drawn in 3D.
+   * view, which Reset Pose asks for. Absent, the render's own camera, or the
+   * default view for a state newly drawn in 3D.
    */
   view?: FoldStateView;
 }

@@ -343,11 +343,11 @@ describe('the floor in Pose: where it is not drawn, and upside down (L25)', () =
   }
 
   it('is not drawn from the Other Side, where the eye is under the table, nor from above', () => {
-    // An Edit-linked step: its default, the other side of it, and View From Above (`linkedPose.ts`).
+    // An Edit-linked step: its default, the other side of it, and straight down, as the view cube's Top looks.
     expect(drawnAt(DEFAULT_FOLDED_3D_CAMERA)).not.toBeNull();
     expect(drawnAt(antipodalCamera(DEFAULT_FOLDED_3D_CAMERA))).toBeNull();
     expect(drawnAt({ yaw: 0, pitch: 0, zoom: 1 })).toBeNull();
-    // A Fold step: its default view, its other side, and from above (`foldStepActions.ts`).
+    // A Fold step: its default view, its other side, and its state's top view (`foldStep3dCamera.ts`).
     const scene = standing();
     expect(drawnAt(foldStateDiagramCamera(scene))).not.toBeNull();
     expect(drawnAt(foldStateDiagramCamera(scene, 'default', 'back'))).toBeNull();

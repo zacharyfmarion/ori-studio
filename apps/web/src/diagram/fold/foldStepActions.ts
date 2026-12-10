@@ -310,15 +310,14 @@ async function poseAs(
 }
 
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */
-export type FoldStep3dPoseVerb = 'turn-over' | 'view-top' | 'reset' | 'spread-layers';
+export type FoldStep3dPoseVerb = 'turn-over' | 'reset' | 'spread-layers';
 
 /**
  * A Fold step's 3D render posed by `verb`, and the view its state names to
  * turn it to, when the verb is one: seen from the other side — the eye
- * opposite, the side named the other — from straight above on the side it
- * shows, or back to the state's default view from the front (Reset Pose,
- * which keeps its spread, as a linked pattern's does); its layers spread at
- * the spatial default, or not.
+ * opposite, the side named the other — or back to the state's default view
+ * from the front (Reset Pose, which keeps its spread, as a linked pattern's
+ * does); its layers spread at the spatial default, or not.
  */
 export function posedFold3dRender(
   render: Extract<DiagramCpRender, { mode: 'folded-3d' }>,
@@ -333,8 +332,6 @@ export function posedFold3dRender(
           side: render.side === 'back' ? 'front' : 'back',
         },
       };
-    case 'view-top':
-      return { render, view: 'top' };
     case 'reset':
       return { render: { ...render, side: 'front' }, view: 'default' };
     case 'spread-layers': {

@@ -340,11 +340,12 @@ const poseAngles = () =>
  * its starting pose already; then until it is, and the view quiet. Its button
  * is held there, and also while a capture of the step runs (which its
  * tooltip, not the page, tells apart), as every verb that changes the picture
- * is. View From Above is held only then on a 3D step, so it says which.
+ * is. View From the Other Side is held only then on a 3D step, so it says
+ * which.
  */
 const resetPose = async () => {
   const reset = page.locator('button[aria-label="Reset Pose"]');
-  const capturing = page.locator('button[aria-label="View From Above"]');
+  const capturing = page.locator('button[aria-label="View From the Other Side"]');
   const held = async (button) => (await button.getAttribute('aria-disabled')) === 'true';
   let pressed = false;
   for (let i = 0; i < 240; i++) {

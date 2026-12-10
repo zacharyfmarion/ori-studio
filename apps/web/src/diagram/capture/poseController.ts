@@ -178,7 +178,6 @@ const TRACKED: Record<TrackedPoseVerb, TrackedPoseAction> = {
   'turn-over': 'turn_over',
   'next-solution': 'next_solution',
   'previous-solution': 'previous_solution',
-  'view-top': 'view_top',
   reset: 'reset',
   orbit: 'orbit',
   'spread-presentation': 'spread_presentation',

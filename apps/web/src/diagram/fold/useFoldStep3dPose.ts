@@ -41,9 +41,9 @@ import {
  * (`DiagramPose3dView`) draws the state Fold's session holds, an orbit
  * captures the camera once the view rests with no drag held (one undo step
  * per drag, however often it pauses: `settledTask`), a new press stops a
- * capture still running, and the toolbar's verbs — the other side, from
- * above, Set Upright, Spread Layers and Reset Pose — each capture it again
- * from the state. Turn Model puts Fold's rings up on its model, which turn it
+ * capture still running, and the toolbar's verbs — the other side, Set
+ * Upright, Spread Layers and Reset Pose — each capture it again from the
+ * state. Turn Model puts Fold's rings up on its model, which turn it
  * from the state's default view (`rest`), each turn resting as an orbit does.
  * Its spread's Amount is the Step pane's slider, captured when it is let go.
  * None changes the link's status: a pose is not an edit upstream.
@@ -217,12 +217,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
         setTurnModel: (on) => useWorkspaceStore.getState().setDiagramPoseTurnModel(on),
         pose: (verb) => {
           queue.cancel();
-          if (
-            verb === 'turn-over' ||
-            verb === 'view-top' ||
-            verb === 'reset' ||
-            verb === 'spread-layers'
-          ) {
+          if (verb === 'turn-over' || verb === 'reset' || verb === 'spread-layers') {
             void poseDiagramFoldStep3d(id, verb);
           }
         },

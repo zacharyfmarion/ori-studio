@@ -437,10 +437,10 @@ export type DiagramArrowShapeGesture =
 /**
  * A pose verb: on an uploaded picture (rotate, flip, reset), or on a linked one
  * (show it as its crease pattern, folded or simulated, turn it over, step to
- * another layer order, look from a named side, orbit the 3D view, bring
- * Pose's simulator to rest at a fold % and camera, or spread a flat fold's
- * layers: on, off, the other kind, another amount or direction, or an affine
- * spread's other layer held still, skew or axis; or put a crease pattern's
+ * another layer order, orbit the 3D view, bring Pose's simulator to rest at
+ * a fold % and camera, or spread a flat fold's layers: on, off, the other
+ * kind, another amount or direction, or an affine spread's other layer held
+ * still, skew or axis; or put a crease pattern's
  * paper on the colour of one side, or flip its creases on its back; or turn
  * a 3D model on Turn Model's rings or by its angles, `turn_model`).
  */
@@ -458,7 +458,7 @@ export type DiagramPoseAction =
   | 'next_solution'
   | 'previous_solution'
   | 'choose_way'
-  | 'view_top'
+  // `view_top` until 2026-12-09, when Pose dropped View From Above: retired, never sent again.
   | 'orbit'
   // A 3D picture's camera captured with a turn of Turn Model's in it: said how by `input`.
   | 'turn_model'

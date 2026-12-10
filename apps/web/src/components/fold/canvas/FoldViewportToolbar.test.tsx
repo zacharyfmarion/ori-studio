@@ -1,10 +1,9 @@
+import { ArrowDownToDot } from 'lucide-react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n';
-import { buildDiagramLinkedPoseActions } from '../../../diagram/actions/diagramLinkedPoseActions';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
-import { DiagramLinkedPoseControls } from '../../diagram/DiagramLinkedPoseControls';
 import { TooltipProvider } from '../../ui/Tooltip';
 import { FoldViewportToolbar } from './FoldViewportToolbar';
 
@@ -64,9 +63,10 @@ const shapes = (svg: Element | null | undefined) =>
   [...(svg?.children ?? [])].map((shape) => shape.outerHTML);
 
 describe('FoldViewportToolbar', () => {
-  // One concept, one mark (L15): Fold's Top view wears the mark the Pose draws for View From Above
-  // (`DiagramLinkedPoseControls`), the one change from main's row; Fold's sink tools keep their arrows.
-  it('draws Top view in the 3D view menu with the Pose’s View From Above mark', () => {
+  // The mark L15 gave Top view, an arrow down to a point, the one change from main's row. Pose's View
+  // From Above wore it too until Pose dropped that verb (pose-floor-rotation, QA round 3); Fold's
+  // sink tools keep their arrows.
+  it('draws Top view in the 3D view menu with an arrow down to a point', () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     const verbs = {
@@ -76,15 +76,6 @@ describe('FoldViewportToolbar', () => {
       facePaper: vi.fn(() => true),
     };
     const t = i18n.t.bind(i18n);
-    const fromAbove = buildDiagramLinkedPoseActions(
-      {
-        render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } },
-        readOnly: false,
-        busy: false,
-        solutions: null,
-      },
-      { t, pose: vi.fn() }
-    ).filter((action) => action.id === 'view-top');
     act(() =>
       root!.render(
         <TooltipProvider>
@@ -95,8 +86,8 @@ describe('FoldViewportToolbar', () => {
             onDisplay={vi.fn()}
             views={foldViewActions(t, verbs)}
           />
-          <div data-pose="">
-            <DiagramLinkedPoseControls actions={fromAbove} keep={(run) => run()} />
+          <div data-mark="">
+            <ArrowDownToDot size={14} />
           </div>
         </TooltipProvider>
       )
@@ -105,7 +96,7 @@ describe('FoldViewportToolbar', () => {
     const row = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(
       (item) => item.textContent === 'Top view'
     );
-    const mark = shapes(host.querySelector('[data-pose] button[aria-label="View From Above"] svg'));
+    const mark = shapes(host.querySelector('[data-mark] svg'));
     expect(mark.length).toBeGreaterThan(0);
     expect(shapes(row?.querySelector('[data-menu-icon] svg'))).toEqual(mark);
     press(row ?? null);

@@ -1533,10 +1533,8 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
     ]);
     // A Pose verb: the controller's session folds it again, in the same order.
     const controller = createPoseController(stepId, listener());
-    await controller.run({ verb: 'view-top' });
-    expect(render(stepId)).toMatchObject({
-      render: { mode: 'folded-3d', camera: { yaw: 0, pitch: 0 } },
-    });
+    await controller.run({ verb: 'turn-over' });
+    expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d', side: 'back' } });
     expect(runtime.fold3dWithOrder).toHaveBeenCalledTimes(2);
     expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[1]![1]).toEqual(order);
     expect(runtime.fold3d).not.toHaveBeenCalled();
@@ -1554,7 +1552,7 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       hold: followSheetHold(render(stepId) as DiagramCpSource),
     });
     const controller = createPoseController(stepId, listener());
-    await controller.run({ verb: 'view-top' });
+    await controller.run({ verb: 'turn-over' });
     expect(runtime.fold3d).toHaveBeenCalledTimes(2);
     expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
     controller.dispose();

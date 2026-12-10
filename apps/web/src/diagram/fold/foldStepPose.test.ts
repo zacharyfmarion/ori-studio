@@ -42,11 +42,7 @@ describe('a Fold step’s 3D picture posed (fold-3d-folds plan, Phase 4)', () =>
     expect(posedFold3dRender(turned.render, 'turn-over').render.side).toBe('front');
   });
 
-  it('turns from above, or back to the state’s default view from the front, by a view only its state can say', () => {
-    expect(posedFold3dRender({ ...SPATIAL, side: 'back' }, 'view-top')).toEqual({
-      render: { ...SPATIAL, side: 'back' },
-      view: 'top',
-    });
+  it('turns back to the state’s default view from the front, by a view only its state can say', () => {
     const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
     // Reset keeps its spread, as a linked pattern's does.
     expect(posedFold3dRender({ ...SPATIAL, side: 'back', spread }, 'reset')).toEqual({

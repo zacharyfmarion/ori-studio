@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import {
   buildDiagramLinkedPoseActions,
@@ -64,15 +65,24 @@ describe('the linked pose verbs', () => {
     ]);
     expect(
       ids({ render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' } })
-    ).toEqual([
-      ...modes,
-      'turn-over',
-      'view-top',
-      'set-upright',
-      'turn-model',
-      'spread-layers',
-      'reset',
-    ]);
+    ).toEqual([...modes, 'turn-over', 'set-upright', 'turn-model', 'spread-layers', 'reset']);
+    // A flat fold spread in Perspective 3D: its live view's verbs, the flat ones' turns gone.
+    expect(
+      ids({
+        render: {
+          mode: 'folded-flat',
+          side: 'front',
+          rotationDeg: 0,
+          foldCase: 1,
+          spread: DEFAULT_CONNECTED_SPREAD,
+          presentation: {
+            kind: 'perspective',
+            camera: DEFAULT_FOLDED_3D_CAMERA,
+            orderSide: 'front',
+          },
+        },
+      })
+    ).toEqual([...modes, 'turn-over', 'set-upright', 'spread-layers', 'reset']);
     // A simulation is posed in its own viewport (Pose's transport); here, how it is shown and which way is up.
     expect(
       ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })

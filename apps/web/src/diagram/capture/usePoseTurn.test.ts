@@ -180,7 +180,7 @@ const lastOf = (view: Mounted) => view.reported.at(-1)!;
 
 /**
  * The step stores `camera` from outside the view — a capture's echo, an undo
- * or a redo, Reset, View From Above — and the view shows it, as
+ * or a redo, Reset, the Other Side — and the view shows it, as
  * `DiagramPose3dView` pushes every new stored camera.
  */
 function arrive(view: Mounted, camera: FoldedFigureCamera): void {
@@ -559,12 +559,9 @@ describe('the pose verbs with Turn Model on (L13)', () => {
     }
   });
 
-  it('starts the count at the rest pose on Reset and View From Above, an Edit-linked step’s and a Fold step’s', () => {
+  it('starts the count at the rest pose on Reset, an Edit-linked step’s and a Fold step’s', () => {
     const linked = turned(undefined, TURNED);
     arrive(linked, defaultCaptureCamera('front'));
-    expect(linked.source.turn()).toEqual(TURN_NONE);
-    linked.source.setRing('spin', 30);
-    arrive(linked, { yaw: 0, pitch: 0, zoom: 1 });
     expect(linked.source.turn()).toEqual(TURN_NONE);
     linked.source.dispose();
 
@@ -574,9 +571,6 @@ describe('the pose verbs with Turn Model on (L13)', () => {
     };
     const fold = turned(FOLD_HOME.orient, foldTurned);
     arrive(fold, FOLD_HOME);
-    expect(fold.source.turn()).toEqual(TURN_NONE);
-    fold.source.setRing('spin', 30);
-    arrive(fold, foldStateDiagramCamera(standing(), 'top'));
     expect(fold.source.turn()).toEqual(TURN_NONE);
     fold.source.dispose();
   });

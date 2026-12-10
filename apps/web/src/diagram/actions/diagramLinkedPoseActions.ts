@@ -42,10 +42,10 @@ import {
  *   a mirror axis — step to another layer order, and spread its layers apart
  *   (Phase 13) — on or off here; its kind (by depth or affine) and settings
  *   are the Step pane's ({@link buildDiagramSpreadControls}).
- * - **Folded, in 3D:** look from the other side, or from straight above, set
- *   which way is up, and turn the model on Fold's rings (Turn Model); the
- *   view itself is dragged in the picture. Spread Layers is there too, held,
- *   saying it needs a flat fold.
+ * - **Folded, in 3D:** look from the other side, set which way is up, and
+ *   turn the model on Fold's rings (Turn Model); the view itself is dragged
+ *   in the picture, or turned by its view cube, whose Top looks straight
+ *   down. Spread Layers is there too, held, saying it needs a flat fold.
  * - **Simulated:** set which way is up; the simulator's transport folds it,
  *   and the view is dragged as the 3D one is.
  *
@@ -65,7 +65,6 @@ export type DiagramLinkedPoseActionId =
   | 'turn-over'
   | 'previous-solution'
   | 'next-solution'
-  | 'view-top'
   | 'set-upright'
   | 'turn-model'
   | 'spread-layers'
@@ -429,7 +428,6 @@ export function buildDiagramLinkedPoseActions(
         return [
           ...modes,
           action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side')),
-          action('view-top', t('panels:diagram.pose.viewTop', 'View From Above')),
           setUpright,
           spreadLayers,
           reset,
@@ -467,7 +465,6 @@ export function buildDiagramLinkedPoseActions(
       return [
         ...modes,
         action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side')),
-        action('view-top', t('panels:diagram.pose.viewTop', 'View From Above')),
         setUpright,
         turnModel,
         spreadLayers,

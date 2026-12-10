@@ -24,8 +24,8 @@
  * - **The count** starts at 0 at the pose on screen, the model unmoved, as
  *   Fold's window counts from the pose it opened on (L13): when Turn Model
  *   comes on, when another step opens, and when Set Upright runs (`restart`).
- *   Reset and View From Above bring the step's rest pose, where it starts
- *   again too. An orbit, the view cube's Top and the Other Side keep it.
+ *   Reset brings the step's rest pose, where it starts again too. An orbit,
+ *   the view cube's Top and the Other Side keep it.
  * - **The angles shown** are the memo's (`poseTurnRead`, L12): the pose on
  *   screen keeps its angles while the orient is still its own; an undo or a
  *   redo reads the angles a stored camera last showed, and the zero then, or

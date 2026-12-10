@@ -208,7 +208,7 @@ describe('poseTurnRead: the memo (L12, L13)', () => {
   it.each(RESTS)(
     'reads 0 at the rest pose the stored camera comes back to, whatever it read there before, on %s',
     (_, rest) => {
-      // Once read at 45° from another zero: Reset and View From Above still read 0 there, the rest pose the zero.
+      // Once read at 45° from another zero: Reset still reads 0 there, the rest pose the zero.
       const elsewhere = poseTurnOrient({ frontBack: 0, leftRight: 0, spin: -45 }, rest);
       const there = {
         orient: rest,
