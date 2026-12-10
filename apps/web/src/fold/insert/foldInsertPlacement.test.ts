@@ -284,17 +284,22 @@ describe('foldPlacementNotice', () => {
     new Map(),
     FOLD_PENDING_NODE
   );
-  /** The notice where a precrease can go in, the folder having chosen `precrease`; `null` where it cannot. */
+  /**
+   * The notice where a precrease can go in, the folder having chosen
+   * `precrease`; `null` where it cannot. An insert folds 3 steps again
+   * unless a case says otherwise: the turn and steps 2 and 3.
+   */
   const notice = (input: Partial<FoldPlacementNoticeInput>) =>
     foldPlacementNotice({
       entries,
       cursor: 1,
       pending: undefined,
       precrease: 'insert',
+      refolds: 3,
       ...input,
     });
-  /** At step 1 of 3, where the next step takes 2; steps 2 and 3 come after it. */
-  const AT_STEP_1 = { at: 1, total: 3, next: 2, later: [2, 3] };
+  /** At step 1 of 3, where the next step takes 2; steps 2 and 3 come after it, and 3 steps fold again. */
+  const AT_STEP_1 = { at: 1, total: 3, next: 2, later: [2, 3], refolds: 3 };
 
   it('says nothing at the tip, nor for a step rebuilt in place', () => {
     expect(notice({ cursor: 4 })).toBeNull();
@@ -307,6 +312,12 @@ describe('foldPlacementNotice', () => {
   it('says where the step being folded goes: in before the next step, or on a new branch', () => {
     expect(notice({ pending: 'insert' })).toEqual({ kind: 'insert', ...AT_STEP_1 });
     expect(notice({ pending: 'branch' })).toEqual({ kind: 'branch', ...AT_STEP_1 });
+    // The refold's own count, which takes in steps on other branches the path does not show.
+    expect(notice({ pending: 'insert', refolds: 7 })).toEqual({
+      kind: 'insert',
+      ...AT_STEP_1,
+      refolds: 7,
+    });
   });
 
   it('says both ways with no fold in hand, where a precrease could go in', () => {
@@ -317,6 +328,7 @@ describe('foldPlacementNotice', () => {
       total: 3,
       next: 1,
       later: [1, 2, 3],
+      refolds: 3,
     });
     // At a turn, the step before it is the one the pane is at.
     expect(notice({ cursor: 2 })).toEqual({ kind: 'insertAny', ...AT_STEP_1 });
@@ -330,6 +342,7 @@ describe('foldPlacementNotice', () => {
       total: 3,
       next: 1,
       later: [1, 2, 3],
+      refolds: 3,
     });
   });
 

@@ -497,7 +497,7 @@ describe('FoldStepPane', () => {
     render({
       step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'insert', ...at, later: [3, 4, 5] },
+      placement: { kind: 'insert', ...at, later: [3, 4, 5], refolds: 3 },
     });
     expect(notices()).toEqual([
       'You are at step 2 of 5: this crease goes in as step 3, and the 3 steps after it fold again on top of it.',
@@ -505,7 +505,7 @@ describe('FoldStepPane', () => {
     render({
       step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'branch', ...at, later: [3, 4, 5] },
+      placement: { kind: 'branch', ...at, later: [3, 4, 5], refolds: 3 },
     });
     expect(notices()).toEqual([
       'You are at step 2 of 5: folding here starts a new branch. Steps 3–5 stay on the branch they are on.',
@@ -513,7 +513,14 @@ describe('FoldStepPane', () => {
     render({
       step: null,
       startSide: 'front',
-      placement: { kind: 'insertAny', at: 0, total: 5, next: 1, later: [1, 2, 3, 4, 5] },
+      placement: {
+        kind: 'insertAny',
+        at: 0,
+        total: 5,
+        next: 1,
+        later: [1, 2, 3, 4, 5],
+        refolds: 5,
+      },
     });
     expect(notices()).toEqual([
       'You are at the flat sheet: a precrease here goes in before step 1. Any other fold starts a new branch.',
@@ -524,13 +531,13 @@ describe('FoldStepPane', () => {
     render({
       step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'branch', at: 2, total: 5, next: 3, later: [] },
+      placement: { kind: 'branch', at: 2, total: 5, next: 3, later: [], refolds: 3 },
     });
     expect(notices()).toEqual(['You are at step 2 of 5: folding here starts a new branch.']);
     render({
       step: null,
       startSide: 'front',
-      placement: { kind: 'branch', at: 0, total: 5, next: 1, later: [] },
+      placement: { kind: 'branch', at: 0, total: 5, next: 1, later: [], refolds: 5 },
     });
     expect(notices()).toEqual(['You are at the flat sheet: folding here starts a new branch.']);
   });

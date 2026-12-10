@@ -299,6 +299,13 @@ export interface FoldPlacementNotice {
    * Insert.
    */
   later: readonly number[];
+  /**
+   * How many steps an insert here folds again ({@link foldInsertRefoldCount}):
+   * every step under the next one, turns and other branches included. The
+   * commit counts to it while they refold ("Refolding 3 of 19"), so the pane
+   * says the same number.
+   */
+  refolds: number;
 }
 
 export interface FoldPlacementNoticeInput {
@@ -318,6 +325,8 @@ export interface FoldPlacementNoticeInput {
    * does, a precrease's too.
    */
   precrease: FoldInsertChoice | null;
+  /** How many steps an insert after the step on screen folds again ({@link foldInsertRefoldCount}). */
+  refolds: number;
 }
 
 /** The Step pane's {@link FoldPlacementNotice}, or null where it has nothing to say: at the tip, or for a rebuild. */
@@ -326,11 +335,12 @@ export function foldPlacementNotice({
   cursor,
   pending,
   precrease,
+  refolds,
 }: FoldPlacementNoticeInput): FoldPlacementNotice | null {
   if (cursor >= entries.length - 1) return null;
   if (pending === null || pending === 'append' || pending === 'replace') return null;
   const next = foldNextStepNumber(entries, cursor);
-  const position = { at: next - 1, total: foldedStepCount(entries), next };
+  const position = { at: next - 1, total: foldedStepCount(entries), next, refolds };
   const later = entries.slice(cursor + 1).flatMap((entry) => entry.number ?? []);
   const insertable = precrease !== null;
   if (pending === 'insert') return { kind: 'insert', ...position, later };

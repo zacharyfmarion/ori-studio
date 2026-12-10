@@ -44,6 +44,8 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   // The Insert | New branch row's choice, where a precrease can go in: with no step being folded,
   // New branch chosen is what every fold here does.
   const precrease = view.insert.choice?.value ?? null;
+  // How many steps an insert here folds again: the number the commit counts to while they refold.
+  const refolds = view.insert.total;
   const entry = entries[cursor];
   const summarised = useFoldStateQuery(
     entry?.id ? entry.session.state : null,
@@ -98,6 +100,7 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
         cursor,
         pending: pending ? pending.placement : undefined,
         precrease,
+        refolds,
       }),
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled
@@ -124,5 +127,6 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     pendingSummary,
     readOnly,
     precrease,
+    refolds,
   ]);
 }
