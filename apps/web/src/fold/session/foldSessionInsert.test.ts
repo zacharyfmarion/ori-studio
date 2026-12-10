@@ -7,6 +7,7 @@
  * writes; and the outcomes that write nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WasmErrorEnvelope } from '../../engine/types';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import {
@@ -17,13 +18,15 @@ import {
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type {
   FoldLockedStep,
+  FoldOp,
   FoldPrecreaseOp,
   FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import { setFoldStepNote } from '../document/foldSequenceEdits';
-import { createFoldSession, type FoldSession } from './foldSession';
+import { createFoldSession, type FoldLandedStep, type FoldSession } from './foldSession';
 import {
   fakeFoldEngine,
+  fakeFoldFingerprint,
   foldOpLabel,
   inProcessFoldRuntime,
   memoryFoldDocument,
@@ -84,14 +87,27 @@ function setup({
   document = straight(),
   cursor = 'a',
   engine = {},
+  reportError,
+  linger,
 }: {
   document?: FoldSequenceDocument;
   cursor?: string | null;
   engine?: FakeFoldEngineOptions;
+  reportError?: (error: WasmErrorEnvelope) => void;
+  linger?: number;
 } = {}) {
   const engines: FakeFoldEngine[] = [];
+  /** Each engine's releases of a state it did not hold: one of an engine that has gone, or released twice. */
+  const strays = new Map<FakeFoldEngine, number[]>();
   const runtime = inProcessFoldRuntime(() => {
     const made = fakeFoldEngine({ flatPoses: true, ...engine });
+    const released: number[] = [];
+    const release = made.release.bind(made);
+    made.release = (states) => {
+      released.push(...states.filter((state) => made.trail(state) === undefined));
+      return release(states);
+    };
+    strays.set(made, released);
     engines.push(made);
     return made;
   });
@@ -99,7 +115,7 @@ function setup({
     held: { document, readOnlyRaw: null },
     reader: readerOn(document, cursor),
   });
-  const session = createFoldSession({ document: source, runtime });
+  const session = createFoldSession({ document: source, runtime, reportError, linger });
   sessions.push(session);
   const snapshot = () => session.store.getState();
   /** The engine answering now. */
@@ -111,6 +127,9 @@ function setup({
     source,
     snapshot,
     engine: engineNow,
+    /** Every engine made so far, the first one first. */
+    engines: () => [...engines],
+    strays: (made: FakeFoldEngine) => strays.get(made) ?? [],
     statuses: () =>
       Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status])),
     /** The labels of the steps that landed step `id`'s state on screen; none for no state. */
@@ -289,6 +308,31 @@ describe('insertStep', () => {
     expect(log.indexOf('step:precrease')).toBeGreaterThan(log.indexOf('step:valley@0.75'));
   });
 
+  it('is idle while it waits for the replay, yet busy for a commit and stopped by cancelInsert', async () => {
+    const t = setup();
+    t.session.retain();
+    // The replay has only been asked for, and folds no further until the engine answers.
+    t.runtime.hold();
+    const inserting = t.session.insertStep(CREASE);
+    await settle();
+    expect(t.snapshot().progress.done).toBe(false);
+    expect(t.snapshot().insert).toEqual({ status: 'idle' });
+    await expect(t.session.commitStep(valleyAt(0.9))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'busy',
+    });
+    expect(t.session.cancelInsert()).toBe(true);
+
+    await t.runtime.open();
+    await expect(inserting).resolves.toEqual({
+      status: 'cancelled',
+      by: 'user',
+      during: 'refolding',
+    });
+    expect(steps(t.engine())).not.toContain('step:precrease');
+    expect(t.source.inserts).toHaveLength(0);
+  });
+
   it('never shows the refolded states at the old paths when the insert is undone at once', async () => {
     const t = setup();
     t.session.retain();
@@ -415,7 +459,14 @@ describe('insertStep: the review', () => {
 });
 
 describe('insertStep: stopped before it writes', () => {
-  const STOPS: { what: string; by: 'user' | 'change' | 'engine'; act: (t: Setup) => void }[] = [
+  const STOPS: {
+    what: string;
+    by: 'user' | 'change' | 'engine';
+    /** The session's linger, for a stop that keeps the engine a while. */
+    linger?: number;
+    /** `release` lets go of the surface's hold on the session. */
+    act: (t: Setup, release: () => void) => void;
+  }[] = [
     {
       what: 'a change to the document',
       by: 'change',
@@ -432,28 +483,40 @@ describe('insertStep: stopped before it writes', () => {
     { what: 'a new load', by: 'change', act: (t) => t.source.set({ loadId: 2 }) },
     { what: 'the engine going', by: 'engine', act: (t) => t.runtime.lose('crashed') },
     { what: 'dispose', by: 'engine', act: (t) => t.session.dispose() },
+    { what: 'the last surface letting go', by: 'engine', act: (_t, release) => release() },
+    {
+      what: 'the last surface letting go, the engine kept a while',
+      by: 'engine',
+      linger: 60_000,
+      act: (_t, release) => release(),
+    },
     { what: 'cancelInsert', by: 'user', act: (t) => void t.session.cancelInsert() },
   ];
 
   describe.each(['refolding', 'review'] as const)('during %s', (during) => {
-    it.each(STOPS)('stops on $what', async ({ by, act }) => {
-      const t = setup({ engine: during === 'review' ? { refuse: BREAKS_C } : {} });
-      t.session.retain();
+    it.each(STOPS)('stops on $what', async ({ by, linger, act }) => {
+      const t = setup({ engine: during === 'review' ? { refuse: BREAKS_C } : {}, linger });
+      const release = t.session.retain();
       await settle();
       const live = t.engine().live();
       if (during === 'refolding') holdWhenRefolding(t);
 
       const inserting = t.session.insertStep(CREASE);
       await until(t.session, during);
-      act(t);
+      act(t, release);
       await t.runtime.open();
       await expect(inserting).resolves.toEqual({ status: 'cancelled', by, during });
       expect(t.source.inserts).toHaveLength(0);
       expect(t.snapshot().insert).toEqual({ status: 'idle' });
-      // Every state it landed went back, X's and the refold's, to an engine still there.
-      if (by === 'engine') return;
+
       await settle();
+      // Every state it landed went back, X's and the refold's, to the engine that held it when
+      // that engine is still there, and once; an engine started since is told of none of them.
       expect(liveTrails(t.engine()).filter((trail) => trail.includes('precrease'))).toEqual([]);
+      for (const engine of t.engines()) expect(t.strays(engine)).toEqual([]);
+      for (const node of t.snapshot().nodes.values()) {
+        if (node.state) expect(t.engine().trail(node.state.id)).toBeDefined();
+      }
       if (by === 'user') expect(t.engine().live()).toBe(live);
     });
   });
@@ -480,26 +543,116 @@ describe('insertStep: stopped before it writes', () => {
     expect(t.engine().trail(preview.state.id)).toEqual([SHEET, 'valley@0.5', 'precrease']);
   });
 
-  it('is busy for a commit or another insert while it runs', async () => {
-    const t = setup();
+  it('stops, and reports nothing, when a query finds a state gone and the session lands every state again', async () => {
+    const reportError = vi.fn();
+    const t = setup({ reportError });
     t.session.retain();
     await settle();
     holdWhenRefolding(t);
 
     const inserting = t.session.insertStep(CREASE);
     await until(t.session, 'refolding');
-    await expect(t.session.commitStep(valleyAt(0.9))).resolves.toEqual({
-      status: 'unavailable',
-      reason: 'busy',
+    // A surface asks about a state the engine says it does not hold (`reland`).
+    const gone = { code: 'unknown_state', message: 'no state' };
+    const asked = t.session.withState(t.snapshot().nodes.get('a')!.state!, () =>
+      Promise.reject(gone)
+    );
+    await t.runtime.open();
+    await expect(asked).resolves.toEqual({ status: 'unavailable', reason: 'no-state' });
+    await expect(inserting).resolves.toEqual({
+      status: 'cancelled',
+      by: 'engine',
+      during: 'refolding',
     });
-    await expect(t.session.insertStep(CREASE)).resolves.toEqual({
-      status: 'unavailable',
-      reason: 'busy',
-    });
+    expect(reportError).not.toHaveBeenCalled();
+    expect(t.source.inserts).toHaveLength(0);
+
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
+    expect(liveTrails(t.engine()).filter((trail) => trail.includes('precrease'))).toEqual([]);
+  });
+
+  it('is busy for a commit or another insert while it runs', async () => {
+    const t = setup();
+    t.session.retain();
+    await settle();
+    // A step another tool landed after the step on screen, to commit as it landed.
+    const a = t.snapshot().nodes.get('a')!.state!;
+    const answer = t.engine().step(a.id, valleyAt(0.9));
+    if (answer.status !== 'ok') throw new Error(answer.refusal.code);
+    const landed: FoldLandedStep = {
+      state: { generation: a.generation, id: answer.state },
+      parent: a,
+      op: valleyAt(0.9),
+      fingerprint: answer.fingerprint,
+      summary: answer.summary,
+    };
+    holdWhenRefolding(t);
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'refolding');
+    const busy = { status: 'unavailable', reason: 'busy' };
+    await expect(t.session.commitStep(valleyAt(0.9))).resolves.toEqual(busy);
+    await expect(t.session.commitLanded(landed)).resolves.toEqual(busy);
+    await expect(t.session.insertStep(CREASE)).resolves.toEqual(busy);
     await t.runtime.open();
     expect((await inserting).status).toBe('inserted');
+    // The step it would not commit is let go.
+    expect(t.engine().trail(answer.state)).toBeUndefined();
     expect((await t.session.commitStep(valleyAt(0.9))).status).toBe('committed');
   });
+
+  it.each([
+    { x: 'the preview’s', previewed: true },
+    { x: 'its own', previewed: false },
+  ])(
+    'drops what it published and gives back $x X when the refold finds a step it cannot write',
+    async ({ previewed }) => {
+      // c as a tool might have handed it over, with a key the file does not write: pinned at
+      // its state, it is re-pinned on top of X, and that re-pin the file would not keep.
+      const unkept = { ...valleyAt(0.75), closure: 'refuse' } as unknown as FoldOp;
+      const document = sequenceOf([
+        step('a', null, valleyAt(0.5)),
+        step('b', 'a', valleyAt(0.25)),
+        step('c', 'b', unkept, {
+          expect: fakeFoldFingerprint([SHEET, 'valley@0.5', 'valley@0.25', 'valley@0.75']),
+        }),
+      ]);
+      const t = setup({ document });
+      t.session.retain();
+      await settle();
+      expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
+      const preview = previewed ? await t.session.preview(CREASE) : null;
+      if (preview && preview.status !== 'landed') throw new Error(preview.status);
+      await settle();
+      const live = t.engine().live();
+      const published: string[][] = [];
+      t.session.store.subscribe(({ insert }) => {
+        if (insert.status !== 'idle') published.push([...insert.nodes.keys()]);
+      });
+
+      await expect(t.session.insertStep(CREASE)).resolves.toEqual({
+        status: 'blocked',
+        code: 'insert_not_insertable',
+      });
+      // b was shown refolded before c was reached; it goes with the insert.
+      expect(published.at(-1)).toEqual(['b']);
+      expect(t.snapshot().insert).toEqual({ status: 'idle' });
+      expect(t.source.inserts).toHaveLength(0);
+
+      await settle();
+      // Nothing the insert landed is left but the preview's X, still on screen.
+      expect(t.engine().live()).toBe(live);
+      expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
+      if (preview?.status !== 'landed') return;
+      expect(t.snapshot().pending).toMatchObject({ status: 'landed', state: preview.state });
+      // Given back, not kept: the tool letting go of its preview lets go of X.
+      t.session.cancel();
+      await settle();
+      expect(t.engine().trail(preview.state.id)).toBeUndefined();
+      expect(t.engine().live()).toBe(live - 1);
+    }
+  );
 });
 
 describe('insertStep: nothing written', () => {

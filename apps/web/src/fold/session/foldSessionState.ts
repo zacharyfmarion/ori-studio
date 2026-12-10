@@ -234,7 +234,11 @@ export interface FoldSessionSnapshot {
   readonly progress: FoldSessionProgress;
   readonly pending: FoldPendingStep;
   readonly analysis: FoldPendingAnalysis;
-  /** The insert under way (D5: one at a time): the refold, then its review; idle for none. */
+  /**
+   * The insert under way (D5: one at a time): the refold, then its review.
+   * Idle for none, and also while an insert waits for the replay to settle
+   * and lands its step, before there is a refold to show (`insertStep`).
+   */
   readonly insert: FoldInsertProgress;
   /** Why the replay stopped short, when a re-replay cannot help; the next change or a retry tries again. */
   readonly error: WasmErrorEnvelope | null;

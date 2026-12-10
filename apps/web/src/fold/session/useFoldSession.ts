@@ -40,7 +40,15 @@ export interface FoldSessionSurface {
   pending: FoldPendingStep;
   /** What a fold along the tool's line would move. */
   analysis: FoldPendingAnalysis;
-  /** The insert under way — refolding, then in review — or idle. */
+  /**
+   * The insert under way — refolding, then in review — or idle. It leaves
+   * idle only once the inserted step has landed: while
+   * {@link FoldSessionSurface.insertStep} waits for the replay to settle and
+   * lands that step it is still idle, though commits are already answered
+   * busy and {@link FoldSessionSurface.cancelInsert} already stops it. A
+   * surface that shows the insert from the click on tracks insertStep's
+   * promise for that window.
+   */
   insert: FoldInsertProgress;
   /** Why the replay stopped short, if it did; {@link FoldSessionSurface.retry} tries again. */
   error: WasmErrorEnvelope | null;

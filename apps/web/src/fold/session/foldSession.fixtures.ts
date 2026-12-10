@@ -172,7 +172,8 @@ function notFaked(call: string): never {
   throw { code: 'not_faked', message: `the fake fold engine has no ${call}` };
 }
 
-const fingerprintOf = (trail: readonly string[]) =>
+/** The fingerprint of the fake's state that `trail` lands: what a step's `expect` names. */
+export const fakeFoldFingerprint = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
 /** The flat unit square, one face lying on the table, as `poses` gives it after `trail`. */
@@ -285,7 +286,7 @@ export function fakeFoldEngine({
         status: 'ok',
         state: land(trail),
         summary: summaryOf(trail),
-        fingerprint: fingerprintOf(trail),
+        fingerprint: fakeFoldFingerprint(trail),
       };
     },
 
@@ -305,7 +306,7 @@ export function fakeFoldEngine({
       log.push(`step:${foldOpLabel(op)}`);
       const landed = apply(state, op);
       return landed.status === 'ok'
-        ? { ...landed, fingerprint: fingerprintOf(held(landed.state)) }
+        ? { ...landed, fingerprint: fakeFoldFingerprint(held(landed.state)) }
         : landed;
     },
 
@@ -318,7 +319,7 @@ export function fakeFoldEngine({
         state: land(trail),
         report: null,
         summary: summaryOf(trail),
-        fingerprint: fingerprintOf(trail),
+        fingerprint: fakeFoldFingerprint(trail),
       };
     },
 
@@ -329,7 +330,7 @@ export function fakeFoldEngine({
 
     fingerprint(state) {
       log.push('fingerprint');
-      return fingerprintOf(held(state));
+      return fakeFoldFingerprint(held(state));
     },
 
     release(handles) {

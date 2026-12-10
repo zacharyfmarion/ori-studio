@@ -391,11 +391,14 @@ export interface FoldSession {
    * step on the path, folding every step after it again (Insert, D1): the
    * snapshot's `insert` says how far it has come. It waits for the replay of
    * the shown sequence to settle first, and takes the preview's state when
-   * the preview landed this step. When the refold changes anything the
+   * the preview landed this step; `insert` stays idle until then, though the
+   * insert is busy for commits and can be cancelled from the start, so only
+   * the promise shows that window. When the refold changes anything the
    * folder sees it waits in `review` for {@link FoldSession.confirmInsert}
    * (D3). A cancel, a change to the document, the reader or the load, or the
-   * engine going stops it before anything is written, the preview left as it
-   * was. Busy while a commit or another insert runs (D5).
+   * engine going or losing the states it folds from stops it before anything
+   * is written, the preview left as it was. Busy while a commit or another
+   * insert runs (D5).
    */
   insertStep(op: FoldOp, choices?: FoldChoices): Promise<FoldInsertOutcome>;
   /** Write the insert waiting in review ("Insert anyway"). False when none waits. */
@@ -842,6 +845,8 @@ export function createFoldSession({
    */
   const reland = (failure: unknown) => {
     if (!replayer || holders === 0) return;
+    // The states an insert folds from and compares against go too: it stops, as when the engine goes.
+    cancelInserting('engine');
     forgetStates();
     replayer.clear();
     restarts += 1;
