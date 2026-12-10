@@ -247,15 +247,14 @@ async function insert(
     if (replay.refusal?.code === RETURN_PIN_REFUSAL)
       mismatches.push(`${id} (${kindOf(id)}) refuses its pins: ${RETURN_PIN_REFUSAL}`);
   }
-  // A Repeat under X that refuses a pin — the walk's or, where the walk kept the stored op,
-  // the one it was saved with — unless it refused one before the insert too.
+  // A Repeat under X that refuses a pin the walk wrote for it. Where the walk kept the
+  // stored op instead (its record or rebuild was refused), that op refusing its old pins on
+  // the new parent is the break the walk predicted, which the comparison above checks.
   for (const [id, node] of result.nodes) {
-    if (!brokeAsRepeat(now.steps.get(id), id)) continue;
+    if (!result.repins.has(id) || !brokeAsRepeat(now.steps.get(id), id)) continue;
     const repeat = repeatAt(written.document, now, id);
     const pin = repeat && refusedRepeatPin(e.flat, repeat.parent, repeat.step);
     if (!pin) continue;
-    const was = brokeAsRepeat(old.steps.get(id), id) ? repeatAt(document, old, id) : null;
-    if (was && refusedRepeatPin(e.flat, was.parent, was.step)) continue;
     mismatches.push(
       `${id} (repeat, ${node.outcome}${node.code ? ` ${node.code}` : ''}) refuses its pins: ${pin}`
     );
@@ -326,15 +325,13 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     // Here the Repeat cannot be built again, which is the preparation's limit, not the walk's:
     // it folds the first kite crease's mirror on paper X has already creased, where the edge
     // that crease is located from no longer lies on one face, and refuses it at its first
-    // source step. The walk keeps the Repeat as saved and says why; saved on the old parent,
-    // it refuses that parent's pin. The one pin refused in these tests, and on purpose.
+    // source step. The walk keeps the Repeat as saved, writes it no pins, and reports it
+    // broken with that reason; the replay agrees.
     expect(through.nodes.get('fstep-rbd-9')).toMatchObject({
       outcome: 'broken',
       code: 'segment_not_on_a_face',
     });
-    expect(through.mismatches, 'after fstep-rbd-6').toEqual([
-      'fstep-rbd-9 (repeat, broken segment_not_on_a_face) refuses its pins: repeat_parent_changed',
-    ]);
+    expect(through.mismatches, 'after fstep-rbd-6').toEqual([]);
     const kite = (steps: FoldSequenceDocument['steps']) =>
       canonicalJson(steps.find((step) => step.id === 'fstep-rbd-7'));
     expect(kite(through.written.steps)).not.toBe(kite(document.steps));
