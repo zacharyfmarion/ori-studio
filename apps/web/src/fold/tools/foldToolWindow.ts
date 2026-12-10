@@ -37,7 +37,7 @@ import {
 } from '../../lib/oristudioCpToolSettings';
 import { FOLD_MARK_MAX_PARTS } from '../document/foldSequenceDocument';
 import type { FoldCrossSection } from '../engine/foldEngineWire';
-import type { FoldInsertChoice, FoldPlacement } from '../insert/foldInsertPlacement';
+import type { FoldInsertChoice } from '../insert/foldInsertPlacement';
 import {
   foldFlapChips,
   foldLayersSummary,
@@ -282,17 +282,11 @@ export interface FoldToolWindowView extends FoldToolsView {
   /** Repeat's range, axes and where its preparation stands. */
   repeat?: FoldRepeatWindowView;
   /**
-   * Where the step committed goes (`fold/insert/foldInsertPlacement`): the
-   * Precrease tool's Insert | New branch row, where it gives one; absent
-   * where the surface offers none.
+   * Where a precrease goes: the Insert | New branch row (`useFoldInsert`'s
+   * `choice`), shown in the Precrease tool's window; null where a precrease
+   * can go only one way, absent where the surface offers none.
    */
-  placement?: FoldPlacementWindowView;
-}
-
-/** Where the step committed goes, and whether its row is held still. */
-export interface FoldPlacementWindowView extends FoldPlacement {
-  /** The row stays in place but takes no pick: while an insert folds the later steps again, and in its review. */
-  disabled?: boolean;
+  placement?: FoldKindChoice<FoldInsertChoice> | null;
 }
 
 /** What the window can promise on this device. */
@@ -344,8 +338,6 @@ export interface FoldToolWindowVerbs
   stepPocket?: (delta: number) => void;
   /** How much of its line a precrease creases (`tools/precrease`). */
   setExtent?: (mode: FoldExtentMode) => void;
-  /** Where a precrease committed part way along the path goes, from now on (`FoldToolState.insertPlacement`). */
-  setPlacement?: (choice: FoldInsertChoice) => void;
   /** A valley's or mountain's fold angle, set by the row: dragged and let go, stepped, or typed. */
   setFoldAngle?: (angle: number, input: 'slider' | 'typed') => void;
   /** The row's value under a drag, for the folded pane's picture; null once it is let go. */
@@ -461,7 +453,8 @@ export interface FoldLayersSection {
 
 export interface FoldWindowButton {
   label: string;
-  shortcut: FoldShortcutId;
+  /** The key that runs it, named in its title; absent for one that takes a click (Insert anyway, D3). */
+  shortcut?: FoldShortcutId;
   disabled: boolean;
   run: () => void;
   /**
@@ -1142,49 +1135,6 @@ function retryHint(t: TFunction, step: FoldRetryStep, host: FoldToolHost): strin
   }
 }
 
-/**
- * Where a precrease goes, in a row above Cancel and the commit: in before the
- * next step, or on a branch of its own. Offered only where the placement
- * gives a row — where both work (`foldCommitPlacement`); its name is the
- * row's, with no heading over it.
- */
-function placementRow(
-  t: TFunction,
-  view: FoldPlacementWindowView | undefined,
-  set: ((choice: FoldInsertChoice) => void) | undefined
-): FoldKindChoice<FoldInsertChoice> | null {
-  if (!view?.row || !set) return null;
-  return {
-    label: t('tools:fold.window.placementLabel', 'Where the crease goes'),
-    value: view.row.value,
-    options: [
-      {
-        value: 'insert',
-        short: t('tools:fold.window.placementInsert', 'Insert'),
-        label: t(
-          'tools:fold.window.placementInsertTip',
-          'The crease goes in before the next step, and the steps after it fold again on top of it.'
-        ),
-        disabled: false,
-        reason: null,
-      },
-      {
-        value: 'branch',
-        short: t('tools:fold.window.placementBranch', 'New branch'),
-        label: t(
-          'tools:fold.window.placementBranchTip',
-          'The crease starts a new branch here. The steps after it stay on the branch they are on.'
-        ),
-        disabled: false,
-        reason: null,
-      },
-    ],
-    disabled: view.disabled === true,
-    note: null,
-    set,
-  };
-}
-
 function toolWindow(
   t: TFunction,
   view: FoldToolWindowView,
@@ -1282,9 +1232,9 @@ function toolWindow(
   const hinge = kind !== 'precrease' ? preview.angle?.hinge : undefined;
   const madeAlready = hinge?.made === true;
   const made = t('tools:fold.window.creaseMade', 'The crease is made already');
-  // Only a precrease can go in part way along the path (plan D2).
-  const placement =
-    kind === 'precrease' ? placementRow(t, view.placement, verbs.setPlacement) : null;
+  // Only a precrease can go in part way along the path (plan D2): the row,
+  // where both work, above Cancel and the commit (`fold/insert/foldInsertWindow`).
+  const placement = kind === 'precrease' ? (view.placement ?? null) : null;
   return {
     phase: 'preview',
     title,

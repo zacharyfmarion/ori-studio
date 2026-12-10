@@ -733,6 +733,120 @@ describe('insertStep: nothing written', () => {
   });
 });
 
+describe('insertStep: the store told an insert is busy', () => {
+  const ENDINGS: {
+    ending: string;
+    engine?: FakeFoldEngineOptions;
+    /** Run the insert to its end, as far as the store is told: busy, then not. */
+    run: (t: Setup) => Promise<unknown>;
+  }[] = [
+    { ending: 'inserted', run: (t) => t.session.insertStep(CREASE) },
+    {
+      ending: 'cancelled while it waits for the replay',
+      run: async (t) => {
+        t.runtime.hold();
+        const inserting = t.session.insertStep(CREASE);
+        await settle();
+        // Busy from the start, though the slot is still idle.
+        expect(t.snapshot().insert).toEqual({ status: 'idle' });
+        expect(t.source.insertBusies).toEqual([true]);
+        t.session.cancelInsert();
+        await t.runtime.open();
+        return inserting;
+      },
+    },
+    {
+      ending: 'refused',
+      engine: { refuse: (op) => (op.kind === 'precrease' ? 'nothing_stays' : null) },
+      run: (t) => t.session.insertStep(CREASE),
+    },
+    { ending: 'blocked', run: (t) => t.session.insertStep(valleyAt(0.9)) },
+    {
+      ending: 'failed',
+      engine: {
+        fail: (op) => (foldOpLabel(op) === 'valley@0.75' ? { code: 'boom', message: 'no' } : null),
+      },
+      run: (t) => t.session.insertStep(CREASE),
+    },
+    {
+      ending: 'stale',
+      run: (t) => {
+        vi.spyOn(t.source, 'insert').mockReturnValue(null);
+        return t.session.insertStep(CREASE);
+      },
+    },
+    {
+      ending: 'thrown by its write',
+      run: async (t) => {
+        vi.spyOn(t.source, 'insert').mockImplementation(() => {
+          throw new Error('the write failed');
+        });
+        await expect(t.session.insertStep(CREASE)).rejects.toThrow('the write failed');
+      },
+    },
+  ];
+
+  it.each(ENDINGS)('says busy as it starts, and not busy once $ending', async ({ engine, run }) => {
+    const t = setup({ engine });
+    t.session.retain();
+    await settle();
+    await run(t);
+    expect(t.source.insertBusies).toEqual([true, false]);
+  });
+
+  it('says nothing when it cannot start beside a commit, nor when another insert asks while it runs', async () => {
+    const t = setup();
+    t.session.retain();
+    await settle();
+    // A commit waiting on the engine.
+    t.runtime.hold();
+    const committing = t.session.commitStep(valleyAt(0.9));
+    await expect(t.session.insertStep(CREASE)).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'busy',
+    });
+    expect(t.source.insertBusies).toEqual([]);
+    await t.runtime.open();
+    expect((await committing).status).toBe('committed');
+    await settle();
+
+    // A second insert while one refolds leaves the first one's flag as it is.
+    t.source.set({ reader: readerOn(t.snapshot().sequence!, 'a') });
+    await settle();
+    holdWhenRefolding(t);
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'refolding');
+    await expect(t.session.insertStep(CREASE)).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'busy',
+    });
+    expect(t.source.insertBusies).toEqual([true]);
+    await t.runtime.open();
+    expect((await inserting).status).toBe('inserted');
+    expect(t.source.insertBusies).toEqual([true, false]);
+  });
+
+  it('says not busy even when the publish of the insert ending throws', async () => {
+    const t = setup();
+    t.session.retain();
+    await settle();
+    holdWhenRefolding(t);
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'refolding');
+    // A listener that fails as the slot goes back to idle.
+    const unsubscribe = t.session.store.subscribe(({ insert }) => {
+      if (insert.status !== 'idle') return;
+      unsubscribe();
+      throw new Error('a listener failed');
+    });
+    const ended = expect(inserting).rejects.toThrow('a listener failed');
+    t.session.cancelInsert();
+    await t.runtime.open();
+    await ended;
+    expect(t.source.insertBusies).toEqual([true, false]);
+  });
+});
+
 describe('insertStep over the Fold slice', () => {
   beforeEach(() => {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);

@@ -6,10 +6,19 @@ import {
   SQUARE_PAPER,
   type FoldLockedStep,
 } from '../document/foldSequenceDocument';
+import type { FoldRebaseNode, FoldRebaseOutcome } from '../document/foldRebase';
+import type { FoldStepStatus } from '../document/foldReplay';
+import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
 import { foldPathEntries } from './foldSequencePath';
-import { foldStripCards, type FoldStripPending } from './foldStripCards';
+import {
+  foldRefoldedStatus,
+  foldStripCards,
+  foldStripPictures,
+  type FoldStripCard,
+  type FoldStripPending,
+} from './foldStripCards';
 
 const t = i18n.t.bind(i18n);
 
@@ -193,6 +202,132 @@ describe('foldStripCards', () => {
         [3, false],
       ]);
     }
+  });
+
+  describe('while an insert folds the later steps again', () => {
+    const INSERTING: FoldStripPending = {
+      refused: false,
+      words: VALLEY,
+      picture: null,
+      placement: 'insert',
+    };
+    /** A step the refold has folded again: how it came out, and what the written sequence's replay says of it. */
+    const refolded = (
+      id: string,
+      outcome: FoldRebaseOutcome,
+      status: FoldStepStatus = 'ok'
+    ): FoldRebaseNode<FoldEngineStateHandle> => {
+      const lands = status === 'ok' || status === 'changed';
+      return {
+        id,
+        outcome,
+        before: 'ok',
+        replay: {
+          status,
+          path: `fh1:${id}`,
+          state: lands ? { generation: 1, id: id.length } : null,
+          fingerprint: lands ? `fs1:${id}` : null,
+          refusal: lands ? null : { at: id, code: 'crease_not_found' },
+        },
+        placed: outcome === 'same',
+      };
+    };
+    const during = (nodes: FoldRebaseNode<FoldEngineStateHandle>[]) =>
+      foldStripCards(t, {
+        paper: SQUARE_PAPER,
+        entries: foldPathEntries(
+          document,
+          ['a', 't', 'b', 'l'],
+          node('ok'),
+          new Map(Object.entries(OK)),
+          FOLD_PENDING_NODE
+        ),
+        words: [{ op: 'unknown' }, VALLEY, TURN, VALLEY, { op: 'unknown' }],
+        pictures: [null, null, null, null, null],
+        cursor: 1,
+        pending: INSERTING,
+        refolded: new Map(nodes.map((each) => [each.id, each])),
+      }).cards;
+    const standing = (cards: FoldStripCard[]) =>
+      cards.map((card) => [card.number, card.state, card.badge, card.tag ?? null]);
+
+    it('shows the crease as the card tagged Insert, and each later step as still folding until the refold reaches it', () => {
+      expect(standing(during([]))).toEqual([
+        [0, undefined, 'Sheet', null],
+        [1, undefined, 'Valley', null],
+        // The crease, numbered as it will be.
+        [2, 'preview', 'Preview', 'Insert'],
+        // The later steps, numbered as they will be once it is written: a locked step still folds too.
+        [null, 'pending', 'Turn over', null],
+        [3, 'pending', 'Valley', null],
+        [4, 'pending', 'Newer', null],
+      ]);
+    });
+
+    it('says a later step changed where it lands otherwise, broke where it no longer folds, and blocked under one that broke', () => {
+      expect(
+        standing(during([refolded('t', 'same'), refolded('b', 'differs', 'changed')]))
+      ).toEqual([
+        [0, undefined, 'Sheet', null],
+        [1, undefined, 'Valley', null],
+        [2, 'preview', 'Preview', 'Insert'],
+        [null, undefined, 'Turn over', null],
+        [3, 'changed', 'Changed', null],
+        [4, 'pending', 'Newer', null],
+      ]);
+      expect(
+        standing(
+          during([
+            refolded('t', 'same'),
+            refolded('b', 'broken', 'broken'),
+            refolded('l', 'inherited', 'broken'),
+          ])
+        ).slice(3)
+      ).toEqual([
+        [null, undefined, 'Turn over', null],
+        [3, 'blocked', 'Broken', null],
+        [4, 'blocked', 'Newer', null],
+      ]);
+      // A step that lands with nothing to judge it by stands as the written sequence's replay will say.
+      expect(standing(during([refolded('b', 'unchecked', 'changed')]))[4]).toEqual([
+        3,
+        'changed',
+        'Changed',
+        null,
+      ]);
+    });
+
+    it('pictures each later step as its refold landed it, none until it has, nor where it broke', () => {
+      const entries = foldPathEntries(
+        document,
+        ['a', 't', 'b', 'l'],
+        node('ok'),
+        new Map(Object.entries(OK)),
+        FOLD_PENDING_NODE
+      );
+      const nodes = new Map(
+        [refolded('t', 'same'), refolded('b', 'broken', 'broken')].map((each) => [each.id, each])
+      );
+      const pictures = foldStripPictures(document, entries, 1, nodes);
+      expect(pictures.map((picture) => picture?.key ?? null)).toEqual([
+        null,
+        null,
+        'fs1:t',
+        null,
+        null,
+      ]);
+      expect(pictures[2]?.state).toEqual({ generation: 1, id: 1 });
+      // With no insert under way, every card pictures its step's own replay.
+      expect(foldStripPictures(document, entries, 1, null)).toEqual([null, null, null, null, null]);
+    });
+
+    it('reads a step with no word from the refold as still folding, and one that folds as it did as it will stand', () => {
+      expect(foldRefoldedStatus(undefined)).toBe('pending');
+      expect(foldRefoldedStatus(refolded('b', 'same', 'changed'))).toBe('changed');
+      expect(foldRefoldedStatus(refolded('b', 'differs'))).toBe('changed');
+      expect(foldRefoldedStatus(refolded('b', 'broken', 'broken'))).toBe('broken');
+      expect(foldRefoldedStatus(refolded('b', 'inherited', 'broken'))).toBe('brokenAbove');
+    });
   });
 
   it('says a polygon sheet by its sides, and the back up', () => {

@@ -570,6 +570,8 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
     readonly repins: ReadonlyMap<string, FoldStepRepin>;
     readonly id: string;
   }[];
+  /** Each time the session said an insert started (true) or ended (false), in order. */
+  readonly insertBusies: boolean[];
 }
 
 /**
@@ -587,6 +589,7 @@ export function memoryFoldDocument(
   const commits: FoldStepDraft[] = [];
   const batches: (number | undefined)[] = [];
   const inserts: MemoryFoldDocument['inserts'] = [];
+  const insertBusies: boolean[] = [];
   const set = (next: Partial<FoldSessionDocument>) => {
     value = { ...value, ...next };
     for (const listener of [...listeners]) listener();
@@ -634,6 +637,10 @@ export function memoryFoldDocument(
         reader: withFoldCursor(reader, inserted.document, inserted.id),
       });
       return inserted.id;
+    },
+    insertBusies,
+    insertBusy: (busy) => {
+      insertBusies.push(busy);
     },
   };
 }

@@ -151,8 +151,11 @@ export function pendingTag(t: TFunction, placement: FoldCommitPlacement | null):
  * (`foldPlacementNotice`): where the precrease in hand goes in, the branch a
  * fold starts and the steps it leaves where they are, or — with no step being
  * folded — both. Where no insert is possible, the branch's sentence alone, as
- * before Insert. Steps are counted and named by their numbers: where only
- * turns follow, which have none, no step after the crease is named.
+ * before Insert. The steps a branch leaves are named by their numbers; the
+ * steps an insert folds again are counted as the refold counts them
+ * (`refolds`, turns and other branches included), so the pane and the
+ * commit's "Refolding 3 of 19" say one number. Where only turns follow,
+ * which have no number, no step after the crease is named.
  */
 export function foldPlacementSentence(
   t: TFunction,
@@ -175,7 +178,7 @@ export function foldPlacementSentence(
               { at, total, next }
             );
       }
-      const count = later.length;
+      const count = notice.refolds;
       return sheet
         ? t('panels:fold.step.insertSheet', {
             count,

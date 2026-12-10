@@ -110,6 +110,19 @@ export type FoldStepPlane = 'table' | 'raised';
  */
 export type FoldStepPlacement = 'append' | 'branch' | 'insert';
 
+/** How a Fold insert ended (`fold insert ended`'s `outcome`): written, or stopped before it wrote. */
+export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
+
+/**
+ * The worst of what an insert's refold found beyond the crease (`report`):
+ * a step that no longer folds, the Import CP the crease stops at, a step
+ * that folds differently — on the path or another branch — or nothing.
+ */
+export type FoldInsertReportKind = 'clean' | 'differs' | 'broken' | 'stops';
+
+/** Where an insert was when it was cancelled (`cancelled_during`): folding the later steps again, or in its review. */
+export type FoldInsertCancelledDuring = 'refolding' | 'review';
+
 /**
  * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
  * folds from, passes through or lands a 3D state, else `flat`.
@@ -1893,6 +1906,12 @@ export const ANALYTICS_EVENTS = {
   foldOrderResolved: 'fold order resolved',
   /** A press of Find more orders ended: finished, out of time or stopped, whether it found more, and the orders after it, bucketed. */
   foldOrdersSearched: 'fold orders searched',
+  /**
+   * An insert that refolded the later steps ended (`implementation-plans/fold-insert-step.md`):
+   * written or cancelled, the worst its refold found, where a cancel came, and how many steps
+   * it folded again, bucketed. Whether folders keep an insert once they see what it changes.
+   */
+  foldInsertEnded: 'fold insert ended',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */
   foldMarkAdded: 'fold mark added',
   /** The Paper pane's sheet changed: which setting, and the sheet's shape and starting side after it. */

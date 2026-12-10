@@ -3,6 +3,7 @@ import i18n from '../../i18n';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldStepNode } from '../document/foldSequenceDocument';
 import {
+  foldInsertRefoldCount,
   foldPlacementNotice,
   type FoldCommitPlacement,
   type FoldPlacementNotice,
@@ -13,7 +14,13 @@ import { foldPlacementSentence, pendingTag } from './foldSequenceWords';
 
 const t = i18n.t.bind(i18n);
 
-const say = (notice: FoldPlacementNotice) => foldPlacementSentence(t, notice, 'en');
+/**
+ * The pane's sentence for `notice`. An insert folds again as many steps as
+ * come after it unless a case says otherwise, as on a path with no turn and
+ * no branch below.
+ */
+const say = (notice: Omit<FoldPlacementNotice, 'refolds'> & { refolds?: number }) =>
+  foldPlacementSentence(t, { refolds: notice.later.length, ...notice }, 'en');
 
 /** At step 2 of 5, where the next step takes 3. */
 const AT_STEP = { at: 2, total: 5, next: 3 };
@@ -48,6 +55,13 @@ describe('foldPlacementSentence', () => {
     );
     expect(say({ kind: 'insert', ...AT_SHEET, later: [1] })).toBe(
       'You are at the flat sheet: this crease goes in as step 1, and the step after it folds again on top of it.'
+    );
+  });
+
+  it('counts the steps an insert folds again as its refold counts them, turns and other branches too', () => {
+    // Steps 3 and 4, a turn between them, and two steps on a branch under step 3.
+    expect(say({ kind: 'insert', ...AT_STEP, later: [3, 4], refolds: 5 })).toBe(
+      'You are at step 2 of 5: this crease goes in as step 3, and the 5 steps after it fold again on top of it.'
     );
   });
 
@@ -111,8 +125,9 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
     cursor: number,
     pending: FoldCommitPlacement | undefined
   ) => {
+    const document = sequenceOf(steps);
     const entries = foldPathEntries(
-      sequenceOf(steps),
+      document,
       steps.map((each) => each.id),
       FOLD_PENDING_NODE,
       new Map(),
@@ -123,9 +138,12 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
       entries,
       cursor,
       pending,
-      target: before ? { status: 'insert', before } : { status: 'append' },
-      readOnly: false,
-      chosen: 'insert',
+      // Insert chosen, where a precrease can go in before a next step.
+      precrease: before ? 'insert' : null,
+      refolds: foldInsertRefoldCount(
+        document,
+        before ? { status: 'insert', before } : { status: 'append' }
+      ),
     });
     return notice && say(notice);
   };
@@ -149,8 +167,8 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
     );
   });
 
-  it('counts only the numbered steps that fold again, a turn among them or not', () => {
-    // Step 1, a turn, step 2, a turn: step 1 on screen, step 2 the one numbered step after it.
+  it('counts every step that folds again, the turns among them, as the refold counts them', () => {
+    // Step 1, a turn, step 2, a turn: step 1 on screen, and the three steps after it fold again.
     const steps = [
       step('a', null, valleyAt(0.5)),
       step('t', 'a', TURN),
@@ -158,7 +176,7 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
       step('u', 'b', TURN),
     ];
     expect(sentence(steps, 1, 'insert')).toBe(
-      'You are at step 1 of 2: this crease goes in as step 2, and the step after it folds again on top of it.'
+      'You are at step 1 of 2: this crease goes in as step 2, and the 3 steps after it fold again on top of it.'
     );
   });
 });

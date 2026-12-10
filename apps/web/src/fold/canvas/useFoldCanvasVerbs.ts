@@ -1,5 +1,7 @@
 import { reportError } from '../../monitoring';
 import {
+  foldInsertEndedOf,
+  trackFoldInsertEnded,
   trackFoldOrderResolved,
   trackFoldFreeLineSnapChanged,
   trackFoldMarkAdded,
@@ -17,7 +19,12 @@ import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
-import { foldAddedPlacement, type FoldAddedPlacement } from '../insert/foldInsertPlacement';
+import {
+  foldCommittedPlacement,
+  foldPlacementOf,
+  type FoldCommittedPlacement,
+} from '../insert/foldInsertPlacement';
+import type { FoldInsertProgress } from '../session/foldSessionInsert';
 import {
   isFoldTurnOp,
   isLockedStep,
@@ -503,16 +510,18 @@ function vertexFormOf(op: FoldOp, swivel: FoldSwivelCommitted): FoldStepVertexFo
  * `defaulted`: the tools' seed was still the default top flap when the step
  * was committed, so a flaps seed is the top flap taken by default, not
  * flaps the folder picked (`layer_scope: top`). `placement`: where the step
- * went on the path, read before the commit moved the cursor onto it.
+ * went on the path, read before the commit moved the cursor onto it; none
+ * for a step rebuilt in place.
  */
 function trackCommitted(
   op: FoldOp,
   defaulted: boolean,
   swivel: FoldSwivelCommitted,
-  placement: FoldAddedPlacement,
+  committed: FoldCommittedPlacement | null,
   collapseOrders = 1,
   fold3d?: FoldStep3dDetails
 ): void {
+  const placement = committed ?? undefined;
   const kind = opKindOf(op);
   if (!kind || op.kind === 'rotate-3d') return;
   // A rotation says how far it turned, bucketed: a preset, or `other` for an exact angle.
@@ -609,6 +618,19 @@ export function marksMadeAt(
 }
 
 /**
+ * An insert is under way (`foldInsertBusy`, `useFoldInsert`'s `busy`): Enter
+ * commits nothing, a click on a pane picks nothing, and Escape stops the
+ * insert before it lets go of anything else. The camera still moves.
+ *
+ * Nor does any verb make the crease another — its tool, its line mode, its
+ * side, its layers, its extent, its direction, its root, a refusal's fix:
+ * the insert writes the crease it took when it began, which must stay the
+ * one on screen until it is written or stopped. Its key, its control in the
+ * window and a fix's button alike come through the verbs.
+ */
+const insertBusy = (): boolean => useWorkspaceStore.getState().foldInsertBusy;
+
+/**
  * The verbs the Fold canvas offers, bound to the session, the tools and the
  * fold previewed. Stable for the canvas's life: each reads what it needs
  * when it runs, so a key press, a button and a click are one path.
@@ -643,6 +665,8 @@ export function useFoldCanvasVerbs(
   const commitOp = useCallback(
     (op: FoldOp, choices?: Parameters<FoldSessionSurface['commitStep']>[1]) => {
       if (useFoldImportOrderUi.getState().choosing) return;
+      // One insert at a time (D5), and nothing else committed while it runs.
+      if (insertBusy()) return;
       committing.current = true;
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
@@ -664,22 +688,66 @@ export function useFoldCanvasVerbs(
         // Which part of the Fold angle row set the angle (`fold_angle_input`), read before the commit clears it.
         tools.store.getState().angleInput ?? undefined
       );
-      // Where the step goes on the path, read before the commit moves the cursor onto it.
-      const placement = foldAddedPlacement(foldSession().store.getState());
-      void live.current.session.commitStep(op, choices).then(
-        (outcome) => {
+      // Where the step goes on the path — as the tool window, the strip and the Step pane say it
+      // (`useFoldInsert`) — read before the commit moves the cursor onto it.
+      const fold = foldSession();
+      const placement = foldCommittedPlacement(
+        foldPlacementOf(fold.store.getState(), tools.store.getState(), op).placement,
+        op
+      );
+      const added = () => {
+        trackCommitted(op, defaulted, swivel, placement, collapseOrders, fold3d);
+        tools.clear();
+        // A rotation applied puts Rotate down, as Turn over is done at once:
+        // left in hand, it would preview another turn on the step just made.
+        // A Collapse is one step too: its creases are the state's it was made on.
+        if (op.kind === 'rotate' || op.kind === 'collapse') tools.putDown();
+      };
+      const failed = (error: unknown) => {
+        committing.current = false;
+        reportError(error, { surface: 'fold:commit' });
+      };
+      if (placement !== 'insert') {
+        void live.current.session.commitStep(op, choices).then((outcome) => {
           committing.current = false;
-          if (outcome.status !== 'committed') return;
-          trackCommitted(op, defaulted, swivel, placement, collapseOrders, fold3d);
-          tools.clear();
-          // A rotation applied puts Rotate down, as Turn over is done at once:
-          // left in hand, it would preview another turn on the step just made.
-          // A Collapse is one step too: its creases are the state's it was made on.
-          if (op.kind === 'rotate' || op.kind === 'collapse') tools.putDown();
+          if (outcome.status === 'committed') added();
+        }, failed);
+        return;
+      }
+      // In before the next step: the later steps fold again on top of it. The
+      // refold's last progress is kept for `fold insert ended`, as the
+      // snapshot is idle again by the time insertStep answers.
+      let refold: FoldInsertProgress = fold.store.getState().insert;
+      const follow = fold.store.subscribe((snapshot) => {
+        if (snapshot.insert.status !== 'idle') refold = snapshot.insert;
+      });
+      // The verbs hold what makes the crease while it runs; whatever reaches
+      // the tools past them — a tool or a line mode from the rail or a menu, a
+      // late answer to a click — stops it, so it never writes a crease other
+      // than the one on screen. Its own write puts the cursor on its step,
+      // where the tools start over: that asks for no other fold.
+      const asked = foldToolInputKey(tools.store.getState());
+      const from = fold.store.getState().cursor;
+      const hold = tools.store.subscribe((now) => {
+        if (fold.store.getState().cursor !== from) return;
+        if (foldToolInputKey(now) !== asked) live.current.session.cancelInsert();
+      });
+      void live.current.session.insertStep(op, choices).then(
+        (outcome) => {
+          follow();
+          hold();
+          committing.current = false;
+          const ended = foldInsertEndedOf(outcome, refold);
+          if (ended) trackFoldInsertEnded(ended);
+          // Cancelled, the tool and its preview stay; refused, the preview
+          // shows the refusal, as a commit's does; anything else changed
+          // nothing, and the session has said so where it was a failure.
+          if (outcome.status === 'inserted') added();
         },
         (error: unknown) => {
-          committing.current = false;
-          reportError(error, { surface: 'fold:commit' });
+          follow();
+          hold();
+          failed(error);
         }
       );
     },
@@ -1062,12 +1130,18 @@ export function useFoldCanvasVerbs(
       // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
       // So does Precrease while a fold that stands is located, as the rail
       // and its disabled kind do: the crease is made already (the gate).
+      // Like every verb that makes the crease another, it does nothing while
+      // an insert runs (`insertBusy`).
       selectTool: (id) => {
-        selectFoldTool(tools, id);
+        if (!insertBusy()) selectFoldTool(tools, id);
       },
-      selectLineMode: tools.selectLineMode,
+      selectLineMode: (id, line) => {
+        if (!insertBusy()) tools.selectLineMode(id, line);
+      },
 
       turn: (turn) => {
+        // Nothing is added while an insert runs, and the line in hand stays for it to go back to.
+        if (insertBusy()) return;
         const op: FoldOp =
           turn.kind === 'turn-over'
             ? { kind: 'turn', axis: turn.axis }
@@ -1077,6 +1151,8 @@ export function useFoldCanvasVerbs(
       },
 
       hitTest: (pane, at, radii) => {
+        // A click takes nothing while an insert runs: nothing is offered under the pointer either.
+        if (insertBusy()) return null;
         const tool = state();
         // A refusal on show (`foldRefusalOnShow`): a target under the pointer
         // takes the line's last click's place, as that click would have; off
@@ -1096,11 +1172,13 @@ export function useFoldCanvasVerbs(
       },
 
       pick: (hit) => {
-        // Nothing can be folded or marked on a newer build's sequence, or from a step locked behind one.
+        // Nothing can be folded or marked on a newer build's sequence, or from a step locked behind
+        // one — nor while an insert runs, which holds the line in hand as it was.
         if (
           !hit ||
           live.current.session.readOnly ||
-          live.current.session.cursor.status === 'locked'
+          live.current.session.cursor.status === 'locked' ||
+          insertBusy()
         )
           return;
         const tool = state();
@@ -1216,8 +1294,10 @@ export function useFoldCanvasVerbs(
       // A crease that stands, picked as the fold's own: the paper across it
       // lies in another plane, so Swap picks it from there and that side
       // turns, its own letter taken up (`foldCreaseOtherSidePick`). Any
-      // other fold swaps its side in its plane.
+      // other fold swaps its side in its plane. Taken, and nothing done, while
+      // an insert runs.
       swapSide: () => {
+        if (insertBusy()) return true;
         const tool = state();
         const scene = live.current.view.placedScene;
         const placed = live.current.placed;
@@ -1230,6 +1310,7 @@ export function useFoldCanvasVerbs(
       },
 
       toggleFlap: (flap) => {
+        if (insertBusy()) return;
         const { section, reverse, crimp, seed } = live.current.preview;
         const target = section?.flaps[flap];
         if (!section || !target) return;
@@ -1248,7 +1329,7 @@ export function useFoldCanvasVerbs(
 
       toggleLayer: (row) => {
         const { section } = live.current.preview;
-        if (!section || !picksLayers(state())) return;
+        if (!section || !picksLayers(state()) || insertBusy()) return;
         // The rows a fold the line crosses joins come with it: they only crease together.
         const rows = layerPicksOf(section)[row]?.rows ?? [];
         if (rows.length > 0) tools.setSeed(toggledRows(state().seed, section, rows));
@@ -1260,7 +1341,7 @@ export function useFoldCanvasVerbs(
       includeFlaps: (flaps) => {
         const analysis = live.current.preview.analysis;
         const section = live.current.preview.section;
-        if (!analysis) return;
+        if (!analysis || insertBusy()) return;
         // The fix's flaps join what the seed picked, never replace it: the
         // flaps picked, or — for the default top flap, or a stack picked by
         // depth, which a reverse fold's tip grows into whole flaps — the
@@ -1278,6 +1359,7 @@ export function useFoldCanvasVerbs(
       },
 
       foldOtherWay: () => {
+        if (insertBusy()) return;
         const tool = state();
         if (tool.tool === 'valley') tools.selectTool('mountain');
         else if (tool.tool === 'mountain') tools.selectTool('valley');
@@ -1445,18 +1527,24 @@ export function useFoldCanvasVerbs(
         tools.stepPocket(delta, live.current.preview.sink?.pockets.length ?? 0),
 
       // A precrease's extent.
-      setExtent: (extent) => tools.setExtent(extent),
+      setExtent: (extent) => {
+        if (!insertBusy()) tools.setExtent(extent);
+      },
 
       cycleExtent: () => {
         const now = state();
         if (now.tool !== 'precrease') return false;
-        tools.setExtent(nextExtentMode(now.extent));
+        // Taken, and nothing done, while an insert runs.
+        if (!insertBusy()) tools.setExtent(nextExtentMode(now.extent));
         return true;
       },
 
-      useWholeLine: () => tools.setExtent('whole'),
+      useWholeLine: () => {
+        if (!insertBusy()) tools.setExtent('whole');
+      },
 
       pinchInstead: () => {
+        if (insertBusy()) return;
         // The segment's first point is where the pinch goes.
         const [first] = state().extentPicks;
         tools.setExtent('pinch');
@@ -1469,11 +1557,13 @@ export function useFoldCanvasVerbs(
         trackFoldFreeLineSnapChanged(enabled);
       },
 
-      throughAllLayers: () => tools.setSeed({ scope: 'all' }),
+      throughAllLayers: () => {
+        if (!insertBusy()) tools.setSeed({ scope: 'all' });
+      },
 
       useMovingPoint: () => {
         const fix = live.current.preview.moverFix;
-        if (fix) tools.swapPoint(fix.from, fix.to);
+        if (fix && !insertBusy()) tools.swapPoint(fix.from, fix.to);
       },
 
       useNarrowerSeed: () => {
@@ -1483,9 +1573,12 @@ export function useFoldCanvasVerbs(
         if (fix.opening > 0) tools.stepOpening(fix.opening, fix.ways);
       },
 
-      pickFlap: (flap) => tools.setSeed({ scope: 'flaps', flaps: [flap] }),
+      pickFlap: (flap) => {
+        if (!insertBusy()) tools.setSeed({ scope: 'flaps', flaps: [flap] });
+      },
 
       useLine: (fix) => {
+        if (insertBusy()) return;
         const { preview: previewed, view: shown } = live.current;
         if (fix.step) {
           tools.setOverride({ op: fix.step.op, choices: fix.step.choices });
@@ -1566,6 +1659,9 @@ export function useFoldCanvasVerbs(
           );
           return true;
         }
+        // The tool's own choices make the crease another: taken, and nothing
+        // done, while an insert runs.
+        if (insertBusy()) return true;
         // A source operation's matching layer orders, while Repeat has one chosen.
         if (state().tool === 'repeat')
           return live.current.preview.repeat?.stepChoice(delta) ?? false;
@@ -1628,6 +1724,9 @@ export function useFoldCanvasVerbs(
       },
       commit: () => {
         if (useFoldImportOrderUi.getState().choosing) return true;
+        // Taken, and nothing done: while an insert refolds Enter waits, and its
+        // review is answered by a click (D3), never by Enter.
+        if (insertBusy()) return true;
         const current = state();
         // Rotate on a 3D state adds the turn pending on the picture shown, as one step (fold-3d-hold-still.md §5),
         // and nothing else: the flat Rotate's path has no step here, and would queue one for a flat state later.
@@ -1714,6 +1813,9 @@ export function useFoldCanvasVerbs(
       },
 
       cancel: () => {
+        // An insert under way stops first, back to the preview it came from;
+        // the next Escape lets go of the line.
+        if (live.current.session.cancelInsert()) return true;
         if (useFoldImportOrderUi.getState().choosing) {
           useFoldImportUiStore.getState().close();
           return true;

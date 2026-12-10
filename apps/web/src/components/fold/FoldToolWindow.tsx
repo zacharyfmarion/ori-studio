@@ -215,8 +215,9 @@ export function FoldToolWindow({
         {inspection && <FoldOrderStacks inspection={inspection} />}
       </ToolHintWindow>
     );
-  const titled = (label: string, shortcut: FoldShortcutId) => {
-    const key = keyLabel?.(shortcut);
+  // A button no key runs (Insert anyway takes a click) names none.
+  const titled = (label: string, shortcut: FoldShortcutId | undefined) => {
+    const key = shortcut ? keyLabel?.(shortcut) : undefined;
     return key ? `${label} (${key})` : label;
   };
   // The tool's own key beside its name, so a key that took another tool is seen at once. Not on a phone: no keys.

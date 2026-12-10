@@ -1,12 +1,34 @@
-import { foldToolInputKey } from '../tools/foldToolState';
+import { FOLD_TOOL_INITIAL, foldToolInputKey } from '../tools/foldToolState';
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * The app's session as the commit reads where a step goes: a snapshot a test
+ * sets, the real session — unloaded, at the tip of an empty path — otherwise.
+ */
+const app = vi.hoisted(() => ({ snapshot: null as unknown }));
+vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store/workspaceStore/foldSession')>();
+  return {
+    ...actual,
+    foldSession: () =>
+      app.snapshot
+        ? ({
+            store: { getState: () => app.snapshot, subscribe: () => () => undefined },
+          } as never)
+        : actual.foldSession(),
+  };
+});
+
 import { installAppKeyboardListener } from '../../lib/appKeyboard';
 import type { Selection } from '../../lib/sampleProject';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldPrecreaseExtent, SheetPoint } from '../document/foldSequenceDocument';
 import { FOLD_LAYER_PICK_ATTRIBUTE } from '../sequence/foldLayerPickFocus';
 import { useFoldKeyboard } from '../sequence/foldKeys';
+import { FOLD_INSERT_IDLE } from '../session/foldSessionInsert';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import type { FoldToolId } from '../tools/foldToolCatalog';
 import { createFoldTools, type FoldTools } from '../tools/foldToolState';
@@ -244,10 +266,14 @@ function surface(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurfa
     readOnly: false,
     pending: { status: 'idle' },
     analysis: { status: 'idle' },
+    insert: FOLD_INSERT_IDLE,
     error: null,
     analyse: vi.fn(),
     preview: vi.fn(),
     commitStep,
+    insertStep: vi.fn(() => Promise.resolve({ status: 'stale' as const })),
+    confirmInsert: vi.fn(() => false),
+    cancelInsert: vi.fn(() => false),
     cancel: vi.fn(),
     withState: vi.fn(),
     withNode: vi.fn(),
@@ -459,6 +485,71 @@ describe('Enter at each focus', () => {
     expect(commitStep).not.toHaveBeenCalled();
     act(() => button('Valley fold').click());
     expect(commitStep).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Enter and Escape with a precrease going in before the next step', () => {
+  const PRECREASE = FOLDS[2]!.op;
+  /** Steps a and b, the reader on a: a precrease can go in before b. */
+  const ON_A = {
+    sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+    activePath: ['a', 'b'],
+    cursor: 'a',
+    readOnly: false,
+    insert: FOLD_INSERT_IDLE,
+  };
+  const escape = () =>
+    act(() => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
+    });
+
+  beforeEach(() => {
+    app.snapshot = ON_A;
+    tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease' });
+  });
+  afterEach(() => {
+    app.snapshot = null;
+    useWorkspaceStore.getState().setFoldInsertBusy(false);
+  });
+
+  it('commits it through insertStep with Insert chosen, and through commitStep with New branch', () => {
+    render(landed(PRECREASE));
+    focus(null);
+    expect(enter().defaultPrevented).toBe(true);
+    expect(session.insertStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
+    expect(commitStep).not.toHaveBeenCalled();
+    act(() => tools.setInsertPlacement('branch'));
+    expect(enter().defaultPrevented).toBe(true);
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
+    expect(session.insertStep).toHaveBeenCalledOnce();
+  });
+
+  it('takes Enter and commits nothing while an insert is under way', () => {
+    render(landed(PRECREASE));
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    for (const target of [null, pane(), chip()]) {
+      focus(target);
+      expect(enter().defaultPrevented).toBe(true);
+    }
+    expect(session.insertStep).not.toHaveBeenCalled();
+    expect(commitStep).not.toHaveBeenCalled();
+  });
+
+  it('stops the insert on Escape, the line kept, and lets go of the line on the next', () => {
+    render(landed(PRECREASE));
+    // A line in hand (the canvas starts the tools over as it mounts), for the second Escape to let go of.
+    act(() => tools.store.setState({ swapped: true }));
+    focus(null);
+    vi.mocked(session.cancelInsert).mockReturnValueOnce(true);
+    escape();
+    expect(session.cancelInsert).toHaveBeenCalledOnce();
+    expect(tools.store.getState().swapped).toBe(true);
+    expect(session.cancel).not.toHaveBeenCalled();
+    escape();
+    expect(tools.store.getState().swapped).toBe(false);
+    expect(session.cancel).toHaveBeenCalledOnce();
   });
 });
 
