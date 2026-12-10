@@ -227,8 +227,21 @@ export interface FoldStepRepin {
 }
 
 /**
+ * Whether the file keeps `step` re-pinned this way as it folds: the rule
+ * {@link insertFoldStep} holds every re-pin to, and the refold holds each one
+ * to as it records it.
+ */
+export function foldRepinKept(
+  step: Pick<FoldStepNode, 'parent'>,
+  repin: Pick<FoldStepRepin, 'op' | 'choices'>
+): boolean {
+  return keptAsFolded({ parent: step.parent, op: repin.op, choices: repin.choices });
+}
+
+/**
  * Why an insert does not go ahead (`rebaseFoldSteps`): decided before anything
- * is folded, but for a re-pin the file would not keep, found once it is.
+ * is folded, but for a re-pin the file would not keep ({@link foldRepinKept}),
+ * found when its step is refolded.
  */
 export type FoldInsertRefusalCode =
   'insert_not_insertable' | 'insert_target_moved' | 'insert_locked_later';
@@ -273,7 +286,7 @@ export function insertFoldStep(
       !node?.op ||
       !moving.has(stepId) ||
       canonicalJson(node.op) !== canonicalJson(repin.expected) ||
-      !keptAsFolded({ parent: node.parent, op: repin.op, choices: repin.choices })
+      !foldRepinKept(node, repin)
     )
       return null;
   }

@@ -773,7 +773,7 @@ describe('rebaseFoldSteps', () => {
     await expectWrittenAsPredicted(setup, result);
   });
 
-  it('breaks a Repeat its port cannot record or build again, leaving its op as it was', async () => {
+  it('breaks a Repeat its port cannot record or build again, keeping its op: the review hears the port’s reason, the prediction the replay’s', async () => {
     const range = [
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25)),
@@ -785,27 +785,100 @@ describe('rebaseFoldSteps', () => {
       step('rp', 'c', recorded),
       step('k', 'rp', valleyAt(0.05)),
     ]);
+    // A reason of the port's own, which no replay gives.
     const setup = await setUp(
       document,
       { after: 'a', before: 'b' },
-      { repeatRefusal: 'repeat_failed' }
+      { repeatRefusal: 'repeat_choice' }
     );
     const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
     expect(outcomes(result)).toEqual({ b: 'same', c: 'same', rp: 'broken', k: 'inherited' });
-    expect(result.nodes.get('rp')?.code).toBe('repeat_failed');
+    expect(setup.records).toHaveLength(1);
+    expect(setup.rebuilds).toEqual([]);
     expect(result.repins.has('rp')).toBe(false);
-    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_failed', after: 1 });
+    // The file keeps the op it holds, which its replay folds on the new parent and the engine refuses.
+    expect(result.nodes.get('rp')).toMatchObject({
+      code: 'repeat_choice',
+      replay: { status: 'broken', refusal: { at: 'rp', code: 'repeat_failed' } },
+    });
+    expect(result.nodes.get('k')?.replay.refusal).toEqual({ at: 'rp', code: 'repeat_failed' });
+    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_choice', after: 1 });
+    expect(setup.calls.slice(-2)).toEqual(['record', 'step repeat']);
     await expectWrittenAsPredicted(setup, result);
 
     const rebuilt = repeatOf(range, 'b', 'c', ['valley@0.5', 'valley@0.25', 'valley@0.1']);
     const holding = await setUp(
       sequenceOf([...range, step('rp', 'c', rebuilt)]),
       { after: 'b', before: 'c' },
-      { repeatRefusal: 'repeat_failed' }
+      { repeatRefusal: 'repeat_choice' }
     );
     const broken = finished(await rebaseFoldSteps(holding.rebase, holding.input));
-    expect(broken.nodes.get('rp')).toMatchObject({ outcome: 'broken', code: 'repeat_failed' });
+    expect(outcomes(broken)).toEqual({ c: 'same', rp: 'broken' });
+    expect(holding.rebuilds).toHaveLength(1);
+    expect(holding.records).toEqual([]);
+    expect(broken.repins.has('rp')).toBe(false);
+    expect(broken.nodes.get('rp')).toMatchObject({
+      code: 'repeat_choice',
+      replay: { status: 'broken', refusal: { at: 'rp', code: 'repeat_failed' } },
+    });
     expect(broken.nodes.get('rp')?.rebuilt).toBeUndefined();
+    await expectWrittenAsPredicted(holding, broken);
+  });
+
+  it('judges a Repeat its port cannot record again as any step when the op it keeps still lands: its parent as it was, below an Import CP', async () => {
+    const above = [
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('j', 'b', importCp),
+      step('k', 'j', valleyAt(0.05)),
+    ];
+    const stored: FoldRepeatOp = {
+      ...repeatOf(above, 'k', 'k', []),
+      parentState: fingerprintOf(['import:cp', 'valley@0.05']),
+    };
+    const document = sequenceOf([
+      ...above,
+      step('rp', 'k', stored),
+      step('m', 'rp', valleyAt(0.02)),
+    ]);
+    const setup = await setUp(
+      document,
+      { after: 'a', before: 'b' },
+      { repeatRefusal: 'repeat_choice' }
+    );
+    expect(setup.old.steps.get('rp')?.status).toBe('ok');
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    expect(setup.records).toHaveLength(1);
+    expect(outcomes(result)).toEqual({ b: 'same', j: 'same', k: 'same', rp: 'same', m: 'same' });
+    expect(result.nodes.get('rp')).toMatchObject({ replay: { status: 'ok', refusal: null } });
+    expect(result.nodes.get('rp')?.code).toBeUndefined();
+    expect(result.repins.has('rp')).toBe(false);
+    expect(result.report).toEqual({ ...quiet, path: { ...quiet.path, stopsAt: 'j' }, total: 5 });
+    await expectWrittenAsPredicted(setup, result);
+  });
+
+  it('folds as it is stored a Repeat whose range ends on a branch it has not refolded yet', async () => {
+    const steps = [
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.1)),
+      step('d', 'c', valleyAt(0.05)),
+    ];
+    // Its range, b to d, ends off its own path: d folds from c beside it, and comes after it.
+    const astray = repeatOf(steps, 'b', 'd', ['valley@0.5', 'valley@0.25', 'valley@0.1']);
+    const document = sequenceOf([...steps, step('rp', 'c', astray)]);
+    const setup = await setUp(document, { after: 'b', before: 'c', activeChild: { c: 'rp' } });
+    expect(setup.old.steps.get('rp')?.status).toBe('ok');
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    expect(outcomes(result)).toEqual({ c: 'same', rp: 'broken', d: 'same' });
+    expect(setup.rebuilds).toEqual([]);
+    expect(result.nodes.get('rp')).toMatchObject({
+      code: 'repeat_state_unavailable',
+      replay: { status: 'broken', refusal: { at: 'rp', code: 'repeat_failed' } },
+    });
+    await expectWrittenAsPredicted(setup, result);
   });
 
   it('stops X’s crease at an Import CP: the import is re-seated, the steps after it carry nothing', async () => {
@@ -957,6 +1030,34 @@ describe('rebaseFoldSteps', () => {
     expect(later.released).toEqual([]);
   });
 
+  it('stops, and does not fail, when a call it was waiting on fails once the insert is cancelled', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.1)),
+      step('d', 'c', valleyAt(0.05)),
+    ]);
+    const setup = await setUp(document, { after: 'a', before: 'b' });
+    let cancelled = false;
+    const port: FoldRebasePort<Trail, Crease> = {
+      ...setup.rebase,
+      async step(parent, request) {
+        if (labelOf(request.op) !== 'valley@0.1') return setup.rebase.step(parent, request);
+        // The insert is cancelled — the engine lost, or Esc — and the call under way fails with it.
+        cancelled = true;
+        throw new Error('The call was abandoned');
+      },
+    };
+    const result = await rebaseFoldSteps(port, { ...setup.input, current: () => !cancelled });
+
+    // What landed is the caller's to let go of: an engine that is gone has nothing to release.
+    expect(result).toEqual({
+      status: 'stopped',
+      owned: [{ trail: [SHEET, 'valley@0.5', CREASE, 'valley@0.25'] }],
+    });
+    expect(setup.released).toEqual([]);
+  });
+
   it('refuses, before it folds anything, an insert that cannot go in where it was asked', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
@@ -991,6 +1092,42 @@ describe('rebaseFoldSteps', () => {
     expect(setup.calls).toEqual([]);
   });
 
+  it('refuses, before it folds anything, a finished replay of another revision of the sequence', async () => {
+    const stepsWith = (c: FoldOp) => [
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', c),
+      step('d', 'c', valleyAt(0.05)),
+    ];
+    const document = sequenceOf(stepsWith(valleyAt(0.1)));
+    const setup = await setUp(document, { after: 'a', before: 'b' });
+    const refusal = async (change: Partial<FoldRebaseInput<Trail>>) => {
+      const result = await rebaseFoldSteps(setup.rebase, { ...setup.input, ...change });
+      return result.status === 'refused' ? result.code : result.status;
+    };
+    // The same sequence, finished, but replayed before c was edited: c and d landed another op.
+    const earlier = await createFoldReplayer(fakeEngine().engine).run({
+      loadId: 1,
+      sequence: sequenceOf(stepsWith(valleyAt(0.12))),
+    });
+    if (!earlier) throw new Error('The replay did not finish');
+    expect(earlier).toMatchObject({ sequenceId: document.id, done: true });
+    expect(await refusal({ old: earlier })).toBe('insert_target_moved');
+
+    // Nor a replay that has the step X folds from, or the sheet, at a path the document does not give it.
+    const { old } = setup;
+    const elsewhere = 'fh1:00000000000000ff' as const;
+    const a = old.steps.get('a');
+    if (!a) throw new Error('No replay of a');
+    const moved = new Map(old.steps).set('a', { ...a, path: elsewhere });
+    expect(await refusal({ old: { ...old, steps: moved } })).toBe('insert_target_moved');
+    const sheet = { ...old.sheet, path: elsewhere };
+    expect(await refusal({ after: null, before: 'a', old: { ...old, sheet } })).toBe(
+      'insert_target_moved'
+    );
+    expect(setup.calls).toEqual([]);
+  });
+
   it('lets go of every state it landed when the port fails, and fails with it', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
@@ -1003,6 +1140,38 @@ describe('rebaseFoldSteps', () => {
       'The engine went away at valley@0.1'
     );
     expect(setup.released).toEqual([{ trail: [SHEET, 'valley@0.5', CREASE, 'valley@0.25'] }]);
+    expect(setup.released).not.toContain(setup.input.inserted.state);
+  });
+
+  it('refuses, once it records one, a re-pin the file would not keep, letting go of every state it landed', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.1)),
+      step('d', 'c', valleyAt(0.05)),
+    ]);
+    // A key the tools use and the file does not write, which would change the fold once read back.
+    const unkept = { ...valleyAt(0.1), closure: 'refuse' } as unknown as FoldOp;
+    const setup = await setUp(
+      document,
+      { after: 'a', before: 'b' },
+      { reseat: (op) => (labelOf(op) === 'valley@0.1' ? unkept : op) }
+    );
+    const progress: FoldRebaseProgress<Trail>[] = [];
+    const result = await rebaseFoldSteps(setup.rebase, {
+      ...setup.input,
+      onProgress: (step) => progress.push(step),
+    });
+
+    expect(result).toEqual({ status: 'refused', code: 'insert_not_insertable' });
+    // It stops at c: nothing after it is folded.
+    expect(setup.calls.slice(-3)).toEqual(['reseat valley@0.1', 'step valley@0.1', 'compare']);
+    // b was published before c was refused: its state is let go of with c's, and the caller drops it.
+    expect(progress.map(({ node }) => node.id)).toEqual(['b']);
+    expect(setup.released).toEqual([
+      progress[0]?.node.replay.state,
+      { trail: [SHEET, 'valley@0.5', CREASE, 'valley@0.25', 'valley@0.1'] },
+    ]);
     expect(setup.released).not.toContain(setup.input.inserted.state);
   });
 });
