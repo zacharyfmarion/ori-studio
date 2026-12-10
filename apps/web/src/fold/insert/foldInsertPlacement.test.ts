@@ -7,9 +7,13 @@ import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import {
   foldAddedPlacement,
   foldCommitPlacement,
+  foldCommittedPlacement,
+  foldInsertRefoldCount,
   foldNextStepNumber,
+  foldNumbersAfterInsert,
   foldPathInsertTarget,
   foldPlacementNotice,
+  foldPrecreaseRow,
   foldWindowCommitOp,
   type FoldCommitPlacementInput,
   type FoldPlacementNoticeInput,
@@ -95,12 +99,86 @@ describe('foldWindowCommitOp', () => {
   });
 });
 
+describe('foldPrecreaseRow', () => {
+  const row = (input: Partial<Omit<FoldCommitPlacementInput, 'op' | 'rebuilding'>> = {}) =>
+    foldPrecreaseRow({ readOnly: false, target: INSERT, chosen: 'insert', ...input });
+
+  it('is the folder’s choice where a precrease can go in, whatever the tool in hand', () => {
+    expect(row()).toBe('insert');
+    expect(row({ chosen: 'branch' })).toBe('branch');
+  });
+
+  it('is none where a precrease can go only one way', () => {
+    expect(row({ target: { status: 'append' } })).toBeNull();
+    expect(row({ target: { status: 'locked', before: 'c' } })).toBeNull();
+    expect(row({ readOnly: true })).toBeNull();
+  });
+});
+
 describe('foldAddedPlacement', () => {
   it('appends after the path’s tip, the sheet’s with no steps, and branches from any step before it', () => {
     expect(foldAddedPlacement({ activePath: ['a', 'b'], cursor: 'b' })).toBe('append');
     expect(foldAddedPlacement({ activePath: [], cursor: null })).toBe('append');
     expect(foldAddedPlacement({ activePath: ['a', 'b'], cursor: 'a' })).toBe('branch');
     expect(foldAddedPlacement({ activePath: ['a', 'b'], cursor: null })).toBe('branch');
+  });
+});
+
+describe('foldCommittedPlacement', () => {
+  it('goes in part way only for an op that can: a turn over while Precrease is in hand branches', () => {
+    expect(foldCommittedPlacement('insert', PRECREASE)).toBe('insert');
+    expect(foldCommittedPlacement('insert', { kind: 'turn' })).toBe('branch');
+    expect(foldCommittedPlacement('insert', VALLEY)).toBe('branch');
+  });
+
+  it('keeps an append and a branch, and has none for a step rebuilt in place', () => {
+    expect(foldCommittedPlacement('append', VALLEY)).toBe('append');
+    expect(foldCommittedPlacement('branch', PRECREASE)).toBe('branch');
+    expect(foldCommittedPlacement('replace', { kind: 'repeat' })).toBeNull();
+  });
+});
+
+describe('what an insert folds again, and the numbers after it', () => {
+  // a → t (a turn) → b → c, with b2 forked from t and d under b2.
+  const document = sequenceOf([
+    step('a', null, valleyAt(0.5)),
+    step('t', 'a', { kind: 'turn', axis: 'vertical' }),
+    step('b', 't', valleyAt(0.25)),
+    step('b2', 't', valleyAt(0.75)),
+    step('c', 'b', valleyAt(0.4)),
+    step('d', 'b2', valleyAt(0.6)),
+  ]);
+  const path = ['a', 't', 'b', 'c'];
+
+  it('counts the next step and every step under it, every branch’s, as insertStep does', () => {
+    expect(foldInsertRefoldCount(document, { status: 'insert', before: 'a' })).toBe(6);
+    expect(foldInsertRefoldCount(document, { status: 'insert', before: 't' })).toBe(5);
+    expect(foldInsertRefoldCount(document, { status: 'insert', before: 'c' })).toBe(1);
+  });
+
+  it('counts none where nothing goes in', () => {
+    expect(foldInsertRefoldCount(document, { status: 'append' })).toBe(0);
+    expect(foldInsertRefoldCount(document, { status: 'locked', before: 'a' })).toBe(0);
+    expect(foldInsertRefoldCount(null, { status: 'insert', before: 'a' })).toBe(0);
+  });
+
+  it('moves every later numbered step on by one, past a turn, from where the crease goes in', () => {
+    // After step 1: the crease is 2, b is 3 and c is 4; the turn has none.
+    expect([...foldNumbersAfterInsert(document, path, 'a')]).toEqual([
+      ['a', 1],
+      ['b', 3],
+      ['c', 4],
+    ]);
+    // After the turn, the crease takes the number after a's.
+    expect(foldNumbersAfterInsert(document, path, 't').get('b')).toBe(3);
+    // After the sheet, every step moves on.
+    expect([...foldNumbersAfterInsert(document, path, null)]).toEqual([
+      ['a', 2],
+      ['b', 3],
+      ['c', 4],
+    ]);
+    // A step off the path has none.
+    expect(foldNumbersAfterInsert(document, path, 'a').has('d')).toBe(false);
   });
 });
 
@@ -171,14 +249,13 @@ describe('foldPlacementNotice', () => {
     new Map(),
     FOLD_PENDING_NODE
   );
+  /** The notice where a precrease can go in, the folder having chosen `precrease`; `null` where it cannot. */
   const notice = (input: Partial<FoldPlacementNoticeInput>) =>
     foldPlacementNotice({
       entries,
       cursor: 1,
       pending: undefined,
-      target: INSERT,
-      readOnly: false,
-      chosen: 'insert',
+      precrease: 'insert',
       ...input,
     });
   /** At step 1 of 3, where the next step takes 2; steps 2 and 3 come after it. */
@@ -211,27 +288,20 @@ describe('foldPlacementNotice', () => {
   });
 
   it('says a new branch and the steps it leaves with New branch chosen and no fold in hand: every fold here branches', () => {
-    expect(notice({ chosen: 'branch' })).toEqual({ kind: 'branch', ...AT_STEP_1 });
-    expect(notice({ chosen: 'branch', cursor: 0 })).toEqual({
+    expect(notice({ precrease: 'branch' })).toEqual({ kind: 'branch', ...AT_STEP_1 });
+    expect(notice({ precrease: 'branch', cursor: 0 })).toEqual({
       kind: 'branch',
       at: 0,
       total: 3,
       next: 1,
       later: [1, 2, 3],
     });
-    // Where nothing can go in, the branch alone, as with Insert chosen.
-    expect(notice({ chosen: 'branch', readOnly: true })).toEqual({
-      kind: 'branch',
-      ...AT_STEP_1,
-      later: [],
-    });
   });
 
   it('says a branch alone, naming no later step, where nothing can go in', () => {
     const alone = { kind: 'branch', ...AT_STEP_1, later: [] };
-    const locked: FoldInsertTarget = { status: 'locked', before: 't' };
-    expect(notice({ target: locked })).toEqual(alone);
-    expect(notice({ target: locked, pending: 'branch' })).toEqual(alone);
-    expect(notice({ readOnly: true })).toEqual(alone);
+    // Under a locked step, or on a read-only sequence (`foldPrecreaseRow`).
+    expect(notice({ precrease: null })).toEqual(alone);
+    expect(notice({ precrease: null, pending: 'branch' })).toEqual(alone);
   });
 });
