@@ -6,7 +6,9 @@ import type { FoldCrossSection } from '../../fold/engine/foldEngineWire';
 import type { FoldShortcutId } from '../../fold/tools/foldToolCatalog';
 import {
   foldToolWindow,
+  type FoldPlacementWindowView,
   type FoldPreview,
+  type FoldToolWindowModel,
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../../fold/tools/foldToolWindow';
@@ -108,6 +110,19 @@ function render(
   );
   return calls;
 }
+
+/** A model as the canvas would build it, drawn as it is: what a later lane sets on it (busy, a review's tone). */
+function show(model: FoldToolWindowModel) {
+  act(() =>
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <FoldToolWindow container={viewport} model={model} />
+      </TooltipProvider>
+    )
+  );
+}
+
+const INSERTING: FoldPlacementWindowView = { placement: 'insert', row: { value: 'insert' } };
 
 const fold = () => document.querySelector<HTMLElement>('[aria-label="Fold tool options"]');
 
@@ -1139,6 +1154,109 @@ describe('FoldToolWindow', () => {
     expect(dock?.contains(alert)).toBe(true);
     expect(dock?.contains(footer())).toBe(true);
     expect(dock?.contains(byRole(window, 'button', 'Swap'))).toBe(false);
+  });
+
+  it('offers where a precrease goes in a row of its own above Cancel and the commit, with no heading, and passes a pick on', () => {
+    const calls = { ...verbs(), setPlacement: vi.fn() };
+    render({ tool: 'precrease', picks: 2, preview: preview(), placement: INSERTING }, calls);
+    const footer = fold()!.querySelector<HTMLElement>('[data-footer]')!;
+    const row = footer.querySelector<HTMLElement>('[data-fold-placement]')!;
+    const group = byRole(row, 'group', 'Where the crease goes');
+    expect(
+      allByRole(group, 'button').map((button) => [
+        button.textContent,
+        button.getAttribute('aria-pressed'),
+      ])
+    ).toEqual([
+      ['Insert', 'true'],
+      ['New branch', 'false'],
+    ]);
+    // Its name is the group's alone: nothing over it on screen.
+    expect(row.textContent).toBe('InsertNew branch');
+    // Above the pair, which is as it was.
+    expect(allByRole(footer, 'button').map((button) => button.textContent)).toEqual([
+      'Insert',
+      'New branch',
+      'Cancel',
+      'Precrease',
+    ]);
+    act(() => byRole(group, 'button', 'New branch').click());
+    expect(calls.setPlacement).toHaveBeenCalledWith('branch');
+  });
+
+  it('holds the placement row in place, disabled, when asked, and draws none for a valley', () => {
+    const calls = { ...verbs(), setPlacement: vi.fn() };
+    render(
+      {
+        tool: 'precrease',
+        picks: 2,
+        preview: preview(),
+        placement: { ...INSERTING, disabled: true },
+      },
+      calls
+    );
+    const group = byRole(fold()!, 'group', 'Where the crease goes');
+    expect(
+      allByRole(group, 'button').map((button) => (button as HTMLButtonElement).disabled)
+    ).toEqual([true, true]);
+    render({ tool: 'valley', picks: 2, preview: preview(), placement: INSERTING }, calls);
+    expect(fold()!.querySelector('[data-fold-placement]')).toBeNull();
+  });
+
+  it('draws a busy commit with a spinner before its whole label, which takes no click', () => {
+    const calls = verbs();
+    const model = foldToolWindow(
+      t,
+      { tool: 'precrease', lineMode: 'axiom-2', readOnly: null, picks: 2, preview: preview() },
+      calls,
+      { coarse: false, alt: 'Alt' }
+    )!;
+    const footer = model.footer!;
+    show({
+      ...model,
+      footer: { ...footer, commit: { ...footer.commit, label: 'Refolding 120 of 480', busy: true } },
+    });
+    const dock = fold()!.querySelector<HTMLElement>('[data-footer]')!;
+    const busy = byRole(dock, 'button', 'Refolding 120 of 480') as HTMLButtonElement;
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.disabled).toBe(true);
+    // The spinner first, decoration beside the words.
+    const spinner = busy.firstElementChild;
+    expect(spinner?.matches('svg[data-spinner]')).toBe(true);
+    expect(spinner?.getAttribute('aria-hidden')).toBe('true');
+    // Its title says the label whole, which may be cut short on screen.
+    expect(busy.title).toBe('Refolding 120 of 480');
+    act(() => busy.click());
+    expect(calls.commit).not.toHaveBeenCalled();
+    // Cancel is no busier: it stops the refold.
+    const cancel = byRole(dock, 'button', 'Cancel') as HTMLButtonElement;
+    expect([cancel.disabled, cancel.hasAttribute('aria-busy')]).toEqual([false, false]);
+    expect(cancel.querySelector('[data-spinner]')).toBeNull();
+  });
+
+  it('says a notice in the warning tone it asks for, not as an alert', () => {
+    const model = foldToolWindow(
+      t,
+      { tool: 'precrease', lineMode: 'axiom-2', readOnly: null, picks: 2, preview: preview() },
+      verbs(),
+      { coarse: false, alt: 'Alt' }
+    )!;
+    show({
+      ...model,
+      refusal: {
+        code: 'insert_review',
+        title: 'Some later steps change',
+        text: 'Steps 9–10 fold differently with this crease.',
+        actions: [],
+        tone: 'warning',
+      },
+    });
+    const window = fold()!;
+    expect(queryByRole(window, 'alert', /later steps/)).toBeNull();
+    const notice = byRole(window, 'status', /^Some later steps change/);
+    expect(notice.getAttribute('data-tone')).toBe('warning');
+    expect(allByRole(notice, 'button')).toEqual([]);
+    expect(window.querySelector('[data-fold-window-dock]')?.contains(notice)).toBe(true);
   });
 
   it('says it is finding the layers until the section arrives', () => {

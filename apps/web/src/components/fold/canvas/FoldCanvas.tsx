@@ -82,6 +82,8 @@ import { useFoldWovenInterval } from '../../../fold/canvas/useFoldWovenInterval'
 import { useFoldRepeatCreases } from '../../../fold/repeat/useFoldRepeatCreases';
 import { useFoldRepeatMarks } from '../../../fold/repeat/useFoldRepeatMarks';
 import { useFoldCreaseCollapseMarks } from '../../../fold/creaseCollapse/useFoldCreaseCollapseMarks';
+import { foldCommitPlacement } from '../../../fold/insert/foldInsertPlacement';
+import { useFoldInsertTarget } from '../../../fold/insert/useFoldInsertTarget';
 import { isSequenceTool } from '../../../fold/tools/foldToolCatalog';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { shownFoldSequence } from '../../../store/workspaceStore/foldState';
@@ -544,6 +546,16 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const tuckView = foldTuckWindowView(toolState, windowPreview);
   const vertexView = foldVertexWindowView(toolState, windowPreview);
   const sinkView = foldSinkWindowView(toolState, windowPreview, view.scene?.view.flipped ?? false);
+  // Where the precrease in hand goes: the window's Insert | New branch row, where both work.
+  const insertTarget = useFoldInsertTarget(toolState.tool === 'precrease');
+  const committing = preview.step?.op ?? null;
+  const placement = foldCommitPlacement({
+    op: committing,
+    rebuilding: committing !== null && toolState.rebuild?.tool === committing.kind,
+    readOnly: readOnly !== null,
+    target: insertTarget,
+    chosen: toolState.insertPlacement,
+  });
   const windowModel = foldToolWindow(
     t,
     {
@@ -569,10 +581,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       ...(preview.repeat ? { repeat: preview.repeat.view } : {}),
       ...(preview.adjustOrder ? { adjustOrder: preview.adjustOrder.view } : {}),
       ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.view } : {}),
+      placement,
     },
     {
       ...verbs,
       setDivide: tools.setDivide,
+      setPlacement: tools.setInsertPlacement,
       otherKind: verbs.setReverseKind,
       tuckTarget: verbs.tuckTarget,
       setRotation: tools.setRotation,
