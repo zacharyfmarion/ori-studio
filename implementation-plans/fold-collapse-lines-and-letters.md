@@ -1,5 +1,11 @@
 # Fold Collapse: whole lines, letters on the face clicked, Edit's inks
 
+> **Change 1 was taken back (2026-12-10).** Asked to break every line into
+> segments again, since new creases change how lines work, a click sets the
+> piece under it once more, and Option goes back to meaning "put it anywhere".
+> Changes 2 and 3 stay. What replaced it is
+> `implementation-plans/fold-collapse-new-creases.md`.
+
 ## Goal
 
 Three fixes to Fold's Collapse tool (`implementation-plans/fold-collapse-existing-creases.md`):

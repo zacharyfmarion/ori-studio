@@ -332,7 +332,7 @@
     },
     "collapse": {
       "cannot": "这些折痕按此设置无法收拢。",
-      "click": "点击一条线，将整条线设为下方所选类型。",
+      "click": "点击一条折痕，将其设为下方所选类型。",
       "count_other": "已设置 {{count}} 条折痕",
       "enter": "Enter 收拢；Esc 放弃已设置的折痕。",
       "failed": "无法计算折叠。请更改一条折痕后重试。",
@@ -346,8 +346,6 @@
       "notFlatTitle": "这些折痕无法折平",
       "open": "展开",
       "orders_other": "可以折平，共 {{count}} 种层叠顺序。",
-      "single": "按住 {{modifier}} 只设置指针下的那一段。",
-      "singleTouch": "打开“自由点”，只设置轻点的那一段。",
       "valley": "谷",
       "working": "正在计算折叠…"
     },

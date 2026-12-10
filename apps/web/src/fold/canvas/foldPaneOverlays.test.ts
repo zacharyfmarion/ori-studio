@@ -408,7 +408,7 @@ describe('a free line drawn on the crease-pattern pane', () => {
 });
 
 describe('Collapse’s hover', () => {
-  it('lights the whole line a click sets, not only the piece under the pointer', () => {
+  it('lights everything a click sets, not only the image under the pointer', () => {
     const lit = [
       [
         { x: 0, y: 0.5 },
@@ -436,7 +436,7 @@ describe('Collapse’s hover', () => {
           ],
           scene: lit[0],
         },
-        collapse: { piece: 0, single: false, frontUp: true, lit },
+        collapse: { piece: 0, frontUp: true, lit },
       },
       freeFrom: null,
       marks: [],

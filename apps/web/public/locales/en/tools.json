@@ -340,7 +340,7 @@
     },
     "collapse": {
       "cannot": "These creases can’t collapse as set.",
-      "click": "Click a line to set it to the letter below.",
+      "click": "Click a crease to set it to the letter below.",
       "count_one": "{{count}} crease set",
       "count_other": "{{count}} creases set",
       "enter": "Enter collapses; Esc lets go of the creases set.",
@@ -356,8 +356,6 @@
       "open": "Open",
       "orders_one": "Folds flat.",
       "orders_other": "Folds flat, {{count}} layer orders.",
-      "single": "Hold {{modifier}} to set just the segment under the pointer.",
-      "singleTouch": "Turn on Free point to set just the segment you tap.",
       "valley": "Valley",
       "working": "Working out the fold…"
     },

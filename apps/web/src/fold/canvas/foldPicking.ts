@@ -197,15 +197,12 @@ export interface FoldHit {
 }
 
 /**
- * What a click with Collapse in hand sets
- * (`implementation-plans/fold-collapse-lines-and-letters.md`): the line
- * through the piece under the pointer, or with Alt held that piece alone.
+ * What a click with Collapse in hand sets: the piece under the pointer, read
+ * on the paper there (`implementation-plans/fold-collapse-lines-and-letters.md`).
  */
 export interface FoldCollapseHit {
   /** The piece under the pointer, by its index among the step's pieces. */
   piece: number;
-  /** Alt held: the piece alone, not its line. */
-  single: boolean;
   /** The paper under the pointer shows its front, as the letter in hand reads it there. */
   frontUp: boolean;
   /** Where the pane draws what the click sets, in the pane's frame: the hover lights these. */

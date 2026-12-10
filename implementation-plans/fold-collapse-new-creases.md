@@ -376,9 +376,9 @@ figure through all layers:
 
 ## Checklist
 
-- [ ] Revert #797's whole-line click: pieces again, the Option meaning
+- [x] Revert #797's whole-line click: pieces again, the Option meaning
       restored, "Click a crease…"; keep letters read on the face and Edit's
-      inks; update #797's plan and PR body.
+      inks; update #797's plan (its PR body is rewritten at the end).
 - [ ] A: engine accepts `newCreases` and `newMarks` (canonical forms, derived
       pattern, marks after import at this step, refusals with lists, the guard
       code, docs).

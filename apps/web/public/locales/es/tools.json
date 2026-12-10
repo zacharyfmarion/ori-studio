@@ -348,7 +348,7 @@
     },
     "collapse": {
       "cannot": "Estos pliegues no se pueden colapsar así.",
-      "click": "Haz clic en una línea para asignarle el tipo elegido abajo.",
+      "click": "Haz clic en un pliegue para asignarle el tipo elegido abajo.",
       "count_one": "{{count}} pliegue asignado",
       "count_many": "{{count}} pliegues asignados",
       "count_other": "{{count}} pliegues asignados",
@@ -366,8 +366,6 @@
       "orders_one": "Queda plano.",
       "orders_many": "Queda plano, {{count}} órdenes de capas.",
       "orders_other": "Queda plano, {{count}} órdenes de capas.",
-      "single": "Mantén {{modifier}} para asignar solo el tramo bajo el puntero.",
-      "singleTouch": "Activa Punto libre para asignar solo el tramo que toques.",
       "valley": "Valle",
       "working": "Calculando el plegado…"
     },

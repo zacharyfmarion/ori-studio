@@ -348,7 +348,7 @@
     },
     "collapse": {
       "cannot": "Ces plis ne peuvent pas être mis en forme ainsi.",
-      "click": "Cliquez sur une ligne pour lui donner le type choisi ci-dessous.",
+      "click": "Cliquez sur un pli pour lui donner le type choisi ci-dessous.",
       "count_one": "{{count}} pli défini",
       "count_many": "{{count}} plis définis",
       "count_other": "{{count}} plis définis",
@@ -366,8 +366,6 @@
       "orders_one": "Se plie à plat.",
       "orders_many": "Se plie à plat, {{count}} ordres des couches.",
       "orders_other": "Se plie à plat, {{count}} ordres des couches.",
-      "single": "Maintenez {{modifier}} pour ne définir que le segment sous le pointeur.",
-      "singleTouch": "Activez Point libre pour ne définir que le segment touché.",
       "valley": "Vallée",
       "working": "Calcul du pliage…"
     },

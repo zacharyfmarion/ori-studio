@@ -506,7 +506,7 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   for (const pick of along?.picks ?? []) draw(pick, false);
   if (input.echo) draw(input.echo, false);
 
-  // Collapse lights the whole line a click sets, where the pane draws it.
+  // Collapse lights what a click sets, where the pane draws it: every image seen of the piece.
   if (hovered?.collapse) {
     for (const [a, b] of hovered.collapse.lit)
       strokes.push({
