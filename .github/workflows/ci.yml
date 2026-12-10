@@ -36,7 +36,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # Compile caching. sccache caches individual rustc invocations (deps and, in
-  # the web job, unchanged wasm crates) in the GitHub Actions cache, shared
+  # the web jobs, unchanged wasm crates) in the GitHub Actions cache, shared
   # across steps and runs. Incremental compilation is incompatible with sccache
   # and is not useful in CI, so it is disabled.
   RUSTC_WRAPPER: sccache
@@ -44,19 +44,24 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  # The web checks are two jobs that run side by side: one job took 18 to 38
+  # minutes, and about 11 of them were the web unit tests alone, which now run in
+  # `web-tests` while `web-client` runs everything else. Both set up the same way
+  # (setup-web) and build the wasm the same way (build-wasm), so the second job
+  # costs its own setup, about two minutes, plus building again any wasm unit the
+  # cache did not have. See implementation-plans/web-ci-speed.md.
   web-client:
-    name: Web client lint, typecheck, tests
+    name: Web client lint, typecheck, build
     # Pinned: Playwright has no browsers for ubuntu-latest's 26.04 image yet.
     runs-on: ubuntu-24.04
-    # A green run takes 28-29 min since the Fold workspace (#475), most of it
-    # the unit tests (~16 min) and a wasm build that runs ~10 min on a cold
-    # sccache; 30 cancelled both of main's runs after #475 merged.
+    # A guard against a hung step, not a budget: about 8 minutes on a normal run,
+    # and under 25 with every wasm unit rebuilding and the Ubuntu mirror slow.
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Everything under apps/web/src/generated/ is a build output: this job, the
+      # Everything under apps/web/src/generated/ is a build output: these jobs, the
       # deploy workflows and Tauri's beforeBuildCommand all run `build:wasm`.
       # Nothing else here would notice one being committed again — a stale
       # `.wasm` still lints, typechecks and passes vitest, because a body-only
@@ -74,121 +79,44 @@ jobs:
             exit 1
           fi
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+      - name: Set up toolchains and dependencies
+        uses: ./.github/actions/setup-web
 
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.10
-
-      - name: Cache Cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-${{ github.repository }}-web-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ github.repository }}-web-cargo-
-
-      - name: Install wasm-pack
-        uses: ./.github/actions/install-wasm-pack
-
-      # ReferenceFinder is C++ compiled with em++ (scripts/build-reference-finder.mjs),
-      # so `build:wasm` needs Emscripten beside wasm-pack.
-      - name: Install Emscripten SDK
-        uses: ./.github/actions/install-emsdk
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Node dependencies
-        run: npm ci
-
+      # Prettier, ESLint and the i18n check need no wasm, so they run before it is
+      # built and a failure reports within a few minutes.
       - name: Check Prettier formatting
         run: node scripts/format-changed.mjs --check --all
 
-      # Build the simulator + wasm crates once. The typecheck/test steps below
-      # skip their pre-hooks (which would rebuild these) via --ignore-scripts.
-      - name: Build simulator
-        run: npm --workspace @treemaker/web run build:simulator
-
-      # The wasm build is five to ten minutes of this job, and sccache cannot cut
-      # most of it: cargo finishes in seconds when warm, and the rest is wasm-opt
-      # and wasm-bindgen, which run on every build. On a change that touches no
-      # Rust or C++ that time produces the same bytes as the last run did, so the
-      # outputs are cached whole and the build is skipped on an exact hit.
-      #
-      # A stale `.wasm` passes every check in this job (see "No tracked build
-      # outputs"), so a hit must mean "built from exactly these inputs". The key
-      # therefore errs wide: a change to any of these misses.
-      #   - every file under crates/ (all bridges and their path dependencies;
-      #     `include_str!`/`include_bytes!` never reach outside it), Cargo.toml,
-      #     Cargo.lock, the Tauri crate's Cargo.toml, rust-toolchain.toml;
-      #   - the ReferenceFinder sources, its build script and its emsdk pin;
-      #   - this workflow (the build commands and their env) and the wasm-pack
-      #     and emsdk install actions;
-      #   - what the toolchain says it is: `rustc -Vv` (version, commit, LLVM),
-      #     `cargo -V`, `wasm-pack --version` (which also fixes the wasm-opt it
-      #     downloads; wasm-bindgen's version comes from Cargo.lock), em++'s
-      #     version line and `node --version`;
-      #   - every script in apps/web/package.json, since `build:wasm` is a chain
-      #     of them.
-      # No restore-keys, on purpose: a partial match is a stale build.
-      #
-      # Only this job reads the cache. The deploy workflows, release.yml and
-      # Tauri's beforeBuildCommand all still build from source.
-      - name: Fingerprint the wasm toolchain
-        id: wasm-toolchain
-        run: |
-          set -euo pipefail
-          {
-            rustc -Vv
-            cargo -V
-            wasm-pack --version
-            em++ --version | sed -n 1p
-            node --version
-            node -p "JSON.stringify(require('./apps/web/package.json').scripts, null, 2)"
-          } | tee "$RUNNER_TEMP/wasm-toolchain.txt"
-          echo "hash=$(sha256sum "$RUNNER_TEMP/wasm-toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore wasm build
-        id: wasm-cache
+      # ESLint's cache keeps each file's result under a hash of the file's content
+      # and of the config that applies to it, and lints again any file whose hash
+      # changed. Reusing a result is sound only because no rule here reads another
+      # file (none is type-aware; see apps/web/eslint.config.js), and the key holds
+      # the lockfile, the package scripts and the config, so a plugin, rule or flag
+      # change starts from an empty cache. main saves it; a pull request restores
+      # main's most recent one. Cold, lint takes about 90 s.
+      - name: Restore ESLint cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            apps/web/src/generated
-            artifacts/reference-finder-node
-          key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ steps.wasm-toolchain.outputs.hash }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'apps/tauri/src-tauri/Cargo.toml', 'rust-toolchain.toml', 'third_party/reference-finder/**', 'scripts/build-reference-finder.mjs', 'scripts/reference-finder-emsdk.json', '.github/workflows/ci.yml', '.github/actions/install-wasm-pack/**', '.github/actions/install-emsdk/**') }}
+          path: apps/web/node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'apps/web/package.json', 'apps/web/eslint.config.js') }}-${{ github.sha }}
+          restore-keys: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'apps/web/package.json', 'apps/web/eslint.config.js') }}-
 
-      # The `--node` variant is ReferenceFinder linked for Node, which the
-      # cross-check below runs. It is built here so a cache hit restores it too:
-      # left to the cross-check, its mtime check would find the restored web
-      # build older than the checkout and recompile both.
-      - name: Build wasm
-        if: steps.wasm-cache.outputs.cache-hit != 'true'
-        run: |
-          npm --workspace @treemaker/web run build:wasm
-          node scripts/build-reference-finder.mjs --node
-        env:
-          # The ReferenceFinder build may fall back to upstream's committed binary
-          # when em++ is missing locally; a CI build must never accept that.
-          REFERENCE_FINDER_FORCE_SOURCE: '1'
+      # The workspace's `lint` script, with the cache flags passed through to it.
+      - name: Lint web client
+        run: npm --workspace @treemaker/web run lint -- --cache --cache-strategy content --cache-location node_modules/.cache/eslint/
 
-      # Saved straight after the build rather than at the end of the job, so a
-      # failing test later on does not throw away a good build.
-      - name: Save wasm build
-        if: steps.wasm-cache.outputs.cache-hit != 'true'
+      - name: Save ESLint cache
+        if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
-          path: |
-            apps/web/src/generated
-            artifacts/reference-finder-node
-          key: ${{ steps.wasm-cache.outputs.cache-primary-key }}
+          path: apps/web/node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'apps/web/package.json', 'apps/web/eslint.config.js') }}-${{ github.sha }}
+
+      - name: Check i18n translations
+        run: npm run i18n:check
+
+      - name: Build wasm
+        uses: ./.github/actions/build-wasm
 
       # Same C++ as upstream, but our compiler and flags: the from-source wasm must
       # answer every query exactly like the artifact upstream committed at the
@@ -208,22 +136,13 @@ jobs:
       - name: Precrease planner vs ReferenceFinder cross-check
         run: node tools/precrease-rf-crosscheck/crosscheck.mjs --strict
 
-      - name: Lint web client
-        run: npm run lint:web
-
-      - name: Check i18n translations
-        run: npm run i18n:check
-
       - name: Typecheck web client
         run: npm run typecheck:web --ignore-scripts
-
-      - name: Unit test web client
-        run: npm run test:web --ignore-scripts
 
       # The simulator package ships its own parity and invariant gates (the
       # fixture set, upstream parity, the NaN guards) and nothing ran them, so
       # they protected no release: three of them were failing on a green CI.
-      # The build step above already produced its `dist`.
+      # setup-web already built its `dist`.
       - name: Unit test simulator package
         run: npm run test:simulator
 
@@ -243,8 +162,8 @@ jobs:
 
       # WebKit is the only engine the app ships to that nothing here ran: vitest
       # runs in jsdom and the one screenshot lane runs Chromium, so a Safari- or
-      # iPadOS-only regression reached users before it reached CI. These four
-      # steps close that for the PWA specifically — a service worker decides the
+      # iPadOS-only regression reached users before it reached CI. These steps
+      # close that for the PWA specifically — a service worker decides the
       # page's cross-origin isolation, and gets it wrong invisibly and only on
       # the *second* load. See the header of scripts/webkit-pwa-check.mjs.
       #
@@ -254,10 +173,9 @@ jobs:
       # correct. Push every panel off-screen with one CSS rule and it still
       # passes — measured.
       #
-      # Cost, since the checks themselves are ~10s: the browser download is
-      # cached, but `--with-deps` still runs apt on every run, and the build step
-      # below re-runs `tsc --noEmit` on top of the typecheck above. Budget two to
-      # three minutes on the job, not ten seconds.
+      # Cost, since the checks themselves are ~10s: the browsers and the system
+      # packages they need are cached, but apt still installs those packages on
+      # every run. Budget a minute or two on the job, not ten seconds.
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
@@ -269,6 +187,37 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-chromium-webkit-${{ hashFiles('package-lock.json') }}
           restore-keys: ${{ runner.os }}-playwright-
+
+      # The browsers need about 140 MB of system packages, and fetching them from
+      # the runner's Ubuntu mirror took eight minutes on four of nine runs on
+      # 2026-12-07. Playwright's dry run lists every package its install would add
+      # (apt's whole resolution, from `apt-get install -s`), so they can be
+      # installed from cached .debs first. Nothing here is a hand-kept list, and
+      # `--with-deps` below still installs anything this step missed.
+      - name: Resolve Playwright system dependencies
+        id: playwright-deps
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # Exits 1 when packages are missing, after listing them one per line,
+          # indented by two spaces.
+          report="$(npx playwright install-deps --dry-run chromium webkit 2>&1)" || true
+          echo "$report"
+          packages="$(sed -n 's/^  \([^ ][^ ]*\)$/\1/p' <<< "$report" | tr '\n' ' ')"
+          if [ -z "$packages" ] && ! grep -q 'All system dependencies are installed' <<< "$report"; then
+            echo "::warning::Could not read Playwright's system dependencies; they are not cached on this run"
+          fi
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright-deps.outputs.packages != ''
+        uses: ./.github/actions/cached-apt-install
+        with:
+          packages: ${{ steps.playwright-deps.outputs.packages }}
+          cache-name: playwright
+          # What Playwright's own install passes.
+          install-flags: --no-install-recommends
 
       # Chromium as well, for the static first paint check below: the one lane that
       # compares the two engines' renders of the same page. Only its headless shell,
@@ -285,13 +234,16 @@ jobs:
 
       # Also the only place a production build runs in CI. The service worker is
       # emitted by `vite build` and nothing before this step would notice it
-      # failing to.
+      # failing to. `vite build` alone: the workspace's `build` script is
+      # `tsc --noEmit && vite build`, and the typecheck step above already ran
+      # that `tsc` on this tree.
       - name: Build web client
-        run: npm run build:web --ignore-scripts
+        working-directory: apps/web
+        run: npx vite build
 
-      # `--ignore-scripts` skips `postbuild` too, and with it the prerender — so without
-      # this every step below would check a landing page with no copy in it, which is
-      # not the page that deploys. The deploy workflows run a plain `build:web`.
+      # Skipping the `build` script skips `postbuild` too, and with it the prerender — so
+      # without this every step below would check a landing page with no copy in it, which
+      # is not the page that deploys. The deploy workflows run a plain `build:web`.
       - name: Prerender the site
         run: node apps/web/scripts/prerender-landing.mjs
 
@@ -311,6 +263,28 @@ jobs:
       # paints half-read pages. About 15 s locally. See scripts/static-paint-check.mjs.
       - name: Static first paint check
         run: node scripts/static-paint-check.mjs
+
+  web-tests:
+    name: Web client unit tests
+    runs-on: ubuntu-24.04
+    # A guard against a hung step, not a budget: about 13 minutes on a normal run,
+    # and under 25 with every wasm unit rebuilding.
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up toolchains and dependencies
+        uses: ./.github/actions/setup-web
+
+      - name: Build wasm
+        uses: ./.github/actions/build-wasm
+
+      # 9 to 14 minutes, all of it CPU: every test file runs in a fresh process
+      # (vitest's `isolate`), and the default three workers keep the runner's four
+      # cores busy. This job runs nothing else so that it starts as soon as it can.
+      - name: Unit test web client
+        run: npm run test:web --ignore-scripts
 
   # The workspace has only ever been compiled and tested on Linux (this file) and
   # macOS (a developer's machine). That is the wrong platform to be missing:
@@ -357,8 +331,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      # Tauri's Linux build dependencies, resolved, cached and installed by the
-      # first steps below.
+      # Tauri's Linux build dependencies, installed by the first step below.
       TAURI_APT_PACKAGES: >-
         libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev
         libssl-dev libayatana-appindicator3-dev librsvg2-dev
@@ -366,82 +339,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Those packages come to about 200 .debs, 65-80 MB, and downloading them is
-      # the part of this job at the mercy of the runner's Ubuntu mirror: normally
-      # a few seconds, but on 2026-10-26 the mirror served a few KB/s and the
-      # install timed out on every run, before any code ran. So the .debs are
-      # cached, keyed on exactly the files this install needs: the name, size
-      # and checksum of every .deb apt would fetch at the current package lists.
-      # When the archive updates one of them the key changes, and that run
-      # restores the previous set, downloads only what changed and saves the
-      # new set.
-      #
-      # The cache holds .debs, not a tarball of installed files, so apt still
-      # installs every package: postinst scripts, triggers, alternatives and the
-      # dpkg database end up exactly as after a plain install. Actions that
-      # restore installed files (awalsh128/cache-apt-pkgs-action) skip those.
-      #
-      # `apt-get update` still runs every time. It fetches index files only, and
-      # those came quickly on 2026-10-26 too. No `-o Acquire::Retries`: the x64
-      # image sets it to 1 on purpose, so a stalled mirror fails over to the
-      # next one in /etc/apt/apt-mirrors.txt instead of being retried.
-      #
-      # The apt steps are bounded separately from the job because apt on a
-      # hosted runner can hang on an unreachable mirror indefinitely, and `-y`
-      # does not help — there is no prompt, just no data.
-      - name: Resolve Tauri Linux dependencies
-        id: tauri-apt
-        timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          read -ra packages <<< "$TAURI_APT_PACKAGES"
-          sudo apt-get update
-          # `--print-uris` lists what apt would download, and downloads nothing.
-          sudo apt-get install --print-uris -qq -y "${packages[@]}" \
-            | { grep "^'" || true; } | cut -d' ' -f2- | LC_ALL=C sort \
-            > "$RUNNER_TEMP/tauri-apt-debs.txt"
-          echo "$(wc -l < "$RUNNER_TEMP/tauri-apt-debs.txt") .debs to install"
-          release="$(. /etc/os-release && echo "$ID-$VERSION_ID")"
-          echo "prefix=tauri-apt-$release-$(dpkg --print-architecture)-" >> "$GITHUB_OUTPUT"
-          echo "hash=$(sha256sum "$RUNNER_TEMP/tauri-apt-debs.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Tauri apt packages
-        id: tauri-apt-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/tauri-apt-debs
-          key: ${{ steps.tauri-apt.outputs.prefix }}${{ steps.tauri-apt.outputs.hash }}
-          restore-keys: ${{ steps.tauri-apt.outputs.prefix }}
-
+      # About 200 .debs, 65-80 MB, installed from the Actions cache so a slow
+      # Ubuntu mirror cannot stall the job; see cached-apt-install. The cache name
+      # and directory are the ones these steps used before they moved there, so
+      # the .debs already cached are still found.
       - name: Install Tauri Linux dependencies
-        timeout-minutes: 10
-        env:
-          CACHE_HIT: ${{ steps.tauri-apt-cache.outputs.cache-hit }}
-        run: |
-          set -euo pipefail
-          read -ra packages <<< "$TAURI_APT_PACKAGES"
-          mkdir -p ~/tauri-apt-debs
-          # apt uses a .deb already in its archive directory when it matches the
-          # package lists, and downloads the rest.
-          find ~/tauri-apt-debs -name '*.deb' -exec sudo cp -t /var/cache/apt/archives/ {} +
-          sudo apt-get install -y "${packages[@]}"
-          if [ "$CACHE_HIT" != true ]; then
-            # Exactly this install's .debs, so a set restored from an older key
-            # does not carry superseded versions forward.
-            find ~/tauri-apt-debs -name '*.deb' -delete
-            cut -d' ' -f1 "$RUNNER_TEMP/tauri-apt-debs.txt" \
-              | sed 's|^|/var/cache/apt/archives/|' \
-              | xargs -r cp -t ~/tauri-apt-debs/
-          fi
-
-      # Saved straight after the install rather than at the end of the job, so a
-      # failing test later on does not throw the download away.
-      - name: Save Tauri apt packages
-        if: steps.tauri-apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: ./.github/actions/cached-apt-install
         with:
-          path: ~/tauri-apt-debs
-          key: ${{ steps.tauri-apt-cache.outputs.cache-primary-key }}
+          packages: ${{ env.TAURI_APT_PACKAGES }}
+          cache-name: tauri
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable

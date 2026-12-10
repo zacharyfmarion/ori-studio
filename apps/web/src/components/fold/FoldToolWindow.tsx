@@ -3,7 +3,7 @@ import type { FoldOrderInspection } from '../../fold/orders/useFoldOrderInspecti
 import { FoldOrderChooser } from './orders/FoldOrderChooser';
 import type { FoldOrderResolution } from '../../fold/orders/useFoldOrderResolution';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, RotateCcw, RotateCw } from 'lucide-react';
+import { ArrowLeftRight, Axis3d, RotateCcw, RotateCw } from 'lucide-react';
 import type { TurnDirection, TurnRotationPreset } from '../../lib/steps/turn';
 import {
   FOLD_TOOL_SHORTCUTS,
@@ -34,6 +34,7 @@ import { FoldCreaseCollapseControls } from './creaseCollapse/FoldCreaseCollapseC
 import { FoldFlapChips } from './FoldFlapChips';
 import { FoldKindMark } from './FoldKindMark';
 import { FoldRefusalNotice } from './FoldRefusalNotice';
+import { TurnFields } from '../paper/TurnFields';
 import {
   FoldChoiceStepperRow,
   FoldReverseChoices,
@@ -196,6 +197,7 @@ export function FoldToolWindow({
     vertex,
     sink,
     rotate,
+    rotate3d,
     steps,
     repeat,
     creaseCollapse,
@@ -464,6 +466,7 @@ export function FoldToolWindow({
             label={rotate.degrees.label}
             value={rotate.degrees.value}
             step={rotate.degrees.step}
+            bigStep={rotate.degrees.bigStep}
             suffix={rotate.degrees.suffix}
             disabled={rotate.disabled}
             // A number that names no turn leaves the field as it was.
@@ -493,6 +496,12 @@ export function FoldToolWindow({
             }))}
             onChange={rotate.direction.set}
           />
+        </div>
+      )}
+      {/* Rotate on a 3D state: a field per ring, in the ring's colour. */}
+      {rotate3d && (
+        <div className={styles.section} data-fold-rotate-3d-section="">
+          <TurnFields controls={rotate3d} />
         </div>
       )}
       {/* A reverse fold's or a crimp's kind, only while both fit: the title names the one folded. */}
@@ -640,6 +649,21 @@ export function FoldToolWindow({
           {footer && (
             <div className={styles.section} data-footer="">
               <div className={styles.footer} data-single={footer.cancel ? undefined : ''}>
+                {/* A verb of the tool's own that is no step, a row of its own above the pair. */}
+                {footer.aside && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className={styles.aside}
+                    title={titled(footer.aside.title, footer.aside.shortcut)}
+                    disabled={footer.aside.disabled}
+                    onClick={footer.aside.run}
+                    data-fold-window-aside={footer.aside.icon}
+                  >
+                    <Axis3d size={13} aria-hidden="true" />
+                    {footer.aside.label}
+                  </Button>
+                )}
                 {footer.cancel && (
                   <Button
                     size="sm"

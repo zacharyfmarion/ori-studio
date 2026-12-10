@@ -235,6 +235,18 @@ describe('pages as they printed before placement came', () => {
     // (4→5, 7.1 mm), and the enlarged steps' page 1, whose arrow beside its
     // area moved 0.05 mm across before it is lifted to the area. No home, band
     // or grid page moved.
+    // The turnover before step-c in the enlarged-steps fixture now prints on page 1's longer ribbon.
+    // 2026-12-08 (Zach, `pack-9`): a flow step's reference scale is its paper's alone (`frameFit`),
+    // what its marks reach past it left to its box. A References card's letters reach past its sheet,
+    // and drew it and its run at 0.8 of their paper's fit; fifteen pages with such a run changed, both
+    // views ("pages with their own counts" page 5 in the print only): "flow from the right" page 2,
+    // "flow landscape" pages 1 and 2, "a last page with its own count" pages 1 and 2, "a page break
+    // and turns at a row's end" pages 1 and 2, "pages with their own counts" pages 1–5 and "seven
+    // steps a page" pages 1–3. Their references grew, their page scales fell, and their pictures print
+    // at 0.986 ("flow landscape" page 1) to 1.19 times ("pages with their own counts" page 2) what they
+    // did: "a page break and turns" page 2 now at its page 1's 50.29 mm a unit, 46.78 before. A
+    // picture with nothing past its paper fits as it did, to the bit, so no page without such a
+    // mark moved. No grid page, enlarged steps' page or arrow moved.
     const digests = Object.fromEntries(
       pageLayoutFixtures().flatMap(({ name, document }) =>
         printed(document).pages.map((page, index) => [
@@ -247,25 +259,25 @@ describe('pages as they printed before placement came', () => {
       {
         "a newer build’s steps and turns · page 1": "f803ef9681c5a607 f803ef9681c5a607 4f53cda18c2baa0c",
         "a newer build’s steps and turns · page 2": "85e09522e6de28d1 85e09522e6de28d1 4f53cda18c2baa0c",
-        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 1": "69c0bd25631007ce 89514ea704cdd27a e264fc6f3bfa35c3",
-        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 2": "6f0a09122da36e45 ac52759daf91f1bb 4f53cda18c2baa0c",
+        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 1": "43c5c1965f5ea11b 88a0be54aa4cdca6 e264fc6f3bfa35c3",
+        "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 2": "4fbc25ed97601cac 468147300a9bd9a2 4f53cda18c2baa0c",
         "flow from the right, across spreads, rows read upward · page 1": "112071bbf0ef8d2a a17ea0be4c9ff643 4f53cda18c2baa0c",
-        "flow from the right, across spreads, rows read upward · page 2": "3806a26235e98c81 1a2ba3bcdc4a97af 4f53cda18c2baa0c",
+        "flow from the right, across spreads, rows read upward · page 2": "52763f140424bab8 57e6938b43197d59 4f53cda18c2baa0c",
         "flow from the right, across spreads, rows read upward · page 3": "4ffec0e00275d974 4e556a1f96e3d587 4f53cda18c2baa0c",
-        "flow landscape, an odd row count · page 1": "372e464efe771b06 500178ad0c113c33 4f53cda18c2baa0c",
-        "flow landscape, an odd row count · page 2": "4f156ef02e89e61b 75590eb5e9c8b775 4f53cda18c2baa0c",
-        "flow, a last page with its own count · page 1": "763637fa1fbfc08f 8cf35b99b1f4109e 4f53cda18c2baa0c",
-        "flow, a last page with its own count · page 2": "c7945e9df33c6410 07afe7fb8e35e5b8 4f53cda18c2baa0c",
-        "flow, a page break and turns at a row’s end · page 1": "05993aee80b2115d 526b04916cacf11b 4f53cda18c2baa0c",
-        "flow, a page break and turns at a row’s end · page 2": "0180347d0422d7b8 79bae3e585680021 4f53cda18c2baa0c",
-        "flow, pages with their own counts · page 1": "b95ac905ca9104aa 7fcdc750dac69d2b 4f53cda18c2baa0c",
-        "flow, pages with their own counts · page 2": "8c4939afa8f7745c 84cbf972bb4500a1 4f53cda18c2baa0c",
-        "flow, pages with their own counts · page 3": "4cce1725247f86de 5f4e7c904e03cb91 4f53cda18c2baa0c",
-        "flow, pages with their own counts · page 4": "8ad2fbdc3b7376c2 12fab43f5f246697 4f53cda18c2baa0c",
-        "flow, pages with their own counts · page 5": "ece26eda8a93adec 550b8d887bc9495a 4f53cda18c2baa0c",
-        "flow, seven steps a page: short last rows, across a spread and a page turn · page 1": "e77094730ef8afb3 d533a648e725b825 4f53cda18c2baa0c",
-        "flow, seven steps a page: short last rows, across a spread and a page turn · page 2": "e0bba33a1ff38a15 f2f7047421073473 4f53cda18c2baa0c",
-        "flow, seven steps a page: short last rows, across a spread and a page turn · page 3": "26b0041be8aefdb8 d4e7c4bb5143c429 4f53cda18c2baa0c",
+        "flow landscape, an odd row count · page 1": "4efa401393c8b8fc d28677fec16b5e08 4f53cda18c2baa0c",
+        "flow landscape, an odd row count · page 2": "b48383f5e8ead121 b2d67c55d5ad1567 4f53cda18c2baa0c",
+        "flow, a last page with its own count · page 1": "9120738db4efeedc 58935a2ad9f2f768 4f53cda18c2baa0c",
+        "flow, a last page with its own count · page 2": "c3158bb33a4ae139 ce94f432fbe61221 4f53cda18c2baa0c",
+        "flow, a page break and turns at a row’s end · page 1": "55c84ab76e63b94b 9e6f81d9391921d5 4f53cda18c2baa0c",
+        "flow, a page break and turns at a row’s end · page 2": "f1a6ca18e4e28380 28b4f75b45f0813c 4f53cda18c2baa0c",
+        "flow, pages with their own counts · page 1": "245fc103413f35c2 fd5994cb22b63bd0 4f53cda18c2baa0c",
+        "flow, pages with their own counts · page 2": "630b9b00e3698a99 151586b80ec3b750 4f53cda18c2baa0c",
+        "flow, pages with their own counts · page 3": "32ff9a0d687e84c7 07924c7e2f6bf7c8 4f53cda18c2baa0c",
+        "flow, pages with their own counts · page 4": "8222f884bb14583c 07abc1fa25b6df16 4f53cda18c2baa0c",
+        "flow, pages with their own counts · page 5": "e2601f1eb88eebbc 550b8d887bc9495a 4f53cda18c2baa0c",
+        "flow, seven steps a page: short last rows, across a spread and a page turn · page 1": "3b20cb2237e99285 0289ef39d08bfc51 4f53cda18c2baa0c",
+        "flow, seven steps a page: short last rows, across a spread and a page turn · page 2": "787ab598f495d9f1 b5881979f937baf2 4f53cda18c2baa0c",
+        "flow, seven steps a page: short last rows, across a spread and a page turn · page 3": "6b67bd49bac29e27 8638645582fbf038 4f53cda18c2baa0c",
         "grid, a page break, turns and an upload · page 1": "762034dc73a12f50 762034dc73a12f50 4f53cda18c2baa0c",
         "grid, a page break, turns and an upload · page 2": "09fc08ba3982c9d1 09fc08ba3982c9d1 4f53cda18c2baa0c",
         "grid, enlarged steps at a Size of 2 and of 6 · page 1": "bd28d9cef4eb23d5 bd28d9cef4eb23d5 f2a6c074db74a98c",
@@ -321,6 +333,11 @@ describe('homes as the layout computes them', () => {
     // 1.05483) and its homes under a hundredth of a mm off, its print the same;
     // and "flow from the right" page 3 (above), a ten-thousandth of a mm. A
     // saved diagram keeps the steadiness it says, so no saved home moves.
+    // 2026-12-08 (Zach, `pack-9`): a flow step's reference scale is its
+    // paper's alone. The print golden's fourteen pages whose homes moved
+    // (all but "pages with their own counts" page 5): fresh packs. A page
+    // held as saved keeps every home, so no saved placement moves; Re-pack
+    // packs it under `pack-9`. Grid homes as they were.
     const digests = Object.fromEntries(
       pageLayoutFixtures().flatMap(({ name, document }) =>
         preparedPages(document, FIXTURE_FONTS, subsetter).layout.pages.map((page, index) => [
@@ -345,22 +362,22 @@ describe('homes as the layout computes them', () => {
         "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 1": "d277a9a582aa3d1c",
         "enlarged steps: a Fill run, a Size, and one waiting for its picture · page 2": "d4ed9556912dd243",
         "flow from the right, across spreads, rows read upward · page 1": "bd40e085511af7ae",
-        "flow from the right, across spreads, rows read upward · page 2": "0385acdaa384f961",
+        "flow from the right, across spreads, rows read upward · page 2": "88270a75ce5a7275",
         "flow from the right, across spreads, rows read upward · page 3": "6b436f4473a34632",
-        "flow landscape, an odd row count · page 1": "15beff8eb84a5c59",
-        "flow landscape, an odd row count · page 2": "ec0bf5eafcffb5d9",
-        "flow, a last page with its own count · page 1": "400e36cecbffc115",
-        "flow, a last page with its own count · page 2": "59c2cfd10a1857d4",
-        "flow, a page break and turns at a row’s end · page 1": "79c46295f327baa4",
-        "flow, a page break and turns at a row’s end · page 2": "308645cc7ac38862",
-        "flow, pages with their own counts · page 1": "e63891a52a5f4e1f",
-        "flow, pages with their own counts · page 2": "f735efd359792f3d",
-        "flow, pages with their own counts · page 3": "2f2b032769cf329b",
-        "flow, pages with their own counts · page 4": "c9c3c38055027a53",
+        "flow landscape, an odd row count · page 1": "f2c05e8cfd021cae",
+        "flow landscape, an odd row count · page 2": "a9ad611441b872e5",
+        "flow, a last page with its own count · page 1": "2b50f0a58bab44fd",
+        "flow, a last page with its own count · page 2": "69d41ec65b35a2ce",
+        "flow, a page break and turns at a row’s end · page 1": "bb365b8aa9eb70ee",
+        "flow, a page break and turns at a row’s end · page 2": "771e8c76eb5d4ae7",
+        "flow, pages with their own counts · page 1": "561a5e3600e0a889",
+        "flow, pages with their own counts · page 2": "b1cef6b67bd91159",
+        "flow, pages with their own counts · page 3": "f6395de88dfafdac",
+        "flow, pages with their own counts · page 4": "ffbe8ad70cfbb4a6",
         "flow, pages with their own counts · page 5": "f4f1e39875630a38",
-        "flow, seven steps a page: short last rows, across a spread and a page turn · page 1": "8de763d72ee1d672",
-        "flow, seven steps a page: short last rows, across a spread and a page turn · page 2": "6f1fabcfaf8a3fd0",
-        "flow, seven steps a page: short last rows, across a spread and a page turn · page 3": "228c59f7cc3e5a78",
+        "flow, seven steps a page: short last rows, across a spread and a page turn · page 1": "773805cec5d671b8",
+        "flow, seven steps a page: short last rows, across a spread and a page turn · page 2": "bd22d8125d17aeed",
+        "flow, seven steps a page: short last rows, across a spread and a page turn · page 3": "3a21bb2c118b7e55",
         "grid, a page break, turns and an upload · page 1": "b2981a60e29ba484",
         "grid, a page break, turns and an upload · page 2": "2866f10b51c574cb",
         "grid, enlarged steps at a Size of 2 and of 6 · page 1": "bcebae4d18202957",

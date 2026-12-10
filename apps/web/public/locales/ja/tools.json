@@ -381,6 +381,7 @@
       "crimpFlap": "フラップ {{number}} だけをクリンプする",
       "crimpThisFlap": "このフラップだけをクリンプする",
       "foldOntoLine": "代わりに辺を線に重ねて折る",
+      "foldThroughPoint": "点を通して折る",
       "foldTo": "触れるところ、{{angle}} まで折る",
       "includeFlap": "フラップ {{number}} を含める",
       "includeFlaps_other": "{{count}} 個のフラップを含める",
@@ -442,10 +443,13 @@
       "swapSide": "動く側を入れ替え"
     },
     "keys": {
+      "facePaper": "この紙を正面に",
       "nextBranch": "次の分岐",
       "nextStep": "次のステップ",
       "previousBranch": "前の分岐",
-      "previousStep": "前のステップ"
+      "previousStep": "前のステップ",
+      "resetView": "3D表示をリセット",
+      "topView": "上から見る"
     },
     "latch": {
       "freePoint": "自由な点"
@@ -478,6 +482,8 @@
       "freeTouch": "スナップなし：線はタップした点をそのまま通ります。",
       "openSinkSquare": "角を横切る線で沈める深さが決まり、その線は角の中心線に正確に直角でなければなりません。公理 4 で引けます。",
       "queued": "プレビューの準備ができしだい折ります…",
+      "rotate3dCancel": "Esc で、回転を追加せずにモデルを元に戻します。",
+      "rotate3dSteps": "リング、− / +、矢印キーは 1° ずつ回します。Shift を押すと 15° ずつ動きます。",
       "rotateCancel": "Esc で、回転を追加せずに回転ツールを置きます。",
       "rotatePreview": "折った形のペインに、回したあとのモデルが表示されます。",
       "rotateRefused": "この回転はここには追加できません。",
@@ -635,6 +641,10 @@
         "segment": "2 つの点が線に沿って近すぎて、その間に折り筋をつけられません。もっと離れた 2 点をクリックするか、代わりにそこをつまんでください。",
         "title": "短すぎて折り筋をつけられません"
       },
+      "flatParent": {
+        "text": "ここではモデルが平らなので、3D で回転できません。このステップを削除するか、代わりに「回転」か「裏返す」を使ってください。",
+        "title": "3D モデルが必要です"
+      },
       "insideInfeasible": {
         "title": "内側に入れられません"
       },
@@ -682,8 +692,16 @@
         "title": "平らに近すぎます"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "線が通る紙の点が完全には一直線に並んでいないため、すべての点を正確に通すことができません。",
+          "title": "点が一直線に並んでいません"
+        },
         "text": "線が紙の点のすぐそばを通っています。きれいに折るには近すぎ、点を通すには遠すぎます。",
-        "title": "点に近すぎます"
+        "title": "点に近すぎます",
+        "tooClose": {
+          "text": "この線が通る点どうしが近すぎて、線の向きを決められません。点に正確に合わせると、線が回って紙の別の点を越えてしまいます。",
+          "title": "点どうしが近すぎます"
+        }
       },
       "needsUp": {
         "text": "この折りでは紙が新しい位置で平らになりますが、どちらの面を上にするかが指定されていません。",
@@ -889,9 +907,18 @@
     },
     "rotate": {
       "amount": "回転量",
+      "apply": "適用",
       "degrees": "正確な角度",
       "direction": "向き",
-      "presetTooltip": "{{fraction}}回転、{{degrees}}°"
+      "frontBack": "前後に傾ける",
+      "frontBackTitle": "上部を手前 (+) または奥 (−) に傾けます",
+      "leftRight": "左右に傾ける",
+      "leftRightTitle": "上部を右 (+) または左 (−) に傾けます",
+      "presetTooltip": "{{fraction}}回転、{{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "画面の上を指す方向をモデルの上にします",
+      "spin": "水平に回す",
+      "spinTitle": "鉛直軸のまわりにモデルを回します: 上から見て反時計回り (+) または時計回り (−)"
     },
     "scopeLabel": "折り",
     "section": {
@@ -990,6 +1017,8 @@
       "repeatRange": "繰り返す最初と最後のステップを選びます。繰り返しは表示中のステップの後に追加されます。",
       "reverseFinish": "反転させるフラップを選んでから Enter を押します。",
       "reverseFinishTouch": "反転させるフラップを選んでから「{{action}}」をタップします。",
+      "rotate3dLook": "何もないところをドラッグすると、周りから見られます。",
+      "rotate3dTurn": "リングをドラッグするか角度を入力して、モデルを回します。",
       "rotateCommit": "Enter を押すと回転を追加します。",
       "rotateCommitTouch": "「{{action}}」をタップすると回転を追加します。",
       "rotateDirection": "回す向きを選びます。",
@@ -1107,6 +1136,7 @@
         "snapOrFreeTouch": "点は角、交点、マーク、中点にスナップします。「自由な点」をオンにすると、どこにでも置けます。",
         "squashFlap": "フラップは、2 層が蝶番だけでつながり、上に何も重なっていないときにつぶせます。",
         "swivelPicture": "折り線は点で交わり、辺は太線の上に重なり、強調された紙が動きます。",
+        "swivelValleyBehindPicture": "折り線は点で交わります。谷は後ろの層にある点線の折り線で、見えている層の折り線はそれと山から決まります。強調された紙が動きます。",
         "swivelValleyMountainPicture": "折り線は点で交わります。点線の折り線は後ろの層にあり、谷と山から決まります。強調された紙が動きます。"
       },
       "otherEnd": {
@@ -1331,6 +1361,12 @@
       "swivelKindCannot": "この種類はここでは平らに折れません。",
       "swivelOpen": "開き",
       "swivelOpenHelp": "開いたスイベル折り: 帯を上へ折り返します",
+      "swivelValley": "谷の層",
+      "swivelValleyBehind": "後ろの層",
+      "swivelValleyBehindHelp": "谷はフラップの後ろの層の折り線です。見えている層の折り線はそこから決まります",
+      "swivelValleyCannot": "この層で読むと、ここでは平らに折れません。",
+      "swivelValleyFront": "手前の層",
+      "swivelValleyFrontHelp": "谷は見えている層を折ります。後ろの層の折り線はそこから決まります",
       "target": "背の位置",
       "targetHinge": "蝶番の線",
       "targetPoint": "クリックした点",
@@ -1339,6 +1375,7 @@
         "mountainLine": "山の線",
         "mountainStep": "山の線: {{instruction}}",
         "pickMountain": "同じ折られた辺の上の点から、山の線を選びます。後ろの層の折り線はそこから決まり、隠れている部分は点線で示されます。",
+        "pickMountainValleyBehind": "同じ折られた辺の上の点から、山の線を選びます。谷は後ろの層の折り線で、隠れている部分は点線で示されます。見えている層の折り線はそこから決まります。",
         "pickValley": "谷の線を選びます。フラップの蝶番で、見えている層の上を、折られた辺の上の点から紙の内側へ向かう線です。",
         "pickValleyInside": "谷の線を選びます。見えている層の上を、折られた辺の上の点から紙の内側へ向かう線です。",
         "takeValley": "Enter キーを押して谷として使います。",

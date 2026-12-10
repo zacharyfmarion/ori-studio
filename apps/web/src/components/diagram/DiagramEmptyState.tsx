@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, Bird, BookOpen, CirclePlay, Link2, PenTool, Plus } from 'lucide-react';
 import { trackDiagramTutorialOpened } from '../../analytics';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
-import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramExample';
+import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramTutorial';
 import { useOpenDiagramExample } from '../../diagram/example/useOpenDiagramExample';
 import { Button, ButtonLink } from '../ui/Button';
 import { externalAnchorProps } from '../ui/ExternalAnchor';

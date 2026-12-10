@@ -38,6 +38,7 @@
  */
 import type { SheetCorner, SheetDiagonal, SheetSide } from '../../lib/foldSentences';
 import {
+  foldTurn3dKind,
   isLockedStep,
   turnKindOf,
   type FoldLineInput,
@@ -197,6 +198,11 @@ export function foldSentenceStepOf(
     case 'turn':
     case 'rotate':
       return { op: 'turn', turn: turnKindOf(op) };
+    case 'rotate-3d': {
+      // A 3D turn that is a 2D turn reads as that turn; any other names its parts (`stepSentenceTurn3d`).
+      const turn = foldTurn3dKind(op.turn);
+      return turn ? { op: 'turn', turn } : { op: 'turn-3d', turn: op.turn };
+    }
     case 'repeat':
       return {
         op: 'repeat',
@@ -284,6 +290,9 @@ export function foldSentenceStepOf(
             swivel: 'valley-mountain',
             ...(op.swivel === 'inside' ? { inside: true as const } : {}),
             ...(op.otherEnd ? { pair: true as const } : {}),
+            ...(op.valleyOn === 'behind' || op.otherEnd?.valleyOn === 'behind'
+              ? { valleyBehind: true as const }
+              : {}),
           },
         };
       }

@@ -29,9 +29,8 @@ import type { ConnectedSpreadView } from '../../layer-spread/view';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import { useSpreadRenderer } from '../../layer-spread/useSpreadRenderer';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, foldedFigureCameraOf } from '../../paper3d/folded3dCamera';
 import { folded3dWindowRenderSettings } from '../../paper3d/folded3dWindow';
-import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import { SimulatorViewport, type SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
@@ -133,7 +132,7 @@ export function DiagramSpreadView({
     request({
       spread: { ...spread, reveal },
       presentation: spatial
-        ? { kind: 'perspective', camera: withRollAbsorbed(orbit), orderSide }
+        ? { kind: 'perspective', camera: foldedFigureCameraOf(orbit), orderSide }
         : undefined,
       rotationDeg,
       width: size.width,
@@ -161,7 +160,9 @@ export function DiagramSpreadView({
       if (spatial) {
         setOrbit(camera);
         setOrderSide((side) => spreadCameraSide(camera, side));
-        const shown = withRollAbsorbed(camera);
+        // As the step stores it: a cube face or a Shift-drag leaves a `roll` on
+        // the view, which the step's camera has no field for.
+        const shown = foldedFigureCameraOf(camera);
         // Resize/settings effects resend the same camera. They must not restart
         // the idle capture or invalidate one just because its busy state changed.
         if (!reportedCamera.current || !sameCamera(shown, reportedCamera.current)) {
@@ -235,7 +236,7 @@ export function DiagramSpreadView({
       reveal[0] !== spread.reveal[0] ||
       reveal[1] !== spread.reveal[1] ||
       (spatial &&
-        !sameCamera(withRollAbsorbed(orbit), presentation?.camera ?? DEFAULT_FOLDED_3D_CAMERA))
+        !sameCamera(foldedFigureCameraOf(orbit), presentation?.camera ?? DEFAULT_FOLDED_3D_CAMERA))
     )
       return null;
     const frame = spreadFrame(
@@ -284,7 +285,7 @@ export function DiagramSpreadView({
     sameSpread({ ...spread, reveal }, capturedSpread) &&
     rotationDeg === capturedRotationDeg &&
     (!spatial ||
-      (sameCamera(withRollAbsorbed(orbit), presentation!.camera) &&
+      (sameCamera(foldedFigureCameraOf(orbit), presentation!.camera) &&
         orderSide === presentation!.orderSide));
   const settled = useSettledPosePicture(pose, matchesCapture ? picture.url : null);
   const pictureFrame = useMemo(
@@ -292,7 +293,7 @@ export function DiagramSpreadView({
       spreadPosePictureFrame(picture, view, style, rotationDeg, spatial, size, zoom, pixelRatio),
     [picture, view, style, rotationDeg, spatial, size, zoom, pixelRatio]
   );
-  const degrees = cameraDegrees(withRollAbsorbed(orbit));
+  const degrees = cameraDegrees(foldedFigureCameraOf(orbit));
   if (status === 'error') return <>{fallback}</>;
   return (
     <div

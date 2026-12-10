@@ -1,4 +1,157 @@
 {
+  "diagrams": {
+    "annotate": {
+      "arrows": {
+        "alt": "A visualização Anotar em um passo do tsuru: setas de empurrar dos dois lados, setas de dobra curvas e linhas de monte e de vale sobre o papel, com a barra de ferramentas à esquerda.",
+        "body": "O Ori Studio oferece uma grande variedade de símbolos de anotação para diagramas, e mais estão a caminho!",
+        "title": "Setas e linhas"
+      },
+      "callouts": {
+        "alt": "A visualização Anotar em um passo com uma chamada em caixa que diz “5-8”, ligada a uma aba por uma linha-guia.",
+        "body": "Uma chamada aponta para uma aba e indica os passos a repetir atrás dela.",
+        "title": "Chamadas"
+      },
+      "enlarge": {
+        "alt": "A visualização Anotar em um passo com um círculo grande desenhado em volta da cabeça do tsuru.",
+        "body": "Circule uma parte pequena do modelo. Os passos seguintes mostram essa área ampliada.",
+        "title": "Marque uma área"
+      },
+      "enlarged": {
+        "alt": "A visualização Anotar em um passo ampliado: a ponta da cabeça do tsuru com uma linha de dobra tracejada e uma seta curva de dobrar e desdobrar.",
+        "body": "A cabeça do tsuru, ampliada a partir da área marcada no passo anterior. A linha de dobra e sua seta têm espaço para serem lidas no tamanho de impressão.",
+        "title": "Passos ampliados"
+      },
+      "hidden": {
+        "alt": "A visualização Anotar em um passo em que uma aba é dobrada para cima: um contorno pontilhado acima do papel marca onde a aba vai ficar.",
+        "body": "Um contorno pontilhado mostra onde a aba vai ficar, para que o leitor veja o resultado antes de fazer a dobra.",
+        "title": "Linhas ocultas"
+      },
+      "label": "Exemplos de anotação",
+      "marks": {
+        "alt": "A visualização Anotar no primeiro passo: um quadrado com duas setas de dobrar e desdobrar, linhas de dobra tracejadas e círculos em três cantos.",
+        "body": "O primeiro passo do tsuru. As setas de dobrar e desdobrar fazem os dois vincos, e os círculos marcam os cantos que se encontram.",
+        "title": "Marcas de referência"
+      }
+    },
+    "annotateBody": "Dê ao leitor uma direção e um destino. Ajuste ao papel uma seta de vale ou de monte, marque onde fica o vinco e amplie um detalhe pequeno. Para uma aba escondida sob outra camada, adicione uma janela de raio X.",
+    "annotateTitle": "Anote uma etapa",
+    "boat": "Barco de papel",
+    "boatDetail": "Barco de origami tradicional",
+    "box": "Caixa de origami",
+    "boxDetail": "Caixa de origami que mostra a capacidade do Ori Studio de resolver a ordem de camadas de modelos 3D",
+    "crane": "Tsuru tradicional",
+    "craneAlt": "A última etapa mostra um tsuru de papel rosa com as asas abertas.",
+    "craneDetail": "O tradicional tsuru de origami",
+    "craneStep": "Passo 28 de 28",
+    "description": "Crie diagramas de origami no navegador. Separe camadas, anote dobras e capture etapas em 3D. Explore os diagramas do barco, da caixa e do tsuru para imprimir.",
+    "details": {
+      "formatsLabel": "Formatos de exportação",
+      "layout": {
+        "body": "Os passos seguem uma fita sinuosa página abaixo ou ficam em grade. Arraste qualquer um para ajustar.",
+        "title": "As páginas se montam sozinhas"
+      },
+      "lead": "Os passos se organizam sozinhos na página. Ajuste o que quiser e depois imprima ou exporte.",
+      "pagesAlt": "A visualização Páginas: a primeira página do diagrama do tsuru, com o bloco de título e os passos ao longo de uma fita, ao lado das configurações da página.",
+      "paper": {
+        "body": "A4, A5, B5 ou Carta, com o título, os créditos e o padrão de vincos na primeira página.",
+        "title": "Papel e bloco de título"
+      },
+      "pdf": "Para imprimir em casa, ou com 3 mm de sangria e marcas de corte para a gráfica.",
+      "png": "Cada passo como uma imagem separada, a 300 ou 600 dpi.",
+      "print": {
+        "body": "Direto do editor, nas mesmas páginas do PDF.",
+        "title": "Imprimir"
+      },
+      "script": {
+        "body": "Latino, cirílico e grego já vêm incluídos. As fontes de chinês, japonês e coreano são carregadas quando necessário.",
+        "title": "Legendas no seu sistema de escrita"
+      },
+      "svg": "Todas as páginas em uma só folha, com o texto ainda como texto.",
+      "title": "Da primeira seta ao diagrama final",
+      "turns": {
+        "body": "As viradas ficam entre os passos, e o símbolo delas é impresso no espaço entre eles.",
+        "title": "Virar e girar"
+      }
+    },
+    "examples": "Exemplos de diagramas para imprimir",
+    "eyebrow": "Software gratuito para diagramas de origami",
+    "features": "Recursos do editor de diagramas",
+    "featuresLead": "Todas as imagens abaixo são capturas do editor.",
+    "fileDetails": "{{steps}} passos · {{pages}} páginas · PDF",
+    "fold": {
+      "body": "Resolva a sequência no espaço de trabalho Dobrar, dobrando o modelo digitalmente como você faria com as mãos. Cada passo guarda sua forma dobrada e seu padrão de vincos, e qualquer um deles pode ser importado para o espaço de trabalho Diagrama com as anotações já desenhadas.",
+      "import": {
+        "alt": "A janela Adicionar de Dobrar do Diagrama: um cartão para cada dobra da base pássaro, com suas setas e sua instrução; os três primeiros estão selecionados.",
+        "body": "No Diagrama, escolha as dobras que quer trazer. Cada uma chega já desenhada, com suas linhas de dobra, setas e instrução. O Diagrama também importa arquivos de padrão de vincos e projetos Defox.",
+        "title": "Importe os passos"
+      },
+      "label": "Do Dobrar ao Diagrama",
+      "sequence": {
+        "alt": "O espaço de trabalho Dobrar: uma faixa de dez passos de dobradura acima de uma aba amarela com dobra pétala e do seu padrão de vincos, com as ferramentas de dobra à esquerda.",
+        "body": "O espaço de trabalho Dobrar permite executar ações de dobra no papel em sequência — pré-vincar, dobras montanha, vale, pivotantes etc. funcionam como numa folha de papel de verdade. Assim você constrói o modelo um passo de cada vez e economiza muito tempo que gastaria desenhando à mão o padrão de vincos de cada passo.",
+        "title": "Dobre o modelo"
+      },
+      "title": "Primeiro, dobre o modelo na tela"
+    },
+    "lead": "O Ori Studio permite desenhar diagramas profissionais sem nunca precisar tocar em um editor de gráficos vetoriais.",
+    "openWeb": "Abrir na web",
+    "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "As camadas pontudas de um tsuru rosa plano se abrem em leque, primeiro para um lado e depois para o outro.",
+        "body": "A separação também funciona em modelos planos, mostrando a forma 3D das camadas ocultas para deixar claro o estado atual da figura.",
+        "title": "Tsuru · 2D"
+      },
+      "designedBy": "Criado por {{designer}}",
+      "fan": {
+        "alt": "Uma pilha plana de pregas se abre e depois gira até ficar de perfil, mostrando as dobras em zigue-zague do leque.",
+        "body": "Você pode capturar uma simulação como passo e mostrar colapsos complexos que levariam muito tempo para desenhar à mão.",
+        "title": "Leque sanfonado · 2D"
+      },
+      "label": "Exemplos de pose",
+      "penguin": {
+        "alt": "As nadadeiras do pinguim se afastam do corpo enquanto a vista gira para o lado dele.",
+        "body": "A separação pode ser aplicada a figuras dobradas em 3D, permitindo visualizar modelos complexos de forma realista.",
+        "title": "Pinguim · 3D"
+      },
+      "play": "Reproduzir animação",
+      "still": "Mostrar imagem estática"
+    },
+    "simulate": {
+      "alt": "Rosa de Kawasaki, passo 16, simulada com {{amount}}% de dobra.",
+      "amount": "Porcentagem de dobra",
+      "caption": "Este exemplo mostra parte do colapso da rosa de Kawasaki."
+    },
+    "simulateBody": "O Ori Studio permite simular o colapso de um modelo e registrar o papel em qualquer ponto da simulação. Isso é incrivelmente útil para visualizar colapsos complexos.",
+    "simulateTitle": "Capture uma dobra simulada",
+    "spatial": {
+      "box": {
+        "alt": "Uma vista em perspectiva da caixa enquanto uma aba se dobra sobre a parede, ao lado da caixa aberta já pronta.",
+        "body": "Uma vista em perspectiva mostra como a aba envolve a parede e se encaixa dentro da caixa.",
+        "title": "Caixa de origami"
+      },
+      "label": "Exemplos em 3D",
+      "rose": {
+        "body": "Dois passos do diagrama em andamento da rosa de Kawasaki mostram como o centro se torce enquanto o papel colapsa.",
+        "title": "Rosa de Kawasaki"
+      }
+    },
+    "spatialAlt": "Duas vistas da rosa de Kawasaki mostram como o centro gira e as laterais se erguem.",
+    "spatialBody": "Um passo em 3D é renderizado com nitidez em qualquer ângulo, com perspectiva, para que seu diagrama seja o mais fiel possível à realidade física.",
+    "spatialTitle": "Mostre uma dobra em 3D",
+    "spreadBody": "O Ori Studio permite posicionar a figura dobrada em qualquer ângulo e mostrar a forma 3D das camadas ocultas com a “Separação”.",
+    "spreadTitle": "Posicione a figura dobrada",
+    "start": {
+      "body": "O editor abre no seu navegador, sem instalar nada. Um diagrama vazio oferece um tsuru pronto para abrir, caso você prefira começar por um exemplo.",
+      "title": "Comece seu primeiro diagrama"
+    },
+    "title": "Crie diagramas de origami",
+    "tutorial": {
+      "lead": "O tutorial de primeiros passos, do começo ao fim. Ele mostra uma versão anterior do editor.",
+      "play": "Reproduzir o tutorial: {{title}}",
+      "title": "Veja um diagrama tomar forma"
+    }
+  },
   "download": {
     "builds": {
       "allReleases": "Todas as versões, com suas notas, no GitHub",
@@ -91,6 +244,7 @@
     "title": "Ori Studio — Espaço de trabalho para projeto de origami"
   },
   "nav": {
+    "diagrams": "Diagramas de origami",
     "download": "Baixar",
     "faq": "Perguntas frequentes",
     "home": "Início",

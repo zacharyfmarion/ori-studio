@@ -225,7 +225,7 @@ pub fn check(state: &SpatialState, scene: &FoldScene, case: &str) {
     assert_eq!(scene.creases.len(), parts.creases.len(), "{case}");
     assert_eq!(scene.lineage.len(), parts.faces.len(), "{case}");
     assert_eq!(scene.crease_marks.len(), parts.marks.len(), "{case}");
-    assert_eq!(scene.view, parts.view, "{case}");
+    assert_eq!(scene.view, parts.home_view(), "{case}");
     let spatial = scene
         .spatial
         .as_ref()

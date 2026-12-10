@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { Select, SelectContent, SelectItem, SelectValue } from '../Select';
 import { FieldRow, FieldRowSelectTrigger } from './FieldRow';
 
@@ -9,6 +9,8 @@ export interface SelectRowOption {
   disabled?: boolean;
   /** A line under it in the list: why it is disabled, say. */
   description?: string;
+  /** A mark in the check column, for an entry that does something rather than being chosen (`SelectItem.icon`). */
+  icon?: ReactNode;
 }
 
 /**
@@ -98,6 +100,7 @@ export function SelectRow({
               value={option.id}
               disabled={option.disabled}
               description={option.description}
+              icon={option.icon}
             >
               {option.label}
             </SelectItem>

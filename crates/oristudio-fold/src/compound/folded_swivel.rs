@@ -17,6 +17,12 @@
 //! that is the swivel. The same reading takes two swivels made together
 //! where they share a crease ([`two_layers_of`], `super::swivel_pair`).
 //!
+//! **At the end of a run** ([`FoldFan::at_end`]) the whole folded edge
+//! opens and no half of it stays: the paper that stays is the edge layer's
+//! piece beside `s` and the other layer's beside `b`, found by their
+//! corners at the vertex. Nothing joins the two there, so they may be two
+//! parts, each staying, and a wedge joined to either is held.
+//!
 //! **Through the stack.** Where paper beyond the two layers joins two wedges
 //! (or a wedge and the paper that stays), every face moves by one of the
 //! four motions ([`assign`]): rigidly, as a flap carried by what it is hinged
@@ -109,6 +115,14 @@ impl FoldFan {
     fn line(&self, direction: Point) -> Result<Line, Refused> {
         Line::from_point_direction(self.vertex, direction)
             .ok_or_else(|| internal("a swivel crease has no line"))
+    }
+    /// Whether the vertex is an end of the folded edge's run: the whole run
+    /// opens, and no half of it stays.
+    pub fn at_end(&self) -> bool {
+        self.fold_run.iter().any(|&end| {
+            let d = sub(end, self.vertex);
+            d[0].hypot(d[1]) <= TOL
+        })
     }
     /// The rays by index ([`S`], [`C`], [`B`]).
     fn rays(&self) -> [Point; 3] {
@@ -1125,25 +1139,67 @@ pub(super) fn two_layers_of(
             })
             .ok_or_else(|| internal("a swivel wedge has no paper at the vertex"))
     };
-    // Per swivel, the part that stays at its vertex.
-    let mut stays_at: Vec<usize> = Vec::new();
+    // The piece of a layer beside the crease along `ray` from `v`, on its
+    // far side from `from`: the one with a corner at `v` whose side runs
+    // along the crease. At the end of a folded edge's run there is no half
+    // of it that stays for a point to be put toward.
+    let beside = |v: Point, layer: usize, ray: Point, from: Point| -> Result<usize, Refused> {
+        let inverse = geometry.isometries[layer].inverse();
+        let at = inverse.apply(v);
+        let toward = |u: Point| sub(inverse.apply([v[0] + u[0], v[1] + u[1]]), at);
+        let (along, back) = (toward(ray), toward(from));
+        let far = -cross(along, back).signum();
+        let runs_along =
+            |d: Point| cross(along, d).abs() <= TOL * d[0].hypot(d[1]) && dot(along, d) > 0.0;
+        let region = flat_region(state, layer);
+        (0..count)
+            .find(|&p| {
+                let ring = scoring.polygon(p);
+                let n = ring.len();
+                region[scoring.old[p]]
+                    && (0..n).any(|i| {
+                        let corner = sub(ring[i], at);
+                        let before = sub(ring[(i + n - 1) % n], at);
+                        let after = sub(ring[(i + 1) % n], at);
+                        corner[0].hypot(corner[1]) <= TOL
+                            && (runs_along(after) && far * cross(along, before) > 0.0
+                                || runs_along(before) && far * cross(along, after) > 0.0)
+                    })
+            })
+            .ok_or_else(|| internal("a swivel wedge has no paper at the vertex"))
+    };
+    // Per swivel, the paper that stays at its vertex: beside `s` in the
+    // edge's layer and past `s′` in the other, one part where the half of
+    // the folded edge that stays joins them. At the end of its run the two
+    // layers need not be joined, and each part stays.
+    let mut stays_at: Vec<[usize; 2]> = Vec::new();
     let mut wedges: Vec<([usize; 2], usize, Isometry)> = Vec::new();
     for (i, one) in swivels.iter().enumerate() {
         let built = one.fan;
         let [edge_layer, other_layer] = one.layers;
         let v = built.vertex;
         let (opens, stays, swivel, second) = (built.opens, built.stays, built.swivel, built.second);
-        let stays_here = component[piece(v, edge_layer, swivel, stays)?];
+        let parts = if built.at_end() {
+            [
+                beside(v, edge_layer, swivel, opens)?,
+                beside(v, other_layer, second, swivel)?,
+            ]
+        } else {
+            [
+                piece(v, edge_layer, swivel, stays)?,
+                piece(v, other_layer, second, stays)?,
+            ]
+        }
+        .map(|p| component[p]);
+        if parts[0] != parts[1] && !built.at_end() {
+            return Err(internal("the paper that stays is in two parts"));
+        }
+        stays_at.push(parts);
         let at = [
             piece(v, edge_layer, opens, swivel)?,
             piece(v, other_layer, opens, built.counter)?,
             piece(v, other_layer, built.counter, second)?,
         ];
-        let beyond_stays = component[piece(v, other_layer, second, stays)?];
-        if beyond_stays != stays_here {
-            return Err(internal("the paper that stays is in two parts"));
-        }
-        stays_at.push(stays_here);
         for (w, p) in at.into_iter().enumerate() {
             wedges.push(([i, w], component[p], wedge_motion(built, w)?));
         }
@@ -1175,7 +1231,7 @@ pub(super) fn two_layers_of(
     };
     // Where two swivels' creases part the paper that stays at one vertex
     // from the paper that stays at the other, that paper is held between them.
-    if let Some(&apart) = stays_at.iter().find(|&&c| c != staying) {
+    if let Some(&apart) = stays_at.iter().flatten().find(|c| !staying.contains(c)) {
         return Ok(Err(held(apart)));
     }
     // Two wedges in one part move as one only where their motions are one:
@@ -1187,7 +1243,7 @@ pub(super) fn two_layers_of(
         let apart = wedges[..k]
             .iter()
             .any(|(_, d, other)| d == c && !alike(motion, other));
-        if *c == staying || apart {
+        if staying.contains(c) || apart {
             return Ok(Err(held(*c)));
         }
         match parts.iter().position(|d| d == c) {

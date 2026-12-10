@@ -135,6 +135,7 @@ import {
   DIAGRAM_FORMAT_VERSION,
   DIAGRAM_PAGE_SIDES,
   FLOW_CONTINUATIONS,
+  STEP_NUMBER_PLACES,
   DIAGRAM_SHOW_AS,
   FIRST_PAGE_NUMBER_RANGE,
   FLOW_BANDS_RANGE,
@@ -328,6 +329,7 @@ const PAGE_ENUMS: Record<string, readonly string[]> = {
   layout: ['grid', 'flow'],
   firstPageSide: DIAGRAM_PAGE_SIDES,
   flowContinuation: FLOW_CONTINUATIONS,
+  stepNumbers: STEP_NUMBER_PLACES,
   // A word other than `auto`; a count is a number, read within its range below.
   flowBands: ['auto'],
 };
@@ -776,6 +778,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     bend,
     path,
     back,
+    constantHead,
     width,
     tail,
     fill,
@@ -819,6 +822,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(bend !== undefined ? { bend } : {}),
     ...(path !== undefined ? { path: path.map(writePathNode) } : {}),
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
+    // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
+    ...(constantHead ? { constantHead } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(tail !== undefined ? { tail } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -2070,10 +2075,10 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   const base = ['id', 'kind', 'from', 'to', 'imported'];
   const fields = (...more: string[]) => new Set([...base, ...more]);
   return {
-    'valley-arrow': fields('bend', 'path', 'behind'),
-    'mountain-arrow': fields('bend', 'path', 'behind'),
-    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back'),
-    'pleat-arrow': fields('kinks', 'mirrored', 'behind'),
+    'valley-arrow': fields('bend', 'path', 'behind', 'constantHead'),
+    'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
+    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
+    'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     'push-arrow': fields(),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
     'turn-over': fields('axis'),
@@ -2164,12 +2169,17 @@ function readAnnotationOfKind(
   // The ends behind a flap, for a kind that has them: news before damage, as for the rest.
   const behind = readBehind(entry.behind, behindEnds(kind));
   if (behind === NEWER || behind === null) return behind;
+  // An arrow's head kept its size however short it is: only a kind whose
+  // fields name it gets this far with one. Unsaid, it shrinks, as it did.
+  const constantHead = readFlag(entry.constantHead);
+  if (constantHead === null) return null;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
     from,
     to: [to[0], to[1]],
     ...(behind ? { behind } : {}),
+    ...(constantHead ? { constantHead: true } : {}),
   };
   switch (kind) {
     case 'valley-arrow':

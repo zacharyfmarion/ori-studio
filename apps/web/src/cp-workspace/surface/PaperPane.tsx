@@ -8,10 +8,10 @@ import {
   useState,
   type ReactNode,
   type Ref,
-  type PointerEvent,
 } from 'react';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
 import type { Point } from '../../lib/geometry';
+import type { PointerGesture } from '../../lib/pointerGesture';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { ptToDevicePx, type PaperStyle } from '../../lib/paper/paperStyle';
 import type { SurfaceStylePolicy } from '../../lib/paper/paperStyleResolve';
@@ -106,16 +106,19 @@ export interface ExternalPaperLayer {
    * copy fades over) and shows through.
    */
   picture?: () => CanvasImageSource | null;
+  /**
+   * The layer carries the pane's ground under a picture shown moved (Fold's
+   * floor on the way back to 2D): the copy has none of its own, even over a
+   * layer that is part of the picture, so the layer shows wherever the copy
+   * has no paper. It then covers what of itself the copy carries.
+   */
+  ground?: boolean;
 }
 
 export interface PaperPaneProps<Hit> {
   externalPaper?: ExternalPaperLayer;
   /** A host gesture may consume pointer input before normal picking/panning. */
-  gesture?: {
-    down: (event: PointerEvent) => boolean;
-    move: (event: PointerEvent) => boolean;
-    end: (event: PointerEvent) => boolean;
-  };
+  gesture?: PointerGesture;
   blocked?: boolean;
   status?: ReactNode;
   ref?: Ref<CpSurfaceControls>;
@@ -431,6 +434,13 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   }, [bindPicture, canvasRef, copyPicture]);
   const registerRedraw = externalPaper?.registerRedraw;
   useLayoutEffect(() => registerRedraw?.(render), [registerRedraw, render]);
+  // The canvas is clear over an external layer and on the pane's ground without one: drawn again in the
+  // commit that adds or takes the layer, so no frame shows it clear over what is no longer there (Fold's
+  // floor, gone as the way back to 2D ends).
+  const transparent = !!externalPaper;
+  useLayoutEffect(() => {
+    render();
+  }, [transparent, render]);
 
   // The paper: the scene through the painter, in the look it is handed.
   const { style, policy, faceAlpha, faces } = look;
@@ -527,11 +537,12 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
       {externalPaper?.layer}
       {picture && (
         // Over an opaque canvas, or an external paper that is part of the picture (the copy carries it), the copy
-        // carries its ground, and the ground shows where it no longer covers; over any other external layer, that layer.
+        // carries its ground, and the ground shows where it no longer covers; over any other external layer, or
+        // one that carries the ground, that layer.
         <div
           className={styles.picture}
           data-paper-picture=""
-          data-ground={externalPaper && !externalPicture ? undefined : ''}
+          data-ground={externalPaper && (externalPaper.ground || !externalPicture) ? undefined : ''}
           aria-hidden="true"
         >
           <canvas ref={pictureRef} className={styles.pictureCanvas} />

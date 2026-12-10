@@ -18,7 +18,7 @@ import type { FontSubsetter } from '../fonts/fontSubset';
 import type { LayoutCell } from './diagramPageLayout';
 import { preparedPages, type PreparedDiagramPages } from './diagramPages';
 import { ARRANGED_SLACK_MM } from './flowArrangement';
-import { CAPTION_TOP_MM, NUMBER_ROOM_MM, PICTURE_SIDE_MM } from './flowPacking';
+import { CAPTION_TOP_MM, PICTURE_SIDE_MM } from './flowPacking';
 import { adoptPageArrangements } from './pageArrangements';
 import { STEP_TEXT_LEADING_MM } from './stepType';
 
@@ -34,12 +34,14 @@ export function pastItsBox(cell: LayoutCell): 'picture' | 'caption' | null {
   const box = cell.cellMm;
   const lines = cell.text.lines.length;
   const caption = lines > 0 ? CAPTION_TOP_MM + lines * STEP_TEXT_LEADING_MM : 0;
+  // The room over its picture its box keeps for its number: where the picture stands under the box's top.
+  const numberRoom = cell.drawMm.y - box.y;
   if (
     cell.drawMm.w + PICTURE_SIDE_MM > box.w + ARRANGED_SLACK_MM ||
-    NUMBER_ROOM_MM + cell.drawMm.h > box.h + ARRANGED_SLACK_MM
+    numberRoom + cell.drawMm.h > box.h + ARRANGED_SLACK_MM
   )
     return 'picture';
-  return NUMBER_ROOM_MM + cell.drawMm.h + caption > box.h + ARRANGED_SLACK_MM ? 'caption' : null;
+  return numberRoom + cell.drawMm.h + caption > box.h + ARRANGED_SLACK_MM ? 'caption' : null;
 }
 
 /** Step 3's caption, past the box packed for "Fold." */

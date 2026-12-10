@@ -135,7 +135,7 @@ pub use kernel::{
 pub use spatial::{
     Admitted, CreaseMotion, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder,
     SpatialFold, SpatialFoldReport, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused,
-    SpatialState, Turn, UpSide, Upward, WayReach,
+    SpatialState, Turn, Turn3d, UpSide, Upward, WayReach,
 };
 
 pub use anchor::SheetSegment;
@@ -176,6 +176,7 @@ pub use compound::swivel::{
 pub use compound::swivel_pair::SwivelPair;
 pub use compound::swivel_valley_mountain::{
     SwivelOtherEnd, SwivelShared, SwivelValleyMountain, SwivelValleyMountainAnalysis,
+    SwivelValleyOn, SwivelValleyReadings,
 };
 pub use compound::tuck::{
     TuckAnalysis, TuckChoice, TuckChoices, TuckFold, TuckFolded, TuckOutcome, TuckReport, TuckSide,
@@ -214,10 +215,10 @@ pub use state::{State, StateParts};
 pub use summary::{CreaseCounts, CreaseDiff, StepSummary};
 pub use turn::TurnAxis;
 pub use unordered::Unordered;
-pub use view::{Direction, StartSide, View};
+pub use view::{Direction, HomeView, StartSide, View};
 pub use witness::{Broken, BrokenWitness, WitnessOrder};
 
 /// The engine's behaviour version: bumped when the same inputs can land a
 /// different state. Stored beside replay caches and on Diagram links for
 /// diagnostics only; a bump alone never marks a link stale (plan D17).
-pub const FOLD_ENGINE_VERSION: u32 = 8;
+pub const FOLD_ENGINE_VERSION: u32 = 9;

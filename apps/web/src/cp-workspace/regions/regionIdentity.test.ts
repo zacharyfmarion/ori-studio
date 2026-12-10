@@ -5,8 +5,10 @@ import type { Point } from '../../lib/geometry';
 import { foldedSourceFingerprint } from '../folded/foldedFigureStaleness';
 import {
   boundariesMatchMoved,
+  fingerprintRule,
   isRelativeFingerprint,
   relativeCreaseFingerprint,
+  relativePiecesFingerprint,
   resolveMovedRegion,
   type RegionIdentity,
 } from './regionIdentity';
@@ -48,15 +50,47 @@ const moved = (lines: readonly OristudioCpLineSegment[], dx: number, dy: number)
     b: { x: entry.b.x + dx, y: entry.b.y + dy },
   }));
 
-describe('the relative crease fingerprint', () => {
-  it('names its algorithm, apart from the absolute one', () => {
-    const value = relativeCreaseFingerprint(SHEET);
-    expect(value.startsWith('rc1:')).toBe(true);
-    expect(isRelativeFingerprint(value)).toBe(true);
-    expect(isRelativeFingerprint(foldedSourceFingerprint(SHEET))).toBe(false);
+describe('the relative fingerprints’ rules', () => {
+  it('name their algorithms, apart from each other and from the absolute one', () => {
+    const drawing = relativeCreaseFingerprint(SHEET);
+    const pieces = relativePiecesFingerprint(SHEET);
+    const absolute = foldedSourceFingerprint(SHEET);
+    expect(drawing.startsWith('rc2:')).toBe(true);
+    expect(pieces.startsWith('rc1:')).toBe(true);
+    expect([drawing, pieces, absolute].map(fingerprintRule)).toEqual([
+      'drawing',
+      'pieces',
+      'absolute',
+    ]);
+    expect([drawing, pieces, absolute].map(isRelativeFingerprint)).toEqual([true, true, false]);
     expect(isRelativeFingerprint(null)).toBe(false);
+    // A rule this build has no name for is compared absolutely: it reads as a change.
+    expect(fingerprintRule('rc3:0123456789abcdef')).toBe('absolute');
   });
 
+  // Links saved before the drawing's fingerprint keep these values, and are
+  // compared by recomputing them: the pieces' rule must spell what it always did.
+  it('spells a piece-by-piece fingerprint as builds before the drawing’s did', () => {
+    expect(relativePiecesFingerprint(SHEET)).toBe('rc1:8040e28e32f793b5');
+    expect(
+      relativePiecesFingerprint([
+        ...SHEET,
+        line(0, 200, 400, 200, 'Red1', 90),
+        {
+          ...line(300, 0, 300, 400, 'Cyan3'),
+          customized: 1,
+          customized_color: { red: 10, green: 20, blue: 30 },
+        },
+        { ...line(0, 300, 200, 300, 'Blue2'), active: 'ACTIVE_A_1' },
+      ])
+    ).toBe('rc1:47b31ebe074341ab');
+  });
+});
+
+describe.each([
+  ['the drawing (`rc2:`)', relativeCreaseFingerprint],
+  ['piece by piece (`rc1:`)', relativePiecesFingerprint],
+])('the relative crease fingerprint of %s', (_, relativeCreaseFingerprint) => {
   it('is unchanged by a move, the last-bit noise of a drag included, though the absolute one is not', () => {
     const before = relativeCreaseFingerprint(SHEET);
     // Deltas that do not add exactly: (x + 0.1) - 0.1 is not always x.
@@ -147,6 +181,144 @@ describe('the relative crease fingerprint', () => {
     }));
     expect(relativeCreaseFingerprint(turned)).not.toBe(relativeCreaseFingerprint(SHEET));
     expect(relativeCreaseFingerprint(flipped)).not.toBe(relativeCreaseFingerprint(SHEET));
+  });
+});
+
+/** `entry` cut into pieces at the points given, as Edit cuts a line: the pieces share each cut point. */
+function cutThrough(entry: OristudioCpLineSegment, points: Point[]): OristudioCpLineSegment[] {
+  const along = (point: Point) =>
+    (point.x - entry.a.x) * (entry.b.x - entry.a.x) +
+    (point.y - entry.a.y) * (entry.b.y - entry.a.y);
+  const ends = [entry.a, ...[...points].sort((m, n) => along(m) - along(n)), entry.b];
+  return ends.slice(1).map((b, i) => ({ ...entry, a: ends[i]!, b }));
+}
+
+/** `entry` cut at fractions of its length, each cut point computed, so rounded as a real one is. */
+function cutAt(entry: OristudioCpLineSegment, ...at: number[]): OristudioCpLineSegment[] {
+  const { a, b } = entry;
+  return cutThrough(
+    entry,
+    at.map((t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }))
+  );
+}
+
+/** Where segments p–q and r–s meet, as fractions along each; null when they do not. */
+function crossing(p: Point, q: Point, r: Point, s: Point): { t: number; u: number } | null {
+  const [dx, dy, ex, ey] = [q.x - p.x, q.y - p.y, s.x - r.x, s.y - r.y];
+  const denominator = dx * ey - dy * ex;
+  if (denominator === 0) return null;
+  const t = ((r.x - p.x) * ey - (r.y - p.y) * ex) / denominator;
+  const u = ((r.x - p.x) * dy - (r.y - p.y) * dx) / denominator;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { t, u } : null;
+}
+
+/**
+ * `drawn` added to `lines` as Edit adds a line (`divide_line_segment_with_new_lines`):
+ * each line it crosses, or ends on, is cut there, and it is cut where it
+ * crosses them, at the one point computed for both.
+ */
+function drawAcross(
+  lines: readonly OristudioCpLineSegment[],
+  drawn: OristudioCpLineSegment
+): { lines: OristudioCpLineSegment[]; added: OristudioCpLineSegment[] } {
+  const inside = (fraction: number) => fraction > 1e-12 && fraction < 1 - 1e-12;
+  const onDrawn: Point[] = [];
+  const cut = lines.flatMap((entry) => {
+    const hit = crossing(entry.a, entry.b, drawn.a, drawn.b);
+    if (!hit) return [entry];
+    const at = !inside(hit.u)
+      ? hit.u < 0.5
+        ? drawn.a
+        : drawn.b
+      : {
+          x: entry.a.x + (entry.b.x - entry.a.x) * hit.t,
+          y: entry.a.y + (entry.b.y - entry.a.y) * hit.t,
+        };
+    if (inside(hit.u) && inside(hit.t)) onDrawn.push(at);
+    return inside(hit.t) ? cutThrough(entry, [at]) : [entry];
+  });
+  const added = cutThrough(drawn, onDrawn);
+  return { lines: [...cut, ...added], added };
+}
+
+describe('the drawing’s fingerprint, whatever pieces its lines are cut into', () => {
+  const drawing = relativeCreaseFingerprint;
+  const pieces = relativePiecesFingerprint;
+  /** {@link SHEET}'s diagonal. */
+  const DIAGONAL = 4;
+  const diagonal = SHEET[DIAGONAL]!;
+  /** {@link SHEET} with its diagonal replaced. */
+  const instead = (...replacement: OristudioCpLineSegment[]) =>
+    SHEET.flatMap((entry, i) => (i === DIAGONAL ? replacement : [entry]));
+
+  it('is unchanged by a line cut into pieces, anywhere and any number of times', () => {
+    for (const at of [[0.5], [1 / 3], [0.1, 0.2, 0.7], [Math.SQRT1_2 / 2, 0.9]]) {
+      const cut = instead(...cutAt(diagonal, ...at));
+      expect(drawing(cut)).toBe(drawing(SHEET));
+      expect(pieces(cut)).not.toBe(pieces(SHEET));
+    }
+  });
+
+  it('is unchanged by a line drawn across others and deleted again, which leaves them cut', () => {
+    for (const across of [
+      // Across the diagonal and the valley crease, a valley itself, ending on the border.
+      line(0, 150, 400, 250, 'Blue2'),
+      // From the valley crease, which it cuts where it starts, to the border.
+      line(100, 200, 400, 200, 'Blue2'),
+    ]) {
+      const { lines: drawn, added } = drawAcross(SHEET, across);
+      expect(added.length).toBeGreaterThan(1);
+      // With it, the sheet's drawing and one line more, however it was all cut.
+      expect(drawing(drawn)).toBe(drawing([...SHEET, across]));
+      expect(pieces(drawn)).not.toBe(pieces([...SHEET, across]));
+      // Deleted again: the lines it crossed stay cut, and the drawing is the sheet's.
+      const deleted = drawn.filter((entry) => !added.includes(entry));
+      expect(deleted.length).toBeGreaterThan(SHEET.length);
+      expect(drawing(deleted)).toBe(drawing(SHEET));
+      expect(pieces(deleted)).not.toBe(pieces(SHEET));
+    }
+  });
+
+  it('does not care about the order of the pieces, which way each runs, or a move', () => {
+    const cut = instead(...cutAt(diagonal, 0.25, 0.5));
+    const shuffled = [...cut]
+      .reverse()
+      .map((entry, index) => (index % 2 ? { ...entry, a: entry.b, b: entry.a } : entry));
+    expect(drawing(shuffled)).toBe(drawing(SHEET));
+    expect(drawing(moved(shuffled, 4321.123456789, -0.30000000000000004))).toBe(drawing(SHEET));
+  });
+
+  it('does not join pieces that are not alike', () => {
+    const [first, second] = cutAt(diagonal, 0.5);
+    for (const unlike of [
+      { color: 'Blue2' },
+      { fold_magnitude: 90 },
+      { customized: 1 },
+      { active: 'ACTIVE_A_1' },
+    ]) {
+      expect(drawing(instead(first!, { ...second!, ...unlike }))).not.toBe(drawing(SHEET));
+    }
+  });
+
+  it('does not join pieces that turn a corner, bend, overlap or leave a gap, nor hide a line changed', () => {
+    for (const changed of [
+      // Through another point.
+      [line(0, 0, 300, 100), line(300, 100, 400, 400)],
+      // Bent at the cut, by far more than a rounding step.
+      [line(0, 0, 200, 201), line(200, 201, 400, 400)],
+      // Overlapping, meeting at no end.
+      [line(0, 0, 300, 300), line(100, 100, 400, 400)],
+      // Meeting at an end, on the same side of it.
+      [diagonal, line(0, 0, 200, 200)],
+      // A gap between them.
+      [line(0, 0, 199, 199), line(201, 201, 400, 400)],
+      // A piece gone from the middle.
+      cutAt(diagonal, 0.25, 0.75).filter((_, i) => i !== 1),
+      // Cut, and shortened at an end.
+      cutAt(line(0, 0, 390, 390), 0.5),
+    ]) {
+      expect(drawing(instead(...changed))).not.toBe(drawing(SHEET));
+    }
   });
 });
 

@@ -403,6 +403,7 @@
       "crimpFlap": "Faire le crimp seulement sur le rabat {{number}}",
       "crimpThisFlap": "Faire le crimp seulement sur ce rabat",
       "foldOntoLine": "Plier plutôt le bord sur la ligne",
+      "foldThroughPoint": "Plier en passant par le point",
       "foldTo": "Plier jusqu’à {{angle}}, au contact",
       "includeFlap": "Inclure le rabat {{number}}",
       "includeFlaps_one": "Inclure {{count}} rabat",
@@ -474,10 +475,13 @@
       "swapSide": "Inverser le côté qui bouge"
     },
     "keys": {
+      "facePaper": "Voir ce papier de face",
       "nextBranch": "Branche suivante",
       "nextStep": "Étape suivante",
       "previousBranch": "Branche précédente",
-      "previousStep": "Étape précédente"
+      "previousStep": "Étape précédente",
+      "resetView": "Réinitialiser la vue 3D",
+      "topView": "Vue de dessus"
     },
     "latch": {
       "freePoint": "Point libre"
@@ -510,6 +514,8 @@
       "freeTouch": "Sans magnétisme : la ligne passe exactement par les points que vous touchez.",
       "openSinkSquare": "La ligne en travers de la pointe fixe la profondeur de l’enfoncement, et doit être exactement perpendiculaire à sa ligne médiane : l’axiome 4 en trace une.",
       "queued": "Pliage dès que l’aperçu est prêt…",
+      "rotate3dCancel": "Échap remet le modèle en place sans ajouter la rotation.",
+      "rotate3dSteps": "Les anneaux, − / + et les flèches tournent par degrés entiers. Maintenez Maj pour avancer de 15°.",
       "rotateCancel": "Échap repose Tourner sans ajouter la rotation.",
       "rotatePreview": "Le panneau plié montre le modèle tourné tel qu’il sera.",
       "rotateRefused": "Cette rotation ne peut pas être ajoutée ici.",
@@ -675,6 +681,10 @@
         "segment": "Les deux points sont trop proches le long de la ligne pour marquer entre eux. Cliquez deux points plus éloignés, ou pincez à cet endroit à la place.",
         "title": "Trop court pour marquer"
       },
+      "flatParent": {
+        "text": "Ici, le modèle est à plat, il ne peut donc pas tourner en 3D. Supprimez cette étape ou utilisez plutôt Tourner ou Retourner.",
+        "title": "Il faut un modèle 3D"
+      },
       "insideInfeasible": {
         "title": "Il ne peut pas rentrer à l’intérieur"
       },
@@ -722,8 +732,16 @@
         "title": "Trop près du plat"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "La ligne passe par des points du papier qui ne sont pas tout à fait en ligne droite : elle ne peut donc pas passer exactement par tous.",
+          "title": "Points pas tout à fait alignés"
+        },
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
-        "title": "Trop près d’un point"
+        "title": "Trop près d’un point",
+        "tooClose": {
+          "text": "Les points par lesquels passe cette ligne sont trop rapprochés pour fixer sa direction : alignée exactement sur eux, elle pivoterait au-delà d’un autre point du papier.",
+          "title": "Points trop rapprochés"
+        }
       },
       "needsUp": {
         "text": "Ce pli pose le papier à plat ailleurs, et rien n’indique quelle face doit être en haut.",
@@ -931,9 +949,18 @@
     },
     "rotate": {
       "amount": "Quantité",
+      "apply": "Appliquer",
       "degrees": "Angle exact",
       "direction": "Sens",
-      "presetTooltip": "{{fraction}} de tour, {{degrees}}°"
+      "frontBack": "Incliner avant/arrière",
+      "frontBackTitle": "Incline le haut vers l’avant (+) ou vers l’arrière (−)",
+      "leftRight": "Incliner gauche/droite",
+      "leftRightTitle": "Incline le haut vers la droite (+) ou vers la gauche (−)",
+      "presetTooltip": "{{fraction}} de tour, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Prendre la direction qui pointe vers le haut à l’écran comme le haut du modèle",
+      "spin": "Pivoter",
+      "spinTitle": "Fait tourner le modèle autour de la verticale : dans le sens antihoraire vu du dessus (+) ou dans le sens horaire (−)"
     },
     "scopeLabel": "pliage",
     "section": {
@@ -1032,6 +1059,8 @@
       "repeatRange": "Choisissez la première et la dernière étape à répéter. La répétition est ajoutée après l’étape affichée.",
       "reverseFinish": "Choisissez les rabats à inverser, puis appuyez sur Entrée.",
       "reverseFinishTouch": "Choisissez les rabats à inverser, puis touchez {{action}}.",
+      "rotate3dLook": "Faites glisser dans le vide pour le regarder sous un autre angle.",
+      "rotate3dTurn": "Faites glisser un anneau, ou saisissez un angle, pour tourner le modèle.",
       "rotateCommit": "Appuyez sur Entrée pour ajouter la rotation.",
       "rotateCommitTouch": "Touchez {{action}} pour ajouter la rotation.",
       "rotateDirection": "Choisissez dans quel sens il tourne.",
@@ -1159,6 +1188,7 @@
         "snapOrFreeTouch": "Les points s’accrochent aux coins, aux croisements, aux repères et aux milieux : activez Point libre pour en poser un n’importe où.",
         "squashFlap": "Un rabat s’écrase quand ses deux couches ne sont reliées que par sa charnière et que rien ne repose dessus.",
         "swivelPicture": "Les plis se rejoignent au point, le bord se pose sur le trait gras, et le papier éclairé bouge.",
+        "swivelValleyBehindPicture": "Les plis se rejoignent au point. La vallée est le pli en pointillé, sur la couche de derrière ; le pli sur la couche visible découle de celle-ci et de la montagne, et le papier éclairé bouge.",
         "swivelValleyMountainPicture": "Les plis se rejoignent au point. Le pli en pointillé est sur la couche de derrière et découle de la vallée et de la montagne ; le papier éclairé bouge."
       },
       "otherEnd": {
@@ -1383,6 +1413,12 @@
       "swivelKindCannot": "Ce type ne peut pas se plier à plat ici.",
       "swivelOpen": "Ouvert",
       "swivelOpenHelp": "Pli pivot ouvert : la bande se replie par-dessus",
+      "swivelValley": "Vallée sur",
+      "swivelValleyBehind": "Couche de derrière",
+      "swivelValleyBehindHelp": "La vallée est le pli sur la couche derrière le rabat ; le pli sur la couche visible en découle",
+      "swivelValleyCannot": "Lue sur cette couche, elle ne peut pas se plier à plat ici.",
+      "swivelValleyFront": "Couche de devant",
+      "swivelValleyFrontHelp": "La vallée plie la couche visible ; le pli sur la couche de derrière en découle",
       "target": "Le dos se pose sur",
       "targetHinge": "La ligne de charnière",
       "targetPoint": "Le point cliqué",
@@ -1391,6 +1427,7 @@
         "mountainLine": "Ligne de montagne",
         "mountainStep": "Ligne de montagne : {{instruction}}",
         "pickMountain": "Choisissez la ligne de montagne, depuis le même point du bord plié. Le pli sur la couche de derrière en découle, en pointillé là où il est caché.",
+        "pickMountainValleyBehind": "Choisissez la ligne de montagne, depuis le même point du bord plié. La vallée est le pli sur la couche de derrière, en pointillé là où il est caché ; le pli sur la couche visible en découle.",
         "pickValley": "Choisissez la ligne de vallée : la charnière du rabat, sur la couche visible, depuis un point d’un bord plié vers l’intérieur du papier.",
         "pickValleyInside": "Choisissez la ligne de vallée : sur la couche visible, depuis un point d’un bord plié vers l’intérieur du papier.",
         "takeValley": "Appuyez sur Entrée pour la prendre comme vallée.",

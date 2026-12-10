@@ -22,7 +22,11 @@ import { entersPerspective, spreadInPerspective } from '../../layer-spread/equal
  * Store-bound, React-free.
  */
 import { toast } from 'sonner';
-import { trackDiagramSourceOpened, type DiagramTurnedBy } from '../../analytics';
+import {
+  trackDiagramSourceOpened,
+  type DiagramTurnedBy,
+  type DiagramTurnModelInput,
+} from '../../analytics';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   SHARED_SPREAD_STARTS as DEFAULT_SPREAD_STARTS,
@@ -272,8 +276,10 @@ export function spreadFoldRender(
 /**
  * Capture a Fold step again in `render`, as one undo step labelled as a pose,
  * and count it as `verb` when it changed the picture — a turn set on the
- * Rotation slider saying how (`turnedBy`). `signal` stops it, with nothing to
- * say (`captureAs`). Whether it now shows that pose.
+ * Rotation slider saying how (`turnedBy`), an orbit's camera that Turn Model
+ * turned the model into saying what turned it (`turned`, `trackPose`).
+ * `signal` stops it, with nothing to say (`captureAs`). Whether it now shows
+ * that pose.
  */
 async function poseAs(
   stepId: string,
@@ -283,7 +289,11 @@ async function poseAs(
   current?: () => boolean,
   blocksPose = poseCaptureBlocksViewport(verb),
   view?: FoldStateView,
-  { turnedBy, signal }: { turnedBy?: DiagramTurnedBy; signal?: AbortSignal } = {}
+  {
+    turnedBy,
+    turned,
+    signal,
+  }: { turnedBy?: DiagramTurnedBy; turned?: DiagramTurnModelInput; signal?: AbortSignal } = {}
 ): Promise<boolean> {
   // A view the state names is its camera's to say: the capture alone knows whether it moves.
   if (!view && JSON.stringify(render) === JSON.stringify(source.render)) return true;
@@ -300,20 +310,22 @@ async function poseAs(
     verb === 'spread-equal-opening'
   );
   if (outcome.status === 'captured' && outcome.changed)
-    trackPose(verb, outcome.render, turnedBy ? { turnedBy } : {});
+    trackPose(verb, outcome.render, {
+      ...(turnedBy ? { turnedBy } : {}),
+      ...(turned ? { turned } : {}),
+    });
   return outcome.status === 'captured';
 }
 
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */
-export type FoldStep3dPoseVerb = 'turn-over' | 'view-top' | 'reset' | 'spread-layers';
+export type FoldStep3dPoseVerb = 'turn-over' | 'reset' | 'spread-layers';
 
 /**
  * A Fold step's 3D render posed by `verb`, and the view its state names to
  * turn it to, when the verb is one: seen from the other side — the eye
- * opposite, the side named the other — from straight above on the side it
- * shows, or back to the state's default view from the front (Reset Pose,
- * which keeps its spread, as a linked pattern's does); its layers spread at
- * the spatial default, or not.
+ * opposite, the side named the other — or back to the state's default view
+ * from the front (Reset Pose, which keeps its spread, as a linked pattern's
+ * does); its layers spread at the spatial default, or not.
  */
 export function posedFold3dRender(
   render: Extract<DiagramCpRender, { mode: 'folded-3d' }>,
@@ -328,8 +340,6 @@ export function posedFold3dRender(
           side: render.side === 'back' ? 'front' : 'back',
         },
       };
-    case 'view-top':
-      return { render, view: 'top' };
     case 'reset':
       return { render: { ...render, side: 'front' }, view: 'default' };
     case 'spread-layers': {
@@ -364,21 +374,24 @@ export async function poseDiagramFoldStep3d(
 }
 
 /**
- * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, or
- * Set Upright), as one undo step, unless a newer one came (`current`) or a
- * press stopped it (`signal`). The view already shows it, so nothing waits on
- * the capture.
+ * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, a
+ * turn of Turn Model's, or Set Upright), as one undo step, unless a newer one
+ * came (`current`) or a press stopped it (`signal`). The view already shows
+ * it, so nothing waits on the capture. `turned` says what turned the model
+ * into it, for its count.
  */
 export async function orbitDiagramFoldStep(
   stepId: string,
   camera: FoldedFigureCamera,
   current?: () => boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turned?: DiagramTurnModelInput
 ): Promise<boolean> {
   const source = fold3dSourceOf(stepId);
   return source
     ? poseAs(stepId, source, { ...source.render, camera }, 'orbit', current, false, undefined, {
         signal,
+        ...(turned ? { turned } : {}),
       })
     : false;
 }

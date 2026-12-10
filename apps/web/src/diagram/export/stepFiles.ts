@@ -52,6 +52,8 @@ import {
 } from '../pages/diagramPages';
 import { fontTextSetter } from '../pages/fontTextSetter';
 import { cellPicture, layoutPicture } from '../pages/pagePictures';
+import { pictureInk } from '../pages/pictureInk';
+import { numberByInk } from '../pages/stepNumberPlace';
 import {
   ASCENT_EM,
   CROPPED_TEXT_MIN_WIDTH_MM,
@@ -329,10 +331,22 @@ export function prepareStepFiles(
           }
         : { x: box.x, y: box.y, w: box.size, h: box.size };
 
-      // Where the number and the instruction go: the canvas's places, or the drawing's.
+      // Where the number and the instruction go: the canvas's places, or the
+      // drawing's — the number by its ink where the diagram's numbers go so
+      // (`stepNumberPlace.ts`), else over its drawing's corner.
+      const numberLine = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
+      const byInk =
+        !options.sameSize && picture && document.page.stepNumbers === 'ink'
+          ? numberByInk(pictureInk(picture.markup), {
+              width: numberLine.widthMm,
+              ...setter.ink(numberLine, STEP_NUMBER_SIZE_MM),
+            })
+          : null;
       const numberAt = options.sameSize
         ? { x: PAD_MM, y: PAD_MM + NUMBER_BASELINE_MM }
-        : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
+        : byInk
+          ? { x: byInk.x, y: byInk.baseline }
+          : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
       let lines = file.lines;
       let textAt = { x: PAD_MM, y: options.heightMm - PAD_MM - textSlotMm() + TEXT_GAP_MM };
       if (!options.sameSize) {
@@ -362,12 +376,11 @@ export function prepareStepFiles(
         extent.bottom = Math.max(extent.bottom, bottom);
       };
       if (options.number) {
-        const line = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
-        body.push(stepNumberElement(line, numberAt.x, numberAt.y, count));
+        body.push(stepNumberElement(numberLine, numberAt.x, numberAt.y, count));
         include(
           numberAt.x,
           numberAt.y - ASCENT_EM * STEP_NUMBER_SIZE_MM,
-          numberAt.x + line.widthMm,
+          numberAt.x + numberLine.widthMm,
           numberAt.y + DESCENT_EM * STEP_NUMBER_SIZE_MM
         );
       }

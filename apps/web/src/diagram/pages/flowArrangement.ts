@@ -65,8 +65,30 @@ const LEAST_SCALE = 0.01;
  * where it kept half a share of the spare width (Zach: step 1 at the top
  * left), and a first step whose picture prints past its box (a size pin no
  * plan holds) stands in as far as that picture needs to start there.
+ * `pack-8` (2026-12-08, `step-number-placement.md`): on a diagram whose numbers
+ * go by the drawing (`DiagramPageSetup.stepNumbers` `'ink'`), each box holds
+ * its number where its drawing puts it, picture, number and caption together,
+ * and keeps the room over its picture that took (`DiagramArrangedStep.numberRoom`).
+ * A diagram with numbers at the corner packs as `pack-7` did.
+ * `pack-9` (2026-12-08): every step's reference scale found by its paper
+ * alone (`frameFit`), its marks left to its box, so an arrow reaching past
+ * the paper no longer draws that step, or its run, smaller. An enlarged
+ * step is measured by its paper and what of its marks lies inside its
+ * window, never the window's empty part, and at Fill prints its paper as
+ * large as the steps' either side of its run, as far as its room holds
+ * (2026-12-09: before, as large as its room held).
+ * `pack-10` (2026-12-09, `diagram-facing-pages-odd-bands.md`): on facing
+ * pages, a right page with a page after it takes an odd number of bands, as a
+ * left page with its facing page after it always has (`handsLaneOn`), so its
+ * last band reads on to its outer edge and the lane leaves there for the page
+ * turn. Before, it could take an even number, its last band ending at the
+ * spine and the lane stopping there.
+ * `pack-11` (2026-12-09): a number by the drawing stands 4 mm from its ink
+ * (`NUMBER_INK_GAP_MM`, 5 before), so its box keeps less room over its
+ * picture for it: a millimetre less over a level top, more beside a slanted
+ * edge, which the number drops further down (2 mm at 45°).
  */
-export const PACKER_VERSION = 'pack-7';
+export const PACKER_VERSION = 'pack-11';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it
@@ -97,6 +119,7 @@ export function packedArrangement(
       band: step.band,
       ...(step.bend ? { bend: true as const } : {}),
       ...(zoomScale !== undefined ? { zoomScale } : {}),
+      ...(step.numberRoom !== undefined ? { numberRoom: step.numberRoom } : {}),
     };
   }
   return roundPageArrangement({ signature, packer: PACKER_VERSION, k: packing.k, steps });
@@ -132,15 +155,25 @@ function captionHeight(lines: number): number {
 
 /**
  * The room a step's box leaves its picture, mm: its width less the side
- * room, its height less its number and a caption of `lines` lines. What a
- * picture of another measure than the one kept — a new picture — is fitted
- * into, and an empty step's placeholder fills.
+ * room, its height less its number's room (`numberRoom`, its arrangement's)
+ * and a caption of `lines` lines. What a picture of another measure than the
+ * one kept — a new picture — is fitted into, and an empty step's placeholder
+ * fills.
  */
-export function arrangedPictureRoom(box: PackRect, lines: number): { w: number; h: number } {
+export function arrangedPictureRoom(
+  box: PackRect,
+  lines: number,
+  numberRoom: number = NUMBER_ROOM_MM
+): { w: number; h: number } {
   return {
     w: Math.max(0, box.w - PICTURE_SIDE_MM),
-    h: Math.max(0, box.h - NUMBER_ROOM_MM - captionHeight(lines)),
+    h: Math.max(0, box.h - numberRoom - captionHeight(lines)),
   };
+}
+
+/** The room over its picture a step's box keeps for its number, mm: as packed, or the fixed room. */
+export function arrangedNumberRoom(step: DiagramArrangedStep): number {
+  return step.numberRoom ?? NUMBER_ROOM_MM;
 }
 
 /**
@@ -159,10 +192,11 @@ export function grownToHold(
   box: PackRect,
   picture: { w: number; h: number },
   lines: number,
-  area: PackRect
+  area: PackRect,
+  numberRoom: number = NUMBER_ROOM_MM
 ): PackRect {
   const lackW = picture.w + PICTURE_SIDE_MM - box.w;
-  const lackH = NUMBER_ROOM_MM + picture.h + captionHeight(lines) - box.h;
+  const lackH = numberRoom + picture.h + captionHeight(lines) - box.h;
   const growW = lackW > ARRANGED_SLACK_MM / 2 ? lackW : 0;
   const growH = lackH > ARRANGED_SLACK_MM / 2 ? lackH : 0;
   if (growW === 0 && growH === 0) return box;

@@ -1,0 +1,105 @@
+name: Cached apt install
+description: >-
+  `apt-get install` packages from .debs kept in the Actions cache, keyed on exactly the
+  .debs apt would download at the current package lists.
+
+# Downloading .debs is the part of a job at the mercy of the runner's Ubuntu mirror:
+# normally a few seconds, but on 2026-10-26 the mirror served a few KB/s and Tauri's
+# install timed out on every run, and on four of nine web runs on 2026-12-07 Playwright's
+# WebKit packages took eight minutes. So the .debs are cached, keyed on the name, size and
+# checksum of every .deb apt would fetch. When the archive updates one of them the key
+# changes, and that run restores the previous set, downloads only what changed and saves
+# the new set.
+#
+# The cache holds .debs, not a tarball of installed files, so apt still installs every
+# package: postinst scripts, triggers, alternatives and the dpkg database end up exactly
+# as after a plain install. Actions that restore installed files
+# (awalsh128/cache-apt-pkgs-action) skip those.
+#
+# `apt-get update` still runs every time. It fetches index files only, and those came
+# quickly on 2026-10-26 too. No `-o Acquire::Retries`: the x64 image sets it to 1 on
+# purpose, so a stalled mirror fails over to the next one in /etc/apt/apt-mirrors.txt
+# instead of being retried. apt on a hosted runner can hang on an unreachable mirror
+# indefinitely, and `-y` does not help (there is no prompt, just no data), so every apt
+# call is bounded with `timeout`.
+
+inputs:
+  packages:
+    description: Packages to install, separated by spaces.
+    required: true
+  cache-name:
+    description: >-
+      Names the cache, `<cache-name>-apt-<release>-<arch>-<hash>`, and the directory the
+      .debs are kept in, `~/<cache-name>-apt-debs`.
+    required: true
+  install-flags:
+    description: Extra `apt-get install` flags, such as --no-install-recommends.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the .debs to install
+      id: resolve
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        FLAGS: ${{ inputs.install-flags }}
+        NAME: ${{ inputs.cache-name }}
+      run: |
+        set -euo pipefail
+        read -ra packages <<< "$PACKAGES"
+        read -ra flags <<< "$FLAGS"
+        list="$RUNNER_TEMP/$NAME-apt-debs.txt"
+        sudo timeout 5m apt-get update
+        # `--print-uris` lists what apt would download, and downloads nothing.
+        sudo timeout 5m apt-get install --print-uris -qq -y "${flags[@]}" "${packages[@]}" \
+          | { grep "^'" || true; } | cut -d' ' -f2- | LC_ALL=C sort > "$list"
+        echo "$(wc -l < "$list") .debs to install"
+        release="$(. /etc/os-release && echo "$ID-$VERSION_ID")"
+        echo "list=$list" >> "$GITHUB_OUTPUT"
+        echo "prefix=$NAME-apt-$release-$(dpkg --print-architecture)-" >> "$GITHUB_OUTPUT"
+        echo "hash=$(sha256sum "$list" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore cached .debs
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/${{ inputs.cache-name }}-apt-debs
+        key: ${{ steps.resolve.outputs.prefix }}${{ steps.resolve.outputs.hash }}
+        restore-keys: ${{ steps.resolve.outputs.prefix }}
+
+    - name: Install packages
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        FLAGS: ${{ inputs.install-flags }}
+        NAME: ${{ inputs.cache-name }}
+        LIST: ${{ steps.resolve.outputs.list }}
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        read -ra packages <<< "$PACKAGES"
+        read -ra flags <<< "$FLAGS"
+        debs="$HOME/$NAME-apt-debs"
+        mkdir -p "$debs"
+        # apt uses a .deb already in its archive directory when it matches the package
+        # lists, and downloads the rest.
+        find "$debs" -name '*.deb' -exec sudo cp -t /var/cache/apt/archives/ {} +
+        sudo timeout 10m apt-get install -y "${flags[@]}" "${packages[@]}"
+        if [ "$CACHE_HIT" != true ]; then
+          # Exactly this install's .debs, so a set restored from an older key does not
+          # carry superseded versions forward.
+          find "$debs" -name '*.deb' -delete
+          cut -d' ' -f1 "$LIST" | sed 's|^|/var/cache/apt/archives/|' | xargs -r cp -t "$debs/"
+        fi
+
+    # Saved straight after the install rather than at the end of the job, so a failing
+    # check later on does not throw the download away.
+    - name: Save .debs
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/${{ inputs.cache-name }}-apt-debs
+        key: ${{ steps.cache.outputs.cache-primary-key }}

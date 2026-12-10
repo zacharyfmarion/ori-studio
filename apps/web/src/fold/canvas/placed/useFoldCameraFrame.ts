@@ -39,13 +39,14 @@ export function useFoldCameraFrame(input: {
   /** The shown state is flat and its own picture is in. */
   flatShown: boolean;
   sequence: string;
-  homeKey: string;
+  /** The untilted home camera's key (`FoldFrameNext.frameKey`): a 3D turn keeps the frame. */
+  frameKey: string;
   shown: FoldShownAt;
   steps: readonly FoldStepNode[] | null;
   /** A landed step's re-base (`FoldSessionNode.rebase`). */
   rebaseOf: (id: string) => FoldRigidMotion | null | undefined;
 }): FoldCameraFrame | null {
-  const { on, scene, built, placedShown, flatShown, sequence, homeKey, shown, steps, rebaseOf } =
+  const { on, scene, built, placedShown, flatShown, sequence, frameKey, shown, steps, rebaseOf } =
     input;
   const parents = useMemo(
     () => new Map((steps ?? []).map((step) => [step.id, step.parent])),
@@ -60,7 +61,10 @@ export function useFoldCameraFrame(input: {
   }
   if (!scene || !built || !own) return held?.frame ?? null;
   const settled =
-    held !== null && held.scene === scene && held.sequence === sequence && held.homeKey === homeKey;
+    held !== null &&
+    held.scene === scene &&
+    held.sequence === sequence &&
+    held.frameKey === frameKey;
   if (settled) {
     // The scene drawn is the one decided for: a state shown with it — the step an answer was committed
     // as, a flat state the pane keeps 3D — is the one the next state is one fold from. Unless a re-base
@@ -80,13 +84,13 @@ export function useFoldCameraFrame(input: {
   if (!placedShown) return held?.frame ?? own;
   const frame = foldNextFrame(held, {
     sequence,
-    homeKey,
+    frameKey,
     shown,
     own,
     reach: (centre) => foldFrameReach(scene.spatial.render, centre),
     parentOf: (id) => (parents.has(id) ? parents.get(id) : undefined),
     motion: (from) => foldShownFrameMotion(steps ?? [], rebaseOf, from, shown),
   });
-  setHeld(guard({ frame, sequence, homeKey, shown, scene }));
+  setHeld(guard({ frame, sequence, frameKey, shown, scene }));
   return frame;
 }

@@ -15,8 +15,8 @@
 //! the ones it stores for the client alone, a `cp-jump`'s `source` and an
 //! older rabbit ear's `ridge`, which replay never reads) and the tools'
 //! additions this bridge reads (`side` beside a model line, a fold's
-//! `placement` and `closure`). Only an op's own keys are checked, not those
-//! of the objects inside it.
+//! `placement` and `closure`, a swivel's `valleyPicks`). Only an op's own
+//! keys are checked, not those of the objects inside it.
 //!
 //! A key whose value is `null` or `undefined` is no key: JavaScript spreads
 //! leave such keys, and serde reads them as absent.
@@ -158,9 +158,13 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
         ],
         "turn" => &[&["kind", "axis"]],
         "rotate" => &[&["kind", "rotate"]],
+        // A 3D turn of the home camera (`implementation-plans/fold-3d-hold-still.md`).
+        "rotate-3d" => &[&["kind", "turn"]],
         // `source` is the client's alone: replay reads the stored text.
         // `heldAt` is the face a first import holds still
-        // (`implementation-plans/hold-still-face.md`, build decision 12).
+        // (`implementation-plans/hold-still-face.md`, build decision 12);
+        // `turnedOver`, the side the Layer order dialog showed it from
+        // (`implementation-plans/fold-import-dialog-side.md`).
         "cp-jump" => &[&[
             "kind",
             "cpJson",
@@ -168,6 +172,7 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
             "origin",
             "source",
             "turnDeg",
+            "turnedOver",
             "heldAt",
             "up",
             "spatial",
@@ -214,8 +219,17 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
                 "stayer",
                 "direction",
             ]],
+            // With the tools' addition, the points its valley was clicked through.
             Some("valley-mountain") => &[&[
-                "plane", "kind", "via", "valley", "mountain", "swivel", "otherEnd",
+                "plane",
+                "kind",
+                "via",
+                "valley",
+                "mountain",
+                "swivel",
+                "valleyOn",
+                "otherEnd",
+                "valleyPicks",
             ]],
             Some(_) => &[&[
                 "kind",
@@ -337,12 +351,16 @@ mod tests {
             json!({ "kind": "unfold", "crease": [0.5, 0.5], "direction": "valley", "seed": seed }),
             json!({ "kind": "turn", "axis": "vertical" }),
             json!({ "kind": "rotate", "rotate": { "amount": "quarter", "direction": "cw" } }),
+            json!({ "kind": "rotate-3d", "turn": { "frontBack": 10, "leftRight": 0, "spin": -5 } }),
             json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "cp", "source": { "documentId": "d", "revision": "r" }, "up": "back" }),
+            json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "cp", "turnDeg": 90, "turnedOver": true }),
             json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "project_cp", "heldAt": [0.25, 0.75], "spatial": true }),
             json!({ "kind": "inside-reverse", "line": line, "seed": seed }),
             json!({ "kind": "rabbit-ear", "corners": [], "emergent": [0.0, 1.0], "seed": seed, "stayer": [0.1, 0.1], "direction": "valley", "ridge": [0.0, 1.0] }),
             json!({ "kind": "swivel", "via": "edge", "edge": [0.5, 0.0], "target": line, "direction": "valley", "fold": [0.5, 0.5] }),
             json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "otherEnd": {} }),
+            json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyOn": "behind" }),
+            json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyPicks": [[0.25, 0.25]] }),
         ] {
             assert_eq!(checked(op.clone()), Ok(()), "{op}");
         }

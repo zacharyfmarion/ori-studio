@@ -1,0 +1,268 @@
+import {
+  multiplyMat3,
+  projectViewPoint,
+  toViewSpace,
+  transposeMat3,
+  type CameraUniforms,
+  type Mat3,
+} from '@treemaker/origami-simulator';
+import { describe, expect, it } from 'vitest';
+import { toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import {
+  PAPER_FLOOR_EXTENT,
+  floorHeight,
+  floorOpacity,
+  floorPlacement,
+  floorTransform,
+  floorUp,
+} from '../../../paper3d/paperFloor';
+import {
+  CAM_DIST,
+  DISTANCE_FACTOR,
+  RADIUS,
+  cameraAt,
+} from '../../../paper3d/paperFloor.testSupport';
+import {
+  FOLD_FRONT_VIEW,
+  FOLD_TOP_VIEW,
+  IDENTITY,
+  applyHomography,
+  applyMat3,
+  foldHomeOrient,
+  foldHomeRotation,
+  foldOrbitRotation,
+  rotationAbout,
+  type FoldKernelFrame,
+  type Vec3,
+} from './foldPlacedCamera';
+import { foldPosedMesh } from './foldPlacedSpread';
+
+/**
+ * The floor (`paper3d/paperFloor.ts`) in Fold's 3D pane
+ * (`implementation-plans/fold-3d-hold-still.md`, L31–L34, section 15's
+ * "Proof"): its height at the paper's lowest point as drawn, its square onto
+ * the frame exactly where the core's camera draws the room, the corner guard,
+ * the fade, and none at the top view. These place it in Fold's frames — its
+ * kernel frame, its home camera, its named views — which the core's tests may
+ * not import (`implementation-plans/pose-floor-rotation.md`, L17), so they
+ * stay beside Fold's code; the floor's source is tested beside it
+ * (`paperFloor.test.ts`).
+ */
+
+const KERNEL: FoldKernelFrame = {
+  scale: 400,
+  linear: [1, 0, 0, 0, -1, 0, 0, 0, 1],
+  offset: [-200, 200, 0],
+};
+
+/** A sim-basis point back in the kernel frame: `toSimBasis`'s inverse. */
+const fromSim = ([x, y, z]: Vec3): Vec3 => [x, -z, y];
+
+/** Where the core draws a point of the room about the pivot (`projectViewPoint` of `room · q`). */
+const drawn = (camera: CameraUniforms, room: Mat3, q: Vec3) =>
+  projectViewPoint(applyMat3(room, q), camera);
+
+/** The room that has the eye `offDown` degrees off straight down, in front of the step. */
+const eyeOffDown = (offDown: number): Mat3 =>
+  foldOrbitRotation({ yaw: 0, pitch: (-offDown * Math.PI) / 180, roll: 0 });
+
+describe('the floor (L31–L33)', () => {
+  // A hinge raised and a flap hanging below the held face, in the kernel frame; then spread and turned.
+  const points: Vec3[] = [
+    [-200, 200, 0],
+    [200, 200, 0],
+    [200, -200, 0],
+    [-200, -200, 0],
+    [0, 0, 180],
+    [120, -60, -90],
+    [-40, 80, 30],
+  ];
+  const displacement: Vec3[] = points.map((_, i) => [3 * i, -2 * i, i % 2 === 0 ? 7 : -11]);
+  const centre: Vec3 = [10, -20, 15];
+  const mesh = {
+    positions: Float32Array.from(
+      points.flatMap((p) => toSimBasis([p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]]))
+    ),
+    displacement: Float32Array.from(displacement.flatMap((d) => toSimBasis([d[0], d[1], d[2]]))),
+    center: [0, 0, 0],
+    radius: RADIUS,
+  } as unknown as Folded3dMesh;
+  const posed = foldPosedMesh(mesh, 0.5);
+  const home = foldHomeRotation({ flipped: true, rotation: 0.4 });
+  const turned = multiplyMat3(rotationAbout([1, 0, 0], 0.5), home);
+  const orient = foldHomeOrient(turned, KERNEL);
+
+  it('lies at the lowest point of the paper as drawn: the posed, spread, turned mesh', () => {
+    expect(posed).not.toBe(mesh);
+    // By hand: each posed vertex back in the kernel frame, seen through the shown home, its height off the table.
+    let least = Infinity;
+    for (let at = 0; at < posed.positions.length; at += 3) {
+      const kernelPoint = fromSim([
+        posed.positions[at]!,
+        posed.positions[at + 1]!,
+        posed.positions[at + 2]!,
+      ]);
+      const display = applyMat3(turned, applyMat3(transposeMat3(KERNEL.linear), kernelPoint));
+      least = Math.min(least, display[2]);
+    }
+    const height = floorHeight(posed, floorUp(orient))!;
+    expect(Math.abs(height - least)).toBeLessThan(1e-9);
+    // Spread and turned, it is not the rest mesh's.
+    expect(Math.abs(height - floorHeight(mesh, floorUp(orient))!)).toBeGreaterThan(1);
+    // A frame taken from another mesh moves the centre the height is measured from, as the camera's.
+    const framed = { ...posed, center: [5, 6, -7] as [number, number, number] };
+    const up = floorUp(orient);
+    expect(floorHeight(framed, up)! - height).toBeCloseTo(-(5 * up[0] + 6 * up[1] - 7 * up[2]), 9);
+    expect(floorHeight({ positions: new Float32Array(), center: [0, 0, 0] }, up)).toBeNull();
+  });
+
+  it('is the table at the top view’s up when nothing hangs below the held face', () => {
+    const flat = {
+      positions: Float32Array.from(
+        points.slice(0, 5).flatMap((p) => toSimBasis([p[0], p[1], p[2] - 60]))
+      ),
+      center: [0, 0, 0] as [number, number, number],
+    };
+    // The table, z = 0, is 60 kernel units under the centre.
+    expect(floorHeight(flat, floorUp(foldHomeOrient(IDENTITY, KERNEL)))).toBeCloseTo(-60, 9);
+  });
+
+  it('draws its square onto the frame where the core’s camera draws the room, to a billionth of a px', () => {
+    const angles = { yaw: 0.7, pitch: -0.9, roll: 0.2 };
+    const { camera, room } = cameraAt(angles, orient);
+    const floor = floorHeight(posed, floorUp(orient))!;
+    const placement = floorPlacement(camera, room, floor)!;
+    expect(placement).not.toBeNull();
+    expect([placement.width, placement.height]).toEqual([1600, 1200]);
+    const half = (PAPER_FLOOR_EXTENT * CAM_DIST) / DISTANCE_FACTOR;
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [0.3, 0.7],
+    ] as const) {
+      const [x, y] = applyHomography(placement.homography, u, v);
+      const [ex, ey] = drawn(camera, room, [half * (2 * u - 1), half * (1 - 2 * v), floor]);
+      expect(Math.abs(x - ex)).toBeLessThan(1e-9);
+      expect(Math.abs(y - ey)).toBeLessThan(1e-9);
+    }
+    // The paper's lowest vertex is drawn on the floor, at the floor's own point under it.
+    const up = floorUp(orient);
+    let lowest = 0;
+    for (let at = 0; at < posed.positions.length; at += 3) {
+      const h = (k: number) =>
+        up[0] * posed.positions[k]! +
+        up[1] * posed.positions[k + 1]! +
+        up[2] * posed.positions[k + 2]!;
+      if (h(at) < h(lowest)) lowest = at;
+    }
+    const vertex: Vec3 = [
+      posed.positions[lowest]!,
+      posed.positions[lowest + 1]!,
+      posed.positions[lowest + 2]!,
+    ];
+    const inRoom = applyMat3(transposeMat3(room), toViewSpace(...vertex, camera));
+    expect(Math.abs(inRoom[2] - floor)).toBeLessThan(1e-9);
+    const [x, y] = applyHomography(
+      placement.homography,
+      (inRoom[0] / half + 1) / 2,
+      (1 - inRoom[1] / half) / 2
+    );
+    const [vx, vy] = projectViewPoint(toViewSpace(...vertex, camera), camera);
+    expect(Math.abs(x - vx)).toBeLessThan(1e-9);
+    expect(Math.abs(y - vy)).toBeLessThan(1e-9);
+  });
+
+  it('is not drawn at the top view, rolled or not, nor where the fade has it at none', () => {
+    for (const roll of [0, 0.4, -2]) {
+      const { camera, room } = cameraAt({ ...FOLD_TOP_VIEW, roll });
+      expect(floorPlacement(camera, room, -100)).toBeNull();
+    }
+    const { camera } = cameraAt(FOLD_TOP_VIEW);
+    expect(floorPlacement(camera, eyeOffDown(40), null)).toBeNull();
+    expect(floorPlacement(camera, eyeOffDown(40), -100)).not.toBeNull();
+  });
+
+  it('fades in from 5° off straight down to 20°', () => {
+    const below = -0.3 * CAM_DIST;
+    expect(floorOpacity(eyeOffDown(4.9), CAM_DIST, below)).toBe(0);
+    expect(floorOpacity(eyeOffDown(5), CAM_DIST, below)).toBe(0);
+    expect(floorOpacity(eyeOffDown(12.5), CAM_DIST, below)).toBeCloseTo(0.5, 9);
+    expect(floorOpacity(eyeOffDown(20), CAM_DIST, below)).toBe(1);
+    expect(floorOpacity(eyeOffDown(40), CAM_DIST, below)).toBe(1);
+    const { camera } = cameraAt(FOLD_TOP_VIEW);
+    expect(floorPlacement(camera, eyeOffDown(5), below)).toBeNull();
+    expect(floorPlacement(camera, eyeOffDown(20), below)?.opacity).toBe(1);
+  });
+
+  it('fades in from 1° above its plane, seen from its centre, to 6°; none from below', () => {
+    const level = foldOrbitRotation(FOLD_FRONT_VIEW);
+    // The eye level with the pivot: a floor d · tan(a) under it is seen a° below level.
+    const under = (degrees: number) => -CAM_DIST * Math.tan((degrees * Math.PI) / 180);
+    expect(floorOpacity(level, CAM_DIST, under(0.9))).toBe(0);
+    expect(floorOpacity(level, CAM_DIST, under(1))).toBe(0);
+    expect(floorOpacity(level, CAM_DIST, under(3.5))).toBeCloseTo(0.5, 9);
+    expect(floorOpacity(level, CAM_DIST, under(6))).toBe(1);
+    // From below, it would be in front of the paper.
+    expect(floorOpacity(level, CAM_DIST, under(-3))).toBe(0);
+    const { camera } = cameraAt(FOLD_FRONT_VIEW);
+    expect(floorPlacement(camera, level, under(1))).toBeNull();
+    // Set upright with the floor a quarter radius under the pivot: seen 4.5° below level, 69% of full.
+    expect(floorOpacity(level, CAM_DIST, -RADIUS / 4)).toBeCloseTo(0.693, 3);
+  });
+
+  it('draws no floor whose corner comes within a tenth of the eye’s distance of the eye', () => {
+    // The eye 20.7° off straight down, along the square's diagonal: its far-side corner swings toward the eye
+    // as the floor rises above the pivot (a frame kept from another mesh can put the paper there).
+    const offDown = (20.7 * Math.PI) / 180;
+    const room = foldOrbitRotation({ yaw: Math.PI / 4, pitch: -offDown, roll: 0 });
+    const eye: Vec3 = [room[6], room[7], room[8]];
+    const half = (PAPER_FLOOR_EXTENT * CAM_DIST) / DISTANCE_FACTOR;
+    // The floor height at which the nearest corner is exactly a tenth of the eye's distance away.
+    const reach = half * (Math.abs(eye[0]) + Math.abs(eye[1]));
+    const tie = (0.9 * CAM_DIST - reach) / eye[2];
+    const { camera } = cameraAt(FOLD_TOP_VIEW);
+    // Seen from well above either way: the fade alone would draw it.
+    expect(floorOpacity(room, CAM_DIST, tie + 1e-6)).toBe(1);
+    expect(floorPlacement(camera, room, tie - 1e-6)).not.toBeNull();
+    expect(floorPlacement(camera, room, tie + 1e-6)).toBeNull();
+    // The square as designed never comes near: any eye above a floor up to the frame's reach below the pivot.
+    for (let pitch = 0; pitch >= -Math.PI; pitch -= Math.PI / 90) {
+      for (const height of [0, -0.25 * RADIUS, -RADIUS, -1.5 * RADIUS]) {
+        const r = foldOrbitRotation({ yaw: 0.3, pitch, roll: 0 });
+        if (floorOpacity(r, CAM_DIST, height) > 0) {
+          expect(floorPlacement(camera, r, height)).not.toBeNull();
+        }
+      }
+    }
+  });
+
+  it('carries the square onto a box of CSS px the frame is stretched over: matrix3d, origin top left', () => {
+    const { camera, room } = cameraAt({ yaw: -0.4, pitch: -1.1, roll: 0 });
+    const placement = floorPlacement(camera, room, -0.4 * CAM_DIST)!;
+    const box = { width: 801.5, height: 600.25 };
+    const side = 1024;
+    const css = floorTransform(placement, box, side);
+    const m = css
+      .slice('matrix3d('.length, -1)
+      .split(',')
+      .map((value) => Number(value));
+    expect(m).toHaveLength(16);
+    // Column-major: x' = m0·x + m4·y + m12, y' = m1·x + m5·y + m13, w = m3·x + m7·y + m15.
+    for (const [x, y] of [
+      [0, 0],
+      [side, 0],
+      [0, side],
+      [side, side],
+      [300, 700],
+    ] as const) {
+      const w = m[3]! * x + m[7]! * y + m[15]!;
+      const cssX = (m[0]! * x + m[4]! * y + m[12]!) / w;
+      const cssY = (m[1]! * x + m[5]! * y + m[13]!) / w;
+      const [px, py] = applyHomography(placement.homography, x / side, y / side);
+      expect(Math.abs(cssX - (px * box.width) / placement.width)).toBeLessThan(1e-9);
+      expect(Math.abs(cssY - (py * box.height) / placement.height)).toBeLessThan(1e-9);
+    }
+  });
+});

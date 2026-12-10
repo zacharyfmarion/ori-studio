@@ -836,14 +836,17 @@ export function foldArrowTrim(arrow: FoldUnfoldArrow, head: number, rim = 0): Fo
 
 /**
  * `ink` of the drawing's pen, in the projector's own units, but no more than
- * `ofChord` of the chord `arc` spans.
+ * `ofChord` of the chord `arc` spans — unless `constant`, when a short arrow
+ * keeps it whole.
  */
 function inkUpToChord(
   arc: DiagramArc,
   project: DiagramProjector,
   ink: number,
-  ofChord: number
+  ofChord: number,
+  constant: boolean
 ): number {
+  if (constant) return ink * project.ink;
   const from = pointOnArc(arc, arc.from);
   const to = pointOnArc(arc, arc.to);
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]) * project.scale;
@@ -858,17 +861,23 @@ function inkUpToChord(
  * over a camera as well as into a box: a share of the paper is a head that
  * grows to eighty pixels on a fit view and keeps growing as you zoom. Capped at
  * a share of the chord the arrow spans, which *is* about that arrow, so a short
- * motion still gets a head rather than a blob — but never shorter than
- * {@link ARROWHEAD_MIN_STROKES} of the arrow's own stroke, below which the
- * head is no wider than the shaft it ends and the stroke's cap shows through
- * its sides.
+ * motion still gets a head rather than a blob — unless `constant`, an arrow
+ * whose head keeps its size however short it is (`constantHead`) — but never
+ * shorter than {@link ARROWHEAD_MIN_STROKES} of the arrow's own stroke, below
+ * which the head is no wider than the shaft it ends and the stroke's cap
+ * shows through its sides.
  */
-export function arrowheadSize(arc: DiagramArc, project: DiagramProjector): number {
+export function arrowheadSize(
+  arc: DiagramArc,
+  project: DiagramProjector,
+  constant = false
+): number {
   const sized = inkUpToChord(
     arc,
     project,
     project.marks.arrowheadLength,
-    DIAGRAM_ARROWHEAD_INK.ofChord
+    DIAGRAM_ARROWHEAD_INK.ofChord,
+    constant
   );
   return Math.max(sized, ARROWHEAD_MIN_STROKES * project.pens.arrow.width * project.ink);
 }
@@ -894,14 +903,21 @@ export const ARROWHEAD_MIN_STROKES = 4;
  * Sized as the head is — by the pen, capped at a share of the chord — and for
  * the same reasons, but not *by* the head: it was one head length until the
  * head was made smaller, and a smaller head is no reason for the two strokes
- * to crowd each other (`DIAGRAM_FOLD_RETURN_INK`).
+ * to crowd each other (`DIAGRAM_FOLD_RETURN_INK`). An arrow whose head keeps
+ * its size (`constant`) keeps this whole too: a full head beside the mark
+ * needs a long arrow's room there, or its barb runs over the stroke leaving it.
  */
-export function foldReturnOffset(arc: DiagramArc, project: DiagramProjector): number {
+export function foldReturnOffset(
+  arc: DiagramArc,
+  project: DiagramProjector,
+  constant = false
+): number {
   return inkUpToChord(
     arc,
     project,
     DIAGRAM_FOLD_RETURN_INK.offset,
-    DIAGRAM_FOLD_RETURN_INK.ofChord
+    DIAGRAM_FOLD_RETURN_INK.ofChord,
+    constant
   );
 }
 
@@ -1029,24 +1045,29 @@ export function oneWayArrow(
  * return's end. The one place its drawn shape is decided, so its drawing and
  * the room a page leaves it agree. The strokes are in the arc's own units,
  * the head in the projector's; `marks` are the picture's ring centres, in
- * the projector's units. Null when nothing moves.
+ * the projector's units. Null when nothing moves. With `constant`, its head
+ * and its return's opening keep their size however short it is
+ * (`constantHead`); a return then too short to carry its head is not drawn,
+ * the head alone set on where it would start, as a one-way arrow's is
+ * ({@link oneWayArrow}).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
-  marks: readonly DiagramRing[]
-): { out: DiagramArc; back: DiagramArc; head: Arrowhead } | null {
+  marks: readonly DiagramRing[],
+  constant = false
+): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
   // done on radii in the same projected units, and the angles it returns
   // then apply to the sheet-unit arcs unchanged.
-  const head = arrowheadSize(arc, project);
+  const head = arrowheadSize(arc, project, constant);
   const rim = project.marks.ringRadius * project.ink;
   // Stopped at the far mark's rim, if it lands on one, before the return
   // is derived — the return starts where the outgoing stroke stops.
   const out = foldArrowLanding(arc, marks, rim, project);
   // The return, derived here rather than carried: how far to the side it
   // ends is the drawing's business — see the primitive's own note.
-  const arrow = foldAndUnfoldFromArc(out, foldReturnOffset(arc, project) / project.scale);
+  const arrow = foldAndUnfoldFromArc(out, foldReturnOffset(arc, project, constant) / project.scale);
   if (!arrow) return null;
   const trimmed = foldArrowTrim(
     {
@@ -1056,30 +1077,55 @@ export function foldArrowDrawn(
     head,
     rim
   );
+  const outDrawn = { ...arrow.out, from: trimmed.out.from };
+  // A head as long as the return or longer would trim it past its start,
+  // turning it inside out: the head alone, set on the return's start. Only
+  // for a head that keeps its size; an arrow saved before draws as it did.
+  if (
+    constant &&
+    arrow.back.radius * project.scale * arcExtent(arrow.back) <= arrowheadReach(head)
+  ) {
+    return {
+      out: outDrawn,
+      back: null,
+      head: arcArrowhead({ ...arrow.back, to: arrow.back.from }, project, head),
+    };
+  }
   const back = { ...arrow.back, to: trimmed.back.to };
-  return {
-    out: { ...arrow.out, from: trimmed.out.from },
-    back,
-    head: arcArrowhead(back, project, head),
-  };
+  return { out: outDrawn, back, head: arcArrowhead(back, project, head) };
 }
 
 /**
  * A one-way fold arrow as a picture draws it: landing on the picture's rings,
- * its head sized by the pen ({@link oneWayArrow}). The one place its drawn
- * shape is decided, as {@link foldArrowDrawn} is a fold-and-unfold arrow's.
+ * its head sized by the pen ({@link oneWayArrow}) — the same size however
+ * short it is, with `constant`, when an arrow no longer than its head is that
+ * head alone, laid along the arrow with its tip on the arrow's end rather
+ * than off its start by the bend. The one place its drawn shape is decided,
+ * as {@link foldArrowDrawn} is a fold-and-unfold arrow's.
  */
 export function oneWayArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
-  marks: readonly DiagramRing[]
+  marks: readonly DiagramRing[],
+  constant = false
 ): { shaft: DiagramArc | null; head: Arrowhead } {
   const rim = project.marks.ringRadius * project.ink;
-  return oneWayArrow(
-    foldArrowLanding(arc, marks, rim, project),
-    project,
-    arrowheadSize(arc, project)
-  );
+  const out = foldArrowLanding(arc, marks, rim, project);
+  const head = arrowheadSize(arc, project, constant);
+  if (constant && out.radius * project.scale * arcExtent(out) <= head) {
+    const start = project(pointOnArc(out, out.from));
+    const end = project(arcEndPoint(out));
+    const chord = Math.hypot(end.x - start.x, end.y - start.y);
+    if (chord > 1e-9) return { shaft: null, head: headOnChord(start, end, chord, head) };
+  }
+  return oneWayArrow(out, project, head);
+}
+
+/** A head `head` long along the chord from `start` to `end`, `chord` long, its tip on `end`. */
+function headOnChord(start: SvgPoint, end: SvgPoint, chord: number, head: number): Arrowhead {
+  const way = { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord };
+  const reach = arrowheadReach(head);
+  return arrowheadAt({ x: end.x - way.x * reach, y: end.y - way.y * reach }, way, head);
 }
 
 /**
@@ -1176,9 +1222,15 @@ export interface PathArrowSizes {
  * `foldReturnOffset`) with one change: they are capped by a share of the
  * path's length, not of its tail-to-tip chord. A path that loops round may
  * end beside its own tail, and a share of that chord is a head of nothing.
+ * With `constant`, they are not capped at all (`constantHead`).
  */
-export function pathArrowSizes(length: number, project: DiagramProjector): PathArrowSizes {
-  const capped = (ink: number, ofLength: number) => Math.min(ink * project.ink, ofLength * length);
+export function pathArrowSizes(
+  length: number,
+  project: DiagramProjector,
+  constant = false
+): PathArrowSizes {
+  const capped = (ink: number, ofLength: number) =>
+    constant ? ink * project.ink : Math.min(ink * project.ink, ofLength * length);
   return {
     head: Math.max(
       capped(project.marks.arrowheadLength, DIAGRAM_ARROWHEAD_INK.ofChord),
@@ -1238,7 +1290,10 @@ const toSvg = (p: Vec2): SvgPoint => ({ x: p[0], y: p[1] });
  *
  * `sizes` are asked for by the path's whole length; `marks` are the ring
  * centres, and `tolerance` how far the return's runs may stand off the
- * curves they follow, all in the path's units. Null for a path of no length.
+ * curves they follow, all in the path's units. A head that keeps its size
+ * however short the arrow is (`constant`) is, on a one-way arrow no longer
+ * than itself, drawn alone along the arrow with its tip on the arrow's end.
+ * Null for a path of no length.
  */
 export function pathArrowGeometry(
   path: readonly PathCubic[],
@@ -1246,7 +1301,8 @@ export function pathArrowGeometry(
   sizesFor: (length: number) => PathArrowSizes,
   marks: readonly DiagramRing[],
   tolerance: number,
-  back?: readonly PathCubic[]
+  back?: readonly PathCubic[],
+  constant = false
 ): PathArrowGeometry | null {
   const measure = measurePath(path);
   const { length } = measure;
@@ -1272,6 +1328,15 @@ export function pathArrowGeometry(
     arrowheadAt(toSvg(at), toSvg(direction ?? [1, 0]), sizes.head);
 
   if (fold !== 'fold-unfold') {
+    if (constant && end <= sizes.head) {
+      const start = pathPointAt(measure, 0);
+      const landed = pathPointAt(measure, end);
+      const chord = dist(start, landed);
+      if (chord > 1e-9) {
+        const head = headOnChord(toSvg(start), toSvg(landed), chord, sizes.head);
+        return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
+      }
+    }
     if (end <= reach) {
       const head = headAt(pathPointAt(measure, 0), pathTangentAt(measure, 0));
       return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
@@ -1543,24 +1608,26 @@ function polylineStoppedShort(
 
 /**
  * A path arrow primitive as a picture draws it: projected, sized by the
- * drawing's pen and its own length, landing on the picture's rings. The one
- * place the primitive's shape is decided, so its drawing and the box a file
- * is cropped to agree.
+ * drawing's pen and its own length — by the pen alone, with `constant` —
+ * landing on the picture's rings. The one place the primitive's shape is
+ * decided, so its drawing and the box a file is cropped to agree.
  */
 export function pathArrowDrawn(
   path: readonly DiagramCubic[],
   fold: PathArrowFold,
   project: DiagramProjector,
   marks: readonly DiagramRing[],
-  back?: readonly DiagramCubic[]
+  back?: readonly DiagramCubic[],
+  constant = false
 ): PathArrowGeometry | null {
   return pathArrowGeometry(
     projectPath(path, project),
     fold,
-    (length) => pathArrowSizes(length, project),
+    (length) => pathArrowSizes(length, project, constant),
     marks,
     PATH_FLATTEN_INK * project.ink,
-    back && projectPath(back, project)
+    back && projectPath(back, project),
+    constant
   );
 }
 
@@ -1652,14 +1719,18 @@ export interface PleatBoltSize {
  * either side of them alike, at a fixed size — an arrow too short for them
  * draws them smaller, as a short push arrow does. They step to the right of
  * the way it points, as a y-down drawing shows it, or `mirrored`, to the
- * left. Null when its ends coincide.
+ * left. The last run is `keep` long at least where the arrow has the room,
+ * the first giving it up: a head that keeps its size (`constantHead`) stays
+ * on the last run rather than reaching back over the Zs. Null when its ends
+ * coincide.
  */
 export function pleatBolt(
   tail: SvgPoint,
   tip: SvgPoint,
   kinks: number,
   mirrored: boolean,
-  size: PleatBoltSize
+  size: PleatBoltSize,
+  keep = 0
 ): SvgPoint[] | null {
   const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
   if (!(length > 1e-9)) return null;
@@ -1685,14 +1756,16 @@ export function pleatBolt(
   const d = { x: ux * cos + uy * sin, y: uy * cos - ux * sin };
   // Across, the way the Zs step: a quarter turn from the runs, clockwise as a y-down drawing shows it.
   const n = { x: -d.y * side, y: d.x * side };
-  const end = (along + zs * back - (zs - 1) * gap) / 2;
+  // The two runs together; alike, unless the last keeps more.
+  const runs = along + zs * back - (zs - 1) * gap;
+  const first = Math.max(0, Math.min(runs / 2, runs - keep));
   const points: SvgPoint[] = [tail];
   let at = tail;
   const go = (dx: number, dy: number) => {
     at = { x: at.x + dx, y: at.y + dy };
     points.push(at);
   };
-  go(d.x * end, d.y * end);
+  if (first > 0) go(d.x * first, d.y * first);
   for (let z = 0; z < zs; z += 1) {
     go(n.x * step - d.x * back, n.y * step - d.y * back);
     if (z < zs - 1) go(d.x * gap, d.y * gap);
@@ -1714,8 +1787,11 @@ export interface PleatArrowShape {
  * A pleat arrow from `tail` to `tip`, in any one space's units: its bolt
  * ({@link pleatBolt}), and the valley arrow's filled head `head` long on the
  * last run, its tip on the bolt's — the shaft stopped at its notch, so the
- * head carries the last run on. The canvas measures a press against it in
- * picture units; a picture draws it in its own ({@link pleatArrowDrawn}).
+ * head carries the last run on. A head that keeps its size however short the
+ * arrow is (`constant`) keeps its length on the last run, and on an arrow
+ * shorter than its reach is drawn alone, along the arrow, its tip on the
+ * tip. The canvas measures a press against it in picture units; a picture
+ * draws it in its own ({@link pleatArrowDrawn}).
  */
 export function pleatArrowShape(
   tail: SvgPoint,
@@ -1723,13 +1799,20 @@ export function pleatArrowShape(
   kinks: number,
   mirrored: boolean,
   size: PleatBoltSize,
-  head: number
+  head: number,
+  constant = false
 ): PleatArrowShape | null {
-  const bolt = pleatBolt(tail, tip, kinks, mirrored, size);
+  const bolt = pleatBolt(tail, tip, kinks, mirrored, size, constant ? head : 0);
   if (!bolt) return null;
+  const reach = arrowheadReach(head);
+  const lastRun = bolt.at(-2)!;
+  if (constant && Math.hypot(tip.x - lastRun.x, tip.y - lastRun.y) < reach) {
+    const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
+    return { bolt, shaft: null, head: headOnChord(tail, tip, length, head) };
+  }
   const stopped = polylineStoppedShort(
     bolt.map(({ x, y }): Vec2 => [x, y]),
-    arrowheadReach(head)
+    reach
   );
   return {
     bolt,
@@ -1745,18 +1828,19 @@ export function pleatArrowShape(
 /**
  * A pleat arrow as a picture draws it, from `from` to `to` in sheet units: in
  * the projector's units, its Zs sized by its ink (`DIAGRAM_PLEAT_INK`) and
- * its head as a fold arrow's is — by the pen, capped by a share of its chord.
- * Its Zs step to the side `mirrored` says on the paper, so a projection of
- * the paper's back turns them over with it. The one place its drawn shape is
- * decided, as {@link pushArrowDrawn} is a push arrow's. Null when its ends
- * coincide.
+ * its head as a fold arrow's is — by the pen, capped by a share of its chord
+ * unless `constant`. Its Zs step to the side `mirrored` says on the paper, so
+ * a projection of the paper's back turns them over with it. The one place its
+ * drawn shape is decided, as {@link pushArrowDrawn} is a push arrow's. Null
+ * when its ends coincide.
  */
 export function pleatArrowDrawn(
   from: readonly [number, number],
   to: readonly [number, number],
   kinks: number,
   mirrored: boolean,
-  project: DiagramProjector
+  project: DiagramProjector,
+  constant = false
 ): PleatArrowShape | null {
   const ink = project.ink;
   const tail = project(from);
@@ -1764,7 +1848,7 @@ export function pleatArrowDrawn(
   const chord = Math.hypot(tip.x - tail.x, tip.y - tail.y);
   const full = project.marks.arrowheadLength * ink;
   const head = Math.max(
-    Math.min(full, DIAGRAM_ARROWHEAD_INK.ofChord * chord),
+    constant ? full : Math.min(full, DIAGRAM_ARROWHEAD_INK.ofChord * chord),
     ARROWHEAD_MIN_STROKES * project.pens.arrow.width * ink
   );
   return pleatArrowShape(
@@ -1778,7 +1862,8 @@ export function pleatArrowDrawn(
       gap: DIAGRAM_PLEAT_INK.gap * ink,
       head: full,
     },
-    head
+    head,
+    constant
   );
 }
 

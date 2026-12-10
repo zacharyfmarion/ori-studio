@@ -26,6 +26,8 @@ export type {
   CpFavoriteSurface,
   CreasePatternFoldedFigure,
   CreasePatternFoldedFigureSpread,
+  CreasePatternLineWidth,
+  CreasePatternPngScale,
   CreasePatternSpreadRender,
   DesignMethod,
   DesignTabSource,
@@ -40,6 +42,7 @@ export type {
   DiagramPictureKind,
   DiagramPictureSide,
   DiagramTurnedBy,
+  DiagramTurnModelInput,
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,
@@ -50,6 +53,7 @@ export type {
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
@@ -109,6 +113,7 @@ export type {
   PaperExportStyleName,
   PaperExportSurface,
   PaperOverrideSurface,
+  PaperStyleSurface,
   PaperPresetExportSource,
   PaperPresetName,
   PaperPresetUnsavedChoice,
@@ -190,6 +195,7 @@ export {
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export { trackDesktopDownload } from './trackDesktopDownload';
+export { trackPaperStyleSettingsOpened } from './trackPaperStyle';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
 export {
   trackFoldChoiceOffered,
@@ -204,6 +210,8 @@ export {
 } from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
 export {
+  creasePatternLineWidthBucket,
+  creasePatternPngScaleName,
   creasePatternSpreadProperties,
   trackCreasePatternExported,
   type CreasePatternSpreadDrawn,

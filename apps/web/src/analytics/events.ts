@@ -38,6 +38,8 @@ export type FoldStepAddedOpKind =
   | 'refold'
   | 'turn'
   | 'rotate'
+  // A 3D turn of a 3D state, from the Rotate tool's rings, fields or Set upright.
+  | 'rotate_3d'
   // Adjust order: the layer order alone, chosen in the Layer order dialog.
   | 'adjust_order'
   // Collapse: the state collapsed along creases it already has.
@@ -119,7 +121,12 @@ export type FoldRepeatPaper = 'flat' | '3d';
  * folded edge it infers or a line drawn (`squash_hinge`, since 2026-10-21).
  * A swivel by its valley and mountain made with its other end says which
  * crease the two share (`swivel_shared`, since 2026-11-03): the valley or
- * the mountain in front, or the crease behind.
+ * the mountain in front, or the crease behind. A swivel by its valley and
+ * mountain says which layer its valley was read on (`swivel_valley`, since
+ * 2026-12-07): the one in front, or the one behind — either swivel's, made
+ * with its other end; and where it read two ways, how that layer was settled
+ * (`swivel_valley_from`): the only one that lands, the one its picks lay on,
+ * in front when they named none, or the other one, switched to.
  */
 export type FoldStepVertexForm =
   | { hinge: 'crease' | 'points' }
@@ -131,6 +138,8 @@ export type FoldStepVertexForm =
       swivelForm: 'valley_mountain';
       swivelKind: 'open' | 'inside';
       swivelShared?: 'valley' | 'mountain' | 'behind';
+      swivelValley: 'front' | 'behind';
+      swivelValleyFrom?: 'picks' | 'fallback' | 'only' | 'switched';
     };
 
 /**
@@ -150,7 +159,9 @@ export type FoldStepPlayVia = 'space' | 'button' | 'replay';
  * crease (`emergent`), and a swivel's ridge — the crease of its four that
  * folds the other way (`ridge`); the pockets a closed sink's point can go
  * into (`pocket`). A rabbit ear's ridge was offered as `ridge` until its
- * fourth crease became its ridge.
+ * fourth crease became its ridge. A swivel by its valley and mountain whose
+ * valley lands read on either layer, the one in front or the one behind
+ * (`swivel_valley`, since 2026-12-07).
  */
 export type FoldChoiceKind =
   | 'placement'
@@ -164,6 +175,7 @@ export type FoldChoiceKind =
   | 'emergent'
   | 'ridge'
   | 'squash_opening'
+  | 'swivel_valley'
   // The sinks.
   | 'pocket';
 
@@ -319,10 +331,19 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Which of a mark's own options changed (Revision 3): equal divisions' Short
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
- * the Layers pane's Rotation row; and an x-ray's Depth and Anchor.
+ * the Layers pane's Rotation row; an x-ray's Depth and Anchor; and a fold or
+ * pleat arrow's Constant Arrowhead Size.
  */
 export type DiagramMarkStyleOption =
-  'short_dividers' | 'fill' | 'size' | 'rotation' | 'depth' | 'anchor' | 'radius' | 'visibility';
+  | 'short_dividers'
+  | 'fill'
+  | 'size'
+  | 'rotation'
+  | 'depth'
+  | 'anchor'
+  | 'radius'
+  | 'visibility'
+  | 'constant_head';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -416,11 +437,12 @@ export type DiagramArrowShapeGesture =
 /**
  * A pose verb: on an uploaded picture (rotate, flip, reset), or on a linked one
  * (show it as its crease pattern, folded or simulated, turn it over, step to
- * another layer order, look from a named side, orbit the 3D view, bring
- * Pose's simulator to rest at a fold % and camera, or spread a flat fold's
- * layers: on, off, the other kind, another amount or direction, or an affine
- * spread's other layer held still, skew or axis; or put a crease pattern's
- * paper on the colour of one side, or flip its creases on its back).
+ * another layer order, orbit the 3D view, bring Pose's simulator to rest at
+ * a fold % and camera, or spread a flat fold's layers: on, off, the other
+ * kind, another amount or direction, or an affine spread's other layer held
+ * still, skew or axis; or put a crease pattern's
+ * paper on the colour of one side, or flip its creases on its back; or turn
+ * a 3D model on Turn Model's rings or by its angles, `turn_model`).
  */
 export type DiagramPoseAction =
   | 'rotate_left'
@@ -436,8 +458,10 @@ export type DiagramPoseAction =
   | 'next_solution'
   | 'previous_solution'
   | 'choose_way'
-  | 'view_top'
+  // `view_top` until 2026-12-09, when Pose dropped View From Above: retired, never sent again.
   | 'orbit'
+  // A 3D picture's camera captured with a turn of Turn Model's in it: said how by `input`.
+  | 'turn_model'
   | 'rotate_to'
   | 'upright'
   | 'show_simulated'
@@ -473,6 +497,13 @@ export type DiagramPictureSide = 'front' | 'back';
  * slider (dragged, or stepped by a key), or an angle typed.
  */
 export type DiagramTurnedBy = 'stop' | 'slider' | 'typed';
+
+/**
+ * What turned a 3D model in Pose since its camera was last captured, for
+ * `diagram picture posed`'s `turn_model`: Turn Model's rings, the Step pane's
+ * angle fields, or both. Never an angle.
+ */
+export type DiagramTurnModelInput = 'rings' | 'fields' | 'mixed';
 
 /** How a flat fold's layers are spread (13g): stepped by depth, or DEFOX's affine opening. */
 export type DiagramSpreadKind = 'depth' | 'affine';
@@ -674,7 +705,8 @@ export type DiagramPageSetting =
   | 'title_block_subtitle'
   | 'title_block_credits'
   | 'title_block_note'
-  | 'title_block_band_color';
+  | 'title_block_band_color'
+  | 'step_numbers';
 
 /**
  * Where the title block's model or crease pattern was set to come from: what Auto finds, a step chosen, none, or —
@@ -700,6 +732,9 @@ export type DiagramTitleBlockSize = 'default' | 'custom';
 
 /** The title block's band colour after the change: following the paper's colour, or one the author chose. */
 export type DiagramTitleBlockBand = 'paper' | 'custom';
+
+/** Where a flow diagram's step numbers go after the change: at each box's corner, or by the drawing. */
+export type DiagramStepNumbersChoice = 'box' | 'ink';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';
@@ -813,7 +848,7 @@ export type DesktopDownloadSurface =
  * a `surface` this one does not need; it is not folded in here so its history stays
  * comparable. Kept in step with `SitePageId` by the `viewed` hook's parameter type.
  */
-export type SitePageViewedId = 'download' | 'oriedita' | 'faq';
+export type SitePageViewedId = 'download' | 'diagrams' | 'oriedita' | 'faq';
 
 /**
  * A feature slide in one of the landing carousels.
@@ -831,7 +866,21 @@ export type LandingFeatureId =
   | 'design-explori'
   | 'diagram-pages'
   | 'diagram-annotate'
-  | 'diagram-pose';
+  | 'diagram-pose'
+  | 'diagrams-pose-penguin'
+  | 'diagrams-pose-crane'
+  | 'diagrams-pose-fan'
+  | 'diagrams-fold-sequence'
+  | 'diagrams-fold-import'
+  | 'diagrams-annotate-arrows'
+  | 'diagrams-annotate-marks'
+  | 'diagrams-annotate-hidden'
+  | 'diagrams-annotate-callouts'
+  | 'diagrams-annotate-enlarge'
+  | 'diagrams-annotate-enlarged'
+  | 'diagrams-simulate'
+  | 'diagrams-3d-rose'
+  | 'diagrams-3d-box';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
@@ -1007,6 +1056,9 @@ export type SettingsSectionName = 'general' | 'appearance' | 'paper' | 'shortcut
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
 
+/** The surfaces that pick a document's own paper style: the Diagram's Page pane and Fold's Paper pane. */
+export type PaperStyleSurface = 'diagram' | 'fold';
+
 /** The surfaces that export a paper picture through the shared painter. */
 export type PaperExportSurface =
   'simulator' | 'inline-simulation' | 'folded-3d' | 'folded-flat' | 'references' | 'fold';
@@ -1039,6 +1091,20 @@ export type CreasePatternFoldedFigureSpread = 'none' | 'connected' | 'affine' | 
 
 /** How a spread figure was written: as vector, or — a Default spread too complex to clip — a 300 dpi bitmap. */
 export type CreasePatternSpreadRender = 'vector' | 'raster';
+
+/**
+ * The line width a crease pattern was saved at, bucketed: under the canvas's
+ * thinnest (`<1`, the quarters only the export offers), the canvas's thinnest
+ * (`1`), or heavier (`>1`). Never the width itself.
+ */
+export type CreasePatternLineWidth = '<1' | '1' | '>1';
+
+/**
+ * The size a crease pattern PNG was saved at, as pixels per page unit: `1x`
+ * is the 1024 px image the export always made, `2x`–`4x` the larger ones its
+ * Resolution menu offers. Sent for a PNG only.
+ */
+export type CreasePatternPngScale = '1x' | '2x' | '3x' | '4x';
 
 /** Which of a surface's pages an export wrote: the one on show, or every one as a ZIP. */
 export type PaperExportScope = 'this' | 'all';
@@ -1643,6 +1709,12 @@ export const ANALYTICS_EVENTS = {
    */
   paperExportOpened: 'paper export opened',
   /**
+   * New style… picked at the end of a document's paper-style list (`surface`),
+   * which opens Settings ▸ Paper: `settings section viewed` counts the dialog,
+   * not where it was opened from.
+   */
+  paperStyleSettingsOpened: 'paper style settings opened',
+  /**
    * The reader closed the export dialog without writing a file — the funnel's
    * other ending, so every dialog the reader ends is one `paper exported` or
    * one of these. `last_save` is how the last press of Export went: `none`,
@@ -1874,6 +1946,14 @@ export const ANALYTICS_EVENTS = {
    */
   foldViewOrbited: 'fold view orbited',
   /**
+   * A 3D turn was applied with the Rotate tool on a 3D state: once per step
+   * it added, beside `fold step added`'s `rotate_3d`. `input`: what made it
+   * (`rings`, `fields`, `set_upright`, or `mixed`); `axes`: which of its
+   * angles it turned (`front_back`, `left_right`, `spin`, or `several`).
+   * Never the angles: an orientation is a measured value about a design.
+   */
+  foldModelTurned: 'fold model turned',
+  /**
    * The Fold engine crashed and the session restarted it, or gave up: how
    * often, why, and whether the steps came back (`trackFoldEngine.ts`).
    */
@@ -1951,7 +2031,7 @@ export const ANALYTICS_EVENTS = {
    * a finished diagram to look at is wanted, and how often it fails to arrive.
    */
   diagramExampleOpened: 'diagram example opened',
-  /** The empty Diagram's link to the video walkthrough followed. */
+  /** A link to the diagramming video walkthrough followed. */
   diagramTutorialOpened: 'diagram tutorial opened',
   /** A page setting changed in the Page pane: which ones are used, never their values. */
   diagramPageSetupChanged: 'diagram page setup changed',
@@ -2056,6 +2136,7 @@ export const ANALYTICS_EVENTS = {
    * whether they are: a page nobody arrives at is a page not worth translating further.
    */
   sitePageViewed: 'site page viewed',
+  diagramSampleOpened: 'diagram sample opened',
   landingSectionViewed: 'landing section viewed',
   landingFeatureOpened: 'landing feature opened',
   landingCtaClicked: 'landing cta clicked',

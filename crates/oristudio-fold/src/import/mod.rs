@@ -337,12 +337,15 @@ impl ImportTarget<'_> {
         }
     }
 
+    /// The view the import keeps: after a 3D state, its face-on view, which
+    /// is its view unless a 3D turn tilted it (plan
+    /// `fold-3d-hold-still.md` §4, L13).
     fn view(&self) -> View {
         match self {
             ImportTarget::Empty { start } => View::starting(*start),
             ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => state.view(),
             #[cfg(feature = "kernel")]
-            ImportTarget::AfterSpatial { state, .. } => state.parts().view,
+            ImportTarget::AfterSpatial { state, .. } => state.parts().face_on_view(),
         }
     }
 
@@ -1117,6 +1120,17 @@ impl ImportedPattern {
     /// the model frame. A non-finite angle is no turn.
     pub fn rotate_view(&mut self, angle: f64) {
         self.unordered.rotate_view(angle);
+    }
+
+    /// Turn the view the import lands in over, side to side (about the
+    /// display's vertical axis), as a Turn over step turns it: the imported
+    /// step is then seen from the other side of the paper, with no step of
+    /// its own (the Layer order dialog's Side,
+    /// `implementation-plans/fold-import-dialog-side.md`). Only the view
+    /// turns; the order, the letters and every stored point stay in the
+    /// model frame. Twice is no turn.
+    pub fn turn_over_view(&mut self) {
+        self.unordered.turn_over_view();
     }
 
     /// Set the step each crease of the pattern was made at, by its sheet

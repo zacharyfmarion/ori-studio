@@ -108,8 +108,12 @@ const UNTYPED_INPUT_TYPES: ReadonlySet<string> = new Set(['range', 'checkbox', '
  * Does the target own the ⌘/Ctrl chords that edit text, so the app may take
  * only those declared `inFormControls`? A field you type in, not a slider: a
  * slider keeps focus after a drag, and ⌘Z there used to undo nothing.
+ *
+ * The macOS menu bar asks the same of focus (`menus/textEditingFocus.ts`). On
+ * desktop a chord left to a field goes on to the menu bar, and the field only
+ * gets it from there.
  */
-function ownsPrimaryChords(target: EventTarget | null): boolean {
+export function ownsPrimaryChords(target: EventTarget | null): boolean {
   if (!isShortcutEditingTarget(target)) return false;
   return !(target instanceof HTMLInputElement && UNTYPED_INPUT_TYPES.has(target.type));
 }

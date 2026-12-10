@@ -34,7 +34,7 @@ import { AffineSpreadCredit } from '../paper/AffineSpreadCredit';
 import { LayerRevealPad } from '../paper/LayerRevealControl';
 import { SpreadDirectionCompass } from '../paper/LayerSpreadRows';
 import { Button } from '../ui/Button';
-import { CollapsibleSection } from '../ui/CollapsibleSection';
+import { CollapsibleSection, CollapsibleSectionHint } from '../ui/CollapsibleSection';
 import { IconButton } from '../ui/IconButton';
 import { Notice } from '../ui/Notice';
 import { Pager } from '../ui/Pager';
@@ -210,7 +210,9 @@ function SectionView({
   if (section.title === undefined) {
     return (
       <div className={styles.section} data-property-sheet-section="">
-        {section.description && <p className="collapsible-section__hint">{section.description}</p>}
+        {section.description && (
+          <CollapsibleSectionHint>{section.description}</CollapsibleSectionHint>
+        )}
         {rows}
       </div>
     );

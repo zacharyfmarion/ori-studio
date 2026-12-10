@@ -16,7 +16,7 @@ import {
   type CaptionResize,
   type CaptionStart,
 } from './captionMeasure';
-import { partBox, pageOffset, type PagePart } from './pagePlacement';
+import { partAt, partBox, pageOffset, type PagePart } from './pagePlacement';
 import { commitPlacement, commitZoomSize } from './placementActions';
 import { previewPlacement } from './placementPreview';
 import { registerPlacementKeys } from './placementGestures';
@@ -648,11 +648,7 @@ export function usePagePlacement(
     if (chosen === 'frame') {
       const x = (event.clientX - rect.left) * mmPerPx,
         y = (event.clientY - rect.top) * mmPerPx;
-      const hit =
-        (['number', 'picture', 'text'] as const).find((part) => {
-          const box = partBox(cell, part);
-          return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
-        }) ?? 'frame';
+      const hit = partAt(cell, x, y);
       if (event.metaKey || event.ctrlKey) chosen = hit;
       else if (selected === cell.stepId && part === 'frame' && hit !== 'frame') drill = hit;
     }

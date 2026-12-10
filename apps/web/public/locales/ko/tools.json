@@ -381,6 +381,7 @@
       "crimpFlap": "플랩 {{number}}만 크림프하기",
       "crimpThisFlap": "이 플랩만 크림프하기",
       "foldOntoLine": "대신 변을 선 위로 접기",
+      "foldThroughPoint": "점을 지나도록 접기",
       "foldTo": "닿는 곳인 {{angle}}까지 접기",
       "includeFlap": "플랩 {{number}} 포함",
       "includeFlaps_other": "플랩 {{count}}개 포함",
@@ -442,10 +443,13 @@
       "swapSide": "움직이는 쪽 바꾸기"
     },
     "keys": {
+      "facePaper": "이 종이를 정면으로",
       "nextBranch": "다음 분기",
       "nextStep": "다음 단계",
       "previousBranch": "이전 분기",
-      "previousStep": "이전 단계"
+      "previousStep": "이전 단계",
+      "resetView": "3D 보기 재설정",
+      "topView": "위에서 보기"
     },
     "latch": {
       "freePoint": "자유 점"
@@ -478,6 +482,8 @@
       "freeTouch": "스냅 없음: 선이 탭한 점을 정확히 지납니다.",
       "openSinkSquare": "꼭지를 가로지르는 선이 가라앉히는 깊이를 정하며, 꼭지의 중심선과 정확히 직각이어야 합니다. 공리 4로 그릴 수 있습니다.",
       "queued": "미리보기가 준비되는 대로 접습니다…",
+      "rotate3dCancel": "Esc를 누르면 회전을 추가하지 않고 모델을 되돌립니다.",
+      "rotate3dSteps": "링, − / +, 화살표 키는 1°씩 돌립니다. Shift를 누르고 있으면 15°씩 움직입니다.",
       "rotateCancel": "Esc를 누르면 회전을 추가하지 않고 회전 도구를 내려놓습니다.",
       "rotatePreview": "접힌 형태 창에 회전한 뒤의 모델이 표시됩니다.",
       "rotateRefused": "이 회전은 여기에 추가할 수 없습니다.",
@@ -635,6 +641,10 @@
         "segment": "두 점이 선을 따라 너무 가까워 그 사이에 접는 선을 낼 수 없습니다. 더 멀리 떨어진 두 점을 클릭하거나 대신 그곳을 집으세요.",
         "title": "너무 짧아서 접는 선을 낼 수 없습니다"
       },
+      "flatParent": {
+        "text": "여기서는 모델이 평평해서 3D로 돌릴 수 없습니다. 이 단계를 삭제하거나 대신 회전 또는 뒤집기를 사용하세요.",
+        "title": "3D 모델이 필요합니다"
+      },
       "insideInfeasible": {
         "title": "안으로 넣을 수 없습니다"
       },
@@ -682,8 +692,16 @@
         "title": "평평한 상태에 너무 가깝습니다"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "선이 지나는 종이의 점들이 정확히 일직선 위에 있지 않아, 모든 점을 정확히 지날 수 없습니다.",
+          "title": "점들이 정확히 일직선이 아닙니다"
+        },
         "text": "선이 종이의 한 점 바로 옆을 지납니다. 깔끔하게 접기에는 너무 가깝고, 그 점을 지나기에는 너무 멉니다.",
-        "title": "점에 너무 가깝습니다"
+        "title": "점에 너무 가깝습니다",
+        "tooClose": {
+          "text": "이 선이 지나는 점들이 서로 너무 가까워 선의 방향을 정할 수 없습니다. 점들에 정확히 맞추면 선이 돌아가 종이의 다른 점을 넘어가게 됩니다.",
+          "title": "점들이 너무 가깝습니다"
+        }
       },
       "needsUp": {
         "text": "이 접기는 종이를 새로운 위치에 평평하게 놓지만, 어느 면이 위로 와야 하는지 정해져 있지 않습니다.",
@@ -889,9 +907,18 @@
     },
     "rotate": {
       "amount": "회전량",
+      "apply": "적용",
       "degrees": "정확한 각도",
       "direction": "방향",
-      "presetTooltip": "{{fraction}} 회전, {{degrees}}°"
+      "frontBack": "앞뒤로 기울이기",
+      "frontBackTitle": "윗부분을 앞(+) 또는 뒤(−)로 기울입니다",
+      "leftRight": "좌우로 기울이기",
+      "leftRightTitle": "윗부분을 오른쪽(+) 또는 왼쪽(−)으로 기울입니다",
+      "presetTooltip": "{{fraction}} 회전, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "화면에서 위를 가리키는 방향을 모델의 위쪽으로 삼습니다",
+      "spin": "수평 회전",
+      "spinTitle": "모델을 수직축을 중심으로 돌립니다: 위에서 볼 때 반시계 방향(+) 또는 시계 방향(−)"
     },
     "scopeLabel": "접기",
     "section": {
@@ -990,6 +1017,8 @@
       "repeatRange": "반복할 첫 단계와 마지막 단계를 선택하세요. 반복은 화면에 표시된 단계 다음에 추가됩니다.",
       "reverseFinish": "뒤집어 접을 플랩을 고른 뒤 Enter 키를 누르세요.",
       "reverseFinishTouch": "뒤집어 접을 플랩을 고른 뒤 {{action}}을(를) 탭하세요.",
+      "rotate3dLook": "빈 곳을 드래그하면 모델을 둘러볼 수 있습니다.",
+      "rotate3dTurn": "링을 드래그하거나 각도를 입력해 모델을 돌리세요.",
       "rotateCommit": "Enter 키를 누르면 회전이 추가됩니다.",
       "rotateCommitTouch": "{{action}}을(를) 탭하면 회전이 추가됩니다.",
       "rotateDirection": "돌릴 방향을 고르세요.",
@@ -1107,6 +1136,7 @@
         "snapOrFreeTouch": "점은 모서리, 교차점, 표시, 중점에 스냅됩니다. '자유 점'을 켜면 아무 곳에나 놓을 수 있습니다.",
         "squashFlap": "플랩은 두 겹이 경첩으로만 이어져 있고 그 위에 아무것도 없을 때 눌러 접을 수 있습니다.",
         "swivelPicture": "접는 선들은 점에서 만나고, 변은 굵은 선 위에 놓이며, 강조된 종이가 움직입니다.",
+        "swivelValleyBehindPicture": "접는 선들은 점에서 만납니다. 골은 뒤쪽 층에 있는 점선 접는 선이고, 보이는 층의 접는 선은 그것과 산에 따라 정해지며, 강조된 종이가 움직입니다.",
         "swivelValleyMountainPicture": "접는 선들은 점에서 만납니다. 점선으로 된 접는 선은 뒤쪽 층에 있으며 골과 산에 따라 정해지고, 강조된 종이가 움직입니다."
       },
       "otherEnd": {
@@ -1331,6 +1361,12 @@
       "swivelKindCannot": "이 종류는 여기서 평평하게 접을 수 없습니다.",
       "swivelOpen": "열림",
       "swivelOpenHelp": "열린 회전 접기: 띠가 위로 접힙니다",
+      "swivelValley": "골 위치",
+      "swivelValleyBehind": "뒤쪽 층",
+      "swivelValleyBehindHelp": "골은 플랩 뒤쪽 층의 접는 선입니다. 보이는 층의 접는 선은 그에 따라 정해집니다",
+      "swivelValleyCannot": "이 층으로 읽으면 여기서 평평하게 접을 수 없습니다.",
+      "swivelValleyFront": "앞쪽 층",
+      "swivelValleyFrontHelp": "골이 보이는 층을 접습니다. 뒤쪽 층의 접는 선은 그에 따라 정해집니다",
       "target": "등의 위치",
       "targetHinge": "경첩 선",
       "targetPoint": "클릭한 점",
@@ -1339,6 +1375,7 @@
         "mountainLine": "산선",
         "mountainStep": "산선: {{instruction}}",
         "pickMountain": "접힌 변 위의 같은 점에서 산선을 고르세요. 뒤쪽 층의 접는 선은 그에 따라 정해지며, 가려진 곳은 점선으로 표시됩니다.",
+        "pickMountainValleyBehind": "접힌 변 위의 같은 점에서 산선을 고르세요. 골은 뒤쪽 층의 접는 선이며, 가려진 곳은 점선으로 표시됩니다. 보이는 층의 접는 선은 그에 따라 정해집니다.",
         "pickValley": "골선을 고르세요. 플랩의 경첩으로, 보이는 층에서 접힌 변 위의 점에서 종이 안쪽으로 이어지는 선입니다.",
         "pickValleyInside": "골선을 고르세요. 보이는 층에서 접힌 변 위의 점에서 종이 안쪽으로 이어지는 선입니다.",
         "takeValley": "Enter 키를 눌러 골로 사용하세요.",

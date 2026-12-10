@@ -839,6 +839,7 @@ describe('writeDiagram / readDiagram', () => {
           band: 0,
           bend: true,
           zoomScale: 2,
+          numberRoom: 9.43,
         },
         'step-2': { box: [12, 30.04, 70, 90], scale: { mmPerUnit: 0.512346 }, band: 0 },
       },
@@ -860,6 +861,7 @@ describe('writeDiagram / readDiagram', () => {
             band: 0,
             bend: true,
             zoomScale: 2,
+            numberRoom: 9.43,
           },
         },
       });
@@ -871,6 +873,7 @@ describe('writeDiagram / readDiagram', () => {
         'band',
         'bend',
         'zoomScale',
+        'numberRoom',
       ]);
       const read = readDiagram(written)!;
       expect(read.readOnly).toBe(false);
@@ -927,6 +930,9 @@ describe('writeDiagram / readDiagram', () => {
         withStep({ bend: 'yes' }),
         withStep({ zoomScale: 0 }),
         withStep({ zoomScale: 'fill' }),
+        withStep({ numberRoom: -1 }),
+        withStep({ numberRoom: '5' }),
+        withStep({ numberRoom: Number.POSITIVE_INFINITY }),
       ]) {
         const read = readDiagram({
           ...written,
@@ -1084,6 +1090,8 @@ describe('writeDiagram / readDiagram', () => {
             flowBendSteps: true,
             flowNesting: 0.8,
             flowSteadiness: 0.85,
+            // Numbers at their boxes' corners: every page's before they went by the drawing.
+            stepNumbers: 'box',
             // No title block: a first page drawn before there was one.
             titleBlock: { enabled: false, heightShare: 0.27 },
           },
@@ -2543,6 +2551,51 @@ describe('annotations in the file', () => {
         pleat({ id: 'p-7', mirrored: 'left' }),
       ];
       expect(withAnnotations(damaged)).toEqual([]);
+    });
+  });
+
+  describe('an arrow whose head keeps its size however short it is', () => {
+    const short = { from: [0.2, 0.5], to: [0.26, 0.47] };
+    const kept = [
+      { id: 'k-1', kind: 'valley-arrow', ...short, bend: 0.1, constantHead: true },
+      { id: 'k-2', kind: 'mountain-arrow', ...short, bend: -0.1, constantHead: true },
+      { id: 'k-3', kind: 'fold-unfold-arrow', ...short, bend: 0.1, constantHead: true },
+      { id: 'k-4', kind: 'pleat-arrow', ...short, constantHead: true },
+    ];
+
+    it('round-trips on every fold and pleat arrow', () => {
+      const read = withAnnotations(kept);
+      expect(read).toEqual(kept);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(kept);
+    });
+
+    it('stays unsaid on an arrow saved before the choice, read and written again, so it draws as it did', () => {
+      const before = { id: 'k-5', kind: 'valley-arrow', ...short, bend: 0.1 };
+      const read = withAnnotations([before]);
+      expect(read).toEqual([before]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'constantHead')).toBe(false);
+      // Said no: the same as unsaid, and written as nothing.
+      expect(withAnnotations([{ ...before, constantHead: false }])).toEqual([before]);
+    });
+
+    it('carries one on a kind with no such head as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-1', kind: 'push-arrow', from: [0.1, 0.5], to: [0.6, 0.5], constantHead: true },
+        { id: 'n-2', kind: 'valley-line', from: [0.1, 0.5], to: [0.6, 0.5], constantHead: true },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...kept[0], constantHead: 'yes' }])).toEqual([]);
     });
   });
 
@@ -5235,15 +5288,17 @@ describe('a linked step’s layer order', () => {
   it('writes a diagram with no layer order exactly as before layer orders existed', async () => {
     const fresh = throughJson(writeDiagram(linkedDiagram()));
     expect(fresh.page.flowContinuation).toBe('stacked');
-    delete fresh.page.flowContinuation; // Recreate the page setup at the time of the frozen fixture.
+    expect(fresh.page.stepNumbers).toBe('ink');
+    // Recreate the page setup at the time of the frozen fixture.
+    delete fresh.page.flowContinuation;
+    delete fresh.page.stepNumbers;
     const written = JSON.stringify(fresh, null, 2);
     await expect(written).toMatchFileSnapshot(WRITTEN_BEFORE_LAYER_ORDERS);
-    const again = JSON.stringify(
-      throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document)),
-      null,
-      2
-    );
-    expect(again).toBe(written);
+    const again = throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document));
+    // Read back, it says where its numbers go, as every file saved before that could be chosen reads: at the corner.
+    expect(again.page.stepNumbers).toBe('box');
+    delete again.page.stepNumbers;
+    expect(JSON.stringify(again, null, 2)).toBe(written);
   });
 
   const RECORD =

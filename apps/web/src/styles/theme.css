@@ -1180,42 +1180,6 @@
   border-bottom: none;
 }
 
-.export-modal__section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.export-modal__section-toggle .export-modal__section-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.export-modal__section-toggle:hover {
-  color: var(--text-secondary);
-}
-
-.export-modal__section-chevron {
-  transition: transform 120ms ease;
-}
-
-.export-modal__section-chevron--open {
-  transform: rotate(90deg);
-}
-
-.export-modal__section-body {
-  display: grid;
-  gap: var(--space-4);
-}
-
 .export-modal__hint {
   color: var(--text-tertiary);
   font-size: 0.68rem;
@@ -1227,27 +1191,6 @@
 
 .export-modal__hint--error {
   color: var(--status-danger);
-}
-
-.export-modal__input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.78rem;
-}
-
-.export-modal__input:focus-visible {
-  border-color: var(--accent-primary);
-  outline: none;
-}
-
-.export-modal__textarea {
-  resize: vertical;
-  line-height: 1.45;
 }
 
 .export-modal__control-group {
@@ -1270,20 +1213,6 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 0.78rem;
-}
-
-.export-modal__slider-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.export-modal__slider-row output {
-  min-width: 1.4ch;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .ui-slider {
@@ -4308,91 +4237,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   padding: var(--space-3);
 }
 
-/* A titled group of rows, optionally folded behind its title. Shared by every
-   options pane; see components/ui/CollapsibleSection.tsx. */
-.collapsible-section {
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.collapsible-section:last-child {
-  border-bottom: 0;
-}
-
-.collapsible-section__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px var(--space-3) 4px;
-}
-
-.collapsible-section__title {
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
-
-.collapsible-section__toggle {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.collapsible-section__toggle:hover .collapsible-section__title {
-  color: var(--text-primary);
-}
-
-.collapsible-section__chevron {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  transition: transform 0.12s ease;
-}
-
-.collapsible-section[data-open] .collapsible-section__chevron {
-  transform: rotate(90deg);
-}
-
-/* A closed section is just its header, so the extra bottom padding that spaces a
-   header from its controls would read as a gap. */
-.collapsible-section:not([data-open]) .collapsible-section__header {
-  padding-bottom: 8px;
-}
-
-.collapsible-section__hint {
-  margin: 0;
-  padding: 0 var(--space-3) 6px;
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  line-height: 1.35;
-}
-
-/* The header slot for a small control (a reset), shown only while open. */
-.collapsible-section__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.collapsible-section__action:hover {
-  background: var(--surface-hover, rgb(255 255 255 / 8%));
-  color: var(--text-primary);
-}
-
 /* Simulate and References options panes, alongside the Edit workspace's view pane. */
 .simulator-view-controls-panel__body,
 .references-view-controls-panel__body {
@@ -5887,7 +5731,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   .control-row__input,
-  .export-modal__input,
   .export-modal__select,
   .field-row input,
   .settings-shortcuts__toolbar input[type='search'],

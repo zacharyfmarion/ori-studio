@@ -51,8 +51,9 @@ export const ZOOM_FRAME_ID = 'zoom-frame';
 export const ZOOM_CORNER = 0.22;
 
 /**
- * Fill (Z4): an enlarged step prints as large as its room allows, and never
- * smaller than its area as it prints nor more than six times it. The pages'
+ * Fill (Z4): an enlarged step prints its paper as large as the steps' round
+ * it, as far as its room allows, and never smaller than its area as it prints
+ * nor more than six times it. The pages'
  * own rule, kept where they lay steps out, which import nothing that paints.
  */
 export { ZOOM_FILL } from '../pages/diagramPageLayout';

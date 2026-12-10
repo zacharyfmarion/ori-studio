@@ -14,8 +14,10 @@
  *   to its frame inside the frame's cut, so the cut is drawn whole across it.
  * - Pose draws the rim alone (R3-19 A): its inside is the stored picture's,
  *   which a live pose is not.
- * - A close-up over a window shows the picture plain (R3-20 B): no surface
- *   hands its close-ups' insides a painter.
+ * - A close-up whose area takes in a window shows it inside, larger (R3-20
+ *   A): the painter a surface hands `paintAnnotations` paints its close-ups'
+ *   insides too, and the canvas's close-ups draw theirs as its own windows
+ *   are drawn (`useCloseUpInsides`).
  *
  * Pure: no DOM, no store.
  */

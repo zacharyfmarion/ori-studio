@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StepFilmstripWays } from '../../components/steps/StepFilmstrip';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { foldStepLandsAtTurnView } from '../document/foldSequenceDocument';
 import { foldStepSpread } from '../document/foldStepSpread';
 import { cycledBranch, foldPathMoves } from './foldSequencePath';
 import {
@@ -67,14 +68,15 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
   const rangeStart = range?.start ?? -1;
   const rangeEnd = range?.end ?? -1;
   // Each card pictures its landed state, kept by its fingerprint across replays, with
-  // the layer spread the folded pane shows it with.
+  // the layer spread the folded pane shows it with, and at the turn view where a 3D turn landed it (L28).
   const pictures = useMemo(
     () =>
       entries.map((entry) =>
         foldCardPictureSource(
           entry.session.state,
           entry.session.fingerprint,
-          foldStepSpread(document, entry.id)
+          foldStepSpread(document, entry.id),
+          foldStepLandsAtTurnView(entry.node)
         )
       ),
     [entries, document]
@@ -82,9 +84,10 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
   // The step a tool is folding lands under the step on screen, whose spread it takes.
   const pendingState = pending?.state ?? null;
   const pendingSpread = foldStepSpread(document, entries[cursor]?.id ?? null);
+  const pendingAtTurnView = foldStepLandsAtTurnView(pending);
   const pendingPicture = useMemo(
-    () => foldCardPictureSource(pendingState, null, pendingSpread),
-    [pendingState, pendingSpread]
+    () => foldCardPictureSource(pendingState, null, pendingSpread, pendingAtTurnView),
+    [pendingState, pendingSpread, pendingAtTurnView]
   );
   const { cards, active } = useMemo(
     () =>

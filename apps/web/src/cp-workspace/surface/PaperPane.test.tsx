@@ -1,4 +1,4 @@
-import { act, createRef } from 'react';
+import { act, createRef, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Point } from '../../lib/geometry';
@@ -100,7 +100,11 @@ const stroke = (count: number): StrokeGeometry => ({
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-function mount(props: Partial<PaperPaneProps<CellHit>> = {}): HTMLCanvasElement {
+function mount(
+  props: Partial<PaperPaneProps<CellHit>> = {},
+  /** Mounted after the pane, beside it. */
+  after: ReactNode = null
+): HTMLCanvasElement {
   const all: PaperPaneProps<CellHit> = {
     scene: null,
     look: { style: DEFAULT_PAPER_STYLE, policy: PAPER_STYLE_POLICIES.fold },
@@ -119,7 +123,14 @@ function mount(props: Partial<PaperPaneProps<CellHit>> = {}): HTMLCanvasElement 
     errorSurface: 'test:paper-webgl',
     ...props,
   };
-  act(() => root?.render(<PaperPane<CellHit> {...all} />));
+  act(() =>
+    root?.render(
+      <>
+        <PaperPane<CellHit> {...all} />
+        {after}
+      </>
+    )
+  );
   const canvas = host?.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]') ?? null;
   if (!canvas) throw new Error('no canvas');
   return canvas;
@@ -314,6 +325,44 @@ describe('a paper pane', () => {
     ).toBe(false);
     act(() => show!({ transform: 'none', opacity: 0.5 }));
     expect(copied.drawImage.mock.calls.map((call) => call[0])).toEqual([canvas]);
+    act(() => show!(null));
+    // A layer that carries the ground (Fold's floor on the way back to 2D) shows around the copy, even one
+    // whose paper the copy carries: the copy has no ground of its own, and the layer covers its own paper.
+    copied.drawImage.mockClear();
+    mount({
+      externalPaper: { ...external, layer: <div />, picture: () => paper, ground: true },
+      picture,
+    });
+    expect(
+      host!.querySelector<HTMLElement>('[data-paper-picture]')!.hasAttribute('data-ground')
+    ).toBe(false);
+    act(() => show!({ transform: 'none', opacity: 1 }));
+    expect(copied.drawImage.mock.calls.map((call) => call[0])).toEqual([paper, canvas]);
+  });
+
+  it('draws its canvas again in the commit that adds or takes an external layer, on the ground it has then', () => {
+    // What the canvas last drew, read as each commit lays out: before any effect after it runs.
+    const read: unknown[] = [];
+    function LaidOut() {
+      useLayoutEffect(() => {
+        read.push(channels.last.get('render'));
+      });
+      return null;
+    }
+    const external = {
+      layer: <div />,
+      onFrame: () => undefined,
+      presentedFrame: () => null,
+      registerRedraw: () => () => {},
+    };
+    mount({ externalPaper: external }, <LaidOut />);
+    expect(channels.last.get('render')).toMatchObject({ clearColor: [0, 0, 0, 0] });
+    // The layer goes: the canvas is on the pane's ground in that very commit, not clear over nothing.
+    mount({}, <LaidOut />);
+    expect((read.at(-1) as { clearColor: number[] }).clearColor[3]).toBe(1);
+    // The layer comes back: the canvas is clear over it in that commit.
+    mount({ externalPaper: external }, <LaidOut />);
+    expect(read.at(-1)).toMatchObject({ clearColor: [0, 0, 0, 0] });
   });
 
   it('paints its scene through the shared painter in the look it is handed, the policy as given', () => {

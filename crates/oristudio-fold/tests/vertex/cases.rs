@@ -1205,3 +1205,49 @@ pub fn kite_point(mirror: bool) -> State {
         Seed::All,
     )
 }
+
+// ---------------------------------------------------------------------------
+// A drawn hinge across walls of several plies (`compound::squash`)
+
+/// [`doubled_corner`]'s corner flap: the line its raw edge lies on, the
+/// hinge a folder draws, from the flap's corner on the bottom edge to its
+/// apex, where that edge meets the fold through the flap (the vertex).
+pub const CORNER_HINGE: [Point; 2] = [[0.5, 0.0], [0.5, 0.5]];
+pub const CORNER_VERTEX: Point = [0.5, 0.5];
+
+/// The square's bottom-right corner folded up onto the centre, then the
+/// square folded in half behind on the anti-diagonal, through the corner
+/// flap: four plies over the flap's front half, the triangle
+/// (`CORNER_HINGE[0]`, (0.75, 0.25), [`CORNER_VERTEX`]). Its walls nest on
+/// the anti-diagonal, the spine — the flap and the paper under it, each
+/// wrapped round its own half behind — but its top two plies share the
+/// corner's fold, so the squash reads them as a two-layer flap, held off
+/// its hinge by the fold behind. A synthetic stand-in for a model's corner
+/// flap doubled by the fold that halves the model, squashed about its raw
+/// edge. `mirror` folds the mirror image in x ↦ 1 − x.
+pub fn doubled_corner(mirror: bool) -> State {
+    let at = |p: Point| m(mirror, p);
+    let s = fold_seeded(
+        &square(),
+        [at([0.5, 0.0]), at([1.0, 0.5]), at([0.95, 0.05])],
+        Direction::Valley,
+        Seed::All,
+    );
+    fold_seeded(
+        &s,
+        [at([0.0, 1.0]), at([1.0, 0.0]), at([0.9, 0.9])],
+        Direction::Mountain,
+        Seed::All,
+    )
+}
+
+/// The valley squash of [`doubled_corner`]'s flap, named at `at` (a point of
+/// the unmirrored flap), about the hinge a folder draws along its raw edge
+/// ([`CORNER_HINGE`]).
+pub fn drawn_corner_squash(state: &State, mirror: bool, at: Point) -> Squash {
+    let [p, q] = CORNER_HINGE.map(|p| m(mirror, p));
+    Squash {
+        hinge: Some(line(p, q)),
+        ..squash_op(state, m(mirror, at), None)
+    }
+}

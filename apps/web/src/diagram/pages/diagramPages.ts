@@ -44,10 +44,12 @@ import {
   type TextSetter,
 } from './diagramPageLayout';
 import { fontTextSetter } from './fontTextSetter';
-import { uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
+import { textUsesHanStyle } from '../fonts/fontScripts';
+import { UPLOAD_HAN_KEY, uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
 import {
   layoutPicture,
   measureKey,
+  stepNumberIn,
   wholePictureRoom,
   wholeUnitsAcross,
   type PictureMeasure,
@@ -133,6 +135,8 @@ export function diagramLayoutSteps(
 ): LayoutStep[] {
   const steps: LayoutStep[] = [];
   const index = zoomIndex(document);
+  // A flow diagram whose numbers go by the drawing places each by its picture's ink, as the page draws it.
+  const byInk = document.page.layout === 'flow' && document.page.stepNumbers === 'ink';
   let turns: LayoutTurn[] = [];
   for (const entry of document.steps) {
     if (isTurn(entry)) {
@@ -149,6 +153,20 @@ export function diagramLayoutSteps(
       breakBefore: entry.breakBefore,
       ...(entry.pageSteps !== undefined ? { pageSteps: entry.pageSteps } : {}),
       picture: pictureOf(entry, measureOf(entry.id)),
+      ...(byInk
+        ? {
+            numberIn: (room, scale, number) =>
+              stepNumberIn(
+                entry,
+                document.assets,
+                document.style,
+                document.hanStyle,
+                room,
+                scale,
+                number
+              ),
+          }
+        : {}),
       // A turn is drawn only between two steps (Zach, 12 Oct): one before the first step has none before it.
       turnsBefore: steps.length > 0 ? turns : [],
       turnsAfter: [],
@@ -349,7 +367,8 @@ export function leastOverrunHeld(
  * A flow page is drawn from the arrangement the document holds for it, or
  * packed (`implementation-plans/diagram-flow-packing.md`): once, by the
  * first of these layouts, whose arrangement every later one holds, so the
- * measuring never packs a page twice. The pages say what was packed
+ * measuring never packs a page twice. Its runs read each paper alone
+ * (`frameFit`); the measuring sizes its boxes, which hold the marks. The pages say what was packed
  * (`DiagramPagesLayout.packed`); nothing is written back here. On a page
  * packed afresh a frame moved by hand is drawn at its offset only where its
  * step keeps its place, judged against the document's own arrangements in
@@ -526,6 +545,28 @@ export function diagramFontTexts(document: DiagramDocument): DiagramFontText[] {
         : { text, weight: face.weight, cjk: face.key }
     ),
   ];
+}
+
+/** `diagramUsesHanStyle` per document: the Page pane asks on every change to the store. */
+const usesHanStyle = new WeakMap<DiagramDocument, boolean>();
+
+/**
+ * Whether the diagram's Han style sets any of its text: a text with CJK
+ * characters and no kana or Hangul to say which language they are
+ * (`textUsesHanStyle`), or a label's or an upload's run stored in the style
+ * (`UPLOAD_HAN_KEY`). The Page pane offers the style only then: anywhere else it
+ * changes nothing. Read off the texts the font loader reads, with the diagram
+ * set in the style runs are stored in, so that a run's face says whether the
+ * style sets it.
+ */
+export function diagramUsesHanStyle(document: DiagramDocument): boolean {
+  const known = usesHanStyle.get(document);
+  if (known !== undefined) return known;
+  const uses = diagramFontTexts({ ...document, hanStyle: UPLOAD_HAN_KEY }).some(({ text, cjk }) =>
+    cjk === undefined ? textUsesHanStyle(text) : cjk === UPLOAD_HAN_KEY
+  );
+  usesHanStyle.set(document, uses);
+  return uses;
 }
 
 /** The title block's words at their weights: the subtitle and the labels bold, the values and the note regular. */

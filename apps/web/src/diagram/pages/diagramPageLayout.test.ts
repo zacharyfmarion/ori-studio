@@ -16,12 +16,14 @@ import {
   FIT_SAME,
   FIT_ZOOM,
   flowShape,
+  frameFit,
   GLYPH_CLEAR_MM,
   layoutDiagramPages,
   MARKS_FLOOR,
   overrunFit,
   pageGrid,
   PICTURE_HEIGHT_SHARE,
+  pictureFit,
   pictureFloor,
   pictureOverrun,
   runLevels,
@@ -368,13 +370,16 @@ describe('flow pages packed by their steps’ shapes, and held (`diagram-flow-pa
   const lowest = (page: LayoutPage) =>
     Math.max(...page.cells.map((cell) => cell.cellMm.y + cell.cellMm.h));
 
-  it('packs each page of its steps per page into bands, odd on a left page that hands over, step 1 at the top left', () => {
+  it('packs each page of its steps per page into bands, odd on a page that hands the lane on, step 1 at the top left', () => {
     const result = flowLayout(steps(16), { stepsPerPage: 7 });
     expect(result.pages.map((page) => page.cells.length)).toEqual([7, 7, 2]);
     const [one] = result.pages;
-    // Page 1 hands over at its spine: odd bands, the first read left to right from the top left, the last on
-    // into the spine.
-    expect(bandsOf(one!).length % 2).toBe(1);
+    // Page 1 hands over at its spine, page 2 at its page turn: odd bands, the first read left to right from the
+    // left, the last on to the spine or the outer edge.
+    for (const page of result.pages.slice(0, -1)) {
+      expect(bandsOf(page).length % 2).toBe(1);
+      expect(page.cells.at(-1)!.rightToLeft).toBe(false);
+    }
     const first = one!.cells[0]!;
     expect(first.band).toBe(0);
     expect(first.rightToLeft).toBe(false);
@@ -508,8 +513,9 @@ describe('flow pages packed by their steps’ shapes, and held (`diagram-flow-pa
     for (const [id, { reference }] of fromLeft)
       expect(reference / fromRight.get(id)!.reference, id).toBeCloseTo(1, 4);
     // Across a page turn, two steps of one Fit each run (one reference) print within a zoom of each other, the
-    // page scale's steadiness now the printed size's. Steps 7 → 8 are not one run: Fit each zooms in at step 8,
-    // where the model narrows from 400 units to 237, on whichever page the step falls.
+    // page scale's steadiness now the printed size's. Steps 7 → 8 are one run: step 7's paper is 400 units square
+    // and step 8's 400 tall, and the marks reaching 122 units past step 7's paper size its box, not its paper
+    // (`pack-9`). Before, Fit each zoomed in at step 8, past step 7 shrunk to hold its arrow.
     for (const result of [left!, right!]) {
       expect(result.pages.length).toBe(3);
       const turns = result.pages
@@ -522,13 +528,17 @@ describe('flow pages packed by their steps’ shapes, and held (`diagram-flow-pa
           ) < 1e-4
       );
       expect(inOneRun.map(([before, after]) => `${before.number} → ${after.number}`)).toEqual([
+        '7 → 8',
         '14 → 15',
       ]);
+      // At most a zoom, to the six figures a page keeps: at the default steadiness a page's scale may grow by a
+      // zoom exactly (`STEADY_GROWTH`), as page 1 on the left's pages each do.
       for (const [before, after] of inOneRun) {
         const change = after.mmPerUnit! / before.mmPerUnit!;
-        expect(Math.max(change, 1 / change), `${before.number} → ${after.number}`).toBeLessThan(
-          FIT_ZOOM
-        );
+        expect(
+          Math.max(change, 1 / change),
+          `${before.number} → ${after.number}`
+        ).toBeLessThanOrEqual(FIT_ZOOM * (1 + 1e-5));
       }
     }
   });
@@ -1253,6 +1263,43 @@ describe('pictureOverrun and pictureFloor', () => {
     // Across, 2 per scale grows in 20 mm; down, the paper alone in 30 mm.
     expect(pictureFloor(grown, 20, 30)).toBeCloseTo(((1 - MARKS_FLOOR) * 20) / 2, 12);
     expect(pictureFloor(square(1, 1), 20, 30)).toBeCloseTo((1 - MARKS_FLOOR) * 20, 12);
+  });
+});
+
+describe('frameFit', () => {
+  const line = (grows: number, beyond: number) => ({ grows, beyond });
+  /** A 400-unit square of paper, its pen 0.66 mm past each edge, and past that what each side's marks reach. */
+  const square = (reach: { grows: number; beyond: number }) => {
+    const side = { grows: reach.grows, beyond: Math.max(0.66, reach.beyond) };
+    return {
+      kind: 'paper' as const,
+      width: 400 + 2 * reach.grows,
+      height: 400 + 2 * reach.grows,
+      frame: { width: 400, height: 400 },
+      ink: 0.66,
+      marks: { width: 2 * side.beyond, height: 2 * side.beyond },
+      sides: { left: side, right: side, top: side, bottom: side },
+    };
+  };
+
+  it('fits a picture by its paper and its pen, as pictureFit fits one with nothing past its paper, to the bit', () => {
+    const bare = square(line(0, 0));
+    for (const [across, down] of [
+      [48, 75],
+      [62, 40],
+      [12, 12],
+    ] as const) {
+      expect(frameFit(bare, across, down)).toBe(pictureFit(bare, across, down));
+    }
+    expect(frameFit(bare, 48, 75)).toBeCloseTo((48 - 2 * 0.66) / 400, 12);
+    expect(frameFit(null, 48, 75)).toBeNull();
+  });
+
+  it('leaves out whatever its marks reach past it, which pictureFit draws it smaller for', () => {
+    // The whale's step 6: four arrows reaching 37 units past each edge, their heads 1.2 mm past that.
+    const arrowed = square(line(37, 1.2));
+    expect(frameFit(arrowed, 48, 75)).toBe(frameFit(square(line(0, 0)), 48, 75));
+    expect(pictureFit(arrowed, 48, 75)!).toBeLessThan(0.87 * frameFit(arrowed, 48, 75)!);
   });
 });
 
@@ -2102,24 +2149,157 @@ describe('turns between steps on the page (D22)', () => {
     expect(homeInTheWay).toBeGreaterThan(0);
   });
 
-  it('prints one before a flow page’s first step at its leading edge, half a turn’s gutter out, as on the page before there is no row to turn from', () => {
-    const list = steps(11, (index) =>
-      index === 0 || index === 9 ? { turnsBefore: [over(`turn-${index}`)] } : {}
-    );
-    const result = layout(list, { layout: 'flow', stepsPerPage: 9 });
-    for (const [pageIndex, id] of [
-      [0, 'turn-0'],
-      [1, 'turn-9'],
-    ] as const) {
-      const page = result.pages[pageIndex]!;
-      const first = page.cells[0]!;
-      const turn = page.turns.find((each) => each.id === id)!;
-      expect(turn.at.x, id).toBeCloseTo(
-        Math.max(TURN_GUTTER_MM / 2, first.cellMm.x - PACKED_TURN_GUTTER_MM / 2),
-        6
-      );
-      expect(turn.at.y, id).toBeCloseTo(first.drawMm.y + first.drawMm.h / 2, 6);
+  describe.each(['stacked', 'spine', 'outer edge'] as const)(
+    'a page break at the %s',
+    (boundary) => {
+      const stacked = boundary === 'stacked';
+      const count = stacked ? 3 : 1;
+      const setup: DiagramPageSetup = {
+        ...NO_BLOCK_SETUP,
+        layout: 'flow',
+        flowContinuation: stacked ? 'stacked' : 'spread',
+        firstPageSide: boundary === 'spine' ? 'left' : 'right',
+        stepsPerPage: 3,
+      };
+      const rotation: LayoutTurn = {
+        id: 'rotate',
+        turn: { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } },
+      };
+      describe.each([over('flip'), rotation])('$turn.kind', (glyph) => {
+        it.each([
+          { side: 'outgoing', owner: 0 },
+          { side: 'incoming', owner: 1 },
+        ])('prints once on the longer $side ribbon', ({ owner }) => {
+          const moved = owner === 0 ? count - 1 : count;
+          const offset = owner === 0 ? -55 : 65;
+          const list = steps(count * 2, (index) => ({
+            text: '',
+            turnsBefore: index === count ? [glyph] : [],
+            ...(stacked ? {} : { pageSteps: count }),
+            place: stacked
+              ? { frame: [0, index === moved ? offset : 0] }
+              : { scale: { mmPerUnit: 0.06 }, frame: [owner === 0 ? 45 : 115, 0] },
+          }));
+          const result = layoutDiagramPages(list, setup, CRANE, estimateTextSetter);
+          // Walk from each paper edge toward its picture, measuring the visible part of the printed curve.
+          const sections = result.pages.map((page, index) => {
+            const band = page.band!;
+            const outgoing = index === 0;
+            const picture = partBox(outgoing ? page.cells.at(-1)! : page.cells[0]!, 'picture');
+            const curve = outgoing ? band.curves.length - 2 : 1; // Skip the bleed beyond the paper.
+            const from = curveStart(band, curve);
+            const samples: { x: number; y: number; length: number }[] = [];
+            let length = 0;
+            for (let n = 0; n <= 2000; n++) {
+              const p = curvePoint(from, band.curves[curve]!, outgoing ? 1 - n / 2000 : n / 2000);
+              if (
+                p.x >= picture.x &&
+                p.x <= picture.x + picture.w &&
+                p.y >= picture.y &&
+                p.y <= picture.y + picture.h
+              )
+                break;
+              const prev = samples.at(-1);
+              if (prev) length += Math.hypot(p.x - prev.x, p.y - prev.y);
+              samples.push({ ...p, length });
+            }
+            return { length, middle: samples.find((p) => p.length >= length / 2)! };
+          });
+          expect(sections[owner]!.length).toBeGreaterThan(sections[1 - owner]!.length);
+          expect(result.pages.flatMap((page) => page.turns)).toHaveLength(1);
+          const page = result.pages[owner]!;
+          const [turn] = page.turns;
+          expect(turn).toMatchObject({
+            ...glyph,
+            beforeStepId: `step-${count}`,
+            rightToLeft: (owner === 0 ? page.cells.at(-1)! : page.cells[0]!).rightToLeft,
+          });
+          const { middle } = sections[owner]!;
+          expect(Math.hypot(turn!.at.x - middle.x, turn!.at.y - middle.y)).toBeLessThan(0.15);
+          const hidden = layoutDiagramPages(
+            list,
+            { ...setup, showPath: false },
+            CRANE,
+            estimateTextSetter
+          );
+          expect(hidden.pages.map((page) => page.turns)).toEqual(
+            result.pages.map((page) => page.turns)
+          );
+        });
+      });
     }
+  );
+
+  it.each([
+    { outgoingX: 161, incomingX: -8, dy: 25, room: 'a narrow gap' },
+    { outgoingX: 170, incomingX: -12, dy: 4, room: 'less than half a glyph' },
+  ])(
+    'keeps the whole symbol on the printed curve when the spine leaves $room',
+    ({ outgoingX, incomingX, dy }) => {
+      const list = steps(2, (index) => ({
+        text: '',
+        pageSteps: 1,
+        turnsBefore: index === 1 ? [over('flip')] : [],
+        place: {
+          scale: { mmPerUnit: 0.06 },
+          frame: index === 0 ? [outgoingX, 0] : [incomingX, dy],
+        },
+      }));
+      const result = layout(list, {
+        layout: 'flow',
+        firstPageSide: 'left',
+        flowContinuation: 'spread',
+      });
+      const page = result.pages.find((p) => p.turns.length)!;
+      const [turn] = page.turns;
+      expect(turn!.at.x - turn!.box.w / 2).toBeGreaterThanOrEqual(0);
+      expect(turn!.at.x + turn!.box.w / 2).toBeLessThanOrEqual(result.paper.widthMm);
+      expect(laneDistance(page.band!, turn!.at)).toBeLessThan(0.05);
+    }
+  );
+
+  it('uses the incoming ribbon when the last row runs away from the outer edge', () => {
+    // Packed now, a right page with a page after it takes odd bands and runs its lane off the outer edge
+    // (`handsLaneOn`). A page saved before `pack-10` may end its last band right to left, by the spine, and holds
+    // so: page 1 as it packs as the diagram's only page, signed for the page with a page after it.
+    const list = steps(12, (index) => (index === 6 ? { turnsBefore: [over('flip')] } : {}));
+    const setup = {
+      layout: 'flow',
+      flowContinuation: 'spread',
+      firstPageSide: 'right',
+      stepsPerPage: 6,
+      orientation: 'landscape',
+    } as const;
+    const alone = layout(list.slice(0, 6), setup).packed!['step-0']!;
+    const { signature } = layout(list, setup).packed!['step-0']!;
+    const result = layoutDiagramPages(
+      list,
+      { ...NO_BLOCK_SETUP, ...setup },
+      { title: 'Crane' },
+      estimateTextSetter,
+      { 'step-0': { ...alone, signature } }
+    );
+    const [outgoing, incoming] = result.pages;
+    expect(outgoing!.packing).toMatchObject({ packed: false });
+    expect(outgoing!.cells.at(-1)!.rightToLeft).toBe(true);
+    expect(outgoing!.band!.curves.at(-1)!.to.x).toBeLessThan(result.paper.widthMm);
+    expect(outgoing!.turns).toEqual([]);
+    const [turn] = incoming!.turns;
+    expect(turn).toMatchObject({ id: 'flip', beforeStepId: 'step-6' });
+    expect(laneDistance(incoming!.band!, turn!.at)).toBeLessThan(0.05);
+    expect(turn!.at.x).toBeLessThan(partBox(incoming!.cells[0]!, 'picture').x);
+  });
+
+  it('prints a turn before the very first step at its leading edge', () => {
+    const result = layout([step(0, { turnsBefore: [over('first')] })], { layout: 'flow' });
+    const page = result.pages[0]!;
+    const first = page.cells[0]!;
+    const [turn] = page.turns;
+    expect(turn!.at.x).toBeCloseTo(
+      Math.max(TURN_GUTTER_MM / 2, first.cellMm.x - PACKED_TURN_GUTTER_MM / 2),
+      6
+    );
+    expect(turn!.at.y).toBeCloseTo(first.drawMm.y + first.drawMm.h / 2, 6);
   });
 
   it('reads a flow band that runs right to left from its right, and says which way each turn’s band reads', () => {
@@ -2392,6 +2572,51 @@ describe('enlarged steps on the page (Revision 2)', () => {
       reduced: true,
     });
     expect(huge[1]!.zoom!.printed).toBeLessThan(1);
+  });
+
+  /** The paper a cell prints, mm²: its frame at its scale — a fitted picture's longer side at `frameMm`, an enlarged step's window `frameMm` across. */
+  const paperArea = (cell: LayoutCell, picture: NonNullable<LayoutStep['picture']>) => {
+    const { width, height } = picture.frame;
+    const per =
+      cell.mmPerUnit ??
+      (picture.kind === 'zoom' ? cell.frameMm! : cell.frameMm! / Math.max(width, height));
+    return width * per * height * per;
+  };
+
+  it('prints its paper under Fill as large as the steps either side of it, not as large as its room (Zach, 2026-12-09)', () => {
+    // Long, flat models either side, as a whole model's views are, and a close-up its paper fills the window
+    // of: as large as its room, it printed as wide as they do and twice their paper.
+    const flat = upload(400, 150)!;
+    for (const setup of [{}, { layout: 'flow' as const }]) {
+      const list = steps(3, (index) =>
+        index === 1 ? enlarged({ arrowFrom: from('step-0') }) : { picture: flat }
+      );
+      const [before, zoomed, after] = cellsOf(layout(list, setup));
+      const around = (paperArea(before!, flat) + paperArea(after!, flat)) / 2;
+      // A flow page keeps its scales as the store does, rounded.
+      expect(paperArea(zoomed!, window()!) / around, setup.layout).toBeCloseTo(1, 4);
+      expect(zoomed!.frameMm!, setup.layout).toBeLessThan(0.7 * before!.frameMm!);
+      // Its read-out against its area as that prints: 0.3 of the flat step's frame.
+      expect(zoomed!.zoom).toEqual({
+        asked: null,
+        printed: expect.closeTo(zoomed!.frameMm! / (0.3 * before!.frameMm!), 9),
+        reduced: false,
+      });
+    }
+  });
+
+  it('prints its paper under Fill only as large as its room holds, where the steps either side are larger', () => {
+    // A tall, narrow close-up between square steps: as large as their paper, it would stand twice their height.
+    const narrow = window(0.25, 1);
+    const list = steps(3, (index) =>
+      index === 1 ? enlarged({ arrowFrom: from('step-0') }, narrow) : {}
+    );
+    const [before, zoomed, after] = cellsOf(layout(list));
+    const square = paper(400)!;
+    const around = (paperArea(before!, square) + paperArea(after!, square)) / 2;
+    expect(paperArea(zoomed!, narrow!) / around).toBeLessThan(0.9);
+    expect(zoomed!.frameMm!).toBeLessThan(1.5 * 400 * before!.mmPerUnit!);
+    expect(zoomed!.zoom!.reduced).toBe(false);
   });
 
   it('prints a run of enlarged steps at one size, the run’s least room, and a long caption makes only its own step smaller', () => {

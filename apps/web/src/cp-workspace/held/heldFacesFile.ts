@@ -14,7 +14,7 @@
  * "extensions": {
  *   "oristudio.heldFaces": {
  *     "sheets": [
- *       { "region": { "boundary": [[…]], "bounds": {…}, "segmentIdHint": 0 }, "fingerprint": "rc1:…", "at": { "x": 137.5, "y": 212.25 } }
+ *       { "region": { "boundary": [[…]], "bounds": {…}, "segmentIdHint": 0 }, "fingerprint": "rc2:…", "at": { "x": 137.5, "y": 212.25 } }
  *     ]
  *   }
  * }
@@ -27,8 +27,8 @@
  *   fingerprint or spot does not read.
  * - **A newer build's is carried:** an entry with a field this build has no
  *   name for, a region with one, or a fingerprint that is not a relative one
- *   (`rc1:`), is held as it came (`kind: 'newer'`), never resolved, and
- *   written back unchanged. So are the value's own fields beside `sheets`.
+ *   (`rc2:`, or `rc1:` from before it), is held as it came (`kind: 'newer'`),
+ *   never resolved, and written back unchanged. So are the value's own fields beside `sheets`.
  * - **Zero bytes by default:** with no spot, the key is left out, and a bag
  *   with no key is written as it came, the very object, so a project with no
  *   spot saves the bytes it always did.
@@ -44,7 +44,7 @@
  */
 import { hasNewerKey, isRecord } from '../../lib/documentFile';
 import type { Point } from '../../lib/geometry';
-import { RELATIVE_FINGERPRINT_PREFIX } from '../regions/regionIdentity';
+import { isRelativeFingerprint } from '../regions/regionIdentity';
 import { readRegionReference } from '../regions/regionReference';
 import type { HeldSpot, HeldSpotEntry } from './heldSpots';
 
@@ -121,7 +121,7 @@ function isNewerEntry(value: Record<string, unknown>): boolean {
   return (
     typeof value.fingerprint === 'string' &&
     value.fingerprint.length > 0 &&
-    !value.fingerprint.startsWith(RELATIVE_FINGERPRINT_PREFIX)
+    !isRelativeFingerprint(value.fingerprint)
   );
 }
 

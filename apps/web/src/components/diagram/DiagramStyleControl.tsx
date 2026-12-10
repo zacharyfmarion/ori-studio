@@ -29,6 +29,7 @@ export function DiagramStyleControl({
         'Ink and pens change on every step at once. A 3D step takes a new light when it is refreshed.'
       )}
       keptLabel={t('panels:diagram.pagePane.keptStyle', 'This diagram’s own')}
+      surface="diagram"
       onChange={onChange}
     />
   );

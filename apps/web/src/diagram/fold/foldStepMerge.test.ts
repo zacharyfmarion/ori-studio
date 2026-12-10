@@ -65,7 +65,7 @@ describe('isMergeableStep', () => {
   const step = (kind: string) =>
     ({ id: 's', parent: null, op: { kind } }) as unknown as FoldStepNode;
 
-  it('takes any move of paper; a turn, a rotation, a collapse, an unfold to a step, a Repeat or a new layer order ends a group', () => {
+  it('takes any move of paper; a turn, a rotation, a 3D turn, a collapse, an unfold to a step, a Repeat or a new layer order ends a group', () => {
     for (const kind of [
       'valley',
       'mountain',
@@ -77,7 +77,16 @@ describe('isMergeableStep', () => {
     ]) {
       expect(isMergeableStep(step(kind))).toBe(true);
     }
-    for (const kind of ['turn', 'rotate', 'cp-jump', 'unfold-to', 'repeat', 'adjust-order']) {
+    for (const kind of [
+      'turn',
+      'rotate',
+      'rotate-3d',
+      'cp-jump',
+      'collapse',
+      'unfold-to',
+      'repeat',
+      'adjust-order',
+    ]) {
       expect(isMergeableStep(step(kind))).toBe(false);
     }
   });

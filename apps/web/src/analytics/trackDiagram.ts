@@ -43,6 +43,7 @@ import type {
   DiagramPictureKind,
   DiagramPictureSide,
   DiagramTurnedBy,
+  DiagramTurnModelInput,
   DiagramPageSetting,
   DiagramRepackScope,
   DiagramRepackVia,
@@ -71,6 +72,7 @@ import type {
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
@@ -288,7 +290,8 @@ export function trackDiagramArrowShaped(
  * order host engine rather than the kernel's orders, is `constrained` (sent
  * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
  * slider says how (`turned_by`): let go on a stop, between stops, by a key,
- * or typed.
+ * or typed. A 3D camera captured with a turn of Turn Model's in it says what
+ * turned it (`input`): the rings, the fields, or both — never an angle.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -298,11 +301,13 @@ export function trackDiagramPicturePosed(
     side,
     constrained,
     turnedBy,
+    turnInput,
   }: {
     spread?: DiagramSpreadTracking;
     side?: DiagramPictureSide;
     constrained?: true;
     turnedBy?: DiagramTurnedBy;
+    turnInput?: DiagramTurnModelInput;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
@@ -312,6 +317,7 @@ export function trackDiagramPicturePosed(
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
     ...(turnedBy ? { turned_by: turnedBy } : {}),
+    ...(turnInput ? { input: turnInput } : {}),
   });
 }
 
@@ -492,7 +498,7 @@ export function trackDiagramExampleOpened(outcome: DiagramExampleOutcome): void 
   track(ANALYTICS_EVENTS.diagramExampleOpened, { outcome });
 }
 
-/** The empty Diagram's video walkthrough followed. */
+/** The Diagram workspace or marketing page’s video walkthrough followed. */
 export function trackDiagramTutorialOpened(): void {
   track(ANALYTICS_EVENTS.diagramTutorialOpened);
 }
@@ -506,7 +512,8 @@ export function trackDiagramTutorialOpened(): void {
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
- * never the colour.
+ * never the colour; and where the step numbers now go, by rule, never a
+ * position.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -521,6 +528,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockNote?: DiagramTitleBlockTextShown;
     titleBlockSize?: DiagramTitleBlockSize;
     titleBlockBand?: DiagramTitleBlockBand;
+    stepNumbers?: DiagramStepNumbersChoice;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -545,6 +553,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockNote ? { title_block_note: detail.titleBlockNote } : {}),
     ...(detail.titleBlockSize ? { title_block_size: detail.titleBlockSize } : {}),
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
+    ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
   });
 }
 

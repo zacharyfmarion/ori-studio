@@ -46,6 +46,7 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramPagesPart',
   'diagramDetail',
   'diagramAnnotateTool',
+  'diagramPoseTurnModel',
   'diagramSelectedAnnotationId',
   'diagramSelectedPathNode',
   'diagramPictureNotices',
@@ -83,6 +84,33 @@ export function isDiagramAnnotating(
   if (diagramDetail !== 'annotate' || !diagram || diagramSelectedStepId === null) return false;
   const step = stepById(diagram, diagramSelectedStepId);
   return step !== null && stepCanBeAnnotated(step, diagram.assets);
+}
+
+/**
+ * Whether Turn Model is on for the step open in Pose's 3D view
+ * (`implementation-plans/pose-floor-rotation.md`, L7, L10): on, with the
+ * detail showing Pose — open, and not annotating ({@link isDiagramAnnotating})
+ * — on a diagram that can change, for a linked pattern's or a Fold step's
+ * picture shown in 3D. The toggle is kept across steps and modes, so this,
+ * not the stored flag, is what Escape asks before it puts it down.
+ */
+export function isDiagramTurningModel(
+  state: Pick<
+    WorkspaceState,
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramPoseTurnModel'
+    | 'diagramReadOnly'
+  >
+): boolean {
+  const { diagram, diagramDetail, diagramSelectedStepId } = state;
+  if (!state.diagramPoseTurnModel || state.diagramReadOnly || diagramDetail === null) return false;
+  if (!diagram || diagramSelectedStepId === null || isDiagramAnnotating(state)) return false;
+  const source = stepById(diagram, diagramSelectedStepId)?.source;
+  return (
+    (source?.kind === 'cp' || source?.kind === 'fold-step') && source.render.mode === 'folded-3d'
+  );
 }
 
 /**
@@ -364,6 +392,7 @@ export function discardDiagramState(): DiagramScopedState {
     diagramPagesPart: null,
     diagramDetail: null,
     diagramAnnotateTool: null,
+    diagramPoseTurnModel: false,
     diagramSelectedAnnotationId: null,
     diagramSelectedPathNode: null,
     diagramPictureNotices: {},

@@ -39,6 +39,10 @@ import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/l
 import { diagramStepLayerOrderLook } from './stepLayerOrderActions';
 import { refreshDiagramStep } from './stepCaptureActions';
 import { createPoseController, linkedFoldKey } from './poseController';
+import { poseTurnOrient } from './poseTurn';
+import { isDefaultRender } from '../actions/diagramLinkedPoseActions';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { TURN_NONE, type Turn3d } from '../../paper3d/turn/turnGimbal';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { ringsBounds } from '../../layer-order/panes/layerPaneFigure';
 import { stepsIn } from '../document/diagramSteps.fixtures';
@@ -244,6 +248,57 @@ describe('the Pose controller', () => {
       fingerprint: choice.creases.drawnFingerprint,
     });
     expect(render(stepId)).not.toHaveProperty('drawnFingerprint');
+    controller.dispose();
+  });
+
+  // implementation-plans/drawing-fingerprint.md: a turn is not a new picture,
+  // so a step linked before the drawing's fingerprint keeps its own while it
+  // still matches, and its annotations carry; once it does not, the pose
+  // writes the drawing's, as any capture does.
+  it('keeps a fingerprint kept piece by piece (`rc1:`) through a turn while it matches', async () => {
+    const stepId = await linkedStep();
+    const choice = chooseStepCreases(
+      document,
+      { kind: 'segment', region: regionReferenceFor(left!) },
+      sheets
+    );
+    if (choice.status !== 'found') throw new Error('found');
+    const old = choice.creases.pieces.drawnFingerprint;
+    useWorkspaceStore.setState({
+      diagram: {
+        ...state().diagram!,
+        steps: stepsIn(state().diagram!).map((step) =>
+          step.id === stepId && step.source?.kind === 'cp'
+            ? { ...step, source: { ...step.source, fingerprint: old } }
+            : step
+        ),
+      },
+    });
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'rotate-right' });
+    expect(render(stepId)).toMatchObject({ render: { rotationDeg: 15 }, fingerprint: old });
+    // Its diagonal cut in two since: its pieces no longer match, the drawing still does.
+    const cut = TWO_SQUARES.flatMap((line, i): (typeof TWO_SQUARES)[number][] =>
+      i === 7
+        ? [
+            [0, 0, 50, 50, 'Red1'],
+            [50, 50, 100, 100, 'Red1'],
+          ]
+        : [line]
+    );
+    pattern.moved = twoSquaresIndex({ lines: cut });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: {
+        handle: 1,
+        document: cpDocument(cut),
+        geometry: null,
+      } as unknown as OristudioCpDocumentState,
+    });
+    await controller.run({ verb: 'rotate-right' });
+    expect(render(stepId)).toMatchObject({
+      render: { rotationDeg: 30 },
+      fingerprint: choice.creases.drawnFingerprint,
+    });
     controller.dispose();
   });
 
@@ -1479,10 +1534,8 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
     ]);
     // A Pose verb: the controller's session folds it again, in the same order.
     const controller = createPoseController(stepId, listener());
-    await controller.run({ verb: 'view-top' });
-    expect(render(stepId)).toMatchObject({
-      render: { mode: 'folded-3d', camera: { yaw: 0, pitch: 0 } },
-    });
+    await controller.run({ verb: 'turn-over' });
+    expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d', side: 'back' } });
     expect(runtime.fold3dWithOrder).toHaveBeenCalledTimes(2);
     expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[1]![1]).toEqual(order);
     expect(runtime.fold3d).not.toHaveBeenCalled();
@@ -1500,7 +1553,7 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       hold: followSheetHold(render(stepId) as DiagramCpSource),
     });
     const controller = createPoseController(stepId, listener());
-    await controller.run({ verb: 'view-top' });
+    await controller.run({ verb: 'turn-over' });
     expect(runtime.fold3d).toHaveBeenCalledTimes(2);
     expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
     controller.dispose();
@@ -1563,6 +1616,189 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       scene3d.hold = null;
       vi.useRealTimers();
     }
+  });
+
+  it('counts a camera Turn Model turned the model into as its turn, saying what turned it, once per capture', async () => {
+    const stepId = await sentStep(JSON.stringify(order));
+    await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
+    });
+    const source = render(stepId);
+    if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d')
+      throw new Error('expected a 3D step');
+    const stored = source.render.camera;
+    // A quarter turn about the paper's normal, then a little more: two cameras of one ring's drag.
+    const quarter = [0, -1, 0, 1, 0, 0, 0, 0, 1] as const;
+    const further = [0.6, -0.8, 0, 0.8, 0.6, 0, 0, 0, 1] as const;
+    vi.useFakeTimers();
+    try {
+      const commits = vi.fn(state().commitDiagramCapture);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+      // A ring's drag: held, each camera saying the rings turned the model, one capture once it lets go.
+      controller.pressOrbit(true);
+      controller.orbit({ ...stored, orient: quarter }, stored, 'rings');
+      controller.orbit({ ...stored, orient: further }, stored, 'rings');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).not.toHaveBeenCalled();
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+        ['turn_model', '3d', { turnInput: 'rings' }],
+      ]);
+      // A camera both fed, waiting through a press that lets go with no move: still the turn, counted once.
+      const now = render(stepId);
+      if (now?.kind !== 'cp' || now.render.mode !== 'folded-3d') throw new Error('3D');
+      controller.orbit({ ...now.render.camera, orient: quarter }, now.render.camera, 'mixed');
+      controller.pressOrbit(true);
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(2);
+      // An orbit no turn fed: an orbit, as always.
+      const then = render(stepId);
+      if (then?.kind !== 'cp' || then.render.mode !== 'folded-3d') throw new Error('3D');
+      controller.orbit(
+        { ...then.render.camera, yaw: then.render.camera.yaw + 0.3 },
+        then.render.camera
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(3);
+      expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+        ['turn_model', '3d', { turnInput: 'rings' }],
+        ['turn_model', '3d', { turnInput: 'mixed' }],
+        ['orbit', '3d', {}],
+      ]);
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('Turn Model’s turns, as the 3D view reports them (L3, L10, L11)', () => {
+    /** A step shown in 3D from its default view, its controller, and the stored camera now. */
+    async function turnable() {
+      const stepId = await sentStep(JSON.stringify(order));
+      await state().captureDiagramStep(stepId, {
+        scope: { kind: 'segment', region: regionReferenceFor(left!) },
+        render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+        kind: 'diagram-capture',
+        label: 'Show folded',
+        hold: followSheetHold(render(stepId) as DiagramCpSource),
+      });
+      const camera = () => {
+        const source = render(stepId);
+        if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d')
+          throw new Error('expected a 3D step');
+        return source.render;
+      };
+      return { stepId, shown: camera, controller: createPoseController(stepId, listener()) };
+    }
+    /** The camera a turn shows from `from`: its yaw, pitch and zoom, the turn's orient (`usePoseTurn`). */
+    const turnedTo = (from: FoldedFigureCamera, turn: Turn3d): FoldedFigureCamera => {
+      const orient = poseTurnOrient(turn, undefined);
+      const { yaw, pitch, zoom } = from;
+      return orient ? { yaw, pitch, zoom, orient } : { yaw, pitch, zoom };
+    };
+    const undoSteps = () => state().diagramHistory.past.length;
+
+    it('captures one ring drag as one undo step, and a drag dropped with Escape as none', async () => {
+      const { shown, controller } = await turnable();
+      vi.useFakeTimers();
+      try {
+        const start = shown().camera;
+        const past = undoSteps();
+        // The view's hold, through the drag; a camera each move, the rings said to have turned it.
+        controller.pressOrbit(true);
+        for (const spin of [10, 25, 40, 55])
+          controller.orbit(turnedTo(start, { frontBack: 0, leftRight: 0, spin }), start, 'rings');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(undoSteps()).toBe(past);
+        controller.pressOrbit(false);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(undoSteps()).toBe(past + 1);
+        expect(shown().camera).toEqual(turnedTo(start, { frontBack: 0, leftRight: 0, spin: 55 }));
+        // Escape mid-drag: the camera the ring was taken at again, nothing said to have turned it,
+        // and the pointer let go after: nothing captured.
+        const taken = shown().camera;
+        controller.pressOrbit(true);
+        controller.orbit(
+          turnedTo(start, { frontBack: 0, leftRight: 30, spin: 55 }),
+          taken,
+          'rings'
+        );
+        controller.orbit(taken, taken);
+        controller.pressOrbit(false);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(undoSteps()).toBe(past + 1);
+        expect(shown().camera).toEqual(taken);
+        controller.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('captures field edits within the view’s rest of each other as one undo step', async () => {
+      const { shown, controller } = await turnable();
+      vi.useFakeTimers();
+      try {
+        const start = shown().camera;
+        const past = undoSteps();
+        controller.orbit(
+          turnedTo(start, { frontBack: 0, leftRight: 0, spin: 15 }),
+          start,
+          'fields'
+        );
+        await vi.advanceTimersByTimeAsync(200);
+        controller.orbit(
+          turnedTo(start, { frontBack: 0, leftRight: 0, spin: 30 }),
+          start,
+          'fields'
+        );
+        await vi.advanceTimersByTimeAsync(200);
+        controller.orbit(
+          turnedTo(start, { frontBack: 10, leftRight: 0, spin: 30 }),
+          start,
+          'fields'
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(undoSteps()).toBe(past + 1);
+        expect(shown().camera).toEqual(turnedTo(start, { frontBack: 10, leftRight: 0, spin: 30 }));
+        controller.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('writes no orient for a turn back to 0, so Reset has nowhere to go', async () => {
+      const { shown, controller } = await turnable();
+      vi.useFakeTimers();
+      try {
+        const start = shown().camera;
+        expect(isDefaultRender(shown())).toBe(true);
+        controller.orbit(
+          turnedTo(start, { frontBack: 20, leftRight: 0, spin: 0 }),
+          start,
+          'fields'
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(isDefaultRender(shown())).toBe(false);
+        const turned = shown().camera;
+        controller.orbit(turnedTo(turned, TURN_NONE), turned, 'fields');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect('orient' in shown().camera).toBe(false);
+        expect(shown().camera).toEqual(start);
+        expect(isDefaultRender(shown())).toBe(true);
+        controller.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
 

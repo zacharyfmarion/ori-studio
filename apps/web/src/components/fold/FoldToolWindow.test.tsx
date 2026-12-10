@@ -964,6 +964,86 @@ describe('FoldToolWindow', () => {
     ).toEqual(['false', 'false', 'false']);
   });
 
+  it('draws Rotate on a 3D state: a field per ring by its ring’s colour, and Set upright above Cancel and Apply, Apply waiting for a turn', () => {
+    const calls = {
+      ...verbs(),
+      setRotation: vi.fn(),
+      rotate3d: { setRing: vi.fn(), setUpright: vi.fn() },
+    };
+    const shown = (applicable: boolean) =>
+      render(
+        {
+          tool: 'rotate',
+          preview: preview({ section: null }),
+          rotate: { rotation: { amount: 'eighth', direction: 'cw' } },
+          rotate3d: {
+            turn: { frontBack: applicable ? 12 : 0, leftRight: 0, spin: 0 },
+            applicable,
+            dragging: false,
+            uprightOffered: true,
+          },
+        },
+        calls
+      );
+    shown(false);
+    const window = fold()!;
+    // The flat window's amount and direction are not offered: the rings turn the model.
+    expect(queryByRole(window, 'group', 'Amount')).toBeNull();
+    expect(queryByRole(window, 'group', 'Direction')).toBeNull();
+    const fields = window.querySelector('[data-fold-rotate-3d]')!;
+    const inputs = ['Tilt front/back', 'Tilt left/right', 'Spin'].map((label) =>
+      fields.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+    );
+    expect(inputs.map((input) => input.value)).toEqual(['0', '0', '0']);
+    // Each field beside its ring's swatch, in the rings' order, in the pane's ring colours.
+    expect(
+      Array.from(fields.querySelectorAll('[data-ring]')).map((swatch) =>
+        swatch.getAttribute('data-ring')
+      )
+    ).toEqual(['frontBack', 'leftRight', 'spin']);
+    expect(
+      Array.from(fields.querySelectorAll('[data-ring]')).map((swatch) =>
+        swatch.getAttribute('data-ground')
+      )
+    ).toEqual(['pane', 'pane', 'pane']);
+    // A typed angle sets its ring; Enter there settles the field and blurs it.
+    act(() => {
+      inputs[0]!.focus();
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(inputs[0], '12');
+      inputs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => {
+      inputs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(calls.rotate3d.setRing).toHaveBeenLastCalledWith('frontBack', 12);
+    expect(document.activeElement).not.toBe(inputs[0]);
+    expect(calls.commit).not.toHaveBeenCalled();
+
+    const footer = window.querySelector<HTMLElement>('[data-footer]')!;
+    expect(
+      allByRole(footer, 'button').map((button) => [
+        button.textContent,
+        (button as HTMLButtonElement).disabled,
+      ])
+    ).toEqual([
+      ['Set upright', false],
+      ['Cancel', false],
+      ['Apply', true],
+    ]);
+    // Edit's icon for Set upright, and its own row: the pair below never moves.
+    const upright = footer.querySelector<HTMLButtonElement>('[data-fold-window-aside="upright"]')!;
+    expect(upright.querySelector('svg')).not.toBeNull();
+    act(() => upright.click());
+    expect(calls.rotate3d.setUpright).toHaveBeenCalledTimes(1);
+    // A turn pending: Apply adds it.
+    shown(true);
+    const apply = allByRole(fold()!.querySelector<HTMLElement>('[data-footer]')!, 'button').at(-1)!;
+    expect((apply as HTMLButtonElement).disabled).toBe(false);
+    act(() => apply.click());
+    expect(calls.commit).toHaveBeenCalledTimes(1);
+  });
+
   it('switches the kind, swaps the side and picks layers through the model', () => {
     const calls = render({ preview: preview({ seed: [0] }) });
     const window = fold()!;

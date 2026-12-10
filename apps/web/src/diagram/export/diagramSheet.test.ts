@@ -177,7 +177,9 @@ describe('diagramSheetSvg', () => {
     const prepared = preparedPages(document, FIXTURE_FONTS, subsetter);
     expect(prepared.layout.pages.length).toBeGreaterThan(1);
     const { svg } = diagramSheetFile(document, prepared, FIXTURE_FONTS, subsetter);
-    expect(svg.match(/<g data-x-ray-window="">/g)).toHaveLength(7 * 2 + 7);
+    // Each crane-marks step's two windows and its close-up's one, which repaints the window its area takes in
+    // (R3-20 A); each enlarged step's one.
+    expect(svg.match(/<g data-x-ray-window="">/g)).toHaveLength(7 * (2 + 1) + 7);
     const ids = [...svg.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]!);
     expect(new Set(ids).size).toBe(ids.length);
     svg

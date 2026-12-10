@@ -11589,6 +11589,31 @@ describe('the project diagram', () => {
       expect(state().diagramDetail).toBeNull();
     });
 
+    it('puts Turn Model down when a step opens from the list, and keeps it while walking the steps', () => {
+      const { first, second } = authorTwoSteps();
+      useWorkspaceStore.setState({ dirty: false });
+      const past = state().diagramHistory.past.length;
+      expect(state().diagramPoseTurnModel).toBe(false);
+      state().openDiagramStep(first);
+      state().setDiagramPoseTurnModel(true);
+      expect(state().diagramPoseTurnModel).toBe(true);
+
+      // Walking the steps, and switching between Pose and Annotate, keep it.
+      state().selectDiagramStep(second);
+      state().openDiagramStep(second, 'annotate');
+      state().openDiagramStep(second, 'pose');
+      expect(state().diagramPoseTurnModel).toBe(true);
+      // View state: never history, never unsaved work.
+      expect(state().dirty).toBe(false);
+      expect(state().diagramHistory.past).toHaveLength(past);
+
+      // Back to the list and in again: off.
+      state().closeDiagramStep();
+      expect(state().diagramPoseTurnModel).toBe(true);
+      state().openDiagramStep(first);
+      expect(state().diagramPoseTurnModel).toBe(false);
+    });
+
     it('chooses one step’s pattern at a time, and lets the picker go with the step', () => {
       const { first, second } = authorTwoSteps();
       useWorkspaceStore.setState({ dirty: false });

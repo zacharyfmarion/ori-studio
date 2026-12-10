@@ -427,13 +427,15 @@ describe('page setup', () => {
 
   it('reads anything, falling back field by field', () => {
     // A layout not said is the grid, every diagram's before the flow was a new one's; a title block not said is none;
-    // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5.
+    // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5; numbers not said go at their
+    // boxes' corners, every diagram's before they went by the drawing.
     expect(normalizePageSetup(null)).toEqual({
       ...DEFAULT_PAGE_SETUP,
       layout: 'grid',
       flowContinuation: 'spread',
       titleBlock: PAGE_SETTINGS.titleBlock.legacy,
       flowSteadiness: 0.85,
+      stepNumbers: 'box',
     });
     expect(
       normalizePageSetup({

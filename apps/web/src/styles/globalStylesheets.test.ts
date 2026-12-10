@@ -30,11 +30,11 @@ const SRC = resolve(process.cwd(), 'src');
 const CEILINGS: Record<string, number> = {
   'App.css': 790,
   'components/CpDetectImportModal.css': 399,
-  'components/landing/WelcomeLanding.css': 604,
+  'components/landing/WelcomeLanding.css': 614,
   'index.css': 67,
   'site/site.css': 306,
   'styles/sonner.css': 55,
-  'styles/theme.css': 4780,
+  'styles/theme.css': 4651,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

@@ -14,6 +14,7 @@ import {
   insertSteps,
   PAGE_SETTINGS,
   setTitleBlockContent,
+  stepsOf,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
@@ -32,6 +33,7 @@ import { overflowingDiagram, pastItsBox } from '../../diagram/pages/pageOverflow
 import { adoptPageArrangements } from '../../diagram/pages/pageArrangements';
 import { usePageInView, type PagesInView } from '../../diagram/pages/pageInView';
 import { partBox } from '../../diagram/pages/pagePlacement';
+import { currentDiagramPage } from '../../diagram/pages/useCurrentDiagramPage';
 import { PAGES_PX_PER_MM as PX_PER_MM } from '../../diagram/pages/usePagesView';
 import { clearPathColorPick, publishPathColorPick } from '../../diagram/pages/pathColorPick';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -140,7 +142,7 @@ function render(
         <DiagramPagesView
           pages={pages}
           failed={false}
-          steps={stepsIn(document)}
+          steps={stepsOf(document)}
           selectedStepId={selectedStepId}
           pathColor={pathColor}
           fitKey="test"
@@ -252,6 +254,43 @@ describe('DiagramPagesView', () => {
     const target = host.querySelector<HTMLElement>('[data-step-id="turn-a"]')!;
     // Wider than tall, as the side-to-side turn-over prints.
     expect(parseFloat(target.style.width)).toBeGreaterThan(parseFloat(target.style.height));
+  });
+
+  it('keeps a turnover on the outgoing ribbon selectable between its two steps', () => {
+    const base = createDiagram();
+    const document = {
+      ...base,
+      page: { ...base.page, stepsPerPage: 3, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+      steps: [
+        cpStep('s1'),
+        cpStep('s2'),
+        { ...cpStep('s3'), place: { frame: [0, -55] as [number, number] } },
+        createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'flip'),
+        cpStep('s4'),
+        cpStep('s5'),
+        cpStep('s6'),
+      ],
+    };
+    const pages = preparedPages(document, FONTS, subsetter);
+    const { onSelect } = render(pages, {}, pages.layout.bandInk, document, 'flip');
+    expect(cells().map((cell) => cell.dataset.stepId)).toEqual([
+      's1',
+      's2',
+      's3',
+      'flip',
+      's4',
+      's5',
+      's6',
+    ]);
+    const target = cells()[3]!;
+    expect(target.closest('[data-page]')?.getAttribute('data-page')).toBe('0');
+    expect(target.getAttribute('aria-label')).toBe(
+      'Turn over, side to side, between steps 3 and 4'
+    );
+    expect(target.getAttribute('aria-posinset')).toBe('4');
+    expect(currentDiagramPage(document, null, 'flip', pages.layout)?.index).toBe(0);
+    act(() => target.click());
+    expect(onSelect).toHaveBeenCalledWith('flip');
   });
 
   it('leaves Enter and the arrows on a focused step to the Diagram’s keys, as a card does', () => {
@@ -1085,6 +1124,22 @@ it('lets the selected frame own its picture hit area until a part is chosen', ()
   act(() => useWorkspaceStore.getState().selectDiagramPagesPart('picture'));
   expect(host.querySelector('[data-place-part="picture"]')).not.toBeNull();
   expect(host.querySelectorAll('[data-place-scale]')).toHaveLength(3);
+});
+
+it('stacks a selected step’s part targets as the page paints its parts, so its number and caption take a press where they lie in its picture’s box', () => {
+  const doc = diagram();
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+  useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
+  useWorkspaceStore.getState().setDiagramView('pages');
+  useWorkspaceStore.getState().selectDiagramStep('step-long');
+  useWorkspaceStore.getState().selectDiagramPagesPart('picture');
+  render(preparedPages(doc, FONTS, subsetter), {}, undefined, doc);
+  // The targets share one z-index, so each lies over those before it: the number on top, the picture under both.
+  expect(
+    [...host.querySelectorAll<HTMLElement>('[data-place-part]')].map(
+      (target) => target.dataset.placePart
+    )
+  ).toEqual(['picture', 'text', 'number']);
 });
 
 /**

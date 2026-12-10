@@ -44,7 +44,15 @@ import {
   evaluateOrieditaRatioExpression,
   type OristudioCpRatioExpression,
 } from '../../lib/oristudioCpToolSettings';
-import type { TurnKind, TurnOverAxis, TurnRotation } from '../../lib/steps/turn';
+import {
+  isTurnDegreesPrecise,
+  roundTurnDegrees,
+  turnRotationOfDegrees,
+  type TurnKind,
+  type TurnOverAxis,
+  type TurnRotation,
+} from '../../lib/steps/turn';
+import type { Turn3d } from '../../paper3d/turn/turnGimbal';
 
 /** This build's `formatVersion`: one per sequence, so a newer sequence opens read-only on its own. */
 export const FOLD_SEQUENCE_FORMAT_VERSION = 2;
@@ -399,6 +407,48 @@ export interface FoldRotateOp {
   rotate: TurnRotation;
 }
 
+/**
+ * A 3D turn of the model as it is seen, in degrees, each more than −180 and
+ * at most 180, kept to a millionth (`isTurnDegreesPrecise`), so a turn has
+ * one spelling (`implementation-plans/fold-3d-hold-still.md`, L1 and
+ * section 4). In the parent state's display axes (x right, y up, z toward
+ * the eye) it is G = Ry(spin)·Rz(−leftRight)·Rx(frontBack): front/back,
+ * then left/right, then spin, about fixed axes. It means the same with any
+ * orbit, so it replays without a camera. Spin 180 is Turn over about the
+ * vertical axis, frontBack 180 Turn over about the horizontal one, and
+ * leftRight θ a clockwise Rotate by θ.
+ *
+ * The angles are the shared gimbal's, which Pose's 3D view turns a model by
+ * too (`paper3d/turn/turnGimbal.ts`, `implementation-plans/pose-floor-rotation.md`,
+ * section 3).
+ */
+export type FoldTurn3d = Turn3d;
+
+/**
+ * Turn a 3D state in 3D: the view only, a tilt of its home camera that moves
+ * no paper. Only a 3D state takes one; the engine refuses it on flat paper
+ * (`flat_parent`), which is turned over or rotated instead.
+ */
+export interface FoldRotate3dOp {
+  kind: 'rotate-3d';
+  turn: FoldTurn3d;
+}
+
+/**
+ * Whether `value` is a 3D turn's angle as a file keeps one: a finite number
+ * of degrees, more than −180 and at most 180, kept to a millionth as a
+ * rotation's exact angle is. A half turn is 180, never −180.
+ */
+export function isFoldTurn3dAngle(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > -180 &&
+    value <= 180 &&
+    isTurnDegreesPrecise(value)
+  );
+}
+
 /** Where an imported crease pattern came from: a closed enum, never a file name (plan D16, D18). */
 export type FoldCpOrigin =
   'cp' | 'fold' | 'ori' | 'orh' | 'sample' | 'edit_folded_figure' | 'project_cp';
@@ -428,11 +478,22 @@ export interface FoldCpJumpOp {
   source?: { documentId: string; revision: string; region?: RegionReference };
   /**
    * How far the step's view turns, degrees clockwise on screen, from the
-   * view of the step it lands after, in (−180, 180]: the Layer order
-   * dialog's Rotate on the import, so no rotate step need follow it. Left
-   * out for none, as every step from before it.
+   * view of the step it lands after — after `turnedOver` — in (−180, 180]:
+   * the Layer order dialog's Rotate on the import, so no rotate step need
+   * follow it. Left out for none, as every step from before it.
    */
   turnDeg?: number;
+  /**
+   * The step's view is turned over side to side from the view of the step
+   * it lands after, as a Turn over step turns it, before `turnDeg` turns it:
+   * the Layer order dialog showed the import from the other side at Apply
+   * (`implementation-plans/fold-import-dialog-side.md`), so no Turn over
+   * step need follow it. Left out for none, as every step from before it; a
+   * build from before it reads the key as unknown and keeps the step locked,
+   * so it is never shown from the side the dialog did not show. Never with
+   * `spatial`.
+   */
+  turnedOver?: true;
   /**
    * The face the step holds still, by a point of it in the sheet frame (y
    * up, as `orderJson`'s witnesses): a spot picked in Edit, kept by the
@@ -794,6 +855,13 @@ export interface FoldLocatedLine {
  * Open, its strip folding up across the valley, unless `swivel` says
  * `'inside'`: the strip tucks under across the mountain.
  *
+ * `valleyOn: 'behind'`: its valley is the crease on the layer behind the
+ * flap instead — the crease a diagram draws as the swivel's valley where it
+ * shows past the front layer's edge — and the front layer's crease between
+ * the valley and the mountain is computed. Written only then; a build before
+ * it reads it as a key it does not know and locks the step rather than fold
+ * the other swivel.
+ *
  * `otherEnd`: a second swivel made with it, at the other end of a crease the
  * two share — the valley across the layer in front, or the crease behind,
  * run on to another folded edge (engine `compound::swivel_pair`) — named by
@@ -808,13 +876,35 @@ export interface FoldSwivelValleyMountainOp {
   valley: FoldLocatedLine;
   mountain: FoldLocatedLine;
   swivel?: 'inside';
+  valleyOn?: 'behind';
   otherEnd?: FoldSwivelOtherEnd;
 }
 
-/** The swivel at the other end of the crease two swivels share: its valley and its mountain. */
+/** The swivel at the other end of the crease two swivels share: its valley and its mountain, and the layer its valley is on. */
 export interface FoldSwivelOtherEnd {
   valley: FoldLocatedLine;
   mountain: FoldLocatedLine;
+  valleyOn?: 'behind';
+}
+
+/** The layer a swivel's valley is on: the one that faces the viewer, or the one behind it. */
+export type FoldSwivelValleyOn = 'front' | 'behind';
+
+/** The layers in the order the engine's answer lists them (`valleys`). */
+export const FOLD_SWIVEL_VALLEYS: readonly FoldSwivelValleyOn[] = ['front', 'behind'];
+
+/** The layer a swivel's valley is on, or its other end's: behind only where it says so. */
+export function swivelValleyOnOf(swivel: { valleyOn?: 'behind' }): FoldSwivelValleyOn {
+  return swivel.valleyOn === 'behind' ? 'behind' : 'front';
+}
+
+/** A swivel, or its other end, with its valley on the layer given: `valleyOn` spelled only behind. */
+export function withSwivelValleyOn<T extends { valleyOn?: 'behind' }>(
+  swivel: T,
+  valleyOn: FoldSwivelValleyOn
+): T {
+  const { valleyOn: _spelled, ...front } = swivel;
+  return (valleyOn === 'behind' ? { ...front, valleyOn } : front) as T;
 }
 
 /** Where a swivel on a folded edge puts the other layer's strip: on top, or tucked between the two layers. */
@@ -996,6 +1086,7 @@ export type FoldOp =
   | FoldCreaseOp
   | FoldTurnOp
   | FoldRotateOp
+  | FoldRotate3dOp
   | FoldCpJumpOp
   | FoldAdjustOrderOp
   | FoldCollapseOp
@@ -1018,6 +1109,7 @@ export const FOLD_OP_KINDS: readonly FoldOpKind[] = [
   'refold',
   'turn',
   'rotate',
+  'rotate-3d',
   'cp-jump',
   'adjust-order',
   'collapse',
@@ -1036,6 +1128,101 @@ export function turnKindOf(op: FoldTurnOp | FoldRotateOp): TurnKind {
   return op.kind === 'turn'
     ? { kind: 'turn-over', axis: op.axis }
     : { kind: 'rotate', rotate: op.rotate };
+}
+
+/** A step that turns the whole model and moves no paper: Turn over, Rotate, or a 3D turn. */
+export type FoldModelTurnOp = FoldTurnOp | FoldRotateOp | FoldRotate3dOp;
+
+/**
+ * Whether `op` turns the whole model rather than folding paper. A turn has no
+ * line, no number, no page of its own and no place among steps drawn as one,
+ * and the Diagram draws it between steps. This is the one question the path,
+ * the step pages, the engine's preview and the Diagram's cards and merges ask,
+ * so a new kind of turn is a turn to every one of them at once.
+ */
+export function isFoldTurnOp<Op extends { readonly kind: string }>(
+  op: Op
+): op is Op & FoldModelTurnOp {
+  return op.kind === 'turn' || op.kind === 'rotate' || op.kind === 'rotate-3d';
+}
+
+/**
+ * What landed a state, as {@link foldStepLandsAtTurnView} reads it: a step
+ * (`FoldStepNode`), or the step a tool is folding (its preview's op). A locked
+ * step has no op: this build cannot read it, so it lands nothing at the turn
+ * view.
+ */
+export interface FoldStateLanding {
+  readonly op?: { readonly kind: FoldOp['kind'] };
+}
+
+/**
+ * Whether the state step `landedBy` lands is seen at the turn view by default
+ * (`FOLD_TURN_VIEW`: from the front, 50° up, no lean): a 3D turn's, since the
+ * turn chose the model's front (`implementation-plans/fold-3d-hold-still.md`,
+ * L28). Every other state is seen at its default view (D9), read from the
+ * home after earlier turns. Every view that starts there — Fold's default
+ * view and Reset view, the strip's card of the state, Repeat's eye on it, a
+ * Diagram card's camera and its Pose's Reset (`foldStateHomeView`) — and the
+ * letters each reads ask it here, never by an op's kind, so a strip card and
+ * its Diagram card see one state one way.
+ */
+export function foldStepLandsAtTurnView(landedBy: FoldStateLanding | null | undefined): boolean {
+  return landedBy?.op?.kind === 'rotate-3d';
+}
+
+/**
+ * A 3D turn's parts as its words say them (`formatTurnDegrees`): each to a
+ * hundredth of a degree, −0 as 0, and −180 — the same turn as 180, which a
+ * part that rounds there must read as — as 180, the one a turn stores.
+ */
+export function foldTurn3dAsSaid(turn: FoldTurn3d): FoldTurn3d {
+  const said = (degrees: number): number => {
+    const rounded = roundTurnDegrees(degrees);
+    return rounded === -180 ? 180 : rounded === 0 ? 0 : rounded;
+  };
+  return {
+    frontBack: said(turn.frontBack),
+    leftRight: said(turn.leftRight),
+    spin: said(turn.spin),
+  };
+}
+
+/**
+ * A 3D turn that is a 2D turn, as that turn, or null for one that is not
+ * (`implementation-plans/fold-3d-hold-still.md`, section 8, L19). Only a turn
+ * of one part is one, about the table's axes: spin alone rotates the model
+ * counterclockwise by its angle, seen from above, as a 2D Rotate turns the
+ * sheet on the table; left/right 180 turns it over side to side, about the
+ * vertical; front/back 180 turns it over top to bottom. A turn of two parts,
+ * or a tilt by another angle, has no 2D symbol and is drawn and said as
+ * itself.
+ *
+ * Read as its words say it ({@link foldTurn3dAsSaid}), so a turn whose
+ * sentence is a 2D turn's is one to every surface — its label, its badge,
+ * its Diagram card — and never a 2D turn in words and a picture on a card.
+ */
+export function foldTurn3dKind(turn: FoldTurn3d): TurnKind | null {
+  const { frontBack, leftRight, spin } = foldTurn3dAsSaid(turn);
+  if (frontBack === 0 && leftRight === 0) {
+    const rotate = turnRotationOfDegrees(spin, 'ccw');
+    return rotate ? { kind: 'rotate', rotate } : null;
+  }
+  if (frontBack === 0 && spin === 0)
+    return leftRight === 180 ? { kind: 'turn-over', axis: 'vertical' } : null;
+  if (leftRight === 0 && spin === 0)
+    return frontBack === 180 ? { kind: 'turn-over', axis: 'horizontal' } : null;
+  return null;
+}
+
+/**
+ * The 2D turn a turn step draws as, as the Diagram's turn entries spell it:
+ * Turn over's and Rotate's always, and a 3D turn's when it is one
+ * ({@link foldTurn3dKind}); null for any other 3D turn, which the Diagram
+ * draws as a picture and words, not a symbol (L19).
+ */
+export function foldTurnKind(op: FoldModelTurnOp): TurnKind | null {
+  return op.kind === 'rotate-3d' ? foldTurn3dKind(op.turn) : turnKindOf(op);
 }
 
 // ---------------------------------------------------------------------------

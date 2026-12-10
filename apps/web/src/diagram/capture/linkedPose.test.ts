@@ -969,7 +969,7 @@ describe('a flat fold’s spread (Phase 13)', () => {
       camera: DEFAULT_FOLDED_3D_CAMERA,
       side: 'front',
     };
-    const flatAgain = await poseWith(session, threeD, { verb: 'view-top' }, STARTS);
+    const flatAgain = await poseWith(session, threeD, { verb: 'turn-over' }, STARTS);
     expect(flatAgain).toMatchObject({ render: { mode: 'folded-flat', spread: STARTS.any } });
     // Remembered 3D, its creases folding flat now: a new flat pose too.
     const remembered = await poseWith(session, CP, { verb: 'show-folded' }, STARTS, {
@@ -1151,7 +1151,6 @@ describe('equal opening in Perspective 3D (implementation-plans/spread-equal-ope
       { verb: 'spread-amount', amount: 0.5 },
       { verb: 'spread-reveal', reveal: [0.1, 0.2] },
       { verb: 'spread-presentation', kind: 'perspective' },
-      { verb: 'view-top' },
       { verb: 'turn-over' },
       { verb: 'reset' },
       { verb: 'rotate-right' },
@@ -1375,7 +1374,7 @@ describe('posing a 3D fold', () => {
     }
   );
 
-  it('looks from the other side, from above, and from where the view rests, on one fold', async () => {
+  it('looks from the other side, and from where the view rests, on one fold', async () => {
     folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
     const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
     const { session } = sessionWith(runtime);
@@ -1385,9 +1384,6 @@ describe('posing a 3D fold', () => {
       render: { side: 'back', camera: antipodalCamera(DEFAULT_FOLDED_3D_CAMERA) },
     });
     expect(over.status === 'posed' && over.spatial?.handle).toBe(11);
-    expect(await pose(session, THREE_D, { verb: 'view-top' }, document)).toMatchObject({
-      render: { camera: { yaw: 0, pitch: 0, zoom: 1 } },
-    });
     const camera = { yaw: 1, pitch: -0.5, zoom: 1.5 };
     expect(await pose(session, THREE_D, { verb: 'orbit', camera }, document)).toMatchObject({
       render: { camera },
@@ -1401,7 +1397,7 @@ describe('posing a 3D fold', () => {
       fold3d: vi.fn(async () => ({ status: 'refused' as const, refusal })),
     });
     const { session } = sessionWith(runtime);
-    expect(await pose(session, THREE_D, { verb: 'view-top' }, partial())).toEqual({
+    expect(await pose(session, THREE_D, { verb: 'turn-over' }, partial())).toEqual({
       status: 'refused',
       refusal,
     });
@@ -1426,7 +1422,7 @@ describe('posing a 3D fold', () => {
     });
     const { session } = sessionWith(runtime, { givenOrder });
     const document = partial();
-    expect(await pose(session, THREE_D, { verb: 'view-top' }, document)).toMatchObject({
+    expect(await pose(session, THREE_D, { verb: 'turn-over' }, document)).toMatchObject({
       status: 'posed',
     });
     expect(givenOrder).toHaveBeenCalledWith(document);
@@ -1444,7 +1440,7 @@ describe('posing a 3D fold', () => {
       fold3dWithOrder: vi.fn(async () => placed),
     });
     const none = sessionWith(searched, { givenOrder: () => () => null });
-    expect(await pose(none.session, THREE_D, { verb: 'view-top' }, partial())).toMatchObject({
+    expect(await pose(none.session, THREE_D, { verb: 'turn-over' }, partial())).toMatchObject({
       status: 'posed',
     });
     expect(searched.fold3d).toHaveBeenCalledOnce();

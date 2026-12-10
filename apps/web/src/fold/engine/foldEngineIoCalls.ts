@@ -19,7 +19,7 @@
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { foldStateFingerprint } from '../document/foldDigest';
-import type { FoldCollapseCrease } from '../document/foldSequenceDocument';
+import type { FoldCollapseCrease, FoldPaperSide } from '../document/foldSequenceDocument';
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
 import type {
   FoldAdjustOrderFingerprinted,
@@ -53,7 +53,7 @@ export interface FoldWasmIoEngine {
     relations: Uint32Array,
     held: unknown
   ): unknown;
-  import_turn(importHandle: number, turnDeg: number): unknown;
+  import_turn(importHandle: number, turnDeg: number, side: unknown): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
   collapse_open(state: number, creases: unknown, limits: unknown): unknown;
@@ -109,7 +109,13 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** A moved Hold still pin as the engine takes it: a spot and a turn that are numbers, and a face from 1. */
+/** A side of the paper as the engine takes one, or none: `'front'`, `'back'` or undefined. */
+function requireSide(name: string, side: unknown): FoldPaperSide | undefined {
+  if (side === undefined || side === 'front' || side === 'back') return side;
+  throw invalidInput(`${name} must be 'front' or 'back', got ${String(side)}`);
+}
+
+/** A moved Hold still pin as the engine takes it: a spot and a turn that are numbers, a face from 1, and a side or none. */
 function requireHeldMove(held: FoldImportHeldMove): FoldImportHeldMove {
   requireObject('held', held);
   const { spot, turnDeg, startingFaceId } = held;
@@ -122,7 +128,8 @@ function requireHeldMove(held: FoldImportHeldMove): FoldImportHeldMove {
       `held.startingFaceId must be a face (a whole number from 1), got ${String(startingFaceId)}`
     );
   }
-  return { spot: [spot[0], spot[1]], turnDeg, startingFaceId };
+  const side = requireSide('held.side', held.side);
+  return { spot: [spot[0], spot[1]], turnDeg, startingFaceId, ...(side ? { side } : {}) };
 }
 
 export interface FoldEngineIoCalls {
@@ -166,8 +173,8 @@ export interface FoldEngineIoCalls {
    * `[upper, lower, …]` over the faces of the opening whose source has
    * `digest`, as a step: its state, fingerprint and op. With `held`, the
    * dialog's Hold still pin moved: the import lands holding the face it
-   * picked, turned to its turn, in this one call (no `importTurn` first),
-   * and the step keeps the spot (`FoldCpJumpOp.heldAt`).
+   * picked, turned to its turn and from its side, in this one call (no
+   * `importTurn` first), and the step keeps the spot (`FoldCpJumpOp.heldAt`).
    */
   importPickLayerOrder(
     importHandle: number,
@@ -176,12 +183,19 @@ export interface FoldEngineIoCalls {
     held?: FoldImportHeldMove
   ): FoldEngineOutcome<FoldImportFingerprinted>;
   /**
-   * Turn an import opened onto the Layer order dialog so Fold shows it
-   * turned `turnDeg`, clockwise on screen, from its side's picture (the
-   * dialog's Rotate, in its opening's `look` terms). Every step it lands
-   * after stores the turn (`FoldCpJumpOp.turnDeg`). Answers its look now.
+   * Show an import opened onto the Layer order dialog as the dialog's folded
+   * pane showed it at Apply: turned `turnDeg`, clockwise on screen, from the
+   * picture of the side its opening's `look` gave (the dialog's Rotate, in
+   * those terms), and from `side` (the dialog's Side; undefined for that
+   * side), the other side turning it over. Every step it lands after stores
+   * both (`FoldCpJumpOp.turnedOver`, `FoldCpJumpOp.turnDeg`), so no Turn over
+   * or rotate step need follow it. Answers its look now.
    */
-  importTurn(importHandle: number, turnDeg: number): FoldImportLayerOpening['look'];
+  importTurn(
+    importHandle: number,
+    turnDeg: number,
+    side?: FoldPaperSide
+  ): FoldImportLayerOpening['look'];
   /**
    * Adjust order (`implementation-plans/fold-adjust-order.md`): open the
    * Layer order dialog on a held state's own paper — the fold the dialog
@@ -312,12 +326,13 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
       return fingerprinted(landed as FoldEngineOutcome<FoldImportLanded>);
     },
 
-    importTurn(importHandle, turnDeg) {
+    importTurn(importHandle, turnDeg, side) {
       if (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg))
         throw invalidInput('turnDeg must be a number');
       return engine.import_turn(
         requireHandle('import', importHandle),
-        turnDeg
+        turnDeg,
+        requireSide('side', side)
       ) as FoldImportLayerOpening['look'];
     },
 

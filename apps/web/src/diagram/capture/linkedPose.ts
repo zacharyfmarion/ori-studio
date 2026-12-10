@@ -208,9 +208,6 @@ interface FlatPose {
   spread?: DiagramLayerSpread;
 }
 
-/** Straight down at the paper. */
-const VIEW_TOP: FoldedFigureCamera = { yaw: 0, pitch: 0, zoom: 1 };
-
 export async function poseLinkedStep(
   session: CaptureSession,
   {
@@ -521,11 +518,9 @@ export async function poseLinkedStep(
       const camera =
         verb === 'turn-over'
           ? antipodalCamera(render.presentation.camera)
-          : verb === 'view-top'
-            ? VIEW_TOP
-            : verb === 'reset'
-              ? DEFAULT_FOLDED_3D_CAMERA
-              : null;
+          : verb === 'reset'
+            ? DEFAULT_FOLDED_3D_CAMERA
+            : null;
       if (camera)
         return flat({ ...pose, presentation: withSpreadCamera(render.presentation, camera) });
     }
@@ -588,7 +583,6 @@ export async function poseLinkedStep(
     }
   }
   const { camera, side } = render;
-  const fromSide = (view: FoldedFigureCamera) => (side === 'back' ? antipodalCamera(view) : view);
   switch (verb) {
     case 'spread-layers':
       return spatial(camera, side, render.spread ? null : DEFAULT_SPATIAL_SPREAD);
@@ -612,8 +606,6 @@ export async function poseLinkedStep(
       return spatial(request.verb === 'orbit' ? request.camera : camera, side);
     case 'turn-over':
       return spatial(antipodalCamera(camera), side === 'back' ? 'front' : 'back');
-    case 'view-top':
-      return spatial(fromSide(VIEW_TOP), side);
     case 'reset':
       return spatial(defaultCaptureCamera('front'), 'front');
     default:

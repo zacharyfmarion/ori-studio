@@ -16,8 +16,9 @@
  * starts on its left) — or, where its picture prints wider than its box
  * (`PackStep.drawnWidth`), as far in as lets the picture start there. Five
  * things the prototype never met are decided here:
- * a fixed even band count on a left page that hands over at its spine takes
- * the odd count either side that packs larger (Decision 7); a fixed count past
+ * a fixed even band count on a page that hands the lane on
+ * ({@link FlowPageInput.handsOver}) takes the odd count either side that packs
+ * larger (Decision 7); a fixed count past
  * the page's steps is held to them; Prefer three bands weighs only in Auto; a
  * step stands in a bend only with a real step after it, never before only a
  * short last page's stand-ins; and a page no plan fits even at the least scale
@@ -124,6 +125,17 @@ export interface PackStep {
   marks?: { width: number; height: number };
   /** Its number as set, mm wide: its box is never narrower. */
   numberWidth: number;
+  /**
+   * Where its number goes by its drawing (`DiagramPageSetup.stepNumbers`
+   * `'ink'`, `stepNumberPlace.ts`), from its picture's top left at its
+   * reference scale, mm: its left edge (`x`) and the ink it stands over
+   * (`contact`), which the page scale carries with the picture; how far its
+   * baseline stands over that ink (`over`, the gap) and its figures over its
+   * baseline (`above`), which no page scale changes. Its box then holds the
+   * number where it goes, picture, number and caption together. Absent, the
+   * number stands in the fixed room over its picture ({@link NUMBER_ROOM_MM}).
+   */
+  numberAt?: { x: number; contact: number; over: number; above: number };
   /** Its caption, set by the page's text setter. */
   text: string;
   /**
@@ -158,7 +170,10 @@ export interface FlowPageInput {
   area: PackRect;
   /** Its bands stack from the foot: a right page the lane comes into at its spine. */
   up: boolean;
-  /** It hands over at its spine, so it takes an odd number of bands and its last band ends there. */
+  /**
+   * The lane leaves it for the next page at its right edge — over the spine from a left page, round the leaf's edge
+   * from a right page (`handsLaneOn` in `flowLane.ts`) — so it takes an odd number of bands and its last band ends there.
+   */
   handsOver: boolean;
   settings: FlowPackingSettings;
   /** The page before's scale, which steadiness holds this one's to; null on the first page. */
@@ -171,8 +186,14 @@ export interface PackedStep {
   box: PackRect;
   /** Its picture at the page scale, centred across the box under its number. */
   picture: PackRect;
-  /** Its number's baseline, at the box's left. */
+  /** Its number's baseline: at the box's left, or where its drawing puts it ({@link PackStep.numberAt}). */
   numberAt: { x: number; y: number };
+  /**
+   * How far under its box's top its picture stands, for its number, mm, where
+   * the number goes by its drawing ({@link PackStep.numberAt}); absent, the
+   * fixed {@link NUMBER_ROOM_MM}.
+   */
+  numberRoom?: number;
   /** Its caption: where its lines start, its first baseline, the measure it is set at, and its lines. */
   caption: { x: number; firstBaseline: number; widthMm: number; lines: SetLine[] };
   /** Its band, from 0 in reading order; a step in a bend, the band before that bend. */
@@ -261,13 +282,15 @@ export function captionCentreWidth(boxWidth: number, pinned?: number): number {
 
 /**
  * Where a step's parts go in its box: its number at the top left, its
- * picture centred across under it, and its caption, set at `captionWidth`,
- * centred across under the picture.
+ * picture centred across under it, `numberRoom` under the box's top, and its
+ * caption, set at `captionWidth`, centred across under the picture. A number
+ * placed by its drawing is placed from the picture (`stepNumberPlace.ts`).
  */
 export function stepPartsInBox(
   box: PackRect,
   picture: { w: number; h: number },
-  captionWidth: number
+  captionWidth: number,
+  numberRoom: number = NUMBER_ROOM_MM
 ): {
   picture: PackRect;
   numberAt: { x: number; y: number };
@@ -276,16 +299,28 @@ export function stepPartsInBox(
   return {
     picture: {
       x: box.x + (box.w - picture.w) / 2,
-      y: box.y + NUMBER_ROOM_MM,
+      y: box.y + numberRoom,
       w: picture.w,
       h: picture.h,
     },
     numberAt: { x: box.x, y: box.y + STEP_NUMBER_ASCENT_MM },
     caption: {
       x: box.x + (box.w - captionWidth) / 2,
-      firstBaseline: box.y + NUMBER_ROOM_MM + picture.h + CAPTION_TOP_MM + STEP_TEXT_SIZE_MM,
+      firstBaseline: box.y + numberRoom + picture.h + CAPTION_TOP_MM + STEP_TEXT_SIZE_MM,
     },
   };
+}
+
+/**
+ * The room a number placed by its drawing takes over its picture at page
+ * scale `k`, mm (`PackStep.numberAt`): none where it drops into the picture's
+ * own room.
+ */
+export function numberRoomAt(
+  numberAt: { contact: number; over: number; above: number },
+  k: number
+): number {
+  return Math.max(0, numberAt.over + numberAt.above - numberAt.contact * k);
 }
 
 /** The band counts a page tries, in order: each group packs on its own, and a later group wins only by packing larger. */
@@ -297,7 +332,7 @@ export interface BandGroup {
 
 /**
  * The band counts a page of `n` steps tries: Auto 1–3 for a page of up to
- * four, else 2–5, odd only on a page that hands over at its spine. A fixed
+ * four, else 2–5, odd only on a page that hands the lane on. A fixed
  * count is held to the steps; an even one on such a page tries the odd count
  * either side (Decision 7).
  */
@@ -365,6 +400,8 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   const pinned = new Float64Array(n);
   // A picture's width as it prints where more than it packs at, or 0.
   const drawnW = new Float64Array(n);
+  // Where its number goes by its drawing, at its reference scale, or null for the fixed room.
+  const numberOf: (PackStep['numberAt'] | null)[] = new Array(n).fill(null);
   for (let i = 0; i < n; i += 1) {
     const s = i % real;
     const step = steps[s]!;
@@ -377,6 +414,7 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     hGrow[i] = step.size.height - marksH;
     hFix[i] = marksH;
     least[i] = step.numberWidth;
+    numberOf[i] = step.numberAt ?? null;
     gapBefore[i] = i < real && step.turnsBefore ? PACKED_TURN_GUTTER_MM : STEP_GAP_MM;
     pinned[i] =
       step.textWidth !== undefined && Number.isFinite(step.textWidth) && step.textWidth > 0
@@ -431,15 +469,23 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     pinned[i]! > 0
       ? Math.max(pinned[i]! + PICTURE_SIDE_MM, CAPTION_WIDTH_MM.min)
       : captionWidthFor(pw);
+  // The room over its picture its number takes: the fixed room, or where its drawing puts it.
+  const roomAt = (i: number, k: number) => {
+    const number = numberOf[i];
+    return number ? numberRoomAt(number, k) : NUMBER_ROOM_MM;
+  };
   const widthAt = (i: number, k: number) => {
     const pw = pictureW(i, k);
-    return Math.max(pw + PICTURE_SIDE_MM, captionNeeds(i, pw), least[i]!);
+    const number = numberOf[i];
+    // A number by its drawing within its box, its picture centred: as far right of the middle as it reaches.
+    const numberW = number ? 2 * (number.x * k + steps[of[i]!]!.numberWidth) - pw : 0;
+    return Math.max(pw + PICTURE_SIDE_MM, captionNeeds(i, pw), least[i]!, numberW);
   };
   const heightAt = (i: number, k: number) => {
     const lines =
       pinned[i]! > 0 ? pinnedSet(of[i]!).length : linesAt(i, captionWidthFor(pictureW(i, k)));
     return (
-      NUMBER_ROOM_MM + pictureH(i, k) + (lines ? CAPTION_TOP_MM + lines * STEP_TEXT_LEADING_MM : 0)
+      roomAt(i, k) + pictureH(i, k) + (lines ? CAPTION_TOP_MM + lines * STEP_TEXT_LEADING_MM : 0)
     );
   };
 
@@ -833,16 +879,25 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     const pin = pinned[i]! > 0 ? pinned[i]! : null;
     const measure = pin ?? captionWidthFor(pw);
     const box = { x: at.x, y: at.y, w: widthAt(i, k), h: heightAt(i, k) };
+    const number = numberOf[i];
+    const room = roomAt(i, k);
     const parts = stepPartsInBox(
       box,
       { w: pw, h: pictureH(i, k) },
-      pin === null ? measure : captionCentreWidth(box.w, pin)
+      pin === null ? measure : captionCentreWidth(box.w, pin),
+      room
     );
     return {
       id: step.id,
       box,
       picture: parts.picture,
-      numberAt: parts.numberAt,
+      numberAt: number
+        ? {
+            x: parts.picture.x + number.x * k,
+            y: parts.picture.y + number.contact * k - number.over,
+          }
+        : parts.numberAt,
+      ...(number ? { numberRoom: room } : {}),
       caption: {
         ...parts.caption,
         widthMm: measure,

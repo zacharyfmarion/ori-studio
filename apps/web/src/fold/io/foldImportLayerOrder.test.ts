@@ -173,6 +173,26 @@ describe('Import CP’s answer from the Layer order dialog', () => {
       },
     ],
     [{ kind: 'unchanged' } as LayerOrderDialogOutcome, { kind: 'unchanged' }],
+    // The side the folded pane showed, when not the look's (`fold-import-dialog-side.md`).
+    [
+      { kind: 'applied', applied, side: 'back' } as LayerOrderDialogOutcome,
+      { kind: 'applied', relations, digest: 'fedcba9876543210', side: 'back' },
+    ],
+    [
+      { kind: 'applied', applied, turnDeg: 270, side: 'front', held } as LayerOrderDialogOutcome,
+      {
+        kind: 'applied',
+        relations,
+        digest: 'fedcba9876543210',
+        turnDeg: 270,
+        side: 'front',
+        held: { spot: { x: 12.5, y: -40 }, startingFaceId: 4, sideChanged: true },
+      },
+    ],
+    [
+      { kind: 'unchanged', turnDeg: 45, side: 'back' } as LayerOrderDialogOutcome,
+      { kind: 'unchanged', turnDeg: 45, side: 'back' },
+    ],
     [{ kind: 'cancelled' } as LayerOrderDialogOutcome, { kind: 'cancelled' }],
     [{ kind: 'unavailable' } as LayerOrderDialogOutcome, { kind: 'fallback' }],
     [{ kind: 'busy' } as LayerOrderDialogOutcome, { kind: 'fallback' }],

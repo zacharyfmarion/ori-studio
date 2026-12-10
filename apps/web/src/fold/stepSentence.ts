@@ -49,13 +49,14 @@ import {
 } from '../lib/foldSentences';
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
-import type { FoldVertexOpKind } from './document/foldSequenceDocument';
+import type { FoldTurn3d, FoldVertexOpKind } from './document/foldSequenceDocument';
 import {
   partialFoldSentence,
   partialSentenceFamily,
   standingFoldSentence,
   stopAtSentence,
 } from './stepSentenceAngle';
+import { turn3dSentence } from './stepSentenceTurn3d';
 import { vertexSentence } from './stepSentenceVertex';
 import {
   chosenLayersPrecreaseSentence,
@@ -142,9 +143,10 @@ export type FoldVertexSentenceForm =
    * A swivel by its valley and mountain on the layer that faces the viewer:
    * its letters are the viewer's, so it never folds behind. `inside` for the
    * inside swivel, its strip tucked under; `pair` for two made together, at
-   * the two ends of a crease they share.
+   * the two ends of a crease they share; `valleyBehind` where its valley, or
+   * either one's, is the crease on the layer behind.
    */
-  | { swivel: 'valley-mountain'; inside?: true; pair?: true }
+  | { swivel: 'valley-mountain'; inside?: true; pair?: true; valleyBehind?: true }
   | { swivel: 'edge'; target: 'crease' | 'free'; ridge: 'foot' | 'end' }
   /**
    * A swivel by its edge whose creases meet on a folded edge: no ridge to
@@ -222,6 +224,11 @@ export type FoldSentenceStep =
    */
   | { op: 'unfold'; direction: FoldDirection; scope: FoldLayerScope }
   | { op: 'turn'; turn: TurnKind }
+  /**
+   * A 3D turn that is no 2D turn, by its parts (`stepSentenceTurn3d`). One
+   * that is a 2D turn reads as that turn (`foldTurn3dKind`).
+   */
+  | { op: 'turn-3d'; turn: FoldTurn3d }
   /** Import CP: the state jumps to an imported crease pattern's (plan D16). */
   | { op: 'cp-jump'; collapse?: boolean }
   /** Adjust order: the same paper, its layers in another order, with no new crease. */
@@ -270,6 +277,11 @@ export type FoldSentenceStep =
   | { op: 'sink'; kind: FoldSinkSentenceKind; line: FoldSentenceLine }
   /** An operation a newer build wrote: locked, never described (plan D6). */
   | { op: 'unknown' };
+
+/** Whether a step's words are a turn's — a 2D turn's, or a 3D turn's by its parts: a step that takes no number. */
+export function isTurnSentence(step: FoldSentenceStep): boolean {
+  return step.op === 'turn' || step.op === 'turn-3d';
+}
 
 /** What each reference is lettered as: the sheet's corners are points, its edges and diagonals lines. */
 function referenceKind(reference: FoldSentenceReference): ReferenceKind {
@@ -463,6 +475,8 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
       // The turn's own words, shared with the Diagram's turn cards, made a
       // sentence by a key of its own so the full stop is the language's.
       return t('panels:fold.sentence.turn', '{{turn}}.', { turn: turnName(step.turn, t) });
+    case 'turn-3d':
+      return turn3dSentence(t, step.turn);
     case 'repeat':
       if (step.earlier)
         return repeatEarlierSentence(t, step.count, step.earlier, step.behind === true);

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Trans } from 'react-i18next';
 import type { RenderSettings } from '@treemaker/origami-simulator';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import { useThemeStore } from '../../store/themeStore';
 import { resolveRenderSettings } from '../../simulator/simulatorPalette';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
-import { ExternalAnchor } from '../ui/ExternalAnchor';
+import { PenguinCredit } from './PenguinCredit';
 import { START_FIGURE, loadStartFigureAsset, type StartFigureAsset } from './startFigureAsset';
 import { startFigurePaperStyle } from './startFigurePaper';
 import {
@@ -354,15 +353,7 @@ export function StartFigure() {
         />
       </div>
       <p className="start-figure__credit">
-        <Trans i18nKey="common:startFigure.credit">
-          Designed by{' '}
-          <ExternalAnchor
-            className="start-figure__credit-link"
-            href="https://www.instagram.com/theplantpsychologist"
-          >
-            Brandon Wong
-          </ExternalAnchor>
-        </Trans>
+        <PenguinCredit linkClassName="start-figure__credit-link" />
       </p>
     </div>
   );

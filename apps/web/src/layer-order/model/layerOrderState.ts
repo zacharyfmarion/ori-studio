@@ -653,12 +653,16 @@ export type LayerOrderEffect =
    * it from the host's, else null: the host turns its picture to it. With a
    * held face moved (`result.held`), it is the turn in the new fold's terms,
    * clockwise on screen from the side the host shows it from (its rest side),
-   * and never null.
+   * and never null. `side` is the side the folded pane shows when it is not
+   * the host's, else null: a host that can shows its picture from it
+   * (`implementation-plans/fold-import-dialog-side.md`). With a held face
+   * moved, it is in the new fold's terms, and null for its rest side.
    */
   | {
       readonly type: 'apply';
       readonly result: LayerOrderApplyResult;
       readonly turnDeg: number | null;
+      readonly side: LayerSide | null;
     }
   /** Cancel: close and leave the host untouched. */
   | { readonly type: 'close' }

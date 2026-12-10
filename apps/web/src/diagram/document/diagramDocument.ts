@@ -107,6 +107,18 @@ export const FLOW_CONTINUATIONS = ['stacked', 'spread'] as const;
 export type DiagramFlowContinuation = (typeof FLOW_CONTINUATIONS)[number];
 
 /**
+ * Where a flow page puts each step's number
+ * (`implementation-plans/step-number-placement.md`): `box`, at its box's top
+ * left, its picture a fixed room under it, as every diagram drew it before the
+ * choice; `ink`, a fixed gap from its drawing's top left ink
+ * (`pages/stepNumberPlace.ts`). A later rule is a new value, never a change to
+ * one of these, so no saved number moves. Grid pages keep their cell's corner
+ * under either.
+ */
+export const STEP_NUMBER_PLACES = ['box', 'ink'] as const;
+export type DiagramStepNumberPlace = (typeof STEP_NUMBER_PLACES)[number];
+
+/**
  * How a diagram's pages are set up. Every setting is written to the file,
  * always; one a file does not say reads as its legacy value, and a new
  * diagram starts from each one's default: both are in one table
@@ -160,6 +172,11 @@ export interface DiagramPageSetup {
   flowNesting: number;
   /** How strongly a page's scale is held to the page before's, 0–1. */
   flowSteadiness: number;
+  /**
+   * Flow layout only: where each step's number goes ({@link DiagramStepNumberPlace}).
+   * Not part of a page's signature: switching keeps every page as packed.
+   */
+  stepNumbers: DiagramStepNumberPlace;
   /**
    * A title block at the top of the first page (`implementation-plans/
    * diagram-title-block.md`): the title, the crease pattern and the finished
@@ -1299,6 +1316,16 @@ export interface KnownDiagramAnnotation {
    * follows it until the arrow's next edit writes it.
    */
   back?: DiagramPathNode[];
+  /**
+   * A fold or pleat arrow whose head keeps its full size however short the
+   * arrow is — and a fold-and-unfold arrow's return its full opening beside
+   * the mark. Unsaid, both shrink with a short arrow, capped at a share of
+   * its length, as every arrow did before the choice: so a diagram saved
+   * then draws as it did. Every arrow the Diagram draws from now on is laid
+   * with it (`createAnnotation`); a mark lifted from a References card is
+   * not, so it still draws as the card does. Only ever written true.
+   */
+  constantHead?: true;
   /** A white arrow's width: one of three print sizes, in ink, as every mark's is (decision 14). */
   width?: DiagramWhiteArrowWidth;
   /** A white arrow's tail: drawn to a point, cut square, or cleft in a V. */
@@ -1780,6 +1807,13 @@ export interface DiagramArrangedStep {
    * the step in its box rather than going unseen.
    */
   zoomScale?: number;
+  /**
+   * The room over its picture its number was packed in, mm, when its page was
+   * packed with numbers by the drawing (`DiagramPageSetup.stepNumbers`): its
+   * picture stands this far under its box's top, wherever the number goes
+   * since. Absent, the fixed room every box had before (`NUMBER_ROOM_MM`).
+   */
+  numberRoom?: number;
 }
 
 /**
@@ -3698,6 +3732,9 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
       typeof source.flowBendSteps === 'boolean' ? source.flowBendSteps : legacy('flowBendSteps'),
     flowNesting: clampNumber(source.flowNesting, FLOW_WEIGHT_RANGE, legacy('flowNesting')),
     flowSteadiness: clampNumber(source.flowSteadiness, FLOW_WEIGHT_RANGE, legacy('flowSteadiness')),
+    stepNumbers: STEP_NUMBER_PLACES.includes(source.stepNumbers as DiagramStepNumberPlace)
+      ? (source.stepNumbers as DiagramStepNumberPlace)
+      : legacy('stepNumbers'),
     titleBlock: readTitleBlockSetup(source.titleBlock),
   };
 }
@@ -3744,6 +3781,7 @@ export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boole
     a.flowBendSteps === b.flowBendSteps &&
     a.flowNesting === b.flowNesting &&
     a.flowSteadiness === b.flowSteadiness &&
+    a.stepNumbers === b.stepNumbers &&
     a.titleBlock.enabled === b.titleBlock.enabled &&
     a.titleBlock.heightShare === b.titleBlock.heightShare
   );

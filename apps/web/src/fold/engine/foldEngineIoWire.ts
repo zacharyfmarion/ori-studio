@@ -109,15 +109,19 @@ export type FoldHeldOnPaper = readonly [number, number];
  * - `spot`: the point picked, in the coordinates of the opening's `source`
  *   (no fractions: the dialog's crease pattern is the source's own);
  * - `turnDeg`: how far Fold shows the import turned, clockwise on screen from
- *   the picture of the side it shows, in the new face's terms: the dialog's
- *   Apply turn;
+ *   the picture of its rest side (the opening's `held.rest_side`), in the new
+ *   face's terms: the dialog's Apply turn;
  * - `startingFaceId`: the face the dialog held, as `source` numbers its faces
- *   (from 1). It must be the face under `spot`, or the engine refuses.
+ *   (from 1). It must be the face under `spot`, or the engine refuses;
+ * - `side`: the side the dialog showed at Apply, in the new face's terms. Left
+ *   out, the rest side; the other lands the import turned over
+ *   (`implementation-plans/fold-import-dialog-side.md`).
  */
 export interface FoldImportHeldMove {
   readonly spot: readonly [number, number];
   readonly turnDeg: number;
   readonly startingFaceId: number;
+  readonly side?: FoldPaperSide;
 }
 
 /**
