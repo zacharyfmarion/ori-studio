@@ -212,68 +212,6 @@ live in the workspace alongside the TreeMaker engine.
 
 ## Getting Started
 
-### Prerequisites
-
-Building from source needs Node.js, Rust, and wasm-pack (plus the Tauri
-prerequisites for the desktop app). See
-[Development setup in `CONTRIBUTING.md`](CONTRIBUTING.md#development-setup)
-for the versions and install commands.
-
-### Run the app
-
-Install dependencies:
-
-```sh
-npm ci
-```
-
-Run the web app (<http://localhost:5173>):
-
-```sh
-npm run dev:web
-```
-
-Run the desktop app:
-
-```sh
-npm run dev:desktop
-```
-
-The first run compiles every Rust engine to WebAssembly and takes a few minutes.
-
-### Run the web app in Docker
-WARNING: Pick either this local setup or the one above for the web app. Don't try
-         to do both at the same time.
-
-If you would rather not install the prerequisites, Docker with Compose can run
-the web app instead (<http://localhost:5173>). Use the wrapper script rather
-than plain `docker compose`; it gives each checkout, worktrees included, its
-own project:
-
-```sh
-docker/compose.sh up web
-```
-
-The desktop app needs the [prerequisites](CONTRIBUTING.md#development-setup)
-and runs natively, since a container can only run its Linux build.
-
-The first start compiles every Rust engine and takes several minutes; later
-starts recompile only the engines whose code changed. Until the `VITE … ready`
-line appears in the logs, the browser shows "the page isn't working". Checkouts
-on the same toolchain share one image; a branch that changes `docker/Dockerfile`
-or a toolchain pin gets its own, built automatically. Old ones are listed by
-`docker images ori-studio-dev` and removed with `docker rmi`.
-
-To run a second checkout at the same time, give it another port:
-`ORI_WEB_PORT=5174 docker/compose.sh up web`. Checkouts share their npm
-dependencies, so if their `package-lock.json` files differ, give one its own
-with `ORI_PRIVATE_NODE_MODULES=1` (on every `docker/compose.sh` command for that
-checkout).
-Before deleting a worktree, run `docker/compose.sh down -v` in it to remove its
-build volume.
-
-NOTE: the Docker image is currently about 4.83GB.
-
 ### Use the engines from your own code
 
 Use the Rust API:
@@ -294,22 +232,18 @@ Use the WebAssembly bindings:
 treemaker-wasm = "0.1"
 ```
 
+### Build from source
+
+To run the web or desktop app from a checkout, see
+[Development setup in `CONTRIBUTING.md`](CONTRIBUTING.md#development-setup). It
+covers the prerequisites, the commands that run the app, and an optional Docker
+setup for the web app.
+
 ## Development
 
-Useful local checks:
-
-```sh
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-npm run lint:web
-npm run typecheck:web
-npm run test:web
-wasm-pack build crates/treemaker-wasm --target bundler
-wasm-pack test --node crates/treemaker-wasm
-```
-
-Roadmaps live in [`WEB_ROADMAP.md`](WEB_ROADMAP.md) and
+The checks to run before a pull request, and the coding standards, are in
+[`CONTRIBUTING.md`](CONTRIBUTING.md#running-checks). Roadmaps live in
+[`WEB_ROADMAP.md`](WEB_ROADMAP.md) and
 [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md). Release steps live in
 [`RELEASE.md`](RELEASE.md). Porting notes live in [`PORTING.md`](PORTING.md).
 
