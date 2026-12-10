@@ -46,4 +46,3 @@ implementation-plans/webgl-phase8-execution-plan.md
 
 # Local `wrangler pages dev` state: emulated KV and R2 for share-link testing.
 apps/web/.wrangler/
-
