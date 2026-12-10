@@ -53,7 +53,8 @@
  * and the relative test (esbuild), and runs the Fold wasm in worker threads.
  *
  * One JSON line per question goes to `<out>/rows.jsonl`, naming steps by
- * their ids and files from the folder named, with no geometry:
+ * their ids and files from the folder named, with no geometry but a broken
+ * step's stored choices:
  *
  * - `node`: a step under X. `file`, `sequence` (its id), `after`, `position`,
  *   `variant`, `step`; `op`, its kind; the walk's `outcome`, `before` (its
@@ -65,8 +66,11 @@
  *   entries are re-seated inside its record, which tells none of this);
  *   `repeat`, what the walk did with a Repeat (`record` or `rebuild`, and a
  *   refusal's code); `nested`, a Repeat holding a Repeat; `firstLeg`, a pleat
- *   that stores its first leg's completion; `mismatch`, what the walk
- *   predicted and what the replay said, where they part.
+ *   that stores its first leg's completion; for a step the walk folded and
+ *   the engine refused, `choices`, the choices it stores (sheet points), and
+ *   for `choice_broken` `broken`, the engine's sub-cause (`brokenFields`);
+ *   `mismatch`, what the walk predicted and what the replay said, where they
+ *   part.
  * - `insert`: one insert. `status` (`walked`, `unbuilt`, `x_refused`,
  *   `walk_refused`) and `code`; `segments`, the creases and marks X made;
  *   `nodes`; `report`, the review's (whether a path step newly broke and its
@@ -603,6 +607,7 @@ function nodeRows(app, input) {
     return reads.get(state);
   };
   const parentOf = new Map(written.steps.map((step) => [step.id, step.parent]));
+  const writtenSteps = new Map(written.steps.map((step) => [step.id, step]));
   const parted = new Map();
   for (const mismatch of mismatches)
     if (result.nodes.has(mismatch.id)) parted.set(mismatch.id, mismatchRow(mismatch));
@@ -646,10 +651,37 @@ function nodeRows(app, input) {
         ? { nested: true }
         : {}),
       ...(op?.kind === 'pleat' && op.resolved?.[0]?.completion ? { firstLeg: true } : {}),
+      ...(node.outcome === 'broken'
+        ? brokenFields(flat, newParent, writtenSteps.get(id), node.replay.refusal)
+        : {}),
       ...(parted.has(id) ? { mismatch: parted.get(id) } : {}),
     });
   }
   return rows;
+}
+
+/**
+ * What a broken step's row adds: the choices it stores, as the walk folded
+ * it (`step`, the written document's), and for `choice_broken` the engine's
+ * sub-cause beside the code (`FoldBrokenChoice`: `witness`, `completion`,
+ * `not_unique`, `gate`, `opening`, ...), which replay keeps only the code
+ * of. For that the engine is asked again, on the parent the walk folded the
+ * step from, with what it folded, so it answers as it did; a state it lands
+ * after all is let go, and adds nothing. Nothing for a locked step, or a
+ * return, which a step does not fold.
+ */
+export function brokenFields(engine, parent, step, refusal) {
+  if (!step || step.unknown !== undefined) return {};
+  const fields = step.choices ? { choices: step.choices } : {};
+  if (refusal?.code !== 'choice_broken' || parent === null || step.op.kind === 'unfold-to')
+    return fields;
+  const answer = engine.step(parent, step.op, step.choices);
+  if (answer.status === 'ok') {
+    engine.release([answer.state]);
+    return fields;
+  }
+  const { code, ...broken } = answer.refusal;
+  return code === 'choice_broken' ? { ...fields, broken } : fields;
 }
 
 /**

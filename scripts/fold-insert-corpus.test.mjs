@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  brokenFields,
   chosenFiles,
   fileRows,
   FOLDED_VARIANTS,
@@ -347,6 +348,65 @@ test('what the engine throws for any other reason than a state it does not hold 
     },
   };
   assert.throws(() => stateCounts(broken, 1, [1]), { code: 'invalid_input' });
+});
+
+test("a broken step's row holds the choices it stores, and for choice_broken the engine's sub-cause, asked again on the parent it was folded from", () => {
+  const choices = {
+    opening: [
+      {
+        upper: [
+          [0.6, 0.1],
+          [0.6, 0.4],
+        ],
+      },
+    ],
+  };
+  const step = {
+    id: 'secret-step',
+    parent: 'secret-parent',
+    op: { kind: 'outside-reverse' },
+    choices,
+  };
+  const brokenAt = (code) => ({ at: 'secret-step', code });
+  const asked = [];
+  const refusing = {
+    step: (state, op, given) => {
+      asked.push([state, op, given]);
+      return {
+        status: 'refused',
+        refusal: { code: 'choice_broken', broken: 'opening', opening: 0 },
+        fixes: [],
+        faces: [],
+        vertices: [],
+      };
+    },
+    release: () => assert.fail('nothing landed'),
+  };
+  assert.deepEqual(brokenFields(refusing, 7, step, brokenAt('choice_broken')), {
+    choices,
+    broken: { broken: 'opening', opening: 0 },
+  });
+  assert.deepEqual(asked, [[7, step.op, choices]]);
+  // Any other code, no parent, or a step that stores no choices: nothing is asked.
+  assert.deepEqual(brokenFields(refusing, 7, step, brokenAt('tuck_infeasible')), { choices });
+  assert.deepEqual(brokenFields(refusing, null, step, brokenAt('choice_broken')), { choices });
+  const bare = { id: step.id, parent: step.parent, op: step.op };
+  assert.deepEqual(brokenFields(refusing, 7, bare, brokenAt('fan_ray_blocked')), {});
+  assert.equal(asked.length, 1);
+  // A locked step, or none: nothing.
+  assert.deepEqual(
+    brokenFields(refusing, 7, { ...step, unknown: {} }, brokenAt('choice_broken')),
+    {}
+  );
+  assert.deepEqual(brokenFields(refusing, 7, undefined, brokenAt('choice_broken')), {});
+  // A state it lands after all is let go, and adds nothing.
+  const released = [];
+  const landing = {
+    step: () => ({ status: 'ok', state: 12, fingerprint: 'fs1:0' }),
+    release: (states) => released.push(...states),
+  };
+  assert.deepEqual(brokenFields(landing, 7, step, brokenAt('choice_broken')), { choices });
+  assert.deepEqual(released, [12]);
 });
 
 test("after a folded step X runs along each line and the segment through every layer, and on the top flap, the Precrease tool's default, each named apart", () => {
