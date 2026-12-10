@@ -18,15 +18,17 @@
  *      each pair kept for every pair of parts that still overlap.
  * 2. **Move**: each other point within {@link REBASE_ON} of an inserted
  *    crease, where the new parent's faces are cut along it, moves by its
- *    role (`mapFoldOpPoints`). Paper goes to the middle of the larger part
- *    of the face that held it; a crease point goes along its crease to the
- *    middle of its longer part. Points that place a line are left, as is an
- *    Import CP's own pattern, and a stored opening's witnesses, which the
- *    next pass owns.
+ *    role (`mapFoldOpPoints`). Paper and a witness go to the middle of the
+ *    larger part of the face that held them; a crease point goes along its
+ *    crease to the middle of its longer part. Points that place a line are
+ *    left, as is an Import CP's own pattern.
  * 3. **Reopen**: a reverse fold's or crimp's stored opening, where an
  *    inserted crease cut a face of its upper block, is chosen again among
  *    the openings the engine offers on the new parent, by the paper it
- *    raised (`foldReseatOpening.ts`). Only for a step that landed before.
+ *    raised (`foldReseatOpening.ts`): the larger part can be the piece that
+ *    no longer moves. Only for a step that landed before, from the opening
+ *    as stored. The one chosen replaces the witnesses the move pass left;
+ *    with none chosen, they stay as it left them.
  *
  * A crease mark (a pinch, a partial precrease) cuts no face, so a point on
  * one never moves. Synchronous over the engine's calls, with states as
@@ -120,11 +122,12 @@ export interface FoldReseatInput {
  * - `cut`: axiom edges cut to a half;
  * - `refined`: stored layer orders recorded again (each `orderJson` or
  *   completion once);
- * - `left`: points that name paper or a crease (`paper`, `crease`) on an
- *   inserted crease that cuts the new parent's faces, which no rule could
- *   move: in no old face, on no old crease, or on a crease that runs along
- *   the inserted one. The engine is likely to refuse them;
- * - `reopened`: 1 where the stored opening was chosen again, else 0.
+ * - `left`: points that name paper, a face or a crease (`paper`, `witness`,
+ *   `crease`) on an inserted crease that cuts the new parent's faces, which
+ *   no rule could move: in no old face, on no old crease, or on a crease
+ *   that runs along the inserted one. The engine is likely to refuse them;
+ * - `reopened`: 1 where the stored opening was chosen again, else 0. Its
+ *   witnesses then count as neither moved nor left.
  */
 export interface FoldReseated {
   op: FoldOp;
@@ -242,49 +245,66 @@ export function reseatFoldStep(
     }
   }
 
-  // The move pass leaves the orders the refine pass owns, `order` points and
-  // every completion's witnesses, and the stored opening the reopen pass owns.
+  // The move pass leaves the orders the refine pass owns: `order` points and
+  // every completion's witnesses. A stored opening's witnesses move as paper,
+  // counted apart: the reopen pass may replace them.
   const holders = [oldResult, oldParent].filter(isReader);
   const creaseHolders = [oldParent, oldResult].filter(isReader);
-  let moved = 0;
-  let left = 0;
+  const points = { moved: 0, left: 0 };
+  const witnesses = { moved: 0, left: 0 };
   const visit: FoldPointVisitor = (point, path, role) => {
-    if (role === 'order' || path.includes('.completion.') || path.includes('.opening['))
-      return undefined;
+    if (role === 'order' || path.includes('.completion.')) return undefined;
     if (role === 'line' || role === 'import-order') return undefined;
     const p = toPoint(point);
     const on = cuts.filter(
       (c) => distanceToSegment(p.x, p.y, c.segment.a, c.segment.b) <= REBASE_ON && c.creased(p)
     );
     if (on.length === 0) return undefined;
+    const count = path.includes('.opening[') ? witnesses : points;
     const to = role === 'crease' ? alongCrease(p, on, creaseHolders) : intoFace(p, on, holders);
     if (!to || (to.x === p.x && to.y === p.y)) {
-      left += 1;
+      count.left += 1;
       return undefined;
     }
-    moved += 1;
+    count.moved += 1;
     return toPair(to);
   };
   const reseated = mapFoldOpPoints(next, nextChoices, visit);
 
-  // Only a step that landed before took the opening it stores.
-  let reopened = 0;
-  let reseatedChoices = reseated.choices;
-  if (oldParent && oldResult && input.oldParent !== null) {
-    const opening = reseatFoldOpening(engine, {
-      stored: op,
+  // Only a step that landed before took the opening it stores, which is read
+  // as stored. Chosen again, it replaces the witnesses as moved, whose moves
+  // then count for nothing; kept, they stay as the move pass left them.
+  const opening =
+    oldParent && oldResult && input.oldParent !== null
+      ? reseatFoldOpening(engine, {
+          stored: op,
+          op: reseated.op,
+          choices,
+          oldParent: { handle: input.oldParent, read: oldParent },
+          newParent: { handle: input.newParent, read: once(() => posesRepeatState(newPoses())) },
+          cuts: (ring) => cuts.some((c) => cutsRing(ring, c)),
+        })
+      : null;
+  if (opening?.status === 'reopened' && reseated.choices) {
+    return {
       op: reseated.op,
-      choices: reseated.choices,
-      oldParent: { handle: input.oldParent, read: oldParent },
-      newParent: { handle: input.newParent, read: once(() => posesRepeatState(newPoses())) },
-      cuts: (ring) => cuts.some((c) => cutsRing(ring, c)),
-    });
-    if (opening.status === 'reopened' && reseatedChoices) {
-      reseatedChoices = { ...reseatedChoices, opening: opening.opening };
-      reopened = 1;
-    }
+      choices: { ...reseated.choices, opening: opening.opening },
+      moved: points.moved,
+      cut,
+      refined,
+      left: points.left,
+      reopened: 1,
+    };
   }
-  return { op: reseated.op, choices: reseatedChoices, moved, cut, refined, left, reopened };
+  return {
+    op: reseated.op,
+    choices: reseated.choices,
+    moved: points.moved + witnesses.moved,
+    cut,
+    refined,
+    left: points.left + witnesses.left,
+    reopened: 0,
+  };
 }
 
 /**
@@ -488,11 +508,11 @@ function shrunk(ring: readonly Point[], margin: number): FoldModelLine[] {
 }
 
 /**
- * Paper at `p`, on the inserted creases `on`: the middle of the larger part
- * of the face that held it, cut by each crease's line in turn (the larger by
- * area, the positive side's on a tie). The face is the old result's,
- * finest, else the old parent's: a point on one of the old result's creases
- * lies in none of its faces.
+ * Paper or a witness at `p`, on the inserted creases `on`: the middle of the
+ * larger part of the face that held it, cut by each crease's line in turn
+ * (the larger by area, the positive side's on a tie). The face is the old
+ * result's, finest, else the old parent's: a point on one of the old
+ * result's creases lies in none of its faces.
  */
 function intoFace(
   p: Point,

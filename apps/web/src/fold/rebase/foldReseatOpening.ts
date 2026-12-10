@@ -39,9 +39,10 @@
  *    flap order.
  *
  * Never a guess: anything short of exactly one answer at each step keeps what
- * the step stores, and it stays as broken as it was. Both parents are asked
- * with the step's root, which places an axiom's line, and without its
- * completion, which no analysis reads.
+ * the step stores, and `reseatFoldStep` keeps the witnesses as its move pass
+ * left them, as it did before this re-seat: the step folds, or breaks, as it
+ * did. Both parents are asked with the step's root, which places an axiom's
+ * line, and without its completion, which no analysis reads.
  *
  * Pure and synchronous over the engine's calls, with states as handles and as
  * their caller reads them, once.

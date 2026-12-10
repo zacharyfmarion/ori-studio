@@ -10,10 +10,16 @@ import type {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import type { FoldCompoundAnalysis } from '../engine/foldEngineCompoundWire';
-import type { FoldOpening, FoldTipFlap } from '../engine/foldEngineReverseWire';
+import type { FoldOpening } from '../engine/foldEngineReverseWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
 import type { RepeatState } from '../repeat/repeatState';
 import { reseatFoldOpening, type FoldOpeningReseatInput } from './foldReseatOpening';
+import {
+  ANALYSIS_REFUSED,
+  offeredFlap,
+  offeredOpening,
+  reverseAsked,
+} from './foldReseatOpening.fixtures';
 
 /*
  * The opening's re-seat over a stand-in engine and hand-built states. The
@@ -63,40 +69,16 @@ function stateOf(faces: Faces): RepeatState {
 
 const centroid = (ring: readonly Point[]): SheetPoint => toPair(polygonCentroid(ring));
 /** An opening as the engine offers it: its blocks, and its own witnesses, each upper face's centroid. */
-function opening(faces: Faces, upper: number[], lower: number[]): FoldOpening {
-  return {
+const opening = (faces: Faces, upper: number[], lower: number[]): FoldOpening =>
+  offeredOpening(
     upper,
     lower,
-    spine: null,
-    across: [],
-    lower_body: [],
-    upper_body: [],
-    stored: { upper: upper.map((id) => centroid(faces[id]!)) },
-  };
-}
-function flap(index: number, openings: FoldOpening[]): FoldTipFlap {
-  const faces = [...new Set(openings.flatMap((o) => [...o.upper, ...o.lower]))].sort();
-  return { index, flap: { faces, witness: [0, 0] }, openings, truncated: false };
-}
+    upper.map((id) => centroid(faces[id]!))
+  );
+const flap = offeredFlap;
+const reverse = reverseAsked;
+const REFUSED = ANALYSIS_REFUSED;
 const LINE: FoldModelLine = { n: [1, 0], d: 0.5 };
-/** A reverse fold's analysis: its tip and flaps; the rest the re-seat does not read. */
-function reverse(tip: number[], flaps: FoldTipFlap[]): FoldEngineOutcome<FoldCompoundAnalysis> {
-  return {
-    status: 'ok',
-    family: 'reverse',
-    analysis: { line: LINE, side: 'positive', snap: { clusters: 0, angle: 0 }, tip, flaps },
-    kinds: [],
-    opening: true,
-    orders: [],
-  } as unknown as FoldEngineOutcome<FoldCompoundAnalysis>;
-}
-const REFUSED = {
-  status: 'refused',
-  refusal: { code: 'stub' },
-  fixes: [],
-  faces: [],
-  vertices: [],
-} as unknown as FoldEngineOutcome<FoldCompoundAnalysis>;
 
 /** The old parent's one flap, as kite-outside-reverse's: three openings, one nested in another. */
 const OLD_FLAP = flap(0, [
