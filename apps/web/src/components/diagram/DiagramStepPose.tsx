@@ -21,6 +21,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { LayerOrderReadoutReserved, LayerOrderRow } from '../paper/LayerOrderRow';
 import { LayerSpreadRows } from '../paper/LayerSpreadRows';
 import { DiagramAnchorRow } from './DiagramAnchorRow';
+import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
 import { FieldRow, SegmentedRow } from '../ui/fieldRows';
@@ -51,6 +52,9 @@ interface SideChoice {
  *   asks. How it is shown is Show as, at the top of the pane (D19).
  * - **A Fold step:** the same, but its layer order, which is the sequence's
  *   (`useDiagramFoldStepPose`; plan D17).
+ * - **Either's 3D picture, while Turn Model is on:** the model's turn as
+ *   three angles, after every other row (`DiagramPoseTurnFields`;
+ *   `implementation-plans/pose-floor-rotation.md`, L8).
  *
  * Enlarged is not Pose's (Zach's review of #436, 2026-10-08): Pose draws an
  * enlarged step's frame, and Annotate's Step pane turns it on and sets it
@@ -202,6 +206,7 @@ export function DiagramStepPose({
                 {foldPose.spatialAmount && (
                   <SpatialSpreadAmountRow value={foldPose.spatialAmount} />
                 )}
+                {foldPose.turnModel && <DiagramPoseTurnFields stepId={step.id} />}
               </>
             )}
           </>
@@ -295,6 +300,9 @@ export function DiagramStepPose({
             />
           )}
         </>
+      )}
+      {render.mode === 'folded-3d' && linkedPose.turnModel && !main && (
+        <DiagramPoseTurnFields stepId={step.id} />
       )}
     </>
   );

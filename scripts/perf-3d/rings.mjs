@@ -3,12 +3,14 @@
 // screen, and what the far-half test costs a pointer move.
 //
 // The app has no hook for the bench here, and gets none: the rings are found
-// in what the page draws. Their two canvases (`FoldRotateRings.tsx`: the near
-// halves over the paper, the far halves under it) are read back, each painted
+// in what the page draws. Their two canvases (`TurnRings.tsx`, or
+// `FoldRotateRings.tsx` in a checkout from before it moved: the near halves
+// over the paper, the far halves under it) are read back, each painted
 // pixel is given the ring whose ink it wears (the inks as the page resolves
 // them), and the paper's bitmap says where the paper covers. From those, the
 // points the phase presses and hovers at, chosen to exercise one path of
-// `foldRingAt` (`apps/web/src/fold/tools/rotate/foldRotateRings.ts`) each:
+// `turnRingAt` (`apps/web/src/paper3d/turn/turnRings.ts`; `foldRingAt` in
+// `apps/web/src/fold/tools/rotate/foldRotateRings.ts` before it moved) each:
 //
 // - an empty point, where a press grabs no ring and orbits;
 // - a point on one ring's near half, away from every other ring and from the
@@ -25,10 +27,24 @@
 // Pure functions: no I/O, no page. Tested in rings.test.mjs (`npm run test:scripts`).
 import { stats } from './lib.mjs';
 
-/** A file only a checkout with the rings has: the checkout's side of telling which Rotate a build shows. */
-export const RINGS_SOURCE = 'apps/web/src/components/fold/canvas/FoldRotateRings.tsx';
+/**
+ * The files only a checkout with the rings has, one or the other: the
+ * checkout's side of telling which Rotate a build shows. The rings' component
+ * moved out of Fold into the shared paper components
+ * (`implementation-plans/pose-floor-rotation.md`, section 3), so a checkout
+ * from before the move has the first, and one after it the second.
+ */
+export const RINGS_SOURCES = Object.freeze([
+  'apps/web/src/components/fold/canvas/FoldRotateRings.tsx',
+  'apps/web/src/components/paper/TurnRings.tsx',
+]);
 
-/** The rings, as `FoldRotateRings.tsx` names their inks (`--ring-front-back`, `--ring-left-right`, `--ring-spin`). */
+/** Whether a checkout has the rings, from whether it has a file at a repo-relative path: one of {@link RINGS_SOURCES}. */
+export function checkoutHasRingsOf(has) {
+  return RINGS_SOURCES.some((source) => has(source));
+}
+
+/** The rings, as their component names their inks (`--ring-front-back`, `--ring-left-right`, `--ring-spin`). */
 export const RINGS = Object.freeze(['frontBack', 'leftRight', 'spin']);
 
 /** The CSS custom property that holds each ring's ink. */
@@ -92,8 +108,9 @@ export const PAPER = Object.freeze({ open: 0, edge: 1, covered: 2 });
  * `[data-fold-rotate-3d-section]`), `window2d` (the flat Rotate's amount,
  * `[data-fold-rotate]`), and the rings' two canvases, `near` and `far`
  * (`canvas[data-fold-rings]`). `checkoutHasRings` is whether that checkout
- * has {@link RINGS_SOURCE}. The page decides; the checkout must agree, or the
- * run is refused rather than measured as the other build.
+ * has one of {@link RINGS_SOURCES} ({@link checkoutHasRingsOf}). The page
+ * decides; the checkout must agree, or the run is refused rather than
+ * measured as the other build.
  */
 export function ringsBuildOf(dom, checkoutHasRings) {
   const shown = dom.window3d ? '3d' : dom.window2d ? '2d' : null;
@@ -107,8 +124,8 @@ export function ringsBuildOf(dom, checkoutHasRings) {
   if (rings !== checkoutHasRings)
     throw new Error(
       rings
-        ? `the build shows the rings, but its checkout has no ${RINGS_SOURCE}: is --repo the checkout --dist was built from?`
-        : `the checkout has ${RINGS_SOURCE}, but the build shows the 2D Rotate window: is --repo the checkout --dist was built from, and is the step a 3D state?`
+        ? `the build shows the rings, but its checkout has no ${RINGS_SOURCES.join(' and no ')}: is --repo the checkout --dist was built from?`
+        : `the checkout has the rings (${RINGS_SOURCES.join(' or ')}), but the build shows the 2D Rotate window: is --repo the checkout --dist was built from, and is the step a 3D state?`
     );
   return { rings, window: shown };
 }
@@ -293,7 +310,7 @@ export function ringsLayout(snapshot) {
   }
   if (ring) ring = centred(ring, near, 2 * css);
 
-  // The far-half test's points: one kind each of the paths through `foldRingAt`.
+  // The far-half test's points: one kind each of the paths through `turnRingAt`.
   const clearOf = (p) =>
     grid.nearest(p, CLEAR_CSS * css, (s) => s.ring !== p.ring || s.half !== p.half) === Infinity;
   const candidates = {
@@ -347,14 +364,16 @@ export function ringsLayout(snapshot) {
 /**
  * Whether the rings lie where they lay when the phase first found them: the
  * orbit's press and the ring point, after Rotate was put down and taken in
- * hand again at the same camera. A reason when they moved, so the rows that
- * follow would press elsewhere than the first ones did; null when they did not.
+ * hand again at the same camera (or after what `when` names: Pose's ring
+ * rows find them again after Reset Pose). A reason when they moved, so the
+ * rows that follow would press elsewhere than the first ones did; null when
+ * they did not.
  */
-export function ringsLayoutMoved(first, again) {
+export function ringsLayoutMoved(first, again, when = 'after Rotate was taken in hand again') {
   const where = (layout) => JSON.stringify({ pressAt: layout?.pressAt, ring: layout?.ring });
   return where(first) === where(again)
     ? null
-    : `the rings moved after Rotate was taken in hand again: ${where(first)}, then ${where(again)}`;
+    : `the rings moved ${when}: ${where(first)}, then ${where(again)}`;
 }
 
 /**
@@ -379,6 +398,64 @@ export function ringsRowProblems(kind, seen, ring = null) {
     problems.push(`the pill names ${seen.pill ?? 'no ring'}, not the ${ring} ring aimed at`);
   if (kind === 'ringDrag' && !seen.turnPending)
     problems.push('no turn is pending: the press took no ring');
+  return problems;
+}
+
+/**
+ * The file only a checkout with Turn Model in Pose has
+ * (`implementation-plans/pose-floor-rotation.md`, section 6): the checkout's
+ * side of telling whether a build turns the model in Pose's 3D view.
+ */
+export const POSE_TURN_SOURCE = 'apps/web/src/diagram/capture/usePoseTurn.ts';
+
+/** Whether a checkout has Turn Model in Pose, from whether it has a file at a repo-relative path. */
+export function checkoutHasPoseTurnOf(has) {
+  return has(POSE_TURN_SOURCE);
+}
+
+/**
+ * Whether the build turns the model in Pose, from what the page shows there
+ * (`button`: Turn Model's toolbar button is in Pose's toolbar), checked
+ * against the checkout it was made from (`checkoutHasTurn`,
+ * {@link checkoutHasPoseTurnOf}). The page decides; the checkout must agree,
+ * or the run is refused rather than measured as the other build.
+ */
+export function poseTurnBuildOf(button, checkoutHasTurn) {
+  if (button !== checkoutHasTurn)
+    throw new Error(
+      button
+        ? `the build shows Turn Model in Pose, but its checkout has no ${POSE_TURN_SOURCE}: is --repo the checkout --dist was built from?`
+        : `the checkout has Turn Model in Pose (${POSE_TURN_SOURCE}), but the build shows no Turn Model button: is --repo the checkout --dist was built from, and is the step a 3D state?`
+    );
+  return { turnModel: button };
+}
+
+/**
+ * What is wrong with one of Pose's ring rows (browser.mjs, the diagram
+ * phase), from the model's turn after it as the Step pane's angles show it
+ * (`angles`: degrees by ring, or null when no angles are shown). Every row
+ * starts from the state's starting pose, where all three read 0. A row that
+ * did not do what its label says is dropped with these reasons rather than
+ * counted; an empty list keeps it.
+ *
+ * - `orbit`, pressed where no ring is: every angle still reads 0, or the
+ *   press took a ring;
+ * - `ringDrag`, pressed on `ring`: its angle moved off 0, and no other ring's
+ *   did.
+ */
+export function poseRingRowProblems(kind, angles, ring = null) {
+  if (kind !== 'orbit' && kind !== 'ringDrag') throw new Error(`no checks for a ${kind} row`);
+  if (!angles) return ['the Step pane shows no angles to check the row by'];
+  const unread = RINGS.filter((name) => typeof angles[name] !== 'number');
+  if (unread.length) return [`the Step pane shows no angle for ${unread.join(', ')}`];
+  const turned = RINGS.filter((name) => angles[name] !== 0);
+  if (kind === 'orbit')
+    return turned.length ? [`the press took a ring: ${turned.join(', ')} turned`] : [];
+  const problems = [];
+  if (!turned.includes(ring))
+    problems.push(`the ${ring} ring aimed at reads 0: the press took no ring`);
+  const others = turned.filter((name) => name !== ring);
+  if (others.length) problems.push(`another ring turned too: ${others.join(', ')}`);
   return problems;
 }
 

@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import type { CameraUniforms, RenderSettings } from '@treemaker/origami-simulator';
@@ -18,6 +19,7 @@ import {
 } from './canvas2dFrame';
 import { readHeldModifiers, subscribeHeldModifiers } from '../keyboard/heldModifiers';
 import { createTouchArbiter, type TouchArbiter } from '../lib/gestures/touchArbiter';
+import type { PointerGesture } from '../lib/pointerGesture';
 import { isApplePlatform } from '../platform/runtime';
 import type { SimulatorPickQuery } from './pickQuery';
 import { simulatorCanvasCursor } from './tools/cursor';
@@ -74,6 +76,11 @@ import { simulatorDevicePixelRatio } from './simulatorDevicePixelRatio';
  * running at 60fps would otherwise re-render this component — and everything
  * above it — once per frame, which is exactly the cost the worker split existed
  * to remove.
+ *
+ * A host can lend it a pointer gesture and layers over the paper (`gesture`,
+ * `overlay`): Pose's rings, asked before the orbit and drawn under the cube.
+ * The viewport does not know what they turn; the gesture moves the camera
+ * through the handle's `setView`, as any outside owner of the viewpoint does.
  */
 
 /** Isometric "lying on a table" view, matching upstream Origami Simulator's
@@ -361,13 +368,39 @@ export interface SimulatorViewportProps {
   /** The tool in hand; see {@link SimulatorViewportToolInput}. */
   toolInput?: SimulatorViewportToolInput;
   /**
+   * A pointer gesture the host lends the canvas: Pose's rings. It is asked
+   * first on every press, move and release, before the tool input and the
+   * orbit, and an event it takes goes no further. A press it takes is its own
+   * to the end:
+   *   - the camera holds a drag from that press until its pointer is released,
+   *     cancelled or loses its capture, whatever the gesture answers then
+   *     (one it dropped early, on Escape or a second finger, answers false),
+   *     so {@link onOrbitGesture} waits for it as for an orbit;
+   *   - a double click on presses it took does not put the view back.
+   *
+   * The viewport hears that a press has ended from the release on its canvas,
+   * so a gesture that takes a press captures its pointer, as Fold's rings do.
+   * Absent, every pointer event goes where it always has.
+   */
+  gesture?: PointerGesture;
+  /**
+   * Layers over the paper and under the view cube (Pose's near halves of its
+   * rings, and their pill): rendered after the marquee and before the cube,
+   * siblings in the caller's positioned container like the cube (see
+   * {@link viewCube}). They take no pointer events of their own, so a press
+   * goes through them to the canvas, where {@link gesture} is asked. Absent,
+   * nothing is rendered there.
+   */
+  overlay?: ReactNode;
+  /**
    * Hand the orbit camera to the runtime, which forwards it to the worker in
    * GPU mode and only remembers it in CPU mode.
    */
   pushCamera: (view: SimulatorView, width: number, height: number) => void;
   /**
-   * An orbit drag began (`true`) or let go (`false`): see the orbit camera's
-   * `onGesture`. For a surface that captures the view once it rests.
+   * A drag began (`true`) or let go (`false`): an orbit, the cube's, or a
+   * press {@link gesture} took; see the orbit camera's `onGesture`. For a
+   * surface that captures the view once it rests.
    */
   onOrbitGesture?: (active: boolean) => void;
   /** Hand render settings to the runtime, on the same terms as {@link pushCamera}. */
@@ -408,6 +441,8 @@ export function SimulatorViewport({
   renderSettings,
   highlights = EMPTY_HIGHLIGHTS,
   toolInput,
+  gesture,
+  overlay,
   pushCamera,
   onOrbitGesture,
   pushRenderSettings,
@@ -429,6 +464,11 @@ export function SimulatorViewport({
   // without tools keeps the single-pointer handling it always had.
   const arbiterRef = useRef<TouchArbiter | null>(null);
   const toolInputRef = useRef(toolInput);
+  // The host gesture's presses (`gesture`): those it took and that are still
+  // down, by pointer, which hold the camera's drag; and whether it took each of
+  // the last two presses, the two of a double click.
+  const gesturePressesRef = useRef(new Set<number>());
+  const tookPressesRef = useRef<readonly [boolean, boolean]>([false, false]);
   // The box being dragged, drawn as a DOM layer because on the GPU path the
   // canvas is the worker's.
   const marqueeRef = useRef<HTMLDivElement | null>(null);
@@ -572,6 +612,7 @@ export function SimulatorViewport({
     reset: resetView,
     setUpright,
     zoomBy,
+    setOutsideHold,
     pointer: orbitPointer,
     cube: viewCubeBinding,
   } = camera;
@@ -816,6 +857,25 @@ export function SimulatorViewport({
     return true;
   }
 
+  /** A press the host's gesture took: the camera holds a drag until its pointer lets go. */
+  const holdGesturePress = (pointerId: number) => {
+    gesturePressesRef.current.add(pointerId);
+    setOutsideHold(true);
+  };
+
+  /**
+   * A pointer let go (released, cancelled, or its capture lost): if the host's
+   * gesture took its press, the camera's hold goes with it, once no other press
+   * of the gesture's is down. Whether it was the gesture's: its end is then the
+   * gesture's alone, whatever the gesture answered for it.
+   */
+  const releaseGesturePress = (pointerId: number): boolean => {
+    const presses = gesturePressesRef.current;
+    if (!presses.delete(pointerId)) return false;
+    setOutsideHold(presses.size > 0);
+    return true;
+  };
+
   /** Drop the tool gesture in flight, with nothing to show for it. */
   function abandonGesture(): boolean {
     const drag = dragRef.current;
@@ -834,6 +894,14 @@ export function SimulatorViewport({
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!interactiveRef.current) return;
+    // The host's gesture first, before the tool and the orbit: a press it
+    // takes is its own to the end (`gesture`).
+    const took = gesture?.down(event) ?? false;
+    tookPressesRef.current = [tookPressesRef.current[1], took];
+    if (took) {
+      holdGesturePress(event.pointerId);
+      return;
+    }
     const input = toolInputRef.current;
     if (!input) {
       orbitPointer.down(event);
@@ -889,6 +957,7 @@ export function SimulatorViewport({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (gesture?.move(event)) return;
     if (toolInputRef.current && arbiterRef.current) {
       const verdict = arbiterRef.current.move(event.nativeEvent);
       if (verdict.action === 'transform') {
@@ -908,6 +977,9 @@ export function SimulatorViewport({
   };
 
   const handlePointerEnd = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const took = gesture?.end(event) ?? false;
+    const gesturePress = releaseGesturePress(event.pointerId);
+    if (took || gesturePress) return;
     const input = toolInputRef.current;
     if (input && arbiterRef.current) {
       const verdict = arbiterRef.current.up(event.nativeEvent);
@@ -935,13 +1007,21 @@ export function SimulatorViewport({
   // can take it): the orbit ends there, or whoever waits for its release
   // (`onOrbitGesture`) would wait for ever. After a release the browser
   // reports the capture lost as well, and the orbit follows nothing by then.
+  // A press the host's gesture took ends there the same way, and so does its hold.
   const handleLostPointerCapture = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const took = gesture?.end(event) ?? false;
+    const gesturePress = releaseGesturePress(event.pointerId);
+    if (took || gesturePress) return;
     if (orbitPointer.up(event)) updateCursor();
   };
 
   // Whether a double click resets the view is the orbit policy's to say: under
-  // Orbit it does, and under a tool it is two clicks the tool has answered.
+  // Orbit it does, and under a tool it is two clicks the tool has answered. On
+  // presses the host's gesture took (either of the two) it is the gesture's,
+  // and the view stays where the gesture left it.
   const handleDoubleClick = () => {
+    const [before, last] = tookPressesRef.current;
+    if (before || last) return;
     orbitPointer.doubleClick();
   };
 
@@ -998,6 +1078,7 @@ export function SimulatorViewport({
         onDoubleClick={handleDoubleClick}
       />
       {toolInput && <div ref={marqueeRef} className={styles.marquee} hidden aria-hidden="true" />}
+      {overlay}
       {viewCube && <SimulatorViewCube {...viewCubeBinding} placement="bottom-left" />}
     </>
   );

@@ -9,12 +9,19 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { antipodalCamera } from '../../paper3d/folded3dCamera';
 import {
   flipFoldStepCreases,
+  orbitDiagramFoldStep,
   posedFold3dRender,
   posedFoldRender,
   rotatedFoldRender,
   showFoldStepPaperSide,
   spreadFoldRender,
 } from './foldStepActions';
+
+const analytics = vi.hoisted(() => ({ trackDiagramPicturePosed: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  ...analytics,
+}));
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 
@@ -35,11 +42,7 @@ describe('a Fold step’s 3D picture posed (fold-3d-folds plan, Phase 4)', () =>
     expect(posedFold3dRender(turned.render, 'turn-over').render.side).toBe('front');
   });
 
-  it('turns from above, or back to the state’s default view from the front, by a view only its state can say', () => {
-    expect(posedFold3dRender({ ...SPATIAL, side: 'back' }, 'view-top')).toEqual({
-      render: { ...SPATIAL, side: 'back' },
-      view: 'top',
-    });
+  it('turns back to the state’s default view from the front, by a view only its state can say', () => {
     const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
     // Reset keeps its spread, as a linked pattern's does.
     expect(posedFold3dRender({ ...SPATIAL, side: 'back', spread }, 'reset')).toEqual({
@@ -225,6 +228,25 @@ describe('a Fold step’s crease pattern turned over (Flip creases)', () => {
     install(BACK);
     await showFoldStepPaperSide('s', 'front');
     expect(asked()).toEqual(PATTERN);
+  });
+
+  it('counts a 3D camera Turn Model turned the model into as its turn, saying what turned it, once per capture (L14)', async () => {
+    analytics.trackDiagramPicturePosed.mockClear();
+    install(SPATIAL);
+    const turned = { ...SPATIAL.camera, orient: [0, -1, 0, 1, 0, 0, 0, 0, 1] as const };
+    expect(await orbitDiagramFoldStep('s', turned, undefined, undefined, 'fields')).toBe(true);
+    expect(capture).toHaveBeenCalledOnce();
+    expect(asked()).toEqual({ ...SPATIAL, camera: turned });
+    expect(analytics.trackDiagramPicturePosed.mock.calls).toEqual([
+      ['turn_model', '3d', { turnInput: 'fields' }],
+    ]);
+    // One no turn fed is an orbit, as always.
+    install({ ...SPATIAL, camera: turned });
+    expect(await orbitDiagramFoldStep('s', { ...turned, yaw: 1.5 })).toBe(true);
+    expect(analytics.trackDiagramPicturePosed.mock.calls).toEqual([
+      ['turn_model', '3d', { turnInput: 'fields' }],
+      ['orbit', '3d', {}],
+    ]);
   });
 });
 

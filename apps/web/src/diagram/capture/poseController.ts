@@ -4,6 +4,7 @@ import {
   trackDiagramPicturePosed,
   type DiagramPoseAction as TrackedPoseAction,
   type DiagramTurnedBy,
+  type DiagramTurnModelInput,
 } from '../../analytics';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
@@ -143,6 +144,8 @@ interface PoseOptions {
   landed?: (source: DiagramCpSource) => void;
   /** How a turn was set on the Rotation slider, for its `rotate_to`. */
   turnedBy?: DiagramTurnedBy;
+  /** What turned the model into an orbit's camera, which counts it as `turn_model` (`trackPose`). */
+  turned?: DiagramTurnModelInput;
   /** Stops a 3D picture between its stages, as `discarded` with nothing said: an orbit a press let go of. */
   signal?: AbortSignal;
 }
@@ -152,6 +155,13 @@ export type PoseLayerOrderSurface = Extract<LayerOrderRequestSurface, 'pose' | '
 
 /** How long the 3D view must rest before its camera is captured: one orbit, one undo step. */
 export const ORBIT_SETTLE_MS = 450;
+
+/** A camera of the 3D view waiting to rest, the file it was shown in, and what turned the model into it. */
+interface WaitingOrbit {
+  camera: FoldedFigureCamera;
+  loadId: number;
+  turned?: DiagramTurnModelInput;
+}
 
 /**
  * The verbs counted as `diagram picture posed`: every pose but an order the
@@ -168,7 +178,6 @@ const TRACKED: Record<TrackedPoseVerb, TrackedPoseAction> = {
   'turn-over': 'turn_over',
   'next-solution': 'next_solution',
   'previous-solution': 'previous_solution',
-  'view-top': 'view_top',
   reset: 'reset',
   orbit: 'orbit',
   'spread-presentation': 'spread_presentation',
@@ -215,16 +224,25 @@ const SPREAD_VERBS: ReadonlySet<LinkedPoseRequest['verb']> = new Set([
  * way (`foldStepActions.ts`), by the render it was captured in. A step through
  * the solutions that fit a step's layer constraints, rather than the kernel's
  * orders, says so (`constrained`, H9). A turn set on the Rotation slider says
- * how (`turnedBy`).
+ * how (`turnedBy`). An orbit's camera that a turn of Turn Model's fed — its
+ * rings, the Step pane's angles, or both (`turned`) — is that turn's,
+ * `turn_model`, saying which (`implementation-plans/pose-floor-rotation.md`,
+ * L14); one none fed is an `orbit`.
  */
 export function trackPose(
   verb: TrackedPoseVerb,
   render: DiagramCpRender,
-  { constrained = false, turnedBy }: { constrained?: boolean; turnedBy?: DiagramTurnedBy } = {}
+  {
+    constrained = false,
+    turnedBy,
+    turned,
+  }: { constrained?: boolean; turnedBy?: DiagramTurnedBy; turned?: DiagramTurnModelInput } = {}
 ): void {
   const spread = render.mode === 'folded-flat' ? render.spread : undefined;
-  const action =
-    verb === 'spread-layers' && !spread
+  const turnInput = verb === 'orbit' ? turned : undefined;
+  const action = turnInput
+    ? 'turn_model'
+    : verb === 'spread-layers' && !spread
       ? 'spread_off'
       : verb === 'flip-creases' && !(render.mode === 'crease-pattern' && creasesFlipped(render))
         ? 'flip_creases_off'
@@ -236,6 +254,7 @@ export function trackPose(
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
     ...(turnedBy && verb === 'rotate-to' ? { turnedBy } : {}),
+    ...(turnInput ? { turnInput } : {}),
   });
 }
 
@@ -423,8 +442,17 @@ export interface PoseController {
     request: LinkedPoseRequest,
     options?: { tracked?: boolean; current?: () => boolean }
   ) => Promise<void>;
-  /** The 3D view moved: capture it once it rests, if it is not where the step already is. */
-  orbit: (camera: FoldedFigureCamera, stored: FoldedFigureCamera | null) => void;
+  /**
+   * The 3D view moved: capture it once it rests, if it is not where the step
+   * already is. `turned` says what turned the model since the step's camera
+   * was stored (Turn Model's rings or fields), which counts the capture as
+   * `turn_model` rather than an `orbit`.
+   */
+  orbit: (
+    camera: FoldedFigureCamera,
+    stored: FoldedFigureCamera | null,
+    turned?: DiagramTurnModelInput
+  ) => void;
   /**
    * A drag of the 3D view began (`true`) or let go (`false`). While one is
    * held no orbit is captured, however long the view rests, so a drag that
@@ -557,16 +585,13 @@ export function createPoseController(
 ): PoseController {
   let start: StepCaptureStart | null = null;
   let orbitTimer: ReturnType<typeof setTimeout> | null = null;
-  let nextOrbit: { camera: FoldedFigureCamera; loadId: number } | null = null;
+  let nextOrbit: WaitingOrbit | null = null;
   let orbiting: Promise<void> | null = null;
   let orbitGeneration = 0;
   /** A drag of the 3D view is held: no orbit is captured until it lets go (`pressOrbit`). */
   let orbitHeld = false;
   /** The orbit being captured, and its stop: a press, a newer camera or a cancel stops it. */
-  let orbitRun: {
-    orbit: { camera: FoldedFigureCamera; loadId: number };
-    stop: AbortController;
-  } | null = null;
+  let orbitRun: { orbit: WaitingOrbit; stop: AbortController } | null = null;
   /** The simulator's saves: the one being committed, and the newest waiting for it. */
   let simulating: Promise<void> | null = null;
   let nextSave: SimulatedSave | null = null;
@@ -759,11 +784,10 @@ export function createPoseController(
     if (!committed) return { status: 'discarded' };
     options.landed?.(source);
     if (committed.changed && options.tracked !== false && request.verb !== 'layer-order') {
-      trackPose(
-        request.verb,
-        result.render,
-        options.turnedBy ? { turnedBy: options.turnedBy } : {}
-      );
+      trackPose(request.verb, result.render, {
+        ...(options.turnedBy ? { turnedBy: options.turnedBy } : {}),
+        ...(options.turned ? { turned: options.turned } : {}),
+      });
     }
     if (committed.changed && result.carry)
       trackPoseCarry('pose', result.carry.lookup, result.carry.carried);
@@ -1341,7 +1365,11 @@ export function createPoseController(
           try {
             await run(
               { verb: 'orbit', camera: next.camera },
-              { current: () => generation === orbitGeneration && !disposed, signal: stop.signal }
+              {
+                current: () => generation === orbitGeneration && !disposed,
+                signal: stop.signal,
+                ...(next.turned ? { turned: next.turned } : {}),
+              }
             );
           } finally {
             orbitRun = null;
@@ -1371,10 +1399,14 @@ export function createPoseController(
 
     editLayerOrder,
 
-    orbit(camera, stored) {
+    orbit(camera, stored, turned) {
       cancelOrbit();
       if (!stored || sameCamera(camera, stored) || disposed) return;
-      nextOrbit = { camera, loadId: useWorkspaceStore.getState().diagramLoadId };
+      nextOrbit = {
+        camera,
+        loadId: useWorkspaceStore.getState().diagramLoadId,
+        ...(turned ? { turned } : {}),
+      };
       restOrbit();
     },
 

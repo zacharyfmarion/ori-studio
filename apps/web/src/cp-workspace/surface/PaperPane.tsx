@@ -8,10 +8,10 @@ import {
   useState,
   type ReactNode,
   type Ref,
-  type PointerEvent,
 } from 'react';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
 import type { Point } from '../../lib/geometry';
+import type { PointerGesture } from '../../lib/pointerGesture';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { ptToDevicePx, type PaperStyle } from '../../lib/paper/paperStyle';
 import type { SurfaceStylePolicy } from '../../lib/paper/paperStyleResolve';
@@ -118,11 +118,7 @@ export interface ExternalPaperLayer {
 export interface PaperPaneProps<Hit> {
   externalPaper?: ExternalPaperLayer;
   /** A host gesture may consume pointer input before normal picking/panning. */
-  gesture?: {
-    down: (event: PointerEvent) => boolean;
-    move: (event: PointerEvent) => boolean;
-    end: (event: PointerEvent) => boolean;
-  };
+  gesture?: PointerGesture;
   blocked?: boolean;
   status?: ReactNode;
   ref?: Ref<CpSurfaceControls>;
