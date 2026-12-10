@@ -268,6 +268,24 @@ describe('reseatFoldStep: the move pass', () => {
     near(result.op.kind === 'refold' ? result.op.crease : undefined, 0.7, 0.25);
   });
 
+  it('moves a crease point along the old result’s crease where the old parent has none there', () => {
+    // Only the old result holds the crease along y = ¼.
+    const across: Segment = [P(0, 0.25), P(1, 0.25)];
+    const result = poses({
+      faces: [{ ring: rect(0, 0, 1, 0.25) }, { ring: rect(0, 0.25, 1, 1) }],
+      creases: [across],
+    });
+    const op: FoldOp = {
+      kind: 'unfold',
+      crease: [0.4, 0.25],
+      direction: 'valley',
+      seed: { scope: 'all' },
+    };
+    const reseated = reseat(op, { oldParent: SHEET, oldResult: result });
+    near(reseated.op.kind === 'unfold' ? reseated.op.crease : undefined, 0.7, 0.25);
+    expect(reseated).toMatchObject({ moved: 1, left: 0 });
+  });
+
   it('leaves a crease point on a crease that runs along the inserted one', () => {
     const along: Segment = [P(0.4 + 1e-7, 0), P(0.4 + 1e-7, 1)];
     const parent = poses({ faces: [{ ring: rect(0, 0, 1, 1) }], creases: [along] });
@@ -409,6 +427,28 @@ describe('reseatFoldStep: the refine pass', () => {
     near(other?.kind === 'edge' ? other.b : undefined, 0.4, 0.3);
   });
 
+  it('cuts an axiom edge by each inserted crease that crosses it, in turn', () => {
+    const left: RepeatSegment = { a: P(0.4, 0), b: P(0.4, 1) };
+    const right: RepeatSegment = { a: P(0.6, 0), b: P(0.6, 1) };
+    const parent = poses({
+      faces: [{ ring: rect(0, 0, 0.4, 1) }, { ring: rect(0.4, 0, 0.6, 1) }, { ring: rect(0.6, 0, 1, 1) }],
+      creases: [
+        [left.a, left.b],
+        [right.a, right.b],
+      ],
+    });
+    const result = reseat(axiom([0.1, 0.3], [0.9, 0.3]), {
+      inserted: [left, right],
+      newParent: parent,
+    });
+    // Cut at x = 0.4 it keeps (0.4, 0.3)–(0.9, 0.3); that, cut at x = 0.6,
+    // keeps (0.6, 0.3)–(0.9, 0.3).
+    const edge = edgeOf(result.op);
+    near(edge?.kind === 'edge' ? edge.a : undefined, 0.6, 0.3);
+    expect(edge).toMatchObject({ kind: 'edge', b: [0.9, 0.3] });
+    expect(result.cut).toBe(1);
+  });
+
   it('leaves an edge with an end on the line, one crossed where the faces are not cut, and every edge without an old result', () => {
     const touching = axiom([0.4 + 0.5 * REBASE_ON, 0.3], [0.9, 0.3]);
     expect(reseat(touching)).toMatchObject({ op: touching, cut: 0 });
@@ -453,6 +493,61 @@ describe('reseatFoldStep: the refine pass', () => {
     const order = result.op.kind === 'adjust-order' ? JSON.parse(result.op.orderJson) : undefined;
     expectRefined(order);
     expect(order.extra).toBe(1);
+  });
+
+  it('records a Collapse’s order again too, and leaves its creases', () => {
+    const creases = [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }] as const;
+    const op: FoldOp = { kind: 'collapse', creases, orderJson: JSON.stringify(BOOK_ORDER) };
+    const result = reseat(op);
+    expect(result).toMatchObject({ refined: 1, moved: 0, cut: 0 });
+    expectRefined(result.op.kind === 'collapse' ? JSON.parse(result.op.orderJson) : undefined);
+    expect(result.op.kind === 'collapse' && result.op.creases).toBe(creases);
+  });
+
+  it('cuts a face by each inserted crease that crosses it, in turn', () => {
+    // Two inserted creases on the bottom half, along x = 0.4 and y = ¼: its
+    // four parts each lie under the top half, folded down, which neither cuts.
+    const down: RepeatSegment = { a: P(0.4, 0), b: P(0.4, 0.5) };
+    const along: RepeatSegment = { a: P(0, 0.25), b: P(1, 0.25) };
+    const parent = poses({
+      faces: [{ ring: rect(0, 0, 1, 1) }],
+      creases: [
+        [down.a, down.b],
+        [along.a, along.b],
+      ],
+    });
+    const completion: FoldCompletionChoice = {
+      faces: [
+        [0.6, 0.4],
+        [0.6, 0.6],
+      ],
+      orders: [[1, 0, 1]],
+    };
+    const result = reseat(valleyMoving([0.9, 0.9]), {
+      choices: { completion },
+      inserted: [down, along],
+      newParent: parent,
+    });
+    expect(result.refined).toBe(1);
+    const refined = result.choices?.completion;
+    // The top half keeps its witness, numbered first; each bottom part is
+    // named by its middle, in the order the cuts give.
+    expect(refined?.orders).toEqual([
+      [0, 1, 1],
+      [0, 2, 1],
+      [0, 3, 1],
+      [0, 4, 1],
+    ]);
+    near(refined?.faces[0], 0.6, 0.6);
+    const parts = (refined?.faces.slice(1) ?? [])
+      .map(([x, y]) => `${x.toFixed(9)}, ${y.toFixed(9)}`)
+      .sort();
+    expect(parts).toEqual([
+      '0.200000000, 0.125000000',
+      '0.200000000, 0.375000000',
+      '0.700000000, 0.125000000',
+      '0.700000000, 0.375000000',
+    ]);
   });
 
   it('records a completion, and a pleat leg’s, again', () => {
