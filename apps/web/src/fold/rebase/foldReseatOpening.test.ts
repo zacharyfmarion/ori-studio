@@ -103,9 +103,19 @@ const STORED: FoldOp = {
 /** The op as the re-seat's earlier passes left it: another object, which the new parent is asked with. */
 const RESEATED: FoldOp = { ...STORED, moving: [0.6, 0.9] };
 
-/** Whether the inserted crease, along x = ¾, cuts a ring: vertices more than 1e-9 either side. */
-const alongThreeQuarters = (ring: readonly Point[]) =>
-  ring.some((v) => v.x > 0.75 + 1e-9) && ring.some((v) => v.x < 0.75 - 1e-9);
+/** Whether an inserted crease along x = `at` cuts a ring: vertices more than 1e-9 either side. */
+const alongX = (at: number) => (ring: readonly Point[]) =>
+  ring.some((v) => v.x > at + 1e-9) && ring.some((v) => v.x < at - 1e-9);
+const alongThreeQuarters = alongX(0.75);
+
+/** The engine's tolerance: a witness names the face it lies more than this inside (`State::face_at`). */
+const TOL = 1e-6;
+/** Whether `p` lies more than {@link TOL} inside an upright rectangle's ring. */
+const deepIn = (ring: readonly Point[], [x, y]: SheetPoint) =>
+  x > Math.min(...ring.map((v) => v.x)) + TOL &&
+  x < Math.max(...ring.map((v) => v.x)) - TOL &&
+  y > Math.min(...ring.map((v) => v.y)) + TOL &&
+  y < Math.max(...ring.map((v) => v.y)) - TOL;
 
 function reseat({
   old = OLD_ASKED,
@@ -127,10 +137,18 @@ function reseat({
   cuts?: (ring: readonly Point[]) => boolean;
 } = {}) {
   const asks: { state: number; op: unknown; choices: FoldChoices | undefined }[] = [];
+  // Named an opening, the new parent resolves it as a replay does, first
+  // finding the face of each witness; refused when one lies in none.
+  const resolves = (named: readonly FoldOpeningChoice[]) =>
+    named.every(({ upper }) =>
+      upper.every((p) => Object.values(nowFaces).some((ring) => deepIn(ring, p)))
+    );
   const engine = {
     compoundAnalysis(state: number, asked: unknown, askedChoices?: FoldChoices) {
       asks.push({ state, op: asked, choices: askedChoices });
-      return state === 1 ? old : state === 3 ? now : REFUSED;
+      if (state === 1) return old;
+      if (state !== 3) return REFUSED;
+      return !askedChoices?.opening || resolves(askedChoices.opening) ? now : REFUSED;
     },
   } as unknown as FoldEngineCompoundCalls;
   const input: FoldOpeningReseatInput = {
@@ -160,11 +178,27 @@ describe('reseatFoldOpening', () => {
         [0.625, 0.5],
       ],
     ]);
-    // The old parent asked with the op as stored, the new with the op re-seated, neither naming an opening.
+    // The old parent asked with the op as stored, the new with the op
+    // re-seated, neither naming an opening; then the new one again, naming
+    // the opening chosen, which it resolves.
     expect(result.asks).toEqual([
       { state: 1, op: STORED, choices: undefined },
       { state: 3, op: RESEATED, choices: undefined },
+      { state: 3, op: RESEATED, choices: { opening: [NEW_FLAP.openings[0]!.stored] } },
     ]);
+  });
+
+  it('raises every piece that still moves of a face it raised: both, where X leaves both in the tip', () => {
+    // Every piece stays in the tip. The left pieces alone are an offered
+    // upper block too, as kite-outside-reverse's are, but not the pieces.
+    const both = flap(0, [
+      opening(NOW, [12, 14], [13, 15, 16, 17]),
+      opening(NOW, [12, 13, 14, 15], [16, 17]),
+      opening(NOW, [12, 13], [14, 15, 16, 17]),
+    ]);
+    const result = reseat({ now: reverse([12, 13, 14, 15, 16, 17], [both]) });
+    expect(result.status).toBe('reopened');
+    expect(result.opening).toEqual([both.openings[1]!.stored]);
   });
 
   it('asks with the step’s root alone: the analysis places an axiom’s line by it', () => {
@@ -177,7 +211,11 @@ describe('reseatFoldOpening', () => {
       },
     });
     expect(result.status).toBe('reopened');
-    expect(result.asks.map(({ choices }) => choices)).toEqual([{ root }, { root }]);
+    expect(result.asks.map(({ choices }) => choices)).toEqual([
+      { root },
+      { root },
+      { root, opening: [NEW_FLAP.openings[0]!.stored] },
+    ]);
   });
 
   it('identifies the opening stored by the engine’s own witnesses where its faces alone name two', () => {
@@ -191,6 +229,18 @@ describe('reseatFoldOpening', () => {
     const kept = reseat({ old: reverse([2, 3, 4], [nested]), choices: moved });
     expect(kept).toMatchObject({ status: 'kept', why: 'unnamed' });
     expect(kept.opening).toBe(moved.opening);
+  });
+
+  it('takes the engine’s own witnesses within 1e-9 as them, and reads the faces past that', () => {
+    // As above, the faces alone name both [2, 3] and [2, 3, 4].
+    const old = reverse([2, 3, 4], [flap(0, [opening(OLD, [2, 3, 4], []), ...OLD_FLAP.openings])]);
+    const off = (d: number) => ({
+      opening: [
+        { upper: OLD_FLAP.openings[0]!.stored.upper.map(([x, y]): SheetPoint => [x + d, y - d]) },
+      ],
+    });
+    expect(reseat({ old, choices: off(1e-12) }).status).toBe('reopened');
+    expect(reseat({ old, choices: off(1e-8) })).toMatchObject({ status: 'kept', why: 'unnamed' });
   });
 
   it('identifies the opening stored by the faces its witnesses lie in, where they are no offered opening’s', () => {
@@ -346,6 +396,42 @@ describe('reseatFoldOpening', () => {
     const result = reseat({ old: crimp(OLD_ASKED), now: crimp(NEW_ASKED), stored: op, op });
     expect(result.status).toBe('reopened');
     expect(result.opening).toEqual([NEW_FLAP.openings[0]!.stored]);
+  });
+
+  it('keeps what it stores where the engine does not find the opening chosen again: a piece too thin to hold its witness', () => {
+    // X 1.5e-6 inside the right edge leaves a sliver of each band in the
+    // tip. Its centroid, the engine's witness, lies 0.75e-6 inside it, where
+    // the engine names no face; the stored witnesses still name the bands'
+    // wide pieces.
+    const w = 1.5e-6;
+    const thin: Faces = {
+      11: rect(0, 0, 0.5, 1),
+      12: rect(0.5, 0, 1 - w, 1 / 3),
+      13: rect(1 - w, 0, 1, 1 / 3),
+      14: rect(0.5, 1 / 3, 1 - w, 2 / 3),
+      15: rect(1 - w, 1 / 3, 1, 2 / 3),
+      16: rect(0.5, 2 / 3, 1 - w, 1),
+      17: rect(1 - w, 2 / 3, 1, 1),
+    };
+    const slivers = flap(0, [
+      opening(thin, [12, 13, 14, 15], [16, 17]),
+      opening(thin, [12, 13], [14, 15, 16, 17]),
+      opening(thin, [14, 15], [12, 13, 16, 17]),
+    ]);
+    const choices = { opening: [OLD_FLAP.openings[0]!.stored] };
+    const result = reseat({
+      choices,
+      now: reverse([12, 13, 14, 15, 16, 17], [slivers]),
+      nowFaces: thin,
+      cuts: alongX(1 - w),
+    });
+    expect(result).toMatchObject({ status: 'kept', why: 'unresolved' });
+    expect(result.opening).toBe(choices.opening);
+    expect(result.asks.at(-1)).toEqual({
+      state: 3,
+      op: RESEATED,
+      choices: { opening: [slivers.openings[0]!.stored] },
+    });
   });
 
   it('keeps what it stores where the engine refuses either analysis', () => {

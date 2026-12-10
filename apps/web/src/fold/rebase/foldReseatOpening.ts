@@ -37,6 +37,10 @@
  *    block is its T, of distinct flaps, every flap that opens more than one
  *    way among them; each stored by its own witnesses, in the new parent's
  *    flap order.
+ * 6. **Found again.** Asked of the new parent with those openings named,
+ *    the engine resolves them, as a replay will (`Tip::choose`). Its own
+ *    witness of a face too thin to hold it more than its tolerance inside
+ *    names no face.
  *
  * Never a guess: anything short of exactly one answer at each step keeps what
  * the step stores, and `reseatFoldStep` keeps the witnesses as its move pass
@@ -109,10 +113,21 @@ export interface FoldOpeningReseatInput {
  *   two blocks' pieces are blocks of one flap, or a flap that opens more than
  *   one way is matched by none;
  * - `same`: the openings matched store what the step stores, point for
- *   point.
+ *   point;
+ * - `unresolved`: the engine refuses the openings matched, named on the new
+ *   parent: a witness of theirs it does not find again, as in a face too
+ *   thin to hold its centroid more than its tolerance inside.
  */
 export type FoldOpeningKept =
-  'none' | 'unasked' | 'unnamed' | 'uncut' | 'flaps' | 'pieces' | 'unmatched' | 'same';
+  | 'none'
+  | 'unasked'
+  | 'unnamed'
+  | 'uncut'
+  | 'flaps'
+  | 'pieces'
+  | 'unmatched'
+  | 'same'
+  | 'unresolved';
 
 /**
  * The opening chosen again, each flap's by the engine's own witnesses; or
@@ -185,6 +200,9 @@ export function reseatFoldOpening(
     return picked ? [picked.opening.stored] : [];
   });
   if (sameOpenings(reopened, opening)) return kept('same');
+  // 6. Found again: the new parent resolves the openings chosen, as a replay will.
+  if (!askOpeningTip(engine, input.newParent.handle, op, { ...asked, opening: reopened }))
+    return kept('unresolved');
   return { status: 'reopened', opening: reopened };
 }
 
