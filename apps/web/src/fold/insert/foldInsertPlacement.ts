@@ -162,9 +162,10 @@ export interface FoldPlacementNotice {
   next: number;
   /**
    * The path's later numbered steps, by their numbers now: those an insert
-   * folds again, or those a branch leaves where they are. None where no
-   * insert is possible: the branch's sentence is then said alone, as it was
-   * before Insert.
+   * folds again, or those a branch leaves where they are. None where only
+   * turns follow, which have no number, and none where no insert is
+   * possible: the branch's sentence is then said alone, as it was before
+   * Insert.
    */
   later: readonly number[];
 }

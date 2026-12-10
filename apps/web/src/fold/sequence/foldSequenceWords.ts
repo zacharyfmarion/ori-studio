@@ -151,7 +151,8 @@ export function pendingTag(t: TFunction, placement: FoldCommitPlacement | null):
  * (`foldPlacementNotice`): where the precrease in hand goes in, the branch a
  * fold starts and the steps it leaves where they are, or — with no step being
  * folded — both. Where no insert is possible, the branch's sentence alone, as
- * before Insert.
+ * before Insert. Steps are counted and named by their numbers: where only
+ * turns follow, which have none, no step after the crease is named.
  */
 export function foldPlacementSentence(
   t: TFunction,
@@ -162,8 +163,19 @@ export function foldPlacementSentence(
   const sheet = at === 0;
   switch (notice.kind) {
     case 'insert': {
-      // A turn after it, which has no number, folds again too.
-      const count = Math.max(1, later.length);
+      if (later.length === 0) {
+        return sheet
+          ? t(
+              'panels:fold.step.insertSheetLast',
+              'You are at the flat sheet: this crease goes in as step 1.'
+            )
+          : t(
+              'panels:fold.step.insertStepLast',
+              'You are at step {{at}} of {{total}}: this crease goes in as step {{next}}.',
+              { at, total, next }
+            );
+      }
+      const count = later.length;
       return sheet
         ? t('panels:fold.step.insertSheet', {
             count,
@@ -184,6 +196,18 @@ export function foldPlacementSentence(
           });
     }
     case 'insertAny':
+      if (later.length === 0) {
+        return sheet
+          ? t(
+              'panels:fold.step.insertAnySheetLast',
+              'You are at the flat sheet: a precrease here goes in as step 1. Any other fold starts a new branch.'
+            )
+          : t(
+              'panels:fold.step.insertAnyStepLast',
+              'You are at step {{at}} of {{total}}: a precrease here goes in as step {{next}}. Any other fold starts a new branch.',
+              { at, total, next }
+            );
+      }
       return sheet
         ? t(
             'panels:fold.step.insertAnySheet',
