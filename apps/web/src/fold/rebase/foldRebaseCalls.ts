@@ -43,8 +43,11 @@ export function rebaseInsertedIn(
   return insertedOf(engine, state, op);
 }
 
-/** A step's stored points moved off the inserted creases. */
-export function rebaseReseatIn(engine: FoldEngineCalls, input: FoldReseatInput): FoldReseated {
+/** A step's stored points moved off the inserted creases, and its stored opening chosen again where they cut it. */
+export function rebaseReseatIn(
+  engine: FoldEngineCalls & FoldEngineCompoundCalls,
+  input: FoldReseatInput
+): FoldReseated {
   return reseatFoldStep(engine, input);
 }
 
@@ -58,7 +61,7 @@ export function rebaseCompareIn(
 
 /** A Repeat whose range does not hold the inserted step, recorded again on its new parent, each entry re-seated. */
 export function rebaseRecordRepeatIn(
-  engine: FoldEngineCalls,
+  engine: FoldEngineCalls & FoldEngineCompoundCalls,
   input: RepeatRecordInput
 ): RepeatRecorded {
   return recordRepeat(engine, input, (entry) => reseatFoldStep(engine, entry));

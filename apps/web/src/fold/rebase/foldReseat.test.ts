@@ -7,6 +7,7 @@ import type {
   SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
+import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import type {
   FoldPlaneFrame,
   FoldRigidMotion,
@@ -115,9 +116,15 @@ const PRECREASED = poses({
   creases: [X_CREASE],
 });
 
-/** A stub engine holding poses by handle: 1 the old parent, 2 the old result, 3 the new parent. */
+/**
+ * A stub engine holding poses by handle: 1 the old parent, 2 the old result,
+ * 3 the new parent. It refuses every analysis, so a stored opening is kept
+ * (`foldReseatOpening.test.ts` chooses one again); `asks` names the states
+ * it was asked of.
+ */
 function engineOf(states: Record<number, FoldStatePoses>) {
   const reads: number[] = [];
+  const asks: number[] = [];
   const engine = {
     poses(state: number): FoldStatePoses {
       reads.push(state);
@@ -125,8 +132,12 @@ function engineOf(states: Record<number, FoldStatePoses>) {
       if (!held) throw new Error(`unknown_state ${state}`);
       return held;
     },
-  } as unknown as FoldEngineCalls;
-  return { engine, reads };
+    compoundAnalysis(state: number) {
+      asks.push(state);
+      return { status: 'refused', refusal: { code: 'stub' }, fixes: [], faces: [], vertices: [] };
+    },
+  } as unknown as FoldEngineCalls & FoldEngineCompoundCalls;
+  return { engine, reads, asks };
 }
 
 function reseat(
@@ -148,7 +159,7 @@ function reseat(
   const states: Record<number, FoldStatePoses> = { 3: newParent };
   if (oldParent) states[1] = oldParent;
   if (oldResult) states[2] = oldResult;
-  const { engine, reads } = engineOf(states);
+  const { engine, reads, asks } = engineOf(states);
   const input: FoldReseatInput = {
     op,
     choices,
@@ -157,7 +168,7 @@ function reseat(
     oldResult: oldResult ? 2 : null,
     newParent: 3,
   };
-  return { ...reseatFoldStep(engine, input), reads };
+  return { ...reseatFoldStep(engine, input), reads, asks };
 }
 
 /** A valley along y = ½ moving the paper at `moving`: the one stored point the move pass reads. */
@@ -327,16 +338,46 @@ describe('reseatFoldStep: the move pass', () => {
     expect(result.moved).toBe(1);
   });
 
-  it('moves a witness of an opening as paper', () => {
+  it('leaves a witness of an opening to the reopen pass, and moves the paper and orders beside it as before', () => {
     const op: FoldOp = {
       kind: 'inside-reverse',
       line: { via: 'crease', at: [0.9, 0.5] },
+      moving: [0.4, 0.8],
       seed: { scope: 'all' },
     };
-    const result = reseat(op, { choices: { opening: [{ upper: [[0.4, 0.2]] }] } });
-    // The old result's bottom half, [0, 1] × [0, ½]: its larger part right of x = 0.4.
-    near(result.choices?.opening?.[0]?.upper[0], 0.7, 0.25);
-    expect(result.op).toBe(op);
+    const completion: FoldCompletionChoice = {
+      faces: [
+        [0.2, 0.25],
+        [0.2, 0.75],
+      ],
+      orders: [[0, 1, 1]],
+    };
+    const opening = [{ upper: [[0.4, 0.2]] as SheetPoint[] }];
+    const result = reseat(op, { choices: { opening, completion } });
+    // The witness stays on the crease, the same object: the analysis the
+    // reopen pass asks first is refused, so it keeps what the step stores.
+    expect(result.choices?.opening).toBe(opening);
+    expect(result.asks).toEqual([1]);
+    expect(result).toMatchObject({ moved: 1, left: 0, reopened: 0 });
+    // The paper moves as it did; the completion is refined as it is without an opening.
+    near(movingOf(result.op), 0.7, 0.75);
+    const without = reseat(op, { choices: { completion } });
+    expect(result.choices?.completion).toEqual(without.choices?.completion);
+    expect(result.refined).toBe(without.refined);
+    expect(without.asks).toEqual([]);
+  });
+
+  it('asks nothing of an opening that did not land before', () => {
+    const op: FoldOp = {
+      kind: 'outside-reverse',
+      line: { via: 'crease', at: [0.9, 0.5] },
+      seed: { scope: 'all' },
+    };
+    const opening = [{ upper: [[0.4, 0.2]] as SheetPoint[] }];
+    const result = reseat(op, { choices: { opening }, oldResult: null });
+    expect(result.choices?.opening).toBe(opening);
+    expect(result.asks).toEqual([]);
+    expect(result).toMatchObject({ moved: 0, left: 0, reopened: 0 });
   });
 
   it('leaves points that place a line, and an Import CP’s own pattern, and counts neither', () => {

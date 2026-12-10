@@ -426,9 +426,11 @@ function workerOver(calls: FoldEngineCalls, version: number): FoldSessionWorker 
     defaultPinchLength: async (state) => calls.defaultPinchLength(state),
     // Insert's refold, composed as the worker composes it (`foldRebaseCalls.ts`).
     rebaseInserted: async (state, op) => rebaseInsertedIn(calls, state, op),
-    rebaseReseat: async (input) => rebaseReseatIn(calls, input),
+    rebaseReseat: async (input) =>
+      rebaseReseatIn(calls as FoldEngineCalls & FoldEngineCompoundCalls, input),
     rebaseCompare: async (input) => rebaseCompareIn(calls, input),
-    rebaseRecordRepeat: async (input) => rebaseRecordRepeatIn(calls, input),
+    rebaseRecordRepeat: async (input) =>
+      rebaseRecordRepeatIn(calls as FoldEngineCalls & FoldEngineCompoundCalls, input),
     // In one go, as the worker's slices add up to: a test cancels nothing midway.
     rebaseRebuildRepeat: async (input) =>
       runFoldSearch(
