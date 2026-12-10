@@ -389,9 +389,10 @@ describe('the Repeat tool', () => {
     const added = useWorkspaceStore.getState().foldSequences[0]!.document.steps[2]!;
     expect(added.op?.kind).toBe('repeat');
     expect(foldTools().store.getState().tool).toBe('valley');
-    // The step added says the paper it folds (R19): every state it reads lies flat.
+    // The step added says the paper it folds (R19): every state it reads lies flat. Added
+    // after the path's tip, it is appended.
     expect(analytics.added).toEqual([
-      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }],
+      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }, 'append'],
     ]);
   });
 
@@ -445,7 +446,7 @@ describe('the Repeat tool', () => {
     });
     await until(() => analytics.added.length > 0, 'the added repeat');
     expect(analytics.added).toEqual([
-      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: '3d' }) }],
+      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: '3d' }) }, 'append'],
     ]);
   });
 
