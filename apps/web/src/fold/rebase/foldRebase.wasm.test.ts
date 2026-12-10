@@ -505,6 +505,25 @@ function openingJson(document: FoldSequenceDocument, id: string): string {
   return canonicalJson(opening);
 }
 
+/** `document` with the stored openings of steps `ids` rounded to `digits` places. */
+function withOpeningsRounded(
+  document: FoldSequenceDocument,
+  ids: readonly string[],
+  digits: number
+): FoldSequenceDocument {
+  const round = (v: number) => Number(v.toFixed(digits));
+  return {
+    ...document,
+    steps: document.steps.map((step) => {
+      if (!ids.includes(step.id) || isLockedStep(step) || !step.choices?.opening) return step;
+      const opening = step.choices.opening.map(({ upper }) => ({
+        upper: upper.map(([x, y]): SheetPoint => [round(x), round(y)]),
+      }));
+      return { ...step, choices: { ...step.choices, opening } };
+    }),
+  };
+}
+
 describe.skipIf(!existsSync(WASM))(
   'Insert chooses a stored opening again where X cut its paper',
   () => {
@@ -561,12 +580,21 @@ describe.skipIf(!existsSync(WASM))(
 
     it('leaves the opening of a reverse fold whose paper X does not cut as the file holds it', async () => {
       const e = await bridge();
-      const { document, reader } = openedFoldFixture('fold-examples/kite-outside-reverse.osf');
+      const opened = openedFoldFixture('fold-examples/kite-outside-reverse.osf');
+      const { reader } = opened;
+      // Witnesses rounded to 6 places name the same faces, but no engine
+      // gives them: chosen again, the opening would be written by the
+      // engine's own, so only the rule that X must cut its paper keeps them.
+      const steps = ['fstep-kite-outside-reverse-5', 'fstep-kite-outside-reverse-6'];
+      const document = withOpeningsRounded(opened.document, steps, 6);
+      for (const step of steps)
+        expect(openingJson(document, step)).not.toBe(openingJson(opened.document, step));
       const old = await replayed(e.port, document, reader);
+      for (const step of steps) expect(old.steps.get(step)?.status).toBe('ok');
       // The diagonal runs along the edge of the faces the outside reverse fold raises, and through neither.
       const inserted = await insertedAt(e, document, reader, old, DIAGONAL);
       expect(inserted.mismatches).toEqual([]);
-      for (const step of ['fstep-kite-outside-reverse-5', 'fstep-kite-outside-reverse-6']) {
+      for (const step of steps) {
         expect(inserted.nodes.get(step)).toMatchObject({ outcome: 'same' });
         expect(openingJson(inserted.written, step)).toBe(openingJson(document, step));
       }
