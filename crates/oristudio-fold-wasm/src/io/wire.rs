@@ -661,8 +661,9 @@ pub enum IoRefusal {
     #[error("the Layer order dialog cannot open on this import: {reason}")]
     LayerUnavailable { reason: &'static str },
     /// A Collapse's own (`collapse_*`): its stretches name no creases of the
-    /// parent, or its folded creases do not fold flat at a vertex. Points
-    /// are sheet points.
+    /// parent, a line is named two ways, a new line runs along one the
+    /// parent has, or its folded creases do not fold flat at a vertex.
+    /// Points are sheet points.
     #[error(transparent)]
     Collapse(CollapseRefusal),
 }
