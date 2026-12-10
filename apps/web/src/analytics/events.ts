@@ -105,10 +105,12 @@ export type FoldStepPlane = 'table' | 'raised';
 
 /**
  * Where a Fold step went on the path (`placement`, since 2026-12-09): after
- * its last step, as the first step of a new branch from an earlier one, or
- * put in before the next step, the steps after it folded again on top of it.
+ * its last step, or put in before the next step, the steps after it folded
+ * again on top of it. A step starts no new branch since 2026-12-10
+ * (`implementation-plans/fold-insert-step.md`, D7), so `branch`, sent for one
+ * that did until then, is sent no more.
  */
-export type FoldStepPlacement = 'append' | 'branch' | 'insert';
+export type FoldStepPlacement = 'append' | 'insert';
 
 /** How a Fold insert ended (`fold insert ended`'s `outcome`): written, or stopped before it wrote. */
 export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
@@ -1921,6 +1923,13 @@ export const ANALYTICS_EVENTS = {
    * it folded again, bucketed. Whether folders keep an insert once they see what it changes.
    */
   foldInsertEnded: 'fold insert ended',
+  /**
+   * A step in hand at a step that is not the path's tip cannot go in part way, so the tool window
+   * says so (`implementation-plans/fold-insert-step.md`, D7): its kind (`op_kind`), once each time a
+   * step on screen and a kind meet. Whether folders reach for folds part way through, now that no
+   * step starts a new branch.
+   */
+  foldStepBlocked: 'fold step blocked',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */
   foldMarkAdded: 'fold mark added',
   /** The Paper pane's sheet changed: which setting, and the sheet's shape and starting side after it. */

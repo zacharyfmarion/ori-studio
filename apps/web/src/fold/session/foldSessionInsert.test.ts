@@ -599,6 +599,9 @@ describe('insertStep: stopped before it writes', () => {
     expect((await inserting).status).toBe('inserted');
     // The step it would not commit is let go.
     expect(t.engine().trail(answer.state)).toBeUndefined();
+    // Free again: a commit at the path's tip is made (D7: only there).
+    t.source.set({ reader: readerOn(t.snapshot().sequence!, t.snapshot().activePath.at(-1)!) });
+    await settle();
     expect((await t.session.commitStep(valleyAt(0.9))).status).toBe('committed');
   });
 
@@ -795,7 +798,8 @@ describe('insertStep: the store told an insert is busy', () => {
   });
 
   it('says nothing when it cannot start beside a commit, nor when another insert asks while it runs', async () => {
-    const t = setup();
+    // A commit is made at the path's tip (D7).
+    const t = setup({ cursor: 'c' });
     t.session.retain();
     await settle();
     // A commit waiting on the engine.

@@ -9,7 +9,7 @@ import type { FoldRebaseNode } from '../document/foldRebase';
 import { foldedLineOf, squashPocketsOf } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineOp, FoldReport } from '../engine/foldEngineWire';
-import type { FoldCommitPlacement } from '../insert/foldInsertPlacement';
+import type { FoldPlacement } from '../insert/foldInsertPlacement';
 import { useFoldInsert, type FoldInsertBinding } from '../insert/useFoldInsert';
 import { useFoldSessionState } from '../session/useFoldSession';
 import {
@@ -36,10 +36,10 @@ export interface FoldSequencePending {
   report: FoldReport | null;
   /**
    * Where committing it puts it (`foldCommitPlacement`): after the path's tip,
-   * in before the next step on the path, or on a new branch. Null for a step
-   * rebuilt in place — an unfold's, a repeat's — which starts nothing.
+   * or in before the next step on the path — or nowhere, and why. Null for a
+   * step rebuilt in place — an unfold's, a repeat's — which adds nothing.
    */
-  placement: FoldCommitPlacement | null;
+  placement: FoldPlacement | null;
 }
 
 /** The sequence on screen as the strip, the Step pane and the Diagram's From Fold… read it. */
@@ -58,7 +58,7 @@ export interface FoldSequenceView {
   words: readonly FoldSentenceStep[];
   /** The step on screen, by entry index. */
   cursor: number;
-  /** Where a commit goes, the Insert | New branch row and an insert under way (`useFoldInsert`). */
+  /** Where a commit goes and why it cannot, and an insert under way (`useFoldInsert`). */
   insert: FoldInsertBinding;
   /**
    * While an insert is under way (`insert.busy`): the steps its refold has
@@ -159,7 +159,7 @@ export function useFoldSequenceView(): FoldSequenceView {
       frame: pendingFrame,
       report,
       // Where a commit goes, as the window and the Step pane say it (`useFoldInsert`).
-      placement: placementOf(placement.placement),
+      placement: placementOf(placement),
     };
   }, [pendingStep, frames, sides, cursor, pendingFrame, entries, placement]);
 
@@ -181,8 +181,8 @@ export function useFoldSequenceView(): FoldSequenceView {
 }
 
 /** A commit's placement as the pending step carries it: a rebuild replaces its step, and goes nowhere new. */
-function placementOf(placement: FoldCommitPlacement): FoldCommitPlacement | null {
-  return placement === 'replace' ? null : placement;
+function placementOf(placement: FoldPlacement | null): FoldPlacement | null {
+  return placement?.placement === 'replace' ? null : placement;
 }
 
 type AnsweredPendingStep = Extract<FoldPendingStep, { status: 'landed' | 'refused' }>;

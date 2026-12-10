@@ -3203,6 +3203,13 @@ export interface FoldSliceActions {
     expect: string,
     loadId: number
   ) => boolean;
+  /**
+   * A Repeat's operations as a step each, after `parent`, as one undo step,
+   * the cursor moved onto the last. The last step's id, or null — nothing
+   * written — when the sequences were replaced since `loadId`, the cursor is
+   * not `parent`, or `parent` is not the active path's tip: no step starts a
+   * branch (`implementation-plans/fold-insert-step.md`, D7).
+   */
   commitFoldSteps: (
     parent: string | null,
     entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[],

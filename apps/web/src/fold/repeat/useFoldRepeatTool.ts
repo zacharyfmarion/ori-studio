@@ -16,7 +16,7 @@ import {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
-import { foldAddedPlacement } from '../insert/foldInsertPlacement';
+import { foldAddedPlacement, foldPlacementOf } from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
@@ -666,6 +666,10 @@ export function useFoldRepeatTool(
     }
   };
 
+  /** Where a commit of `op` goes from the step on screen, as the session and the tools stand now. */
+  const placementNow = (op: FoldRepeatOp) =>
+    foldPlacementOf(foldSession().store.getState(), foldTools().store.getState(), op);
+
   const commit = async () => {
     if (busy || error || result?.status !== 'ready' || !range || !cursorId || !parent?.path) return;
     const op = result.op;
@@ -681,7 +685,9 @@ export function useFoldRepeatTool(
     if (pending.status !== 'landed' || canonicalJson(pending.request.op) !== canonicalJson(op))
       return;
     const individual = tools.repeatIndividual;
-    // Where the repeat goes on the path, read before the commit moves the cursor onto it.
+    // Where the repeat goes on the path, read before the commit moves the cursor onto it: nowhere,
+    // anywhere but the path's tip, for a repeat that cannot go in part way (D7) — the window says why.
+    if (placementNow(op).placement === 'blocked') return;
     const placement = foldAddedPlacement(now);
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
     const source: RepeatAxisSource =
@@ -888,6 +894,8 @@ export function useFoldRepeatTool(
         return true;
       }
       if (result?.status === 'ready') {
+        // Nowhere to add it from the step on screen (D7): Enter adds nothing, and the window says why.
+        if (placementNow(result.op).placement === 'blocked') return false;
         void commit();
         return true;
       }

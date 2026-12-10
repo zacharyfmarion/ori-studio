@@ -270,6 +270,19 @@ export function selectFoldActivePath(snapshot: FoldSessionSnapshot): readonly st
   return snapshot.activePath;
 }
 
+/**
+ * Whether the step on screen is the active path's tip — the flat sheet of a
+ * sequence with no steps is — the one place a step is committed after
+ * (`implementation-plans/fold-insert-step.md`, D7). Anywhere else a step
+ * goes in before the next one, or not at all.
+ */
+export function selectFoldCursorAtTip({
+  activePath,
+  cursor,
+}: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>): boolean {
+  return cursor === (activePath.at(-1) ?? null);
+}
+
 // ---------------------------------------------------------------------------
 // Derivation
 

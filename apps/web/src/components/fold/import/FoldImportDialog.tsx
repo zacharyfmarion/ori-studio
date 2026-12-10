@@ -5,7 +5,10 @@ import { dragCarriesFiles } from '../../../lib/fileDrop';
 import { pickedFileFromFile, type PickedFile } from '../../../platform/fileService';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { useFoldSessionState } from '../../../fold/session/useFoldSession';
-import type { FoldSessionSnapshot } from '../../../fold/session/foldSessionState';
+import {
+  selectFoldCursorAtTip,
+  type FoldSessionSnapshot,
+} from '../../../fold/session/foldSessionState';
 import type { FoldImportFlowState, FoldImportRequest } from '../../../fold/io/foldImportFlow';
 import { foldImportFileOrder, foldImportFileRequest } from '../../../fold/io/foldImportFiles';
 import type { FoldImportQueueState, FoldImportVia } from '../../../fold/io/foldImportQueue';
@@ -49,6 +52,13 @@ function placement(
       'Starts the sequence on the crease pattern’s sheet, folded along its creases. Use it when a state can’t be reached one fold at a time.'
     );
   }
+  // An import's step is added after the path's tip, never part way through (fold-insert-step D7).
+  if (!selectFoldCursorAtTip(snapshot)) {
+    return t(
+      'dialogs:foldImport.placement.notAtTip',
+      'A crease pattern is added after the last step, never part way through: go to the last step to import one.'
+    );
+  }
   const byId = new Map(steps.map((node) => [node.id, node]));
   let number = 0;
   for (const id of snapshot.activePath) {
@@ -57,7 +67,6 @@ function placement(
     if (id === snapshot.cursor) break;
   }
   const at = snapshot.cursor === null ? 0 : number;
-  const branches = snapshot.cursor !== (snapshot.activePath.at(-1) ?? null);
   const where =
     at === 0
       ? t(
@@ -69,10 +78,7 @@ function placement(
           'Adds a step after step {{number}}, its folded state computed from the creases.',
           { number: at }
         );
-  const branch = branches
-    ? ` ${t('dialogs:foldImport.placement.branch', 'It starts a new branch.')}`
-    : '';
-  return `${where}${branch} ${t(
+  return `${where} ${t(
     'dialogs:foldImport.placement.why',
     'Use it when the next state can’t be reached one fold at a time.'
   )}`;

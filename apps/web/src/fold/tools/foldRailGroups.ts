@@ -11,6 +11,8 @@
  */
 import type { TFunction } from 'i18next';
 import type { TurnKind } from '../../lib/steps/turn';
+import { foldToolOnlyAtTip } from '../insert/foldInsertPlacement';
+import { foldNotAtTipHint } from '../insert/foldInsertWords';
 import type { FoldVertexLines } from './vertex/vertexInputs';
 import {
   FOLD_LINE_MODES,
@@ -56,6 +58,14 @@ export interface FoldToolsView {
   placed?: boolean;
   /** A fold that stands is located (`locatesFoldThatStands`): its crease is made already, so Precrease is greyed out. */
   standing?: boolean;
+  /**
+   * False where the step on screen is not the active path's tip: the verbs
+   * whose step can never go in part way are greyed out (`foldToolOnlyAtTip`,
+   * D7). At the tip unless it says otherwise.
+   */
+  atTip?: boolean;
+  /** The tool in hand rebuilds a saved step in place, from its parent: it stays offered wherever that is. */
+  rebuilding?: FoldToolId | null;
 }
 
 /** The calls the rail and the tool sheet make; the store binds them. */
@@ -153,6 +163,11 @@ export function foldRailGroups(
   // The flat sheet has no step to return from, nor one to repeat, nor layers to order.
   const sequenceReason =
     locked ?? (view.atSheet ? t('panels:fold.return.empty', 'Fold a step first.') : null);
+  // Anywhere but the path's tip, a step that can never go in part way is not offered (D7):
+  // a turn, and a tool held for one such step — but the one in hand to rebuild a step in place.
+  const notAtTip = view.atTip === false ? foldNotAtTipHint(t) : null;
+  const atTipOnly = (id: FoldToolId, reason: string | null): string | null =>
+    reason ?? (foldToolOnlyAtTip(id) && view.rebuilding !== id ? notAtTip : null);
 
   const lineMode = (id: FoldLineModeId): FoldRailItem => ({
     id,
@@ -168,16 +183,16 @@ export function foldRailGroups(
     select: () => verbs.selectLineMode(id),
   });
 
-  const verb = (id: FoldModelVerbId): FoldRailItem => ({
+  const verb = (id: FoldModelVerbId, reason = locked ?? notAtTip): FoldRailItem => ({
     id,
     kind: 'verb',
     label: foldModelVerbLabel(t, id),
     description: foldModelVerbDescription(t, id),
-    reason: locked,
+    reason,
     shortcut: FOLD_MODEL_VERB_SHORTCUTS[id],
     // Done at once and gone: never the thing in hand.
     active: false,
-    available: locked === null,
+    available: reason === null,
     select: () => verbs.turn(FOLD_MODEL_TURNS[id]),
   });
 
@@ -197,12 +212,12 @@ export function foldRailGroups(
       'model',
       [
         verb('turn-over'),
-        tool('rotate'),
-        tool('adjust-order', sequenceReason),
-        tool('collapse', sequenceReason),
+        tool('rotate', atTipOnly('rotate', locked)),
+        tool('adjust-order', atTipOnly('adjust-order', sequenceReason)),
+        tool('collapse', atTipOnly('collapse', sequenceReason)),
       ],
     ],
-    ['sequence', FOLD_SEQUENCE_TOOLS.map((id) => tool(id, sequenceReason))],
+    ['sequence', FOLD_SEQUENCE_TOOLS.map((id) => tool(id, atTipOnly(id, sequenceReason)))],
   ];
   return groups.map(([id, items]) => ({
     id,

@@ -30,15 +30,25 @@ function landed(spatial: boolean): FoldSessionNode {
   return { ...FOLD_PENDING_NODE, status: 'ok', state: { generation: 1, id: 1 }, summary };
 }
 
-/** The session with step `a` on screen, landed 3D or flat. */
-function onStep(spatial: boolean) {
+/** The session with step `a` on screen, landed 3D or flat: the path's tip, unless `b` follows it. */
+function onStep(spatial: boolean, followed = false) {
   held.snapshot = {
-    sequence: sequenceOf([step('a', null, valleyAt(0.5))]),
+    sequence: sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      ...(followed ? [step('b', 'a', valleyAt(0.25))] : []),
+    ]),
+    activePath: followed ? ['a', 'b'] : ['a'],
     cursor: 'a',
     sheet: landed(false),
-    nodes: new Map([['a', landed(spatial)]]),
+    nodes: new Map([
+      ['a', landed(spatial)],
+      ['b', landed(false)],
+    ]),
   };
 }
+
+const NOT_AT_TIP =
+  'Only a precrease can go in part way through. Go to the last step to add this step.';
 
 afterEach(() => {
   toasts.info.mockReset();
@@ -105,9 +115,56 @@ describe('selectFoldTool', () => {
   it('takes what it is told about the step on screen, and says why through what it is handed', () => {
     const refused = vi.fn();
     const tools = { selectTool: vi.fn() };
-    expect(selectFoldTool(tools, 'collapse', { placed: true, t, refused })).toBe(false);
+    expect(selectFoldTool(tools, 'collapse', { placed: true, atTip: true, t, refused })).toBe(
+      false
+    );
     expect(refused).toHaveBeenCalledExactlyOnceWith(NEEDS_FLAT);
-    expect(selectFoldTool(tools, 'collapse', { placed: false, t, refused })).toBe(true);
+    expect(selectFoldTool(tools, 'collapse', { placed: false, atTip: true, t, refused })).toBe(
+      true
+    );
     expect(tools.selectTool).toHaveBeenCalledExactlyOnceWith('collapse');
+    refused.mockReset();
+    expect(selectFoldTool(tools, 'collapse', { placed: false, atTip: false, t, refused })).toBe(
+      false
+    );
+    expect(refused).toHaveBeenCalledExactlyOnceWith(NOT_AT_TIP);
+  });
+});
+
+describe('selectFoldTool at a step that is not the tip (fold-insert-step D7)', () => {
+  it('takes no tool held for a step that never goes in part way, saying why, and leaves the tool in hand', () => {
+    onStep(false, true);
+    const tools = createFoldTools();
+    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'] as const) {
+      expect(selectFoldTool(tools, id)).toBe(false);
+      expect(tools.store.getState().tool).toBe('valley');
+    }
+    expect(toasts.info).toHaveBeenCalledTimes(4);
+    expect(toasts.info).toHaveBeenLastCalledWith(NOT_AT_TIP);
+  });
+
+  it('takes a fold’s tool, whose kind can make a precrease, and Repeat, whose window says what it can repeat', () => {
+    onStep(false, true);
+    const tools = createFoldTools();
+    for (const id of ['mountain', 'precrease', 'squash', 'repeat'] as const) {
+      expect(selectFoldTool(tools, id)).toBe(true);
+      expect(tools.store.getState().tool).toBe(id);
+    }
+    expect(toasts.info).not.toHaveBeenCalled();
+  });
+
+  it('takes the tool a saved step is rebuilt with in place, which replaces its step and adds none', () => {
+    onStep(false, true);
+    const tools = createFoldTools();
+    tools.store.setState({
+      rebuild: {
+        tool: 'unfold-to',
+        id: 'b',
+        parent: 'a',
+        expected: { kind: 'unfold-to' } as never,
+      },
+    });
+    expect(selectFoldTool(tools, 'unfold-to')).toBe(true);
+    expect(toasts.info).not.toHaveBeenCalled();
   });
 });

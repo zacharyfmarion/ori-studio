@@ -1,31 +1,52 @@
 /**
  * An insert in the Fold tool window (`implementation-plans/fold-insert-step.md`,
- * "Interaction" 2–5): the Precrease tool's Insert | New branch row, and what
- * the window's dock says while an insert runs — the commit counting the later
- * steps as they fold again, a spinner beside it, Cancel going back to the
- * preview; then the review's sentences, a warning, over Cancel and Insert
- * anyway.
+ * "Interaction" 2–5, D7): what the window's dock says where a step cannot be
+ * made from the step on screen, and while an insert runs.
  *
- * The row stays where it is while an insert runs, held still, so nothing in
- * the window moves under the folder; so do the controls that make the crease
- * — its kind, its moving side, its layers, its extent and its line mode —
+ * - **Blocked.** A step that cannot go in part way, made from a step that is
+ *   not the path's tip — or anything under a newer build's step, or in a
+ *   read-only sequence — cannot be made there: the commit is disabled and the
+ *   refusal slot says why, a warning. A fold that can be made at the path's
+ *   tip offers Go to last step, which puts the cursor there.
+ * - **Running.** The commit counts the later steps as they fold again, a
+ *   spinner beside it, Cancel going back to the preview; then the review's
+ *   sentences, a warning, over Cancel and Insert anyway.
+ *
+ * The controls that make the crease — its kind, its moving side, its layers,
+ * its extent and its line mode — are held still while an insert runs,
  * because the insert writes the crease it took when it began, and the window
- * must never show another. The review's buttons are the footer's,
- * not the notice's, so the dock never shows two Cancels; and neither the
- * busy commit nor Insert anyway names a key: Enter does nothing while an
- * insert runs, and Insert anyway takes a click (D3).
+ * must never show another. The review's buttons are the footer's, not the
+ * notice's, so the dock never shows two Cancels; and neither the busy commit
+ * nor Insert anyway names a key: Enter does nothing while an insert runs,
+ * and Insert anyway takes a click (D3).
  *
  * Pure: words in, the window's model out.
  */
 import type { TFunction } from 'i18next';
+import type { FoldOpKind } from '../document/foldSequenceDocument';
 import type { FoldInsertProgress } from '../session/foldSessionInsert';
 import type { FoldToolWindowModel, FoldWindowButton } from '../tools/foldToolWindow';
-import type { FoldKindChoice } from '../tools/reverse/reverseToolWindow';
-import type { FoldInsertChoice } from './foldInsertPlacement';
-import { foldInsertAnywayLabel, foldRefoldingLabel } from './foldInsertWords';
+import type { FoldBlockedReason } from './foldInsertPlacement';
+import { foldBlockedNotice, foldInsertAnywayLabel, foldRefoldingLabel } from './foldInsertWords';
 
 /** The review's notice, by its code: what the dock and its tests find it by. */
 export const FOLD_INSERT_REVIEW = 'insert_review';
+
+/** A blocked step's notice, by its code and reason (`insert_blocked_not_insertable`, …). */
+export const foldBlockedCode = (reason: FoldBlockedReason): string => `insert_blocked_${reason}`;
+
+/** Why the step in hand cannot be made from the step on screen, as the window says it. */
+export interface FoldInsertBlocked {
+  readonly reason: FoldBlockedReason;
+  /** The kind of step it is: a Repeat's words say what it repeats. */
+  readonly kind: FoldOpKind;
+  /**
+   * Go to last step: the cursor onto the active path's tip, where the step
+   * can be made. Null where it could not be made there either — under a
+   * newer build's step, or in a read-only sequence.
+   */
+  readonly toTip: (() => void) | null;
+}
 
 /** What the tool window shows of an insert (`useFoldInsert`'s binding, as far as the window reads it). */
 export interface FoldInsertWindowView {
@@ -41,52 +62,12 @@ export interface FoldInsertWindowView {
   total: number;
   /** The review's words, once the refold asks; null while no review waits. */
   review: string | null;
+  /** Why the step in hand cannot be made here; null where it can, or the tool makes no step. */
+  blocked: FoldInsertBlocked | null;
   /** Insert anyway: write the insert the review asks about. */
   confirm: () => void;
   /** Stop the insert and go back to the preview; false when none runs. */
   cancel: () => boolean;
-}
-
-/**
- * Where a precrease goes, in a row above Cancel and the commit: in before the
- * next step, or on a branch of its own, `value` chosen. Its name is the
- * row's, with no heading over it; the window holds it still while an insert
- * runs ({@link foldInsertWindow}).
- */
-export function foldInsertChoice(
-  t: TFunction,
-  value: FoldInsertChoice,
-  set: (choice: FoldInsertChoice) => void
-): FoldKindChoice<FoldInsertChoice> {
-  return {
-    label: t('tools:fold.window.placementLabel', 'Where the crease goes'),
-    value,
-    options: [
-      {
-        value: 'insert',
-        short: t('tools:fold.window.placementInsert', 'Insert'),
-        label: t(
-          'tools:fold.window.placementInsertTip',
-          'The crease goes in before the next step, and the steps after it fold again on top of it.'
-        ),
-        disabled: false,
-        reason: null,
-      },
-      {
-        value: 'branch',
-        short: t('tools:fold.window.placementBranch', 'New branch'),
-        label: t(
-          'tools:fold.window.placementBranchTip',
-          'The crease starts a new branch here. The steps after it stay on the branch they are on.'
-        ),
-        disabled: false,
-        reason: null,
-      },
-    ],
-    disabled: false,
-    note: null,
-    set,
-  };
 }
 
 const NOTHING = () => undefined;
@@ -107,24 +88,65 @@ function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
 }
 
 /**
- * The tool window while an insert runs: `model` as the tool in hand words
- * it, its dock taken over. Refolding — and while the insert waits to start,
- * at 0 of every step it will fold — the commit reads "Refolding 3 of 19",
- * busy and taking no click; in review, the refusal slot holds the review's
- * words, a warning with no title and no buttons of its own, and the commit
- * reads Insert anyway. Cancel stops the insert either way. The row, where
- * the window has one, stays, held still, as do the controls that make the
- * crease. With no insert under way, or no window, `model` as it is.
+ * `model` for a step that cannot be made here: the refusal slot says why, a
+ * warning in place of anything the engine said — the step could not be made
+ * here whatever it answered — with Go to last step where the step can be
+ * made there; the commit is disabled, its label kept, so nothing moves.
+ */
+function blockedWindow(
+  t: TFunction,
+  model: FoldToolWindowModel,
+  blocked: FoldInsertBlocked
+): FoldToolWindowModel {
+  const { title, text } = foldBlockedNotice(t, blocked.reason, blocked.kind === 'repeat');
+  const { toTip } = blocked;
+  return {
+    ...model,
+    refusal: {
+      code: foldBlockedCode(blocked.reason),
+      tone: 'warning',
+      title,
+      text,
+      actions: toTip
+        ? [
+            {
+              id: 'go-to-last-step',
+              label: t('tools:fold.window.toLastStep', 'Go to last step'),
+              run: toTip,
+            },
+          ]
+        : [],
+    },
+    held: false,
+    // The commit keeps its label, so nothing moves, and takes no click.
+    footer: model.footer && {
+      ...model.footer,
+      commit: { ...model.footer.commit, disabled: true, busy: false, run: () => undefined },
+    },
+  };
+}
+
+/**
+ * The tool window as Insert leaves it: `model` as the tool in hand words it,
+ * with no insert under way and nothing in the way. A step that cannot be
+ * made here disables the commit and says why ({@link blockedWindow}). While
+ * an insert runs, the dock is taken over. Refolding — and while the insert
+ * waits to start, at 0 of every step it will fold — the commit reads
+ * "Refolding 3 of 19", busy and taking no click; in review, the refusal slot
+ * holds the review's words, a warning with no title and no buttons of its
+ * own, and the commit reads Insert anyway. Cancel stops the insert either
+ * way. The controls that make the crease are held still. With no window,
+ * none.
  */
 export function foldInsertWindow(
   t: TFunction,
   shown: FoldToolWindowModel | null,
   view: FoldInsertWindowView
 ): FoldToolWindowModel | null {
-  if (!view.busy || !shown) return shown;
+  if (!shown) return null;
+  if (!view.busy) return view.blocked ? blockedWindow(t, shown, view.blocked) : shown;
   const model = heldStill(shown);
   const { insert } = view;
-  const placement = model.footer?.placement;
   const cancel: FoldWindowButton = {
     label: t('tools:fold.window.cancel', 'Cancel'),
     shortcut: 'viewport.cancel',
@@ -133,7 +155,6 @@ export function foldInsertWindow(
   };
   const footer = (commit: FoldWindowButton): FoldToolWindowModel['footer'] => ({
     ...(model.footer?.aside ? { aside: model.footer.aside } : {}),
-    ...(placement ? { placement: { ...placement, disabled: true } } : {}),
     cancel,
     commit,
   });

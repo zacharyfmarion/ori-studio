@@ -35,15 +35,15 @@ export interface FoldStepPaneModel {
  * The Step pane of the sequence on screen (plan D14): the step at the cursor
  * in the words the strip uses, the engine's summary of it — its layers, its
  * crease counts and what it changed — the step a tool is folding, where a
- * step folded here would go (in before the next step, or on a new branch),
- * and a broken step's way out (its Delete, as the catalog words it).
+ * step folded here would go — in before the next step, or nowhere, and why
+ * (`implementation-plans/fold-insert-step.md`, D7) — and a broken step's way
+ * out (its Delete, as the catalog words it).
  */
 export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   const { t } = useTranslation();
   const { document, entries, frames, words, cursor, pending, readOnly } = view;
-  // The Insert | New branch row's choice, where a precrease can go in: with no step being folded,
-  // New branch chosen is what every fold here does.
-  const precrease = view.insert.choice?.value ?? null;
+  // Where a precrease would go: what the pane says with no step being folded.
+  const { precrease } = view.insert;
   // How many steps an insert here folds again: the number the commit counts to while they refold.
   const refolds = view.insert.total;
   const entry = entries[cursor];
@@ -101,6 +101,7 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
         pending: pending ? pending.placement : undefined,
         precrease,
         refolds,
+        repeat: pending?.op.kind === 'repeat',
       }),
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled

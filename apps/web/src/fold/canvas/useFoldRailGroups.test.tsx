@@ -36,16 +36,26 @@ function landed(spatial: boolean): FoldSessionNode {
   return { ...FOLD_PENDING_NODE, status: 'ok', state: { generation: 1, id: 1 }, summary };
 }
 
-/** The session with step `a` on screen, landed 3D or flat. */
-function onStep(spatial: boolean) {
+/** The session with step `a` on screen, landed 3D or flat: the path's tip, unless `b` follows it. */
+function onStep(spatial: boolean, followed = false) {
   return {
     readOnly: false,
-    sequence: sequenceOf([step('a', null, valleyAt(0.5))]),
+    sequence: sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      ...(followed ? [step('b', 'a', valleyAt(0.25))] : []),
+    ]),
+    activePath: followed ? ['a', 'b'] : ['a'],
     cursor: 'a',
     sheet: landed(false),
-    nodes: new Map([['a', landed(spatial)]]),
+    nodes: new Map([
+      ['a', landed(spatial)],
+      ['b', landed(false)],
+    ]),
   };
 }
+
+const NOT_AT_TIP =
+  'Only a precrease can go in part way through. Go to the last step to add this step.';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -138,5 +148,24 @@ describe('useFoldRailGroups on a 3D state', () => {
     act(() => tools.clear());
     expect(item('precrease')).toMatchObject({ available: true, reason: null });
     act(() => tools.selectLineMode('free'));
+  });
+});
+
+describe('useFoldRailGroups at a step that is not the tip (fold-insert-step D7)', () => {
+  it('greys out the tools held for a step that never goes in part way, saying why, and offers them at the tip', () => {
+    act(() => session.setState(onStep(false, true)));
+    act(() => root.render(<Probe />));
+    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'])
+      expect(item(id)).toMatchObject({ available: false, reason: NOT_AT_TIP });
+    // A fold's tool can make a precrease, and Repeat can repeat precreases: their windows say the rest.
+    for (const id of ['valley', 'mountain', 'precrease', 'squash', 'repeat'])
+      expect(item(id)).toMatchObject({ available: true, reason: null });
+    act(() => item('unfold-to').select());
+    expect(foldTools().store.getState().tool).toBe('valley');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(NOT_AT_TIP);
+    // At the tip, they are offered again.
+    act(() => session.setState({ ...onStep(false, true), cursor: 'b' }));
+    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'])
+      expect(item(id)).toMatchObject({ available: true, reason: null });
   });
 });

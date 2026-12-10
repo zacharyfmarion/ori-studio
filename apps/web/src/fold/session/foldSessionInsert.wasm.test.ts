@@ -131,11 +131,13 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       const [c, ...others] = childrenIn(b);
       if (!c || others.length > 0) throw new Error(`${b} has no one child`);
 
-      // The fork: a second branch at B, newer than C's, then the file's branch on screen again.
+      // The fork: a second branch at B, newer than C's, as a file holds one — no commit starts a
+      // branch any more (fold-insert-step D7) — then the file's branch on screen again.
       expect(store().moveFoldCursor(b)).toBe(true);
-      const turned = await replayedAfter(session, () => session.commitStep(TURN_OVER));
-      if (turned.status !== 'committed') throw new Error(JSON.stringify(turned));
-      const d = turned.stepId;
+      const d = await replayedAfter(session, () =>
+        store().commitFoldStep({ parent: b, op: TURN_OVER }, { loadId: store().foldLoadId })
+      );
+      if (d === null) throw new Error('no fork');
       expect(childrenIn(b)).toEqual([c, d]);
       expect(store().moveFoldCursor(reader.cursor)).toBe(true);
       expect(store().moveFoldCursor(b)).toBe(true);

@@ -8,6 +8,7 @@ import type { FoldAdjustOrderOpening } from '../engine/foldEngineIoWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
 import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldImportView } from '../io/foldImportLayerOrder';
+import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { foldTools, type FoldToolState } from '../tools/foldToolState';
 import { foldAdjustOrderChosen, foldAdjustOrderRequest } from './adjustOrderRequest';
@@ -107,6 +108,8 @@ export function useFoldAdjustOrderTool(
 
   const open = useCallback((): boolean => {
     if (!active || !handle || !ready || busy || session.readOnly || asking.current) return false;
+    // Anywhere but the path's tip an order step cannot go in (D7): the window says why.
+    if (!selectFoldCursorAtTip(foldSession().store.getState())) return false;
     const parent = handle;
     const asked = new AbortController();
     asking.current = asked;

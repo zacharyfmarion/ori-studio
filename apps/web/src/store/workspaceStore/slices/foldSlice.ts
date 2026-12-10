@@ -1,4 +1,4 @@
-import { withFoldCursor } from '../../../fold/document/foldReaderState';
+import { foldReaderAtTip, withFoldCursor } from '../../../fold/document/foldReaderState';
 import {
   createFoldSequence,
   type FoldOpKind,
@@ -148,16 +148,20 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
     },
 
     commitFoldSteps: (parent, entries, loadId) => {
-      if (outlived(loadId) || get().foldReader?.cursor !== parent) return null;
+      const shown = shownFoldSequence(get());
+      const reader = get().foldReader;
+      // Only at the active path's tip: no step starts a branch (`implementation-plans/fold-insert-step.md`, D7).
+      if (outlived(loadId) || !shown || reader?.cursor !== parent) return null;
+      if (!foldReaderAtTip(shown.document, reader)) return null;
       let id: string | null = null;
       const next = commitShown('Repeat on the other side', (document) => {
         const result = foldEdits.appendFoldSteps(document, parent, entries);
         id = result?.id ?? null;
         return result?.document ?? document;
       });
-      const reader = get().foldReader;
-      if (!next?.[0] || !id || !reader) return null;
-      set({ foldReader: withFoldCursor(reader, next[0].document, id) });
+      const after = get().foldReader;
+      if (!next?.[0] || !id || !after) return null;
+      set({ foldReader: withFoldCursor(after, next[0].document, id) });
       return id;
     },
 

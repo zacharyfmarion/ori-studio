@@ -90,16 +90,22 @@ afterEach(() => {
   app.session = null;
 });
 
-/** sheet → a → b, with c a branch beside b, the reader on c. */
+/**
+ * sheet → a → b, with c a branch beside b, the reader on c: a branch as a file
+ * holds one, written straight to the sequence — no commit starts a branch any
+ * more (`implementation-plans/fold-insert-step.md`, D7).
+ */
 async function foldBranches() {
   const a = await app.session!.commitStep(valleyAt(0.5));
   const b = await app.session!.commitStep(valleyAt(0.25));
   if (a.status !== 'committed' || b.status !== 'committed') throw new Error('not committed');
-  state().moveFoldCursor(a.stepId);
-  const c = await app.session!.commitStep(valleyAt(0.75));
-  if (c.status !== 'committed') throw new Error('not committed');
+  const c = state().commitFoldStep(
+    { parent: a.stepId, op: valleyAt(0.75) },
+    { loadId: state().foldLoadId }
+  );
+  if (c === null) throw new Error('not committed');
   await settle();
-  return { a: a.stepId, b: b.stepId, c: c.stepId };
+  return { a: a.stepId, b: b.stepId, c };
 }
 
 describe('Fold’s keys', () => {

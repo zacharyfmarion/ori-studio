@@ -176,16 +176,24 @@ describe('running the verbs', () => {
     expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'append']]);
   });
 
-  it('counts a turn from a step before the path’s tip as the first step of a branch', async () => {
+  it('adds no turn from a step before the path’s tip, and says why (fold-insert-step D7)', async () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
     state().moveFoldCursor(shownSteps()[0]!.id);
     await settle();
     analytics.trackFoldStepAdded.mockClear();
-    expect(runFoldMenuVerb(t, { kind: 'command', id: 'turn-over' })).toBe(true);
+    const refused = vi.fn();
+    for (const id of ['turn-over', 'rotate', 'unfold-last', 'unfold-to', 'import-cp'] as const)
+      expect(runFoldMenuVerb(t, { kind: 'command', id }, refused)).toBe(false);
     await settle();
-    expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'branch']]);
+    expect(refused).toHaveBeenCalledTimes(5);
+    expect(refused).toHaveBeenLastCalledWith(
+      'Only a precrease can go in part way through. Go to the last step to add this step.'
+    );
+    expect(shownSteps()).toHaveLength(2);
+    expect(analytics.trackFoldStepAdded).not.toHaveBeenCalled();
+    expect(menu.handleMenuAction).not.toHaveBeenCalled();
   });
 
   it('deletes the step on screen and what follows, and nothing at the sheet', async () => {
@@ -248,30 +256,53 @@ describe('running the verbs', () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
-    const [first] = shownSteps();
-    const turn = currentFoldActions(t, first!.id).find(
+    const [first, last] = shownSteps();
+    state().moveFoldCursor(first!.id);
+    await settle();
+    // The last step's card: the path's tip, where a turn is added.
+    const turn = currentFoldActions(t, last!.id).find(
       (action) => action.kind === 'command' && action.id === 'turn-over'
     );
-    expect(turn).toMatchObject({ note: 'Starts a new branch' });
+    expect(turn).toMatchObject({ disabled: false });
+    expect(turn).not.toHaveProperty('note');
     if (turn?.kind === 'command') turn.run();
     await settle();
     const added = shownSteps()[2];
-    expect(added).toMatchObject({ parent: first!.id, op: { kind: 'turn' } });
+    expect(added).toMatchObject({ parent: last!.id, op: { kind: 'turn' } });
     expect(state().foldReader?.cursor).toBe(added?.id);
+  });
+
+  it('offers no turn on the card of a step before the tip, saying why (fold-insert-step D7)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await app.session!.commitStep(valleyAt(0.25));
+    await settle();
+    const [first] = shownSteps();
+    for (const id of ['turn-over', 'rotate'] as const) {
+      expect(
+        currentFoldActions(t, first!.id).find(
+          (action) => action.kind === 'command' && action.id === id
+        )
+      ).toMatchObject({
+        disabled: true,
+        hint: 'Only a precrease can go in part way through. Go to the last step to add this step.',
+      });
+    }
   });
 
   it('takes the Rotate tool at a card’s step, the reader put there first, and adds nothing until it is applied', async () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
-    const [first] = shownSteps();
-    const rotate = currentFoldActions(t, first!.id).find(
+    const [first, last] = shownSteps();
+    state().moveFoldCursor(first!.id);
+    await settle();
+    const rotate = currentFoldActions(t, last!.id).find(
       (action) => action.kind === 'command' && action.id === 'rotate'
     );
-    expect(rotate).toMatchObject({ label: 'Rotate…', note: 'Starts a new branch' });
+    expect(rotate).toMatchObject({ label: 'Rotate…', disabled: false });
     if (rotate?.kind === 'command') rotate.run();
     await settle();
-    expect(state().foldReader?.cursor).toBe(first!.id);
+    expect(state().foldReader?.cursor).toBe(last!.id);
     expect(foldTools().store.getState().tool).toBe('rotate');
     expect(shownSteps()).toHaveLength(2);
     foldTools().putDown();

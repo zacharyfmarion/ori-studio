@@ -158,16 +158,19 @@ describe('Apply (section 6, L12, L16)', () => {
     expect(tracked.modelTurned).toHaveBeenCalledWith('mixed', foldTurnAxesOf(op.turn));
   });
 
-  it('counts a turn applied at a step before the path’s tip as the first step of a branch', async () => {
+  it('adds no turn at a step before the path’s tip, the turn still pending (fold-insert-step D7)', async () => {
     app.snapshot = { activePath: ['fstep-1', 'fstep-9'], cursor: 'fstep-1' };
     try {
       setFoldTurnRing(PICTURE, 'spin', 12, 'rings');
       const commit = vi.fn(async (_op: FoldRotate3dOp) => committed('fstep-2'));
-      expect(applyFoldTurn(commit, PICTURE, puttingDown().putDown)).toBe(true);
-      // Read before the commit: the cursor moving onto the new step does not make it an append.
-      app.snapshot = { activePath: ['fstep-1', 'fstep-2'], cursor: 'fstep-2' };
+      const { putDown } = puttingDown();
+      expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
       await settle();
-      expect(tracked.stepAdded).toHaveBeenCalledWith('rotate_3d', undefined, 'branch');
+      expect(commit).not.toHaveBeenCalled();
+      expect(putDown).not.toHaveBeenCalled();
+      expect(foldTurnPending().getState()).toMatchObject({ applied: null, turn: { spin: 12 } });
+      expect(tracked.stepAdded).not.toHaveBeenCalled();
+      expect(tracked.modelTurned).not.toHaveBeenCalled();
     } finally {
       app.snapshot = { activePath: ['fstep-1'], cursor: 'fstep-1' };
     }

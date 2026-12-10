@@ -10,9 +10,9 @@
  * extractor sees them. Pure.
  */
 import type { TFunction } from 'i18next';
-import { formatStepRuns } from '../../lib/stepNumberList';
 import type { FoldPaper, FoldPaperShape, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldCommitPlacement, FoldPlacementNotice } from '../insert/foldInsertPlacement';
+import { foldBlockedNotice } from '../insert/foldInsertWords';
 import type { FoldEntryStatus } from './foldSequencePath';
 
 /**
@@ -127,46 +127,37 @@ export function statusBadge(t: TFunction, status: FoldEntryStatus): string | nul
   }
 }
 
-/** The step a tool is folding, on its card: landed, or refused. */
-export function pendingBadge(t: TFunction, refused: boolean): string {
-  return refused
+/** The step a tool is folding, on its card: landed, or blocked — refused, or not possible here. */
+export function pendingBadge(t: TFunction, blocked: boolean): string {
+  return blocked
     ? t('panels:fold.sequence.badgeBlocked', 'Blocked')
     : t('panels:fold.sequence.badgePreview', 'Preview');
 }
 
 /** The word ahead of the pending step's sentence: what it will be once committed (`foldCommitPlacement`). */
 export function pendingTag(t: TFunction, placement: FoldCommitPlacement | null): string {
-  switch (placement) {
-    case 'branch':
-      return t('panels:fold.sequence.tagBranch', 'New branch');
-    case 'insert':
-      return t('panels:fold.sequence.tagInsert', 'Insert');
-    default:
-      return t('panels:fold.sequence.tagNext', 'Next');
-  }
+  return placement === 'insert'
+    ? t('panels:fold.sequence.tagInsert', 'Insert')
+    : t('panels:fold.sequence.tagNext', 'Next');
 }
 
 /**
  * What the Step pane says where the step on screen is not the path's tip
- * (`foldPlacementNotice`): where the precrease in hand goes in, the branch a
- * fold starts and the steps it leaves where they are, or — with no step being
- * folded — both. Where no insert is possible, the branch's sentence alone, as
- * before Insert. The steps a branch leaves are named by their numbers; the
+ * (`foldPlacementNotice`; `implementation-plans/fold-insert-step.md`, D7):
+ * where the precrease in hand goes in; with no step being folded, where a
+ * precrease would go and that any other fold is made at the last step; or
+ * why the step in hand — or, with none, anything — cannot be made here. The
  * steps an insert folds again are counted as the refold counts them
  * (`refolds`, turns and other branches included), so the pane and the
  * commit's "Refolding 3 of 19" say one number. Where only turns follow,
  * which have no number, no step after the crease is named.
  */
-export function foldPlacementSentence(
-  t: TFunction,
-  notice: FoldPlacementNotice,
-  language: string
-): string {
-  const { at, total, next, later } = notice;
+export function foldPlacementSentence(t: TFunction, notice: FoldPlacementNotice): string {
+  const { at, total, next } = notice;
   const sheet = at === 0;
   switch (notice.kind) {
     case 'insert': {
-      if (later.length === 0) {
+      if (notice.later.length === 0) {
         return sheet
           ? t(
               'panels:fold.step.insertSheetLast',
@@ -198,52 +189,32 @@ export function foldPlacementSentence(
               'You are at step {{at}} of {{total}}: this crease goes in as step {{next}}, and the {{count}} steps after it fold again on top of it.',
           });
     }
-    case 'insertAny':
-      if (later.length === 0) {
+    case 'precrease':
+      if (notice.later.length === 0) {
         return sheet
           ? t(
-              'panels:fold.step.insertAnySheetLast',
-              'You are at the flat sheet: a precrease here goes in as step 1. Any other fold starts a new branch.'
+              'panels:fold.step.precreaseSheetLast',
+              'You are at the flat sheet: a precrease here goes in as step 1. Other folds are made at the last step.'
             )
           : t(
-              'panels:fold.step.insertAnyStepLast',
-              'You are at step {{at}} of {{total}}: a precrease here goes in as step {{next}}. Any other fold starts a new branch.',
+              'panels:fold.step.precreaseStepLast',
+              'You are at step {{at}} of {{total}}: a precrease here goes in as step {{next}}. Other folds are made at the last step.',
               { at, total, next }
             );
       }
       return sheet
         ? t(
-            'panels:fold.step.insertAnySheet',
-            'You are at the flat sheet: a precrease here goes in before step 1. Any other fold starts a new branch.'
+            'panels:fold.step.precreaseSheet',
+            'You are at the flat sheet: a precrease here goes in before step 1. Other folds are made at the last step.'
           )
         : t(
-            'panels:fold.step.insertAnyStep',
-            'You are at step {{at}} of {{total}}: a precrease here goes in before step {{next}}. Any other fold starts a new branch.',
+            'panels:fold.step.precreaseStep',
+            'You are at step {{at}} of {{total}}: a precrease here goes in before step {{next}}. Other folds are made at the last step.',
             { at, total, next }
           );
-    case 'branch': {
-      const branch = sheet
-        ? t(
-            'panels:fold.step.branchSheet',
-            'You are at the flat sheet: folding here starts a new branch.'
-          )
-        : t(
-            'panels:fold.step.branchStep',
-            'You are at step {{at}} of {{total}}: folding here starts a new branch.',
-            { at, total }
-          );
-      if (later.length === 0) return branch;
-      const keeps =
-        later.length === 1
-          ? t('panels:fold.step.branchKeepsStep', 'Step {{step}} stays on the branch it is on.', {
-              step: later[0],
-            })
-          : t('panels:fold.step.branchKeeps', 'Steps {{steps}} stay on the branch they are on.', {
-              steps: formatStepRuns(later, language),
-            });
-      // A key of its own, so a language that sets no space between sentences drops it.
-      return t('panels:fold.step.branchThenKeeps', '{{branch}} {{keeps}}', { branch, keeps });
-    }
+    case 'blocked':
+      // The tool window's sentence: the pane and the window say one thing.
+      return foldBlockedNotice(t, notice.reason, notice.repeat).text;
   }
 }
 

@@ -14,8 +14,10 @@ vi.mock('../runtime', async (importOriginal) => {
 
 const {
   foldInsertReportKind,
+  foldOpKindName,
   trackFoldChoiceOffered,
   trackFoldInsertEnded,
+  trackFoldStepBlocked,
   trackFoldLineRetried,
   trackFoldMarkAdded,
   trackFoldOrderResolved,
@@ -163,6 +165,27 @@ describe('fold insert ended', () => {
       cancelled_during: 'refolding',
       later_steps_bucket: '<=500',
     });
+  });
+});
+
+describe('fold step blocked (fold-insert-step plan, D7)', () => {
+  it('sends the kind of step that cannot go in part way, an enum and nothing else', () => {
+    trackFoldStepBlocked('valley');
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step blocked', { op_kind: 'valley' });
+    trackFoldStepBlocked('repeat');
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step blocked', { op_kind: 'repeat' });
+  });
+
+  it('names an op’s kind as every Fold event does: snake_case, and Import CP’s never', () => {
+    expect(foldOpKindName('valley')).toBe('valley');
+    expect(foldOpKindName('repeat')).toBe('repeat');
+    expect(foldOpKindName('inside-reverse')).toBe('inside_reverse');
+    expect(foldOpKindName('rabbit-ear')).toBe('rabbit_ear');
+    expect(foldOpKindName('closed-sink')).toBe('closed_sink');
+    expect(foldOpKindName('unfold-to')).toBe('unfold_to');
+    expect(foldOpKindName('rotate-3d')).toBe('rotate_3d');
+    expect(foldOpKindName('adjust-order')).toBe('adjust_order');
+    expect(foldOpKindName('cp-jump')).toBeNull();
   });
 });
 

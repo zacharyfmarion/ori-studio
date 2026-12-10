@@ -282,7 +282,7 @@ describe('the Fold canvas’s commit', () => {
     );
   });
 
-  it('says where the step went on the path, read before the commit: after the tip, or from a step before it on a branch', async () => {
+  it('says where the step went on the path, read before the commit: after the tip; from a step before it, a fold adds nothing (D7)', async () => {
     const at = (activePath: readonly string[], cursor: string) => ({
       sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
       activePath,
@@ -316,17 +316,14 @@ describe('the Fold canvas’s commit', () => {
         { layerScope: 'all', via: 'free' },
         'append'
       );
+      // From the step before the tip a valley cannot go in, and starts no branch: nothing is
+      // committed, nor counted, and the reader stays where it was.
+      tracked.added.mockClear();
       gateSession.snapshot = at(['a', 'b'], 'a');
       await act(async () => void bound!.verbs.commit());
-      expect(gateSession.snapshot).toMatchObject({
-        activePath: ['a', 'fstep-p'],
-        cursor: 'fstep-p',
-      });
-      expect(tracked.added).toHaveBeenLastCalledWith(
-        'valley',
-        { layerScope: 'all', via: 'free' },
-        'branch'
-      );
+      expect(commitStep).toHaveBeenCalledOnce();
+      expect(tracked.added).not.toHaveBeenCalled();
+      expect(gateSession.snapshot).toMatchObject({ activePath: ['a', 'b'], cursor: 'a' });
     } finally {
       gateSession.snapshot = null;
     }
@@ -919,22 +916,16 @@ describe('a precrease committed in before the next step (Insert)', () => {
     gateSession.listeners.clear();
   });
 
-  it('commits through insertStep with Insert chosen, through commitStep on New branch, and appends at the tip', async () => {
-    const { insertStep, commitStep, tools } = mount();
+  it('commits through insertStep at a step before the tip, never through commitStep there, and appends at the tip', async () => {
+    const { insertStep, commitStep } = mount();
     await act(async () => void bound!.verbs.commit());
     expect(insertStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
     expect(commitStep).not.toHaveBeenCalled();
 
-    act(() => tools.setInsertPlacement('branch'));
-    await act(async () => void bound!.verbs.commit());
-    expect(commitStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
-    expect(tracked.added).toHaveBeenLastCalledWith('precrease', expect.anything(), 'branch');
-
     // At the tip nothing follows to go in before.
-    act(() => tools.setInsertPlacement('insert'));
     gateSession.snapshot = at('b');
     await act(async () => void bound!.verbs.commit());
-    expect(commitStep).toHaveBeenCalledTimes(2);
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
     expect(insertStep).toHaveBeenCalledTimes(1);
     expect(tracked.added).toHaveBeenLastCalledWith('precrease', expect.anything(), 'append');
   });
@@ -1060,11 +1051,8 @@ describe('a precrease committed in before the next step (Insert)', () => {
     act(() => tools.store.setState({ swapped: true }));
     await act(async () => void bound!.verbs.commit());
     act(() => gateSession.publish(at('a', underWay('refolding'))));
-    // A layer hovered, or the row's choice, is no other fold.
-    act(() => {
-      tools.setHoveredFlap(1);
-      tools.setInsertPlacement('branch');
-    });
+    // A layer hovered is no other fold.
+    act(() => tools.setHoveredFlap(1));
     expect(cancelInsert).not.toHaveBeenCalled();
     // Another tool from the rail, or a menu, reaches the tools without the canvas's verbs.
     act(() => tools.selectTool('valley'));
@@ -1281,6 +1269,81 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
     act(() => bound!.verbs.selectTool('squash'));
     expect(tools.store.getState().tool).toBe('squash');
     expect(info).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D7)', () => {
+  /** Steps a and b, the reader on `cursor`. */
+  const on = (cursor: 'a' | 'b') => {
+    gateSession.snapshot = {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath: ['a', 'b'],
+      cursor,
+      readOnly: false,
+      sheet: FOLD_PENDING_NODE,
+      nodes: new Map(),
+    };
+  };
+  afterEach(() => {
+    gateSession.snapshot = null;
+    vi.restoreAllMocks();
+  });
+
+  it('turns over at the tip; away from it adds nothing, keeps the line in hand, and says why', async () => {
+    const info = vi.spyOn(toast, 'info');
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'committed', stepId: 'fstep-t', fingerprint: 'fs1:0' } as never)
+    );
+    const tools = createFoldTools();
+    act(() =>
+      root.render(
+        <Harness session={session(commitStep)} tools={tools} preview={preview({ step: null })} />
+      )
+    );
+    on('a');
+    const clear = vi.spyOn(tools, 'clear');
+    await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
+    expect(commitStep).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      'Only a precrease can go in part way through. Go to the last step to add this step.'
+    );
+
+    on('b');
+    await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'turn', axis: 'vertical' },
+      undefined
+    );
+  });
+
+  it('takes no tool whose step cannot go in part way by its key, and says why; a fold’s tool, and Repeat, it takes', () => {
+    const info = vi.spyOn(toast, 'info');
+    const tools = createFoldTools();
+    act(() =>
+      root.render(
+        <Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />
+      )
+    );
+    on('a');
+    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'] as const) {
+      act(() => bound!.verbs.selectTool(id));
+      expect(tools.store.getState().tool).toBe('valley');
+    }
+    expect(info).toHaveBeenCalledTimes(4);
+    expect(info).toHaveBeenLastCalledWith(
+      'Only a precrease can go in part way through. Go to the last step to add this step.'
+    );
+    // A fold's tool can still make a precrease here, and Repeat a repeat of precreases.
+    act(() => bound!.verbs.selectTool('mountain'));
+    expect(tools.store.getState().tool).toBe('mountain');
+    act(() => bound!.verbs.selectTool('repeat'));
+    expect(tools.store.getState().tool).toBe('repeat');
+    // At the tip, every tool.
+    on('b');
+    act(() => bound!.verbs.selectTool('rotate'));
+    expect(tools.store.getState().tool).toBe('rotate');
+    expect(info).toHaveBeenCalledTimes(4);
   });
 });
 

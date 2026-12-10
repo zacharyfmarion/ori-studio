@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { foldRailGroups, type FoldRailGroup } from '../tools/foldRailGroups';
 import type { FoldReadOnlyReason } from '../tools/foldToolCatalog';
 import { foldTools, useFoldTools } from '../tools/foldToolState';
+import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import { useFoldCursor, useFoldSessionState } from '../session/useFoldSession';
 import { withFoldCanvasVerbs } from './foldCanvasCommands';
 import { selectFoldTool } from './foldToolGate';
@@ -35,6 +36,9 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
   const lineTaken = useFoldTools((state) => state.takenLine !== undefined);
   const readOnly = useFoldReadOnly();
   const atSheet = useFoldSessionState((snapshot) => snapshot.cursor === null);
+  // Anywhere but the path's tip, the verbs whose step can never go in part way are greyed out (D7).
+  const atTip = useFoldSessionState(selectFoldCursorAtTip);
+  const rebuilding = useFoldTools((state) => state.rebuild?.tool ?? null);
   // A 3D step greys out the tools that need flat paper; a step flat again brings them back (D6).
   const placed = useFoldSessionState(foldCursorPlaced);
   // A fold that stands, located: Precrease is greyed out, its crease made already.
@@ -51,10 +55,12 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
         atSheet,
         placed,
         standing,
+        atTip,
+        rebuilding,
       },
       {
         selectTool: (id) => {
-          selectFoldTool(tools, id, { placed, t });
+          selectFoldTool(tools, id, { placed, atTip, t });
         },
         selectLineMode: (id) => tools.selectLineMode(id),
         // A turn is a step: it goes through the canvas's session verbs, which
@@ -62,5 +68,18 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
         turn: (turn) => withFoldCanvasVerbs((verbs) => verbs.turn(turn)),
       }
     );
-  }, [t, tool, lineMode, swivelInput, squashHinge, lineTaken, readOnly, atSheet, placed, standing]);
+  }, [
+    t,
+    tool,
+    lineMode,
+    swivelInput,
+    squashHinge,
+    lineTaken,
+    readOnly,
+    atSheet,
+    placed,
+    standing,
+    atTip,
+    rebuilding,
+  ]);
 }

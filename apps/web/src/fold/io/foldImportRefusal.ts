@@ -32,6 +32,9 @@ import { foldCapOf, foldCapWords } from '../foldCaps';
  * - `no_state`: the step on screen has no state to add a step after (it is
  *   broken, locked, or the replay stopped);
  * - `read_only`: the sequence is a newer build's;
+ * - `not_at_tip`: the step on screen is not the last step of the path, and
+ *   an Import CP step cannot go in part way through
+ *   (`implementation-plans/fold-insert-step.md`, D7);
  * - `changed`: the sequence or the step on screen changed while the pattern
  *   was being imported, so it no longer goes where it was landed;
  * - for Import starting sheet (`foldStartingSheet`), an outline that is no
@@ -47,6 +50,7 @@ export type FoldImportLocalCode =
   | 'no_project_cp'
   | 'no_state'
   | 'read_only'
+  | 'not_at_tip'
   | 'changed'
   | 'sheet_not_convex'
   | 'sheet_side_short'
@@ -398,6 +402,14 @@ function localWords(
         text: t(
           'dialogs:foldImport.refusal.readOnly.text',
           'Made with a newer Ori Studio: this sequence opens read-only.'
+        ),
+      };
+    case 'not_at_tip':
+      return {
+        title: t('dialogs:foldImport.refusal.notAtTip.title', 'Not at the last step'),
+        text: t(
+          'dialogs:foldImport.refusal.notAtTip.text',
+          'Only a precrease can go in part way through. Go to the last step to import a crease pattern.'
         ),
       };
     case 'changed':

@@ -29,9 +29,7 @@ export type StepFilmstripCardKind = 'fold' | 'turn-over' | 'done';
  *
  * - `preview`: the step the reader is about to commit, not yet part of the
  *   sequence;
- * - `blocked`: a step that cannot be made as asked;
- * - `new-branch`: a step that, committed, starts a branch rather than
- *   continuing the one on screen;
+ * - `blocked`: a step that cannot be made as asked, or where it is asked;
  * - `imported`: a state taken from a crease pattern rather than folded;
  * - `changed`: a step that folds to another state than the one it was saved
  *   at — the software changed, not the step;
@@ -42,7 +40,7 @@ export type StepFilmstripCardKind = 'fold' | 'turn-over' | 'done';
  * colour is no help to a screen reader, or to a reader who cannot tell it.
  */
 export type StepFilmstripCardState =
-  'preview' | 'blocked' | 'new-branch' | 'imported' | 'changed' | 'locked' | 'pending';
+  'preview' | 'blocked' | 'imported' | 'changed' | 'locked' | 'pending';
 
 /** One card: a picture, its chrome, and the sentence under the strip when it is active. */
 export interface StepFilmstripCard {
@@ -60,12 +58,6 @@ export interface StepFilmstripCard {
   ways: StepFilmstripWays | null;
   /** Where it stands; absent for a committed step, which is all References has. */
   state?: StepFilmstripCardState;
-  /**
-   * The card recedes, its picture and its number, whatever its state: a step
-   * the one being made leaves where it is. A look only, as `state` is; say it
-   * in words too. References never sets it.
-   */
-  dimmed?: boolean;
   /**
    * A word ahead of the sentence while the card is active — "Next", "Jump" —
    * for what the sentence describes as against what is on the canvas. Absent
@@ -318,7 +310,6 @@ function StepFilmstripView<Card extends StepFilmstripCard>({
                     className={styles.card}
                     data-kind={step.kind}
                     data-state={step.state}
-                    data-dimmed={step.dimmed || undefined}
                     data-ways={step.ways ? true : undefined}
                     onClick={() => onSelectStep(item.index)}
                     // Named by its number, described by its sentence: `title`

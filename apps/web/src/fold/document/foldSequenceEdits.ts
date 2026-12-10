@@ -3,13 +3,16 @@
  * each returns the document it was given when it changes nothing, so the
  * store kit records nothing for it.
  *
- * - **Committing appends.** A step is added under its parent; committing at
- *   a node that already has children makes a branch. A linked Collapse may be
- *   explicitly updated in place. A step is committed only as the file keeps
- *   it, so none comes back locked when the project is opened again.
- * - **Insert is the one exception** (`implementation-plans/fold-insert-step.md`):
- *   a precrease goes in between a step and the next step on the path, which
- *   then folds from it, with everything below it. Every step keeps its id;
+ * - **Committing appends.** A step is added under its parent. The edit
+ *   itself would add one under a node that already has children, as a
+ *   branch, but nothing asks it to any more (`implementation-plans/fold-insert-step.md`,
+ *   D7): the session commits only at the active path's tip. The branches a
+ *   file already holds stay. A linked Collapse may be explicitly updated in
+ *   place. A step is committed only as the file keeps it, so none comes back
+ *   locked when the project is opened again.
+ * - **Insert is the one exception**: a precrease goes in between a step
+ *   and the next step on the path, which then folds from it, with
+ *   everything below it. Every step keeps its id;
  *   the steps below are written with the pins their refold recorded
  *   (`foldRebase`), in the same edit.
  * - **Other in-place edits of a step are annotations** — its note, the
@@ -182,7 +185,7 @@ export function canInsertFoldOp(op: Pick<FoldOp, 'kind'>): boolean {
  * - `append`: there is none; the step is the path's tip;
  * - `insert`: `before`, its active child, will fold from the new step;
  * - `locked`: `before`, or a step under it, is a newer build's, whose pins
- *   cannot be recorded again, so the commit can only branch.
+ *   cannot be recorded again, so nothing can go in before it.
  */
 export type FoldInsertTarget =
   | { readonly status: 'append' }

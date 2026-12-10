@@ -37,7 +37,6 @@ import {
 } from '../../lib/oristudioCpToolSettings';
 import { FOLD_MARK_MAX_PARTS } from '../document/foldSequenceDocument';
 import type { FoldCrossSection } from '../engine/foldEngineWire';
-import type { FoldInsertChoice } from '../insert/foldInsertPlacement';
 import {
   foldFlapChips,
   foldLayersSummary,
@@ -281,12 +280,6 @@ export interface FoldToolWindowView extends FoldToolsView {
   unfold?: FoldUnfoldWindowView;
   /** Repeat's range, axes and where its preparation stands. */
   repeat?: FoldRepeatWindowView;
-  /**
-   * Where a precrease goes: the Insert | New branch row (`useFoldInsert`'s
-   * `choice`), shown in the Precrease tool's window; null where a precrease
-   * can go only one way, absent where the surface offers none.
-   */
-  placement?: FoldKindChoice<FoldInsertChoice> | null;
 }
 
 /** What the window can promise on this device. */
@@ -554,12 +547,9 @@ export interface FoldToolWindowModel {
   /**
    * Cancel and the commit; a window that offers one thing (Adjust order's) has
    * no Cancel, and one with a verb of its own that is no step has it aside.
-   * Above the pair, in the aside's place, the Precrease tool's row says where
-   * the crease goes, where both Insert and New branch work (`placement`).
    */
   footer: {
     aside?: FoldWindowAside;
-    placement?: FoldKindChoice<FoldInsertChoice> | null;
     cancel?: FoldWindowButton;
     commit: FoldWindowButton;
   } | null;
@@ -1232,9 +1222,6 @@ function toolWindow(
   const hinge = kind !== 'precrease' ? preview.angle?.hinge : undefined;
   const madeAlready = hinge?.made === true;
   const made = t('tools:fold.window.creaseMade', 'The crease is made already');
-  // Only a precrease can go in part way along the path (plan D2): the row,
-  // where both work, above Cancel and the commit (`fold/insert/foldInsertWindow`).
-  const placement = kind === 'precrease' ? (view.placement ?? null) : null;
   return {
     phase: 'preview',
     title,
@@ -1290,7 +1277,6 @@ function toolWindow(
     ...(extent ? { extent } : {}),
     ...(foldAngle ? { foldAngle } : {}),
     footer: {
-      ...(placement ? { placement } : {}),
       cancel: {
         label: t('tools:fold.window.cancel', 'Cancel'),
         shortcut: 'viewport.cancel',

@@ -1,6 +1,6 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import type { FoldRebaseReport } from '../fold/document/foldRebase';
-import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
+import type { FoldCpOrigin, FoldOpKind } from '../fold/document/foldSequenceDocument';
 import type { FoldInsertOutcome, FoldInsertProgress } from '../fold/session/foldSessionInsert';
 import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
 import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, FOLD_CHOICE_COUNT_BUCKETS } from './events';
@@ -99,8 +99,8 @@ type FoldStepAddedDetails =
  * once the angle control reports it, which part set the angle
  * (`fold_angle_input`); a flat-only step carries none of them.
  * Any step says where it went on the path, when the caller read it before the
- * commit moved the reader onto the step (`placement`): after the last step, on
- * a new branch, or in before the next step.
+ * commit moved the reader onto the step (`placement`): after the last step, or
+ * in before the next step.
  */
 export function trackFoldStepAdded(
   opKind: FoldStepAddedOpKind,
@@ -395,6 +395,44 @@ export function trackFoldInsertEnded({
     ...(cancelledDuring ? { cancelled_during: cancelledDuring } : {}),
     later_steps_bucket: bucketCount(laterSteps, COUNT_BUCKETS),
   });
+}
+
+/**
+ * A Fold op's kind as the Fold events name it (`op_kind`): snake_case, as
+ * their enums are. Null for Import CP's, which no event names by its op.
+ */
+export function foldOpKindName(kind: FoldOpKind): FoldStepAddedOpKind | null {
+  switch (kind) {
+    case 'cp-jump':
+      return null;
+    case 'unfold-to':
+      return 'unfold_to';
+    case 'rotate-3d':
+      return 'rotate_3d';
+    case 'adjust-order':
+      return 'adjust_order';
+    case 'inside-reverse':
+      return 'inside_reverse';
+    case 'outside-reverse':
+      return 'outside_reverse';
+    case 'rabbit-ear':
+      return 'rabbit_ear';
+    case 'open-sink':
+      return 'open_sink';
+    case 'closed-sink':
+      return 'closed_sink';
+    default:
+      return kind;
+  }
+}
+
+/**
+ * A step in hand at a step that is not the path's tip cannot go in part way,
+ * so the tool window says so (`implementation-plans/fold-insert-step.md`,
+ * D7): which kind of step, an enum. Never which step, nor where.
+ */
+export function trackFoldStepBlocked(opKind: FoldStepAddedOpKind): void {
+  track(ANALYTICS_EVENTS.foldStepBlocked, { op_kind: opKind });
 }
 
 /** Only the setting's state is reported, never the selected references. */

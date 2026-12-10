@@ -330,6 +330,66 @@ const FILE: FoldImportRequest = {
 };
 
 describe('Import CP’s flow', () => {
+  it('imports nothing at a step that is not the tip, saying why, and reads nothing (fold-insert-step D7)', async () => {
+    const { flow, source, io, refused } = setup(sequenceOf([step('a', null), step('b', 'a')]), 'a');
+    await flow.open(FILE);
+    await settle();
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { kind: 'local', code: 'not_at_tip' },
+    });
+    expect(refused).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'local', code: 'not_at_tip' })
+    );
+    const state = flow.store.getState();
+    if (state.phase !== 'refused') throw new Error('not refused');
+    const t = ((_key: string, english: string) => english) as unknown as TFunction;
+    expect(foldImportNotice(t, state.refusal, { searchLonger: vi.fn() })).toMatchObject({
+      title: 'Not at the last step',
+      text: 'Only a precrease can go in part way through. Go to the last step to import a crease pattern.',
+      actions: [],
+    });
+    expect(io().calls).toEqual([]);
+    expect(source.commits).toEqual([]);
+    // At the tip, the same file is imported.
+    source.set({
+      reader: withFoldCursor(
+        initialFoldReaderState(source.read().held!.document.id),
+        source.read().held!.document,
+        'b'
+      ),
+    });
+    await settle();
+    await flow.open(FILE);
+    await settle();
+    expect(source.commits).toEqual([expect.objectContaining({ parent: 'b' })]);
+  });
+
+  it('updates a Collapse from its source pattern in place, wherever its step is', async () => {
+    const replace = vi.fn(
+      (_landed: import('../engine/foldEngineIoWire').FoldImportFingerprinted) => true
+    );
+    const link = { documentId: 'crease-pattern', revision: 'revision-1' };
+    const { flow, source } = setup(
+      sequenceOf([step('a', null), step('b', 'a'), step('c', 'b')]),
+      'b',
+      {},
+      undefined,
+      async () => ({
+        source: { format: 'fold', text: '{}' },
+        link,
+        current: () => true,
+        at: 'a',
+        replace,
+      })
+    );
+    await flow.open({ kind: 'project-cp', stepId: 'b' });
+    await settle();
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'b' });
+    expect(replace).toHaveBeenCalledOnce();
+    expect(source.commits).toHaveLength(0);
+  });
+
   it('holds the engine while it lives, and lets it go with every import it held', async () => {
     const { flow, runtime, io } = setup(sequenceOf([step('a', null)]), 'a', { orders: [2] });
     expect(runtime.holders()).toBe(1);
@@ -879,27 +939,32 @@ describe('a spot picked in Edit, on Import CP (hold-still-face, build decision 1
     await empty.flow.open({ kind: 'edit-folded-figure' });
     await settle();
     expect(empty.io().targets).toEqual([{ kind: 'empty', startSide: 'front', held }]);
-    // A branch from the sheet commits with no sheet to adopt, so the fake engine's summary will do.
-    const branch = setup(sequenceOf([step('a', null)]), null, {}, async () => ({
-      scene: figure,
-      held,
-    }));
-    await branch.flow.open({ kind: 'edit-folded-figure' });
-    await settle();
-    expect(branch.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
-    expect(branch.source.commits[0]?.op).toMatchObject({
-      origin: 'edit_folded_figure',
-      heldAt: held,
-    });
   });
 
-  it('goes with an import onto the sheet of a sequence: a branch from it, or an update of its first step', async () => {
+  it('imports nothing onto the sheet of a sequence with steps: no step starts a branch (fold-insert-step D7)', async () => {
     const branch = setup(sequenceOf([step('a', null)]), null, {}, undefined, async () => cp);
     await branch.flow.open({ kind: 'project-cp' });
     await settle();
-    expect(branch.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
-    expect(branch.source.commits[0]).toMatchObject({ parent: null, op: { heldAt: held } });
+    expect(branch.flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { kind: 'local', code: 'not_at_tip' },
+    });
+    expect(branch.io().calls).toEqual([]);
+    expect(branch.source.commits).toEqual([]);
+    const figure_ = setup(sequenceOf([step('a', null)]), null, {}, async () => ({
+      scene: figure,
+      held,
+    }));
+    await figure_.flow.open({ kind: 'edit-folded-figure' });
+    await settle();
+    expect(figure_.flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { code: 'not_at_tip' },
+    });
+    expect(figure_.source.commits).toEqual([]);
+  });
 
+  it('goes with an update of a sequence’s first step, in place, from the sheet', async () => {
     const replace = vi.fn(
       (_landed: import('../engine/foldEngineIoWire').FoldImportFingerprinted) => true
     );
@@ -1405,7 +1470,7 @@ describe('Import CP’s Hold still pin, in the Layer order dialog (hold-still-fa
     ]);
   });
 
-  it('offers the pin on a branch from the sheet too, and counts a face on the same side as no side change', async () => {
+  it('counts a face picked on the same side as no side change', async () => {
     const { choose, asks } = dialog({
       kind: 'applied',
       relations: PICKED,
@@ -1414,7 +1479,7 @@ describe('Import CP’s Hold still pin, in the Layer order dialog (hold-still-fa
       held: { ...HELD, sideChanged: false },
     });
     const { flow, source, heldChanged } = setup(
-      sequenceOf([step('a', null)]),
+      null,
       null,
       { orders: [2] },
       undefined,
@@ -1518,6 +1583,25 @@ describe('Import CP of several files, through the flow (foldImportQueue)', () =>
     await flow.open(SAMPLE);
     await settle();
     expect(source.batches).toEqual([5, undefined]);
+  });
+
+  it('imports no file at a step that is not the tip, pausing on the first with why (fold-insert-step D7)', async () => {
+    const { flow, source, io } = setup(sequenceOf([step('a', null), step('b', 'a')]), 'a');
+    const queue = createFoldImportQueue({ flow });
+    queue.start(['1.cp', '2.cp'].map(cp), 'drop');
+    await settle(30);
+    expect(queue.store.getState()).toMatchObject({ status: 'paused', index: 0, imported: 0 });
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { kind: 'local', code: 'not_at_tip' },
+    });
+    // Skipped, the next is refused the same way: nothing read into the engine, nothing added.
+    queue.skip();
+    await settle(30);
+    expect(queue.store.getState()).toMatchObject({ status: 'paused', index: 1, imported: 0 });
+    expect(io().calls).toEqual([]);
+    expect(source.commits).toEqual([]);
+    queue.dispose();
   });
 
   it('imports each file as a step after the one before, all in one batch, the cursor on the last', async () => {
