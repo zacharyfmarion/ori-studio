@@ -29,6 +29,7 @@ function verbs() {
     swapSide: vi.fn(),
     toggleFlap: vi.fn(),
     hoverFlap: vi.fn(),
+    setExtent: vi.fn(),
     cancel: vi.fn(),
     commit: vi.fn(),
   } satisfies FoldToolWindowVerbs;
@@ -60,6 +61,7 @@ function precrease(calls = verbs(), set = vi.fn()): FoldToolWindowModel {
       readOnly: null,
       picks: 2,
       preview: { section, interval: null, seed: 'all', added: [], refused: null, landing: false },
+      extent: { mode: 'whole', picked: 0 },
       placement: foldInsertChoice(t, 'insert', set),
     },
     calls,
@@ -197,5 +199,42 @@ describe('foldInsertWindow', () => {
     footer.cancel!.run();
     expect(insert.cancel).toHaveBeenCalledTimes(1);
     expect(footer.placement?.disabled).toBe(true);
+  });
+
+  it('holds what makes the crease — its kind, side, layers, extent and line mode — still while an insert runs', () => {
+    // The insert writes the crease it took when it began: the window must not offer another.
+    const controls = (model: FoldToolWindowModel | null) => ({
+      kind: model?.kind?.disabled,
+      movingSide: model?.movingSide?.disabled,
+      layers: model?.layers?.disabled,
+      extent: model?.extent?.disabled,
+    });
+    const model = precrease();
+    expect(controls(model)).toEqual({
+      kind: false,
+      movingSide: false,
+      layers: false,
+      extent: false,
+    });
+    const held = { kind: true, movingSide: true, layers: true, extent: true };
+    // While it waits to start, while it refolds, and while its review waits.
+    expect(controls(foldInsertWindow(t, model, view()))).toEqual(held);
+    expect(
+      controls(foldInsertWindow(t, model, view({ insert: underWay('refolding', 3, 7) })))
+    ).toEqual(held);
+    expect(
+      controls(
+        foldInsertWindow(t, model, view({ insert: underWay('review', 7, 7), review: 'Step 3.' }))
+      )
+    ).toEqual(held);
+    // A window still locating its line holds its line mode the same way.
+    const locating = foldToolWindow(
+      t,
+      { tool: 'precrease', lineMode: 'axiom-2', readOnly: null, picks: 0, preview: null },
+      verbs(),
+      { coarse: false, alt: 'Alt' }
+    );
+    expect(locating?.lineMode?.disabled).toBe(false);
+    expect(foldInsertWindow(t, locating, view())?.lineMode?.disabled).toBe(true);
   });
 });

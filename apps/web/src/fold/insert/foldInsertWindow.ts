@@ -7,7 +7,10 @@
  * anyway.
  *
  * The row stays where it is while an insert runs, held still, so nothing in
- * the window moves under the folder. The review's buttons are the footer's,
+ * the window moves under the folder; so do the controls that make the crease
+ * — its kind, its moving side, its layers, its extent and its line mode —
+ * because the insert writes the crease it took when it began, and the window
+ * must never show another. The review's buttons are the footer's,
  * not the notice's, so the dock never shows two Cancels; and neither the
  * busy commit nor Insert anyway names a key: Enter does nothing while an
  * insert runs, and Insert anyway takes a click (D3).
@@ -89,21 +92,37 @@ export function foldInsertChoice(
 const NOTHING = () => undefined;
 
 /**
+ * `model` with the controls that make the crease held still: what an insert
+ * writes is the crease it folded the later steps again on top of.
+ */
+function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
+  return {
+    ...model,
+    lineMode: model.lineMode && { ...model.lineMode, disabled: true },
+    kind: model.kind && { ...model.kind, disabled: true },
+    movingSide: model.movingSide && { ...model.movingSide, disabled: true },
+    layers: model.layers && { ...model.layers, disabled: true },
+    ...(model.extent ? { extent: { ...model.extent, disabled: true } } : {}),
+  };
+}
+
+/**
  * The tool window while an insert runs: `model` as the tool in hand words
  * it, its dock taken over. Refolding — and while the insert waits to start,
  * at 0 of every step it will fold — the commit reads "Refolding 3 of 19",
  * busy and taking no click; in review, the refusal slot holds the review's
  * words, a warning with no title and no buttons of its own, and the commit
  * reads Insert anyway. Cancel stops the insert either way. The row, where
- * the window has one, stays, held still. With no insert under way, or no
- * window, `model` as it is.
+ * the window has one, stays, held still, as do the controls that make the
+ * crease. With no insert under way, or no window, `model` as it is.
  */
 export function foldInsertWindow(
   t: TFunction,
-  model: FoldToolWindowModel | null,
+  shown: FoldToolWindowModel | null,
   view: FoldInsertWindowView
 ): FoldToolWindowModel | null {
-  if (!view.busy || !model) return model;
+  if (!view.busy || !shown) return shown;
+  const model = heldStill(shown);
   const { insert } = view;
   const placement = model.footer?.placement;
   const cancel: FoldWindowButton = {

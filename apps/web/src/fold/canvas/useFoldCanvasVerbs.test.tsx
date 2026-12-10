@@ -1053,6 +1053,155 @@ describe('a precrease committed in before the next step (Insert)', () => {
     expect(clear).toHaveBeenCalledOnce();
     expect(surface.cancel).toHaveBeenCalledOnce();
   });
+
+  it('stops the insert when the tools are asked for another fold past the canvas’s verbs, and not for its own write', async () => {
+    const { cancelInsert, tools, answer } = mount();
+    // A line in hand, which the canvas lets go of once the insert's step is on screen.
+    act(() => tools.store.setState({ swapped: true }));
+    await act(async () => void bound!.verbs.commit());
+    act(() => gateSession.publish(at('a', underWay('refolding'))));
+    // A layer hovered, or the row's choice, is no other fold.
+    act(() => {
+      tools.setHoveredFlap(1);
+      tools.setInsertPlacement('branch');
+    });
+    expect(cancelInsert).not.toHaveBeenCalled();
+    // Another tool from the rail, or a menu, reaches the tools without the canvas's verbs.
+    act(() => tools.selectTool('valley'));
+    expect(cancelInsert).toHaveBeenCalledOnce();
+    await answer({ status: 'cancelled', by: 'user', during: 'refolding' });
+
+    const written = mount();
+    act(() => written.tools.store.setState({ swapped: true }));
+    await act(async () => void bound!.verbs.commit());
+    // Written: the cursor is on the inserted step, and the canvas starts the tools over there
+    // before insertStep answers.
+    act(() => gateSession.publish(at('fstep-x')));
+    act(() => written.tools.clear());
+    expect(written.cancelInsert).not.toHaveBeenCalled();
+    await written.answer({
+      status: 'inserted',
+      stepId: 'fstep-x',
+      fingerprint: 'fs1:x',
+      report: CLEAN,
+    });
+    // Nothing listens once it has answered.
+    act(() => written.tools.selectTool('mountain'));
+    expect(written.cancelInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the precrease folds, while an insert is under way', () => {
+  const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.5), kind: 'precrease', direction: 'valley' };
+  const free = (x: number, y: number) => ({
+    kind: 'free' as const,
+    pane: 'folded' as const,
+    scene: { x, y },
+    sheet: [x, y] as [number, number],
+  });
+  const FLAPS = [
+    { faces: [1], witness: [0.8, 0.2] as [number, number] },
+    { faces: [0], witness: [0.2, 0.2] as [number, number] },
+  ];
+  /** Two flaps across the line, a layer each. */
+  const SECTION = {
+    line: { n: [0, 1], d: 0.5 },
+    side: 'positive',
+    from: { x: 0, y: 0.5 },
+    to: { x: 1, y: 0.5 },
+    flaps: FLAPS,
+    rows: [
+      { faces: [1], spans: [[0, 1]], flap: 0, witness: [0.8, 0.2], crossed: true },
+      { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true },
+    ],
+    intervals: [{ start: 0, end: 1, faces: [1, 0], rows: [0, 1] }],
+    order: { kind: 'layered', unordered: [] },
+    layers: 2,
+    joins: [],
+  } as unknown as FoldToolPreview['section'];
+  const ROOTS = [
+    { root: 0, line: { n: [1, 0] as const, d: 0.5 }, side: null },
+    { root: 1, line: { n: [0, 1] as const, d: 0.5 }, side: null },
+  ];
+  /** Every verb that makes the crease another, as its key, its control or a refusal's fix presses it. */
+  const VERBS: readonly [string, (verbs: FoldCanvasVerbBinding['verbs']) => unknown][] = [
+    ['Swap', (verbs) => verbs.swapSide()],
+    ['a layer chip', (verbs) => verbs.toggleFlap(0)],
+    ['a layer row', (verbs) => verbs.toggleLayer(1)],
+    ['a fix’s flaps', (verbs) => verbs.includeFlaps([1])],
+    ['a flap of its own', (verbs) => verbs.pickFlap(FLAPS[1]!)],
+    ['every layer', (verbs) => verbs.throughAllLayers()],
+    ['the other way', (verbs) => verbs.foldOtherWay()],
+    ['an extent', (verbs) => verbs.setExtent('pinch')],
+    ['the extent key', (verbs) => verbs.cycleExtent()],
+    ['the whole line', (verbs) => verbs.useWholeLine()],
+    ['a pinch instead', (verbs) => verbs.pinchInstead()],
+    ['another root', (verbs) => verbs.stepChoice(1)],
+    ['another line mode', (verbs) => verbs.selectLineMode('axiom-1')],
+    ['another tool', (verbs) => verbs.selectTool('valley')],
+  ];
+
+  /** The Precrease tool, a line located across two flaps and part of it to crease, its step previewed. */
+  function mount() {
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'precrease',
+      lineMode: 'free',
+      extent: 'segment',
+    });
+    const shown = preview({
+      step: { op: PRECREASE, key: 'crease' },
+      section: SECTION,
+      analysis: { flaps: FLAPS, picked: [0], added: [] } as unknown as FoldToolPreview['analysis'],
+      candidates: ROOTS,
+    });
+    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={shown} />));
+    act(() => {
+      tools.pick(free(0, 0.5));
+      tools.pick(free(1, 0.5));
+    });
+    return tools;
+  }
+
+  beforeEach(() => {
+    gateSession.snapshot = {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath: ['a', 'b'],
+      cursor: 'a',
+      readOnly: false,
+      insert: FOLD_INSERT_IDLE,
+      sheet: FOLD_PENDING_NODE,
+      nodes: new Map(),
+    };
+  });
+  afterEach(() => {
+    gateSession.snapshot = null;
+  });
+
+  it.each(VERBS)('makes another crease through %s while no insert runs', (_, press) => {
+    const tools = mount();
+    const asked = foldToolInputKey(tools.store.getState());
+    act(() => void press(bound!.verbs));
+    expect(foldToolInputKey(tools.store.getState())).not.toBe(asked);
+  });
+
+  it.each(VERBS)('holds the crease through %s while an insert runs', (_, press) => {
+    const tools = mount();
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    const asked = foldToolInputKey(tools.store.getState());
+    act(() => void press(bound!.verbs));
+    expect(foldToolInputKey(tools.store.getState())).toBe(asked);
+  });
+
+  it('claims the keys it holds, so none falls through to another surface', () => {
+    mount();
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    expect([
+      bound!.verbs.swapSide(),
+      bound!.verbs.cycleExtent(),
+      bound!.verbs.stepChoice(1),
+    ]).toEqual([true, true, true]);
+  });
 });
 
 describe('a click while an insert is under way', () => {

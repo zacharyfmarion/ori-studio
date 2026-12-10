@@ -621,6 +621,12 @@ export function marksMadeAt(
  * An insert is under way (`foldInsertBusy`, `useFoldInsert`'s `busy`): Enter
  * commits nothing, a click on a pane picks nothing, and Escape stops the
  * insert before it lets go of anything else. The camera still moves.
+ *
+ * Nor does any verb make the crease another — its tool, its line mode, its
+ * side, its layers, its extent, its direction, its root, a refusal's fix:
+ * the insert writes the crease it took when it began, which must stay the
+ * one on screen until it is written or stopped. Its key, its control in the
+ * window and a fix's button alike come through the verbs.
  */
 const insertBusy = (): boolean => useWorkspaceStore.getState().foldInsertBusy;
 
@@ -715,9 +721,21 @@ export function useFoldCanvasVerbs(
       const follow = fold.store.subscribe((snapshot) => {
         if (snapshot.insert.status !== 'idle') refold = snapshot.insert;
       });
+      // The verbs hold what makes the crease while it runs; whatever reaches
+      // the tools past them — a tool or a line mode from the rail or a menu, a
+      // late answer to a click — stops it, so it never writes a crease other
+      // than the one on screen. Its own write puts the cursor on its step,
+      // where the tools start over: that asks for no other fold.
+      const asked = foldToolInputKey(tools.store.getState());
+      const from = fold.store.getState().cursor;
+      const hold = tools.store.subscribe((now) => {
+        if (fold.store.getState().cursor !== from) return;
+        if (foldToolInputKey(now) !== asked) live.current.session.cancelInsert();
+      });
       void live.current.session.insertStep(op, choices).then(
         (outcome) => {
           follow();
+          hold();
           committing.current = false;
           const ended = foldInsertEndedOf(outcome, refold);
           if (ended) trackFoldInsertEnded(ended);
@@ -728,6 +746,7 @@ export function useFoldCanvasVerbs(
         },
         (error: unknown) => {
           follow();
+          hold();
           failed(error);
         }
       );
@@ -1111,10 +1130,14 @@ export function useFoldCanvasVerbs(
       // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
       // So does Precrease while a fold that stands is located, as the rail
       // and its disabled kind do: the crease is made already (the gate).
+      // Like every verb that makes the crease another, it does nothing while
+      // an insert runs (`insertBusy`).
       selectTool: (id) => {
-        selectFoldTool(tools, id);
+        if (!insertBusy()) selectFoldTool(tools, id);
       },
-      selectLineMode: tools.selectLineMode,
+      selectLineMode: (id, line) => {
+        if (!insertBusy()) tools.selectLineMode(id, line);
+      },
 
       turn: (turn) => {
         // Nothing is added while an insert runs, and the line in hand stays for it to go back to.
@@ -1271,8 +1294,10 @@ export function useFoldCanvasVerbs(
       // A crease that stands, picked as the fold's own: the paper across it
       // lies in another plane, so Swap picks it from there and that side
       // turns, its own letter taken up (`foldCreaseOtherSidePick`). Any
-      // other fold swaps its side in its plane.
+      // other fold swaps its side in its plane. Taken, and nothing done, while
+      // an insert runs.
       swapSide: () => {
+        if (insertBusy()) return true;
         const tool = state();
         const scene = live.current.view.placedScene;
         const placed = live.current.placed;
@@ -1285,6 +1310,7 @@ export function useFoldCanvasVerbs(
       },
 
       toggleFlap: (flap) => {
+        if (insertBusy()) return;
         const { section, reverse, crimp, seed } = live.current.preview;
         const target = section?.flaps[flap];
         if (!section || !target) return;
@@ -1303,7 +1329,7 @@ export function useFoldCanvasVerbs(
 
       toggleLayer: (row) => {
         const { section } = live.current.preview;
-        if (!section || !picksLayers(state())) return;
+        if (!section || !picksLayers(state()) || insertBusy()) return;
         // The rows a fold the line crosses joins come with it: they only crease together.
         const rows = layerPicksOf(section)[row]?.rows ?? [];
         if (rows.length > 0) tools.setSeed(toggledRows(state().seed, section, rows));
@@ -1315,7 +1341,7 @@ export function useFoldCanvasVerbs(
       includeFlaps: (flaps) => {
         const analysis = live.current.preview.analysis;
         const section = live.current.preview.section;
-        if (!analysis) return;
+        if (!analysis || insertBusy()) return;
         // The fix's flaps join what the seed picked, never replace it: the
         // flaps picked, or — for the default top flap, or a stack picked by
         // depth, which a reverse fold's tip grows into whole flaps — the
@@ -1333,6 +1359,7 @@ export function useFoldCanvasVerbs(
       },
 
       foldOtherWay: () => {
+        if (insertBusy()) return;
         const tool = state();
         if (tool.tool === 'valley') tools.selectTool('mountain');
         else if (tool.tool === 'mountain') tools.selectTool('valley');
@@ -1500,18 +1527,24 @@ export function useFoldCanvasVerbs(
         tools.stepPocket(delta, live.current.preview.sink?.pockets.length ?? 0),
 
       // A precrease's extent.
-      setExtent: (extent) => tools.setExtent(extent),
+      setExtent: (extent) => {
+        if (!insertBusy()) tools.setExtent(extent);
+      },
 
       cycleExtent: () => {
         const now = state();
         if (now.tool !== 'precrease') return false;
-        tools.setExtent(nextExtentMode(now.extent));
+        // Taken, and nothing done, while an insert runs.
+        if (!insertBusy()) tools.setExtent(nextExtentMode(now.extent));
         return true;
       },
 
-      useWholeLine: () => tools.setExtent('whole'),
+      useWholeLine: () => {
+        if (!insertBusy()) tools.setExtent('whole');
+      },
 
       pinchInstead: () => {
+        if (insertBusy()) return;
         // The segment's first point is where the pinch goes.
         const [first] = state().extentPicks;
         tools.setExtent('pinch');
@@ -1524,11 +1557,13 @@ export function useFoldCanvasVerbs(
         trackFoldFreeLineSnapChanged(enabled);
       },
 
-      throughAllLayers: () => tools.setSeed({ scope: 'all' }),
+      throughAllLayers: () => {
+        if (!insertBusy()) tools.setSeed({ scope: 'all' });
+      },
 
       useMovingPoint: () => {
         const fix = live.current.preview.moverFix;
-        if (fix) tools.swapPoint(fix.from, fix.to);
+        if (fix && !insertBusy()) tools.swapPoint(fix.from, fix.to);
       },
 
       useNarrowerSeed: () => {
@@ -1538,9 +1573,12 @@ export function useFoldCanvasVerbs(
         if (fix.opening > 0) tools.stepOpening(fix.opening, fix.ways);
       },
 
-      pickFlap: (flap) => tools.setSeed({ scope: 'flaps', flaps: [flap] }),
+      pickFlap: (flap) => {
+        if (!insertBusy()) tools.setSeed({ scope: 'flaps', flaps: [flap] });
+      },
 
       useLine: (fix) => {
+        if (insertBusy()) return;
         const { preview: previewed, view: shown } = live.current;
         if (fix.step) {
           tools.setOverride({ op: fix.step.op, choices: fix.step.choices });
@@ -1621,6 +1659,9 @@ export function useFoldCanvasVerbs(
           );
           return true;
         }
+        // The tool's own choices make the crease another: taken, and nothing
+        // done, while an insert runs.
+        if (insertBusy()) return true;
         // A source operation's matching layer orders, while Repeat has one chosen.
         if (state().tool === 'repeat')
           return live.current.preview.repeat?.stepChoice(delta) ?? false;

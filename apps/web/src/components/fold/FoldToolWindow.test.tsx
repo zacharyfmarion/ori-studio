@@ -1278,6 +1278,52 @@ describe('FoldToolWindow', () => {
     expect(insert.confirm).not.toHaveBeenCalled();
   });
 
+  it('takes no press on what makes the crease while an insert runs: its kind, Swap, its layers, its extent', () => {
+    const calls = { ...verbs(), setExtent: vi.fn() };
+    const model = foldToolWindow(
+      t,
+      {
+        tool: 'precrease',
+        lineMode: 'axiom-2',
+        readOnly: null,
+        picks: 2,
+        preview: preview({ seed: [0] }),
+        extent: { mode: 'whole', picked: 0 },
+        placement: foldInsertChoice(t, 'insert', vi.fn()),
+      },
+      calls,
+      { coarse: false, alt: 'Alt' }
+    );
+    show(
+      foldInsertWindow(t, model, {
+        busy: true,
+        insert: underWay('review', 5, 5),
+        total: 5,
+        review: 'Step 3 folds differently with this crease.',
+        confirm: vi.fn(),
+        cancel: vi.fn(() => true),
+      })
+    );
+    const window = fold()!;
+    const kinds = allByRole(byRole(window, 'group', 'Fold'), 'button') as HTMLButtonElement[];
+    const extents = allByRole(byRole(window, 'group', 'Extent'), 'button') as HTMLButtonElement[];
+    const swap = byRole(window, 'button', 'Swap') as HTMLButtonElement;
+    const chip = byRole(window, 'button', /^Flap 1/) as HTMLButtonElement;
+    const layers = byRole(window, 'listbox', 'Layers at the fold line, top to bottom');
+    expect([...kinds, ...extents, swap, chip].every((button) => button.disabled)).toBe(true);
+    expect(layers.getAttribute('aria-disabled')).toBe('true');
+    // Pressed anyway, none reaches the tool.
+    act(() => {
+      for (const button of [kinds[0], extents[1], swap, chip]) button?.click();
+      byRole(layers, 'option', 'Layer 3, Flap 2').click();
+    });
+    expect(
+      [calls.selectTool, calls.setExtent, calls.swapSide, calls.toggleFlap].map(
+        (verb) => verb.mock.calls.length
+      )
+    ).toEqual([0, 0, 0, 0]);
+  });
+
   it('says the review as a warning with no buttons of its own, over Cancel and Insert anyway, which takes a click', () => {
     const calls = verbs();
     const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };
