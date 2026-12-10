@@ -459,7 +459,8 @@
       "differsStep": "Mit dieser Faltlinie faltet sich Schritt {{step}} anders.",
       "offPath_one": "Schritte auf einem anderen Zweig ändern sich ebenfalls.",
       "offPath_other": "Schritte auf {{count}} anderen Zweigen ändern sich ebenfalls.",
-      "stops": "Die Faltlinie endet bei Schritt {{step}}, der ein Faltmuster importiert."
+      "stops": "Die Faltlinie endet bei Schritt {{step}}, der ein Faltmuster importiert.",
+      "then": "{{said}} {{next}}"
     },
     "key": {
       "commit": "Faltung ausführen",

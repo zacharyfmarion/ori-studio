@@ -477,7 +477,8 @@
       "offPath_one": "Passos de outro ramo também mudam.",
       "offPath_many": "Passos de outros {{count}} ramos também mudam.",
       "offPath_other": "Passos de outros {{count}} ramos também mudam.",
-      "stops": "O vinco para no passo {{step}}, que importa um padrão de vincos."
+      "stops": "O vinco para no passo {{step}}, que importa um padrão de vincos.",
+      "then": "{{said}} {{next}}"
     },
     "key": {
       "commit": "Fazer a dobra",
