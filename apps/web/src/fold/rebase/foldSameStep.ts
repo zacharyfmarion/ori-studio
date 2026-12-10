@@ -80,10 +80,9 @@ const SAMPLES = [0.3, 0.7] as const;
  *    holds its centroid ({@link faceInsideOrNull}), and every vertex must lie
  *    within 1e-6 of where the old face's pose put it. A face with no match —
  *    its middle on an old crease, as where a crease is no longer made — is
- *    `placement`; so is any
- *    other misplaced face, unless one rigid motion, taken from the first
- *    matched pair, puts every vertex of every face where it lies now:
- *    `moved_whole`.
+ *    `placement`; so is any other misplaced face, unless one rigid motion,
+ *    taken from the first matched pair, puts every vertex of every face
+ *    where it lies now: `moved_whole`.
  * 2. **Order**, only when both states hold their order as sides: each pair of
  *    `now` keeps its side for the two old faces it matched, read the other
  *    way round as the two fronts look (`repeatGeometry`'s `sideOf`). A pair
