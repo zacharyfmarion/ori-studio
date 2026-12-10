@@ -10,7 +10,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { CameraUniforms, Mat3, OrbitView } from '@treemaker/origami-simulator';
 import type { DiagramTurnModelInput } from '../../analytics';
-import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import {
+  folded3dFrameRadius,
+  foldedFigureCameraOf,
+  type FoldedFigureCamera,
+} from '../../paper3d/folded3dCamera';
 import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import {
   folded3dFrameFillZoom,
@@ -190,9 +194,7 @@ export function DiagramPose3dView({
         width,
         height
       );
-      const shown: FoldedFigureCamera = kept.orient
-        ? { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom, orient: kept.orient }
-        : { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom };
+      const shown = foldedFigureCameraOf(kept);
       showDegrees(shown);
       setAtStored(sameCamera(shown, storedRef.current));
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));

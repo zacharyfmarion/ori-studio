@@ -51,7 +51,7 @@ import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { viewRotationFor, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
 import type { DiagramTurnModelInput } from '../../analytics';
 import type { PointerGesture } from '../../lib/pointerGesture';
-import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { foldedFigureCameraOf, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { Folded3dMesh } from '../../paper3d/folded3dMesh';
 import type { SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import { paperCoverage } from '../../paper3d/paperCoverage';
@@ -132,12 +132,6 @@ export interface PoseTurnSource {
 const sameTurn = (a: Turn3d, b: Turn3d) =>
   a.frontBack === b.frontBack && a.leftRight === b.leftRight && a.spin === b.spin;
 
-/** The kept camera as the step would store it: what is compared with the stored one. */
-function stepCamera(kept: SimulatorOrbitView): FoldedFigureCamera {
-  const { yaw, pitch, zoom, orient } = kept;
-  return orient ? { yaw, pitch, zoom, orient } : { yaw, pitch, zoom };
-}
-
 export function poseTurnSource(): PoseTurnSource {
   const rings = turnRingsSource();
   const coverage = paperCoverage();
@@ -196,7 +190,8 @@ export function poseTurnSource(): PoseTurnSource {
 
   const ask = (view: SimulatorOrbitView, kept: SimulatorOrbitView) => {
     last = { view, kept };
-    const atStored = config !== null && sameCamera(stepCamera(kept), config.stored);
+    // The kept camera as the step would store it, compared with the stored one.
+    const atStored = config !== null && sameCamera(foldedFigureCameraOf(kept), config.stored);
     // Back at the stored camera: nothing is turned since (L14).
     if (atStored) input = undefined;
     const mesh = config?.mesh;
