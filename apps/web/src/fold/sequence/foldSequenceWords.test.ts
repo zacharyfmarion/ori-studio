@@ -74,6 +74,26 @@ describe('foldPlacementSentence', () => {
     );
   });
 
+  it('names a repeat of precreases by its creases: they go in as one step (D7)', () => {
+    const repeat = (notice: Parameters<typeof sayInsert>[0]) =>
+      sayInsert({ ...notice, repeat: true });
+    expect(repeat({ ...AT_STEP, later: [3, 4, 5] })).toBe(
+      'You are at step 2 of 5: these creases go in as step 3, and the 3 steps after it fold again on top of them.'
+    );
+    expect(repeat({ ...AT_STEP, later: [3] })).toBe(
+      'You are at step 2 of 5: these creases go in as step 3, and the step after it folds again on top of them.'
+    );
+    expect(repeat({ ...AT_SHEET, later: [1, 2] })).toBe(
+      'You are at the flat sheet: these creases go in as step 1, and the 2 steps after it fold again on top of them.'
+    );
+    expect(repeat({ ...AT_LAST_STEP, later: [] })).toBe(
+      'You are at step 5 of 5: these creases go in as step 6.'
+    );
+    expect(repeat({ ...AT_SHEET_ONLY, later: [] })).toBe(
+      'You are at the flat sheet: these creases go in as step 1.'
+    );
+  });
+
   it('names no step after the crease where only turns follow, which have no number', () => {
     expect(sayInsert({ ...AT_LAST_STEP, later: [] })).toBe(
       'You are at step 5 of 5: this crease goes in as step 6.'

@@ -57,7 +57,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
 import { toast } from 'sonner';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { FoldRebaseReport } from '../document/foldRebase';
-import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldPrecreaseOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
 import {
@@ -1273,10 +1273,10 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
 });
 
 describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D7)', () => {
-  /** Steps a and b, the reader on `cursor`. */
-  const on = (cursor: 'a' | 'b') => {
+  /** Steps a — a valley unless `first` says otherwise — and b, the reader on `cursor`. */
+  const on = (cursor: 'a' | 'b', first: FoldOp = valleyAt(0.5)) => {
     gateSession.snapshot = {
-      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      sequence: sequenceOf([step('a', null, first), step('b', 'a', valleyAt(0.25))]),
       activePath: ['a', 'b'],
       cursor,
       readOnly: false,
@@ -1334,16 +1334,24 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
     expect(info).toHaveBeenLastCalledWith(
       'Only a precrease can go in part way through. Go to the last step to add this step.'
     );
-    // A fold's tool can still make a precrease here, and Repeat a repeat of precreases.
+    // A fold's tool can still make a precrease here.
     act(() => bound!.verbs.selectTool('mountain'));
     expect(tools.store.getState().tool).toBe('mountain');
+    // Repeat, a repeat of precreases: none comes at or before a valley first, so it says why.
+    act(() => bound!.verbs.selectTool('repeat'));
+    expect(tools.store.getState().tool).toBe('mountain');
+    expect(info).toHaveBeenCalledTimes(5);
+    expect(info).toHaveBeenLastCalledWith(
+      'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.'
+    );
+    on('a', precreaseAt(0.5));
     act(() => bound!.verbs.selectTool('repeat'));
     expect(tools.store.getState().tool).toBe('repeat');
     // At the tip, every tool.
     on('b');
     act(() => bound!.verbs.selectTool('rotate'));
     expect(tools.store.getState().tool).toBe('rotate');
-    expect(info).toHaveBeenCalledTimes(4);
+    expect(info).toHaveBeenCalledTimes(5);
   });
 });
 

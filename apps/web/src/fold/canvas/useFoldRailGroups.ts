@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { foldRailGroups, type FoldRailGroup } from '../tools/foldRailGroups';
 import type { FoldReadOnlyReason } from '../tools/foldToolCatalog';
 import { foldTools, useFoldTools } from '../tools/foldToolState';
+import { selectFoldRepeatOffered } from '../insert/foldInsertPlacement';
 import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import { useFoldCursor, useFoldSessionState } from '../session/useFoldSession';
 import { withFoldCanvasVerbs } from './foldCanvasCommands';
@@ -36,8 +37,10 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
   const lineTaken = useFoldTools((state) => state.takenLine !== undefined);
   const readOnly = useFoldReadOnly();
   const atSheet = useFoldSessionState((snapshot) => snapshot.cursor === null);
-  // Anywhere but the path's tip, the verbs whose step can never go in part way are greyed out (D7).
+  // Anywhere but the path's tip, the verbs whose step can never go in part way are greyed out (D7),
+  // and Repeat where it has no precrease to repeat.
   const atTip = useFoldSessionState(selectFoldCursorAtTip);
+  const repeatOffered = useFoldSessionState(selectFoldRepeatOffered);
   const rebuilding = useFoldTools((state) => state.rebuild?.tool ?? null);
   // A 3D step greys out the tools that need flat paper; a step flat again brings them back (D6).
   const placed = useFoldSessionState(foldCursorPlaced);
@@ -56,11 +59,12 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
         placed,
         standing,
         atTip,
+        repeatOffered,
         rebuilding,
       },
       {
         selectTool: (id) => {
-          selectFoldTool(tools, id, { placed, atTip, t });
+          selectFoldTool(tools, id, { placed, atTip, repeatOffered, t });
         },
         selectLineMode: (id) => tools.selectLineMode(id),
         // A turn is a step: it goes through the canvas's session verbs, which
@@ -80,6 +84,7 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
     placed,
     standing,
     atTip,
+    repeatOffered,
     rebuilding,
   ]);
 }

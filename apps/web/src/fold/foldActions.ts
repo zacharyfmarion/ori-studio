@@ -20,7 +20,7 @@ import type { TFunction } from 'i18next';
 import { sendToEditPrimary, type SendToEditSurfaceSource } from '../designKinds/sendToEditActions';
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
-import { foldNotAtTipHint } from './insert/foldInsertWords';
+import { foldNotAtTipHint, foldRepeatNotAtTipHint } from './insert/foldInsertWords';
 
 /** The plain fold tools: valley, mountain, and fold-and-unfold precrease. */
 export type FoldKind = 'valley' | 'mountain' | 'precrease';
@@ -122,6 +122,12 @@ export interface FoldActionContext {
   path: FoldStateStatus;
   /** At the tip of the active path, where a step is added; anywhere else only one that goes in part way is. */
   atTip: boolean;
+  /**
+   * Repeat has steps it could repeat into the path from the step in context:
+   * anywhere at the tip, and before it only where a precrease comes at or
+   * before it (`foldRepeatsPartWay`, D7). Offered unless it says otherwise.
+   */
+  repeatOffered?: boolean;
   /** Written by a newer build: the sequence opens read-only (plan D7). */
   readOnly: boolean;
   /** The plain fold the tools hold, checked in the kind's choice; null while another tool is in hand, or none. */
@@ -285,6 +291,10 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   const addBlock = addStepBlock(t, context);
   // A turn, a rotation, an unfold and an import add a step that can never go in part way.
   const tipBlock = tipStepBlock(t, context);
+  // A repeat goes in part way only as a repeat of precreases: there must be one to repeat.
+  const repeatBlock =
+    addBlock ??
+    (context.atTip || context.repeatOffered !== false ? null : foldRepeatNotAtTipHint(t));
   const outBlock = pathBlock(t, context.path, context.stepCount);
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
@@ -360,14 +370,14 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
         (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
       run: () => deps.unfold(id === 'unfold-last'),
     })),
-    // Offered anywhere a step can be added: a repeat of precreases goes in before the next step.
+    // Offered wherever it has something to add: before the tip, a repeat of precreases goes in before the next step.
     {
       kind: 'command',
       id: 'repeat',
       icon: 'repeat',
       label: t('panels:fold.repeat.open', 'Repeat…'),
-      disabled: addBlock !== null || step === null || !deps.repeat,
-      hint: addBlock ?? undefined,
+      disabled: repeatBlock !== null || step === null || !deps.repeat,
+      hint: repeatBlock ?? undefined,
       run: () => deps.repeat?.(),
     },
     { kind: 'separator', id: 'after-turns' },

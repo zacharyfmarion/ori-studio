@@ -17,14 +17,23 @@
  * The same gate keeps the tools held for one step that can never go in part
  * way (`foldToolOnlyAtTip`) out of hand at a step that is not the active
  * path's tip (`implementation-plans/fold-insert-step.md`, D7), as the rail
- * greys them out there.
+ * greys them out there — and Repeat, where no precrease comes at or before
+ * that step to repeat (`selectFoldRepeatOffered`).
  */
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
 import i18n from '../../i18n';
 import { foldSession } from '../../store/workspaceStore/foldSession';
-import { foldToolOnlyAtTip, type FoldBlockedReason } from '../insert/foldInsertPlacement';
-import { foldBlockedNotice, foldNotAtTipHint } from '../insert/foldInsertWords';
+import {
+  foldToolOnlyAtTip,
+  selectFoldRepeatOffered,
+  type FoldBlockedReason,
+} from '../insert/foldInsertPlacement';
+import {
+  foldBlockedNotice,
+  foldNotAtTipHint,
+  foldToolNotAtTipHint,
+} from '../insert/foldInsertWords';
 import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import {
   foldToolLabel,
@@ -41,6 +50,12 @@ export interface FoldToolGateOptions {
   placed?: boolean;
   /** Whether the step on screen is the active path's tip; by default, as the session holds it now. */
   atTip?: boolean;
+  /**
+   * Whether Repeat has a precrease to repeat into the path at a step that is
+   * not the tip (`selectFoldRepeatOffered`); by default, as the session
+   * holds it now.
+   */
+  repeatOffered?: boolean;
   t?: TFunction;
   /** Say why a tool was not taken in hand; a toast by default, as a refused Fold menu verb says it. */
   refused?: (why: string) => void;
@@ -51,8 +66,9 @@ export interface FoldToolGateOptions {
  * why the fold located cannot: Precrease along the crease of a fold that
  * stands, which is made already (`locatesFoldThatStands`, read from
  * `tools.store` when it is handed); or why a step that can never go in part
- * way cannot be added here, at a step that is not the tip (D7) — but the
- * tool in hand to rebuild a saved step in place. Whether it was taken.
+ * way cannot be added here, at a step that is not the tip (D7) — nor a
+ * Repeat with no precrease to repeat — but the tool in hand to rebuild a
+ * saved step in place. Whether it was taken.
  */
 export function selectFoldTool(
   tools: Pick<FoldTools, 'selectTool'> & { store?: FoldTools['store'] },
@@ -60,21 +76,27 @@ export function selectFoldTool(
   {
     placed = foldCursorPlaced(foldSession().store.getState()),
     atTip,
+    repeatOffered,
     t = i18n.t.bind(i18n),
     refused = (why) => void toast.info(why),
   }: FoldToolGateOptions = {}
 ): boolean {
   const state = tools.store?.getState();
   const made = tool === 'precrease' && state !== undefined && locatesFoldThatStands(state);
-  // Read only for a tool that needs the tip, from the session as it is now unless handed.
-  const awayFromTip = () =>
-    foldToolOnlyAtTip(tool) &&
-    state?.rebuild?.tool !== tool &&
-    !(atTip ?? selectFoldCursorAtTip(foldSession().store.getState()));
+  // Read only for a tool that may need the tip, from the session as it is now unless handed.
+  const awayFromTip = (): string | null => {
+    if (!(foldToolOnlyAtTip(tool) || tool === 'repeat') || state?.rebuild?.tool === tool)
+      return null;
+    const now = () => foldSession().store.getState();
+    if (atTip ?? selectFoldCursorAtTip(now())) return null;
+    // Repeat alone asks whether there is a precrease to repeat.
+    const offered = tool === 'repeat' && (repeatOffered ?? selectFoldRepeatOffered(now()));
+    return foldToolNotAtTipHint(t, tool, offered);
+  };
   const why =
     foldToolPlacedBlock(t, tool, placed) ??
     (made ? t('tools:fold.window.creaseMade', 'The crease is made already') : null) ??
-    (awayFromTip() ? foldNotAtTipHint(t) : null);
+    awayFromTip();
   if (why !== null) {
     refused(why);
     return false;

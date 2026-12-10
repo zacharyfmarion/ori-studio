@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { precreaseAt, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldRepeatOp } from '../document/foldSequenceDocument';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import type { FoldPathEntry } from '../sequence/foldSequencePath';
@@ -221,6 +222,69 @@ describe('repeatRange', () => {
       repeatOf('s4', 's3', 's1', 's2'),
     ];
     expect(repeatRange(folding, 4, null, null)).toMatchObject({ first: { id: 's4' }, count: 1 });
+  });
+});
+
+describe('a range part way along the path (fold-insert-step D7)', () => {
+  /** A landed precrease step `id`, after `parent`. */
+  const precrease = (id: string, parent: string | null): FoldPathEntry => ({
+    ...entry(id),
+    node: { id, parent, op: precreaseAt(0.25) },
+  });
+  /** A landed valley fold step `id`, after `parent`. */
+  const fold = (id: string, parent: string | null): FoldPathEntry => ({
+    ...entry(id),
+    node: { id, parent, op: valleyAt(0.5) },
+  });
+  // sheet → p1 → p2 → f3 → p4 → f5
+  const path = [
+    entry(null),
+    precrease('p1', null),
+    precrease('p2', 'p1'),
+    fold('f3', 'p2'),
+    precrease('p4', 'f3'),
+    fold('f5', 'p4'),
+  ];
+  const ids = (entries: readonly FoldPathEntry[] | undefined) => entries?.map((each) => each.id);
+
+  it('runs from the precrease on screen alone, or else from the last precrease before it', () => {
+    expect(repeatRange(path, 2, null, null, true)).toMatchObject({
+      first: { id: 'p2' },
+      last: { id: 'p2' },
+      baseline: { id: 'p1' },
+      count: 1,
+    });
+    // A fold on screen: the precrease before it, which the repeat goes in after it with.
+    expect(repeatRange(path, 3, null, null, true)).toMatchObject({
+      first: { id: 'p2' },
+      last: { id: 'p2' },
+      count: 1,
+    });
+    expect(repeatRange(path, 5, null, null, true)).toMatchObject({
+      first: { id: 'p4' },
+      last: { id: 'p4' },
+      baseline: { id: 'f3' },
+    });
+  });
+
+  it('starts and ends only at precreases, and never runs past a fold', () => {
+    const range = repeatRange(path, 5, 'p1', null, true);
+    expect(ids(range?.starts)).toEqual(['p1', 'p2', 'p4']);
+    // From p1 it may end at p1 or p2: f3 is no precrease, so no range from p1 holds it or p4.
+    expect(ids(range?.ends)).toEqual(['p1', 'p2']);
+    expect(range).toMatchObject({ first: { id: 'p1' }, last: { id: 'p2' }, count: 2 });
+    expect(repeatRange(path, 5, 'p1', 'p4', true)).toMatchObject({ last: { id: 'p2' } });
+    // A fold chosen as the first step gives way to the default.
+    expect(repeatRange(path, 5, 'f3', null, true)).toMatchObject({ first: { id: 'p4' } });
+  });
+
+  it('is null where no precrease comes at or before the step on screen', () => {
+    const folds = [entry(null), fold('f1', null), fold('f2', 'f1'), precrease('p3', 'f2')];
+    expect(repeatRange(folds, 2, null, null, true)).toBeNull();
+    expect(repeatRange(folds, 2, null, null)).toMatchObject({ first: { id: 'f2' } });
+    // A Repeat on screen whose range holds a fold: the range it repeated is not offered part way.
+    const repeated = [...folds.slice(0, 3), repeatOf('r3', 'f2', 'f1', 'f2')];
+    expect(repeatRange(repeated, 3, null, null, true)).toBeNull();
   });
 });
 

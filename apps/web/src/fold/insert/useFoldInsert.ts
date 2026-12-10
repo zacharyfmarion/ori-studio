@@ -47,7 +47,7 @@ const confirm = (): void => void foldSession().confirmInsert();
 const cancel = (): boolean => foldSession().cancelInsert();
 
 /** Go to last step: the cursor onto the active path's tip, where any step can be made. */
-const toTip = (): void => {
+export const foldGoToLastStep = (): void => {
   const { activePath } = foldSession().store.getState();
   useWorkspaceStore.getState().moveFoldCursor(activePath.at(-1) ?? null);
 };
@@ -91,7 +91,7 @@ export function useFoldInsert(): FoldInsertBinding {
     return {
       reason: placement.reason,
       kind: op.kind,
-      toTip: placement.reason === 'not_insertable' ? toTip : null,
+      toTip: placement.reason === 'not_insertable' ? foldGoToLastStep : null,
     };
   }, [placement, built, tool]);
   const total = useMemo(() => foldInsertRefoldCount(sequence, target), [sequence, target]);
@@ -102,6 +102,7 @@ export function useFoldInsert(): FoldInsertBinding {
       report: insert.report,
       numberOf: foldInsertNumberOf(entries, insert.after),
       language,
+      repeat: insert.op.kind === 'repeat',
     });
   }, [t, insert, entries, language]);
 

@@ -13,7 +13,7 @@
  *
  * Pure: no React, no store.
  */
-import type { FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import type { FoldOp, FoldRepeatOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import type { FoldEngineOp } from '../engine/foldEngineWire';
 import {
   canInsertFoldOp,
@@ -49,8 +49,12 @@ export type FoldPlacement =
 export type FoldCommitPlacement = FoldPlacement['placement'];
 
 export interface FoldCommitPlacementInput {
-  /** The op being committed — the kind control can turn a Precrease into a Valley — as far as its kind. */
-  op: Pick<FoldOp, 'kind'>;
+  /**
+   * The op being committed — the kind control can turn a Precrease into a
+   * Valley — as far as its kind, or for a Repeat its entries, which say
+   * whether it can go in part way (`canInsertFoldOp`).
+   */
+  op: Pick<FoldOp, 'kind'> | FoldRepeatOp;
   /** The tool rebuilds a saved step in place: an Unfold's, a Repeat's. */
   rebuilding: boolean;
   readOnly: boolean;
@@ -93,23 +97,57 @@ export function foldCommitPlacement({
  * the step the tool in hand makes: a precrease for Precrease, and for every
  * other tool that adds a step one of its own kind. Once a step is built its
  * op decides: the kind control changes the tool, and the step with it. Null
- * for the Divide line, which adds marks to the step on screen and no step.
+ * for the Divide line, which adds marks to the step on screen and no step,
+ * and for Repeat until its repeat is prepared: its entries, not its kind,
+ * say whether it can go in part way, and part way it offers a range of
+ * precreases only (`repeatRange`).
  */
 export function foldWindowCommitOp(
   tool: FoldToolId,
-  built: Pick<FoldOp, 'kind'> | null
-): Pick<FoldOp, 'kind'> | null {
+  built: Pick<FoldOp, 'kind'> | FoldRepeatOp | null
+): Pick<FoldOp, 'kind'> | FoldRepeatOp | null {
   if (built) return built;
   if (tool === 'precrease') return PRECREASE;
-  return tool === 'divide-line' ? null : { kind: tool };
+  return tool === 'divide-line' || tool === 'repeat' ? null : { kind: tool };
+}
+
+/**
+ * Whether a repeat of some of these steps — the active path's, from its
+ * first through the step on screen — could go in part way through the path
+ * (D7): a repeat goes in before the next step only when every step it
+ * repeats is a precrease (`canInsertFoldOp`), so only where one of them is.
+ * What Repeat is offered by at a step that is not the tip, on the rail, by
+ * its key and from a menu; its window offers those steps alone.
+ */
+export function foldRepeatsPartWay(
+  ops: Iterable<Pick<FoldOp, 'kind'> | null | undefined>
+): boolean {
+  for (const op of ops) if (op?.kind === 'precrease') return true;
+  return false;
+}
+
+/**
+ * Whether Repeat is offered at the step on screen (D7): anywhere at the
+ * active path's tip, where it adds after it whatever it repeats; at a step
+ * before the tip, only where a precrease comes at or before the step on
+ * screen ({@link foldRepeatsPartWay}).
+ */
+export function selectFoldRepeatOffered(
+  snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'activePath' | 'cursor'>
+): boolean {
+  if (selectFoldCursorAtTip(snapshot)) return true;
+  const at = snapshot.activePath.indexOf(snapshot.cursor ?? '');
+  const byId = new Map((snapshot.sequence?.steps ?? []).map((node) => [node.id, node]));
+  return foldRepeatsPartWay(snapshot.activePath.slice(0, at + 1).map((id) => byId.get(id)?.op));
 }
 
 /**
  * Whether `tool` is held for one step that can never go in part way through
  * the path (`canInsertFoldOp`) — Rotate, Adjust order, Collapse, Unfold to
  * step — and so is not offered at a step that is not the tip (D7), on the
- * rail, by its key or from a menu. Repeat is: a repeat of precreases goes in
- * before the next step, and its window says why any other cannot. So is a
+ * rail, by its key or from a menu. Repeat is held for one step that can: a
+ * repeat of precreases goes in before the next step, so it is offered where
+ * there is a precrease to repeat ({@link selectFoldRepeatOffered}). So is a
  * fold's tool: its kind control makes a precrease of it, and its window says
  * why any other fold cannot be made there.
  */
@@ -330,6 +368,8 @@ export type FoldPlacementNotice =
        * pane says the same number.
        */
       refolds: number;
+      /** The step being folded is a Repeat of precreases: the words name its creases. */
+      repeat?: boolean;
     })
   | (FoldPlacementPosition & { kind: 'precrease'; later: readonly number[] })
   | (FoldPlacementPosition & {
@@ -383,5 +423,5 @@ export function foldPlacementNotice({
     return { kind: 'blocked', reason: placed.reason, repeat: folding && repeat, ...position };
   const later = entries.slice(cursor + 1).flatMap((entry) => entry.number ?? []);
   if (!folding) return { kind: 'precrease', ...position, later };
-  return { kind: 'insert', ...position, later, refolds };
+  return { kind: 'insert', ...position, later, refolds, repeat };
 }

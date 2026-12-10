@@ -15,7 +15,8 @@ vi.mock('../../store/workspaceStore/foldSession', () => ({
 }));
 
 import i18n from '../../i18n';
-import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import type { FoldOp } from '../document/foldSequenceDocument';
 import type { FoldStateSummary } from '../engine/foldEngineWire';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import { createFoldTools } from '../tools/foldToolState';
@@ -31,10 +32,10 @@ function landed(spatial: boolean): FoldSessionNode {
 }
 
 /** The session with step `a` on screen, landed 3D or flat: the path's tip, unless `b` follows it. */
-function onStep(spatial: boolean, followed = false) {
+function onStep(spatial: boolean, followed = false, first: FoldOp = valleyAt(0.5)) {
   held.snapshot = {
     sequence: sequenceOf([
-      step('a', null, valleyAt(0.5)),
+      step('a', null, first),
       ...(followed ? [step('b', 'a', valleyAt(0.25))] : []),
     ]),
     activePath: followed ? ['a', 'b'] : ['a'],
@@ -105,11 +106,15 @@ describe('selectFoldTool', () => {
   it('takes every tool on a flat step, and on the sheet', () => {
     onStep(false);
     const tools = createFoldTools();
+    expect(selectFoldTool(tools, 'repeat')).toBe(true);
     expect(selectFoldTool(tools, 'squash')).toBe(true);
     expect(tools.store.getState().tool).toBe('squash');
     held.snapshot = { ...(held.snapshot as object), cursor: null };
-    expect(selectFoldTool(tools, 'repeat')).toBe(true);
+    expect(selectFoldTool(tools, 'mountain')).toBe(true);
     expect(toasts.info).not.toHaveBeenCalled();
+    // The sheet before a step is no tip, and no precrease comes before it to repeat (D7).
+    expect(selectFoldTool(tools, 'repeat')).toBe(false);
+    expect(toasts.info).toHaveBeenCalledOnce();
   });
 
   it('takes what it is told about the step on screen, and says why through what it is handed', () => {
@@ -143,14 +148,29 @@ describe('selectFoldTool at a step that is not the tip (fold-insert-step D7)', (
     expect(toasts.info).toHaveBeenLastCalledWith(NOT_AT_TIP);
   });
 
-  it('takes a fold’s tool, whose kind can make a precrease, and Repeat, whose window says what it can repeat', () => {
-    onStep(false, true);
+  it('takes a fold’s tool, whose kind can make a precrease, and Repeat where a precrease comes at or before the step to repeat', () => {
+    onStep(false, true, precreaseAt(0.5));
     const tools = createFoldTools();
     for (const id of ['mountain', 'precrease', 'squash', 'repeat'] as const) {
       expect(selectFoldTool(tools, id)).toBe(true);
       expect(tools.store.getState().tool).toBe(id);
     }
     expect(toasts.info).not.toHaveBeenCalled();
+  });
+
+  it('takes no Repeat where only folds come before the step on screen, saying why: a repeat of folds cannot go in', () => {
+    onStep(false, true);
+    const tools = createFoldTools();
+    expect(selectFoldTool(tools, 'repeat')).toBe(false);
+    expect(tools.store.getState().tool).toBe('valley');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
+      'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.'
+    );
+    // Told what the session holds instead, it goes by that.
+    expect(
+      selectFoldTool(tools, 'repeat', { placed: false, atTip: false, repeatOffered: true })
+    ).toBe(true);
+    expect(selectFoldTool(tools, 'mountain')).toBe(true);
   });
 
   it('takes the tool a saved step is rebuilt with in place, which replaces its step and adds none', () => {

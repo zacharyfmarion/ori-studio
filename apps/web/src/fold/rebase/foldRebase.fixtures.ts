@@ -5,8 +5,8 @@
  * (`scripts/fold-insert-corpus.mjs`, which bundles this module): a project
  * opened as the app opens it, the engine and the port the walk and a replay
  * drive over it, where X goes, X built as the Precrease tool builds it on a
- * flat state, and every way the replay of the written document parts from
- * the walk's word.
+ * flat state — or as Repeat builds a repeat of precreases part way — and
+ * every way the replay of the written document parts from the walk's word.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,6 +18,7 @@ import { foldPickIndex, sheetToScene, type FoldPickIndex } from '../canvas/foldP
 import { canonicalJson } from '../document/foldDigest';
 import type { FoldRebaseNode } from '../document/foldRebase';
 import {
+  foldReaderActivePath,
   initialFoldReaderState,
   readFoldReaderState,
   settleFoldReaderState,
@@ -31,6 +32,7 @@ import {
   type FoldModelLine,
   type FoldOp,
   type FoldPrecreaseExtent,
+  type FoldRepeatOp,
   type FoldSequenceDocument,
   type FoldStep,
   type SheetPoint,
@@ -44,10 +46,15 @@ import {
 } from '../engine/foldEngineCalls';
 import {
   createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
   type FoldWasmCompoundEngine,
 } from '../engine/foldEngineCompoundCalls';
 import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
+import { prepareRepeat, repeatAxesAt, type RepeatSourceStep } from '../repeat/repeatPreparation';
+import { repeatRange } from '../repeat/repeatRange';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
+import { foldPathEntries } from '../sequence/foldSequencePath';
+import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import { buildFoldStep, freePicksAlong, type FoldStepIntent } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER, type FoldResolvedSeed } from '../tools/foldToolState';
 import { foldExtentState } from '../tools/precrease/precreaseExtent';
@@ -286,6 +293,94 @@ function paperMiddle(index: FoldPickIndex): Point | null {
     }
   }
   return left <= right && bottom <= top ? { x: (left + right) / 2, y: (bottom + top) / 2 } : null;
+}
+
+/** What `repeatOfPrecreases` gives: X as a Repeat of precreases, or what stopped Repeat. */
+export type FoldRepeatBuild =
+  { status: 'built'; op: FoldRepeatOp } | { status: 'unbuilt'; code: string };
+
+/** A step of the old replay as the session holds it, which Repeat's range reads; pending where it did not land. */
+function sessionNodeOf(replay: FoldNodeReplay<number> | undefined): FoldSessionNode {
+  if (replay?.state == null) return FOLD_PENDING_NODE;
+  return {
+    ...FOLD_PENDING_NODE,
+    status: 'ok',
+    state: { generation: 0, id: replay.state },
+    fingerprint: replay.fingerprint,
+    path: replay.path,
+  };
+}
+
+/**
+ * X as the Repeat tool builds it part way along the path
+ * (`implementation-plans/fold-insert-step.md`, D7): on screen `after`, the
+ * range it offers there by default (`repeatRange`, part way: the step on
+ * screen where it is a precrease, else the last precrease before it),
+ * repeated on `after`'s state across the first axis of the state before the
+ * range that it prepares on (`repeatAxesAt`, `prepareRepeat`). Unbuilt where
+ * no precrease comes at or before `after` (`no_precrease`), or no axis
+ * repeats it (`no_axis`, or the last axis's refusal; `repeat_choice` where
+ * the mirror asks which order to take).
+ */
+export function repeatOfPrecreases(
+  engine: FoldEngineCalls & FoldEngineCompoundCalls,
+  {
+    document,
+    reader,
+    old,
+    after,
+  }: {
+    document: FoldSequenceDocument;
+    /** The reader, whose active children choose the path on screen. */
+    reader: FoldReaderState;
+    old: FoldReplayProgress<number>;
+    after: string;
+  }
+): FoldRepeatBuild {
+  const path = foldReaderActivePath(document, reader).map((node) => node.id);
+  const shown = path.slice(0, path.indexOf(after) + 1);
+  const nodes = new Map(shown.map((id) => [id, sessionNodeOf(old.steps.get(id))]));
+  const entries = foldPathEntries(
+    document,
+    shown,
+    sessionNodeOf(old.sheet),
+    nodes,
+    FOLD_PENDING_NODE
+  );
+  const range = repeatRange(entries, entries.length - 1, null, null, true);
+  const parent = entries.at(-1)?.session.state;
+  const baseline = range?.baseline.session.state;
+  const revision = range?.last.session.path;
+  if (!range || !parent || !baseline || !revision)
+    return { status: 'unbuilt', code: 'no_precrease' };
+  const steps: RepeatSourceStep[] = [];
+  for (let at = range.start; at <= range.end; at++) {
+    const entry = entries[at];
+    const before = entries[at - 1]?.session.state;
+    const op = entry?.node?.op;
+    if (!entry?.id || !op || !before || !entry.session.state)
+      return { status: 'unbuilt', code: 'no_precrease' };
+    steps.push({
+      id: entry.id,
+      op,
+      ...(entry.node?.choices ? { choices: entry.node.choices } : {}),
+      before: before.id,
+      after: entry.session.state.id,
+    });
+  }
+  let code = 'no_axis';
+  for (const axis of repeatAxesAt(engine, baseline.id)) {
+    const prepared = prepareRepeat(engine, {
+      parent: parent.id,
+      axis: axis.sheet,
+      steps,
+      source: { first: range.first.id!, last: range.last.id!, revision },
+      baseline: range.baseline.id,
+    });
+    if (prepared.status === 'ready') return { status: 'built', op: prepared.op };
+    code = prepared.status === 'choice' ? 'repeat_choice' : prepared.code;
+  }
+  return { status: 'unbuilt', code };
 }
 
 /** A whole-line precrease after the sheet, across the paper at three eighths. */

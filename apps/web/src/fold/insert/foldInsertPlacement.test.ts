@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldLockedStep } from '../document/foldSequenceDocument';
+import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import type { FoldLockedStep, FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldInsertTarget } from '../document/foldSequenceEdits';
 import { foldPathEntries } from '../sequence/foldSequencePath';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
@@ -16,8 +16,10 @@ import {
   foldPlacementNotice,
   foldPlacementNow,
   foldPlacementOf,
+  foldRepeatsPartWay,
   foldToolOnlyAtTip,
   foldWindowCommitOp,
+  selectFoldRepeatOffered,
   type FoldCommitPlacementInput,
   type FoldPlacement,
   type FoldPlacementNoticeInput,
@@ -66,6 +68,23 @@ describe('foldCommitPlacement (D7: insert only, no new branches)', () => {
       expect(at({ op: { kind } })).toEqual(blocked('not_insertable'));
   });
 
+  it('puts a repeat of precreases in, and makes nothing of a repeat of anything else (D7)', () => {
+    const repeatOf = (...ops: FoldOp[]): FoldRepeatOp => ({
+      kind: 'repeat',
+      source: { first: 'a', last: 'b', revision: 'fh1:b' },
+      parentState: 'fs1:b',
+      axis: { n: [1, 0], d: 0.5 },
+      steps: ops.map((op) => ({ op, expect: 'fs1:x', sourceStep: 'a' })),
+    });
+    expect(at({ op: repeatOf(precreaseAt(0.25), precreaseAt(0.75)) })).toEqual(INSERTED);
+    expect(at({ op: repeatOf(precreaseAt(0.25), valleyAt(0.5)) })).toEqual(
+      blocked('not_insertable')
+    );
+    expect(at({ op: repeatOf() })).toEqual(blocked('not_insertable'));
+    // A Repeat named by its kind alone holds no entries to read: it goes in nowhere part way.
+    expect(at({ op: { kind: 'repeat' } })).toEqual(blocked('not_insertable'));
+  });
+
   it('makes nothing above a newer build’s step, whatever the op', () => {
     expect(at({ target: { status: 'locked', before: 'c' } })).toEqual(blocked('locked'));
     expect(at({ op: VALLEY, target: { status: 'locked', before: 'c' } })).toEqual(
@@ -94,6 +113,12 @@ describe('foldWindowCommitOp', () => {
     expect(foldWindowCommitOp('precrease', PRECREASE)).toEqual(PRECREASE);
     expect(foldWindowCommitOp('precrease', VALLEY)).toEqual(VALLEY);
     expect(foldWindowCommitOp('divide-line', null)).toBeNull();
+  });
+
+  it('is none for Repeat until its repeat is prepared, whose entries decide whether it goes in (D7)', () => {
+    // Its kind alone would say a repeat goes in nowhere part way, before Repeat has read the range.
+    expect(foldWindowCommitOp('repeat', null)).toBeNull();
+    expect(foldWindowCommitOp('repeat', { kind: 'repeat' })).toEqual({ kind: 'repeat' });
   });
 });
 
@@ -164,6 +189,38 @@ describe('foldToolOnlyAtTip', () => {
   it('leaves a fold’s tool, whose kind can make a precrease, and Repeat, which can repeat precreases', () => {
     for (const tool of ['valley', 'mountain', 'precrease', 'squash', 'repeat'] as const)
       expect(foldToolOnlyAtTip(tool)).toBe(false);
+  });
+});
+
+describe('where Repeat is offered part way (D7)', () => {
+  // a precrease, a valley, a precrease, a valley: and f, a valley at the sheet.
+  const sequence = sequenceOf([
+    step('p1', null, precreaseAt(0.25)),
+    step('f2', 'p1', valleyAt(0.5)),
+    step('p3', 'f2', precreaseAt(0.75)),
+    step('f4', 'p3', valleyAt(0.1)),
+    step('f', null, valleyAt(0.5)),
+  ]);
+  const offered = (activePath: string[], cursor: string | null) =>
+    selectFoldRepeatOffered({ sequence, activePath, cursor });
+
+  it('is offered at the tip, whatever comes before it', () => {
+    expect(offered(['p1', 'f2', 'p3', 'f4'], 'f4')).toBe(true);
+    expect(offered(['f'], 'f')).toBe(true);
+    expect(offered([], null)).toBe(true);
+  });
+
+  it('is offered away from the tip where a precrease comes at or before the step on screen', () => {
+    expect(offered(['p1', 'f2', 'p3', 'f4'], 'p1')).toBe(true);
+    expect(offered(['p1', 'f2', 'p3', 'f4'], 'f2')).toBe(true);
+    expect(offered(['p1', 'f2', 'p3', 'f4'], 'p3')).toBe(true);
+  });
+
+  it('is not offered away from the tip where only folds come before, nor at the sheet', () => {
+    expect(offered(['p1', 'f2', 'p3', 'f4'], null)).toBe(false);
+    expect(foldRepeatsPartWay([valleyAt(0.5), { kind: 'turn' }, null, undefined])).toBe(false);
+    expect(foldRepeatsPartWay([valleyAt(0.5), precreaseAt(0.5)])).toBe(true);
+    expect(foldRepeatsPartWay([])).toBe(false);
   });
 });
 
@@ -351,6 +408,7 @@ describe('foldPlacementNotice', () => {
       ...AT_STEP_1,
       later: [2, 3],
       refolds: 3,
+      repeat: false,
     });
     // The refold's own count, which takes in steps on other branches the path does not show.
     expect(notice({ pending: INSERTED, refolds: 7 })).toEqual({
@@ -358,6 +416,15 @@ describe('foldPlacementNotice', () => {
       ...AT_STEP_1,
       later: [2, 3],
       refolds: 7,
+      repeat: false,
+    });
+    // A repeat of precreases goes in as one step, named by its creases (D7).
+    expect(notice({ pending: INSERTED, repeat: true })).toEqual({
+      kind: 'insert',
+      ...AT_STEP_1,
+      later: [2, 3],
+      refolds: 3,
+      repeat: true,
     });
   });
 

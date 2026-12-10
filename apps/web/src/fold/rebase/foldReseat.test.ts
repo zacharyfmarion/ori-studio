@@ -12,6 +12,7 @@ import type {
   FoldRigidMotion,
   FoldStatePoses,
 } from '../engine/foldEngineSpatialWire';
+import { precreaseAt } from '../document/foldSequence.fixtures';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
 import { insertedOf, REBASE_ON, reseatFoldStep, type FoldReseatInput } from './foldReseat';
 
@@ -660,6 +661,25 @@ describe('insertedOf', () => {
     };
     expect(insertedOf(engine, 7, repeat)).toEqual([
       { a: P(0.1, 0), b: P(0.1, 1) },
+      { a: P(0.2, 0), b: P(0.2, 1) },
+      { a: P(0.3, 0.4), b: P(0.3, 0.6) },
+      { a: P(0.5, 0.4), b: P(0.5, 0.6) },
+    ]);
+  });
+
+  it('takes those of both precreases an inserted Repeat of two landed: a whole crease and a partial one’s marks (D7)', () => {
+    const repeat: FoldOp = {
+      kind: 'repeat',
+      source: { first: 'a', last: 'b', revision: 'fh1:r' },
+      parentState: 'fs1:p',
+      axis: { n: [1, 0], d: 0.5 },
+      steps: [
+        { op: precreaseAt(0.4), expect: 'fs1:1', sourceStep: 'a' },
+        { op: precreaseAt(0.5), expect: 'fs1:2', sourceStep: 'b' },
+      ],
+    };
+    // Made after step 3: the mark at 4, and the crease and the mark at 5.
+    expect(insertedOf(engine, 7, repeat)).toEqual([
       { a: P(0.2, 0), b: P(0.2, 1) },
       { a: P(0.3, 0.4), b: P(0.3, 0.6) },
       { a: P(0.5, 0.4), b: P(0.5, 0.6) },

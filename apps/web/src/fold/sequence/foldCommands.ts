@@ -34,7 +34,7 @@ import {
   type FoldKind,
   type FoldStateStatus,
 } from '../foldActions';
-import { foldAddedPlacement } from '../insert/foldInsertPlacement';
+import { foldAddedPlacement, foldRepeatsPartWay } from '../insert/foldInsertPlacement';
 import { FOLD_IO_ACTION_DEPS } from '../io/foldIoActions';
 import {
   FOLD_BLANK_SEQUENCE,
@@ -107,11 +107,14 @@ export function foldActionContext(
 ): FoldActionContext {
   const here = entries[at];
   const tip = entries[entries.length - 1];
+  const atTip = at === entries.length - 1;
   return {
     step: here?.id ? { id: here.id, followers: followerCount(document, here.id) } : null,
     state: actionStatus(here?.status ?? 'pending'),
     path: actionStatus(tip?.status ?? 'pending'),
-    atTip: at === entries.length - 1,
+    atTip,
+    repeatOffered:
+      atTip || foldRepeatsPartWay(entries.slice(1, at + 1).map((entry) => entry.node?.op)),
     readOnly,
     foldKind,
     stepCount: document.steps.length,

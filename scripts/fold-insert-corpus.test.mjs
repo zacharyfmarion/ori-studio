@@ -18,6 +18,7 @@ import {
   FOLDED_VARIANTS,
   insertPositions,
   inventory,
+  REPEAT_VARIANT,
   runFailed,
   sheetLines,
   stateCounts,
@@ -417,19 +418,28 @@ test('the summary splits what X made by variant, and the inserts after a folded 
       repeat: { walk: 'rebuild' },
     }),
     ...afterFolded('segment_45', 7, { op: 'valley', outcome: 'same', by: 'fingerprint' }),
+    ...afterFolded(REPEAT_VARIANT, 2, {
+      op: 'repeat',
+      outcome: 'broken',
+      code: 'repeat_unsupported',
+      repeat: { walk: 'rebuild', code: 'repeat_unsupported' },
+    }),
   ];
   const lines = summaryLines(rows, { files: 1, found: 1, seconds: 1, jobs: 1 });
-  assert.deepEqual(linesFrom(lines, "X's creases and marks").slice(0, 6), [
+  assert.deepEqual(linesFrom(lines, "X's creases and marks").slice(0, 7), [
     "X's creases and marks, after the sheet: 1 1",
-    "X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer):",
+    "X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer; repeat: a repeat of precreases):",
     '  line_45: 3-5 1',
     '  segment_45: 6+ 1',
     '  line_45_top: 2 1',
     '  segment_45_top: 1 1',
+    '  repeat: 2 1',
   ]);
-  assert.deepEqual(linesFrom(lines, 'after a folded step').slice(0, 2), [
+  assert.deepEqual(linesFrom(lines, 'after a folded step').slice(0, 3), [
     'after a folded step, through every layer: 2 inserts walked; steps under X 2: same 1, broken 1; newly broken 1; D4 rebuilds 1 (segment_not_on_a_face 1)',
     "after a folded step, on the top flap (the tool's default): 2 inserts walked; steps under X 2: same 2; newly broken 0; D4 rebuilds 1 (ok 1)",
+    // A Repeat X inside a later Repeat's range: that one is never built again around it (D7).
+    'after a folded step, a repeat of precreases: 1 inserts walked; steps under X 1: broken 1; newly broken 1; D4 rebuilds 1 (repeat_unsupported 1)',
   ]);
 });
 

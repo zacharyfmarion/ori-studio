@@ -24,7 +24,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
 import i18n from '../../i18n';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
-import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession } from '../session/foldSession';
 import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
@@ -93,6 +93,8 @@ describe('the catalog’s context', () => {
       state: 'ready',
       path: 'ready',
       atTip: false,
+      // No precrease comes at or before it for a repeat to go in with (D7).
+      repeatOffered: false,
       readOnly: false,
       foldKind: 'mountain',
       stepCount: 3,
@@ -106,8 +108,9 @@ describe('the catalog’s context', () => {
 
   it('offers Repeat on a 3D step, and on a step folded from one, as on a flat step (fold-3d-repeat R1)', () => {
     const raise = { ...valleyAt(0.5), angle: 90, on: [0.75, 0.5] as [number, number] };
+    // A precrease first: before the tip, a repeat of it goes in (fold-insert-step D7).
     const document = sequenceOf([
-      step('a', null),
+      step('a', null, precreaseAt(0.25)),
       step('b', 'a', raise),
       step('c', 'b', valleyAt(0.25)),
     ]);
@@ -151,6 +154,37 @@ describe('the catalog’s context', () => {
       disabled: true,
       hint: 'Still folding the steps before this one.',
     });
+  });
+
+  it('offers Repeat before the tip only where a precrease comes at or before the step, to repeat (fold-insert-step D7)', () => {
+    // a valley, a precrease, then a valley: the tip.
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', precreaseAt(0.25)),
+      step('c', 'b', valleyAt(0.75)),
+    ]);
+    const ok = { ...FOLD_PENDING_NODE, status: 'ok' as const };
+    const entries = foldPathEntries(
+      document,
+      ['a', 'b', 'c'],
+      ok,
+      new Map([
+        ['a', ok],
+        ['b', ok],
+        ['c', ok],
+      ]),
+      FOLD_PENDING_NODE
+    );
+    const repeatAt = (at: number) =>
+      foldActionsAt(t, document, entries, at, false).find(
+        (action) => action.kind === 'command' && action.id === 'repeat'
+      );
+    expect(repeatAt(1)).toMatchObject({
+      disabled: true,
+      hint: 'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.',
+    });
+    expect(foldActionContext(document, entries, 1, false, 'valley').repeatOffered).toBe(false);
+    for (const at of [2, 3]) expect(repeatAt(at), `step ${at}`).toMatchObject({ disabled: false });
   });
 
   it('turns a turn into the step that makes it', () => {

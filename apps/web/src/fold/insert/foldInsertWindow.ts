@@ -72,6 +72,18 @@ export interface FoldInsertWindowView {
 
 const NOTHING = () => undefined;
 
+/** Go to last step, a blocked step's notice's one action: the cursor onto the active path's tip. */
+export function foldToLastStepAction(
+  t: TFunction,
+  run: () => void
+): NonNullable<FoldToolWindowModel['refusal']>['actions'][number] {
+  return {
+    id: 'go-to-last-step',
+    label: t('tools:fold.window.toLastStep', 'Go to last step'),
+    run,
+  };
+}
+
 /**
  * `model` with the controls that make the crease held still: what an insert
  * writes is the crease it folded the later steps again on top of.
@@ -107,15 +119,7 @@ function blockedWindow(
       tone: 'warning',
       title,
       text,
-      actions: toTip
-        ? [
-            {
-              id: 'go-to-last-step',
-              label: t('tools:fold.window.toLastStep', 'Go to last step'),
-              run: toTip,
-            },
-          ]
-        : [],
+      actions: toTip ? [foldToLastStepAction(t, toTip)] : [],
     },
     held: false,
     // The commit keeps its label, so nothing moves, and takes no click.

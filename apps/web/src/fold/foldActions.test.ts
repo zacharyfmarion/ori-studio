@@ -305,6 +305,25 @@ describe('buildFoldActions', () => {
     expect(command(buildFoldActions(at({ step: null }), bound), 'repeat').disabled).toBe(true);
     expect(command(buildFoldActions(at({ atTip: false }), bound), 'repeat').disabled).toBe(false);
   });
+
+  it('disables Repeat away from the tip where no precrease comes before to repeat, and says why (D7)', () => {
+    const bound = { ...deps(), repeat: vi.fn() };
+    const away = command(
+      buildFoldActions(at({ atTip: false, repeatOffered: false }), bound),
+      'repeat'
+    );
+    expect(away).toMatchObject({
+      disabled: true,
+      hint: 'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.',
+    });
+    // A precrease to repeat, or the tip, where Repeat repeats anything.
+    expect(
+      command(buildFoldActions(at({ atTip: false, repeatOffered: true }), bound), 'repeat')
+    ).toMatchObject({ disabled: false });
+    expect(
+      command(buildFoldActions(at({ atTip: true, repeatOffered: false }), bound), 'repeat')
+    ).toMatchObject({ disabled: false });
+  });
 });
 
 describe('foldSendToEditSource', () => {

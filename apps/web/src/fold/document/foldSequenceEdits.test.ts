@@ -7,7 +7,7 @@ import {
   type FoldLockedStep,
   type FoldMark,
   type FoldOp,
-  type FoldPrecreaseOp,
+  type FoldRepeatOp,
   type FoldReturnOp,
   type FoldSequenceDocument,
   type FoldStep,
@@ -31,6 +31,7 @@ import {
 import { childrenOf, foldStepTree } from './foldStepTree';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import {
+  precreaseAt,
   sequenceOf,
   sequentialIds,
   step,
@@ -176,23 +177,6 @@ describe('appendFoldStep', () => {
   });
 });
 
-/** A valley precrease along the free horizontal line at `y`. */
-function precreaseAt(y: number): FoldPrecreaseOp {
-  return {
-    kind: 'precrease',
-    line: {
-      via: 'free',
-      through: [
-        [0, y],
-        [1, y],
-      ],
-    },
-    direction: 'valley',
-    moving: [0.5, (1 + y) / 2],
-    seed: { scope: 'all' },
-  };
-}
-
 /** A at the sheet; B and C under A (C the newer); D under B; E at the sheet beside A. */
 const forked = () =>
   sequenceOf([
@@ -209,6 +193,24 @@ describe('canInsertFoldOp', () => {
     for (const kind of FOLD_OP_KINDS.filter((known) => known !== 'precrease')) {
       expect(canInsertFoldOp({ kind }), kind).toBe(false);
     }
+  });
+
+  it('lets a Repeat go in part way when every entry it stores is a precrease, and no other (D7)', () => {
+    const repeatOf = (...ops: FoldOp[]): FoldRepeatOp => ({
+      kind: 'repeat',
+      source: { first: 'a', last: 'b', revision: 'fh1:r' },
+      parentState: 'fs1:p',
+      axis: { n: [1, 0], d: 0.5 },
+      steps: ops.map((op, k) => ({ op, expect: `fs1:${k}`, sourceStep: 'a' })),
+    });
+    expect(canInsertFoldOp(repeatOf(precreaseAt(0.25)))).toBe(true);
+    expect(canInsertFoldOp(repeatOf(precreaseAt(0.25), precreaseAt(0.75)))).toBe(true);
+    // A fold among them moves paper a later step folds.
+    expect(canInsertFoldOp(repeatOf(precreaseAt(0.25), valleyAt(0.75)))).toBe(false);
+    expect(canInsertFoldOp(repeatOf(valleyAt(0.75)))).toBe(false);
+    // One with nothing in it, and one known only by its kind, its entries not prepared yet.
+    expect(canInsertFoldOp(repeatOf())).toBe(false);
+    expect(canInsertFoldOp({ kind: 'repeat' })).toBe(false);
   });
 });
 

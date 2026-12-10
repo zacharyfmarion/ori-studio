@@ -10,9 +10,9 @@
  *   file already holds stay. A linked Collapse may be explicitly updated in
  *   place. A step is committed only as the file keeps it, so none comes back
  *   locked when the project is opened again.
- * - **Insert is the one exception**: a precrease goes in between a step
- *   and the next step on the path, which then folds from it, with
- *   everything below it. Every step keeps its id;
+ * - **Insert is the one exception**: a precrease, or a Repeat of
+ *   precreases, goes in between a step and the next step on the path, which
+ *   then folds from it, with everything below it. Every step keeps its id;
  *   the steps below are written with the pins their refold recorded
  *   (`foldRebase`), in the same edit.
  * - **Other in-place edits of a step are annotations** — its note, the
@@ -51,6 +51,7 @@ import {
   type FoldMarkEntry,
   type FoldOp,
   type FoldPaperShape,
+  type FoldRepeatOp,
   type FoldSequenceDocument,
   type FoldSpreadSetting,
   type FoldStartSide,
@@ -170,12 +171,20 @@ export function appendFoldSteps(
 }
 
 /**
- * Whether a step of this kind can go in part way through a sequence (plan
- * D2: a precrease, for now). The one predicate for it: the refold, its
- * re-pins and its comparison are written for any op.
+ * Whether a step can go in part way through a sequence (plan D2, D7): a
+ * precrease, or a Repeat whose every stored entry is one — paper creased and
+ * opened again, which moves nothing a later step folds. A Repeat known only
+ * by its kind, its entries not prepared yet, cannot. The one predicate for
+ * it: the refold, its re-pins and its comparison are written for any op.
  */
-export function canInsertFoldOp(op: Pick<FoldOp, 'kind'>): boolean {
-  return op.kind === 'precrease';
+export function canInsertFoldOp(op: Pick<FoldOp, 'kind'> | FoldRepeatOp): boolean {
+  if (op.kind === 'precrease') return true;
+  return op.kind === 'repeat' && 'steps' in op && canInsertFoldRepeatOf(op.steps);
+}
+
+/** Whether a Repeat of these entries can go in part way ({@link canInsertFoldOp}): some, and each a precrease. */
+export function canInsertFoldRepeatOf(entries: readonly { op: Pick<FoldOp, 'kind'> }[]): boolean {
+  return entries.length > 0 && entries.every((entry) => entry.op.kind === 'precrease');
 }
 
 /**

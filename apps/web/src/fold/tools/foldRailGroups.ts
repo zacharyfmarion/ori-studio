@@ -11,8 +11,7 @@
  */
 import type { TFunction } from 'i18next';
 import type { TurnKind } from '../../lib/steps/turn';
-import { foldToolOnlyAtTip } from '../insert/foldInsertPlacement';
-import { foldNotAtTipHint } from '../insert/foldInsertWords';
+import { foldNotAtTipHint, foldToolNotAtTipHint } from '../insert/foldInsertWords';
 import type { FoldVertexLines } from './vertex/vertexInputs';
 import {
   FOLD_LINE_MODES,
@@ -64,6 +63,13 @@ export interface FoldToolsView {
    * D7). At the tip unless it says otherwise.
    */
   atTip?: boolean;
+  /**
+   * False where Repeat has nothing it could repeat into the path at a step
+   * that is not the tip — no precrease comes at or before it
+   * (`selectFoldRepeatOffered`, D7): Repeat is greyed out there. Offered
+   * unless it says otherwise.
+   */
+  repeatOffered?: boolean;
   /** The tool in hand rebuilds a saved step in place, from its parent: it stays offered wherever that is. */
   rebuilding?: FoldToolId | null;
 }
@@ -164,10 +170,15 @@ export function foldRailGroups(
   const sequenceReason =
     locked ?? (view.atSheet ? t('panels:fold.return.empty', 'Fold a step first.') : null);
   // Anywhere but the path's tip, a step that can never go in part way is not offered (D7):
-  // a turn, and a tool held for one such step — but the one in hand to rebuild a step in place.
-  const notAtTip = view.atTip === false ? foldNotAtTipHint(t) : null;
+  // a turn, a tool held for one such step, and Repeat with no precrease to repeat — but the
+  // one in hand to rebuild a step in place.
+  const awayFromTip = view.atTip === false;
+  const notAtTip = awayFromTip ? foldNotAtTipHint(t) : null;
   const atTipOnly = (id: FoldToolId, reason: string | null): string | null =>
-    reason ?? (foldToolOnlyAtTip(id) && view.rebuilding !== id ? notAtTip : null);
+    reason ??
+    (awayFromTip && view.rebuilding !== id
+      ? foldToolNotAtTipHint(t, id, view.repeatOffered ?? true)
+      : null);
 
   const lineMode = (id: FoldLineModeId): FoldRailItem => ({
     id,

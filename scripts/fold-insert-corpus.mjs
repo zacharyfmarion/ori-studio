@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Insert across a corpus (`implementation-plans/fold-insert-step.md`,
- * "Corpus check (lane F)"): in every Fold sequence a precrease X is put in
- * part way along the path on screen, every step under it is folded again by
+ * "Corpus check (lane F)"): in every Fold sequence a precrease X, or a repeat
+ * of precreases, is put in part way along the path on screen, every step
+ * under it is folded again by
  * Insert's walk (`rebaseFoldSteps`), the document is written
  * (`insertFoldStep`), and the written document is replayed from scratch by
  * the app's replayer. The walk says, before anything is written, what that
@@ -23,11 +24,14 @@
  *   paper's edge to the middle of its stretch (`segment_45`); each of them
  *   twice, through every layer and on the top flap at the line, which is
  *   the Precrease tool's default (`FOLD_TOP_FLAP`; `line_0_top` …
- *   `segment_45_top`).
+ *   `segment_45_top`); and after each of them a repeat of precreases
+ *   (`repeat`), which goes in part way as a precrease does (D7): the
+ *   precrease on screen, or the last one before it, repeated across the
+ *   first axis it prepares on, where there is one.
  *
- * Each X is built as the Precrease tool builds it
- * (`fold/rebase/foldRebase.fixtures.ts`), and folded through the walk's port
- * before the walk runs. On the sheet the top flap is the whole sheet, its
+ * Each precrease X is built as the Precrease tool builds it, a repeat as the
+ * Repeat tool does (`fold/rebase/foldRebase.fixtures.ts`), and folded
+ * through the walk's port before the walk runs. On the sheet the top flap is the whole sheet, its
  * one flap, so the sheet's lines are creased through every layer only. A
  * position is skipped, and counted by reason, where Insert is not offered
  * (`append` at the path's tip, `locked` above a newer build's step), where
@@ -130,6 +134,7 @@ export {
   openedFoldSequences,
   precreaseAcross,
   precreaseThrough,
+  repeatOfPrecreases,
 } from './apps/web/src/fold/rebase/foldRebase.fixtures';
 `;
 
@@ -154,6 +159,14 @@ export const FOLDED_VARIANTS = [
   ...ACROSS.map((across) => ({ ...across, seed: 'every-layer' })),
   ...ACROSS.map((across) => ({ ...across, variant: `${across.variant}_top`, seed: 'top-flap' })),
 ];
+
+/**
+ * The X after a folded step that is a repeat of precreases, as the Repeat
+ * tool builds one there (`implementation-plans/fold-insert-step.md`, D7):
+ * the precrease on screen, or the last one before it, repeated across the
+ * first axis it prepares on (`repeatOfPrecreases`).
+ */
+export const REPEAT_VARIANT = 'repeat';
 
 /** How the summary names each seed the variants after a folded step crease with. */
 const SEEDS = [
@@ -343,7 +356,7 @@ async function sequenceRows(app, wasm, { document, reader, readOnly }, emit) {
         before: target.before,
         parent: parent.state,
       };
-      for (const variant of variantsAt(app, bridge, position, parent.state)) {
+      for (const variant of variantsAt(app, bridge, job)) {
         try {
           await insertRows(app, bridge, { ...job, variant }, emit);
         } catch (error) {
@@ -358,18 +371,27 @@ async function sequenceRows(app, wasm, { document, reader, readOnly }, emit) {
   }
 }
 
-/** The Xs at a position, each built on its parent when asked. */
-function variantsAt(app, { calls, flat }, position, parent) {
-  if (position === 'sheet')
+/**
+ * The Xs at a position, each built on its parent when asked: after a folded
+ * step, the precreases, then a repeat of precreases, where Repeat builds one.
+ */
+function variantsAt(app, { calls, flat }, { document, reader, old, where, parent }) {
+  if (where.position === 'sheet')
     return sheetLines(calls.summary(parent).sheet).map(({ variant, through }) => ({
       variant,
       build: () =>
         app.precreaseThrough(flat, parent, { after: null, through, seed: 'every-layer' }),
     }));
-  return FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => ({
-    variant,
-    build: () => app.precreaseAcross(flat, parent, { degrees, extent, seed }),
-  }));
+  return [
+    ...FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => ({
+      variant,
+      build: () => app.precreaseAcross(flat, parent, { degrees, extent, seed }),
+    })),
+    {
+      variant: REPEAT_VARIANT,
+      build: () => app.repeatOfPrecreases(flat, { document, reader, old, after: where.after }),
+    },
+  ];
 }
 
 /**
@@ -450,7 +472,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       mismatches.push({
         what: 'written',
         id: X,
-        kind: 'precrease',
+        kind: x.op.kind,
         expected: null,
         replayed: null,
       });
@@ -978,8 +1000,14 @@ const judgedAbsolute = (node) =>
   node.by === 'placement' ||
   (node.outcome === 'differs' && ABSOLUTE_CODES.has(node.code));
 
-/** The seed a variant after a folded step creases with; undefined for the sheet's. */
+/** The seed a variant after a folded step creases with; undefined for the sheet's and the Repeat's. */
 const seedOf = (variant) => FOLDED_VARIANTS.find((each) => each.variant === variant)?.seed;
+
+/** The inserts after a folded step as the summary reads them apart: a precrease X by its seed, then a Repeat X. */
+const FOLDED_GROUPS = [
+  ...SEEDS.map(({ seed, label }) => ({ label, has: (variant) => seedOf(variant) === seed })),
+  { label: 'a repeat of precreases', has: (variant) => variant === REPEAT_VARIANT },
+];
 
 /** Every summary line, counts only: no file, path or step is named. */
 export function summaryLines(rows, { files, found, seconds, jobs }) {
@@ -1037,18 +1065,17 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
         segmentBucket
       )
     )}`,
-    `X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer):`,
-    ...FOLDED_VARIANTS.map(({ variant }) =>
-      walked.filter((row) => afterFolded(row) && row.variant === variant)
-    )
+    `X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer; ${REPEAT_VARIANT}: a repeat of precreases):`,
+    ...[...FOLDED_VARIANTS.map(({ variant }) => variant), REPEAT_VARIANT]
+      .map((variant) => walked.filter((row) => afterFolded(row) && row.variant === variant))
       .filter((made) => made.length > 0)
       .map((made) => `  ${made[0].variant}: ${listed(countBy(made, segmentBucket))}`),
     `steps under X: ${nodes.length}: ${outcomes(nodes)}; newly broken ${nodes.filter(newlyBroken).length}`,
     ...countBy(nodes, (node) => node.op).map(
       ([op, n]) => `  ${op} ${n}: ${outcomes(nodes.filter((node) => node.op === op))}`
     ),
-    ...SEEDS.map(({ seed, label }) => {
-      const these = (row) => afterFolded(row) && seedOf(row.variant) === seed;
+    ...FOLDED_GROUPS.map(({ label, has }) => {
+      const these = (row) => afterFolded(row) && has(row.variant);
       const under = nodes.filter(these);
       return `after a folded step, ${label}: ${walked.filter(these).length} inserts walked; steps under X ${under.length}: ${outcomes(under)}; newly broken ${under.filter(newlyBroken).length}; D4 rebuilds ${rebuilds(under)}`;
     }),

@@ -15,7 +15,7 @@ import type {
   FoldSequenceDocument,
   SheetPoint,
 } from '../document/foldSequenceDocument';
-import { foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
+import { canInsertFoldOp, foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
 import { buildFoldStep } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
 import {
@@ -27,6 +27,7 @@ import {
   foldInsertMismatches,
   openedFoldFixture,
   precreaseAcross,
+  repeatOfPrecreases,
   type FoldInsertAcross,
   type FoldInsertAt,
 } from './foldRebase.fixtures';
@@ -304,6 +305,57 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     expect(repeat?.rebuilt).toBe(true);
     expect(repeat?.replay.status).toBe('ok');
     expect(inside.now.steps.get('fstep-rbd-9')?.status).toBe('ok');
+  }, 120_000);
+
+  it('predicts every step after a Repeat of precreases goes in part way, as Repeat builds one there (rabbit-ear-precreased, D7)', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-examples/rabbit-ear-precreased.osf');
+    const old = await replayed(e.port, document, reader);
+    for (const after of ['fstep-rabbit-ear-precreased-1', 'fstep-rabbit-ear-precreased-2']) {
+      const x = repeatOfPrecreases(e.flat, { document, reader, old, after });
+      if (x.status !== 'built') throw new Error(`no Repeat after ${after}: ${x.code}`);
+      expect(canInsertFoldOp(x.op)).toBe(true);
+      // The step on screen is the range: one precrease, its mirror the one crease X makes.
+      expect(x.op.source).toMatchObject({ first: after, last: after });
+      expect(x.op.steps.map((entry) => entry.op.kind)).toEqual(['precrease']);
+      const parent = old.steps.get(after)?.state;
+      if (parent == null) throw new Error(`${after} did not land`);
+      const landed = await e.port.step(parent, { op: x.op });
+      if (!landed.landed) throw new Error(`X refused: ${landed.code}`);
+      const made = await e.port.inserted(landed.state, x.op);
+      e.port.release(landed.state);
+      expect(made.length, `the creases X makes after ${after}`).toBeGreaterThan(0);
+
+      const inserted = await insert(e, document, reader, old, after, { op: x.op });
+      expect(inserted.mismatches, `after ${after}`).toEqual([]);
+      expect(inserted.now.steps.get(X)).toMatchObject({ status: 'ok' });
+      expect(inserted.written.steps.find((step) => step.id === X)).toMatchObject({
+        parent: after,
+        op: x.op,
+      });
+    }
+  }, 120_000);
+
+  it('folds as stored a later Repeat whose range now holds a Repeat X, and the replay agrees it breaks (repeat-behind-diagonal, D4, D7)', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-regressions/repeat-behind-diagonal.osf');
+    const old = await replayed(e.port, document, reader);
+    // On the second kite crease, inside the range the Repeat behind repeats (steps 6 to 8).
+    const after = 'fstep-rbd-7';
+    const x = repeatOfPrecreases(e.flat, { document, reader, old, after });
+    if (x.status !== 'built') throw new Error(`no Repeat after ${after}: ${x.code}`);
+    expect(x.op.source).toMatchObject({ first: after, last: after });
+    const inserted = await insert(e, document, reader, old, after, { op: x.op });
+    expect(inserted.mismatches).toEqual([]);
+    // It cannot be built again around X. Its preparation stops at the first kite crease's
+    // mirror, which X's own crease, the second one's mirror, is already in the way of
+    // (`repeat_creases`); past it, X itself is a Repeat, which Repeat never mirrors
+    // (`repeat_unsupported`). It keeps the op it holds, which no longer lands where its pins
+    // say: the walk reports it broken with that reason, and the replay agrees.
+    const repeat = inserted.nodes.get('fstep-rbd-9');
+    expect(repeat).toMatchObject({ outcome: 'broken', code: 'repeat_creases' });
+    expect(repeat?.rebuilt).toBeUndefined();
+    expect(inserted.now.steps.get('fstep-rbd-9')?.status).toBe('broken');
   }, 120_000);
 
   it('sees a Repeat that refuses the pins the walk wrote, which the replay names only repeat_failed', async () => {

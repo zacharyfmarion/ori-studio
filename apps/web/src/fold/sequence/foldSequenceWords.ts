@@ -157,6 +157,7 @@ export function foldPlacementSentence(t: TFunction, notice: FoldPlacementNotice)
   const sheet = at === 0;
   switch (notice.kind) {
     case 'insert': {
+      if (notice.repeat) return repeatInsertSentence(t, notice);
       if (notice.later.length === 0) {
         return sheet
           ? t(
@@ -216,6 +217,44 @@ export function foldPlacementSentence(t: TFunction, notice: FoldPlacementNotice)
       // The tool window's sentence: the pane and the window say one thing.
       return foldBlockedNotice(t, notice.reason, notice.repeat).text;
   }
+}
+
+/** Where a Repeat of precreases goes in (`foldPlacementSentence`): its creases, as one step. */
+function repeatInsertSentence(
+  t: TFunction,
+  { at, next, total, later, refolds: count }: Extract<FoldPlacementNotice, { kind: 'insert' }>
+): string {
+  const sheet = at === 0;
+  if (later.length === 0) {
+    return sheet
+      ? t(
+          'panels:fold.step.insertRepeatSheetLast',
+          'You are at the flat sheet: these creases go in as step 1.'
+        )
+      : t(
+          'panels:fold.step.insertRepeatStepLast',
+          'You are at step {{at}} of {{total}}: these creases go in as step {{next}}.',
+          { at, total, next }
+        );
+  }
+  return sheet
+    ? t('panels:fold.step.insertRepeatSheet', {
+        count,
+        defaultValue_one:
+          'You are at the flat sheet: these creases go in as step 1, and the step after it folds again on top of them.',
+        defaultValue_other:
+          'You are at the flat sheet: these creases go in as step 1, and the {{count}} steps after it fold again on top of them.',
+      })
+    : t('panels:fold.step.insertRepeatStep', {
+        at,
+        total,
+        next,
+        count,
+        defaultValue_one:
+          'You are at step {{at}} of {{total}}: these creases go in as step {{next}}, and the step after it folds again on top of them.',
+        defaultValue_other:
+          'You are at step {{at}} of {{total}}: these creases go in as step {{next}}, and the {{count}} steps after it fold again on top of them.',
+      });
 }
 
 /** "Branch 2 of 3", or "2 / 3" where room is short. */

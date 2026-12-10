@@ -14,8 +14,8 @@
 import type { TFunction } from 'i18next';
 import { formatStepRuns } from '../../lib/stepNumberList';
 import type { FoldRebaseReport } from '../document/foldRebase';
-import { foldReadOnlyReason } from '../tools/foldToolCatalog';
-import type { FoldBlockedReason } from './foldInsertPlacement';
+import { foldReadOnlyReason, type FoldToolId } from '../tools/foldToolCatalog';
+import { foldToolOnlyAtTip, type FoldBlockedReason } from './foldInsertPlacement';
 
 /** The commit button while an insert folds the later steps again: "Refolding 3 of 19". */
 export function foldRefoldingLabel(t: TFunction, done: number, total: number): string {
@@ -78,6 +78,34 @@ export function foldNotAtTipHint(t: TFunction): string {
 }
 
 /**
+ * Why Repeat is not offered at a step that is not the path's tip, where no
+ * precrease comes at or before it (`selectFoldRepeatOffered`, D7): only a
+ * repeat of precreases goes in part way.
+ */
+export function foldRepeatNotAtTipHint(t: TFunction): string {
+  return t(
+    'tools:fold.blocked.repeatNotAtTip',
+    'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.'
+  );
+}
+
+/**
+ * Why `tool` is not offered at a step that is not the path's tip (D7), or
+ * null where it is: a tool held for one step that never goes in part way
+ * (`foldToolOnlyAtTip`), and Repeat where there is no precrease to repeat
+ * (`repeatOffered`, `selectFoldRepeatOffered`). The rail's hint, and what
+ * its key says.
+ */
+export function foldToolNotAtTipHint(
+  t: TFunction,
+  tool: FoldToolId,
+  repeatOffered: boolean
+): string | null {
+  if (foldToolOnlyAtTip(tool)) return foldNotAtTipHint(t);
+  return tool === 'repeat' && !repeatOffered ? foldRepeatNotAtTipHint(t) : null;
+}
+
+/**
  * Why nothing can go in at the step on screen, in one sentence: what the
  * Step pane says there, and the window's notice under its title.
  */
@@ -99,6 +127,8 @@ export interface FoldInsertReviewInput {
   numberOf: (id: string) => number | null;
   /** The language step runs are listed in (`formatStepRuns`). */
   language: string;
+  /** What goes in is a Repeat of precreases: the sentences name its creases, not one crease. */
+  repeat?: boolean;
 }
 
 /**
@@ -108,22 +138,36 @@ export interface FoldInsertReviewInput {
  */
 export function foldInsertReviewSentences(
   t: TFunction,
-  { report, numberOf, language }: FoldInsertReviewInput
+  { report, numberOf, language, repeat = false }: FoldInsertReviewInput
 ): string[] {
   const { path, offPath } = report;
   const sentences: string[] = [];
   const broken = path.broken ? numberOf(path.broken.id) : null;
-  if (path.broken && broken !== null) sentences.push(brokenSentence(t, broken, path.broken.after));
+  if (path.broken && broken !== null)
+    sentences.push(
+      repeat
+        ? brokenRepeatSentence(t, broken, path.broken.after)
+        : brokenSentence(t, broken, path.broken.after)
+    );
   const differs = path.differs.flatMap((id) => numberOf(id) ?? []);
-  if (differs.length > 0) sentences.push(differsSentence(t, differs, language));
+  if (differs.length > 0)
+    sentences.push(
+      repeat ? differsRepeatSentence(t, differs, language) : differsSentence(t, differs, language)
+    );
   const stops = path.stopsAt ? numberOf(path.stopsAt) : null;
   if (stops !== null) {
     sentences.push(
-      t(
-        'tools:fold.insert.stops',
-        'The crease stops at step {{step}}, which imports a crease pattern.',
-        { step: stops }
-      )
+      repeat
+        ? t(
+            'tools:fold.insert.stopsRepeat',
+            'The creases stop at step {{step}}, which imports a crease pattern.',
+            { step: stops }
+          )
+        : t(
+            'tools:fold.insert.stops',
+            'The crease stops at step {{step}}, which imports a crease pattern.',
+            { step: stops }
+          )
     );
   }
   // A branch with a step that breaks and one that differs is counted under
@@ -178,6 +222,40 @@ function differsSentence(t: TFunction, numbers: readonly number[], language: str
         step: numbers[0],
       })
     : t('tools:fold.insert.differs', 'Steps {{steps}} fold differently with this crease.', {
+        steps: formatStepRuns(numbers, language),
+      });
+}
+
+/** {@link brokenSentence} for a Repeat of precreases: its creases. */
+function brokenRepeatSentence(t: TFunction, step: number, after: number): string {
+  if (after === 0) {
+    return t(
+      'tools:fold.insert.brokenLastRepeat',
+      'Step {{step}} no longer folds with these creases.',
+      { step }
+    );
+  }
+  return t(
+    'tools:fold.insert.brokenRepeat',
+    'Step {{step}} no longer folds with these creases. The {{count}} steps after it can’t be shown.',
+    {
+      step,
+      count: after,
+      defaultValue_one:
+        'Step {{step}} no longer folds with these creases. The step after it can’t be shown.',
+    }
+  );
+}
+
+/** {@link differsSentence} for a Repeat of precreases: its creases. */
+function differsRepeatSentence(t: TFunction, numbers: readonly number[], language: string): string {
+  return numbers.length === 1
+    ? t(
+        'tools:fold.insert.differsStepRepeat',
+        'Step {{step}} folds differently with these creases.',
+        { step: numbers[0] }
+      )
+    : t('tools:fold.insert.differsRepeat', 'Steps {{steps}} fold differently with these creases.', {
         steps: formatStepRuns(numbers, language),
       });
 }
