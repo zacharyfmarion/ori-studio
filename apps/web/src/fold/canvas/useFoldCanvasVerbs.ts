@@ -699,6 +699,9 @@ export function useFoldCanvasVerbs(
         void live.current.session.commitStep(op, choices).then((outcome) => {
           committing.current = false;
           if (outcome.status === 'committed') added();
+          // A redo put a step back after the step on screen while this one folded: it adds
+          // nothing there, and says why, as a turn refused at the start does (D7).
+          else if (outcome.status === 'not-at-tip') refuseFoldStep('not_insertable');
         }, failed);
         return;
       }

@@ -23,6 +23,7 @@ import { trackFoldStepAdded } from '../../analytics/trackFold';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { TurnKind } from '../../lib/steps/turn';
+import { refuseFoldStep } from '../canvas/foldToolGate';
 import type { FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import {
   buildFoldActions,
@@ -200,6 +201,8 @@ export function foldActionsAt(
       });
       // Counted as the step it adds, as the rail's and T's turn is: `command invoked` counted only the press.
       void session.commitStep(op).then((outcome) => {
+        // A redo put a step back after this one while the turn folded: nothing added, and said (D7).
+        if (outcome.status === 'not-at-tip') refuseFoldStep('not_insertable');
         if (outcome.status !== 'committed') return;
         if (op.kind === 'rotate')
           trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) }, placement);

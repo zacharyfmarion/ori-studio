@@ -1317,6 +1317,32 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
     );
   });
 
+  it('says why a step adds nothing where a step came after the step on screen while it folded — a redo', async () => {
+    const info = vi.spyOn(toast, 'info');
+    tracked.added.mockClear();
+    // The tip when it was asked; by the time it landed, a redo had put a step back after it.
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'not-at-tip' } as const)
+    );
+    const tools = createFoldTools();
+    act(() =>
+      root.render(<Harness session={session(commitStep)} tools={tools} preview={preview()} />)
+    );
+    on('b');
+    const why =
+      'Only a precrease can go in part way through. Go to the last step to add this step.';
+    // A fold, by Enter.
+    await act(async () => void bound!.verbs.commit());
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(BOOK, undefined);
+    expect(info).toHaveBeenCalledExactlyOnceWith(why);
+    // A turn.
+    await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
+    expect(commitStep).toHaveBeenCalledTimes(2);
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(info).toHaveBeenLastCalledWith(why);
+    expect(tracked.added).not.toHaveBeenCalled();
+  });
+
   it('takes no tool whose step cannot go in part way by its key, and says why; a fold’s tool, and Repeat, it takes', () => {
     const info = vi.spyOn(toast, 'info');
     const tools = createFoldTools();

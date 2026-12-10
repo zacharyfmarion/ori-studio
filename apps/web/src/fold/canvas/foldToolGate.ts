@@ -108,7 +108,9 @@ export function selectFoldTool(
 /**
  * Say why a step done at once — a turn from its key — cannot be added from
  * the step on screen (`FoldBlockedReason`, D7), as a key to a tool greyed
- * out says why: a toast by default.
+ * out says why: a toast by default. Said too for a commit the session turned
+ * down as `not-at-tip` once it had folded, a redo having put a step back
+ * after the step on screen meanwhile.
  */
 export function refuseFoldStep(
   reason: FoldBlockedReason,

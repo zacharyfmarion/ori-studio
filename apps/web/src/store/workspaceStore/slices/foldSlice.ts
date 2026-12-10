@@ -132,6 +132,11 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       const next = commitShown(
         STEP_LABELS[draft.op.kind],
         (document) => {
+          // Only after a step with none after it: anywhere else the step would start a branch,
+          // which no step does (`implementation-plans/fold-insert-step.md`, D7).
+          const activeChild = get().foldReader?.activeChild ?? {};
+          if (foldEdits.foldInsertTarget(document, activeChild, draft.parent).status !== 'append')
+            return document;
           const appended = foldEdits.appendFoldStep(document, draft);
           stepId = appended?.id ?? null;
           return appended?.document ?? document;

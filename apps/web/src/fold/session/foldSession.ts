@@ -27,7 +27,8 @@
  *   the state's `fs1`, and hands the landed state to the replay that follows,
  *   so committing folds nothing twice. A commit is made only at the active
  *   path's tip: anywhere else it is refused (`not-at-tip`) before anything
- *   folds, as no step starts a branch any more
+ *   folds, and again once it has folded, should a step have come after it
+ *   meanwhile (a redo), as no step starts a branch any more
  *   (`implementation-plans/fold-insert-step.md`, D7). The branches a file
  *   already holds still load, replay and navigate.
  * - **Insert** puts a precrease in before the next step on the path
@@ -409,6 +410,8 @@ export interface FoldSession {
    * Fold a step from the step on screen and append it to the shown sequence,
    * the cursor moved onto it. `not-at-tip`, folding nothing, where the step
    * on screen is not the active path's tip: no commit starts a branch (D7).
+   * `not-at-tip` too, its state let go, where a step came after it while it
+   * folded — a redo.
    */
   commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
   /**
@@ -1515,6 +1518,12 @@ export function createFoldSession({
   ): Promise<FoldCommitOutcome> => {
     const landed = await landStep(from, op, choices);
     if (landed.status !== 'landed') return landed;
+    // Asked again now it has landed: a redo while it folded can put a step back after `from`, and
+    // this commit would start a branch beside it (D7). From here to the write nothing waits.
+    if (!atTipFrom(from)) {
+      letGo(landed.state);
+      return NOT_AT_TIP;
+    }
     const { engine: live, request, state, details, fingerprint } = landed;
     const withdraw = live.adopt(from.parent, request, { state, details, fingerprint }, runTicket);
     const draft: FoldStepDraft = {

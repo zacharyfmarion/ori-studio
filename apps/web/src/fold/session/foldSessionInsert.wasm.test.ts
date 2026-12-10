@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldInsertNeedsReview, type FoldRebaseNode } from '../document/foldRebase';
+import { withFoldCursor } from '../document/foldReaderState';
+import { step } from '../document/foldSequence.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { childrenOf, foldStepTree, subtreeIds } from '../document/foldStepTree';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
@@ -24,8 +26,8 @@ import { inProcessFoldRuntime, settle } from './foldSession.fixtures';
  * calls the worker runs, minus comlink — and the real Fold slice for its undo
  * step (`implementation-plans/fold-insert-step.md`, "Tests", lane D). Each
  * fixture is opened as a project opens and given a fork at the step B that X
- * goes in after: a turn over committed there as a second branch, the reader
- * then put back on the file's own, whose first step is C. X goes in between B
+ * goes in after: a turn over there as a second branch, as a file holds one,
+ * the reader on the file's own, whose first step is C. X goes in between B
  * and C, built as the Precrease tool builds it. Once the replay that follows
  * has settled, every step shows what the walk said it would; undo brings
  * every step back as it was and keeps the reader on C's branch at the fork;
@@ -131,15 +133,18 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       const [c, ...others] = childrenIn(b);
       if (!c || others.length > 0) throw new Error(`${b} has no one child`);
 
-      // The fork: a second branch at B, newer than C's, as a file holds one — no commit starts a
-      // branch any more (fold-insert-step D7) — then the file's branch on screen again.
-      expect(store().moveFoldCursor(b)).toBe(true);
-      const d = await replayedAfter(session, () =>
-        store().commitFoldStep({ parent: b, op: TURN_OVER }, { loadId: store().foldLoadId })
+      // The fork: a second branch at B, newer than C's, as a file holds one — installed as a
+      // file's sequences are, since no commit starts a branch any more (fold-insert-step D7) —
+      // with the file's branch on screen.
+      const d = 'fstep-fork';
+      const forked = { ...document, steps: [...document.steps, step(d, b, TURN_OVER)] };
+      await replayedAfter(session, () =>
+        store().installFoldSequences(
+          [{ document: forked, readOnlyRaw: null }],
+          withFoldCursor(reader, forked, reader.cursor)
+        )
       );
-      if (d === null) throw new Error('no fork');
       expect(childrenIn(b)).toEqual([c, d]);
-      expect(store().moveFoldCursor(reader.cursor)).toBe(true);
       expect(store().moveFoldCursor(b)).toBe(true);
       await settled(session);
       expect(store().foldReader?.activeChild[b]).toBe(c);

@@ -3236,9 +3236,13 @@ export interface FoldSliceActions {
     loadId: number
   ) => boolean;
   /**
-   * `batch` names steps committed one after another as one action (a drop of
-   * several crease patterns): each extends the undo step the first opened,
-   * unless another edit, an undo or a redo came between.
+   * A step after `draft.parent`, the cursor moved onto it: its id, or null —
+   * nothing written — when the sequences were replaced since `loadId`, or
+   * `parent` already has a step after it: no step starts a branch
+   * (`implementation-plans/fold-insert-step.md`, D7). `batch` names steps
+   * committed one after another as one action (a drop of several crease
+   * patterns): each extends the undo step the first opened, unless another
+   * edit, an undo or a redo came between.
    */
   commitFoldStep: (
     draft: FoldStepDraft,

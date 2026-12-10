@@ -21,6 +21,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   },
 }));
 
+import { toast } from 'sonner';
 import i18n from '../../i18n';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
@@ -304,6 +305,34 @@ describe('running the verbs', () => {
     const added = shownSteps()[2];
     expect(added).toMatchObject({ parent: last!.id, op: { kind: 'turn' } });
     expect(state().foldReader?.cursor).toBe(added?.id);
+  });
+
+  it('says why a turn adds nothing where a step came after its step while it folded — a redo (D7)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await settle();
+    const info = vi.spyOn(toast, 'info');
+    // The tip when it was asked; by the time it landed, a redo had put a step back after it.
+    const commitStep = vi
+      .spyOn(app.session!, 'commitStep')
+      .mockResolvedValue({ status: 'not-at-tip' });
+    analytics.trackFoldStepAdded.mockClear();
+    try {
+      const turn = currentFoldActions(t, shownSteps()[0]!.id).find(
+        (action) => action.kind === 'command' && action.id === 'turn-over'
+      );
+      if (turn?.kind !== 'command') throw new Error('no turn');
+      turn.run();
+      await settle();
+      expect(commitStep).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledExactlyOnceWith(
+        'Only a precrease can go in part way through. Go to the last step to add this step.'
+      );
+      expect(shownSteps()).toHaveLength(1);
+      expect(analytics.trackFoldStepAdded).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
+      commitStep.mockRestore();
+    }
   });
 
   it('offers no turn on the card of a step before the tip, saying why (fold-insert-step D7)', async () => {

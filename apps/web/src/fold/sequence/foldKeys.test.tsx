@@ -27,7 +27,8 @@ vi.mock('../../commands/menuActions', async (importOriginal) => ({
 import { installAppKeyboardListener } from '../../lib/appKeyboard';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
-import { valleyAt } from '../document/foldSequence.fixtures';
+import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
+import { step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession } from '../session/foldSession';
 import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { registerFoldCancel, registerFoldKeyHandler, useFoldKeyboard } from './foldKeys';
@@ -92,18 +93,26 @@ afterEach(() => {
 
 /**
  * sheet → a → b, with c a branch beside b, the reader on c: a branch as a file
- * holds one, written straight to the sequence — no commit starts a branch any
- * more (`implementation-plans/fold-insert-step.md`, D7).
+ * holds one, installed as a file's sequences are — no commit starts a branch
+ * any more (`implementation-plans/fold-insert-step.md`, D7).
  */
 async function foldBranches() {
   const a = await app.session!.commitStep(valleyAt(0.5));
   const b = await app.session!.commitStep(valleyAt(0.25));
   if (a.status !== 'committed' || b.status !== 'committed') throw new Error('not committed');
-  const c = state().commitFoldStep(
-    { parent: a.stepId, op: valleyAt(0.75) },
-    { loadId: state().foldLoadId }
+  const [shown] = state().foldSequences;
+  if (!shown) throw new Error('no sequence');
+  const c = 'fstep-c';
+  const branched = {
+    ...shown.document,
+    steps: [...shown.document.steps, step(c, a.stepId, valleyAt(0.75))],
+  };
+  act(() =>
+    state().installFoldSequences(
+      [{ ...shown, document: branched }],
+      withFoldCursor(initialFoldReaderState(branched.id), branched, c)
+    )
   );
-  if (c === null) throw new Error('not committed');
   await settle();
   return { a: a.stepId, b: b.stepId, c };
 }

@@ -23,6 +23,7 @@ import {
 } from '../../../analytics/trackFold';
 import { reportError } from '../../../monitoring';
 import { foldSession } from '../../../store/workspaceStore/foldSession';
+import { refuseFoldStep } from '../../canvas/foldToolGate';
 import { followFoldEye } from '../../canvas/placed/foldOrbitStore';
 import type { FoldRotate3dOp, FoldTurn3d } from '../../document/foldSequenceDocument';
 import { foldAddedPlacement } from '../../insert/foldInsertPlacement';
@@ -81,7 +82,8 @@ export function canApplyFoldTurn(
  * the turn is none, or the step on screen is not the active path's tip,
  * where a turn cannot go in (`implementation-plans/fold-insert-step.md`, D7;
  * the window says why). A refused or failed step leaves the turn pending, as
- * it was, and Rotate in hand.
+ * it was, and Rotate in hand; so does one a redo put a step after while it
+ * folded, which a toast says.
  */
 export function applyFoldTurn(
   commitStep: (op: FoldRotate3dOp) => Promise<FoldCommitOutcome>,
@@ -101,6 +103,8 @@ export function applyFoldTurn(
     (outcome) => {
       if (outcome.status !== 'committed') {
         appliedFoldTurn(null);
+        // A redo put a step back after the step on screen while the turn folded: said (D7).
+        if (outcome.status === 'not-at-tip') refuseFoldStep('not_insertable');
         return;
       }
       followFoldEye(picture.cursor, outcome.stepId);
