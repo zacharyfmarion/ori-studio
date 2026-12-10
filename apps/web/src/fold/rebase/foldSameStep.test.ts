@@ -256,6 +256,41 @@ describe('samePlacement', () => {
     expect(samePlacement(OLD, now(), [])).toEqual({ same: false, aspect: 'creases' });
   });
 
+  it('leaves out the creases along every inserted segment, each on a line of its own', () => {
+    // A precrease along the model's diagonal y = x, made on the book: on
+    // the left half the segment (0, 0)–(½, ½), and on the right half, turned
+    // over x = ½, the segment (½, ½)–(1, 0).
+    const onLeft: RepeatSegment = { a: { x: 0, y: 0 }, b: { x: 0.5, y: 0.5 } };
+    const onRight: RepeatSegment = { a: { x: 0.5, y: 0.5 }, b: { x: 1, y: 0 } };
+    const at = (x: number, y: number): Point => ({ x, y });
+    const faces: HandFace[] = [
+      { ring: [at(0, 0), at(0.5, 0), at(0.5, 0.5)], pose: IDENTITY_POSE },
+      { ring: [at(0, 0), at(0.5, 0.5), at(0.5, 1), at(0, 1)], pose: IDENTITY_POSE },
+      { ring: [at(0.5, 0), at(1, 0), at(0.5, 0.5)], pose: FOLDED },
+      { ring: [at(0.5, 0.5), at(1, 0), at(1, 1), at(0.5, 1)], pose: FOLDED },
+    ];
+    const creases = [
+      ...OLD_CREASES.filter((c) => c.border),
+      crease([0.5, 0], [0.5, 0.5], 'fold:valley'),
+      crease([0.5, 0.5], [0.5, 1], 'fold:valley'),
+      crease([0, 0], [0.5, 0.5], 'flat:valley'),
+      crease([0.5, 0.5], [1, 0], 'flat:valley'),
+    ];
+    const after = state(
+      faces,
+      [
+        ['0:2', true],
+        ['1:3', true],
+      ],
+      creases
+    );
+    expect(samePlacement(OLD, after, [onLeft, onRight])).toEqual({ same: true });
+    expect(samePlacement(OLD, after, [onRight, onLeft])).toEqual({ same: true });
+    // Either left out, its crease is one the old state lacks.
+    expect(samePlacement(OLD, after, [onLeft])).toEqual({ same: false, aspect: 'creases' });
+    expect(samePlacement(OLD, after, [onRight])).toEqual({ same: false, aspect: 'creases' });
+  });
+
   it('reads a crease along only part of an inserted segment’s line by its samples off the segment', () => {
     // An inserted pinch on y = ½, x from 0.2 to 0.3, and a crease of the
     // old state along the whole line: its samples at 0.3 and 0.7 lie off

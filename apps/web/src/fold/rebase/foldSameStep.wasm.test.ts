@@ -245,4 +245,93 @@ describe.skipIf(!existsSync(WASM))('compareFoldSteps on folded states', () => {
       });
     });
   });
+
+  describe('with a precrease after a first fold, its creases on two lines of the sheet', () => {
+    // The sheet folded along its diagonal, its lower right half over; then
+    // the precrease along x = ½ through both layers, by two points of the
+    // upper one: (½, ½)–(½, 1) on that layer, (½, ½)–(1, ½) on the other.
+    const diagonal = fold('valley', free([0, 0], [1, 1]), [0.9, 0.1]);
+    const onFolded: FoldOp = {
+      kind: 'precrease',
+      direction: 'valley',
+      line: free([0.5, 0.6], [0.5, 0.9]),
+      moving: [0.2, 0.7],
+      seed: { scope: 'all' },
+    };
+    /** A fold along the precrease, its left part moving. */
+    const alongFolded = (kind: 'valley' | 'mountain') =>
+      fold(kind, free([0.5, 0.6], [0.5, 0.9]), [0.2, 0.7]);
+    /** A fold across it, along y = ¾, its top moving. */
+    const acrossFolded = (kind: 'valley' | 'mountain') =>
+      fold(kind, free([0.1, 0.75], [0.4, 0.75]), [0.3, 0.9]);
+
+    /** The first fold; the precrease after it, with its creases and whether it lies as that fold did. */
+    function insertedAfterFold() {
+      const first = step(e, start, diagonal);
+      const x = step(e, first, onFolded);
+      const creases = insertedOf(e, x.state, onFolded);
+      const { placed } = compareFoldSteps(e, {
+        oldParent: null,
+        old: first.state,
+        oldFingerprint: first.fingerprint,
+        newParent: null,
+        now: x.state,
+        nowFingerprint: x.fingerprint,
+        inserted: creases,
+        parentPlaced: true,
+      });
+      return { first, x, creases, placed };
+    }
+
+    it('reads the precrease as the fold with both its segments added: placed', () => {
+      const { creases, placed } = insertedAfterFold();
+      expect(creases).toHaveLength(2);
+      expect(placed).toBe(true);
+    });
+
+    it('reads a later valley along the precrease as the same', () => {
+      const { first, x, creases, placed } = insertedAfterFold();
+      const old = step(e, first, alongFolded('valley'));
+      const now = step(e, x, alongFolded('valley'));
+      // Folded along, the precrease leaves nothing of its own here either.
+      expect(now.fingerprint).toBe(old.fingerprint);
+      expect(compared(first, old, x, now, creases, placed)).toEqual({
+        outcome: 'same',
+        placed: true,
+        by: 'fingerprint',
+      });
+      expect(
+        samePlacement(
+          posesRepeatState(e.poses(old.state)),
+          posesRepeatState(e.poses(now.state)),
+          creases
+        )
+      ).toEqual({ same: true });
+    });
+
+    it('reads a later valley across it, through both its segments, as the same by placement', () => {
+      const { first, x, creases, placed } = insertedAfterFold();
+      const old = step(e, first, acrossFolded('valley'));
+      const now = step(e, x, acrossFolded('valley'));
+      expect(compared(first, old, x, now, creases, placed)).toEqual({
+        outcome: 'same',
+        placed: true,
+        by: 'placement',
+      });
+    });
+
+    it.each([
+      ['along', alongFolded],
+      ['across', acrossFolded],
+    ])('reads the same step %s it made a mountain as different, by its order', (_, made) => {
+      const { first, x, creases, placed } = insertedAfterFold();
+      const old = step(e, first, made('valley'));
+      const now = step(e, x, made('mountain'));
+      expect(compared(first, old, x, now, creases, placed)).toEqual({
+        outcome: 'differs',
+        placed: false,
+        code: 'order',
+      });
+    });
+  });
 });
