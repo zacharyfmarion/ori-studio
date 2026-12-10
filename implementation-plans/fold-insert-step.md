@@ -1069,15 +1069,16 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       spike (comparator)
 - [x] `verifyMaterial` for "folds as it did": it needs `axisRule: false`,
       and is asked only when a step's parent moved
-- [ ] A: `canInsertFoldOp`, `foldInsertTarget`, `insertFoldStep` + tests
-- [ ] A: `rebaseFoldSteps` + tests against a fake port; status rules exported
-- [ ] A: reader fix for undo at a fork; the append-only comments updated
-- [ ] B: `axisRule` and `verifySameStep` + tests
-- [ ] B: `samePlacement` and `compareFoldSteps` + unit and wasm tests
-- [ ] B: `mapFoldOpPoints`, `insertedOf`, `reseatFoldStep` + unit and wasm
-      tests
-- [ ] C: `recordRepeat` and `rebuildSavedRepeatSearch` + unit and wasm tests
-- [ ] Wave 1 integrated on `claude/fold-insert-step`, green locally
+- [x] A: `canInsertFoldOp`, `foldInsertTarget`, `insertFoldStep` + tests
+- [x] A: `rebaseFoldSteps` + tests against a fake port; status rules exported
+- [x] A: reader fix for undo at a fork; the append-only comments updated
+- [x] B: `axisRule` and `verifySameStep` + tests
+- [x] B: `samePlacement` and `compareFoldSteps` + unit and wasm tests
+- [x] B: `mapFoldOpPoints`, `insertedOf`, `reseatFoldStep` + unit and wasm
+      tests. Known approximation: a pleat's first-leg completion is refined
+      against the old result, not the state between its legs (F counts it)
+- [x] C: `recordRepeat` and `rebuildSavedRepeatSearch` + unit and wasm tests
+- [x] Wave 1 integrated on `claude/fold-insert-step`, green locally (#793)
 - [ ] D: worker entries, the session's port, the in-process port, and the
       end-to-end `foldRebase.wasm.test.ts`
 - [ ] D: session `insertStep`, `confirmInsert` and `cancelInsert`; the
