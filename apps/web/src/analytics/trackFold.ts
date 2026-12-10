@@ -427,9 +427,10 @@ export function foldOpKindName(kind: FoldOpKind): FoldStepAddedOpKind | null {
 }
 
 /**
- * A step in hand at a step that is not the path's tip cannot go in part way,
- * so the tool window says so (`implementation-plans/fold-insert-step.md`,
- * D7): which kind of step, an enum. Never which step, nor where.
+ * A fold reached for at a step that is not the path's tip — its line picked,
+ * and folding — cannot go in part way, so the tool window says so
+ * (`implementation-plans/fold-insert-step.md`, D7): which kind of step, an
+ * enum. Never which step, nor where.
  */
 export function trackFoldStepBlocked(opKind: FoldStepAddedOpKind): void {
   track(ANALYTICS_EVENTS.foldStepBlocked, { op_kind: opKind });

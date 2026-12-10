@@ -1924,10 +1924,11 @@ export const ANALYTICS_EVENTS = {
    */
   foldInsertEnded: 'fold insert ended',
   /**
-   * A step in hand at a step that is not the path's tip cannot go in part way, so the tool window
-   * says so (`implementation-plans/fold-insert-step.md`, D7): its kind (`op_kind`), once each time a
-   * step on screen and a kind meet. Whether folders reach for folds part way through, now that no
-   * step starts a new branch.
+   * A fold reached for at a step that is not the path's tip — its line picked, and folding — cannot
+   * go in part way, so the tool window says so (`implementation-plans/fold-insert-step.md`, D7): its
+   * kind (`op_kind`), once each time a step on screen and a kind meet that way. A tool merely in
+   * hand while the reader steps back sends nothing. Whether folders reach for folds part way
+   * through, now that no step starts a new branch.
    */
   foldStepBlocked: 'fold step blocked',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */
