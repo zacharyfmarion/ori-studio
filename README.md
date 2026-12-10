@@ -214,29 +214,10 @@ live in the workspace alongside the TreeMaker engine.
 
 ### Prerequisites
 
-- [Node.js 22](https://nodejs.org/)
-- Rust, installed with [rustup](https://rustup.rs/). `rust-toolchain.toml`
-  pins the version and the WebAssembly target, and rustup installs them on
-  first use:
-
-  ```sh
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-  ```
-
-- [wasm-pack](https://rustwasm.github.io/wasm-pack/), which compiles the Rust
-  engines to WebAssembly, at the version pinned in `scripts/wasm-pack.json`
-  (run from the repo root):
-
-  ```sh
-  cargo install wasm-pack --locked --version "$(node -p "require('./scripts/wasm-pack.json').version")"
-  ```
-
-- For the desktop app only, your platform's
-  [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (on macOS,
-  `xcode-select --install`).
-
-[Emscripten](https://emscripten.org/) is optional: without it, the
-ReferenceFinder engine is downloaded prebuilt instead of compiled.
+Building from source needs Node.js, Rust, and wasm-pack (plus the Tauri
+prerequisites for the desktop app). See
+[Development setup in `CONTRIBUTING.md`](CONTRIBUTING.md#development-setup)
+for the versions and install commands.
 
 ### Run the app
 
@@ -273,8 +254,8 @@ own project:
 docker/compose.sh up web
 ```
 
-The desktop app needs the prerequisites above and runs natively, since a
-container can only run its Linux build.
+The desktop app needs the [prerequisites](CONTRIBUTING.md#development-setup)
+and runs natively, since a container can only run its Linux build.
 
 The first start compiles every Rust engine and takes several minutes; later
 starts recompile only the engines whose code changed. Until the `VITE … ready`
