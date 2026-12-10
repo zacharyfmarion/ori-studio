@@ -10,7 +10,8 @@ import {
   writeFoldReaderState,
   type FoldReaderState,
 } from './foldReaderState';
-import { appendFoldStep, deleteFoldStep } from './foldSequenceEdits';
+import type { FoldPrecreaseOp } from './foldSequenceDocument';
+import { appendFoldStep, deleteFoldStep, insertFoldStep } from './foldSequenceEdits';
 import { sequenceOf, sequentialIds, step, valleyAt } from './foldSequence.fixtures';
 
 /** A at the sheet; B and C under A (C the newer); D under B; E at the sheet beside A. */
@@ -184,5 +185,67 @@ describe('reconcileFoldReaderState', () => {
     expect(reconcileFoldReaderState(at('d'), { before: tree(), after, cause: 'undo' })).toEqual(
       initialFoldReaderState('fold-b')
     );
+  });
+});
+
+describe('reconcileFoldReaderState around an insert', () => {
+  const crease: FoldPrecreaseOp = {
+    kind: 'precrease',
+    line: {
+      via: 'free',
+      through: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+    },
+    direction: 'valley',
+    moving: [0.75, 0.5],
+    seed: { scope: 'all' },
+  };
+  /** X put in between A and B, at the fork where C is the newer child. */
+  const inserted = () =>
+    insertFoldStep(
+      tree(),
+      { after: 'a', before: 'b', op: crease, expect: 'fs1:00000000000000aa' },
+      new Map(),
+      () => 'x'
+    )!.document;
+
+  it('after undoing an insert at a fork, keeps the branch of the step it went in before', () => {
+    const before = inserted();
+    const reader = withFoldCursor(at(null), before, 'x');
+    expect(pathIds(reader, before)).toEqual(['a', 'x', 'b', 'd']);
+    const state = reconcileFoldReaderState(reader, { before, after: tree(), cause: 'undo' });
+    expect(state.cursor).toBe('a');
+    expect(state.activeChild).toEqual({ '': 'a', a: 'b' });
+    expect(pathIds(state)).toEqual(['a', 'b', 'd']);
+  });
+
+  it('keeps a cursor below the step undone where it is', () => {
+    const before = inserted();
+    const reader = withFoldCursor(at(null), before, 'd');
+    const state = reconcileFoldReaderState(reader, { before, after: tree(), cause: 'undo' });
+    expect(state.cursor).toBe('d');
+    expect(pathIds(state)).toEqual(['a', 'b', 'd']);
+  });
+
+  it('after a redo, lands on the step put back, with the path running on through what is under it', () => {
+    const reader = withFoldCursor(at(null), tree(), 'b');
+    const state = reconcileFoldReaderState(reader, {
+      before: tree(),
+      after: inserted(),
+      cause: 'redo',
+    });
+    expect(state.cursor).toBe('x');
+    expect(pathIds(state, inserted())).toEqual(['a', 'x', 'b', 'd']);
+  });
+
+  it('hands nothing on after a delete, which takes the steps under the one it deletes', () => {
+    const before = inserted();
+    const reader = withFoldCursor(at(null), before, 'x');
+    const after = deleteFoldStep(before, 'x');
+    const state = reconcileFoldReaderState(reader, { before, after, cause: 'delete' });
+    expect(state.cursor).toBe('a');
+    expect(pathIds(state, after)).toEqual(['a', 'c']);
   });
 });

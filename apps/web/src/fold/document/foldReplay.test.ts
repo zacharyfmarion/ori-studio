@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { foldStateFingerprint } from './foldDigest';
+import { foldStateFingerprint, type FoldPathDigest } from './foldDigest';
 import {
   createFoldReplayer,
+  foldInheritedStatus,
+  foldLanding,
+  foldUnlanded,
   type FoldEngineOutcome,
   type FoldEnginePort,
   type FoldReplayProgress,
@@ -323,6 +326,55 @@ describe('superseded runs', () => {
     await expect(replayer.run({ loadId: 1, sequence: branching() })).rejects.toThrow('worker gone');
     const done = await replayer.run({ loadId: 1, sequence: branching() });
     expect(statuses(done)).toEqual({ a: 'ok', b: 'ok', c: 'ok', d: 'ok' });
+  });
+});
+
+describe('the status rules, as Insert predicts with them', () => {
+  const path: FoldPathDigest = 'fh1:0123456789abcdef';
+  const trail = ['sheet:square:front', 'valley@0.5'];
+  const landed = { landed: true as const, state: { trail }, fingerprint: fingerprintOf(trail) };
+
+  it('lands a step ok when it holds no expect, or the state it landed', () => {
+    expect(foldLanding(path, landed, undefined, 'a')).toEqual({
+      status: 'ok',
+      path,
+      state: landed.state,
+      fingerprint: landed.fingerprint,
+      refusal: null,
+    });
+    expect(foldLanding(path, landed, landed.fingerprint, 'a').status).toBe('ok');
+  });
+
+  it('lands a step changed when its expect names another state', () => {
+    expect(foldLanding(path, landed, fingerprintOf(['something', 'else']), 'a')).toMatchObject({
+      status: 'changed',
+      state: landed.state,
+      fingerprint: landed.fingerprint,
+    });
+  });
+
+  it('breaks a step the engine refused, at that step, with the cap it was over', () => {
+    const cap = { kind: 'faces' as const, faceCount: 5000, limit: 4096 };
+    expect(
+      foldLanding(path, { landed: false, code: 'too_many_faces', cap }, undefined, 'a')
+    ).toEqual(foldUnlanded('broken', path, { at: 'a', code: 'too_many_faces', cap }));
+    expect(foldUnlanded('pending', path, null)).toEqual({
+      status: 'pending',
+      path,
+      state: null,
+      fingerprint: null,
+      refusal: null,
+    });
+  });
+
+  it('passes a break or a lock down, and locks a step this build cannot read', () => {
+    const fine = foldLanding(path, landed, undefined, 'b');
+    expect(
+      foldInheritedStatus(foldUnlanded('broken', path, { at: 'b', code: 'x' }), 'c', new Set())
+    ).toBe('broken');
+    expect(foldInheritedStatus(foldUnlanded('locked', path, null), 'c', new Set())).toBe('locked');
+    expect(foldInheritedStatus(fine, 'c', new Set(['c']))).toBe('locked');
+    expect(foldInheritedStatus(fine, 'c', new Set())).toBeNull();
   });
 });
 
