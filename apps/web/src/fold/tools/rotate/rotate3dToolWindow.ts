@@ -22,8 +22,8 @@ import {
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../foldToolWindow';
-import { FOLD_RINGS, foldTurnKept, type FoldRing } from './foldTurnGimbal';
-import { FOLD_ROTATE_DEGREES_BIG_STEP, FOLD_ROTATE_DEGREES_STEP } from './rotateTool';
+import type { TurnRing } from '../../../paper3d/turn/turnGimbal';
+import { turnControls, type TurnControls } from '../../../paper3d/turn/turnFields';
 
 /** What the 3D Rotate window is drawn from, beside every tool's view. */
 export interface FoldRotate3dWindowView {
@@ -40,88 +40,17 @@ export interface FoldRotate3dWindowView {
 /** What the 3D window sets; the folded pane binds them (`useFoldPlacedTurn`). */
 export interface FoldRotate3dWindowVerbs {
   /** One ring's angle, typed or stepped, degrees. */
-  setRing: (ring: FoldRing, degrees: number) => void;
+  setRing: (ring: TurnRing, degrees: number) => void;
   /** Take the direction pointing up on screen as the model's up (section 6). */
   setUpright: () => void;
 }
 
-/** A ring's field. */
-export interface FoldRotate3dField {
-  ring: FoldRing;
-  label: string;
-  /** What a growing angle does to the model, the field's tooltip. */
-  title: string;
-  value: number;
-  step: number;
-  /** What a step moves by with Shift held (`NumberField.bigStep`). */
-  bigStep: number;
-  suffix: string;
-  /** Into (−180, 180], kept to a millionth of a degree, as a stored turn is (`foldTurnKept`). */
-  normalize: (typed: number) => number;
-  set: (degrees: number) => void;
-}
-
-/** The 3D window's own controls: a field per ring. */
-export interface FoldRotate3dControls {
-  fields: readonly FoldRotate3dField[];
-  disabled: boolean;
-}
-
-/** A ring's name, as its field and the pill beside the pointer say it. */
-export function foldRingLabel(t: TFunction, ring: FoldRing): string {
-  switch (ring) {
-    case 'frontBack':
-      return t('tools:fold.rotate.frontBack', 'Tilt front/back');
-    case 'leftRight':
-      return t('tools:fold.rotate.leftRight', 'Tilt left/right');
-    case 'spin':
-      return t('tools:fold.rotate.spin', 'Spin');
-  }
-}
-
-/** What a growing angle does, as the field's tooltip says (the gimbal's signs, `foldTurnGimbal`). */
-function ringTitle(t: TFunction, ring: FoldRing): string {
-  switch (ring) {
-    case 'frontBack':
-      return t(
-        'tools:fold.rotate.frontBackTitle',
-        'Turns the top toward the front (+) or the back (−)'
-      );
-    case 'leftRight':
-      return t(
-        'tools:fold.rotate.leftRightTitle',
-        'Turns the top toward the right (+) or the left (−)'
-      );
-    case 'spin':
-      return t(
-        'tools:fold.rotate.spinTitle',
-        'Turns the model about the vertical: counterclockwise from above (+) or clockwise (−)'
-      );
-  }
-}
-
-/** The fields, bound to the pending turn. */
-export function rotate3dControls(
-  t: TFunction,
-  turn: FoldTurn3d,
-  setRing: (ring: FoldRing, degrees: number) => void,
-  disabled: boolean
-): FoldRotate3dControls {
-  return {
-    fields: FOLD_RINGS.map((ring) => ({
-      ring,
-      label: foldRingLabel(t, ring),
-      title: ringTitle(t, ring),
-      value: turn[ring],
-      step: FOLD_ROTATE_DEGREES_STEP,
-      bigStep: FOLD_ROTATE_DEGREES_BIG_STEP,
-      suffix: '°',
-      normalize: foldTurnKept,
-      set: (degrees) => setRing(ring, degrees),
-    })),
-    disabled,
-  };
-}
+/**
+ * The 3D window's own controls, a field per ring: the turn's fields, which
+ * Pose's Step pane shows too (`paper3d/turn/turnFields.ts`), under the name
+ * the window's model gives them (L16).
+ */
+export type { TurnControls as FoldRotate3dControls };
 
 /** The Rotate tool's window on a 3D state: its fields, how to turn, and Set upright, Cancel and Apply. */
 export function rotate3dToolWindow(
@@ -175,7 +104,7 @@ export function rotate3dToolWindow(
     layers: null,
     refusal: null,
     divide: null,
-    rotate3d: rotate3dControls(t, rotate3d.turn, turnVerbs?.setRing ?? (() => {}), readOnly),
+    rotate3d: turnControls(t, rotate3d.turn, turnVerbs?.setRing ?? (() => {}), readOnly),
     footer: {
       aside: {
         icon: 'upright',

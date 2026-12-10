@@ -11,6 +11,7 @@ import {
   type SpatialSpreadSolution,
 } from '../../paper3d/folded3dMaterial';
 import type { Folded3dMesh } from '../../paper3d/folded3dMesh';
+import { posedMesh } from '../../paper3d/posedMesh';
 
 const sources = new WeakMap<OristudioCpFolded3dRenderModel, SpatialMaterial>();
 export function spatialSource(model: OristudioCpFolded3dRenderModel): SpatialMaterial {
@@ -55,7 +56,11 @@ export function spatialAmount(figure: {
     : null;
 }
 
-/** CPU capture consumes the same Float32 rest and displacement as the GPU. */
+/**
+ * CPU capture consumes the same Float32 rest and displacement as the GPU,
+ * posed as Fold and Pose pose it (`posedMesh`). Null, not the rest mesh,
+ * where the figure draws no spread or its solve is not in.
+ */
 export function posedSpatialMesh(
   figure: { spread?: FoldedFigureSpread | null; displayStyle: string },
   model: OristudioCpFolded3dRenderModel,
@@ -66,11 +71,7 @@ export function posedSpatialMesh(
   const source = spatialSource(model);
   const solution = meshes.get(model)?.solution ?? spatialSpreadService().peek(source.input);
   if (!solution) return null;
-  const base = spatialBaseMesh(model, aux, solution);
-  return {
-    ...base,
-    positions: Float32Array.from(base.positions, (v, i) => v + amount * base.displacement![i]!),
-  };
+  return posedMesh(spatialBaseMesh(model, aux, solution), amount);
 }
 
 export async function ensureSpatialSpread(

@@ -16,6 +16,7 @@ import {
   activeAnchorPick,
   escapePutsPickDown,
   isDiagramAnnotating,
+  isDiagramTurningModel,
   selectedDiagramAnnotation,
   selectedDiagramPathNode,
 } from '../store/workspaceStore/diagramState';
@@ -53,6 +54,7 @@ function keyState(state: WorkspaceState): DiagramKeyState {
     detailOpen: state.diagramDetail !== null,
     browserOpen: state.diagramReferencesBrowser !== null || state.diagramFoldBrowser !== null,
     anchorPick: activeAnchorPick(state) !== null,
+    turnModel: isDiagramTurningModel(state),
     annotate: isDiagramAnnotating(state)
       ? {
           tool: state.diagramAnnotateTool,
@@ -127,13 +129,19 @@ function keyActions(state: WorkspaceState): DiagramKeyActions {
     },
     cancelGesture: () => gestureCancel?.() ?? false,
     endAnchorPick: () => state.setDiagramAnchorPick(null),
+    endTurnModel: () => state.setDiagramPoseTurnModel(false),
   };
 }
 
-/** The Annotate canvas's drag, which Escape's first rung drops. */
+/**
+ * The drag a view of the detail has in hand — Annotate's canvas, Pose's
+ * Spread view, or a ring of Turn Model's on Pose's 3D view — which Escape
+ * drops after the browser and the anchor's pick (`runDiagramCancel`). One at
+ * a time: those views never mount together.
+ */
 let gestureCancel: (() => boolean) | null = null;
 
-/** Hand Escape the canvas's drag: `cancel` drops it and says whether there was one. Returns its release. */
+/** Hand Escape a view's drag: `cancel` drops it and says whether there was one. Returns its release. */
 export function registerDiagramGestureCancel(cancel: () => boolean): () => void {
   gestureCancel = cancel;
   return () => {

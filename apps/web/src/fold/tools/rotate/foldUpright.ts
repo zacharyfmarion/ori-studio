@@ -24,7 +24,7 @@ import {
   foldOrbitRotation,
   type FoldOrbitAngles,
 } from '../../canvas/placed/foldPlacedCamera';
-import { foldPendingRotation } from './foldTurnGimbal';
+import { pendingTurnRotation } from '../../../paper3d/turn/turnGimbal';
 
 /** P after a press with the eye at `orbit` and `turn` and `upright` pending: `R(front)ᵀ · R(O) · T · P`. */
 export function foldUprightAfter(
@@ -34,6 +34,6 @@ export function foldUprightAfter(
 ): Mat3 {
   return multiplyMat3(
     transposeMat3(foldOrbitRotation(FOLD_FRONT_VIEW)),
-    multiplyMat3(foldOrbitRotation(orbit), foldPendingRotation(turn, upright))
+    multiplyMat3(foldOrbitRotation(orbit), pendingTurnRotation(turn, upright))
   );
 }

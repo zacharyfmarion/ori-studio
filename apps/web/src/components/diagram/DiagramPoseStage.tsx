@@ -32,10 +32,17 @@ export interface DiagramPoseGhost {
  * annotations ghosted over it while it shows the pose they were drawn at, its
  * camera's yaw and pitch in the corner, and how to turn it. Positioned, so the
  * viewport's view cube anchors to it.
+ *
+ * Under the view, what it is given to lay there (`under`: the 3D view's
+ * floor). Then its canvas is positioned, so it paints over that layer, and
+ * the cube, the ghost, the readout and the hint over it, as before
+ * (`implementation-plans/pose-floor-rotation.md`, section 5). A view given
+ * none is laid out as it always was.
  */
 export function DiagramPoseStage({
   status,
   finalPicture,
+  under,
   hidden = false,
   ghost,
   yaw,
@@ -47,6 +54,8 @@ export function DiagramPoseStage({
 }: {
   /** Final Pages rendering at rest; the live canvas and its controls stay mounted. */
   finalPicture?: ReactNode;
+  /** Laid on the stage under the view's canvas, which shows it where it is clear (the 3D view's floor). */
+  under?: ReactNode;
   hint?: string;
   cameraReadout?: boolean;
   /** Diagram framing includes toolbar clearance in its camera fit already. */
@@ -69,7 +78,9 @@ export function DiagramPoseStage({
       data-status={status}
       data-hidden={hidden || undefined}
       data-final={!!finalPicture || undefined}
+      data-under={under ? '' : undefined}
     >
+      {under}
       {finalPicture}
       {children(styles.canvas)}
       {ghost && (

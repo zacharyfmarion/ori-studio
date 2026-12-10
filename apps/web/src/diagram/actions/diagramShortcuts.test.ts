@@ -122,6 +122,73 @@ describe('the Diagram’s Escape ladder', () => {
     expect(closeBrowser).toHaveBeenCalledOnce();
     expect(select).not.toHaveBeenCalled();
   });
+
+  it('drops a drag a Pose view has in hand, outside Annotate, before leaving the detail (pose-floor-rotation, L10)', () => {
+    const select = vi.fn();
+    const close = vi.fn();
+    const cancelGesture = vi.fn(() => true);
+    const pose = { selectedStepId: 'b', detailOpen: true, annotate: null };
+    expect(runDiagramCancel(pose, { select, close, cancelGesture })).toBe(true);
+    expect(cancelGesture).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    // Nothing in hand: the detail closes, then the step is deselected, as ever.
+    cancelGesture.mockReturnValue(false);
+    expect(runDiagramCancel(pose, { select, close, cancelGesture })).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+    expect(runDiagramCancel({ selectedStepId: 'b' }, { select, close, cancelGesture })).toBe(true);
+    expect(select).toHaveBeenCalledWith(null);
+  });
+
+  it('puts Turn Model down after a ring in hand, before leaving the detail (pose-floor-rotation, L10)', () => {
+    const actions = {
+      select: vi.fn(),
+      close: vi.fn(),
+      closeBrowser: vi.fn(),
+      endAnchorPick: vi.fn(),
+      cancelGesture: vi.fn(() => true),
+      endTurnModel: vi.fn(),
+    };
+    const pose = { selectedStepId: 'b', detailOpen: true, annotate: null, turnModel: true };
+    // The browser and the anchor's pick first, as ever.
+    runDiagramCancel({ ...pose, browserOpen: true }, actions);
+    runDiagramCancel({ ...pose, anchorPick: true }, actions);
+    expect(actions.closeBrowser).toHaveBeenCalledOnce();
+    expect(actions.endAnchorPick).toHaveBeenCalledOnce();
+    expect(actions.endTurnModel).not.toHaveBeenCalled();
+    // A ring in hand: back where it was taken, Turn Model still on.
+    expect(runDiagramCancel(pose, actions)).toBe(true);
+    expect(actions.cancelGesture).toHaveBeenCalledOnce();
+    expect(actions.endTurnModel).not.toHaveBeenCalled();
+    // Nothing in hand: Turn Model down, the detail still open.
+    actions.cancelGesture.mockReturnValue(false);
+    expect(runDiagramCancel(pose, actions)).toBe(true);
+    expect(actions.endTurnModel).toHaveBeenCalledOnce();
+    expect(actions.close).not.toHaveBeenCalled();
+    // Down: the detail closes, then the step is deselected.
+    expect(runDiagramCancel({ ...pose, turnModel: false }, actions)).toBe(true);
+    expect(actions.close).toHaveBeenCalledOnce();
+    expect(actions.endTurnModel).toHaveBeenCalledOnce();
+  });
+
+  it('asks for the drag after the References browser and the anchor’s pick, wherever it is held', () => {
+    const actions = {
+      select: vi.fn(),
+      close: vi.fn(),
+      closeBrowser: vi.fn(),
+      endAnchorPick: vi.fn(),
+      cancelGesture: vi.fn(() => true),
+    };
+    const pose = { selectedStepId: 'b', detailOpen: true };
+    runDiagramCancel({ ...pose, browserOpen: true, anchorPick: true }, actions);
+    expect(actions.closeBrowser).toHaveBeenCalledOnce();
+    runDiagramCancel({ ...pose, anchorPick: true }, actions);
+    expect(actions.endAnchorPick).toHaveBeenCalledOnce();
+    expect(actions.cancelGesture).not.toHaveBeenCalled();
+    runDiagramCancel(pose, actions);
+    expect(actions.cancelGesture).toHaveBeenCalledOnce();
+    expect(actions.close).not.toHaveBeenCalled();
+  });
 });
 
 describe('the step keys while the References browser is open', () => {

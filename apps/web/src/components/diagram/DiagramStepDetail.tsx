@@ -463,6 +463,7 @@ export function DiagramStepDetail({
                 />
               ) : linked?.render.mode === 'folded-3d' && linkedPose?.spatial ? (
                 <DiagramPose3dView
+                  stepId={step.id}
                   view={linkedPose.spatial}
                   camera={linked.render.camera}
                   spread={
@@ -474,12 +475,14 @@ export function DiagramStepDetail({
                   onCamera={linkedPose.onCamera}
                   onOrbitGesture={linkedPose.onOrbitGesture}
                   registerLiveView={linkedPose.registerLiveView}
+                  turnModel={linkedPose.turnModel}
                   ghost={ghost}
                   fallback={url && picture}
                 />
               ) : fold3d && foldPose?.spatial ? (
                 <DiagramPose3dView
                   key={step.id}
+                  stepId={step.id}
                   view={foldPose.spatial}
                   camera={fold3d.camera}
                   spread={
@@ -491,6 +494,8 @@ export function DiagramStepDetail({
                   onCamera={foldPose.onCamera}
                   onOrbitGesture={foldPose.onOrbitGesture}
                   registerLiveView={foldPose.registerLiveView}
+                  turnModel={foldPose.turnModel}
+                  rest={foldPose.rest}
                   ghost={ghost}
                   fallback={url && picture}
                 />

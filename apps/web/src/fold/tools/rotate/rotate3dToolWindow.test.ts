@@ -6,7 +6,7 @@ import {
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../foldToolWindow';
-import { FOLD_TURN_NONE } from './foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import type { FoldRotate3dWindowView } from './rotate3dToolWindow';
 
 /**
@@ -55,7 +55,7 @@ const view = (
   preview: preview(),
   rotate: { rotation: { amount: 'eighth', direction: 'cw' } },
   rotate3d: {
-    turn: FOLD_TURN_NONE,
+    turn: TURN_NONE,
     applicable: false,
     dragging: false,
     uprightOffered: true,

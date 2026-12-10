@@ -3,10 +3,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
-import type { FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
-import { foldRingsDrawn } from '../../tools/rotate/foldRotateRings';
-import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
+import { turnRingsDrawn } from '../../../paper3d/turn/turnRings';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
+import { useTurnRings } from '../../../paper3d/turn/useTurnRings';
 import {
+  FOLD_TURN_RINGS_TARGET,
   cancelFoldRingDrag,
   dropFoldTurn,
   foldTurnPending,
@@ -16,7 +18,15 @@ import {
   type FoldTurnPicture,
 } from '../../tools/rotate/foldTurnPending';
 import { FOLD_FRONT_VIEW, foldOrbitRotation } from './foldPlacedCamera';
-import { useFoldRotateRings } from './useFoldRotateRings';
+
+/**
+ * The rings under the pointer (`paper3d/turn/useTurnRings.ts`) on Fold's
+ * folded pane: bound to Fold's pending turn, with its store as the target
+ * (`FOLD_TURN_RINGS_TARGET`), at Fold's front view. These need Fold's pending
+ * store and named views, which the core's tests may not import
+ * (`implementation-plans/pose-floor-rotation.md`, L17), so they stay beside
+ * Fold's code; the hook's target is tested beside it (`useTurnRings.test.tsx`).
+ */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,7 +45,7 @@ const CAMERA: CameraUniforms = {
  * At the level front view, no turn: left/right a circle of 112 px about (400, 300), the others edge-on
  * through the centre, as stage 1–4 drew them straight on (section 15).
  */
-const DRAWN = foldRingsDrawn(CAMERA, foldOrbitRotation(FOLD_FRONT_VIEW), 1.12, FOLD_TURN_NONE);
+const DRAWN = turnRingsDrawn(CAMERA, foldOrbitRotation(FOLD_FRONT_VIEW), 1.12, TURN_NONE);
 
 const PICTURE: FoldTurnPicture = {
   sequence: 'fold-a',
@@ -50,7 +60,7 @@ function onCircle(degrees: number, out = 0): [number, number] {
 }
 
 /** The pending turn's store, as the pane binds the rings to it. */
-function binding(): FoldRingsBinding & { turned: ReturnType<typeof vi.fn> } {
+function binding(): TurnRingsBinding & { turned: ReturnType<typeof vi.fn> } {
   const turned = vi.fn((ring: 'frontBack' | 'leftRight' | 'spin', degrees: number) =>
     setFoldTurnRing(PICTURE, ring, degrees, 'rings')
   );
@@ -102,17 +112,17 @@ function pointer(
 
 let host: HTMLDivElement;
 let root: Root;
-let rings: ReturnType<typeof useFoldRotateRings>;
+let rings: ReturnType<typeof useTurnRings>;
 
-function Harness({ bound }: { bound: FoldRingsBinding | null }) {
-  const value = useFoldRotateRings(bound);
+function Harness({ bound }: { bound: TurnRingsBinding | null }) {
+  const value = useTurnRings(bound, FOLD_TURN_RINGS_TARGET);
   useEffect(() => {
     rings = value;
   });
   return null;
 }
 
-const mount = (bound: FoldRingsBinding | null) => act(() => root.render(<Harness bound={bound} />));
+const mount = (bound: TurnRingsBinding | null) => act(() => root.render(<Harness bound={bound} />));
 
 beforeEach(() => {
   host = document.createElement('div');

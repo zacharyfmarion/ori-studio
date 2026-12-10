@@ -17,8 +17,8 @@ import { ANALYTICS_EVENTS } from '../../../analytics/events';
 import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
 import type { FoldCommitOutcome } from '../../session/foldSession';
-import { foldRingsSource } from '../../tools/rotate/foldRingsSource';
-import { FOLD_TURN_NONE, foldPendingRotation } from '../../tools/rotate/foldTurnGimbal';
+import { turnRingsSource } from '../../../paper3d/turn/turnRingsSource';
+import { TURN_NONE, pendingTurnRotation } from '../../../paper3d/turn/turnGimbal';
 import {
   appliedFoldTurn,
   applyingFoldTurn,
@@ -101,7 +101,7 @@ function options(orbit: OrbitCamera, extra: Partial<Options> = {}): Options {
     frame: () => ({ home: HOME, kernel: KERNEL }),
     settle: vi.fn(),
     covered: () => false,
-    source: foldRingsSource(),
+    source: turnRingsSource(),
     readOnly: false,
     ...extra,
   };
@@ -153,7 +153,7 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     const before = foldOrbitView(
       EYE,
       foldHomeOrient(
-        multiplyMat3(foldPendingRotation({ ...FOLD_TURN_NONE, spin: 20 }, null), HOME),
+        multiplyMat3(pendingTurnRotation({ ...TURN_NONE, spin: 20 }, null), HOME),
         KERNEL
       )
     );
@@ -166,11 +166,11 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     expect(foldOrbitAnglesOfView(after)).toEqual(FOLD_FRONT_VIEW);
     expect(largest(drawn(after), drawn(before))).toBeLessThanOrEqual(1e-12);
     const state = foldTurnPending().getState();
-    expect(state.turn).toEqual(FOLD_TURN_NONE);
-    expect(
-      largest(state.upright!, foldUprightAfter(EYE, { ...FOLD_TURN_NONE, spin: 20 }, null))
-    ).toBe(0);
-    expect(result!.window?.turn).toEqual(FOLD_TURN_NONE);
+    expect(state.turn).toEqual(TURN_NONE);
+    expect(largest(state.upright!, foldUprightAfter(EYE, { ...TURN_NONE, spin: 20 }, null))).toBe(
+      0
+    );
+    expect(result!.window?.turn).toEqual(TURN_NONE);
     expect(result!.window?.applicable).toBe(true);
     // Counted once, with no toast over the window's own buttons (L29).
     expect(uprightCounted()).toBe(1);

@@ -1,19 +1,37 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { keyDigest, type KeyDigestStream } from '../../lib/keyDigest';
 import {
   canonicalJson,
   foldDrift,
   foldNodeDigest,
+  foldPaperKey,
   foldPathDigest,
   foldStateFingerprint,
   foldStepKey,
 } from './foldDigest';
 import {
+  isLockedStep,
   rectangleShape,
   type FoldLockedStep,
   type FoldPaper,
+  type FoldSequenceDocument,
   type FoldStep,
 } from './foldSequenceDocument';
+import { foldStepTree, pathTo } from './foldStepTree';
+
+/** Every key a path digest hashes, through the stream it carries on (`keyDigestAfter`). */
+const hashed = vi.hoisted(() => ({ keys: [] as string[] }));
+vi.mock('../../lib/keyDigest', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/keyDigest')>();
+  return {
+    ...actual,
+    keyDigestAfter: (stream: KeyDigestStream, key: string) => {
+      hashed.keys.push(key);
+      return actual.keyDigestAfter(stream, key);
+    },
+  };
+});
 import { readFoldSequence, writeFoldOp, writeFoldSequence } from './foldSequenceFile';
 import { setFoldMarks, setFoldStepNote, setFoldStepSpread } from './foldSequenceEdits';
 import { sequenceOf, step, valleyAt, writtenSequence } from './foldSequence.fixtures';
@@ -294,6 +312,104 @@ describe('fh1', () => {
     expect(foldPathDigest({ shape: { kind: 'square' }, startSide: 'front' }, [])).toMatch(
       /^fh1:[0-9a-f]{16}$/
     );
+  });
+
+  // Diagram links, imports and Repeats store their path's fh1, so a value may never change.
+  it('spells every path as it always has', () => {
+    expect(foldPathDigest({ shape: { kind: 'square' }, startSide: 'front' }, [])).toBe(
+      'fh1:bba338e89103a369'
+    );
+    expect(foldPathDigest({ shape: rectangleShape(3, 4)!, startSide: 'back' }, [])).toBe(
+      'fh1:a2e19e1bc80387b6'
+    );
+    const document = sequenceOf([
+      step('a', null),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }),
+    ]);
+    expect(foldNodeDigest(document, 'c')).toBe('fh1:4cb149b292b5bc8d');
+  });
+
+  describe('carried on from the path before it', () => {
+    /** The definition: the paper's key, then every step's from the sheet down, in one digest. */
+    const wholePath = (document: FoldSequenceDocument, id: string) =>
+      keyDigest(
+        [
+          foldPaperKey(document.paper),
+          ...pathTo(foldStepTree(document.steps), id)!.map(foldStepKey),
+        ],
+        'fh1:'
+      );
+    const branching = (paper: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' }) =>
+      sequenceOf(
+        [
+          step('a', null, valleyAt(0.5)),
+          step('b', 'a', valleyAt(0.25)),
+          step('c', 'b', valleyAt(0.75)),
+          step('d', 'c', valleyAt(0.125)),
+          step('e', 'b', valleyAt(0.875)),
+          step('f', 'e', valleyAt(0.375)),
+          step('g', null, valleyAt(0.625)),
+          step('h', 'g', valleyAt(0.5)),
+        ],
+        paper
+      );
+    /** `document` with step `id` rewritten in place, as a refresh does: a new node, every other kept. */
+    const rewrite = (document: FoldSequenceDocument, id: string): FoldSequenceDocument => ({
+      ...document,
+      steps: document.steps.map((node) =>
+        node.id === id && !isLockedStep(node) ? { ...node, op: valleyAt(0.3) } : node
+      ),
+    });
+
+    it('is the whole path’s digest for every step of a branching tree, in any order', () => {
+      const document = branching();
+      for (const id of ['d', 'f', 'h', 'a', 'c', 'e', 'b', 'g'])
+        expect(foldNodeDigest(document, id)).toBe(wholePath(document, id));
+    });
+
+    it('follows a step rewritten in place to every step after it, and to none before', () => {
+      const document = branching();
+      const before = new Map(
+        document.steps.map((node) => [node.id, foldNodeDigest(document, node.id)])
+      );
+      const rewritten = rewrite(document, 'b');
+      const after = new Set(['b', 'c', 'd', 'e', 'f']);
+      for (const { id } of rewritten.steps) {
+        expect(foldNodeDigest(rewritten, id)).toBe(wholePath(rewritten, id));
+        expect(foldNodeDigest(rewritten, id) === before.get(id)).toBe(!after.has(id));
+      }
+      // The document it was rewritten from still says what it said.
+      for (const { id } of document.steps)
+        expect(foldNodeDigest(document, id)).toBe(before.get(id));
+    });
+
+    it('follows a new paper under the same steps, there and back', () => {
+      const front = branching();
+      const back = {
+        ...front,
+        paper: { shape: { kind: 'square' }, startSide: 'back' } as FoldPaper,
+      };
+      for (const document of [front, back, front, back])
+        for (const { id } of document.steps)
+          expect(foldNodeDigest(document, id)).toBe(wholePath(document, id));
+      expect(foldNodeDigest(front, 'd')).not.toBe(foldNodeDigest(back, 'd'));
+    });
+
+    it('hashes each step once, however many paths run through it', () => {
+      const document = branching();
+      hashed.keys.length = 0;
+      for (const { id } of [...document.steps].reverse()) foldNodeDigest(document, id);
+      // The paper's key once, and each step's once: not once for every path through it.
+      expect(hashed.keys).toHaveLength(1 + document.steps.length);
+      hashed.keys.length = 0;
+      for (const { id } of document.steps) foldNodeDigest(document, id);
+      expect(hashed.keys).toHaveLength(0);
+      // A step rewritten in place hashes again with the steps after it, and nothing else does.
+      const rewritten = rewrite(document, 'b');
+      for (const { id } of rewritten.steps) foldNodeDigest(rewritten, id);
+      expect(hashed.keys).toHaveLength(5);
+    });
   });
 });
 

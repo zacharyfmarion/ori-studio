@@ -26,6 +26,16 @@
   user-select: none;
 }
 
+/*
+ * Over what is laid under it (the 3D view's floor): positioned, so it paints
+ * after that positioned layer and before the view cube, the ghost, the
+ * readout and the hint, which come after it. It is clear where there is no
+ * paper.
+ */
+.view[data-under] .canvas {
+  position: relative;
+}
+
 /* The step's annotations, ghosted over the view in its own device px (D8). */
 .ghost {
   position: absolute;

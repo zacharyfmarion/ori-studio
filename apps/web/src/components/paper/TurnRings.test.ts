@@ -1,15 +1,16 @@
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
-import { foldOrbitRotation } from '../../../fold/canvas/placed/foldPlacedCamera';
-import { foldRingsDrawn, type FoldRingsDrawn } from '../../../fold/tools/rotate/foldRotateRings';
-import { FOLD_RINGS, type FoldRing } from '../../../fold/tools/rotate/foldTurnGimbal';
-import { drawFoldRingsHalf, type FoldRingInks } from './FoldRotateRings';
+import { roomRotation } from '../../paper3d/roomCamera';
+import { turnRingsDrawn, type TurnRingsDrawn } from '../../paper3d/turn/turnRings';
+import { TURN_RINGS, type TurnRing } from '../../paper3d/turn/turnGimbal';
+import { drawTurnRingsHalf, type TurnRingInks } from './TurnRings';
 
 /**
  * The rings as the under and over canvases paint them
  * (`fold-3d-hold-still.md` §5): a recording 2D context, so what reaches the
  * canvas is read without a browser. Dashes mean valley folds, so no stroke is
- * ever dashed, the far halves included.
+ * ever dashed, the far halves included. The orbit is the room's
+ * (`roomRotation`), which Fold re-exports as `foldOrbitRotation`.
  */
 
 const CAMERA: CameraUniforms = {
@@ -22,7 +23,7 @@ const CAMERA: CameraUniforms = {
   camDist: 4,
 };
 
-const INKS: FoldRingInks = { frontBack: '#f00', leftRight: '#0f0', spin: '#00f', core: '#fff' };
+const INKS: TurnRingInks = { frontBack: '#f00', leftRight: '#0f0', spin: '#00f', core: '#fff' };
 
 interface Stroke {
   ink: string;
@@ -75,21 +76,21 @@ function recorder() {
 }
 
 /** Seen from 25° above the table and 40° round: every ring shows a near and a far half. */
-const drawn = foldRingsDrawn(
+const drawn = turnRingsDrawn(
   CAMERA,
-  foldOrbitRotation({ yaw: 0.7, pitch: -Math.PI / 2 + 0.44, roll: 0 }),
+  roomRotation({ yaw: 0.7, pitch: -Math.PI / 2 + 0.44, roll: 0 }),
   1.12,
   { frontBack: 10, leftRight: -20, spin: 35 }
 );
 
 const paint = (
   half: 'near' | 'far',
-  focus: { ring: FoldRing; dragging: boolean } | null,
+  focus: { ring: TurnRing; dragging: boolean } | null,
   cssPx = 2,
-  rings: FoldRingsDrawn = drawn
+  rings: TurnRingsDrawn = drawn
 ) => {
   const { context, strokes } = recorder();
-  drawFoldRingsHalf(context, rings, half, focus ? { ...focus, x: 0, y: 0 } : null, INKS, cssPx);
+  drawTurnRingsHalf(context, rings, half, focus ? { ...focus, x: 0, y: 0 } : null, INKS, cssPx);
   return strokes;
 };
 
@@ -100,8 +101,8 @@ const paint = (
  */
 function segmentsOf(
   strokes: readonly Stroke[],
-  ring: FoldRing,
-  rings: FoldRingsDrawn = drawn
+  ring: TurnRing,
+  rings: TurnRingsDrawn = drawn
 ): Set<string> {
   const samples = rings.rings[ring].samples;
   const covered = new Set<string>();
@@ -119,7 +120,7 @@ function segmentsOf(
   return covered;
 }
 
-describe('drawFoldRingsHalf', () => {
+describe('drawTurnRingsHalf', () => {
   it('never dashes a ring: near, far, lit or in hand', () => {
     for (const half of ['near', 'far'] as const) {
       for (const focus of [
@@ -154,7 +155,7 @@ describe('drawFoldRingsHalf', () => {
   });
 
   it('draws every segment of a ring once, on the near canvas or the far one, so the halves meet without a gap', () => {
-    for (const ring of FOLD_RINGS) {
+    for (const ring of TURN_RINGS) {
       const near = segmentsOf(paint('near', null), ring);
       const far = segmentsOf(paint('far', null), ring);
       expect(near.size).toBeGreaterThan(0);
@@ -172,7 +173,7 @@ describe('drawFoldRingsHalf', () => {
   it('draws a lone sample’s segment once: on the half the sample is on, not on both', () => {
     // Near, near, far alone, near, near.
     const samples = [true, true, false, true, true].map((front, i) => ({ x: 10 * i, y: 0, front }));
-    const lone: FoldRingsDrawn = {
+    const lone: TurnRingsDrawn = {
       ...drawn,
       rings: { ...drawn.rings, spin: { frame: drawn.rings.spin.frame, samples } },
     };

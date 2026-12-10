@@ -29,6 +29,7 @@ import { folded3dMesh, toSimBasis, type Folded3dMesh } from '../../../paper3d/fo
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import { pickSkinsMesh } from '../../../paper3d/folded3dSkinsPick';
 import { pickSpatialMesh } from '../../../paper3d/folded3dSpatialScene';
+import { PAPER_FLOOR_EXTENT, type FloorPlacement } from '../../../paper3d/paperFloor';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import { drawnCamera } from '../../../simulator/simulatorSession';
 import type { PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
@@ -42,7 +43,7 @@ import { useFoldCanvasVerbs, type FoldCanvasVerbBinding } from '../useFoldCanvas
 import type { FoldStateView } from '../useFoldStateView';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import { foldTools } from '../../tools/foldToolState';
-import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
 import { dropFoldTurn, setFoldTurnRing } from '../../tools/rotate/foldTurnPending';
 import { foldTurnVerbs } from '../../tools/rotate/foldTurnVerbs';
 import {
@@ -53,7 +54,6 @@ import {
   resetFoldOrbits,
   setFoldOrbit,
 } from './foldOrbitStore';
-import { FOLD_FLOOR_EXTENT, type FoldFloorPlacement } from './foldFloor';
 import {
   FOLD_FRONT_VIEW,
   FOLD_TOP_VIEW,
@@ -979,27 +979,27 @@ describe('useFoldPlacedPane', () => {
         const picture = { sequence: 'fold-test', cursor: 's1', summary: shown.summary! };
         act(() => setFoldTurnRing(picture, 'leftRight', 28, 'fields'));
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual({ ...FOLD_TURN_NONE, leftRight: 28 });
+        expect(rings.drawn()!.turn).toEqual({ ...TURN_NONE, leftRight: 28 });
 
         // The press holds the picture, so the frame on screen is of its camera's turn already: the rings are
         // drawn over it at once, in the front view's room, nested by the turn the press leaves, none.
         act(() => {
           expect(foldTurnVerbs()!.setUpright()).toBe(true);
         });
-        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.turn).toEqual(TURN_NONE);
         expect(rings.drawn()!.room).toEqual(foldOrbitRotation(FOLD_FRONT_VIEW));
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.turn).toEqual(TURN_NONE);
 
         // A turn after the press, then Cancel: the eye from before the press, and no turn to nest the rings.
         act(() => setFoldTurnRing(picture, 'spin', 20, 'fields'));
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual({ ...FOLD_TURN_NONE, spin: 20 });
+        expect(rings.drawn()!.turn).toEqual({ ...TURN_NONE, spin: 20 });
         act(() => {
           expect(foldTurnVerbs()!.cancel()).toBe(true);
         });
         paintAsked();
-        expect(rings.drawn()!.turn).toEqual(FOLD_TURN_NONE);
+        expect(rings.drawn()!.turn).toEqual(TURN_NONE);
       });
 
       it('puts Rotate down at an Apply by Enter, the picture unchanged at the put-down and at the landing, and adds nothing for an Enter during the scene load after it (L30, §15)', async () => {
@@ -2484,10 +2484,10 @@ describe('useFoldPlacedPane', () => {
       /**
        * The floor a frame shows lies under the paper it shows (L32): the paper's lowest point in `room`, as
        * `camera` draws it, is on the floor. The square's point under it — (0, 0) at the room's −x and +y,
-       * 1.6 radii either side of the pivot (`FoldFloorPlacement`) — is drawn where that vertex is drawn.
+       * 1.6 radii either side of the pivot (`FloorPlacement`) — is drawn where that vertex is drawn.
        */
       function expectFloorUnderPaper(
-        floor: FoldFloorPlacement | null,
+        floor: FloorPlacement | null,
         positions: Float32Array,
         camera: CameraUniforms,
         room: Mat3
@@ -2505,7 +2505,7 @@ describe('useFoldPlacedPane', () => {
           const inRoom = applyMat3(back, inView);
           if (!lowest || inRoom[2] < lowest.room[2]) lowest = { view: inView, room: inRoom };
         }
-        const half = (FOLD_FLOOR_EXTENT * camera.camDist) / FOLDED_3D_CAMERA_DISTANCE_FACTOR;
+        const half = (PAPER_FLOOR_EXTENT * camera.camDist) / FOLDED_3D_CAMERA_DISTANCE_FACTOR;
         const [x, y] = applyHomography(
           floor!.homography,
           (lowest!.room[0] + half) / (2 * half),
@@ -2656,7 +2656,7 @@ describe('useFoldPlacedPane', () => {
           pivot,
           foldOrbitView(foldOrbitOf('fold-test')!, foldHomeOrient(IDENTITY, KERNEL))
         );
-        const half = FOLD_FLOOR_EXTENT * pivot.radius;
+        const half = PAPER_FLOOR_EXTENT * pivot.radius;
         for (const [x, y] of [
           [0, 0],
           [1, 1],
@@ -2734,7 +2734,7 @@ describe('useFoldPlacedPane', () => {
           pivot,
           foldOrbitView(orbit, foldHomeOrient(IDENTITY, KERNEL))
         );
-        const half = FOLD_FLOOR_EXTENT * pivot.radius;
+        const half = PAPER_FLOOR_EXTENT * pivot.radius;
         for (const [x, y] of [
           [0, 0],
           [1, 1],
