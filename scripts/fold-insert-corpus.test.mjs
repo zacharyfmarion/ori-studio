@@ -1,8 +1,10 @@
 /**
  * Tests for what is pure in the Insert corpus check (`fold-insert-corpus.mjs`):
- * which files a run reads, where X goes on a path, the sheet's four lines,
- * and the summary — counts only, never a file or a step named. The run
- * itself needs the Fold wasm and a corpus, and is run by hand.
+ * which files a run reads, where X goes on a path and along which lines, the
+ * summary — counts only, never a file or a step named — and, over a stand-in
+ * app and engine, that a sequence that throws ends only itself and what an
+ * insert left of the engine's states. The run itself needs the Fold wasm and
+ * a corpus, and is run by hand.
  *
  * Run with `npm run test:scripts`.
  */
@@ -18,6 +20,7 @@ import {
   inventory,
   runFailed,
   sheetLines,
+  stateCounts,
   summaryLines,
 } from './fold-insert-corpus.mjs';
 
@@ -306,6 +309,46 @@ test('an insert that let go of a state it did not land fails the run, and is cou
   );
 });
 
+/** The engine's states as the run reads them: how many it holds, and a summary only of one it holds. */
+const heldStates = (held) => ({
+  live: () => held.size,
+  summary: (state) => {
+    if (!held.has(state)) throw { code: 'unknown_state', message: `unknown state ${state}` };
+    return {};
+  },
+});
+
+test("an insert that let go of one of the old replay's states is seen though a state it forgot to release brings the count back", () => {
+  // The old replay holds 1, 2 and 3; the insert let 2 go and kept its own 7.
+  const counts = stateCounts(heldStates(new Set([1, 3, 7])), 3, [1, 2, 3]);
+  assert.deepEqual(counts, { leak: 0, freed: 1 });
+  const clean = ROWS.filter((row) => row.kind !== 'error' && !(row.mismatches?.length > 0));
+  const hidden = { ...ROWS[2], ...counts };
+  assert.equal(runFailed(clean), false);
+  assert.equal(runFailed([...clean, hidden]), true);
+  assert.equal(
+    summaryLines([...clean, hidden], { files: 1, found: 1, seconds: 1, jobs: 1 }).find((each) =>
+      each.startsWith('leaks')
+    ),
+    'leaks: 1 inserts held 1 states; 1 inserts released 1 states they did not land'
+  );
+  // Nothing let go and nothing kept: nothing to count.
+  assert.deepEqual(stateCounts(heldStates(new Set([1, 2, 3])), 3, [1, 2, 3]), {
+    leak: 0,
+    freed: 0,
+  });
+});
+
+test('what the engine throws for any other reason than a state it does not hold is thrown on', () => {
+  const broken = {
+    live: () => 1,
+    summary: () => {
+      throw { code: 'invalid_input', message: 'no' };
+    },
+  };
+  assert.throws(() => stateCounts(broken, 1, [1]), { code: 'invalid_input' });
+});
+
 test("after a folded step X runs along each line and the segment through every layer, and on the top flap, the Precrease tool's default, each named apart", () => {
   assert.deepEqual(
     FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => [variant, degrees, extent, seed]),
@@ -458,7 +501,11 @@ test("a sequence that throws ends only itself: the file's other sequences still 
       clear: () => {},
     }),
   };
-  const wasm = { FoldEngine: class { free() {} } };
+  const wasm = {
+    FoldEngine: class {
+      free() {}
+    },
+  };
   const rows = await fileRows(app, wasm, { path: path.join(REPO, 'package.json'), name: FILE });
   assert.deepEqual(rows, [
     {

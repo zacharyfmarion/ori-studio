@@ -20,21 +20,29 @@
  *   of the way along, along whole lines through the middle of the folded
  *   model as the pane draws it at 0°, 45°, 90° and 135° (`line_0` …
  *   `line_135`), and one segment of the 45° line, from where it meets the
- *   paper's edge to the middle of its stretch (`segment_45`).
+ *   paper's edge to the middle of its stretch (`segment_45`); each of them
+ *   twice, through every layer and on the top flap at the line, which is
+ *   the Precrease tool's default (`FOLD_TOP_FLAP`; `line_0_top` …
+ *   `segment_45_top`).
  *
- * Each X is built as the Precrease tool builds it, through every layer
+ * Each X is built as the Precrease tool builds it
  * (`fold/rebase/foldRebase.fixtures.ts`), and folded through the walk's port
- * before the walk runs. A position is skipped, and counted by reason, where
- * Insert is not offered (`append` at the path's tip, `locked` above a newer
- * build's step), where the step on screen did not land (`parent_unlanded`),
- * where it is 3D (`placed_parent`: the tool picks on a 3D state through its
- * camera, which this does not drive), or where a third and two thirds name
- * the same step (`same_step`).
+ * before the walk runs. On the sheet the top flap is the whole sheet, its
+ * one flap, so the sheet's lines are creased through every layer only. A
+ * position is skipped, and counted by reason, where Insert is not offered
+ * (`append` at the path's tip, `locked` above a newer build's step), where
+ * the step on screen did not land (`parent_unlanded`), where it is 3D
+ * (`placed_parent`: the tool picks on a 3D state through its camera, which
+ * this does not drive), or where a third and two thirds name the same step
+ * (`same_step`).
  *
  * Per insert it also runs Repeat's relative test (`verifySameStep`) in shadow
  * on every step that landed both before and after, beside the comparison the
- * walk used; and it checks that releasing every state the walk and the
- * replays landed takes the engine's live states back to where they were.
+ * walk used. The summary keeps apart the steps the walk itself judged by
+ * that test, which the shadow agrees with by construction. And it checks
+ * that releasing every state the walk and the replays landed takes the
+ * engine's live states back to where they were, with every state the old
+ * replay holds still held.
  *
  * The app's modules run as they are: the fixtures module composes the
  * engine's calls (`createFoldEngineCalls`, `createFoldEngineCompoundCalls`,
@@ -64,11 +72,14 @@
  *   `nodes`; `report`, the review's (whether a path step newly broke and its
  *   code, how many path steps differ, a stop at an Import CP, the branches
  *   off the path that break or differ); `mismatches`, each with its step,
- *   kind, what parted and both words; `leak`, the states still held after
- *   it; `ms`, the walk's time.
+ *   kind, what parted and both words; `leak`, how many more states the
+ *   engine held after it than before (below 0 when it let go of more than
+ *   it landed); `freed`, how many of the old replay's states it no longer
+ *   holds; `ms`, the walk's time.
  * - `skip`: a position skipped, and why; `sequence`: one skipped whole
  *   (`read_only`, or `sheet` when its sheet did not land); `error`: what
- *   threw, its numbers blanked.
+ *   threw, its numbers blanked, and the `sequence` it ended when it ended
+ *   only one (the file's other sequences still run).
  *
  * Summary lines on stdout hold counts only, and so does the progress on
  * stderr: neither names a file. Inputs are `.osf` files or folders searched
@@ -84,7 +95,8 @@
  * runs that many files at once, each worker thread with a wasm of its own.
  * `--only` keeps the files whose name holds the substring, and `--sample k`
  * every k-th file in sorted order, for a quick run. The exit code is 1 when
- * any insert mismatched or leaked, or anything threw.
+ * any insert mismatched, held on to a state or let go of one it did not
+ * land, or anything threw.
  */
 
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
@@ -131,6 +143,22 @@ const ACROSS = [
   { variant: 'line_90', degrees: 90, extent: 'whole' },
   { variant: 'line_135', degrees: 135, extent: 'whole' },
   { variant: 'segment_45', degrees: 45, extent: 'segment' },
+];
+
+/**
+ * The Xs after a folded step: each line and the segment through every layer,
+ * then on the top flap at the line, the Precrease tool's default
+ * (`FOLD_TOP_FLAP` in `fold/tools/foldToolState.ts`), named with `_top`.
+ */
+export const FOLDED_VARIANTS = [
+  ...ACROSS.map((across) => ({ ...across, seed: 'every-layer' })),
+  ...ACROSS.map((across) => ({ ...across, variant: `${across.variant}_top`, seed: 'top-flap' })),
+];
+
+/** How the summary names each seed the variants after a folded step crease with. */
+const SEEDS = [
+  { seed: 'every-layer', label: 'through every layer' },
+  { seed: 'top-flap', label: "on the top flap (the tool's default)" },
 ];
 
 /** The time past which a step counts as slow in the summary. */
@@ -239,19 +267,31 @@ export function sheetLines(outline) {
 // ---------------------------------------------------------------------------
 // One file, in a worker thread
 
-/** Every row of one file: each sequence's inserts, or what threw. */
-async function fileRows(app, wasm, file) {
+/**
+ * Every row of one file: each sequence's inserts, or what threw. A file that
+ * cannot be read ends there; a sequence that throws ends only itself, and the
+ * file's other sequences still run.
+ */
+export async function fileRows(app, wasm, file) {
   const rows = [];
   const emit = (row) => rows.push({ kind: row.kind, file: file.name, ...row });
+  let sequences;
   try {
     const text = await readFile(file.path, 'utf8');
     let ids = 0;
-    const sequences = app.openedFoldSequences(text, {
+    sequences = app.openedFoldSequences(text, {
       newId: (prefix) => `${prefix}-insert-corpus-${++ids}`,
     });
-    for (const opened of sequences) await sequenceRows(app, wasm, opened, emit);
   } catch (error) {
     emit({ kind: 'error', ...failure(error) });
+    return rows;
+  }
+  for (const opened of sequences) {
+    try {
+      await sequenceRows(app, wasm, opened, emit);
+    } catch (error) {
+      emit({ kind: 'error', sequence: opened.document.id, ...failure(error) });
+    }
   }
   return rows;
 }
@@ -272,6 +312,9 @@ async function sequenceRows(app, wasm, { document, reader, readOnly }, emit) {
     if (!old?.done || old.sheet.state === null)
       return emit({ kind: 'sequence', sequence, skipped: 'sheet' });
     const steps = new Map(document.steps.map((step) => [step.id, step]));
+    const oldStates = [
+      ...new Set([old.sheet.state, ...[...old.steps.values()].map((replay) => replay.state)]),
+    ].filter((state) => state !== null);
     const positions = insertPositions(app.foldReaderActivePath(document, reader));
     for (const { position, after, skip } of positions) {
       const where = { sequence, after, position };
@@ -294,6 +337,7 @@ async function sequenceRows(app, wasm, { document, reader, readOnly }, emit) {
         document,
         reader,
         old,
+        oldStates,
         steps,
         where,
         before: target.before,
@@ -322,9 +366,9 @@ function variantsAt(app, { calls, flat }, position, parent) {
       build: () =>
         app.precreaseThrough(flat, parent, { after: null, through, seed: 'every-layer' }),
     }));
-  return ACROSS.map(({ variant, degrees, extent }) => ({
+  return FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => ({
     variant,
-    build: () => app.precreaseAcross(flat, parent, { degrees, extent, seed: 'every-layer' }),
+    build: () => app.precreaseAcross(flat, parent, { degrees, extent, seed }),
   }));
 }
 
@@ -334,7 +378,7 @@ function variantsAt(app, { calls, flat }, position, parent) {
  * let go again. The insert's row first, then each step's.
  */
 async function insertRows(app, { calls, flat, port }, job, emit) {
-  const { document, reader, old, steps, where, before, parent, variant } = job;
+  const { document, reader, old, oldStates, steps, where, before, parent, variant } = job;
   const head = { ...where, variant: variant.variant };
   const built = variant.build();
   if (built.status !== 'built')
@@ -376,7 +420,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       status: 'walk_refused',
       code: result.status === 'refused' ? result.code : result.status,
       segments: probe.segments(),
-      leak: calls.live() - live,
+      ...stateCounts(calls, live, oldStates),
       ms,
     });
   }
@@ -444,10 +488,29 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       offPathDiffers: report.offPath.differsBranches,
     },
     mismatches: mismatches.map(mismatchRow),
-    leak: calls.live() - live,
+    ...stateCounts(calls, live, oldStates),
     ms,
   });
   for (const row of nodes) emit(row);
+}
+
+/**
+ * What an insert left of the engine's states, once its releases have reached
+ * it: how many more it holds than the `live` it started with (`leak`), and
+ * how many of the old replay's states it no longer holds (`freed`) — which a
+ * forgotten release elsewhere in the same insert would hide from `leak`.
+ */
+export function stateCounts(calls, live, oldStates) {
+  let freed = 0;
+  for (const state of oldStates) {
+    try {
+      calls.summary(state);
+    } catch (error) {
+      if (error?.code !== 'unknown_state') throw error;
+      freed += 1;
+    }
+  }
+  return { leak: calls.live() - live, freed };
 }
 
 /**
@@ -691,7 +754,7 @@ function runFiles(files, { bundle, wasmDir, jobs, rowsFile, started }) {
       for (const row of rows) {
         if (row.kind === 'insert' && row.status === 'walked') tally.inserts += 1;
         if (row.kind === 'insert') tally.mismatches += row.mismatches?.length ?? 0;
-        if (row.kind === 'insert' && row.leak > 0) tally.leaks += 1;
+        if (row.kind === 'insert' && leaked(row)) tally.leaks += 1;
         if (row.kind === 'error') tally.errors += 1;
       }
       flush();
@@ -815,8 +878,26 @@ export function runFailed(rows) {
   return rows.some(
     (row) =>
       row.kind === 'error' ||
-      (row.kind === 'insert' && ((row.mismatches?.length ?? 0) > 0 || (row.leak ?? 0) > 0))
+      (row.kind === 'insert' && ((row.mismatches?.length ?? 0) > 0 || leaked(row)))
   );
+}
+
+/**
+ * The states an insert held on to after it, and those it let go of that it
+ * did not land. Every state alive as an insert starts is the old replay's, so
+ * one it let go of shows in `freed` and takes one off `leak`: what is left is
+ * what it held on to, and a fall below that what it let go of besides.
+ */
+function stateBalance(row) {
+  const freed = row.freed ?? 0;
+  const kept = (row.leak ?? 0) + freed;
+  return { held: Math.max(0, kept), released: freed + Math.max(0, -kept) };
+}
+
+/** Whether an insert left the engine's states otherwise than it found them. */
+function leaked(row) {
+  const { held, released } = stateBalance(row);
+  return held > 0 || released > 0;
 }
 
 /** Counts of `key(item)` over the items, most first; an undefined key is not counted. */
@@ -882,6 +963,24 @@ const segmentBucket = (row) =>
 const pairOf = (node) =>
   `walk ${node.outcome}${node.by ? ` (${node.by})` : ''}, relative ${node.relative.outcome}`;
 
+/** The codes the absolute test tells a step differs by: `samePlacement`'s aspects (`fold/rebase/foldSameStep.ts`). */
+const ABSOLUTE_CODES = new Set(['placement', 'moved_whole', 'order', 'creases', 'view']);
+
+/**
+ * Whether the walk judged a step that landed before and after by the
+ * absolute test (`compareFoldSteps`): the same by fingerprint or placement,
+ * or different by an aspect of it. Every other judgement of such a step was
+ * the relative test's own (the same by `relative`, or differs or unchecked
+ * by a Repeat failure), on the very states the shadow reads again.
+ */
+const judgedAbsolute = (node) =>
+  node.by === 'fingerprint' ||
+  node.by === 'placement' ||
+  (node.outcome === 'differs' && ABSOLUTE_CODES.has(node.code));
+
+/** The seed a variant after a folded step creases with; undefined for the sheet's. */
+const seedOf = (variant) => FOLDED_VARIANTS.find((each) => each.variant === variant)?.seed;
+
 /** Every summary line, counts only: no file, path or step is named. */
 export function summaryLines(rows, { files, found, seconds, jobs }) {
   const of = (kind) => rows.filter((row) => row.kind === kind);
@@ -892,34 +991,67 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
     rows.filter((row) => row.sequence !== undefined).map((row) => `${row.file}\0${row.sequence}`)
   );
   const shadowed = nodes.filter((node) => node.relative);
-  const agreeing = shadowed.filter((node) => node.relative.outcome === node.outcome);
-  const disagreeing = shadowed.filter((node) => node.relative.outcome !== node.outcome);
+  /** The shadow beside the steps the walk judged one way: how many, how many it agrees with, and each disagreement by its two words and op kind. */
+  const shadowOf = (judged) => {
+    const disagreeing = judged.filter((node) => node.relative.outcome !== node.outcome);
+    return {
+      count: judged.length,
+      tally: `agrees ${judged.length - disagreeing.length}, disagrees ${disagreeing.length}`,
+      pairs: countBy(disagreeing, pairOf).map(
+        ([pair]) =>
+          `    ${pair}: ${counted(
+            disagreeing.filter((node) => pairOf(node) === pair),
+            (node) => node.op
+          )}`
+      ),
+    };
+  };
+  const absolute = shadowOf(shadowed.filter(judgedAbsolute));
+  const relative = shadowOf(shadowed.filter((node) => !judgedAbsolute(node)));
   const repeats = nodes.filter((node) => node.op === 'repeat');
   const folded = nodes.filter((node) => node.outcome !== 'inherited');
   const mismatches = inserts.flatMap((row) =>
     (row.mismatches ?? []).map((mismatch) => ({ ...mismatch, position: row.position }))
   );
-  const leaking = inserts.filter((row) => (row.leak ?? 0) > 0);
+  const balances = inserts.map(stateBalance);
+  const holding = balances.filter(({ held }) => held > 0);
+  const releasing = balances.filter(({ released }) => released > 0);
   const withStatus = (status) => inserts.filter((row) => row.status === status);
+  const rebuilds = (steps) =>
+    counted(
+      steps.filter((node) => node.op === 'repeat' && node.repeat?.walk === 'rebuild'),
+      (node) => node.repeat.code ?? 'ok'
+    );
   const report = (test) => walked.filter((row) => test(row.report)).length;
   const reseated = (part) => nodes.filter((node) => (node.reseat?.[part] ?? 0) > 0).length;
   const nested = nodes.filter((node) => node.nested);
   const firstLeg = nodes.filter((node) => node.firstLeg);
 
   return [
-    `files: ${files} run of ${found} found; sequences ${sequences.size}, skipped whole ${counted(of('sequence'), (row) => row.skipped)}; errors ${counted(of('error'), (row) => (row.variant ? 'insert' : 'file'))}`,
+    `files: ${files} run of ${found} found; sequences ${sequences.size}, skipped whole ${counted(of('sequence'), (row) => row.skipped)}; errors ${counted(of('error'), (row) => (row.variant ? 'insert' : row.sequence !== undefined ? 'sequence' : 'file'))}`,
     `inserts: ${walked.length} walked; positions skipped ${counted(of('skip'), (row) => row.reason)}; X not built ${counted(withStatus('unbuilt'), (row) => row.code)}; X refused ${counted(withStatus('x_refused'), (row) => row.code)}; walk refused ${counted(withStatus('walk_refused'), (row) => row.code)}`,
     `walked by position: ${listed(countBy(walked, (row) => row.position))}; by variant: ${listed(countBy(walked, (row) => row.variant))}`,
-    `X's creases and marks: after the sheet ${listed(
+    `X's creases and marks, after the sheet: ${listed(
       countBy(
         walked.filter((row) => !afterFolded(row)),
         segmentBucket
       )
-    )}; after a folded step ${listed(countBy(walked.filter(afterFolded), segmentBucket))}`,
+    )}`,
+    `X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer):`,
+    ...FOLDED_VARIANTS.map(({ variant }) =>
+      walked.filter((row) => afterFolded(row) && row.variant === variant)
+    )
+      .filter((made) => made.length > 0)
+      .map((made) => `  ${made[0].variant}: ${listed(countBy(made, segmentBucket))}`),
     `steps under X: ${nodes.length}: ${outcomes(nodes)}; newly broken ${nodes.filter(newlyBroken).length}`,
     ...countBy(nodes, (node) => node.op).map(
       ([op, n]) => `  ${op} ${n}: ${outcomes(nodes.filter((node) => node.op === op))}`
     ),
+    ...SEEDS.map(({ seed, label }) => {
+      const these = (row) => afterFolded(row) && seedOf(row.variant) === seed;
+      const under = nodes.filter(these);
+      return `after a folded step, ${label}: ${walked.filter(these).length} inserts walked; steps under X ${under.length}: ${outcomes(under)}; newly broken ${under.filter(newlyBroken).length}; D4 rebuilds ${rebuilds(under)}`;
+    }),
     `same by: ${listed(countBy(nodes, (node) => node.by))}`,
     `differs by: ${listed(
       countBy(
@@ -939,14 +1071,11 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
         (node) => node.code
       )
     )}`,
-    `relative check in shadow: ${shadowed.length} steps landed before and after; agrees with the walk ${agreeing.length}; disagrees ${disagreeing.length}`,
-    ...countBy(disagreeing, pairOf).map(
-      ([pair]) =>
-        `  ${pair}: ${counted(
-          disagreeing.filter((node) => pairOf(node) === pair),
-          (node) => node.op
-        )}`
-    ),
+    `relative check in shadow: ${shadowed.length} steps landed before and after`,
+    `  judged by the absolute check: ${absolute.count}; the relative check ${absolute.tally}`,
+    ...absolute.pairs,
+    `  judged by the relative check itself, so agreeing by construction: ${relative.count}; ${relative.tally}`,
+    ...relative.pairs,
     `differs after a folded step that the relative check calls the same: ${counted(
       nodes.filter(
         (node) =>
@@ -958,10 +1087,7 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
     `repeats under X: ${repeats.length}: ${outcomes(repeats)}; recorded ${counted(
       repeats.filter((node) => node.repeat?.walk === 'record'),
       (node) => node.repeat.code ?? 'ok'
-    )}; D4 rebuilds ${counted(
-      repeats.filter((node) => node.repeat?.walk === 'rebuild'),
-      (node) => node.repeat.code ?? 'ok'
-    )}; repeat_choice refusals ${repeats.filter((node) => node.repeat?.code === 'repeat_choice').length}; folded as stored ${repeats.filter((node) => !node.repeat && node.outcome !== 'inherited').length}`,
+    )}; D4 rebuilds ${rebuilds(repeats)}; repeat_choice refusals ${repeats.filter((node) => node.repeat?.code === 'repeat_choice').length}; folded as stored ${repeats.filter((node) => !node.repeat && node.outcome !== 'inherited').length}`,
     `nested repeats met: ${nested.length}${nested.length ? `: ${outcomes(nested)}` : ''}`,
     `pleats under X storing a first-leg completion: ${firstLeg.length}${firstLeg.length ? `: ${outcomes(firstLeg)}` : ''}`,
     `re-seats: ${nodes.filter((node) => node.reseat).length} steps; moved points ${reseated('moved')}, cut edges ${reseated('cut')}, refined orders ${reseated('refined')}, left points ${reseated('left')}`,
@@ -978,7 +1104,7 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
       (node) => node.op
     )}`,
     `relative check ms: ${spread(shadowed.map((node) => node.relative.ms))}`,
-    `leaks: ${leaking.length} inserts, ${leaking.reduce((sum, row) => sum + row.leak, 0)} states`,
+    `leaks: ${holding.length} inserts held ${holding.reduce((sum, { held }) => sum + held, 0)} states; ${releasing.length} inserts released ${releasing.reduce((sum, { released }) => sum + released, 0)} states they did not land`,
     `mismatches: ${mismatches.length} in ${inserts.filter((row) => (row.mismatches?.length ?? 0) > 0).length} inserts; by op kind ${listed(countBy(mismatches, (m) => m.op))}; by position ${listed(countBy(mismatches, (m) => m.position))}; by what ${listed(countBy(mismatches, (m) => m.what))}`,
     `time: ${seconds.toFixed(0)} s wall, ${jobs} jobs`,
   ];

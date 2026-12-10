@@ -689,14 +689,16 @@ anything is written, exactly what a replay of the written document will say
 (`implementation-plans/fold-insert-step.md`, "Corpus check (lane F)"). In each
 Fold sequence it puts a precrease in after the sheet and after the steps a
 third and two thirds along the path the project saved, along several lines as
-the Precrease tool builds them; lets the walk fold every step under it again;
-writes the document and replays it from scratch. A step the replay sees
-otherwise than the walk predicted is a mismatch, and a state still held after
-an insert is a leak: there must be neither. Beside that it counts how each
-step came out and by which comparison, Repeat's relative test run in shadow
-against the walk's, what became of each Repeat (recorded, rebuilt, refused),
-and the walk's time per step by face count. Run it on the fixtures and the
-external Fold corpus, read in place:
+the Precrease tool builds them (after a folded step, each through every layer
+and on the top flap, the tool's default); lets the walk fold every step under
+it again; writes the document and replays it from scratch. A step the replay
+sees otherwise than the walk predicted is a mismatch, and an insert that
+leaves a state held, or lets go of one it did not land, leaks: there must be
+neither. Beside that it counts how each step came out and by which
+comparison, Repeat's relative test run in shadow against the walk's absolute
+one, what became of each Repeat (recorded, rebuilt, refused), and the walk's
+time per step by face count. Run it on the fixtures and the external Fold
+corpus, read in place:
 
 ```sh
 export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"   # Node 22, as CI
