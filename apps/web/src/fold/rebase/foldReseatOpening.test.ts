@@ -12,14 +12,14 @@ import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls'
 import type { FoldCompoundAnalysis } from '../engine/foldEngineCompoundWire';
 import type { FoldOpening } from '../engine/foldEngineReverseWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
-import type { RepeatState } from '../repeat/repeatState';
-import { reseatFoldOpening, type FoldOpeningReseatInput } from './foldReseatOpening';
 import {
   ANALYSIS_REFUSED,
   offeredFlap,
   offeredOpening,
   reverseAsked,
-} from './foldReseatOpening.fixtures';
+} from '../engine/foldReverseAsked.fixtures';
+import type { RepeatState } from '../repeat/repeatState';
+import { reseatFoldOpening, type FoldOpeningReseatInput } from './foldReseatOpening';
 
 /*
  * The opening's re-seat over a stand-in engine and hand-built states. The

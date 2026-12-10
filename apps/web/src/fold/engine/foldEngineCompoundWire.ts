@@ -99,6 +99,18 @@ export function isFoldCompoundOp<O extends { readonly kind: string }>(
   return compoundFamilyOf(op) !== null;
 }
 
+/**
+ * Whether an op opens its tip's flaps, and so stores the opening it takes
+ * per flap that opens more than one way (`choices.opening`): a reverse fold,
+ * either kind, or a crimp.
+ */
+export function isFoldOpeningOp<O extends { readonly kind: string }>(
+  op: O
+): op is Extract<O, { kind: 'inside-reverse' | 'outside-reverse' | 'crimp' }> {
+  const family = compoundFamilyOf(op);
+  return family === 'reverse' || family === 'crimp';
+}
+
 // ---------------------------------------------------------------------------
 // A landed compound fold
 

@@ -1,13 +1,14 @@
 /**
- * Stand-in engine answers for the opening's re-seat (`foldReseatOpening.ts`):
- * a reverse fold's analysis as `compoundAnalysis` gives it, with only what the
- * re-seat reads filled in. Shared by its own tests and the re-seat's
- * (`foldReseat.test.ts`).
+ * Stand-in engine answers for what reads a reverse fold's openings: its
+ * analysis as `compoundAnalysis` gives it, with only the tip and the flaps'
+ * openings filled in. Shared by the tests of Insert's re-seat of an opening
+ * (`foldReseatOpening.test.ts`, `foldReseat.test.ts`) and of Repeat's
+ * openings behind (`repeatPreparation.test.ts`).
  */
 import type { SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldCompoundAnalysis } from '../engine/foldEngineCompoundWire';
-import type { FoldOpening, FoldTipFlap } from '../engine/foldEngineReverseWire';
-import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import type { FoldCompoundAnalysis } from './foldEngineCompoundWire';
+import type { FoldOpening, FoldTipFlap } from './foldEngineReverseWire';
+import type { FoldEngineOutcome } from './foldEngineWire';
 
 /** An opening as the engine offers it: its blocks, and its own witnesses, one per upper face. */
 export function offeredOpening(

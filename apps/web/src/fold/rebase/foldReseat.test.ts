@@ -15,14 +15,14 @@ import type {
   FoldStatePoses,
 } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
-import type { RepeatSegment } from '../repeat/repeatGeometry';
-import { insertedOf, REBASE_ON, reseatFoldStep, type FoldReseatInput } from './foldReseat';
 import {
   ANALYSIS_REFUSED,
   offeredFlap,
   offeredOpening,
   reverseAsked,
-} from './foldReseatOpening.fixtures';
+} from '../engine/foldReverseAsked.fixtures';
+import type { RepeatSegment } from '../repeat/repeatGeometry';
+import { insertedOf, REBASE_ON, reseatFoldStep, type FoldReseatInput } from './foldReseat';
 
 /*
  * The re-seat over stubbed states. The inserted precrease runs along

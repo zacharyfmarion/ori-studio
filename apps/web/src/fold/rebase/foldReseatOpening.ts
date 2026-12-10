@@ -56,8 +56,13 @@ import type {
   SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
-import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
-import type { FoldOpening, FoldTipFlap } from '../engine/foldEngineReverseWire';
+import { isFoldOpeningOp } from '../engine/foldEngineCompoundWire';
+import { askOpeningTip } from '../engine/foldEngineOpenings';
+import type {
+  FoldOpening,
+  FoldReverseAnalysis,
+  FoldTipFlap,
+} from '../engine/foldEngineReverseWire';
 import type { RepeatFace, RepeatState } from '../repeat/repeatState';
 import { faceHolding } from './foldSameStep';
 
@@ -123,12 +128,6 @@ interface Offered {
   opening: FoldOpening;
 }
 
-/** A tip as the analysis gives it: its faces, and each flap's openings. */
-interface AskedTip {
-  tip: readonly number[];
-  flaps: readonly FoldTipFlap[];
-}
-
 /** The stored opening of `input`'s step chosen again on its new parent (see the module notes). */
 export function reseatFoldOpening(
   engine: FoldEngineCompoundCalls,
@@ -137,10 +136,12 @@ export function reseatFoldOpening(
   const { stored, op, choices } = input;
   const opening = choices?.opening;
   const kept = (why: FoldOpeningKept): FoldOpeningReseated => ({ status: 'kept', why, opening });
-  if (!opening?.length || !opensFlaps(stored) || !opensFlaps(op)) return kept('none');
+  if (!opening?.length || !isFoldOpeningOp(stored) || !isFoldOpeningOp(op)) return kept('none');
+  // Asked with the step's root alone (see the module notes).
+  const asked = choices?.root ? { root: choices.root } : undefined;
 
   // 1. The opening stored, and U, its upper faces on the old parent.
-  const before = tipAsked(engine, input.oldParent.handle, stored, choices);
+  const before = askOpeningTip(engine, input.oldParent.handle, stored, asked);
   if (!before) return kept('unasked');
   const old = input.oldParent.read();
   const named = namedOpenings(opening, before.flaps, old);
@@ -156,7 +157,7 @@ export function reseatFoldOpening(
   if (!blocks.some((faces) => faces.some((face) => input.cuts(face.ring)))) return kept('uncut');
 
   // 3. The openings offered now.
-  const after = tipAsked(engine, input.newParent.handle, op, choices);
+  const after = askOpeningTip(engine, input.newParent.handle, op, asked);
   if (!after) return kept('unasked');
   if (choosing(after).length !== choosing(before).length) return kept('flaps');
   const holders = pieceHolders(after.tip, input.newParent.read(), old);
@@ -192,35 +193,8 @@ function namesEvery(flaps: readonly FoldTipFlap[], named: readonly Offered[]): b
   return flaps.every((flap) => named.some((each) => each.flap === flap.index));
 }
 
-/** Whether `op` stores an opening per flap: a reverse fold, either kind, or a crimp. */
-function opensFlaps(op: FoldOp): boolean {
-  return op.kind === 'inside-reverse' || op.kind === 'outside-reverse' || op.kind === 'crimp';
-}
-
-/**
- * The tip `op` folds from `state` and how each flap opens, as the engine
- * offers it with no opening named: a reverse fold's analysis, or a crimp's at
- * its first line. Asked with the step's root alone; null when refused.
- */
-function tipAsked(
-  engine: FoldEngineCompoundCalls,
-  state: number,
-  op: FoldOp,
-  choices: FoldChoices | undefined
-): AskedTip | null {
-  const asked = engine.compoundAnalysis(
-    state,
-    op as FoldEngineCompoundOp,
-    choices?.root ? { root: choices.root } : undefined
-  );
-  if (asked.status !== 'ok') return null;
-  if (asked.family === 'reverse') return asked.analysis;
-  if (asked.family === 'crimp') return asked.analysis.tip;
-  return null;
-}
-
 /** The flaps of a tip that open more than one way, in its order: those the engine stores an opening for. */
-function choosing(tip: AskedTip): FoldTipFlap[] {
+function choosing(tip: FoldReverseAnalysis): FoldTipFlap[] {
   return tip.flaps.filter((flap) => flap.openings.length > 1);
 }
 
