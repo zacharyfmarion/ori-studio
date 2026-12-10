@@ -3165,6 +3165,14 @@ export interface FoldSliceState {
    * reconciled after every undo, redo and delete. Null with no sequence.
    */
   foldReader: FoldReaderState | null;
+  /**
+   * An insert is under way (Insert, D5): from the moment the session's
+   * `insertStep` starts until it returns — its wait for the replay, the
+   * refold and the review. The reader stays where it is meanwhile
+   * (`moveFoldCursor`), as any move would throw the refold away. False at
+   * start; never saved, never undone.
+   */
+  foldInsertBusy: boolean;
 }
 
 export interface FoldSliceActions {
@@ -3268,9 +3276,13 @@ export interface FoldSliceActions {
   setFoldStartSide: (startSide: FoldStartSide) => boolean;
   /**
    * Put the reader on a step of the shown sequence — the flat sheet for null —
-   * and the active path through it. View state. Whether it moved.
+   * and the active path through it. View state. Whether it moved: never while
+   * an insert is under way ({@link FoldSliceState.foldInsertBusy}), as every
+   * strip click, arrow key, card verb and "go to step" link comes through here.
    */
   moveFoldCursor: (stepId: string | null) => boolean;
+  /** The session says an insert started or ended ({@link FoldSliceState.foldInsertBusy}). */
+  setFoldInsertBusy: (busy: boolean) => void;
   undoFold: () => boolean;
   redoFold: () => boolean;
 }

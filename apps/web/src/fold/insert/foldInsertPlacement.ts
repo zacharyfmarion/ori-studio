@@ -16,10 +16,11 @@ import {
   foldInsertTarget,
   type FoldInsertTarget,
 } from '../document/foldSequenceEdits';
-import { foldStepTree, parentKey } from '../document/foldStepTree';
+import { foldStepTree, parentKey, subtreeIds } from '../document/foldStepTree';
 import { foldedStepCount, type FoldPathEntry } from '../sequence/foldSequencePath';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
 import type { FoldToolId } from '../tools/foldToolCatalog';
+import type { FoldToolState } from '../tools/foldToolState';
 
 /** The folder's choice where both are possible (plan D1: Insert by default, remembered for the session). */
 export type FoldInsertChoice = 'insert' | 'branch';
@@ -74,6 +75,19 @@ export function foldCommitPlacement({
 }
 
 /**
+ * The Insert | New branch row's value for a precrease committed after the
+ * step on screen — the folder's choice, where both work — or null where it
+ * can go only one way: at the path's tip, under a locked step, on a
+ * read-only sequence ({@link foldCommitPlacement}). What the Precrease
+ * tool's row shows, and what the Step pane says with no fold in hand.
+ */
+export function foldPrecreaseRow(
+  input: Omit<FoldCommitPlacementInput, 'op' | 'rebuilding'>
+): FoldInsertChoice | null {
+  return foldCommitPlacement({ op: PRECREASE, rebuilding: false, ...input }).row?.value ?? null;
+}
+
+/**
  * The op the tool window's commit makes, as {@link foldCommitPlacement} reads
  * it: the step the tools built, or — while that is still to come (an
  * extent's points being clicked, the top flap being found, a retaken line
@@ -88,7 +102,56 @@ export function foldWindowCommitOp(
   return built ?? (tool === 'precrease' ? PRECREASE : null);
 }
 
-/** Where a step committed today went, as `fold step added` says it: a commit cannot yet put a step in part way. */
+/** The session's snapshot, as far as where a commit goes reads it. */
+export type FoldPlacementSnapshot = Pick<
+  FoldSessionSnapshot,
+  'sequence' | 'activePath' | 'cursor' | 'readOnly'
+>;
+
+/** The tools' state, as far as where a commit goes reads it. */
+export type FoldPlacementTools = Pick<FoldToolState, 'tool' | 'rebuild' | 'insertPlacement'>;
+
+/**
+ * Where a commit of `built` — the step the tools built; null while there is
+ * none, the window's commit then being the tool's own
+ * ({@link foldWindowCommitOp}) — goes from the step on screen, after which
+ * `target` says what follows on the path: the one reading the tool window,
+ * the strip, the Step pane (`useFoldInsert`) and the commit all make.
+ */
+export function foldPlacementAt(
+  target: FoldInsertTarget,
+  readOnly: boolean,
+  tools: FoldPlacementTools,
+  built: Pick<FoldOp, 'kind'> | null
+): FoldPlacement {
+  const op = foldWindowCommitOp(tools.tool, built);
+  return foldCommitPlacement({
+    op,
+    rebuilding: op !== null && tools.rebuild?.tool === op.kind,
+    readOnly,
+    target,
+    chosen: tools.insertPlacement,
+  });
+}
+
+/**
+ * {@link foldPlacementAt} as the session's snapshot and the tools' state
+ * stand now: read when a verb runs rather than when a surface draws, so a
+ * commit reads it before it moves the cursor onto its step.
+ */
+export function foldPlacementOf(
+  snapshot: FoldPlacementSnapshot,
+  tools: FoldPlacementTools,
+  built: Pick<FoldOp, 'kind'> | null
+): FoldPlacement {
+  const target = foldPathInsertTarget(snapshot.sequence, snapshot.activePath, snapshot.cursor);
+  return foldPlacementAt(target, snapshot.readOnly, tools, built);
+}
+
+/**
+ * Where a step went that a verb added which cannot put one in part way — a
+ * sequence tool's, a menu's turn over — as `fold step added` says it.
+ */
 export type FoldAddedPlacement = Extract<FoldCommitPlacement, 'append' | 'branch'>;
 
 /**
@@ -102,6 +165,74 @@ export function foldAddedPlacement({
   cursor,
 }: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>): FoldAddedPlacement {
   return cursor === (activePath.at(-1) ?? null) ? 'append' : 'branch';
+}
+
+/** Where a canvas commit puts its step, as the commit routes it and `fold step added` says it. */
+export type FoldCommittedPlacement = Exclude<FoldCommitPlacement, 'replace'>;
+
+/**
+ * Where a commit of `op` from the step on screen goes, by the placement read
+ * before it (`useFoldInsert`, as the window, the strip and the pane read
+ * it): in part way only for an op that can go there — a turn over pressed
+ * while Precrease is in hand starts a branch, as any other fold does — and
+ * null for a step rebuilt in place, which the canvas's commit does not add.
+ */
+export function foldCommittedPlacement(
+  placement: FoldCommitPlacement,
+  op: Pick<FoldOp, 'kind'>
+): FoldCommittedPlacement | null {
+  if (placement === 'replace') return null;
+  if (placement === 'insert' && !canInsertFoldOp(op)) return 'branch';
+  return placement;
+}
+
+/**
+ * How many steps an insert after the step on screen folds again: the next
+ * step on the path and every step under it, whatever their branch, as
+ * `insertStep` counts them (`subtreeIds`); none where nothing can go in.
+ */
+export function foldInsertRefoldCount(
+  document: FoldSequenceDocument | null,
+  target: FoldInsertTarget
+): number {
+  if (!document || target.status !== 'insert') return 0;
+  return subtreeIds(foldStepTree(document.steps), target.before).size;
+}
+
+/**
+ * The number path entry `index` is shown with once a step that takes a
+ * number goes in after entry `after`: the entry's own (`foldPathEntries`
+ * numbers the path: the sheet is 0, a turn has none), moved on by one past
+ * `after`. The one reading of "the numbers once it is written": the strip's
+ * later cards while the step being folded would go in, and an insert's
+ * review ({@link foldInsertNumberOf}).
+ */
+export function foldNumberAfterInsert(
+  entries: readonly Pick<FoldPathEntry, 'number'>[],
+  after: number,
+  index: number
+): number | null {
+  const number = entries[index]?.number ?? null;
+  return number !== null && index > after ? number + 1 : number;
+}
+
+/**
+ * Each step's number, by id, once an insert puts its crease after `after` —
+ * null for the flat sheet — on the path `entries` ({@link foldNumberAfterInsert};
+ * the crease is a precrease, plan D2, so it always takes a number): what the
+ * review names the steps it asks about by. A step off the path has none, and
+ * where `after` is off it nothing on it moves.
+ */
+export function foldInsertNumberOf(
+  entries: readonly Pick<FoldPathEntry, 'id' | 'number'>[],
+  after: string | null
+): (id: string) => number | null {
+  const at = entries.findIndex((entry) => entry.id === after);
+  const from = at < 0 ? entries.length : at;
+  return (id) => {
+    const index = entries.findIndex((entry) => entry.id === id);
+    return index < 0 ? null : foldNumberAfterInsert(entries, from, index);
+  };
 }
 
 /**
@@ -179,13 +310,14 @@ export interface FoldPlacementNoticeInput {
    * which starts nothing); undefined while no step is being folded.
    */
   pending: FoldCommitPlacement | null | undefined;
-  target: FoldInsertTarget;
-  readOnly: boolean;
   /**
-   * The folder's choice (`FoldToolState.insertPlacement`). With no step being
-   * folded, New branch chosen is what every fold here does, a precrease's too.
+   * Where a precrease committed here goes, where it can go in part way: the
+   * folder's choice ({@link foldPrecreaseRow}). Null where it cannot — under
+   * a locked step, on a read-only sequence — so every fold here branches.
+   * With no step being folded, New branch chosen is what every fold here
+   * does, a precrease's too.
    */
-  chosen: FoldInsertChoice;
+  precrease: FoldInsertChoice | null;
 }
 
 /** The Step pane's {@link FoldPlacementNotice}, or null where it has nothing to say: at the tip, or for a rebuild. */
@@ -193,18 +325,16 @@ export function foldPlacementNotice({
   entries,
   cursor,
   pending,
-  target,
-  readOnly,
-  chosen,
+  precrease,
 }: FoldPlacementNoticeInput): FoldPlacementNotice | null {
   if (cursor >= entries.length - 1) return null;
   if (pending === null || pending === 'append' || pending === 'replace') return null;
   const next = foldNextStepNumber(entries, cursor);
   const position = { at: next - 1, total: foldedStepCount(entries), next };
   const later = entries.slice(cursor + 1).flatMap((entry) => entry.number ?? []);
-  const insertable = target.status === 'insert' && !readOnly;
+  const insertable = precrease !== null;
   if (pending === 'insert') return { kind: 'insert', ...position, later };
-  if (pending === 'branch' || !insertable || chosen === 'branch')
+  if (pending === 'branch' || precrease !== 'insert')
     return { kind: 'branch', ...position, later: insertable ? later : [] };
   return { kind: 'insertAny', ...position, later };
 }

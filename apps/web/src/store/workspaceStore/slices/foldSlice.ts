@@ -115,6 +115,8 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
 
   return {
     ...discardFoldState(),
+    // The session's, not the project's: a load keeps it, as the session ends its insert itself.
+    foldInsertBusy: false,
 
     installFoldSequences: (sequences, reader) =>
       documentHistory.install({
@@ -234,6 +236,8 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       ) !== null,
 
     moveFoldCursor: (stepId) => {
+      // Any move would cancel the insert under way; its own write sets the reader directly.
+      if (get().foldInsertBusy) return false;
       const shown = shownFoldSequence(get());
       const reader = get().foldReader;
       if (!shown || !reader) return false;
@@ -241,6 +245,10 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       if (next === reader) return false;
       set({ foldReader: next });
       return true;
+    },
+
+    setFoldInsertBusy: (busy) => {
+      if (get().foldInsertBusy !== busy) set({ foldInsertBusy: busy });
     },
 
     undoFold: () => documentHistory.travel('undo'),

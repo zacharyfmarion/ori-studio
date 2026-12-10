@@ -292,3 +292,94 @@ describe('the Fold Step pane', () => {
     expect(menu.handleMenuAction).toHaveBeenCalledWith('fold.delete-step');
   });
 });
+
+describe('the Step pane’s links to other steps, while an insert is under way', () => {
+  /** A sequence of `steps` with the reader on `cursor`, replayed. */
+  async function install(
+    steps: { id: string; parent: string | null; op: unknown }[],
+    cursor: string
+  ) {
+    useWorkspaceStore.getState().installFoldSequences(
+      [
+        {
+          document: {
+            formatVersion: 1,
+            id: 'fold-links',
+            title: '',
+            paper: { shape: { kind: 'square' }, startSide: 'front' },
+            steps: steps as never,
+          },
+          readOnlyRaw: null,
+        },
+      ],
+      { v: 1, sequenceId: 'fold-links', cursor, activeChild: {} }
+    );
+    await act(async () => settle());
+  }
+  const link = (name: string | RegExp) =>
+    [...host.querySelectorAll('button')].find((button) =>
+      typeof name === 'string' ? button.textContent === name : name.test(button.textContent ?? '')
+    );
+  const cursor = () => useWorkspaceStore.getState().foldReader?.cursor;
+
+  afterEach(() => {
+    useWorkspaceStore.getState().setFoldInsertBusy(false);
+  });
+
+  it('keeps the reader on a Repeat step when Go to source steps is pressed, and goes once it ends', async () => {
+    await install(
+      [
+        { id: 'a', parent: null, op: valleyAt(0.5) },
+        {
+          id: 'r',
+          parent: 'a',
+          op: {
+            kind: 'repeat',
+            source: { first: 'a', last: 'a', revision: 'fh1:original' },
+            axis: { n: [1, 0], d: 0.5 },
+            parentState: 'fs1:parent',
+            steps: [{ op: valleyAt(0.2), sourceStep: 'a', expect: 'fs1:after' }],
+          },
+        },
+      ],
+      'r'
+    );
+    expect(link('Go to source steps')?.disabled).toBe(false);
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    act(() => link('Go to source steps')?.click());
+    expect(cursor()).toBe('r');
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    act(() => link('Go to source steps')?.click());
+    expect(cursor()).toBe('a');
+  });
+
+  it('keeps the reader on an Unfold to step step when its target is pressed, and goes once it ends', async () => {
+    await install(
+      [
+        { id: 'a', parent: null, op: valleyAt(0.5) },
+        { id: 'b', parent: 'a', op: valleyAt(0.25) },
+        {
+          id: 'u',
+          parent: 'b',
+          op: {
+            kind: 'unfold-to',
+            target: 'a',
+            source: { path: 'fh1:old', state: 'fs1:0', targetState: 'fs1:0' },
+          },
+        },
+      ],
+      'u'
+    );
+    expect(link(/^View target: /)?.disabled).toBe(false);
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    act(() => link(/^View target: /)?.click());
+    expect(cursor()).toBe('u');
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    act(() => link(/^View target: /)?.click());
+    expect(cursor()).toBe('a');
+  });
+});

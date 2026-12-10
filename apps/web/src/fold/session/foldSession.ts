@@ -196,6 +196,12 @@ export interface FoldSessionDocumentSource {
     loadId: number,
     id: string
   ): string | null;
+  /**
+   * An insert started (true) or ended (false): true from the moment
+   * `insertStep` holds the commit, before it waits for the replay, until it
+   * returns. The slice locks the reader's moves meanwhile (`foldInsertBusy`).
+   */
+  insertBusy(busy: boolean): void;
 }
 
 /** A latest-request-wins stream to the engine (`createFoldPreviewChannel`). */
@@ -1938,6 +1944,8 @@ export function createFoldSession({
       // Never beside a commit, nor another insert (D5), its review included.
       if (committing) return unavailable('busy');
       committing = true;
+      // Busy from here, though the slot stays idle while the replay settles and X lands.
+      source.insertBusy(true);
       const run = createFoldInsertRun();
       inserting = run;
       try {
@@ -1945,7 +1953,12 @@ export function createFoldSession({
       } finally {
         inserting = null;
         committing = false;
-        showInsert(FOLD_INSERT_IDLE);
+        // Not busy however it ended: a publish that throws must not leave the store locked.
+        try {
+          showInsert(FOLD_INSERT_IDLE);
+        } finally {
+          source.insertBusy(false);
+        }
       }
     },
 

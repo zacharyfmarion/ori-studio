@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import type { FoldCrossSection } from '../engine/foldEngineWire';
+import { foldInsertChoice } from '../insert/foldInsertWindow';
 import { FOLD_DIVIDE_DEFAULT, type FoldDivideSettings } from './foldToolState';
 import {
   foldToolWindow,
-  type FoldPlacementWindowView,
   type FoldPreview,
   type FoldToolHost,
   type FoldToolWindowVerbs,
@@ -378,71 +378,37 @@ describe('foldToolWindow with a fold under preview', () => {
 });
 
 describe('foldToolWindow’s row for where a precrease goes', () => {
-  const inserting: FoldPlacementWindowView = { placement: 'insert', row: { value: 'insert' } };
-  const placing = () => ({ ...verbs(), setPlacement: vi.fn() });
+  const set = vi.fn();
+  const row = foldInsertChoice(t, 'insert', set);
   const precrease = (extra: Partial<FoldToolWindowView> = {}) =>
-    view({ tool: 'precrease', picks: 2, preview: preview(), placement: inserting, ...extra });
+    view({ tool: 'precrease', picks: 2, preview: preview(), placement: row, ...extra });
 
-  it('offers Insert and New branch above the pair, the choice shown, and passes a pick on', () => {
-    const calls = placing();
-    const footer = foldToolWindow(t, precrease(), calls, mouse)?.footer;
-    expect(footer?.placement).toMatchObject({
-      label: 'Where the crease goes',
-      value: 'insert',
-      disabled: false,
-      note: null,
-    });
-    expect(
-      footer?.placement?.options.map((option) => [option.value, option.short, option.disabled])
-    ).toEqual([
-      ['insert', 'Insert', false],
-      ['branch', 'New branch', false],
-    ]);
-    // Each says what it does in its tooltip.
-    expect(footer?.placement?.options.every((option) => option.label.length > 0)).toBe(true);
+  it('puts the row it is handed above the pair, as it is handed it', () => {
+    const footer = foldToolWindow(t, precrease(), verbs(), mouse)?.footer;
+    // The binding's row (`useFoldInsert`): its words, its choice and its pick are its own.
+    expect(footer?.placement).toBe(row);
     footer?.placement?.set('branch');
-    expect(calls.setPlacement).toHaveBeenCalledWith('branch');
+    expect(set).toHaveBeenCalledWith('branch');
     // The pair is as it was.
     expect([footer?.cancel?.label, footer?.commit.label]).toEqual(['Cancel', 'Precrease']);
-    const branching = foldToolWindow(
-      t,
-      precrease({ placement: { placement: 'branch', row: { value: 'branch' } } }),
-      calls,
-      mouse
-    );
-    expect(branching?.footer?.placement?.value).toBe('branch');
   });
 
-  it('offers no row where the placement gives none, for any other fold, while the line is located, or with no verb', () => {
-    const calls = placing();
-    // At the tip, above a locked step, on a read-only sequence: one way only.
-    for (const placement of [
-      { placement: 'append', row: null },
-      { placement: 'branch', row: null },
-    ] satisfies FoldPlacementWindowView[]) {
-      expect(foldToolWindow(t, precrease({ placement }), calls, mouse)?.footer).not.toHaveProperty(
-        'placement'
-      );
-    }
+  it('offers no row where a precrease goes one way only, for any other fold, or while the line is located', () => {
+    // At the tip, above a locked step, on a read-only sequence: the binding has no row.
+    expect(
+      foldToolWindow(t, precrease({ placement: null }), verbs(), mouse)?.footer
+    ).not.toHaveProperty('placement');
+    // A surface that offers none.
+    const none = view({ tool: 'precrease', picks: 2, preview: preview() });
+    expect(foldToolWindow(t, none, verbs(), mouse)?.footer).not.toHaveProperty('placement');
     // A valley branches: the row is a precrease's alone (plan D2).
     expect(
-      foldToolWindow(t, precrease({ tool: 'valley' }), calls, mouse)?.footer
+      foldToolWindow(t, precrease({ tool: 'valley' }), verbs(), mouse)?.footer
     ).not.toHaveProperty('placement');
     // No footer until the line previews.
     expect(
-      foldToolWindow(t, precrease({ picks: 1, preview: null }), calls, mouse)?.footer
+      foldToolWindow(t, precrease({ picks: 1, preview: null }), verbs(), mouse)?.footer
     ).toBeNull();
-    expect(foldToolWindow(t, precrease(), verbs(), mouse)?.footer).not.toHaveProperty('placement');
-  });
-
-  it('holds the row in place, disabled, while it is asked to', () => {
-    const model = foldToolWindow(
-      t,
-      precrease({ placement: { ...inserting, disabled: true } }),
-      placing(),
-      mouse
-    );
-    expect(model?.footer?.placement).toMatchObject({ value: 'insert', disabled: true });
   });
 });
 

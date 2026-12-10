@@ -130,6 +130,16 @@ describe('Fold’s keys', () => {
     expect(cursor()).toBe(c);
   });
 
+  it('keeps the reader where it is on ← → and ↑ ↓ while an insert is under way', async () => {
+    const { a, c } = await foldBranches();
+    act(() => state().setFoldInsertBusy(true));
+    for (const key of ['ArrowLeft', '[', 'ArrowUp', 'ArrowDown']) press(key);
+    expect(cursor()).toBe(c);
+    act(() => state().setFoldInsertBusy(false));
+    press('ArrowLeft');
+    expect(cursor()).toBe(a);
+  });
+
   it('leaves the arrows to a focused control that uses them', async () => {
     const { c } = await foldBranches();
     const tabs = document.createElement('div');

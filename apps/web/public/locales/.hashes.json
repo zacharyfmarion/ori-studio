@@ -7280,7 +7280,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14563,7 +14564,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21848,7 +21850,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28694,7 +28697,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35540,7 +35544,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -42823,7 +42828,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50106,7 +50112,8 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -56952,6 +56959,7 @@
     "panels:fold.step.insertAnySheetLast": "e7e00dfecd0a",
     "panels:fold.step.insertAnyStepLast": "da33bd221221",
     "panels:fold.step.insertSheetLast": "7d2ed2820569",
-    "panels:fold.step.insertStepLast": "32644593e578"
+    "panels:fold.step.insertStepLast": "32644593e578",
+    "tools:fold.insert.then": "cd95596aecd8"
   }
 }

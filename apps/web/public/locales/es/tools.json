@@ -477,7 +477,8 @@
       "offPath_one": "También cambian pasos de otra rama.",
       "offPath_many": "También cambian pasos de otras {{count}} ramas.",
       "offPath_other": "También cambian pasos de otras {{count}} ramas.",
-      "stops": "El pliegue se detiene en el paso {{step}}, que importa un patrón de pliegues."
+      "stops": "El pliegue se detiene en el paso {{step}}, que importa un patrón de pliegues.",
+      "then": "{{said}} {{next}}"
     },
     "key": {
       "commit": "Hacer el pliegue",

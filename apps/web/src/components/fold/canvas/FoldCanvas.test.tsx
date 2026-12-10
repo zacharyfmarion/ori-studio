@@ -23,10 +23,14 @@ const session = vi.hoisted(() => {
     readOnly: false,
     pending: { status: 'idle' as const },
     analysis: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
     error: null,
     analyse: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     preview: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     commitStep: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
+    insertStep: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
+    confirmInsert: () => false,
+    cancelInsert: () => false,
     cancel: () => undefined,
     withState: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     withNode: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
@@ -45,6 +49,7 @@ const session = vi.hoisted(() => {
     nodes: new Map(),
     activePath: [],
     pending: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
   };
   return { node, surface, snapshot };
 });

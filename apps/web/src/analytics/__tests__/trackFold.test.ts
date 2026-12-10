@@ -13,7 +13,9 @@ vi.mock('../runtime', async (importOriginal) => {
 });
 
 const {
+  foldInsertReportKind,
   trackFoldChoiceOffered,
+  trackFoldInsertEnded,
   trackFoldLineRetried,
   trackFoldMarkAdded,
   trackFoldOrderResolved,
@@ -95,6 +97,72 @@ it('says how a press of Find more orders ended and whether it found more, never 
     result: 'stopped',
     found: 'more',
     count_bucket: '>8',
+  });
+});
+
+describe('fold insert ended', () => {
+  /** A refold's report, clean unless `extra` says otherwise. */
+  const report = (
+    extra: {
+      broken?: string;
+      differs?: readonly string[];
+      stopsAt?: string;
+      brokenBranches?: number;
+      differsBranches?: number;
+    } = {}
+  ) => ({
+    path: {
+      broken: extra.broken ? { id: extra.broken, code: 'layer_order', after: 2 } : null,
+      differs: extra.differs ?? [],
+      stopsAt: extra.stopsAt ?? null,
+    },
+    offPath: {
+      brokenBranches: extra.brokenBranches ?? 0,
+      differsBranches: extra.differsBranches ?? 0,
+    },
+    total: 12,
+  });
+
+  it('reads the worst its refold found: a break, then the Import CP stop, then a difference, another branch’s counted too', () => {
+    expect(foldInsertReportKind(report())).toBe('clean');
+    expect(foldInsertReportKind(report({ differs: ['c'] }))).toBe('differs');
+    expect(foldInsertReportKind(report({ differsBranches: 1 }))).toBe('differs');
+    expect(foldInsertReportKind(report({ differs: ['c'], stopsAt: 'd' }))).toBe('stops');
+    expect(foldInsertReportKind(report({ stopsAt: 'd', broken: 'e' }))).toBe('broken');
+    expect(foldInsertReportKind(report({ differs: ['c'], brokenBranches: 2 }))).toBe('broken');
+  });
+
+  it('sends how it ended, the worst found and the later steps bucketed; a cancel says where it came', () => {
+    trackFoldInsertEnded({ outcome: 'inserted', report: 'clean', laterSteps: 19 });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
+      outcome: 'inserted',
+      report: 'clean',
+      later_steps_bucket: '<=20',
+    });
+    trackFoldInsertEnded({
+      outcome: 'cancelled',
+      report: 'differs',
+      cancelledDuring: 'review',
+      laterSteps: 3,
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
+      outcome: 'cancelled',
+      report: 'differs',
+      cancelled_during: 'review',
+      later_steps_bucket: '<=5',
+    });
+    // Cancelled while it refolded: there is no report yet to say.
+    trackFoldInsertEnded({
+      outcome: 'cancelled',
+      report: null,
+      cancelledDuring: 'refolding',
+      laterSteps: 480,
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
+      outcome: 'cancelled',
+      cancelled_during: 'refolding',
+      later_steps_bucket: '<=500',
+    });
   });
 });
 

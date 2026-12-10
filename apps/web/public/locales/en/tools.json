@@ -459,7 +459,8 @@
       "differsStep": "Step {{step}} folds differently with this crease.",
       "offPath_one": "Steps on another branch change too.",
       "offPath_other": "Steps on {{count}} other branches change too.",
-      "stops": "The crease stops at step {{step}}, which imports a crease pattern."
+      "stops": "The crease stops at step {{step}}, which imports a crease pattern.",
+      "then": "{{said}} {{next}}"
     },
     "key": {
       "commit": "Commit fold",

@@ -441,7 +441,8 @@
       "differs": "加入这条折痕后，第 {{steps}} 步的折叠结果会改变。",
       "differsStep": "加入这条折痕后，第 {{step}} 步的折叠结果会改变。",
       "offPath_other": "另外 {{count}} 个分支上的步骤也会改变。",
-      "stops": "折痕在第 {{step}} 步中断，这一步导入了折痕图。"
+      "stops": "折痕在第 {{step}} 步中断，这一步导入了折痕图。",
+      "then": "{{said}}{{next}}"
     },
     "key": {
       "commit": "完成折叠",

@@ -157,14 +157,18 @@ describe('where the step being folded goes (Insert)', () => {
     });
 
   it('appends at the path’s tip, whatever is folded there', async () => {
-    expect(view?.insertTarget).toEqual({ status: 'append' });
+    expect(view?.insert.placement.placement).toBe('append');
+    // Nothing to choose at the tip: no Insert | New branch row.
+    expect(view?.insert.choice).toBeNull();
     await preview(PRECREASE);
     expect(view?.pending?.placement).toBe('append');
   });
 
   it('goes in before the next step for a precrease, as the folder chose, and on a new branch for any other fold', async () => {
     await atFirstStep();
-    expect(view?.insertTarget).toEqual({ status: 'insert', before: steps()[1]!.id });
+    // The row, Insert chosen; one step after the step on screen to fold again.
+    expect(view?.insert.choice?.value).toBe('insert');
+    expect(view?.insert.total).toBe(1);
 
     await preview(PRECREASE);
     expect(view?.pending?.placement).toBe('insert');
@@ -174,6 +178,15 @@ describe('where the step being folded goes (Insert)', () => {
 
     await preview(valleyAt(0.75));
     expect(view?.pending?.placement).toBe('branch');
+  });
+
+  it('says no later step has been folded again while an insert waits to start, and none is while no insert runs', async () => {
+    expect(view?.refolded).toBeNull();
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    expect(view?.insert.busy).toBe(true);
+    expect(view?.refolded).toEqual(new Map());
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    expect(view?.refolded).toBeNull();
   });
 
   it('carries no placement for a step its tool rebuilds in place: it goes nowhere new', async () => {
