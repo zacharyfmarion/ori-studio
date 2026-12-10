@@ -1,5 +1,10 @@
 import * as RadixSelect from '@radix-ui/react-select';
-import { forwardRef, type ComponentPropsWithoutRef, type CSSProperties } from 'react';
+import {
+  forwardRef,
+  type ComponentPropsWithoutRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { CONTROL_RADIUS_CLASS } from './controlStyles';
 import styles from './Select.module.css';
@@ -73,13 +78,21 @@ export const SelectItem = forwardRef<
      * disabled option is offered as no choice, say.
      */
     description?: string;
+    /**
+     * A mark in the check column in place of the check, for an entry that does
+     * something rather than being chosen (a style list's New style…), and so
+     * never shows as picked.
+     */
+    icon?: ReactNode;
   }
->(({ children, description, ...props }, ref) => (
+>(({ children, description, icon, ...props }, ref) => (
   <RadixSelect.Item ref={ref} className={styles.item} {...props}>
     <span className={styles.indicator} aria-hidden>
-      <RadixSelect.ItemIndicator>
-        <Check size={12} />
-      </RadixSelect.ItemIndicator>
+      {icon ?? (
+        <RadixSelect.ItemIndicator>
+          <Check size={12} />
+        </RadixSelect.ItemIndicator>
+      )}
     </span>
     {description ? (
       <span className={styles.described}>
