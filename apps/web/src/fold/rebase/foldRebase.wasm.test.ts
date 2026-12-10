@@ -5,7 +5,7 @@ import { resolveFoldPick, type FoldPick } from '../canvas/foldPicking';
 import { foldPlacedHitTest } from '../canvas/placed/foldPlacedPicking';
 import { FOLD_TOP_VIEW } from '../canvas/placed/foldPlacedCamera';
 import { picking, raised, RADII } from '../canvas/placed/foldPlacedPicks.fixtures';
-import { canonicalJson } from '../document/foldDigest';
+import { canonicalJson, type FoldStateFingerprint } from '../document/foldDigest';
 import { rebaseFoldSteps, type FoldRebaseNode } from '../document/foldRebase';
 import { withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
 import { createFoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
@@ -23,8 +23,11 @@ import {
   FOLD_INSERT_AFTER_SHEET,
   FOLD_INSERT_CASES,
   foldInsertBridge,
+  foldInsertCase,
   foldInsertMismatches,
   openedFoldFixture,
+  precreaseAcross,
+  type FoldInsertAcross,
   type FoldInsertAt,
 } from './foldRebase.fixtures';
 import type { FoldRebaseInProcess } from './foldRebaseInProcess';
@@ -191,6 +194,58 @@ async function insertedAt(
   return insert(e, document, reader, old, where.after, flatPrecrease(e.flat, parent, where));
 }
 
+/** The states a port has landed so far: X's, the first fold an insert asks for, and the sheet's, which only a fresh replay asks for. */
+interface Landed {
+  x: number | null;
+  sheet: number | null;
+}
+
+/**
+ * The port, but with the first fold `misreports` picks answered at
+ * `fingerprint`, as a broken engine call would leave it: the walk then
+ * predicts what the written document will not replay, or the replay says
+ * what the steps did not do. Asked of the state each fold starts from.
+ */
+function misreporting(
+  port: FoldRebaseInProcess,
+  fingerprint: FoldStateFingerprint,
+  misreports: (parent: number, landed: Landed) => boolean
+): FoldRebaseInProcess {
+  const landed: Landed = { x: null, sheet: null };
+  let told = false;
+  return {
+    ...port,
+    sheet: async (paper) => {
+      const outcome = await port.sheet(paper);
+      if (outcome.landed) landed.sheet ??= outcome.state;
+      return outcome;
+    },
+    step: async (parent, step) => {
+      const outcome = await port.step(parent, step);
+      if (!outcome.landed) return outcome;
+      const lie = !told && misreports(parent, landed);
+      landed.x ??= outcome.state;
+      if (!lie) return outcome;
+      told = true;
+      return { ...outcome, fingerprint };
+    },
+  };
+}
+
+/** Releases reach the engine in a batch a microtask later (`createFoldEnginePort`), as the corpus check waits for them. */
+const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** Whether the engine still holds `state`: a state it let go of it answers nothing for. */
+function holds(e: Bridge, state: number): boolean {
+  try {
+    e.calls.summary(state);
+    return true;
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'unknown_state') return false;
+    throw error;
+  }
+}
+
 describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the replay)', () => {
   for (const { file, partWay } of FOLD_INSERT_CASES) {
     it(`predicts every step of ${file}, after the sheet and part way`, async () => {
@@ -277,6 +332,133 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     expect(inserted.mismatches).toEqual([
       expect.stringMatching(/refuses its pins: repeat_parent_changed$/),
     ]);
+  }, 120_000);
+
+  it('sees a replay that parts from the walk’s word: X itself, a step under X, a step the insert does not reach', async () => {
+    const e = await bridge();
+    const file = 'fold-regressions/repeat-after-repeat.osf';
+    const { document, reader } = openedFoldFixture(file);
+    const old = await replayed(e.port, document, reader);
+    const sheet = old.sheet.fingerprint;
+    if (sheet === null) throw new Error('the sheet did not land');
+    // After the sheet, the step X goes in before is the path's first.
+    const first = foldInsertTarget(document, reader.activeChild, null);
+    if (first.status !== 'insert') throw new Error(`no insert after the sheet: ${first.status}`);
+    const misreported = async (
+      where: FoldInsertAt,
+      misreports: (parent: number, landed: Landed) => boolean
+    ) =>
+      (
+        await insertedAt(
+          { ...e, port: misreporting(e.port, sheet, misreports) },
+          document,
+          reader,
+          old,
+          where
+        )
+      ).mismatches;
+
+    // X said to land at the sheet's state: the replay lands it elsewhere.
+    expect(await misreported(FOLD_INSERT_AFTER_SHEET, (_, { x }) => x === null)).toEqual([
+      expect.stringMatching(/^X replays /),
+    ]);
+    // The walk told the step under X landed at the sheet's state: it predicts what the replay does not say.
+    expect(await misreported(FOLD_INSERT_AFTER_SHEET, (parent, { x }) => parent === x)).toEqual([
+      expect.stringMatching(new RegExp(`^${first.before} \\(.*\\): predicted `)),
+    ]);
+    // X part way, and the replay of the written document told the path's first step, above X, landed elsewhere.
+    const partWay = foldInsertCase(file).partWay(document);
+    expect(partWay.after).not.toBeNull();
+    expect(await misreported(partWay, (parent, landed) => parent === landed.sheet)).toEqual([
+      expect.stringMatching(new RegExp(`^${first.before} \\(.*\\), not under X: `)),
+    ]);
+  }, 120_000);
+
+  it('sees an insert that holds on to a state, or lets go of one the old replay holds, as the corpus check counts them', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-regressions/repeat-after-repeat.osf');
+    const old = await replayed(e.port, document, reader);
+    const oldStates = [old.sheet.state, ...[...old.steps.values()].map(({ state }) => state)];
+    const live = e.calls.live();
+    await insertedAt(e, document, reader, old, FOLD_INSERT_AFTER_SHEET);
+    await settled();
+    expect(e.calls.live(), 'an insert lets go of every state it landed').toBe(live);
+    expect(oldStates.every((state) => state === null || holds(e, state))).toBe(true);
+
+    // One release forgotten: the engine holds one state more than before the insert.
+    let forgot = false;
+    const forgetful: FoldRebaseInProcess = {
+      ...e.port,
+      release: (state) => {
+        if (forgot) e.port.release(state);
+        else forgot = true;
+      },
+    };
+    await insertedAt({ ...e, port: forgetful }, document, reader, old, FOLD_INSERT_AFTER_SHEET);
+    await settled();
+    expect(forgot).toBe(true);
+    expect(e.calls.live() - live).toBe(1);
+
+    // One release forgotten, and one of the old replay's states let go in its place — the path's
+    // first step's: the live count comes back to where it was, and only asking for that state
+    // shows it gone.
+    const first = foldInsertTarget(document, reader.activeChild, null);
+    if (first.status !== 'insert') throw new Error(`no insert after the sheet: ${first.status}`);
+    const victim = old.steps.get(first.before)?.state;
+    if (victim == null) throw new Error('the path’s first step did not land');
+    let swapped = false;
+    const careless: FoldRebaseInProcess = {
+      ...e.port,
+      release: (state) => {
+        e.port.release(swapped ? state : victim);
+        swapped = true;
+      },
+    };
+    const before = e.calls.live();
+    await insertedAt({ ...e, port: careless }, document, reader, old, FOLD_INSERT_AFTER_SHEET);
+    await settled();
+    expect(swapped).toBe(true);
+    expect(e.calls.live()).toBe(before);
+    expect(holds(e, victim)).toBe(false);
+  }, 120_000);
+
+  it('builds X across a folded model as the corpus check does: the segment creases part of the line, the top flap one layer of four (petal-fold)', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-examples/petal-fold.osf');
+    const old = await replayed(e.port, document, reader);
+    // The preliminary base: four layers, one flap each.
+    const state = old.steps.get('fstep-d46193ff-f93d-409b-91ad-3b86d0387a0e')?.state;
+    if (state == null) throw new Error('the preliminary base did not land');
+    /** X along the 45° line through the model's middle, landed: its op, and the length of the creases it made, in all. */
+    const creased = async (across: FoldInsertAcross) => {
+      const built = precreaseAcross(e.flat, state, across);
+      if (built.status !== 'built') throw new Error(`not built: ${built.code}`);
+      const landed = await e.port.step(state, {
+        op: built.op,
+        ...(built.choices ? { choices: built.choices } : {}),
+      });
+      if (!landed.landed) throw new Error(`X refused: ${landed.code}`);
+      const made = await e.port.inserted(landed.state, built.op);
+      e.port.release(landed.state);
+      const length = made.reduce((sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0);
+      return { op: built.op, length };
+    };
+    const whole = await creased({ degrees: 45, extent: 'whole', seed: 'every-layer' });
+    const segment = await creased({ degrees: 45, extent: 'segment', seed: 'every-layer' });
+    const top = await creased({ degrees: 45, extent: 'whole', seed: 'top-flap' });
+    const topSegment = await creased({ degrees: 45, extent: 'segment', seed: 'top-flap' });
+    for (const { op } of [whole, top]) expect(op).not.toHaveProperty('extent');
+    for (const { op } of [segment, topSegment]) {
+      const extent = op.kind === 'precrease' ? op.extent : undefined;
+      if (extent?.kind !== 'segment') throw new Error(`no segment: ${JSON.stringify(extent)}`);
+      expect(canonicalJson(extent.from)).not.toBe(canonicalJson(extent.to));
+    }
+    expect(whole.length).toBeGreaterThan(0);
+    // From where the line meets the paper's edge to the middle of its stretch: half of it.
+    expect(segment.length).toBeCloseTo(whole.length / 2, 6);
+    expect(topSegment.length).toBeCloseTo(top.length / 2, 6);
+    // The top flap at the line is one layer of the four every layer creases.
+    expect(top.length).toBeCloseTo(whole.length / 4, 6);
   }, 120_000);
 
   it('predicts every step of fold-examples/raise-flap-3d.osf, after the sheet and on the raised model', async () => {
