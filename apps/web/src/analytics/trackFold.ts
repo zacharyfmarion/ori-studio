@@ -1,10 +1,14 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
+import type { FoldRebaseReport } from '../fold/document/foldRebase';
 import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
 import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
 import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, FOLD_CHOICE_COUNT_BUCKETS } from './events';
 import type {
   DiagramStyleChoiceName,
   FoldChoiceKind,
+  FoldInsertCancelledDuring,
+  FoldInsertEndOutcome,
+  FoldInsertReportKind,
   FoldMarkDivideMode,
   FoldRepeatPaper,
   FoldSheetSetting,
@@ -314,6 +318,49 @@ export function trackFoldOrdersSearched(
     result,
     found: foundMore ? 'more' : 'none',
     count_bucket: bucketCount(count, FOLD_CHOICE_COUNT_BUCKETS),
+  });
+}
+
+/**
+ * The worst of what an insert's refold found beyond the crease, as `fold
+ * insert ended` reports it: a step that no longer folds, then the Import CP
+ * the crease stops at, then a step that folds differently — another branch's
+ * counted as the path's — else `clean`. Never which steps.
+ */
+export function foldInsertReportKind({ path, offPath }: FoldRebaseReport): FoldInsertReportKind {
+  if (path.broken !== null || offPath.brokenBranches > 0) return 'broken';
+  if (path.stopsAt !== null) return 'stops';
+  if (path.differs.length > 0 || offPath.differsBranches > 0) return 'differs';
+  return 'clean';
+}
+
+export interface FoldInsertEnded {
+  outcome: FoldInsertEndOutcome;
+  /** The worst its refold found (`foldInsertReportKind`); null for an insert cancelled before its refold was done. */
+  report: FoldInsertReportKind | null;
+  /** Where a cancelled insert was when it was cancelled. */
+  cancelledDuring?: FoldInsertCancelledDuring;
+  /** How many steps it folded again: every step under the crease, whatever branch. */
+  laterSteps: number;
+}
+
+/**
+ * An insert that refolded the later steps ended, once, from the canvas's
+ * commit: written or cancelled, the worst its refold found, where a cancel
+ * came, and how many steps it folded again, bucketed (`later_steps_bucket`).
+ * Enums and a bucket only: never a step, a number or a line.
+ */
+export function trackFoldInsertEnded({
+  outcome,
+  report,
+  cancelledDuring,
+  laterSteps,
+}: FoldInsertEnded): void {
+  track(ANALYTICS_EVENTS.foldInsertEnded, {
+    outcome,
+    ...(report ? { report } : {}),
+    ...(cancelledDuring ? { cancelled_during: cancelledDuring } : {}),
+    later_steps_bucket: bucketCount(laterSteps, COUNT_BUCKETS),
   });
 }
 
