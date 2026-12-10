@@ -33,7 +33,6 @@ import {
   chordOfConvex,
   clipConvex,
   flipLine,
-  insideConvex,
   lineThrough,
   pointOnLine,
   polygonArea,
@@ -70,6 +69,7 @@ import {
   type FoldPointVisitor,
   type FoldWitnessOrder,
 } from './foldOpPoints';
+import { faceInsideOrNull } from './foldSameStep';
 
 /** How near a stored point lies to an inserted crease to be on it: the engine's TOL. */
 export const REBASE_ON = 1e-6;
@@ -132,8 +132,6 @@ export interface FoldReseated {
   left: number;
 }
 
-/** How far inside a face a point may lie and still be held by it. */
-const HELD = 1e-9;
 /** How near a crease's ends lie to an inserted line for the crease to run along it. */
 const ALONG = 1e-7;
 /** How far past a crease's ends, as a part of its length, a point is still on it. */
@@ -456,7 +454,8 @@ function shrunk(ring: readonly Point[], margin: number): FoldModelLine[] {
  * Paper or a witness at `p`, on the inserted creases `on`: the middle of the
  * larger part of the face that held it, cut by each crease's line in turn
  * (the larger by area, the positive side's on a tie). The face is the old
- * result's, finest, else the old parent's.
+ * result's, finest, else the old parent's: a point on one of the old
+ * result's creases lies in none of its faces.
  */
 function intoFace(
   p: Point,
@@ -507,12 +506,13 @@ function alongCrease(
 }
 
 /**
- * The first face of `state` holding sheet point `p`, within 1e-9 of its
- * edges (`faceHoldingOrNull` reads a fixed 1e-6, too loose for a point a
- * micrometre off a crease).
+ * The first face of `state` holding sheet point `p` more than 1e-9 inside
+ * its edges ({@link faceInsideOrNull}; `faceHoldingOrNull` takes a point up
+ * to 1e-6 outside a face). A point on one of its creases lies in none.
  */
 function faceHolding(state: RepeatState, p: Point): RepeatFace | undefined {
-  return state.faces.find((face) => insideConvex(face.ring, p, HELD));
+  const f = faceInsideOrNull(state, p);
+  return f === null ? undefined : state.faces[f];
 }
 
 /**

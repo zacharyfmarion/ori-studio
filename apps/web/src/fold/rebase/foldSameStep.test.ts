@@ -151,6 +151,17 @@ describe('samePlacement', () => {
     });
   });
 
+  it('matches a face only to an old face holding its middle more than 1e-9 inside: one across an old crease is placement', () => {
+    // The fold not made: the sheet lies flat, its middle on the book's
+    // crease, in neither half.
+    const flat = state(
+      [{ ring: rect(0, 0, 1, 1), pose: IDENTITY_POSE }],
+      [],
+      OLD_CREASES.filter((c) => c.border)
+    );
+    expect(samePlacement(OLD, flat, [])).toEqual({ same: false, aspect: 'placement' });
+  });
+
   it.each<[string, RepeatPose]>([
     ['turned a quarter and slid', [0, -1, 0, 2, 1, 0, 0, 0, 0, 0, 1, 0]],
     ['turned over', [1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -1, 0]],

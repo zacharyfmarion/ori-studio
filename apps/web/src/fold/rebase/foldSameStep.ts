@@ -64,7 +64,7 @@ export type FoldStepComparison =
 
 /** How near a face lies to where it lay, and how near a pose puts a vertex: the engine's TOL. */
 const PLACED = 1e-6;
-/** How far inside an old face a new face's middle may lie and still be held by it. */
+/** How far inside every edge of a face a sheet point must lie to be held by it. */
 const HELD = 1e-9;
 /** How near a crease or a sample lies to an inserted crease to be part of it. */
 const ALONG = 1e-7;
@@ -77,8 +77,10 @@ const SAMPLES = [0.3, 0.7] as const;
  * rather than one line). The first aspect that fails, in this order:
  *
  * 1. **Placement.** Each face of `now` is matched to the face of `old` that
- *    holds its centroid, and every vertex must lie within 1e-6 of where the
- *    old face's pose put it. A face with no match is `placement`; so is any
+ *    holds its centroid ({@link faceInsideOrNull}), and every vertex must lie
+ *    within 1e-6 of where the old face's pose put it. A face with no match —
+ *    its middle on an old crease, as where a crease is no longer made — is
+ *    `placement`; so is any
  *    other misplaced face, unless one rigid motion, taken from the first
  *    matched pair, puts every vertex of every face where it lies now:
  *    `moved_whole`.
@@ -98,11 +100,7 @@ export function samePlacement(
   now: RepeatState,
   inserted: readonly RepeatSegment[]
 ): FoldSamePlacement {
-  const matched = now.faces.map((face) => {
-    const middle = polygonCentroid(face.ring);
-    const holder = old.faces.findIndex((was) => insideConvex(was.ring, middle, HELD));
-    return holder < 0 ? null : holder;
-  });
+  const matched = now.faces.map((face) => faceInsideOrNull(old, polygonCentroid(face.ring)));
   const misplaced = now.faces.some((face, j) => {
     const holder = matched[j];
     if (holder === null || holder === undefined) return true;
@@ -160,6 +158,23 @@ export function compareFoldSteps(
       return { outcome: 'unchecked', placed: false, code: 'repeat_limit' };
     return { outcome: 'differs', placed: false, code: error.code };
   }
+}
+
+/**
+ * The first face of `state` holding sheet point `p` more than 1e-9 inside
+ * every edge, as the witness spike tests a face; null where none does, as
+ * for a point on a crease. Shared with the re-seat, which looks a stored
+ * point up so. The shared `insideConvex` reads a margin the other way — it
+ * takes a point that far outside — so it is asked only whether `p` is
+ * inside, and the margin is measured to each edge here.
+ */
+export function faceInsideOrNull(state: RepeatState, p: Point): number | null {
+  const f = state.faces.findIndex(
+    ({ ring }) =>
+      insideConvex(ring, p) &&
+      ring.every((a, i) => distanceToSegment(p.x, p.y, a, ring[(i + 1) % ring.length]!) > HELD)
+  );
+  return f < 0 ? null : f;
 }
 
 /**

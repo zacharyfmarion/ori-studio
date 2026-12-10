@@ -217,6 +217,18 @@ describe('reseatFoldStep: the move pass', () => {
     expect(result.moved).toBe(1);
   });
 
+  it('holds paper in an old face only more than 1e-9 inside it: on an old crease it looks in the old parent', () => {
+    // (0.4, ½) lies where x = 0.4 crosses the book's crease, inside neither
+    // half; (0.4, ½ + 5e-10) lies inside the top half, but by less than
+    // 1e-9. The old parent's face is the sheet: its larger part is
+    // [0.4, 1] × [0, 1].
+    for (const at of [[0.4, 0.5] as const, [0.4, 0.5 + 5e-10] as const]) {
+      const result = reseat(valleyMoving(at));
+      near(movingOf(result.op), 0.7, 0.5);
+      expect(result).toMatchObject({ moved: 1, left: 0 });
+    }
+  });
+
   it('counts paper it cannot place as left, and leaves it', () => {
     const op = valleyMoving([0.4, 0.8]);
     const nowhere = poses({ faces: [{ ring: rect(0, 0, 1, 0.5) }] });
