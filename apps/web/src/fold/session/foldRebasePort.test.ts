@@ -3,6 +3,7 @@ import type { FoldRebaseRebuildRepeatInput } from '../document/foldRebase';
 import { step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldRepeatOp } from '../document/foldSequenceDocument';
 import { foldStateLostError, type FoldEngineStateHandle } from '../engine/foldEnginePort';
+import { FOLD_SEARCH_CANCELLED } from '../engine/foldSearch';
 import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import type { FoldStateSummary } from '../engine/foldEngineWire';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
@@ -195,6 +196,24 @@ describe('foldRebasePort', () => {
     await portOver().rebuildRepeat(rebuildInput());
     expect(worker.summary).toHaveBeenCalledWith(10);
     expect(worker.scene).not.toHaveBeenCalled();
+  });
+
+  it('sends no rebuild once its searches are cancelled, though the cancel came while it asked for the eye', async () => {
+    let answer: (scene: { scene: string }) => void = () => undefined;
+    worker.scene.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const port = portOver(new Map([[10, { summary: summary(true), report: null }]]));
+    const rebuilding = port.rebuildRepeat(rebuildInput());
+    await vi.waitFor(() => expect(worker.scene).toHaveBeenCalledWith(10));
+
+    port.cancelSearches();
+    answer({ scene: 'of the parent' });
+    await expect(rebuilding).rejects.toMatchObject({ code: FOLD_SEARCH_CANCELLED });
+    expect(worker.rebaseRebuildRepeat).not.toHaveBeenCalled();
   });
 
   it('cancels the rebuilds still searching', async () => {

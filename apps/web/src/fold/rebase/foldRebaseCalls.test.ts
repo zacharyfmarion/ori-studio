@@ -8,9 +8,10 @@
  * in `foldRebase.wasm.test.ts`.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import { runFoldSearch, type FoldSearch } from '../engine/foldSearch';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
 import type {
@@ -27,6 +28,7 @@ import {
   rebaseInsertedIn,
   rebaseRebuildRepeatSearch,
   rebaseRecordRepeatIn,
+  rebaseRepeatRequest,
   rebaseReseatIn,
 } from './foldRebaseCalls';
 
@@ -222,6 +224,46 @@ describe('the refold’s calls', () => {
       code: 'no_parent',
     });
     expect(compare({ parent: 1, result: 2 }, { parent: 3, result: 4 })).toBe(false);
+  });
+
+  it('builds a rebuilt Repeat’s request from the walk’s input, as both ports send it', () => {
+    const handle = (id: number) => ({ generation: 3, id });
+    const turned: FoldRigidMotion = {
+      r: [
+        [0, 1, 0],
+        [-1, 0, 0],
+        [0, 0, 1],
+      ],
+      t: [0, 0, 0],
+    };
+    const choices: FoldChoices = { root: { n: [1, 0], d: 0.5 } };
+    const input = {
+      parent: handle(9),
+      source: { first: 'fstep-a', last: 'fstep-b', revision: 'fh1:0000000000000004' as const },
+      steps: [
+        { id: 'fstep-a', before: handle(1), after: handle(2), op: PRECREASE, choices: undefined },
+        { id: 'fstep-b', before: handle(2), after: handle(3), op: MOVED, choices },
+      ],
+      saved: REPEAT,
+      baseline: 'fstep-0',
+    };
+    const numberOf = (state: { id: number }) => state.id;
+    const rebaseOf = (state: { id: number }) => (state.id === 3 ? turned : undefined);
+
+    // Each step's frame move and choices only where it has them, and no eye for a flat parent.
+    expect(rebaseRepeatRequest(input, numberOf, rebaseOf, undefined)).toStrictEqual({
+      parent: 9,
+      source: input.source,
+      steps: [
+        { id: 'fstep-a', before: 1, after: 2, op: PRECREASE },
+        { id: 'fstep-b', before: 2, after: 3, op: MOVED, choices, rebase: turned },
+      ],
+      axis: REPEAT.axis,
+      baseline: 'fstep-0',
+    });
+    expect(rebaseRepeatRequest(input, numberOf, rebaseOf, [0, 0, 1])).toMatchObject({
+      eye: [0, 0, 1],
+    });
   });
 
   it('reads a Repeat recorded or built again as the walk does', () => {

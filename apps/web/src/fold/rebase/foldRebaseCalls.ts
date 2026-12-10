@@ -9,12 +9,14 @@
  *
  * Pure orchestration over the engine's calls: no React, no store, no wasm.
  */
-import type { FoldRebaseRepeatResult } from '../document/foldRebase';
+import type { FoldRebaseRebuildRepeatInput, FoldRebaseRepeatResult } from '../document/foldRebase';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import type { FoldRigidMotion, FoldVec3 } from '../engine/foldEngineSpatialWire';
 import type { FoldSearch } from '../engine/foldSearch';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
+import type { RepeatRequest } from '../repeat/repeatPreparation';
 import {
   rebuildSavedRepeatSearch,
   repeatCarried,
@@ -79,6 +81,48 @@ export function rebaseRebuildRepeatSearch(
     compare ??= candidateCompare(engine, repeatCarried(input.saved.axis, input.inserted));
     return compare(old, now);
   });
+}
+
+/**
+ * The preparation's request for a Repeat built again (`RepeatRequest`), from
+ * the walk's input, as both ports send it: each state named to the engine by
+ * `numberOf`; each source step with the motion of the model frame its landing
+ * carried (D5), as the port kept it (`rebaseOf`); the saved axis; and the eye
+ * a parent placed in 3D is drawn from (R8), when there is one.
+ */
+export function rebaseRepeatRequest<S>(
+  {
+    parent,
+    source,
+    steps,
+    saved,
+    baseline,
+  }: Pick<
+    FoldRebaseRebuildRepeatInput<S, RepeatSegment>,
+    'parent' | 'source' | 'steps' | 'saved' | 'baseline'
+  >,
+  numberOf: (state: S) => number,
+  rebaseOf: (state: S) => FoldRigidMotion | undefined,
+  eye: FoldVec3 | undefined
+): RepeatRequest {
+  return {
+    parent: numberOf(parent),
+    source,
+    steps: steps.map(({ id, before, after, op, choices }) => {
+      const rebase = rebaseOf(after);
+      return {
+        id,
+        before: numberOf(before),
+        after: numberOf(after),
+        op,
+        ...(choices ? { choices } : {}),
+        ...(rebase ? { rebase } : {}),
+      };
+    }),
+    axis: saved.axis,
+    baseline,
+    ...(eye ? { eye } : {}),
+  };
 }
 
 /** A Repeat recorded again ({@link rebaseRecordRepeatIn}), as the walk reads it. */

@@ -30,7 +30,7 @@ import {
 } from '../engine/foldEngineWire';
 import { runFoldSearch } from '../engine/foldSearch';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
-import { REPEAT_PREPARATION_MS, type RepeatRequest } from '../repeat/repeatPreparation';
+import { REPEAT_PREPARATION_MS } from '../repeat/repeatPreparation';
 import {
   foldRebuiltRepeat,
   foldRecordedRepeat,
@@ -38,6 +38,7 @@ import {
   rebaseInsertedIn,
   rebaseRebuildRepeatSearch,
   rebaseRecordRepeatIn,
+  rebaseRepeatRequest,
   rebaseReseatIn,
 } from './foldRebaseCalls';
 
@@ -118,35 +119,14 @@ export function createFoldRebaseInProcess(
       foldRecordedRepeat(
         rebaseRecordRepeatIn(engine, { parent, oldParent, op, revision, inserted })
       ),
-    rebuildRepeat: async ({
-      parent,
-      parentNode,
-      saved,
-      source,
-      steps,
-      baseline,
-      oldParent,
-      inserted,
-    }) => {
-      const eye = eyeOf(parent, parentNode);
-      const request: RepeatRequest = {
-        parent,
-        source,
-        steps: steps.map(({ id, before, after, op, choices }) => {
-          const rebase = rebases.get(after);
-          return {
-            id,
-            before,
-            after,
-            op,
-            ...(choices ? { choices } : {}),
-            ...(rebase ? { rebase } : {}),
-          };
-        }),
-        axis: saved.axis,
-        baseline,
-        ...(eye ? { eye } : {}),
-      };
+    rebuildRepeat: async (input) => {
+      const { parent, parentNode, saved, oldParent, inserted } = input;
+      const request = rebaseRepeatRequest(
+        input,
+        (state) => state,
+        (state) => rebases.get(state),
+        eyeOf(parent, parentNode)
+      );
       const search = rebaseRebuildRepeatSearch(engine, { request, saved, oldParent, inserted });
       return foldRebuiltRepeat(runFoldSearch(search, REPEAT_PREPARATION_MS));
     },

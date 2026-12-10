@@ -21,15 +21,23 @@
  *
  * No React, no store.
  */
+import type { WasmErrorEnvelope } from '../../engine/types';
 import type { FoldRebasePort, FoldRebaseRebuildRepeatInput } from '../document/foldRebase';
 import { foldStepLandsAtTurnView, type FoldStepNode } from '../document/foldSequenceDocument';
 import { foldStateLostError, type FoldEngineStateHandle } from '../engine/foldEnginePort';
-import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
+import {
+  FOLD_SEARCH_CANCELLED,
+  foldSearchTicket,
+  type FoldSearchTicket,
+} from '../engine/foldSearch';
 import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
 import { isPlacedFoldState } from '../engine/foldEngineWire';
-import { foldRebuiltRepeat, foldRecordedRepeat } from '../rebase/foldRebaseCalls';
+import {
+  foldRebuiltRepeat,
+  foldRecordedRepeat,
+  rebaseRepeatRequest,
+} from '../rebase/foldRebaseCalls';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
-import type { RepeatRequest } from '../repeat/repeatPreparation';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
 import type { FoldSessionRuntime, FoldSessionWorker } from './foldSession';
 import type { FoldSessionEngine } from './foldSessionEngine';
@@ -41,11 +49,16 @@ export interface FoldSessionRebasePort extends FoldRebasePort<
   RepeatSegment
 > {
   /**
-   * Stop every Repeat rebuild still searching, at its next slice: its call
-   * rejects with `fold_search_cancelled`. For a cancelled insert, which a
-   * search could otherwise hold for seconds.
+   * Stop every Repeat rebuild still searching, at its next slice, and send no
+   * more: each such call rejects with `fold_search_cancelled`. For a cancelled
+   * insert, which a search could otherwise hold for seconds.
    */
   cancelSearches(): void;
+}
+
+/** A rebuild's search the port never sent, answered as the worker answers one cancelled. */
+function searchNotStarted(): WasmErrorEnvelope {
+  return { code: FOLD_SEARCH_CANCELLED, message: 'The search was cancelled before it started.' };
 }
 
 export function foldRebasePort(
@@ -54,6 +67,8 @@ export function foldRebasePort(
   generation: () => number
 ): FoldSessionRebasePort {
   const searching = new Set<FoldSearchTicket>();
+  /** {@link FoldSessionRebasePort.cancelSearches} has run: nothing more is searched. */
+  let cancelled = false;
 
   /** `call`, asked of the worker, unless a handle it names belongs to an engine that has gone. */
   const asked = <T>(
@@ -82,36 +97,21 @@ export function foldRebasePort(
     return foldDefaultEye(scene, foldStepLandsAtTurnView(parentNode)) ?? undefined;
   };
 
-  const rebuildRepeat = async ({
-    parent,
-    parentNode,
-    saved,
-    source,
-    steps,
-    baseline,
-    oldParent,
-    inserted,
-  }: FoldRebaseRebuildRepeatInput<FoldEngineStateHandle, RepeatSegment>) => {
+  const rebuildRepeat = async (
+    input: FoldRebaseRebuildRepeatInput<FoldEngineStateHandle, RepeatSegment>
+  ) => {
+    const { parent, parentNode, saved, steps, oldParent, inserted } = input;
     const eye = await eyeOf(parent, parentNode);
-    const request: RepeatRequest = {
-      parent: parent.id,
-      source,
-      steps: steps.map(({ id, before, after, op, choices }) => {
-        const rebase = engine.details(after)?.rebase;
-        return {
-          id,
-          before: before.id,
-          after: after.id,
-          op,
-          ...(choices ? { choices } : {}),
-          ...(rebase ? { rebase } : {}),
-        };
-      }),
-      axis: saved.axis,
-      baseline,
-      ...(eye ? { eye } : {}),
-    };
+    const request = rebaseRepeatRequest(
+      input,
+      (state) => state.id,
+      (state) => engine.details(state)?.rebase,
+      eye
+    );
     const states = [parent, oldParent, ...steps.flatMap(({ before, after }) => [before, after])];
+    // Cancelled while the eye was asked: there was no ticket to stop then, so none is sent. Its
+    // ticket is made only now, as the worker runs searches in the order tickets are made.
+    if (cancelled) throw searchNotStarted();
     const ticket = foldSearchTicket();
     searching.add(ticket);
     try {
@@ -176,6 +176,7 @@ export function foldRebasePort(
     rebuildRepeat,
 
     cancelSearches() {
+      cancelled = true;
       for (const ticket of searching) {
         // An engine that has gone took its searches with it.
         ask((worker) => worker.cancelSearch?.(ticket.id) ?? Promise.resolve()).catch(
