@@ -62,8 +62,9 @@
  *   `relative`, the shadow's outcome, code and ms; `ms`, the walk's time on
  *   the step; `faces`, its state's face count (its old state's where it no
  *   longer lands); `reseat`, where the re-seat ran, the points it moved, the
- *   edges it cut, the orders it refined and the points it left (a Repeat's
- *   entries are re-seated inside its record, which tells none of this);
+ *   edges it cut, the orders it refined, the points it left and whether it
+ *   chose a stored opening again (a Repeat's entries are re-seated inside
+ *   its record, which tells none of this);
  *   `repeat`, what the walk did with a Repeat (`record` or `rebuild`, and a
  *   refusal's code); `nested`, a Repeat holding a Repeat; `firstLeg`, a pleat
  *   that stores its first leg's completion; for a step the walk folded and
@@ -569,6 +570,7 @@ function probed(app, port, engine) {
           cut: told.cut,
           refined: told.refined,
           left: told.left,
+          reopened: told.reopened,
         };
         aside += performance.now() - started;
         return reseated;
@@ -1122,7 +1124,7 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
     )}; D4 rebuilds ${rebuilds(repeats)}; repeat_choice refusals ${repeats.filter((node) => node.repeat?.code === 'repeat_choice').length}; folded as stored ${repeats.filter((node) => !node.repeat && node.outcome !== 'inherited').length}`,
     `nested repeats met: ${nested.length}${nested.length ? `: ${outcomes(nested)}` : ''}`,
     `pleats under X storing a first-leg completion: ${firstLeg.length}${firstLeg.length ? `: ${outcomes(firstLeg)}` : ''}`,
-    `re-seats: ${nodes.filter((node) => node.reseat).length} steps; moved points ${reseated('moved')}, cut edges ${reseated('cut')}, refined orders ${reseated('refined')}, left points ${reseated('left')}`,
+    `re-seats: ${nodes.filter((node) => node.reseat).length} steps; moved points ${reseated('moved')}, cut edges ${reseated('cut')}, refined orders ${reseated('refined')}, left points ${reseated('left')}, reopened openings ${reseated('reopened')}`,
     `ms per step, inherited left out, by face count:`,
     ...FACE_BUCKETS.map(({ label, below }, k) => {
       const floor = k === 0 ? 0 : FACE_BUCKETS[k - 1].below;
