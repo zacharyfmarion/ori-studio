@@ -257,7 +257,8 @@ describe('a 3D step (fold-3d-folds plan, Downstream)', () => {
 
 describe('where a step went on the path (fold-insert-step plan, Analytics)', () => {
   it('says it beside the step’s own properties when the caller read it, an enum only', () => {
-    for (const placement of ['append', 'branch', 'insert'] as const) {
+    // No step starts a new branch (D7): after the last step, or in before the next.
+    for (const placement of ['append', 'insert'] as const) {
       trackFoldStepAdded(
         'precrease',
         { layerScope: 'all', via: 'free', extent: 'whole' },
@@ -272,10 +273,10 @@ describe('where a step went on the path (fold-insert-step plan, Analytics)', () 
       });
     }
     // A step with no properties of its own says it too.
-    trackFoldStepAdded('turn', undefined, 'branch');
+    trackFoldStepAdded('turn', undefined, 'append');
     expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
       op_kind: 'turn',
-      placement: 'branch',
+      placement: 'append',
     });
   });
 

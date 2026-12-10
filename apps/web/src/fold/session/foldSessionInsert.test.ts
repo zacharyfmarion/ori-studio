@@ -20,6 +20,7 @@ import type {
   FoldLockedStep,
   FoldOp,
   FoldPrecreaseOp,
+  FoldRepeatOp,
   FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import { setFoldStepNote } from '../document/foldSequenceEdits';
@@ -56,6 +57,22 @@ const CREASE: FoldPrecreaseOp = {
   direction: 'valley',
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
+};
+
+/**
+ * X as a Repeat of two precreases, mirroring step a across the vertical
+ * middle (fold-insert-step D7). The fake folds it as one step it labels
+ * `repeat`; it reads neither its pins nor its source.
+ */
+const REPEAT_X: FoldRepeatOp = {
+  kind: 'repeat',
+  source: { first: 'a', last: 'a', revision: 'fh1:a' },
+  parentState: fakeFoldFingerprint([SHEET, 'valley@0.5']),
+  axis: { n: [1, 0], d: 0.5 },
+  steps: [
+    { op: CREASE, expect: 'fs1:x1', sourceStep: 'a' },
+    { op: { ...CREASE, direction: 'mountain' }, expect: 'fs1:x2', sourceStep: 'a' },
+  ],
 };
 
 /** sheet → a → b → c: one path, no forks. */
@@ -228,6 +245,29 @@ describe('insertStep', () => {
       'valley@0.25',
       'valley@0.75',
     ]);
+  });
+
+  it('puts a Repeat of precreases in as X, one step, every step after it folded again on top of it (D7)', async () => {
+    const t = setup();
+    t.session.retain();
+    await settle();
+
+    const outcome = await t.session.insertStep(REPEAT_X);
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    expect(outcome.report).toMatchObject({ total: 2, path: { broken: null, differs: [] } });
+    const written = t.snapshot().sequence!;
+    expect(written.steps.find((node) => node.id === outcome.stepId)).toMatchObject({
+      parent: 'a',
+      op: REPEAT_X,
+      expect: outcome.fingerprint,
+    });
+    expect(written.steps.find((node) => node.id === 'b')?.parent).toBe(outcome.stepId);
+    expect(t.snapshot()).toMatchObject({ cursor: outcome.stepId, insert: { status: 'idle' } });
+    expect(t.snapshot().activePath).toEqual(['a', outcome.stepId, 'b', 'c']);
+
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'ok' });
+    expect(t.trailOf('c')).toEqual([SHEET, 'valley@0.5', 'repeat', 'valley@0.25', 'valley@0.75']);
   });
 
   it('shows every step it folded again at its new state at once, and never at a state from before it', async () => {
@@ -599,6 +639,9 @@ describe('insertStep: stopped before it writes', () => {
     expect((await inserting).status).toBe('inserted');
     // The step it would not commit is let go.
     expect(t.engine().trail(answer.state)).toBeUndefined();
+    // Free again: a commit at the path's tip is made (D7: only there).
+    t.source.set({ reader: readerOn(t.snapshot().sequence!, t.snapshot().activePath.at(-1)!) });
+    await settle();
     expect((await t.session.commitStep(valleyAt(0.9))).status).toBe('committed');
   });
 
@@ -679,6 +722,16 @@ describe('insertStep: nothing written', () => {
       status: 'blocked',
       code: 'insert_not_insertable',
     });
+    // A Repeat that repeats a fold as well as a precrease is a fold (D7).
+    const repeatsAFold: FoldRepeatOp = {
+      ...REPEAT_X,
+      steps: [...REPEAT_X.steps, { op: valleyAt(0.9), expect: 'fs1:v', sourceStep: 'a' }],
+    };
+    await expect(t.session.insertStep(repeatsAFold)).resolves.toEqual({
+      status: 'blocked',
+      code: 'insert_not_insertable',
+    });
+    expect(t.engine().log.filter((call) => call.startsWith('step:repeat'))).toEqual([]);
     t.source.set({ reader: readerOn(t.document, 'c') });
     await settle();
     await expect(t.session.insertStep(CREASE)).resolves.toEqual({
@@ -795,7 +848,8 @@ describe('insertStep: the store told an insert is busy', () => {
   });
 
   it('says nothing when it cannot start beside a commit, nor when another insert asks while it runs', async () => {
-    const t = setup();
+    // A commit is made at the path's tip (D7).
+    const t = setup({ cursor: 'c' });
     t.session.retain();
     await settle();
     // A commit waiting on the engine.

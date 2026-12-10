@@ -68,7 +68,7 @@
 
 /*
  * A row of the window's width above the pair: a verb of the tool's own that is
- * no step (Rotate's Set upright on a 3D state), or where a precrease goes.
+ * no step (Rotate's Set upright on a 3D state).
  */
 .aside {
   grid-column: 1 / -1;

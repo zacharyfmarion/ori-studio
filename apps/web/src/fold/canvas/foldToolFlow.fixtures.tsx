@@ -24,6 +24,7 @@ import {
   type FoldStep,
 } from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
+import { foldStepTree, pathTo } from '../document/foldStepTree';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldEngineCrimpTuckCalls } from '../engine/foldEngineCrimpTuckCalls';
@@ -68,6 +69,24 @@ export function exampleStep(document: FoldSequenceDocument, n: number): FoldStep
   const node = document.steps[n];
   if (!node || isLockedStep(node)) throw new Error(`step ${n + 1} is missing or locked`);
   return node;
+}
+
+/**
+ * `document` up to step `id` and no further: the steps on its path, so the
+ * step is the path's tip, where a flow test folds the document's next step
+ * again — a step is committed only at the tip
+ * (`implementation-plans/fold-insert-step.md`, D7). The whole document for
+ * the sheet (null).
+ */
+export function exampleThrough(
+  document: FoldSequenceDocument,
+  id: string | null
+): FoldSequenceDocument {
+  if (id === null) return { ...document, steps: [] };
+  const path = pathTo(foldStepTree(document.steps), id);
+  if (!path) throw new Error(`no step ${id}`);
+  const kept = new Set(path.map((node) => node.id));
+  return { ...document, steps: document.steps.filter((node) => kept.has(node.id)) };
 }
 
 /**

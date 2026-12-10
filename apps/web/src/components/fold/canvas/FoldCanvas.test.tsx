@@ -805,8 +805,12 @@ describe('the Fold canvas', () => {
     }
   });
 
-  it("draws the Precrease window's Insert | New branch row with its footer, before the step is built", () => {
-    type Model = { phase: string; footer: { placement?: { value: string } } | null } | null;
+  it('offers a precrease part way through, and says a valley there cannot be made, before the step is built (fold-insert-step D7)', () => {
+    type Model = {
+      phase: string;
+      footer: { commit: { disabled?: boolean } } | null;
+      refusal: { code: string; tone?: string; actions: { id: string }[] } | null;
+    } | null;
     const shown = () => toolWindowModels.at(-1) as Model;
     // Steps a and b on the path, a on screen: a precrease after it can go in before b.
     const snapshot = session.snapshot as Record<string, unknown>;
@@ -826,16 +830,22 @@ describe('the Fold canvas', () => {
         );
       });
       // Located, with no step built yet (the worker-less session folds nothing, as while an
-      // extent's points are clicked or the top flap is found): the footer, the row in it.
+      // extent's points are clicked or the top flap is found): the footer, nothing in the way.
+      expect(shown()).toMatchObject({ phase: 'preview', refusal: null });
+      expect(shown()?.footer).not.toHaveProperty('placement');
+      // Valley in hand instead, along the same line, its step no more built: it cannot go in
+      // part way, so the commit takes no click and the refusal slot says why, with the way on.
+      act(() => foldTools().selectTool('valley'));
       expect(shown()).toMatchObject({
         phase: 'preview',
-        footer: { placement: { value: 'insert' } },
+        footer: { commit: { disabled: true } },
+        refusal: {
+          code: 'insert_blocked_not_insertable',
+          tone: 'warning',
+          actions: [{ id: 'go-to-last-step' }],
+        },
       });
-      // Valley in hand instead, along the same line, its step no more built: it can only
-      // branch, so the footer has no row.
-      act(() => foldTools().selectTool('valley'));
-      expect(shown()).toMatchObject({ phase: 'preview', footer: {} });
-      expect(shown()?.footer?.placement).toBeUndefined();
+      expect(shown()?.footer).not.toHaveProperty('placement');
     } finally {
       Object.assign(snapshot, was);
     }

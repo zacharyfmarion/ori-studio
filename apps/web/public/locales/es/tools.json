@@ -325,6 +325,16 @@
       "standing": "Dónde está ahora: {{angle}}",
       "touch": "Hasta que toca: {{angle}}"
     },
+    "blocked": {
+      "locked": "Un paso posterior es de una versión más reciente de Ori Studio, así que no se puede insertar nada antes de él.",
+      "lockedTitle": "Aquí no se puede insertar nada",
+      "notAtTip": "Solo un prepliegue puede insertarse a mitad de la secuencia. Ve al último paso para añadir este paso.",
+      "notInsertable": "Solo un prepliegue puede insertarse a mitad de la secuencia. Ve al último paso para hacer este pliegue.",
+      "notInsertableRepeat": "Solo una repetición de prepliegues puede insertarse a mitad de la secuencia. Ve al último paso para repetir estos pasos.",
+      "notInsertableTitle": "No estás en el último paso",
+      "readOnlyTitle": "Solo lectura",
+      "repeatNotAtTip": "Solo una repetición de prepliegues puede insertarse a mitad de la secuencia, y antes de este paso no hay ningún prepliegue. Ve al último paso para repetir pasos."
+    },
     "categoryLabel": "Espacio de plegado",
     "chooser": {
       "noKeys": {
@@ -472,12 +482,19 @@
       "broken_many": "Con este pliegue, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "broken_other": "Con este pliegue, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "brokenLast": "Con este pliegue, el paso {{step}} ya no se puede plegar.",
+      "brokenLastRepeat": "Con estos pliegues, el paso {{step}} ya no se puede plegar.",
+      "brokenRepeat_one": "Con estos pliegues, el paso {{step}} ya no se puede plegar. El paso siguiente no se puede mostrar.",
+      "brokenRepeat_many": "Con estos pliegues, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
+      "brokenRepeat_other": "Con estos pliegues, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "differs": "Con este pliegue, los pasos {{steps}} se pliegan de otra forma.",
+      "differsRepeat": "Con estos pliegues, los pasos {{steps}} se pliegan de otra forma.",
       "differsStep": "Con este pliegue, el paso {{step}} se pliega de otra forma.",
+      "differsStepRepeat": "Con estos pliegues, el paso {{step}} se pliega de otra forma.",
       "offPath_one": "También cambian pasos de otra rama.",
       "offPath_many": "También cambian pasos de otras {{count}} ramas.",
       "offPath_other": "También cambian pasos de otras {{count}} ramas.",
       "stops": "El pliegue se detiene en el paso {{step}}, que importa un patrón de pliegues.",
+      "stopsRepeat": "Los pliegues se detienen en el paso {{step}}, que importa un patrón de pliegues.",
       "then": "{{said}} {{next}}"
     },
     "key": {
@@ -1470,11 +1487,6 @@
       "layersMoving_other": "Se mueven {{moving}} de {{count}} capas",
       "lineMode": "Situar la línea",
       "movingSide": "Lado que se mueve",
-      "placementBranch": "Rama nueva",
-      "placementBranchTip": "El pliegue empieza una rama nueva aquí. Los pasos posteriores se quedan en la rama en la que están.",
-      "placementInsert": "Inserción",
-      "placementInsertTip": "El pliegue se inserta antes del paso siguiente, y los pasos posteriores se vuelven a plegar sobre él.",
-      "placementLabel": "Dónde va el pliegue",
       "precreaseLayersFlatOnly": "Marcar solo las capas que elijas necesita papel plano. En un modelo 3D, cada elección marca toda su solapa.",
       "precreaseLayersHelp": "Haz clic en capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
       "precreaseLayersHelpTouch": "Toca capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
@@ -1485,7 +1497,8 @@
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",
       "snapFreeLine": "Ajustar a puntos",
-      "swap": "Cambiar"
+      "swap": "Cambiar",
+      "toLastStep": "Ir al último paso"
     }
   },
   "foldAngleDisplay": {

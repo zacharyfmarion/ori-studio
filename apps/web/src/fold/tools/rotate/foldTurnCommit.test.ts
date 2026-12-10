@@ -1,4 +1,5 @@
 import { multiplyMat3 } from '@treemaker/origami-simulator';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldEyeMemo, keepFoldEye, resetFoldOrbits } from '../../canvas/placed/foldOrbitStore';
 import { FOLD_FRONT_VIEW, normalize, rotationAbout } from '../../canvas/placed/foldPlacedCamera';
@@ -158,18 +159,42 @@ describe('Apply (section 6, L12, L16)', () => {
     expect(tracked.modelTurned).toHaveBeenCalledWith('mixed', foldTurnAxesOf(op.turn));
   });
 
-  it('counts a turn applied at a step before the path’s tip as the first step of a branch', async () => {
+  it('adds no turn at a step before the path’s tip, the turn still pending (fold-insert-step D7)', async () => {
     app.snapshot = { activePath: ['fstep-1', 'fstep-9'], cursor: 'fstep-1' };
     try {
       setFoldTurnRing(PICTURE, 'spin', 12, 'rings');
       const commit = vi.fn(async (_op: FoldRotate3dOp) => committed('fstep-2'));
-      expect(applyFoldTurn(commit, PICTURE, puttingDown().putDown)).toBe(true);
-      // Read before the commit: the cursor moving onto the new step does not make it an append.
-      app.snapshot = { activePath: ['fstep-1', 'fstep-2'], cursor: 'fstep-2' };
+      const { putDown } = puttingDown();
+      expect(applyFoldTurn(commit, PICTURE, putDown)).toBe(false);
       await settle();
-      expect(tracked.stepAdded).toHaveBeenCalledWith('rotate_3d', undefined, 'branch');
+      expect(commit).not.toHaveBeenCalled();
+      expect(putDown).not.toHaveBeenCalled();
+      expect(foldTurnPending().getState()).toMatchObject({ applied: null, turn: { spin: 12 } });
+      expect(tracked.stepAdded).not.toHaveBeenCalled();
+      expect(tracked.modelTurned).not.toHaveBeenCalled();
     } finally {
       app.snapshot = { activePath: ['fstep-1'], cursor: 'fstep-1' };
+    }
+  });
+
+  it('says why a turn adds nothing where a step came after it while it folded — a redo — the turn still pending (D7)', async () => {
+    const info = vi.spyOn(toast, 'info');
+    try {
+      setFoldTurnRing(PICTURE, 'spin', 12, 'rings');
+      const raced = vi.fn(async (_op: FoldRotate3dOp): Promise<FoldCommitOutcome> => ({
+        status: 'not-at-tip',
+      }));
+      const { putDown } = puttingDown();
+      expect(applyFoldTurn(raced, PICTURE, putDown)).toBe(true);
+      await settle();
+      expect(info).toHaveBeenCalledExactlyOnceWith(
+        'Only a precrease can go in part way through. Go to the last step to add this step.'
+      );
+      expect(foldTurnPending().getState()).toMatchObject({ applied: null, turn: { spin: 12 } });
+      expect(putDown).not.toHaveBeenCalled();
+      expect(tracked.stepAdded).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
     }
   });
 

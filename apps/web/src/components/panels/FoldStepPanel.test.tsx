@@ -27,7 +27,6 @@ import {
   inProcessFoldRuntime,
   settle,
 } from '../../fold/session/foldSession.fixtures';
-import { foldTools } from '../../fold/tools/foldToolState';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -145,7 +144,7 @@ describe('the Fold Step pane', () => {
     expect(useWorkspaceStore.getState().foldSequences[0]?.document.steps).toBe(steps);
   });
 
-  it('says where folding away from the tip goes: a precrease in before the next step, any other fold on a branch', async () => {
+  it('says where folding away from the tip goes: a precrease in before the next step, any other fold nowhere (D7)', async () => {
     await act(async () => {
       await app.session!.commitStep(valleyAt(0.5));
       await app.session!.commitStep(valleyAt(0.25));
@@ -156,7 +155,7 @@ describe('the Fold Step pane', () => {
       await settle();
     });
     expect(host.textContent).toContain(
-      'You are at step 1 of 2: a precrease here goes in before step 2. Any other fold starts a new branch.'
+      'You are at step 1 of 2: a precrease here goes in before step 2. Other folds are made at the last step.'
     );
 
     await act(async () => {
@@ -172,30 +171,9 @@ describe('the Fold Step pane', () => {
       await settle();
     });
     expect(host.textContent).toContain(
-      'You are at step 1 of 2: folding here starts a new branch. Step 2 stays on the branch it is on.'
+      'Only a precrease can go in part way through. Go to the last step to make this fold.'
     );
-  });
-
-  it('says a new branch with New branch chosen and nothing being folded, as every fold there then does', async () => {
-    await act(async () => {
-      await app.session!.commitStep(valleyAt(0.5));
-      await app.session!.commitStep(valleyAt(0.25));
-      await settle();
-      useWorkspaceStore
-        .getState()
-        .moveFoldCursor(useWorkspaceStore.getState().foldSequences[0]!.document.steps[0]!.id);
-      await settle();
-    });
-    try {
-      act(() => foldTools().setInsertPlacement('branch'));
-      expect(host.textContent).toContain(
-        'You are at step 1 of 2: folding here starts a new branch. Step 2 stays on the branch it is on.'
-      );
-      expect(host.textContent).not.toContain('a precrease here goes in');
-    } finally {
-      // The choice is the session's, kept from test to test: put it back.
-      act(() => foldTools().setInsertPlacement('insert'));
-    }
+    expect(host.textContent).not.toContain('branch');
   });
 
   it('shows the fold a tool is making, and what committing it would change', async () => {

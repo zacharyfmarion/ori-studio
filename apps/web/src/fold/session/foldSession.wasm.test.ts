@@ -128,7 +128,7 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
     session.dispose();
   });
 
-  it('appends a return, adopts its preview, preserves branches, and reopens it in a fresh engine', async () => {
+  it('appends a return, adopts its preview, reopens it in a fresh engine, and starts no branch before it', async () => {
     for (const op of KITE_STEPS) expect((await session.commitStep(op)).status).toBe('committed');
     await settle();
     const old = snapshot().sequence!;
@@ -167,12 +167,13 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
     await settle(12);
     expect(statuses()).toEqual(['ok', 'ok', 'ok', 'ok']);
     expect([...snapshot().nodes.values()].at(-1)!.fingerprint).toBe(fingerprint);
+    // From the step the return unfolds, a turn would start a branch: nothing is committed (D7).
     const sourceId = old.steps.at(-1)!.id;
     state().moveFoldCursor(sourceId);
     await settle();
-    expect((await session.commitStep(TURN_OVER)).status).toBe('committed');
+    expect((await session.commitStep(TURN_OVER)).status).toBe('not-at-tip');
     await settle();
-    expect(snapshot().sequence!.steps.filter((n) => n.parent === sourceId)).toHaveLength(2);
+    expect(snapshot().sequence!.steps.filter((n) => n.parent === sourceId)).toHaveLength(1);
   });
 
   it('refuses a stale return and lets an explicit rebuild keep its ID and annotations', async () => {

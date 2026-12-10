@@ -309,6 +309,16 @@
       "standing": "今の角度：{{angle}}",
       "touch": "触れるところまで：{{angle}}"
     },
+    "blocked": {
+      "locked": "後のステップが新しいバージョンの Ori Studio で作られているため、その前には何も挿入できません。",
+      "lockedTitle": "ここには何も挿入できません",
+      "notAtTip": "途中に挿入できるのは下折りだけです。このステップを追加するには最後のステップに移動してください。",
+      "notInsertable": "途中に挿入できるのは下折りだけです。この折りをするには最後のステップに移動してください。",
+      "notInsertableRepeat": "途中に挿入できるのは下折りの繰り返しだけです。これらのステップを繰り返すには最後のステップに移動してください。",
+      "notInsertableTitle": "最後のステップではありません",
+      "readOnlyTitle": "読み取り専用",
+      "repeatNotAtTip": "途中に挿入できるのは下折りの繰り返しだけですが、このステップより前に下折りがありません。ステップを繰り返すには最後のステップに移動してください。"
+    },
     "categoryLabel": "折りワークスペース",
     "chooser": {
       "noKeys": {
@@ -438,10 +448,15 @@
     "insert": {
       "broken_other": "この折り筋を入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
       "brokenLast": "この折り筋を入れると、ステップ {{step}} は折れなくなります。",
+      "brokenLastRepeat": "これらの折り筋を入れると、ステップ {{step}} は折れなくなります。",
+      "brokenRepeat_other": "これらの折り筋を入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
       "differs": "この折り筋を入れると、ステップ {{steps}} の折れ方が変わります。",
+      "differsRepeat": "これらの折り筋を入れると、ステップ {{steps}} の折れ方が変わります。",
       "differsStep": "この折り筋を入れると、ステップ {{step}} の折れ方が変わります。",
+      "differsStepRepeat": "これらの折り筋を入れると、ステップ {{step}} の折れ方が変わります。",
       "offPath_other": "ほかの {{count}} 個の分岐にあるステップも変わります。",
       "stops": "折り筋はステップ {{step}} で途切れます。このステップは展開図をインポートします。",
+      "stopsRepeat": "これらの折り筋はステップ {{step}} で途切れます。このステップは展開図をインポートします。",
       "then": "{{said}}{{next}}"
     },
     "key": {
@@ -1412,11 +1427,6 @@
       "layersMoving_other": "{{count}} 層中 {{moving}} 層が動く",
       "lineMode": "線を決める",
       "movingSide": "動く側",
-      "placementBranch": "新しい分岐",
-      "placementBranchTip": "折り筋はここから新しい分岐を始めます。その後のステップは元の分岐に残ります。",
-      "placementInsert": "挿入",
-      "placementInsertTip": "折り筋は次のステップの前に挿入され、その後のステップはその上で折り直されます。",
-      "placementLabel": "折り筋を入れる位置",
       "precreaseLayersFlatOnly": "選んだ層だけに折り筋をつけるには、平らな紙が必要です。3D モデルでは、選ぶとそのフラップ全体に折り筋がつきます。",
       "precreaseLayersHelp": "層をクリックすると、その層だけに折り筋をつけます。線上で括弧がつなぐ層は一緒に折り筋がつきます。",
       "precreaseLayersHelpTouch": "層をタップすると、その層だけに折り筋をつけます。線上で括弧がつなぐ層は一緒に折り筋がつきます。",
@@ -1425,7 +1435,8 @@
       "refolding": "折り直し中 {{done}} / {{total}}",
       "settings_other": "{{count}} 件の設定",
       "snapFreeLine": "ポイントにスナップ",
-      "swap": "入れ替え"
+      "swap": "入れ替え",
+      "toLastStep": "最後のステップに移動"
     }
   },
   "foldAngleDisplay": {

@@ -92,7 +92,7 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
           refused: pending.status === 'refused',
           words: pending.words,
           picture: pendingPicture,
-          placement: pending.placement,
+          placement: pending.placement?.placement ?? null,
         },
         refolded,
       }),

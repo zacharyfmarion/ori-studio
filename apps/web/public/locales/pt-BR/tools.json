@@ -325,6 +325,16 @@
       "standing": "Onde está agora: {{angle}}",
       "touch": "Até encostar: {{angle}}"
     },
+    "blocked": {
+      "locked": "Um passo posterior é de uma versão mais nova do Ori Studio, então nada pode ser inserido antes dele.",
+      "lockedTitle": "Nada pode ser inserido aqui",
+      "notAtTip": "Só uma pré-dobra pode ser inserida no meio da sequência. Vá para o último passo para adicionar este passo.",
+      "notInsertable": "Só uma pré-dobra pode ser inserida no meio da sequência. Vá para o último passo para fazer esta dobra.",
+      "notInsertableRepeat": "Só uma repetição de pré-dobras pode ser inserida no meio da sequência. Vá para o último passo para repetir estes passos.",
+      "notInsertableTitle": "Não está no último passo",
+      "readOnlyTitle": "Somente leitura",
+      "repeatNotAtTip": "Só uma repetição de pré-dobras pode ser inserida no meio da sequência, e nenhuma pré-dobra vem antes deste passo. Vá para o último passo para repetir passos."
+    },
     "categoryLabel": "Espaço de dobra",
     "chooser": {
       "noKeys": {
@@ -472,12 +482,19 @@
       "broken_many": "Com este vinco, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "broken_other": "Com este vinco, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "brokenLast": "Com este vinco, o passo {{step}} não dobra mais.",
+      "brokenLastRepeat": "Com estes vincos, o passo {{step}} não dobra mais.",
+      "brokenRepeat_one": "Com estes vincos, o passo {{step}} não dobra mais. O passo seguinte não pode ser mostrado.",
+      "brokenRepeat_many": "Com estes vincos, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
+      "brokenRepeat_other": "Com estes vincos, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "differs": "Com este vinco, os passos {{steps}} dobram de forma diferente.",
+      "differsRepeat": "Com estes vincos, os passos {{steps}} dobram de forma diferente.",
       "differsStep": "Com este vinco, o passo {{step}} dobra de forma diferente.",
+      "differsStepRepeat": "Com estes vincos, o passo {{step}} dobra de forma diferente.",
       "offPath_one": "Passos de outro ramo também mudam.",
       "offPath_many": "Passos de outros {{count}} ramos também mudam.",
       "offPath_other": "Passos de outros {{count}} ramos também mudam.",
       "stops": "O vinco para no passo {{step}}, que importa um padrão de vincos.",
+      "stopsRepeat": "Os vincos param no passo {{step}}, que importa um padrão de vincos.",
       "then": "{{said}} {{next}}"
     },
     "key": {
@@ -1470,11 +1487,6 @@
       "layersMoving_other": "{{moving}} de {{count}} camadas se movendo",
       "lineMode": "Localizar a linha",
       "movingSide": "Lado que se move",
-      "placementBranch": "Novo ramo",
-      "placementBranchTip": "O vinco começa um novo ramo aqui. Os passos seguintes ficam no ramo em que estão.",
-      "placementInsert": "Inserção",
-      "placementInsertTip": "O vinco é inserido antes do próximo passo, e os passos seguintes são dobrados de novo sobre ele.",
-      "placementLabel": "Onde o vinco entra",
       "precreaseLayersFlatOnly": "Vincar só as camadas escolhidas precisa de papel plano. Num modelo 3D, cada escolha vinca a aba inteira.",
       "precreaseLayersHelp": "Clique em camadas para vincar só elas. Camadas que um colchete une na linha são vincadas juntas.",
       "precreaseLayersHelpTouch": "Toque em camadas para vincar só elas. Camadas que um colchete une na linha são vincadas juntas.",
@@ -1485,7 +1497,8 @@
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",
       "snapFreeLine": "Ajustar aos pontos",
-      "swap": "Trocar"
+      "swap": "Trocar",
+      "toLastStep": "Ir para o último passo"
     }
   },
   "foldAngleDisplay": {

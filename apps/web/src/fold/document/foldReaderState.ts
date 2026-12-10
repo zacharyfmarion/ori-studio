@@ -99,6 +99,15 @@ export function foldReaderActivePath(
 }
 
 /**
+ * Whether the reader's cursor is the tip of the active path it follows in
+ * `document` — the sheet of a sequence with no steps is: the one place a
+ * step is appended after (`implementation-plans/fold-insert-step.md`, D7).
+ */
+export function foldReaderAtTip(document: FoldSequenceDocument, state: FoldReaderState): boolean {
+  return state.cursor === (foldReaderActivePath(document, state).at(-1)?.id ?? null);
+}
+
+/**
  * The state held to `document`: a reader state of another sequence starts
  * over at its sheet, a cursor on no node of it goes to the sheet, and an
  * active child that is no child of its step is dropped. For a state read from

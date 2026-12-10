@@ -175,7 +175,10 @@ function fakeEngine(options: FakeOptions = {}) {
     release: engine.release,
     async inserted(_state, op) {
       calls.push('inserted');
-      return [labelOf(op)];
+      // A Repeat made a crease for each entry it landed, as the engine's poses count them.
+      return op.kind === 'repeat'
+        ? op.steps.map((entry) => `mirror:${labelOf(entry.op)}`)
+        : [labelOf(op)];
     },
     async reseat({ op, choices, inserted, oldParent, oldResult, newParent }) {
       calls.push(`reseat ${labelOf(op)}`);
@@ -214,6 +217,9 @@ function fakeEngine(options: FakeOptions = {}) {
       calls.push('rebuild');
       rebuilds.push(input);
       if (options.repeatRefusal) return { status: 'refused', code: options.repeatRefusal };
+      // As Repeat's preparation does, a Repeat in the range is never mirrored.
+      if (input.steps.some((entry) => entry.op.kind === 'repeat'))
+        return { status: 'refused', code: 'repeat_unsupported' };
       const op: FoldRepeatOp = {
         ...input.saved,
         source: input.source,
@@ -239,10 +245,19 @@ type Setup = ReturnType<typeof fakeEngine> & {
   input: FoldRebaseInput<Trail>;
 };
 
-/** `document` replayed, and X folded from `after`'s landing, ready to go in before `before`. */
+/**
+ * `document` replayed, and X — the precrease `crease` unless `at.x` makes
+ * another of `after`'s landing — folded from `after`'s landing, ready to go
+ * in before `before`.
+ */
 async function setUp(
   document: FoldSequenceDocument,
-  at: { after: string | null; before: string; activeChild?: FoldActiveChildren },
+  at: {
+    after: string | null;
+    before: string;
+    activeChild?: FoldActiveChildren;
+    x?: (parent: Trail) => FoldOp;
+  },
   options: FakeOptions = {}
 ): Promise<Setup> {
   const fake = fakeEngine(options);
@@ -254,7 +269,8 @@ async function setUp(
   });
   if (!old) throw new Error('The replay did not finish');
   const parent = at.after === null ? old.sheet : old.steps.get(at.after);
-  const x = parent?.state ? await fake.engine.step(parent.state, { op: crease }) : null;
+  const op = parent?.state && at.x ? at.x(parent.state) : crease;
+  const x = parent?.state ? await fake.engine.step(parent.state, { op }) : null;
   if (!x?.landed) throw new Error('X did not land');
   // Forget what the set-up asked: the tests read what the refold asks.
   fake.calls.length = 0;
@@ -264,7 +280,7 @@ async function setUp(
     activeChild,
     after: at.after,
     before: at.before,
-    inserted: { id: 'x', op: crease, state: x.state, fingerprint: x.fingerprint },
+    inserted: { id: 'x', op, state: x.state, fingerprint: x.fingerprint },
     old,
     current: () => true,
   };
@@ -289,7 +305,7 @@ async function expectWrittenAsPredicted(
   expect(result.draft).toEqual({
     after: input.after,
     before: input.before,
-    op: crease,
+    op: input.inserted.op,
     expect: input.inserted.fingerprint,
   });
   expect(result.document).toEqual(
@@ -366,6 +382,36 @@ function repeatOf(
     steps: range.map((node) => ({ op: node.op, expect: STALE, sourceStep: node.id })),
   };
 }
+
+/** A valley precrease along the vertical line at `x`, as X is at 0.5. */
+const creaseAt = (x: number): FoldPrecreaseOp => ({
+  ...crease,
+  line: {
+    via: 'free',
+    through: [
+      [x, 0],
+      [x, 1],
+    ],
+  },
+});
+
+/**
+ * X as a Repeat of two precreases (D7), repeating step `first` of
+ * `document` and stored as folding from the parent it is made on: the
+ * creases it makes are `mirror:crease@0.3` and `mirror:crease@0.7`.
+ */
+function repeatX(document: FoldSequenceDocument, first: string): (parent: Trail) => FoldRepeatOp {
+  const revision = foldNodeDigest(document, first);
+  if (!revision) throw new Error(`No step ${first}`);
+  return (parent) => ({
+    kind: 'repeat',
+    source: { first, last: first, revision },
+    parentState: fingerprintOf(parent.trail),
+    axis: { n: [1, 0], d: 0.5 },
+    steps: [creaseAt(0.3), creaseAt(0.7)].map((op) => ({ op, expect: STALE, sourceStep: first })),
+  });
+}
+const REPEAT_X_CREASES = ['mirror:crease@0.3', 'mirror:crease@0.7'];
 
 describe('rebaseFoldSteps', () => {
   it('refolds every step on X; where all fold as they did, records again only the expects of steps that were OK', async () => {
@@ -823,6 +869,70 @@ describe('rebaseFoldSteps', () => {
     });
     expect(broken.nodes.get('rp')?.rebuilt).toBeUndefined();
     await expectWrittenAsPredicted(holding, broken);
+  });
+
+  it('puts a Repeat of precreases in as X: every crease it made is carried on, and it is written as predicted (D7)', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25), { expect: landedAt('valley@0.5', 'valley@0.25') }),
+      step('c', 'b', valleyAt(0.1)),
+    ]);
+    const setup = await setUp(document, { after: 'a', before: 'b', x: repeatX(document, 'a') });
+    expect(setup.input.inserted.op.kind).toBe('repeat');
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    expect(outcomes(result)).toEqual({ b: 'same', c: 'same' });
+    expect(foldInsertNeedsReview(result.report)).toBe(false);
+    // Both of its creases, not only the last entry's: every step under it re-seats against them.
+    expect(setup.calls.slice(0, 2)).toEqual(['inserted', 'compare']);
+    expect(setup.reseats.map((call) => [call.label, call.inserted])).toEqual([
+      ['valley@0.25', REPEAT_X_CREASES],
+      ['valley@0.1', REPEAT_X_CREASES],
+    ]);
+    expect(result.repins.get('b')?.expect).toBe(
+      landedAt('valley@0.5', ...REPEAT_X_CREASES, 'valley@0.25')
+    );
+    expect(result.document.steps.find((node) => node.id === 'x')).toMatchObject({
+      parent: 'a',
+      op: setup.input.inserted.op,
+      expect: setup.input.inserted.fingerprint,
+    });
+    expect(result.document.steps.find((node) => node.id === 'b')?.parent).toBe('x');
+    await expectWrittenAsPredicted(setup, result);
+  });
+
+  it('folds as stored a later Repeat whose range now holds a Repeat X, which Repeat never mirrors: it breaks, and the review hears why (D4, D7)', async () => {
+    const range = [
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.1)),
+    ];
+    const repeat = repeatOf(range, 'b', 'c', ['valley@0.5', 'valley@0.25', 'valley@0.1']);
+    const document = sequenceOf([
+      ...range,
+      step('rp', 'c', repeat),
+      step('k', 'rp', valleyAt(0.05)),
+    ]);
+    const setup = await setUp(document, { after: 'b', before: 'c', x: repeatX(document, 'b') });
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    expect(outcomes(result)).toEqual({ c: 'same', rp: 'broken', k: 'inherited' });
+    // Built again from its range, X included, as for a precrease X — which the port refuses.
+    expect(setup.rebuilds.map((call) => call.steps.map((entry) => entry.id))).toEqual([
+      ['b', 'x', 'c'],
+    ]);
+    expect(setup.rebuilds[0]?.steps[1]?.op).toEqual(setup.input.inserted.op);
+    expect(setup.records).toEqual([]);
+    expect(result.repins.has('rp')).toBe(false);
+    // The file keeps the op it holds, which its replay folds on the new parent and the engine refuses.
+    expect(result.nodes.get('rp')).toMatchObject({
+      code: 'repeat_unsupported',
+      replay: { status: 'broken', refusal: { at: 'rp', code: 'repeat_failed' } },
+    });
+    expect(result.nodes.get('rp')?.rebuilt).toBeUndefined();
+    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_unsupported', after: 1 });
+    expect(foldInsertNeedsReview(result.report)).toBe(true);
+    await expectWrittenAsPredicted(setup, result);
   });
 
   it('judges a Repeat its port cannot record again as any step when the op it keeps still lands: its parent as it was, below an Import CP', async () => {

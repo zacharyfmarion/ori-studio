@@ -10,14 +10,17 @@
  * sequence and bound callbacks, and returns plain data.
  *
  * A verb that adds a step — a fold, a turn, Import CP — adds it after the
- * step it acts on. Anywhere but the tip of the active path that starts a
- * branch (plan D6), and the descriptor says so in `note` rather than the verb
- * changing its name.
+ * step it acts on, at the tip of the active path. Anywhere else no step
+ * starts a branch (`implementation-plans/fold-insert-step.md`, D7): a verb
+ * whose step can never go in part way is disabled there, and says why;
+ * Repeat stays offered, as a repeat of precreases goes in before the next
+ * step, and its window says why any other cannot.
  */
 import type { TFunction } from 'i18next';
 import { sendToEditPrimary, type SendToEditSurfaceSource } from '../designKinds/sendToEditActions';
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
+import { foldNotAtTipHint, foldRepeatNotAtTipHint } from './insert/foldInsertWords';
 
 /** The plain fold tools: valley, mountain, and fold-and-unfold precrease. */
 export type FoldKind = 'valley' | 'mountain' | 'precrease';
@@ -68,8 +71,6 @@ export interface FoldCommand {
   disabled: boolean;
   /** Why it is disabled, when it is. */
   hint?: string;
-  /** What else it does, said beside the label: a verb that will start a branch. */
-  note?: string;
   danger?: boolean;
   run: () => void;
 }
@@ -119,8 +120,14 @@ export interface FoldActionContext {
   state: FoldStateStatus;
   /** The active path's last state: what the sequence exports carry (plan D6). */
   path: FoldStateStatus;
-  /** At the tip of the active path, where a new step continues it rather than branching. */
+  /** At the tip of the active path, where a step is added; anywhere else only one that goes in part way is. */
   atTip: boolean;
+  /**
+   * Repeat has steps it could repeat into the path from the step in context:
+   * anywhere at the tip, and before it only where a precrease comes at or
+   * before it (`foldRepeatsPartWay`, D7). Offered unless it says otherwise.
+   */
+  repeatOffered?: boolean;
   /** Written by a newer build: the sequence opens read-only (plan D7). */
   readOnly: boolean;
   /** The plain fold the tools hold, checked in the kind's choice; null while another tool is in hand, or none. */
@@ -261,13 +268,16 @@ function diagramBlock(t: TFunction, context: FoldActionContext): string | null {
 }
 
 /**
- * Why Import CP cannot start here, or null when it can: whatever stops adding
- * a step. Any sheet takes a pattern of its own shape (an empty sequence takes
- * the pattern's), a polygon's as well as a square's (plan D16); a pattern of
- * another shape is the engine's to refuse.
+ * Why a step that can never go in part way — a turn, a rotation, an Unfold
+ * to step, an Import CP — cannot be added after the step in context, or null
+ * when it can: whatever stops adding a step, and anywhere but the active
+ * path's tip, where it would start a branch (D7). Any sheet takes a pattern
+ * of its own shape (an empty sequence takes the pattern's), a polygon's as
+ * well as a square's (plan D16); a pattern of another shape is the engine's
+ * to refuse.
  */
-function importBlock(t: TFunction, context: FoldActionContext): string | null {
-  return addStepBlock(t, context);
+function tipStepBlock(t: TFunction, context: FoldActionContext): string | null {
+  return addStepBlock(t, context) ?? (context.atTip ? null : foldNotAtTipHint(t));
 }
 
 /**
@@ -279,14 +289,16 @@ function importBlock(t: TFunction, context: FoldActionContext): string | null {
 export function buildFoldActions(context: FoldActionContext, deps: FoldActionDeps): FoldAction[] {
   const { t } = deps;
   const addBlock = addStepBlock(t, context);
-  const branchNote = context.atTip
-    ? undefined
-    : t('panels:fold.actions.startsBranch', 'Starts a new branch');
+  // A turn, a rotation, an unfold and an import add a step that can never go in part way.
+  const tipBlock = tipStepBlock(t, context);
+  // A repeat goes in part way only as a repeat of precreases: there must be one to repeat.
+  const repeatBlock =
+    addBlock ??
+    (context.atTip || context.repeatOffered !== false ? null : foldRepeatNotAtTipHint(t));
   const outBlock = pathBlock(t, context.path, context.stepCount);
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
   const sendBlock = context.stepCount === 0 ? outBlock : stateBlock(t, context.state);
-  const importHint = importBlock(t, context);
   const sendToEdit = sendToEditPrimary(t, foldSendToEditSource(t));
   const toDiagram = diagramBlock(t, context);
   const step = context.step;
@@ -296,9 +308,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
     id,
     label: turnName(turn, t),
     icon: id,
-    disabled: addBlock !== null,
-    hint: addBlock ?? undefined,
-    note: branchNote,
+    disabled: tipBlock !== null,
+    hint: tipBlock ?? undefined,
     run: () => deps.turn(turn),
   });
 
@@ -340,9 +351,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       id: 'rotate',
       label: t('panels:fold.actions.rotate', 'Rotate…'),
       icon: 'rotate',
-      disabled: addBlock !== null,
-      hint: addBlock ?? undefined,
-      note: branchNote,
+      disabled: tipBlock !== null,
+      hint: tipBlock ?? undefined,
       run: deps.rotate,
     },
     // Unfold to step and Repeat take their tools in hand, which preview what their windows set.
@@ -354,21 +364,20 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
         id === 'unfold-last'
           ? t('panels:fold.return.last', 'Unfold last step')
           : t('panels:fold.return.open', 'Unfold to step…'),
-      disabled: addBlock !== null || step === null,
+      disabled: tipBlock !== null || step === null,
       hint:
-        addBlock ??
+        tipBlock ??
         (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
-      note: branchNote,
       run: () => deps.unfold(id === 'unfold-last'),
     })),
+    // Offered wherever it has something to add: before the tip, a repeat of precreases goes in before the next step.
     {
       kind: 'command',
       id: 'repeat',
       icon: 'repeat',
       label: t('panels:fold.repeat.open', 'Repeat…'),
-      disabled: addBlock !== null || step === null || !deps.repeat,
-      hint: addBlock ?? undefined,
-      note: branchNote,
+      disabled: repeatBlock !== null || step === null || !deps.repeat,
+      hint: repeatBlock ?? undefined,
       run: () => deps.repeat?.(),
     },
     { kind: 'separator', id: 'after-turns' },
@@ -377,9 +386,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       id: 'import-cp',
       label: t('panels:fold.actions.importCp', 'Import CP…'),
       icon: 'import-cp',
-      disabled: importHint !== null,
-      hint: importHint ?? undefined,
-      note: branchNote,
+      disabled: tipBlock !== null,
+      hint: tipBlock ?? undefined,
       run: deps.importCp,
     },
     { kind: 'separator', id: 'after-import' },

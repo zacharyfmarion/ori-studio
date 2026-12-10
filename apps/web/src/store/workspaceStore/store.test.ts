@@ -11964,7 +11964,7 @@ describe('the project fold sequences', () => {
   });
 
   it('leaves the project unsaved when the sequences change while the save dialog is up, and not when the reader moves', async () => {
-    const { a } = foldTwo();
+    const { b } = foldTwo();
     const fileService = createFileService();
     fileService.saveTextFile.mockImplementationOnce(async (options: SaveTextFileOptions) => {
       state().moveFoldCursor(null);
@@ -11974,7 +11974,8 @@ describe('the project fold sequences', () => {
     expect(state().dirty).toBe(false);
 
     fileService.saveTextFile.mockImplementationOnce(async (options: SaveTextFileOptions) => {
-      state().commitFoldStep({ parent: a, op: valleyAt(0.75) });
+      // After the path's tip: no step starts a branch (fold-insert-step D7).
+      state().commitFoldStep({ parent: b, op: valleyAt(0.75) });
       return { name: options.suggestedName, path: `/tmp/${options.suggestedName}` };
     });
     await state().saveProjectAs(fileService);

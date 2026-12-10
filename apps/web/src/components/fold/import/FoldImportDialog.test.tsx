@@ -25,14 +25,18 @@ vi.mock('../../../fold/io/useFoldImport', async () => {
   };
 });
 
-/** The sequence on screen: one step, the reader on it. */
+/** The sequence on screen: one step, the reader on it, unless a test puts the reader elsewhere. */
+const session = vi.hoisted(() => ({
+  oneStep: {
+    sequence: { steps: [{ id: 'a', parent: null, op: { kind: 'valley' } }] },
+    cursor: 'a',
+    activePath: ['a'],
+  },
+  snapshot: null as unknown,
+}));
 vi.mock('../../../fold/session/useFoldSession', () => ({
   useFoldSessionState: (select: (snapshot: unknown) => unknown) =>
-    select({
-      sequence: { steps: [{ id: 'a', parent: null, op: { kind: 'valley' } }] },
-      cursor: 'a',
-      activePath: ['a'],
-    }),
+    select(session.snapshot ?? session.oneStep),
 }));
 
 import { useLayoutStore } from '../../../store/layoutStore';
@@ -116,6 +120,29 @@ describe('Import CP’s dialog', () => {
     expect(button('Pattern 2')).toBeDefined();
     expect(button('Waterbomb base')).toBeUndefined();
     expect(dialog()?.textContent).toContain('Adds a step after step 1');
+  });
+
+  it('says a pattern goes after the last step only, the reader on a step before it (fold-insert-step D7)', () => {
+    session.snapshot = {
+      sequence: {
+        steps: [
+          { id: 'a', parent: null, op: { kind: 'valley' } },
+          { id: 'b', parent: 'a', op: { kind: 'valley' } },
+        ],
+      },
+      cursor: 'a',
+      activePath: ['a', 'b'],
+    };
+    try {
+      open();
+      expect(dialog()?.textContent).toContain(
+        'A crease pattern is added after the last step, never part way through: go to the last step to import one.'
+      );
+      expect(dialog()?.textContent).not.toContain('Adds a step after');
+      expect(dialog()?.textContent).not.toContain('branch');
+    } finally {
+      session.snapshot = null;
+    }
   });
 
   it('links the selected Edit pattern as it is pressed', () => {

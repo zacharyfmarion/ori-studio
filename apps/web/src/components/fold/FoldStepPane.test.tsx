@@ -502,44 +502,53 @@ describe('FoldStepPane', () => {
     expect(notices()).toEqual([
       'You are at step 2 of 5: this crease goes in as step 3, and the 3 steps after it fold again on top of it.',
     ]);
+    expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('info');
+    // Nothing in hand: where a precrease goes, and that every other fold is made at the last step.
     render({
-      step: VALLEY_STEP,
+      step: null,
       startSide: 'front',
-      placement: { kind: 'branch', ...at, later: [3, 4, 5], refolds: 3 },
+      placement: { kind: 'precrease', at: 0, total: 5, next: 1, later: [1, 2, 3, 4, 5] },
     });
     expect(notices()).toEqual([
-      'You are at step 2 of 5: folding here starts a new branch. Steps 3–5 stay on the branch they are on.',
+      'You are at the flat sheet: a precrease here goes in before step 1. Other folds are made at the last step.',
     ]);
     render({
       step: null,
       startSide: 'front',
-      placement: {
-        kind: 'insertAny',
-        at: 0,
-        total: 5,
-        next: 1,
-        later: [1, 2, 3, 4, 5],
-        refolds: 5,
-      },
+      placement: { kind: 'precrease', ...at, later: [3, 4, 5] },
     });
     expect(notices()).toEqual([
-      'You are at the flat sheet: a precrease here goes in before step 1. Any other fold starts a new branch.',
+      'You are at step 2 of 5: a precrease here goes in before step 3. Other folds are made at the last step.',
     ]);
   });
 
-  it('says only that folding here starts a branch where nothing can go in', () => {
+  it('says why a fold in hand cannot be made away from the tip, as a warning (D7)', () => {
+    const at = { at: 2, total: 5, next: 3 };
     render({
       step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'branch', at: 2, total: 5, next: 3, later: [], refolds: 3 },
+      placement: { kind: 'blocked', ...at, reason: 'not_insertable', repeat: false },
     });
-    expect(notices()).toEqual(['You are at step 2 of 5: folding here starts a new branch.']);
+    expect(notices()).toEqual([
+      'Only a precrease can go in part way through. Go to the last step to make this fold.',
+    ]);
+    expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('warning');
     render({
-      step: null,
+      step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'branch', at: 0, total: 5, next: 1, later: [], refolds: 5 },
+      placement: { kind: 'blocked', ...at, reason: 'not_insertable', repeat: true },
     });
-    expect(notices()).toEqual(['You are at the flat sheet: folding here starts a new branch.']);
+    expect(notices()).toEqual([
+      'Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.',
+    ]);
+    render({
+      step: VALLEY_STEP,
+      startSide: 'front',
+      placement: { kind: 'blocked', ...at, reason: 'locked', repeat: false },
+    });
+    expect(notices()).toEqual([
+      'A later step is from a newer Ori Studio, so nothing can go in before it.',
+    ]);
   });
 
   it('shows the fold in progress: its sentence and what it adds', () => {

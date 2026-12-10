@@ -399,6 +399,37 @@ describe("Repeat's window", () => {
     expect(model.footer?.commit.disabled).toBe(true);
   });
 
+  it('says part way through the path that only a repeat of precreases goes in, with a way to the last step (fold-insert-step D7)', () => {
+    const calls = verbs();
+    const toLastStep = vi.fn();
+    calls.repeat = { ...calls.repeat, toLastStep };
+    const model = windowOf(
+      repeat(
+        { kind: 'unavailable', why: 'part-way' },
+        { range: null, axes: null, axis: -1, drawing: false, partWay: true }
+      ),
+      calls
+    );
+    expect(model.refusal).toMatchObject({
+      tone: 'warning',
+      title: 'Not at the last step',
+      text: 'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.',
+    });
+    expect(model.refusal?.actions?.map((action) => action.label)).toEqual(['Go to last step']);
+    model.refusal?.actions?.[0]?.run();
+    expect(toLastStep).toHaveBeenCalledOnce();
+    // The notice says it: no status note says it twice. Nothing to commit.
+    expect(model.instructions.notes).toEqual([]);
+    expect(model.footer?.commit.disabled).toBe(true);
+  });
+
+  it('adds a repeat that goes in part way as one step: its creases are one insert (fold-insert-step D7)', () => {
+    const ready: FoldRepeatPhase = { kind: 'ready', busy: false };
+    const model = windowOf(repeat(ready, { partWay: true }));
+    expect(model.repeat?.individual).toMatchObject({ checked: false, disabled: true });
+    expect(windowOf(repeat(ready)).repeat?.individual).toMatchObject({ disabled: false });
+  });
+
   it('waits for the steps to finish folding, with no range to offer yet', () => {
     const model = windowOf(
       repeat(

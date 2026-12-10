@@ -307,6 +307,47 @@ function untilHolding(live: number) {
   }, 'a preparation holding a trial state');
 }
 
+/** The steps the store holds. */
+const steps = () => useWorkspaceStore.getState().foldSequences[0]!.document.steps;
+
+/** A precrease along y = ¼, across both halves: a step after s1 that no repeat here makes or crosses along. */
+const LATER_PRECREASE: FoldOp = {
+  kind: 'precrease',
+  direction: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.25],
+      [1, 0.25],
+    ],
+  },
+  moving: [0.5, 0.1],
+  seed: { scope: 'all' },
+};
+
+/** The document with `op` as s2 after s1, the step on screen still s1: s1 is no longer the path's tip. */
+async function withAfterS1(op: FoldOp) {
+  const longer: FoldSequenceDocument = {
+    ...document,
+    steps: [...document.steps, { id: 's2', parent: 's1', op }],
+  };
+  act(() => {
+    useWorkspaceStore
+      .getState()
+      .installFoldSequences(
+        [{ document: longer, readOnlyRaw: null }],
+        withFoldCursor(initialFoldReaderState(longer.id), longer, 's1')
+      );
+  });
+  await until(
+    () =>
+      session.store.getState().cursor === 's1' &&
+      session.store.getState().activePath.length === 3 &&
+      selectFoldCursorNode(session.store.getState()).status === 'ok',
+    's1 on screen, s2 after it'
+  );
+}
+
 /** The repeat the session previews, once it has landed. */
 const previewed = () => {
   const pending = session.store.getState().pending;
@@ -396,61 +437,85 @@ describe('the Repeat tool', () => {
     ]);
   });
 
-  it('says a repeat added at a step before the path’s tip starts a branch, read before the commit moves the cursor', async () => {
-    // A precrease on the left half after s1, the step on screen still s1: the repeat folds from s1, beside it.
-    const longer: FoldSequenceDocument = {
+  it('at a step before the path’s tip, repeats the precrease before it, and puts the repeat in before the next step (fold-insert-step D7)', async () => {
+    // A precrease along y = ¼ after s1, the step on screen still s1, the corner fold: a repeat of it would be
+    // a fold, which cannot go in before s2, and no repeat starts a branch beside it. The range is the
+    // precrease before it, s0, alone; mirrored across the middle, its crease goes in before s2.
+    await withAfterS1(LATER_PRECREASE);
+    act(() => {
+      foldTools().setRepeatAxis(MIDDLE);
+      foldTools().selectTool('repeat');
+    });
+    await act(async () => root.render(<Probe />));
+    // The corner fold asked for as the range's end: no range part way holds it.
+    act(() => {
+      foldTools().setRepeatFirst('s0');
+      foldTools().setRepeatLast('s1');
+    });
+    await until(
+      () =>
+        seen?.view.range?.first === 's0' &&
+        seen.view.range.last === 's0' &&
+        seen.view.axes !== null,
+      'the range part way'
+    );
+    expect(seen!.view.range!.ends.map((each) => each.id)).toEqual(['s0']);
+    expect(seen!.view.range!.starts.map((each) => each.id)).toEqual(['s0']);
+    expect(seen!.view.partWay).toBe(true);
+    const op = await until(() => seen?.view.phase.kind === 'ready' && previewed(), 'the preview');
+    expect(op.source).toMatchObject({ first: 's0', last: 's0' });
+    expect(op.steps.map((entry) => entry.op.kind)).toEqual(['precrease']);
+    act(() => {
+      expect(seen!.primary()).toBe(true);
+    });
+    await until(() => steps().length === 4, 'the inserted repeat');
+    const inserted = steps().find((each) => !['s0', 's1', 's2'].includes(each.id))!;
+    expect(inserted).toMatchObject({ parent: 's1', op: { kind: 'repeat', steps: op.steps } });
+    expect(steps().find((each) => each.id === 's2')?.parent).toBe(inserted.id);
+    await until(() => session.store.getState().cursor === inserted.id, 'the cursor on it');
+    expect(session.store.getState().activePath).toEqual(['s0', 's1', inserted.id, 's2']);
+    expect(foldTools().store.getState().tool).toBe('valley');
+    // One step goes in, grouped: counted as an insert, never a branch.
+    expect(analytics.added).toEqual([
+      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', count: 1 }) }, 'insert'],
+    ]);
+  });
+
+  it('at a step before the path’s tip with no precrease before it, offers no range, says why, and adds nothing (fold-insert-step D7)', async () => {
+    // The corner fold first, a precrease after it: at the corner fold there is no precrease to repeat.
+    const folds: FoldSequenceDocument = {
       ...document,
       steps: [
-        ...document.steps,
-        {
-          id: 's2',
-          parent: 's1',
-          op: {
-            kind: 'precrease',
-            direction: 'valley',
-            line: {
-              via: 'free',
-              through: [
-                [0.25, 0],
-                [0.25, 1],
-              ],
-            },
-            moving: [0.1, 0.5],
-            seed: { scope: 'all' },
-          },
-        },
+        { id: 's0', parent: null, op: ops[1]! },
+        { id: 's1', parent: 's0', op: LATER_PRECREASE },
       ],
     };
     act(() => {
       useWorkspaceStore
         .getState()
         .installFoldSequences(
-          [{ document: longer, readOnlyRaw: null }],
-          withFoldCursor(initialFoldReaderState(longer.id), longer, 's1')
+          [{ document: folds, readOnlyRaw: null }],
+          withFoldCursor(initialFoldReaderState(folds.id), folds, 's0')
         );
     });
     await until(
       () =>
-        session.store.getState().cursor === 's1' &&
-        session.store.getState().activePath.length === 3 &&
+        session.store.getState().cursor === 's0' &&
+        session.store.getState().activePath.length === 2 &&
         selectFoldCursorNode(session.store.getState()).status === 'ok',
-      's1 on screen, s2 after it'
+      's0 on screen, s1 after it'
     );
-    await taken(MIDDLE);
-    await until(() => seen?.view.phase.kind === 'ready' && previewed(), 'the preview');
+    act(() => foldTools().store.setState({ tool: 'repeat' }));
+    await act(async () => root.render(<Probe />));
+    await until(() => seen?.view.phase.kind === 'unavailable', 'the window');
+    expect(seen!.view.phase).toEqual({ kind: 'unavailable', why: 'part-way' });
+    expect(seen!.view.range).toBeNull();
     act(() => {
-      expect(seen!.primary()).toBe(true);
+      expect(seen!.primary()).toBe(false);
     });
-    const steps = () => useWorkspaceStore.getState().foldSequences[0]!.document.steps;
-    await until(() => steps().length === 4, 'the added repeat');
-    const added = steps()[3]!;
-    expect(added).toMatchObject({ parent: 's1', op: { kind: 'repeat' } });
-    // The commit put the cursor on the repeat, the tip of its own path: read after it, it would say appended.
-    await until(() => session.store.getState().cursor === added.id, 'the repeat on screen');
-    expect(session.store.getState().activePath).toEqual(['s0', 's1', added.id]);
-    expect(analytics.added).toEqual([
-      ['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }, 'branch'],
-    ]);
+    await act(async () => settle(6));
+    expect(steps().map((each) => each.id)).toEqual(['s0', 's1']);
+    expect(analytics.added).toEqual([]);
   });
 
   it('says the step it adds folds 3D paper where its range raises the paper (R19, T1)', async () => {
@@ -952,7 +1017,6 @@ describe('the Repeat tool', () => {
     act(() => {
       expect(seen!.primary()).toBe(true);
     });
-    const steps = () => useWorkspaceStore.getState().foldSequences[0]!.document.steps;
     await until(() => steps().length === 3, 'the first repeat added');
     const first = steps()[2]!;
     await until(
@@ -1034,7 +1098,6 @@ describe('the Repeat tool', () => {
       return selectFoldCursorNode(session.store.getState()).state!.id;
     };
     await onScreen(repeated!, 'the replay');
-    const steps = () => useWorkspaceStore.getState().foldSequences[0]!.document.steps;
     const vertical = MIDDLE;
     const horizontal: FoldModelLine = { n: [0, 1], d: 0.5 };
     const axisOf = (line: FoldModelLine) =>

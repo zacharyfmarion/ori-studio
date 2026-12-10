@@ -711,12 +711,6 @@ export function FoldToolWindow({
                     {footer.aside.label}
                   </Button>
                 )}
-                {/* Where the crease goes: a row of its own above the pair, named but with no heading. */}
-                {footer.placement && (
-                  <div className={styles.aside} data-fold-placement="">
-                    <ChoiceControl choice={footer.placement} />
-                  </div>
-                )}
                 {footer.cancel && (
                   <FooterButton
                     button={footer.cancel}

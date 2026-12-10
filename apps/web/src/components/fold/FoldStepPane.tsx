@@ -118,7 +118,7 @@ export function FoldStepPane({
   startSide: FoldStartSide;
   /**
    * Set when the cursor is not at the active path's tip: where a step folded
-   * here goes — in before the next step, or on a new branch.
+   * here goes — in before the next step — or why it cannot be made here.
    */
   placement?: FoldPlacementNotice | null;
   /** What a broken step's notice offers — its delete, from the action catalog. */
@@ -126,10 +126,13 @@ export function FoldStepPane({
   /** How the step's folded picture spreads its layers (`useFoldStepSpread`); null for none to offer. */
   spread?: FoldStepSpreadControls | null;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
+  // A step that cannot be made here is a warning, as the tool window says it.
   const placementNotice = placement && (
-    <Notice>{foldPlacementSentence(t, placement, i18n.language)}</Notice>
+    <Notice tone={placement.kind === 'blocked' ? 'warning' : 'info'}>
+      {foldPlacementSentence(t, placement)}
+    </Notice>
   );
   const pendingSection = pending && <PendingFold pending={pending} />;
 

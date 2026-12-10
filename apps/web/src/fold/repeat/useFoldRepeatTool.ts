@@ -16,7 +16,13 @@ import {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
-import { foldAddedPlacement } from '../insert/foldInsertPlacement';
+import {
+  foldAddedPlacement,
+  foldPlacementOf,
+  foldRepeatsPartWay,
+} from '../insert/foldInsertPlacement';
+import { runFoldInsert } from '../insert/foldInsertRun';
+import { foldGoToLastStep } from '../insert/useFoldInsert';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
@@ -172,6 +178,13 @@ function spanOf(sheet: readonly (readonly [number, number])[] | undefined): numb
  * chooser; Enter adds the repeat: one numbered step, an entry per operation,
  * or a saved repeat updated in place.
  *
+ * At a step that is not the path's tip the repeat goes in before the next
+ * step (`implementation-plans/fold-insert-step.md`, D7), which only a repeat
+ * of precreases can: its range then holds precreases alone, it goes in as
+ * one numbered step, and the later steps fold again on top of it
+ * (`runFoldInsert`). With no precrease to repeat, the window says so, with
+ * Go to last step.
+ *
  * An axis may be drawn on either pane with the line modes (`repeatDrawn`):
  * taken when it is one of the verified axes, and refused when it is not, the
  * nearest axis offered in its place. `index` is what the folded pane picks
@@ -193,9 +206,18 @@ export function useFoldRepeatTool(
     active ? (snapshot.sequence?.id ?? null) : null
   );
   const readOnly = session.readOnly || session.cursor.status === 'locked';
+  // A rebuild runs from the saved repeat's parent: elsewhere it is let go, and the tool adds a step.
+  const rebuild = tools.rebuild?.tool === 'repeat' ? tools.rebuild : null;
+  const rebuilding = rebuild !== null && rebuild.parent === cursorId;
+  // Anywhere but the path's tip the repeat goes in before the next step, which only a repeat of
+  // precreases can (D7): its range holds precreases alone, and it goes in as one step. A rebuild
+  // replaces the saved step it rebuilds, whatever follows it.
+  const partWay = active && !rebuilding && cursor < entries.length - 1;
+  const individual = tools.repeatIndividual && !partWay;
   const range = useMemo(
-    () => (active ? repeatRange(entries, cursor, tools.repeatFirst, tools.repeatLast) : null),
-    [active, entries, cursor, tools.repeatFirst, tools.repeatLast]
+    () =>
+      active ? repeatRange(entries, cursor, tools.repeatFirst, tools.repeatLast, partWay) : null,
+    [active, entries, cursor, tools.repeatFirst, tools.repeatLast, partWay]
   );
   const parent = active ? (entries[cursor]?.session ?? null) : null;
   // The paper it folds, as its step added and its refusals say it (R19): read by the effects through the ref.
@@ -206,9 +228,6 @@ export function useFoldRepeatTool(
   });
   const base = range?.baseline.session.state ?? null;
   const baseKey = base ? `${base.generation}:${base.id}` : null;
-  // A rebuild runs from the saved repeat's parent: elsewhere it is let go, and the tool adds a step.
-  const rebuild = tools.rebuild?.tool === 'repeat' ? tools.rebuild : null;
-  const rebuilding = rebuild !== null && rebuild.parent === cursorId;
   useEffect(() => {
     if (active && rebuild && rebuild.parent !== cursorId) foldTools().dropRebuild();
   }, [active, rebuild, cursorId]);
@@ -666,6 +685,10 @@ export function useFoldRepeatTool(
     }
   };
 
+  /** Where a commit of `op` goes from the step on screen, as the session and the tools stand now. */
+  const placementNow = (op: FoldRepeatOp) =>
+    foldPlacementOf(foldSession().store.getState(), foldTools().store.getState(), op);
+
   const commit = async () => {
     if (busy || error || result?.status !== 'ready' || !range || !cursorId || !parent?.path) return;
     const op = result.op;
@@ -680,8 +703,10 @@ export function useFoldRepeatTool(
     const pending = now.pending;
     if (pending.status !== 'landed' || canonicalJson(pending.request.op) !== canonicalJson(op))
       return;
-    const individual = tools.repeatIndividual;
-    // Where the repeat goes on the path, read before the commit moves the cursor onto it.
+    // Where the repeat goes on the path, read before the commit moves the cursor onto it: after the
+    // tip; in before the next step, for a repeat of precreases (D7); or nowhere, which the window says.
+    const placed = placementNow(op).placement;
+    if (placed === 'blocked') return;
     const placement = foldAddedPlacement(now);
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
     const source: RepeatAxisSource =
@@ -694,6 +719,23 @@ export function useFoldRepeatTool(
       done = useWorkspaceStore
         .getState()
         .updateFoldRepeat(rebuild.id, rebuild.expected, op, op.steps.at(-1)!.expect, loadId);
+    } else if (placed === 'insert') {
+      // The later steps fold again on top of it, and the session asks before it writes when one
+      // of them folds otherwise (D3). Cancelled, the preview stays, as a fold's insert leaves it.
+      const outcome = await runFoldInsert(
+        {
+          store: foldSession().store,
+          insertStep: (step, choices) => session.insertStep(step, choices),
+          cancelInsert: () => session.cancelInsert(),
+        },
+        foldTools().store,
+        op
+      );
+      if (outcome.status === 'cancelled') {
+        setBusy(false);
+        return;
+      }
+      done = outcome.status === 'inserted';
     } else if (individual) {
       done = useWorkspaceStore.getState().commitFoldSteps(cursorId, op.steps, loadId) !== null;
     } else {
@@ -751,8 +793,15 @@ export function useFoldRepeatTool(
 
   const choosing = result?.status === 'choice' && choice !== null;
   let phase: FoldRepeatPhase;
-  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : 'waiting' };
-  else if (axes === undefined) phase = { kind: 'loading' };
+  if (!range) {
+    // Part way, no precrease to repeat: the window says why, with Go to last step.
+    const noPrecrease =
+      partWay && !foldRepeatsPartWay(entries.slice(1, cursor + 1).map((entry) => entry.node?.op));
+    phase = {
+      kind: 'unavailable',
+      why: cursor < 1 ? 'sheet' : noPrecrease ? 'part-way' : 'waiting',
+    };
+  } else if (axes === undefined) phase = { kind: 'loading' };
   else if (axes === null) phase = { kind: 'failed', stop: UNAVAILABLE };
   else if (axes.length === 0) phase = { kind: 'failed', stop: NO_AXIS };
   else if (searching || due) phase = { kind: 'preparing' };
@@ -828,8 +877,9 @@ export function useFoldRepeatTool(
       axis,
       hovered,
       side: shown >= 0 && axes?.[shown] ? axes[shown]!.side : null,
-      individual: tools.repeatIndividual,
+      individual,
       rebuilding,
+      partWay,
       phase,
       drawing,
       drawn: refused
@@ -849,6 +899,7 @@ export function useFoldRepeatTool(
       stepOrder: (delta) => void stepChoice(delta),
       acceptOrder: acceptChoice,
       backFromOrder,
+      toLastStep: foldGoToLastStep,
     },
     step,
     marks:
@@ -888,6 +939,8 @@ export function useFoldRepeatTool(
         return true;
       }
       if (result?.status === 'ready') {
+        // Nowhere to add it from the step on screen (D7): Enter adds nothing, and the window says why.
+        if (placementNow(result.op).placement === 'blocked') return false;
         void commit();
         return true;
       }

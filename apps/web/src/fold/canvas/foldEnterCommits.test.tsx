@@ -514,16 +514,26 @@ describe('Enter and Escape with a precrease going in before the next step', () =
     useWorkspaceStore.getState().setFoldInsertBusy(false);
   });
 
-  it('commits it through insertStep with Insert chosen, and through commitStep with New branch', () => {
+  it('commits it through insertStep, never through commitStep (D7)', () => {
     render(landed(PRECREASE));
     focus(null);
     expect(enter().defaultPrevented).toBe(true);
     expect(session.insertStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
     expect(commitStep).not.toHaveBeenCalled();
-    act(() => tools.setInsertPlacement('branch'));
-    expect(enter().defaultPrevented).toBe(true);
-    expect(commitStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
-    expect(session.insertStep).toHaveBeenCalledOnce();
+  });
+
+  it('adds nothing for a fold that cannot go in part way: neither Enter nor the commit, nor waits to (D7)', () => {
+    tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'valley' });
+    const VALLEY_HERE = FOLDS[0]!.op;
+    // Landed, and still landing: neither commits, nor queues a commit for later.
+    for (const preview of [landed(VALLEY_HERE), landed(VALLEY_HERE, null, { landing: true })]) {
+      render(preview);
+      focus(null);
+      enter();
+      act(() => button('Valley fold').click());
+    }
+    expect(commitStep).not.toHaveBeenCalled();
+    expect(session.insertStep).not.toHaveBeenCalled();
   });
 
   it('takes Enter and commits nothing while an insert is under way', () => {

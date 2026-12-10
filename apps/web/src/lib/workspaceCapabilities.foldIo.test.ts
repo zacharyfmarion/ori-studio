@@ -121,6 +121,27 @@ describe('Fold’s imports and hand-offs as capabilities', () => {
     expect(folded['fold.import-cp'].enabled).toBe(true);
   });
 
+  it('import nothing at a step that is not the path’s tip, and say why (fold-insert-step D7)', () => {
+    const partWay = capabilities({
+      foldSequence: { stepCount: 2, readOnly: false, pageAtCursor: true, atTip: false },
+      hasFoldStartingFigure: true,
+    });
+    for (const id of [...IMPORTS, 'fold.start-from-edit-folded-figure'] as const)
+      expect(partWay[id], id).toMatchObject({
+        visible: true,
+        enabled: false,
+        reason: 'Go to the last step to import: only a precrease can go in part way through',
+      });
+    // Taking the sequence out adds no step: it is there to take from any step.
+    for (const id of OUT) expect(partWay[id].enabled, id).toBe(true);
+    const atTip = capabilities({
+      foldSequence: { stepCount: 2, readOnly: false, pageAtCursor: true, atTip: true },
+      hasFoldStartingFigure: true,
+    });
+    for (const id of [...IMPORTS, 'fold.start-from-edit-folded-figure'] as const)
+      expect(atTip[id].enabled, id).toBe(true);
+  });
+
   it('start from Edit’s folded figure only when Edit has one', () => {
     expect(capabilities({})['fold.start-from-edit-folded-figure']).toMatchObject({
       enabled: false,

@@ -344,8 +344,8 @@
     "placement": {
       "afterSheet": "Ajoute une étape après la feuille à plat, son état plié calculé à partir des plis.",
       "afterStep": "Ajoute une étape après l’étape {{number}}, son état plié calculé à partir des plis.",
-      "branch": "Elle commence une nouvelle branche.",
       "empty": "Commence la séquence sur la feuille du patron de plis, pliée selon ses plis. Utilisez-le quand un état ne peut pas être atteint pli après pli.",
+      "notAtTip": "Un patron de plis s’ajoute après la dernière étape, jamais en cours de séquence : allez à la dernière étape pour en importer un.",
       "sheet": "Prend le contour du motif comme feuille de départ de la séquence : toute forme convexe de 3 à 8 côtés. Ses plis ne sont pas importés ; utilisez Importer un CP pour plier à partir d’eux.",
       "sheetStartsOver_one": "La séquence recommence : son {{count}} pas est effacé. Annuler le rétablit.",
       "sheetStartsOver_many": "La séquence recommence : ses {{count}} pas sont effacés. Annuler les rétablit.",
@@ -414,6 +414,10 @@
       "noState": {
         "text": "L’étape affichée n’a pas d’état plié\u00a0: rien ne peut être ajouté après. Allez à une étape qui se plie.",
         "title": "Cette étape ne se plie pas"
+      },
+      "notAtTip": {
+        "text": "Seul un prépliage peut s’insérer en cours de séquence. Allez à la dernière étape pour importer un patron de plis.",
+        "title": "Pas à la dernière étape"
       },
       "notFlat": {
         "text": "Plié selon ses montagnes et ses vallées, le patron ne se pose pas à plat.",

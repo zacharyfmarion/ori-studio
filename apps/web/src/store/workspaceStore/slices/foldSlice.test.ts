@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { initialFoldReaderState } from '../../../fold/document/foldReaderState';
-import { valleyAt, writtenSequence } from '../../../fold/document/foldSequence.fixtures';
+import { initialFoldReaderState, withFoldCursor } from '../../../fold/document/foldReaderState';
+import { step, valleyAt, writtenSequence } from '../../../fold/document/foldSequence.fixtures';
 import {
   FOLD_SEQUENCE_FORMAT_VERSION,
   isLockedStep,
@@ -110,16 +110,28 @@ describe('the Fold slice', () => {
     expect(state().foldHistory.past).toHaveLength(past + 1);
   });
 
-  it('makes a branch when a step is committed where one already follows, and follows it', () => {
+  it('makes no branch: a step committed where one already follows records nothing (fold-insert-step D7)', () => {
     const { a, b } = foldTwo();
-    const c = state().commitFoldStep(valley(a, 0.75))!;
+    const past = state().foldHistory.past.length;
+    expect(state().commitFoldStep(valley(a, 0.75))).toBeNull();
+    // Nor after the sheet of a sequence that has steps.
+    expect(state().commitFoldStep(valley(null, 0.75))).toBeNull();
+    // An undo, then a redo while a step folds from where the undo left the reader: the redo's step
+    // is back after it, so the step that folded makes no branch beside it.
+    state().undoFold();
+    expect(cursor()).toBe(a);
+    state().redoFold();
+    expect(state().commitFoldStep(valley(a, 0.75))).toBeNull();
 
     expect(shown().steps.map((node) => [node.id, node.parent])).toEqual([
       [a, null],
       [b, a],
-      [c, a],
     ]);
-    expect(state().foldReader).toMatchObject({ cursor: c, activeChild: { '': a, [a]: c } });
+    expect(state().foldHistory.past).toHaveLength(past);
+    expect(cursor()).toBe(b);
+    // At the tip, a step is appended as ever.
+    const c = state().commitFoldStep(valley(b, 0.75))!;
+    expect(state().foldReader).toMatchObject({ cursor: c });
   });
 
   it('treats where the reader is as neither history nor unsaved work', () => {
@@ -338,16 +350,14 @@ describe('the Fold slice', () => {
   });
 
   it('drops a step folded against sequences that have since been replaced', () => {
-    foldTwo();
+    const { b } = foldTwo();
     const loadId = state().foldLoadId;
     state().installFoldSequences(state().foldSequences, state().foldReader);
 
-    expect(state().commitFoldStep(valley(null, 0.9), { loadId })).toBeNull();
+    expect(state().commitFoldStep(valley(b, 0.9), { loadId })).toBeNull();
     expect(state().setFoldStepSpread(stepIds()[0], 'off', { loadId })).toBe(false);
     expect(stepIds()).toHaveLength(2);
-    expect(
-      state().commitFoldStep(valley(null, 0.9), { loadId: state().foldLoadId })
-    ).not.toBeNull();
+    expect(state().commitFoldStep(valley(b, 0.9), { loadId: state().foldLoadId })).not.toBeNull();
   });
 
   it('commits only a step the project file keeps: one along a tool’s model-frame line is refused, recording nothing', () => {
@@ -468,8 +478,14 @@ describe('the Fold slice', () => {
     expect(write(insertAfter(a, b), new Map(), loadId)).toBeNull();
     expect(recorded()).toEqual(before);
 
-    // A newer branch at a is a's active child now: an insert after a goes before it, not b.
-    const c = state().commitFoldStep(valley(a, 0.75))!;
+    // A newer branch at a, as a file may hold one, is a's active child now: an insert after a goes
+    // before it, not b. (No commit makes one any more, D7.)
+    const c = 'fstep-c';
+    const branched = { ...shown(), steps: [...shown().steps, step(c, a, valleyAt(0.75))] };
+    state().installFoldSequences(
+      [{ document: branched, readOnlyRaw: null }],
+      withFoldCursor(initialFoldReaderState(branched.id), branched, c)
+    );
     expect(state().moveFoldCursor(a)).toBe(true);
     before = recorded();
     expect(write(insertAfter(a, b))).toBeNull();
