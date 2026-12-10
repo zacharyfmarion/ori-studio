@@ -113,6 +113,7 @@ export type {
   PaperExportStyleName,
   PaperExportSurface,
   PaperOverrideSurface,
+  PaperStyleSurface,
   PaperPresetExportSource,
   PaperPresetName,
   PaperPresetUnsavedChoice,
@@ -194,6 +195,7 @@ export {
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export { trackDesktopDownload } from './trackDesktopDownload';
+export { trackPaperStyleSettingsOpened } from './trackPaperStyle';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
 export {
   trackFoldChoiceOffered,

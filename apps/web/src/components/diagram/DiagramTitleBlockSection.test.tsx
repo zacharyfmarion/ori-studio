@@ -15,7 +15,7 @@ import { titleBlockInksOf } from '../../diagram/pages/composeDiagramPage';
 import { COLOR_PICK_SETTLE_MS } from '../../diagram/pages/useSettledColorPick';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
-import { DiagramTitleBlockRows } from './DiagramTitleBlockRows';
+import { DiagramTitleBlockSection } from './DiagramTitleBlockSection';
 
 const analytics = vi.hoisted(() => ({ trackDiagramPageSetupChanged: vi.fn() }));
 vi.mock('../../analytics', async (importOriginal) => ({
@@ -222,12 +222,12 @@ const render = () =>
   act(() =>
     root?.render(
       <TooltipProvider>
-        <DiagramTitleBlockRows />
+        <DiagramTitleBlockSection />
       </TooltipProvider>
     )
   );
 
-describe('DiagramTitleBlockRows', () => {
+describe('DiagramTitleBlockSection', () => {
   it('turns the block on at today’s height with a new diagram’s subtitle and credits, one undo step and one count (Zach, 2026-10-15)', () => {
     // A diagram saved without the block, as Zach's crane was: the legacy 0.27 share, and nothing said of its words.
     install();
@@ -337,11 +337,13 @@ describe('DiagramTitleBlockRows', () => {
     );
   });
 
-  it('reads as the block does, a step in under its toggle: subtitle, credits, description, then the model and the pattern with their sizes', () => {
+  it('reads as the block does, under its switch in the header: subtitle, credits, description, then the model and the pattern with their sizes', () => {
     install({ titleBlock: ON }, false, undefined, CREDITED);
     render();
     const names = [
-      ...host!.querySelectorAll('[data-field-label], label, [role="group"][aria-labelledby]'),
+      ...host!.querySelectorAll(
+        '[data-section-title], [data-field-label], label, [role="group"][aria-labelledby]'
+      ),
     ].map((each) =>
       each.getAttribute('role') === 'group'
         ? document.getElementById(each.getAttribute('aria-labelledby')!)!.textContent
@@ -358,8 +360,9 @@ describe('DiagramTitleBlockRows', () => {
       'Crease pattern',
       'Crease pattern size',
     ]);
-    const nested = (element: Element) => element.closest('[data-nested]') !== null;
-    expect(nested(toggle())).toBe(false);
+    // The switch is the section's, in its header; the rows line up with every other row's (no step in).
+    expect(toggle().closest('[data-section-body]')).toBeNull();
+    expect(toggle().closest('[data-collapsible-section]')).not.toBeNull();
     for (const each of [
       textField('Subtitle')!,
       swatch('Band color')!,
@@ -370,8 +373,23 @@ describe('DiagramTitleBlockRows', () => {
       select('Crease pattern')!,
       slider('Crease pattern size')!,
     ]) {
-      expect(nested(each)).toBe(true);
+      expect(each.closest('[data-nested]')).toBeNull();
     }
+  });
+
+  it('is its header alone while off, its help beside the title', () => {
+    install({ titleBlock: { ...ON, enabled: false } });
+    render();
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(host!.querySelector('[data-section-body]')).toBeNull();
+    expect(textField('Subtitle')).toBeNull();
+    const help = host!.querySelector('[data-collapsible-section] [data-field-help]');
+    expect(help?.getAttribute('aria-label')).toBe(
+      'The title and its credits, the crease pattern and the finished model, at the top of the first page.'
+    );
+    act(() => toggle().click());
+    expect(state().diagram?.page.titleBlock.enabled).toBe(true);
+    expect(textField('Subtitle')).not.toBeNull();
   });
 
   it('offers the steps with a picture for the model and each linked pattern once, each select naming what Auto finds', () => {

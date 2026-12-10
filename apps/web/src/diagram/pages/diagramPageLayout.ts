@@ -89,6 +89,7 @@ import {
   flowLane,
   flowPagePlan,
   handoverHeight,
+  handsLaneOn,
   laneStretch,
   pageSide,
   rowRightToLeft,
@@ -656,7 +657,8 @@ export interface DiagramPagesLayout {
  * inside its margins — the one cell every flow step finds its reference scale
  * in, whatever page it is on. A flow page's own rows are its plan's
  * (`pagePlan.ts`, {@link paginate}), which hold its own number of steps, odd
- * on a left page that hands over at its spine; no picture's size reads them.
+ * on a page that hands the lane on ({@link handsLaneOn}); no picture's size
+ * reads them.
  *
  * Read from the setup alone, never the title, and never less the header and
  * the footer: typing a title or turning page numbers on never re-cuts a page
@@ -1309,7 +1311,7 @@ export function layoutDiagramPages(
   // A grid page is cut into its plan's cells. Every flow step finds its
   // reference scale in one cell, the diagram's ({@link pageGrid}), never its
   // own page's: a page's own rows turn on its side, its spine, its own count
-  // and the odd rows a left page that hands over takes, which a picture's size
+  // and the odd rows a page that hands the lane on takes, which a picture's size
   // must not (`diagram-flow-packing.md`, Reference size).
   const referenceCut = flow ? cutInto(pageGrid(setup)) : null;
   const cuts = planned.map((page): PageCut => ({
@@ -2200,7 +2202,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
           layoutCount: page.layoutCount,
           area: pageArea,
           up: plan.up,
-          handsOver: plan.exit === 'spine',
+          handsOver: handsLaneOn(plan),
           settings: setup,
           kPrev,
         };

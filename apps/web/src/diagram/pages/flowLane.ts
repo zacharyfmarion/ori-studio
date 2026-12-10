@@ -25,7 +25,9 @@
  *   the next page starts at its own top: the lane comes round the leaf's edge
  *   at the height it left at (Zach's crane, 2026-10-14: "the end of the ribbon
  *   on the 2nd page and the start of the ribbon on the 3rd don't line up"),
- *   which {@link handoverHeight} chooses as it does over the spine;
+ *   which {@link handoverHeight} chooses as it does over the spine. So a right
+ *   page with a page after it ends its last row at its outer edge, and takes an
+ *   odd number of bands too ({@link handsLaneOn});
  * - on the diagram's last page it ends just past its last step.
  *
  * **The curve** (Zach, 2026-10-14, choosing "(b4)" of the turns prototyped on
@@ -145,6 +147,19 @@ export function flowPagePlan(
   // A left page handing over ends at its spine: its bottom row reads left to right.
   const firstRightToLeft = exit === 'spine' && rows % 2 === 0;
   return { side, up: entry === 'spine', firstRightToLeft, entry, exit };
+}
+
+/**
+ * Whether the lane leaves a page in a spread for the page after it: over the
+ * spine from a left page, round the leaf's edge from a right page. Either way
+ * it leaves at the page's right edge, and its first band reads left to right
+ * (from step 1 at the top left, in from the outer edge, or in over the
+ * spine), so the page takes an odd number of bands, its last reading on to
+ * that edge (`flowPacking.ts`). With an even number a right page's last band
+ * would end at the spine, the lane stopping short of the page turn.
+ */
+export function handsLaneOn(plan: Pick<FlowPagePlan, 'exit'>): boolean {
+  return plan.exit === 'spine' || plan.exit === 'turn';
 }
 
 /** Whether a page's `row`th row in reading order reads right to left. */

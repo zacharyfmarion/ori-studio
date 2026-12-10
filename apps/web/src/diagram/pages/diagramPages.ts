@@ -44,7 +44,8 @@ import {
   type TextSetter,
 } from './diagramPageLayout';
 import { fontTextSetter } from './fontTextSetter';
-import { uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
+import { textUsesHanStyle } from '../fonts/fontScripts';
+import { UPLOAD_HAN_KEY, uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
 import {
   layoutPicture,
   measureKey,
@@ -544,6 +545,28 @@ export function diagramFontTexts(document: DiagramDocument): DiagramFontText[] {
         : { text, weight: face.weight, cjk: face.key }
     ),
   ];
+}
+
+/** `diagramUsesHanStyle` per document: the Page pane asks on every change to the store. */
+const usesHanStyle = new WeakMap<DiagramDocument, boolean>();
+
+/**
+ * Whether the diagram's Han style sets any of its text: a text with CJK
+ * characters and no kana or Hangul to say which language they are
+ * (`textUsesHanStyle`), or a label's or an upload's run stored in the style
+ * (`UPLOAD_HAN_KEY`). The Page pane offers the style only then: anywhere else it
+ * changes nothing. Read off the texts the font loader reads, with the diagram
+ * set in the style runs are stored in, so that a run's face says whether the
+ * style sets it.
+ */
+export function diagramUsesHanStyle(document: DiagramDocument): boolean {
+  const known = usesHanStyle.get(document);
+  if (known !== undefined) return known;
+  const uses = diagramFontTexts({ ...document, hanStyle: UPLOAD_HAN_KEY }).some(({ text, cjk }) =>
+    cjk === undefined ? textUsesHanStyle(text) : cjk === UPLOAD_HAN_KEY
+  );
+  usesHanStyle.set(document, uses);
+  return uses;
 }
 
 /** The title block's words at their weights: the subtitle and the labels bold, the values and the note regular. */
