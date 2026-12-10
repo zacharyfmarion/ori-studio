@@ -53,7 +53,7 @@ starts by digesting every step from scratch, so one replay hashes
 - [x] Tests: values unchanged; chained equals whole-path for every node of a
       branching tree; an ancestor rewritten in place or a new paper re-hashes;
       each step's key is hashed once however many paths run through it
-- [ ] Before/after on the user's file: digest passes, entering Fold, Rotate,
+- [x] Before/after on the user's file: digest passes, entering Fold, Rotate,
       undo, redo
-- [ ] Lint, typecheck, relevant tests
-- [ ] Draft PR with the perf results
+- [x] Lint, typecheck, relevant tests
+- [x] Draft PR with the perf results
