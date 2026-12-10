@@ -260,6 +260,8 @@ npm run dev:desktop
 The first run compiles every Rust engine to WebAssembly and takes a few minutes.
 
 ### Run the web app in Docker
+WARNING: Pick either this local setup or the one above for the web app. Don't try
+         to do both at the same time.
 
 If you would rather not install the prerequisites, Docker with Compose can run
 the web app instead (<http://localhost:5173>). Use the wrapper script rather
