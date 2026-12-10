@@ -8,20 +8,25 @@ import { picking, raised, RADII } from '../canvas/placed/foldPlacedPicks.fixture
 import { canonicalJson } from '../document/foldDigest';
 import { rebaseFoldSteps, type FoldRebaseNode } from '../document/foldRebase';
 import { withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
-import { createFoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
+import {
+  createFoldReplayer,
+  type FoldNodeReplay,
+  type FoldReplayProgress,
+} from '../document/foldReplay';
 import {
   foldStepLandsAtTurnView,
   isLockedStep,
   type FoldChoices,
   type FoldOp,
   type FoldSequenceDocument,
+  type FoldStep,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
 import { foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
 import { foldStepTree, subtreeIds } from '../document/foldStepTree';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
-import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
 import { buildFoldStep } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
@@ -118,12 +123,51 @@ async function placedPrecrease(
 
 const said = foldReplaySaid;
 
-/** The pins a replay refuses when the walk recorded them wrong: never one of these. */
-const PIN_REFUSALS = new Set([
-  'return_source_changed',
-  'repeat_parent_changed',
-  'repeat_step_changed',
-]);
+/** What a replay refuses an Unfold to step with when the walk recorded its source wrong. */
+const RETURN_PIN_REFUSAL = 'return_source_changed';
+
+/**
+ * What the engine refuses a Repeat with when the walk recorded its pins
+ * wrong: its parent's state, or an entry's. The replay keeps only the
+ * refusal's code, `repeat_failed`, for every way a Repeat fails; which one it
+ * was is the refusal's `reason` (`repeatExecution.ts`), so it is asked of the
+ * engine.
+ */
+const REPEAT_PIN_REASONS = new Set(['repeat_parent_changed', 'repeat_step_changed']);
+
+/** The pin the engine refuses Repeat `step` on, folded from `parent`: null when it lands, or fails some other way. */
+function refusedRepeatPin(
+  engine: FlatFoldEngineCalls,
+  parent: number,
+  step: FoldStep
+): string | null {
+  const answer = engine.step(parent, step.op, step.choices);
+  if (answer.status === 'ok') {
+    engine.release([answer.state]);
+    return null;
+  }
+  if (answer.refusal.code !== 'repeat_failed') return null;
+  const { reason } = answer.refusal;
+  return typeof reason === 'string' && REPEAT_PIN_REASONS.has(reason) ? reason : null;
+}
+
+/** Step `id` of `document` as a Repeat, and the state its parent landed in `replay`; null for any other step. */
+function repeatAt(
+  document: FoldSequenceDocument,
+  replay: FoldReplayProgress<number>,
+  id: string
+): { step: FoldStep; parent: number } | null {
+  const step = document.steps.find((each) => each.id === id);
+  if (!step || isLockedStep(step) || step.op.kind !== 'repeat') return null;
+  const parent = step.parent === null ? replay.sheet.state : replay.steps.get(step.parent)?.state;
+  return parent == null ? null : { step, parent };
+}
+
+/** Whether `replay` says step `id` broke itself as a Repeat breaks, not from a break above it. */
+const brokeAsRepeat = (replay: FoldNodeReplay<number> | undefined, id: string) =>
+  replay?.status === 'broken' &&
+  replay.refusal?.at === id &&
+  replay.refusal.code === 'repeat_failed';
 
 interface Inserted {
   nodes: ReadonlyMap<string, FoldRebaseNode<number>>;
@@ -200,8 +244,21 @@ async function insert(
       );
   }
   for (const [id, replay] of now.steps) {
-    if (replay.refusal && PIN_REFUSALS.has(replay.refusal.code))
-      mismatches.push(`${id} (${kindOf(id)}) refuses its pins: ${replay.refusal.code}`);
+    if (replay.refusal?.code === RETURN_PIN_REFUSAL)
+      mismatches.push(`${id} (${kindOf(id)}) refuses its pins: ${RETURN_PIN_REFUSAL}`);
+  }
+  // A Repeat under X that refuses a pin — the walk's or, where the walk kept the stored op,
+  // the one it was saved with — unless it refused one before the insert too.
+  for (const [id, node] of result.nodes) {
+    if (!brokeAsRepeat(now.steps.get(id), id)) continue;
+    const repeat = repeatAt(written.document, now, id);
+    const pin = repeat && refusedRepeatPin(e.flat, repeat.parent, repeat.step);
+    if (!pin) continue;
+    const was = brokeAsRepeat(old.steps.get(id), id) ? repeatAt(document, old, id) : null;
+    if (was && refusedRepeatPin(e.flat, was.parent, was.step)) continue;
+    mismatches.push(
+      `${id} (repeat, ${node.outcome}${node.code ? ` ${node.code}` : ''}) refuses its pins: ${pin}`
+    );
   }
 
   replayer.clear();
@@ -266,7 +323,18 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
       ],
       seed: 'top-flap',
     });
-    expect(through.mismatches, 'after fstep-rbd-6').toEqual([]);
+    // Here the Repeat cannot be built again, which is the preparation's limit, not the walk's:
+    // it folds the first kite crease's mirror on paper X has already creased, where the edge
+    // that crease is located from no longer lies on one face, and refuses it at its first
+    // source step. The walk keeps the Repeat as saved and says why; saved on the old parent,
+    // it refuses that parent's pin. The one pin refused in these tests, and on purpose.
+    expect(through.nodes.get('fstep-rbd-9')).toMatchObject({
+      outcome: 'broken',
+      code: 'segment_not_on_a_face',
+    });
+    expect(through.mismatches, 'after fstep-rbd-6').toEqual([
+      'fstep-rbd-9 (repeat, broken segment_not_on_a_face) refuses its pins: repeat_parent_changed',
+    ]);
     const kite = (steps: FoldSequenceDocument['steps']) =>
       canonicalJson(steps.find((step) => step.id === 'fstep-rbd-7'));
     expect(kite(through.written.steps)).not.toBe(kite(document.steps));
@@ -286,6 +354,34 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     expect(repeat?.rebuilt).toBe(true);
     expect(repeat?.replay.status).toBe('ok');
     expect(inside.now.steps.get('fstep-rbd-9')?.status).toBe('ok');
+  }, 120_000);
+
+  it('sees a Repeat that refuses the pins the walk wrote, which the replay names only repeat_failed', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-regressions/repeat-after-repeat.osf');
+    const old = await replayed(e.port, document, reader);
+    const sheet = old.sheet.fingerprint;
+    if (sheet === null) throw new Error('the sheet did not land');
+    // The Repeat recorded as if it folded from the sheet: the engine refuses its parent's pin.
+    const misrecorded: FoldRebaseInProcess = {
+      ...e.port,
+      recordRepeat: async (input) => {
+        const recorded = await e.port.recordRepeat(input);
+        return recorded.status === 'ok'
+          ? { ...recorded, op: { ...recorded.op, parentState: sheet } }
+          : recorded;
+      },
+    };
+    const inserted = await insertedAt(
+      { ...e, port: misrecorded },
+      document,
+      reader,
+      old,
+      FOLD_INSERT_AFTER_SHEET
+    );
+    expect(inserted.mismatches).toEqual([
+      expect.stringMatching(/refuses its pins: repeat_parent_changed$/),
+    ]);
   }, 120_000);
 
   it('predicts every step of fold-examples/raise-flap-3d.osf, after the sheet and on the raised model', async () => {
