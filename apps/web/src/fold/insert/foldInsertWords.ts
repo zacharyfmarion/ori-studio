@@ -1,0 +1,104 @@
+/**
+ * The words of an insert in the tool window
+ * (`implementation-plans/fold-insert-step.md`, "Interaction"): the commit
+ * button's while the later steps fold again, the review's sentences when one
+ * of them does not fold as it did, and the button that inserts anyway.
+ *
+ * Step numbers are the steps' as they will be once the insert is written.
+ * One step or several is said by how many there are, not by the plural form
+ * of a count (Russian's "one" is 21 too), as the Diagram's step lists are.
+ *
+ * Pure: words in, words out. Literal `t()` calls, so the extractor sees each key.
+ */
+import type { TFunction } from 'i18next';
+import { formatStepRuns } from '../../lib/stepNumberList';
+import type { FoldRebaseReport } from '../document/foldRebase';
+
+/** The commit button while an insert folds the later steps again: "Refolding 3 of 19". */
+export function foldRefoldingLabel(t: TFunction, done: number, total: number): string {
+  return t('tools:fold.window.refolding', 'Refolding {{done}} of {{total}}', { done, total });
+}
+
+/** The review's commit button: the insert written as it is, its later steps left to fix. */
+export function foldInsertAnywayLabel(t: TFunction): string {
+  return t('tools:fold.window.insertAnyway', 'Insert anyway');
+}
+
+export interface FoldInsertReviewInput {
+  report: FoldRebaseReport;
+  /**
+   * The number a step is shown with once the insert is written; null for a
+   * turn, which has none and is left out of what is said.
+   */
+  numberOf: (id: string) => number | null;
+  /** The language step runs are listed in (`formatStepRuns`). */
+  language: string;
+}
+
+/**
+ * What the review says, a sentence for each thing that changed, in this
+ * order: the step on the path that no longer folds, those that fold
+ * differently, the Import CP the crease stops at, and the other branches.
+ */
+export function foldInsertReviewSentences(
+  t: TFunction,
+  { report, numberOf, language }: FoldInsertReviewInput
+): string[] {
+  const { path, offPath } = report;
+  const sentences: string[] = [];
+  const broken = path.broken ? numberOf(path.broken.id) : null;
+  if (path.broken && broken !== null) sentences.push(brokenSentence(t, broken, path.broken.after));
+  const differs = path.differs.flatMap((id) => numberOf(id) ?? []);
+  if (differs.length > 0) sentences.push(differsSentence(t, differs, language));
+  const stops = path.stopsAt ? numberOf(path.stopsAt) : null;
+  if (stops !== null) {
+    sentences.push(
+      t(
+        'tools:fold.insert.stops',
+        'The crease stops at step {{step}}, which imports a crease pattern.',
+        { step: stops }
+      )
+    );
+  }
+  // A branch with a step that breaks and one that differs is counted under
+  // both: the larger count never says more branches change than do.
+  const branches = Math.max(offPath.brokenBranches, offPath.differsBranches);
+  if (branches > 0) {
+    sentences.push(
+      t('tools:fold.insert.offPath', 'Steps on {{count}} other branches change too.', {
+        count: branches,
+        defaultValue_one: 'Steps on another branch change too.',
+      })
+    );
+  }
+  return sentences;
+}
+
+/** The step that no longer folds, and how many after it cannot be shown; with none after it, the first sentence alone. */
+function brokenSentence(t: TFunction, step: number, after: number): string {
+  if (after === 0) {
+    return t('tools:fold.insert.brokenLast', 'Step {{step}} no longer folds with this crease.', {
+      step,
+    });
+  }
+  return t(
+    'tools:fold.insert.broken',
+    'Step {{step}} no longer folds with this crease. The {{count}} steps after it can’t be shown.',
+    {
+      step,
+      count: after,
+      defaultValue_one:
+        'Step {{step}} no longer folds with this crease. The step after it can’t be shown.',
+    }
+  );
+}
+
+function differsSentence(t: TFunction, numbers: readonly number[], language: string): string {
+  return numbers.length === 1
+    ? t('tools:fold.insert.differsStep', 'Step {{step}} folds differently with this crease.', {
+        step: numbers[0],
+      })
+    : t('tools:fold.insert.differs', 'Steps {{steps}} fold differently with this crease.', {
+        steps: formatStepRuns(numbers, language),
+      });
+}
