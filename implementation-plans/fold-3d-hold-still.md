@@ -122,6 +122,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
   - Reset view goes to the default view (L9), or the turn view (L28).
   - The shortcut labels stages 1–4 translated stay translated (`shortcutLabels.ts`); Home's says "Top View" (`tools:fold.keys.topView`).
   - One concept, one icon, as stages 1–4 kept it: every Top view and View From Above wears the Pose's own mark, `ArrowDownToDot` (`DiagramLinkedPoseControls.tsx:40`). So a Fold step's Pose is main's again, label and mark, and Fold's 3D view menu row trades main's `ArrowDownToLine` for that mark: the one change from main here. `FrontViewIcon` and the per-verb mark override (`DiagramLinkedPoseIcon`, `LINKED_POSE_ICON_MARKS`) go. Both arrows are also sink tools' glyphs (`FoldToolGlyph.tsx:146-147`), as on main; a mark of its own is a follow-up only if he asks.
+  - On 2026-12-09 Pose dropped View From Above, by his answer, so the mark is Fold's Top view's alone (`FoldViewportToolbar.tsx`); see `pose-floor-rotation.md`, QA round 3.
 - **L16 — Analytics.**
   - A new event, `fold model turned`, with the enum properties `input` and `axes`.
   - `fold step added` gains `rotate_3d`.

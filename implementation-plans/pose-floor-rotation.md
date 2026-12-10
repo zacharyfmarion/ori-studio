@@ -47,7 +47,8 @@ Only these are decisions.
 | 2026-12-08 | "Okay makes sense, yes please plan it." | His go-ahead to plan the sizing's approach: the floor first, then turning the model, after #773 merges. It is not a yes to each of the sizing's defaults. He answered two of them in the rows below; the rest are the lead's calls in section 2. |
 | 2026-12-08, after #773 merged | Asked how a turn in Pose is saved: as you go, as an orbit already is, or held until Apply, as in Fold. He answered "As you go". | L3. Each ring drag is one undo step ("Adjust pose"), with no Apply and no Cancel. Until 2026-12-09 the plan read L13 from it, so after Set Upright the fields read the whole turn from the rest pose. His answer below replaced that. |
 | 2026-12-08, after #773 merged | Asked whether the Simulated view gets the floor and turning in this plan. He answered "Leave it for later". | L5. The Simulated pose stays out (section 12). Its frames carry no camera, and on the GPU path no positions (`SimulatorFrameView`, `apps/web/src/simulator/useSimulatorRuntime.ts`), so it needs work in the simulator's worker, sized on its own first. |
-| 2026-12-09, QA on the draft PR | Asked "Make Pose's Set Upright count like Fold's?" He answered "Yes, like Fold". He turned down the other way to it, saving the zero with the step (option A in the QA fixes). | L6, L11, L12 and L13 as they now read. The fields count from the pose the model had when the count started, as Fold's window counts from the pose it opened on: when Turn Model comes on, when another step opens, and when Set Upright runs; Reset and View From Above start it at the rest pose. Nothing new is saved. |
+| 2026-12-09, QA on the draft PR | Asked "Make Pose's Set Upright count like Fold's?" He answered "Yes, like Fold". He turned down the other way to it, saving the zero with the step (option A in the QA fixes). | L6, L11, L12 and L13 as they now read. The fields count from the pose the model had when the count started, as Fold's window counts from the pose it opened on: when Turn Model comes on, when another step opens, and when Set Upright runs; Reset starts it at the rest pose (View From Above did too, until QA round 3 took it out of Pose). Nothing new is saved. |
+| 2026-12-09, QA round 3 | He asked "the view from above button seems to flip models upside down - waht is the point of it?" Asked "Remove View From Above from Pose?", he answered "Yes, remove it". | Pose drops View From Above on every step kind (QA round 3). The view cube's Top looks down instead, and Reset Pose followed by the cube's Top gives the view it gave. It reverses `fold-3d-hold-still.md` L15 for Pose only: Fold keeps its Top view, and `foldStateSeenFromAbove` (L20 there) still applies when the cube lands on a Fold state's top view. |
 | 2026-12-08 (Fold) | "I think its not clear to me where the "table" is - can you actually render a semi-transparent floor plane? that way set upright actually looks like its changing something other than just the orientation of the 3 axis tools" (`implementation-plans/fold-3d-hold-still.md:61`) | Context, not a new decision: what the floor is for. Pose's floor is Fold's floor. |
 | standing | "I never want to show a simpler / incorrect picture, worse performance is better than wrong" (`implementation-plans/fold-3d-hold-still.md:63`) | The floor and the rings are placed exactly, from the camera of the frame on screen. A cost is measured, never traded for an approximation. |
 
@@ -66,7 +67,7 @@ The first five are the sizing's recommendations. He decided L3 and L5 (section 1
 - **L4 — Pose keeps its free orbit.** The floor and the rings are drawn from the camera with its roll folded into the orient (`withRollAbsorbed`, `apps/web/src/paper3d/orbit/simulatorOrbit.ts:247-255`). So a Shift-drag roll turns the model on a level floor, and nothing jumps when the view comes to rest (section 4).
 - **L5 — The scope is the 3D Pose view of Edit-linked and Fold-linked folded-3d steps.** The Simulated pose is out, by his answer (section 1). The connected Spread view's perspective camera is out too, the lead's call.
 - **L6 — A turn is measured from the count's zero (L13).**
-  - The zero is the pose the model had when the count last started: where Turn Model came on, where another step opened, after Set Upright, or at the rest pose that Reset and View From Above bring. The fields read 0 there.
+  - The zero is the pose the model had when the count last started: where Turn Model came on, where another step opened, after Set Upright, or at the rest pose that Reset brings. The fields read 0 there.
   - An Edit-linked step's rest pose is no orient: the identity, where the held face's plane is the table.
   - A Fold step's rest pose is the orient of its state's home camera (`FoldStep3dView.home`, `apps/web/src/diagram/fold/foldStep3dView.ts:23-27`, :42).
 - **L7 — Turn Model is a toggle in Pose's toolbar.**
@@ -89,12 +90,12 @@ The first five are the sizing's recommendations. He decided L3 and L5 (section 1
 - **L12 — A memo keeps what the fields read at each pose they showed, and the zero then.** The angles cannot always be read back from the stored matrix: `foldTurnOf` reads left/right only in [−90°, 90°] (`apps/web/src/fold/tools/rotate/foldTurnGimbal.ts:113`). And once the zero has moved, an orient alone no longer says what the fields read at it.
   - The pose on screen keeps its angles while its orient matches within 1e-9: an orbit, the view cube's Top, the Other Side, a capture's echo. A roll is read again, from the same zero.
   - An undo or a redo brings back the angles the fields showed when the model was last in that pose, with the zero then. At a pose they never showed since the step opened in the view, the count starts again at 0.
-  - The step's rest pose, come back to from outside (Reset, View From Above, or an undo to it), always reads 0, even where the fields once read it otherwise from another zero.
+  - The step's rest pose, come back to from outside (Reset, or an undo to it), always reads 0, even where the fields once read it otherwise from another zero.
   - It holds 100 poses, as many as the undo history holds steps (`MAX_HISTORY`, `apps/web/src/store/workspaceStore/slices/historySlice.ts:67`). It lives with the view and is never saved.
 - **L13 — The count starts again at 0 where the model is, as Fold's window does.** His answer, "Yes, like Fold" (section 1).
   - It starts at the pose on screen, the model unmoved, when Turn Model comes on, when another step opens while it is on (L7 keeps it on while walking), and when Set Upright runs. Set Upright holds the picture and re-lays the floor as before; then the fields read 0, 0, 0 and the rings sit level.
   - Set Upright keeps its toast and saves the camera it saved before: the restart saves nothing.
-  - Reset and View From Above take the model to the step's start, as before. The fields read 0 there.
+  - Reset takes the model to the step's start, as before. The fields read 0 there.
   - The view cube's Top, the Other Side and a plain orbit keep the turn: the fields don't change.
   - The zero is not saved (he turned down saving it with the step). A turn is still a camera (L1).
 - **L14 — Analytics.** `diagram picture posed` gains the action `turn_model`, with an `input` property: `rings`, `fields` or `mixed`. It is sent once per capture. The toggle itself sends no event.
@@ -218,7 +219,7 @@ A unit test pins both.
 **Where it is not drawn.** These follow from Fold's fade and are what the geometry says:
 
 - From the Other Side the eye is under the table: `antipodalCamera` keeps the orient and turns the eye to the other side (`apps/web/src/paper3d/folded3dCamera.ts:135-146`). So the floor is not drawn there.
-- From View From Above it is within 5° of straight down, so it is not drawn.
+- From straight above, the view cube's Top, it is within 5° of straight down, so it is not drawn.
 - Past the top it is drawn upside down with the model (L25).
 
 **The `'stage'` look (L18).**
@@ -342,11 +343,11 @@ Nothing is committed by a dropped drag:
 - The ring drag's cancel is registered through `registerDiagramGestureCancel` (`apps/web/src/diagram/useDiagramShortcuts.ts:137-142`), which holds one cancel at a time. That is enough here: the 3D view and the Spread view never mount together (`DiagramStepDetail.tsx:418-496`), and Annotate's canvas mounts only in Annotate (:393).
 - `keyState` (`useDiagramShortcuts.ts:42-72`) gains Turn Model's state.
 
-**Set Upright, Reset, View From Above and the Other Side (L13).** Each moves the camera as before. Set Upright, Reset and View From Above now start the count.
+**Set Upright, Reset and the Other Side (L13).** Each moves the camera as before. Set Upright and Reset now start the count.
 
 - **Set Upright** turns the live view (`useFoldStep3dPose.ts:212-216`, `useDiagramLinkedPose.ts:410-414`; `DiagramPose3dView.tsx:224-236`) and announces itself (`apps/web/src/lib/uprightFeedback.ts:33-36`). The view's registered `setUpright` then calls the turn source's `restart`, so the count starts again at 0 at the upright pose, the rings level. The restart reports no camera: the view's next rest captures the upright camera, as before. On a view already upright the press moves nothing, and the fields still read 0 after it.
 - **Reset** writes `defaultCaptureCamera('front')` on an Edit-linked step (`apps/web/src/diagram/capture/linkedPose.ts:585-586`), and the state's home view on a Fold step (`foldStateHomeView`, `foldStep3dCamera.ts:79-81`). Either way the model goes to the step's start, where the fields read 0.
-- **View From Above** writes `{ yaw: 0, pitch: 0, zoom: 1 }` (`linkedPose.ts:208`, :583-584), or a Fold state's top view with its home orient (`foldStep3dCamera.ts:55-71`). The fields read 0 there.
+- **View From Above** left Pose in QA round 3, by his answer (section 1). Looking down is the view cube's Top.
 - **The view cube's Top** keeps the orient (`useOrbitCamera.ts:329-334`), and so keeps the turn.
 - **The Other Side** keeps it too (`folded3dCamera.ts:135-146`).
 
@@ -799,7 +800,7 @@ Asked and answered on 2026-12-08: how a turn saves (L3) and the Simulated view (
   - [x] Escape mid-drag leaves no step. The same two tests, and `usePoseTurn.test.ts:385`.
   - [x] A field commit within the rest is one step. `poseController.test.ts:1747` and `DiagramStepDetail.fold3d.test.tsx:402`.
   - [x] A turn back to 0 writes no orient on an Edit-linked step, and the home orient on a Fold step. `usePoseTurn.test.ts:334` and :345, `poseController.test.ts:1779`, and `DiagramStepDetail.fold3d.test.tsx:425`, where Reset Pose is held again.
-  - [x] Reset and View From Above drop the turn; the cube's Top and the Other Side keep it. `usePoseTurn.test.ts:489` and :502. Since 2026-12-09 they start the count at the rest pose (L13, QA fixes).
+  - [x] Reset drops the turn; the cube's Top and the Other Side keep it. `usePoseTurn.test.ts:562` and :546. Since 2026-12-09 it starts the count at the rest pose (L13, QA fixes). View From Above did the same until QA round 3 took it out of Pose.
   - [x] Set Upright re-reads the fields. `usePoseTurn.test.ts:478`. In Chromium on `raise-flap-3d`, after Set Upright from a −15° front/back turn, the fields read −60.9047°, 22.521° and −159.6394°. Superseded on 2026-12-09: Set Upright starts the count at 0 (L13, QA fixes).
   - [x] The count is sent once per capture. `poseController.test.ts:1622` and `foldStepPose.test.ts`, with the Fold step's capture tests above.
 - [x] The bench: the `poseRingDrag` row and Pose's ring captures. 1b3dc550e.
@@ -892,9 +893,43 @@ His two reports from QA on the draft PR, checked in Chromium on PR head 7e3bcd8b
   - What a gesture stores. An orbit, the cube, the Other Side, Reset, View From Above and Set Upright store the cameras they stored before, and the restarts store nothing. A ring drag still stores the camera the rings turn the model to. But once the zero is not the rest pose, the front/back and left/right rings sit where the count puts them, not where a count from the rest pose would, so the same pointer path can turn the model about another axis than before. The spin ring is the same either way. That is what counting like Fold means.
   - The memo lives with the view. Walking to another step and back starts that step's count afresh, so an undo there to a pose shown before the walk reads 0 at that pose.
 - [x] Tests for the count, synthetic geometry only: 18 new, 6 rewritten, and 2 removed with `poseTurnShown`.
-  - `usePoseTurn.test.ts`. The count starts at 0 when Turn Model comes on at a turned camera, when a Fold step's view opens, when the view walks to another step, on Set Upright (exactly one camera reported, and the same camera again on a view already upright), and at the rest pose on Reset and View From Above, on both step kinds. An orbit, the cube's Top and the Other Side keep it, and a roll is read from the zero.
+  - `usePoseTurn.test.ts`. The count starts at 0 when Turn Model comes on at a turned camera, when a Fold step's view opens, when the view walks to another step, on Set Upright (exactly one camera reported, and the same camera again on a view already upright), and at the rest pose on Reset, on both step kinds (View From Above's half went with it in QA round 3). An orbit, the cube's Top and the Other Side keep it, and a roll is read from the zero.
   - The same file: Undo and Redo of ring turns, Undo and Redo of Set Upright, and a pose the fields never showed. A turn back to 0 writes the stored camera's own orient, the one Set Upright set, and the rest pose itself: no orient, or the home orient's own array.
   - `poseTurn.test.ts`: `poseTurnZero`; `poseTurnRead`'s rules (the ±90° keep, the 1e-9 match, a roll, recall, the rest pose); `withPoseTurnRead` (a head never stored gives way, an older reading of an orient goes, 100 kept).
   - `DiagramPose3dView.test.tsx`: Turn Model on at a turned camera reads 0, and the registered live view's Set Upright reports the upright camera once, the count at 0 after it.
   - Run: those three files (73 passed); `diagram/capture`, `components/diagram`, `paper3d` and `fold/tools/rotate` (1,841 passed, 2 skipped); typecheck, and eslint and Prettier on the changed files. No strings changed, so `i18n:check` was not needed.
 - [x] The diagram corpus does not apply: nothing here changes how a picture is captured, painted or laid out, or how one is marked out of date. Only what the fields and the rings read changed, and with it the axes a ring drag turns about.
+
+### QA round 3 (2026-12-09)
+
+His third round of QA on the draft PR: one question, settled by taking the button out, and a fault on main in the same view, where the cube's Top and a Shift-drag roll never saved on a flat step in Perspective 3D. Built on `claude/pose-floor-qa-3` from the PR's head, 89cdf42b5, and checked in Chromium against it. The pictures stay in the session's scratch folder, since they show his files.
+
+- [x] **"the view from above button seems to flip models upside down - waht is the point of it?"** View From Above jumped to one fixed view of the paper: Fold's Top view on a Fold step, straight at the crease pattern's held face on an Edit-linked step. Either way it dropped the step's pose: Set Upright, Turn Model's turn, rolls and zoom.
+  - On a step stood up with Set Upright it showed the paper's other side. That is the flip he saw.
+  - The view cube's Top already looks down the way a reader expects, and View From Above was Reset Pose followed by the cube's Top.
+  - Asked "Remove View From Above from Pose?", he answered "Yes, remove it" (section 1). That reverses `fold-3d-hold-still.md` L15 for Pose only.
+- [x] **View From Above taken out of Pose, ce47652b4.** On every step kind: Fold steps, Edit-linked steps, and flat steps in Perspective 3D.
+  - The verb: `'view-top'` left `DiagramLinkedPoseActionId` and both of the linked catalog's 3D lists (`diagramLinkedPoseActions.ts`). Its camera and case left `linkedPose.ts`, its analytics entry `poseController.ts`, and its icon `DiagramLinkedPoseControls.tsx`. A Fold step's `FoldStep3dPoseVerb` lost it (`foldStepActions.ts`, `useFoldStep3dPose.ts`, `useFoldSpreadCamera.ts`).
+  - The toolbar was its only place. The menu bar, the keyboard registry and the help never listed it, Pose has no context menu, and the web app has no command palette.
+  - Turn Model's restarts are Reset, Set Upright, Turn Model coming on and another step opening. The docs and tests in `usePoseTurn.ts`, `poseTurn.ts` and `usePoseFloor.test.ts` no longer name View From Above.
+  - Words: `panels:diagram.pose.viewTop` left all 9 locales through `i18n:extract`, and its 8 hashes left through `i18n:stamp`. No other string changed.
+  - Analytics: `view_top` is retired. `docs/analytics.md` marks it so (2026-12-09), and `DiagramPoseAction` drops it, since nothing else sends it.
+  - Kept: Fold's own Top view and its mark (`FoldViewportToolbar.tsx`); `foldStateSeenFromAbove` and the `'top'` camera it needs, which `foldStepRenderFor` still takes though no verb asks for it now; the Other Side, Set Upright and Reset Pose. The bench's `resetPose` (`scripts/perf-3d/browser.mjs`) waits on the Other Side's button instead.
+  - Tests: the catalog's 3D lists, with a new one for a flat step in Perspective 3D. `linkedPose.test.ts` and `poseController.test.ts` take the Other Side where they took View From Above. `foldStep3d.wasm.test.ts` loses its View From Above part, and its undo count no longer counts that step.
+- [x] **The cube's Top and a Shift-drag roll now save on a flat step in Perspective 3D, 8a4084be4.** The fault is on main since about 2026-10-30, not from #790. A cube face press or a Shift-drag turned the live view but never saved. The toast said "The picture couldn't be captured", with "The capture made a link the file cannot read" on a Fold step and "The pose made a link the file cannot read" on an Edit-linked one. Every later move failed until Pose was opened again.
+  - The cause: the cube's face press leaves `roll: 0` on the orbit view (`useOrbitCamera.ts`), and `withRollAbsorbed` keeps the field. The Spread view reported that whole object, and the step stored it as given (`layer-spread/presentation.ts`). The file's reader takes a camera with a key it does not know for a newer build's (`FOLDED_FIGURE_CAMERA_KEYS`), so the step's source read back as nothing and the capture threw.
+  - The fix: `foldedFigureCameraOf` (`paper3d/folded3dCamera.ts`, beside `FoldedFigureCamera`) turns an orbit view into the stored camera. It folds the roll into the orient, then keeps yaw, pitch, zoom and the orient when there is one, never a `roll`. The Spread view reports through it. The hand-written copies in `DiagramPose3dView.tsx`, `useDiagramSimulatedPose.ts`, `usePoseTurn.ts`'s stored-camera compare and `foldStateDiagramCamera` (`foldStep3dCamera.ts`) use it too; they already wrote the same fields.
+  - Tests: `folded3dCamera.test.ts`, the helper's fields, its roll and a read-back. `DiagramSpreadView.test.tsx`, driven by the real orbit camera: no roll after the cube's Top or after a Shift-drag, and a Fold step and an Edit-linked step stored with what it reports read back through the file's reader.
+- [x] Checks, with Node 22: typecheck clean; `eslint .` clean; `i18n:check` passes; `format-changed --check` clean. Vitest over the touched suites plus `diagram`, `components/diagram`, `paper3d`, `layer-spread`, `analytics`, `keyboard`, `commands`, `styles` and `components/fold/canvas`: 6,324 passed and 7 skipped, in 423 files.
+- [x] The diagram corpus does not apply: no captured picture can change.
+  - The helper stores the fields the hand-written copies stored.
+  - A camera with a `roll` key never reached a saved step: its capture failed.
+  - A roll folded into the orient is drawn as none (`viewRotationFor` ignores a roll of 0), and no capture reads `roll`.
+  - Taking a verb away only removes one way to a camera that Reset Pose and the cube's Top still reach.
+- [x] Browser, headless Chromium: :5239, the PR's head, beside :5240, this branch. His files were read in place and never saved, with the repo's `Crane.osf` example beside them.
+  - (a) Pose's toolbar has no View From Above on a Fold step folded in 3D (`Christmas Gift.osf`, step 38), a Fold step flat in Perspective 3D (step 28), an Edit-linked step folded in 3D (`milk_bodo_haag.osf`, step 47), or an Edit-linked flat step made Default spread and Perspective 3D (the Crane example's step 20). :5239 has it on all four. No menu lists it on either server: File, Edit, View and Help, opened with their submenus, hold 34 items.
+  - (b) Step 28, the cube's Top: one "Adjust pose", the stored camera at yaw 0, pitch 0 and zoom 1, no toast, and the same after Done and reopening. On :5239: no undo entry, the stored camera still at yaw 32.09° and pitch −53.86°, and the toast.
+  - (c) Then a Shift-drag roll: a second "Adjust pose", the stored camera with its orient, kept after Done and reopening. On :5239: the toast again.
+  - (d) The Crane example's step 20: the same on :5240, and the toast on :5239 for both gestures.
+  - (e) The lead's Turn Model check (Set Upright, undo, redo, Reset Pose) on :5240: 7 of 7.
+  - (f) No page errors in any completed run.
