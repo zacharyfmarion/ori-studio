@@ -1,16 +1,18 @@
 /**
  * The words the sequence chrome says a path with, beyond each step's own
  * (`fold/stepWords`, `fold/stepSentence`): the sheet's sentence, the strip's
- * badges for a step's standing, its branches, and the moves between steps.
- * One place, so the strip, the keys and the menus name each
- * the same way.
+ * badges for a step's standing, its branches, where a step committed part way
+ * along the path goes, and the moves between steps. One place, so the strip,
+ * the Step pane, the keys and the menus name each the same way.
  *
  * Whole sentences per case where word order differs (the sheet's shape and
  * side), as the step sentences are (plan D14). Literal `t()` keys so the
  * extractor sees them. Pure.
  */
 import type { TFunction } from 'i18next';
+import { formatStepRuns } from '../../lib/stepNumberList';
 import type { FoldPaper, FoldPaperShape, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldCommitPlacement, FoldPlacementNotice } from '../insert/foldInsertPlacement';
 import type { FoldEntryStatus } from './foldSequencePath';
 
 /**
@@ -132,11 +134,89 @@ export function pendingBadge(t: TFunction, refused: boolean): string {
     : t('panels:fold.sequence.badgePreview', 'Preview');
 }
 
-/** The word ahead of the pending step's sentence: what it will be once committed. */
-export function pendingTag(t: TFunction, branch: boolean): string {
-  return branch
-    ? t('panels:fold.sequence.tagBranch', 'New branch')
-    : t('panels:fold.sequence.tagNext', 'Next');
+/** The word ahead of the pending step's sentence: what it will be once committed (`foldCommitPlacement`). */
+export function pendingTag(t: TFunction, placement: FoldCommitPlacement | null): string {
+  switch (placement) {
+    case 'branch':
+      return t('panels:fold.sequence.tagBranch', 'New branch');
+    case 'insert':
+      return t('panels:fold.sequence.tagInsert', 'Insert');
+    default:
+      return t('panels:fold.sequence.tagNext', 'Next');
+  }
+}
+
+/**
+ * What the Step pane says where the step on screen is not the path's tip
+ * (`foldPlacementNotice`): where the precrease in hand goes in, the branch a
+ * fold starts and the steps it leaves where they are, or — with no step being
+ * folded — both. Where no insert is possible, the branch's sentence alone, as
+ * before Insert.
+ */
+export function foldPlacementSentence(
+  t: TFunction,
+  notice: FoldPlacementNotice,
+  language: string
+): string {
+  const { at, total, next, later } = notice;
+  const sheet = at === 0;
+  switch (notice.kind) {
+    case 'insert': {
+      // A turn after it, which has no number, folds again too.
+      const count = Math.max(1, later.length);
+      return sheet
+        ? t('panels:fold.step.insertSheet', {
+            count,
+            defaultValue_one:
+              'You are at the flat sheet: this crease goes in as step 1, and the step after it folds again on top of it.',
+            defaultValue_other:
+              'You are at the flat sheet: this crease goes in as step 1, and the {{count}} steps after it fold again on top of it.',
+          })
+        : t('panels:fold.step.insertStep', {
+            at,
+            total,
+            next,
+            count,
+            defaultValue_one:
+              'You are at step {{at}} of {{total}}: this crease goes in as step {{next}}, and the step after it folds again on top of it.',
+            defaultValue_other:
+              'You are at step {{at}} of {{total}}: this crease goes in as step {{next}}, and the {{count}} steps after it fold again on top of it.',
+          });
+    }
+    case 'insertAny':
+      return sheet
+        ? t(
+            'panels:fold.step.insertAnySheet',
+            'You are at the flat sheet: a precrease here goes in before step 1. Any other fold starts a new branch.'
+          )
+        : t(
+            'panels:fold.step.insertAnyStep',
+            'You are at step {{at}} of {{total}}: a precrease here goes in before step {{next}}. Any other fold starts a new branch.',
+            { at, total, next }
+          );
+    case 'branch': {
+      const branch = sheet
+        ? t(
+            'panels:fold.step.branchSheet',
+            'You are at the flat sheet: folding here starts a new branch.'
+          )
+        : t(
+            'panels:fold.step.branchStep',
+            'You are at step {{at}} of {{total}}: folding here starts a new branch.',
+            { at, total }
+          );
+      if (later.length === 0) return branch;
+      const keeps =
+        later.length === 1
+          ? t('panels:fold.step.branchKeepsStep', 'Step {{step}} stays on the branch it is on.', {
+              step: later[0],
+            })
+          : t('panels:fold.step.branchKeeps', 'Steps {{steps}} stay on the branch they are on.', {
+              steps: formatStepRuns(later, language),
+            });
+      return `${branch} ${keeps}`;
+    }
+  }
 }
 
 /** "Branch 2 of 3", or "2 / 3" where room is short. */

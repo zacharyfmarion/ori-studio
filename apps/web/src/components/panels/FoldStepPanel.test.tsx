@@ -144,7 +144,7 @@ describe('the Fold Step pane', () => {
     expect(useWorkspaceStore.getState().foldSequences[0]?.document.steps).toBe(steps);
   });
 
-  it('says folding away from the tip starts a branch', async () => {
+  it('says where folding away from the tip goes: a precrease in before the next step, any other fold on a branch', async () => {
     await act(async () => {
       await app.session!.commitStep(valleyAt(0.5));
       await app.session!.commitStep(valleyAt(0.25));
@@ -154,7 +154,25 @@ describe('the Fold Step pane', () => {
         .moveFoldCursor(useWorkspaceStore.getState().foldSequences[0]!.document.steps[0]!.id);
       await settle();
     });
-    expect(host.textContent).toContain('You are at step 1 of 2: folding here starts a new branch.');
+    expect(host.textContent).toContain(
+      'You are at step 1 of 2: a precrease here goes in before step 2. Any other fold starts a new branch.'
+    );
+
+    await act(async () => {
+      await app.session!.preview({ ...valleyAt(0.75), kind: 'precrease', direction: 'valley' });
+      await settle();
+    });
+    expect(host.textContent).toContain(
+      'You are at step 1 of 2: this crease goes in as step 2, and the step after it folds again on top of it.'
+    );
+
+    await act(async () => {
+      await app.session!.preview(valleyAt(0.75));
+      await settle();
+    });
+    expect(host.textContent).toContain(
+      'You are at step 1 of 2: folding here starts a new branch. Step 2 stays on the branch it is on.'
+    );
   });
 
   it('shows the fold a tool is making, and what committing it would change', async () => {

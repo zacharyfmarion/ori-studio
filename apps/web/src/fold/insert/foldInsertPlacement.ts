@@ -17,6 +17,8 @@ import {
   type FoldInsertTarget,
 } from '../document/foldSequenceEdits';
 import { foldStepTree, parentKey } from '../document/foldStepTree';
+import { foldedStepCount, type FoldPathEntry } from '../sequence/foldSequencePath';
+import type { FoldSessionSnapshot } from '../session/foldSessionState';
 
 /** The folder's choice where both are possible (plan D1: Insert by default, remembered for the session). */
 export type FoldInsertChoice = 'insert' | 'branch';
@@ -69,6 +71,22 @@ export function foldCommitPlacement({
   return { placement: chosen, row: { value: chosen } };
 }
 
+/** Where a step committed today went, as `fold step added` says it: a commit cannot yet put a step in part way. */
+export type FoldAddedPlacement = Extract<FoldCommitPlacement, 'append' | 'branch'>;
+
+/**
+ * Where a step committed after the session's `cursor` goes on its path, for
+ * `fold step added`: after the path's tip, or from a step before it as the
+ * first of a new branch. Read before the commit, which moves the cursor onto
+ * the new step — after it, every commit reads as appended.
+ */
+export function foldAddedPlacement({
+  activePath,
+  cursor,
+}: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>): FoldAddedPlacement {
+  return cursor === (activePath.at(-1) ?? null) ? 'append' : 'branch';
+}
+
 /**
  * The {@link FoldInsertTarget} of a commit after `after` — null for the flat
  * sheet — on a path given by its step ids from the first, as the session
@@ -105,4 +123,63 @@ export function foldNextStepNumber(
     if (number !== null && number !== undefined) return number + 1;
   }
   return 1;
+}
+
+/**
+ * What the Step pane says where the step on screen is not the path's tip
+ * (`foldPlacementSentence`):
+ *
+ * - `insert`: the precrease in hand goes in before the next step, Insert chosen;
+ * - `branch`: what is folded here starts a new branch — New branch chosen, or
+ *   a fold that can only branch;
+ * - `insertAny`: no step is being folded, and a precrease could go in here.
+ */
+export interface FoldPlacementNotice {
+  kind: 'insert' | 'branch' | 'insertAny';
+  /** The number of the step on screen: the last numbered entry up to it; 0 at the sheet. */
+  at: number;
+  /** How many of the path's steps fold (`foldedStepCount`). */
+  total: number;
+  /** The number the new step takes. */
+  next: number;
+  /**
+   * The path's later numbered steps, by their numbers now: those an insert
+   * folds again, or those a branch leaves where they are. None where no
+   * insert is possible: the branch's sentence is then said alone, as it was
+   * before Insert.
+   */
+  later: readonly number[];
+}
+
+export interface FoldPlacementNoticeInput {
+  entries: readonly FoldPathEntry[];
+  /** The step on screen, by entry index. */
+  cursor: number;
+  /**
+   * Where the step a tool is folding goes (null for one rebuilt in place,
+   * which starts nothing); undefined while no step is being folded.
+   */
+  pending: FoldCommitPlacement | null | undefined;
+  target: FoldInsertTarget;
+  readOnly: boolean;
+}
+
+/** The Step pane's {@link FoldPlacementNotice}, or null where it has nothing to say: at the tip, or for a rebuild. */
+export function foldPlacementNotice({
+  entries,
+  cursor,
+  pending,
+  target,
+  readOnly,
+}: FoldPlacementNoticeInput): FoldPlacementNotice | null {
+  if (cursor >= entries.length - 1) return null;
+  if (pending === null || pending === 'append' || pending === 'replace') return null;
+  const next = foldNextStepNumber(entries, cursor);
+  const position = { at: next - 1, total: foldedStepCount(entries), next };
+  const later = entries.slice(cursor + 1).flatMap((entry) => entry.number ?? []);
+  const insertable = target.status === 'insert' && !readOnly;
+  if (pending === 'insert') return { kind: 'insert', ...position, later };
+  if (pending === 'branch' || !insertable)
+    return { kind: 'branch', ...position, later: insertable ? later : [] };
+  return { kind: 'insertAny', ...position, later };
 }

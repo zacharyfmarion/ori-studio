@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { foldCapWords, type FoldCap } from '../../fold/foldCaps';
 import type { FoldStartSide } from '../../fold/document/foldSequenceDocument';
+import type { FoldPlacementNotice } from '../../fold/insert/foldInsertPlacement';
+import { foldPlacementSentence } from '../../fold/sequence/foldSequenceWords';
 import { foldStepSentence, type FoldSentenceStep } from '../../fold/stepSentence';
 import {
   cpOriginLabel,
@@ -88,15 +90,6 @@ export interface FoldPendingFold {
 }
 
 /**
- * Where the cursor is when folding there starts a branch: after numbered step
- * `at` (0 is the flat sheet) of the active path's `total`.
- */
-export interface FoldBranchPosition {
-  at: number;
-  total: number;
-}
-
-/**
  * The Step pane: the step at the cursor in words and numbers — its sentence,
  * operation, line, layers and what it did to the crease pattern — how its
  * folded picture spreads its layers, then the fold in progress, if there is
@@ -115,7 +108,7 @@ export function FoldStepPane({
   step,
   pending = null,
   startSide,
-  branch = null,
+  placement = null,
   fixes = [],
   spread = null,
 }: {
@@ -123,31 +116,20 @@ export function FoldStepPane({
   step: FoldStepPaneStep | null;
   pending?: FoldPendingFold | null;
   startSide: FoldStartSide;
-  /** Set when the cursor is not at the active path's tip: folding there starts a branch. */
-  branch?: FoldBranchPosition | null;
+  /**
+   * Set when the cursor is not at the active path's tip: where a step folded
+   * here goes — in before the next step, or on a new branch.
+   */
+  placement?: FoldPlacementNotice | null;
   /** What a broken step's notice offers — its delete, from the action catalog. */
   fixes?: readonly NoticeAction[];
   /** How the step's folded picture spreads its layers (`useFoldStepSpread`); null for none to offer. */
   spread?: FoldStepSpreadControls | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
-  const branchNotice = branch && (
-    <Notice>
-      {branch.at === 0
-        ? t(
-            'panels:fold.step.branchSheet',
-            'You are at the flat sheet: folding here starts a new branch.'
-          )
-        : t(
-            'panels:fold.step.branchStep',
-            'You are at step {{at}} of {{total}}: folding here starts a new branch.',
-            {
-              at: branch.at,
-              total: branch.total,
-            }
-          )}
-    </Notice>
+  const placementNotice = placement && (
+    <Notice>{foldPlacementSentence(t, placement, i18n.language)}</Notice>
   );
   const pendingSection = pending && <PendingFold pending={pending} />;
 
@@ -160,7 +142,7 @@ export function FoldStepPane({
         <p className={styles.sentence}>
           {t('panels:fold.step.sheetNote', 'Nothing is folded yet. Fold the sheet to make step 1.')}
         </p>
-        {branchNotice && <div className={styles.notices}>{branchNotice}</div>}
+        {placementNotice && <div className={styles.notices}>{placementNotice}</div>}
         {pendingSection}
       </div>
     );
@@ -191,7 +173,7 @@ export function FoldStepPane({
       </header>
       <p className={styles.sentence}>{foldStepSentence(t, words)}</p>
 
-      <StatusNotices step={step} fixes={fixes} branchNotice={branchNotice} />
+      <StatusNotices step={step} fixes={fixes} placementNotice={placementNotice} />
 
       <div className={styles.rows}>
         <FieldRow label={t('panels:fold.step.operation', 'Operation')} kind="static">
@@ -310,16 +292,16 @@ function SpreadSection({ spread }: { spread: FoldStepSpreadControls }) {
 
 /**
  * What stands in the way of reading or folding from the step, worst first,
- * then the branch it would start.
+ * then where a step folded from it would go.
  */
 function StatusNotices({
   step,
   fixes,
-  branchNotice,
+  placementNotice,
 }: {
   step: FoldStepPaneStep;
   fixes: readonly NoticeAction[];
-  branchNotice: ReactNode;
+  placementNotice: ReactNode;
 }) {
   const { t } = useTranslation();
   const status = (() => {
@@ -374,12 +356,12 @@ function StatusNotices({
       )}
     </Notice>
   );
-  if (!status && !imported && !branchNotice) return null;
+  if (!status && !imported && !placementNotice) return null;
   return (
     <div className={styles.notices}>
       {status}
       {imported}
-      {branchNotice}
+      {placementNotice}
     </div>
   );
 }

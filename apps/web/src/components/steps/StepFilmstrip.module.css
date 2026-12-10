@@ -158,6 +158,17 @@
   opacity: 0.4;
 }
 
+/* A dimmed card (`dimmed`): a step the one being made leaves where it is —
+   the path's later steps, under a new branch's first. Its picture and its
+   number recede as a locked step's do; its frame still says where it stands. */
+.card[data-dimmed] .thumb {
+  opacity: 0.4;
+}
+
+.card[data-dimmed] .number {
+  color: var(--text-tertiary);
+}
+
 /* The active card. Before the pointer and focus rules, which tie with it and
    win: hovering the active card lightens its border, and the keyboard's ring
    is the wider one. */
