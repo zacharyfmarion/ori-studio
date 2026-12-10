@@ -10,6 +10,7 @@ import {
   foldNextStepNumber,
   foldPathInsertTarget,
   foldPlacementNotice,
+  foldWindowCommitOp,
   type FoldCommitPlacementInput,
   type FoldPlacementNoticeInput,
 } from './foldInsertPlacement';
@@ -67,6 +68,27 @@ describe('foldCommitPlacement', () => {
 
   it('branches with no row above a locked step: the row offers only what works', () => {
     expect(at({ target: { status: 'locked', before: 'c' } })).toEqual({
+      placement: 'branch',
+      row: null,
+    });
+  });
+});
+
+describe('foldWindowCommitOp', () => {
+  it('is the Precrease tool’s own while its step is still to come, so the row comes with the footer', () => {
+    // An extent's points still being clicked, the top flap still being found: no step yet.
+    expect(foldWindowCommitOp('precrease', null)).toEqual(PRECREASE);
+    expect(at({ op: foldWindowCommitOp('precrease', null) })).toEqual({
+      placement: 'insert',
+      row: { value: 'insert' },
+    });
+  });
+
+  it('is the step built, once there is one, and none for another tool before its step', () => {
+    expect(foldWindowCommitOp('precrease', PRECREASE)).toEqual(PRECREASE);
+    expect(foldWindowCommitOp('valley', VALLEY)).toEqual(VALLEY);
+    expect(foldWindowCommitOp('valley', null)).toBeNull();
+    expect(at({ op: foldWindowCommitOp('valley', null) })).toEqual({
       placement: 'branch',
       row: null,
     });

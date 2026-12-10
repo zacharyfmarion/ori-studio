@@ -82,7 +82,7 @@ import { useFoldWovenInterval } from '../../../fold/canvas/useFoldWovenInterval'
 import { useFoldRepeatCreases } from '../../../fold/repeat/useFoldRepeatCreases';
 import { useFoldRepeatMarks } from '../../../fold/repeat/useFoldRepeatMarks';
 import { useFoldCreaseCollapseMarks } from '../../../fold/creaseCollapse/useFoldCreaseCollapseMarks';
-import { foldCommitPlacement } from '../../../fold/insert/foldInsertPlacement';
+import { foldCommitPlacement, foldWindowCommitOp } from '../../../fold/insert/foldInsertPlacement';
 import { useFoldInsertTarget } from '../../../fold/insert/useFoldInsertTarget';
 import { isSequenceTool } from '../../../fold/tools/foldToolCatalog';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
@@ -548,7 +548,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const sinkView = foldSinkWindowView(toolState, windowPreview, view.scene?.view.flipped ?? false);
   // Where the precrease in hand goes: the window's Insert | New branch row, where both work.
   const insertTarget = useFoldInsertTarget(toolState.tool === 'precrease');
-  const committing = preview.step?.op ?? null;
+  const committing = foldWindowCommitOp(toolState.tool, preview.step?.op ?? null);
   const placement = foldCommitPlacement({
     op: committing,
     rebuilding: committing !== null && toolState.rebuild?.tool === committing.kind,

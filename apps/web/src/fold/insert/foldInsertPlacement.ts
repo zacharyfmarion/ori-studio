@@ -19,6 +19,7 @@ import {
 import { foldStepTree, parentKey } from '../document/foldStepTree';
 import { foldedStepCount, type FoldPathEntry } from '../sequence/foldSequencePath';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
+import type { FoldToolId } from '../tools/foldToolCatalog';
 
 /** The folder's choice where both are possible (plan D1: Insert by default, remembered for the session). */
 export type FoldInsertChoice = 'insert' | 'branch';
@@ -49,6 +50,7 @@ export interface FoldCommitPlacementInput {
 }
 
 const APPEND: FoldInsertTarget = { status: 'append' };
+const PRECREASE: Pick<FoldOp, 'kind'> = { kind: 'precrease' };
 
 /**
  * Where the commit goes, and whether the folder chooses it. In order: a
@@ -69,6 +71,21 @@ export function foldCommitPlacement({
   if (!op || !canInsertFoldOp(op) || readOnly) return { placement: 'branch', row: null };
   if (target.status === 'locked') return { placement: 'branch', row: null };
   return { placement: chosen, row: { value: chosen } };
+}
+
+/**
+ * The op the tool window's commit makes, as {@link foldCommitPlacement} reads
+ * it: the step the tools built, or — while that is still to come (an
+ * extent's points being clicked, the top flap being found, a retaken line
+ * answered) — the Precrease tool's own, so the Insert | New branch row comes
+ * with the window's footer and stays with it. Once a step is built its op
+ * decides: the kind control changes the tool, and the step with it.
+ */
+export function foldWindowCommitOp(
+  tool: FoldToolId,
+  built: Pick<FoldOp, 'kind'> | null
+): Pick<FoldOp, 'kind'> | null {
+  return built ?? (tool === 'precrease' ? PRECREASE : null);
 }
 
 /** Where a step committed today went, as `fold step added` says it: a commit cannot yet put a step in part way. */

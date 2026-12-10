@@ -269,6 +269,7 @@ import {
   setFoldAltLatched,
 } from '../../../fold/canvas/foldAltLatch';
 import { foldPaneDisplay, resetFoldPaneDisplay } from '../../../fold/canvas/foldPaneDisplay';
+import { sequenceOf, step, valleyAt } from '../../../fold/document/foldSequence.fixtures';
 import {
   resetFoldToolFavorites,
   toggleFoldToolFavorite,
@@ -796,6 +797,42 @@ describe('the Fold canvas', () => {
       }
     } finally {
       foldTools().putDown();
+    }
+  });
+
+  it("draws the Precrease window's Insert | New branch row with its footer, before the step is built", () => {
+    type Model = { phase: string; footer: { placement?: { value: string } } | null } | null;
+    const shown = () => toolWindowModels.at(-1) as Model;
+    // Steps a and b on the path, a on screen: a precrease after it can go in before b.
+    const snapshot = session.snapshot as Record<string, unknown>;
+    const was = { ...snapshot };
+    Object.assign(snapshot, {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath: ['a', 'b'],
+      cursor: 'a',
+    });
+    try {
+      mount();
+      act(() => {
+        foldTools().selectTool('precrease');
+        expect(foldTools().pick(POINT_PICK)).toBe(true);
+        expect(foldTools().pick({ ...POINT_PICK, sheet: [1, 1], scene: { x: 1, y: 1 } })).toBe(
+          true
+        );
+      });
+      // Located, with no step built yet (the worker-less session folds nothing, as while an
+      // extent's points are clicked or the top flap is found): the footer, the row in it.
+      expect(shown()).toMatchObject({
+        phase: 'preview',
+        footer: { placement: { value: 'insert' } },
+      });
+      // Valley in hand instead, along the same line, its step no more built: it can only
+      // branch, so the footer has no row.
+      act(() => foldTools().selectTool('valley'));
+      expect(shown()).toMatchObject({ phase: 'preview', footer: {} });
+      expect(shown()?.footer?.placement).toBeUndefined();
+    } finally {
+      Object.assign(snapshot, was);
     }
   });
 });
