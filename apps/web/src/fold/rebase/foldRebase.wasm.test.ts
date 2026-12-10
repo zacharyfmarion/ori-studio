@@ -8,37 +8,26 @@ import { picking, raised, RADII } from '../canvas/placed/foldPlacedPicks.fixture
 import { canonicalJson } from '../document/foldDigest';
 import { rebaseFoldSteps, type FoldRebaseNode } from '../document/foldRebase';
 import { withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
-import {
-  createFoldReplayer,
-  type FoldNodeReplay,
-  type FoldReplayProgress,
-} from '../document/foldReplay';
-import {
-  foldStepLandsAtTurnView,
-  isLockedStep,
-  type FoldChoices,
-  type FoldOp,
-  type FoldSequenceDocument,
-  type FoldStep,
-  type SheetPoint,
+import { createFoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
+import type {
+  FoldChoices,
+  FoldOp,
+  FoldSequenceDocument,
+  SheetPoint,
 } from '../document/foldSequenceDocument';
 import { foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
-import { foldStepTree, subtreeIds } from '../document/foldStepTree';
-import { createFoldEngineCalls } from '../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
-import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
-import { foldDefaultEye } from '../sequence/foldSeenSides';
 import { buildFoldStep } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
 import {
   flatPrecrease,
   FOLD_INSERT_AFTER_SHEET,
   FOLD_INSERT_CASES,
-  foldReplaySaid,
+  foldInsertBridge,
+  foldInsertMismatches,
   openedFoldFixture,
   type FoldInsertAt,
 } from './foldRebase.fixtures';
-import { createFoldRebaseInProcess, type FoldRebaseInProcess } from './foldRebaseInProcess';
+import type { FoldRebaseInProcess } from './foldRebaseInProcess';
 
 /**
  * Insert end to end over the real bridge (`implementation-plans/fold-insert-step.md`,
@@ -61,15 +50,7 @@ const X = 'fstep-inserted';
 async function bridge() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  const raw = new wasm.FoldEngine();
-  const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
-  const flat = withFlatScenes(calls);
-  // A Repeat rebuilt onto a 3D parent reads its eye from the parent's card camera, as the session does.
-  const port = createFoldRebaseInProcess(flat, {
-    eyeOf: (parent, node) =>
-      foldDefaultEye(calls.scene(parent), foldStepLandsAtTurnView(node)) ?? undefined,
-  });
-  return { flat, port };
+  return foldInsertBridge(new wasm.FoldEngine());
 }
 type Bridge = Awaited<ReturnType<typeof bridge>>;
 
@@ -121,54 +102,6 @@ async function placedPrecrease(
   return { op: built.op, fingerprint: r.e.calls.fingerprint(r.state) };
 }
 
-const said = foldReplaySaid;
-
-/** What a replay refuses an Unfold to step with when the walk recorded its source wrong. */
-const RETURN_PIN_REFUSAL = 'return_source_changed';
-
-/**
- * What the engine refuses a Repeat with when the walk recorded its pins
- * wrong: its parent's state, or an entry's. The replay keeps only the
- * refusal's code, `repeat_failed`, for every way a Repeat fails; which one it
- * was is the refusal's `reason` (`repeatExecution.ts`), so it is asked of the
- * engine.
- */
-const REPEAT_PIN_REASONS = new Set(['repeat_parent_changed', 'repeat_step_changed']);
-
-/** The pin the engine refuses Repeat `step` on, folded from `parent`: null when it lands, or fails some other way. */
-function refusedRepeatPin(
-  engine: FlatFoldEngineCalls,
-  parent: number,
-  step: FoldStep
-): string | null {
-  const answer = engine.step(parent, step.op, step.choices);
-  if (answer.status === 'ok') {
-    engine.release([answer.state]);
-    return null;
-  }
-  if (answer.refusal.code !== 'repeat_failed') return null;
-  const { reason } = answer.refusal;
-  return typeof reason === 'string' && REPEAT_PIN_REASONS.has(reason) ? reason : null;
-}
-
-/** Step `id` of `document` as a Repeat, and the state its parent landed in `replay`; null for any other step. */
-function repeatAt(
-  document: FoldSequenceDocument,
-  replay: FoldReplayProgress<number>,
-  id: string
-): { step: FoldStep; parent: number } | null {
-  const step = document.steps.find((each) => each.id === id);
-  if (!step || isLockedStep(step) || step.op.kind !== 'repeat') return null;
-  const parent = step.parent === null ? replay.sheet.state : replay.steps.get(step.parent)?.state;
-  return parent == null ? null : { step, parent };
-}
-
-/** Whether `replay` says step `id` broke itself as a Repeat breaks, not from a break above it. */
-const brokeAsRepeat = (replay: FoldNodeReplay<number> | undefined, id: string) =>
-  replay?.status === 'broken' &&
-  replay.refusal?.at === id &&
-  replay.refusal.code === 'repeat_failed';
-
 interface Inserted {
   nodes: ReadonlyMap<string, FoldRebaseNode<number>>;
   written: FoldSequenceDocument;
@@ -216,49 +149,14 @@ async function insert(
   });
   if (!now?.done) throw new Error('the replay of the written document did not finish');
 
-  const mismatches: string[] = [];
-  const kindOf = (id: string) => {
-    const step = written.document.steps.find((each) => each.id === id);
-    return step && !isLockedStep(step) ? step.op.kind : 'locked';
-  };
-  const xNow = now.steps.get(X);
-  if (xNow?.status !== 'ok' || xNow.fingerprint !== landed.fingerprint)
-    mismatches.push(`X replays ${JSON.stringify(said(xNow))}`);
-  for (const [id, node] of result.nodes) {
-    const predicted = said(node.replay);
-    const replayed = said(now.steps.get(id));
-    if (canonicalJson(predicted) !== canonicalJson(replayed))
-      mismatches.push(
-        `${id} (${kindOf(id)}, ${node.outcome}${node.code ? ` ${node.code}` : ''}): predicted ${JSON.stringify(predicted)}, replayed ${JSON.stringify(replayed)}`
-      );
-  }
-  // Steps the insert does not reach fold as they did: X goes in under `after` alone.
-  const under = subtreeIds(foldStepTree(written.document.steps), X);
-  for (const [id, before] of old.steps) {
-    if (under.has(id)) continue;
-    const was = said(before);
-    const is = said(now.steps.get(id));
-    if (canonicalJson(was) !== canonicalJson(is))
-      mismatches.push(
-        `${id} (${kindOf(id)}), not under X: was ${JSON.stringify(was)}, replayed ${JSON.stringify(is)}`
-      );
-  }
-  for (const [id, replay] of now.steps) {
-    if (replay.refusal?.code === RETURN_PIN_REFUSAL)
-      mismatches.push(`${id} (${kindOf(id)}) refuses its pins: ${RETURN_PIN_REFUSAL}`);
-  }
-  // A Repeat under X that refuses a pin the walk wrote for it. Where the walk kept the
-  // stored op instead (its record or rebuild was refused), that op refusing its old pins on
-  // the new parent is the break the walk predicted, which the comparison above checks.
-  for (const [id, node] of result.nodes) {
-    if (!result.repins.has(id) || !brokeAsRepeat(now.steps.get(id), id)) continue;
-    const repeat = repeatAt(written.document, now, id);
-    const pin = repeat && refusedRepeatPin(e.flat, repeat.parent, repeat.step);
-    if (!pin) continue;
-    mismatches.push(
-      `${id} (repeat, ${node.outcome}${node.code ? ` ${node.code}` : ''}) refuses its pins: ${pin}`
-    );
-  }
+  const mismatches = foldInsertMismatches({
+    engine: e.flat,
+    old,
+    walk: result,
+    written: written.document,
+    now,
+    x: { id: X, fingerprint: landed.fingerprint },
+  }).map((mismatch) => mismatch.text);
 
   replayer.clear();
   for (const state of result.owned) port.release(state);
