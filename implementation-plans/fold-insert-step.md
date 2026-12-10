@@ -1095,15 +1095,18 @@ Only counts go into the PR. No corpus file is named or committed, and the report
 - [x] Wave 2 integrated; lint, typecheck, tests and `build:web` green
       (#795). The session's `insertStep` run through the real worker in the
       browser, after the sheet and after step 2, with undo and redo
-- [ ] F: corpus script and README section, run on `tests/fixtures` and the
+- [x] F: corpus script and README section, run on `tests/fixtures` and the
       external corpus; 0 mismatches; counts kept out of the repository
-- [ ] Lead reads F's counts before G2 merges: inserts after a folded step,
-      segment precreases, D4 rebuilds, nested Repeats
-- [ ] G2: commit routing, refolding progress, Cancel and Esc, the review,
+- [x] Lead reads F's counts before G2 merges: inserts after a folded step,
+      segment precreases, D4 rebuilds, nested Repeats (none in either data
+      set, so not measured)
+- [x] G2: commit routing, refolding progress, Cancel and Esc, the review,
       locked navigation, canvas ignores picks, refolding cards,
       `fold insert ended`; i18n
-- [ ] Wave 3 integrated; lint, typecheck, tests and `build:web` green
-- [ ] Browser check on the dev server, with proof shared: insert after the
+- [x] Wave 3 integrated; lint, typecheck, tests and `build:web` green
+      (#798). The Step pane now counts the steps that fold again as the
+      refold counts them
+- [x] Browser check on the dev server, with proof shared: insert after the
       sheet and part way along a repo fixture and `envelop.osf`; a review of
       steps that differ; Cancel and Insert anyway; Esc while refolding; undo
       and redo at a fork; Diagram Refresh all after an insert
