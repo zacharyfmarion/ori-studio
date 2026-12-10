@@ -193,6 +193,17 @@ function recordedOp(result: RepeatRecorded): FoldRepeatOp {
   return result.op;
 }
 
+/**
+ * The recorded Repeat folded where it was recorded, as the walk then folds
+ * it, its pins checked as a replay checks them: what it landed, the state
+ * let go again.
+ */
+function landing(fake: ReturnType<typeof fakeWasm>, parent: number, result: RepeatRecorded) {
+  const landed = fake.calls.step(parent, recordedOp(result));
+  if (landed.status === 'ok') fake.calls.release([landed.state]);
+  return landed;
+}
+
 describe('recordRepeat', () => {
   it('re-seats each entry in turn against the states it was folded between before the insert, and records its pins as it folds now', () => {
     const fake = fakeWasm();
@@ -247,17 +258,17 @@ describe('recordRepeat', () => {
       },
     });
     expect(fake.calls.live()).toBe(live);
-    // The walk then folds it where it was recorded, its pins checked as a replay checks them.
-    const landed = fake.calls.step(parent, recordedOp(result));
-    expect(landed).toMatchObject({
+    expect(landing(fake, parent, result)).toMatchObject({
       status: 'ok',
       fingerprint: print('new>valley@0.625>valley@0.75'),
     });
+    expect(fake.calls.live()).toBe(live);
   });
 
   it('keeps the choices the re-seat gives, and leaves them out where it gives none', () => {
     const fake = fakeWasm();
     const [oldParent, parent] = [fake.root('old'), fake.root('new')];
+    const live = fake.calls.live();
     const { op } = saved('old', [{ op: valley(0.25), sourceStep: 'sB', choices: ROOT_CHOICE }]);
 
     const result = recordRepeat(
@@ -269,6 +280,7 @@ describe('recordRepeat', () => {
     expect(recordedOp(result).steps).toEqual([
       { op: valley(0.75), expect: print('new>valley@0.75'), sourceStep: 'sB' },
     ]);
+    expect(fake.calls.live()).toBe(live);
   });
 
   it('returns an unfold entry through the history the Repeat’s execution passes, and names the states it now unfolds between, re-seating none of it', () => {
@@ -330,10 +342,11 @@ describe('recordRepeat', () => {
     });
     expect(recordedOp(result).steps[3]!.expect).toBe(print(`${returned}>valley@0.875`));
     expect(fake.calls.live()).toBe(live);
-    expect(fake.calls.step(parent, recordedOp(result))).toMatchObject({
+    expect(landing(fake, parent, result)).toMatchObject({
       status: 'ok',
       fingerprint: print(`${returned}>valley@0.875`),
     });
+    expect(fake.calls.live()).toBe(live);
   });
 
   it('records a nested Repeat again, under its own revision, without re-seating it', () => {
@@ -397,7 +410,11 @@ describe('recordRepeat', () => {
     });
     expect(steps[2]!.expect).toBe(print('new>valley@0.625>valley@0.25>valley@0.375>valley@0.75'));
     expect(fake.calls.live()).toBe(live);
-    expect(fake.calls.step(parent, recordedOp(result))).toMatchObject({ status: 'ok' });
+    expect(landing(fake, parent, result)).toMatchObject({
+      status: 'ok',
+      fingerprint: print('new>valley@0.625>valley@0.25>valley@0.375>valley@0.75'),
+    });
+    expect(fake.calls.live()).toBe(live);
   });
 
   it('refuses an entry that no longer folds, by the engine’s code and the entry’s index, and lets every state go', () => {

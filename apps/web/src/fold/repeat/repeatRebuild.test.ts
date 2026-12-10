@@ -315,7 +315,7 @@ describe('rebuildSavedRepeatSearch', () => {
   });
 
   it('refuses an axis that is no line before preparing anything', () => {
-    const { engine, parent, oldParent } = setup();
+    const { engine, parent, oldParent, fake, live } = setup();
 
     expect(
       rebuilt(
@@ -330,6 +330,7 @@ describe('rebuildSavedRepeatSearch', () => {
       )
     ).toEqual({ status: 'refused', code: 'repeat_axis' });
     expect(preparation.requests).toEqual([]);
+    expect(fake.live()).toBe(live);
   });
 
   it('out of time while it decides a choice, is refused as too long, every trial state let go', () => {
