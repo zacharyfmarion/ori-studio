@@ -5,6 +5,18 @@ import {
   type RepeatPrepared,
   type RepeatRequest,
 } from '../fold/repeat/repeatPreparation';
+import {
+  rebaseCompareIn,
+  rebaseInsertedIn,
+  rebaseRebuildRepeatSearch,
+  rebaseRecordRepeatIn,
+  rebaseReseatIn,
+} from '../fold/rebase/foldRebaseCalls';
+import type { FoldReseated, FoldReseatInput } from '../fold/rebase/foldReseat';
+import type { FoldCompareInput, FoldStepComparison } from '../fold/rebase/foldSameStep';
+import type { RepeatSegment } from '../fold/repeat/repeatGeometry';
+import type { RepeatRebuildInput, RepeatRebuilt } from '../fold/repeat/repeatRebuild';
+import type { RepeatRecordInput, RepeatRecorded } from '../fold/repeat/repeatRecord';
 import type { FoldOrderQuery, FoldOrderSelection } from '../fold/engine/foldEngineCompoundCalls';
 import {
   createFoldEngineTurns,
@@ -50,6 +62,7 @@ import type { FoldStateFingerprint } from '../fold/document/foldDigest';
 import type {
   FoldChoices,
   FoldModelLine,
+  FoldOp,
   FoldPaper,
   FoldPaperSide,
   SheetPoint,
@@ -296,6 +309,35 @@ const api = {
   async prepareRepeat(request: RepeatRequest, search?: FoldSearchTicket): Promise<RepeatPrepared> {
     return changing((calls) =>
       searches.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, search)
+    );
+  },
+  // Insert's refold (`fold/rebase/foldRebaseCalls.ts`), states by their
+  // numbers. The re-seat, the comparison and the creases read states only,
+  // so they are answered between a search's slices; a Repeat's record and
+  // rebuild fold entries and let them go, so they take their turn.
+  /** The creases the inserted step made, landing `state`. */
+  async rebaseInserted(state: number, op: FoldOp): Promise<RepeatSegment[]> {
+    return call((calls) => rebaseInsertedIn(calls, state, op));
+  },
+  /** A step's stored points moved off the inserted creases. */
+  async rebaseReseat(input: FoldReseatInput): Promise<FoldReseated> {
+    return call((calls) => rebaseReseatIn(calls, input));
+  },
+  /** Whether a step folded again folds as it did. */
+  async rebaseCompare(input: FoldCompareInput): Promise<FoldStepComparison> {
+    return call((calls) => rebaseCompareIn(calls, input));
+  },
+  /** A Repeat recorded again on its new parent. */
+  async rebaseRecordRepeat(input: RepeatRecordInput): Promise<RepeatRecorded> {
+    return changing((calls) => rebaseRecordRepeatIn(calls, input));
+  },
+  /** A Repeat built again from a range that holds the inserted step, in slices; rejects with `fold_search_cancelled` once its ticket is cancelled. */
+  async rebaseRebuildRepeat(
+    input: RepeatRebuildInput,
+    search?: FoldSearchTicket
+  ): Promise<RepeatRebuilt> {
+    return changing((calls) =>
+      searches.run(rebaseRebuildRepeatSearch(calls, input), REPEAT_PREPARATION_MS, search)
     );
   },
   /** Stop the ticket's search at its next slice, or before it starts. Not queued behind it. */

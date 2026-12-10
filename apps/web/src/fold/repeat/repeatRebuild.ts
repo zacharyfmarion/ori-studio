@@ -18,11 +18,10 @@
  * Pure orchestration over the engine's calls: no React, no store.
  */
 import { applyIsometry } from '../canvas/foldCanvasGeometry';
-import type { FoldRepeatOp } from '../document/foldSequenceDocument';
+import type { FoldModelLine, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { FoldSearchStopped, type FoldSearch } from '../engine/foldSearch';
-import type { FoldIsometry } from '../engine/foldEngineWire';
 import { reflection, RepeatFailure, type RepeatSegment } from './repeatGeometry';
 import { prepareRepeatSearch, type RepeatPrepared, type RepeatRequest } from './repeatPreparation';
 import { foldRepeatEntriesSearch, foldRepeatEntry } from './repeatRecord';
@@ -52,6 +51,25 @@ export type RepeatRebuilt =
   | { status: 'refused'; code: string; step?: number };
 
 /**
+ * The inserted creases a Repeat across `axis` carries on to its children:
+ * the creases themselves, then their mirrors, which its entry for the
+ * inserted step makes. What a rebuilt Repeat's result carries, and what the
+ * comparison of a candidate under it is told was inserted. Throws
+ * `RepeatFailure` (`repeat_axis`) for an axis that is no line.
+ */
+export function repeatCarried(
+  axis: FoldModelLine,
+  inserted: readonly RepeatSegment[]
+): RepeatSegment[] {
+  const mirror = reflection(axis);
+  const reflected = inserted.map((segment): RepeatSegment => ({
+    a: applyIsometry(mirror, segment.a),
+    b: applyIsometry(mirror, segment.b),
+  }));
+  return [...inserted, ...reflected];
+}
+
+/**
  * The saved Repeat prepared again over its range as it is now. A choice the
  * preparation asks is answered by the candidate that folds as the saved entry
  * did, and the preparation run again with it: at most once per source step.
@@ -61,9 +79,9 @@ export function* rebuildSavedRepeatSearch(
   input: RepeatRebuildInput,
   compare: RepeatCandidateCompare
 ): FoldSearch<RepeatRebuilt> {
-  let mirror: FoldIsometry;
+  let carried: RepeatSegment[];
   try {
-    mirror = reflection(input.saved.axis);
+    carried = repeatCarried(input.saved.axis, input.inserted);
   } catch (error) {
     if (error instanceof RepeatFailure) return { status: 'refused', code: error.code };
     throw error;
@@ -75,13 +93,7 @@ export function* rebuildSavedRepeatSearch(
       ...request,
       selections: { ...selections },
     });
-    if (prepared.status === 'ready') {
-      const reflected = input.inserted.map((segment): RepeatSegment => ({
-        a: applyIsometry(mirror, segment.a),
-        b: applyIsometry(mirror, segment.b),
-      }));
-      return { status: 'rebuilt', op: prepared.op, carried: [...input.inserted, ...reflected] };
-    }
+    if (prepared.status === 'ready') return { status: 'rebuilt', op: prepared.op, carried };
     if (prepared.status === 'blocked')
       return { status: 'refused', code: prepared.code, step: prepared.step };
     const unresolved = { status: 'refused', code: 'repeat_choice', step: prepared.step } as const;

@@ -104,6 +104,7 @@ function useSurface(session: FoldSession): FoldSessionSurface {
   const readOnly = useStore(session.store, (snapshot) => snapshot.readOnly);
   const pending = useStore(session.store, (snapshot) => snapshot.pending);
   const analysis = useStore(session.store, (snapshot) => snapshot.analysis);
+  const insert = useStore(session.store, (snapshot) => snapshot.insert);
   const error = useStore(session.store, (snapshot) => snapshot.error);
   return useMemo(
     () => ({
@@ -112,12 +113,16 @@ function useSurface(session: FoldSession): FoldSessionSurface {
       readOnly,
       pending,
       analysis,
+      insert,
       error,
       analyse: session.analyse,
       preview: session.preview,
       resolveOrders: session.resolveOrders,
       axiomRoots: session.axiomRoots,
       commitStep: session.commitStep,
+      insertStep: session.insertStep,
+      confirmInsert: session.confirmInsert,
+      cancelInsert: session.cancelInsert,
       cancel: session.cancel,
       cancelSearch: session.cancelSearch,
       withState: session.withState,
@@ -127,7 +132,7 @@ function useSurface(session: FoldSession): FoldSessionSurface {
       peek: session.peek,
       retry: session.retry,
     }),
-    [session, cursor, cursorId, readOnly, pending, analysis, error]
+    [session, cursor, cursorId, readOnly, pending, analysis, insert, error]
   );
 }
 

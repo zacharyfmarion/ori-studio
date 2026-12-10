@@ -105,7 +105,11 @@ import type {
   FoldSpreadSetting,
   FoldStartSide,
 } from '../../fold/document/foldSequenceDocument';
-import type { FoldStepDraft } from '../../fold/document/foldSequenceEdits';
+import type {
+  FoldInsertDraft,
+  FoldStepDraft,
+  FoldStepRepin,
+} from '../../fold/document/foldSequenceEdits';
 import type { FoldHistory, FoldSequences } from './foldState';
 import type {
   OristudioCpCommandPayload,
@@ -3195,6 +3199,19 @@ export interface FoldSliceActions {
     parent: string | null,
     entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[],
     loadId: number
+  ) => string | null;
+  /**
+   * Insert (plan D2): X, `options.id`, between `draft.after` and
+   * `draft.before` of the shown sequence, every later step re-pinned as
+   * `repins` says, as one undo step, the cursor moved onto X. X's id, or null
+   * — nothing written — when the sequences were replaced since `loadId`, the
+   * cursor is not on `draft.after`, or `draft.before` is no longer the step
+   * an insert there goes before.
+   */
+  insertFoldStep: (
+    draft: FoldInsertDraft,
+    repins: ReadonlyMap<string, FoldStepRepin>,
+    options: { loadId?: number; id: string }
   ) => string | null;
   updateFoldRepeat: (
     stepId: string,

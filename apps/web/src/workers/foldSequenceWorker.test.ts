@@ -10,6 +10,10 @@
  * any other throw that is not an envelope — kills the engine. That call and
  * every later one answer `fold_engine_trapped` without touching the instance
  * again, for the runtime to replace the worker; an envelope leaves it sound.
+ *
+ * Insert's refold: the calls that only read states are answered between a
+ * Repeat rebuild's slices, and a Repeat's record, which lands entries and
+ * lets them go, waits its turn behind it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,11 +28,41 @@ const worker = vi.hoisted(() => ({
   throwOnLive: [] as unknown[],
   /** Calls that reached the engine. */
   engineCalls: [] as string[],
+  /** The refold's calls that ran, in order. */
+  rebased: [] as string[],
 }));
 
 vi.mock('comlink', () => ({
   expose: (api: Api) => {
     worker.api = api;
+  },
+}));
+
+vi.mock('../fold/rebase/foldRebaseCalls', () => ({
+  rebaseInsertedIn: (_calls: unknown, state: number) => {
+    worker.rebased.push(`inserted ${state}`);
+    return [];
+  },
+  rebaseReseatIn: (_calls: unknown, input: { newParent: number }) => {
+    worker.rebased.push(`reseat ${input.newParent}`);
+    return { moved: 0, cut: 0, refined: 0, left: 0 };
+  },
+  rebaseCompareIn: (_calls: unknown, input: { now: number }) => {
+    worker.rebased.push(`compare ${input.now}`);
+    return { outcome: 'same', placed: true, by: 'fingerprint' };
+  },
+  rebaseRecordRepeatIn: (_calls: unknown, input: { parent: number }) => {
+    worker.rebased.push(`record ${input.parent}`);
+    return { status: 'refused', code: 'repeat_parent_changed', at: 0 };
+  },
+  /** A rebuild that runs until it is stopped, yielding between engine calls as the real one does. */
+  rebaseRebuildRepeatSearch: function* (_calls: unknown, input: { request: { parent: number } }) {
+    worker.rebased.push(`rebuild ${input.request.parent}`);
+    try {
+      for (;;) yield;
+    } finally {
+      worker.rebased.push('rebuild let go');
+    }
   },
 }));
 
@@ -67,6 +101,7 @@ beforeEach(() => {
   worker.failFirstInit = false;
   worker.throwOnLive = [];
   worker.engineCalls = [];
+  worker.rebased = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -133,5 +168,62 @@ describe('the Fold worker', () => {
     const api = await freshWorker();
     await expect(api.summary!(9)).rejects.toEqual({ code: 'unknown_state', message: 'no state 9' });
     await expect(api.live!()).resolves.toBe(3);
+  });
+});
+
+describe('Insert’s refold in the Fold worker', () => {
+  it('answers the creases, the re-seat and the comparison between a rebuild’s slices, and records a Repeat once the rebuild’s turn is over', async () => {
+    const api = await freshWorker();
+    const ticket = { id: 41 };
+    const rebuilding = api.rebaseRebuildRepeat!({ request: { parent: 9 } }, ticket).catch(
+      (error: unknown) => error
+    );
+    await vi.waitFor(() => expect(worker.rebased).toContain('rebuild 9'));
+    const recording = api.rebaseRecordRepeat!({ parent: 5 });
+
+    // Each only reads states: answered while the rebuild runs.
+    await expect(api.rebaseInserted!(4, { kind: 'precrease' })).resolves.toEqual([]);
+    await expect(api.rebaseReseat!({ newParent: 6 })).resolves.toMatchObject({ moved: 0 });
+    await expect(api.rebaseCompare!({ now: 7 })).resolves.toMatchObject({ outcome: 'same' });
+    // The record folds entries and lets them go: it waits its turn behind the rebuild.
+    expect(worker.rebased).not.toContain('record 5');
+
+    await api.cancelSearch!(ticket.id);
+    await expect(rebuilding).resolves.toEqual({
+      code: 'fold_search_cancelled',
+      message: 'The search was cancelled.',
+    });
+    await expect(recording).resolves.toEqual({
+      status: 'refused',
+      code: 'repeat_parent_changed',
+      at: 0,
+    });
+    expect(worker.rebased).toEqual([
+      'rebuild 9',
+      'inserted 4',
+      'reseat 6',
+      'compare 7',
+      'rebuild let go',
+      'record 5',
+    ]);
+  });
+
+  it('stops a rebuild cancelled before its turn came, without starting it', async () => {
+    const api = await freshWorker();
+    const first = { id: 51 };
+    const second = { id: 52 };
+    const running = api.rebaseRebuildRepeat!({ request: { parent: 1 } }, first).catch(
+      (error: unknown) => error
+    );
+    const waiting = api.rebaseRebuildRepeat!({ request: { parent: 2 } }, second).catch(
+      (error: unknown) => error
+    );
+    await vi.waitFor(() => expect(worker.rebased).toContain('rebuild 1'));
+
+    await api.cancelSearch!(second.id);
+    await api.cancelSearch!(first.id);
+    await expect(running).resolves.toMatchObject({ code: 'fold_search_cancelled' });
+    await expect(waiting).resolves.toMatchObject({ code: 'fold_search_cancelled' });
+    expect(worker.rebased).toEqual(['rebuild 1', 'rebuild let go']);
   });
 });
