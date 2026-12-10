@@ -12,6 +12,7 @@ import { foldCommand } from '../foldActions';
 import { foldPlacementNotice, type FoldPlacementNotice } from '../insert/foldInsertPlacement';
 import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery } from '../session/useFoldSession';
+import { useFoldTools } from '../tools/foldToolState';
 import { foldActionsAt, foldCommandActionId } from './foldCommands';
 import { foldCompoundPaneRows } from './foldCompoundRows';
 import type { FoldEntryStatus } from './foldSequencePath';
@@ -41,6 +42,8 @@ export interface FoldStepPaneModel {
 export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   const { t } = useTranslation();
   const { document, entries, frames, words, cursor, pending, readOnly, insertTarget } = view;
+  // The Insert | New branch choice: with no step being folded, New branch is what every fold here does.
+  const chosen = useFoldTools((state) => state.insertPlacement);
   const entry = entries[cursor];
   const summarised = useFoldStateQuery(
     entry?.id ? entry.session.state : null,
@@ -96,6 +99,7 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
         pending: pending ? pending.placement : undefined,
         target: insertTarget,
         readOnly,
+        chosen,
       }),
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled
@@ -122,5 +126,6 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     pendingSummary,
     readOnly,
     insertTarget,
+    chosen,
   ]);
 }

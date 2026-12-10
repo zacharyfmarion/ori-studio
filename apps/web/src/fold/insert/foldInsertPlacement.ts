@@ -149,7 +149,8 @@ export function foldNextStepNumber(
  * - `insert`: the precrease in hand goes in before the next step, Insert chosen;
  * - `branch`: what is folded here starts a new branch — New branch chosen, or
  *   a fold that can only branch;
- * - `insertAny`: no step is being folded, and a precrease could go in here.
+ * - `insertAny`: no step is being folded, Insert is chosen, and a precrease
+ *   could go in here.
  */
 export interface FoldPlacementNotice {
   kind: 'insert' | 'branch' | 'insertAny';
@@ -179,6 +180,11 @@ export interface FoldPlacementNoticeInput {
   pending: FoldCommitPlacement | null | undefined;
   target: FoldInsertTarget;
   readOnly: boolean;
+  /**
+   * The folder's choice (`FoldToolState.insertPlacement`). With no step being
+   * folded, New branch chosen is what every fold here does, a precrease's too.
+   */
+  chosen: FoldInsertChoice;
 }
 
 /** The Step pane's {@link FoldPlacementNotice}, or null where it has nothing to say: at the tip, or for a rebuild. */
@@ -188,6 +194,7 @@ export function foldPlacementNotice({
   pending,
   target,
   readOnly,
+  chosen,
 }: FoldPlacementNoticeInput): FoldPlacementNotice | null {
   if (cursor >= entries.length - 1) return null;
   if (pending === null || pending === 'append' || pending === 'replace') return null;
@@ -196,7 +203,7 @@ export function foldPlacementNotice({
   const later = entries.slice(cursor + 1).flatMap((entry) => entry.number ?? []);
   const insertable = target.status === 'insert' && !readOnly;
   if (pending === 'insert') return { kind: 'insert', ...position, later };
-  if (pending === 'branch' || !insertable)
+  if (pending === 'branch' || !insertable || chosen === 'branch')
     return { kind: 'branch', ...position, later: insertable ? later : [] };
   return { kind: 'insertAny', ...position, later };
 }

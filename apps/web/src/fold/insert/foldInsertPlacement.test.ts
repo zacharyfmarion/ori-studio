@@ -178,6 +178,7 @@ describe('foldPlacementNotice', () => {
       pending: undefined,
       target: INSERT,
       readOnly: false,
+      chosen: 'insert',
       ...input,
     });
   /** At step 1 of 3, where the next step takes 2; steps 2 and 3 come after it. */
@@ -207,6 +208,23 @@ describe('foldPlacementNotice', () => {
     });
     // At a turn, the step before it is the one the pane is at.
     expect(notice({ cursor: 2 })).toEqual({ kind: 'insertAny', ...AT_STEP_1 });
+  });
+
+  it('says a new branch and the steps it leaves with New branch chosen and no fold in hand: every fold here branches', () => {
+    expect(notice({ chosen: 'branch' })).toEqual({ kind: 'branch', ...AT_STEP_1 });
+    expect(notice({ chosen: 'branch', cursor: 0 })).toEqual({
+      kind: 'branch',
+      at: 0,
+      total: 3,
+      next: 1,
+      later: [1, 2, 3],
+    });
+    // Where nothing can go in, the branch alone, as with Insert chosen.
+    expect(notice({ chosen: 'branch', readOnly: true })).toEqual({
+      kind: 'branch',
+      ...AT_STEP_1,
+      later: [],
+    });
   });
 
   it('says a branch alone, naming no later step, where nothing can go in', () => {
