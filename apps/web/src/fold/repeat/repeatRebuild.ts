@@ -25,7 +25,7 @@ import { FoldSearchStopped, type FoldSearch } from '../engine/foldSearch';
 import type { FoldIsometry } from '../engine/foldEngineWire';
 import { reflection, RepeatFailure, type RepeatSegment } from './repeatGeometry';
 import { prepareRepeatSearch, type RepeatPrepared, type RepeatRequest } from './repeatPreparation';
-import { foldRepeatEntries, foldRepeatEntry } from './repeatRecord';
+import { foldRepeatEntriesSearch, foldRepeatEntry } from './repeatRecord';
 
 export interface RepeatRebuildInput {
   /**
@@ -125,13 +125,12 @@ function* foldingAsSaved(
   const j = entries[0]!;
   const owned: number[] = [];
   try {
-    yield;
-    const before = foldRepeatEntries(engine, oldParent, saved.steps.slice(0, j + 1));
+    // Entry by entry, a yield before each fold, as before each candidate below.
+    const before = yield* foldRepeatEntriesSearch(engine, oldParent, saved.steps.slice(0, j + 1));
     owned.push(...before.states);
     if (before.refused) return null;
     const old = { parent: j === 0 ? oldParent : before.states[j - 1]!, result: before.states[j]! };
-    yield;
-    const prefix = foldRepeatEntries(engine, request.parent, choice.prefix.steps);
+    const prefix = yield* foldRepeatEntriesSearch(engine, request.parent, choice.prefix.steps);
     owned.push(...prefix.states);
     if (prefix.refused) return null;
     const states = [request.parent, ...prefix.states];

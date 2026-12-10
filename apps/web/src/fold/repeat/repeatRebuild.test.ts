@@ -9,7 +9,12 @@ import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { FoldSearchStopped, runFoldSearch } from '../engine/foldSearch';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
-import { fakeFoldEngine, type FakeFoldEngine } from '../session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  foldOpLabel,
+  type FakeFoldEngine,
+  type FakeFoldEngineOptions,
+} from '../session/foldSession.fixtures';
 import type { RepeatSegment } from './repeatGeometry';
 import type { RepeatPrepared, RepeatRequest } from './repeatPreparation';
 import {
@@ -79,8 +84,8 @@ function landing(fake: FakeFoldEngine, from: number, ops: readonly FoldPlainOp[]
 }
 
 /** The sheet's two children the tests fold from: the old parent, `valley@0.5`, and the new, `valley@0.75`. */
-function setup() {
-  const fake = fakeFoldEngine();
+function setup(options: FakeFoldEngineOptions = {}) {
+  const fake = fakeFoldEngine(options);
   const sheet = landed(fake.sheet(SQUARE_PAPER));
   const oldParent = landed(fake.step(sheet, fold(0.5)));
   const parent = landed(fake.step(sheet, fold(0.75)));
@@ -216,6 +221,143 @@ describe('rebuildSavedRepeatSearch', () => {
     expect(fake.live()).toBe(live);
   });
 
+  it('keeps every choice it answered, one more each round, until the preparation is ready', () => {
+    const { engine, parent, oldParent, fake, trail, live } = setup();
+    /** The entry folding the last of `ops`, recorded where `ops` land on the new parent. */
+    const entry = (ops: readonly FoldPlainOp[], sourceStep: string): FoldRepeatEntry => ({
+      op: ops.at(-1)!,
+      expect: landing(fake, parent, ops),
+      sourceStep,
+    });
+    // At s0, a valley or a mountain at 3/8 on the parent; at s1, either at 5/8 on s0's mountain.
+    const atS0 = [entry([fold(0.375)], 's0'), entry([fold(0.375, 'mountain')], 's0')] as const;
+    const atS1 = [
+      entry([fold(0.375, 'mountain'), fold(0.625)], 's1'),
+      entry([fold(0.375, 'mountain'), fold(0.625, 'mountain')], 's1'),
+    ] as const;
+    preparation.answers.push(
+      {
+        status: 'choice',
+        step: 0,
+        prefix: { ...SAVED, steps: [] },
+        candidates: [...atS0],
+      },
+      {
+        status: 'choice',
+        step: 2,
+        prefix: { ...SAVED, steps: [atS0[1]] },
+        candidates: [...atS1],
+      },
+      READY
+    );
+    const asked: { old: string[]; now: string[] }[] = [];
+
+    const result = rebuilt(
+      engine,
+      { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
+      (old, now) => {
+        asked.push({
+          old: [trail(old.parent), trail(old.result)],
+          now: [trail(now.parent), trail(now.result)],
+        });
+        return /mountain@[\d.]+$/.test(trail(now.result));
+      }
+    );
+
+    expect(result).toMatchObject({ status: 'rebuilt', op: READY_OP });
+    expect(preparation.requests.map((request) => request.selections)).toEqual([
+      {},
+      { 0: atS0[1].expect },
+      { 0: atS0[1].expect, 2: atS1[1].expect },
+    ]);
+    // Each choice against its own saved entry: s0's between the old parent and its first landing, s1's after it.
+    const s0 = ['valley@0.5', 'valley@0.5 > valley@0.125'];
+    const s1 = ['valley@0.5 > valley@0.125', 'valley@0.5 > valley@0.125 > valley@0.25'];
+    const kept = 'valley@0.75 > mountain@0.375';
+    expect(asked).toEqual([
+      { old: s0, now: ['valley@0.75', 'valley@0.75 > valley@0.375'] },
+      { old: s0, now: ['valley@0.75', kept] },
+      { old: s1, now: [kept, `${kept} > valley@0.625`] },
+      { old: s1, now: [kept, `${kept} > mountain@0.625`] },
+    ]);
+    expect(fake.live()).toBe(live);
+  });
+
+  it('yields between the folds it decides a choice by, so a stop or a cancel never waits on a run of them', () => {
+    const { engine, parent, oldParent, fake, trail, live } = setup();
+    const { choice } = choiceAtS1(fake, parent);
+    preparation.answers.push(choice, READY);
+    const folds = () => fake.log.filter((call) => call.startsWith('step:')).length;
+    const search = rebuildSavedRepeatSearch(
+      engine,
+      { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
+      (_old, now) => trail(now.result).endsWith('mountain@0.625')
+    );
+
+    // The folds made in each slice of the search, from one yield to the next.
+    const slices: number[] = [];
+    let before = folds();
+    let next = search.next();
+    for (;;) {
+      slices.push(folds() - before);
+      before = folds();
+      if (next.done) break;
+      next = search.next();
+    }
+
+    expect(next.value).toMatchObject({ status: 'rebuilt', op: READY_OP });
+    // Two old states, the prefix's one, then the two candidates: one fold a slice.
+    expect(slices.reduce((sum, made) => sum + made, 0)).toBe(5);
+    expect(Math.max(...slices)).toBe(1);
+    expect(fake.live()).toBe(live);
+  });
+
+  it('lets an engine failure through while it decides a choice, every trial state let go', () => {
+    let armed = false;
+    const { engine, parent, oldParent, fake, live } = setup({
+      fail: (op) =>
+        armed && foldOpLabel(op) === 'mountain@0.625'
+          ? { code: 'engine_trap', message: 'the engine failed' }
+          : null,
+    });
+    preparation.answers.push(choiceAtS1(fake, parent).choice);
+    armed = true;
+
+    let thrown: unknown = null;
+    try {
+      rebuilt(
+        engine,
+        { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
+        () => false
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'engine_trap' });
+    // It failed at the second candidate: the old states, the prefix and the first candidate were held.
+    expect(fake.log.filter((call) => call.startsWith('step:')).slice(-1)).toEqual([
+      'step:mountain@0.625',
+    ]);
+    expect(fake.live()).toBe(live);
+  });
+
+  it('lets a comparison that throws through, every trial state let go', () => {
+    const { engine, parent, oldParent, fake, live } = setup();
+    preparation.answers.push(choiceAtS1(fake, parent).choice);
+    const failure = new Error('the comparison failed');
+
+    expect(() =>
+      rebuilt(
+        engine,
+        { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
+        () => {
+          throw failure;
+        }
+      )
+    ).toThrow(failure);
+    expect(fake.live()).toBe(live);
+  });
+
   it.each([
     ['none', false],
     ['both', true],
@@ -333,36 +475,54 @@ describe('rebuildSavedRepeatSearch', () => {
     expect(fake.live()).toBe(live);
   });
 
-  it('out of time while it decides a choice, is refused as too long, every trial state let go', () => {
-    const { engine, parent, oldParent, fake, live } = setup();
-    preparation.answers.push(choiceAtS1(fake, parent).choice);
-    const search = rebuildSavedRepeatSearch(
-      engine,
-      { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
-      () => true
-    );
+  /**
+   * Each yield of the choice at s1's decision, a yield before each fold: how
+   * many it takes to reach it, and the trial states held there.
+   */
+  const YIELDS = [
+    ['before the first saved entry folds', 1, 0],
+    ['between the saved entries', 2, 1],
+    ['before the prefix folds', 3, 2],
+    ['before the first candidate', 4, 3],
+    ['before the second candidate', 5, 4],
+  ] as const;
 
-    // Past the old states and the prefix, at the first candidate.
-    for (let k = 0; k < 3; k += 1) expect(search.next().done).toBe(false);
-    expect(fake.live()).toBeGreaterThan(live);
-    expect(search.throw(new FoldSearchStopped('budget'))).toEqual({
-      done: true,
-      value: { status: 'refused', code: 'repeat_limit', step: 2 },
-    });
-    expect(fake.live()).toBe(live);
-  });
+  it.each(YIELDS)(
+    'out of time %s while it decides a choice, is refused as too long, every trial state let go',
+    (_at, yields, held) => {
+      const { engine, parent, oldParent, fake, live } = setup();
+      preparation.answers.push(choiceAtS1(fake, parent).choice);
+      const search = rebuildSavedRepeatSearch(
+        engine,
+        { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
+        () => true
+      );
 
-  it('lets a cancel through, every trial state let go', () => {
-    const { engine, parent, oldParent, fake, live } = setup();
-    preparation.answers.push(choiceAtS1(fake, parent).choice);
-    const search = rebuildSavedRepeatSearch(
-      engine,
-      { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
-      () => true
-    );
+      for (let k = 0; k < yields; k += 1) expect(search.next().done).toBe(false);
+      expect(fake.live()).toBe(live + held);
+      expect(search.throw(new FoldSearchStopped('budget'))).toEqual({
+        done: true,
+        value: { status: 'refused', code: 'repeat_limit', step: 2 },
+      });
+      expect(fake.live()).toBe(live);
+    }
+  );
 
-    for (let k = 0; k < 3; k += 1) search.next();
-    expect(() => search.throw(new FoldSearchStopped('cancelled'))).toThrow(FoldSearchStopped);
-    expect(fake.live()).toBe(live);
-  });
+  it.each(YIELDS)(
+    'cancelled %s while it decides a choice, lets the cancel through, every trial state let go',
+    (_at, yields, held) => {
+      const { engine, parent, oldParent, fake, live } = setup();
+      preparation.answers.push(choiceAtS1(fake, parent).choice);
+      const search = rebuildSavedRepeatSearch(
+        engine,
+        { request: requestOn(parent), saved: SAVED, oldParent, inserted: INSERTED },
+        () => true
+      );
+
+      for (let k = 0; k < yields; k += 1) expect(search.next().done).toBe(false);
+      expect(fake.live()).toBe(live + held);
+      expect(() => search.throw(new FoldSearchStopped('cancelled'))).toThrow(FoldSearchStopped);
+      expect(fake.live()).toBe(live);
+    }
+  );
 });
