@@ -396,16 +396,16 @@ figure through all layers:
       midpoints, corners, a point on a line).
 - [x] B: unit tests on synthetic scenes (book fold, three-layer zigzag, roll
       fold, overshoot clipped, stop at a fold) and wasm tests on real states.
-- [ ] C: tool state, Z/C, Esc ladder, Collapse's own Undo/Redo, letting go on
+- [x] C: tool state, Z/C, Esc ladder, Collapse's own Undo/Redo, letting go on
       a step change.
-- [ ] C: mode-aware hit test and pick; requests carry the new lists; status
+- [x] C: mode-aware hit test and pick; requests carry the new lists; status
       wording for an end inside paper, a line that folds onto itself, and a
       line that creases nothing.
-- [ ] C: live line, start dot, the other pane's live pieces, and new pieces on
+- [x] C: live line, start dot, the other pane's live pieces, and new pieces on
       both panes.
-- [ ] C: the window (Snap to points in New, the Crease row, Auxiliary, the
+- [x] C: the window (Snap to points in New, the Crease row, Auxiliary, the
       toggle); words in eight more languages; analytics and docs.
-- [ ] C: flow tests drawing on each pane with real wasm (`clickPane`),
+- [x] C: flow tests drawing on each pane with real wasm (`clickPane`),
       including the book fold and a rabbit ear through three layers.
 - [ ] Integration: merge A, B and C; build the wasm; cargo fmt, clippy and
       tests for the fold crates; web lint, typecheck, tests and i18n check.
