@@ -184,9 +184,13 @@ function placementFor(
 
 /**
  * Where a step a verb added went on the path, as `fold step added` says it:
- * after the path's tip, or in before the next step.
+ * after the path's tip, in before the next step, or — the insert failed — in
+ * place of the steps after the step on screen, which Replace deleted (D8).
  */
-export type FoldAddedPlacement = 'append' | 'insert';
+export type FoldAddedPlacement = 'append' | 'insert' | 'replace';
+
+/** Where a step is to go, read before it is added: Replace is only ever the folder's answer to a failed insert. */
+export type FoldAddPlacement = Exclude<FoldAddedPlacement, 'replace'>;
 
 /**
  * Where a step committed after the session's `cursor` goes on its path, for
@@ -197,7 +201,7 @@ export type FoldAddedPlacement = 'append' | 'insert';
  */
 export function foldAddedPlacement(
   snapshot: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>
-): FoldAddedPlacement {
+): FoldAddPlacement {
   return selectFoldCursorAtTip(snapshot) ? 'append' : 'insert';
 }
 

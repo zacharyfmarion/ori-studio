@@ -30,6 +30,7 @@ const session = vi.hoisted(() => {
     commitStep: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     insertStep: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     confirmInsert: () => false,
+    replaceInsert: () => false,
     cancelInsert: () => false,
     cancel: () => undefined,
     withState: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),

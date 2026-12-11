@@ -40,6 +40,7 @@ import {
   turnOp,
 } from './foldCommands';
 import { foldPathEntries } from './foldSequencePath';
+import { foldInsertAsks } from '../insert/foldInsertAsker';
 import { foldTools } from '../tools/foldToolState';
 
 const t = i18n.t.bind(i18n);
@@ -224,8 +225,13 @@ describe('running the verbs', () => {
     await settle();
     analytics.trackFoldStepAdded.mockClear();
     const commitStep = vi.spyOn(app.session!, 'commitStep');
-    // The session's insert is its own tests' (foldSessionInsert.test.ts): here, that the verb asks it.
-    const insertStep = vi.spyOn(app.session!, 'insertStep').mockResolvedValue(INSERTED);
+    // The session's insert is its own tests' (foldSessionInsert.test.ts): here, that the verb asks
+    // it, and that it asks in the insert's own dialog, a turn having no window (D8).
+    const asked: unknown[] = [];
+    const insertStep = vi.spyOn(app.session!, 'insertStep').mockImplementation(async () => {
+      asked.push(foldInsertAsks());
+      return INSERTED;
+    });
     try {
       expect(runFoldMenuVerb(t, { kind: 'command', id: 'turn-over' })).toBe(true);
       await settle();
@@ -234,6 +240,7 @@ describe('running the verbs', () => {
         { kind: 'turn', axis: 'vertical' },
         undefined
       );
+      expect(asked).toEqual(['dialog']);
       expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'insert']]);
     } finally {
       commitStep.mockRestore();

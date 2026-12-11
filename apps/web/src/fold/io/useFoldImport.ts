@@ -51,8 +51,10 @@ export function createAppFoldImportFlow(): FoldImportFlow {
   const session = foldSession();
   return createFoldImportFlow({
     session,
-    // Part way along the path, run as every insert is run, so `fold insert ended` counts it.
-    insertLanded: (landed) => runFoldInsert(session, () => session.insertLanded(landed)),
+    // Part way along the path, run as every insert is run, so `fold insert ended` counts it. Import
+    // CP steps aside meanwhile: what the insert asks, it asks in its own dialog (D8).
+    insertLanded: (landed) =>
+      runFoldInsert(session, () => session.insertLanded(landed), { asks: 'dialog' }),
     orbitOf: foldOrbitOf,
     editFoldedFigure: () =>
       foldStartingFigureImport(useWorkspaceStore.getState(), (handle) =>

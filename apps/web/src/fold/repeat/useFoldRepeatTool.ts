@@ -17,7 +17,11 @@ import {
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
 import { addFoldStep, foldAddSession } from '../insert/foldAddStep';
-import { foldAddedPlacement, foldPlacementOf } from '../insert/foldInsertPlacement';
+import {
+  foldAddedPlacement,
+  foldPlacementOf,
+  type FoldAddedPlacement,
+} from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
@@ -699,7 +703,9 @@ export function useFoldRepeatTool(
     // tip; in before the next step, as one step (D8); or nowhere, which the window says.
     const placed = placementNow(op).placement;
     if (placed === 'blocked') return;
-    let placement = foldAddedPlacement(now);
+    // Where it went: as read before anything moves the cursor, or as the insert ended — in place of
+    // the later steps where it failed and was answered with Replace (D8).
+    let placement: FoldAddedPlacement = foldAddedPlacement(now);
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
     const source: RepeatAxisSource =
       hovered >= 0 && hovered !== axis ? 'listed' : tools.repeatAxisSource;

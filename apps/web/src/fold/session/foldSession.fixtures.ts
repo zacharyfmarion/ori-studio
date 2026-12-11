@@ -101,6 +101,12 @@ export interface FakeFoldEngineOptions {
    * step it folds again does, unless it is refused.
    */
   flatPoses?: boolean;
+  /**
+   * With `flatPoses`: the states whose trail this holds lie a unit to the
+   * right of where every other lies — so a step the refold lands there
+   * folds differently from how it did, its paper moved, but not broken.
+   */
+  moved?: (trail: readonly string[]) => boolean;
 }
 
 const REPORT: FoldReport = {
@@ -178,8 +184,8 @@ function notFaked(call: string): never {
 export const fakeFoldFingerprint = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
-/** The flat unit square, one face lying on the table, as `poses` gives it after `trail`. */
-function flatPosesOf(trail: readonly string[]): FoldStatePoses {
+/** The flat unit square, one face lying on the table — `x` to the right — as `poses` gives it after `trail`. */
+function flatPosesOf(trail: readonly string[], x = 0): FoldStatePoses {
   return {
     step: trail.length - 1,
     outline: [
@@ -204,7 +210,7 @@ function flatPosesOf(trail: readonly string[]): FoldStatePoses {
             [0, 1, 0],
             [0, 0, 1],
           ],
-          t: [0, 0, 0],
+          t: [x, 0, 0],
         },
         plane: 0,
         in_plane: [1, 0, 0, 1, 0, 0],
@@ -227,6 +233,7 @@ export function fakeFoldEngine({
   compound,
   report: plain,
   flatPoses = false,
+  moved,
 }: FakeFoldEngineOptions = {}): FakeFoldEngine {
   const states = new Map<number, readonly string[]>();
   const log: string[] = [];
@@ -355,7 +362,11 @@ export function fakeFoldEngine({
     stepSummary: () => notFaked('stepSummary'),
     stepAction: () => notFaked('stepAction'),
     scene: () => notFaked('scene'),
-    poses: (state) => (flatPoses ? flatPosesOf(held(state)) : notFaked('poses')),
+    poses: (state) => {
+      if (!flatPoses) return notFaked('poses');
+      const trail = held(state);
+      return flatPosesOf(trail, moved?.(trail) ? 1 : 0);
+    },
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),
     defaultPinchLength: () => notFaked('defaultPinchLength'),

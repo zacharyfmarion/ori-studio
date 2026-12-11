@@ -143,6 +143,7 @@ function useSurface(session: FoldSession): FoldSessionSurface {
       insertStep: session.insertStep,
       insertLanded: session.insertLanded,
       confirmInsert: session.confirmInsert,
+      replaceInsert: session.replaceInsert,
       cancelInsert: session.cancelInsert,
       cancel: session.cancel,
       cancelSearch: session.cancelSearch,

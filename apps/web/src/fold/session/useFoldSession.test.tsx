@@ -133,7 +133,8 @@ describe('useFoldSession', () => {
   });
 
   it('shows an insert as the session publishes it, through the session’s own verbs', async () => {
-    // The step on screen is a, and b breaks on top of the crease: the insert asks first.
+    // The step on screen is a, and b breaks on top of the crease: the insert fails, and asks
+    // whether to Replace first (D8).
     app.session?.dispose();
     const document = sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]);
     runtime = inProcessFoldRuntime(() =>
@@ -159,6 +160,7 @@ describe('useFoldSession', () => {
     expect(surface.insert).toEqual({ status: 'idle' });
     expect(surface.insertStep).toBe(session.insertStep);
     expect(surface.confirmInsert).toBe(session.confirmInsert);
+    expect(surface.replaceInsert).toBe(session.replaceInsert);
     expect(surface.cancelInsert).toBe(session.cancelInsert);
 
     let inserting: Promise<FoldInsertOutcome> | null = null;
@@ -167,13 +169,14 @@ describe('useFoldSession', () => {
       await settle();
     });
     expect(latest().surface.insert).toMatchObject({
-      status: 'review',
+      status: 'failed',
       after: 'a',
       before: 'b',
       op: CREASE,
       done: 1,
       total: 1,
       report: { path: { broken: { id: 'b', code: 'nothing_stays', after: 0 } } },
+      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0 } },
     });
     await act(async () => {
       expect(latest().surface.cancelInsert()).toBe(true);
@@ -182,7 +185,7 @@ describe('useFoldSession', () => {
     await expect(inserting).resolves.toEqual({
       status: 'cancelled',
       by: 'user',
-      during: 'review',
+      during: 'failed',
     });
     expect(latest().surface.insert).toEqual({ status: 'idle' });
     expect(latest().surface.cursorId).toBe('a');

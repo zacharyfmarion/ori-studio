@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import type { FoldRebaseReport } from '../document/foldRebase';
@@ -5,8 +6,13 @@ import {
   foldBlockedNotice,
   foldBlockedSentence,
   foldInsertAnywayLabel,
+  foldInsertFailedTitle,
+  foldInsertRefusedSentence,
+  foldInsertReplaceLabel,
+  foldInsertReplaceSentences,
   foldInsertReviewSentences,
-  foldInsertReviewText,
+  foldInsertReviewTitle,
+  foldInsertSentencesText,
   foldRefoldingLabel,
 } from './foldInsertWords';
 import type { FoldInsertSubject } from './foldInsertSubject';
@@ -163,21 +169,76 @@ describe('the words of an insert', () => {
       path: { broken: null, differs: ['s9'], stopsAt: 's30' },
     };
     const input = { report, numberOf, language: 'en', subject: 'crease' as const };
-    expect(foldInsertReviewText(t, input)).toBe(
+    const text = (tr: TFunction, given: typeof input) =>
+      foldInsertSentencesText(tr, foldInsertReviewSentences(tr, given));
+    expect(text(t, input)).toBe(
       'Step 9 folds differently with this crease. The crease stops at step 30, which imports a crease pattern.'
     );
     // One sentence is said alone; none is nothing.
     expect(
-      foldInsertReviewText(t, {
+      text(t, {
         ...input,
         report: { ...CLEAN, path: { ...CLEAN.path, differs: ['s9'] } },
       })
     ).toBe('Step 9 folds differently with this crease.');
-    expect(foldInsertReviewText(t, { ...input, report: CLEAN })).toBe('');
+    expect(text(t, { ...input, report: CLEAN })).toBe('');
     // A language that sets no space between sentences says so in its catalog: the join is a key of its own.
     i18n.addResourceBundle('ja', 'tools', { fold: { insert: { then: '{{said}}{{next}}' } } }, true);
     const ja = i18n.getFixedT('ja');
     const [first, second] = foldInsertReviewSentences(ja, { ...input, language: 'ja' });
-    expect(foldInsertReviewText(ja, { ...input, language: 'ja' })).toBe(`${first}${second}`);
+    expect(text(ja, { ...input, language: 'ja' })).toBe(`${first}${second}`);
+  });
+});
+
+describe('the words of a failed insert (D8)', () => {
+  it('titles it, and labels Replace', () => {
+    expect(foldInsertFailedTitle(t)).toBe('Insertion failed');
+    expect(foldInsertReplaceLabel(t)).toBe('Replace');
+    expect(foldInsertReviewTitle(t)).toBe('Later steps change');
+  });
+
+  it('says the later steps cannot be kept where the refold refused what goes in, worded for it', () => {
+    const subjects: readonly FoldInsertSubject[] = ['crease', 'creases', 'fold', 'step'];
+    expect(subjects.map((subject) => foldInsertRefusedSentence(t, subject))).toEqual([
+      'The later steps can’t be kept with this crease in place.',
+      'The later steps can’t be kept with these creases in place.',
+      'The later steps can’t be kept with this fold in place.',
+      'The later steps can’t be kept with this step in place.',
+    ]);
+  });
+
+  it('says which steps Replace deletes — as runs, one by its number, or none to name — and what is last after it', () => {
+    const replace = (
+      numbers: readonly number[],
+      subject: FoldInsertSubject = 'fold',
+      branches = 0
+    ) => foldInsertReplaceSentences(t, { numbers, branches, language: 'en', subject });
+    expect(replace([4, 5, 6, 7])).toEqual([
+      'Replace deletes steps 4–7 and makes this fold the last step.',
+    ]);
+    expect(replace([4])).toEqual(['Replace deletes step 4 and makes this fold the last step.']);
+    // Only turns after it: none has a number to name.
+    expect(replace([])).toEqual([
+      'Replace deletes the later steps and makes this fold the last step.',
+    ]);
+    expect(replace([4, 5], 'crease')).toEqual([
+      'Replace deletes steps 4–5 and makes this crease the last step.',
+    ]);
+    expect(replace([4, 5], 'creases')).toEqual([
+      'Replace deletes steps 4–5 and makes these creases the last step.',
+    ]);
+    expect(replace([4], 'step')).toEqual([
+      'Replace deletes step 4 and makes this step the last one.',
+    ]);
+  });
+
+  it('says the branches that leave the deleted steps go too', () => {
+    const replace = (branches: number) =>
+      foldInsertReplaceSentences(t, { numbers: [4, 5], branches, language: 'en', subject: 'fold' });
+    expect(replace(1)).toEqual([
+      'Replace deletes steps 4–5 and makes this fold the last step.',
+      'Steps on another branch are deleted too.',
+    ]);
+    expect(replace(3)[1]).toBe('Steps on 3 other branches are deleted too.');
   });
 });

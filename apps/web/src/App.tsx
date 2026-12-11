@@ -16,7 +16,7 @@ import { PaperExportModal } from './components/paperExport/PaperExportModal';
 import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
-import { FoldImportOverlay } from './components/fold/FoldGate';
+import { FoldImportOverlay, FoldInsertOverlay } from './components/fold/FoldGate';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
 import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
 import { SheetLayer } from './components/SheetLayer';
@@ -197,6 +197,11 @@ export default function App() {
       {/* Fold's Import CP, under every other modal for the same reason. */}
       <OverlayErrorBoundary id="fold-import">
         <FoldImportOverlay />
+      </OverlayErrorBoundary>
+      {/* What an insert asks when its step has no window of its own: a turn, or Import CP,
+          which steps aside while its insert runs. Over Fold only, so under every other modal. */}
+      <OverlayErrorBoundary id="fold-insert">
+        <FoldInsertOverlay />
       </OverlayErrorBoundary>
       {/* Layer order, from Edit's figures, the Diagram's steps and Pose, under
           every other modal for the same reason. Nothing until a host opens it

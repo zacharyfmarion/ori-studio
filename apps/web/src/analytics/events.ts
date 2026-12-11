@@ -106,11 +106,13 @@ export type FoldStepPlane = 'table' | 'raised';
 /**
  * Where a Fold step went on the path (`placement`, since 2026-12-09): after
  * its last step, or put in before the next step, the steps after it folded
- * again on top of it. A step starts no new branch since 2026-12-10
+ * again on top of it; or, since 2026-12-11, put in where an insert failed in
+ * place of the steps after it, which Replace deleted (`replace`, D8). A step
+ * starts no new branch since 2026-12-10
  * (`implementation-plans/fold-insert-step.md`, D7), so `branch`, sent for one
  * that did until then, is sent no more.
  */
-export type FoldStepPlacement = 'append' | 'insert';
+export type FoldStepPlacement = 'append' | 'insert' | 'replace';
 
 /** How a Fold insert ended (`fold insert ended`'s `outcome`): written, or stopped before it wrote. */
 export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
@@ -122,8 +124,12 @@ export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
  */
 export type FoldInsertReportKind = 'clean' | 'differs' | 'broken' | 'stops';
 
-/** Where an insert was when it was cancelled (`cancelled_during`): folding the later steps again, or in its review. */
-export type FoldInsertCancelledDuring = 'refolding' | 'review';
+/**
+ * Where an insert was when it was cancelled (`cancelled_during`): folding the
+ * later steps again, in its review, or — since 2026-12-11 — failed, asking
+ * whether to Replace (D8).
+ */
+export type FoldInsertCancelledDuring = 'refolding' | 'review' | 'failed';
 
 /**
  * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it

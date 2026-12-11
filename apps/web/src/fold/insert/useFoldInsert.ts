@@ -1,26 +1,27 @@
 import { useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
-import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
-import { useFoldPath } from '../sequence/useFoldPath';
 import { useFoldSessionState } from '../session/useFoldSession';
 import { useFoldTools } from '../tools/foldToolState';
+import { useFoldInsertAsks } from './foldInsertAsker';
 import {
   foldBuiltOp,
   foldCommitPlacement,
-  foldInsertNumberOf,
   foldInsertRefoldCount,
   foldPlacementAt,
   type FoldPlacement,
 } from './foldInsertPlacement';
-import { foldInsertSubject } from './foldInsertSubject';
 import type { FoldInsertBlocked, FoldInsertWindowView } from './foldInsertWindow';
-import { foldInsertReviewText } from './foldInsertWords';
+import {
+  cancelFoldInsert,
+  confirmFoldInsert,
+  replaceFoldInsert,
+  useFoldInsertAsk,
+} from './useFoldInsertAsk';
 import { useFoldInsertTarget } from './useFoldInsertTarget';
 
 /**
  * Insert as every Fold surface reads it (`implementation-plans/fold-insert-step.md`):
- * the tool window (its blocked notice, its busy commit, its review), the
+ * the tool window (its blocked notice, its busy commit, what it asks), the
  * strip's cards and the Step pane's sentence, from one binding of the
  * session and the stores, so none of them can say another thing than the
  * others.
@@ -41,14 +42,11 @@ export interface FoldInsertBinding extends FoldInsertWindowView {
   here: FoldPlacement;
 }
 
-const confirm = (): void => void foldSession().confirmInsert();
-const cancel = (): boolean => foldSession().cancelInsert();
-
 /**
  * The one binding of the session and the stores for Insert: where a commit
  * goes and why it cannot, the insert under way and whether one is, how many
- * steps it folds again, what its review says, and its two answers — Insert
- * anyway and Cancel.
+ * steps it folds again, what it asks and where, and its answers — Insert
+ * anyway, Replace and Cancel.
  *
  * `busy` is the store's `foldInsertBusy`: true from the moment `insertStep`
  * starts until it returns, the wait for the replay and the landing of its
@@ -56,18 +54,16 @@ const cancel = (): boolean => foldSession().cancelInsert();
  * an insert is under way; `insert.status` says which phase it is in.
  */
 export function useFoldInsert(): FoldInsertBinding {
-  const { t, i18n } = useTranslation();
   const target = useFoldInsertTarget();
   const sequence = useFoldSessionState((snapshot) => snapshot.sequence);
   const readOnly = useFoldSessionState((snapshot) => snapshot.readOnly);
   const built = useFoldSessionState(foldBuiltOp);
   const insert = useFoldSessionState((snapshot) => snapshot.insert);
-  // The path, numbered as the strip numbers it: read only while a review asks.
-  const { entries } = useFoldPath(insert.status === 'review');
+  const ask = useFoldInsertAsk();
+  const asker = useFoldInsertAsks();
   const tool = useFoldTools((state) => state.tool);
   const rebuild = useFoldTools((state) => state.rebuild);
   const busy = useWorkspaceStore((state) => state.foldInsertBusy);
-  const language = i18n.language;
 
   const placement = useMemo(
     () => foldPlacementAt(target, readOnly, { tool, rebuild }, built),
@@ -83,19 +79,21 @@ export function useFoldInsert(): FoldInsertBinding {
     [placement]
   );
   const total = useMemo(() => foldInsertRefoldCount(sequence, target), [sequence, target]);
-  // The review's step numbers are the steps' once the insert is written.
-  const review = useMemo(() => {
-    if (insert.status !== 'review' || !insert.report) return null;
-    return foldInsertReviewText(t, {
-      report: insert.report,
-      numberOf: foldInsertNumberOf(entries, insert.after, insert.op),
-      language,
-      subject: foldInsertSubject(insert.op),
-    });
-  }, [t, insert, entries, language]);
 
   return useMemo(
-    () => ({ placement, here, blocked, insert, busy, total, review, confirm, cancel }),
-    [placement, here, blocked, insert, busy, total, review]
+    () => ({
+      placement,
+      here,
+      blocked,
+      insert,
+      busy,
+      total,
+      ask,
+      asker,
+      confirm: confirmFoldInsert,
+      replace: replaceFoldInsert,
+      cancel: cancelFoldInsert,
+    }),
+    [placement, here, blocked, insert, busy, total, ask, asker]
   );
 }

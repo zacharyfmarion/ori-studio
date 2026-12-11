@@ -19,6 +19,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import { addFoldStep, foldAddSession, type FoldAddStepSession } from '../insert/foldAddStep';
+import type { FoldInsertAsker } from '../insert/foldInsertAsker';
 import {
   foldAddedPlacement,
   foldPlacementNow,
@@ -656,8 +657,14 @@ export function useFoldCanvasVerbs(
     []
   );
   const committing = useRef(false);
+  // `asks`: where an insert asks what it must — the tool's window, or the insert's dialog for a
+  // step with no window of its own (a turn from a key).
   const commitOp = useCallback(
-    (op: FoldOp, choices?: Parameters<FoldSessionSurface['commitStep']>[1]) => {
+    (
+      op: FoldOp,
+      choices?: Parameters<FoldSessionSurface['commitStep']>[1],
+      asks: FoldInsertAsker = 'window'
+    ) => {
       if (useFoldImportOrderUi.getState().choosing) return;
       // One insert at a time (D5), and nothing else committed while it runs.
       if (insertBusy()) return;
@@ -691,14 +698,17 @@ export function useFoldCanvasVerbs(
       // Appended at the tip; anywhere else in before the next step, the later steps folding again
       // on top of it, the tools held meanwhile (D8). A rebuild in hand rebuilds its own step elsewhere.
       const placement = placed.placement === 'insert' ? 'insert' : 'append';
-      void addFoldStep(adding(), op, choices, { placement, tools: tools.store }).then(
+      void addFoldStep(adding(), op, choices, { placement, tools: tools.store, asks }).then(
         (added) => {
           committing.current = false;
           // Cancelled, the tool and its preview stay; refused, the preview
           // shows the refusal, as a commit's does; anything else changed
           // nothing, and the session has said so where it was a failure.
+          // An insert answered with Replace added its step (D8).
           if (added.status !== 'added') return;
-          const counted = placed.placement === 'replace' ? null : added.placement;
+          // A rebuild puts its step in place of the saved one: counted as no placement.
+          const rebuilt = placed.placement === 'replace';
+          const counted = rebuilt ? null : added.placement;
           trackCommitted(op, defaulted, swivel, counted, collapseOrders, fold3d);
           tools.clear();
           // A rotation applied puts Rotate down, as Turn over is done at once:
@@ -1116,7 +1126,8 @@ export function useFoldCanvasVerbs(
           return;
         }
         tools.clear();
-        commitOp(op);
+        // A turn has no window of its own: what its insert asks, it asks in the insert's dialog.
+        commitOp(op, undefined, 'dialog');
       },
 
       hitTest: (pane, at, radii) => {

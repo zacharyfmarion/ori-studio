@@ -273,6 +273,7 @@ function surface(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurfa
     commitStep,
     insertStep: vi.fn(() => Promise.resolve({ status: 'stale' as const })),
     confirmInsert: vi.fn(() => false),
+    replaceInsert: vi.fn(() => false),
     cancelInsert: vi.fn(() => false),
     cancel: vi.fn(),
     withState: vi.fn(),

@@ -3,8 +3,10 @@
  * "Interaction", D7, D8): why nothing can be made from the step on screen,
  * the commit button's while the later steps fold again, the review's
  * sentences when one of them does not fold as it did, and the button that
- * inserts anyway. The sentences name what goes in as the folder knows it
- * (`foldInsertSubject`): this crease, these creases, this fold, this step.
+ * inserts anyway; and, once an insert fails, its title, why it failed, what
+ * Replace deletes, and Replace's button. The sentences name what goes in as
+ * the folder knows it (`foldInsertSubject`): this crease, these creases,
+ * this fold, this step.
  *
  * Step numbers are the steps' as they will be once the insert is written.
  * One step or several is said by how many there are, not by the plural form
@@ -27,6 +29,177 @@ export function foldRefoldingLabel(t: TFunction, done: number, total: number): s
 /** The review's commit button: the insert written as it is, its later steps left to fix. */
 export function foldInsertAnywayLabel(t: TFunction): string {
   return t('tools:fold.window.insertAnyway', 'Insert anyway');
+}
+
+/** A failed insert's commit button (D8): the step written in place of the later steps. */
+export function foldInsertReplaceLabel(t: TFunction): string {
+  return t('tools:fold.window.replace', 'Replace');
+}
+
+/** What a failed insert is titled, wherever it asks (D8). */
+export function foldInsertFailedTitle(t: TFunction): string {
+  return t('tools:fold.insert.failedTitle', 'Insertion failed');
+}
+
+/**
+ * The review's title where a dialog asks it — the tool window's notice has
+ * none, its sentences said under the tool's own words.
+ */
+export function foldInsertReviewTitle(t: TFunction): string {
+  return t('tools:fold.insert.reviewTitle', 'Later steps change');
+}
+
+/**
+ * Why an insert failed where the refold could not keep what goes in there
+ * at all (D8): no step to name, only the later steps.
+ */
+export function foldInsertRefusedSentence(t: TFunction, subject: FoldInsertSubject): string {
+  switch (subject) {
+    case 'crease':
+      return t(
+        'tools:fold.insert.refused',
+        'The later steps can’t be kept with this crease in place.'
+      );
+    case 'creases':
+      return t(
+        'tools:fold.insert.refusedRepeat',
+        'The later steps can’t be kept with these creases in place.'
+      );
+    case 'fold':
+      return t(
+        'tools:fold.insert.refusedFold',
+        'The later steps can’t be kept with this fold in place.'
+      );
+    case 'step':
+      return t(
+        'tools:fold.insert.refusedOther',
+        'The later steps can’t be kept with this step in place.'
+      );
+  }
+}
+
+export interface FoldInsertReplaceInput {
+  /**
+   * The numbers of the steps on the path that Replace deletes, as the
+   * review numbers them; a turn has none, and is not named.
+   */
+  numbers: readonly number[];
+  /** How many branches leave those steps: deleted with them. */
+  branches: number;
+  /** The language step runs are listed in (`formatStepRuns`). */
+  language: string;
+  /** What goes in, as the sentences name it. */
+  subject: FoldInsertSubject;
+}
+
+/**
+ * What Replace does (D8), after a failed insert says what broke: which
+ * steps it deletes and what becomes the last step, then, where branches
+ * leave those steps, that they go too.
+ */
+export function foldInsertReplaceSentences(
+  t: TFunction,
+  { numbers, branches, language, subject }: FoldInsertReplaceInput
+): string[] {
+  const sentences = [replaceSentence(t, numbers, language, subject)];
+  if (branches > 0) {
+    sentences.push(
+      t('tools:fold.insert.replaceBranches', 'Steps on {{count}} other branches are deleted too.', {
+        count: branches,
+        defaultValue_one: 'Steps on another branch are deleted too.',
+      })
+    );
+  }
+  return sentences;
+}
+
+/** Replace's sentence: the steps by their numbers — one, several as runs, or none to name — and what is last after it. */
+function replaceSentence(
+  t: TFunction,
+  numbers: readonly number[],
+  language: string,
+  subject: FoldInsertSubject
+): string {
+  if (numbers.length === 0) {
+    switch (subject) {
+      case 'crease':
+        return t(
+          'tools:fold.insert.replaceLater',
+          'Replace deletes the later steps and makes this crease the last step.'
+        );
+      case 'creases':
+        return t(
+          'tools:fold.insert.replaceLaterRepeat',
+          'Replace deletes the later steps and makes these creases the last step.'
+        );
+      case 'fold':
+        return t(
+          'tools:fold.insert.replaceLaterFold',
+          'Replace deletes the later steps and makes this fold the last step.'
+        );
+      case 'step':
+        return t(
+          'tools:fold.insert.replaceLaterOther',
+          'Replace deletes the later steps and makes this step the last one.'
+        );
+    }
+  }
+  if (numbers.length === 1) {
+    const step = numbers[0];
+    switch (subject) {
+      case 'crease':
+        return t(
+          'tools:fold.insert.replaceStep',
+          'Replace deletes step {{step}} and makes this crease the last step.',
+          { step }
+        );
+      case 'creases':
+        return t(
+          'tools:fold.insert.replaceStepRepeat',
+          'Replace deletes step {{step}} and makes these creases the last step.',
+          { step }
+        );
+      case 'fold':
+        return t(
+          'tools:fold.insert.replaceStepFold',
+          'Replace deletes step {{step}} and makes this fold the last step.',
+          { step }
+        );
+      case 'step':
+        return t(
+          'tools:fold.insert.replaceStepOther',
+          'Replace deletes step {{step}} and makes this step the last one.',
+          { step }
+        );
+    }
+  }
+  const steps = formatStepRuns(numbers, language);
+  switch (subject) {
+    case 'crease':
+      return t(
+        'tools:fold.insert.replace',
+        'Replace deletes steps {{steps}} and makes this crease the last step.',
+        { steps }
+      );
+    case 'creases':
+      return t(
+        'tools:fold.insert.replaceRepeat',
+        'Replace deletes steps {{steps}} and makes these creases the last step.',
+        { steps }
+      );
+    case 'fold':
+      return t(
+        'tools:fold.insert.replaceFold',
+        'Replace deletes steps {{steps}} and makes this fold the last step.',
+        { steps }
+      );
+    case 'step':
+      return t(
+        'tools:fold.insert.replaceOther',
+        'Replace deletes steps {{steps}} and makes this step the last one.',
+        { steps }
+      );
+  }
 }
 
 /**
@@ -116,11 +289,6 @@ export function foldInsertSentencesText(t: TFunction, sentences: readonly string
     (said, next) => t('tools:fold.insert.then', '{{said}} {{next}}', { said, next }),
     first
   );
-}
-
-/** The review's words as the window's notice says them: its sentences ({@link foldInsertReviewSentences}) one after another. */
-export function foldInsertReviewText(t: TFunction, input: FoldInsertReviewInput): string {
-  return foldInsertSentencesText(t, foldInsertReviewSentences(t, input));
 }
 
 /** The step that no longer folds, and how many after it cannot be shown; with none after it, the first sentence alone. */

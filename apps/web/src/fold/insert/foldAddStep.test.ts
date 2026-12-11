@@ -29,6 +29,7 @@ import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { FOLD_IDLE, type FoldSessionSnapshot } from '../session/foldSessionState';
 import { FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
 import { addFoldStep, addLandedFoldStep, foldAddSession } from './foldAddStep';
+import { foldInsertAsks, type FoldInsertAsker } from './foldInsertAsker';
 
 const VALLEY = valleyAt(0.5);
 const CLEAN: FoldRebaseReport = {
@@ -93,6 +94,53 @@ describe('addFoldStep', () => {
     expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ outcome: 'inserted', laterSteps: 3 })
     );
+  });
+
+  it('says a step a failed insert wrote on Replace was added as the last step (D8)', async () => {
+    const session = sessionOf();
+    vi.spyOn(session, 'insertStep').mockResolvedValue({
+      status: 'replaced',
+      stepId: 'x',
+      fingerprint: 'fs1:x',
+      failure: { cause: 'broken', deletes: { path: ['b', 'c'], branches: 0 } },
+    });
+    await expect(addFoldStep(session, VALLEY, undefined, { placement: 'insert' })).resolves.toEqual(
+      { status: 'added', stepId: 'x', fingerprint: 'fs1:x', placement: 'replace' }
+    );
+  });
+
+  it('asks in the verb’s window, or in the insert’s dialog for a verb with none, while it runs', async () => {
+    const asked: (FoldInsertAsker | null)[] = [];
+    const session = sessionOf();
+    vi.spyOn(session, 'insertStep').mockImplementation(async () => {
+      asked.push(foldInsertAsks());
+      return INSERTED;
+    });
+    await addFoldStep(session, VALLEY, undefined, { placement: 'insert' });
+    await addFoldStep(session, VALLEY, undefined, { placement: 'insert', asks: 'dialog' });
+    expect(asked).toEqual(['window', 'dialog']);
+    // Let go as each ended.
+    expect(foldInsertAsks()).toBeNull();
+  });
+
+  it('leaves where the insert under way asks as it is when another starts beside it (D5)', async () => {
+    const session = sessionOf();
+    let answer: (outcome: FoldInsertOutcome) => void = () => undefined;
+    vi.spyOn(session, 'insertStep')
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+      )
+      .mockResolvedValueOnce({ status: 'unavailable', reason: 'busy' });
+    const first = addFoldStep(session, VALLEY, undefined, { placement: 'insert', asks: 'dialog' });
+    await expect(
+      addFoldStep(session, VALLEY, undefined, { placement: 'insert' })
+    ).resolves.toMatchObject({ status: 'not-added' });
+    expect(foldInsertAsks()).toBe('dialog');
+    answer(INSERTED);
+    await first;
+    expect(foldInsertAsks()).toBeNull();
   });
 
   it('puts the step in before the step a redo put back after the step on screen while it folded', async () => {

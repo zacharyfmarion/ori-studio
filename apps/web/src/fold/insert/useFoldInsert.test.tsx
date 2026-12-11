@@ -121,7 +121,8 @@ describe('useFoldInsert', () => {
       total: 0,
       busy: false,
       insert: { status: 'idle' },
-      review: null,
+      ask: null,
+      asker: null,
     });
 
     await atFirstStep();
@@ -157,13 +158,22 @@ describe('useFoldInsert', () => {
     expect(steps().some((step) => step.op?.kind === 'precrease')).toBe(false);
   });
 
-  it('says what the review asks, numbered as the steps will be once it is written, and Insert anyway writes it', async () => {
+  it('says what a failed insert asks, numbered as the steps will be once it is written, and Insert anyway writes it (D8)', async () => {
     await atFirstStep();
     const inserting = startInsert();
-    await until('review');
-    expect(binding).toMatchObject({ busy: true, insert: { status: 'review', total: 2 } });
-    // Step 3 now, step 4 once X is step 2.
-    expect(binding?.review).toBe('Step 4 no longer folds with this crease.');
+    await until('failed');
+    expect(binding).toMatchObject({ busy: true, insert: { status: 'failed', total: 2 } });
+    // Steps 2 and 3 now, 3 and 4 once X is step 2.
+    expect(binding?.ask).toEqual({
+      code: 'insert_failed',
+      title: 'Insertion failed',
+      heading: 'Insertion failed',
+      text:
+        'Step 4 no longer folds with this crease. ' +
+        'Replace deletes steps 3–4 and makes this crease the last step.',
+      anyway: 'Insert anyway',
+      commit: { answer: 'replace', label: 'Replace' },
+    });
 
     act(() => binding!.confirm());
     await act(async () => {
@@ -171,7 +181,28 @@ describe('useFoldInsert', () => {
       await settle();
     });
     await expect(inserting).resolves.toMatchObject({ status: 'inserted' });
-    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, review: null });
-    expect(steps().filter((step) => step.op?.kind === 'precrease')).toHaveLength(1);
+    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, ask: null });
+    expect(steps().map((step) => step.op?.kind)).toEqual([
+      'valley',
+      'precrease',
+      'valley',
+      'valley',
+    ]);
+  });
+
+  it('writes the crease in place of the later steps on Replace, the last step (D8)', async () => {
+    await atFirstStep();
+    const inserting = startInsert();
+    await until('failed');
+
+    act(() => binding!.replace());
+    await act(async () => {
+      await inserting;
+      await settle();
+    });
+    await expect(inserting).resolves.toMatchObject({ status: 'replaced' });
+    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, ask: null });
+    expect(steps().map((step) => step.op?.kind)).toEqual(['valley', 'precrease']);
+    expect(app.session!.store.getState().cursor).toBe(steps()[1]!.id);
   });
 });

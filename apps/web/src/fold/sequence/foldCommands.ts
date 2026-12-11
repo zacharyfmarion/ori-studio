@@ -198,7 +198,8 @@ export function foldActionsAt(
         cursor: entries[at]?.id ?? null,
       });
       // Counted as the step it adds, as the rail's and T's turn is: `command invoked` counted only the press.
-      void addFoldStep(session, op, undefined, { placement }).then((added) => {
+      // A turn has no window of its own: what its insert asks, it asks in the insert's dialog (D8).
+      void addFoldStep(session, op, undefined, { placement, asks: 'dialog' }).then((added) => {
         if (added.status !== 'added') return;
         if (op.kind === 'rotate')
           trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) }, added.placement);

@@ -60,6 +60,7 @@ import type { FoldRebaseReport } from '../document/foldRebase';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldPrecreaseOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
+import { foldInsertAsks } from '../insert/foldInsertAsker';
 import {
   FOLD_INSERT_IDLE,
   type FoldInsertOutcome,
@@ -164,8 +165,10 @@ function session(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurfa
     analyse: vi.fn(),
     preview: vi.fn(),
     commitStep,
-    insertStep: vi.fn(),
+    // An insert a test does not answer writes nothing: the document moved on.
+    insertStep: vi.fn(async () => ({ status: 'stale' as const })),
     confirmInsert: vi.fn(() => false),
+    replaceInsert: vi.fn(() => false),
     cancelInsert: vi.fn(() => false),
     cancel: vi.fn(),
     withState: vi.fn(),
@@ -209,6 +212,8 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   useWorkspaceStore.getState().setFoldInsertBusy(false);
+  // No insert outlives its test: one still running would hold where the next one asks.
+  expect(foldInsertAsks(), 'an insert still runs').toBeNull();
 });
 
 describe('the Fold canvas’s commit', () => {
@@ -282,7 +287,7 @@ describe('the Fold canvas’s commit', () => {
     );
   });
 
-  it('says where the step went on the path, read before the commit: after the tip; from a step before it, a fold adds nothing (D7)', async () => {
+  it('says where the step went on the path, read before the commit: after the tip; from a step before it, in before the next step (D8)', async () => {
     const at = (activePath: readonly string[], cursor: string) => ({
       sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
       activePath,
@@ -304,10 +309,23 @@ describe('the Fold canvas’s commit', () => {
         fingerprint: 'fs1:0',
       } as never);
     });
+    // As the session inserts: the new step goes in before the next one, the cursor on it.
+    const surface = session(commitStep);
+    const insertStep = vi.mocked(surface.insertStep).mockImplementation(async () => {
+      gateSession.snapshot = at(['a', 'fstep-x', 'b'], 'fstep-x');
+      return {
+        status: 'inserted',
+        stepId: 'fstep-x',
+        fingerprint: 'fs1:x',
+        report: {
+          path: { broken: null, differs: [], stopsAt: null },
+          offPath: { brokenBranches: 0, differsBranches: 0 },
+          total: 1,
+        },
+      };
+    });
     const tools = createFoldTools();
-    act(() =>
-      root.render(<Harness session={session(commitStep)} tools={tools} preview={preview()} />)
-    );
+    act(() => root.render(<Harness session={surface} tools={tools} preview={preview()} />));
     try {
       gateSession.snapshot = at(['a', 'b'], 'b');
       await act(async () => void bound!.verbs.commit());
@@ -316,14 +334,18 @@ describe('the Fold canvas’s commit', () => {
         { layerScope: 'all', via: 'free' },
         'append'
       );
-      // From the step before the tip a valley cannot go in, and starts no branch: nothing is
-      // committed, nor counted, and the reader stays where it was.
+      // From the step before the tip the valley goes in before the next step, and starts no
+      // branch (D8): counted as put in, read before the insert moved the cursor onto it.
       tracked.added.mockClear();
       gateSession.snapshot = at(['a', 'b'], 'a');
       await act(async () => void bound!.verbs.commit());
       expect(commitStep).toHaveBeenCalledOnce();
-      expect(tracked.added).not.toHaveBeenCalled();
-      expect(gateSession.snapshot).toMatchObject({ activePath: ['a', 'b'], cursor: 'a' });
+      expect(insertStep).toHaveBeenCalledOnce();
+      expect(tracked.added).toHaveBeenCalledExactlyOnceWith(
+        'valley',
+        { layerScope: 'all', via: 'free' },
+        'insert'
+      );
     } finally {
       gateSession.snapshot = null;
     }
@@ -866,6 +888,9 @@ describe('a precrease committed in before the next step (Insert)', () => {
     report,
   });
 
+  /** Every insert a test left unanswered: answered once it ends, so no run outlives its test. */
+  const unanswered: ((outcome: FoldInsertOutcome) => void)[] = [];
+
   /** The canvas with the precrease previewed on step a, an insert's answer left for the test to give. */
   function mount() {
     let answer!: (outcome: FoldInsertOutcome) => void;
@@ -873,6 +898,7 @@ describe('a precrease committed in before the next step (Insert)', () => {
       () =>
         new Promise((resolve) => {
           answer = resolve;
+          unanswered.push(resolve);
         })
     );
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
@@ -912,7 +938,11 @@ describe('a precrease committed in before the next step (Insert)', () => {
     tracked.added.mockClear();
     tracked.insertEnded.mockClear();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // An insert still running holds where inserts ask (`foldInsertAsker`): end it.
+    await act(async () => {
+      for (const answer of unanswered.splice(0)) answer({ status: 'stale' });
+    });
     gateSession.snapshot = null;
     gateSession.listeners.clear();
   });
@@ -943,6 +973,25 @@ describe('a precrease committed in before the next step (Insert)', () => {
       report: 'clean',
       laterSteps: 1,
     });
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('counts a step a failed insert wrote on Replace as added in place of the later steps, asked in the tool’s window, and lets go of the tools (D8)', async () => {
+    const { answer, clear } = mount();
+    await act(async () => void bound!.verbs.commit());
+    expect(foldInsertAsks()).toBe('window');
+    await answer({
+      status: 'replaced',
+      stepId: 'fstep-x',
+      fingerprint: 'fs1:x',
+      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0 } },
+    });
+    expect(foldInsertAsks()).toBeNull();
+    expect(tracked.added).toHaveBeenCalledExactlyOnceWith(
+      'precrease',
+      expect.anything(),
+      'replace'
+    );
     expect(clear).toHaveBeenCalledOnce();
   });
 
@@ -1315,6 +1364,12 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
       Promise.resolve({ status: 'committed', stepId: 'fstep-t', fingerprint: 'fs1:0' } as never)
     );
     const surface = inserting(commitStep);
+    // A turn has no window of its own: its insert asks in the insert's dialog (D8).
+    const asked: unknown[] = [];
+    vi.mocked(surface.insertStep).mockImplementation(async () => {
+      asked.push(foldInsertAsks());
+      return INSERTED;
+    });
     const tools = createFoldTools();
     act(() =>
       root.render(<Harness session={surface} tools={tools} preview={preview({ step: null })} />)
@@ -1325,6 +1380,7 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
       { kind: 'turn', axis: 'vertical' },
       undefined
     );
+    expect(asked).toEqual(['dialog']);
     expect(commitStep).not.toHaveBeenCalled();
     expect(tracked.added).toHaveBeenLastCalledWith('turn', undefined, 'insert');
 

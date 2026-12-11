@@ -393,6 +393,32 @@ describe('Import CP’s flow', () => {
     expect(source.commits).toEqual([]);
   });
 
+  it('is done when the insert failed and was answered with Replace: the pattern is the last step (D8)', async () => {
+    const held = heldInsert();
+    const { flow, io, imported, source } = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      held.insertLanded
+    );
+    const opened = flow.open(FILE);
+    await settle();
+    held.answer({
+      status: 'replaced',
+      stepId: 'x',
+      fingerprint: 'fs1:x',
+      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0 } },
+    });
+    await opened;
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'x', origin: 'cp' });
+    expect(io().calls).toEqual(['importCp:after', 'importPick:', 'releaseImports:101']);
+    expect(imported).toHaveBeenCalledExactlyOnceWith('cp', 'insert', { state: 'flat' });
+    expect(source.commits).toEqual([]);
+  });
+
   it('ends where the insert asked and was cancelled, and says why where it could not go in', async () => {
     const cancelled = heldInsert();
     const one = setup(

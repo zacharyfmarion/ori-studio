@@ -12,8 +12,10 @@
 export { FoldPanel } from '../components/panels/FoldPanel';
 export { FoldPaperPanel } from '../components/panels/FoldPaperPanel';
 export { FoldStepPanel } from '../components/panels/FoldStepPanel';
-// The overlays the App root mounts: Import CP, and the Diagram's From Fold… browser.
+// The overlays the App root mounts: Import CP, an insert's own dialog, and the Diagram's From
+// Fold… browser.
 export { FoldImportModal } from '../components/fold/import/FoldImportDialog';
+export { FoldInsertModal } from '../components/fold/insert/FoldInsertDialog';
 export { DiagramFoldBrowser } from '../components/diagram/DiagramFoldBrowser';
 // The session that replays the shown sequence on the fold engine, and what Diagram reads from it.
 export { foldSession } from '../store/workspaceStore/foldSession';

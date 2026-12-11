@@ -3,14 +3,15 @@ import i18n from '../../i18n';
 import { valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldPrecreaseOp } from '../document/foldSequenceDocument';
 import type { FoldCrossSection } from '../engine/foldEngineWire';
-import type { FoldInsertProgress } from '../session/foldSessionInsert';
+import type { FoldInsertProgress, FoldInsertUnderWay } from '../session/foldSessionInsert';
 import {
   foldToolWindow,
   type FoldToolWindowModel,
   type FoldToolWindowVerbs,
 } from '../tools/foldToolWindow';
+import { FOLD_INSERT_FAILED, FOLD_INSERT_REVIEW, foldInsertAsk } from './foldInsertAsk';
 import {
-  FOLD_INSERT_REVIEW,
+  FOLD_INSERT_ANYWAY,
   foldBlockedCode,
   foldInsertWindow,
   type FoldInsertWindowView,
@@ -90,12 +91,8 @@ function valley(calls = verbs()): FoldToolWindowModel {
 
 const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.5), kind: 'precrease', direction: 'valley' };
 
-const underWay = (
-  status: 'refolding' | 'review',
-  done: number,
-  total: number
-): FoldInsertProgress => ({
-  status,
+/** An insert under way after step 1, `done` of `total` later steps folded again. */
+const underWayOf = (done: number, total: number): FoldInsertUnderWay => ({
   after: 'a',
   before: 'b',
   stepId: 'x',
@@ -108,14 +105,47 @@ const underWay = (
   report: null,
 });
 
+/** That insert in the phase asked. */
+const underWay = (
+  status: 'refolding' | 'review',
+  done: number,
+  total: number
+): FoldInsertProgress => ({ ...underWayOf(done, total), status });
+
+/** The steps as the strip numbers them once the crease goes in after step 1 (a): b is 3, c is 4. */
+const numberOf = (id: string): number | null => ({ b: 3, c: 4 })[id] ?? null;
+
+/** The same insert once it failed (D8): b broke with c after it, or the refold refused the crease. */
+const failed = (cause: 'broken' | 'refused'): FoldInsertProgress => ({
+  ...underWayOf(7, 7),
+  status: 'failed',
+  report:
+    cause === 'broken'
+      ? {
+          path: { broken: { id: 'b', code: 'no_side', after: 1 }, differs: [], stopsAt: null },
+          offPath: { brokenBranches: 0, differsBranches: 0 },
+          total: 7,
+        }
+      : null,
+  failure: { cause, deletes: { path: ['b', 'c'], branches: 0 } },
+});
+
+/** What `insert` asks, as the binding words it. */
+function asked(insert: FoldInsertProgress) {
+  if (insert.status !== 'review' && insert.status !== 'failed') throw new Error('asks nothing');
+  return foldInsertAsk(t, { insert, numberOf, language: 'en' });
+}
+
 function view(extra: Partial<FoldInsertWindowView> = {}): FoldInsertWindowView {
   return {
     busy: true,
     insert: { status: 'idle' },
     total: 4,
-    review: null,
+    ask: null,
+    asker: 'window',
     blocked: null,
     confirm: vi.fn(),
+    replace: vi.fn(),
     cancel: vi.fn(() => true),
     ...extra,
   };
@@ -227,16 +257,22 @@ describe('foldInsertWindow', () => {
   });
 
   it('says the review as a warning with no title and no buttons, over Cancel and Insert anyway', () => {
-    const insert = view({
-      insert: underWay('review', 7, 7),
-      review: 'Step 3 no longer folds with this crease.',
-    });
+    const review: FoldInsertProgress = {
+      ...underWayOf(7, 7),
+      status: 'review',
+      report: {
+        path: { broken: null, differs: ['b'], stopsAt: null },
+        offPath: { brokenBranches: 0, differsBranches: 0 },
+        total: 7,
+      },
+    };
+    const insert = view({ insert: review, ask: asked(review) });
     const model = foldInsertWindow(t, precrease(), insert)!;
     expect(model.refusal).toEqual({
       code: FOLD_INSERT_REVIEW,
       tone: 'warning',
       title: '',
-      text: 'Step 3 no longer folds with this crease.',
+      text: 'Step 3 folds differently with this crease.',
       actions: [],
     });
     expect(model.held).toBe(false);
@@ -247,8 +283,74 @@ describe('foldInsertWindow', () => {
     expect(footer.commit.busy).toBeUndefined();
     footer.commit.run();
     expect(insert.confirm).toHaveBeenCalledTimes(1);
+    expect(insert.replace).not.toHaveBeenCalled();
     footer.cancel!.run();
     expect(insert.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a failed insert under its title — what broke, then what Replace deletes — over Cancel and Replace (D8)', () => {
+    const insert = view({ insert: failed('broken'), ask: asked(failed('broken')) });
+    const model = foldInsertWindow(t, precrease(), insert)!;
+    expect(model.refusal).toMatchObject({
+      code: FOLD_INSERT_FAILED,
+      tone: 'warning',
+      title: 'Insertion failed',
+      text:
+        'Step 3 no longer folds with this crease. The step after it can’t be shown. ' +
+        'Replace deletes steps 3–4 and makes this crease the last step.',
+    });
+    expect(model.held).toBe(false);
+    // The refold ran: Insert anyway stays, beside the words, and inserts as the review's does.
+    const actions = model.refusal!.actions;
+    expect(actions.map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: FOLD_INSERT_ANYWAY, label: 'Insert anyway' },
+    ]);
+    actions[0]!.run();
+    expect(insert.confirm).toHaveBeenCalledTimes(1);
+    // Replace is the commit, taking a click and no key.
+    const footer = model.footer!;
+    expect(footer.commit).toMatchObject({ label: 'Replace', disabled: false });
+    expect(footer.commit).not.toHaveProperty('shortcut');
+    footer.commit.run();
+    expect(insert.replace).toHaveBeenCalledTimes(1);
+    expect(insert.confirm).toHaveBeenCalledTimes(1);
+    footer.cancel!.run();
+    expect(insert.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no Insert anyway where the refold could not keep the crease at all (D8)', () => {
+    const model = foldInsertWindow(
+      t,
+      precrease(),
+      view({ insert: failed('refused'), ask: asked(failed('refused')) })
+    )!;
+    expect(model.refusal).toMatchObject({
+      code: FOLD_INSERT_FAILED,
+      title: 'Insertion failed',
+      text:
+        'The later steps can’t be kept with this crease in place. ' +
+        'Replace deletes steps 3–4 and makes this crease the last step.',
+      actions: [],
+    });
+    expect(model.footer?.commit.label).toBe('Replace');
+  });
+
+  it('leaves the window busy while the insert asks in its own dialog', () => {
+    const insert = view({
+      insert: failed('broken'),
+      ask: asked(failed('broken')),
+      asker: 'dialog',
+    });
+    const model = foldInsertWindow(t, precrease(), insert)!;
+    expect(model.refusal).toBeNull();
+    expect(model.footer?.commit).toMatchObject({
+      label: 'Refolding 7 of 7',
+      busy: true,
+      disabled: true,
+    });
+    model.footer!.commit.run();
+    expect(insert.confirm).not.toHaveBeenCalled();
+    expect(insert.replace).not.toHaveBeenCalled();
   });
 
   it('holds what makes the crease — its kind, side, layers, extent and line mode — still while an insert runs', () => {
@@ -267,14 +369,14 @@ describe('foldInsertWindow', () => {
       extent: false,
     });
     const held = { kind: true, movingSide: true, layers: true, extent: true };
-    // While it waits to start, while it refolds, and while its review waits.
+    // While it waits to start, while it refolds, and while it asks.
     expect(controls(foldInsertWindow(t, model, view()))).toEqual(held);
     expect(
       controls(foldInsertWindow(t, model, view({ insert: underWay('refolding', 3, 7) })))
     ).toEqual(held);
     expect(
       controls(
-        foldInsertWindow(t, model, view({ insert: underWay('review', 7, 7), review: 'Step 3.' }))
+        foldInsertWindow(t, model, view({ insert: failed('broken'), ask: asked(failed('broken')) }))
       )
     ).toEqual(held);
     // A window still locating its line holds its line mode the same way.

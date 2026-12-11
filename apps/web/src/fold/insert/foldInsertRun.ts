@@ -10,6 +10,8 @@
  *   stops it, so it never writes a step other than the one on screen. Its
  *   own write puts the cursor on its step, where the tools start over: that
  *   asks for no other.
+ * - **It asks where the surface can** (`foldInsertAsker`): in the verb's
+ *   own window, or — a verb with none — in the insert's own dialog.
  * - **`fold insert ended` is sent once**, as the insert ends: the refold's
  *   last progress is kept for it, as the snapshot is idle again by the time
  *   the session answers (`foldInsertEndedOf`).
@@ -22,6 +24,7 @@ import type { FoldSession } from '../session/foldSession';
 import type { FoldInsertOutcome, FoldInsertProgress } from '../session/foldSessionInsert';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
 import { foldToolInputKey, type FoldToolState } from '../tools/foldToolState';
+import { claimFoldInsertAsker, type FoldInsertAsker } from './foldInsertAsker';
 
 /** The session, as far as an insert run asks it. */
 export interface FoldInsertRunSession {
@@ -30,27 +33,43 @@ export interface FoldInsertRunSession {
   readonly cancelInsert: FoldSession['cancelInsert'];
 }
 
+export interface FoldInsertRunOptions {
+  /** The tools that made the step, held while it runs. */
+  readonly tools?: StoreApi<FoldToolState>;
+  /** Where it asks: the verb's own window (the default), or the insert's dialog. */
+  readonly asks?: FoldInsertAsker;
+}
+
 /**
  * Run the insert `start` begins — the session's `insertStep` or
- * `insertLanded` — with `tools`, the tools that made its step, held while it
- * runs, and say how it ended (`fold insert ended`). Its outcome, as the
- * session answered it; a failure is passed on.
+ * `insertLanded` — with the tools that made its step held while it runs,
+ * asking where `asks` says, and say how it ended (`fold insert ended`). Its
+ * outcome, as the session answered it; a failure is passed on.
  */
 export function runFoldInsert(
   session: FoldInsertRunSession,
   start: () => Promise<FoldInsertOutcome>,
-  tools?: StoreApi<FoldToolState>
+  { tools, asks = 'window' }: FoldInsertRunOptions = {}
 ): Promise<FoldInsertOutcome> {
   let refold: FoldInsertProgress = session.store.getState().insert;
   const follow = session.store.subscribe((snapshot) => {
     if (snapshot.insert.status !== 'idle') refold = snapshot.insert;
   });
   const hold = tools ? holdTools(session, tools) : () => undefined;
+  const release = claimFoldInsertAsker(asks);
   const done = () => {
     follow();
     hold();
+    release();
   };
-  return start().then(
+  let started: Promise<FoldInsertOutcome>;
+  try {
+    started = start();
+  } catch (error) {
+    done();
+    throw error;
+  }
+  return started.then(
     (outcome) => {
       done();
       const ended = foldInsertEndedOf(outcome, refold);

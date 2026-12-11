@@ -35,6 +35,7 @@ const session = vi.hoisted(() => {
     commitStep: unavailable,
     insertStep: unavailable,
     confirmInsert: () => false,
+    replaceInsert: () => false,
     cancelInsert: () => false,
     cancel: () => undefined,
     withState: unavailable,

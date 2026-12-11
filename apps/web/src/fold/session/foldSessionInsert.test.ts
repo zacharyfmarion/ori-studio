@@ -1,10 +1,11 @@
 /**
  * Insert as the Fold session runs it, over the fake engine and a document in
- * memory (the Fold slice for its undo step): X folded from the step on
+ * memory (the Fold slice for its undo steps): X folded from the step on
  * screen and put in before the next step, every step after it folded again
  * and shown at its new state at once, the replay that follows folding none of
- * them twice; the review a change asks; every way of stopping one before it
- * writes; and the outcomes that write nothing.
+ * them twice; the review a change asks; a failed insert, inserted anyway or
+ * replaced (D8); every way of stopping one before it writes; and the
+ * outcomes that write nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WasmErrorEnvelope } from '../../engine/types';
@@ -87,6 +88,10 @@ function straight(): FoldSequenceDocument {
 /** c no longer folds once X's crease is under it. */
 const BREAKS_C: FakeFoldEngineOptions['refuse'] = (op, parent) =>
   parent.includes('precrease') && foldOpLabel(op) === 'valley@0.75' ? 'nothing_stays' : null;
+
+/** b folds differently once X's crease is under it — its paper lies elsewhere — but it folds. */
+const MOVES_B: FakeFoldEngineOptions['moved'] = (trail) =>
+  trail.includes('precrease') && trail.at(-1) === 'valley@0.25';
 
 function readerOn(document: FoldSequenceDocument, cursor: string | null): FoldReaderState {
   return withFoldCursor(initialFoldReaderState(document.id), document, cursor);
@@ -483,8 +488,8 @@ describe('insertStep', () => {
 });
 
 describe('insertStep: the review', () => {
-  it('asks first when a step after X breaks, and writes it on confirmInsert', async () => {
-    const t = setup({ engine: { refuse: BREAKS_C } });
+  it('asks first when a step after X folds differently, and writes it on confirmInsert', async () => {
+    const t = setup({ engine: { moved: MOVES_B } });
     t.session.retain();
     await settle();
 
@@ -497,22 +502,23 @@ describe('insertStep: the review', () => {
       op: CREASE,
       done: 2,
       total: 2,
-      report: { path: { broken: { id: 'c' } } },
+      report: { path: { broken: null, differs: ['b'] } },
     });
     expect(t.source.inserts).toHaveLength(0);
+    // A review offers no Replace: nothing broke (D8).
+    expect(t.session.replaceInsert()).toBe(false);
     expect(t.session.confirmInsert()).toBe(true);
     const outcome = await inserting;
     if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
     expect(t.session.confirmInsert()).toBe(false);
-    // The step that broke is no longer shown at its state from before the insert.
-    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'pending' });
+    expect(t.source.replaces).toHaveLength(0);
 
     await settle();
-    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'broken' });
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'ok' });
   });
 
   it('discards it on cancelInsert, releasing what it landed, the preview it came from left on screen', async () => {
-    const t = setup({ engine: { refuse: BREAKS_C } });
+    const t = setup({ engine: { moved: MOVES_B } });
     t.session.retain();
     await settle();
     const preview = await t.session.preview(CREASE);
@@ -539,6 +545,229 @@ describe('insertStep: the review', () => {
       pending: { status: 'landed', state: preview.state },
     });
     expect(t.engine().live()).toBe(live);
+  });
+});
+
+describe('insertStep: a failed insert (D8)', () => {
+  it('fails when a step on the path no longer folds, and asks before it writes anything', async () => {
+    const t = setup({ engine: { refuse: BREAKS_C } });
+    t.session.retain();
+    await settle();
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'failed');
+    expect(t.snapshot().insert).toMatchObject({
+      status: 'failed',
+      after: 'a',
+      before: 'b',
+      op: CREASE,
+      done: 2,
+      total: 2,
+      report: { path: { broken: { id: 'c' } } },
+      failure: { cause: 'broken', deletes: { path: ['b', 'c'], branches: 0 } },
+    });
+    expect([t.source.inserts, t.source.replaces]).toEqual([[], []]);
+    expect(t.session.cancelInsert()).toBe(true);
+    await expect(inserting).resolves.toEqual({ status: 'cancelled', by: 'user', during: 'failed' });
+    expect([t.source.inserts, t.source.replaces]).toEqual([[], []]);
+  });
+
+  it('inserts anyway on confirmInsert, the steps before the break kept as they folded again', async () => {
+    const t = setup({ engine: { refuse: BREAKS_C } });
+    t.session.retain();
+    await settle();
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'failed');
+    expect(t.session.confirmInsert()).toBe(true);
+    const outcome = await inserting;
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    expect(t.session.confirmInsert()).toBe(false);
+    expect(t.source.replaces).toHaveLength(0);
+    // The step that broke is no longer shown at its state from before the insert.
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'pending' });
+
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'broken' });
+  });
+
+  it('replaces the steps after the one on screen on replaceInsert: X the last step, the cursor on it, folded once', async () => {
+    const t = setup({ engine: { refuse: BREAKS_C } });
+    t.session.retain();
+    await settle();
+    const preview = await t.session.preview(CREASE);
+    if (preview.status !== 'landed') throw new Error(preview.status);
+    await settle();
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'failed');
+    const folded = steps(t.engine()).length;
+    expect(t.session.replaceInsert()).toBe(true);
+    const outcome = await inserting;
+    if (outcome.status !== 'replaced') throw new Error(JSON.stringify(outcome));
+    const xPrint = fakeFoldFingerprint([SHEET, 'valley@0.5', 'precrease']);
+    expect(outcome).toMatchObject({
+      fingerprint: xPrint,
+      failure: { cause: 'broken', deletes: { path: ['b', 'c'], branches: 0 } },
+    });
+    expect(t.session.replaceInsert()).toBe(false);
+    expect(t.source.inserts).toHaveLength(0);
+    expect(t.source.replaces).toEqual([
+      { draft: { after: 'a', before: 'b', op: CREASE, expect: xPrint }, id: outcome.stepId },
+    ]);
+    // b and c are gone; X is the last step, the cursor on it, shown at once at the state it landed.
+    const shown = t.snapshot();
+    expect(shown.sequence?.steps.map((node) => [node.id, node.parent])).toEqual([
+      ['a', null],
+      [outcome.stepId, 'a'],
+    ]);
+    expect([shown.cursor, shown.activePath]).toEqual([outcome.stepId, ['a', outcome.stepId]]);
+    expect(shown.insert).toEqual({ status: 'idle' });
+    expect(shown.nodes.get(outcome.stepId)?.state).toEqual(preview.state);
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok' });
+
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok' });
+    // X landed once, for the preview: nothing was folded again to show it.
+    expect(steps(t.engine())).toHaveLength(folded);
+    // Nothing the refold landed is left: only X holds the crease.
+    expect(liveTrails(t.engine()).filter((trail) => trail.includes('precrease'))).toEqual([
+      [SHEET, 'valley@0.5', 'precrease'],
+    ]);
+    for (const engine of t.engines()) expect(t.strays(engine)).toEqual([]);
+    // The next step is appended after X, at the path's tip.
+    expect((await t.session.commitStep(valleyAt(0.9))).status).toBe('committed');
+  });
+
+  it('keeps the other branches at the step on screen, and deletes those leaving the steps it replaces', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.75)),
+      step('s', 'b', valleyAt(0.875)),
+      step('o', 'a', valleyAt(0.125)),
+    ]);
+    const t = setup({ document, engine: { refuse: BREAKS_C } });
+    // The path a → b → c, read from a: X goes in before b.
+    t.source.set({ reader: withFoldCursor(readerOn(document, 'c'), document, 'a') });
+    t.session.retain();
+    await settle();
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'failed');
+    expect(t.snapshot().insert).toMatchObject({
+      failure: { cause: 'broken', deletes: { path: ['b', 'c'], branches: 1 } },
+    });
+    t.session.replaceInsert();
+    const outcome = await inserting;
+    if (outcome.status !== 'replaced') throw new Error(JSON.stringify(outcome));
+    // s went with b, under it; o, another branch at a, stays. X takes b's place among a's children.
+    expect(t.snapshot().sequence?.steps.map((node) => node.id)).toEqual(['a', outcome.stepId, 'o']);
+    expect(t.snapshot().activePath).toEqual(['a', outcome.stepId]);
+  });
+
+  it.each([
+    { x: 'the preview’s', previewed: true },
+    { x: 'its own', previewed: false },
+  ])(
+    'fails, offering only Replace, when the refold finds a step it cannot write, and gives back $x X on Cancel',
+    async ({ previewed }) => {
+      // c as a tool might have handed it over, with a key the file does not write: pinned at
+      // its state, it is re-pinned on top of X, and that re-pin the file would not keep.
+      const unkept = { ...valleyAt(0.75), closure: 'refuse' } as unknown as FoldOp;
+      const document = sequenceOf([
+        step('a', null, valleyAt(0.5)),
+        step('b', 'a', valleyAt(0.25)),
+        step('c', 'b', unkept, {
+          expect: fakeFoldFingerprint([SHEET, 'valley@0.5', 'valley@0.25', 'valley@0.75']),
+        }),
+      ]);
+      const t = setup({ document });
+      t.session.retain();
+      await settle();
+      expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
+      const preview = previewed ? await t.session.preview(CREASE) : null;
+      if (preview && preview.status !== 'landed') throw new Error(preview.status);
+      await settle();
+      const live = t.engine().live();
+      const published: string[][] = [];
+      t.session.store.subscribe(({ insert }) => {
+        if (insert.status !== 'idle') published.push([...insert.nodes.keys()]);
+      });
+
+      const inserting = t.session.insertStep(CREASE);
+      await until(t.session, 'failed');
+      expect(t.snapshot().insert).toMatchObject({
+        status: 'failed',
+        report: null,
+        failure: { cause: 'refused', deletes: { path: ['b', 'c'], branches: 0 } },
+      });
+      // b was shown refolded before c was reached; the walk let go of it, and the failure shows none.
+      expect(published.slice(-2)).toEqual([['b'], []]);
+      // Nothing was folded again to write: Insert anyway is no answer, Replace and Cancel are.
+      expect(t.session.confirmInsert()).toBe(false);
+      expect(t.session.cancelInsert()).toBe(true);
+      await expect(inserting).resolves.toEqual({
+        status: 'cancelled',
+        by: 'user',
+        during: 'failed',
+      });
+      expect(t.snapshot().insert).toEqual({ status: 'idle' });
+      expect([t.source.inserts, t.source.replaces]).toEqual([[], []]);
+
+      await settle();
+      // Nothing the insert landed is left but the preview's X, still on screen.
+      expect(t.engine().live()).toBe(live);
+      expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
+      if (preview?.status !== 'landed') return;
+      expect(t.snapshot().pending).toMatchObject({ status: 'landed', state: preview.state });
+      // Given back, not kept: the tool letting go of its preview lets go of X.
+      t.session.cancel();
+      await settle();
+      expect(t.engine().trail(preview.state.id)).toBeUndefined();
+      expect(t.engine().live()).toBe(live - 1);
+    }
+  );
+
+  it('writes Replace where the refold could not keep X there', async () => {
+    const unkept = { ...valleyAt(0.75), closure: 'refuse' } as unknown as FoldOp;
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', unkept, {
+        expect: fakeFoldFingerprint([SHEET, 'valley@0.5', 'valley@0.25', 'valley@0.75']),
+      }),
+    ]);
+    const t = setup({ document });
+    t.session.retain();
+    await settle();
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'failed');
+    expect(t.session.replaceInsert()).toBe(true);
+    const outcome = await inserting;
+    expect(outcome).toMatchObject({ status: 'replaced', failure: { cause: 'refused' } });
+    expect(t.snapshot().sequence?.steps.map((node) => node.parent)).toEqual([null, 'a']);
+    await settle();
+    expect(Object.values(t.statuses())).toEqual(['ok', 'ok']);
+  });
+
+  it('writes nothing, and lets every state go, when Replace finds the document moved on', async () => {
+    const t = setup({ engine: { refuse: BREAKS_C } });
+    t.session.retain();
+    await settle();
+    const live = t.engine().live();
+    vi.spyOn(t.source, 'replace').mockReturnValue(null);
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'failed');
+    t.session.replaceInsert();
+    await expect(inserting).resolves.toEqual({ status: 'stale' });
+    await settle();
+    expect(t.engine().live()).toBe(live);
+    expect(t.snapshot().sequence).toBe(t.document);
+    expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
+    expect(t.snapshot().insert).toEqual({ status: 'idle' });
   });
 });
 
@@ -577,9 +806,10 @@ describe('insertStep: stopped before it writes', () => {
     { what: 'cancelInsert', by: 'user', act: (t) => void t.session.cancelInsert() },
   ];
 
-  describe.each(['refolding', 'review'] as const)('during %s', (during) => {
+  describe.each(['refolding', 'review', 'failed'] as const)('during %s', (during) => {
+    const ENGINES = { refolding: {}, review: { moved: MOVES_B }, failed: { refuse: BREAKS_C } };
     it.each(STOPS)('stops on $what', async ({ by, linger, act }) => {
-      const t = setup({ engine: during === 'review' ? { refuse: BREAKS_C } : {}, linger });
+      const t = setup({ engine: ENGINES[during], linger });
       const release = t.session.retain();
       await settle();
       const live = t.engine().live();
@@ -688,58 +918,6 @@ describe('insertStep: stopped before it writes', () => {
     await settle();
     expect((await t.session.commitStep(valleyAt(0.9))).status).toBe('committed');
   });
-
-  it.each([
-    { x: 'the preview’s', previewed: true },
-    { x: 'its own', previewed: false },
-  ])(
-    'drops what it published and gives back $x X when the refold finds a step it cannot write',
-    async ({ previewed }) => {
-      // c as a tool might have handed it over, with a key the file does not write: pinned at
-      // its state, it is re-pinned on top of X, and that re-pin the file would not keep.
-      const unkept = { ...valleyAt(0.75), closure: 'refuse' } as unknown as FoldOp;
-      const document = sequenceOf([
-        step('a', null, valleyAt(0.5)),
-        step('b', 'a', valleyAt(0.25)),
-        step('c', 'b', unkept, {
-          expect: fakeFoldFingerprint([SHEET, 'valley@0.5', 'valley@0.25', 'valley@0.75']),
-        }),
-      ]);
-      const t = setup({ document });
-      t.session.retain();
-      await settle();
-      expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
-      const preview = previewed ? await t.session.preview(CREASE) : null;
-      if (preview && preview.status !== 'landed') throw new Error(preview.status);
-      await settle();
-      const live = t.engine().live();
-      const published: string[][] = [];
-      t.session.store.subscribe(({ insert }) => {
-        if (insert.status !== 'idle') published.push([...insert.nodes.keys()]);
-      });
-
-      await expect(t.session.insertStep(CREASE)).resolves.toEqual({
-        status: 'blocked',
-        code: 'insert_not_insertable',
-      });
-      // b was shown refolded before c was reached; it goes with the insert.
-      expect(published.at(-1)).toEqual(['b']);
-      expect(t.snapshot().insert).toEqual({ status: 'idle' });
-      expect(t.source.inserts).toHaveLength(0);
-
-      await settle();
-      // Nothing the insert landed is left but the preview's X, still on screen.
-      expect(t.engine().live()).toBe(live);
-      expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
-      if (preview?.status !== 'landed') return;
-      expect(t.snapshot().pending).toMatchObject({ status: 'landed', state: preview.state });
-      // Given back, not kept: the tool letting go of its preview lets go of X.
-      t.session.cancel();
-      await settle();
-      expect(t.engine().trail(preview.state.id)).toBeUndefined();
-      expect(t.engine().live()).toBe(live - 1);
-    }
-  );
 });
 
 describe('insertStep: nothing written', () => {
@@ -831,6 +1009,16 @@ describe('insertStep: the store told an insert is busy', () => {
     run: (t: Setup) => Promise<unknown>;
   }[] = [
     { ending: 'inserted', run: (t) => t.session.insertStep(CREASE) },
+    {
+      ending: 'replaced',
+      engine: { refuse: BREAKS_C },
+      run: async (t) => {
+        const inserting = t.session.insertStep(CREASE);
+        await until(t.session, 'failed');
+        t.session.replaceInsert();
+        await expect(inserting).resolves.toMatchObject({ status: 'replaced' });
+      },
+    },
     {
       ending: 'cancelled while it waits for the replay',
       run: async (t) => {
@@ -974,6 +1162,60 @@ describe('insertStep over the Fold slice', () => {
       'ok',
     ]);
   });
+
+  it('writes Replace as one undo step, Replace steps, the cursor on X; undone the steps come back, redone they go (D8)', async () => {
+    const document = straight();
+    useWorkspaceStore
+      .getState()
+      .installFoldSequences([{ document, readOnlyRaw: null }], readerOn(document, 'a'));
+    const runtime = inProcessFoldRuntime(() =>
+      fakeFoldEngine({ flatPoses: true, refuse: BREAKS_C })
+    );
+    const session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
+    sessions.push(session);
+    session.retain();
+    await settle();
+    const before = useWorkspaceStore.getState().foldHistory.past.length;
+
+    const inserting = session.insertStep(CREASE);
+    await until(session, 'failed');
+    expect(session.replaceInsert()).toBe(true);
+    const outcome = await inserting;
+    if (outcome.status !== 'replaced') throw new Error(JSON.stringify(outcome));
+    const state = useWorkspaceStore.getState();
+    expect(state.foldHistory.past).toHaveLength(before + 1);
+    expect(state.foldHistory.past.at(-1)?.label).toBe('Replace steps');
+    expect(state.foldReader?.cursor).toBe(outcome.stepId);
+    const shown = () => {
+      const snapshot = session.store.getState();
+      return {
+        steps: snapshot.sequence?.steps.map((node) => node.id),
+        cursor: snapshot.cursor,
+        statuses: [...snapshot.nodes.values()].map((node) => node.status),
+      };
+    };
+    await settle();
+    expect(shown()).toEqual({
+      steps: ['a', outcome.stepId],
+      cursor: outcome.stepId,
+      statuses: ['ok', 'ok'],
+    });
+
+    expect(useWorkspaceStore.getState().undoFold()).toBe(true);
+    await settle();
+    expect(shown()).toEqual({ steps: ['a', 'b', 'c'], cursor: 'a', statuses: ['ok', 'ok', 'ok'] });
+
+    expect(useWorkspaceStore.getState().redoFold()).toBe(true);
+    await settle();
+    expect(shown()).toEqual({
+      steps: ['a', outcome.stepId],
+      cursor: outcome.stepId,
+      statuses: ['ok', 'ok'],
+    });
+  });
 });
 
 describe('the insert gate and run', () => {
@@ -1002,17 +1244,36 @@ describe('the insert gate and run', () => {
     expect(listeners.size).toBe(0);
     expect(stopped).toHaveBeenCalledTimes(1);
     expect(run).toMatchObject({ cancelled: 'change', during: 'refolding' });
-    await expect(run.review()).resolves.toBe('cancel');
-    expect(run.confirm()).toBe(false);
+    await expect(run.ask('review', ['confirm'])).resolves.toBe('cancel');
+    expect(run.answer('confirm')).toBe(false);
   });
 
   it('answers its review with confirm, once', async () => {
     const run = createFoldInsertRun();
-    expect(run.confirm()).toBe(false);
-    const answer = run.review();
+    expect(run.answer('confirm')).toBe(false);
+    const answer = run.ask('review', ['confirm']);
     expect(run.during).toBe('review');
-    expect(run.confirm()).toBe(true);
-    expect(run.confirm()).toBe(false);
+    // The review takes no Replace: only a failed insert offers it (D8).
+    expect(run.answer('replace')).toBe(false);
+    expect(run.answer('confirm')).toBe(true);
+    expect(run.answer('confirm')).toBe(false);
     await expect(answer).resolves.toBe('confirm');
+  });
+
+  it('answers a failure with what it takes, once: Replace, or Insert anyway where the refold ran (D8)', async () => {
+    const broken = createFoldInsertRun();
+    const replaced = broken.ask('failed', ['confirm', 'replace']);
+    expect(broken.during).toBe('failed');
+    expect(broken.answer('replace')).toBe(true);
+    expect(broken.answer('confirm')).toBe(false);
+    await expect(replaced).resolves.toBe('replace');
+
+    // Refused, nothing was folded again: Insert anyway is no answer.
+    const refused = createFoldInsertRun();
+    const answer = refused.ask('failed', ['replace']);
+    expect(refused.answer('confirm')).toBe(false);
+    expect(refused.cancel('user')).toBe(true);
+    await expect(answer).resolves.toBe('cancel');
+    expect(refused).toMatchObject({ cancelled: 'user', during: 'failed' });
   });
 });
