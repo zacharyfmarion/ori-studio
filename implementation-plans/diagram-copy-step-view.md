@@ -112,13 +112,16 @@ steps and given a 3D counterpart. One vote serves both:
   the vote's winner, averaged (`nearestRotation` of the sum), is `Q`, with
   `p_T ≈ Q · p_S` on the shared paper.
 - **The 3D camera**: the source's yaw and pitch, and
-  `orient_T = FACE_ONᵀ · C · FACE_ON · orient_S · Q_simᵀ`, where
+  `orient_T = V0ᵀ · C · V0 · orient_S · Q_simᵀ`, where
   `Q_sim = SIM · Q · SIMᵀ` is `Q` in the sim basis the camera turns
-  (`toSimBasis`) and `C` is the cards (below). Then
-  `viewRotation(T) · Q_sim = viewRotation(S)`: the shared paper shows the same
-  way on screen. The frame centres on the model's centroid and sizes from its
-  radius, so only the rotation matters. When there are no cards and `Q` is
-  the identity (to 1e-9), the camera is the source's, bit for bit.
+  (`toSimBasis`), `V0 = viewRotation(yaw_S, 0)` lays the table out as the
+  source's camera does, and `C` is the cards (below). Then
+  `viewRotation(T) · Q_sim = P · C · Pᵀ · viewRotation(S)`, `P` the source's
+  pitch: with no cards the shared paper shows the same way on screen, and
+  each card turns the picture the source shows. The frame centres on the
+  model's centroid and sizes from its radius, so only the rotation matters.
+  When there are no cards and `Q` is the identity (to 1e-9), the camera is
+  the source's, bit for bit.
 - **A crease pattern** is the paper itself: its turn, side and Flip creases
   follow in closed form from the source's and the cards, with no vote.
 
@@ -133,15 +136,19 @@ follows from the source to the target — in order when the source comes
 first, undone when it comes after (reversed, each rotation the other way).
 
 - Flat: on the page, as `carriedFlatPose` applies them today.
-- 3D: as turns of the model on the table — the frame Pose's Turn Model rings
-  turn in (`poseTurnOrient`: `FACE_ONᵀ · G · FACE_ON · orient`). A turn-over
-  is a half turn about the table's axis that is vertical (or horizontal) on
-  screen at the top view, a rotation a turn about the table's normal. This is
-  exactly how Fold turns a state (`foldHomeRotation`: Fold's own turn is
-  `G · H`), so carrying a view across a Fold turn-over shows the model turned
-  on the table, as Fold does, and at the top view each card does to the
-  picture what the flat card does to the page. A newer build's card between
-  them holds the entry.
+- 3D: as turns of the model on the table, read as the reader of the source
+  step sees them. A turn-over is a half turn about the table's line that
+  runs up the source's screen (vertical) or across it (horizontal), whatever
+  its yaw; a rotation is a turn about the table's normal, the card's way as
+  seen from the eye, so from below the table (`cos(pitch) < 0`) it turns the
+  other way about the normal. At the un-turned top view from above this is
+  exactly Pose's Turn Model (`poseTurnOrient`) and Fold's own turn of a state
+  (`foldHomeRotation`: `G · H`), and each card does to the picture what the
+  flat card does to the page. The first build read the cards in fixed table
+  axes; the review showed that at yaw 90° a vertical turn-over then flips
+  top to bottom, and from below a clockwise card turns the picture
+  counterclockwise (milk steps 36–41 are seen from below). A newer build's
+  card between them holds the entry.
 
 ### Same view
 
@@ -241,10 +248,12 @@ Enums only: no camera numbers, no turns.
   - A dropdown that holds the step, and a button that acts; the undo step is
     named "Apply view", after the button.
   - Zoom, side and spread stay each step's own in 3D: Apply is an orbit.
-  - Cards between two 3D steps turn the model on the table, as Fold's own
-    turns and Pose's Turn Model rings do, rather than taking the eye to the
-    other side as the Side row does: carrying across a Fold turn-over then
-    reproduces Fold's own turned view.
+  - Cards between two 3D steps turn the model on the table, rather than
+    taking the eye to the other side as the Side row does, and each card is
+    read as the reader of the source step sees it (see "The cards between").
+    From the top view above, that reproduces Fold's own turned view; from
+    a yawed view or from below, it follows the card as printed rather than
+    Fold's turn.
   - The list no longer marks each matching entry "Same view": that would
     read every listed step's model, a kernel fold each for linked 3D steps.
     Apply says it for the chosen entry instead.
