@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "次の折り図の編集をやり直す",
     "redoNextFoldEdit": "折り順の次の変更をやり直す",
     "redoNextTreeEdit": "次のツリーの編集をやり直し",
+    "redoToolEdit": "使用中のツールで行った次の変更をやり直し",
     "references": "リファレンス",
     "relieveAllStrain": "すべてのひずみを緩和",
     "relieveStrain": "ひずみを緩和",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "最後の展開図の編集を元に戻す",
     "undoLastDiagramEdit": "最後の折り図の編集を取り消す",
     "undoLastFoldEdit": "折り順の最後の変更を取り消す",
-    "undoLastTreeEdit": "最後のツリーの編集を元に戻す"
+    "undoLastTreeEdit": "最後のツリーの編集を元に戻す",
+    "undoToolEdit": "使用中のツールで行った最後の変更を元に戻す"
   },
   "close": "閉じる",
   "colorField": {

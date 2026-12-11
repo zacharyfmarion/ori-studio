@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "Refazer a próxima alteração do diagrama",
     "redoNextFoldEdit": "Refazer a próxima alteração da sequência de dobras",
     "redoNextTreeEdit": "Refazer a próxima edição da árvore",
+    "redoToolEdit": "Refazer a próxima alteração feita com a ferramenta em uso",
     "references": "Referências",
     "relieveAllStrain": "Aliviar toda a tensão",
     "relieveStrain": "Aliviar tensão",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "Desfazer a última edição do padrão de vincos",
     "undoLastDiagramEdit": "Desfazer a última alteração do diagrama",
     "undoLastFoldEdit": "Desfazer a última alteração da sequência de dobras",
-    "undoLastTreeEdit": "Desfazer a última edição da árvore"
+    "undoLastTreeEdit": "Desfazer a última edição da árvore",
+    "undoToolEdit": "Desfazer a última alteração feita com a ferramenta em uso"
   },
   "close": "Fechar",
   "colorField": {

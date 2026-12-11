@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "다음 도해 편집 다시 실행",
     "redoNextFoldEdit": "접기 순서의 다음 변경 다시 실행",
     "redoNextTreeEdit": "다음 트리 편집 다시 실행",
+    "redoToolEdit": "사용 중인 도구로 한 다음 변경 다시 실행",
     "references": "참조",
     "relieveAllStrain": "모든 장력 완화",
     "relieveStrain": "장력 완화",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "마지막 전개도 편집 실행 취소",
     "undoLastDiagramEdit": "마지막 도해 편집 실행 취소",
     "undoLastFoldEdit": "접기 순서의 마지막 변경 실행 취소",
-    "undoLastTreeEdit": "마지막 트리 편집 실행 취소"
+    "undoLastTreeEdit": "마지막 트리 편집 실행 취소",
+    "undoToolEdit": "사용 중인 도구로 한 마지막 변경 실행 취소"
   },
   "close": "닫기",
   "colorField": {

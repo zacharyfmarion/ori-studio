@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "Rétablir la modification suivante du diagramme",
     "redoNextFoldEdit": "Rétablir la modification suivante de la séquence de pliage",
     "redoNextTreeEdit": "Rétablir la prochaine modification de l'arbre",
+    "redoToolEdit": "Rétablir la modification suivante faite avec l’outil en main",
     "references": "Références",
     "relieveAllStrain": "Soulager toute la tension",
     "relieveStrain": "Soulager la tension",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "Annuler la dernière modification du patron de plis",
     "undoLastDiagramEdit": "Annuler la dernière modification du diagramme",
     "undoLastFoldEdit": "Annuler la dernière modification de la séquence de pliage",
-    "undoLastTreeEdit": "Annuler la dernière modification de l'arbre"
+    "undoLastTreeEdit": "Annuler la dernière modification de l'arbre",
+    "undoToolEdit": "Annuler la dernière modification faite avec l’outil en main"
   },
   "close": "Fermer",
   "colorField": {

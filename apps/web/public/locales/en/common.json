@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "Redo the next diagram edit",
     "redoNextFoldEdit": "Redo the next change to the fold sequence",
     "redoNextTreeEdit": "Redo the next tree edit",
+    "redoToolEdit": "Redo the next change made with the tool in hand",
     "references": "References",
     "relieveAllStrain": "Relieve All Strain",
     "relieveStrain": "Relieve Strain",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "Undo the last crease-pattern edit",
     "undoLastDiagramEdit": "Undo the last diagram edit",
     "undoLastFoldEdit": "Undo the last change to the fold sequence",
-    "undoLastTreeEdit": "Undo the last tree edit"
+    "undoLastTreeEdit": "Undo the last tree edit",
+    "undoToolEdit": "Undo the last change made with the tool in hand"
   },
   "close": "Close",
   "colorField": {
