@@ -12,16 +12,13 @@ import {
   buildDiagramLinkedPoseActions,
   type DiagramLinkedPoseAction,
 } from '../actions/diagramLinkedPoseActions';
-import {
-  sameCamera,
-  type DiagramPoseSpatialView,
-  type PoseController,
-} from '../capture/poseController';
+import { sameCamera, type DiagramPoseSpatialView } from '../capture/poseController';
 import { settledTask } from '../capture/settledTask';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import {
   useSpatialSpreadAmount,
   type SpatialSpreadAmount,
+  type SpatialSpreadCommit,
 } from '../capture/useSpatialSpreadAmount';
 import {
   stepById,
@@ -241,7 +238,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
 
   // The Amount slider's let-go, behind any capture of the step, as the toolbar's verbs are.
   const controller = useMemo(
-    (): Pick<PoseController, 'run'> | null =>
+    (): SpatialSpreadCommit | null =>
       id
         ? {
             run: (request) =>
