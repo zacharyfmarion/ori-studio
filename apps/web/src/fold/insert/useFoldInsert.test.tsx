@@ -112,11 +112,11 @@ const until = (status: FoldInsertProgress['status']) =>
   );
 
 describe('useFoldInsert', () => {
-  it('says where a commit goes from the step on screen and the tool in hand: append, insert, or blocked with why (D7)', async () => {
+  it('says where a commit goes from the step on screen and the tool in hand: append, or insert whatever the tool (D8)', async () => {
     // At the path's tip a step is appended: nothing blocked, nothing to fold again.
     expect(binding).toMatchObject({
       placement: { placement: 'append' },
-      precrease: { placement: 'append' },
+      here: { placement: 'append' },
       blocked: null,
       total: 0,
       busy: false,
@@ -125,25 +125,16 @@ describe('useFoldInsert', () => {
     });
 
     await atFirstStep();
-    // The valley in hand cannot go in part way, and starts no branch: blocked, with the way to the tip.
-    expect(binding?.placement).toEqual({ placement: 'blocked', reason: 'not_insertable' });
-    expect(binding?.blocked).toMatchObject({ reason: 'not_insertable', kind: 'valley' });
-    expect(binding?.blocked?.toTip).toEqual(expect.any(Function));
-    // A precrease would go in before step 2; steps 2 and 3 fold again on top of it.
-    expect(binding?.precrease).toEqual({ placement: 'insert' });
+    // The valley in hand goes in before step 2, as a precrease does; steps 2 and 3 fold again on top of it.
+    expect(binding?.placement).toEqual({ placement: 'insert' });
+    expect(binding?.here).toEqual({ placement: 'insert' });
+    expect(binding?.blocked).toBeNull();
     expect(binding?.total).toBe(2);
     act(() => foldTools().selectTool('precrease'));
     expect(binding?.placement).toEqual({ placement: 'insert' });
     expect(binding?.blocked).toBeNull();
-
-    // Go to last step: the cursor onto the path's tip, where the valley can be made.
-    act(() => foldTools().selectTool('valley'));
-    act(() => binding!.blocked!.toTip!());
-    await act(() => settle());
-    const { activePath, cursor } = app.session!.store.getState();
-    expect(cursor).toBe(activePath.at(-1));
-    expect(binding?.placement).toEqual({ placement: 'append' });
-    expect(binding?.blocked).toBeNull();
+    act(() => foldTools().selectTool('rotate'));
+    expect(binding?.placement).toEqual({ placement: 'insert' });
   });
 
   it('is busy from the moment an insert starts, its progress idle while X lands, and Cancel stops it', async () => {

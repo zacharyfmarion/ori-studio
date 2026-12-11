@@ -11,9 +11,9 @@ import {
   foldInsertNumberOf,
   foldInsertRefoldCount,
   foldPlacementAt,
-  foldWindowCommitOp,
   type FoldPlacement,
 } from './foldInsertPlacement';
+import { foldInsertSubject } from './foldInsertSubject';
 import type { FoldInsertBlocked, FoldInsertWindowView } from './foldInsertWindow';
 import { foldInsertReviewText } from './foldInsertWords';
 import { useFoldInsertTarget } from './useFoldInsertTarget';
@@ -35,22 +35,14 @@ export interface FoldInsertBinding extends FoldInsertWindowView {
    */
   placement: FoldPlacement | null;
   /**
-   * Where a precrease committed after the step on screen goes: what the Step
-   * pane says with no step being folded.
+   * Where any step committed after the step on screen goes: what the Step
+   * pane says with no step being folded (D8).
    */
-  precrease: FoldPlacement;
+  here: FoldPlacement;
 }
-
-const PRECREASE = { kind: 'precrease' } as const;
 
 const confirm = (): void => void foldSession().confirmInsert();
 const cancel = (): boolean => foldSession().cancelInsert();
-
-/** Go to last step: the cursor onto the active path's tip, where any step can be made. */
-export const foldGoToLastStep = (): void => {
-  const { activePath } = foldSession().store.getState();
-  useWorkspaceStore.getState().moveFoldCursor(activePath.at(-1) ?? null);
-};
 
 /**
  * The one binding of the session and the stores for Insert: where a commit
@@ -81,33 +73,29 @@ export function useFoldInsert(): FoldInsertBinding {
     () => foldPlacementAt(target, readOnly, { tool, rebuild }, built),
     [target, readOnly, tool, rebuild, built]
   );
-  const precrease = useMemo(
-    () => foldCommitPlacement({ op: PRECREASE, rebuilding: false, readOnly, target }),
+  const here = useMemo(
+    () => foldCommitPlacement({ rebuilding: false, readOnly, target }),
     [readOnly, target]
   );
-  const blocked = useMemo((): FoldInsertBlocked | null => {
-    const op = foldWindowCommitOp(tool, built);
-    if (placement?.placement !== 'blocked' || !op) return null;
-    return {
-      reason: placement.reason,
-      kind: op.kind,
-      toTip: placement.reason === 'not_insertable' ? foldGoToLastStep : null,
-    };
-  }, [placement, built, tool]);
+  const blocked = useMemo(
+    (): FoldInsertBlocked | null =>
+      placement?.placement === 'blocked' ? { reason: placement.reason } : null,
+    [placement]
+  );
   const total = useMemo(() => foldInsertRefoldCount(sequence, target), [sequence, target]);
   // The review's step numbers are the steps' once the insert is written.
   const review = useMemo(() => {
     if (insert.status !== 'review' || !insert.report) return null;
     return foldInsertReviewText(t, {
       report: insert.report,
-      numberOf: foldInsertNumberOf(entries, insert.after),
+      numberOf: foldInsertNumberOf(entries, insert.after, insert.op),
       language,
-      repeat: insert.op.kind === 'repeat',
+      subject: foldInsertSubject(insert.op),
     });
   }, [t, insert, entries, language]);
 
   return useMemo(
-    () => ({ placement, precrease, blocked, insert, busy, total, review, confirm, cancel }),
-    [placement, precrease, blocked, insert, busy, total, review]
+    () => ({ placement, here, blocked, insert, busy, total, review, confirm, cancel }),
+    [placement, here, blocked, insert, busy, total, review]
   );
 }

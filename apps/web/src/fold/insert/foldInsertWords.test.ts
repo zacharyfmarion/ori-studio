@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import type { FoldRebaseReport } from '../document/foldRebase';
 import {
+  foldBlockedNotice,
+  foldBlockedSentence,
   foldInsertAnywayLabel,
   foldInsertReviewSentences,
   foldInsertReviewText,
-  foldNotAtTipHint,
   foldRefoldingLabel,
-  foldRepeatNotAtTipHint,
-  foldToolNotAtTipHint,
 } from './foldInsertWords';
+import type { FoldInsertSubject } from './foldInsertSubject';
 
 const t = i18n.t.bind(i18n);
 
@@ -25,7 +25,8 @@ const CLEAN: FoldRebaseReport = {
 
 function said(
   path: Partial<FoldRebaseReport['path']> = {},
-  offPath: Partial<FoldRebaseReport['offPath']> = {}
+  offPath: Partial<FoldRebaseReport['offPath']> = {},
+  subject: FoldInsertSubject = 'crease'
 ): string[] {
   return foldInsertReviewSentences(t, {
     report: {
@@ -35,6 +36,7 @@ function said(
     },
     numberOf,
     language: 'en',
+    subject,
   });
 }
 
@@ -105,52 +107,54 @@ describe('the words of an insert', () => {
     ]);
   });
 
-  it('names a repeat of precreases by its creases, in each sentence that names the crease (D7)', () => {
-    const repeat = foldInsertReviewSentences(t, {
-      report: {
-        ...CLEAN,
-        path: {
-          broken: { id: 's14', code: 'repeat_unsupported', after: 2 },
-          differs: ['s9', 's10'],
-          stopsAt: 's30',
-        },
-      },
-      numberOf,
-      language: 'en',
-      repeat: true,
-    });
-    expect(repeat).toEqual([
+  it('names what goes in as the folder knows it, in each sentence that names it (D8)', () => {
+    const path = {
+      broken: { id: 's14', code: 'repeat_unsupported', after: 2 },
+      differs: ['s9', 's10'],
+      stopsAt: 's30',
+    };
+    expect(said(path, {}, 'creases')).toEqual([
       'Step 14 no longer folds with these creases. The 2 steps after it can’t be shown.',
       'Steps 9–10 fold differently with these creases.',
       'The creases stop at step 30, which imports a crease pattern.',
     ]);
-    const one = (path: Partial<FoldRebaseReport['path']>) =>
-      foldInsertReviewSentences(t, {
-        report: { ...CLEAN, path: { ...CLEAN.path, ...path } },
-        numberOf,
-        language: 'en',
-        repeat: true,
-      });
-    expect(one({ broken: { id: 's14', code: 'no_side', after: 1 } })).toEqual([
+    expect(said(path, {}, 'fold')).toEqual([
+      'Step 14 no longer folds with this fold. The 2 steps after it can’t be shown.',
+      'Steps 9–10 fold differently with this fold.',
+      'The fold stops at step 30, which imports a crease pattern.',
+    ]);
+    expect(said(path, {}, 'step')).toEqual([
+      'Step 14 no longer folds with this step in place. The 2 steps after it can’t be shown.',
+      'Steps 9–10 fold differently with this step in place.',
+      'What this step changes stops at step 30, which imports a crease pattern.',
+    ]);
+    const one = (subject: FoldInsertSubject, path: Partial<FoldRebaseReport['path']>) =>
+      said(path, {}, subject);
+    expect(one('creases', { broken: { id: 's14', code: 'no_side', after: 1 } })).toEqual([
       'Step 14 no longer folds with these creases. The step after it can’t be shown.',
     ]);
-    expect(one({ broken: { id: 's14', code: 'no_side', after: 0 } })).toEqual([
-      'Step 14 no longer folds with these creases.',
+    expect(one('fold', { broken: { id: 's14', code: 'no_side', after: 0 } })).toEqual([
+      'Step 14 no longer folds with this fold.',
     ]);
-    expect(one({ differs: ['s9'] })).toEqual(['Step 9 folds differently with these creases.']);
+    expect(one('step', { broken: { id: 's14', code: 'no_side', after: 0 } })).toEqual([
+      'Step 14 no longer folds with this step in place.',
+    ]);
+    expect(one('creases', { differs: ['s9'] })).toEqual([
+      'Step 9 folds differently with these creases.',
+    ]);
+    expect(one('fold', { differs: ['s9'] })).toEqual(['Step 9 folds differently with this fold.']);
+    expect(one('step', { differs: ['s9'] })).toEqual([
+      'Step 9 folds differently with this step in place.',
+    ]);
   });
 
-  it('says why a tool is not offered away from the tip: one held for a step that never goes in, and Repeat with no precrease to repeat (D7)', () => {
-    expect(foldToolNotAtTipHint(t, 'rotate', true)).toBe(foldNotAtTipHint(t));
-    expect(foldToolNotAtTipHint(t, 'collapse', false)).toBe(foldNotAtTipHint(t));
-    expect(foldToolNotAtTipHint(t, 'repeat', false)).toBe(foldRepeatNotAtTipHint(t));
-    expect(foldRepeatNotAtTipHint(t)).toBe(
-      'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.'
-    );
-    // Offered: a fold's tool, whose kind control can make a precrease, and Repeat with a precrease before.
-    expect(foldToolNotAtTipHint(t, 'repeat', true)).toBeNull();
-    expect(foldToolNotAtTipHint(t, 'valley', false)).toBeNull();
-    expect(foldToolNotAtTipHint(t, 'precrease', false)).toBeNull();
+  it('says why nothing can go in: under a newer build’s step, or in a read-only sequence', () => {
+    expect(foldBlockedNotice(t, 'locked')).toEqual({
+      title: 'Nothing can go in here',
+      text: 'A later step is from a newer Ori Studio, so nothing can go in before it.',
+    });
+    expect(foldBlockedNotice(t, 'read_only').title).toBe('Read-only');
+    expect(foldBlockedNotice(t, 'read_only').text).toBe(foldBlockedSentence(t, 'read_only'));
   });
 
   it('sets the sentences side by side for the window’s notice, as the language sets two sentences', () => {
@@ -158,24 +162,22 @@ describe('the words of an insert', () => {
       ...CLEAN,
       path: { broken: null, differs: ['s9'], stopsAt: 's30' },
     };
-    expect(foldInsertReviewText(t, { report, numberOf, language: 'en' })).toBe(
+    const input = { report, numberOf, language: 'en', subject: 'crease' as const };
+    expect(foldInsertReviewText(t, input)).toBe(
       'Step 9 folds differently with this crease. The crease stops at step 30, which imports a crease pattern.'
     );
     // One sentence is said alone; none is nothing.
     expect(
       foldInsertReviewText(t, {
+        ...input,
         report: { ...CLEAN, path: { ...CLEAN.path, differs: ['s9'] } },
-        numberOf,
-        language: 'en',
       })
     ).toBe('Step 9 folds differently with this crease.');
-    expect(foldInsertReviewText(t, { report: CLEAN, numberOf, language: 'en' })).toBe('');
+    expect(foldInsertReviewText(t, { ...input, report: CLEAN })).toBe('');
     // A language that sets no space between sentences says so in its catalog: the join is a key of its own.
     i18n.addResourceBundle('ja', 'tools', { fold: { insert: { then: '{{said}}{{next}}' } } }, true);
     const ja = i18n.getFixedT('ja');
-    const [first, second] = foldInsertReviewSentences(ja, { report, numberOf, language: 'ja' });
-    expect(foldInsertReviewText(ja, { report, numberOf, language: 'ja' })).toBe(
-      `${first}${second}`
-    );
+    const [first, second] = foldInsertReviewSentences(ja, { ...input, language: 'ja' });
+    expect(foldInsertReviewText(ja, { ...input, language: 'ja' })).toBe(`${first}${second}`);
   });
 });

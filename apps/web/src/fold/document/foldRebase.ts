@@ -430,7 +430,8 @@ class RebaseWalk<S, G> {
     const { port, input, start } = this;
     const x = input.inserted;
     const xCreases = await this.ask(port.inserted(x.state, x.op));
-    // A precrease moves no paper, so X is placed; asking keeps the walk right for any op (D2).
+    // A precrease moves no paper, so X is placed; a fold or a turn moves it, and asking says
+    // so, its children then judged without their parent in place (D2, D8).
     const { placed } = await this.ask(
       port.compare({
         oldParent: null,

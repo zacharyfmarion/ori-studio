@@ -494,61 +494,55 @@ describe('FoldStepPane', () => {
 
   it('says where a step folded away from the tip goes, at a step or at the sheet', () => {
     const at = { at: 2, total: 5, next: 3 };
+    const inserting = { kind: 'insert' as const, ...at, later: [3, 4, 5], refolds: 3 };
     render({
       step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'insert', ...at, later: [3, 4, 5], refolds: 3 },
+      placement: { ...inserting, subject: 'crease', numbered: true },
     });
     expect(notices()).toEqual([
       'You are at step 2 of 5: this crease goes in as step 3, and the 3 steps after it fold again on top of it.',
     ]);
     expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('info');
-    // Nothing in hand: where a precrease goes, and that every other fold is made at the last step.
+    // A fold goes in as a crease does (D8), named as a fold.
+    render({
+      step: VALLEY_STEP,
+      startSide: 'front',
+      placement: { ...inserting, subject: 'fold', numbered: true },
+    });
+    expect(notices()).toEqual([
+      'You are at step 2 of 5: this fold goes in as step 3, and the 3 steps after it fold again on top of it.',
+    ]);
+    // Nothing in hand: a step made here goes in before the next one, the steps after it folding again.
     render({
       step: null,
       startSide: 'front',
-      placement: { kind: 'precrease', at: 0, total: 5, next: 1, later: [1, 2, 3, 4, 5] },
+      placement: { kind: 'next', at: 0, total: 5, next: 1, later: [1, 2, 3, 4, 5] },
     });
     expect(notices()).toEqual([
-      'You are at the flat sheet: a precrease here goes in before step 1. Other folds are made at the last step.',
+      'You are at the flat sheet: a step made here goes in before the next one, and the steps after it fold again on top of it.',
     ]);
     render({
       step: null,
       startSide: 'front',
-      placement: { kind: 'precrease', ...at, later: [3, 4, 5] },
+      placement: { kind: 'next', ...at, later: [3, 4, 5] },
     });
     expect(notices()).toEqual([
-      'You are at step 2 of 5: a precrease here goes in before step 3. Other folds are made at the last step.',
+      'You are at step 2 of 5: a step made here goes in before the next one, and the steps after it fold again on top of it.',
     ]);
   });
 
-  it('says why a fold in hand cannot be made away from the tip, as a warning (D7)', () => {
+  it('says why nothing can go in under a newer build’s step, as a warning', () => {
     const at = { at: 2, total: 5, next: 3 };
     render({
       step: VALLEY_STEP,
       startSide: 'front',
-      placement: { kind: 'blocked', ...at, reason: 'not_insertable', repeat: false },
-    });
-    expect(notices()).toEqual([
-      'Only a precrease can go in part way through. Go to the last step to make this fold.',
-    ]);
-    expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('warning');
-    render({
-      step: VALLEY_STEP,
-      startSide: 'front',
-      placement: { kind: 'blocked', ...at, reason: 'not_insertable', repeat: true },
-    });
-    expect(notices()).toEqual([
-      'Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.',
-    ]);
-    render({
-      step: VALLEY_STEP,
-      startSide: 'front',
-      placement: { kind: 'blocked', ...at, reason: 'locked', repeat: false },
+      placement: { kind: 'blocked', ...at, reason: 'locked' },
     });
     expect(notices()).toEqual([
       'A later step is from a newer Ori Studio, so nothing can go in before it.',
     ]);
+    expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('warning');
   });
 
   it('shows the fold in progress: its sentence and what it adds', () => {

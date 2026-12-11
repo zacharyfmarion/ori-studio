@@ -31,14 +31,15 @@
  *   meanwhile (a redo), as no step starts a branch any more
  *   (`implementation-plans/fold-insert-step.md`, D7). The branches a file
  *   already holds still load, replay and navigate.
- * - **Insert** puts a precrease in before the next step on the path
- *   instead, from a step that is not the tip: `insertStep` folds every
- *   step after it again on top of it (`rebaseFoldSteps`), asks first when
- *   that changes anything the folder sees (D3), and writes it all as one undo
- *   step. It is the one edit that moves steps under their ids — each step
- *   below gets a new path — so what the replay said of them is dropped, and
- *   every state the refold landed is shown at once and handed to the replay,
- *   as a commit's is. One at a time, and never beside a commit (D5).
+ * - **Insert** puts any one step in before the next step on the path
+ *   instead, from a step that is not the tip (D8): `insertStep` folds it,
+ *   or `insertLanded` takes it as the engine landed it, and every step after
+ *   it is folded again on top of it (`rebaseFoldSteps`); it asks first when
+ *   that changes anything the folder sees (D3), and writes it all as one
+ *   undo step. It is the one edit that moves steps under their ids — each
+ *   step below gets a new path — so what the replay said of them is dropped,
+ *   and every state the refold landed is shown at once and handed to the
+ *   replay, as a commit's is. One at a time, and never beside a commit (D5).
  * - **Queries** on any landed state go through {@link FoldSession.withState}:
  *   one line per call the bridge offers, and a handle that outlived its engine
  *   comes back unavailable rather than naming some other state.
@@ -316,8 +317,8 @@ export type FoldCommitOutcome =
 /**
  * The step on screen is not the active path's tip: a step committed after it
  * would start a branch, which nothing makes any more
- * (`implementation-plans/fold-insert-step.md`, D7). Nothing was folded or
- * committed; a step goes in there through `insertStep`, or not at all.
+ * (`implementation-plans/fold-insert-step.md`, D7). Nothing was committed; a
+ * step goes in there through `insertStep` or `insertLanded` (D8).
  */
 export interface FoldNotAtTip {
   readonly status: 'not-at-tip';
@@ -415,8 +416,8 @@ export interface FoldSession {
    */
   commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
   /**
-   * Fold a precrease from the step on screen and put it in before the next
-   * step on the path, folding every step after it again (Insert, D1): the
+   * Fold a step from the step on screen and put it in before the next step
+   * on the path, folding every step after it again (Insert, D1, D8): the
    * snapshot's `insert` says how far it has come. It waits for the replay of
    * the shown sequence to settle first, and takes the preview's state when
    * the preview landed this step; `insert` stays idle until then, though the
@@ -429,6 +430,15 @@ export interface FoldSession {
    * insert runs (D5).
    */
   insertStep(op: FoldOp, choices?: FoldChoices): Promise<FoldInsertOutcome>;
+  /**
+   * {@link FoldSession.insertStep} of a step the engine already landed after
+   * the step on screen (an Import CP, an order chosen in the Layer order
+   * dialog), as it landed: nothing is folded twice. The state is the
+   * insert's from here: written, handed to the replay, or let go however the
+   * insert ends; `stale`, and let go, when the step on screen is no longer
+   * the one it was landed after.
+   */
+  insertLanded(landed: FoldLandedStep): Promise<FoldInsertOutcome>;
   /** Write the insert waiting in review ("Insert anyway"). False when none waits. */
   confirmInsert(): boolean;
   /** Stop the insert under way, refolding or in review. False when there is none. */
@@ -571,6 +581,18 @@ type FoldLanding =
       readonly fingerprint: FoldStateFingerprint;
     }
   | Extract<FoldCommitOutcome, { status: 'refused' | 'failed' | 'stale' }>;
+
+/**
+ * The step an insert puts in, as the insert lands it once the replay it
+ * reads has settled: folded then from the step on screen
+ * ({@link FoldSession.insertStep}), or taken as the engine already landed it
+ * ({@link FoldSession.insertLanded}).
+ */
+interface FoldInsertSource {
+  readonly op: FoldOp;
+  readonly choices: FoldChoices | undefined;
+  land(from: FoldingFrom): Promise<FoldLanding>;
+}
 
 export function createFoldSession({
   document: source,
@@ -1711,11 +1733,36 @@ export function createFoldSession({
     return { status: 'cancelled', by: run.cancelled ?? 'user', during: run.during };
   };
 
+  /** {@link FoldInsertSource} of a step the engine already landed, checked as `commitLanded` checks it. */
+  const landedSource = (landed: FoldLandedStep): FoldInsertSource => ({
+    op: landed.op,
+    choices: landed.choices,
+    land: ({ parent, loadId }) => {
+      if (
+        !engine ||
+        !sameFoldState(landed.parent, parent) ||
+        input.loadId !== loadId ||
+        landed.state.generation !== runtime.generation()
+      ) {
+        engine?.release(landed.state);
+        return Promise.resolve({ status: 'stale' });
+      }
+      const { op, choices, fingerprint, summary, compound, rebase } = landed;
+      return Promise.resolve({
+        status: 'landed',
+        engine,
+        request: requestOf(op, choices),
+        state: landed.state,
+        details: foldStateDetailsOf({ summary, report: null, compound, rebase }),
+        fingerprint,
+      });
+    },
+  });
+
   /** One insert, from the step on screen; `run` is how every way of stopping it reaches it. */
   const insertFrom = async (
     run: FoldInsertRun,
-    op: FoldOp,
-    choices: FoldChoices | undefined
+    { op, choices, land }: FoldInsertSource
   ): Promise<FoldInsertOutcome> => {
     // Where X goes: between the step on screen and its active child.
     const from = await foldableFrom();
@@ -1741,7 +1788,7 @@ export function createFoldSession({
     }
     if (replayed.status === 'failed') return { status: 'failed', error: replayed.error };
 
-    const landed = await landStep(from, op, choices);
+    const landed = await land(from);
     if (run.cancelled) {
       return insertCancelled(run, [], landed.status === 'landed' ? landed.state : null);
     }
@@ -1774,7 +1821,9 @@ export function createFoldSession({
     const port = foldRebasePort(
       live,
       (call) => runtime.ask(call),
-      () => runtime.generation()
+      () => runtime.generation(),
+      // X's details reach the engine only once it is written: the walk reads them from here.
+      (state) => (sameFoldState(state, x.state) ? x.details : undefined)
     );
     // A Repeat built again searches for seconds: a cancel stops it at its next slice.
     const stopSearches = run.onCancel(() => port.cancelSearches());
@@ -1875,6 +1924,29 @@ export function createFoldSession({
       fingerprint: x.fingerprint,
       report: result.report,
     };
+  };
+
+  /** An insert of `step`, never beside a commit nor another insert (D5): busy from its start to its end. */
+  const runInsert = async (step: FoldInsertSource): Promise<FoldInsertOutcome> => {
+    // Never beside a commit, nor another insert (D5), its review included.
+    if (committing) return unavailable('busy');
+    committing = true;
+    // Busy from here, though the slot stays idle while the replay settles and X lands.
+    source.insertBusy(true);
+    const run = createFoldInsertRun();
+    inserting = run;
+    try {
+      return await insertFrom(run, step);
+    } finally {
+      inserting = null;
+      committing = false;
+      // Not busy however it ended: a publish that throws must not leave the store locked.
+      try {
+        showInsert(FOLD_INSERT_IDLE);
+      } finally {
+        source.insertBusy(false);
+      }
+    }
   };
 
   // A query is answered while the engine is kept, so a surface coming back
@@ -1984,25 +2056,23 @@ export function createFoldSession({
       }
     },
 
-    async insertStep(op, choices) {
-      // Never beside a commit, nor another insert (D5), its review included.
-      if (committing) return unavailable('busy');
-      committing = true;
-      // Busy from here, though the slot stays idle while the replay settles and X lands.
-      source.insertBusy(true);
-      const run = createFoldInsertRun();
-      inserting = run;
+    insertStep: (op, choices) =>
+      runInsert({ op, choices, land: (from) => landStep(from, op, choices) }),
+
+    async insertLanded(landed) {
+      let handed = false;
+      const landing = landedSource(landed);
       try {
-        return await insertFrom(run, op, choices);
+        return await runInsert({
+          ...landing,
+          land: (from) => {
+            handed = true;
+            return landing.land(from);
+          },
+        });
       } finally {
-        inserting = null;
-        committing = false;
-        // Not busy however it ended: a publish that throws must not leave the store locked.
-        try {
-          showInsert(FOLD_INSERT_IDLE);
-        } finally {
-          source.insertBusy(false);
-        }
+        // Ended before it took the state — busy, blocked, stopped while it waited: let go.
+        if (!handed) engine?.release(landed.state);
       }
     },
 

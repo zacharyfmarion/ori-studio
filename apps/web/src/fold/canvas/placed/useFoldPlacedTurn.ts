@@ -235,8 +235,7 @@ export function useFoldPlacedTurn(options: {
         dropFoldTurn();
         return true;
       },
-      apply: (commitStep, putDown) =>
-        !live.current.readOnly && applyFoldTurn(commitStep, pictureNow(), putDown),
+      apply: (add, putDown) => !live.current.readOnly && applyFoldTurn(add, pictureNow(), putDown),
     };
   }, [rotating, orbit, settle, restoreEye]);
   useEffect(() => (verbs ? registerFoldTurnVerbs(verbs) : undefined), [verbs]);

@@ -1223,9 +1223,8 @@ describe('FoldToolWindow', () => {
     expect(queryByRole(fold()!, 'group', 'Where the crease goes')).toBeNull();
   });
 
-  it('says why a fold cannot be made away from the tip, its commit disabled, with Go to last step (D7)', () => {
+  it('says why nothing can go in under a newer build’s step, its commit disabled, with no way out', () => {
     const calls = verbs();
-    const toTip = vi.fn();
     const valley = foldToolWindow(
       t,
       { tool: 'valley', lineMode: 'axiom-2', readOnly: null, picks: 2, preview: preview() },
@@ -1233,49 +1232,23 @@ describe('FoldToolWindow', () => {
       { coarse: false, alt: 'Alt' }
     )!;
     const label = valley.footer!.commit.label;
-    show(
-      foldInsertWindow(t, valley, {
-        ...IDLE_INSERT,
-        blocked: { reason: 'not_insertable', kind: 'valley', toTip },
-      })
-    );
+    // Away from the tip with nothing in the way, a fold is committed as at the tip (D8).
+    show(foldInsertWindow(t, valley, IDLE_INSERT));
+    const open = fold()!.querySelector<HTMLElement>('[data-footer]')!;
+    expect((byRole(open, 'button', label) as HTMLButtonElement).disabled).toBe(false);
+
+    show(foldInsertWindow(t, valley, { ...IDLE_INSERT, blocked: { reason: 'locked' } }));
     const window = fold()!;
-    const notice = byRole(window, 'status', /Only a precrease can go in part way through/);
+    const notice = byRole(window, 'status', /from a newer Ori Studio/);
     expect(notice.getAttribute('data-tone')).toBe('warning');
-    expect(notice.textContent).toContain('Not at the last step');
-    expect(notice.textContent).toContain(
-      'Only a precrease can go in part way through. Go to the last step to make this fold.'
-    );
+    expect(notice.textContent).toContain('Nothing can go in here');
+    expect(allByRole(notice, 'button')).toEqual([]);
     // The commit keeps its name, so nothing moves, and takes no press.
     const footer = window.querySelector<HTMLElement>('[data-footer]')!;
     const commit = byRole(footer, 'button', label) as HTMLButtonElement;
     expect(commit.disabled).toBe(true);
     act(() => commit.click());
     expect(calls.commit).not.toHaveBeenCalled();
-    // Go to last step moves the cursor to the tip, where the fold can be made.
-    act(() => byRole(notice, 'button', 'Go to last step').click());
-    expect(toTip).toHaveBeenCalledTimes(1);
-
-    // A repeat of anything but precreases says what it repeats.
-    show(
-      foldInsertWindow(t, valley, {
-        ...IDLE_INSERT,
-        blocked: { reason: 'not_insertable', kind: 'repeat', toTip },
-      })
-    );
-    expect(
-      byRole(fold()!, 'status', /Only a repeat of precreases can go in part way through/)
-    ).toBeTruthy();
-
-    // Under a newer build's step nothing can go in, at the tip or not: no way out to offer.
-    show(
-      foldInsertWindow(t, valley, {
-        ...IDLE_INSERT,
-        blocked: { reason: 'locked', kind: 'valley', toTip: null },
-      })
-    );
-    const locked = byRole(fold()!, 'status', /from a newer Ori Studio/);
-    expect(allByRole(locked, 'button')).toEqual([]);
   });
 
   it('counts the later steps on a busy commit while an insert refolds, and stops it on Cancel', () => {

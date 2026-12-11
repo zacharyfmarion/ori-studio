@@ -57,7 +57,9 @@ export interface FoldSessionSurface {
   resolveOrders: FoldSession['resolveOrders'];
   axiomRoots: FoldSession['axiomRoots'];
   commitStep: FoldSession['commitStep'];
+  commitLanded: FoldSession['commitLanded'];
   insertStep: FoldSession['insertStep'];
+  insertLanded: FoldSession['insertLanded'];
   confirmInsert: FoldSession['confirmInsert'];
   cancelInsert: FoldSession['cancelInsert'];
   cancel: FoldSession['cancel'];
@@ -105,7 +107,9 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
       resolveOrders: session.resolveOrders,
       axiomRoots: session.axiomRoots,
       commitStep: session.commitStep,
+      commitLanded: session.commitLanded,
       insertStep: session.insertStep,
+      insertLanded: session.insertLanded,
       confirmInsert: session.confirmInsert,
       cancelInsert: session.cancelInsert,
       cancel: session.cancel,

@@ -1186,9 +1186,10 @@ describe('rebaseFoldSteps', () => {
     };
     const { inserted, old } = setup.input;
 
-    expect(await refusal({ inserted: { ...inserted, op: valleyAt(0.6) } })).toBe(
-      'insert_not_insertable'
-    );
+    // A Repeat known only by its kind, its entries not prepared yet, is no step to put in (D8).
+    expect(
+      await refusal({ inserted: { ...inserted, op: { kind: 'repeat' } as unknown as FoldOp } })
+    ).toBe('insert_not_insertable');
     expect(await refusal({ inserted: { ...inserted, id: 'c' } })).toBe('insert_not_insertable');
     expect(await refusal({ document: { ...document, steps: [...document.steps, locked] } })).toBe(
       'insert_locked_later'

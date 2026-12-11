@@ -270,6 +270,50 @@ describe('insertStep', () => {
     expect(t.trailOf('c')).toEqual([SHEET, 'valley@0.5', 'repeat', 'valley@0.25', 'valley@0.75']);
   });
 
+  it('puts a fold in as X, as it puts a precrease in, every step after it folded again on top of it (D8)', async () => {
+    const t = setup();
+    t.session.retain();
+    await settle();
+
+    const fold = valleyAt(0.9);
+    const outcome = await t.session.insertStep(fold);
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    const written = t.snapshot().sequence!;
+    expect(written.steps.find((node) => node.id === outcome.stepId)).toMatchObject({
+      parent: 'a',
+      op: fold,
+      expect: outcome.fingerprint,
+    });
+    expect(written.steps.find((node) => node.id === 'b')?.parent).toBe(outcome.stepId);
+    expect(t.snapshot().activePath).toEqual(['a', outcome.stepId, 'b', 'c']);
+    await settle();
+    expect(t.trailOf('c')).toEqual([
+      SHEET,
+      'valley@0.5',
+      'valley@0.9',
+      'valley@0.25',
+      'valley@0.75',
+    ]);
+  });
+
+  it('puts a Repeat of folds in as X, the one step it is saved as (D8)', async () => {
+    const t = setup();
+    t.session.retain();
+    await settle();
+
+    const repeatsAFold: FoldRepeatOp = {
+      ...REPEAT_X,
+      steps: [...REPEAT_X.steps, { op: valleyAt(0.9), expect: 'fs1:v', sourceStep: 'a' }],
+    };
+    const outcome = await t.session.insertStep(repeatsAFold);
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    expect(t.snapshot().sequence!.steps.find((node) => node.id === 'b')?.parent).toBe(
+      outcome.stepId
+    );
+    await settle();
+    expect(t.trailOf('c')).toEqual([SHEET, 'valley@0.5', 'repeat', 'valley@0.25', 'valley@0.75']);
+  });
+
   it('shows every step it folded again at its new state at once, and never at a state from before it', async () => {
     const t = setup();
     t.session.retain();
@@ -714,20 +758,13 @@ describe('insertStep: nothing written', () => {
     expect(t.source.inserts).toHaveLength(0);
   });
 
-  it('blocks an op that cannot go in, and a cursor with no step after it', async () => {
+  it('blocks a Repeat not yet prepared, and a cursor with no step after it', async () => {
     const t = setup();
     t.session.retain();
     await settle();
-    await expect(t.session.insertStep(valleyAt(0.9))).resolves.toEqual({
-      status: 'blocked',
-      code: 'insert_not_insertable',
-    });
-    // A Repeat that repeats a fold as well as a precrease is a fold (D7).
-    const repeatsAFold: FoldRepeatOp = {
-      ...REPEAT_X,
-      steps: [...REPEAT_X.steps, { op: valleyAt(0.9), expect: 'fs1:v', sourceStep: 'a' }],
-    };
-    await expect(t.session.insertStep(repeatsAFold)).resolves.toEqual({
+    // Known only by its kind, its entries not prepared yet: no step at all.
+    const unprepared: FoldRepeatOp = { ...REPEAT_X, steps: [] };
+    await expect(t.session.insertStep(unprepared)).resolves.toEqual({
       status: 'blocked',
       code: 'insert_not_insertable',
     });

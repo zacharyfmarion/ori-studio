@@ -144,7 +144,7 @@ describe('the Fold Step pane', () => {
     expect(useWorkspaceStore.getState().foldSequences[0]?.document.steps).toBe(steps);
   });
 
-  it('says where folding away from the tip goes: a precrease in before the next step, any other fold nowhere (D7)', async () => {
+  it('says where a step made away from the tip goes: in before the next step, whatever it is (D8)', async () => {
     await act(async () => {
       await app.session!.commitStep(valleyAt(0.5));
       await app.session!.commitStep(valleyAt(0.25));
@@ -155,7 +155,7 @@ describe('the Fold Step pane', () => {
       await settle();
     });
     expect(host.textContent).toContain(
-      'You are at step 1 of 2: a precrease here goes in before step 2. Other folds are made at the last step.'
+      'You are at step 1 of 2: a step made here goes in before the next one, and the steps after it fold again on top of it.'
     );
 
     await act(async () => {
@@ -171,7 +171,7 @@ describe('the Fold Step pane', () => {
       await settle();
     });
     expect(host.textContent).toContain(
-      'Only a precrease can go in part way through. Go to the last step to make this fold.'
+      'You are at step 1 of 2: this fold goes in as step 2, and the step after it folds again on top of it.'
     );
     expect(host.textContent).not.toContain('branch');
   });

@@ -312,12 +312,7 @@
     "blocked": {
       "locked": "後のステップが新しいバージョンの Ori Studio で作られているため、その前には何も挿入できません。",
       "lockedTitle": "ここには何も挿入できません",
-      "notAtTip": "途中に挿入できるのは下折りだけです。このステップを追加するには最後のステップに移動してください。",
-      "notInsertable": "途中に挿入できるのは下折りだけです。この折りをするには最後のステップに移動してください。",
-      "notInsertableRepeat": "途中に挿入できるのは下折りの繰り返しだけです。これらのステップを繰り返すには最後のステップに移動してください。",
-      "notInsertableTitle": "最後のステップではありません",
-      "readOnlyTitle": "読み取り専用",
-      "repeatNotAtTip": "途中に挿入できるのは下折りの繰り返しだけですが、このステップより前に下折りがありません。ステップを繰り返すには最後のステップに移動してください。"
+      "readOnlyTitle": "読み取り専用"
     },
     "categoryLabel": "折りワークスペース",
     "chooser": {
@@ -447,15 +442,25 @@
     },
     "insert": {
       "broken_other": "この折り筋を入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
+      "brokenFold_other": "この折りを入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
       "brokenLast": "この折り筋を入れると、ステップ {{step}} は折れなくなります。",
+      "brokenLastFold": "この折りを入れると、ステップ {{step}} は折れなくなります。",
+      "brokenLastOther": "このステップを入れると、ステップ {{step}} は折れなくなります。",
       "brokenLastRepeat": "これらの折り筋を入れると、ステップ {{step}} は折れなくなります。",
+      "brokenOther_other": "このステップを入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
       "brokenRepeat_other": "これらの折り筋を入れると、ステップ {{step}} は折れなくなります。その後の {{count}} ステップは表示できません。",
       "differs": "この折り筋を入れると、ステップ {{steps}} の折れ方が変わります。",
+      "differsFold": "この折りを入れると、ステップ {{steps}} の折れ方が変わります。",
+      "differsOther": "このステップを入れると、ステップ {{steps}} の折れ方が変わります。",
       "differsRepeat": "これらの折り筋を入れると、ステップ {{steps}} の折れ方が変わります。",
       "differsStep": "この折り筋を入れると、ステップ {{step}} の折れ方が変わります。",
+      "differsStepFold": "この折りを入れると、ステップ {{step}} の折れ方が変わります。",
+      "differsStepOther": "このステップを入れると、ステップ {{step}} の折れ方が変わります。",
       "differsStepRepeat": "これらの折り筋を入れると、ステップ {{step}} の折れ方が変わります。",
       "offPath_other": "ほかの {{count}} 個の分岐にあるステップも変わります。",
       "stops": "折り筋はステップ {{step}} で途切れます。このステップは展開図をインポートします。",
+      "stopsFold": "この折りはステップ {{step}} で途切れます。このステップは展開図をインポートします。",
+      "stopsOther": "このステップによる変化はステップ {{step}} で途切れます。このステップは展開図をインポートします。",
       "stopsRepeat": "これらの折り筋はステップ {{step}} で途切れます。このステップは展開図をインポートします。",
       "then": "{{said}}{{next}}"
     },
@@ -1435,8 +1440,7 @@
       "refolding": "折り直し中 {{done}} / {{total}}",
       "settings_other": "{{count}} 件の設定",
       "snapFreeLine": "ポイントにスナップ",
-      "swap": "入れ替え",
-      "toLastStep": "最後のステップに移動"
+      "swap": "入れ替え"
     }
   },
   "foldAngleDisplay": {

@@ -10,11 +10,11 @@
  *   file already holds stay. A linked Collapse may be explicitly updated in
  *   place. A step is committed only as the file keeps it, so none comes back
  *   locked when the project is opened again.
- * - **Insert is the one exception**: a precrease, or a Repeat of
- *   precreases, goes in between a step and the next step on the path, which
- *   then folds from it, with everything below it. Every step keeps its id;
- *   the steps below are written with the pins their refold recorded
- *   (`foldRebase`), in the same edit.
+ * - **Insert is one exception**: any one step goes in between a step and
+ *   the next step on the path (D8), which then folds from it, with
+ *   everything below it. Every step keeps its id; the steps below are
+ *   written with the pins their refold recorded (`foldRebase`), in the same
+ *   edit.
  * - **Other in-place edits of a step are annotations** — its note, the
  *   marks made on it or on the sheet, and how its picture spreads its layers.
  *   None can break a step: inputs hold resolved points, and all are outside
@@ -171,20 +171,15 @@ export function appendFoldSteps(
 }
 
 /**
- * Whether a step can go in part way through a sequence (plan D2, D7): a
- * precrease, or a Repeat whose every stored entry is one — paper creased and
- * opened again, which moves nothing a later step folds. A Repeat known only
- * by its kind, its entries not prepared yet, cannot. The one predicate for
- * it: the refold, its re-pins and its comparison are written for any op.
+ * Whether a step can go in part way through a sequence (plan D2, D8): any
+ * one step the refold can carry, as the refold, its re-pins and its
+ * comparison are written for any op. A Repeat goes in as the one step it is
+ * saved as, whatever it repeats; known only by its kind, its entries not
+ * prepared yet, it is no step at all. The one predicate for it: whatever a
+ * later step makes of the step put in is the refold's to say (D3, D8).
  */
 export function canInsertFoldOp(op: Pick<FoldOp, 'kind'> | FoldRepeatOp): boolean {
-  if (op.kind === 'precrease') return true;
-  return op.kind === 'repeat' && 'steps' in op && canInsertFoldRepeatOf(op.steps);
-}
-
-/** Whether a Repeat of these entries can go in part way ({@link canInsertFoldOp}): some, and each a precrease. */
-export function canInsertFoldRepeatOf(entries: readonly { op: Pick<FoldOp, 'kind'> }[]): boolean {
-  return entries.length > 0 && entries.every((entry) => entry.op.kind === 'precrease');
+  return op.kind !== 'repeat' || ('steps' in op && op.steps.length > 0);
 }
 
 /**
@@ -276,7 +271,9 @@ export type FoldInsertRefusalCode =
  * - nothing at or under `before` is locked;
  * - each re-pin names a step under `before` that still holds the op the
  *   refold read, the guard {@link updateFoldRepeat} uses;
- * - every Unfold to step under `before` that could return still can;
+ * - X, when it is an Unfold to step, returns to a step above it, as an
+ *   appended one must ({@link appendFoldStep}); and every Unfold to step
+ *   under `before` that could return still can;
  * - X's new id names no step the document holds.
  */
 export function insertFoldStep(
@@ -317,7 +314,15 @@ export function insertFoldStep(
     return node.id === before ? [inserted, { ...kept, parent: id }] : [kept];
   });
   const result = { ...document, steps };
+  if (!returnsAbove(result, inserted)) return null;
   return keepsReturnPaths(document, result, moving) ? { document: result, id } : null;
+}
+
+/** Whether `step`, when it is an Unfold to step, returns to a step above it in `document`. */
+function returnsAbove(document: FoldSequenceDocument, step: FoldStep): boolean {
+  return (
+    step.op.kind !== 'unfold-to' || foldReturnPath(document, step.parent, step.op.target) !== null
+  );
 }
 
 /**

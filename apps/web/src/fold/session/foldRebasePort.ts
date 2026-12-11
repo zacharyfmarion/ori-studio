@@ -18,6 +18,9 @@
  * worked out from its scene as the Repeat tool works it out
  * (`useFoldRepeatTool.ts`). That reads the simulator's camera
  * (`foldSeenSides.ts`), which is why this lives here and not in the worker.
+ * The inserted step's own details reach the engine only once the insert is
+ * written, so the session hands them in (`known`): a Repeat whose range now
+ * holds a fold that moved the frame reads how it moved it.
  *
  * No React, no store.
  */
@@ -41,6 +44,7 @@ import type { RepeatSegment } from '../repeat/repeatGeometry';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
 import type { FoldSessionRuntime, FoldSessionWorker } from './foldSession';
 import type { FoldSessionEngine } from './foldSessionEngine';
+import type { FoldStateDetails } from './foldSessionState';
 import { FOLD_SCENE_QUERY } from './foldStateQueries';
 
 /** The walk's port as the session runs it, and a way to stop what it has searching. */
@@ -64,11 +68,15 @@ function searchNotStarted(): WasmErrorEnvelope {
 export function foldRebasePort(
   engine: FoldSessionEngine,
   ask: FoldSessionRuntime['ask'],
-  generation: () => number
+  generation: () => number,
+  /** Details of a state the engine does not hold yet: the inserted step's. */
+  known: (state: FoldEngineStateHandle) => FoldStateDetails | undefined = () => undefined
 ): FoldSessionRebasePort {
   const searching = new Set<FoldSearchTicket>();
   /** {@link FoldSessionRebasePort.cancelSearches} has run: nothing more is searched. */
   let cancelled = false;
+  const detailsOf = (state: FoldEngineStateHandle): FoldStateDetails | undefined =>
+    engine.details(state) ?? known(state);
 
   /** `call`, asked of the worker, unless a handle it names belongs to an engine that has gone. */
   const asked = <T>(
@@ -88,10 +96,9 @@ export function foldRebasePort(
     parent: FoldEngineStateHandle,
     parentNode: FoldStepNode | null
   ): Promise<FoldVec3 | undefined> => {
-    // X's details reach the session only once it is written: an insert's own state is asked.
+    // Asked of the engine where neither it nor the session holds the summary.
     const summary =
-      engine.details(parent)?.summary ??
-      (await asked([parent], (worker) => worker.summary(parent.id)));
+      detailsOf(parent)?.summary ?? (await asked([parent], (worker) => worker.summary(parent.id)));
     if (!isPlacedFoldState(summary)) return undefined;
     const scene = await asked([parent], (worker) => FOLD_SCENE_QUERY(worker, parent.id));
     return foldDefaultEye(scene, foldStepLandsAtTurnView(parentNode)) ?? undefined;
@@ -105,7 +112,7 @@ export function foldRebasePort(
     const request = rebaseRepeatRequest(
       input,
       (state) => state.id,
-      (state) => engine.details(state)?.rebase,
+      (state) => detailsOf(state)?.rebase,
       eye
     );
     const states = [parent, oldParent, ...steps.flatMap(({ before, after }) => [before, after])];

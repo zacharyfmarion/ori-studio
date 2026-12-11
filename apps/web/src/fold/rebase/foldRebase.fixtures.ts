@@ -53,7 +53,7 @@ import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScen
 import { prepareRepeat, repeatAxesAt, type RepeatSourceStep } from '../repeat/repeatPreparation';
 import { repeatRange } from '../repeat/repeatRange';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
-import { foldPathEntries } from '../sequence/foldSequencePath';
+import { foldPathEntries, type FoldPathEntry } from '../sequence/foldSequencePath';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import { buildFoldStep, freePicksAlong, type FoldStepIntent } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER, type FoldResolvedSeed } from '../tools/foldToolState';
@@ -312,15 +312,54 @@ function sessionNodeOf(replay: FoldNodeReplay<number> | undefined): FoldSessionN
 }
 
 /**
- * X as the Repeat tool builds it part way along the path
- * (`implementation-plans/fold-insert-step.md`, D7): on screen `after`, the
- * range it offers there by default (`repeatRange`, part way: the step on
- * screen where it is a precrease, else the last precrease before it),
- * repeated on `after`'s state across the first axis of the state before the
- * range that it prepares on (`repeatAxesAt`, `prepareRepeat`). Unbuilt where
- * no precrease comes at or before `after` (`no_precrease`), or no axis
- * repeats it (`no_axis`, or the last axis's refusal; `repeat_choice` where
- * the mirror asks which order to take).
+ * The range of precreases a Repeat put in part way repeats here, as the
+ * Repeat tool offered it there before any step could go in
+ * (`implementation-plans/fold-insert-step.md`, D7): the range the Repeat on
+ * screen repeated, where that was precreases; else the step on screen where
+ * it is a precrease, else the last precrease before it. Null where no
+ * precrease that landed, after a step that landed, comes at or before it.
+ * Kept so the corpus's repeat variant asks the same questions it always has.
+ */
+function precreaseRange(
+  entries: readonly FoldPathEntry[],
+  cursor: number
+): { first: string; last: string } | null {
+  const isPrecrease = (entry: FoldPathEntry) => entry.node?.op?.kind === 'precrease';
+  const landed = (at: number) => entries[at]?.session.state != null;
+  const starts = entries
+    .slice(1, cursor + 1)
+    .filter((entry, k) => landed(k + 1) && landed(k) && isPrecrease(entry));
+  /** The precreases from `start` on, one after another, each landed, through the step on screen. */
+  const endsFrom = (start: number) => {
+    const ends: FoldPathEntry[] = [];
+    for (let at = start; at <= cursor && landed(at) && isPrecrease(entries[at]!); at++)
+      ends.push(entries[at]!);
+    return ends;
+  };
+  const here = entries[cursor];
+  const op = here?.node?.op;
+  if (op?.kind === 'repeat') {
+    const first = starts.find((entry) => entry.id === op.source.first);
+    const last = first
+      ? endsFrom(entries.indexOf(first)).find((entry) => entry.id === op.source.last)
+      : undefined;
+    if (first?.id && last?.id) return { first: first.id, last: last.id };
+  }
+  const first = here && starts.includes(here) ? here : starts.at(-1);
+  if (!first?.id) return null;
+  const ends = endsFrom(entries.indexOf(first));
+  const last = here && ends.includes(here) ? here : ends.at(-1);
+  return last?.id ? { first: first.id, last: last.id } : null;
+}
+
+/**
+ * X as the Repeat tool builds it, on screen `after`, from a range of
+ * precreases ({@link precreaseRange}), repeated on `after`'s state across the
+ * first axis of the state before the range that it prepares on
+ * (`repeatAxesAt`, `prepareRepeat`). Unbuilt where no precrease comes at or
+ * before `after` (`no_precrease`), or no axis repeats it (`no_axis`, or the
+ * last axis's refusal; `repeat_choice` where the mirror asks which order to
+ * take).
  */
 export function repeatOfPrecreases(
   engine: FoldEngineCalls & FoldEngineCompoundCalls,
@@ -347,7 +386,9 @@ export function repeatOfPrecreases(
     nodes,
     FOLD_PENDING_NODE
   );
-  const range = repeatRange(entries, entries.length - 1, null, null, true);
+  const cursor = entries.length - 1;
+  const chosen = precreaseRange(entries, cursor);
+  const range = chosen ? repeatRange(entries, cursor, chosen.first, chosen.last) : null;
   const parent = entries.at(-1)?.session.state;
   const baseline = range?.baseline.session.state;
   const revision = range?.last.session.path;

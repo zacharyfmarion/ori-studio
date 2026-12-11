@@ -416,6 +416,7 @@ export function FoldToolWindow({
               label={repeat.individual.label}
               checked={repeat.individual.checked}
               disabled={repeat.individual.disabled}
+              note={repeat.individual.note}
               divider={false}
               onChange={repeat.individual.set}
             />

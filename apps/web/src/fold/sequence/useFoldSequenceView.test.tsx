@@ -163,17 +163,17 @@ describe('where the step being folded goes (Insert)', () => {
     expect(view?.pending?.placement).toEqual({ placement: 'append' });
   });
 
-  it('goes in before the next step for a precrease, and nowhere for any other fold: never a new branch (D7)', async () => {
+  it('goes in before the next step for any one step: never a new branch (D7, D8)', async () => {
     await atFirstStep();
     // One step after the step on screen to fold again.
-    expect(view?.insert.precrease).toEqual({ placement: 'insert' });
+    expect(view?.insert.here).toEqual({ placement: 'insert' });
     expect(view?.insert.total).toBe(1);
 
     await preview(PRECREASE);
     expect(view?.pending?.placement).toEqual({ placement: 'insert' });
 
     await preview(valleyAt(0.75));
-    expect(view?.pending?.placement).toEqual({ placement: 'blocked', reason: 'not_insertable' });
+    expect(view?.pending?.placement).toEqual({ placement: 'insert' });
   });
 
   it('says no later step has been folded again while an insert waits to start, and none is while no insert runs', async () => {

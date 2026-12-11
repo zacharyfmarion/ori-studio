@@ -328,12 +328,7 @@
     "blocked": {
       "locked": "Um passo posterior é de uma versão mais nova do Ori Studio, então nada pode ser inserido antes dele.",
       "lockedTitle": "Nada pode ser inserido aqui",
-      "notAtTip": "Só uma pré-dobra pode ser inserida no meio da sequência. Vá para o último passo para adicionar este passo.",
-      "notInsertable": "Só uma pré-dobra pode ser inserida no meio da sequência. Vá para o último passo para fazer esta dobra.",
-      "notInsertableRepeat": "Só uma repetição de pré-dobras pode ser inserida no meio da sequência. Vá para o último passo para repetir estes passos.",
-      "notInsertableTitle": "Não está no último passo",
-      "readOnlyTitle": "Somente leitura",
-      "repeatNotAtTip": "Só uma repetição de pré-dobras pode ser inserida no meio da sequência, e nenhuma pré-dobra vem antes deste passo. Vá para o último passo para repetir passos."
+      "readOnlyTitle": "Somente leitura"
     },
     "categoryLabel": "Espaço de dobra",
     "chooser": {
@@ -481,19 +476,33 @@
       "broken_one": "Com este vinco, o passo {{step}} não dobra mais. O passo seguinte não pode ser mostrado.",
       "broken_many": "Com este vinco, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "broken_other": "Com este vinco, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
+      "brokenFold_one": "Com esta dobra, o passo {{step}} não dobra mais. O passo seguinte não pode ser mostrado.",
+      "brokenFold_many": "Com esta dobra, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
+      "brokenFold_other": "Com esta dobra, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "brokenLast": "Com este vinco, o passo {{step}} não dobra mais.",
+      "brokenLastFold": "Com esta dobra, o passo {{step}} não dobra mais.",
+      "brokenLastOther": "Com este passo inserido, o passo {{step}} não dobra mais.",
       "brokenLastRepeat": "Com estes vincos, o passo {{step}} não dobra mais.",
+      "brokenOther_one": "Com este passo inserido, o passo {{step}} não dobra mais. O passo seguinte não pode ser mostrado.",
+      "brokenOther_many": "Com este passo inserido, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
+      "brokenOther_other": "Com este passo inserido, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "brokenRepeat_one": "Com estes vincos, o passo {{step}} não dobra mais. O passo seguinte não pode ser mostrado.",
       "brokenRepeat_many": "Com estes vincos, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "brokenRepeat_other": "Com estes vincos, o passo {{step}} não dobra mais. Os {{count}} passos seguintes não podem ser mostrados.",
       "differs": "Com este vinco, os passos {{steps}} dobram de forma diferente.",
+      "differsFold": "Com esta dobra, os passos {{steps}} dobram de forma diferente.",
+      "differsOther": "Com este passo inserido, os passos {{steps}} dobram de forma diferente.",
       "differsRepeat": "Com estes vincos, os passos {{steps}} dobram de forma diferente.",
       "differsStep": "Com este vinco, o passo {{step}} dobra de forma diferente.",
+      "differsStepFold": "Com esta dobra, o passo {{step}} dobra de forma diferente.",
+      "differsStepOther": "Com este passo inserido, o passo {{step}} dobra de forma diferente.",
       "differsStepRepeat": "Com estes vincos, o passo {{step}} dobra de forma diferente.",
       "offPath_one": "Passos de outro ramo também mudam.",
       "offPath_many": "Passos de outros {{count}} ramos também mudam.",
       "offPath_other": "Passos de outros {{count}} ramos também mudam.",
       "stops": "O vinco para no passo {{step}}, que importa um padrão de vincos.",
+      "stopsFold": "A dobra para no passo {{step}}, que importa um padrão de vincos.",
+      "stopsOther": "O que este passo muda para no passo {{step}}, que importa um padrão de vincos.",
       "stopsRepeat": "Os vincos param no passo {{step}}, que importa um padrão de vincos.",
       "then": "{{said}} {{next}}"
     },
@@ -1497,8 +1506,7 @@
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",
       "snapFreeLine": "Ajustar aos pontos",
-      "swap": "Trocar",
-      "toLastStep": "Ir para o último passo"
+      "swap": "Trocar"
     }
   },
   "foldAngleDisplay": {

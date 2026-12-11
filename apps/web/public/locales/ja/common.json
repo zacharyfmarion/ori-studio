@@ -147,7 +147,6 @@
     "foldGoToStep": "エクスポートするステップに移動してください",
     "foldImportCp": "CP をインポート...",
     "foldImportCpHint": "紙を展開図どおりに折りたたむステップを追加",
-    "foldImportNotAtTip": "インポートするには最後のステップに移動してください（途中に挿入できるのは下折りだけです）",
     "foldImportSampleHint": "紙をサンプルの展開図どおりに折りたたむステップを追加",
     "foldMountain": "山折り",
     "foldNoStartingFigure": "まず編集で展開図を平らに折ってください",

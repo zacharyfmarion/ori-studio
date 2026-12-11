@@ -57,7 +57,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
 import { toast } from 'sonner';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { FoldRebaseReport } from '../document/foldRebase';
-import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldPrecreaseOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
 import {
@@ -518,7 +518,7 @@ describe('the Fold canvas’s commit', () => {
       apply: vi.fn(
         (add: (turn: FoldRotate3dOp) => Promise<{ status: string }>, putDown: () => void) => {
           added = add(op).then((outcome) => {
-            if (outcome.status === 'committed') putDown();
+            if (outcome.status === 'added') putDown();
           });
           return true;
         }
@@ -539,7 +539,8 @@ describe('the Fold canvas’s commit', () => {
       });
       expect(applied).toBe(true);
       expect(rings.apply).toHaveBeenCalledTimes(1);
-      expect(commitStep).toHaveBeenCalledWith(op);
+      // At the tip, appended (`addFoldStep`), no choices of its own.
+      expect(commitStep).toHaveBeenCalledWith(op, undefined);
       // Counted by the rings as `fold model turned`, never as a flat Rotate's step.
       expect(tracked.added).not.toHaveBeenCalled();
       // Added: Rotate is put down to the tool in hand before it, as the flat Rotate's Apply does (L30).
@@ -1272,42 +1273,60 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
   });
 });
 
-describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D7)', () => {
-  /** Steps a — a valley unless `first` says otherwise — and b, the reader on `cursor`. */
-  const on = (cursor: 'a' | 'b', first: FoldOp = valleyAt(0.5)) => {
+describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D8)', () => {
+  /** Steps a and b, both valleys, the reader on `cursor`. */
+  const on = (cursor: 'a' | 'b') => {
     gateSession.snapshot = {
-      sequence: sequenceOf([step('a', null, first), step('b', 'a', valleyAt(0.25))]),
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
       activePath: ['a', 'b'],
       cursor,
       readOnly: false,
       sheet: FOLD_PENDING_NODE,
       nodes: new Map(),
+      insert: FOLD_INSERT_IDLE,
     };
+  };
+  /** An insert the session wrote, its refold clean. */
+  const INSERTED: FoldInsertOutcome = {
+    status: 'inserted',
+    stepId: 'fstep-x',
+    fingerprint: 'fs1:x',
+    report: {
+      path: { broken: null, differs: [], stopsAt: null },
+      offPath: { brokenBranches: 0, differsBranches: 0 },
+      total: 1,
+    },
+  };
+  /** The test's session, its insert writing `INSERTED`. */
+  const inserting = (commitStep: FoldSessionSurface['commitStep']) => {
+    const surface = session(commitStep);
+    vi.mocked(surface.insertStep).mockResolvedValue(INSERTED);
+    return surface;
   };
   afterEach(() => {
     gateSession.snapshot = null;
     vi.restoreAllMocks();
   });
 
-  it('turns over at the tip; away from it adds nothing, keeps the line in hand, and says why', async () => {
+  it('turns over at the tip, and away from it puts the turn in before the next step', async () => {
     const info = vi.spyOn(toast, 'info');
+    tracked.added.mockClear();
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
       Promise.resolve({ status: 'committed', stepId: 'fstep-t', fingerprint: 'fs1:0' } as never)
     );
+    const surface = inserting(commitStep);
     const tools = createFoldTools();
     act(() =>
-      root.render(
-        <Harness session={session(commitStep)} tools={tools} preview={preview({ step: null })} />
-      )
+      root.render(<Harness session={surface} tools={tools} preview={preview({ step: null })} />)
     );
     on('a');
-    const clear = vi.spyOn(tools, 'clear');
     await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
-    expect(commitStep).not.toHaveBeenCalled();
-    expect(clear).not.toHaveBeenCalled();
-    expect(info).toHaveBeenCalledExactlyOnceWith(
-      'Only a precrease can go in part way through. Go to the last step to add this step.'
+    expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'turn', axis: 'vertical' },
+      undefined
     );
+    expect(commitStep).not.toHaveBeenCalled();
+    expect(tracked.added).toHaveBeenLastCalledWith('turn', undefined, 'insert');
 
     on('b');
     await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
@@ -1315,35 +1334,31 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
       { kind: 'turn', axis: 'vertical' },
       undefined
     );
+    expect(tracked.added).toHaveBeenLastCalledWith('turn', undefined, 'append');
+    expect(info).not.toHaveBeenCalled();
   });
 
-  it('says why a step adds nothing where a step came after the step on screen while it folded — a redo', async () => {
+  it('puts a step in before the next one where a step came after the step on screen while it folded — a redo', async () => {
     const info = vi.spyOn(toast, 'info');
     tracked.added.mockClear();
     // The tip when it was asked; by the time it landed, a redo had put a step back after it.
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
       Promise.resolve({ status: 'not-at-tip' } as const)
     );
+    const surface = inserting(commitStep);
     const tools = createFoldTools();
-    act(() =>
-      root.render(<Harness session={session(commitStep)} tools={tools} preview={preview()} />)
-    );
+    act(() => root.render(<Harness session={surface} tools={tools} preview={preview()} />));
     on('b');
-    const why =
-      'Only a precrease can go in part way through. Go to the last step to add this step.';
-    // A fold, by Enter.
+    // A fold, by Enter: appended as asked, then in before the step the redo put back.
     await act(async () => void bound!.verbs.commit());
     expect(commitStep).toHaveBeenCalledExactlyOnceWith(BOOK, undefined);
-    expect(info).toHaveBeenCalledExactlyOnceWith(why);
-    // A turn.
-    await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
-    expect(commitStep).toHaveBeenCalledTimes(2);
-    expect(info).toHaveBeenCalledTimes(2);
-    expect(info).toHaveBeenLastCalledWith(why);
-    expect(tracked.added).not.toHaveBeenCalled();
+    expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(BOOK, undefined);
+    expect(tracked.added).toHaveBeenCalledOnce();
+    expect(tracked.added.mock.calls[0]?.at(-1)).toBe('insert');
+    expect(info).not.toHaveBeenCalled();
   });
 
-  it('takes no tool whose step cannot go in part way by its key, and says why; a fold’s tool, and Repeat, it takes', () => {
+  it('takes every tool by its key part way, as at the tip', () => {
     const info = vi.spyOn(toast, 'info');
     const tools = createFoldTools();
     act(() =>
@@ -1352,32 +1367,11 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
       )
     );
     on('a');
-    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'] as const) {
+    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to', 'repeat'] as const) {
       act(() => bound!.verbs.selectTool(id));
-      expect(tools.store.getState().tool).toBe('valley');
+      expect(tools.store.getState().tool).toBe(id);
     }
-    expect(info).toHaveBeenCalledTimes(4);
-    expect(info).toHaveBeenLastCalledWith(
-      'Only a precrease can go in part way through. Go to the last step to add this step.'
-    );
-    // A fold's tool can still make a precrease here.
-    act(() => bound!.verbs.selectTool('mountain'));
-    expect(tools.store.getState().tool).toBe('mountain');
-    // Repeat, a repeat of precreases: none comes at or before a valley first, so it says why.
-    act(() => bound!.verbs.selectTool('repeat'));
-    expect(tools.store.getState().tool).toBe('mountain');
-    expect(info).toHaveBeenCalledTimes(5);
-    expect(info).toHaveBeenLastCalledWith(
-      'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.'
-    );
-    on('a', precreaseAt(0.5));
-    act(() => bound!.verbs.selectTool('repeat'));
-    expect(tools.store.getState().tool).toBe('repeat');
-    // At the tip, every tool.
-    on('b');
-    act(() => bound!.verbs.selectTool('rotate'));
-    expect(tools.store.getState().tool).toBe('rotate');
-    expect(info).toHaveBeenCalledTimes(5);
+    expect(info).not.toHaveBeenCalled();
   });
 });
 

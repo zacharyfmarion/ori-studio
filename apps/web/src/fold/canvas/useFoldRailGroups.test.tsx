@@ -19,8 +19,7 @@ vi.mock('../../store/workspaceStore/foldSession', () => ({
 }));
 
 import '../../i18n';
-import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldOp } from '../document/foldSequenceDocument';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldStateSummary } from '../engine/foldEngineWire';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import type { FoldRailGroup, FoldRailItem } from '../tools/foldRailGroups';
@@ -38,11 +37,11 @@ function landed(spatial: boolean): FoldSessionNode {
 }
 
 /** The session with step `a` on screen, landed 3D or flat: the path's tip, unless `b` follows it. */
-function onStep(spatial: boolean, followed = false, first: FoldOp = valleyAt(0.5)) {
+function onStep(spatial: boolean, followed = false) {
   return {
     readOnly: false,
     sequence: sequenceOf([
-      step('a', null, first),
+      step('a', null, valleyAt(0.5)),
       ...(followed ? [step('b', 'a', valleyAt(0.25))] : []),
     ]),
     activePath: followed ? ['a', 'b'] : ['a'],
@@ -54,11 +53,6 @@ function onStep(spatial: boolean, followed = false, first: FoldOp = valleyAt(0.5
     ]),
   };
 }
-
-const NOT_AT_TIP =
-  'Only a precrease can go in part way through. Go to the last step to add this step.';
-const REPEAT_NOT_AT_TIP =
-  'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -154,32 +148,26 @@ describe('useFoldRailGroups on a 3D state', () => {
   });
 });
 
-describe('useFoldRailGroups at a step that is not the tip (fold-insert-step D7)', () => {
-  it('greys out the tools held for a step that never goes in part way, saying why, and offers them at the tip', () => {
-    act(() => session.setState(onStep(false, true, precreaseAt(0.5))));
-    act(() => root.render(<Probe />));
-    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'])
-      expect(item(id)).toMatchObject({ available: false, reason: NOT_AT_TIP });
-    // A fold's tool can make a precrease, and Repeat can repeat the precrease on screen: their windows say the rest.
-    for (const id of ['valley', 'mountain', 'precrease', 'squash', 'repeat'])
-      expect(item(id)).toMatchObject({ available: true, reason: null });
-    act(() => item('unfold-to').select());
-    expect(foldTools().store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(NOT_AT_TIP);
-    // At the tip, they are offered again.
-    act(() => session.setState({ ...onStep(false, true), cursor: 'b' }));
-    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to'])
-      expect(item(id)).toMatchObject({ available: true, reason: null });
-  });
-
-  it('greys out Repeat where only folds come at or before the step on screen, saying why, and offers it at the tip', () => {
+describe('useFoldRailGroups at a step that is not the tip (fold-insert-step D8)', () => {
+  it('offers every tool part way, as at the tip: each tries the insert', () => {
     act(() => session.setState(onStep(false, true)));
     act(() => root.render(<Probe />));
-    expect(item('repeat')).toMatchObject({ available: false, reason: REPEAT_NOT_AT_TIP });
+    for (const id of [
+      'valley',
+      'mountain',
+      'precrease',
+      'squash',
+      'repeat',
+      'rotate',
+      'adjust-order',
+      'collapse',
+      'unfold-to',
+    ])
+      expect(item(id)).toMatchObject({ available: true, reason: null });
+    act(() => item('unfold-to').select());
+    expect(foldTools().store.getState().tool).toBe('unfold-to');
     act(() => item('repeat').select());
-    expect(foldTools().store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(REPEAT_NOT_AT_TIP);
-    act(() => session.setState({ ...onStep(false, true), cursor: 'b' }));
-    expect(item('repeat')).toMatchObject({ available: true, reason: null });
+    expect(foldTools().store.getState().tool).toBe('repeat');
+    expect(toasts.info).not.toHaveBeenCalled();
   });
 });

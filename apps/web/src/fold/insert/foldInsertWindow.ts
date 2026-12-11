@@ -1,13 +1,12 @@
 /**
  * An insert in the Fold tool window (`implementation-plans/fold-insert-step.md`,
- * "Interaction" 2–5, D7): what the window's dock says where a step cannot be
- * made from the step on screen, and while an insert runs.
+ * "Interaction" 2–5, D7, D8): what the window's dock says where no step can
+ * be made from the step on screen, and while an insert runs.
  *
- * - **Blocked.** A step that cannot go in part way, made from a step that is
- *   not the path's tip — or anything under a newer build's step, or in a
- *   read-only sequence — cannot be made there: the commit is disabled and the
- *   refusal slot says why, a warning. A fold that can be made at the path's
- *   tip offers Go to last step, which puts the cursor there.
+ * - **Blocked.** Anything under a newer build's step, or in a read-only
+ *   sequence, cannot be made there: the commit is disabled and the refusal
+ *   slot says why, a warning. Being part way along the path is no reason:
+ *   any one step tries the insert there (D8).
  * - **Running.** The commit counts the later steps as they fold again, a
  *   spinner beside it, Cancel going back to the preview; then the review's
  *   sentences, a warning, over Cancel and Insert anyway.
@@ -23,7 +22,6 @@
  * Pure: words in, the window's model out.
  */
 import type { TFunction } from 'i18next';
-import type { FoldOpKind } from '../document/foldSequenceDocument';
 import type { FoldInsertProgress } from '../session/foldSessionInsert';
 import type { FoldToolWindowModel, FoldWindowButton } from '../tools/foldToolWindow';
 import type { FoldBlockedReason } from './foldInsertPlacement';
@@ -32,20 +30,12 @@ import { foldBlockedNotice, foldInsertAnywayLabel, foldRefoldingLabel } from './
 /** The review's notice, by its code: what the dock and its tests find it by. */
 export const FOLD_INSERT_REVIEW = 'insert_review';
 
-/** A blocked step's notice, by its code and reason (`insert_blocked_not_insertable`, …). */
+/** A blocked step's notice, by its code and reason (`insert_blocked_locked`, …). */
 export const foldBlockedCode = (reason: FoldBlockedReason): string => `insert_blocked_${reason}`;
 
 /** Why the step in hand cannot be made from the step on screen, as the window says it. */
 export interface FoldInsertBlocked {
   readonly reason: FoldBlockedReason;
-  /** The kind of step it is: a Repeat's words say what it repeats. */
-  readonly kind: FoldOpKind;
-  /**
-   * Go to last step: the cursor onto the active path's tip, where the step
-   * can be made. Null where it could not be made there either — under a
-   * newer build's step, or in a read-only sequence.
-   */
-  readonly toTip: (() => void) | null;
 }
 
 /** What the tool window shows of an insert (`useFoldInsert`'s binding, as far as the window reads it). */
@@ -72,18 +62,6 @@ export interface FoldInsertWindowView {
 
 const NOTHING = () => undefined;
 
-/** Go to last step, a blocked step's notice's one action: the cursor onto the active path's tip. */
-export function foldToLastStepAction(
-  t: TFunction,
-  run: () => void
-): NonNullable<FoldToolWindowModel['refusal']>['actions'][number] {
-  return {
-    id: 'go-to-last-step',
-    label: t('tools:fold.window.toLastStep', 'Go to last step'),
-    run,
-  };
-}
-
 /**
  * `model` with the controls that make the crease held still: what an insert
  * writes is the crease it folded the later steps again on top of.
@@ -102,16 +80,15 @@ function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
 /**
  * `model` for a step that cannot be made here: the refusal slot says why, a
  * warning in place of anything the engine said — the step could not be made
- * here whatever it answered — with Go to last step where the step can be
- * made there; the commit is disabled, its label kept, so nothing moves.
+ * here whatever it answered; the commit is disabled, its label kept, so
+ * nothing moves.
  */
 function blockedWindow(
   t: TFunction,
   model: FoldToolWindowModel,
   blocked: FoldInsertBlocked
 ): FoldToolWindowModel {
-  const { title, text } = foldBlockedNotice(t, blocked.reason, blocked.kind === 'repeat');
-  const { toTip } = blocked;
+  const { title, text } = foldBlockedNotice(t, blocked.reason);
   return {
     ...model,
     refusal: {
@@ -119,7 +96,7 @@ function blockedWindow(
       tone: 'warning',
       title,
       text,
-      actions: toTip ? [foldToLastStepAction(t, toTip)] : [],
+      actions: [],
     },
     held: false,
     // The commit keeps its label, so nothing moves, and takes no click.

@@ -18,12 +18,13 @@ import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
+import { addFoldStep, foldAddSession, type FoldAddStepSession } from '../insert/foldAddStep';
 import {
+  foldAddedPlacement,
   foldPlacementNow,
   foldPlacementOf,
   type FoldAddedPlacement,
 } from '../insert/foldInsertPlacement';
-import { runFoldInsert, type FoldInsertRunSession } from '../insert/foldInsertRun';
 import {
   isFoldTurnOp,
   isLockedStep,
@@ -649,6 +650,11 @@ export function useFoldCanvasVerbs(
     tools.clear();
   }, [tools, cursorId]);
 
+  /** The session as a verb adds a step through it (`addFoldStep`): the canvas's own verbs, as they are now. */
+  const adding = useCallback(
+    (): FoldAddStepSession => foldAddSession(live.current.session, foldSession().store),
+    []
+  );
   const committing = useRef(false);
   const commitOp = useCallback(
     (op: FoldOp, choices?: Parameters<FoldSessionSurface['commitStep']>[1]) => {
@@ -656,12 +662,11 @@ export function useFoldCanvasVerbs(
       // One insert at a time (D5), and nothing else committed while it runs.
       if (insertBusy()) return;
       // Where the step goes on the path — as the tool window, the strip and the Step pane say it
-      // (`useFoldInsert`) — read before the commit moves the cursor onto it. Nowhere: a step that
-      // cannot be made here adds nothing, and the window says why (D7).
+      // (`useFoldInsert`) — read before the commit moves the cursor onto it. Nowhere: under a newer
+      // build's step, or in a read-only sequence, nothing is added, and the window says why.
       const fold = foldSession();
       const placed = foldPlacementOf(fold.store.getState(), tools.store.getState(), op);
       if (placed.placement === 'blocked') return;
-      const placement = placed.placement === 'replace' ? null : placed.placement;
       committing.current = true;
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
@@ -683,43 +688,31 @@ export function useFoldCanvasVerbs(
         // Which part of the Fold angle row set the angle (`fold_angle_input`), read before the commit clears it.
         tools.store.getState().angleInput ?? undefined
       );
-      const added = () => {
-        trackCommitted(op, defaulted, swivel, placement, collapseOrders, fold3d);
-        tools.clear();
-        // A rotation applied puts Rotate down, as Turn over is done at once:
-        // left in hand, it would preview another turn on the step just made.
-        // A Collapse is one step too: its creases are the state's it was made on.
-        if (op.kind === 'rotate' || op.kind === 'collapse') tools.putDown();
-      };
-      const failed = (error: unknown) => {
-        committing.current = false;
-        reportError(error, { surface: 'fold:commit' });
-      };
-      if (placement !== 'insert') {
-        void live.current.session.commitStep(op, choices).then((outcome) => {
+      // Appended at the tip; anywhere else in before the next step, the later steps folding again
+      // on top of it, the tools held meanwhile (D8). A rebuild in hand rebuilds its own step elsewhere.
+      const placement = placed.placement === 'insert' ? 'insert' : 'append';
+      void addFoldStep(adding(), op, choices, { placement, tools: tools.store }).then(
+        (added) => {
           committing.current = false;
-          if (outcome.status === 'committed') added();
-          // A redo put a step back after the step on screen while this one folded: it adds
-          // nothing there, and says why, as a turn refused at the start does (D7).
-          else if (outcome.status === 'not-at-tip') refuseFoldStep('not_insertable');
-        }, failed);
-        return;
-      }
-      // In before the next step: the later steps fold again on top of it, the tools held meanwhile.
-      const run: FoldInsertRunSession = {
-        store: fold.store,
-        insertStep: (step, picked) => live.current.session.insertStep(step, picked),
-        cancelInsert: () => live.current.session.cancelInsert(),
-      };
-      void runFoldInsert(run, tools.store, op, choices).then((outcome) => {
-        committing.current = false;
-        // Cancelled, the tool and its preview stay; refused, the preview
-        // shows the refusal, as a commit's does; anything else changed
-        // nothing, and the session has said so where it was a failure.
-        if (outcome.status === 'inserted') added();
-      }, failed);
+          // Cancelled, the tool and its preview stay; refused, the preview
+          // shows the refusal, as a commit's does; anything else changed
+          // nothing, and the session has said so where it was a failure.
+          if (added.status !== 'added') return;
+          const counted = placed.placement === 'replace' ? null : added.placement;
+          trackCommitted(op, defaulted, swivel, counted, collapseOrders, fold3d);
+          tools.clear();
+          // A rotation applied puts Rotate down, as Turn over is done at once:
+          // left in hand, it would preview another turn on the step just made.
+          // A Collapse is one step too: its creases are the state's it was made on.
+          if (op.kind === 'rotate' || op.kind === 'collapse') tools.putDown();
+        },
+        (error: unknown) => {
+          committing.current = false;
+          reportError(error, { surface: 'fold:commit' });
+        }
+      );
     },
-    [tools]
+    [tools, adding]
   );
 
   // A commit asked for before the preview landed, by the tools' input it was
@@ -1114,8 +1107,9 @@ export function useFoldCanvasVerbs(
           turn.kind === 'turn-over'
             ? { kind: 'turn', axis: turn.axis }
             : { kind: 'rotate', rotate: turn.rotate };
-        // A turn never goes in part way (D7): anywhere but the path's tip it adds nothing and
-        // says why, as the rail's greyed-out Turn over does, and the line in hand stays.
+        // Under a newer build's step, or in a read-only sequence, a turn adds nothing and says why,
+        // as the rail's greyed-out Turn over does, and the line in hand stays. Part way along the
+        // path it goes in before the next step (D8).
         const placed = foldPlacementOf(foldSession().store.getState(), state(), op);
         if (placed.placement === 'blocked') {
           refuseFoldStep(placed.reason);
@@ -1703,12 +1697,11 @@ export function useFoldCanvasVerbs(
         // review is answered by a click (D3), never by Enter.
         if (insertBusy()) return true;
         const current = state();
-        // A step that cannot be made from the step on screen adds nothing, nor waits to: the
-        // window's commit is disabled, and its notice says why (D7). Repeat decides by the steps
-        // it repeats, once they are prepared (`useFoldRepeatTool`'s commit).
+        // A step that cannot be made from the step on screen — under a newer build's step, or in
+        // a read-only sequence — adds nothing, nor waits to: the window's commit is disabled, and
+        // its notice says why.
         const built = live.current.preview.step?.op ?? null;
         if (
-          current.tool !== 'repeat' &&
           foldPlacementNow(foldSession().store.getState(), current, built)?.placement === 'blocked'
         )
           return false;
@@ -1721,7 +1714,10 @@ export function useFoldCanvasVerbs(
             turn !== null &&
             !live.current.session.readOnly &&
             turn.apply(
-              (op) => live.current.session.commitStep(op),
+              (op) =>
+                addFoldStep(adding(), op, undefined, {
+                  placement: foldAddedPlacement(foldSession().store.getState()),
+                }),
               () => {
                 tools.putDown();
               }
@@ -1864,7 +1860,7 @@ export function useFoldCanvasVerbs(
         useWorkspaceStore.getState().setFoldMarks(cursor, []);
       },
     };
-  }, [tools, commitOp]);
+  }, [tools, commitOp, adding]);
 
   return { verbs, queued: queuedHere !== null };
 }

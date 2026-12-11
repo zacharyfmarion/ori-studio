@@ -21,12 +21,12 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   },
 }));
 
-import { toast } from 'sonner';
 import i18n from '../../i18n';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
-import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession } from '../session/foldSession';
+import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import {
@@ -45,6 +45,18 @@ import { foldTools } from '../tools/foldToolState';
 const t = i18n.t.bind(i18n);
 const state = () => useWorkspaceStore.getState();
 const shownSteps = () => state().foldSequences[0]?.document.steps ?? [];
+
+/** An insert the session wrote, every step after it folding as it did. */
+const INSERTED: FoldInsertOutcome = {
+  status: 'inserted',
+  stepId: 'x',
+  fingerprint: 'fs1:x',
+  report: {
+    path: { broken: null, differs: [], stopsAt: null },
+    offPath: { brokenBranches: 0, differsBranches: 0 },
+    total: 1,
+  },
+};
 
 beforeEach(async () => {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
@@ -94,8 +106,6 @@ describe('the catalog’s context', () => {
       state: 'ready',
       path: 'ready',
       atTip: false,
-      // No precrease comes at or before it for a repeat to go in with (D7).
-      repeatOffered: false,
       readOnly: false,
       foldKind: 'mountain',
       stepCount: 3,
@@ -109,9 +119,8 @@ describe('the catalog’s context', () => {
 
   it('offers Repeat on a 3D step, and on a step folded from one, as on a flat step (fold-3d-repeat R1)', () => {
     const raise = { ...valleyAt(0.5), angle: 90, on: [0.75, 0.5] as [number, number] };
-    // A precrease first: before the tip, a repeat of it goes in (fold-insert-step D7).
     const document = sequenceOf([
-      step('a', null, precreaseAt(0.25)),
+      step('a', null),
       step('b', 'a', raise),
       step('c', 'b', valleyAt(0.25)),
     ]);
@@ -157,11 +166,11 @@ describe('the catalog’s context', () => {
     });
   });
 
-  it('offers Repeat before the tip only where a precrease comes at or before the step, to repeat (fold-insert-step D7)', () => {
-    // a valley, a precrease, then a valley: the tip.
+  it('offers Repeat at every step before the tip, whatever comes before it (fold-insert-step D8)', () => {
+    // Three valleys: no precrease anywhere.
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
-      step('b', 'a', precreaseAt(0.25)),
+      step('b', 'a', valleyAt(0.25)),
       step('c', 'b', valleyAt(0.75)),
     ]);
     const ok = { ...FOLD_PENDING_NODE, status: 'ok' as const };
@@ -176,16 +185,12 @@ describe('the catalog’s context', () => {
       ]),
       FOLD_PENDING_NODE
     );
-    const repeatAt = (at: number) =>
-      foldActionsAt(t, document, entries, at, false).find(
+    for (const at of [1, 2, 3]) {
+      const repeat = foldActionsAt(t, document, entries, at, false).find(
         (action) => action.kind === 'command' && action.id === 'repeat'
       );
-    expect(repeatAt(1)).toMatchObject({
-      disabled: true,
-      hint: 'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.',
-    });
-    expect(foldActionContext(document, entries, 1, false, 'valley').repeatOffered).toBe(false);
-    for (const at of [2, 3]) expect(repeatAt(at), `step ${at}`).toMatchObject({ disabled: false });
+      expect(repeat, `step ${at}`).toMatchObject({ disabled: false, hint: undefined });
+    }
   });
 
   it('turns a turn into the step that makes it', () => {
@@ -211,24 +216,45 @@ describe('running the verbs', () => {
     expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'append']]);
   });
 
-  it('adds no turn from a step before the path’s tip, and says why (fold-insert-step D7)', async () => {
+  it('puts a turn in before the next step from a step before the path’s tip, counted as an insert (fold-insert-step D8)', async () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
     state().moveFoldCursor(shownSteps()[0]!.id);
     await settle();
     analytics.trackFoldStepAdded.mockClear();
-    const refused = vi.fn();
-    for (const id of ['turn-over', 'rotate', 'unfold-last', 'unfold-to', 'import-cp'] as const)
-      expect(runFoldMenuVerb(t, { kind: 'command', id }, refused)).toBe(false);
+    const commitStep = vi.spyOn(app.session!, 'commitStep');
+    // The session's insert is its own tests' (foldSessionInsert.test.ts): here, that the verb asks it.
+    const insertStep = vi.spyOn(app.session!, 'insertStep').mockResolvedValue(INSERTED);
+    try {
+      expect(runFoldMenuVerb(t, { kind: 'command', id: 'turn-over' })).toBe(true);
+      await settle();
+      expect(commitStep).not.toHaveBeenCalled();
+      expect(insertStep).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'turn', axis: 'vertical' },
+        undefined
+      );
+      expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'insert']]);
+    } finally {
+      commitStep.mockRestore();
+      insertStep.mockRestore();
+    }
+  });
+
+  it('offers every verb that adds a step at a step before the path’s tip (fold-insert-step D8)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await app.session!.commitStep(valleyAt(0.25));
     await settle();
-    expect(refused).toHaveBeenCalledTimes(5);
-    expect(refused).toHaveBeenLastCalledWith(
-      'Only a precrease can go in part way through. Go to the last step to add this step.'
-    );
-    expect(shownSteps()).toHaveLength(2);
-    expect(analytics.trackFoldStepAdded).not.toHaveBeenCalled();
-    expect(menu.handleMenuAction).not.toHaveBeenCalled();
+    state().moveFoldCursor(shownSteps()[0]!.id);
+    await settle();
+    const refused = vi.fn();
+    // Rotate and Unfold to step take their tools; Import CP dispatches its row.
+    for (const id of ['rotate', 'unfold-last', 'unfold-to', 'import-cp'] as const) {
+      expect(runFoldMenuVerb(t, { kind: 'command', id }, refused), id).toBe(true);
+      foldTools().putDown();
+    }
+    expect(refused).not.toHaveBeenCalled();
+    expect(menu.handleMenuAction.mock.calls).toEqual([['fold.import-cp']]);
   });
 
   it('deletes the step on screen and what follows, and nothing at the sheet', async () => {
@@ -307,14 +333,14 @@ describe('running the verbs', () => {
     expect(state().foldReader?.cursor).toBe(added?.id);
   });
 
-  it('says why a turn adds nothing where a step came after its step while it folded — a redo (D7)', async () => {
+  it('puts a turn in before the step a redo put back after its step while it folded (D8)', async () => {
     await app.session!.commitStep(valleyAt(0.5));
     await settle();
-    const info = vi.spyOn(toast, 'info');
     // The tip when it was asked; by the time it landed, a redo had put a step back after it.
     const commitStep = vi
       .spyOn(app.session!, 'commitStep')
       .mockResolvedValue({ status: 'not-at-tip' });
+    const insertStep = vi.spyOn(app.session!, 'insertStep').mockResolvedValue(INSERTED);
     analytics.trackFoldStepAdded.mockClear();
     try {
       const turn = currentFoldActions(t, shownSteps()[0]!.id).find(
@@ -324,31 +350,28 @@ describe('running the verbs', () => {
       turn.run();
       await settle();
       expect(commitStep).toHaveBeenCalledTimes(1);
-      expect(info).toHaveBeenCalledExactlyOnceWith(
-        'Only a precrease can go in part way through. Go to the last step to add this step.'
+      expect(insertStep).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'turn', axis: 'vertical' },
+        undefined
       );
-      expect(shownSteps()).toHaveLength(1);
-      expect(analytics.trackFoldStepAdded).not.toHaveBeenCalled();
+      expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'insert']]);
     } finally {
-      info.mockRestore();
       commitStep.mockRestore();
+      insertStep.mockRestore();
     }
   });
 
-  it('offers no turn on the card of a step before the tip, saying why (fold-insert-step D7)', async () => {
+  it('offers a turn on the card of a step before the tip (fold-insert-step D8)', async () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
     const [first] = shownSteps();
     for (const id of ['turn-over', 'rotate'] as const) {
-      expect(
-        currentFoldActions(t, first!.id).find(
-          (action) => action.kind === 'command' && action.id === id
-        )
-      ).toMatchObject({
-        disabled: true,
-        hint: 'Only a precrease can go in part way through. Go to the last step to add this step.',
-      });
+      const action = currentFoldActions(t, first!.id).find(
+        (each) => each.kind === 'command' && each.id === id
+      );
+      expect(action).toMatchObject({ disabled: false });
+      expect(action).not.toHaveProperty('note');
     }
   });
 

@@ -121,27 +121,18 @@ function view(extra: Partial<FoldInsertWindowView> = {}): FoldInsertWindowView {
   };
 }
 
-describe('foldInsertWindow, where a step cannot be made (D7)', () => {
-  it('says why in a warning in the refusal slot, its commit disabled and still named, with Go to last step', () => {
+describe('foldInsertWindow, where nothing can go in', () => {
+  it('says why under a newer build’s step in a warning, its commit disabled and still named, with no way out', () => {
     const calls = verbs();
-    const toTip = vi.fn();
     const shown = valley(calls);
-    const model = foldInsertWindow(
-      t,
-      shown,
-      view({ busy: false, blocked: { reason: 'not_insertable', kind: 'valley', toTip } })
-    )!;
+    const model = foldInsertWindow(t, shown, view({ busy: false, blocked: { reason: 'locked' } }))!;
     expect(model.refusal).toMatchObject({
-      code: foldBlockedCode('not_insertable'),
+      code: foldBlockedCode('locked'),
       tone: 'warning',
-      title: 'Not at the last step',
-      text: 'Only a precrease can go in part way through. Go to the last step to make this fold.',
+      title: 'Nothing can go in here',
+      text: 'A later step is from a newer Ori Studio, so nothing can go in before it.',
+      actions: [],
     });
-    expect(model.refusal?.actions.map((action) => [action.id, action.label])).toEqual([
-      ['go-to-last-step', 'Go to last step'],
-    ]);
-    model.refusal!.actions[0]!.run();
-    expect(toTip).toHaveBeenCalledTimes(1);
     // The commit keeps its label, so nothing moves, and runs nothing.
     expect(model.footer?.commit).toMatchObject({
       label: shown.footer!.commit.label,
@@ -153,37 +144,22 @@ describe('foldInsertWindow, where a step cannot be made (D7)', () => {
     expect(model.footer).not.toHaveProperty('placement');
   });
 
-  it('says what a repeat repeats; under a newer build’s step, or read-only, offers no way out', () => {
-    const toTip = vi.fn();
-    const repeat = foldInsertWindow(
-      t,
-      valley(),
-      view({ busy: false, blocked: { reason: 'not_insertable', kind: 'repeat', toTip } })
-    )!;
-    expect(repeat.refusal?.text).toBe(
-      'Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.'
-    );
-    const locked = foldInsertWindow(
-      t,
-      valley(),
-      view({ busy: false, blocked: { reason: 'locked', kind: 'valley', toTip: null } })
-    )!;
-    expect(locked.refusal).toMatchObject({
-      code: foldBlockedCode('locked'),
-      tone: 'warning',
-      text: 'A later step is from a newer Ori Studio, so nothing can go in before it.',
-      actions: [],
-    });
+  it('says why in a read-only sequence', () => {
     const readOnly = foldInsertWindow(
       t,
       valley(),
-      view({ busy: false, blocked: { reason: 'read_only', kind: 'valley', toTip: null } })
+      view({ busy: false, blocked: { reason: 'read_only' } })
     )!;
     expect(readOnly.refusal).toMatchObject({ code: foldBlockedCode('read_only'), actions: [] });
     expect(readOnly.refusal?.text).toContain('newer Ori Studio');
   });
 
-  it('replaces an engine refusal with the reason it cannot be made here', () => {
+  it('leaves a fold away from the tip as the tool words it: it goes in (D8)', () => {
+    const shown = valley();
+    expect(foldInsertWindow(t, shown, view({ busy: false }))).toBe(shown);
+  });
+
+  it('replaces an engine refusal with the reason nothing can go in here', () => {
     const refused = foldToolWindow(
       t,
       {
@@ -206,12 +182,9 @@ describe('foldInsertWindow, where a step cannot be made (D7)', () => {
     const model = foldInsertWindow(
       t,
       refused,
-      view({
-        busy: false,
-        blocked: { reason: 'not_insertable', kind: 'valley', toTip: vi.fn() },
-      })
+      view({ busy: false, blocked: { reason: 'locked' } })
     )!;
-    expect(model.refusal?.code).toBe(foldBlockedCode('not_insertable'));
+    expect(model.refusal?.code).toBe(foldBlockedCode('locked'));
   });
 });
 

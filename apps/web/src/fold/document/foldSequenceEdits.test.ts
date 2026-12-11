@@ -188,14 +188,14 @@ const forked = () =>
   ]);
 
 describe('canInsertFoldOp', () => {
-  it('lets a precrease go in part way, and no other kind (D2)', () => {
+  it('lets any one step go in part way, of every kind but a Repeat not yet prepared (D2, D8)', () => {
     expect(canInsertFoldOp(precreaseAt(0.5))).toBe(true);
-    for (const kind of FOLD_OP_KINDS.filter((known) => known !== 'precrease')) {
-      expect(canInsertFoldOp({ kind }), kind).toBe(false);
+    for (const kind of FOLD_OP_KINDS.filter((known) => known !== 'repeat')) {
+      expect(canInsertFoldOp({ kind }), kind).toBe(true);
     }
   });
 
-  it('lets a Repeat go in part way when every entry it stores is a precrease, and no other (D7)', () => {
+  it('lets a Repeat go in part way whatever it repeats, as the one step it is saved as (D8)', () => {
     const repeatOf = (...ops: FoldOp[]): FoldRepeatOp => ({
       kind: 'repeat',
       source: { first: 'a', last: 'b', revision: 'fh1:r' },
@@ -205,9 +205,8 @@ describe('canInsertFoldOp', () => {
     });
     expect(canInsertFoldOp(repeatOf(precreaseAt(0.25)))).toBe(true);
     expect(canInsertFoldOp(repeatOf(precreaseAt(0.25), precreaseAt(0.75)))).toBe(true);
-    // A fold among them moves paper a later step folds.
-    expect(canInsertFoldOp(repeatOf(precreaseAt(0.25), valleyAt(0.75)))).toBe(false);
-    expect(canInsertFoldOp(repeatOf(valleyAt(0.75)))).toBe(false);
+    expect(canInsertFoldOp(repeatOf(precreaseAt(0.25), valleyAt(0.75)))).toBe(true);
+    expect(canInsertFoldOp(repeatOf(valleyAt(0.75)))).toBe(true);
     // One with nothing in it, and one known only by its kind, its entries not prepared yet.
     expect(canInsertFoldOp(repeatOf())).toBe(false);
     expect(canInsertFoldOp({ kind: 'repeat' })).toBe(false);
@@ -399,8 +398,51 @@ describe('insertFoldStep', () => {
     ).not.toBeNull();
   });
 
+  it('puts a fold in as it puts a precrease in (D8)', () => {
+    const fold = insertFoldStep(
+      forked(),
+      draft('a', 'b', { op: valleyAt(0.6) }),
+      new Map(),
+      () => 'x'
+    )!;
+    expect(fold.document.steps[1]).toEqual({
+      id: 'x',
+      parent: 'a',
+      op: valleyAt(0.6),
+      expect: landedAt,
+    });
+    expect(fold.document.steps[2]).toMatchObject({ id: 'b', parent: 'x' });
+    const turn = insertFoldStep(
+      forked(),
+      draft('a', 'b', { op: { kind: 'turn', axis: 'vertical' } }),
+      new Map(),
+      () => 'x'
+    );
+    expect(turn?.document.steps[1]).toMatchObject({ id: 'x', op: { kind: 'turn' } });
+  });
+
+  it('refuses an Unfold to step put in that returns to no step above it', () => {
+    const returning = (target: string): FoldReturnOp => ({
+      kind: 'unfold-to',
+      target,
+      source: {
+        path: 'fh1:0000000000000001',
+        state: 'fs1:0000000000000001',
+        targetState: 'fs1:0000000000000002',
+      },
+    });
+    // X between b and d. Back to a, above b: kept. Back to b, its own parent, to c on
+    // another branch, or to d, which now folds from X: not.
+    const between = (target: string) =>
+      insertFoldStep(forked(), draft('b', 'd', { op: returning(target) }), new Map());
+    expect(between('a')).not.toBeNull();
+    for (const target of ['b', 'c', 'd']) expect(between(target), target).toBeNull();
+  });
+
   it('refuses an op that cannot go in part way, and one the file would not keep as it folds', () => {
-    expect(insertFoldStep(forked(), draft('a', 'b', { op: valleyAt(0.6) }), new Map())).toBeNull();
+    expect(
+      insertFoldStep(forked(), draft('a', 'b', { op: { kind: 'repeat' } as FoldOp }), new Map())
+    ).toBeNull();
     const model = {
       ...x,
       line: { via: 'model', line: { n: [0, 1], d: 0.5 } },

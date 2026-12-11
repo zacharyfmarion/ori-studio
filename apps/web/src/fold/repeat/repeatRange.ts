@@ -56,46 +56,30 @@ export interface RepeatRange {
  * screen and no start chosen, the range is the one it repeated, its first
  * step through its last (`repeatedRange`): the same steps again, across
  * another axis.
- *
- * `partWay`, where the step on screen is not the path's tip, the repeat goes
- * in before the next step (`implementation-plans/fold-insert-step.md`, D7),
- * which only a repeat of precreases can (`canInsertFoldOp`): the range then
- * starts and ends with precreases, and holds nothing else — by default the
- * step on screen where it is one, else the last precrease before it; null
- * where there is none.
  */
 export function repeatRange(
   entries: readonly FoldPathEntry[],
   cursor: number,
   chosenFirst: string | null,
-  chosenLast: string | null,
-  partWay = false
+  chosenLast: string | null
 ): RepeatRange | null {
   if (cursor < 1 || cursor >= entries.length) return null;
   const here = entries[cursor]!;
   if (here.session.state === null) return null;
-  const offered = (entry: FoldPathEntry) => !partWay || isPrecrease(entry);
   const starts = entries
     .slice(1, cursor + 1)
-    .filter(
-      (entry, k) =>
-        entry.session.state !== null && entries[k]!.session.state !== null && offered(entry)
-    );
+    .filter((entry, k) => entry.session.state !== null && entries[k]!.session.state !== null);
   const chosen = starts.find((entry) => entry.id === chosenFirst);
-  const repeated = chosen ? null : repeatedRange(entries, cursor, starts, offered);
-  const first =
-    chosen ??
-    repeated?.first ??
-    (starts.includes(here) ? here : partWay ? (starts.at(-1) ?? null) : null);
+  const repeated = chosen ? null : repeatedRange(entries, cursor, starts);
+  const first = chosen ?? repeated?.first ?? (starts.includes(here) ? here : null);
   if (!first) return null;
   const start = entries.indexOf(first);
-  const ends = endsFrom(entries, start, cursor, offered);
-  // A last step before the first, or off the path, gives way to the default: the Repeat's own, or the step on screen
-  // — part way, where that is no precrease, the last of the precreases from the first.
+  const ends = endsFrom(entries, start, cursor);
+  // A last step before the first, or off the path, gives way to the default: the Repeat's own, or the step on screen.
   const last =
     ends.find((entry) => entry.id === chosenLast) ??
     repeated?.last ??
-    (ends.includes(here) ? here : partWay ? (ends.at(-1) ?? null) : null);
+    (ends.includes(here) ? here : null);
   if (!last) return null;
   const end = entries.indexOf(last);
   return {
@@ -110,29 +94,16 @@ export function repeatRange(
   };
 }
 
-/**
- * The steps a range from `start` may end with: it, and each after it through
- * the step on screen while every step up to it has landed and is `offered`.
- */
+/** The steps a range from `start` may end with: it, and each after it through the step on screen while every step up to it has landed. */
 function endsFrom(
   entries: readonly FoldPathEntry[],
   start: number,
-  cursor: number,
-  offered: (entry: FoldPathEntry) => boolean
+  cursor: number
 ): FoldPathEntry[] {
   const ends: FoldPathEntry[] = [];
-  for (
-    let at = start;
-    at <= cursor && entries[at]!.session.state !== null && offered(entries[at]!);
-    at++
-  )
+  for (let at = start; at <= cursor && entries[at]!.session.state !== null; at++)
     ends.push(entries[at]!);
   return ends;
-}
-
-/** A step on the path that is a precrease: what a repeat that goes in part way repeats. */
-function isPrecrease(entry: FoldPathEntry): boolean {
-  return entry.node?.op?.kind === 'precrease';
 }
 
 /**
@@ -144,16 +115,13 @@ function isPrecrease(entry: FoldPathEntry): boolean {
 function repeatedRange(
   entries: readonly FoldPathEntry[],
   cursor: number,
-  starts: readonly FoldPathEntry[],
-  offered: (entry: FoldPathEntry) => boolean
+  starts: readonly FoldPathEntry[]
 ): { first: FoldPathEntry; last: FoldPathEntry } | null {
   const op = entries[cursor]!.node?.op;
   if (op?.kind !== 'repeat') return null;
   const first = starts.find((entry) => entry.id === op.source.first);
   const last = first
-    ? endsFrom(entries, entries.indexOf(first), cursor, offered).find(
-        (entry) => entry.id === op.source.last
-      )
+    ? endsFrom(entries, entries.indexOf(first), cursor).find((entry) => entry.id === op.source.last)
     : undefined;
   return first && last ? { first, last } : null;
 }

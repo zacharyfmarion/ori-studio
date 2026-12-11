@@ -328,12 +328,7 @@
     "blocked": {
       "locked": "Un paso posterior es de una versión más reciente de Ori Studio, así que no se puede insertar nada antes de él.",
       "lockedTitle": "Aquí no se puede insertar nada",
-      "notAtTip": "Solo un prepliegue puede insertarse a mitad de la secuencia. Ve al último paso para añadir este paso.",
-      "notInsertable": "Solo un prepliegue puede insertarse a mitad de la secuencia. Ve al último paso para hacer este pliegue.",
-      "notInsertableRepeat": "Solo una repetición de prepliegues puede insertarse a mitad de la secuencia. Ve al último paso para repetir estos pasos.",
-      "notInsertableTitle": "No estás en el último paso",
-      "readOnlyTitle": "Solo lectura",
-      "repeatNotAtTip": "Solo una repetición de prepliegues puede insertarse a mitad de la secuencia, y antes de este paso no hay ningún prepliegue. Ve al último paso para repetir pasos."
+      "readOnlyTitle": "Solo lectura"
     },
     "categoryLabel": "Espacio de plegado",
     "chooser": {
@@ -481,19 +476,33 @@
       "broken_one": "Con este pliegue, el paso {{step}} ya no se puede plegar. El paso siguiente no se puede mostrar.",
       "broken_many": "Con este pliegue, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "broken_other": "Con este pliegue, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
+      "brokenFold_one": "Con este doblez, el paso {{step}} ya no se puede plegar. El paso siguiente no se puede mostrar.",
+      "brokenFold_many": "Con este doblez, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
+      "brokenFold_other": "Con este doblez, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "brokenLast": "Con este pliegue, el paso {{step}} ya no se puede plegar.",
+      "brokenLastFold": "Con este doblez, el paso {{step}} ya no se puede plegar.",
+      "brokenLastOther": "Con este paso insertado, el paso {{step}} ya no se puede plegar.",
       "brokenLastRepeat": "Con estos pliegues, el paso {{step}} ya no se puede plegar.",
+      "brokenOther_one": "Con este paso insertado, el paso {{step}} ya no se puede plegar. El paso siguiente no se puede mostrar.",
+      "brokenOther_many": "Con este paso insertado, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
+      "brokenOther_other": "Con este paso insertado, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "brokenRepeat_one": "Con estos pliegues, el paso {{step}} ya no se puede plegar. El paso siguiente no se puede mostrar.",
       "brokenRepeat_many": "Con estos pliegues, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "brokenRepeat_other": "Con estos pliegues, el paso {{step}} ya no se puede plegar. Los {{count}} pasos siguientes no se pueden mostrar.",
       "differs": "Con este pliegue, los pasos {{steps}} se pliegan de otra forma.",
+      "differsFold": "Con este doblez, los pasos {{steps}} se pliegan de otra forma.",
+      "differsOther": "Con este paso insertado, los pasos {{steps}} se pliegan de otra forma.",
       "differsRepeat": "Con estos pliegues, los pasos {{steps}} se pliegan de otra forma.",
       "differsStep": "Con este pliegue, el paso {{step}} se pliega de otra forma.",
+      "differsStepFold": "Con este doblez, el paso {{step}} se pliega de otra forma.",
+      "differsStepOther": "Con este paso insertado, el paso {{step}} se pliega de otra forma.",
       "differsStepRepeat": "Con estos pliegues, el paso {{step}} se pliega de otra forma.",
       "offPath_one": "También cambian pasos de otra rama.",
       "offPath_many": "También cambian pasos de otras {{count}} ramas.",
       "offPath_other": "También cambian pasos de otras {{count}} ramas.",
       "stops": "El pliegue se detiene en el paso {{step}}, que importa un patrón de pliegues.",
+      "stopsFold": "El doblez se detiene en el paso {{step}}, que importa un patrón de pliegues.",
+      "stopsOther": "Lo que cambia este paso se detiene en el paso {{step}}, que importa un patrón de pliegues.",
       "stopsRepeat": "Los pliegues se detienen en el paso {{step}}, que importa un patrón de pliegues.",
       "then": "{{said}} {{next}}"
     },
@@ -1497,8 +1506,7 @@
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",
       "snapFreeLine": "Ajustar a puntos",
-      "swap": "Cambiar",
-      "toLastStep": "Ir al último paso"
+      "swap": "Cambiar"
     }
   },
   "foldAngleDisplay": {

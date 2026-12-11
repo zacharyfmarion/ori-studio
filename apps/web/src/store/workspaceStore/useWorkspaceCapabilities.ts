@@ -12,7 +12,6 @@ import { designKind, designKindForContext } from '../../designKinds';
 import { activeDesignTab } from './designTabs';
 import {
   cpSolvablePatternCount,
-  foldAtTip as selectFoldAtTip,
   foldPageAtCursor as selectFoldPageAtCursor,
   foldStepAtCursor as selectFoldStepAtCursor,
   hasDeletableDiagramSelection as selectHasDeletableDiagramSelection,
@@ -104,7 +103,6 @@ export function useWorkspaceCapabilities() {
     (state) => shownFoldSequence(state)?.document.steps.length ?? 0
   );
   const foldPageAtCursor = useWorkspaceStore(selectFoldPageAtCursor);
-  const foldAtTip = useWorkspaceStore(selectFoldAtTip);
   const hasFoldStartingFigure = useWorkspaceStore((state) => foldStartingFigure(state) !== null);
   const historyPastCount = historyCountForContext(
     activeEditingContext,
@@ -166,7 +164,6 @@ export function useWorkspaceCapabilities() {
             stepCount: foldStepCount,
             readOnly: foldReadOnly,
             pageAtCursor: foldPageAtCursor,
-            atTip: foldAtTip,
           },
           hasFoldStartingFigure,
         },
@@ -175,7 +172,6 @@ export function useWorkspaceCapabilities() {
     [
       foldStepCount,
       foldPageAtCursor,
-      foldAtTip,
       hasFoldStartingFigure,
       clipboard,
       creaseCount,

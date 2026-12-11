@@ -6,9 +6,9 @@ import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { FoldAdjustOrderOpening } from '../engine/foldEngineIoWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { addLandedFoldStep, foldAddSession } from '../insert/foldAddStep';
 import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldImportView } from '../io/foldImportLayerOrder';
-import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { foldTools, type FoldToolState } from '../tools/foldToolState';
 import { foldAdjustOrderChosen, foldAdjustOrderRequest } from './adjustOrderRequest';
@@ -43,10 +43,10 @@ function unavailableOf(
  * its button can open the dialog before it is pressed. The button opens the
  * dialog through its gateway on that opening, with no Rotate; Apply's
  * relations are landed by the engine as an `adjust-order` step after the
- * step on screen, committed as landed (`commitLanded`, so nothing is folded
- * twice), and the tool is put down. Cancel, or an Apply that changed
- * nothing, adds nothing and keeps the tool in hand. Its turn and its side are
- * never read.
+ * step on screen, added as landed (`addLandedFoldStep`, so nothing is folded
+ * twice) — at the path's tip, or in before the next step — and the tool is
+ * put down. Cancel, or an Apply that changed nothing, adds nothing and keeps
+ * the tool in hand. Its turn and its side are never read.
  *
  * Null while another tool is in hand.
  */
@@ -108,8 +108,6 @@ export function useFoldAdjustOrderTool(
 
   const open = useCallback((): boolean => {
     if (!active || !handle || !ready || busy || session.readOnly || asking.current) return false;
-    // Anywhere but the path's tip an order step cannot go in (D7): the window says why.
-    if (!selectFoldCursorAtTip(foldSession().store.getState())) return false;
     const parent = handle;
     const asked = new AbortController();
     asking.current = asked;
@@ -132,19 +130,23 @@ export function useFoldAdjustOrderTool(
           return;
         }
         const landed = picked.value;
-        // Where the step goes on the path, read before the commit moves the cursor onto it.
-        const placement = foldAddedPlacement(fold.store.getState());
-        const committed = await fold.commitLanded({
-          state: { generation: parent.generation, id: landed.state },
-          parent,
-          op: landed.op,
-          fingerprint: landed.fingerprint,
-          summary: landed.summary,
-        });
-        if (committed.status === 'committed') {
-          trackFoldStepAdded('adjust_order', undefined, placement);
+        // At the path's tip it is appended; anywhere else it goes in before the next step, the
+        // steps after it folding again on top of it (D8), read before the commit moves the cursor.
+        const added = await addLandedFoldStep(
+          foldAddSession(fold, fold.store),
+          {
+            state: { generation: parent.generation, id: landed.state },
+            parent,
+            op: landed.op,
+            fingerprint: landed.fingerprint,
+            summary: landed.summary,
+          },
+          { placement: foldAddedPlacement(fold.store.getState()) }
+        );
+        if (added.status === 'added') {
+          trackFoldStepAdded('adjust_order', undefined, added.placement);
           foldTools().putDown();
-        } else {
+        } else if (added.outcome.status !== 'cancelled') {
           setFailed(key);
         }
       } catch (error) {

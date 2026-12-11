@@ -320,12 +320,7 @@
     "blocked": {
       "locked": "A later step is from a newer Ori Studio, so nothing can go in before it.",
       "lockedTitle": "Nothing can go in here",
-      "notAtTip": "Only a precrease can go in part way through. Go to the last step to add this step.",
-      "notInsertable": "Only a precrease can go in part way through. Go to the last step to make this fold.",
-      "notInsertableRepeat": "Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.",
-      "notInsertableTitle": "Not at the last step",
-      "readOnlyTitle": "Read-only",
-      "repeatNotAtTip": "Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps."
+      "readOnlyTitle": "Read-only"
     },
     "categoryLabel": "Fold workspace",
     "chooser": {
@@ -464,17 +459,29 @@
     "insert": {
       "broken_one": "Step {{step}} no longer folds with this crease. The step after it can’t be shown.",
       "broken_other": "Step {{step}} no longer folds with this crease. The {{count}} steps after it can’t be shown.",
+      "brokenFold_one": "Step {{step}} no longer folds with this fold. The step after it can’t be shown.",
+      "brokenFold_other": "Step {{step}} no longer folds with this fold. The {{count}} steps after it can’t be shown.",
       "brokenLast": "Step {{step}} no longer folds with this crease.",
+      "brokenLastFold": "Step {{step}} no longer folds with this fold.",
+      "brokenLastOther": "Step {{step}} no longer folds with this step in place.",
       "brokenLastRepeat": "Step {{step}} no longer folds with these creases.",
+      "brokenOther_one": "Step {{step}} no longer folds with this step in place. The step after it can’t be shown.",
+      "brokenOther_other": "Step {{step}} no longer folds with this step in place. The {{count}} steps after it can’t be shown.",
       "brokenRepeat_one": "Step {{step}} no longer folds with these creases. The step after it can’t be shown.",
       "brokenRepeat_other": "Step {{step}} no longer folds with these creases. The {{count}} steps after it can’t be shown.",
       "differs": "Steps {{steps}} fold differently with this crease.",
+      "differsFold": "Steps {{steps}} fold differently with this fold.",
+      "differsOther": "Steps {{steps}} fold differently with this step in place.",
       "differsRepeat": "Steps {{steps}} fold differently with these creases.",
       "differsStep": "Step {{step}} folds differently with this crease.",
+      "differsStepFold": "Step {{step}} folds differently with this fold.",
+      "differsStepOther": "Step {{step}} folds differently with this step in place.",
       "differsStepRepeat": "Step {{step}} folds differently with these creases.",
       "offPath_one": "Steps on another branch change too.",
       "offPath_other": "Steps on {{count}} other branches change too.",
       "stops": "The crease stops at step {{step}}, which imports a crease pattern.",
+      "stopsFold": "The fold stops at step {{step}}, which imports a crease pattern.",
+      "stopsOther": "What this step changes stops at step {{step}}, which imports a crease pattern.",
       "stopsRepeat": "The creases stop at step {{step}}, which imports a crease pattern.",
       "then": "{{said}} {{next}}"
     },
@@ -1466,8 +1473,7 @@
       "settings_one": "{{count}} setting",
       "settings_other": "{{count}} settings",
       "snapFreeLine": "Snap to points",
-      "swap": "Swap",
-      "toLastStep": "Go to last step"
+      "swap": "Swap"
     }
   },
   "foldAngleDisplay": {

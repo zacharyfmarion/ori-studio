@@ -1100,10 +1100,10 @@ describe('useFoldPlacedPane', () => {
           await Promise.resolve();
         });
         expect(commitStep).toHaveBeenCalledTimes(1);
-        expect(commitStep).toHaveBeenCalledWith({
-          kind: 'rotate-3d',
-          turn: { frontBack: 30, leftRight: 0, spin: 0 },
-        });
+        expect(commitStep).toHaveBeenCalledWith(
+          { kind: 'rotate-3d', turn: { frontBack: 30, leftRight: 0, spin: 0 } },
+          undefined
+        );
         // Applied, Rotate is down: the tool it was picked up over is in hand again, as after the flat Apply.
         expect(foldTools().store.getState().tool).toBe('valley');
         // The put-down: the step added on screen, its scene still loading, the tool down. The applied turn stays

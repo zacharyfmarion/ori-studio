@@ -805,7 +805,7 @@ describe('the Fold canvas', () => {
     }
   });
 
-  it('offers a precrease part way through, and says a valley there cannot be made, before the step is built (fold-insert-step D7)', () => {
+  it('offers a precrease and a valley part way through alike, nothing in the way, before the step is built (fold-insert-step D8)', () => {
     type Model = {
       phase: string;
       footer: { commit: { disabled?: boolean } } | null;
@@ -833,18 +833,10 @@ describe('the Fold canvas', () => {
       // extent's points are clicked or the top flap is found): the footer, nothing in the way.
       expect(shown()).toMatchObject({ phase: 'preview', refusal: null });
       expect(shown()?.footer).not.toHaveProperty('placement');
-      // Valley in hand instead, along the same line, its step no more built: it cannot go in
-      // part way, so the commit takes no click and the refusal slot says why, with the way on.
+      // Valley in hand instead, along the same line, its step no more built: any one step tries
+      // the insert part way, so nothing stands in its way either.
       act(() => foldTools().selectTool('valley'));
-      expect(shown()).toMatchObject({
-        phase: 'preview',
-        footer: { commit: { disabled: true } },
-        refusal: {
-          code: 'insert_blocked_not_insertable',
-          tone: 'warning',
-          actions: [{ id: 'go-to-last-step' }],
-        },
-      });
+      expect(shown()).toMatchObject({ phase: 'preview', refusal: null });
       expect(shown()?.footer).not.toHaveProperty('placement');
     } finally {
       Object.assign(snapshot, was);

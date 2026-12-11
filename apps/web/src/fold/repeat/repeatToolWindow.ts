@@ -44,21 +44,14 @@ import {
   type FoldToolWindowView,
   type FoldWindowNotice,
 } from '../tools/foldToolWindow';
-import { foldBlockedCode, foldToLastStepAction } from '../insert/foldInsertWindow';
-import { foldBlockedNotice, foldRepeatNotAtTipHint } from '../insert/foldInsertWords';
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
 import type { RepeatAxisView } from './repeatPrepared';
 import { repeatAxisName, repeatAxisRefusal, repeatFailure, type RepeatStop } from './repeatWords';
 
 /** Where a repeat stands, as the window says it. */
 export type FoldRepeatPhase =
-  /**
-   * No range to repeat: the flat sheet is on screen (`sheet`), the steps are
-   * still folding, or — at a step that is not the path's tip, where only a
-   * repeat of precreases goes in — no precrease comes at or before it
-   * (`part-way`, `implementation-plans/fold-insert-step.md` D7).
-   */
-  | { kind: 'unavailable'; why: 'sheet' | 'waiting' | 'part-way' }
+  /** No range to repeat: the flat sheet is on screen (`sheet`), or the steps are still folding. */
+  | { kind: 'unavailable'; why: 'sheet' | 'waiting' }
   /** The starting state's symmetry axes are being found. */
   | { kind: 'loading' }
   /** The repeat is being prepared, or is about to be. */
@@ -112,7 +105,8 @@ export interface FoldRepeatWindowView {
   rebuilding: boolean;
   /**
    * The step on screen is not the path's tip: the repeat goes in before the
-   * next step, as one step — its range holds precreases only (D7).
+   * next step, as one step, as one step goes in at a time
+   * (`implementation-plans/fold-insert-step.md`, D5, D8).
    */
   partWay?: boolean;
   phase: FoldRepeatPhase;
@@ -139,8 +133,6 @@ export interface FoldRepeatWindowVerbs {
   stepOrder: (delta: number) => void;
   acceptOrder: () => void;
   backFromOrder: () => void;
-  /** Go to last step: the cursor onto the path's tip, where any range repeats (D7). */
-  toLastStep?: () => void;
 }
 
 /** Repeat's own controls in the window. */
@@ -161,6 +153,8 @@ export interface FoldRepeatControls {
     label: string;
     checked: boolean;
     disabled: boolean;
+    /** Why it cannot be switched, where that is not plain: part way along the path. */
+    note?: string;
     set: (individual: boolean) => void;
   } | null;
   /** How many operations it repeats, and how they are added. */
@@ -229,8 +223,6 @@ function statusNote(t: TFunction, repeat: FoldRepeatWindowView): string | null {
   const { phase } = repeat;
   switch (phase.kind) {
     case 'unavailable':
-      // Part way, the dock says why, with Go to last step.
-      if (phase.why === 'part-way') return null;
       return phase.why === 'sheet'
         ? t('panels:fold.return.empty', 'Fold a step first.')
         : t('panels:fold.repeat.waiting', 'Waiting for the steps to finish folding…');
@@ -268,24 +260,13 @@ function repeatNotice(
   t: TFunction,
   repeat: FoldRepeatWindowView,
   axisNames: readonly string[],
-  own: FoldRepeatWindowVerbs | undefined,
+  setAxis: (index: number) => void,
   readOnly: boolean
 ): FoldWindowNotice | null {
   const title = t('panels:fold.repeat.failureTitle', 'Cannot repeat');
   // What a refusal's advice may offer: another axis, and a range starting after the operation that stopped.
   const otherAxis = (repeat.axes?.length ?? 0) > 1;
   const { phase } = repeat;
-  const setAxis = own?.setAxis ?? (() => {});
-  // Part way through the path, with no precrease to repeat (D7): a blocked step's notice, as any tool's says it.
-  if (phase.kind === 'unavailable' && phase.why === 'part-way') {
-    return {
-      code: foldBlockedCode('not_insertable'),
-      tone: 'warning',
-      title: foldBlockedNotice(t, 'not_insertable', true).title,
-      text: foldRepeatNotAtTipHint(t),
-      actions: own?.toLastStep ? [foldToLastStepAction(t, own.toLastStep)] : [],
-    };
-  }
   // A line just drawn is what the folder last did: its refusal is said over a stopped repeat's.
   if (repeat.drawn && repeat.drawing)
     return drawnNotice(t, repeat.drawn, axisNames, setAxis, readOnly);
@@ -456,7 +437,7 @@ export function repeatToolWindow(
     kind: null,
     movingSide: null,
     layers: null,
-    refusal: repeatNotice(t, repeat, axisNames, own, readOnly),
+    refusal: repeatNotice(t, repeat, axisNames, own?.setAxis ?? (() => {}), readOnly),
     divide: null,
     steps: range
       ? {
@@ -505,13 +486,21 @@ export function repeatToolWindow(
             own?.setAxis(index);
         },
       },
-      // Part way, the repeat goes in as one step: it is never several.
+      // Part way, the repeat goes in as one step: one step goes in at a time (D5), and it says so.
       individual: repeat.rebuilding
         ? null
         : {
             label: t('panels:fold.repeat.individual', 'Show as individual steps'),
             checked: repeat.individual,
             disabled: readOnly || adding || repeat.partWay === true,
+            ...(repeat.partWay
+              ? {
+                  note: t(
+                    'panels:fold.repeat.individualPartWay',
+                    'Part way through the sequence, a repeat goes in as one step.'
+                  ),
+                }
+              : {}),
             set: (individual) => own?.setIndividual(individual),
           },
       summary:
