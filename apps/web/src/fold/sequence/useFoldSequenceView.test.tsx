@@ -157,27 +157,23 @@ describe('where the step being folded goes (Insert)', () => {
     });
 
   it('appends at the path’s tip, whatever is folded there', async () => {
-    expect(view?.insert.placement.placement).toBe('append');
-    // Nothing to choose at the tip: no Insert | New branch row.
-    expect(view?.insert.choice).toBeNull();
+    expect(view?.insert.placement).toEqual({ placement: 'append' });
+    expect(view?.insert.blocked).toBeNull();
     await preview(PRECREASE);
-    expect(view?.pending?.placement).toBe('append');
+    expect(view?.pending?.placement).toEqual({ placement: 'append' });
   });
 
-  it('goes in before the next step for a precrease, as the folder chose, and on a new branch for any other fold', async () => {
+  it('goes in before the next step for a precrease, and nowhere for any other fold: never a new branch (D7)', async () => {
     await atFirstStep();
-    // The row, Insert chosen; one step after the step on screen to fold again.
-    expect(view?.insert.choice?.value).toBe('insert');
+    // One step after the step on screen to fold again.
+    expect(view?.insert.precrease).toEqual({ placement: 'insert' });
     expect(view?.insert.total).toBe(1);
 
     await preview(PRECREASE);
-    expect(view?.pending?.placement).toBe('insert');
-    act(() => foldTools().setInsertPlacement('branch'));
-    expect(view?.pending?.placement).toBe('branch');
-    act(() => foldTools().setInsertPlacement('insert'));
+    expect(view?.pending?.placement).toEqual({ placement: 'insert' });
 
     await preview(valleyAt(0.75));
-    expect(view?.pending?.placement).toBe('branch');
+    expect(view?.pending?.placement).toEqual({ placement: 'blocked', reason: 'not_insertable' });
   });
 
   it('says no later step has been folded again while an insert waits to start, and none is while no insert runs', async () => {

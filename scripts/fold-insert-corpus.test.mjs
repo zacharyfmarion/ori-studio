@@ -13,11 +13,13 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  brokenFields,
   chosenFiles,
   fileRows,
   FOLDED_VARIANTS,
   insertPositions,
   inventory,
+  REPEAT_VARIANT,
   runFailed,
   sheetLines,
   stateCounts,
@@ -349,6 +351,65 @@ test('what the engine throws for any other reason than a state it does not hold 
   assert.throws(() => stateCounts(broken, 1, [1]), { code: 'invalid_input' });
 });
 
+test("a broken step's row holds the choices it stores, and for choice_broken the engine's sub-cause, asked again on the parent it was folded from", () => {
+  const choices = {
+    opening: [
+      {
+        upper: [
+          [0.6, 0.1],
+          [0.6, 0.4],
+        ],
+      },
+    ],
+  };
+  const step = {
+    id: 'secret-step',
+    parent: 'secret-parent',
+    op: { kind: 'outside-reverse' },
+    choices,
+  };
+  const brokenAt = (code) => ({ at: 'secret-step', code });
+  const asked = [];
+  const refusing = {
+    step: (state, op, given) => {
+      asked.push([state, op, given]);
+      return {
+        status: 'refused',
+        refusal: { code: 'choice_broken', broken: 'opening', opening: 0 },
+        fixes: [],
+        faces: [],
+        vertices: [],
+      };
+    },
+    release: () => assert.fail('nothing landed'),
+  };
+  assert.deepEqual(brokenFields(refusing, 7, step, brokenAt('choice_broken')), {
+    choices,
+    broken: { broken: 'opening', opening: 0 },
+  });
+  assert.deepEqual(asked, [[7, step.op, choices]]);
+  // Any other code, no parent, or a step that stores no choices: nothing is asked.
+  assert.deepEqual(brokenFields(refusing, 7, step, brokenAt('tuck_infeasible')), { choices });
+  assert.deepEqual(brokenFields(refusing, null, step, brokenAt('choice_broken')), { choices });
+  const bare = { id: step.id, parent: step.parent, op: step.op };
+  assert.deepEqual(brokenFields(refusing, 7, bare, brokenAt('fan_ray_blocked')), {});
+  assert.equal(asked.length, 1);
+  // A locked step, or none: nothing.
+  assert.deepEqual(
+    brokenFields(refusing, 7, { ...step, unknown: {} }, brokenAt('choice_broken')),
+    {}
+  );
+  assert.deepEqual(brokenFields(refusing, 7, undefined, brokenAt('choice_broken')), {});
+  // A state it lands after all is let go, and adds nothing.
+  const released = [];
+  const landing = {
+    step: () => ({ status: 'ok', state: 12, fingerprint: 'fs1:0' }),
+    release: (states) => released.push(...states),
+  };
+  assert.deepEqual(brokenFields(landing, 7, step, brokenAt('choice_broken')), { choices });
+  assert.deepEqual(released, [12]);
+});
+
 test("after a folded step X runs along each line and the segment through every layer, and on the top flap, the Precrease tool's default, each named apart", () => {
   assert.deepEqual(
     FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => [variant, degrees, extent, seed]),
@@ -417,19 +478,28 @@ test('the summary splits what X made by variant, and the inserts after a folded 
       repeat: { walk: 'rebuild' },
     }),
     ...afterFolded('segment_45', 7, { op: 'valley', outcome: 'same', by: 'fingerprint' }),
+    ...afterFolded(REPEAT_VARIANT, 2, {
+      op: 'repeat',
+      outcome: 'broken',
+      code: 'repeat_unsupported',
+      repeat: { walk: 'rebuild', code: 'repeat_unsupported' },
+    }),
   ];
   const lines = summaryLines(rows, { files: 1, found: 1, seconds: 1, jobs: 1 });
-  assert.deepEqual(linesFrom(lines, "X's creases and marks").slice(0, 6), [
+  assert.deepEqual(linesFrom(lines, "X's creases and marks").slice(0, 7), [
     "X's creases and marks, after the sheet: 1 1",
-    "X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer):",
+    "X's creases and marks, after a folded step, by variant (_top: on the top flap, else through every layer; repeat: a repeat of precreases):",
     '  line_45: 3-5 1',
     '  segment_45: 6+ 1',
     '  line_45_top: 2 1',
     '  segment_45_top: 1 1',
+    '  repeat: 2 1',
   ]);
-  assert.deepEqual(linesFrom(lines, 'after a folded step').slice(0, 2), [
+  assert.deepEqual(linesFrom(lines, 'after a folded step').slice(0, 3), [
     'after a folded step, through every layer: 2 inserts walked; steps under X 2: same 1, broken 1; newly broken 1; D4 rebuilds 1 (segment_not_on_a_face 1)',
     "after a folded step, on the top flap (the tool's default): 2 inserts walked; steps under X 2: same 2; newly broken 0; D4 rebuilds 1 (ok 1)",
+    // A Repeat X inside a later Repeat's range: that one is never built again around it (D7).
+    'after a folded step, a repeat of precreases: 1 inserts walked; steps under X 1: broken 1; newly broken 1; D4 rebuilds 1 (repeat_unsupported 1)',
   ]);
 });
 

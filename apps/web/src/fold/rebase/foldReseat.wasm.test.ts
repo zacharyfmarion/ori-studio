@@ -230,6 +230,7 @@ describe.skipIf(!existsSync(WASM))('insertedOf and reseatFoldStep on folded stat
         cut: 0,
         refined: 0,
         left: 0,
+        reopened: 0,
       });
     });
   });

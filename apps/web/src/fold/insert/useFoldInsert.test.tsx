@@ -112,11 +112,12 @@ const until = (status: FoldInsertProgress['status']) =>
   );
 
 describe('useFoldInsert', () => {
-  it('says where a commit goes from the step on screen and the tool in hand, with the row where both work', async () => {
-    // At the path's tip a step is appended: nothing to choose, nothing to fold again.
+  it('says where a commit goes from the step on screen and the tool in hand: append, insert, or blocked with why (D7)', async () => {
+    // At the path's tip a step is appended: nothing blocked, nothing to fold again.
     expect(binding).toMatchObject({
-      placement: { placement: 'append', row: null },
-      choice: null,
+      placement: { placement: 'append' },
+      precrease: { placement: 'append' },
+      blocked: null,
       total: 0,
       busy: false,
       insert: { status: 'idle' },
@@ -124,19 +125,25 @@ describe('useFoldInsert', () => {
     });
 
     await atFirstStep();
-    // The valley in hand starts a branch; a precrease would go in before step 2, as chosen.
-    expect(binding?.placement).toEqual({ placement: 'branch', row: null });
-    expect(binding?.choice?.value).toBe('insert');
-    // Steps 2 and 3 fold again on top of it.
+    // The valley in hand cannot go in part way, and starts no branch: blocked, with the way to the tip.
+    expect(binding?.placement).toEqual({ placement: 'blocked', reason: 'not_insertable' });
+    expect(binding?.blocked).toMatchObject({ reason: 'not_insertable', kind: 'valley' });
+    expect(binding?.blocked?.toTip).toEqual(expect.any(Function));
+    // A precrease would go in before step 2; steps 2 and 3 fold again on top of it.
+    expect(binding?.precrease).toEqual({ placement: 'insert' });
     expect(binding?.total).toBe(2);
     act(() => foldTools().selectTool('precrease'));
-    expect(binding?.placement).toEqual({ placement: 'insert', row: { value: 'insert' } });
+    expect(binding?.placement).toEqual({ placement: 'insert' });
+    expect(binding?.blocked).toBeNull();
 
-    // New branch, picked in the row, is the tools' choice from now on.
-    act(() => binding!.choice!.set('branch'));
-    expect(foldTools().store.getState().insertPlacement).toBe('branch');
-    expect(binding?.choice?.value).toBe('branch');
-    expect(binding?.placement).toEqual({ placement: 'branch', row: { value: 'branch' } });
+    // Go to last step: the cursor onto the path's tip, where the valley can be made.
+    act(() => foldTools().selectTool('valley'));
+    act(() => binding!.blocked!.toTip!());
+    await act(() => settle());
+    const { activePath, cursor } = app.session!.store.getState();
+    expect(cursor).toBe(activePath.at(-1));
+    expect(binding?.placement).toEqual({ placement: 'append' });
+    expect(binding?.blocked).toBeNull();
   });
 
   it('is busy from the moment an insert starts, its progress idle while X lands, and Cancel stops it', async () => {

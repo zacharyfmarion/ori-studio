@@ -6,7 +6,7 @@
  * face and the engine refuses it, so each such point is moved off it, onto
  * paper it named before.
  *
- * Two passes, over sheet segments — the inserted step's creases
+ * Three passes, over sheet segments — the inserted step's creases
  * ({@link insertedOf}), several where it was made on folded paper:
  *
  * 1. **Refine**, against the faces of the state the step landed before:
@@ -22,9 +22,16 @@
  *    larger part of the face that held them; a crease point goes along its
  *    crease to the middle of its longer part. Points that place a line are
  *    left, as is an Import CP's own pattern.
+ * 3. **Reopen**: a reverse fold's or crimp's stored opening, where an
+ *    inserted crease cut a face of its upper block, is chosen again among
+ *    the openings the engine offers on the new parent, by the paper it
+ *    raised (`foldReseatOpening.ts`): the larger part can be the piece that
+ *    no longer moves. Only for a step that landed before, from the opening
+ *    as stored. The one chosen replaces the witnesses the move pass left;
+ *    with none chosen, they stay as it left them.
  *
  * A crease mark (a pinch, a partial precrease) cuts no face, so a point on
- * one never moves. Synchronous over {@link FoldEngineCalls}, with states as
+ * one never moves. Synchronous over the engine's calls, with states as
  * handles, so a worker can run it in one call.
  */
 import { distanceToSegment } from '../../cp-workspace/picking/lineHitIndex';
@@ -53,15 +60,11 @@ import {
   type SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
+import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import type { FoldCreasePose, FoldVec3 } from '../engine/foldEngineSpatialWire';
 import type { RepeatSegment } from '../repeat/repeatGeometry';
 import { dot, frontOf, placePoint, type RepeatPose } from '../repeat/repeatPose';
-import {
-  posesRepeatState,
-  type RepeatCrease,
-  type RepeatFace,
-  type RepeatState,
-} from '../repeat/repeatState';
+import { posesRepeatState, type RepeatCrease, type RepeatState } from '../repeat/repeatState';
 import {
   mapFoldOpEdges,
   mapFoldOpPoints,
@@ -69,7 +72,8 @@ import {
   type FoldPointVisitor,
   type FoldWitnessOrder,
 } from './foldOpPoints';
-import { faceInsideOrNull } from './foldSameStep';
+import { reseatFoldOpening } from './foldReseatOpening';
+import { faceHolding } from './foldSameStep';
 
 /** How near a stored point lies to an inserted crease to be on it: the engine's TOL. */
 export const REBASE_ON = 1e-6;
@@ -121,7 +125,9 @@ export interface FoldReseatInput {
  * - `left`: points that name paper, a face or a crease (`paper`, `witness`,
  *   `crease`) on an inserted crease that cuts the new parent's faces, which
  *   no rule could move: in no old face, on no old crease, or on a crease
- *   that runs along the inserted one. The engine is likely to refuse them.
+ *   that runs along the inserted one. The engine is likely to refuse them;
+ * - `reopened`: 1 where the stored opening was chosen again, else 0. Its
+ *   witnesses then count as neither moved nor left.
  */
 export interface FoldReseated {
   op: FoldOp;
@@ -130,6 +136,7 @@ export interface FoldReseated {
   cut: number;
   refined: number;
   left: number;
+  reopened: number;
 }
 
 /** How near a crease's ends lie to an inserted line for the crease to run along it. */
@@ -164,17 +171,28 @@ interface Part {
 
 /**
  * `input`'s step with every stored point it names that lies on an inserted
- * crease moved off it (see the module notes). A Repeat comes back as it is:
+ * crease moved off it, and its stored opening chosen again where an inserted
+ * crease cut its paper (see the module notes). A Repeat comes back as it is:
  * its entries are folded on states of their own. Reads only the states it
  * needs, each once.
  */
-export function reseatFoldStep(engine: FoldEngineCalls, input: FoldReseatInput): FoldReseated {
+export function reseatFoldStep(
+  engine: FoldEngineCalls & FoldEngineCompoundCalls,
+  input: FoldReseatInput
+): FoldReseated {
   const { op, choices } = input;
-  const unchanged: FoldReseated = { op, choices, moved: 0, cut: 0, refined: 0, left: 0 };
+  const unchanged: FoldReseated = {
+    op,
+    choices,
+    moved: 0,
+    cut: 0,
+    refined: 0,
+    left: 0,
+    reopened: 0,
+  };
   if (op.kind === 'repeat') return unchanged;
-  const parentCreases = once(() =>
-    engine.poses(input.newParent).creases.filter((crease) => crease.kind !== 'border')
-  );
+  const newPoses = once(() => engine.poses(input.newParent));
+  const parentCreases = once(() => newPoses().creases.filter((crease) => crease.kind !== 'border'));
   const cuts = input.inserted.flatMap((segment): Cut[] => {
     const line = lineThrough(segment.a, segment.b);
     return line ? [{ segment, line, creased: creasedAlong(line, parentCreases) }] : [];
@@ -228,11 +246,12 @@ export function reseatFoldStep(engine: FoldEngineCalls, input: FoldReseatInput):
   }
 
   // The move pass leaves the orders the refine pass owns: `order` points and
-  // every completion's witnesses.
+  // every completion's witnesses. A stored opening's witnesses move as paper,
+  // counted apart: the reopen pass may replace them.
   const holders = [oldResult, oldParent].filter(isReader);
   const creaseHolders = [oldParent, oldResult].filter(isReader);
-  let moved = 0;
-  let left = 0;
+  const points = { moved: 0, left: 0 };
+  const witnesses = { moved: 0, left: 0 };
   const visit: FoldPointVisitor = (point, path, role) => {
     if (role === 'order' || path.includes('.completion.')) return undefined;
     if (role === 'line' || role === 'import-order') return undefined;
@@ -241,16 +260,51 @@ export function reseatFoldStep(engine: FoldEngineCalls, input: FoldReseatInput):
       (c) => distanceToSegment(p.x, p.y, c.segment.a, c.segment.b) <= REBASE_ON && c.creased(p)
     );
     if (on.length === 0) return undefined;
+    const count = path.includes('.opening[') ? witnesses : points;
     const to = role === 'crease' ? alongCrease(p, on, creaseHolders) : intoFace(p, on, holders);
     if (!to || (to.x === p.x && to.y === p.y)) {
-      left += 1;
+      count.left += 1;
       return undefined;
     }
-    moved += 1;
+    count.moved += 1;
     return toPair(to);
   };
   const reseated = mapFoldOpPoints(next, nextChoices, visit);
-  return { op: reseated.op, choices: reseated.choices, moved, cut, refined, left };
+
+  // Only a step that landed before took the opening it stores, which is read
+  // as stored. Chosen again, it replaces the witnesses as moved, whose moves
+  // then count for nothing; kept, they stay as the move pass left them.
+  const opening =
+    oldParent && oldResult && input.oldParent !== null
+      ? reseatFoldOpening(engine, {
+          stored: op,
+          op: reseated.op,
+          choices,
+          oldParent: { handle: input.oldParent, read: oldParent },
+          newParent: { handle: input.newParent, read: once(() => posesRepeatState(newPoses())) },
+          cuts: (ring) => cuts.some((c) => cutsRing(ring, c)),
+        })
+      : null;
+  if (opening?.status === 'reopened' && reseated.choices) {
+    return {
+      op: reseated.op,
+      choices: { ...reseated.choices, opening: opening.opening },
+      moved: points.moved,
+      cut,
+      refined,
+      left: points.left,
+      reopened: 1,
+    };
+  }
+  return {
+    op: reseated.op,
+    choices: reseated.choices,
+    moved: points.moved + witnesses.moved,
+    cut,
+    refined,
+    left: points.left + witnesses.left,
+    reopened: 0,
+  };
 }
 
 /**
@@ -506,16 +560,6 @@ function alongCrease(
     changed = true;
   }
   return changed ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
-}
-
-/**
- * The first face of `state` holding sheet point `p` more than 1e-9 inside
- * its edges ({@link faceInsideOrNull}; `faceHoldingOrNull` takes a point up
- * to 1e-6 outside a face). A point on one of its creases lies in none.
- */
-function faceHolding(state: RepeatState, p: Point): RepeatFace | undefined {
-  const f = faceInsideOrNull(state, p);
-  return f === null ? undefined : state.faces[f];
 }
 
 /**

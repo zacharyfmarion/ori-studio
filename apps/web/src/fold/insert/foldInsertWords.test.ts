@@ -5,7 +5,10 @@ import {
   foldInsertAnywayLabel,
   foldInsertReviewSentences,
   foldInsertReviewText,
+  foldNotAtTipHint,
   foldRefoldingLabel,
+  foldRepeatNotAtTipHint,
+  foldToolNotAtTipHint,
 } from './foldInsertWords';
 
 const t = i18n.t.bind(i18n);
@@ -100,6 +103,54 @@ describe('the words of an insert', () => {
       'The crease stops at step 30, which imports a crease pattern.',
       'Steps on 3 other branches change too.',
     ]);
+  });
+
+  it('names a repeat of precreases by its creases, in each sentence that names the crease (D7)', () => {
+    const repeat = foldInsertReviewSentences(t, {
+      report: {
+        ...CLEAN,
+        path: {
+          broken: { id: 's14', code: 'repeat_unsupported', after: 2 },
+          differs: ['s9', 's10'],
+          stopsAt: 's30',
+        },
+      },
+      numberOf,
+      language: 'en',
+      repeat: true,
+    });
+    expect(repeat).toEqual([
+      'Step 14 no longer folds with these creases. The 2 steps after it can’t be shown.',
+      'Steps 9–10 fold differently with these creases.',
+      'The creases stop at step 30, which imports a crease pattern.',
+    ]);
+    const one = (path: Partial<FoldRebaseReport['path']>) =>
+      foldInsertReviewSentences(t, {
+        report: { ...CLEAN, path: { ...CLEAN.path, ...path } },
+        numberOf,
+        language: 'en',
+        repeat: true,
+      });
+    expect(one({ broken: { id: 's14', code: 'no_side', after: 1 } })).toEqual([
+      'Step 14 no longer folds with these creases. The step after it can’t be shown.',
+    ]);
+    expect(one({ broken: { id: 's14', code: 'no_side', after: 0 } })).toEqual([
+      'Step 14 no longer folds with these creases.',
+    ]);
+    expect(one({ differs: ['s9'] })).toEqual(['Step 9 folds differently with these creases.']);
+  });
+
+  it('says why a tool is not offered away from the tip: one held for a step that never goes in, and Repeat with no precrease to repeat (D7)', () => {
+    expect(foldToolNotAtTipHint(t, 'rotate', true)).toBe(foldNotAtTipHint(t));
+    expect(foldToolNotAtTipHint(t, 'collapse', false)).toBe(foldNotAtTipHint(t));
+    expect(foldToolNotAtTipHint(t, 'repeat', false)).toBe(foldRepeatNotAtTipHint(t));
+    expect(foldRepeatNotAtTipHint(t)).toBe(
+      'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.'
+    );
+    // Offered: a fold's tool, whose kind control can make a precrease, and Repeat with a precrease before.
+    expect(foldToolNotAtTipHint(t, 'repeat', true)).toBeNull();
+    expect(foldToolNotAtTipHint(t, 'valley', false)).toBeNull();
+    expect(foldToolNotAtTipHint(t, 'precrease', false)).toBeNull();
   });
 
   it('sets the sentences side by side for the window’s notice, as the language sets two sentences', () => {

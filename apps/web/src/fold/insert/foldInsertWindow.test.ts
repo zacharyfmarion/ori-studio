@@ -11,7 +11,7 @@ import {
 } from '../tools/foldToolWindow';
 import {
   FOLD_INSERT_REVIEW,
-  foldInsertChoice,
+  foldBlockedCode,
   foldInsertWindow,
   type FoldInsertWindowView,
 } from './foldInsertWindow';
@@ -51,8 +51,8 @@ const section: FoldCrossSection = {
   joins: [],
 };
 
-/** The Precrease tool's window, its line previewed, Insert chosen in its row. */
-function precrease(calls = verbs(), set = vi.fn()): FoldToolWindowModel {
+/** The Precrease tool's window, its line previewed. */
+function precrease(calls = verbs()): FoldToolWindowModel {
   const model = foldToolWindow(
     t,
     {
@@ -62,7 +62,24 @@ function precrease(calls = verbs(), set = vi.fn()): FoldToolWindowModel {
       picks: 2,
       preview: { section, interval: null, seed: 'all', added: [], refused: null, landing: false },
       extent: { mode: 'whole', picked: 0 },
-      placement: foldInsertChoice(t, 'insert', set),
+    },
+    calls,
+    { coarse: false, alt: 'Alt' }
+  );
+  if (!model) throw new Error('no window');
+  return model;
+}
+
+/** The Valley tool's window, its line previewed. */
+function valley(calls = verbs()): FoldToolWindowModel {
+  const model = foldToolWindow(
+    t,
+    {
+      tool: 'valley',
+      lineMode: 'axiom-2',
+      readOnly: null,
+      picks: 2,
+      preview: { section, interval: null, seed: 'all', added: [], refused: null, landing: false },
     },
     calls,
     { coarse: false, alt: 'Alt' }
@@ -97,33 +114,104 @@ function view(extra: Partial<FoldInsertWindowView> = {}): FoldInsertWindowView {
     insert: { status: 'idle' },
     total: 4,
     review: null,
+    blocked: null,
     confirm: vi.fn(),
     cancel: vi.fn(() => true),
     ...extra,
   };
 }
 
-describe('foldInsertChoice', () => {
-  it('names the row, offers Insert and New branch with what each does, shows the choice, and passes a pick on', () => {
-    const set = vi.fn();
-    const row = foldInsertChoice(t, 'branch', set);
-    expect(row).toMatchObject({
-      label: 'Where the crease goes',
-      value: 'branch',
-      disabled: false,
-      note: null,
+describe('foldInsertWindow, where a step cannot be made (D7)', () => {
+  it('says why in a warning in the refusal slot, its commit disabled and still named, with Go to last step', () => {
+    const calls = verbs();
+    const toTip = vi.fn();
+    const shown = valley(calls);
+    const model = foldInsertWindow(
+      t,
+      shown,
+      view({ busy: false, blocked: { reason: 'not_insertable', kind: 'valley', toTip } })
+    )!;
+    expect(model.refusal).toMatchObject({
+      code: foldBlockedCode('not_insertable'),
+      tone: 'warning',
+      title: 'Not at the last step',
+      text: 'Only a precrease can go in part way through. Go to the last step to make this fold.',
     });
-    expect(row.options.map((option) => [option.value, option.short, option.disabled])).toEqual([
-      ['insert', 'Insert', false],
-      ['branch', 'New branch', false],
+    expect(model.refusal?.actions.map((action) => [action.id, action.label])).toEqual([
+      ['go-to-last-step', 'Go to last step'],
     ]);
-    // Each says what it does in its tooltip.
-    expect(row.options.map((option) => option.label)).toEqual([
-      'The crease goes in before the next step, and the steps after it fold again on top of it.',
-      'The crease starts a new branch here. The steps after it stay on the branch they are on.',
-    ]);
-    row.set('insert');
-    expect(set).toHaveBeenCalledWith('insert');
+    model.refusal!.actions[0]!.run();
+    expect(toTip).toHaveBeenCalledTimes(1);
+    // The commit keeps its label, so nothing moves, and runs nothing.
+    expect(model.footer?.commit).toMatchObject({
+      label: shown.footer!.commit.label,
+      disabled: true,
+    });
+    model.footer!.commit.run();
+    expect(calls.commit).not.toHaveBeenCalled();
+    // No choice of where it goes: no row.
+    expect(model.footer).not.toHaveProperty('placement');
+  });
+
+  it('says what a repeat repeats; under a newer build’s step, or read-only, offers no way out', () => {
+    const toTip = vi.fn();
+    const repeat = foldInsertWindow(
+      t,
+      valley(),
+      view({ busy: false, blocked: { reason: 'not_insertable', kind: 'repeat', toTip } })
+    )!;
+    expect(repeat.refusal?.text).toBe(
+      'Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.'
+    );
+    const locked = foldInsertWindow(
+      t,
+      valley(),
+      view({ busy: false, blocked: { reason: 'locked', kind: 'valley', toTip: null } })
+    )!;
+    expect(locked.refusal).toMatchObject({
+      code: foldBlockedCode('locked'),
+      tone: 'warning',
+      text: 'A later step is from a newer Ori Studio, so nothing can go in before it.',
+      actions: [],
+    });
+    const readOnly = foldInsertWindow(
+      t,
+      valley(),
+      view({ busy: false, blocked: { reason: 'read_only', kind: 'valley', toTip: null } })
+    )!;
+    expect(readOnly.refusal).toMatchObject({ code: foldBlockedCode('read_only'), actions: [] });
+    expect(readOnly.refusal?.text).toContain('newer Ori Studio');
+  });
+
+  it('replaces an engine refusal with the reason it cannot be made here', () => {
+    const refused = foldToolWindow(
+      t,
+      {
+        tool: 'valley',
+        lineMode: 'axiom-2',
+        readOnly: null,
+        picks: 2,
+        preview: {
+          section,
+          interval: null,
+          seed: 'all',
+          added: [],
+          refused: { refusal: { code: 'nothing_stays' } as never, fixes: [] },
+          landing: false,
+        },
+      },
+      verbs(),
+      { coarse: false, alt: 'Alt' }
+    )!;
+    const model = foldInsertWindow(
+      t,
+      refused,
+      view({
+        busy: false,
+        blocked: { reason: 'not_insertable', kind: 'valley', toTip: vi.fn() },
+      })
+    )!;
+    expect(model.refusal?.code).toBe(foldBlockedCode('not_insertable'));
   });
 });
 
@@ -158,19 +246,9 @@ describe('foldInsertWindow', () => {
     expect(calls.cancel).not.toHaveBeenCalled();
   });
 
-  it('counts the refold’s own progress once it has begun, and holds the row still where it was', () => {
-    const set = vi.fn();
-    const model = foldInsertWindow(
-      t,
-      precrease(verbs(), set),
-      view({ insert: underWay('refolding', 3, 7) })
-    )!;
+  it('counts the refold’s own progress once it has begun', () => {
+    const model = foldInsertWindow(t, precrease(), view({ insert: underWay('refolding', 3, 7) }))!;
     expect(model.footer?.commit.label).toBe('Refolding 3 of 7');
-    expect(model.footer?.placement).toMatchObject({ value: 'insert', disabled: true });
-    expect(model.footer?.placement?.options.map((option) => option.value)).toEqual([
-      'insert',
-      'branch',
-    ]);
     // The refold says nothing in the refusal slot.
     expect(model.refusal).toBeNull();
   });
@@ -198,7 +276,6 @@ describe('foldInsertWindow', () => {
     expect(insert.confirm).toHaveBeenCalledTimes(1);
     footer.cancel!.run();
     expect(insert.cancel).toHaveBeenCalledTimes(1);
-    expect(footer.placement?.disabled).toBe(true);
   });
 
   it('holds what makes the crease — its kind, side, layers, extent and line mode — still while an insert runs', () => {

@@ -117,29 +117,22 @@ describe('foldStripCards', () => {
       tag: 'Next',
       entry: null,
     });
-    expect(cards.some((card) => card.dimmed)).toBe(false);
   });
 
-  it('says the step being folded starts a branch, and dims the steps it leaves where they are', () => {
-    const branch = strip(OK, 1, {
+  it('says a step that cannot be made here Blocked, with no tag, and moves nothing on the path (D7)', () => {
+    const blocked = strip(OK, 1, {
       refused: false,
       words: VALLEY,
       picture: null,
-      placement: 'branch',
+      placement: 'blocked',
     });
-    expect(branch.active).toBe(2);
-    expect(branch.cards[2]).toMatchObject({ number: 2, state: 'new-branch', tag: 'New branch' });
-    // The path goes on after it, numbered as it was, and receded: none of it is on the new branch.
-    expect(branch.cards.map((card) => [card.number, card.dimmed ?? false])).toEqual([
-      [0, false],
-      [1, false],
-      [2, false],
-      [null, true],
-      [2, true],
-      [3, true],
-    ]);
-    // Receding is no standing: a locked step stays locked.
-    expect(branch.cards[5]?.state).toBe('locked');
+    expect(blocked.active).toBe(2);
+    expect(blocked.cards[2]).toMatchObject({ number: 2, state: 'blocked', badge: 'Blocked' });
+    expect(blocked.cards[2]).not.toHaveProperty('tag');
+    // The path goes on after it as it was: numbered on by nothing, and not receded.
+    expect(blocked.cards.map((card) => card.number)).toEqual([0, 1, 2, null, 2, 3]);
+    expect(blocked.cards.some((card) => 'dimmed' in card)).toBe(false);
+    expect(blocked.cards[5]?.state).toBe('locked');
   });
 
   it('says the step being folded goes in before the next step, and numbers the path on after it', () => {
@@ -158,14 +151,7 @@ describe('foldStripCards', () => {
     );
     expect(insert.active).toBe(2);
     expect(insert.cards[2]).toMatchObject({ number: 2, state: 'preview', tag: 'Insert' });
-    expect(insert.cards.map((card) => [card.number, card.dimmed ?? false])).toEqual([
-      [0, false],
-      [1, false],
-      [2, false],
-      [null, false],
-      [3, false],
-      [4, false],
-    ]);
+    expect(insert.cards.map((card) => card.number)).toEqual([0, 1, 2, null, 3, 4]);
     expect(insert.cards[4]?.sentence).toBe('Return to step 1, keeping all creases.');
     expect(insert.cards[5]?.sentence).toBe('Repeat step 3 on the other side.');
   });
@@ -174,13 +160,12 @@ describe('foldStripCards', () => {
     const rebuilt = strip(OK, 1, { refused: false, words: VALLEY, picture: null, placement: null });
     expect(rebuilt.cards[2]).toMatchObject({ number: 2, state: 'preview', tag: 'Next' });
     expect(rebuilt.cards.map((card) => card.number)).toEqual([0, 1, 2, null, 2, 3]);
-    expect(rebuilt.cards.some((card) => card.dimmed)).toBe(false);
 
     const refused = strip(OK, 4, {
       refused: true,
       words: TURN,
       picture: null,
-      placement: 'branch',
+      placement: 'append',
     });
     expect(refused.cards[5]).toMatchObject({
       number: null,
@@ -190,17 +175,10 @@ describe('foldStripCards', () => {
     });
     // It will be nothing once committed: there is nothing to commit.
     expect(refused.cards[5]).not.toHaveProperty('tag');
-    // Nor does it move the path: a refused insert numbers nothing on, a refused branch dims nothing.
-    for (const placement of ['insert', 'branch'] as const) {
+    // Nor does it move the path: a refused insert numbers nothing on.
+    for (const placement of ['insert', 'blocked'] as const) {
       const cards = strip(OK, 1, { refused: true, words: VALLEY, picture: null, placement }).cards;
-      expect(cards.map((card) => [card.number, card.dimmed ?? false])).toEqual([
-        [0, false],
-        [1, false],
-        [2, false],
-        [null, false],
-        [2, false],
-        [3, false],
-      ]);
+      expect(cards.map((card) => card.number)).toEqual([0, 1, 2, null, 2, 3]);
     }
   });
 

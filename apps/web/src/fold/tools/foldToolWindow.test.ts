@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import type { FoldCrossSection } from '../engine/foldEngineWire';
-import { foldInsertChoice } from '../insert/foldInsertWindow';
 import { FOLD_DIVIDE_DEFAULT, type FoldDivideSettings } from './foldToolState';
 import {
   foldToolWindow,
@@ -377,37 +376,22 @@ describe('foldToolWindow with a fold under preview', () => {
   });
 });
 
-describe('foldToolWindow’s row for where a precrease goes', () => {
-  const set = vi.fn();
-  const row = foldInsertChoice(t, 'insert', set);
-  const precrease = (extra: Partial<FoldToolWindowView> = {}) =>
-    view({ tool: 'precrease', picks: 2, preview: preview(), placement: row, ...extra });
-
-  it('puts the row it is handed above the pair, as it is handed it', () => {
-    const footer = foldToolWindow(t, precrease(), verbs(), mouse)?.footer;
-    // The binding's row (`useFoldInsert`): its words, its choice and its pick are its own.
-    expect(footer?.placement).toBe(row);
-    footer?.placement?.set('branch');
-    expect(set).toHaveBeenCalledWith('branch');
-    // The pair is as it was.
-    expect([footer?.cancel?.label, footer?.commit.label]).toEqual(['Cancel', 'Precrease']);
-  });
-
-  it('offers no row where a precrease goes one way only, for any other fold, or while the line is located', () => {
-    // At the tip, above a locked step, on a read-only sequence: the binding has no row.
-    expect(
-      foldToolWindow(t, precrease({ placement: null }), verbs(), mouse)?.footer
-    ).not.toHaveProperty('placement');
-    // A surface that offers none.
-    const none = view({ tool: 'precrease', picks: 2, preview: preview() });
-    expect(foldToolWindow(t, none, verbs(), mouse)?.footer).not.toHaveProperty('placement');
-    // A valley branches: the row is a precrease's alone (plan D2).
-    expect(
-      foldToolWindow(t, precrease({ tool: 'valley' }), verbs(), mouse)?.footer
-    ).not.toHaveProperty('placement');
+describe('foldToolWindow’s footer, which offers no choice of where a step goes (D7)', () => {
+  it('is the pair alone, for a precrease as for any fold: no row above it', () => {
+    for (const tool of ['precrease', 'valley'] as const) {
+      const footer = foldToolWindow(
+        t,
+        view({ tool, picks: 2, preview: preview() }),
+        verbs(),
+        mouse
+      )?.footer;
+      expect(footer).not.toHaveProperty('placement');
+      expect(footer?.cancel?.label).toBe('Cancel');
+    }
     // No footer until the line previews.
     expect(
-      foldToolWindow(t, precrease({ picks: 1, preview: null }), verbs(), mouse)?.footer
+      foldToolWindow(t, view({ tool: 'precrease', picks: 1, preview: null }), verbs(), mouse)
+        ?.footer
     ).toBeNull();
   });
 });

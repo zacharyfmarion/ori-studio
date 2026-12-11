@@ -7,16 +7,15 @@
  *   pane paints it (`useFoldCardPicture`); a step with no state yet, or none
  *   at all, has none.
  * - **Standing** is a card state and a word: broken, changed, locked, or
- *   still folding; the step being folded is a preview, a blocked one when the
- *   engine refused it, and a new branch when it folds from a step that is not
- *   the tip and goes on a branch of its own.
+ *   still folding; the step being folded is a preview, or a blocked one when
+ *   the engine refused it or it cannot be made from the step on screen
+ *   (`implementation-plans/fold-insert-step.md`, D7: no step starts a branch).
  * - **The active card** is the step on screen — or the step being folded,
  *   which is drawn after it and whose sentence the caption then reads, tagged
- *   with where it goes: "Next", "Insert", "New branch".
+ *   with where it goes: "Next" or "Insert".
  * - **The path's later steps** read as committing the step being folded
  *   would leave them: numbered on by one past an insert, their sentences
- *   too; receded (`dimmed`) under a new branch, which leaves them where they
- *   are. While an insert folds them again, each stands as its refold says
+ *   too. While an insert folds them again, each stands as its refold says
  *   ({@link foldRefoldedStatus}): still folding until it has, then changed,
  *   broken, or as it will once the insert is written.
  *
@@ -71,8 +70,8 @@ export interface FoldStripPending {
   picture: FoldCardPictureSource | null;
   /**
    * Where committing it puts it (`foldCommitPlacement`): after the path's tip,
-   * in before the next step, or on a new branch. Null for a step rebuilt in
-   * place, which starts nothing.
+   * or in before the next step — or nowhere, blocked. Null for a step rebuilt
+   * in place, which adds nothing.
    */
   placement: FoldCommitPlacement | null;
 }
@@ -213,37 +212,38 @@ export function foldStripCards(
   });
   if (!pending) return { cards, active: Math.min(cursor, cards.length - 1) };
 
-  // Drawn straight after the step it folds from, which a branch or an insert
-  // makes a step in the middle of the path.
+  // Drawn straight after the step it folds from, which an insert makes a
+  // step in the middle of the path.
   const from = entries[cursor];
   const turn = isTurnSentence(pending.words);
   const next = foldNextStepNumber(entries, cursor);
-  // A refused step goes nowhere: the path after it stays as it is.
-  const placement = pending.refused ? null : pending.placement;
-  for (let index = cursor + 1; index < cards.length; index += 1) {
-    const card = cards[index];
-    if (!card) continue;
-    if (placement === 'branch') cards[index] = { ...card, dimmed: true };
-    // An insert that takes a number moves every later one on, and the sentences that name them,
-    // as its review numbers them.
-    else if (placement === 'insert' && !turn)
+  // A step refused, or one that cannot be made here, goes nowhere: the path after it stays as it is.
+  const blocked = pending.refused || pending.placement === 'blocked';
+  // An insert that takes a number moves every later one on, and the sentences that name them,
+  // as its review numbers them.
+  if (!blocked && pending.placement === 'insert' && !turn) {
+    for (let index = cursor + 1; index < cards.length; index += 1) {
+      const card = cards[index];
+      if (!card) continue;
       cards[index] = {
         ...card,
         number: foldNumberAfterInsert(entries, cursor, index),
         sentence: foldStepSentence(t, numberedOn(words[index] ?? { op: 'unknown' }, next)),
       };
+    }
   }
   cards.splice(cursor + 1, 0, {
     key: `pending:${from?.key ?? ''}`,
     kind: turn ? 'turn-over' : 'fold',
     number: turn ? null : next,
-    badge: pendingBadge(t, pending.refused),
+    badge: pendingBadge(t, blocked),
     sentence: foldStepSentence(t, pending.words),
     ways: null,
-    state: pending.refused ? 'blocked' : placement === 'branch' ? 'new-branch' : 'preview',
-    // What it will be once committed; a refused one will not be.
-    ...(pending.refused ? {} : { tag: pendingTag(t, placement) }),
+    state: blocked ? 'blocked' : 'preview',
+    // What it will be once committed; a blocked one will not be.
+    ...(blocked ? {} : { tag: pendingTag(t, pending.placement) }),
     entry: null,
+    // A step that cannot be made here still shows what it would fold; a refused one folded nothing.
     picture: pending.refused ? null : pending.picture,
   });
   return { cards, active: cursor + 1 };

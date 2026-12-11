@@ -91,7 +91,11 @@ import {
   type FoldImportLocalCode,
   type FoldImportRefusal,
 } from './foldImportRefusal';
-import { sameFoldState, selectFoldCursorNode } from '../session/foldSessionState';
+import {
+  sameFoldState,
+  selectFoldCursorAtTip,
+  selectFoldCursorNode,
+} from '../session/foldSessionState';
 import { foldCursorReady, type FoldCursorReady } from './foldSessionWaits';
 import { foldImportViewedSide } from './foldImportUp';
 
@@ -588,6 +592,9 @@ export function createFoldImportFlow({
       case 'stale':
         store.setState(local(request, 'changed'), true);
         return false;
+      case 'not-at-tip':
+        store.setState(local(request, 'not_at_tip'), true);
+        return false;
       case 'unavailable':
         store.setState(
           local(request, outcome.reason === 'read-only' ? 'read_only' : 'no_state'),
@@ -836,6 +843,12 @@ export function createFoldImportFlow({
           local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'),
           true
         );
+        return;
+      }
+      // A step is added only at the path's tip (D7), refused before anything is read or
+      // landed; a Collapse updated from its source crease pattern is updated in place.
+      if (!project?.replace && !selectFoldCursorAtTip(session.store.getState())) {
+        store.setState(local(request, 'not_at_tip'), true);
         return;
       }
 

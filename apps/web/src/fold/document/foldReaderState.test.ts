@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import {
   foldReaderActivePath,
+  foldReaderAtTip,
   initialFoldReaderState,
   readFoldReaderState,
   reconcileFoldReaderState,
@@ -94,6 +96,31 @@ describe('the active path', () => {
     expect(pathIds(state, document)).toEqual(['__proto__', 'x']);
     const read = readFoldReaderState(JSON.parse(JSON.stringify(writeFoldReaderState(state))))!;
     expect(pathIds(read, document)).toEqual(['__proto__', 'x']);
+  });
+});
+
+describe('foldReaderAtTip (fold-insert-step D7)', () => {
+  it('is the cursor at the end of the path it follows, whichever branch that is', () => {
+    expect(foldReaderAtTip(tree(), at('d', { '': 'a', a: 'b' }))).toBe(true);
+    expect(foldReaderAtTip(tree(), at('c', { '': 'a', a: 'c' }))).toBe(true);
+    expect(foldReaderAtTip(tree(), at('e'))).toBe(true);
+    // A fork's step, a step part way down a branch, and the sheet under steps are not.
+    expect(foldReaderAtTip(tree(), at('a', { '': 'a' }))).toBe(false);
+    expect(foldReaderAtTip(tree(), at('b', { '': 'a', a: 'b' }))).toBe(false);
+    expect(foldReaderAtTip(tree(), at(null))).toBe(false);
+  });
+
+  it('is the sheet of a sequence with no steps', () => {
+    expect(foldReaderAtTip(sequenceOf([]), at(null))).toBe(true);
+  });
+});
+
+describe('selectFoldCursorAtTip (fold-insert-step D7)', () => {
+  it('is the step on screen at the end of the active path, and the sheet of an empty one', () => {
+    expect(selectFoldCursorAtTip({ activePath: ['a', 'b'], cursor: 'b' })).toBe(true);
+    expect(selectFoldCursorAtTip({ activePath: ['a', 'b'], cursor: 'a' })).toBe(false);
+    expect(selectFoldCursorAtTip({ activePath: ['a', 'b'], cursor: null })).toBe(false);
+    expect(selectFoldCursorAtTip({ activePath: [], cursor: null })).toBe(true);
   });
 });
 

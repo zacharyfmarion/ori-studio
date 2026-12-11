@@ -9,13 +9,14 @@ import { canonicalJson, type FoldStateFingerprint } from '../document/foldDigest
 import { rebaseFoldSteps, type FoldRebaseNode } from '../document/foldRebase';
 import { withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
 import { createFoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
-import type {
-  FoldChoices,
-  FoldOp,
-  FoldSequenceDocument,
-  SheetPoint,
+import {
+  isLockedStep,
+  type FoldChoices,
+  type FoldOp,
+  type FoldSequenceDocument,
+  type SheetPoint,
 } from '../document/foldSequenceDocument';
-import { foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
+import { canInsertFoldOp, foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
 import { buildFoldStep } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
 import {
@@ -27,6 +28,7 @@ import {
   foldInsertMismatches,
   openedFoldFixture,
   precreaseAcross,
+  repeatOfPrecreases,
   type FoldInsertAcross,
   type FoldInsertAt,
 } from './foldRebase.fixtures';
@@ -306,6 +308,57 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     expect(inside.now.steps.get('fstep-rbd-9')?.status).toBe('ok');
   }, 120_000);
 
+  it('predicts every step after a Repeat of precreases goes in part way, as Repeat builds one there (rabbit-ear-precreased, D7)', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-examples/rabbit-ear-precreased.osf');
+    const old = await replayed(e.port, document, reader);
+    for (const after of ['fstep-rabbit-ear-precreased-1', 'fstep-rabbit-ear-precreased-2']) {
+      const x = repeatOfPrecreases(e.flat, { document, reader, old, after });
+      if (x.status !== 'built') throw new Error(`no Repeat after ${after}: ${x.code}`);
+      expect(canInsertFoldOp(x.op)).toBe(true);
+      // The step on screen is the range: one precrease, its mirror the one crease X makes.
+      expect(x.op.source).toMatchObject({ first: after, last: after });
+      expect(x.op.steps.map((entry) => entry.op.kind)).toEqual(['precrease']);
+      const parent = old.steps.get(after)?.state;
+      if (parent == null) throw new Error(`${after} did not land`);
+      const landed = await e.port.step(parent, { op: x.op });
+      if (!landed.landed) throw new Error(`X refused: ${landed.code}`);
+      const made = await e.port.inserted(landed.state, x.op);
+      e.port.release(landed.state);
+      expect(made.length, `the creases X makes after ${after}`).toBeGreaterThan(0);
+
+      const inserted = await insert(e, document, reader, old, after, { op: x.op });
+      expect(inserted.mismatches, `after ${after}`).toEqual([]);
+      expect(inserted.now.steps.get(X)).toMatchObject({ status: 'ok' });
+      expect(inserted.written.steps.find((step) => step.id === X)).toMatchObject({
+        parent: after,
+        op: x.op,
+      });
+    }
+  }, 120_000);
+
+  it('folds as stored a later Repeat whose range now holds a Repeat X, and the replay agrees it breaks (repeat-behind-diagonal, D4, D7)', async () => {
+    const e = await bridge();
+    const { document, reader } = openedFoldFixture('fold-regressions/repeat-behind-diagonal.osf');
+    const old = await replayed(e.port, document, reader);
+    // On the second kite crease, inside the range the Repeat behind repeats (steps 6 to 8).
+    const after = 'fstep-rbd-7';
+    const x = repeatOfPrecreases(e.flat, { document, reader, old, after });
+    if (x.status !== 'built') throw new Error(`no Repeat after ${after}: ${x.code}`);
+    expect(x.op.source).toMatchObject({ first: after, last: after });
+    const inserted = await insert(e, document, reader, old, after, { op: x.op });
+    expect(inserted.mismatches).toEqual([]);
+    // It cannot be built again around X. Its preparation stops at the first kite crease's
+    // mirror, which X's own crease, the second one's mirror, is already in the way of
+    // (`repeat_creases`); past it, X itself is a Repeat, which Repeat never mirrors
+    // (`repeat_unsupported`). It keeps the op it holds, which no longer lands where its pins
+    // say: the walk reports it broken with that reason, and the replay agrees.
+    const repeat = inserted.nodes.get('fstep-rbd-9');
+    expect(repeat).toMatchObject({ outcome: 'broken', code: 'repeat_creases' });
+    expect(repeat?.rebuilt).toBeUndefined();
+    expect(inserted.now.steps.get('fstep-rbd-9')?.status).toBe('broken');
+  }, 120_000);
+
   it('sees a Repeat that refuses the pins the walk wrote, which the replay names only repeat_failed', async () => {
     const e = await bridge();
     const { document, reader } = openedFoldFixture('fold-regressions/repeat-after-repeat.osf');
@@ -478,3 +531,125 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     expect(second.mismatches, `after ${raisedStep}`).toEqual([]);
   }, 120_000);
 });
+
+/** X after the sheet through two points either side of the square's middle, every layer: as the corpus check draws its sheet lines. */
+const atTheSheet = (dx: number, dy: number): FoldInsertAt => {
+  const k = 0.25 / Math.hypot(dx, dy);
+  return {
+    after: null,
+    through: [
+      [0.5 - k * dx, 0.5 - k * dy],
+      [0.5 + k * dx, 0.5 + k * dy],
+    ],
+    seed: 'every-layer',
+  };
+};
+/** The square's vertical middle, its diagonal and its anti-diagonal (the corpus check's `midV`, `diag`, `anti`). */
+const VERTICAL_MIDDLE = atTheSheet(0, 1);
+const DIAGONAL = atTheSheet(1, 1);
+const ANTI_DIAGONAL = atTheSheet(1, -1);
+
+/** The stored opening of step `id` in `document`, as JSON: what the file holds. */
+function openingJson(document: FoldSequenceDocument, id: string): string {
+  const node = document.steps.find((step) => step.id === id);
+  const opening = node && !isLockedStep(node) ? node.choices?.opening : undefined;
+  if (!opening) throw new Error(`${id} stores no opening`);
+  return canonicalJson(opening);
+}
+
+/** `document` with the stored openings of steps `ids` rounded to `digits` places. */
+function withOpeningsRounded(
+  document: FoldSequenceDocument,
+  ids: readonly string[],
+  digits: number
+): FoldSequenceDocument {
+  const round = (v: number) => Number(v.toFixed(digits));
+  return {
+    ...document,
+    steps: document.steps.map((step) => {
+      if (!ids.includes(step.id) || isLockedStep(step) || !step.choices?.opening) return step;
+      const opening = step.choices.opening.map(({ upper }) => ({
+        upper: upper.map(([x, y]): SheetPoint => [round(x), round(y)]),
+      }));
+      return { ...step, choices: { ...step.choices, opening } };
+    }),
+  };
+}
+
+describe.skipIf(!existsSync(WASM))(
+  'Insert chooses a stored opening again where X cut its paper',
+  () => {
+    it('folds kite-outside-reverse’s outside reverse fold as it did with X along the vertical middle, and the step under it', async () => {
+      const e = await bridge();
+      const { document, reader } = openedFoldFixture('fold-examples/kite-outside-reverse.osf');
+      const old = await replayed(e.port, document, reader);
+      const inserted = await insertedAt(e, document, reader, old, VERTICAL_MIDDLE);
+      expect(inserted.mismatches).toEqual([]);
+      expect(inserted.nodes.get('fstep-kite-outside-reverse-5')).toMatchObject({
+        outcome: 'same',
+        placed: true,
+      });
+      expect(inserted.nodes.get('fstep-kite-outside-reverse-6')).toMatchObject({ outcome: 'same' });
+      // X cut both faces it raised, (0,0)–(1,0)–(1,t) and (0,0)–(1,t)–(1,1), t = tan 22.5°, and
+      // only their left pieces still move: it now stores those, by the engine's own witnesses,
+      // their centroids.
+      const t = Math.tan(Math.PI / 8);
+      const centroids: SheetPoint[] = [
+        [1 / 3, t / 6],
+        [1 / 3, (t / 2 + 0.5) / 3],
+      ];
+      const stored = JSON.parse(
+        openingJson(inserted.written, 'fstep-kite-outside-reverse-5')
+      ) as readonly { upper: readonly SheetPoint[] }[];
+      expect(stored).toHaveLength(1);
+      expect(stored[0]?.upper).toHaveLength(2);
+      stored[0]?.upper.forEach(([x, y], i) => {
+        expect(x).toBeCloseTo(centroids[i]![0], 9);
+        expect(y).toBeCloseTo(centroids[i]![1], 9);
+      });
+    }, 120_000);
+
+    it('folds chain-fish-base-outside-reverse’s outside reverse fold as it did with X along the anti-diagonal, through a witness it stores', async () => {
+      const e = await bridge();
+      const { document, reader } = openedFoldFixture(
+        'fold-examples/chain-fish-base-outside-reverse.osf'
+      );
+      const step = 'fstep-chain-fish-base-outside-reverse-9';
+      // One of the faces it raised has its witness on X's line, x + y = 1.
+      const before = JSON.parse(openingJson(document, step)) as readonly {
+        upper: readonly SheetPoint[];
+      }[];
+      expect(before.some(({ upper }) => upper.some(([x, y]) => Math.abs(x + y - 1) < 1e-6))).toBe(
+        true
+      );
+      const old = await replayed(e.port, document, reader);
+      const inserted = await insertedAt(e, document, reader, old, ANTI_DIAGONAL);
+      expect(inserted.mismatches).toEqual([]);
+      expect(inserted.nodes.get(step)).toMatchObject({ outcome: 'same' });
+      expect(openingJson(inserted.written, step)).not.toBe(openingJson(document, step));
+      expect(inserted.now.steps.get(step)?.status).toBe('ok');
+    }, 120_000);
+
+    it('leaves the opening of a reverse fold whose paper X does not cut as the file holds it', async () => {
+      const e = await bridge();
+      const opened = openedFoldFixture('fold-examples/kite-outside-reverse.osf');
+      const { reader } = opened;
+      // Witnesses rounded to 6 places name the same faces, but no engine
+      // gives them: chosen again, the opening would be written by the
+      // engine's own, so only the rule that X must cut its paper keeps them.
+      const steps = ['fstep-kite-outside-reverse-5', 'fstep-kite-outside-reverse-6'];
+      const document = withOpeningsRounded(opened.document, steps, 6);
+      for (const step of steps)
+        expect(openingJson(document, step)).not.toBe(openingJson(opened.document, step));
+      const old = await replayed(e.port, document, reader);
+      for (const step of steps) expect(old.steps.get(step)?.status).toBe('ok');
+      // The diagonal runs along the edge of the faces the outside reverse fold raises, and through neither.
+      const inserted = await insertedAt(e, document, reader, old, DIAGONAL);
+      expect(inserted.mismatches).toEqual([]);
+      for (const step of steps) {
+        expect(inserted.nodes.get(step)).toMatchObject({ outcome: 'same' });
+        expect(openingJson(inserted.written, step)).toBe(openingJson(document, step));
+      }
+    }, 120_000);
+  }
+);

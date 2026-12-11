@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { FoldRebaseRebuildRepeatInput } from '../document/foldRebase';
-import { step, valleyAt } from '../document/foldSequence.fixtures';
+import { precreaseAt, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldRepeatOp } from '../document/foldSequenceDocument';
 import { foldStateLostError, type FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { FOLD_SEARCH_CANCELLED } from '../engine/foldSearch';
@@ -118,6 +118,24 @@ describe('foldRebasePort', () => {
     const port = portOver();
     await port.inserted(handle(4), valleyAt(0.5));
     expect(worker.rebaseInserted).toHaveBeenCalledWith(4, valleyAt(0.5));
+  });
+
+  it('sends an inserted Repeat whole, its entries with it, so the worker takes the creases of every one (D7)', async () => {
+    const port = portOver();
+    const x: FoldRepeatOp = {
+      kind: 'repeat',
+      source: { first: 'a', last: 'b', revision: 'fh1:r' },
+      parentState: 'fs1:p',
+      axis: { n: [1, 0], d: 0.5 },
+      steps: [
+        { op: precreaseAt(0.25), expect: 'fs1:1', sourceStep: 'a' },
+        { op: precreaseAt(0.75), expect: 'fs1:2', sourceStep: 'b' },
+      ],
+    };
+    await port.inserted(handle(4), x);
+    // Whole, the very op: its entries go with it, the creases of every one taken.
+    expect(worker.rebaseInserted).toHaveBeenCalledExactlyOnceWith(4, x);
+    expect(x.steps.map((entry) => entry.sourceStep)).toEqual(['a', 'b']);
   });
 
   it('rejects a call naming a state of an engine that has gone, without asking it', async () => {

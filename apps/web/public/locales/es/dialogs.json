@@ -344,8 +344,8 @@
     "placement": {
       "afterSheet": "Añade un paso después de la hoja plana, con su estado plegado calculado a partir de los pliegues.",
       "afterStep": "Añade un paso después del paso {{number}}, con su estado plegado calculado a partir de los pliegues.",
-      "branch": "Empieza una rama nueva.",
       "empty": "Empieza la secuencia en la hoja del patrón de pliegues, plegada por sus pliegues. Úsalo cuando un estado no se pueda alcanzar pliegue a pliegue.",
+      "notAtTip": "Un patrón de pliegues se añade después del último paso, nunca a mitad de la secuencia: ve al último paso para importar uno.",
       "sheet": "Toma el contorno del patrón como la hoja con la que empieza la secuencia: cualquier forma convexa de 3 a 8 lados. Sus pliegues no se importan; usa Importar CP para plegar a partir de ellos.",
       "sheetStartsOver_one": "La secuencia vuelve a empezar: se borra su {{count}} paso. Deshacer lo recupera.",
       "sheetStartsOver_many": "La secuencia vuelve a empezar: se borran sus {{count}} pasos. Deshacer los recupera.",
@@ -414,6 +414,10 @@
       "noState": {
         "text": "El paso en pantalla no tiene estado plegado, así que no se puede añadir nada después. Ve a un paso que se pliegue.",
         "title": "Este paso no se pliega"
+      },
+      "notAtTip": {
+        "text": "Solo un prepliegue puede insertarse a mitad de la secuencia. Ve al último paso para importar un patrón de pliegues.",
+        "title": "No estás en el último paso"
       },
       "notFlat": {
         "text": "Plegado por sus montes y valles, el patrón no queda plano.",

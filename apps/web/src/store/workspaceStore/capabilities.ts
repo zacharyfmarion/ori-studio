@@ -29,6 +29,7 @@ import { hasAttachedSolveInput } from '../../cp-workspace/annotations/suppressio
 import type { EditingContext } from '../../workspaces/editingContext';
 import { stepById, turnById } from '../../diagram/document/diagramDocument';
 import { hasProjectDocument } from './projectDocuments';
+import { foldReaderAtTip } from '../../fold/document/foldReaderState';
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
 import { foldStepTree, pathTo, type FoldStepTree } from '../../fold/document/foldStepTree';
 import { foldStartingFigure } from '../../fold/io/foldEditFigure';
@@ -149,6 +150,18 @@ export function foldStepAtCursor(
   );
 }
 
+/**
+ * Whether the Fold reader is on the tip of the active path it follows — the
+ * sheet of a sequence with no steps is — where a step is added; anywhere
+ * else only a precrease goes in, before the next step
+ * (`implementation-plans/fold-insert-step.md`, D7). No sequence is at its tip.
+ */
+export function foldAtTip(state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>): boolean {
+  const document = shownFoldSequence(state)?.document;
+  const reader = state.foldReader;
+  return !document || !reader || foldReaderAtTip(document, reader);
+}
+
 /** Each sequence's step tree, built once per edit: the selector below runs on every change to the store. */
 const foldTrees = new WeakMap<readonly FoldStepNode[], FoldStepTree>();
 
@@ -244,6 +257,7 @@ function foldSequenceCapabilityInput(
     stepCount: shown?.document.steps.length ?? 0,
     readOnly: isShownFoldSequenceReadOnly(state),
     pageAtCursor: foldPageAtCursor(state),
+    atTip: foldAtTip(state),
   };
 }
 

@@ -317,6 +317,16 @@
       "standing": "Where it stands now: {{angle}}",
       "touch": "Until it touches: {{angle}}"
     },
+    "blocked": {
+      "locked": "A later step is from a newer Ori Studio, so nothing can go in before it.",
+      "lockedTitle": "Nothing can go in here",
+      "notAtTip": "Only a precrease can go in part way through. Go to the last step to add this step.",
+      "notInsertable": "Only a precrease can go in part way through. Go to the last step to make this fold.",
+      "notInsertableRepeat": "Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.",
+      "notInsertableTitle": "Not at the last step",
+      "readOnlyTitle": "Read-only",
+      "repeatNotAtTip": "Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps."
+    },
     "categoryLabel": "Fold workspace",
     "chooser": {
       "noKeys": {
@@ -455,11 +465,17 @@
       "broken_one": "Step {{step}} no longer folds with this crease. The step after it can’t be shown.",
       "broken_other": "Step {{step}} no longer folds with this crease. The {{count}} steps after it can’t be shown.",
       "brokenLast": "Step {{step}} no longer folds with this crease.",
+      "brokenLastRepeat": "Step {{step}} no longer folds with these creases.",
+      "brokenRepeat_one": "Step {{step}} no longer folds with these creases. The step after it can’t be shown.",
+      "brokenRepeat_other": "Step {{step}} no longer folds with these creases. The {{count}} steps after it can’t be shown.",
       "differs": "Steps {{steps}} fold differently with this crease.",
+      "differsRepeat": "Steps {{steps}} fold differently with these creases.",
       "differsStep": "Step {{step}} folds differently with this crease.",
+      "differsStepRepeat": "Step {{step}} folds differently with these creases.",
       "offPath_one": "Steps on another branch change too.",
       "offPath_other": "Steps on {{count}} other branches change too.",
       "stops": "The crease stops at step {{step}}, which imports a crease pattern.",
+      "stopsRepeat": "The creases stop at step {{step}}, which imports a crease pattern.",
       "then": "{{said}} {{next}}"
     },
     "key": {
@@ -1441,11 +1457,6 @@
       "layersMoving_other": "{{moving}} of {{count}} layers moving",
       "lineMode": "Locate line",
       "movingSide": "Moving side",
-      "placementBranch": "New branch",
-      "placementBranchTip": "The crease starts a new branch here. The steps after it stay on the branch they are on.",
-      "placementInsert": "Insert",
-      "placementInsertTip": "The crease goes in before the next step, and the steps after it fold again on top of it.",
-      "placementLabel": "Where the crease goes",
       "precreaseLayersFlatOnly": "Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.",
       "precreaseLayersHelp": "Click layers to crease only them. Layers a bracket joins on the line are creased together.",
       "precreaseLayersHelpTouch": "Tap layers to crease only them. Layers a bracket joins on the line are creased together.",
@@ -1455,7 +1466,8 @@
       "settings_one": "{{count}} setting",
       "settings_other": "{{count}} settings",
       "snapFreeLine": "Snap to points",
-      "swap": "Swap"
+      "swap": "Swap",
+      "toLastStep": "Go to last step"
     }
   },
   "foldAngleDisplay": {

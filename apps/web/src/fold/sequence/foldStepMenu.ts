@@ -42,8 +42,7 @@ export function foldStepMenuItems(
     items.push({
       kind: 'action',
       id: action.id,
-      // The note says what else it does: "Starts a new branch".
-      label: action.note ? `${action.label} · ${action.note}` : action.label,
+      label: action.label,
       hint: action.hint,
       disabled: action.disabled,
       danger: action.danger,

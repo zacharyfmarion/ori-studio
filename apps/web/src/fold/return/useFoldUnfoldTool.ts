@@ -8,6 +8,7 @@ import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
+import { selectFoldCursorAtTip } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { useFoldSessionState } from '../session/useFoldSession';
 import { useFoldPath } from '../sequence/useFoldPath';
@@ -157,6 +158,8 @@ export function useFoldUnfoldTool(
       putDown();
       return true;
     }
+    // Anywhere but the path's tip an unfold cannot go in (D7): the window says why.
+    if (!selectFoldCursorAtTip(now)) return false;
     committing.current = true;
     setBusy(true);
     // Where the step goes on the path, read before the commit moves the cursor onto it.

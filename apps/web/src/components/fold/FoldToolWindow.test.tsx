@@ -5,7 +5,7 @@ import i18n from '../../i18n';
 import { valleyAt } from '../../fold/document/foldSequence.fixtures';
 import type { FoldPrecreaseOp } from '../../fold/document/foldSequenceDocument';
 import type { FoldCrossSection } from '../../fold/engine/foldEngineWire';
-import { foldInsertChoice, foldInsertWindow } from '../../fold/insert/foldInsertWindow';
+import { foldInsertWindow, type FoldInsertWindowView } from '../../fold/insert/foldInsertWindow';
 import type { FoldInsertProgress } from '../../fold/session/foldSessionInsert';
 import type { FoldShortcutId } from '../../fold/tools/foldToolCatalog';
 import {
@@ -128,8 +128,8 @@ function show(
   );
 }
 
-/** The Precrease tool's window with its line previewed and its Insert | New branch row, as the canvas builds it. */
-function precreaseWindow(calls = verbs(), set = vi.fn()) {
+/** The Precrease tool's window with its line previewed, as the canvas builds it. */
+function precreaseWindow(calls = verbs()) {
   return foldToolWindow(
     t,
     {
@@ -138,12 +138,22 @@ function precreaseWindow(calls = verbs(), set = vi.fn()) {
       readOnly: null,
       picks: 2,
       preview: preview(),
-      placement: foldInsertChoice(t, 'insert', set),
     },
     calls,
     { coarse: false, alt: 'Alt' }
   );
 }
+
+/** No insert under way, and nothing blocked: the window as the tools made it. */
+const IDLE_INSERT: FoldInsertWindowView = {
+  busy: false,
+  insert: { status: 'idle' },
+  total: 0,
+  review: null,
+  blocked: null,
+  confirm: () => undefined,
+  cancel: () => false,
+};
 
 const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.5), kind: 'precrease', direction: 'valley' };
 
@@ -1198,43 +1208,72 @@ describe('FoldToolWindow', () => {
     expect(dock?.contains(byRole(window, 'button', 'Swap'))).toBe(false);
   });
 
-  it('offers where a precrease goes in a row of its own above Cancel and the commit, with no heading, and passes a pick on', () => {
-    const set = vi.fn();
-    show(precreaseWindow(verbs(), set));
+  it('offers no choice of where a step goes: only Cancel and the commit (D7)', () => {
+    show(foldInsertWindow(t, precreaseWindow(), IDLE_INSERT));
     const footer = fold()!.querySelector<HTMLElement>('[data-footer]')!;
-    const row = footer.querySelector<HTMLElement>('[data-fold-placement]')!;
-    const group = byRole(row, 'group', 'Where the crease goes');
-    expect(
-      allByRole(group, 'button').map((button) => [
-        button.textContent,
-        button.getAttribute('aria-pressed'),
-      ])
-    ).toEqual([
-      ['Insert', 'true'],
-      ['New branch', 'false'],
-    ]);
-    // Its name is the group's alone: nothing over it on screen.
-    expect(row.textContent).toBe('InsertNew branch');
-    // Above the pair, which is as it was.
     expect(allByRole(footer, 'button').map((button) => button.textContent)).toEqual([
-      'Insert',
-      'New branch',
       'Cancel',
       'Precrease',
     ]);
-    act(() => byRole(group, 'button', 'New branch').click());
-    expect(set).toHaveBeenCalledWith('branch');
-    // A valley branches: no row for it (plan D2).
-    render({
-      tool: 'valley',
-      picks: 2,
-      preview: preview(),
-      placement: foldInsertChoice(t, 'insert', set),
-    });
-    expect(fold()!.querySelector('[data-fold-placement]')).toBeNull();
+    expect(queryByRole(fold()!, 'group', 'Where the crease goes')).toBeNull();
   });
 
-  it('counts the later steps on a busy commit while an insert refolds, holds the row still, and stops it on Cancel', () => {
+  it('says why a fold cannot be made away from the tip, its commit disabled, with Go to last step (D7)', () => {
+    const calls = verbs();
+    const toTip = vi.fn();
+    const valley = foldToolWindow(
+      t,
+      { tool: 'valley', lineMode: 'axiom-2', readOnly: null, picks: 2, preview: preview() },
+      calls,
+      { coarse: false, alt: 'Alt' }
+    )!;
+    const label = valley.footer!.commit.label;
+    show(
+      foldInsertWindow(t, valley, {
+        ...IDLE_INSERT,
+        blocked: { reason: 'not_insertable', kind: 'valley', toTip },
+      })
+    );
+    const window = fold()!;
+    const notice = byRole(window, 'status', /Only a precrease can go in part way through/);
+    expect(notice.getAttribute('data-tone')).toBe('warning');
+    expect(notice.textContent).toContain('Not at the last step');
+    expect(notice.textContent).toContain(
+      'Only a precrease can go in part way through. Go to the last step to make this fold.'
+    );
+    // The commit keeps its name, so nothing moves, and takes no press.
+    const footer = window.querySelector<HTMLElement>('[data-footer]')!;
+    const commit = byRole(footer, 'button', label) as HTMLButtonElement;
+    expect(commit.disabled).toBe(true);
+    act(() => commit.click());
+    expect(calls.commit).not.toHaveBeenCalled();
+    // Go to last step moves the cursor to the tip, where the fold can be made.
+    act(() => byRole(notice, 'button', 'Go to last step').click());
+    expect(toTip).toHaveBeenCalledTimes(1);
+
+    // A repeat of anything but precreases says what it repeats.
+    show(
+      foldInsertWindow(t, valley, {
+        ...IDLE_INSERT,
+        blocked: { reason: 'not_insertable', kind: 'repeat', toTip },
+      })
+    );
+    expect(
+      byRole(fold()!, 'status', /Only a repeat of precreases can go in part way through/)
+    ).toBeTruthy();
+
+    // Under a newer build's step nothing can go in, at the tip or not: no way out to offer.
+    show(
+      foldInsertWindow(t, valley, {
+        ...IDLE_INSERT,
+        blocked: { reason: 'locked', kind: 'valley', toTip: null },
+      })
+    );
+    const locked = byRole(fold()!, 'status', /from a newer Ori Studio/);
+    expect(allByRole(locked, 'button')).toEqual([]);
+  });
+
+  it('counts the later steps on a busy commit while an insert refolds, and stops it on Cancel', () => {
     const calls = verbs();
     const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };
     const keys = (id: FoldShortcutId) =>
@@ -1247,6 +1286,7 @@ describe('FoldToolWindow', () => {
           insert: progress,
           total: 5,
           review: null,
+          blocked: null,
         }),
         keys
       );
@@ -1261,12 +1301,6 @@ describe('FoldToolWindow', () => {
     expect([refolding.getAttribute('aria-busy'), refolding.disabled]).toEqual(['true', true]);
     // Enter does nothing while it refolds: the busy commit names no key.
     expect(refolding.title).toBe('Refolding 2 of 5');
-    // The row stays where it was, taking no pick.
-    const row = footer().querySelector<HTMLElement>('[data-fold-placement]')!;
-    const group = byRole(row, 'group', 'Where the crease goes');
-    expect(
-      allByRole(group, 'button').map((button) => (button as HTMLButtonElement).disabled)
-    ).toEqual([true, true]);
     // Cancel stops the insert, not the tool, and Escape is its key.
     const cancel = byRole(footer(), 'button', 'Cancel');
     expect(cancel.getAttribute('title')).toBe('Cancel (Esc)');
@@ -1289,7 +1323,6 @@ describe('FoldToolWindow', () => {
         picks: 2,
         preview: preview({ seed: [0] }),
         extent: { mode: 'whole', picked: 0 },
-        placement: foldInsertChoice(t, 'insert', vi.fn()),
       },
       calls,
       { coarse: false, alt: 'Alt' }
@@ -1300,6 +1333,7 @@ describe('FoldToolWindow', () => {
         insert: underWay('review', 5, 5),
         total: 5,
         review: 'Step 3 folds differently with this crease.',
+        blocked: null,
         confirm: vi.fn(),
         cancel: vi.fn(() => true),
       })
@@ -1336,6 +1370,7 @@ describe('FoldToolWindow', () => {
         insert: underWay('review', 5, 5),
         total: 5,
         review: 'Step 3 no longer folds with this crease.',
+        blocked: null,
       }),
       keys
     );
@@ -1346,10 +1381,8 @@ describe('FoldToolWindow', () => {
     expect(allByRole(notice, 'button')).toEqual([]);
     const footer = window.querySelector<HTMLElement>('[data-footer]')!;
     expect(window.querySelector('[data-fold-window-dock]')?.contains(notice)).toBe(true);
-    // The row, held still; Cancel; and Insert anyway, which no key runs.
+    // Cancel, and Insert anyway, which no key runs.
     expect(allByRole(footer, 'button').map((button) => button.textContent)).toEqual([
-      'Insert',
-      'New branch',
       'Cancel',
       'Insert anyway',
     ]);

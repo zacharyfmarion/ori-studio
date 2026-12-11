@@ -102,7 +102,7 @@ describe('the refold’s calls', () => {
     expect(stubs.insertedOf).toHaveBeenCalledWith(engine, 7, PRECREASE);
 
     const reseat = { op: PRECREASE, inserted: [SEGMENT], oldParent: 1, oldResult: 2, newParent: 3 };
-    const reseated = { op: MOVED, moved: 1, cut: 0, refined: 0, left: 0 };
+    const reseated = { op: MOVED, moved: 1, cut: 0, refined: 0, left: 0, reopened: 0 };
     stubs.reseatFoldStep.mockReturnValue(reseated);
     expect(rebaseReseatIn(engine, reseat)).toBe(reseated);
     expect(stubs.reseatFoldStep).toHaveBeenCalledWith(engine, reseat);
@@ -133,7 +133,14 @@ describe('the refold’s calls', () => {
       inserted: [SEGMENT],
     };
     const entry = { op: PRECREASE, inserted: [SEGMENT], oldParent: 2, oldResult: 3, newParent: 5 };
-    stubs.reseatFoldStep.mockReturnValue({ op: MOVED, moved: 1, cut: 0, refined: 0, left: 0 });
+    stubs.reseatFoldStep.mockReturnValue({
+      op: MOVED,
+      moved: 1,
+      cut: 0,
+      refined: 0,
+      left: 0,
+      reopened: 0,
+    });
     let reseatedEntry: ReturnType<RepeatReseat> | null = null;
     stubs.recordRepeat.mockImplementation(
       (_engine: unknown, _input: unknown, reseat: RepeatReseat) => {

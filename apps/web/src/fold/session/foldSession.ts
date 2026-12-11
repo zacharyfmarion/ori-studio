@@ -25,10 +25,14 @@
  *   screen, latest request wins: `preview` lands it or says why not, with the
  *   engine's fixes; `commitStep` appends it through the store with `expect`
  *   the state's `fs1`, and hands the landed state to the replay that follows,
- *   so committing folds nothing twice. Committing anywhere but a tip makes a
- *   branch (the slice's append-only rule).
- * - **Insert** (`implementation-plans/fold-insert-step.md`) puts a precrease
- *   in before the next step on the path instead: `insertStep` folds every
+ *   so committing folds nothing twice. A commit is made only at the active
+ *   path's tip: anywhere else it is refused (`not-at-tip`) before anything
+ *   folds, and again once it has folded, should a step have come after it
+ *   meanwhile (a redo), as no step starts a branch any more
+ *   (`implementation-plans/fold-insert-step.md`, D7). The branches a file
+ *   already holds still load, replay and navigate.
+ * - **Insert** puts a precrease in before the next step on the path
+ *   instead, from a step that is not the tip: `insertStep` folds every
  *   step after it again on top of it (`rebaseFoldSteps`), asks first when
  *   that changes anything the folder sees (D3), and writes it all as one undo
  *   step. It is the one edit that moves steps under their ids — each step
@@ -143,6 +147,7 @@ import {
   sameFoldState,
   sameIds,
   sameProgress,
+  selectFoldCursorAtTip,
   selectFoldCursorNode,
   selectFoldNode,
   settlesLandedAhead,
@@ -305,7 +310,18 @@ export type FoldCommitOutcome =
   | { readonly status: 'failed'; readonly error: WasmErrorEnvelope }
   /** The document or the engine moved on while the step was folding: nothing was committed. */
   | { readonly status: 'stale' }
+  | FoldNotAtTip
   | FoldUnavailable;
+
+/**
+ * The step on screen is not the active path's tip: a step committed after it
+ * would start a branch, which nothing makes any more
+ * (`implementation-plans/fold-insert-step.md`, D7). Nothing was folded or
+ * committed; a step goes in there through `insertStep`, or not at all.
+ */
+export interface FoldNotAtTip {
+  readonly status: 'not-at-tip';
+}
 
 /**
  * A step the engine landed outside the session's own folds — an Import CP or
@@ -390,7 +406,13 @@ export interface FoldSession {
     hint: FoldRootSectionHint | null,
     on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>>;
-  /** Fold a step from the step on screen and append it to the shown sequence, the cursor moved onto it. */
+  /**
+   * Fold a step from the step on screen and append it to the shown sequence,
+   * the cursor moved onto it. `not-at-tip`, folding nothing, where the step
+   * on screen is not the active path's tip: no commit starts a branch (D7).
+   * `not-at-tip` too, its state let go, where a step came after it while it
+   * folded — a redo.
+   */
   commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
   /**
    * Fold a precrease from the step on screen and put it in before the next
@@ -416,7 +438,8 @@ export interface FoldSession {
    * landed: nothing is folded twice. The state is handed to the replay that
    * follows, or let go. `stale` when the step on screen is no longer the one
    * it was landed after — or, for one that adopts a sheet, when the sequence
-   * has a step by now — and the state is let go.
+   * has a step by now — and the state is let go; `not-at-tip`, the state let
+   * go too, where the step on screen is not the active path's tip (D7).
    */
   commitLanded(landed: FoldLandedStep): Promise<FoldCommitOutcome>;
   /** Let go of the pending step and the analysis. */
@@ -493,6 +516,7 @@ function envelopeOf(error: unknown): WasmErrorEnvelope {
 }
 
 const SUPERSEDED: FoldSuperseded = Object.freeze({ status: 'superseded' });
+const NOT_AT_TIP: FoldNotAtTip = Object.freeze({ status: 'not-at-tip' });
 
 const unavailable = (reason: FoldUnavailableReason): FoldUnavailable => ({
   status: 'unavailable',
@@ -1042,6 +1066,14 @@ export function createFoldSession({
     });
   };
 
+  /**
+   * Whether a step committed after `from` adds no branch: its step is the
+   * active path's tip, as the session shows it now. No commit starts one
+   * (`implementation-plans/fold-insert-step.md`, D7).
+   */
+  const atTipFrom = ({ parentId }: Pick<FoldingFrom, 'parentId'>): boolean =>
+    selectFoldCursorAtTip({ activePath: store.getState().activePath, cursor: parentId });
+
   /** `call`, unless `state` belongs to an engine that has since gone. */
   const guarded = <T>(state: FoldEngineStateHandle, call: () => Promise<T>): Promise<T> =>
     state.generation === runtime.generation() ? call() : Promise.reject(foldStateLostError(state));
@@ -1486,6 +1518,12 @@ export function createFoldSession({
   ): Promise<FoldCommitOutcome> => {
     const landed = await landStep(from, op, choices);
     if (landed.status !== 'landed') return landed;
+    // Asked again now it has landed: a redo while it folded can put a step back after `from`, and
+    // this commit would start a branch beside it (D7). From here to the write nothing waits.
+    if (!atTipFrom(from)) {
+      letGo(landed.state);
+      return NOT_AT_TIP;
+    }
     const { engine: live, request, state, details, fingerprint } = landed;
     const withdraw = live.adopt(from.parent, request, { state, details, fingerprint }, runTicket);
     const draft: FoldStepDraft = {
@@ -1599,6 +1637,10 @@ export function createFoldSession({
     ) {
       engine?.release(landed.state);
       return { status: 'stale' };
+    }
+    if (!atTipFrom({ parentId })) {
+      engine.release(landed.state);
+      return NOT_AT_TIP;
     }
     const { op, choices, fingerprint, summary, compound, rebase, adopt, batch } = landed;
     const details = foldStateDetailsOf({ summary, report: null, compound, rebase });
@@ -1918,6 +1960,8 @@ export function createFoldSession({
       try {
         const from = await foldableFrom();
         if ('status' in from) return from;
+        // From a load gone by, the commit finds it stale, as it always has.
+        if (from.loadId === input.loadId && !atTipFrom(from)) return NOT_AT_TIP;
         return await commit(from, op, choices);
       } finally {
         committing = false;

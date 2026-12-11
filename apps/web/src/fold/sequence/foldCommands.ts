@@ -23,6 +23,7 @@ import { trackFoldStepAdded } from '../../analytics/trackFold';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { TurnKind } from '../../lib/steps/turn';
+import { refuseFoldStep } from '../canvas/foldToolGate';
 import type { FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import {
   buildFoldActions,
@@ -34,7 +35,7 @@ import {
   type FoldKind,
   type FoldStateStatus,
 } from '../foldActions';
-import { foldAddedPlacement } from '../insert/foldInsertPlacement';
+import { foldAddedPlacement, foldRepeatsPartWay } from '../insert/foldInsertPlacement';
 import { FOLD_IO_ACTION_DEPS } from '../io/foldIoActions';
 import {
   FOLD_BLANK_SEQUENCE,
@@ -107,11 +108,14 @@ export function foldActionContext(
 ): FoldActionContext {
   const here = entries[at];
   const tip = entries[entries.length - 1];
+  const atTip = at === entries.length - 1;
   return {
     step: here?.id ? { id: here.id, followers: followerCount(document, here.id) } : null,
     state: actionStatus(here?.status ?? 'pending'),
     path: actionStatus(tip?.status ?? 'pending'),
-    atTip: at === entries.length - 1,
+    atTip,
+    repeatOffered:
+      atTip || foldRepeatsPartWay(entries.slice(1, at + 1).map((entry) => entry.node?.op)),
     readOnly,
     foldKind,
     stepCount: document.steps.length,
@@ -197,6 +201,8 @@ export function foldActionsAt(
       });
       // Counted as the step it adds, as the rail's and T's turn is: `command invoked` counted only the press.
       void session.commitStep(op).then((outcome) => {
+        // A redo put a step back after this one while the turn folded: nothing added, and said (D7).
+        if (outcome.status === 'not-at-tip') refuseFoldStep('not_insertable');
         if (outcome.status !== 'committed') return;
         if (op.kind === 'rotate')
           trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) }, placement);
