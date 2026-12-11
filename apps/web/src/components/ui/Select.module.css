@@ -87,6 +87,20 @@
   width: 16px;
 }
 
+/* A picture before an option's label (`thumbnail`), on the ground a step card's
+   well shows round its picture; what is drawn in it fills it. */
+.thumbnail {
+  display: grid;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
 /* A colour an option names, drawn as a dot before its label (`SelectSwatch`):
    in the list and, the option chosen, in the trigger. */
 .swatch {

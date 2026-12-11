@@ -13,6 +13,7 @@ import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPos
 import {
   isLockedStep,
   spreadFailedOf,
+  type DiagramCpRender,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
@@ -21,6 +22,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { LayerOrderReadoutReserved, LayerOrderRow } from '../paper/LayerOrderRow';
 import { LayerSpreadRows } from '../paper/LayerSpreadRows';
 import { DiagramAnchorRow } from './DiagramAnchorRow';
+import { DiagramCopyViewFromRow } from './DiagramCopyViewFromRow';
 import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
@@ -114,6 +116,19 @@ export function DiagramStepPose({
       }}
     />
   );
+  // Another step's view, after the rows that turn the picture and before those about its layers;
+  // held in Perspective, so turning it on below moves nothing. Pose's alone: never in `main`.
+  const copyViewRow = (render: DiagramCpRender, perspective: boolean) =>
+    !main &&
+    (render.mode === 'folded-3d' ||
+      render.mode === 'folded-flat' ||
+      render.mode === 'crease-pattern') && (
+      <DiagramCopyViewFromRow
+        key={step.id}
+        step={step}
+        target={perspective ? 'perspective' : render.mode}
+      />
+    );
 
   const { source } = step;
   if (source?.kind === 'upload') {
@@ -173,6 +188,7 @@ export function DiagramStepPose({
             side: render.side,
             turnOver: actions.find((action) => action.id === 'turn-over'),
           })}
+        {render.mode !== 'folded-3d' && copyViewRow(render, perspective)}
         {render.mode === 'folded-flat' && foldPose && (
           <>
             <LayerSpreadRows
@@ -197,6 +213,7 @@ export function DiagramStepPose({
               side: render.side,
               turnOver: actions.find((action) => action.id === 'turn-over'),
             })}
+            {copyViewRow(render, false)}
             {!main && foldPose && (
               <>
                 <LayerSpreadRows
@@ -234,6 +251,7 @@ export function DiagramStepPose({
         <StepRotation step={step} turn={turn} control={linkedPose.turn} preview={!main} />
       )}
       {side !== null && !perspective && sideRow({ side, turnOver })}
+      {copyViewRow(render, perspective)}
       {render.mode === 'folded-flat' && heldFace && !main && !perspective && (
         // The face its fold holds still: the same as Edit's, or one picked for this step alone (P6).
         // Hidden in Perspective, as Rotation and Side are: there the pose is the camera, which a pick would not start over.
