@@ -11,7 +11,12 @@
  *
  * Pure: no React, no store, no engine.
  */
-import type { FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldCollapseNewCrease,
+  FoldCollapseNewMark,
+  FoldCollapseTo,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import type { FoldLetter } from '../engine/foldEngineWire';
 
 /** How far apart, in sheet units, two points are one: the engine's `TOL`. */
@@ -278,11 +283,11 @@ export function newLinesWith(
  * letter each remembers, merged where they continue one another.
  */
 export function collapseNewLists(lines: readonly FoldCollapseNewLine[]): {
-  newCreases: { a: SheetPoint; b: SheetPoint; to: FoldLetter }[];
-  newMarks: { a: SheetPoint; b: SheetPoint; letter: FoldLetter }[];
+  newCreases: FoldCollapseNewCrease[];
+  newMarks: FoldCollapseNewMark[];
 } {
-  const newCreases: { a: SheetPoint; b: SheetPoint; to: FoldLetter }[] = [];
-  const newMarks: { a: SheetPoint; b: SheetPoint; letter: FoldLetter }[] = [];
+  const newCreases: FoldCollapseNewCrease[] = [];
+  const newMarks: FoldCollapseNewMark[] = [];
   for (const { a, b, to, letter } of mergeNewLines(lines)) {
     if (to === 'open') newMarks.push({ a, b, letter });
     else newCreases.push({ a, b, to });

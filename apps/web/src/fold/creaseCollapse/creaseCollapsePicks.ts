@@ -39,6 +39,7 @@ import {
   newLinesRelettered,
   newLinesWithout,
   overlapOn,
+  partOf,
   stretchAlong,
   stretchBoxesMeet,
   stretchesContinue,
@@ -288,14 +289,50 @@ function covered(pick: FoldCollapsePick, pieces: readonly FoldCollapsePiece[]): 
 }
 
 /**
+ * A pick cut back to the paper's pieces that lie wholly within it, joined:
+ * none of what is left ends partway along a piece, where nothing meets the
+ * crease and it could not fold. The pick itself when they cover it end to
+ * end; nothing when none lies within it.
+ */
+function wholePiecesOf(
+  pick: FoldCollapsePick,
+  pieces: readonly FoldCollapsePiece[]
+): readonly FoldCollapsePick[] {
+  const length = stretchLength(pick);
+  const along: (readonly [number, number])[] = [];
+  for (const piece of pieces) {
+    if (piece.line !== undefined || !picksPiece(pick, piece)) continue;
+    const on = stretchAlong(pick, stretchOf(piece));
+    if (on) along.push([Math.max(0, on[0]), Math.min(length, on[1])]);
+  }
+  const joined = intervalsJoined(along, SAME);
+  if (joined.length === 1 && joined[0]![0] <= SAME && joined[0]![1] >= length - SAME) return [pick];
+  return joined
+    .filter(([lo, hi]) => hi - lo > SAME)
+    .map(([lo, hi]) => {
+      const [a, b] = partOf(pick, lo, hi);
+      return { ...pick, a, b };
+    });
+}
+
+/**
  * The picks still standing on a state whose pieces are `pieces`: a pick the
- * paper's own pieces no longer cover end to end is let go. The same array
- * when none is.
+ * paper's own pieces no longer cover end to end is let go, and one that ends
+ * partway along a piece is cut back to the pieces wholly within it. That is
+ * what a new line taken away leaves: the crossing a pick was cut at is gone,
+ * and half a crease cannot fold — so the half set alone goes, and a pick
+ * over several pieces keeps those still whole. The same array when nothing
+ * changes.
  */
 export function picksOn(
   picks: readonly FoldCollapsePick[],
   pieces: readonly FoldCollapsePiece[]
 ): readonly FoldCollapsePick[] {
-  const kept = picks.filter((pick) => covered(pick, pieces));
-  return kept.length === picks.length ? picks : kept;
+  let changed = false;
+  const kept = picks.flatMap((pick) => {
+    const whole = covered(pick, pieces) ? wholePiecesOf(pick, pieces) : [];
+    if (whole.length !== 1 || whole[0] !== pick) changed = true;
+    return whole;
+  });
+  return changed ? kept : picks;
 }
