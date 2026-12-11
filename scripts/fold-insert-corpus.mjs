@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Insert across a corpus (`implementation-plans/fold-insert-step.md`,
- * "Corpus check (lane F)"): in every Fold sequence a precrease X, or a repeat
- * of precreases, is put in part way along the path on screen, every step
- * under it is folded again by
+ * "Corpus check (lane F)"): in every Fold sequence a precrease X, a repeat
+ * of precreases, or a valley or a mountain fold (D8) is put in part way
+ * along the path on screen, every step under it is folded again by
  * Insert's walk (`rebaseFoldSteps`), the document is written
  * (`insertFoldStep`), and the written document is replayed from scratch by
  * the app's replayer. The walk says, before anything is written, what that
@@ -27,11 +27,18 @@
  *   `segment_45_top`); and after each of them a repeat of precreases
  *   (`repeat`), which goes in part way as a precrease does (D7): the
  *   precrease on screen, or the last one before it, repeated across the
- *   first axis it prepares on, where there is one.
+ *   first axis it prepares on, where there is one;
+ * - at every position, after those, a real fold (D8): a valley and a
+ *   mountain fold through every layer along each whole line the precreases
+ *   run along there (`diag_valley` … `midH_mountain` on the sheet,
+ *   `line_0_valley` … `line_135_mountain` after a folded step). They run
+ *   last, and the summary reads them under a heading of their own, so the
+ *   precreases' and the repeats' lines read as they did before.
  *
  * Each precrease X is built as the Precrease tool builds it, a repeat as the
- * Repeat tool does (`fold/rebase/foldRebase.fixtures.ts`), and folded
- * through the walk's port before the walk runs. On the sheet the top flap is the whole sheet, its
+ * Repeat tool does, a valley or a mountain as its tool does along the same
+ * line (`fold/rebase/foldRebase.fixtures.ts`), and folded through the
+ * walk's port before the walk runs. On the sheet the top flap is the whole sheet, its
  * one flap, so the sheet's lines are creased through every layer only. A
  * position is skipped, and counted by reason, where Insert is not offered
  * (`append` at the path's tip, `locked` above a newer build's step), where
@@ -76,8 +83,12 @@
  *   for `choice_broken` `broken`, the engine's sub-cause (`brokenFields`);
  *   `mismatch`, what the walk predicted and what the replay said, where they
  *   part.
- * - `insert`: one insert. `status` (`walked`, `unbuilt`, `x_refused`,
- *   `walk_refused`) and `code`; `segments`, the creases and marks X made;
+ * - `insert`: one insert. `tool`, the kind of X (`precrease`, `repeat`,
+ *   `valley`, `mountain`, as a `node` and an insert's `error` row also say);
+ *   `status` (`walked`, `unbuilt`, `x_refused`, `walk_refused`) and `code`;
+ *   `ends`, what the session would do once the refold ended
+ *   (`foldInsertNext`: `clean`, `review`, `failed` with its `cause`, or
+ *   `blocked`); `segments`, the creases and marks X made;
  *   `nodes`; `report`, the review's (whether a path step newly broke and its
  *   code, how many path steps differ, a stop at an Import CP, the branches
  *   off the path that break or differ); `mismatches`, each with its step,
@@ -123,7 +134,12 @@ const WASM = 'apps/web/src/generated/oristudio-fold-wasm';
 /** The app modules a run calls. */
 const ENTRY = `
 export { rebaseFoldSteps } from './apps/web/src/fold/document/foldRebase';
-export { foldInsertTarget, insertFoldStep } from './apps/web/src/fold/document/foldSequenceEdits';
+export {
+  foldInsertTarget,
+  insertFoldStep,
+  replaceFoldSteps,
+} from './apps/web/src/fold/document/foldSequenceEdits';
+export { foldInsertNext } from './apps/web/src/fold/session/foldSessionInsert';
 export { createFoldReplayer } from './apps/web/src/fold/document/foldReplay';
 export { foldReaderActivePath, withFoldCursor } from './apps/web/src/fold/document/foldReaderState';
 export { canonicalJson } from './apps/web/src/fold/document/foldDigest';
@@ -137,9 +153,9 @@ export {
   foldInsertBridge,
   foldInsertMismatches,
   openedFoldSequences,
-  precreaseAcross,
-  precreaseThrough,
   repeatOfPrecreases,
+  stepAcross,
+  stepThrough,
 } from './apps/web/src/fold/rebase/foldRebase.fixtures';
 `;
 
@@ -172,6 +188,28 @@ export const FOLDED_VARIANTS = [
  * first axis it prepares on (`repeatOfPrecreases`).
  */
 export const REPEAT_VARIANT = 'repeat';
+
+/**
+ * The real folds X can be since every step that adds one goes in part way
+ * (`implementation-plans/fold-insert-step.md`, D8): a valley and a mountain
+ * fold through every layer, each along every whole line a precrease X runs
+ * along — the sheet's four and the four across a folded model — named with
+ * `_valley` and `_mountain`. A fold along a segment of a line is no step.
+ */
+export const FOLD_TOOLS = ['valley', 'mountain'];
+
+/** The real-fold Xs after a folded step: each whole line, through every layer, as each tool. */
+export const FOLDED_FOLD_VARIANTS = FOLD_TOOLS.flatMap((tool) =>
+  ACROSS.filter(({ extent }) => extent === 'whole').map((across) => ({
+    ...across,
+    variant: `${across.variant}_${tool}`,
+    seed: 'every-layer',
+    tool,
+  }))
+);
+
+/** What an insert does once its refold has ended, as the session decides it (`foldInsertNext`), by the summary's words. */
+const ENDS = { write: 'clean', review: 'review', fail: 'failed', block: 'blocked' };
 
 /** How the summary names each seed the variants after a folded step crease with. */
 const SEEDS = [
@@ -365,7 +403,13 @@ async function sequenceRows(app, wasm, { document, reader, readOnly }, emit) {
         try {
           await insertRows(app, bridge, { ...job, variant }, emit);
         } catch (error) {
-          emit({ kind: 'error', ...where, variant: variant.variant, ...failure(error) });
+          emit({
+            kind: 'error',
+            ...where,
+            variant: variant.variant,
+            tool: variant.tool,
+            ...failure(error),
+          });
         }
       }
     }
@@ -377,25 +421,45 @@ async function sequenceRows(app, wasm, { document, reader, readOnly }, emit) {
 }
 
 /**
- * The Xs at a position, each built on its parent when asked: after a folded
- * step, the precreases, then a repeat of precreases, where Repeat builds one.
+ * The Xs at a position, each built on its parent when asked, and the tool
+ * that builds it: on the sheet, the precreases, then the real folds along
+ * the same lines; after a folded step, the precreases, a repeat of
+ * precreases, where Repeat builds one, then the real folds. The real folds
+ * come last, so the others run as they did before there were any.
  */
 function variantsAt(app, { calls, flat }, { document, reader, old, where, parent }) {
-  if (where.position === 'sheet')
-    return sheetLines(calls.summary(parent).sheet).map(({ variant, through }) => ({
-      variant,
-      build: () =>
-        app.precreaseThrough(flat, parent, { after: null, through, seed: 'every-layer' }),
-    }));
+  if (where.position === 'sheet') {
+    const lines = sheetLines(calls.summary(parent).sheet);
+    const along = (tool, through) =>
+      app.stepThrough(flat, parent, { after: null, through, seed: 'every-layer' }, tool);
+    return [
+      ...lines.map(({ variant, through }) => ({
+        variant,
+        tool: 'precrease',
+        build: () => along('precrease', through),
+      })),
+      ...FOLD_TOOLS.flatMap((tool) =>
+        lines.map(({ variant, through }) => ({
+          variant: `${variant}_${tool}`,
+          tool,
+          build: () => along(tool, through),
+        }))
+      ),
+    ];
+  }
+  const across = ({ variant, degrees, extent, seed }, tool) => ({
+    variant,
+    tool,
+    build: () => app.stepAcross(flat, parent, { degrees, extent, seed }, tool),
+  });
   return [
-    ...FOLDED_VARIANTS.map(({ variant, degrees, extent, seed }) => ({
-      variant,
-      build: () => app.precreaseAcross(flat, parent, { degrees, extent, seed }),
-    })),
+    ...FOLDED_VARIANTS.map((variant) => across(variant, 'precrease')),
     {
       variant: REPEAT_VARIANT,
+      tool: 'repeat',
       build: () => app.repeatOfPrecreases(flat, { document, reader, old, after: where.after }),
     },
+    ...FOLDED_FOLD_VARIANTS.map((variant) => across(variant, variant.tool)),
   ];
 }
 
@@ -406,7 +470,7 @@ function variantsAt(app, { calls, flat }, { document, reader, old, where, parent
  */
 async function insertRows(app, { calls, flat, port }, job, emit) {
   const { document, reader, old, oldStates, steps, where, before, parent, variant } = job;
-  const head = { ...where, variant: variant.variant };
+  const head = { ...where, variant: variant.variant, tool: variant.tool };
   const built = variant.build();
   if (built.status !== 'built')
     return emit({ kind: 'insert', ...head, status: 'unbuilt', code: built.code });
@@ -415,6 +479,14 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
   const landed = await port.step(parent, x);
   if (!landed.landed)
     return emit({ kind: 'insert', ...head, status: 'x_refused', code: landed.code });
+  // What the session does once the refold has ended: whether Replace could write X decides
+  // whether a break fails the insert (D8).
+  const draft = { after: where.after, before, ...x, expect: landed.fingerprint };
+  const replaceable = app.replaceFoldSteps(document, draft, () => X) !== null;
+  const ends = (ended) => {
+    const next = app.foldInsertNext(ended, replaceable);
+    return { ends: ENDS[next.next], ...(next.next === 'fail' ? { cause: next.cause } : {}) };
+  };
 
   const probe = probed(app, port, flat);
   const started = performance.now();
@@ -446,6 +518,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       ...head,
       status: 'walk_refused',
       code: result.status === 'refused' ? result.code : result.status,
+      ...(result.status === 'refused' ? ends(result) : {}),
       segments: probe.segments(),
       ...stateCounts(calls, live, oldStates),
       ms,
@@ -504,6 +577,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
     kind: 'insert',
     ...head,
     status: 'walked',
+    ...ends(result),
     segments: probe.segments(),
     nodes: result.nodes.size,
     report: {
@@ -1043,15 +1117,38 @@ const FOLDED_GROUPS = [
   { label: 'a repeat of precreases', has: (variant) => variant === REPEAT_VARIANT },
 ];
 
-/** Every summary line, counts only: no file, path or step is named. */
+/**
+ * Every summary line, counts only: no file, path or step is named. The
+ * files, the sequences and what threw, over every row; then the lines a
+ * precrease X and a repeat X are read by, as before there were real folds
+ * to put in; then the real folds' own; then how the session would end every
+ * insert, by X's kind (D3, D8).
+ */
 export function summaryLines(rows, { files, found, seconds, jobs }) {
+  const of = (kind) => rows.filter((row) => row.kind === kind);
+  const sequences = new Set(
+    rows.filter((row) => row.sequence !== undefined).map((row) => `${row.file}\0${row.sequence}`)
+  );
+  const realFold = (row) => FOLD_TOOLS.includes(row.tool);
+  return [
+    `files: ${files} run of ${found} found; sequences ${sequences.size}, skipped whole ${counted(of('sequence'), (row) => row.skipped)}; errors ${counted(of('error'), (row) => (row.variant ? 'insert' : row.sequence !== undefined ? 'sequence' : 'file'))}`,
+    ...precreaseLines(rows.filter((row) => !realFold(row))),
+    ...realFoldLines(rows.filter(realFold)),
+    endsLine(of('insert')),
+    `time: ${seconds.toFixed(0)} s wall, ${jobs} jobs`,
+  ];
+}
+
+/**
+ * The lines a precrease X and a repeat X are read by: the rows of every
+ * other X left out, so a run reads as it did before there were real folds to
+ * put in. Every position skipped is counted here, as no X was built there.
+ */
+function precreaseLines(rows) {
   const of = (kind) => rows.filter((row) => row.kind === kind);
   const nodes = of('node');
   const inserts = of('insert');
   const walked = inserts.filter((row) => row.status === 'walked');
-  const sequences = new Set(
-    rows.filter((row) => row.sequence !== undefined).map((row) => `${row.file}\0${row.sequence}`)
-  );
   const shadowed = nodes.filter((node) => node.relative);
   /** The shadow beside the steps the walk judged one way: how many, how many it agrees with, and each disagreement by its two words and op kind. */
   const shadowOf = (judged) => {
@@ -1072,12 +1169,6 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
   const relative = shadowOf(shadowed.filter((node) => !judgedAbsolute(node)));
   const repeats = nodes.filter((node) => node.op === 'repeat');
   const folded = nodes.filter((node) => node.outcome !== 'inherited');
-  const mismatches = inserts.flatMap((row) =>
-    (row.mismatches ?? []).map((mismatch) => ({ ...mismatch, position: row.position }))
-  );
-  const balances = inserts.map(stateBalance);
-  const holding = balances.filter(({ held }) => held > 0);
-  const releasing = balances.filter(({ released }) => released > 0);
   const withStatus = (status) => inserts.filter((row) => row.status === status);
   const rebuilds = (steps) =>
     counted(
@@ -1090,7 +1181,6 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
   const firstLeg = nodes.filter((node) => node.firstLeg);
 
   return [
-    `files: ${files} run of ${found} found; sequences ${sequences.size}, skipped whole ${counted(of('sequence'), (row) => row.skipped)}; errors ${counted(of('error'), (row) => (row.variant ? 'insert' : row.sequence !== undefined ? 'sequence' : 'file'))}`,
     `inserts: ${walked.length} walked; positions skipped ${counted(of('skip'), (row) => row.reason)}; X not built ${counted(withStatus('unbuilt'), (row) => row.code)}; X refused ${counted(withStatus('x_refused'), (row) => row.code)}; walk refused ${counted(withStatus('walk_refused'), (row) => row.code)}`,
     `walked by position: ${listed(countBy(walked, (row) => row.position))}; by variant: ${listed(countBy(walked, (row) => row.variant))}`,
     `X's creases and marks, after the sheet: ${listed(
@@ -1165,10 +1255,87 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
       (node) => node.op
     )}`,
     `relative check ms: ${spread(shadowed.map((node) => node.relative.ms))}`,
-    `leaks: ${holding.length} inserts held ${holding.reduce((sum, { held }) => sum + held, 0)} states; ${releasing.length} inserts released ${releasing.reduce((sum, { released }) => sum + released, 0)} states they did not land`,
-    `mismatches: ${mismatches.length} in ${inserts.filter((row) => (row.mismatches?.length ?? 0) > 0).length} inserts; by op kind ${listed(countBy(mismatches, (m) => m.op))}; by position ${listed(countBy(mismatches, (m) => m.position))}; by what ${listed(countBy(mismatches, (m) => m.what))}`,
-    `time: ${seconds.toFixed(0)} s wall, ${jobs} jobs`,
+    leaksLine(inserts),
+    mismatchesLine(inserts),
   ];
+}
+
+/**
+ * The real folds' lines (D8): a valley and a mountain X through every layer
+ * along the lines a precrease X runs along, indented under their heading.
+ * Nothing where a run put none in.
+ */
+function realFoldLines(rows) {
+  const inserts = rows.filter((row) => row.kind === 'insert');
+  if (inserts.length === 0) return [];
+  const nodes = rows.filter((row) => row.kind === 'node');
+  const walked = inserts.filter((row) => row.status === 'walked');
+  const withStatus = (status) => inserts.filter((row) => row.status === status);
+  const folded = nodes.filter((node) => node.outcome !== 'inherited');
+  return [
+    `real folds, X a ${FOLD_TOOLS.join(' or a ')} fold through every layer along the same whole lines (_${FOLD_TOOLS.join(', _')}; every line above is the precreases' and the repeats' only):`,
+    `  inserts: ${walked.length} walked; X not built ${counted(withStatus('unbuilt'), (row) => row.code)}; X refused ${counted(withStatus('x_refused'), (row) => row.code)}; walk refused ${counted(withStatus('walk_refused'), (row) => row.code)}`,
+    `  walked by position: ${listed(countBy(walked, (row) => row.position))}; by variant: ${listed(countBy(walked, (row) => row.variant))}`,
+    `  steps under X: ${nodes.length}: ${outcomes(nodes)}; newly broken ${nodes.filter(newlyBroken).length}`,
+    ...countBy(nodes, (node) => node.op).map(
+      ([op, n]) => `    ${op} ${n}: ${outcomes(nodes.filter((node) => node.op === op))}`
+    ),
+    `  broken by: ${listed(
+      countBy(
+        nodes.filter((node) => node.outcome === 'broken'),
+        (node) => node.code
+      )
+    )}`,
+    `  steps over ${SLOW_MS} ms: ${counted(
+      folded.filter((node) => node.ms > SLOW_MS),
+      (node) => node.op
+    )}`,
+    `  ms per step, inherited left out: ${spread(folded.map((node) => node.ms))}`,
+    `  ${leaksLine(inserts)}`,
+    `  ${mismatchesLine(inserts)}`,
+  ];
+}
+
+/**
+ * How the session would end each insert once its refold had ended
+ * (`foldInsertNext`, D3, D8), by X's kind: written at once (`clean`), after
+ * its review (`review`), failed and asking whether to Replace (`failed`, by
+ * why), or not let in there (`blocked`). An insert whose X was not built or
+ * not landed has none.
+ */
+function endsLine(inserts) {
+  const kinds = ['precrease', 'repeat', ...FOLD_TOOLS]
+    .map((tool) => inserts.filter((row) => row.tool === tool && row.ends !== undefined))
+    .filter((these) => these.length > 0)
+    .map((these) => {
+      const failed = these.filter((row) => row.ends === 'failed');
+      const counts = Object.values(ENDS)
+        .map((end) => [end, these.filter((row) => row.ends === end).length])
+        .filter(([, n]) => n > 0)
+        .map(([end, n]) =>
+          end === 'failed'
+            ? `${end} ${n} (${listed(countBy(failed, (row) => row.cause))})`
+            : `${end} ${n}`
+        );
+      return `${these[0].tool} ${these.length}: ${counts.join(', ')}`;
+    });
+  return `inserts by X's kind, as the session would end them (D3, D8): ${kinds.length ? kinds.join('; ') : 'none'}`;
+}
+
+/** Inserts that held on to states, and those that let go of states they did not land. */
+function leaksLine(inserts) {
+  const balances = inserts.map(stateBalance);
+  const holding = balances.filter(({ held }) => held > 0);
+  const releasing = balances.filter(({ released }) => released > 0);
+  return `leaks: ${holding.length} inserts held ${holding.reduce((sum, { held }) => sum + held, 0)} states; ${releasing.length} inserts released ${releasing.reduce((sum, { released }) => sum + released, 0)} states they did not land`;
+}
+
+/** Every way the replay of a written document parted from the walk's word, counted. */
+function mismatchesLine(inserts) {
+  const mismatches = inserts.flatMap((row) =>
+    (row.mismatches ?? []).map((mismatch) => ({ ...mismatch, position: row.position }))
+  );
+  return `mismatches: ${mismatches.length} in ${inserts.filter((row) => (row.mismatches?.length ?? 0) > 0).length} inserts; by op kind ${listed(countBy(mismatches, (m) => m.op))}; by position ${listed(countBy(mismatches, (m) => m.position))}; by what ${listed(countBy(mismatches, (m) => m.what))}`;
 }
 
 if (!isMainThread) await runWorker(workerData);

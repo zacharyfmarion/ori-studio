@@ -61,11 +61,7 @@ import type { FoldSequenceWorkerApi } from '../../workers/foldSequenceWorker';
 import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldStateFingerprint } from '../document/foldDigest';
 import { foldReaderActivePath, type FoldReaderState } from '../document/foldReaderState';
-import {
-  foldInsertNeedsReview,
-  rebaseFoldSteps,
-  type FoldRebaseResult,
-} from '../document/foldRebase';
+import { rebaseFoldSteps, type FoldRebaseResult } from '../document/foldRebase';
 import {
   createFoldReplayer,
   type FoldReplayer,
@@ -121,6 +117,7 @@ import {
   createFoldInsertRun,
   FOLD_INSERT_IDLE,
   foldInsertHandOff,
+  foldInsertNext,
   type FoldInsertCancelCause,
   type FoldInsertedStep,
   type FoldInsertFailure,
@@ -1933,18 +1930,18 @@ export function createFoldSession({
       ...(choices ? { choices } : {}),
       expect: x.fingerprint,
     };
-    const replaceable = replaceFoldSteps(document, draft, () => x.id) !== null;
     const failing = (cause: FoldInsertFailureCause): FoldInsertFailure => ({
       cause,
       deletes: foldReplaceDeletes(document, activeChild, before),
     });
+    const next = foldInsertNext(result, replaceFoldSteps(document, draft, () => x.id) !== null);
+    if (next.next === 'block') {
+      // Not where the step on screen moved on (stale), nor where Replace could not write X either.
+      giveBack(x.state);
+      return { status: 'blocked', code: next.code };
+    }
     if (result.status === 'refused') {
       // The refold could not keep X there: the insert fails, and asks whether to Replace (D8).
-      // Not where the step on screen moved on (stale), nor where Replace could not write X either.
-      if (result.code !== 'insert_not_insertable' || !replaceable) {
-        giveBack(x.state);
-        return { status: 'blocked', code: result.code };
-      }
       const failure = failing('refused');
       // The walk let go of every state it landed: none of them is shown any more.
       showInsert({ ...underWay, nodes: new Map(), status: 'failed', failure });
@@ -1953,15 +1950,15 @@ export function createFoldSession({
       return replaced(live, from, x, draft, [], failure);
     }
 
-    if (result.report.path.broken && replaceable) {
+    if (next.next === 'fail') {
       // A step on the path no longer folds: the insert fails, and asks whether to Replace, or to
       // insert anyway, the steps before the break kept as they folded again (D8).
-      const failure = failing('broken');
+      const failure = failing(next.cause);
       showInsert({ ...underWay, status: 'failed', report: result.report, failure });
       const answer = await run.ask('failed', ['confirm', 'replace']);
       if (answer === 'cancel' || run.cancelled) return insertCancelled(run, result.owned, x.state);
       if (answer === 'replace') return replaced(live, from, x, draft, result.owned, failure);
-    } else if (foldInsertNeedsReview(result.report)) {
+    } else if (next.next === 'review') {
       // A change the folder would see beyond X is asked about first (D3).
       showInsert({ ...underWay, status: 'review', report: result.report });
       const answer = await run.ask('review', ['confirm']);

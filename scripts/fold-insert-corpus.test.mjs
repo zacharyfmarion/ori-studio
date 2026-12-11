@@ -16,6 +16,8 @@ import {
   brokenFields,
   chosenFiles,
   fileRows,
+  FOLD_TOOLS,
+  FOLDED_FOLD_VARIANTS,
   FOLDED_VARIANTS,
   insertPositions,
   inventory,
@@ -425,6 +427,143 @@ test("after a folded step X runs along each line and the segment through every l
       ['line_135_top', 135, 'whole', 'top-flap'],
       ['segment_45_top', 45, 'segment', 'top-flap'],
     ]
+  );
+});
+
+test('X is also a valley and a mountain fold through every layer along each whole line, named apart (D8)', () => {
+  assert.deepEqual(FOLD_TOOLS, ['valley', 'mountain']);
+  assert.deepEqual(
+    FOLDED_FOLD_VARIANTS.map(({ variant, degrees, extent, seed, tool }) => [
+      variant,
+      degrees,
+      extent,
+      seed,
+      tool,
+    ]),
+    [
+      ['line_0_valley', 0, 'whole', 'every-layer', 'valley'],
+      ['line_45_valley', 45, 'whole', 'every-layer', 'valley'],
+      ['line_90_valley', 90, 'whole', 'every-layer', 'valley'],
+      ['line_135_valley', 135, 'whole', 'every-layer', 'valley'],
+      ['line_0_mountain', 0, 'whole', 'every-layer', 'mountain'],
+      ['line_45_mountain', 45, 'whole', 'every-layer', 'mountain'],
+      ['line_90_mountain', 90, 'whole', 'every-layer', 'mountain'],
+      ['line_135_mountain', 135, 'whole', 'every-layer', 'mountain'],
+    ]
+  );
+});
+
+/** A real fold's row: `row` with X a `tool` fold along its line. */
+const asFold = (row, tool = 'valley') => ({ ...row, variant: `${row.variant}_${tool}`, tool });
+const META = { files: 1, found: 1, seconds: 1, jobs: 1 };
+
+test("a real fold's rows are read apart, under their heading: every line before it is the precreases' and the repeats' as it was (D8)", () => {
+  const brokeX = at({
+    kind: 'insert',
+    position: 'sheet',
+    variant: 'diag',
+    status: 'walked',
+    ends: 'failed',
+    cause: 'broken',
+    segments: 1,
+    nodes: 1,
+    report: { ...cleanReport, broken: true, brokenCode: 'nothing_stays' },
+    mismatches: [],
+    leak: 0,
+    ms: 2,
+  });
+  const broke = at({
+    kind: 'node',
+    position: 'sheet',
+    variant: 'diag',
+    step: 'secret-step-1',
+    op: 'valley',
+    outcome: 'broken',
+    before: 'ok',
+    code: 'nothing_stays',
+    placed: false,
+    ms: 250,
+    faces: 10,
+  });
+  const unbuilt = at({
+    kind: 'insert',
+    position: 'third',
+    variant: 'line_0',
+    status: 'unbuilt',
+    code: 'no_moving_side',
+  });
+  const folds = [asFold(brokeX), asFold(broke), asFold(unbuilt, 'mountain')];
+  const before = summaryLines(ROWS, META);
+  const lines = summaryLines([...ROWS, ...folds], META);
+  const heading = lines.findIndex((each) => each.startsWith('real folds'));
+  assert.ok(heading > 0);
+  assert.deepEqual(lines.slice(0, heading), before.slice(0, heading));
+  assert.deepEqual(lines.slice(heading, heading + 7), [
+    "real folds, X a valley or a mountain fold through every layer along the same whole lines (_valley, _mountain; every line above is the precreases' and the repeats' only):",
+    '  inserts: 1 walked; X not built 1 (no_moving_side 1); X refused 0; walk refused 0',
+    '  walked by position: sheet 1; by variant: diag_valley 1',
+    '  steps under X: 1: broken 1; newly broken 1',
+    '    valley 1: broken 1',
+    '  broken by: nothing_stays 1',
+    '  steps over 200 ms: 1 (valley 1)',
+  ]);
+  assert.equal(
+    lines[heading + 8],
+    '  leaks: 0 inserts held 0 states; 0 inserts released 0 states they did not land'
+  );
+  // None of them puts a name in the summary, and a run puts in no real fold: no heading.
+  for (const line of lines) assert.ok(!line.includes('secret'), line);
+  assert.ok(!before.some((each) => each.startsWith('real folds')));
+});
+
+test("a real fold's mismatch or leak fails the run, and is counted under its heading", () => {
+  const clean = ROWS.filter((row) => row.kind !== 'error' && !(row.mismatches?.length > 0));
+  const parted = asFold(ROWS[5]);
+  assert.equal(runFailed([...clean, parted]), true);
+  assert.equal(runFailed([...clean, asFold({ ...ROWS[2], leak: 1 })]), true);
+  const lines = summaryLines([...clean, parted], META);
+  assert.equal(
+    lines.find((each) => each.startsWith('  mismatches')),
+    '  mismatches: 1 in 1 inserts; by op kind squash 1; by position third 1; by what predicted 1'
+  );
+  assert.equal(
+    lines.find((each) => each.startsWith('mismatches')),
+    'mismatches: 0 in 0 inserts; by op kind none; by position none; by what none'
+  );
+});
+
+test("every insert's end is counted by X's kind, as the session would end it: at once, after its review, failed and why, or not let in (D3, D8)", () => {
+  const ended = (tool, ends, extra = {}) =>
+    at({
+      kind: 'insert',
+      position: 'third',
+      variant: 'line_0',
+      tool,
+      status: 'walked',
+      ends,
+      report: cleanReport,
+      mismatches: [],
+      leak: 0,
+      ms: 1,
+      ...extra,
+    });
+  const refused = (code) => ({ status: 'walk_refused', code });
+  const rows = [
+    ended('mountain', 'failed', { cause: 'broken' }),
+    ended('precrease', 'clean'),
+    ended('precrease', 'review'),
+    ended('precrease', 'failed', { cause: 'broken' }),
+    ended('precrease', 'failed', { cause: 'refused', ...refused('insert_not_insertable') }),
+    ended('repeat', 'blocked', refused('insert_target_moved')),
+    at({ kind: 'insert', position: 'third', variant: 'line_0', tool: 'valley', status: 'unbuilt' }),
+  ];
+  assert.equal(
+    summaryLines(rows, META).find((each) => each.startsWith("inserts by X's kind")),
+    "inserts by X's kind, as the session would end them (D3, D8): precrease 4: clean 1, review 1, failed 2 (broken 1, refused 1); repeat 1: blocked 1; mountain 1: failed 1 (broken 1)"
+  );
+  assert.equal(
+    summaryLines(ROWS, META).find((each) => each.startsWith("inserts by X's kind")),
+    "inserts by X's kind, as the session would end them (D3, D8): none"
   );
 });
 

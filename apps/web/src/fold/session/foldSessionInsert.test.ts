@@ -24,7 +24,8 @@ import type {
   FoldRepeatOp,
   FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
-import { setFoldStepNote } from '../document/foldSequenceEdits';
+import type { FoldRebaseReport } from '../document/foldRebase';
+import { setFoldStepNote, type FoldInsertRefusalCode } from '../document/foldSequenceEdits';
 import { createFoldSession, type FoldLandedStep, type FoldSession } from './foldSession';
 import {
   fakeFoldEngine,
@@ -39,6 +40,7 @@ import {
 import {
   createFoldInsertGate,
   createFoldInsertRun,
+  foldInsertNext,
   type FoldInsertProgress,
 } from './foldSessionInsert';
 import type { FoldSessionSnapshot } from './foldSessionState';
@@ -1275,5 +1277,40 @@ describe('the insert gate and run', () => {
     expect(refused.cancel('user')).toBe(true);
     await expect(answer).resolves.toBe('cancel');
     expect(refused).toMatchObject({ cancelled: 'user', during: 'failed' });
+  });
+});
+
+describe('foldInsertNext: what an insert does once its refold has ended (D3, D8)', () => {
+  const report = (path: Partial<FoldRebaseReport['path']> = {}): FoldRebaseReport => ({
+    path: { broken: null, differs: [], stopsAt: null, ...path },
+    offPath: { brokenBranches: 0, differsBranches: 0 },
+    total: 2,
+  });
+  const done = (found = report()) => ({ status: 'done' as const, report: found });
+  const broken = report({ broken: { id: 'c', code: 'layer_order', after: 1 } });
+
+  it('writes a clean refold at once, and asks about any change first', () => {
+    expect(foldInsertNext(done(), true)).toEqual({ next: 'write' });
+    expect(foldInsertNext(done(report({ differs: ['c'] })), true)).toEqual({ next: 'review' });
+    expect(foldInsertNext(done(report({ stopsAt: 'c' })), false)).toEqual({ next: 'review' });
+  });
+
+  it('fails where a step on the path breaks and Replace can write the step; else asks in the review', () => {
+    expect(foldInsertNext(done(broken), true)).toEqual({ next: 'fail', cause: 'broken' });
+    expect(foldInsertNext(done(broken), false)).toEqual({ next: 'review' });
+  });
+
+  it('fails a refold that could not keep the step where Replace can write it, and blocks any other refusal', () => {
+    const refused = (code: FoldInsertRefusalCode) => ({ status: 'refused' as const, code });
+    expect(foldInsertNext(refused('insert_not_insertable'), true)).toEqual({
+      next: 'fail',
+      cause: 'refused',
+    });
+    expect(foldInsertNext(refused('insert_not_insertable'), false)).toEqual({
+      next: 'block',
+      code: 'insert_not_insertable',
+    });
+    for (const code of ['insert_target_moved', 'insert_locked_later'] as const)
+      expect(foldInsertNext(refused(code), true)).toEqual({ next: 'block', code });
   });
 });

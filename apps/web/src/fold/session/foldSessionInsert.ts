@@ -9,7 +9,11 @@
  */
 import type { WasmErrorEnvelope } from '../../engine/types';
 import type { FoldStateFingerprint } from '../document/foldDigest';
-import type { FoldRebaseNode, FoldRebaseReport } from '../document/foldRebase';
+import {
+  foldInsertNeedsReview,
+  type FoldRebaseNode,
+  type FoldRebaseReport,
+} from '../document/foldRebase';
 import {
   isLockedStep,
   type FoldChoices,
@@ -59,6 +63,41 @@ export interface FoldInsertFailure {
   readonly cause: FoldInsertFailureCause;
   /** What Replace deletes: the path's steps from `before` to its tip, and the branches that leave them. */
   readonly deletes: FoldReplaceDeletes;
+}
+
+/**
+ * What an insert does once its refold has ended (D3, D8): writes X at once
+ * (`write`); asks first about what the later steps do differently
+ * (`review`); fails, and asks whether to Replace (`fail`, and why); or
+ * cannot go in there at all (`block`, the walk's code) — the step on screen
+ * moved on, or a newer build's step is under it, or Replace could not write
+ * X either.
+ */
+export type FoldInsertNext =
+  | { readonly next: 'write' | 'review' }
+  | { readonly next: 'fail'; readonly cause: FoldInsertFailureCause }
+  | { readonly next: 'block'; readonly code: FoldInsertRefusalCode };
+
+/**
+ * {@link FoldInsertNext} for a refold that ended so: done with its report,
+ * or refused with its code. `replaceable`: whether Replace could write X in
+ * place of the steps after the step on screen (`replaceFoldSteps`). A step on
+ * the path that no longer folds fails the insert only where Replace is there
+ * to offer; anywhere else it is asked about in the review.
+ */
+export function foldInsertNext(
+  ended:
+    | { readonly status: 'done'; readonly report: FoldRebaseReport }
+    | { readonly status: 'refused'; readonly code: FoldInsertRefusalCode },
+  replaceable: boolean
+): FoldInsertNext {
+  if (ended.status === 'refused') {
+    return ended.code === 'insert_not_insertable' && replaceable
+      ? { next: 'fail', cause: 'refused' }
+      : { next: 'block', code: ended.code };
+  }
+  if (ended.report.path.broken !== null && replaceable) return { next: 'fail', cause: 'broken' };
+  return { next: foldInsertNeedsReview(ended.report) ? 'review' : 'write' };
 }
 
 /**
