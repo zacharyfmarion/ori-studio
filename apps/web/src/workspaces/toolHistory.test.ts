@@ -34,6 +34,23 @@ describe("a tool's own Undo and Redo", () => {
     expect(toolHistoryAnswer('fold', 'undo')).toBe('pass');
   });
 
+  it('tells the tool when it passes, before the document steps, and not when it runs or holds', () => {
+    const passed = vi.fn();
+    let answer: ToolHistoryAnswer = 'run';
+    const unregister = registerToolHistory('fold', { answer: () => answer, run: vi.fn(), passed });
+    try {
+      expect(runToolHistory('fold', 'undo')).toBe(true);
+      answer = 'hold';
+      expect(runToolHistory('fold', 'redo')).toBe(true);
+      expect(passed).not.toHaveBeenCalled();
+      answer = 'pass';
+      expect(runToolHistory('fold', 'undo')).toBe(false);
+      expect(passed).toHaveBeenCalledExactlyOnceWith('undo');
+    } finally {
+      unregister();
+    }
+  });
+
   it('asks the latest registered, and the one before it once that one goes', () => {
     const first = registerToolHistory('fold', { answer: () => 'hold', run: vi.fn() });
     const second = registerToolHistory('fold', { answer: () => 'run', run: vi.fn() });

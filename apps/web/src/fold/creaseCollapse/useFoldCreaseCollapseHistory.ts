@@ -25,6 +25,11 @@ export function useFoldCreaseCollapseHistory(tools: FoldTools): void {
         if (verb === 'undo') tools.undoCollapse();
         else tools.redoCollapse();
       },
+      // The document steps back past Collapse's first edit: what Collapse
+      // could redo is older than that step, so Redo is the document's again.
+      passed: (verb) => {
+        if (verb === 'undo') tools.forgetCollapseRedo();
+      },
     });
     let said = answers();
     const unsubscribe = tools.store.subscribe(() => {

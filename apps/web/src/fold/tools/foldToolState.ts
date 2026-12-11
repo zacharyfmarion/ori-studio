@@ -961,6 +961,12 @@ export interface FoldTools {
   undoCollapse(): boolean;
   /** Collapse's own Redo. Whether there was a step. */
   redoCollapse(): boolean;
+  /**
+   * The document's Undo ran past Collapse's first edit (`workspaces/toolHistory.ts`,
+   * `passed`): the edits Collapse could still redo come before the step it
+   * took back, so they go, and Redo reaches the document again.
+   */
+  forgetCollapseRedo(): void;
 }
 
 /**
@@ -1736,6 +1742,14 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         true
       );
       return true;
+    },
+
+    forgetCollapseRedo() {
+      set((state) =>
+        state.collapseHistory.redo.length === 0
+          ? state
+          : { ...state, collapseHistory: { ...state.collapseHistory, redo: [] } }
+      );
     },
   };
   return api;

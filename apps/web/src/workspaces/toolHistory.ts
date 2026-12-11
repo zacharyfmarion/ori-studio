@@ -27,6 +27,15 @@ export type ToolHistoryAnswer = 'run' | 'hold' | 'pass';
 export interface ToolHistory {
   answer(verb: ToolHistoryVerb): ToolHistoryAnswer;
   run(verb: ToolHistoryVerb): void;
+  /**
+   * The tool passed `verb` and the document is about to take it. A tool
+   * keeping steps for its own Redo forgets them on a passed Undo: the
+   * document's step back now comes after them, so Redo must reach the
+   * document first, and a replay of the tool's would put its work back in
+   * the document's place. Only an Undo the document can take gets here
+   * (`commands/menuActions.ts` runs no disabled action).
+   */
+  passed?(verb: ToolHistoryVerb): void;
 }
 
 /** Each context's histories, the latest registered last: the one asked. */
@@ -62,12 +71,14 @@ export function toolHistoryAnswer(
 
 /**
  * Undo or Redo through the tool registered for `context`: whether the tool
- * took it — ran it, or held it — so the document's must not run.
+ * took it — ran it, or held it — so the document's must not run. A tool that
+ * passes is told so (`ToolHistory.passed`) before the document steps.
  */
 export function runToolHistory(context: EditingContext, verb: ToolHistoryVerb): boolean {
   const history = histories.get(context)?.at(-1);
   const answer = history?.answer(verb) ?? 'pass';
   if (answer === 'run') history?.run(verb);
+  else if (answer === 'pass') history?.passed?.(verb);
   return answer !== 'pass';
 }
 
