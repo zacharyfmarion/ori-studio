@@ -162,9 +162,11 @@ export function useFoldUnfoldTool(
     setBusy(true);
     // At the path's tip it is appended; anywhere else it goes in before the next step, the
     // steps after it folding again on top of it (D8), read before the commit moves the cursor.
+    // The tools are held meanwhile: a change that reaches them stops the insert.
     const placement = foldAddedPlacement(now);
     void addFoldStep(foldAddSession(session, foldSession().store), op, undefined, {
       placement,
+      tools: foldTools().store,
     }).then(
       (added) => {
         committing.current = false;

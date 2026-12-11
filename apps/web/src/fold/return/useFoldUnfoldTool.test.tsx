@@ -144,9 +144,11 @@ afterEach(() => {
 });
 
 /** Unfold to step in hand on `cursor`, its step landed: its commit, run until it has added the step or not. */
-async function commitOn(cursor: 'b' | 'c'): Promise<FoldSessionSurface> {
+async function commitOn(
+  cursor: 'b' | 'c',
+  session: FoldSessionSurface = surfaceOn(cursor)
+): Promise<FoldSessionSurface> {
   app.store = createStore(() => snapshotOn(cursor)) as StoreApi<unknown>;
-  const session = surfaceOn(cursor);
   const tools = { ...FOLD_TOOL_INITIAL, tool: 'unfold-to' as const };
   await act(async () => root.render(<Probe session={session} tools={tools} />));
   expect(seen?.step?.op).toEqual(unfoldFrom(cursor));
@@ -173,5 +175,25 @@ describe('Unfold to step’s commit', () => {
     expect(tracked.added).toHaveBeenCalledExactlyOnceWith('unfold_to', undefined, 'insert');
     // Added, the tool is put down.
     expect(foldTools().store.getState().tool).not.toBe('unfold-to');
+  });
+
+  it('holds the tools while its insert runs: a tool picked past it stops the insert, which asks in no other tool’s window (D8)', async () => {
+    const session = surfaceOn('b');
+    let finish: (outcome: FoldInsertOutcome) => void = () => undefined;
+    vi.mocked(session.insertStep).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    await commitOn('b', session);
+    expect(session.insertStep).toHaveBeenCalledOnce();
+    expect(session.cancelInsert).not.toHaveBeenCalled();
+
+    // A tool taken from the rail or a menu, past the verbs, while the insert asks.
+    act(() => foldTools().selectTool('valley'));
+    expect(session.cancelInsert).toHaveBeenCalledOnce();
+    await act(async () => finish({ status: 'cancelled', by: 'user', during: 'review' }));
+    expect(tracked.added).not.toHaveBeenCalled();
   });
 });

@@ -1416,6 +1416,62 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
     expect(info).not.toHaveBeenCalled();
   });
 
+  it('holds the tools while the 3D Rotate’s turn goes in part way: a tool picked past the verbs stops the insert, which asks in no other tool’s window', async () => {
+    const surface = session(vi.fn<FoldSessionSurface['commitStep']>());
+    let answer: (outcome: FoldInsertOutcome) => void = () => undefined;
+    vi.mocked(surface.insertStep).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const tools = createFoldTools();
+    act(() => tools.selectTool('rotate'));
+    const op: FoldRotate3dOp = {
+      kind: 'rotate-3d',
+      turn: { frontBack: 30, leftRight: 0, spin: 0 },
+    };
+    let added: Promise<void> = Promise.resolve();
+    const rings: FoldTurnVerbs = {
+      setUpright: vi.fn(() => true),
+      cancel: vi.fn(() => false),
+      apply: vi.fn(
+        (add: (turn: FoldRotate3dOp) => Promise<{ status: string }>, putDown: () => void) => {
+          added = add(op).then((outcome) => {
+            if (outcome.status === 'added') putDown();
+          });
+          return true;
+        }
+      ),
+    };
+    const unregister = registerFoldTurnVerbs(rings);
+    try {
+      on('a');
+      act(() =>
+        root.render(
+          <Harness session={surface} tools={tools} view={ON_3D} preview={preview({ step: null })} />
+        )
+      );
+      const putDown = vi.spyOn(tools, 'putDown');
+      act(() => void bound!.verbs.commit());
+      expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(op, undefined);
+      expect(surface.cancelInsert).not.toHaveBeenCalled();
+
+      // Another tool from the rail, or a menu, while the turn goes in.
+      act(() => tools.selectTool('valley'));
+      expect(surface.cancelInsert).toHaveBeenCalledOnce();
+      await act(async () => {
+        answer({ status: 'cancelled', by: 'user', during: 'refolding' });
+        await added;
+      });
+      // Nothing added, so the turn never put Rotate down: the tool picked stays in hand.
+      expect(putDown).not.toHaveBeenCalled();
+      expect(tools.store.getState().tool).toBe('valley');
+    } finally {
+      unregister();
+    }
+  });
+
   it('puts a step in before the next one where a step came after the step on screen while it folded — a redo', async () => {
     const info = vi.spyOn(toast, 'info');
     tracked.added.mockClear();

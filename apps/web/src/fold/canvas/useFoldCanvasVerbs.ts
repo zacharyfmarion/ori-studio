@@ -1728,6 +1728,8 @@ export function useFoldCanvasVerbs(
               (op) =>
                 addFoldStep(adding(), op, undefined, {
                   placement: foldAddedPlacement(foldSession().store.getState()),
+                  // Held while it goes in, as every tool's commit holds them (D8).
+                  tools: tools.store,
                 }),
               () => {
                 tools.putDown();
