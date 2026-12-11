@@ -124,16 +124,16 @@
     "deleteStepConfirm": "Supprimer",
     "deleteStepMessage": "Son image et son instruction seront supprimées avec elle. Vous pourrez annuler.",
     "deleteStepsMessage": "Leurs images et leurs instructions seront supprimées avec elles. Vous pourrez annuler.",
-    "deleteStepsTitle": "Supprimer {{total}} étapes ?",
-    "deleteStepTitle": "Supprimer l’étape {{number}} ?",
+    "deleteStepsTitle": "Supprimer {{total}} étapes\u00a0?",
+    "deleteStepTitle": "Supprimer l’étape {{number}}\u00a0?",
     "exportPictureTitle": "Exporter l’image",
-    "makeRotateTitle": "Faire de l’étape {{number}} une rotation ?",
+    "makeRotateTitle": "Faire de l’étape {{number}} une rotation\u00a0?",
     "makeTurnConfirm": "Convertir",
-    "makeTurnMessage": "Un mouvement n’a ni instruction ni marques : celles de l’étape disparaissent. Vous pourrez annuler.",
-    "makeTurnOverTitle": "Faire de l’étape {{number}} un retournement ?",
+    "makeTurnMessage": "Un mouvement n’a ni instruction ni marques\u00a0: celles de l’étape disparaissent. Vous pourrez annuler.",
+    "makeTurnOverTitle": "Faire de l’étape {{number}} un retournement\u00a0?",
     "refreshAllConfirm": "Actualiser",
     "refreshAllMessage": "Les actualiser est une modification que vous pouvez annuler, mais ce que vous avez annulé avant ne pourra plus être rétabli.",
-    "refreshAllTitle": "Actualiser {{total}} étapes ?",
+    "refreshAllTitle": "Actualiser {{total}} étapes\u00a0?",
     "replacePictureTitle": "Remplacer l’image",
     "titleBlockPatternTitle": "Importer un patron de plis",
     "uploadPicturesTitle": "Importer des images",
@@ -227,9 +227,9 @@
     "title": "Exporter le diagramme",
     "transparent": "Fond transparent",
     "turnsAndArrowsLeftOut": "Les mouvements et les flèches d’agrandissement ne s’impriment que sur les pages ; les fichiers d’étape les omettent.",
-    "turnsLeftOut_one": "Le mouvement entre deux étapes s’imprime sur les pages ; les fichiers d’étape l’omettent.",
-    "turnsLeftOut_many": "Les {{count}} mouvements entre étapes s’impriment sur les pages ; les fichiers d’étape les omettent.",
-    "turnsLeftOut_other": "Les {{count}} mouvements entre étapes s’impriment sur les pages ; les fichiers d’étape les omettent.",
+    "turnsLeftOut_one": "Le mouvement entre deux étapes s’imprime sur les pages\u00a0; les fichiers d’étape l’omettent.",
+    "turnsLeftOut_many": "Les {{count}} mouvements entre étapes s’impriment sur les pages\u00a0; les fichiers d’étape les omettent.",
+    "turnsLeftOut_other": "Les {{count}} mouvements entre étapes s’impriment sur les pages\u00a0; les fichiers d’étape les omettent.",
     "unfitPage": "La page {{pages}} ne peut pas contenir ses étapes, même à la plus petite taille, et s’imprime au-delà de ses marges.",
     "unfitPages": "Les pages {{pages}} ne peuvent pas contenir leurs étapes, même à la plus petite taille, et s’impriment au-delà de leurs marges.",
     "width": "Largeur",
@@ -413,7 +413,7 @@
         "title": "CP source indisponible"
       },
       "noState": {
-        "text": "L’étape affichée n’a pas d’état plié : rien ne peut être ajouté après. Allez à une étape qui se plie.",
+        "text": "L’étape affichée n’a pas d’état plié\u00a0: rien ne peut être ajouté après. Allez à une étape qui se plie.",
         "title": "Cette étape ne se plie pas"
       },
       "notFlat": {
@@ -429,11 +429,11 @@
         "title": "Plus d’un ordre des couches"
       },
       "outline": {
-        "text": "Le bord du patron n’est pas un contour fermé autour du papier : il n’y a pas de feuille à plier.",
+        "text": "Le bord du patron n’est pas un contour fermé autour du papier\u00a0: il n’y a pas de feuille à plier.",
         "title": "Aucune feuille trouvée"
       },
       "readOnly": {
-        "text": "Créée avec une version plus récente d’Ori Studio : cette séquence s’ouvre en lecture seule.",
+        "text": "Créée avec une version plus récente d’Ori Studio\u00a0: cette séquence s’ouvre en lecture seule.",
         "title": "Séquence en lecture seule"
       },
       "severalPartWay": {
@@ -495,8 +495,8 @@
   },
   "foldWarning": {
     "dontShowAgain": "Ne plus afficher",
-    "message": "Des erreurs de pliabilité à plat ont été détectées. Continuer le pliage ?",
-    "spatialMessage": "Des erreurs ont été détectées dans la façon dont ces plis se plient. Continuer le pliage ?",
+    "message": "Des erreurs de pliabilité à plat ont été détectées. Continuer le pliage\u00a0?",
+    "spatialMessage": "Des erreurs ont été détectées dans la façon dont ces plis se plient. Continuer le pliage\u00a0?",
     "title": "Avertissement"
   },
   "help": {
@@ -853,14 +853,14 @@
   "paperExport": {
     "background": "Arrière-plan",
     "confirmZip": "Exporter les {{format}} en ZIP",
-    "empty": "Rien à exporter : la vue ne montre aucun papier.",
+    "empty": "Rien à exporter\u00a0: la vue ne montre aucun papier.",
     "exporting": "Exportation…",
     "exportingPages": "Exportation {{done}} sur {{total}}…",
     "exportObj": "Exporter en OBJ",
     "exportStyle": "Style d'exportation · {{style}}",
     "figureMm": "Taille de la figure",
     "figureSizeHint": "La figure mesure cette taille sur son côté le plus long. Les traits gardent leur épaisseur.",
-    "fixedHint": "Ce modèle est exporté tel qu'il a été enregistré : son style et sa page sont ceux avec lesquels il a été dessiné. Repliez-le pour l'exporter dans le style, à la taille et sur la page de votre choix.",
+    "fixedHint": "Ce modèle est exporté tel qu'il a été enregistré\u00a0: son style et sa page sont ceux avec lesquels il a été dessiné. Repliez-le pour l'exporter dans le style, à la taille et sur la page de votre choix.",
     "format": "Format",
     "hiddenFacesDropped_one": "{{count}} face cachée omise",
     "hiddenFacesDropped_many": "{{count}} faces cachées omises",
@@ -902,10 +902,10 @@
       "valleyDiagramCreases": "crayon des plis vallée du diagramme",
       "valleyFolds": "crayon des plis vallée"
     },
-    "pinsHint": "Garde ses propres réglages : {{fields}}, quel que soit le style choisi.",
-    "pngTooLarge": "Trop grand pour être exporté en PNG : {{width}} × {{height}} px. Réduisez la résolution ou la taille de feuille.",
+    "pinsHint": "Garde ses propres réglages\u00a0: {{fields}}, quel que soit le style choisi.",
+    "pngTooLarge": "Trop grand pour être exporté en PNG\u00a0: {{width}} × {{height}} px. Réduisez la résolution ou la taille de feuille.",
     "preparing": "Préparation de l'aperçu…",
-    "previewFailed": "Impossible de dessiner l'aperçu : {{message}}",
+    "previewFailed": "Impossible de dessiner l'aperçu\u00a0: {{message}}",
     "previousPage": "Étape précédente",
     "referenceLines": "Lignes de référence",
     "referenceLinesHint": "Les lignes sur lesquelles une étape s’aligne.",
@@ -914,7 +914,7 @@
     "resolutionDpi": "{{dpi}} dpi",
     "resolutionDpiField": "Résolution en dpi",
     "resolutionScale": "{{scale}}× · {{dpi}} dpi",
-    "saveFailed": "Impossible d'exporter : {{message}}",
+    "saveFailed": "Impossible d'exporter\u00a0: {{message}}",
     "scope": "Étapes",
     "scopeAll": "Toutes les étapes",
     "scopeThis": "Cette étape",
@@ -923,7 +923,7 @@
     "size": "Taille",
     "sizeKb": "{{size}} KB",
     "sizeMb": "{{size}} MB",
-    "storedSceneHint": "Ombré comme lors du pliage : repliez-le pour l'éclairer dans un autre style.",
+    "storedSceneHint": "Ombré comme lors du pliage\u00a0: repliez-le pour l'éclairer dans un autre style.",
     "style": "Style",
     "titleAllSteps": "Exporter toutes les étapes",
     "titleFoldedFigure": "Exporter {{title}}",
@@ -1034,7 +1034,7 @@
       "front": "Recto",
       "importTitle": "Importer un style de papier",
       "light": {
-        "disc": "Direction de la lumière : azimut {{azimuth}}, élévation {{elevation}}",
+        "disc": "Direction de la lumière\u00a0: azimut {{azimuth}}, élévation {{elevation}}",
         "discHint": "Faites glisser le reflet. Le centre pointe droit vers le papier."
       },
       "lightAzimuth": "Azimut",
@@ -1217,7 +1217,7 @@
       "resetMessage": "Restaurer la disposition par défaut de l'espace de travail actuel ?",
       "resetTitle": "Réinitialiser la disposition de l'espace de travail",
       "snapRadius": "Rayon d'aimantation",
-      "snapRadiusHint": "À quelle distance le pointeur doit arriver d'un sommet, d'un pli ou d'un point de grille pour s'y aimanter, en unités de papier : le papier fait 400 de large, c'est donc le même nombre que dans Oriedita.",
+      "snapRadiusHint": "À quelle distance le pointeur doit arriver d'un sommet, d'un pli ou d'un point de grille pour s'y aimanter, en unités de papier\u00a0: le papier fait 400 de large, c'est donc le même nombre que dans Oriedita.",
       "wheelGestureHint": "Le pincement et Cmd/Ctrl+défilement zooment toujours, quel que soit votre choix.",
       "wheelPans": "Le défilement déplace, le pincement zoome",
       "wheelZooms": "Le défilement zoome"
