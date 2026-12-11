@@ -5,8 +5,9 @@
  * (`scripts/fold-insert-corpus.mjs`, which bundles this module): a project
  * opened as the app opens it, the engine and the port the walk and a replay
  * drive over it, where X goes, X built as the Precrease tool builds it on a
- * flat state — or as Repeat builds a repeat of precreases part way — and
- * every way the replay of the written document parts from the walk's word.
+ * flat state — or as the Valley and Mountain tools fold along the same line,
+ * or as Repeat builds a repeat of precreases part way — and every way the
+ * replay of the written document parts from the walk's word.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -146,11 +147,18 @@ export interface FoldInsertAcross {
 }
 
 /**
- * A precrease as the Precrease tool builds it, or what stopped the tool: a
- * line that misses the paper, a section or a segment it could not take, or
- * the step builder's own answer.
+ * The tool X is built with (`implementation-plans/fold-insert-step.md`, D8):
+ * the Precrease tool's valley precrease, or a valley or a mountain fold —
+ * every one of them goes in part way.
  */
-export type FoldPrecreaseBuild =
+export type FoldInsertTool = 'precrease' | 'valley' | 'mountain';
+
+/**
+ * A step as its tool builds it, or what stopped the tool: a line that misses
+ * the paper, a section or a segment it could not take, or the step builder's
+ * own answer.
+ */
+export type FoldInsertBuild =
   { status: 'built'; op: FoldOp; choices?: FoldChoices } | { status: 'unbuilt'; code: string };
 
 /** X as the Precrease tool builds it on a flat state: two clicks along the line, a whole-line precrease. */
@@ -159,7 +167,17 @@ export function flatPrecrease(
   state: number,
   at: FoldInsertAt
 ): { op: FoldOp; choices?: FoldChoices } {
-  const built = precreaseThrough(engine, state, at);
+  return flatStep(engine, state, at, 'precrease');
+}
+
+/** X as `tool` builds it on a flat state, two clicks along the line: a whole-line precrease, or a fold along it. */
+export function flatStep(
+  engine: FlatFoldEngineCalls,
+  state: number,
+  at: FoldInsertAt,
+  tool: FoldInsertTool
+): { op: FoldOp; choices?: FoldChoices } {
+  const built = stepThrough(engine, state, at, tool);
   if (built.status !== 'built') throw new Error(`not built: ${built.code}`);
   return { op: built.op, ...(built.choices ? { choices: built.choices } : {}) };
 }
@@ -168,22 +186,47 @@ export function flatPrecrease(
 export function precreaseThrough(
   engine: FlatFoldEngineCalls,
   state: number,
-  { through, seed }: FoldInsertAt
-): FoldPrecreaseBuild {
+  at: FoldInsertAt
+): FoldInsertBuild {
+  return stepThrough(engine, state, at, 'precrease');
+}
+
+/** {@link flatStep}, with what stopped the tool where it builds none. */
+export function stepThrough(
+  engine: FlatFoldEngineCalls,
+  state: number,
+  { through, seed }: FoldInsertAt,
+  tool: FoldInsertTool
+): FoldInsertBuild {
   const scene = engine.scene(state);
   const index = foldPickIndex(scene, engine.landmarks(state, []), []);
   const [p, q] = through.map((sheet) => sheetToScene(scene, sheet));
   const line = p && q && lineThrough(p, q);
   if (!line) return unbuilt('line_misses_paper');
-  return precreaseAlong(engine, state, index, line, seed, 'whole');
+  return stepAlong(engine, state, index, line, seed, 'whole', tool);
 }
 
 /** X along a line across a folded model ({@link FoldInsertAcross}), as the Precrease tool builds it on a flat state. */
 export function precreaseAcross(
   engine: FlatFoldEngineCalls,
   state: number,
-  { degrees, extent, seed }: FoldInsertAcross
-): FoldPrecreaseBuild {
+  across: FoldInsertAcross
+): FoldInsertBuild {
+  return stepAcross(engine, state, across, 'precrease');
+}
+
+/**
+ * X along a line across a folded model, as `tool` builds it on a flat state.
+ * Only a precrease takes a segment of the line: a fold along a segment is
+ * not built (`no_segment`).
+ */
+export function stepAcross(
+  engine: FlatFoldEngineCalls,
+  state: number,
+  { degrees, extent, seed }: FoldInsertAcross,
+  tool: FoldInsertTool
+): FoldInsertBuild {
+  if (extent === 'segment' && tool !== 'precrease') return unbuilt('no_segment');
   const index = foldPickIndex(engine.scene(state), engine.landmarks(state, []), []);
   const middle = paperMiddle(index);
   const radians = (degrees * Math.PI) / 180;
@@ -191,32 +234,33 @@ export function precreaseAcross(
     middle &&
     lineThrough(middle, { x: middle.x + Math.cos(radians), y: middle.y + Math.sin(radians) });
   if (!line) return unbuilt('line_misses_paper');
-  return precreaseAlong(engine, state, index, line, seed, extent);
+  return stepAlong(engine, state, index, line, seed, extent, tool);
 }
 
-const unbuilt = (code: string): FoldPrecreaseBuild => ({ status: 'unbuilt', code });
+const unbuilt = (code: string): FoldInsertBuild => ({ status: 'unbuilt', code });
 
 /**
- * A precrease along the scene line `line`, as the tool builds one: the line
+ * A step along the scene line `line`, as its tool builds one: the line
  * located by two clicks where it meets the paper, the seed resolved as the
- * canvas resolves it, and for a segment two clicks along the line as located
- * (`useFoldToolPreview`'s `sceneLine`).
+ * canvas resolves it, and for a precrease's segment two clicks along the line
+ * as located (`useFoldToolPreview`'s `sceneLine`).
  */
-function precreaseAlong(
+function stepAlong(
   engine: FlatFoldEngineCalls,
   state: number,
   index: FoldPickIndex,
   line: FoldModelLine,
   wanted: FoldInsertAt['seed'],
-  extent: FoldInsertAcross['extent']
-): FoldPrecreaseBuild {
+  extent: FoldInsertAcross['extent'],
+  tool: FoldInsertTool
+): FoldInsertBuild {
   const picks = freePicksAlong(index, line);
   if (!picks) return unbuilt('line_misses_paper');
   let seed: FoldResolvedSeed = FOLD_EVERY_LAYER;
   if (wanted === 'top-flap') {
     // The top flap at the line, as the canvas resolves it (`useFoldLineSection`).
     const tools = {
-      tool: 'precrease' as const,
+      tool,
       lineMode: 'free' as const,
       picks,
       swapped: false,
@@ -233,7 +277,7 @@ function precreaseAlong(
     seed = { scope: 'depth', at: wanted.depth, scene: at, choice: wanted.layers };
   }
   const intent: FoldStepIntent = {
-    kind: 'precrease',
+    kind: tool,
     precreaseDirection: 'valley',
     lineMode: 'free',
     picks,
@@ -242,14 +286,14 @@ function precreaseAlong(
     seed,
   };
   const whole = buildFoldStep(intent, index);
-  if (extent === 'whole' || whole.status !== 'built') return precreaseBuilt(whole);
+  if (extent === 'whole' || whole.status !== 'built') return stepBuilt(whole);
   const segment = edgeToMiddle(index, whole.sceneLine);
   if (!segment) return unbuilt('no_segment');
-  return precreaseBuilt(buildFoldStep({ ...intent, extent: segment }, index));
+  return stepBuilt(buildFoldStep({ ...intent, extent: segment }, index));
 }
 
 /** The step builder's answer as the corpus check counts it. */
-function precreaseBuilt(built: ReturnType<typeof buildFoldStep>): FoldPrecreaseBuild {
+function stepBuilt(built: ReturnType<typeof buildFoldStep>): FoldInsertBuild {
   if (built.status === 'unlocated') return unbuilt('unlocated');
   if (built.status === 'refused') return unbuilt(built.refused.refusal.code);
   return { status: 'built', op: built.op, ...(built.choices ? { choices: built.choices } : {}) };

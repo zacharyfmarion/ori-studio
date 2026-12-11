@@ -13,7 +13,8 @@
  *   to the sheet;
  * - an active child that is gone is dropped, and the newest child applies —
  *   unless its own active child now folds from the same step, as after an
- *   insert is undone, which then takes its place;
+ *   insert is undone, or the change put one step back under the same step,
+ *   as after a Replace is undone, which then takes its place;
  * - redo moves the cursor to the node it restores.
  *
  * Every function returns the state it was given when nothing changes, so a
@@ -162,7 +163,9 @@ export interface FoldDocumentChange {
  *   holds, or to the sheet;
  * - an active child that is gone passes its place to its own active child,
  *   when that now folds from the same step: undoing an insert takes out the
- *   step put in, and the branch keeps the step that was below it;
+ *   step put in, and the branch keeps the step that was below it; else to
+ *   the one step the change put back under the same step: undoing a Replace
+ *   takes out the step it wrote, and the branch keeps the step it deleted;
  * - any other active child that is gone is dropped, so the newest child
  *   applies;
  * - a redo that restores steps moves the cursor to the one it restores — the
@@ -206,10 +209,12 @@ function survivingAncestor(before: FoldStepTree, after: FoldStepTree, id: string
 }
 
 /**
- * Each active child `after` no longer holds, handed to its own active child
- * in `before` where `after` hangs that one from the same step. Only an undone
- * insert takes a step out from between two others: an append's undo and a
- * delete take every step below the one that goes, so nothing is handed on.
+ * Each active child `after` no longer holds, handed to the step that now
+ * folds from the same step in its place ({@link heirOf}). Only an undone
+ * insert takes a step out from between two others, and only an undone
+ * Replace puts a step back where the one it takes out was: an append's undo
+ * and a delete take every step below the one that goes and put none back, so
+ * nothing is handed on.
  */
 function inheritedChildren(
   before: FoldStepTree,
@@ -220,13 +225,33 @@ function inheritedChildren(
   // Built from entries, so every id is an own key, whatever it is spelled.
   const entries = Object.entries(activeChild).map(([key, id]): [string, string] => {
     if (after.byId.has(id)) return [key, id];
-    const heir = activeChildOf(before, activeChild, id);
-    const moved = heir ? after.byId.get(heir.id) : undefined;
-    if (!moved || parentKey(moved) !== key) return [key, id];
+    const heir = heirOf(before, after, activeChild, key, id);
+    if (heir === null) return [key, id];
     handed = true;
-    return [key, moved.id];
+    return [key, heir];
   });
   return handed ? Object.fromEntries(entries) : activeChild;
+}
+
+/**
+ * The step that takes the place of `id`, gone from under `key`: its own
+ * active child in `before`, where `after` hangs that one from the same step
+ * (an undone insert); else the one step `after` puts in under `key` that
+ * `before` did not hold (an undone Replace, which puts back the step it
+ * deleted, `implementation-plans/fold-insert-step.md` D8). Null for neither.
+ */
+function heirOf(
+  before: FoldStepTree,
+  after: FoldStepTree,
+  activeChild: FoldActiveChildren,
+  key: string,
+  id: string
+): string | null {
+  const below = activeChildOf(before, activeChild, id);
+  const moved = below ? after.byId.get(below.id) : undefined;
+  if (moved && parentKey(moved) === key) return moved.id;
+  const putBack = (after.children.get(key) ?? []).filter((child) => !before.byId.has(child.id));
+  return putBack.length === 1 ? putBack[0].id : null;
 }
 
 /** The active children that are still children of their step. */

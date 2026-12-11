@@ -13,7 +13,12 @@ import {
   type FoldReaderState,
 } from './foldReaderState';
 import type { FoldPrecreaseOp } from './foldSequenceDocument';
-import { appendFoldStep, deleteFoldStep, insertFoldStep } from './foldSequenceEdits';
+import {
+  appendFoldStep,
+  deleteFoldStep,
+  insertFoldStep,
+  replaceFoldSteps,
+} from './foldSequenceEdits';
 import { sequenceOf, sequentialIds, step, valleyAt } from './foldSequence.fixtures';
 
 /** A at the sheet; B and C under A (C the newer); D under B; E at the sheet beside A. */
@@ -273,6 +278,52 @@ describe('reconcileFoldReaderState around an insert', () => {
     const after = deleteFoldStep(before, 'x');
     const state = reconcileFoldReaderState(reader, { before, after, cause: 'delete' });
     expect(state.cursor).toBe('a');
+    expect(pathIds(state, after)).toEqual(['a', 'c']);
+  });
+});
+
+describe('reconcileFoldReaderState around a Replace (fold-insert-step D8)', () => {
+  /** X in place of B, at the fork where C is the newer child: B and D deleted. */
+  const replaced = () =>
+    replaceFoldSteps(
+      tree(),
+      { after: 'a', before: 'b', op: valleyAt(0.5), expect: 'fs1:00000000000000aa' },
+      () => 'x'
+    )!.document;
+
+  it('after undoing a Replace at a fork, keeps the branch of the step it deleted', () => {
+    const before = replaced();
+    const reader = withFoldCursor(at(null), before, 'x');
+    expect(pathIds(reader, before)).toEqual(['a', 'x']);
+    const state = reconcileFoldReaderState(reader, { before, after: tree(), cause: 'undo' });
+    expect(state.cursor).toBe('a');
+    expect(state.activeChild).toEqual({ '': 'a', a: 'b' });
+    // Not C, the newer child, which the newest-child rule would show.
+    expect(pathIds(state)).toEqual(['a', 'b', 'd']);
+  });
+
+  it('after a redo, lands on X, the last step of its path', () => {
+    const reader = withFoldCursor(at(null), tree(), 'd');
+    const state = reconcileFoldReaderState(reader, {
+      before: tree(),
+      after: replaced(),
+      cause: 'redo',
+    });
+    expect(state.cursor).toBe('x');
+    expect(pathIds(state, replaced())).toEqual(['a', 'x']);
+  });
+
+  it('hands nothing on when the change puts back several steps under the same step, or none', () => {
+    // An undo that brings back both B and C beside a step that goes: no telling which was shown.
+    const before = sequenceOf([step('a', null), step('x', 'a', valleyAt(0.5))]);
+    const reader = withFoldCursor(at(null), before, 'x');
+    const after = sequenceOf([
+      step('a', null),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'a', valleyAt(0.75)),
+    ]);
+    const state = reconcileFoldReaderState(reader, { before, after, cause: 'undo' });
+    expect(state.activeChild).toEqual({ '': 'a' });
     expect(pathIds(state, after)).toEqual(['a', 'c']);
   });
 });

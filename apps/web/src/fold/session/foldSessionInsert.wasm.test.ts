@@ -14,6 +14,7 @@ import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import {
   flatPrecrease,
+  flatStep,
   foldInsertCase,
   foldReplaySaid,
   openedFoldFixture,
@@ -31,7 +32,10 @@ import { inProcessFoldRuntime, settle } from './foldSession.fixtures';
  * and C, built as the Precrease tool builds it. Once the replay that follows
  * has settled, every step shows what the walk said it would; undo brings
  * every step back as it was and keeps the reader on C's branch at the fork;
- * redo lands on X, every step as the insert left it.
+ * redo lands on X, every step as the insert left it. And where C no longer
+ * folds on top of a valley fold put in there, the insert fails and Replace
+ * deletes C with every step under it, X the last step beside the fork (D8),
+ * which undo and redo take back and forth the same way.
  *
  * Skipped when the bridge has not been built; CI builds it first.
  */
@@ -209,4 +213,91 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       expect(shown(session)).toEqual(inserted);
     }, 120_000);
   }
+
+  it('fails a valley fold the next step no longer folds on top of, and Replace makes it the last step, undone and redone at a fork (D8)', async () => {
+    const file = 'fold-regressions/collapse-person-step-28.osf';
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    const { document, reader } = openedFoldFixture(file);
+    const where = foldInsertCase(file).partWay(document);
+    const b = where.after;
+    if (b === null || reader.cursor === null) throw new Error('the case goes in after a step');
+    const [c, ...others] = childrenOf(foldStepTree(document.steps), b).map((node) => node.id);
+    if (!c || others.length > 0) throw new Error(`${b} has no one child`);
+    // A second branch at B, as a file holds one, the file's own on screen: Replace keeps it.
+    const d = 'fstep-fork';
+    const forked = { ...document, steps: [...document.steps, step(d, b, TURN_OVER)] };
+    store().installFoldSequences(
+      [{ document: forked, readOnlyRaw: null }],
+      withFoldCursor(reader, forked, b)
+    );
+    const runtime = await bridge();
+    const session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
+    sessions.push(session);
+    await replayedAfter(session, () => session.retain());
+    expect(store().foldReader?.activeChild[b]).toBe(c);
+    const before = shown(session);
+    const replaced = [...subtreeIds(foldStepTree(document.steps), c)];
+
+    // X, a valley fold through every layer along the case's line: C no longer folds on top of it.
+    const parent = session.store.getState().nodes.get(b)?.state;
+    if (!parent) throw new Error(`${b} did not land`);
+    const x = flatStep(
+      withFlatScenes(runtime.engine()),
+      parent.id,
+      { ...where, seed: 'every-layer' },
+      'valley'
+    );
+    let failed: unknown = null;
+    const watch = session.store.subscribe(({ insert }) => {
+      if (insert.status !== 'failed' || failed) return;
+      failed = insert.failure;
+      // Replace, once the failure waits for its answer.
+      void Promise.resolve().then(() => session.replaceInsert());
+    });
+    const outcome = await session.insertStep(x.op, x.choices);
+    watch();
+    await settled(session);
+    if (outcome.status !== 'replaced') throw new Error(JSON.stringify(outcome));
+    expect(failed).toEqual(outcome.failure);
+    expect(outcome.failure).toMatchObject({ cause: 'broken', deletes: { branches: 0 } });
+    // What Replace deletes is the path from C on: every step the file's branch holds after B.
+    expect(new Set(outcome.failure.deletes.path)).toEqual(new Set(replaced));
+
+    // One undo step; X the last step after B, beside the fork, the cursor on it, landed as folded.
+    expect(store().foldHistory.past.at(-1)?.label).toBe('Replace steps');
+    expect(store().foldReader?.cursor).toBe(outcome.stepId);
+    expect(childrenIn(b)).toEqual([outcome.stepId, d]);
+    expect(childrenIn(outcome.stepId)).toEqual([]);
+    const steps = store().foldSequences[0]!.document.steps.map((node) => node.id);
+    for (const id of replaced) expect(steps).not.toContain(id);
+    const after = shown(session);
+    expect(after.get(outcome.stepId)).toMatchObject({
+      status: 'ok',
+      fingerprint: outcome.fingerprint,
+    });
+    for (const [id, was] of before)
+      if (!replaced.includes(id)) expect(after.get(id), `${id}, kept`).toEqual(was);
+
+    // Undo: every step back as it was, the cursor on B, C's branch still B's at the fork.
+    await replayedAfter(session, () => expect(store().undoFold()).toBe(true));
+    expect(childrenIn(b)).toEqual([c, d]);
+    expect(store().foldReader?.cursor).toBe(b);
+    expect(store().foldReader?.activeChild[b]).toBe(c);
+    expect(session.store.getState().activePath).toContain(c);
+    expect(session.store.getState().activePath).not.toContain(d);
+    expect(shown(session)).toEqual(before);
+
+    // Redo: X the last step again, the cursor on it.
+    expect(store().redoFold()).toBe(true);
+    await settled(session);
+    expect(store().foldReader?.cursor).toBe(outcome.stepId);
+    expect(childrenIn(b)).toEqual([outcome.stepId, d]);
+    expect(shown(session).get(outcome.stepId)).toMatchObject({
+      status: 'ok',
+      fingerprint: outcome.fingerprint,
+    });
+  }, 120_000);
 });
