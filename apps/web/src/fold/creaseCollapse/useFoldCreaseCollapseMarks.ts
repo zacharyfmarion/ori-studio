@@ -9,7 +9,7 @@ import type { FoldCanvasInks } from '../canvas/useFoldCanvasInks';
 import { foldFoldedInstructionWidthMul } from '../canvas/useFoldCreasePatternStrokes';
 import type { FoldLetter, FoldScene } from '../engine/foldEngineWire';
 import { toPoint } from '../canvas/foldCanvasGeometry';
-import { picksPiece } from './creaseCollapsePicks';
+import { piecesOfPick } from './creaseCollapsePicks';
 import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
 const OTHER: Readonly<Record<FoldLetter, FoldLetter>> = { mountain: 'valley', valley: 'mountain' };
@@ -63,8 +63,9 @@ export function useFoldCreaseCollapseMarks(
     const strokes: { stroke: FoldOverlayStroke; rank: number }[] = [];
     const width = foldFoldedInstructionWidthMul(lineWidth);
     for (const pick of picks) {
-      const piece = index.pieces.findIndex((each) => picksPiece(pick, each));
-      if (piece < 0) continue;
+      // A pick covers the pieces it was set on; once neighbours merge, several.
+      const covered = piecesOfPick(index.pieces, pick);
+      if (covered.length === 0) continue;
       const open = pick.to === 'open';
       const letter: FoldLetter = pick.to === 'open' ? pick.letter : pick.to;
       creasePattern.push({
@@ -74,7 +75,7 @@ export function useFoldCreaseCollapseMarks(
         ...(open ? { open: true as const } : {}),
       });
       if (!inks) continue;
-      for (const n of index.imagesOf[piece] ?? []) {
+      for (const n of covered.flatMap((piece) => index.imagesOf[piece] ?? [])) {
         const image = index.images[n];
         if (!image) continue;
         const seen = image.frontUp ? letter : OTHER[letter];

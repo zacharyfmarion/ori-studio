@@ -387,14 +387,14 @@ figure through all layers:
       client, worker, refusal mirror and notices, step sentence.
 - [ ] A: Rust, wasm and file tests, plus unchanged fh1 for an existing collapse
       step.
-- [ ] B: a line becomes stretches: top layer, through all layers, as drawn on
+- [x] B: a line becomes stretches: top layer, through all layers, as drawn on
       the sheet, and on the sheet through all layers with the fold-onto-itself
       refusal. Letters by facing; layers merged per transform; edges and folds
       dropped; parts along existing lines become picks.
-- [ ] B: cut pieces from the parent plus new creases, picks kept by coverage,
+- [x] B: cut pieces from the parent plus new creases, picks kept by coverage,
       pieces lying on a clicked piece, snap targets (ends, crossings,
       midpoints, corners, a point on a line).
-- [ ] B: unit tests on synthetic scenes (book fold, three-layer zigzag, roll
+- [x] B: unit tests on synthetic scenes (book fold, three-layer zigzag, roll
       fold, overshoot clipped, stop at a fold) and wasm tests on real states.
 - [ ] C: tool state, Z/C, Esc ladder, Collapse's own Undo/Redo, letting go on
       a step change.
