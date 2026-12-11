@@ -50,7 +50,7 @@ export function DiagramCopyViewFromRow({
       <span className={styles.controls}>
         <Select
           value={row.value ?? ''}
-          disabled={row.locked}
+          disabled={row.choiceHeld}
           onOpenChange={setOpen}
           onValueChange={row.choose}
         >

@@ -1,14 +1,17 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DiagramCopyViewTarget } from '../../diagram/actions/diagramCopyViewActions';
 import type { StepViewEnd } from '../../diagram/capture/stepViewCarry';
+import type { StepViewRead } from '../../diagram/capture/stepViewModels';
+import { registerWaitingOrbit } from '../../diagram/capture/waitingOrbit';
 import {
   createDiagram,
   type DiagramCpRender,
   type DiagramEntry,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
-import { foldStepStep } from '../../diagram/document/diagramSteps.fixtures';
+import { foldStepStep, scenePicture } from '../../diagram/document/diagramSteps.fixtures';
 import { sequenceOf, step as foldStep, valleyAt } from '../../fold/document/foldSequence.fixtures';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -57,6 +60,16 @@ vi.mock('../../diagram/fold/useFoldLinkContext', async (importOriginal) => ({
     replay: null,
   }),
 }));
+// Each end read as the core reads it, unless a test stands in for a Fold state's replay.
+const views = vi.hoisted(() => ({
+  readStepView: vi.fn(),
+  real: undefined as typeof import('../../diagram/capture/stepViewModels').readStepView | undefined,
+}));
+vi.mock('../../diagram/capture/stepViewModels', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../diagram/capture/stepViewModels')>();
+  views.real = original.readStepView;
+  return { ...original, readStepView: views.readStepView };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,6 +106,7 @@ beforeEach(() => {
     };
   });
   fold.applyDiagramFoldStepView.mockResolvedValue('applied');
+  views.readStepView.mockImplementation(views.real!);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -122,13 +136,26 @@ function diagram(...steps: DiagramEntry[]) {
 const step = (id: string) =>
   useWorkspaceStore.getState().diagram!.steps.find((entry) => entry.id === id) as DiagramStep;
 
-function show(id: string) {
+function show(id: string, target: DiagramCopyViewTarget = 'crease-pattern') {
   act(() =>
     root.render(
       <TooltipProvider>
-        <DiagramCopyViewFromRow key={id} step={step(id)} target="crease-pattern" />
+        <DiagramCopyViewFromRow key={id} step={step(id)} target={target} />
       </TooltipProvider>
     )
+  );
+}
+
+/** The step `id` changed as `patch` says, as an edit leaves it: a new object, the rest as it was. */
+function edit(id: string, patch: Partial<DiagramStep>) {
+  const document = useWorkspaceStore.getState().diagram!;
+  act(() =>
+    useWorkspaceStore.setState({
+      diagram: {
+        ...document,
+        steps: document.steps.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)),
+      },
+    })
   );
 }
 
@@ -274,6 +301,101 @@ describe('Copy view from', () => {
     expect(trigger().textContent).toBe('Step 3');
     show('c');
     expect(trigger().textContent).toBe('Previous step (2)');
+  });
+
+  it('takes no other choice while its Apply runs, so what the press finds is said for its own', async () => {
+    steps();
+    show('b');
+    let land!: (applied: 'same') => void;
+    fold.applyDiagramFoldStepView.mockReturnValue(
+      new Promise((resolve) => {
+        land = resolve;
+      })
+    );
+    await act(async () => applyButton().click());
+    expect(fold.applyDiagramFoldStepView).toHaveBeenCalledOnce();
+    expect(trigger().disabled).toBe(true);
+    expect(applyButton().getAttribute('aria-busy')).toBe('true');
+    await act(async () => land('same'));
+    expect(trigger().disabled).toBe(false);
+    expect(trigger().textContent).toBe('Previous step (1)');
+    expect(reason().textContent).toBe('Same view as step 1');
+  });
+
+  it('drops an orbit of the step waiting to rest before it applies, so the orbit cannot land over the view', async () => {
+    steps();
+    show('b');
+    const drop = vi.fn();
+    const off = registerWaitingOrbit('b', drop);
+    await act(async () => applyButton().click());
+    off();
+    expect(drop).toHaveBeenCalledOnce();
+    expect(drop.mock.invocationCallOrder[0]!).toBeLessThan(
+      fold.applyDiagramFoldStepView.mock.invocationCallOrder[0]!
+    );
+  });
+});
+
+describe('Copy view from, worked out again only when what it reads changes', () => {
+  /** A Fold state replayed, as the core reads one: the step's render, on a model of its own. */
+  const replayed = async (of: DiagramStep): Promise<StepViewRead> => ({
+    status: 'read',
+    end: {
+      render: (of.source as { render: DiagramCpRender }).render,
+      model: { mode: 'folded-3d', spatial: { of: of.id } as never },
+    },
+  });
+  const TURNED: DiagramCpRender = { ...SPATIAL, camera: { yaw: 1, pitch: -0.5, zoom: 1 } };
+
+  it('replays the Fold states once, however either step is edited elsewhere, Apply ready throughout', async () => {
+    diagram(foldStepStep('a', { render: SPATIAL }), foldStepStep('b', { render: SPATIAL }));
+    views.readStepView.mockImplementation(replayed);
+    core.carriedStepView.mockReturnValue({
+      status: 'carried',
+      render: TURNED,
+      same: false,
+      kept: 1,
+    });
+    show('b', 'folded-3d');
+    // Replaying: Apply waits for it, and says nothing.
+    expect(applyButton().getAttribute('aria-busy')).toBe('true');
+    await act(async () => {});
+    expect(views.readStepView).toHaveBeenCalledTimes(2);
+    expect(applyButton().getAttribute('aria-busy')).toBeNull();
+    expect(applyButton().getAttribute('aria-disabled')).toBeNull();
+
+    // Either step's words changed: nothing replayed, Apply as it was.
+    edit('b', { text: 'Turn the model over.' });
+    show('b', 'folded-3d');
+    expect(applyButton().getAttribute('aria-busy')).toBeNull();
+    edit('a', { text: 'Fold in half.' });
+    show('b', 'folded-3d');
+    await act(async () => {});
+    expect(views.readStepView).toHaveBeenCalledTimes(2);
+    expect(applyButton().getAttribute('aria-busy')).toBeNull();
+    expect(applyButton().getAttribute('aria-disabled')).toBeNull();
+
+    // Its picture captured again: replayed again.
+    edit('b', { picture: scenePicture('scene-again') });
+    show('b', 'folded-3d');
+    expect(applyButton().getAttribute('aria-busy')).toBe('true');
+    await act(async () => {});
+    expect(views.readStepView).toHaveBeenCalledTimes(4);
+    expect(applyButton().getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('keeps what a press found through an edit elsewhere, until the step itself changes', async () => {
+    steps();
+    show('b');
+    fold.applyDiagramFoldStepView.mockResolvedValue('same');
+    await act(async () => applyButton().click());
+    expect(reason().textContent).toBe('Same view as step 1');
+    edit('b', { text: 'Turn the model over.' });
+    show('b');
+    expect(reason().textContent).toBe('Same view as step 1');
+    edit('b', { source: { ...step('b').source!, render: pattern(45) } as DiagramStep['source'] });
+    show('b');
+    expect(reason().textContent).toBe('');
   });
 });
 

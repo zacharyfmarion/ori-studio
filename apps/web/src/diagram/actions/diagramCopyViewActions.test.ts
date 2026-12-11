@@ -80,7 +80,11 @@ describe('the Copy view from row', () => {
     capturing.row.apply.run();
     expect(capturing.deps.apply).not.toHaveBeenCalled();
 
-    expect(row({ applying: true }).row.apply.waiting).toBe(true);
+    // Its own Apply running: no other choice until it lands, so what it finds is said for its own.
+    const applying = row({ applying: true }).row;
+    expect(applying.apply.waiting).toBe(true);
+    expect(applying).toMatchObject({ choiceHeld: true, locked: false, value: 'previous' });
+    expect(capturing.row.choiceHeld).toBe(false);
     const reading = row({ apply: { kind: 'reading' } });
     expect(reading.row.apply).toMatchObject({ waiting: true, disabled: false });
     expect(reading.row.reason).toBeNull();
@@ -195,6 +199,7 @@ describe('the Copy view from row', () => {
     const { row: built, deps } = row({ readOnly: true });
     expect(built).toMatchObject({
       locked: true,
+      choiceHeld: true,
       apply: {
         disabled: true,
         hint: 'This diagram was made with a newer Ori Studio and opens read-only',

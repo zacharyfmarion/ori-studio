@@ -92,6 +92,11 @@ export interface DiagramCopyViewRow {
   placeholder: string;
   /** The dropdown takes no choice: a read-only diagram, Perspective, or no step to copy from. */
   locked: boolean;
+  /**
+   * The dropdown takes no choice for now: locked, or this row's Apply
+   * running, whose choice what it finds is said for.
+   */
+  choiceHeld: boolean;
   /** Why nothing can be copied, or why Apply is held: one line under the controls; null for none. */
   reason: string | null;
   apply: DiagramCopyViewAction;
@@ -308,6 +313,7 @@ export function buildDiagramCopyViewRow(
     value: chosen ? (chosen.from === 'previous' ? PREVIOUS : STEP + chosen.source.id) : null,
     placeholder: t('panels:diagram.pose.copyViewChoose', 'Choose a step'),
     locked: state.readOnly || nothing,
+    choiceHeld: state.readOnly || nothing || state.applying,
     reason,
     apply,
     chosen: chosen ? { stepId: chosen.source.id, from: chosen.from } : null,
