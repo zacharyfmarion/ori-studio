@@ -22,7 +22,19 @@ import { foldReadOnlyReason } from '../tools/foldToolCatalog';
 import type { FoldBlockedReason } from './foldInsertPlacement';
 import type { FoldInsertSubject } from './foldInsertSubject';
 
-/** The commit button while an insert folds the later steps again: "Refolding 3 of 19". */
+/**
+ * The commit button's face while an insert folds the later steps again:
+ * "Refolding…". The face fills as they do, and {@link foldRefoldingLabel}
+ * counts them.
+ */
+export function foldRefoldingShortLabel(t: TFunction): string {
+  return t('tools:fold.window.refoldingShort', 'Refolding…');
+}
+
+/**
+ * How far the refold has come, in words: "Refolding 3 of 19", the busy
+ * commit's title and its name to assistive tech.
+ */
 export function foldRefoldingLabel(t: TFunction, done: number, total: number): string {
   return t('tools:fold.window.refolding', 'Refolding {{done}} of {{total}}', { done, total });
 }
@@ -42,10 +54,7 @@ export function foldInsertFailedTitle(t: TFunction): string {
   return t('tools:fold.insert.failedTitle', 'Insertion failed');
 }
 
-/**
- * The review's title where a dialog asks it — the tool window's notice has
- * none, its sentences said under the tool's own words.
- */
+/** The review's title, wherever it asks: the tool window's notice and the dialog alike. */
 export function foldInsertReviewTitle(t: TFunction): string {
   return t('tools:fold.insert.reviewTitle', 'Later steps change');
 }

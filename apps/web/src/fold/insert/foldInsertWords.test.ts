@@ -14,6 +14,7 @@ import {
   foldInsertReviewTitle,
   foldInsertSentencesText,
   foldRefoldingLabel,
+  foldRefoldingShortLabel,
 } from './foldInsertWords';
 import type { FoldInsertSubject } from './foldInsertSubject';
 
@@ -48,6 +49,7 @@ function said(
 
 describe('the words of an insert', () => {
   it('labels the commit button while the later steps fold again, and in review', () => {
+    expect(foldRefoldingShortLabel(t)).toBe('Refolding…');
     expect(foldRefoldingLabel(t, 3, 19)).toBe('Refolding 3 of 19');
     expect(foldRefoldingLabel(t, 120, 480)).toBe('Refolding 120 of 480');
     expect(foldInsertAnywayLabel(t)).toBe('Insert anyway');

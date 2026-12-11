@@ -1494,6 +1494,7 @@
       "precreaseLayersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.",
       "precreaseLayersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap layers to crease only them.",
       "refolding": "Refolding {{done}} of {{total}}",
+      "refoldingShort": "Refolding…",
       "replace": "Replace",
       "settings_one": "{{count}} setting",
       "settings_other": "{{count}} settings",

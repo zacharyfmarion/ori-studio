@@ -30,7 +30,6 @@ import { FoldInsertModal } from './FoldInsertDialog';
 const failed = (refoldRan: boolean): FoldInsertAsk => ({
   code: FOLD_INSERT_FAILED,
   title: 'Insertion failed',
-  heading: 'Insertion failed',
   text: refoldRan
     ? 'Step 3 no longer folds after this step. Replace deletes steps 3–4 and makes this step the last one.'
     : 'The later steps can’t be kept with this step in place. Replace deletes steps 3–4 and makes this step the last one.',
@@ -40,8 +39,7 @@ const failed = (refoldRan: boolean): FoldInsertAsk => ({
 
 const REVIEW: FoldInsertAsk = {
   code: FOLD_INSERT_REVIEW,
-  title: '',
-  heading: 'Later steps change',
+  title: 'Later steps change',
   text: 'Step 3 folds differently after this step.',
   anyway: null,
   commit: { answer: 'confirm', label: 'Insert anyway' },

@@ -362,8 +362,10 @@ export interface FoldPlacementNoticeInput {
 
 /**
  * The Step pane's {@link FoldPlacementNotice}, or null where it has nothing
- * to say: at the tip, where a step is appended, and for a rebuild, which
- * changes the step it rebuilds and adds none.
+ * to say: at the tip, where a step is appended; for a rebuild, which
+ * changes the step it rebuilds and adds none; and on a step that no longer
+ * folds, or one after it, which has no paper to fold — its own notice says
+ * what can be done there.
  */
 export function foldPlacementNotice({
   entries,
@@ -374,6 +376,8 @@ export function foldPlacementNotice({
   refolds,
 }: FoldPlacementNoticeInput): FoldPlacementNotice | null {
   if (cursor >= entries.length - 1) return null;
+  const status = entries[cursor]?.status;
+  if (status === 'broken' || status === 'brokenAbove') return null;
   const folding = pending !== undefined;
   const placed = folding ? pending : here;
   if (placed === null || placed.placement === 'append' || placed.placement === 'replace')

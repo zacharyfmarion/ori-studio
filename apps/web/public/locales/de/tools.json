@@ -1494,6 +1494,7 @@
       "precreaseLayersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf Lagen, um nur sie vorzufalten.",
       "precreaseLayersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf Lagen, um nur sie vorzufalten.",
       "refolding": "Wird neu gefaltet … {{done}} von {{total}}",
+      "refoldingShort": "Wird neu gefaltet …",
       "replace": "Ersetzen",
       "settings_one": "{{count}} Einstellung",
       "settings_other": "{{count}} Einstellungen",

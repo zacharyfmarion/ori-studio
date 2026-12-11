@@ -1528,6 +1528,7 @@
       "precreaseLayersHelpWoven": "Ces couches s’entrecroisent : la pile affichée est celle sous le pointeur. Cliquez sur des couches pour ne marquer qu’elles.",
       "precreaseLayersHelpWovenTouch": "Ces couches s’entrecroisent : la pile affichée est celle de l’endroit où vous avez touché la ligne en dernier. Touchez des couches pour ne marquer qu’elles.",
       "refolding": "Repliage {{done}} sur {{total}}",
+      "refoldingShort": "Repliage…",
       "replace": "Remplacer",
       "settings_one": "{{count}} réglage",
       "settings_many": "{{count}} réglages",

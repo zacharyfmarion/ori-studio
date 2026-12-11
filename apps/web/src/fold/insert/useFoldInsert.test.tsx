@@ -167,7 +167,6 @@ describe('useFoldInsert', () => {
     expect(binding?.ask).toEqual({
       code: 'insert_failed',
       title: 'Insertion failed',
-      heading: 'Insertion failed',
       text:
         'Step 4 no longer folds with this crease. ' +
         'Replace deletes steps 3–4 and makes this crease the last step.',

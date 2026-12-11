@@ -33,7 +33,7 @@ import type { FoldToolWindowModel, FoldWindowButton } from '../tools/foldToolWin
 import type { FoldInsertAsk } from './foldInsertAsk';
 import type { FoldInsertAsker } from './foldInsertAsker';
 import type { FoldBlockedReason } from './foldInsertPlacement';
-import { foldBlockedNotice, foldRefoldingLabel } from './foldInsertWords';
+import { foldBlockedNotice, foldRefoldingLabel, foldRefoldingShortLabel } from './foldInsertWords';
 
 /** Insert anyway beside a failed insert's sentences, by its id. */
 export const FOLD_INSERT_ANYWAY = 'insert_anyway';
@@ -125,13 +125,15 @@ function blockedWindow(
  * made here disables the commit and says why ({@link blockedWindow}). While
  * an insert runs, the dock is taken over. Refolding — and while the insert
  * waits to start, at 0 of every step it will fold — the commit reads
- * "Refolding 3 of 19", busy and taking no click. Once it asks, the refusal
- * slot holds what it asks, a warning: the review's words with no title over
- * Insert anyway, or a failure's titled "Insertion failed" over Replace, with
- * Insert anyway beside its words where the refold ran. Cancel stops the
- * insert whatever it is doing. An insert asking in its own dialog leaves
- * the commit busy, at its last count. The controls that make the crease are
- * held still. With no window, none.
+ * "Refolding…", busy and taking no click, its face filling as the later
+ * steps fold again and its title counting them ("Refolding 3 of 19"). Once
+ * it asks, the refusal slot holds what it asks, a warning: the review's
+ * words, titled "Later steps change", over Insert anyway, or a failure's,
+ * titled "Insertion failed", over Replace, with Insert anyway beside its
+ * words where the refold ran. Cancel stops the insert whatever it is doing.
+ * An insert asking in its own dialog leaves the commit busy, at its last
+ * count. The controls that make the crease are held still. With no window,
+ * none.
  */
 export function foldInsertWindow(
   t: TFunction,
@@ -174,12 +176,15 @@ export function foldInsertWindow(
     };
   }
   const started = insert.status !== 'idle';
+  const done = started ? insert.done : 0;
+  const total = started ? insert.total : view.total;
   return {
     ...model,
     footer: footer({
-      label: foldRefoldingLabel(t, started ? insert.done : 0, started ? insert.total : view.total),
+      label: foldRefoldingShortLabel(t),
       disabled: true,
       busy: true,
+      progress: { done, total, said: foldRefoldingLabel(t, done, total) },
       run: NOTHING,
     }),
   };

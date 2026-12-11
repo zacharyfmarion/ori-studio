@@ -1460,6 +1460,7 @@
       "precreaseLayersHelpWoven": "これらの層は互いに入り組んでいるため、ポインター位置の重なりを表示しています。層をクリックすると、その層だけに折り筋をつけます。",
       "precreaseLayersHelpWovenTouch": "これらの層は互いに入り組んでいるため、最後に線に触れた位置の重なりを表示しています。層をタップすると、その層だけに折り筋をつけます。",
       "refolding": "折り直し中 {{done}} / {{total}}",
+      "refoldingShort": "折り直し中…",
       "replace": "置き換え",
       "settings_other": "{{count}} 件の設定",
       "snapFreeLine": "ポイントにスナップ",

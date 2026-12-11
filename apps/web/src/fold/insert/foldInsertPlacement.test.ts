@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldLockedStep, FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldInsertTarget } from '../document/foldSequenceEdits';
-import { foldPathEntries } from '../sequence/foldSequencePath';
+import { foldPathEntries, type FoldEntryStatus } from '../sequence/foldSequencePath';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import {
   foldAddedPlacement,
@@ -388,6 +388,17 @@ describe('foldPlacementNotice', () => {
     });
     // At a turn, the step before it is the one the pane is at.
     expect(notice({ cursor: 2 })).toEqual({ kind: 'next', ...AT_STEP_1, later: [2, 3] });
+  });
+
+  it('says nothing on a step that no longer folds, nor on one after it: there is no paper to fold', () => {
+    const at = (status: FoldEntryStatus) =>
+      notice({
+        entries: entries.map((entry, index) => (index === 1 ? { ...entry, status } : entry)),
+      });
+    expect(at('broken')).toBeNull();
+    expect(at('brokenAbove')).toBeNull();
+    // A Changed step still folds: a step made there goes in.
+    expect(at('changed')).toEqual({ kind: 'next', ...AT_STEP_1, later: [2, 3] });
   });
 
   it('says why nothing goes in, under a newer build’s step or read-only, folding or not', () => {

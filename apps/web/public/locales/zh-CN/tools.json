@@ -1460,6 +1460,7 @@
       "precreaseLayersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击层可只给这些层压出折痕。",
       "precreaseLayersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点层可只给这些层压出折痕。",
       "refolding": "正在重新折叠 {{done}} / {{total}}",
+      "refoldingShort": "正在重新折叠…",
       "replace": "替换",
       "settings_other": "{{count}} 项设置",
       "snapFreeLine": "吸附到点",

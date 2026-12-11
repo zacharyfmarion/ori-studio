@@ -1528,6 +1528,7 @@
       "precreaseLayersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en capas para marcar solo esas.",
       "precreaseLayersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca capas para marcar solo esas.",
       "refolding": "Volviendo a plegar {{done}} de {{total}}",
+      "refoldingShort": "Volviendo a plegar…",
       "replace": "Reemplazar",
       "settings_one": "{{count}} ajuste",
       "settings_many": "{{count}} ajustes",

@@ -1460,6 +1460,7 @@
       "precreaseLayersHelpWoven": "이 겹들은 서로 엮여 있어 포인터 아래의 겹 더미를 보여 줍니다. 겹을 클릭하면 그 겹에만 접는 선을 냅니다.",
       "precreaseLayersHelpWovenTouch": "이 겹들은 서로 엮여 있어 마지막으로 선을 터치한 곳의 겹 더미를 보여 줍니다. 겹을 탭하면 그 겹에만 접는 선을 냅니다.",
       "refolding": "다시 접는 중… {{total}}개 중 {{done}}개",
+      "refoldingShort": "다시 접는 중…",
       "replace": "대체",
       "settings_other": "설정 {{count}}개",
       "snapFreeLine": "점에 스냅",

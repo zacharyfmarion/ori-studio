@@ -165,8 +165,7 @@ const IDLE_INSERT: FoldInsertWindowView = {
 /** What an insert in review asks, as `foldInsertAsk` words it. */
 const reviewAsk = (text: string): FoldInsertAsk => ({
   code: FOLD_INSERT_REVIEW,
-  title: '',
-  heading: 'Later steps change',
+  title: 'Later steps change',
   text,
   anyway: null,
   commit: { answer: 'confirm', label: 'Insert anyway' },
@@ -176,7 +175,6 @@ const reviewAsk = (text: string): FoldInsertAsk => ({
 const failedAsk = (text: string, refoldRan: boolean): FoldInsertAsk => ({
   code: FOLD_INSERT_FAILED,
   title: 'Insertion failed',
-  heading: 'Insertion failed',
   text,
   anyway: refoldRan ? 'Insert anyway' : null,
   commit: { answer: 'replace', label: 'Replace' },
@@ -1310,10 +1308,16 @@ describe('FoldToolWindow', () => {
     const footer = () => fold()!.querySelector<HTMLElement>('[data-footer]')!;
     const waiting = byRole(footer(), 'button', 'Refolding 0 of 5') as HTMLButtonElement;
     expect([waiting.getAttribute('aria-busy'), waiting.disabled]).toEqual(['true', true]);
+    const fill = (button: HTMLElement) =>
+      button.querySelector<HTMLElement>('[data-busy-fill]')?.style.width;
+    expect(fill(waiting)).toBe('0%');
 
     busy(underWay('refolding', 2, 5));
     const refolding = byRole(footer(), 'button', 'Refolding 2 of 5') as HTMLButtonElement;
     expect([refolding.getAttribute('aria-busy'), refolding.disabled]).toEqual(['true', true]);
+    // Its face says what it does, short enough for its column; its fill, how far it has come.
+    expect(refolding.textContent).toBe('Refolding…');
+    expect(fill(refolding)).toBe('40%');
     // Enter does nothing while it refolds: the busy commit names no key.
     expect(refolding.title).toBe('Refolding 2 of 5');
     // Cancel stops the insert, not the tool, and Escape is its key.
@@ -1393,7 +1397,8 @@ describe('FoldToolWindow', () => {
       keys
     );
     const window = fold()!;
-    const notice = byRole(window, 'status', /^Step 3 no longer folds/);
+    // Titled as the dialog titles it, its sentences under the title.
+    const notice = byRole(window, 'status', /^Later steps change Step 3 no longer folds/);
     expect(notice.getAttribute('data-tone')).toBe('warning');
     expect(queryByRole(window, 'alert', /no longer folds/)).toBeNull();
     expect(allByRole(notice, 'button')).toEqual([]);

@@ -236,9 +236,10 @@ describe('foldInsertWindow', () => {
     const model = foldInsertWindow(t, precrease(calls), insert)!;
     const footer = model.footer!;
     expect(footer.commit).toMatchObject({
-      label: 'Refolding 0 of 4',
+      label: 'Refolding…',
       busy: true,
       disabled: true,
+      progress: { done: 0, total: 4, said: 'Refolding 0 of 4' },
     });
     // Enter does nothing while it runs: the busy commit names no key, and takes no click.
     expect(footer.commit).not.toHaveProperty('shortcut');
@@ -256,12 +257,15 @@ describe('foldInsertWindow', () => {
 
   it('counts the refold’s own progress once it has begun', () => {
     const model = foldInsertWindow(t, precrease(), view({ insert: underWay('refolding', 3, 7) }))!;
-    expect(model.footer?.commit.label).toBe('Refolding 3 of 7');
+    expect(model.footer?.commit).toMatchObject({
+      label: 'Refolding…',
+      progress: { done: 3, total: 7, said: 'Refolding 3 of 7' },
+    });
     // The refold says nothing in the refusal slot.
     expect(model.refusal).toBeNull();
   });
 
-  it('says the review as a warning with no title and no buttons, over Cancel and Insert anyway', () => {
+  it('says the review as a warning titled as the dialog titles it, with no buttons, over Cancel and Insert anyway', () => {
     const review: FoldInsertProgress = {
       ...underWayOf(7, 7),
       status: 'review',
@@ -276,7 +280,7 @@ describe('foldInsertWindow', () => {
     expect(model.refusal).toEqual({
       code: FOLD_INSERT_REVIEW,
       tone: 'warning',
-      title: '',
+      title: 'Later steps change',
       text: 'Step 3 folds differently with this crease.',
       actions: [],
     });
@@ -308,7 +312,7 @@ describe('foldInsertWindow', () => {
     expect(notice(review(['c'])).refusal).toEqual({
       code: FOLD_INSERT_REVIEW,
       tone: 'warning',
-      title: '',
+      title: 'Later steps change',
       text: 'Step 4 couldn’t be checked: it has too many creases.',
       actions: [],
     });
@@ -374,9 +378,10 @@ describe('foldInsertWindow', () => {
     const model = foldInsertWindow(t, precrease(), insert)!;
     expect(model.refusal).toBeNull();
     expect(model.footer?.commit).toMatchObject({
-      label: 'Refolding 7 of 7',
+      label: 'Refolding…',
       busy: true,
       disabled: true,
+      progress: { done: 7, total: 7, said: 'Refolding 7 of 7' },
     });
     model.footer!.commit.run();
     expect(insert.confirm).not.toHaveBeenCalled();

@@ -4,8 +4,9 @@
  * insert's own dialog for a verb with none (`foldInsertAsker`). One model,
  * so both say the same words over the same buttons.
  *
- * - **Review** (D3): the later steps fold, but not all as they did. Its
- *   sentences, a warning, over Cancel and Insert anyway.
+ * - **Review** (D3): the later steps fold, but not all as they did. Titled
+ *   "Later steps change": its sentences, a warning, over Cancel and Insert
+ *   anyway.
  * - **Failed** (D8): a step on the path no longer folds, or the refold could
  *   not keep what goes in there. Titled "Insertion failed": what broke, as
  *   the review says it, then what Replace deletes; over Cancel and Replace.
@@ -43,10 +44,8 @@ export type FoldInsertAsking = Extract<FoldInsertProgress, { status: 'review' | 
 export interface FoldInsertAsk {
   /** The review's or the failure's. */
   readonly code: typeof FOLD_INSERT_REVIEW | typeof FOLD_INSERT_FAILED;
-  /** The notice's title: none for the review, which the window says untitled. */
+  /** Its title, the window's notice and the dialog alike: "Later steps change" or "Insertion failed". */
   readonly title: string;
-  /** The dialog's title: the notice's, or the review's own where the notice has none. */
-  readonly heading: string;
   /** Its sentences, as the language sets them side by side. */
   readonly text: string;
   /** Insert anyway's label, offered beside the sentences: a failed insert whose refold ran. Null where it is not. */
@@ -78,8 +77,7 @@ export function foldInsertAsk(
   if (insert.status === 'review') {
     return {
       code: FOLD_INSERT_REVIEW,
-      title: '',
-      heading: foldInsertReviewTitle(t),
+      title: foldInsertReviewTitle(t),
       text: foldInsertSentencesText(t, said),
       anyway: null,
       commit: { answer: 'confirm', label: foldInsertAnywayLabel(t) },
@@ -94,11 +92,9 @@ export function foldInsertAsk(
     language,
     subject,
   });
-  const title = foldInsertFailedTitle(t);
   return {
     code: FOLD_INSERT_FAILED,
-    title,
-    heading: title,
+    title: foldInsertFailedTitle(t),
     text: foldInsertSentencesText(t, [...broke, ...replace]),
     anyway: cause === 'broken' ? foldInsertAnywayLabel(t) : null,
     commit: { answer: 'replace', label: foldInsertReplaceLabel(t) },

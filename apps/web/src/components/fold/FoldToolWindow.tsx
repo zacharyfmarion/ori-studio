@@ -12,7 +12,11 @@ import {
   type FoldShortcutId,
   type FoldToolId,
 } from '../../fold/tools/foldToolCatalog';
-import type { FoldWindowButton, FoldToolWindowModel } from '../../fold/tools/foldToolWindow';
+import type {
+  FoldWindowButton,
+  FoldWindowProgress,
+  FoldToolWindowModel,
+} from '../../fold/tools/foldToolWindow';
 import type { FoldExtentMode } from '../../fold/tools/precrease/precreaseExtent';
 import type { FoldKindChoice } from '../../fold/tools/reverse/reverseToolWindow';
 import { STORAGE_KEYS } from '../../lib/storage';
@@ -100,7 +104,8 @@ function ChoiceSegments<K extends string>({
  * Cancel or the commit, its key in its title. A busy one — the commit while
  * an insert folds the later steps again — turns a spinner before its label
  * and takes no click; its label is cut short rather than widening its column,
- * and said whole in its title.
+ * and said whole in its title. Where it counts its work, its face fills as
+ * far as the work has come, and the count in words is its title and name.
  */
 function FooterButton({
   button,
@@ -112,18 +117,21 @@ function FooterButton({
   title: string;
 }) {
   const busy = button.busy === true;
+  const progress = busy ? button.progress : undefined;
   return (
     <Button
       size="sm"
       variant={variant}
       className={busy ? styles.busy : undefined}
-      title={busy ? button.label : title}
+      title={busy ? (progress?.said ?? button.label) : title}
+      aria-label={progress?.said}
       disabled={button.disabled || busy}
       aria-busy={busy || undefined}
       onClick={button.run}
     >
       {busy ? (
         <>
+          {progress ? <BusyFill progress={progress} /> : null}
           <Spinner size={13} />
           <span className={styles.busyLabel}>{button.label}</span>
         </>
@@ -131,6 +139,19 @@ function FooterButton({
         button.label
       )}
     </Button>
+  );
+}
+
+/** How far a busy button's work has come: its face, filled from the start that far. */
+function BusyFill({ progress }: { progress: FoldWindowProgress }) {
+  const share = progress.total > 0 ? Math.min(1, Math.max(0, progress.done / progress.total)) : 0;
+  return (
+    <span
+      className={styles.busyFill}
+      data-busy-fill=""
+      style={{ width: `${share * 100}%` }}
+      aria-hidden="true"
+    />
   );
 }
 

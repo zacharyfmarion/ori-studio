@@ -129,16 +129,19 @@ in place of the steps after it.
      again on top of it." A fold's reads "this fold", a Repeat's "these
      creases", any other step's "this step". With no tool in hand: "You are
      at step 2 of 21: a step made here goes in before the next one, and the
-     steps after it fold again on top of it."
+     steps after it fold again on top of it." A step that no longer folds,
+     or one after it, has no paper to fold, so the pane says only that.
    - Where nothing can go in (a step from a newer build below, a read-only
      sequence), every step is blocked, and the window says which.
 3. **Precrease** (or Enter, or Repeat's commit): the new step is the one
    previewed; the later steps fold again, the path on screen first. Each
    later card shows that it is refolding until its new picture is in. The
-   commit button reads "Refolding 3 of 19" beside a spinner, and Cancel (or
-   Esc) stops it and goes back to the preview. While it refolds, and while it
-   waits for an answer, the strip and the arrow keys don't move the cursor
-   and the canvas takes no picks; the camera still moves.
+   commit button reads "Refolding…" beside a spinner, its face filling as
+   the steps refold, and its tooltip counts them ("Refolding 3 of 19" — the
+   count does not fit the button). Cancel (or Esc) stops it and goes back to
+   the preview. While it refolds, and while it waits for an answer, the strip
+   and the arrow keys don't move the cursor and the canvas takes no picks;
+   the camera still moves.
    **Nothing is written until the refold is done**, so a save, an undo or a
    crash meanwhile finds the sequence as it was.
 4. Every later step folds as it did, plus the crease: the sequence is written
@@ -158,8 +161,9 @@ in place of the steps after it.
 
    Since D8, a step on the path that no longer folds **fails the insert**
    instead, wherever Replace can write X. The notice's heading reads
-   "Insertion failed" (a review's reads "Later steps change"), and below
-   the line that says what broke, one sentence says what Replace deletes:
+   "Insertion failed" (a review's reads "Later steps change", in the window
+   as in the dialog), and below the line that says what broke, one sentence
+   says what Replace deletes:
    "Step 4 no longer folds with this crease. Replace deletes steps 3–4 and
    makes this crease the last step." The footer reads **Cancel** |
    **Replace**, and **Insert anyway** is the notice's own action. Where the
@@ -1027,7 +1031,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
   - It stays in place, disabled, while refolding and during review, so nothing moves.
   - No row where no insert is possible: at the path's tip, under a locked step, in a read-only sequence, for any other tool.
 - **Refolding.** `FoldWindowButton` (446–451) gains `busy?`.
-  - While refolding, the commit button reads "Refolding {{done}} of {{total}}". It is disabled and busy: the new `components/ui/Spinner`, plus `aria-busy`.
+  - While refolding, the commit button reads "Refolding…", its face filled as far as the refold has come; its title and accessible name say "Refolding {{done}} of {{total}}" (QA round 2: the count did not fit the button). It is disabled and busy: the new `components/ui/Spinner`, plus `aria-busy`.
   - Cancel (or Esc) runs `cancelInsert`: the refold stops and the window goes back to the preview, so the folder can pick New branch or move the line. A second Esc drops the line, as today.
   - The label must fit the commit column at the window's narrowest width with three-digit counts. If it does not, the label goes in a span styled by the component's own module with an ellipsis; never a new rule in the shared `ui-button` block.
 - **Review.** The report's sentences show in the window's refusal slot: `model.refusal`, a `FoldWindowNotice` with code `insert_review` and the new `tone: 'warning'` (`FoldRefusalNotice` passes `notice.tone ?? 'danger'`, 19). The notice has no actions of its own, so the dock never shows two Cancels. The footer stays: Cancel goes back to the preview, and the commit button, primary, reads "Insert anyway".

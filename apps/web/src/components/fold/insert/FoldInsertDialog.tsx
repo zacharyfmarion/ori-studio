@@ -47,7 +47,7 @@ function FoldInsertDialog({ ask }: { ask: FoldInsertAsk }) {
   const commit = ask.commit.answer === 'replace' ? replaceFoldInsert : confirmFoldInsert;
   return (
     <ModalFrame
-      title={ask.heading}
+      title={ask.title}
       onClose={cancel}
       closeOnBackdrop={false}
       returnFocus={returnFocus}
