@@ -40,6 +40,7 @@ function capabilities({
   canPasteDiagramAnnotations = false,
   historyPastCount = 0,
   historyFutureCount = 0,
+  toolHistory,
   clipboard = null,
   selection = treeSelection,
   cpDetectAvailable,
@@ -74,6 +75,7 @@ function capabilities({
   canPasteDiagramAnnotations?: boolean;
   historyPastCount?: number;
   historyFutureCount?: number;
+  toolHistory?: WorkspaceCapabilityInput['toolHistory'];
   clipboard?: unknown | null;
   selection?: Selection;
   cpDetectAvailable?: boolean;
@@ -109,6 +111,7 @@ function capabilities({
     canPasteDiagramAnnotations,
     historyPastCount,
     historyFutureCount,
+    toolHistory,
     clipboard,
     selection,
     cpDetectAvailable,
@@ -407,6 +410,42 @@ describe('workspace capabilities', () => {
     expect(live['view.fold']).toMatchObject({ visible: true, enabled: true, label: 'Fold' });
     expect(live['view.edit'].visible).toBe(true);
     expect(live['file.open'].visible).toBe(true);
+  });
+
+  it('offers Undo and Redo as the tool in hand answers them, ahead of the fold sequence', () => {
+    // Collapse with a crease set and nothing to redo: its Undo, though the sequence has no step to undo.
+    const holding = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 0,
+      historyFutureCount: 3,
+      toolHistory: { undo: 'run', redo: 'hold' },
+    });
+    expect(holding['edit.undo']).toMatchObject({
+      enabled: true,
+      reason: 'Undo the last change made with the tool in hand',
+    });
+    // Held: the sequence's Redo would drop the creases set, so none is offered.
+    expect(holding['edit.redo']).toMatchObject({
+      enabled: false,
+      reason: 'Redo the next change made with the tool in hand',
+    });
+    // Holding nothing: the sequence's own, as without a tool.
+    const passing = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 1,
+      historyFutureCount: 0,
+      toolHistory: { undo: 'pass', redo: 'pass' },
+    });
+    expect(passing['edit.undo']).toMatchObject({
+      enabled: true,
+      reason: 'Undo the last change to the fold sequence',
+    });
+    expect(passing['edit.redo']).toMatchObject({
+      enabled: false,
+      reason: 'Redo the next change to the fold sequence',
+    });
   });
 
   it('offers the Fold sequence’s verbs only while folding, on a sequence this build may change', () => {
