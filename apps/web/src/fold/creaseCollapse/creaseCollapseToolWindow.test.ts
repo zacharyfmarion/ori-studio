@@ -23,7 +23,12 @@ function verbs() {
     cancel: vi.fn(),
     commit: vi.fn(),
     setFreeLineSnap: vi.fn(),
-    creaseCollapse: { setTo: vi.fn(), setMode: vi.fn(), setThroughAll: vi.fn() },
+    creaseCollapse: {
+      setTo: vi.fn(),
+      setMode: vi.fn(),
+      setThroughAll: vi.fn(),
+      setPinning: vi.fn(),
+    },
   } satisfies FoldToolWindowVerbs;
 }
 
@@ -37,6 +42,7 @@ const EMPTY: FoldCreaseCollapseWindowView = {
   problem: null,
   refusedLine: null,
   orders: null,
+  pinning: false,
 };
 
 const view = (
@@ -244,5 +250,91 @@ describe('the Collapse tool’s window', () => {
       'Tap where it ends.',
     ]);
     expect(drawing.instructions.notes).toEqual([]);
+  });
+
+  describe('the Hold still pin', () => {
+    it('leads the footer always, by the Layer order dialog’s name, and is offered once the creases set fold', () => {
+      for (const held of [
+        {},
+        { creases: 1, status: 'working' as const },
+        { creases: 2, status: 'refused' as const, problem: 'vertex' as const },
+        { creases: 2, status: 'failed' as const },
+      ]) {
+        const footer = foldToolWindow(t, view(held), verbs(), HOST)!.footer;
+        expect(footer?.lead).toMatchObject({
+          icon: 'pin',
+          label: 'Hold still',
+          pressed: false,
+          disabled: true,
+        });
+      }
+      const landed = foldToolWindow(
+        t,
+        view({ creases: 2, status: 'landed', orders: 1 }),
+        verbs(),
+        HOST
+      )!;
+      expect(landed.footer?.lead).toMatchObject({ pressed: false, disabled: false });
+      // Cancel and Collapse stay beside it.
+      expect(landed.footer?.cancel?.label).toBe('Cancel');
+      expect(landed.footer?.commit.label).toBe('Collapse');
+    });
+
+    it('is pressed while armed, and a click asks for the other state', () => {
+      const bound = verbs();
+      const up = foldToolWindow(t, view({ creases: 2, status: 'landed', orders: 1 }), bound, HOST)!;
+      up.footer?.lead?.set(!up.footer.lead.pressed);
+      expect(bound.creaseCollapse.setPinning).toHaveBeenLastCalledWith(true);
+      const armed = foldToolWindow(
+        t,
+        view({ creases: 2, status: 'landed', orders: 1, pinning: true }),
+        bound,
+        HOST
+      )!;
+      expect(armed.footer?.lead).toMatchObject({ pressed: true, disabled: false });
+      armed.footer?.lead?.set(!armed.footer.lead.pressed);
+      expect(bound.creaseCollapse.setPinning).toHaveBeenLastCalledWith(false);
+    });
+
+    it('says what the next click picks while armed, after the clicks that set the creases', () => {
+      const armed = foldToolWindow(
+        t,
+        view({ creases: 2, status: 'landed', orders: 1, pinning: true }),
+        verbs(),
+        HOST
+      )!;
+      expect(armed.instructions.items).toEqual([
+        'Click a crease to set it to the letter below.',
+        'Pick the face that stays put',
+      ]);
+      expect(armed.instructions.current).toBe(1);
+      const drawing = foldToolWindow(
+        t,
+        view({ mode: 'new', creases: 1, status: 'landed', orders: 1, pinning: true }),
+        verbs(),
+        HOST
+      )!;
+      expect(drawing.instructions.items.at(-1)).toBe('Pick the face that stays put');
+      expect(drawing.instructions.current).toBe(2);
+      // Up again, the instructions are the clicks' alone.
+      const up = foldToolWindow(
+        t,
+        view({ creases: 2, status: 'landed', orders: 1 }),
+        verbs(),
+        HOST
+      )!;
+      expect(up.instructions.items).toEqual(['Click a crease to set it to the letter below.']);
+      expect(up.instructions.current).toBe(1);
+    });
+
+    it('is not offered on a sequence that cannot change', () => {
+      const locked = foldToolWindow(
+        t,
+        view({ creases: 2, status: 'landed', orders: 1 }, { readOnly: 'locked' }),
+        verbs(),
+        HOST
+      )!;
+      expect(locked.footer?.lead?.disabled).toBe(true);
+    });
   });
 });

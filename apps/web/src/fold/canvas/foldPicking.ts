@@ -194,6 +194,20 @@ export interface FoldHit {
   retaken?: readonly FoldPick[];
   /** With Collapse in hand: what a click sets (`FoldCollapseHit`). */
   collapse?: FoldCollapseHit;
+  /** With Collapse's Hold still pin pressed: the paper a click holds still (`FoldCollapseHoldHit`). */
+  collapseHold?: FoldCollapseHoldHit;
+}
+
+/**
+ * The paper a click holds still with Collapse's Hold still pin pressed
+ * (`implementation-plans/fold-collapse-hold-still.md`): no pick, since
+ * nothing is located, so no dot follows the pointer; the piece under it is lit.
+ */
+export interface FoldCollapseHoldHit {
+  /** The sheet point under the pointer: where it is on the crease pattern, the top face's on the folded pane. */
+  sheet: SheetPoint;
+  /** The paper moving as one it is on, by its index among the Collapse's (`FoldCollapseHeld.pieces`); null when none is known. */
+  piece: number | null;
 }
 
 /**
@@ -218,12 +232,14 @@ export interface FoldCollapseHit {
 /**
  * The same thing under the pointer as a frame ago: by identity, or for a free
  * pick by position. Bare paper is the same hit wherever on it the pointer is,
- * over the same interval of a woven section: nothing drawn follows it there
- * (a click reads the point afresh), so a move across it re-renders nothing, as
- * a move along one crease does not.
+ * over the same interval of a woven section — or with Collapse's Hold still
+ * pin pressed, over the same piece: nothing drawn follows it there (a click
+ * reads the point afresh), so a move across it re-renders nothing, as a move
+ * along one crease does not.
  */
 export function sameFoldHit(a: FoldHit, b: FoldHit): boolean {
   if (a.pane !== b.pane || a.repeatAxis !== b.repeatAxis) return false;
+  if (a.collapseHold?.piece !== b.collapseHold?.piece) return false;
   if (a.pick === null || b.pick === null) return a.pick === b.pick && a.interval === b.interval;
   return samePick(a.pick, b.pick);
 }

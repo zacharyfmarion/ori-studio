@@ -56,11 +56,15 @@ describe.skipIf(!available)('a Collapse that adds new lines, through the built b
       )
     );
     expect(calls.releaseImports([opened.import])).toBe(1);
+    // With no point picked it holds the paper that leaves the most of the sheet where it was,
+    // and stores the point, a sheet point, so a replay holds the same paper.
+    expect(opened.held?.at).toHaveLength(2);
     expect(op).toEqual({
       kind: 'collapse',
       creases: [],
       newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
       newMarks: [{ a: [0.5, 0], b: [0.5, 0.25], letter: 'mountain' }],
+      heldAt: opened.held!.at,
       orderJson: expect.any(String),
     });
 

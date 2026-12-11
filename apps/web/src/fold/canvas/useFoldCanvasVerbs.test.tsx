@@ -1979,6 +1979,8 @@ describe('Collapse on the canvas', () => {
     const creaseCollapse = {
       view: { status: 'landed' },
       orders: 3,
+      // Held still where the Hold still pin picked.
+      hold: 'picked',
       hitTest: vi.fn(),
       pick: vi.fn(),
     } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
@@ -2008,6 +2010,7 @@ describe('Collapse on the canvas', () => {
         orders: 3,
         throughAllLayers: true,
         drawnOn: 'both',
+        hold: 'picked',
       },
     });
     // A Collapse is one step: put down, what it held let go.

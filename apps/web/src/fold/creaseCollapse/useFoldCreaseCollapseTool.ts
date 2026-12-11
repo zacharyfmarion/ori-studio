@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { trackFoldRefused } from '../../analytics';
+import { trackFoldRefused, type FoldStepCollapseHold } from '../../analytics';
 import { reportError } from '../../monitoring';
 import type { Point } from '../../lib/geometry';
 import type { FoldHit, FoldHitRadii, FoldPaneId } from '../canvas/foldPicking';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import type { FoldCollapseOp, FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldImportOpened } from '../engine/foldEngineIoWire';
+import type { FoldCollapseOpened } from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldEngineRefused, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldOrderResolution } from '../orders/useFoldOrderResolution';
 import { foldStepInputKey } from '../session/foldSessionEngine';
@@ -13,6 +13,12 @@ import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery, type FoldSessionSurface } from '../session/useFoldSession';
 import { foldToolInputKey, foldTools, type FoldToolState } from '../tools/foldToolState';
 import type { FoldCollapseMode, FoldCollapseStart } from './creaseCollapseHistory';
+import {
+  collapseHoldHit,
+  collapseHoldKind,
+  collapseHoldPieces,
+  type FoldCollapseHoldPieces,
+} from './creaseCollapseHold';
 import { collapseClicked, collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
 import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import {
@@ -67,9 +73,20 @@ export interface FoldCreaseCollapseTool {
   /** Where a refusal says the creases do not fold, in sheet coordinates. */
   marked: readonly SheetPoint[];
   /**
+   * What the Collapse holds still, read on the scene shown
+   * (`creaseCollapseHold`): the paper that moves as one, the piece held and
+   * the face under the point held. Null until an answer names it on the paper shown.
+   */
+  held: FoldCollapseHoldPieces | null;
+  /** The Hold still pin is pressed: a click on either pane picks the paper that holds still. */
+  pinning: boolean;
+  /** What the Collapse holds still, as `fold step added` names it (`hold`). */
+  hold: FoldStepCollapseHold;
+  /**
    * What a pointer at `at` on a pane is over: the piece a click would set, or
    * in New mode where it would put an end — snapped within `radii` unless
-   * `free` (Option, or the Free point latch). Nothing while an order is chosen.
+   * `free` (Option, or the Free point latch); with the Hold still pin
+   * pressed, the paper a click holds still. Nothing while an order is chosen.
    */
   hitTest: (pane: FoldPaneId, at: Point, radii: FoldHitRadii, free: boolean) => FoldHit;
   /** A click on what `hitTest` found. */
@@ -78,7 +95,7 @@ export interface FoldCreaseCollapseTool {
 
 /** The engine's answer for one set of creases. */
 type Opened =
-  | { key: string; status: 'opened'; opened: FoldImportOpened }
+  | { key: string; status: 'opened'; opened: FoldCollapseOpened }
   | { key: string; status: 'refused'; refused: FoldEngineRefused }
   | { key: string; status: 'failed' };
 
@@ -162,6 +179,12 @@ export function collapseProblem(
  * order chooser before the step is added, and nothing is drawn meanwhile. A
  * refusal names where the creases do not fold.
  *
+ * What holds still (`implementation-plans/fold-collapse-hold-still.md`): the
+ * paper under the point picked with the window's Hold still pin, or with
+ * none the paper that leaves the most of the sheet where it was. Picking it
+ * is one step of Collapse's history, and asks the engine again as a crease
+ * set does; the answer says which paper moves as one, and which is held.
+ *
  * Null while another tool is in hand.
  */
 export function useFoldCreaseCollapseTool(
@@ -200,9 +223,11 @@ export function useFoldCreaseCollapseTool(
       foldTools().placeCollapseStart(null);
   }, [shown]);
 
-  // --- The engine's answer for the creases set and lines drawn, asked a moment after the last change.
+  // --- The engine's answer for the creases set, lines drawn and point held, asked a moment after the last change.
   const holding = picks.length > 0 || lines.length > 0;
-  const heldKey = `${collapsePicksKey(picks)}#${collapseNewLinesKey(lines)}`;
+  const hold = tools.collapseHold;
+  const holdKey = hold ? `${hold[0]},${hold[1]}` : '';
+  const heldKey = `${collapsePicksKey(picks)}#${collapseNewLinesKey(lines)}#${holdKey}`;
   const key = stateKey !== null && holding ? `${stateKey}|${heldKey}` : null;
   const named = useMemo(
     () => ({ creases: collapseStretches(picks), ...collapseNewLists(lines) }),
@@ -229,7 +254,9 @@ export function useFoldCreaseCollapseTool(
     }
     let current = true;
     const timer = setTimeout(() => {
-      void withState(handle, (engine, state) => engine.collapseOpen(state, named)).then(
+      void withState(handle, (engine, state) =>
+        engine.collapseOpen(state, named, undefined, hold)
+      ).then(
         (answer) => {
           const outcome = answer.status === 'answered' ? answer.value : null;
           if (!current) {
@@ -285,6 +312,12 @@ export function useFoldCreaseCollapseTool(
   // --- The order shown, and its op.
   const live = answer?.status === 'opened' ? answer.opened : null;
   const count = live ? Math.min(Number.MAX_SAFE_INTEGER, live.count.orders) : 0;
+  // What it holds still, read on the scene shown: the Collapse previewed, once it lands.
+  const liveHeld = live?.held ?? null;
+  const heldPieces = useMemo(
+    () => (liveHeld && shown ? collapseHoldPieces(shown, liveHeld) : null),
+    [liveHeld, shown]
+  );
   const [order, setOrder] = useState<{ key: string; index: number; reviewing: boolean }>({
     key: '',
     index: 0,
@@ -346,11 +379,14 @@ export function useFoldCreaseCollapseTool(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, key, live, inputKey, nav.index, nav.reviewing, count, step]);
 
-  // While an order is chosen nothing is drawn, as nothing is picked: a start placed is let go.
+  // While an order is chosen nothing is drawn, as nothing is picked: a start placed is let go, and the pin.
   const reviewing = active && nav.reviewing;
   useEffect(() => {
-    if (reviewing && foldTools().store.getState().collapseStart !== null)
-      foldTools().placeCollapseStart(null);
+    if (!reviewing) return;
+    const fold = foldTools();
+    const state = fold.store.getState();
+    if (state.collapseStart !== null) fold.placeCollapseStart(null);
+    if (state.collapsePinning) fold.setCollapsePinning(false);
   }, [reviewing]);
 
   const setTo = useCallback((to: FoldCollapseTo) => foldTools().setCollapseTo(to), []);
@@ -359,6 +395,7 @@ export function useFoldCreaseCollapseTool(
     (throughAll: boolean) => foldTools().setCollapseThroughAll(throughAll),
     []
   );
+  const setPinning = useCallback((pinning: boolean) => foldTools().setCollapsePinning(pinning), []);
 
   // Snap targets, built once per index the first time an end is placed on it.
   const targets = useRef<{
@@ -369,6 +406,11 @@ export function useFoldCreaseCollapseTool(
     (pane: FoldPaneId, at: Point, radii: FoldHitRadii, free: boolean): FoldHit => {
       if (!index || reviewing) return { pane, at, pick: null };
       const state = foldTools().store.getState();
+      // The Hold still pin pressed: the paper under the pointer, on either pane; off it, nothing.
+      if (state.collapsePinning) {
+        const paper = shown ? collapseHoldHit(shown, heldPieces, pane, at) : null;
+        return paper ? { pane, at, pick: null, collapseHold: paper } : { pane, at, pick: null };
+      }
       if (state.collapseMode === 'existing')
         return collapseExistingHit(index, pane, at, radii.line, state.collapseThroughAll);
       if (targets.current?.index !== index)
@@ -382,13 +424,19 @@ export function useFoldCreaseCollapseTool(
         free || !state.freeLineSnap
       );
     },
-    [index, reviewing]
+    [index, reviewing, shown, heldPieces]
   );
   const pick = useCallback(
     (hit: FoldHit) => {
       if (!index || reviewing) return;
       const fold = foldTools();
       const state = fold.store.getState();
+      // With the pin pressed a click holds the paper under it still, and the pin comes up;
+      // off the paper it does nothing, and the pin stays pressed.
+      if (state.collapsePinning) {
+        if (hit.collapseHold) fold.holdCollapseAt(hit.collapseHold.sheet);
+        return;
+      }
       const click = collapseClicked(state, index, hit);
       if (click.kind === 'edit') fold.editCollapse(click.edit);
       else if (click.kind === 'refused') fold.refuseCollapseLine(click.reason);
@@ -411,6 +459,7 @@ export function useFoldCreaseCollapseTool(
             ? 'landed'
             : 'working';
   const start = reviewing ? null : tools.collapseStart;
+  const pinning = !reviewing && tools.collapsePinning;
   return {
     view: {
       mode: tools.collapseMode,
@@ -422,8 +471,9 @@ export function useFoldCreaseCollapseTool(
       problem: refused?.problem ?? null,
       refusedLine: tools.collapseRefused,
       orders: live ? count : null,
+      pinning,
     },
-    verbs: { setTo, setMode, setThroughAll },
+    verbs: { setTo, setMode, setThroughAll, setPinning },
     step,
     resolution,
     orders: Math.max(1, count),
@@ -435,6 +485,9 @@ export function useFoldCreaseCollapseTool(
     start,
     index,
     marked: refused?.points ?? NO_POINTS,
+    held: heldPieces,
+    pinning,
+    hold: collapseHoldKind(hold, liveHeld),
     hitTest,
     pick,
   };

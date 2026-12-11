@@ -123,6 +123,7 @@ describe('a Collapse opened at the Fold engine’s boundary', () => {
           newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'valley' }],
         },
         { perComponent: 64 },
+        undefined,
       ],
       [
         3,
@@ -132,8 +133,31 @@ describe('a Collapse opened at the Fold engine’s boundary', () => {
           newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'valley' }],
         },
         undefined,
+        undefined,
       ],
     ]);
+  });
+
+  /** `implementation-plans/fold-collapse-hold-still.md`: the point whose paper holds still, or none. */
+  it('hands the engine the point held, and none for the most paper', () => {
+    const { calls, heard } = engineHearing();
+    calls.collapseOpen(3, NAMED, undefined, [0.25, 0.75]);
+    calls.collapseOpen(3, NAMED, undefined, null);
+    calls.collapseOpen(3, NAMED);
+    expect(heard.map((args) => args[3])).toEqual([[0.25, 0.75], undefined, undefined]);
+    expect(heard[0]).toHaveLength(4);
+  });
+
+  it.each([
+    ['a point of one number', [1]],
+    ['a point that is no number', [Number.NaN, 0]],
+    ['a point that is no list', { x: 0, y: 0 }],
+  ])('turns back %s held before the engine hears it', (_what, held) => {
+    const { calls, heard } = engineHearing();
+    expect(
+      thrown(() => calls.collapseOpen(3, NAMED, undefined, held as unknown as [number, number]))
+    ).toMatchObject({ code: 'invalid_input' });
+    expect(heard).toEqual([]);
   });
 
   it('leaves behind what an entry carries beyond its fields, which the engine would refuse', () => {

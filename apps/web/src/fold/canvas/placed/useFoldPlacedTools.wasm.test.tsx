@@ -166,6 +166,7 @@ function viewOf(
 const INKS: FoldCanvasInks = {
   accent: [0, 0, 1, 1],
   danger: [1, 0, 0, 1],
+  facePick: [0.65, 0.55, 0.98, 1],
   ground: '#000000',
   overlay: {
     accent: [0, 0, 1, 1],

@@ -14,6 +14,7 @@ import { trackFoldChoiceOffered, trackFoldLineRetried, trackFoldStepAdded } from
 import type {
   FoldStepAddedOpKind,
   FoldStepCollapseDrawnOn,
+  FoldStepCollapseHold,
   FoldStepVertexForm,
 } from '../../analytics';
 import { readHeldModifiers } from '../../keyboard/heldModifiers';
@@ -482,6 +483,8 @@ interface FoldCollapseCommitted {
   throughAllLayers: boolean;
   /** The panes its lines were drawn on. */
   drawnOn: FoldStepCollapseDrawnOn;
+  /** What it held still: the paper picked with the pin, or its own. */
+  hold: FoldStepCollapseHold;
 }
 
 /**
@@ -669,6 +672,7 @@ export function useFoldCanvasVerbs(
         orders: live.current.preview.creaseCollapse?.orders ?? 1,
         throughAllLayers: collapseUse.throughAll,
         drawnOn: collapseDrawnOn(collapseUse),
+        hold: live.current.preview.creaseCollapse?.hold ?? 'default_root',
       };
       // A 3D step's plane: the one its line was picked on, in the state it folds.
       const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;

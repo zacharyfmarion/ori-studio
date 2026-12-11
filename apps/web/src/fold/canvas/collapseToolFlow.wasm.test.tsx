@@ -48,6 +48,14 @@ vi.mock('../../store/workspaceStore/foldSession', async (original) => ({
   ...(await original<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => session,
 }));
+/** The steps `fold step added` counted, by their details: enums and buckets alone. */
+const stepsAdded = vi.hoisted(() => [] as unknown[][]);
+vi.mock('../../analytics', async (original) => ({
+  ...(await original<typeof import('../../analytics')>()),
+  trackFoldStepAdded: (...args: unknown[]) => {
+    stepsAdded.push(args);
+  },
+}));
 /** Errors a hook caught and reported rather than threw: none is expected. */
 const reported = vi.hoisted(() => [] as string[]);
 vi.mock('../../monitoring', async (original) => ({
@@ -261,6 +269,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       document.body.append(host);
       root = createRoot(host);
       reported.length = 0;
+      stepsAdded.length = 0;
     });
 
     afterEach(() => {
@@ -466,16 +475,118 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       // opens their review, and accepting adds the order shown.
       expect(outcome.view.orders).toBeGreaterThan(1);
       expect(preview.orderResolution?.required).toBe(true);
+      // The Hold still pin pressed: reviewing the orders picks nothing, so it comes up.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      expect(held().collapsePinning).toBe(true);
       await act(async () => {
         expect(seen.current!.verbs.commit()).toBe(true);
         await settle();
       });
       await until(() => seen.current?.preview.orderResolution?.active, 'the orders’ review');
+      await until(() => !held().collapsePinning, 'the pin let go');
+      expect(seen.current!.preview.creaseCollapse!.view.pinning).toBe(false);
       const { op } = await commitPreviewed(session, seen);
       if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
       expect(op.newCreases).toHaveLength(12);
       expect(cursor().status).toBe('ok');
       expect(cursor().summary?.spatial).toBeUndefined();
+    });
+
+    it('holds the paper picked with the Hold still pin where the book has it, one step of its Undo, and stores the point', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      const { at, past } = onFolded(scene);
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      const first = await landedPreview(seen);
+      const where = (landed: FoldScene, p: SheetPoint) => {
+        const point = sheetToScene(landed, p);
+        if (!point) throw new Error(`no paper at ${p.join(', ')}`);
+        return [rounded(point.x), rounded(point.y)];
+      };
+      const still = (landed: FoldScene, p: SheetPoint) =>
+        expect(where(landed, p)).toEqual(where(scene, p));
+      // The valley across folds one half of the book onto the other: one half lies where the
+      // book has it, the other moves. Which one held by default is the engine's to say.
+      const halves: SheetPoint[] = [
+        [0.25, 0.25],
+        [0.25, 0.75],
+      ];
+      const landedFirst = first.landed!.scene as FoldScene;
+      const moved = halves.filter(
+        (p) => JSON.stringify(where(landedFirst, p)) !== JSON.stringify(where(scene, p))
+      );
+      expect(moved).toHaveLength(1);
+      expect(seen.current!.preview.creaseCollapse!.hold).not.toBe('picked');
+      const steps = held().collapseHistory.undo.length;
+
+      // The pin pressed, a click on the crease pattern on the half that moved holds it still.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      expect(seen.current!.preview.creaseCollapse!.view.pinning).toBe(true);
+      const hit = await clickPane(seen, { x: moved[0]![0], y: moved[0]![1] }, 'crease-pattern');
+      expect(hit?.collapseHold?.sheet).toEqual(moved[0]);
+      expect(held()).toMatchObject({ collapseHold: moved[0], collapsePinning: false });
+      expect(held().collapseHistory.undo).toHaveLength(steps + 1);
+      const holding = await until(() => {
+        const preview = seen.current?.preview;
+        return (
+          preview?.creaseCollapse?.view.status === 'landed' &&
+          preview.landed &&
+          !preview.landing &&
+          preview.landed.scene !== first.landed!.scene &&
+          preview
+        );
+      }, 'the Collapse holding the half picked');
+      still(holding.landed!.scene as FoldScene, moved[0]!);
+      expect(holding.creaseCollapse!.hold).toBe('picked');
+
+      // Undo lets go of it, and the half it held moves again; Redo holds it again.
+      act(() => {
+        expect(foldTools().undoCollapse()).toBe(true);
+      });
+      expect(held()).toMatchObject({ collapseHold: null, collapsePinning: false });
+      expect(plain(held().collapseLines)).toEqual(QUARTERS);
+      act(() => {
+        expect(foldTools().redoCollapse()).toBe(true);
+      });
+      expect(held().collapseHold).toEqual(moved[0]);
+
+      // On the folded pane a click takes the paper on top: the book's right half, back up.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      const top = await clickPane(seen, at([0.75, 0.75]), 'folded');
+      const sheet = top?.collapseHold?.sheet.map(rounded);
+      expect(sheet).toEqual([0.75, 0.75]);
+      act(() => {
+        expect(foldTools().undoCollapse()).toBe(true);
+      });
+      expect(held().collapseHold).toEqual(moved[0]);
+
+      const landed = await until(() => {
+        const preview = seen.current?.preview;
+        return (
+          preview?.creaseCollapse?.view.status === 'landed' &&
+          preview.creaseCollapse.hold === 'picked' &&
+          preview.landed &&
+          !preview.landing &&
+          preview
+        );
+      }, 'the Collapse holding the half picked again');
+      still(landed.landed!.scene as FoldScene, moved[0]!);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.heldAt).toEqual(moved[0]);
+      expect(plain(op.newCreases)).toEqual(QUARTERS);
+      // Counted by what it held, never where.
+      expect(stepsAdded.at(-1)).toEqual([
+        'collapse',
+        { collapse: expect.objectContaining({ hold: 'picked' }) },
+      ]);
+      // Replayed, the step holds the half picked where the book has it.
+      const replayed = await session.withCursor((engine, state) => engine.scene(state));
+      if (replayed.status !== 'answered') throw new Error('no scene');
+      still(flatScene(replayed.value), moved[0]!);
     });
 
     it('steps Undo and Redo through its own edits while it holds any, then reaches the document; Escape steps back', async () => {

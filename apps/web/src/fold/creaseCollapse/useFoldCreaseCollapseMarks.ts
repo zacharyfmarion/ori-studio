@@ -7,6 +7,7 @@ import {
   foldPickedDot,
   type FoldOverlayDot,
   type FoldOverlayMarks,
+  type FoldOverlayRegions,
   type FoldOverlayStroke,
 } from '../canvas/foldPaneOverlays';
 import type { FoldPendingCreases } from '../canvas/foldPaneScenes';
@@ -27,6 +28,7 @@ import { collapseStretchImages } from './creaseCollapseNewCrease';
 import type { FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import { piecesOfPick } from './creaseCollapsePicks';
 import { SAME, type FoldCollapseNewLine } from './creaseCollapseStretches';
+import { useFoldCreaseCollapseHold } from './useFoldCreaseCollapseHold';
 import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
 const OTHER: Readonly<Record<FoldLetter, FoldLetter>> = { mountain: 'valley', valley: 'mountain' };
@@ -62,10 +64,13 @@ export interface FoldCreaseCollapseMarks {
    * On each pane: the creases set and lines drawn, in Edit's colours (the
    * crease pattern draws them as its instruction); where they do not fold;
    * a new line's start, the line being drawn from it, and on the other pane
-   * what it will crease; and what a click through all layers sets.
+   * what it will crease; what a click through all layers sets; and the face
+   * held still, once it lands (`useFoldCreaseCollapseHold`).
    */
   folded: FoldOverlayMarks | null;
   creasePattern: FoldOverlayMarks | null;
+  /** While the Hold still pin is pressed, the paper a click holds still, piece by piece, on each pane. */
+  regions: Readonly<Record<FoldPaneId, FoldOverlayRegions>> | null;
   /** The pointer on each pane (null: off it), for what the other pane previews. */
   onFoldedHover: (hit: FoldHit | null) => void;
   onCreaseHover: (hit: FoldHit | null) => void;
@@ -219,7 +224,10 @@ function drawnOnOtherPane(
  * - **through all layers**, the pieces a click would set, lit on the other
  *   pane too, where the paper they lie under hides them;
  * - **a point the creases do not fold at**, a dot in the refusal ink on
- *   both panes.
+ *   both panes;
+ * - **the paper held still** (`useFoldCreaseCollapseHold`): its pieces lit
+ *   while the Hold still pin is pressed, and once it lands, the face held
+ *   dotted on both panes.
  */
 export function useFoldCreaseCollapseMarks(
   collapse: FoldCreaseCollapseTool | null | undefined,
@@ -359,22 +367,28 @@ export function useFoldCreaseCollapseMarks(
     return { folded, creasePattern };
   }, [index, inks, lineWidth, mode, start, aim, to, throughAll]);
 
+  // --- The paper held still: lit while the pin picks it, then dotted.
+  const hold = useFoldCreaseCollapseHold(collapse, inks);
+
   // One object while nothing changes: the 3D pane keeps the folded pane's picture by its marks' identity.
   return useMemo(() => {
     const join = (
       kept: FoldOverlayMarks | undefined,
-      now: { dots: FoldOverlayDot[]; strokes: FoldOverlayStroke[] }
+      now: { dots: FoldOverlayDot[]; strokes: FoldOverlayStroke[] },
+      heldDot: FoldOverlayDot | undefined
     ): FoldOverlayMarks | null => {
-      const dots = [...(kept?.dots ?? []), ...now.dots];
+      // The face held under the rest: a crease's or a line's mark is what a click takes.
+      const dots = [...(heldDot ? [heldDot] : []), ...(kept?.dots ?? []), ...now.dots];
       const strokes = [...(kept?.strokes ?? []), ...now.strokes];
       return dots.length > 0 || strokes.length > 0 ? { dots, strokes } : null;
     };
     return {
       pending: held?.pending ?? null,
-      folded: join(held?.folded, live.folded),
-      creasePattern: join(held?.creasePattern, live.creasePattern),
+      folded: join(held?.folded, live.folded, hold.dots?.folded),
+      creasePattern: join(held?.creasePattern, live.creasePattern, hold.dots?.['crease-pattern']),
+      regions: hold.regions,
       onFoldedHover,
       onCreaseHover,
     };
-  }, [held, live, onFoldedHover, onCreaseHover]);
+  }, [held, live, hold, onFoldedHover, onCreaseHover]);
 }

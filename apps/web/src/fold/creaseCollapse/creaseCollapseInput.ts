@@ -26,7 +26,7 @@ import { toPoint } from '../canvas/foldCanvasGeometry';
 import type { FoldHit, FoldHitRadii, FoldPaneId, FoldPick } from '../canvas/foldPicking';
 import type { FoldCollapseTo } from '../document/foldSequenceDocument';
 import type {
-  FoldCollapseEdit,
+  FoldCollapseCreaseEdit,
   FoldCollapseMode,
   FoldCollapseStart,
   FoldCollapseUse,
@@ -69,7 +69,7 @@ export interface FoldCollapseInputState {
 export type FoldCollapseClick =
   | { kind: 'none' }
   | { kind: 'start'; start: FoldCollapseStart | null }
-  | { kind: 'edit'; edit: FoldCollapseEdit }
+  | { kind: 'edit'; edit: FoldCollapseCreaseEdit }
   | { kind: 'refused'; reason: FoldCollapseLineRefusal };
 
 /** Unlike any edge: a hover over a piece follows the piece. */
@@ -192,7 +192,7 @@ function healed(
   held: FoldCollapseHeld,
   next: FoldCollapseHeld,
   use: FoldCollapseUse
-): FoldCollapseEdit {
+): FoldCollapseCreaseEdit {
   const picks =
     next.lines === held.lines
       ? next.picks

@@ -195,8 +195,9 @@ export interface FoldPaneOverlay {
 }
 
 /**
- * The regions a click picks among on one pane — a fan's paper that stays —
- * and the one picked: lit over the paper, the one under the pointer too.
+ * The regions a click picks among on one pane — a fan's paper that stays,
+ * the paper a Collapse holds still — and the one picked: lit over the paper,
+ * the one under the pointer too.
  */
 export interface FoldOverlayRegions {
   /** Per region, its convex polygons in the pane's frame. */
@@ -205,6 +206,8 @@ export interface FoldOverlayRegions {
   picked: number | null;
   /** The region a hit on this pane would pick; null off the paper. */
   at: (hit: FoldHit) => number | null;
+  /** What they are lit in when not the pick accent: a face pick's ink (`--face-pick`), for paper held still. */
+  ink?: Rgba;
 }
 
 /** The regions lit (see {@link FoldOverlayRegions}): the one picked, and the one under the pointer when it is another. */
@@ -567,6 +570,6 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   return {
     points: packDots(dots),
     strokes: packStrokes(strokes),
-    fills: foldRegionTint(input.regions ?? null, hovered, inks.accent),
+    fills: foldRegionTint(input.regions ?? null, hovered, input.regions?.ink ?? inks.accent),
   };
 }

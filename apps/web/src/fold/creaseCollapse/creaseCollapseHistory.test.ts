@@ -8,6 +8,7 @@ import {
   collapseHolds,
   collapseRedone,
   collapseUndone,
+  sameCollapseHold,
   type FoldCollapseEdit,
   type FoldCollapseHolding,
 } from './creaseCollapseHistory';
@@ -24,6 +25,7 @@ const holding = (lines: number): FoldCollapseEdit => ({
   picks: [],
   lines: Array.from({ length: lines }, (_, k) => line((k + 1) / 8)),
   use: FOLD_COLLAPSE_UNUSED,
+  hold: null,
 });
 
 describe("Collapse's own history", () => {
@@ -96,5 +98,13 @@ describe("Collapse's own history", () => {
       'crease_pattern'
     );
     expect(collapseDrawnOn({ throughAll: false, folded: true, creasePattern: true })).toBe('both');
+  });
+
+  it('tells one point held from another by where it is, and none from any', () => {
+    expect(sameCollapseHold(null, null)).toBe(true);
+    expect(sameCollapseHold([0.25, 0.5], [0.25, 0.5])).toBe(true);
+    expect(sameCollapseHold([0.25, 0.5], [0.25, 0.75])).toBe(false);
+    expect(sameCollapseHold([0.25, 0.5], null)).toBe(false);
+    expect(sameCollapseHold(null, [0.25, 0.5])).toBe(false);
   });
 });

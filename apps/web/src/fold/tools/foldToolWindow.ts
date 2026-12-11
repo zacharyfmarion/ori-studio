@@ -461,6 +461,22 @@ export interface FoldWindowAside extends FoldWindowButton {
 }
 
 /**
+ * A toggle by its icon alone, at the start of the footer's row, before
+ * Cancel and the commit: Collapse's Hold still pin, the Layer order dialog's
+ * own icon and name. Always in the row of a window that has one, so pressing
+ * it, or its coming on, never moves the buttons beside it.
+ */
+export interface FoldWindowLead {
+  icon: 'pin';
+  /** Its name, and its tooltip. */
+  label: string;
+  pressed: boolean;
+  disabled: boolean;
+  /** Press it, or let it go: a click asks for the other of `pressed`. */
+  set: (pressed: boolean) => void;
+}
+
+/**
  * A step of the path to choose, by its key: Unfold to step's step to return
  * to, Repeat's first step and its last. Only the steps the tool can take are
  * offered.
@@ -536,9 +552,15 @@ export interface FoldToolWindowModel {
   creaseCollapse?: FoldCreaseCollapseControls;
   /**
    * Cancel and the commit; a window that offers one thing (Adjust order's) has
-   * no Cancel, and one with a verb of its own that is no step has it aside.
+   * no Cancel, and one with a verb of its own that is no step has it aside. A
+   * toggle of the tool's own leads the row (`FoldWindowLead`).
    */
-  footer: { aside?: FoldWindowAside; cancel?: FoldWindowButton; commit: FoldWindowButton } | null;
+  footer: {
+    lead?: FoldWindowLead;
+    aside?: FoldWindowAside;
+    cancel?: FoldWindowButton;
+    commit: FoldWindowButton;
+  } | null;
   /** The layers and the refusal are the last seed's, until this one's are in (`FoldPreview.held`). */
   held?: boolean;
 }

@@ -448,9 +448,10 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
     ]),
   ],
   ['adjust-order', new Set(['kind', 'orderJson'])],
-  // The new lists are written only when a step adds lines: a build without
-  // them locks such a step rather than collapse it without its new creases.
-  ['collapse', new Set(['kind', 'creases', 'newCreases', 'newMarks', 'orderJson'])],
+  // The new lists are written only when a step adds lines, and the point held
+  // only when one is: a build without them locks such a step rather than
+  // collapse it without its new creases, or with other paper held still.
+  ['collapse', new Set(['kind', 'creases', 'newCreases', 'newMarks', 'heldAt', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
   ['inside-reverse', COMPOUND_LINE_KEYS],
   ['outside-reverse', COMPOUND_LINE_KEYS],
@@ -736,7 +737,8 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     }
     // A Collapse: the parent's stretches it changes, each by its two sheet ends and what it
     // becomes, the new folds and flat lines it adds, at least one entry in all, and its order.
-    // An empty new list reads as none, as it is written.
+    // An empty new list reads as none, as it is written. The point it holds still, as a
+    // first import's: one that does not read would hold other paper still, so the step locks.
     case 'collapse': {
       const { orderJson } = value;
       const creases = readList(value.creases, readCollapseCrease);
@@ -744,11 +746,14 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const newMarks = readOptionalList(value.newMarks, readCollapseNewMark);
       if (typeof orderJson !== 'string' || !creases || !newCreases || !newMarks) return null;
       if (creases.length + newCreases.length + newMarks.length === 0) return null;
+      const heldAt = value.heldAt === undefined ? undefined : readPoint(value.heldAt);
+      if (heldAt === null) return null;
       return {
         kind,
         creases,
         ...(newCreases.length > 0 ? { newCreases } : {}),
         ...(newMarks.length > 0 ? { newMarks } : {}),
+        ...(heldAt ? { heldAt } : {}),
         orderJson,
       };
     }
@@ -1661,7 +1666,8 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
       };
     case 'adjust-order':
       return { kind: op.kind, orderJson: op.orderJson };
-    // A new list only when it has entries: a step that adds no line keeps its bytes and its fh1.
+    // A new list only when it has entries, and the point held only when there is one: a step
+    // that adds no line and holds nothing keeps its bytes and its fh1.
     case 'collapse':
       return {
         kind: op.kind,
@@ -1684,6 +1690,7 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
               })),
             }
           : {}),
+        ...(op.heldAt ? { heldAt: writePoint(op.heldAt) } : {}),
         orderJson: op.orderJson,
       };
     // Compound folds (plan D4), one block per family.

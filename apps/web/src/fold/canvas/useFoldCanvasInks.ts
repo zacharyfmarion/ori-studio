@@ -11,6 +11,11 @@ export interface FoldCanvasInks {
   accent: Rgba;
   /** A refused fold's faces. */
   danger: Rgba;
+  /**
+   * A face picked, as every surface picks one (`--face-pick`, violet in every
+   * theme, never the accent): Collapse's paper held still, and its dot.
+   */
+  facePick: Rgba;
   overlay: FoldOverlayInks;
   /**
    * The canvas's ground, as `#rrggbb`: what a mark off the paper is inked
@@ -28,6 +33,8 @@ export interface FoldCanvasInks {
 
 const ACCENT_FALLBACK: Rgba = [0.33, 0.69, 0.64, 1];
 const DANGER_FALLBACK: Rgba = [0.86, 0.33, 0.36, 1];
+/** What `--face-pick` is when nothing has set it: the dark type's (`applyTheme`'s `FACE_PICK_COLORS`). */
+const FACE_PICK_FALLBACK: Rgba = [0xa7 / 255, 0x8b / 255, 0xfa / 255, 1];
 const GROUND_FALLBACK: Rgba = [0.07, 0.08, 0.09, 1];
 /** One-dark's gold, as Edit's canvas falls back to, if the token somehow fails to resolve. */
 const SELECTION_FALLBACK: Rgba = [0.898, 0.753, 0.482, 1];
@@ -56,6 +63,7 @@ export function useFoldCanvasInks(
     if (!element) return null;
     const accent = readCssVarColor(element, '--accent-primary', ACCENT_FALLBACK);
     const danger = readCssVarColor(element, '--status-danger', DANGER_FALLBACK);
+    const facePick = readCssVarColor(element, '--face-pick', FACE_PICK_FALLBACK);
     const ground = readCssVarColor(element, '--bg-primary', GROUND_FALLBACK);
     // Edit's selection colour, which a theme keeps clear of the fold colours (themes/applyTheme).
     const selection = readCssVarColor(element, '--cp-selection', SELECTION_FALLBACK);
@@ -63,6 +71,7 @@ export function useFoldCanvasInks(
     return {
       accent,
       danger,
+      facePick,
       overlay: { accent, mark: accent, outline: ground, selection },
       ground: hex(ground),
       creases: {

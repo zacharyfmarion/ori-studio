@@ -22,6 +22,7 @@ const INK = [0.2, 0.5, 0.9, 1] as const;
 const inks: FoldCanvasInks = {
   accent: [...INK],
   danger: [...INK],
+  facePick: [...INK],
   overlay: { accent: [...INK], mark: [...INK], outline: [...INK], selection: [...INK] },
   ground: 'black',
   creases: { mountain: [...INK], valley: [...INK], open: [...INK] },

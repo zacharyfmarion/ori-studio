@@ -3,10 +3,13 @@
  * (`implementation-plans/fold-collapse-new-creases.md`, "Pieces, picks and
  * new creases" and "Undo and Esc").
  *
- * Collapse holds the creases set (its picks), the new lines drawn, and a new
- * line's start while its end is placed. Each click or line that changes what
- * it holds is one edit, and so is Esc letting go of all of it: Undo brings
- * back what it held before, Redo makes the edit again. While it holds
+ * Collapse holds the creases set (its picks), the new lines drawn, the point
+ * whose paper holds still when one is picked
+ * (`implementation-plans/fold-collapse-hold-still.md`), and a new line's
+ * start while its end is placed. Each click or line that changes what it
+ * holds is one edit, and so is a point picked to hold still, and Esc letting
+ * go of all of it: Undo brings back what it held before, Redo makes the edit
+ * again. A click or a line keeps the point held. While it holds
  * anything, or has an edit to step through, Undo and Redo are its own and
  * never reach the document: the document's would change the step the work
  * was done on, and drop it — a crease clicked off by mistake included. Once
@@ -18,6 +21,7 @@
 import type { Point } from '../../lib/geometry';
 import type { ToolHistoryAnswer, ToolHistoryVerb } from '../../workspaces/toolHistory';
 import type { FoldPaneId } from '../canvas/foldPicking';
+import type { SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldCollapsePick } from './creaseCollapsePicks';
 import type { FoldCollapseNewLine } from './creaseCollapseStretches';
 
@@ -52,6 +56,20 @@ export interface FoldCollapseEdit {
   picks: readonly FoldCollapsePick[];
   lines: readonly FoldCollapseNewLine[];
   use: FoldCollapseUse;
+  /**
+   * The point whose paper holds still, picked with the window's Hold still
+   * pin, in the sheet frame (`implementation-plans/fold-collapse-hold-still.md`);
+   * null for the paper that leaves the most of the sheet where it was.
+   */
+  hold: SheetPoint | null;
+}
+
+/** An edit as a click or a line makes it: the point held is left as it is. */
+export type FoldCollapseCreaseEdit = Omit<FoldCollapseEdit, 'hold'>;
+
+/** Whether two points held are one: both none, or the same point. */
+export function sameCollapseHold(a: SheetPoint | null, b: SheetPoint | null): boolean {
+  return a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]);
 }
 
 /** Collapse's own history: what Undo brings back, the latest last, and what Redo makes again. */

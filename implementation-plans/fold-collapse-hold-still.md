@@ -66,9 +66,11 @@ larger side still).
 
 - The pin is pressed while armed. Disabled with nothing landed, while an
   order is chosen, and in a read-only sequence.
-- While armed, the piece under the pointer is lit on the pane it is over, and
-  the piece held is lit as picked, through the region tints a rabbit ear's
-  stayer pick uses (`FoldOverlayRegions`).
+- While armed, the piece under the pointer is lit, and the piece held is lit
+  as picked, on both panes, through the region tints a rabbit ear's stayer
+  pick uses (`FoldOverlayRegions`). On the folded pane a piece is the cells
+  its paper lies in, each lit once however many of its layers stack there, so
+  the tint never buries the paper.
 - Once landed, one dot marks the middle of the face held, on both panes, in
   the held-face ink (`--face-pick`, ringed in the ground), as in the dialog.
 
@@ -128,11 +130,11 @@ larger side still).
 - [x] Engine: `Collapsing` with a hold; tests (default, tie-break, pin,
       point on a crease, replay, an inserted precrease through the point)
 - [x] Bridge: op `heldAt`, open with a hold, answer's `held`, cp-jump (D5)
-- [ ] Web: op type and file; engine calls
-- [ ] Web: tool state, Undo/Redo, the pin and its pick on both panes
-- [ ] Web: window footer pin, armed instructions, regions and the dot
-- [ ] Analytics `hold`
-- [ ] Checks: cargo fmt/clippy/test, wasm build, lint, tsc, vitest, i18n
-- [ ] Browser: the owner's file (never committed) lands with a side still
+- [x] Web: op type and file; engine calls
+- [x] Web: tool state, Undo/Redo, the pin and its pick on both panes
+- [x] Web: window footer pin, armed instructions, regions and the dot
+- [x] Analytics `hold`
+- [x] Checks: cargo fmt/clippy/test, wasm build, lint, tsc, vitest, i18n
+- [x] Browser: the owner's file (never committed) lands with a side still
       by default, and the pin holds the lower side as step 3
 - [ ] PR #797 body and memory

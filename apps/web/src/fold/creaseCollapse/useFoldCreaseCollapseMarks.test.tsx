@@ -10,6 +10,7 @@ import {
   foldFoldedInstructionWidthMul,
 } from '../canvas/useFoldCreasePatternStrokes';
 import { bookScene, stripScene } from './creaseCollapse.fixtures';
+import { collapseHoldPieces } from './creaseCollapseHold';
 import { collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
 import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import type { FoldCollapsePick } from './creaseCollapsePicks';
@@ -28,9 +29,11 @@ const VALLEY: Rgba = [0, 0, 1, 1];
 const OPEN: Rgba = [0, 1, 1, 1];
 const DANGER: Rgba = [1, 0.5, 0, 1];
 const INK: Rgba = [0.5, 0.5, 0.5, 1];
+const FACE_PICK: Rgba = [0.65, 0.55, 0.98, 1];
 const inks: FoldCanvasInks = {
   accent: INK,
   danger: DANGER,
+  facePick: FACE_PICK,
   overlay: { accent: INK, mark: INK, outline: INK, selection: INK },
   ground: 'black',
   creases: { mountain: MOUNTAIN, valley: VALLEY, open: OPEN },
@@ -98,6 +101,9 @@ const collapse = {
   picks: [valley, opened],
   index,
   marked: [[0.5, 0.5]],
+  view: { status: 'refused' },
+  held: null,
+  pinning: false,
 } as unknown as FoldCreaseCollapseTool;
 
 let marks: FoldCreaseCollapseMarks | null = null;
@@ -182,6 +188,9 @@ describe('Collapse’s marks for new creases', () => {
       to: 'valley',
       throughAll: false,
       start: null,
+      view: { status: 'working' },
+      held: null,
+      pinning: false,
       ...over,
     }) as unknown as FoldCreaseCollapseTool;
 
@@ -318,5 +327,83 @@ describe('Collapse’s marks for new creases', () => {
       off.onFoldedHover(collapseExistingHit(index, 'folded', { x: 0.25, y: 0.5 }, 0.02, false))
     );
     expect(shown!.creasePattern).toBeNull();
+  });
+});
+
+describe('Collapse’s marks for the paper held still', () => {
+  const book = bookScene();
+  // The book's halves, the right one held: folded over the left, back up.
+  const pieces = collapseHoldPieces(book, {
+    at: [0.75, 0.5],
+    pieces: [[[0.25, 0.5]], [[0.75, 0.5]]],
+    piece: 1,
+    root: 0,
+  })!;
+  const tool = (over: { pinning: boolean; status: 'landed' | 'working'; held?: unknown }) =>
+    ({
+      picks: [],
+      lines: [],
+      index: collapsePieceIndex(book, book),
+      marked: [],
+      mode: 'existing',
+      to: 'valley',
+      throughAll: false,
+      start: null,
+      held: pieces,
+      pinning: over.pinning,
+      view: { status: over.status },
+      ...('held' in over ? { held: over.held } : {}),
+    }) as unknown as FoldCreaseCollapseTool;
+
+  let shown: FoldCreaseCollapseMarks | null = null;
+  function Drawn({ collapse }: { collapse: FoldCreaseCollapseTool }) {
+    const found = useFoldCreaseCollapseMarks(collapse, book, inks);
+    useEffect(() => {
+      shown = found;
+    });
+    return null;
+  }
+  const render = (collapse: FoldCreaseCollapseTool) => {
+    act(() => root.render(<Drawn collapse={collapse} />));
+    return shown!;
+  };
+
+  beforeEach(() => {
+    shown = null;
+    root = createRoot(document.createElement('div'));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+  });
+
+  it('dots the middle of the face held on both panes once it lands, in the face-pick ink ringed in the ground', () => {
+    const found = render(tool({ pinning: false, status: 'landed' }));
+    expect(found.regions).toBeNull();
+    const dot = { radius: 4, fill: FACE_PICK, stroke: INK };
+    expect(found.folded!.dots).toEqual([{ at: { x: 0.25, y: 0.5 }, ...dot }]);
+    expect(found.creasePattern!.dots).toEqual([{ at: { x: 0.75, y: 0.5 }, ...dot }]);
+    // Not before it lands, and not before the answer is read on the paper shown.
+    expect(render(tool({ pinning: false, status: 'working' })).folded).toBeNull();
+    expect(render(tool({ pinning: false, status: 'landed', held: null })).folded).toBeNull();
+  });
+
+  it('while the pin is pressed lights the pieces in place of the dot, the one held picked', () => {
+    const found = render(tool({ pinning: true, status: 'landed' }));
+    expect(found.folded).toBeNull();
+    expect(found.creasePattern).toBeNull();
+    expect(found.regions!.folded).toMatchObject({ picked: 1, ink: FACE_PICK });
+    expect(found.regions!.folded.polygons).toHaveLength(2);
+    expect(found.regions!['crease-pattern']).toMatchObject({ picked: 1, ink: FACE_PICK });
+    // The pin up again: the dot is back, the pieces dark.
+    expect(render(tool({ pinning: false, status: 'landed' })).regions).toBeNull();
+  });
+
+  it('keeps one object between renders while nothing changes', () => {
+    const collapse = tool({ pinning: true, status: 'landed' });
+    const before = render(collapse);
+    const after = render(collapse);
+    expect(after).toBe(before);
+    expect(after.regions).toBe(before.regions);
   });
 });

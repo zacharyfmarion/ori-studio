@@ -279,7 +279,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     swivelMarks.pending ??
     takenLines ??
     repeatCreases;
-  const regions = fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
+  const regions =
+    collapseMarks.regions ?? fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
   // What the Layers section lights: the flap under the pointer, or what a precrease's pick there creases, and its folded edges.
   const sheetScale = view.scene?.sheet ?? null;
   const layersHover = useMemo(

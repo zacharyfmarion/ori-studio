@@ -14,8 +14,12 @@
  *   then where it stands — landing, how many layer orders, or why it does
  *   not fold, or why the last line drawn added nothing. That line is always
  *   there, empty or not.
- * - **The footer**: Cancel lets go of every crease set; Collapse adds the
- *   step, through the layer order chooser when there is more than one.
+ * - **The footer**: the Hold still pin, the Layer order dialog's own
+ *   (`implementation-plans/fold-collapse-hold-still.md`), offered once the
+ *   creases set fold: pressed, the next click on either pane picks the paper
+ *   that stays where the step on screen has it, and the instructions say so;
+ *   Cancel lets go of every crease set; Collapse adds the step, through the
+ *   layer order chooser when there is more than one.
  *
  * The window is pinned by its bottom edge, so whatever changes between the
  * two modes — the instructions, Snap to points — sits above the Crease row,
@@ -69,12 +73,16 @@ export interface FoldCreaseCollapseWindowView {
   refusedLine: FoldCollapseLineRefusal | null;
   /** How many layer orders it lands in, once landed. */
   orders: number | null;
+  /** The Hold still pin is pressed: the next click picks the paper that holds still. */
+  pinning: boolean;
 }
 
 export interface FoldCreaseCollapseWindowVerbs {
   setMode: (mode: FoldCollapseMode) => void;
   setTo: (to: FoldCollapseTo) => void;
   setThroughAll: (throughAll: boolean) => void;
+  /** Press the Hold still pin, or let it go. */
+  setPinning: (pinning: boolean) => void;
 }
 
 /** Collapse's own rows and the reserved status line (`FoldCreaseCollapseControls`). */
@@ -193,6 +201,10 @@ function steps(t: TFunction, collapse: FoldCreaseCollapseWindowView, coarse: boo
   ];
 }
 
+/** The Hold still pin's name and its tip, the Layer order dialog's own: one concept, one name. */
+const holdPin = (t: TFunction) => t('dialogs:layerOrder.hold.pin', 'Hold still');
+const holdTip = (t: TFunction) => t('dialogs:layerOrder.hold.tip', 'Pick the face that stays put');
+
 /** Collapse's window (see the module docs). */
 export function creaseCollapseToolWindow(
   t: TFunction,
@@ -263,6 +275,9 @@ export function creaseCollapseToolWindow(
           : []),
         t('tools:fold.collapse.enter', 'Enter collapses; Esc lets go of the creases set.'),
       ];
+  // With the Hold still pin pressed, the step in hand is its pick, after the clicks that set the creases.
+  const clicks = steps(t, collapse, host.coarse);
+  const clicked = drawing ? (collapse.starting ? 1 : 0) : collapse.creases > 0 ? 1 : 0;
   return {
     phase: collapse.creases > 0 ? 'preview' : 'locate',
     title: foldToolLabel(t, 'collapse'),
@@ -271,8 +286,8 @@ export function creaseCollapseToolWindow(
     instructions: {
       heading: t('tools:fold.window.instructions', 'Instructions'),
       intro: foldToolDescription(t, 'collapse'),
-      items: steps(t, collapse, host.coarse),
-      current: drawing ? (collapse.starting ? 1 : 0) : collapse.creases > 0 ? 1 : 0,
+      items: collapse.pinning ? [...clicks, holdTip(t)] : clicks,
+      current: collapse.pinning ? clicks.length : clicked,
       notes,
     },
     lineMode: null,
@@ -283,6 +298,14 @@ export function creaseCollapseToolWindow(
     divide: null,
     creaseCollapse: controls,
     footer: {
+      // Always in the row, Cancel and Collapse beside it: offered once the creases set fold.
+      lead: {
+        icon: 'pin',
+        label: holdPin(t),
+        pressed: collapse.pinning,
+        disabled: readOnly || collapse.status !== 'landed',
+        set: own?.setPinning ?? (() => {}),
+      },
       cancel: {
         label: t('tools:fold.window.cancel', 'Cancel'),
         shortcut: 'viewport.cancel',

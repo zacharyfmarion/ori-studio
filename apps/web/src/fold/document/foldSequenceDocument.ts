@@ -600,6 +600,18 @@ export interface FoldCollapseOp {
   creases: readonly FoldCollapseCrease[];
   newCreases?: readonly FoldCollapseNewCrease[];
   newMarks?: readonly FoldCollapseNewMark[];
+  /**
+   * The paper the step holds still, by a point of it in the sheet frame (y
+   * up, as `orderJson`'s witnesses; `implementation-plans/fold-collapse-hold-still.md`):
+   * the paper under it stays where the parent has it. The point picked with
+   * the window's Hold still pin, or, with none picked, the middle of the
+   * piece that leaves the most of the sheet where it was. A sheet point,
+   * never a face, which Fold Insert renumbers. Left out by every step from
+   * before it, which keeps the parent's root still, its bytes and its `fh1`
+   * digest; a build from before it reads the key as a newer build's and keeps
+   * the step locked.
+   */
+  heldAt?: SheetPoint;
   orderJson: string;
 }
 

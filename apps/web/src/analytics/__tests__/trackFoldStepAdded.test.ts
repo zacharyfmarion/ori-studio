@@ -20,10 +20,17 @@ beforeEach(() => {
   runtime.track.mockClear();
 });
 
-it('counts a Collapse by its creases set, its new lines, its orders, the toggle and the panes drawn on', () => {
+it('counts a Collapse by its creases set, its new lines, its orders, the toggle, the panes drawn on and what it held', () => {
   // Creases set alone: no new line is a bucket of its own.
   trackFoldStepAdded('collapse', {
-    collapse: { creases: 3, newCreases: 0, orders: 1, throughAllLayers: false, drawnOn: 'none' },
+    collapse: {
+      creases: 3,
+      newCreases: 0,
+      orders: 1,
+      throughAllLayers: false,
+      drawnOn: 'none',
+      hold: 'default_root',
+    },
   });
   expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
     op_kind: 'collapse',
@@ -32,10 +39,18 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle 
     order_count_bucket: '<=2',
     through_all_layers: false,
     drawn_on: 'none',
+    hold: 'default_root',
   });
   // New lines alone, drawn on both panes through all layers: counts and enums, never the lines.
   trackFoldStepAdded('collapse', {
-    collapse: { creases: 0, newCreases: 2, orders: 5, throughAllLayers: true, drawnOn: 'both' },
+    collapse: {
+      creases: 0,
+      newCreases: 2,
+      orders: 5,
+      throughAllLayers: true,
+      drawnOn: 'both',
+      hold: 'picked',
+    },
   });
   expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
     op_kind: 'collapse',
@@ -44,14 +59,38 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle 
     order_count_bucket: '<=8',
     through_all_layers: true,
     drawn_on: 'both',
+    hold: 'picked',
   });
   trackFoldStepAdded('collapse', {
-    collapse: { creases: 1, newCreases: 1, orders: 1, throughAllLayers: false, drawnOn: 'folded' },
+    collapse: {
+      creases: 1,
+      newCreases: 1,
+      orders: 1,
+      throughAllLayers: false,
+      drawnOn: 'folded',
+      hold: 'default_other',
+    },
   });
   expect(runtime.track).toHaveBeenLastCalledWith(
     'fold step added',
-    expect.objectContaining({ new_creases: '<=1', drawn_on: 'folded' })
+    expect.objectContaining({ new_creases: '<=1', drawn_on: 'folded', hold: 'default_other' })
   );
+});
+
+it('says what a Collapse held as an enum alone, never the point', () => {
+  trackFoldStepAdded('collapse', {
+    collapse: {
+      creases: 2,
+      newCreases: 0,
+      orders: 1,
+      throughAllLayers: false,
+      drawnOn: 'none',
+      hold: 'picked',
+    },
+  });
+  const properties = runtime.track.mock.lastCall?.[1] as Record<string, unknown>;
+  expect(Object.values(properties).every((value) => typeof value !== 'object')).toBe(true);
+  expect(['picked', 'default_root', 'default_other']).toContain(properties.hold);
 });
 
 it('counts Repeat mode and a bucketed range size without source content', () => {

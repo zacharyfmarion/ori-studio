@@ -335,6 +335,27 @@ export interface FoldAdjustOrderLanded {
 }
 
 /**
+ * What a Collapse holds still (`implementation-plans/fold-collapse-hold-still.md`),
+ * in the sheet frame (y up): the paper under `at` stays where the parent has
+ * it. `pieces` is the paper that moves as one, against the parent: each piece
+ * as one sheet point inside each of its faces. `piece` is the piece held
+ * still, and `root` the one the parent's root is on — `piece` when the paper
+ * held is what a Collapse that held nothing kept still.
+ */
+export interface FoldCollapseHeld {
+  /** The point whose paper holds still: the one picked, or the most paper's; the parent root's when nothing is held. */
+  at: SheetPoint;
+  pieces: SheetPoint[][];
+  piece: number;
+  root: number;
+}
+
+/** A Collapse opened (`collapse_open`): an import, and what it holds still when the engine can say. */
+export interface FoldCollapseOpened extends FoldImportOpened {
+  held?: FoldCollapseHeld;
+}
+
+/**
  * A Collapse's order as the op its step stores (`collapse_op`,
  * `implementation-plans/fold-collapse-existing-creases.md`): nothing lands;
  * the tool previews and commits it as any step.

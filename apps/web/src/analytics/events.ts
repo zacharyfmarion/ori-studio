@@ -94,6 +94,15 @@ export type FoldStepPleatEnd = 'valley' | 'mountain';
  */
 export type FoldStepCollapseDrawnOn = 'none' | 'folded' | 'crease_pattern' | 'both';
 
+/**
+ * What a Fold Collapse held still (`hold`, since 2026-12-11): paper picked
+ * with the Hold still pin, or with none picked the paper that leaves the
+ * most of the sheet where it was — the paper the step before kept still
+ * (`default_root`), or other paper (`default_other`), which a Collapse from
+ * before the pin would have shown turned.
+ */
+export type FoldStepCollapseHold = 'picked' | 'default_root' | 'default_other';
+
 /** How far a Fold rotation turned the model: its preset, or `other` for an exact angle (never the angle itself). */
 export type FoldStepRotationAmount = 'eighth' | 'quarter' | 'half' | 'other';
 

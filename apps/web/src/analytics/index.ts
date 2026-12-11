@@ -92,6 +92,7 @@ export type {
   FoldStepAngle,
   FoldStepAngleInput,
   FoldStepCollapseDrawnOn,
+  FoldStepCollapseHold,
   FoldStepExtent,
   FoldStepLayerScope,
   FoldStepPlane,
