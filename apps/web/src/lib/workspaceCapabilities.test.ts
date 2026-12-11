@@ -425,9 +425,24 @@ describe('workspace capabilities', () => {
       enabled: true,
       reason: 'Undo the last change made with the tool in hand',
     });
-    // Held: the sequence's Redo would drop the creases set, so none is offered.
+    // Held: the sequence's Redo would drop the creases set, so none is offered, and the hint says what frees it.
     expect(holding['edit.redo']).toMatchObject({
       enabled: false,
+      reason: 'Finish or cancel the tool in hand first',
+    });
+    const heldUndo = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 2,
+      historyFutureCount: 0,
+      toolHistory: { undo: 'hold', redo: 'run' },
+    });
+    expect(heldUndo['edit.undo']).toMatchObject({
+      enabled: false,
+      reason: 'Finish or cancel the tool in hand first',
+    });
+    expect(heldUndo['edit.redo']).toMatchObject({
+      enabled: true,
       reason: 'Redo the next change made with the tool in hand',
     });
     // Holding nothing: the sequence's own, as without a tool.

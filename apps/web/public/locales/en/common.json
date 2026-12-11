@@ -309,6 +309,7 @@
     "takeRotate": "Take the Rotate tool: turn the model by a part of a turn or an exact angle, as a step of its own",
     "toggleMountainValley": "Toggle Mountain/Valley",
     "toggleSelectedMountainValleyLines": "Toggle selected mountain and valley lines",
+    "toolHeld": "Finish or cancel the tool in hand first",
     "treeEditsRequireTree": "Tree edits require a tree document",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 export requires a tree document",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 export requires a tree document",

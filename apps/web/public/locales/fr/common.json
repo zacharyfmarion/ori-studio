@@ -309,6 +309,7 @@
     "takeRotate": "Prendre l’outil Tourner : tourner le modèle d’une fraction de tour ou d’un angle exact, en une étape à part",
     "toggleMountainValley": "Basculer montagne/vallée",
     "toggleSelectedMountainValleyLines": "Basculer les lignes montagne et vallée sélectionnées",
+    "toolHeld": "Terminez ou annulez d’abord l’outil en main",
     "treeEditsRequireTree": "Les modifications d'arbre requièrent un document d'arbre",
     "treeMaker4ExportRequiresTree": "L'exportation TreeMaker 4 requiert un document d'arbre",
     "treeMaker5ExportRequiresTree": "L'exportation TreeMaker 5 requiert un document d'arbre",

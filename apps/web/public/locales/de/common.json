@@ -309,6 +309,7 @@
     "takeRotate": "Das Drehen-Werkzeug nehmen: das Modell um einen Teil einer Umdrehung oder einen genauen Winkel drehen, als eigener Schritt",
     "toggleMountainValley": "Berg/Tal umschalten",
     "toggleSelectedMountainValleyLines": "Ausgewählte Berg- und Talfalten umschalten",
+    "toolHeld": "Schließe zuerst das aktive Werkzeug ab oder brich es ab",
     "treeEditsRequireTree": "Baumbearbeitung erfordert ein Baumdokument",
     "treeMaker4ExportRequiresTree": "Der TreeMaker 4-Export erfordert ein Baumdokument",
     "treeMaker5ExportRequiresTree": "Der TreeMaker 5-Export erfordert ein Baumdokument",

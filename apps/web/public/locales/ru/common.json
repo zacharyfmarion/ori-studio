@@ -309,6 +309,7 @@
     "takeRotate": "Взять инструмент «Повернуть»: повернуть модель на часть оборота или на точный угол отдельным шагом",
     "toggleMountainValley": "Переключить гора/долина",
     "toggleSelectedMountainValleyLines": "Переключить выбранные горные и долинные линии",
+    "toolHeld": "Сначала завершите или отмените текущий инструмент",
     "treeEditsRequireTree": "Для правки дерева требуется документ дерева",
     "treeMaker4ExportRequiresTree": "Для экспорта TreeMaker 4 требуется документ дерева",
     "treeMaker5ExportRequiresTree": "Для экспорта TreeMaker 5 требуется документ дерева",

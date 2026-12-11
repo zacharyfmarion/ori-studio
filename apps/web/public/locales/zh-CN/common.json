@@ -309,6 +309,7 @@
     "takeRotate": "使用旋转工具：将模型旋转一部分圈数或精确角度，作为单独的一步",
     "toggleMountainValley": "切换山折/谷折",
     "toggleSelectedMountainValleyLines": "切换所选山折和谷折线",
+    "toolHeld": "请先完成或取消当前工具",
     "treeEditsRequireTree": "编辑树需要树文档",
     "treeMaker4ExportRequiresTree": "导出 TreeMaker 4 需要树文档",
     "treeMaker5ExportRequiresTree": "导出 TreeMaker 5 需要树文档",

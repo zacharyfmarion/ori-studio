@@ -309,6 +309,7 @@
     "takeRotate": "Tomar la herramienta Girar: girar el modelo una parte de vuelta o un ángulo exacto, como un paso propio",
     "toggleMountainValley": "Alternar monte/valle",
     "toggleSelectedMountainValleyLines": "Alternar las líneas de monte y valle seleccionadas",
+    "toolHeld": "Primero termina o cancela la herramienta en uso",
     "treeEditsRequireTree": "La edición del árbol requiere un documento de árbol",
     "treeMaker4ExportRequiresTree": "La exportación a TreeMaker 4 requiere un documento de árbol",
     "treeMaker5ExportRequiresTree": "La exportación a TreeMaker 5 requiere un documento de árbol",

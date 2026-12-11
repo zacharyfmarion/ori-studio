@@ -309,6 +309,7 @@
     "takeRotate": "회전 도구를 듭니다. 모델을 회전의 일부나 정확한 각도만큼 돌리며, 별도의 단계로 추가됩니다",
     "toggleMountainValley": "산/골 전환",
     "toggleSelectedMountainValleyLines": "선택한 산/골 선 전환",
+    "toolHeld": "먼저 사용 중인 도구를 완료하거나 취소하세요",
     "treeEditsRequireTree": "트리 편집에는 트리 문서가 필요합니다",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 내보내기에는 트리 문서가 필요합니다",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 내보내기에는 트리 문서가 필요합니다",

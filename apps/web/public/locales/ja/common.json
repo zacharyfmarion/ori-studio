@@ -309,6 +309,7 @@
     "takeRotate": "回転ツールを持ちます：モデルを回転の一部または正確な角度で回します（独立したステップ）",
     "toggleMountainValley": "山折り／谷折りを切り替え",
     "toggleSelectedMountainValleyLines": "選択した山折りと谷折りの線を切り替え",
+    "toolHeld": "先に使用中のツールを完了するかキャンセルしてください",
     "treeEditsRequireTree": "ツリーの編集にはツリードキュメントが必要です",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 のエクスポートにはツリードキュメントが必要です",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 のエクスポートにはツリードキュメントが必要です",
