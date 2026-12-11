@@ -312,23 +312,31 @@ Binding and UI:
 
 - [x] D1 answered by Zach (2026-12-10), recorded above
 - [x] D2 and the go-ahead to build (2026-12-11), recorded above
-- [ ] Contract stubs for the core (`stepViewCarry.ts`, `spatialPoseCarry.ts`,
+- [x] Contract stubs for the core (`stepViewCarry.ts`, `spatialPoseCarry.ts`,
       `stepCards.ts`) and `flatPageOf` exported
-- [ ] Core: rotation helpers, the shared vote, `carriedFlatPose` unchanged on
-      it, `cardsBetween`, the 3D carry and camera, crease patterns, same
-      view; unit tests, and wasm tests on real folds (a linked pattern held
-      two ways, Fold states, across a turn-over, a round trip)
-- [ ] Screen proof in tests: shared paper projects to the same place
+- [x] Core: rotation helpers, the shared vote, `carriedFlatPose` unchanged on
+      it (identical to the old code over 3,000 random folds), `cardsBetween`,
+      the 3D carry and camera, crease patterns, same view; unit tests, and
+      wasm tests on real folds (a linked pattern held two ways, Fold states,
+      across a turn-over, a round trip)
+- [x] Screen proof in tests: shared paper projects to the same place
       through the source's camera and the carried one
-- [ ] Applying: Fold steps and linked patterns, one undo step "Apply view",
+- [x] Applying: Fold steps and linked patterns, one undo step "Apply view",
       nothing recorded when the same
-- [ ] The row: entries, Previous step over symbols, held reasons, Apply's
+- [x] The row: entries, Previous step over symbols, held reasons, Apply's
       state, thumbnails only while open, back to Previous step on another
       step, no row moves when held
-- [ ] Analytics event; i18n extract, translations, stamp, check
+- [x] Analytics event; i18n extract, translations, stamp, check
 - [ ] One review, one fix
-- [ ] Verify in the browser on the milk file (read in place, never
-      committed): 36's view onto 37–41 through Previous step; the shared
-      paper matches; Fold → linked on 46 → 47; before/after pictures
+- [x] Verify in the browser on the milk file (read in place, never
+      committed): Previous step down 37–41 — every face a step does not
+      move shown exactly as the step before shows it (within 0.01°), each
+      step's zoom kept, one "Apply view" each, Undo and Redo exact; 43 → 44
+      across a turn-over, every shared face the step before's turned over
+      once; Fold → linked on 45 → 47 (46's Fold step is gone from the
+      file's sequence, so 46 rightly says it cannot be read), every shared
+      face exact. Linked flat steps (with and without stored faces),
+      crease patterns, Perspective and the held reasons checked on three
+      other test diagrams
 - [ ] lint, typecheck, related vitest suites; `npm run diagram-corpus`
       (Node 22) if a capture path changes
