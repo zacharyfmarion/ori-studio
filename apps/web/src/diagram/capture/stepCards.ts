@@ -3,13 +3,40 @@
  * diagram-copy-step-view.md`): the turn and rotate symbols a reader follows
  * from one step to the other, for a pose carried between them.
  *
- * CONTRACT STUB: the signatures and the doc comments are the contract the
- * Copy view from build codes against; the bodies are built in its core lane.
- *
  * Pure: no React, no store.
  */
-import type { TurnKind } from '../../lib/steps/turn';
-import type { DiagramDocument } from '../document/diagramDocument';
+import { withTurnDirection, type TurnKind } from '../../lib/steps/turn';
+import {
+  isTurn,
+  stepById,
+  stepIndex,
+  type DiagramDocument,
+  type DiagramTurn,
+} from '../document/diagramDocument';
+
+/** The card a turn entry is, without its id; null for a newer build's, which this build cannot turn by. */
+export function cardOf(turn: DiagramTurn): TurnKind | null {
+  if (turn.unknown) return null;
+  return turn.kind === 'turn-over'
+    ? { kind: 'turn-over', axis: turn.axis }
+    : { kind: 'rotate', rotate: turn.rotate };
+}
+
+/**
+ * Cards undone: the ones that take the model back from where `cards` left
+ * it to where they found it — in reverse, each rotation the other way, each
+ * turn-over its own undoing.
+ */
+export function undoneCards(cards: readonly TurnKind[]): TurnKind[] {
+  return [...cards].reverse().map((card): TurnKind =>
+    card.kind === 'turn-over'
+      ? card
+      : {
+          kind: 'rotate',
+          rotate: withTurnDirection(card.rotate, card.rotate.direction === 'cw' ? 'ccw' : 'cw'),
+        }
+  );
+}
 
 /**
  * The cards from the step `fromStepId` to the step `toStepId`, in the order
@@ -24,8 +51,16 @@ export function cardsBetween(
   fromStepId: string,
   toStepId: string
 ): readonly TurnKind[] | 'unknown-turn' | 'missing' {
-  void document;
-  void fromStepId;
-  void toStepId;
-  throw new Error('cardsBetween: contract stub, built in the core lane');
+  if (!stepById(document, fromStepId) || !stepById(document, toStepId)) return 'missing';
+  const from = stepIndex(document, fromStepId);
+  const to = stepIndex(document, toStepId);
+  const cards: TurnKind[] = [];
+  for (let at = Math.min(from, to) + 1; at < Math.max(from, to); at += 1) {
+    const entry = document.steps[at];
+    if (!isTurn(entry)) continue;
+    const card = cardOf(entry);
+    if (!card) return 'unknown-turn';
+    cards.push(card);
+  }
+  return from <= to ? cards : undoneCards(cards);
 }
