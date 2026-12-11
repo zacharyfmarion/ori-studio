@@ -356,6 +356,8 @@ Answered by Zach, 2026-12-11:
   - The refold runs as before. Where every later step folds as it did, X is
     written at once; where one folds differently, stops at an Import CP or
     changes another branch, the review asks as before (D3).
+  - An unchecked later step opens the review; it was silent while only
+    precreases went in.
   - Where a step on the path no longer folds, or the refold cannot keep X
     there (`insert_not_insertable`), **the insert fails**: the window is
     titled "Insertion failed", says what broke in words for the step tried
