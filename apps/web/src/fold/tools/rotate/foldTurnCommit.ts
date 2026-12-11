@@ -3,7 +3,7 @@
  * sections 5 and 6, L12, L16): the whole pending turn T·P, recorded once as
  * one `rotate-3d` step — one undo entry — with the analytics that count it.
  *
- * The step stores the angles of T·P (`foldTurnOf`), each kept to a millionth
+ * The step stores the angles of T·P (`turnOf`), each kept to a millionth
  * of a degree, so a turn has one spelling and a pure ring turn is never saved
  * as a `turn` or a `rotate`. A turn of 1e-7 rad or less is none: nothing is
  * recorded, and the window's Apply waits for one.
@@ -29,7 +29,7 @@ import type { FoldRotate3dOp, FoldTurn3d } from '../../document/foldSequenceDocu
 import { foldAddedPlacement } from '../../insert/foldInsertPlacement';
 import type { FoldCommitOutcome } from '../../session/foldSession';
 import { selectFoldCursorAtTip } from '../../session/foldSessionState';
-import { foldTurnOf, isFoldTurnNone } from './foldTurnGimbal';
+import { isTurnNone, turnOf } from '../../../paper3d/turn/turnGimbal';
 import {
   appliedFoldTurn,
   applyingFoldTurn,
@@ -44,8 +44,8 @@ import {
 /** The step Apply adds for a pending turn: its angles, as a file keeps them; null for no turn at all. */
 export function foldTurnStepOp(pending: FoldTurnPendingState | null): FoldRotate3dOp | null {
   const rotation = foldPendingTurnOf(pending);
-  if (!rotation || isFoldTurnNone(rotation)) return null;
-  return { kind: 'rotate-3d', turn: foldTurnOf(rotation) };
+  if (!rotation || isTurnNone(rotation)) return null;
+  return { kind: 'rotate-3d', turn: turnOf(rotation) };
 }
 
 /** What made a turn, as `fold model turned` names it: the one input, or `mixed`. */

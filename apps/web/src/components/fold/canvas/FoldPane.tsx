@@ -6,14 +6,15 @@ import {
   type FoldPaneDisplay,
 } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
-import type { FoldFloorBinding } from '../../../fold/canvas/placed/foldFloor';
-import { FoldFloor } from './FoldFloor';
+import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
+import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
-import { FoldRotateRingsOver } from './FoldRotateRings';
+import { FoldTurnRingsOver } from './FoldTurnRingsOver';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
-import { useFoldRotateRings } from '../../../fold/canvas/placed/useFoldRotateRings';
-import type { FoldRingsBinding } from '../../../fold/tools/rotate/foldRingsSource';
+import { FOLD_TURN_RINGS_TARGET } from '../../../fold/tools/rotate/foldTurnPending';
+import type { TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
+import { useTurnRings } from '../../../paper3d/turn/useTurnRings';
 import { foldPlacedCpuFaceInks } from '../../../fold/canvas/placed/foldPlacedCpuScene';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
@@ -138,7 +139,7 @@ export interface FoldPaneProps {
      * (`useFoldPlacedPane`'s `floor`): mounted under the moved picture,
      * which then carries no ground of its own; null otherwise.
      */
-    floor?: FoldFloorBinding | null;
+    floor?: PaperFloorBinding | null;
     orbit: () => CpSurfaceOrbit | null;
     onCanvas: (canvas: HTMLCanvasElement | null) => void;
     picture: PaperPanePictureHost;
@@ -147,7 +148,7 @@ export interface FoldPaneProps {
      * are up: drawn about the model, and taken in hand before the pane's own
      * picks and orbit.
      */
-    rings?: FoldRingsBinding | null;
+    rings?: TurnRingsBinding | null;
     chrome?: ReactNode;
   };
 }
@@ -220,7 +221,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
   const { bitmapRef } = paper;
   // The Rotate tool's rings, while they are up: their far halves under the paper, their near halves over it.
   const ringsBinding = placedLayer ? (placed?.rings ?? null) : null;
-  const ringsInput = useFoldRotateRings(ringsBinding);
+  const ringsInput = useTurnRings(ringsBinding, FOLD_TURN_RINGS_TARGET);
   const rings = useMemo(
     () => (ringsBinding ? { binding: ringsBinding, focus: ringsInput.focus, inkKey } : null),
     [ringsBinding, ringsInput.focus, inkKey]
@@ -242,7 +243,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
       layer: (
         <>
           {spreadRenderer && <FoldPaperBitmap canvasRef={bitmapRef} />}
-          {leavingFloor && <FoldFloor floor={leavingFloor} />}
+          {leavingFloor && <PaperFloor floor={leavingFloor} ground="pane" />}
         </>
       ),
       ...(spreadRenderer
@@ -341,7 +342,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
             </ViewportStatusReadout>
           )}
           {/* Over the paper and the tools' canvas, under the view cube. */}
-          {rings && <FoldRotateRingsOver {...rings} />}
+          {rings && <FoldTurnRingsOver {...rings} />}
           {placed?.chrome}
         </>
       }

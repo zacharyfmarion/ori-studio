@@ -44,10 +44,29 @@ the [public roadmap](https://github.com/users/zacharyfmarion/projects/1).
 
 Prerequisites:
 
-- **Rust** (2024 edition, stable toolchain) with `rustfmt` and `clippy`
-- **Node.js 22** (see the version in use; `npm ci` for a clean install)
-- **[`wasm-pack`](https://rustwasm.github.io/wasm-pack/)** for the WebAssembly bridge
-- For the desktop app: the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+- **[Node.js 22](https://nodejs.org/)** (`npm ci` for a clean install)
+- **Rust**, installed with [rustup](https://rustup.rs/). `rust-toolchain.toml`
+  pins the compiler version, the WebAssembly target, and the
+  `rustfmt` and `clippy` components, and rustup installs them on first use:
+
+  ```sh
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  ```
+
+- **[`wasm-pack`](https://rustwasm.github.io/wasm-pack/)**, which compiles the
+  Rust engines to WebAssembly, at the version pinned in
+  `scripts/wasm-pack.json` (run from the repo root):
+
+  ```sh
+  cargo install wasm-pack --locked --version "$(node -p "require('./scripts/wasm-pack.json').version")"
+  ```
+
+- For the desktop app only, your platform's
+  [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) (on
+  macOS, `xcode-select --install`).
+
+[Emscripten](https://emscripten.org/) is optional: without it, the
+ReferenceFinder engine is downloaded prebuilt instead of compiled.
 
 Install and run:
 

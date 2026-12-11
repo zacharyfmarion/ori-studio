@@ -13,7 +13,7 @@ import {
   foldTurnInputOf,
   foldTurnStepOp,
 } from './foldTurnCommit';
-import { FOLD_RINGS, foldTurnMatrix } from './foldTurnGimbal';
+import { TURN_RINGS, turnMatrix } from '../../../paper3d/turn/turnGimbal';
 import {
   cancelFoldRingDrag,
   dropFoldTurn,
@@ -136,9 +136,9 @@ describe('Apply (section 6, L12, L16)', () => {
     expect(putDown).not.toHaveBeenCalled();
     const op = commit.mock.calls[0]![0];
     expect(op.kind).toBe('rotate-3d');
-    for (const ring of FOLD_RINGS) expect(isFoldTurn3dAngle(op.turn[ring])).toBe(true);
-    const turned = multiplyMat3(foldTurnMatrix({ frontBack: 0, leftRight: 0, spin: 12 }), UPRIGHT);
-    const stored = foldTurnMatrix(op.turn);
+    for (const ring of TURN_RINGS) expect(isFoldTurn3dAngle(op.turn[ring])).toBe(true);
+    const turned = multiplyMat3(turnMatrix({ frontBack: 0, leftRight: 0, spin: 12 }), UPRIGHT);
+    const stored = turnMatrix(op.turn);
     // Kept to a millionth of a degree: 1.7e-8 rad an angle.
     for (let k = 0; k < 9; k += 1) expect(Math.abs(stored[k]! - turned[k]!)).toBeLessThan(1e-7);
 

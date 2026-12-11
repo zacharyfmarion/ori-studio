@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowDownToDot,
   ArrowUpToLine,
   Axis3d,
   ChevronLeft,
@@ -35,9 +34,11 @@ const LINKED_POSE_ICONS: Partial<Record<DiagramLinkedPoseActionId, LucideIcon>> 
   'turn-over': RotateCcwSquare,
   'previous-solution': ChevronLeft,
   'next-solution': ChevronRight,
-  'view-top': ArrowDownToDot,
   // As Edit's 3D window and Simulate set it (`foldedFigureActionIcons`).
   'set-upright': Axis3d,
+  // Fold's Rotate, whose rings it puts on the model (`FoldToolGlyph.tsx`): one icon for the one
+  // concept. Rotate Right wears it too, but only on a flat step's bar, never beside this.
+  'turn-model': RotateCw,
   'spread-layers': Layers,
   reset: Undo2,
 };

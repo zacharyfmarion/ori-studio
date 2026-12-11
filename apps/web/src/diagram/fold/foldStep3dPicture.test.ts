@@ -138,7 +138,7 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
       ...POSED,
       camera: turnView,
     });
-    // View From Above is the top view still.
+    // The top view named is the top view still: `home` stands in for the default view alone.
     expect(foldStepRenderFor(POSED, scene, { flatSpread, home: 'turn', view: 'top' })).toEqual({
       ...POSED,
       camera: foldStateDiagramCamera(scene, 'top'),

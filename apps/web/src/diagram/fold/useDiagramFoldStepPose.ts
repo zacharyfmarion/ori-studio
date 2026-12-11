@@ -9,6 +9,8 @@ import { type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import type { Mat3 } from '@treemaker/origami-simulator';
+import type { DiagramTurnModelInput } from '../../analytics';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   spreadSliderEdit,
@@ -70,6 +72,10 @@ export interface DiagramFoldStepPose {
   registerLiveView: (view: SimulatorViewHandle) => () => void;
   /** A 3D state's live view, once read from the Fold session; null for any other picture. */
   spatial: DiagramPoseSpatialView | null;
+  /** A 3D state's default view's orient, which Turn Model turns the model from (`useFoldStep3dPose`). */
+  rest: Mat3 | undefined;
+  /** Turn Model's rings are up on a 3D state's live view, and its angles take a turn. */
+  turnModel: boolean;
   /** A 3D state's spread Amount while its layers are spread; null otherwise. */
   spatialAmount: SpatialSpreadAmount | null;
   connected: ConnectedSpreadView | null;
@@ -77,7 +83,8 @@ export interface DiagramFoldStepPose {
   connectedSpread: import('@oristudio/layer-spread').ConnectedSpread | null;
   setPresentation: (kind: SpreadPresentation['kind']) => Promise<void>;
   presentationHeld: boolean;
-  onCamera: (camera: FoldedFigureCamera) => void;
+  /** The live view moved; `turned` says what of Turn Model's turned the model into it, for its count. */
+  onCamera: (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => void;
   /** A drag of a 3D state's live view began or let go: no orbit is captured while one is held. */
   onOrbitGesture: (active: boolean) => void;
   onReveal: (reveal: [number, number]) => void;
@@ -416,6 +423,8 @@ export function useDiagramFoldStepPose(
   const viewActions = camera.actions ?? spatial3d?.actions ?? null;
   const spatialView = spatial3d?.spatial ?? null;
   const spatialAmount = spatial3d?.spatialAmount ?? null;
+  const rest = spatial3d?.rest;
+  const turnModel = spatial3d?.turnModel ?? false;
   const onReveal = useCallback(
     (reveal: [number, number]) => {
       if (!spread || !spread.start()) return;
@@ -476,6 +485,8 @@ export function useDiagramFoldStepPose(
             viewActions,
             registerLiveView,
             spatial: spatialView,
+            rest,
+            turnModel,
             spatialAmount,
             connected,
             connectedPreparing,
@@ -495,6 +506,8 @@ export function useDiagramFoldStepPose(
       viewActions,
       registerLiveView,
       spatialView,
+      rest,
+      turnModel,
       spatialAmount,
       connected,
       connectedPreparing,

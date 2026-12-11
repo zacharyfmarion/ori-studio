@@ -8,23 +8,33 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrbitView } from '@treemaker/origami-simulator';
-import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import type { CameraUniforms, Mat3, OrbitView } from '@treemaker/origami-simulator';
+import type { DiagramTurnModelInput } from '../../analytics';
+import {
+  folded3dFrameRadius,
+  foldedFigureCameraOf,
+  type FoldedFigureCamera,
+} from '../../paper3d/folded3dCamera';
 import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import {
   folded3dFrameFillZoom,
   folded3dWindowRenderSettings,
   folded3dWindowView,
 } from '../../paper3d/folded3dWindow';
-import { useFolded3dMeshRuntime } from '../../paper3d/useFolded3dMeshRuntime';
+import {
+  useFolded3dMeshRuntime,
+  type Folded3dMeshFrameSource,
+} from '../../paper3d/useFolded3dMeshRuntime';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/useDiagramLinkedPose';
+import { usePoseFloor } from '../../diagram/capture/usePoseFloor';
+import { usePoseTurn } from '../../diagram/capture/usePoseTurn';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramPaperStyle } from '../../diagram/pictures/diagramPaperStyle';
 import { cameraDegrees } from '../../diagram/pictures/cameraDegrees';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
 import { folded3dCaptureFrame } from '../../diagram/pictures/folded3dCaptureFrame';
 import { poseCreaseReferenceEdge } from '../../diagram/pictures/poseLineWeight';
-import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
+import { withRollAbsorbed, type SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import { SimulatorViewport, type SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';
@@ -32,7 +42,9 @@ import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry'
 import { sameCamera } from '../../diagram/capture/poseController';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { usePreparedSpatialMesh } from '../../cp-workspace/folded/useSpatialFoldedMesh';
+import { PaperFloor } from '../paper/PaperFloor';
 import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStage';
+import { DiagramPoseTurnRingsOver, DiagramPoseTurnRingsUnder } from './DiagramPoseTurnRings';
 
 /**
  * A step folded in 3D, live, to be turned in Pose (D5): the mesh Edit's 3D
@@ -46,6 +58,16 @@ import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStag
  * step's annotations ghosted (`ghost`) while the view shows the camera they
  * were drawn at — the capture's frame is found on the view by
  * `folded3dCaptureFrame`. A turn away hides them: they belong to that picture.
+ * Under it, Fold's floor where the table is (`usePoseFloor`), a layer on the
+ * stage that no frame or capture has
+ * (`implementation-plans/pose-floor-rotation.md`, section 4).
+ *
+ * With Turn Model on (`turnModel`, section 6), Fold's rings on the model
+ * (`usePoseTurn`): their far halves on the stage over the floor, their near
+ * halves and pill over the canvas, and the press that takes a ring lent to
+ * the viewport. A turn moves the camera's orient, so the view reports it as
+ * it reports an orbit, saying what turned the model (`onCamera`'s `turned`).
+ * Off, the view is as it was: no rings, and every press the orbit's.
  *
  * Where the worker cannot draw — no WebGL2 there — `fallback` (the captured
  * picture) is shown instead, and the toolbar's named views still turn it.
@@ -53,6 +75,7 @@ import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStag
  * toolbar's Set Upright, which only a live view can take its up from.
  */
 export function DiagramPose3dView({
+  stepId,
   view,
   camera,
   style,
@@ -62,11 +85,16 @@ export function DiagramPose3dView({
   ghost,
   fallback,
   spread,
+  turnModel = false,
+  rest,
 }: {
+  /** The step it shows: what Turn Model set and turned is that step's. */
+  stepId: string;
   view: DiagramPoseSpatialView;
   camera: FoldedFigureCamera;
   style: DiagramStyle;
-  onCamera: (camera: FoldedFigureCamera) => void;
+  /** The camera the view shows, and what turned the model into it since it showed `camera`, if Turn Model did. */
+  onCamera: (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => void;
   /** A drag of the view began (`true`) or let go (`false`): the hook captures nothing while one is held. */
   onOrbitGesture?: (active: boolean) => void;
   registerLiveView?: (view: SimulatorViewHandle) => () => void;
@@ -74,6 +102,10 @@ export function DiagramPose3dView({
   ghost: DiagramPoseAnnotations | null;
   fallback: ReactNode;
   spread?: SpatialSpread;
+  /** Turn Model is on, and the step's pose can change: its rings on the model. */
+  turnModel?: boolean;
+  /** The pose a turn is measured from: none on an Edit-linked step, the state's home orient on a Fold step. */
+  rest?: Mat3;
 }) {
   const { t } = useTranslation();
   const viewportRef = useRef<SimulatorViewportHandle | null>(null);
@@ -90,9 +122,20 @@ export function DiagramPose3dView({
   const { mesh: spatialMesh } = usePreparedSpatialMesh(view.model, view.aux, !!spread);
   const mesh = spreadDrawn ? spatialMesh : legacyMesh;
   const amount = spread?.amount ?? 0;
+  // The floor under the model, laid on the stage under the canvas: never in a frame or a capture.
+  const floor = usePoseFloor(mesh, amount);
+  // Turn Model's rings, which turn the model by the view's camera, as an owner of its viewpoint sets it.
+  const setView = useCallback((next: SimulatorOrbitView) => viewportRef.current?.setView(next), []);
+  const turn = usePoseTurn({ stepId, on: turnModel, rest, mesh, amount, stored: camera, setView });
+  const turnSource = turn.source;
   const present = useCallback(
-    (bitmap: ImageBitmap) => viewportRef.current?.presentBitmap(bitmap),
-    []
+    (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => {
+      viewportRef.current?.presentBitmap(bitmap);
+      // In the task that presents the frame: the floor and the rings move with the paper, never ahead of it.
+      floor.painted(camera, drawn);
+      turnSource.painted(camera);
+    },
+    [floor, turnSource]
   );
   const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({
     mesh,
@@ -138,6 +181,12 @@ export function DiagramPose3dView({
 
   const pushCamera = useCallback(
     (orbit: OrbitView, width: number, height: number) => {
+      // A step's camera has no roll of its own: a Shift-drag or the cube's
+      // ring is kept in its orientation, so what is captured is what is shown.
+      const kept = withRollAbsorbed(orbit);
+      // The floor and the rings first, from that kept camera, so the frame this camera paints finds them asked (L4).
+      floor.ask(orbit, kept);
+      turnSource.ask(orbit, kept);
       // The frame is the model's bounding sphere, as in Edit's window and in
       // the captured scene (`folded3dSceneCamera`), so the two agree.
       setCamera(
@@ -145,18 +194,16 @@ export function DiagramPose3dView({
         width,
         height
       );
-      // A step's camera has no roll of its own: a Shift-drag or the cube's
-      // ring is kept in its orientation, so what is captured is what is shown.
-      const kept = withRollAbsorbed(orbit);
-      const shown: FoldedFigureCamera = kept.orient
-        ? { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom, orient: kept.orient }
-        : { yaw: kept.yaw, pitch: kept.pitch, zoom: kept.zoom };
+      const shown = foldedFigureCameraOf(kept);
       showDegrees(shown);
       setAtStored(sameCamera(shown, storedRef.current));
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
-      onCamera(shown);
+      // Said only when Turn Model turned the model since the stored camera: otherwise reported as it always was.
+      const turned = turnSource.turned();
+      if (turned) onCamera(shown, turned);
+      else onCamera(shown);
     },
-    [setCamera, onCamera, showDegrees]
+    [floor, turnSource, setCamera, onCamera, showDegrees]
   );
   // A new stored camera (the view rested and was captured, or an undo) is the
   // view's own: the next push says whether the view still shows it.
@@ -170,21 +217,47 @@ export function DiagramPose3dView({
   }, [ghost, size, frameRadius, style]);
 
   const live = mesh !== null && status !== 'error';
+  // Down, the stage and its canvas give way to the picture, and the floor and the rings go with them.
+  useLayoutEffect(() => {
+    if (live) return;
+    floor.hide();
+    turnSource.hide();
+  }, [floor, turnSource, live]);
   useEffect(
     () =>
       live && registerLiveView
-        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
+        ? registerLiveView({
+            setUpright: () => {
+              viewportRef.current?.setUpright();
+              // Turn Model counts from the upright it sets, as Fold's window does (L13).
+              turnSource.restart();
+            },
+          })
         : undefined,
-    [live, registerLiveView]
+    [live, registerLiveView, turnSource]
   );
 
   if (!live) return <>{fallback}</>;
   return (
     <DiagramPoseStage
       status={status}
+      under={
+        <>
+          <PaperFloor floor={floor.layer} ground="stage" />
+          {turn.up && <DiagramPoseTurnRingsUnder source={turnSource} focus={turn.focus} />}
+        </>
+      }
       ghost={ghostMarkup && atStored && size ? { markup: ghostMarkup, ...size } : null}
       yaw={yaw}
       pitch={pitch}
+      hint={
+        turn.up
+          ? t(
+              'panels:diagram.pose.turnHint',
+              'Drag a ring to turn the model · Drag elsewhere to turn the view'
+            )
+          : undefined
+      }
     >
       {(canvasClassName) => (
         <SimulatorViewport
@@ -206,6 +279,13 @@ export function DiagramPose3dView({
           initialView={stored}
           pushCamera={pushCamera}
           onOrbitGesture={onOrbitGesture}
+          // Turn Model's: a press near a ring takes it, and the near halves and the pill under the cube.
+          gesture={turn.gesture}
+          overlay={
+            turn.up ? (
+              <DiagramPoseTurnRingsOver source={turnSource} focus={turn.focus} />
+            ) : undefined
+          }
           pushRenderSettings={setRenderSettings}
           className={canvasClassName}
           ariaLabel={t('panels:diagram.pose.view3d', 'Folded model in 3D: drag to turn it')}

@@ -107,11 +107,7 @@ export function useFoldSpreadCamera(step: DiagramStep | null, live: boolean) {
             return;
           }
           const camera =
-            verb === 'turn-over'
-              ? antipodalCamera(presentation.camera)
-              : verb === 'view-top'
-                ? { yaw: 0, pitch: 0, zoom: 1 }
-                : DEFAULT_FOLDED_3D_CAMERA;
+            verb === 'turn-over' ? antipodalCamera(presentation.camera) : DEFAULT_FOLDED_3D_CAMERA;
           void presentDiagramFoldStep(id, withSpreadCamera(presentation, camera));
         },
       }

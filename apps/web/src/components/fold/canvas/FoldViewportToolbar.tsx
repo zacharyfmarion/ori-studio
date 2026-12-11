@@ -10,7 +10,8 @@ import type { ViewportToolbarAction } from '../../panels/viewportToolbarLayout';
 import { FoldFlatCreasesIcon } from './FoldFlatCreasesIcon';
 
 const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
-  // The mark a Fold step's Pose draws for View From Above (`DiagramLinkedPoseControls`): one concept, one mark.
+  // Straight down at the paper (fold-3d-hold-still L15): the mark Pose's View From Above wore too,
+  // until Pose dropped that verb (pose-floor-rotation, QA round 3).
   'top-view': <ArrowDownToDot size={14} />,
   'reset-view': <RotateCcw size={14} />,
   'face-paper': <Focus size={14} />,

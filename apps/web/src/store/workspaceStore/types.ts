@@ -2553,6 +2553,12 @@ export interface DiagramSliceState {
    */
   diagramAnnotateTool: AnnotateTool;
   /**
+   * Turn Model, in Pose's 3D view: the rings on the model and the Step pane's
+   * three angles. Off when a step opens from the list, and kept while walking
+   * the steps, as Annotate's tool is.
+   */
+  diagramPoseTurnModel: boolean;
+  /**
    * The annotation selected on the selected step, if any: what Delete, Flip
    * arc and the Step pane's fields act on. Cleared with the step's selection.
    */
@@ -2875,6 +2881,8 @@ export interface DiagramSliceActions {
   keepDiagramAnnotations: (stepId: string) => boolean;
   /** Choose what Annotate draws next: a kind, Edit Path, or null for Select. */
   setDiagramAnnotateTool: (tool: AnnotateTool) => void;
+  /** Turn Model on or off in Pose's 3D view: view state, never history. */
+  setDiagramPoseTurnModel: (on: boolean) => void;
   /**
    * Select a node of the selected arrow by its number along the path, or
    * none: view state, not history. Ignored unless a fold arrow is selected

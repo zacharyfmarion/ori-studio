@@ -10,12 +10,10 @@ import {
 import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import {
-  frontmostFaceAt,
   multiplyMat3,
   viewRotationFor,
   type CameraUniforms,
   type Mat3,
-  type PickTopology,
 } from '@treemaker/origami-simulator';
 import { trackFoldViewOrbited } from '../../../analytics/trackFold';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
@@ -35,6 +33,13 @@ import { folded3dWindowRenderSettings } from '../../../paper3d/folded3dWindow';
 import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 import { useOrbitCamera, type OrbitViewCubeBinding } from '../../../paper3d/orbit/useOrbitCamera';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { paperCoverage } from '../../../paper3d/paperCoverage';
+import {
+  floorHeight,
+  floorUp,
+  paperFloorSource,
+  type PaperFloorBinding,
+} from '../../../paper3d/paperFloor';
 import type {
   Folded3dMeshFrameSource,
   Folded3dMeshRuntime,
@@ -53,9 +58,9 @@ import {
 import { foldStepLandsAtTurnView, type FoldTurn3d } from '../../document/foldSequenceDocument';
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { useFoldTools } from '../../tools/foldToolState';
-import { foldRingsSource, type FoldRingsBinding } from '../../tools/rotate/foldRingsSource';
-import { FOLD_RING_RADIUS } from '../../tools/rotate/foldRotateRings';
-import { FOLD_TURN_NONE } from '../../tools/rotate/foldTurnGimbal';
+import { TURN_NONE } from '../../../paper3d/turn/turnGimbal';
+import { TURN_RING_RADIUS } from '../../../paper3d/turn/turnRings';
+import { turnRingsSource, type TurnRingsBinding } from '../../../paper3d/turn/turnRingsSource';
 import {
   foldPendingTurnOf,
   foldTurnPendingOn,
@@ -104,7 +109,6 @@ import {
   type FoldPlacedCpuInputs,
 } from './foldPlacedCpuScene';
 import { foldFramePivot, foldFramedMesh, foldFrameReach } from './foldCameraFrame';
-import { foldFloorHeight, foldFloorSource, foldFloorUp, type FoldFloorBinding } from './foldFloor';
 import { foldPlacedMesh } from './foldPlacedMesh';
 import { foldPosedMesh } from './foldPlacedSpread';
 import {
@@ -192,7 +196,7 @@ export interface FoldPlacedLayer {
    * L31), as the frame on screen shows it: the 3D state's, at the paper's
    * lowest point, or the table under a flat state a preview keeps 3D. Stable.
    */
-  floor: FoldFloorBinding;
+  floor: PaperFloorBinding;
 }
 
 /**
@@ -220,7 +224,7 @@ export interface FoldPlacedPane {
    * the moved picture. Null otherwise, and never with a 3D layer. Stable
    * while it is not null.
    */
-  floor: FoldFloorBinding | null;
+  floor: PaperFloorBinding | null;
   /** What the flat painter draws: the flat state shown, the last one while the entry crossfades, nothing over a 3D state. */
   paperScene: PaperScene | null;
   /** Where the pane's frame is shown while a 3D state is drawn: its display offset. Null otherwise. */
@@ -262,15 +266,9 @@ export interface FoldPlacedPane {
    * section 5), while its own picture is up and the camera has settled into
    * 3D; null otherwise.
    */
-  rings: FoldRingsBinding | null;
+  rings: TurnRingsBinding | null;
   /** What the 3D Rotate window shows and sets, while Rotate is in hand on a 3D state; null otherwise. */
   turnWindow: FoldPlacedTurnWindow | null;
-}
-
-/** The paper's triangles, as `frontmostFaceAt` reads them: which face each is does not matter, only that it is paper. */
-function coverageTopology(mesh: Folded3dMesh): PickTopology {
-  const indices = mesh.topology.faceIndices;
-  return { indices, faceGroups: new Int32Array(indices.length / 3) };
 }
 
 /** A tilt as a key: two equal tilts are one home. */
@@ -426,7 +424,7 @@ export function useFoldPlacedPane(options: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pendingOn?.turn, pendingOn?.upright]
   );
-  const ringTurn = pendingOn?.turn ?? FOLD_TURN_NONE;
+  const ringTurn = pendingOn?.turn ?? TURN_NONE;
   const shownHome = useMemo(
     () => (pendingTurn ? multiplyMat3(pendingTurn, home) : home),
     [pendingTurn, home]
@@ -706,11 +704,11 @@ export function useFoldPlacedPane(options: {
   // the simulator's worker is started only for a 3D state, never for flat folding.
   const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
   /** The Rotate tool's rings as each frame on screen shows them: told every camera asked for and painted. */
-  const ringsSource = useMemo(() => foldRingsSource(), []);
+  const ringsSource = useMemo(() => turnRingsSource(), []);
   /** The fields' turn the rings were last asked with: a commit that brings another asks them again. */
   const ringsAskedRef = useRef<FoldTurn3d | null>(null);
   /** The floor (L31) as each frame on screen shows it: told, as the rings are, every camera asked for and painted. */
-  const floorSource = useMemo(() => foldFloorSource(), []);
+  const floorSource = useMemo(() => paperFloorSource(), []);
   const paint = useCallback(
     (bitmap: ImageBitmap, camera: CameraUniforms, drawn?: Folded3dMeshFrameSource) => {
       const canvas = bitmapRef.current;
@@ -835,13 +833,13 @@ export function useFoldPlacedPane(options: {
   const floorHeightRef = useRef<{ mesh: Folded3dMesh; up: Vec3; height: number | null } | null>(
     null
   );
-  const floorHeight = useCallback((posed: Folded3dMesh, orient: Mat3): number | null => {
-    const up = foldFloorUp(orient);
+  const keptFloorHeight = useCallback((posed: Folded3dMesh, orient: Mat3): number | null => {
+    const up = floorUp(orient);
     const kept = floorHeightRef.current;
     if (kept && kept.mesh === posed && kept.up.every((value, k) => value === up[k]))
       return kept.height;
     // One pass over the vertices, never one a frame: an orbit moves neither.
-    const height = foldFloorHeight(posed, up);
+    const height = floorHeight(posed, up);
     floorHeightRef.current = { mesh: posed, up, height };
     return height;
   }, []);
@@ -917,12 +915,12 @@ export function useFoldPlacedPane(options: {
     const { ringsUp: rings, ringTurn } = live.current;
     if (rings) {
       // The rings sit in the room; the fields' turn nests them (§5).
-      ringsSource.asked(rotation, room, ringTurn, FOLD_RING_RADIUS * meshPivot.radius);
+      ringsSource.asked(rotation, room, ringTurn, TURN_RING_RADIUS * meshPivot.radius);
       ringsAskedRef.current = ringTurn;
     }
     // The floor at the lowest point of the paper as this camera draws it: its orient carries the shown turn (L32).
     const floor = shownMesh
-      ? floorHeight(posedMesh(shownMesh, amount), request.view.orient ?? IDENTITY)
+      ? keptFloorHeight(posedMesh(shownMesh, amount), request.view.orient ?? IDENTITY)
       : null;
     if (by === 'cpu') {
       // The pane's own picture is drawn at this camera now: its frame settles as a GPU frame does, for the picks' map.
@@ -942,7 +940,7 @@ export function useFoldPlacedPane(options: {
     runtime.setCamera(request.view, request.width, request.height, request.principal);
     // The frame on screen, when it is of this camera's turn already (rings just up, a pan): the rings at once.
     if (rings && drawnRef.current) ringsSource.painted(drawnRef.current);
-  }, [paintCpu, checkSettled, ringsSource, floorSource, floorHeight, posedMesh]);
+  }, [paintCpu, checkSettled, ringsSource, floorSource, keptFloorHeight, posedMesh]);
   useLayoutEffect(() => {
     pushRef.current = push;
   }, [push]);
@@ -1090,25 +1088,15 @@ export function useFoldPlacedPane(options: {
 
   // --- The Rotate tool on a 3D state: its rings, its window, its verbs. Before the switch, whose effect
   // reads the eye it puts back and the turn on screen.
-  /** The posed mesh's triangles for the rings' coverage test, built once per pose. */
-  const coverageRef = useRef<{ mesh: Folded3dMesh; topology: PickTopology } | null>(null);
+  /** The rings' coverage test, its posed mesh's triangles built once per pose (`paperCoverage`). */
+  const coverage = useMemo(() => paperCoverage(), []);
   const covered = useCallback(
     (camera: CameraUniforms, point: readonly [number, number]) => {
       const { mesh, amount } = live.current;
-      if (!mesh) return false;
       // The paper where it is drawn: the spread mesh posed at the spread drawn (L5).
-      const posed = posedMesh(mesh, amount);
-      let kept = coverageRef.current;
-      if (!kept || kept.mesh !== posed) {
-        kept = { mesh: posed, topology: coverageTopology(posed) };
-        coverageRef.current = kept;
-      }
-      const at = { x: point[0], y: point[1] };
-      return (
-        frontmostFaceAt(posed.positions, kept.topology, camera, at, { perspective: true }) !== null
-      );
+      return mesh ? coverage(posedMesh(mesh, amount), camera, point) : false;
     },
-    [posedMesh]
+    [coverage, posedMesh]
   );
   const {
     rings: turnRings,
