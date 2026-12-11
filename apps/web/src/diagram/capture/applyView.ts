@@ -9,7 +9,11 @@
  */
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
-import { creasePatternSide, type DiagramCpRender } from '../document/diagramDocument';
+import {
+  creasePatternSide,
+  drawnInPerspective,
+  type DiagramCpRender,
+} from '../document/diagramDocument';
 
 /** The undo step an Apply makes, named after its button. */
 export const APPLY_VIEW_LABEL = 'Apply view';
@@ -29,8 +33,8 @@ export type AppliedStepView = 'applied' | 'same' | 'not-applied';
  * `render`'s own; a crease pattern's turn, side and Flip creases, which are
  * all its render holds. Taken from the step as it stands, so what changed
  * since the view was carried — a spread, a zoom — stays. Null when the two
- * are shown different ways, or `render` is a flat fold presented in
- * Perspective, whose view is its camera's.
+ * are shown different ways, or `render` is drawn in Perspective
+ * (`drawnInPerspective`), whose view is its camera's.
  */
 export function withAppliedView(
   render: DiagramCpRender,
@@ -42,7 +46,7 @@ export function withAppliedView(
     return { ...render, camera: { ...camera, yaw, pitch, ...(orient ? { orient } : {}) } };
   }
   if (render.mode === 'folded-flat' && view.mode === 'folded-flat') {
-    if (render.presentation?.kind === 'perspective') return null;
+    if (drawnInPerspective(render)) return null;
     return { ...render, side: view.side, rotationDeg: view.rotationDeg };
   }
   if (render.mode === 'crease-pattern' && view.mode === 'crease-pattern') {

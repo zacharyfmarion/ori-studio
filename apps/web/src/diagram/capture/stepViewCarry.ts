@@ -19,6 +19,7 @@ import type { TurnKind } from '../../lib/steps/turn';
 import {
   creasePatternSide,
   creasesFlipped,
+  drawnInPerspective,
   isLockedStep,
   posedRenderOf,
   withCreasePatternSide,
@@ -55,7 +56,7 @@ export type StepViewAbsence =
   | 'simulated'
   /** A Defox picture. */
   | 'defox'
-  /** A flat fold presented in Perspective: its page is not kept (a follow-up). */
+  /** A flat fold drawn in Perspective (`drawnInPerspective`): its page is not kept (a follow-up). */
   | 'perspective';
 
 /** How a render shows its paper, for a view carry, or why it has no view to carry. */
@@ -66,7 +67,7 @@ function viewModeOfRender(render: DiagramCpRender): StepViewMode | StepViewAbsen
     case 'simulated':
       return 'simulated';
     case 'folded-flat':
-      return render.presentation?.kind === 'perspective' ? 'perspective' : 'folded-flat';
+      return drawnInPerspective(render) ? 'perspective' : 'folded-flat';
     default:
       return render.mode;
   }

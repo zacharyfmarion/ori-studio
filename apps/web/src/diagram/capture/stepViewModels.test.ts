@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramCpRender, DiagramStep } from '../document/diagramDocument';
-import { cpStep, foldStepStep, referencesStep } from '../document/diagramSteps.fixtures';
+import {
+  cpStep,
+  fixedPicture,
+  foldStepStep,
+  referencesStep,
+} from '../document/diagramSteps.fixtures';
 import { pageOfFold, type PaperMap } from './poseCarry';
 import { readStepView, stepViewNow } from './stepViewModels';
 
@@ -42,6 +47,12 @@ vi.mock('../../monitoring', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../monitoring')>()),
   ...monitoring,
 }));
+// How each step's link stands as a press reads it: not told, unless a test says.
+const links = vi.hoisted(() => ({ linkStatusNow: vi.fn() }));
+vi.mock('./useLinkStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./useLinkStatus')>()),
+  ...links,
+}));
 
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 };
 const SPATIAL: DiagramCpRender = {
@@ -62,6 +73,7 @@ function linked(render: DiagramCpRender, faces = true): DiagramStep {
 beforeEach(() => {
   vi.clearAllMocks();
   open.openLinkedPoseOf.mockReturnValue(null);
+  links.linkStatusNow.mockReturnValue('unknown');
 });
 
 describe('a step’s end of a carry, as far as it can be had with no fold', () => {
@@ -83,23 +95,63 @@ describe('a step’s end of a carry, as far as it can be had with no fold', () =
     expect(stepViewNow(fold, 'target')).toEqual({ status: 'needs-refresh' });
   });
 
-  it('replays a Fold step’s 3D state, folds a linked 3D source on a press, and waits for Pose’s own fold of the step it has open', () => {
+  it('replays a Fold step’s 3D state, and folds a linked one on a press unless Pose draws the step it has open', () => {
     expect(stepViewNow(foldStepStep('f', { render: SPATIAL }), 'source')).toEqual({
       status: 'replay',
     });
     expect(stepViewNow(linked(SPATIAL), 'source')).toEqual({ status: 'on-press' });
-    expect(stepViewNow(linked(SPATIAL), 'target')).toEqual({ status: 'reading' });
+    // No live view yet, or none ever: Apply is not held waiting for one, the press folds it.
+    expect(stepViewNow(linked(SPATIAL), 'target')).toEqual({ status: 'on-press' });
     const model = { stand: 'in' };
+    const open = { model, aux: null } as never;
     spatial.spatialPaperMapOf.mockReturnValueOnce({ map: 'of the paper' });
-    expect(stepViewNow(linked(SPATIAL), 'target', { model, aux: null } as never)).toEqual({
+    expect(stepViewNow(linked(SPATIAL), 'target', { open, link: 'current' })).toEqual({
       status: 'read',
       end: { render: SPATIAL, model: { mode: 'folded-3d', spatial: { map: 'of the paper' } } },
     });
     expect(spatial.spatialPaperMapOf).toHaveBeenCalledWith(model);
     spatial.spatialPaperMapOf.mockReturnValueOnce(null);
-    expect(stepViewNow(linked(SPATIAL), 'target', { model, aux: null } as never)).toEqual({
+    expect(stepViewNow(linked(SPATIAL), 'target', { open, link: 'current' })).toEqual({
       status: 'unread',
     });
+  });
+
+  it('holds the step a view is copied onto while its link is out of date, or gone, and leaves an untold one to the press', () => {
+    const stale = { open: null, link: 'stale' } as const;
+    // Its picture is not of what Apply would pose: a Refresh first, flat or in 3D, linked or a Fold step.
+    expect(stepViewNow(linked(FLAT), 'target', stale)).toEqual({ status: 'needs-refresh' });
+    expect(stepViewNow(linked(SPATIAL), 'target', stale)).toEqual({ status: 'needs-refresh' });
+    const open = { model: {}, aux: null } as never;
+    expect(stepViewNow(linked(SPATIAL), 'target', { open, link: 'stale' })).toEqual({
+      status: 'needs-refresh',
+    });
+    expect(spatial.spatialPaperMapOf).not.toHaveBeenCalled();
+    const fold3d = foldStepStep('f', { render: SPATIAL });
+    expect(stepViewNow(fold3d, 'target', stale)).toEqual({ status: 'needs-refresh' });
+    // A crease pattern's view is its turn, whatever its creases are now.
+    expect(stepViewNow(linked(PATTERN), 'target', stale)).toMatchObject({ status: 'read' });
+    // Nothing to pose it from: held, whatever it shows.
+    for (const render of [PATTERN, FLAT, SPATIAL])
+      expect(stepViewNow(linked(render), 'target', { open: null, link: 'missing' })).toEqual({
+        status: 'unread',
+      });
+    // Not told yet (no pattern open, or Fold not replaying it): read as it is, the press finds out.
+    const unknown = { open: null, link: 'unknown' } as const;
+    expect(stepViewNow(linked(FLAT), 'target', unknown)).toMatchObject({ status: 'read' });
+    expect(stepViewNow(linked(SPATIAL), 'target', unknown)).toEqual({ status: 'on-press' });
+    expect(stepViewNow(fold3d, 'target', unknown)).toEqual({ status: 'replay' });
+  });
+
+  it('reads a flat fold kept as a picture alone on a press when it is a linked step open in Pose, and copies no view from one', () => {
+    const image = { kind: 'asset', assetId: 'a', paperScale: 100, key: 'k' } as const;
+    for (const picture of [fixedPicture(), image]) {
+      const step = cpStep('s', FLAT, picture);
+      expect(stepViewNow(step, 'target')).toEqual({ status: 'on-press' });
+      expect(stepViewNow(step, 'source')).toEqual({ status: 'unread' });
+      // A Fold step's Refresh keeps it as it is: nothing to read it by.
+      const fold = foldStepStep('f', { render: FLAT }, picture);
+      expect(stepViewNow(fold, 'target')).toEqual({ status: 'unread' });
+    }
   });
 
   it('has nothing to read on a step with no folded view of its own', () => {
@@ -151,5 +203,44 @@ describe('a step’s end of a carry, read on a press', () => {
       end: { render: PATTERN, model: { mode: 'crease-pattern' } },
     });
     expect(open.openLinkedPoseOf).not.toHaveBeenCalled();
+  });
+
+  it('reads a linked flat fold kept as a picture alone from the fold Pose holds', async () => {
+    const flatFold = vi.fn(async () => PAGE);
+    open.openLinkedPoseOf.mockReturnValue({ flatFold, spatial: null });
+    expect(await readStepView(cpStep('s', FLAT, fixedPicture()), 'target')).toEqual({
+      status: 'read',
+      end: { render: FLAT, model: { mode: 'folded-flat', page: pageOfFold(PAGE, 90) } },
+    });
+    expect(flatFold).toHaveBeenCalledOnce();
+  });
+
+  it('reads a linked 3D step from Pose’s live view, and folds it when there is none: unread with no pattern to fold', async () => {
+    const model = { stand: 'in' };
+    open.openLinkedPoseOf.mockReturnValue({ spatial: { model, aux: null } });
+    spatial.spatialPaperMapOf.mockReturnValueOnce({ map: 'of the paper' });
+    expect(await readStepView(linked(SPATIAL), 'target')).toEqual({
+      status: 'read',
+      end: { render: SPATIAL, model: { mode: 'folded-3d', spatial: { map: 'of the paper' } } },
+    });
+    // No live view, and no pattern open in Edit to fold it from: never left waiting.
+    open.openLinkedPoseOf.mockReturnValue(null);
+    expect(await readStepView(linked(SPATIAL), 'target')).toEqual({ status: 'unread' });
+    expect(monitoring.reportError).not.toHaveBeenCalled();
+  });
+
+  it('holds the step a view is copied onto by its link as it stands at the press, and only that step', async () => {
+    const flatFold = vi.fn(async () => PAGE);
+    open.openLinkedPoseOf.mockReturnValue({ flatFold, spatial: null });
+    links.linkStatusNow.mockReturnValue('stale');
+    expect(await readStepView(linked(FLAT, false), 'target')).toEqual({
+      status: 'needs-refresh',
+    });
+    expect(flatFold).not.toHaveBeenCalled();
+    links.linkStatusNow.mockReturnValue('missing');
+    expect(await readStepView(linked(FLAT), 'target')).toEqual({ status: 'unread' });
+    // The step copied from shows the view it was posed in, however its link stands.
+    expect(await readStepView(linked(FLAT), 'source')).toMatchObject({ status: 'read' });
+    expect(links.linkStatusNow).toHaveBeenCalledTimes(2);
   });
 });

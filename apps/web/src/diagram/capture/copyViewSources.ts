@@ -28,6 +28,12 @@ export type CopyViewGives =
   | { kind: 'shown-as'; mode: StepViewMode }
   /** It has no view to give: an upload, a References step, Simulated, Defox, Perspective, a newer build's step. */
   | { kind: 'no-view' }
+  /**
+   * A flat fold kept as a picture alone — an image, too detailed for a
+   * drawing, or the see-through drawing of a fold with no layer order — which
+   * keeps no faces on the paper, and a Refresh would keep none either.
+   */
+  | { kind: 'picture-only' }
   /** A flat fold whose picture keeps no faces on the paper: captured before they were kept. */
   | { kind: 'no-faces' }
   /** A newer build's card lies between it and the open step, which this build cannot turn by. */
@@ -47,9 +53,14 @@ export interface CopyViewSources {
   listed: readonly CopyViewSource[];
 }
 
-/** A flat picture that keeps its faces on the paper, as a carry reads them (`flatPageOf`), unread. */
-function keepsPaperFaces(step: DiagramStep): boolean {
-  return step.picture?.kind === 'scene' && step.picture.paperFaces !== undefined;
+/**
+ * What a flat picture keeps of its paper, as a carry reads it (`flatPageOf`),
+ * unread: its faces; a drawing captured before they were kept; or a picture
+ * alone — an image or a fixed drawing — which never keeps any.
+ */
+function paperOf(step: DiagramStep): 'faces' | 'no-faces' | 'picture-only' {
+  if (step.picture?.kind !== 'scene') return 'picture-only';
+  return step.picture.paperFaces !== undefined ? 'faces' : 'no-faces';
 }
 
 function givesOf(step: DiagramStep, target: StepViewMode, pastNewerCard: boolean): CopyViewGives {
@@ -58,7 +69,10 @@ function givesOf(step: DiagramStep, target: StepViewMode, pastNewerCard: boolean
     return { kind: 'no-view' };
   if (mode !== target) return { kind: 'shown-as', mode };
   if (pastNewerCard) return { kind: 'past-newer-card' };
-  if (mode === 'folded-flat' && !keepsPaperFaces(step)) return { kind: 'no-faces' };
+  if (mode === 'folded-flat') {
+    const paper = paperOf(step);
+    if (paper !== 'faces') return { kind: paper };
+  }
   return { kind: 'view' };
 }
 

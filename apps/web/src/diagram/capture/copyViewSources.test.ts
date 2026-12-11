@@ -6,7 +6,7 @@ import {
   type DiagramEntry,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
+import { cpStep, fixedPicture, scenePicture } from '../document/diagramSteps.fixtures';
 import { copyViewSourcesOf } from './copyViewSources';
 
 /** How each step shows its paper, by id: the core's reading of a step's render, stood in for here. */
@@ -95,6 +95,18 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(spatial, 'b', 'folded-3d').listed).toHaveLength(1);
     const pattern = diagram(step('a', 'crease-pattern', false), step('b', 'crease-pattern'));
     expect(copyViewSourcesOf(pattern, 'b', 'crease-pattern').listed).toHaveLength(1);
+  });
+
+  it('has no view from a flat fold kept as a picture alone, which no Refresh gives faces', () => {
+    const image = { kind: 'asset', assetId: 'a', paperScale: 100, key: 'k' } as const;
+    for (const picture of [fixedPicture(), image]) {
+      modes.set('a', 'folded-flat');
+      const flat = diagram(cpStep('a', undefined, picture), step('b', 'folded-flat'));
+      expect(copyViewSourcesOf(flat, 'b', 'folded-flat')).toEqual({
+        previous: { id: 'a', number: 1, gives: { kind: 'picture-only' } },
+        listed: [],
+      });
+    }
   });
 
   it('has no step before the first, and nothing for a step not in the diagram', () => {

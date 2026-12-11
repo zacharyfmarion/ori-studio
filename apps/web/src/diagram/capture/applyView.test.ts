@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramCpRender } from '../document/diagramDocument';
 import { appliedViewOf, withAppliedView } from './applyView';
+
+/** A flat fold presented in Perspective: drawn so only while its layers are spread connected. */
+const PERSPECTIVE = {
+  kind: 'perspective',
+  camera: { yaw: 0, pitch: 0, zoom: 1 },
+  orderSide: 'front',
+} as const;
 
 const SPATIAL: DiagramCpRender = {
   mode: 'folded-3d',
@@ -75,19 +83,32 @@ describe('taking another step’s view', () => {
     ).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
   });
 
-  it('takes none onto a step shown another way, or presented in Perspective', () => {
+  it('takes none onto a step shown another way, or drawn in Perspective', () => {
     expect(withAppliedView(FLAT, SPATIAL)).toBeNull();
     expect(withAppliedView(SPATIAL, PATTERN)).toBeNull();
     expect(withAppliedView(PATTERN, FLAT)).toBeNull();
     const perspective = {
       ...FLAT,
-      presentation: {
-        kind: 'perspective',
-        camera: { yaw: 0, pitch: 0, zoom: 1 },
-        orderSide: 'front',
-      },
+      spread: DEFAULT_CONNECTED_SPREAD,
+      presentation: PERSPECTIVE,
     } as DiagramCpRender;
     expect(withAppliedView(perspective, FLAT)).toBeNull();
+  });
+
+  it('takes a flat view onto a fold a Perspective presentation was left on, unspread or spread another way', () => {
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 60,
+      foldCase: 1,
+    };
+    const { spread: _spread, ...unspread } = FLAT;
+    for (const stale of [
+      { ...unspread, presentation: PERSPECTIVE },
+      { ...FLAT, presentation: PERSPECTIVE },
+    ] as DiagramCpRender[]) {
+      expect(withAppliedView(stale, view)).toEqual({ ...stale, side: 'back', rotationDeg: 60 });
+    }
   });
 });
 

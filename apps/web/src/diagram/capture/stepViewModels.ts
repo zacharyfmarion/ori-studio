@@ -4,14 +4,23 @@
  * (`StepViewEnd`), read the cheapest way there is.
  *
  * - A flat fold, from its stored picture's faces on the paper (`flatPageOf`);
- *   a linked pattern open in Pose whose picture keeps none, from the fold its
- *   pose controller holds — on a press, since holding it is a capture.
+ *   a linked pattern open in Pose whose picture keeps none — a drawing from
+ *   before they were kept, or a picture alone, an image or a fixed drawing —
+ *   from the fold its pose controller holds: on a press, since holding it is
+ *   a capture.
  * - A crease pattern is its render.
  * - A Fold step in 3D, from Fold's state (`readFoldStep3dView`), the Fold
  *   session retained while it is read, as Pose's own view of it is.
- * - A linked pattern in 3D open in Pose, from the fold its pose controller
- *   holds; any other, folded beside the capture session on a press, holding
- *   its own face as its picture does, freed at once and kept per step.
+ * - A linked pattern in 3D open in Pose, from the fold its live view draws;
+ *   with none there yet, or as a source, folded beside the capture session
+ *   on a press, holding its own face as its picture does, freed at once and
+ *   kept per step.
+ *
+ * The step a view is copied onto is held first when its link says Apply
+ * cannot pose what its picture shows: a fold whose pattern or Fold step
+ * changed since (`stale`) waits for a Refresh, and one whose pattern or step
+ * is gone (`missing`) cannot be posed at all. A link that cannot be told
+ * yet (`unknown`) holds nothing: the press finds out.
  *
  * Store-bound, React-free.
  */
@@ -35,12 +44,14 @@ import { chooseStepCreases, knownCreasesOf } from './captureCreases';
 import { capture3dFold, captureModel } from './captureFolded';
 import { figuresGivenOrder } from './captureGivenOrder';
 import { abandonOnEngineLoss, CaptureEngineLostError } from './engineLoss';
+import type { DiagramLinkStatus } from './linkStatus';
 import { openLinkedPoseOf } from './openLinkedPose';
 import type { DiagramPoseSpatialView } from './poseController';
-import { flatPageOf, pageOfFold, type PaperMap, type PoseCarryAbsence } from './poseCarry';
+import { flatPageOf, pageOfFold } from './poseCarry';
 import { spatialPaperMapOf, type SpatialPaperMap } from './spatialPoseCarry';
 import { sheetOrigin, stepOwnHold } from './stepHold';
 import type { StepViewEnd } from './stepViewCarry';
+import { linkStatusNow } from './useLinkStatus';
 
 /** Which end of a carry a step is: the step a view is copied from, or the step open in Pose it is copied onto. */
 export type StepViewRole = 'source' | 'target';
@@ -50,50 +61,59 @@ export type StepViewRead =
   | { status: 'read'; end: StepViewEnd }
   /** Read on a press: it is a fold of a linked pattern, which nothing runs for a row merely shown. */
   | { status: 'on-press' }
-  /** Not yet: Pose still folding the step it has open. */
-  | { status: 'reading' }
-  /** A Fold step's flat picture keeping no faces on the paper: a Refresh keeps them. */
+  /**
+   * A Refresh first: a Fold step's flat picture keeping no faces on the
+   * paper, which a Refresh keeps; or the step a view is copied onto, its link
+   * out of date, so its picture is not of what Apply would pose.
+   */
   | { status: 'needs-refresh' }
-  /** Its paper could not be read. */
+  /** Its paper could not be read, or the step it is cannot be posed. */
   | { status: 'unread' };
 
 /** What can be had without a fold: a read, or a Fold state to replay (`readStepView`). */
 export type StepViewNow = StepViewRead | { status: 'replay' };
 
-const pages = new WeakMap<DiagramStep, PaperMap | PoseCarryAbsence>();
-
-/** A step's flat page (`flatPageOf`), parsed once per step as saved. */
-function pageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
-  let page = pages.get(step);
-  if (page === undefined) {
-    page = flatPageOf(step);
-    pages.set(step, page);
-  }
-  return page;
+/** What the step a view is copied onto has live beside its saved self. */
+export interface StepViewLive {
+  /** The live 3D fold Pose draws of it, a linked pattern (`DiagramLinkedPose.spatial`); null for none yet. */
+  open: DiagramPoseSpatialView | null;
+  /** How its link stands now (`linkStatusNow`); null for a step that is not linked. */
+  link: DiagramLinkStatus | null;
 }
+
+const NOTHING_LIVE: StepViewLive = { open: null, link: null };
 
 const read = (render: StepViewEnd['render'], model: StepViewEnd['model'] | null): StepViewRead =>
   model ? { status: 'read', end: { render, model } } : { status: 'unread' };
 
 /**
- * A step's end of a carry as far as it can be had now, with no fold: `open`
- * is the live 3D fold of the step open in Pose, when it is the target and a
- * linked pattern (`DiagramLinkedPose.spatial`).
+ * A step's end of a carry as far as it can be had now, with no fold. `live`
+ * is what the step a view is copied onto has live: its fold in Pose, and how
+ * its link stands, which holds it first (see the module's comment).
  */
 export function stepViewNow(
   step: DiagramStep,
   role: StepViewRole,
-  open: DiagramPoseSpatialView | null = null
+  live: StepViewLive = NOTHING_LIVE
 ): StepViewNow {
   const source = step.source;
   if (isLockedStep(step) || (source?.kind !== 'cp' && source?.kind !== 'fold-step'))
     return { status: 'unread' };
   const { render } = source;
+  if (role === 'target' && live.link === 'missing') return { status: 'unread' };
+  const folded = render.mode === 'folded-flat' || render.mode === 'folded-3d';
+  if (role === 'target' && folded && live.link === 'stale') return { status: 'needs-refresh' };
   switch (render.mode) {
     case 'crease-pattern':
       return read(render, { mode: 'crease-pattern' });
     case 'folded-flat': {
-      const page = pageOf(step);
+      // A picture alone keeps no faces, nor would a Refresh: a linked pattern open in Pose holds its fold.
+      if (step.picture?.kind !== 'scene') {
+        return role === 'target' && source.kind === 'cp'
+          ? { status: 'on-press' }
+          : { status: 'unread' };
+      }
+      const page = flatPageOf(step);
       if (typeof page !== 'string') return read(render, { mode: 'folded-flat', page });
       if (page !== 'no-faces' || role === 'source') return { status: 'unread' };
       // No faces kept: a Fold step's come with a Refresh; a linked pattern's held fold is read on a press.
@@ -101,9 +121,9 @@ export function stepViewNow(
     }
     case 'folded-3d': {
       if (source.kind === 'fold-step') return { status: 'replay' };
-      if (role === 'source') return { status: 'on-press' };
-      if (!open) return { status: 'reading' };
-      const spatial = spatialPaperMapOf(open.model);
+      // No live view to read, as a source or before Pose draws one: folded beside it on a press.
+      if (role === 'source' || !live.open) return { status: 'on-press' };
+      const spatial = spatialPaperMapOf(live.open.model);
       return read(render, spatial && { mode: 'folded-3d', spatial });
     }
     default:
@@ -118,7 +138,11 @@ export function stepViewNow(
  */
 export async function readStepView(step: DiagramStep, role: StepViewRole): Promise<StepViewRead> {
   try {
-    const now = stepViewNow(step, role, role === 'target' ? openSpatialOf(step) : null);
+    const live: StepViewLive =
+      role === 'target'
+        ? { open: openLinkedPoseOf(step.id)?.spatial ?? null, link: linkStatusNow(step) }
+        : NOTHING_LIVE;
+    const now = stepViewNow(step, role, live);
     if (now.status !== 'replay' && now.status !== 'on-press') return now;
     const source = step.source;
     if (source?.kind === 'fold-step' && source.render.mode === 'folded-3d') {
@@ -141,10 +165,6 @@ export async function readStepView(step: DiagramStep, role: StepViewRole): Promi
       reportError(error, { surface: 'diagram-copy-view', handled: true });
   }
   return { status: 'unread' };
-}
-
-function openSpatialOf(step: DiagramStep): DiagramPoseSpatialView | null {
-  return openLinkedPoseOf(step.id)?.spatial ?? null;
 }
 
 /** A Fold step's 3D state, read from Fold's session as Pose's live view reads it (`useFoldStep3dPose`). */

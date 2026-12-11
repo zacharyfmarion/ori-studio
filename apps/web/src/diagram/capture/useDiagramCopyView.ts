@@ -24,6 +24,7 @@ import { cardsBetween } from './stepCards';
 import { queueStepPoseEdit } from './stepPoseQueue';
 import { carriedStepView, type StepViewEnd } from './stepViewCarry';
 import { readStepView, stepViewNow, type StepViewNow } from './stepViewModels';
+import { useDiagramLinkStatuses } from './useLinkStatus';
 
 /**
  * The Step pane's Copy view from row, bound (`implementation-plans/diagram-copy-step-view.md`):
@@ -45,6 +46,9 @@ export function useDiagramCopyView(
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const busy = useWorkspaceStore((state) => Object.hasOwn(state.diagramCaptures, step.id));
   const openSpatial = useOpenLinkedPose(step.id)?.spatial ?? null;
+  // How its link stands, as the Step pane tells it: a stale or missing one holds Apply first.
+  const linked = useMemo(() => [step], [step]);
+  const link = useDiagramLinkStatuses(linked).get(step.id) ?? null;
 
   const [choice, setChoice] = useState<DiagramCopyViewChoice>({ kind: 'previous' });
   const [applying, setApplying] = useState(false);
@@ -69,10 +73,10 @@ export function useDiagramCopyView(
       sourceStep
         ? {
             source: stepViewNow(sourceStep, 'source'),
-            target: stepViewNow(step, 'target', openSpatial),
+            target: stepViewNow(step, 'target', { open: openSpatial, link }),
           }
         : null,
-    [sourceStep, step, openSpatial]
+    [sourceStep, step, openSpatial, link]
   );
   const replay = now !== null && (now.source.status === 'replay' || now.target.status === 'replay');
   const [replayed, setReplayed] = useState<Replayed | null>(null);
@@ -120,7 +124,7 @@ export function useDiagramCopyView(
       const from = currentStep(chosen.source.id);
       const source = from ? await readStepView(from, 'source') : null;
       if (source?.status !== 'read') {
-        if (source?.status !== 'reading') press.found = { kind: 'unread', whose: 'source' };
+        press.found = { kind: 'unread', whose: 'source' };
         return;
       }
       await queueStepPoseEdit(step.id, 'apply-view', async (current) => {
@@ -132,9 +136,7 @@ export function useDiagramCopyView(
           press.found =
             read.status === 'needs-refresh'
               ? { kind: 'refresh-target' }
-              : read.status === 'unread'
-                ? { kind: 'unread', whose: 'target' }
-                : null;
+              : { kind: 'unread', whose: 'target' };
           return;
         }
         const carry = applyOf(diagram, chosen.source.id, step.id, source, read);
@@ -253,9 +255,9 @@ function applyOf(
   if (target.status === 'unread') return held({ kind: 'unread', whose: 'target' });
   if (source.status === 'read' && target.status === 'read')
     return carriedOnto(document, sourceId, targetId, source.end, target.end);
-  // An end still read waits; an end left to the press leaves Apply to find out.
-  const reading = (end: StepViewNow) => end.status === 'reading' || end.status === 'replay';
-  return held(reading(source) || reading(target) ? { kind: 'reading' } : { kind: 'ready' });
+  // A Fold state still being replayed waits; an end left to the press leaves Apply to find out.
+  const replaying = source.status === 'replay' || target.status === 'replay';
+  return held(replaying ? { kind: 'reading' } : { kind: 'ready' });
 }
 
 function carriedOnto(

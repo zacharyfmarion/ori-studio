@@ -9,6 +9,7 @@ import {
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
 import { foldStepStep } from '../../diagram/document/diagramSteps.fixtures';
+import { sequenceOf, step as foldStep, valleyAt } from '../../fold/document/foldSequence.fixtures';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramCopyViewFromRow } from './DiagramCopyViewFromRow';
@@ -48,10 +49,13 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
 }));
-// The Fold session is not this test's: a Fold step's link is told against no replay.
+// The Fold session is not this test's: a Fold step's link is told against no replay, so not told.
 vi.mock('../../diagram/fold/useFoldLinkContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/fold/useFoldLinkContext')>()),
-  useFoldLinkContext: () => ({ sequences: [], replay: null }),
+  useFoldLinkContext: () => ({
+    sequences: useWorkspaceStore.getState().foldSequences,
+    replay: null,
+  }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -99,10 +103,18 @@ afterEach(() => {
   host.remove();
 });
 
+/** The Fold sequence every step here is linked to (`foldStepSource`): its link there, untold. */
+const SEQUENCE = sequenceOf(
+  [foldStep('fstep-1', null, valleyAt(0.5)), foldStep('fstep-2', 'fstep-1', valleyAt(0.25))],
+  undefined,
+  'fold-1'
+);
+
 function diagram(...steps: DiagramEntry[]) {
   act(() =>
     useWorkspaceStore.setState({
       diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps },
+      foldSequences: [{ document: SEQUENCE, readOnlyRaw: null }],
     })
   );
 }

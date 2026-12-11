@@ -30,7 +30,7 @@ export type DiagramCopyViewChoice = { kind: 'previous' } | { kind: 'step'; stepI
 export type DiagramCopyViewApply =
   /** Apply gives the step the view, or the press works out whether it can. */
   | { kind: 'ready' }
-  /** A model is still being read: Pose folding the step, or a Fold state replayed. */
+  /** A model is still being read: a Fold state replayed. */
   | { kind: 'reading' }
   /** The step shows the chosen step's view already. */
   | { kind: 'same' }
@@ -40,9 +40,13 @@ export type DiagramCopyViewApply =
    * way the model went.
    */
   | { kind: 'not-carried'; why: 'different-mode' | 'paper-size' | 'too-little-kept' }
-  /** One step's model could not be read. */
+  /** One step's model could not be read, or the step open in Pose cannot be posed: its link is gone. */
   | { kind: 'unread'; whose: 'source' | 'target' }
-  /** The step open in Pose is a Fold step's flat picture keeping no faces on the paper: a Refresh keeps them. */
+  /**
+   * The step open in Pose needs a Refresh first: its link is out of date, so
+   * its picture is not of what Apply would pose, or it is a Fold step's flat
+   * picture keeping no faces on the paper, which a Refresh keeps.
+   */
   | { kind: 'refresh-target' };
 
 export interface DiagramCopyViewState {
@@ -130,6 +134,7 @@ function previousHeldReason(t: TFunction, previous: CopyViewSource | null): stri
     case 'shown-as':
       return shownAs(t, gives.mode, number);
     case 'no-view':
+    case 'picture-only':
       return t('panels:diagram.pose.copyViewNoView', 'Step {{number}} has no view to copy', {
         number,
       });
@@ -260,7 +265,9 @@ export function buildDiagramCopyViewRow(
   // way but cannot give its view — then the step before's while it stays chosen, then Apply's.
   const reason = nothing
     ? state.target !== 'perspective' &&
-      (previous?.gives.kind === 'no-faces' || previous?.gives.kind === 'past-newer-card')
+      (previous?.gives.kind === 'no-faces' ||
+        previous?.gives.kind === 'picture-only' ||
+        previous?.gives.kind === 'past-newer-card')
       ? previousReason
       : rowHeldReason(t, state.target)
     : chosen

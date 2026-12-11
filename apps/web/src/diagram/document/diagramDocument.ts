@@ -503,6 +503,20 @@ function creasePatternRender(
 export type DiagramFlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
 
 /**
+ * Whether a render draws its fold in Perspective 3D: a flat fold whose layers
+ * are spread connected, presented in perspective. A presentation left behind
+ * on a fold now unspread, or spread another way, is not drawn: the step draws
+ * as the flat fold it is.
+ */
+export function drawnInPerspective(render: DiagramCpRender): boolean {
+  return (
+    render.mode === 'folded-flat' &&
+    render.spread?.kind === 'connected' &&
+    render.presentation?.kind === 'perspective'
+  );
+}
+
+/**
  * A flat fold whose layers its Default spread could not spread, as its step
  * keeps it: the spread kept, so the step says it failed and offers another
  * kind, and no presentation, which only a spread drawn is drawn in.

@@ -7,6 +7,7 @@ import {
   type Mat3,
 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
 import type { TurnKind } from '../../lib/steps/turn';
 import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -121,6 +122,11 @@ describe('stepViewModeOf', () => {
       )
     ).toBe('simulated');
     expect(stepViewModeOf(cpStep('e', { mode: 'defox', snapshot: 'snap' }))).toBe('defox');
+    const perspective = {
+      kind: 'perspective' as const,
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+      orderSide: 'front' as const,
+    };
     expect(
       stepViewModeOf(
         cpStep('f', {
@@ -128,14 +134,32 @@ describe('stepViewModeOf', () => {
           side: 'front',
           rotationDeg: 0,
           foldCase: 1,
-          presentation: {
-            kind: 'perspective',
-            camera: DEFAULT_FOLDED_3D_CAMERA,
-            orderSide: 'front',
-          },
+          spread: DEFAULT_CONNECTED_SPREAD,
+          presentation: perspective,
         })
       )
     ).toBe('perspective');
+  });
+
+  it('reads a Perspective presentation left on a fold not spread connected as the flat fold it draws', () => {
+    const perspective = {
+      kind: 'perspective' as const,
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+      orderSide: 'front' as const,
+    };
+    const flat = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 } as const;
+    expect(stepViewModeOf(cpStep('a', { ...flat, presentation: perspective }))).toBe('folded-flat');
+    expect(
+      stepViewModeOf(
+        foldStepStep('b', {
+          render: {
+            ...flat,
+            spread: { kind: 'depth', amount: 0.05, toward: 'down' },
+            presentation: perspective,
+          },
+        })
+      )
+    ).toBe('folded-flat');
   });
 });
 
@@ -527,9 +551,21 @@ describe('carriedStepView between steps shown different ways', () => {
     };
     expect(carriedStepView(simulated, flat, [])).toEqual(none);
     expect(carriedStepView(simulated, simulated, [])).toEqual(none);
+    const presentation = {
+      kind: 'perspective',
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+      orderSide: 'front',
+    } as const;
     const perspective = flatEnd(bookFold('left'), 'front', 0, {
-      presentation: { kind: 'perspective', camera: DEFAULT_FOLDED_3D_CAMERA, orderSide: 'front' },
+      spread: DEFAULT_CONNECTED_SPREAD,
+      presentation,
     });
     expect(carriedStepView(flat, perspective, [])).toEqual(none);
+    // Left on a step whose layers are not spread, Perspective draws nothing: the step is drawn flat.
+    const stale = flatEnd(bookFold('left'), 'front', 0, { presentation });
+    expect(carriedStepView(flat, stale, [])).toMatchObject({
+      status: 'carried',
+      render: { mode: 'folded-flat', rotationDeg: 30, presentation },
+    });
   });
 });

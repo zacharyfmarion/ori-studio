@@ -123,6 +123,8 @@ describe('the Copy view from row', () => {
     );
     expect(reasons({ kind: 'shown-as', mode: 'folded-flat' })).toBe('Step 2 is flat');
     expect(reasons({ kind: 'no-view' })).toBe('Step 2 has no view to copy');
+    // A picture alone: no Refresh would give it faces, so none is promised.
+    expect(reasons({ kind: 'picture-only' })).toBe('Step 2 has no view to copy');
     expect(reasons({ kind: 'no-faces' })).toBe('Refresh step 2 to copy its view');
     expect(reasons({ kind: 'past-newer-card' })).toBe(
       'Step 2 is past a turn from a newer Ori Studio'
@@ -174,6 +176,7 @@ describe('the Copy view from row', () => {
     expect(none('folded-flat', { kind: 'no-faces' }).reason).toBe(
       'Refresh step 2 to copy its view'
     );
+    expect(none('folded-flat', { kind: 'picture-only' }).reason).toBe('Step 2 has no view to copy');
     expect(none('folded-flat', { kind: 'past-newer-card' }).reason).toBe(
       'Step 2 is past a turn from a newer Ori Studio'
     );

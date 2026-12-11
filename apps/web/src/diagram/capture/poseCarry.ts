@@ -26,6 +26,7 @@ import type {
 } from '../../engine/oristudioCpTypes';
 import { turnRotationDegrees, type TurnKind } from '../../lib/steps/turn';
 import {
+  drawnInPerspective,
   isLockedStep,
   isTurn,
   type DiagramDocument,
@@ -488,8 +489,7 @@ export function flatPageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
   const source = step.source;
   if (source?.kind !== 'cp' && source?.kind !== 'fold-step') return 'not-flat';
   const { render } = source;
-  if (render.mode !== 'folded-flat' || render.presentation?.kind === 'perspective')
-    return 'not-flat';
+  if (render.mode !== 'folded-flat' || drawnInPerspective(render)) return 'not-flat';
   const picture = step.picture;
   if (picture?.kind !== 'scene') return 'not-flat';
   const known = pageOfPicture.get(picture);

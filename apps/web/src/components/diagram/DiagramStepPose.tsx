@@ -11,6 +11,7 @@ import { rotationStops } from '../../diagram/capture/rotationStops';
 import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
 import {
+  drawnInPerspective,
   isLockedStep,
   spreadFailedOf,
   type DiagramCpRender,
@@ -166,10 +167,7 @@ export function DiagramStepPose({
     // flat fold's side, and its layers spread (Phase 13). Its layer order is
     // the sequence's, never a choice.
     const { render } = source;
-    const perspective =
-      render.mode === 'folded-flat' &&
-      render.spread?.kind === 'connected' &&
-      render.presentation?.kind === 'perspective';
+    const perspective = drawnInPerspective(render);
     return section(
       <>
         {!perspective &&
@@ -234,10 +232,7 @@ export function DiagramStepPose({
 
   if (source?.kind !== 'cp' || !linkedPose) return null;
   const { render } = source;
-  const perspective =
-    render.mode === 'folded-flat' &&
-    render.spread?.kind === 'connected' &&
-    render.presentation?.kind === 'perspective';
+  const perspective = drawnInPerspective(render);
   const linked = linkedPose.actions;
   const turn =
     render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
