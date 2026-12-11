@@ -179,6 +179,9 @@ export function appendFoldSteps(
  */
 export function canInsertFoldOp(op: Pick<FoldOp, 'kind'> | FoldRepeatOp): boolean {
   if (op.kind === 'precrease') return true;
+  // SPIKE (claude/fold-insert-real-folds-spike, reference only): let the walk
+  // take a real fold, to measure what the refold does with one.
+  if (op.kind === 'valley' || op.kind === 'mountain' || op.kind === 'rabbit-ear') return true;
   return op.kind === 'repeat' && 'steps' in op && canInsertFoldRepeatOf(op.steps);
 }
 
