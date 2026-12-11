@@ -20,6 +20,8 @@ import type {
   DiagramPoseCarryKept,
   DiagramPoseCarryResult,
   DiagramPoseCarryVia,
+  DiagramViewCopiedFrom,
+  DiagramViewCopiedRender,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextStyleOption,
@@ -418,6 +420,28 @@ export function trackDiagramPoseCarried(
             ? '<100%'
             : '100%';
   track(ANALYTICS_EVENTS.diagramPoseCarried, { via, result, ...(bucket ? { kept: bucket } : {}) });
+}
+
+/**
+ * Copy view from's Apply gave a step another step's view
+ * (`implementation-plans/diagram-copy-step-view.md`): from which entry, how
+ * the step shows its paper, and `across_turn` only when a turn or rotate
+ * symbol lay between the two steps. Never the view itself.
+ */
+export function trackDiagramViewCopied({
+  from,
+  render,
+  acrossTurn,
+}: {
+  from: DiagramViewCopiedFrom;
+  render: DiagramViewCopiedRender;
+  acrossTurn: boolean;
+}): void {
+  track(ANALYTICS_EVENTS.diagramViewCopied, {
+    from,
+    render,
+    ...(acrossTurn ? { across_turn: true } : {}),
+  });
 }
 
 /** A linked step shown another way (D19), and from where. */

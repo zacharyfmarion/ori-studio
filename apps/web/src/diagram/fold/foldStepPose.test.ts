@@ -8,6 +8,7 @@ import { DEFAULT_LAYER_SPREAD } from '../../cp-workspace/folded/layerSpreadSetti
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { antipodalCamera } from '../../paper3d/folded3dCamera';
 import {
+  applyDiagramFoldStepView,
   flipFoldStepCreases,
   orbitDiagramFoldStep,
   posedFold3dRender,
@@ -247,6 +248,85 @@ describe('a Fold step’s crease pattern turned over (Flip creases)', () => {
       ['turn_model', '3d', { turnInput: 'fields' }],
       ['orbit', '3d', {}],
     ]);
+  });
+});
+
+describe('another step’s view, applied to a Fold step (Copy view from)', () => {
+  const capture = vi.fn();
+
+  beforeEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    analytics.trackDiagramPicturePosed.mockClear();
+    capture.mockReset();
+    capture.mockImplementation(async (_stepId: string, request: { render: DiagramCpRender }) => ({
+      status: 'captured',
+      changed: true,
+      render: request.render,
+      tooDetailed: false,
+      replaced: 0,
+    }));
+    useWorkspaceStore.setState({ captureDiagramFoldStep: capture });
+  });
+
+  function install(render: DiagramCpRender, readOnly = false) {
+    const document = insertSteps(createDiagram(), [foldStepStep('s', { render })], 0);
+    useWorkspaceStore.getState().installDiagram({ document, readOnly, raw: {} });
+  }
+  const asked = () =>
+    capture.mock.calls.at(-1)?.[1] as
+      { render: DiagramCpRender; label: string; blocksPose: boolean } | undefined;
+
+  it('captures the view as one undo step named for Apply, keeping the step’s own spread, counted as no pose', async () => {
+    const spread = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
+    install({ ...FLAT, spread });
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 45,
+      foldCase: 1,
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
+    expect(capture).toHaveBeenCalledOnce();
+    expect(asked()).toMatchObject({
+      render: { ...FLAT, side: 'back', rotationDeg: 45, spread },
+      label: 'Apply view',
+      blocksPose: true,
+    });
+    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+  });
+
+  it('takes a 3D view’s direction at the step’s own zoom', async () => {
+    install(SPATIAL);
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'back',
+      camera: { yaw: 2, pitch: 0.25, zoom: 4 },
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
+    expect(asked()?.render).toEqual({
+      ...SPATIAL,
+      camera: { yaw: 2, pitch: 0.25, zoom: SPATIAL.camera.zoom },
+    });
+  });
+
+  it('records nothing for the view the step shows already', async () => {
+    install(PATTERN);
+    expect(await applyDiagramFoldStepView('s', { ...PATTERN })).toBe('same');
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('applies nothing to a step shown another way now, or on a read-only diagram', async () => {
+    install(PATTERN);
+    expect(await applyDiagramFoldStepView('s', FLAT)).toBe('not-applied');
+    install(FLAT, true);
+    expect(await applyDiagramFoldStepView('s', { ...FLAT, rotationDeg: 90 })).toBe('not-applied');
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('says it was not applied when its capture did not land', async () => {
+    install(FLAT);
+    capture.mockImplementation(async () => ({ status: 'discarded' }));
+    expect(await applyDiagramFoldStepView('s', { ...FLAT, rotationDeg: 90 })).toBe('not-applied');
   });
 });
 
