@@ -13,13 +13,23 @@
  *   is copied as it is.
  * - Fold's own turns of a 3D state, read as the Diagram's cards between its
  *   steps: a state's top view, carried across a turn, is the turned state's
- *   top view, from the front and from the back.
+ *   top view from the front, and from the back across a turn-over. From the
+ *   back a rotation card is read as its reader sees it, turning the picture
+ *   the card's way as seen from below: no longer Fold's own next state, whose
+ *   back view turns the other way, but the back view of Fold's turn the
+ *   other way.
  *
  * Skipped when a bridge has not been built; CI builds them first.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { IDENTITY_MAT3, viewRotationFor } from '@treemaker/origami-simulator';
+import {
+  IDENTITY_MAT3,
+  multiplyMat3,
+  transposeMat3,
+  viewRotationFor,
+  type Mat3,
+} from '@treemaker/origami-simulator';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import type {
@@ -53,6 +63,7 @@ import {
   load_fold,
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
+import { withTurnDirection } from '../../lib/steps/turn';
 import {
   DEFAULT_FOLDED_3D_CAMERA,
   antipodalCamera,
@@ -175,6 +186,23 @@ const TURNS: FoldModelTurnOp[] = [
   { kind: 'rotate-3d', turn: { frontBack: 180, leftRight: 0, spin: 0 } },
   { kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 0, spin: 33.25 } },
 ];
+
+/** A turn of {@link TURNS} that rotates the model on the table, the other way; null for a turn-over. */
+function otherWay(op: FoldModelTurnOp): FoldModelTurnOp | null {
+  if (op.kind === 'rotate') {
+    const direction = op.rotate.direction === 'cw' ? 'ccw' : 'cw';
+    return { kind: 'rotate', rotate: withTurnDirection(op.rotate, direction) };
+  }
+  if (op.kind === 'rotate-3d' && op.turn.spin !== 0) {
+    return { kind: 'rotate-3d', turn: { ...op.turn, spin: -op.turn.spin } };
+  }
+  return null;
+}
+
+/** The sim basis a camera turns (`toSimBasis`), and a rotation of the kernel's frame in it. */
+const SIM: Mat3 = [1, 0, 0, 0, 0, 1, 0, -1, 0];
+const inSim = (rotation: Mat3): Mat3 =>
+  multiplyMat3(SIM, multiplyMat3(rotation, transposeMat3(SIM)));
 
 async function foldEngine(): Promise<{ calls: FoldEngineCalls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
@@ -299,38 +327,76 @@ describe.skipIf(!available)('the 3D view carry on real folds', () => {
       sequenceOf([
         step('fstep-raised', null, RAISE),
         step('fstep-tilted', 'fstep-raised', { kind: 'rotate-3d', turn: TILT }),
-        ...TURNS.flatMap((op, index) => [
-          step(`fstep-raised-${index}`, 'fstep-raised', op),
-          step(`fstep-tilted-${index}`, 'fstep-tilted', op),
-        ]),
+        ...TURNS.flatMap((op, index) => {
+          const other = otherWay(op);
+          return ['raised', 'tilted'].flatMap((parent) => [
+            step(`fstep-${parent}-${index}`, `fstep-${parent}`, op),
+            ...(other
+              ? [step(`fstep-${parent}-${index}-other-way`, `fstep-${parent}`, other)]
+              : []),
+          ]);
+        }),
       ])
     );
+    /** The paper `before` and `after` share, and its turn between them. */
+    const paperTurn = (before: FoldPlacedScene, after: FoldPlacedScene) => {
+      const carried = spatialPaperRotation(
+        paperOf(before.spatial.render),
+        paperOf(after.spatial.render)
+      );
+      if (carried.status !== 'carried') throw new Error(`not carried: ${carried.why}`);
+      expect(carried.kept).toBe(1);
+      return carried.rotation;
+    };
+    /** How a camera shows the paper of the state before it, turned by `rotation` since. */
+    const showing = (camera: FoldedFigureCamera, rotation: Mat3) =>
+      multiplyMat3(viewRotationFor(camera), inSim(rotation));
+    let readOtherWay = 0;
     for (const parent of ['raised', 'tilted']) {
       const before = sceneOf(`fstep-${parent}`);
       TURNS.forEach((op, index) => {
         const after = sceneOf(`fstep-${parent}-${index}`);
-        const carried = spatialPaperRotation(
-          paperOf(before.spatial.render),
-          paperOf(after.spatial.render)
-        );
-        if (carried.status !== 'carried') throw new Error(`not carried: ${carried.why}`);
-        expect(carried.kept).toBe(1);
+        const rotation = paperTurn(before, after);
         const card = foldTurnKind(op);
         if (!card) throw new Error('a turn the Diagram draws as a card');
         for (const side of ['front', 'back'] as const) {
+          const where = `${parent}, ${JSON.stringify(op)}, ${side}`;
           const turned = foldStateDiagramCamera(after, 'top', side);
           const camera = carriedSpatialCamera(
             foldStateDiagramCamera(before, 'top', side),
             turned,
-            carried.rotation,
+            rotation,
             [card]
           );
+          const other = otherWay(op);
+          if (side === 'front' || !other) {
+            expect(
+              rotationApart(viewRotationFor(camera), viewRotationFor(turned)),
+              where
+            ).toBeLessThan(1e-9);
+            continue;
+          }
+          // From the back, a rotation card turns the picture its own way as seen from below.
+          // Fold's own next state, seen from the back, turns it the other way: the carry
+          // now differs from it, and shows the paper as the back view of Fold's turn the
+          // other way does.
           expect(
             rotationApart(viewRotationFor(camera), viewRotationFor(turned)),
-            `${parent}, ${JSON.stringify(op)}, ${side}`
+            where
+          ).toBeGreaterThan(0.1);
+          const reversed = sceneOf(`fstep-${parent}-${index}-other-way`);
+          expect(
+            rotationApart(
+              showing(camera, rotation),
+              showing(foldStateDiagramCamera(reversed, 'top', 'back'), paperTurn(before, reversed))
+            ),
+            where
           ).toBeLessThan(1e-9);
+          readOtherWay += 1;
         }
       });
     }
+    // Each rotation, quarter, exact and spun in 3D, from both parents.
+    expect(readOtherWay).toBe(6);
   });
 });

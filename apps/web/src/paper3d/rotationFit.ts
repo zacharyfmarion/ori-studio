@@ -104,6 +104,27 @@ export function rotationApart(a: Mat3, b: Mat3): number {
 }
 
 /**
+ * Whether two rotations are within `angle` radians of each other (0 to π), as
+ * {@link rotationApart} says, with no matrix made: two rotations `θ` apart
+ * have `Σ a_ij·b_ij = tr(a·bᵀ) = 1 + 2·cos θ`, so the test is one sum against
+ * a bound worked out once. For a vote's thousands of comparisons (`paperVote`).
+ */
+export function rotationsWithin(angle: number): (a: Mat3, b: Mat3) => boolean {
+  const least = 1 + 2 * Math.cos(angle);
+  return (a, b) =>
+    a[0] * b[0] +
+      a[1] * b[1] +
+      a[2] * b[2] +
+      a[3] * b[3] +
+      a[4] * b[4] +
+      a[5] * b[5] +
+      a[6] * b[6] +
+      a[7] * b[7] +
+      a[8] * b[8] >=
+    least;
+}
+
+/**
  * How far a fitted face may stretch or shrink, any way, and still be a rigid
  * piece of paper: a face that stretches further is not one, and says nothing
  * of where the paper went.

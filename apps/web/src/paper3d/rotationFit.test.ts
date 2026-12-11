@@ -7,7 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import { applyMat3, IDENTITY, normalize, rotationAbout, type Vec3 } from './roomCamera';
-import { det3, faceFrame, nearestRotation, rotationApart } from './rotationFit';
+import { det3, faceFrame, nearestRotation, rotationApart, rotationsWithin } from './rotationFit';
 import { apart, expectMat3Close, random } from './turn/turnGimbal.testSupport';
 
 function randomAxis(next: () => number): Vec3 {
@@ -140,6 +140,32 @@ describe('rotationApart', () => {
     expect(rotationApart(turn, turn)).toBeLessThan(1e-15);
     const tiny = multiplyMat3(rotationAbout([0, 0, 1], 1e-9), turn);
     expect(Math.abs(rotationApart(tiny, turn) - 1e-9)).toBeLessThan(1e-15);
+  });
+
+  it('says two rotations are within an angle as rotationApart does, with no matrix made', () => {
+    const next = random(24);
+    const within = rotationsWithin(DEGREE);
+    let [inside, outside] = [0, 0];
+    for (let i = 0; i < 400; i += 1) {
+      const from = randomRotation(next);
+      // Anywhere, near the bound, and a hundred each just inside and just outside it.
+      const angle =
+        i % 4 === 0
+          ? next() * Math.PI
+          : i % 4 === 1
+            ? next() * 2 * DEGREE
+            : DEGREE + (i % 4 === 2 ? -1e-10 : 1e-10);
+      const to = multiplyMat3(rotationAbout(randomAxis(next), angle), from);
+      const isWithin = rotationApart(to, from) <= DEGREE;
+      expect(within(to, from), `${rotationApart(to, from) - DEGREE}`).toBe(isWithin);
+      expect(within(from, to)).toBe(isWithin);
+      if (i % 4 === 2) inside += isWithin ? 1 : 0;
+      if (i % 4 === 3) outside += isWithin ? 0 : 1;
+    }
+    // The pairs 1e-10 either side of the bound do straddle it.
+    expect([inside, outside]).toEqual([100, 100]);
+    expect(within(IDENTITY, IDENTITY)).toBe(true);
+    expect(rotationsWithin(Math.PI)(IDENTITY, rotationAbout([0, 0, 1], Math.PI))).toBe(true);
   });
 
   it('measures two cameras, each a mirror, by the turn between them', () => {

@@ -27,7 +27,7 @@ import {
 } from '../../paper3d/folded3dCamera';
 import { toSimBasis } from '../../paper3d/folded3dMesh';
 import { FACE_ON, applyMat3, normalize, rotationAbout, type Vec3 } from '../../paper3d/roomCamera';
-import { det3, rotationApart } from '../../paper3d/rotationFit';
+import { det3, nearestRotation, rotationApart } from '../../paper3d/rotationFit';
 import { turnMatrix, type Turn3d } from '../../paper3d/turn/turnGimbal';
 import { apart, random } from '../../paper3d/turn/turnGimbal.testSupport';
 import { pagePoseWithCards } from './poseCarry';
@@ -168,6 +168,42 @@ const FACE_ON_T = transposeMat3(FACE_ON);
 /** The orient a turn of the table's axes gives from `orient` (`poseTurnOrient`'s frame). */
 const onTable = (turn: Mat3, orient: Mat3 = IDENTITY_MAT3): Mat3 =>
   multiplyMat3(FACE_ON_T, multiplyMat3(turn, multiplyMat3(FACE_ON, orient)));
+
+/** The tilt a camera's pitch gives the table, about the screen's x axis: `viewRotation(yaw, pitch) = P · viewRotation(yaw, 0)`. */
+const tiltOf = (pitch: number): Mat3 => multiplyMat3(viewRotation(0, pitch), FACE_ON_T);
+
+/** The mirror that runs a turn about z the other way, and leaves a half turn about x or y as it is. */
+const MIRROR_X: Mat3 = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+/** The cards' turn of the table as the eye of a camera at `pitch` sees it: from below, each rotation the other way. */
+function seenOnTable(cards: readonly TurnKind[], pitch: number): Mat3 {
+  const turn = cardsOnTable(cards);
+  return Math.cos(pitch) < 0 ? multiplyMat3(MIRROR_X, multiplyMat3(turn, MIRROR_X)) : turn;
+}
+
+/**
+ * What a carry does to the picture: the turn in view space (x right, y up
+ * the screen, z toward the eye) from where `source` draws each point of the
+ * paper the two share to where `carried` draws it, the paper turned by
+ * `rotation` between them.
+ */
+function pictureTurn(
+  source: FoldedFigureCamera,
+  carried: FoldedFigureCamera,
+  rotation: Mat3 = IDENTITY_MAT3
+): Mat3 {
+  return multiplyMat3(
+    multiplyMat3(viewRotationFor(carried), inSim(rotation)),
+    transposeMat3(viewRotationFor(source))
+  );
+}
+
+/** The turn the cards give the picture a camera at `pitch` shows: `P · C · Pᵀ`, `C` as the eye sees it. */
+const cardsOnPicture = (cards: readonly TurnKind[], pitch: number): Mat3 =>
+  multiplyMat3(
+    tiltOf(pitch),
+    multiplyMat3(seenOnTable(cards, pitch), transposeMat3(tiltOf(pitch)))
+  );
 
 const VERTICAL: TurnKind = { kind: 'turn-over', axis: 'vertical' };
 const HORIZONTAL: TurnKind = { kind: 'turn-over', axis: 'horizontal' };
@@ -456,20 +492,16 @@ describe('carriedSpatialCamera', () => {
     }
   });
 
-  it('turns the model on the table by the cards between', () => {
+  it('turns the picture the source shows by the cards between, as its eye sees the table', () => {
     const next = random(42);
     for (let i = 0; i < 100; i += 1) {
       const source = randomCamera(next);
       const turn = randomRotation(next);
       const cards = randomCards(next);
       const carried = carriedSpatialCamera(source, randomCamera(next), turn, cards);
-      const expected = multiplyMat3(
-        viewRotation(source.yaw, source.pitch),
-        onTable(cardsOnTable(cards), source.orient)
-      );
-      expect(apart(multiplyMat3(viewRotationFor(carried), inSim(turn)), expected)).toBeLessThan(
-        1e-12
-      );
+      expect(
+        apart(pictureTurn(source, carried, turn), cardsOnPicture(cards, source.pitch))
+      ).toBeLessThan(1e-12);
     }
   });
 
@@ -499,13 +531,9 @@ describe('carriedSpatialCamera', () => {
       const carried = carriedSpatialCamera(camera, randomCamera(next), turn, cards);
       const orient = carried.orient!;
       expect(apart(multiplyMat3(orient, transposeMat3(orient)), IDENTITY_MAT3)).toBeLessThan(1e-12);
-      const expected = multiplyMat3(
-        viewRotation(camera.yaw, camera.pitch),
-        onTable(cardsOnTable(cards), camera.orient)
-      );
-      expect(apart(multiplyMat3(viewRotationFor(carried), inSim(turn)), expected)).toBeLessThan(
-        1e-12
-      );
+      expect(
+        apart(pictureTurn(camera, carried, turn), cardsOnPicture(cards, camera.pitch))
+      ).toBeLessThan(1e-12);
       camera = carried;
     }
   });
@@ -540,6 +568,112 @@ describe('carriedSpatialCamera', () => {
       const back = carriedSpatialCamera(there, source, transposeMat3(turn), undoneCards(cards));
       expect(apart(viewRotationFor(back), viewRotationFor(source))).toBeLessThan(1e-12);
       expect(sameSpatialView(back, source)).toBe(true);
+    }
+  });
+});
+
+/** A rotation's angle, 0 to π, and its axis the right-handed way; for a half turn, either way. */
+function axisAngle(m: Mat3): { angle: number; axis: Vec3 } {
+  const angle = rotationApart(m, IDENTITY_MAT3);
+  if (angle < Math.PI - 1e-6) {
+    return { angle, axis: normalize([m[7] - m[5], m[2] - m[6], m[3] - m[1]])! };
+  }
+  // A half turn is 2·a·aᵀ − 1: any column of it plus 1 lies along the axis; the longest is surest.
+  const columns: Vec3[] = [
+    [m[0] + 1, m[3], m[6]],
+    [m[1], m[4] + 1, m[7]],
+    [m[2], m[5], m[8] + 1],
+  ];
+  const longest = columns.reduce((a, b) => (Math.hypot(...a) >= Math.hypot(...b) ? a : b));
+  return { angle, axis: normalize(longest)! };
+}
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+describe('the cards as the reader of the source step sees them', () => {
+  const DEGREE = Math.PI / 180;
+  const QUARTER_CCW: TurnKind = { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } };
+  /** A camera at `pitch` at each yaw, with no orient and with one: the cards turn the picture, whatever it shows. */
+  const camerasAt = (pitch: number): FoldedFigureCamera[] =>
+    [0, 30 * DEGREE, 90 * DEGREE, -28 * DEGREE].flatMap((yaw) => [
+      { yaw, pitch, zoom: 1 },
+      { yaw, pitch, zoom: 1.4, orient: rotationAbout(normalize([0.4, -1, 0.7])!, 0.9) },
+    ]);
+  /** The turn `cards` give the picture `source` shows, the paper unmoved between. */
+  const turnOf = (source: FoldedFigureCamera, cards: readonly TurnKind[]) =>
+    pictureTurn(source, carriedSpatialCamera(source, source, IDENTITY_MAT3, cards));
+
+  it('from straight above or below, turns over left to right and top to bottom, and rotates the card’s way on screen', () => {
+    /** A turn's map of a y-down screen, `after = M · before`, row by row, to a millionth. */
+    const screenMap = (turn: Mat3) =>
+      [turn[0], -turn[1], -turn[3], turn[4]].map((value) => Math.round(value * 1e6) / 1e6 + 0);
+    for (const pitch of [0, Math.PI]) {
+      for (const source of camerasAt(pitch)) {
+        for (const [card, map] of [
+          // Left ↔ right, top ↔ bottom, and right → down (clockwise) or right → up.
+          [VERTICAL, [-1, 0, 0, 1]],
+          [HORIZONTAL, [1, 0, 0, -1]],
+          [QUARTER_CW, [0, -1, 1, 0]],
+          [QUARTER_CCW, [0, 1, -1, 0]],
+        ] as const) {
+          const turn = turnOf(source, [card]);
+          const where = `${JSON.stringify(card)} at yaw ${source.yaw}, pitch ${pitch}`;
+          expect(screenMap(turn), where).toEqual(map);
+          // Nothing of the screen's plane goes into depth, or out of it.
+          for (const k of [2, 5, 6, 7]) expect(Math.abs(turn[k]), where).toBeLessThan(1e-12);
+        }
+      }
+    }
+  });
+
+  it('from an eye above or below the table at a slant, turns over about its lines and rotates about its normal the card’s way', () => {
+    for (const pitch of [-2.06, 0.6]) {
+      // The table's normal in view space, toward the eye above it: away from it below.
+      const normal: Vec3 = [0, -Math.sin(pitch), Math.cos(pitch)];
+      for (const source of camerasAt(pitch)) {
+        const where = `yaw ${source.yaw}, pitch ${pitch}`;
+        const vertical = axisAngle(turnOf(source, [VERTICAL]));
+        expect(vertical.angle, where).toBeCloseTo(Math.PI, 9);
+        // Up the screen, with nothing across it, and on the table: left ↔ right.
+        expect(vertical.axis[0], where).toBeCloseTo(0, 9);
+        expect(dot(vertical.axis, normal), where).toBeCloseTo(0, 9);
+        const horizontal = axisAngle(turnOf(source, [HORIZONTAL]));
+        expect(horizontal.angle, where).toBeCloseTo(Math.PI, 9);
+        // Across the screen: top ↔ bottom.
+        expect(Math.abs(horizontal.axis[0]), where).toBeCloseTo(1, 9);
+        for (const [card, degrees] of [
+          [QUARTER_CW, -90],
+          [QUARTER_CCW, 90],
+          [EIGHTH_CCW, 45],
+          [EXACT_CCW, 33.333],
+        ] as const) {
+          const { angle, axis } = axisAngle(turnOf(source, [card]));
+          expect(Math.abs(dot(axis, normal)), where).toBeCloseTo(1, 9);
+          // As the eye sees it, looking down view z: counterclockwise positive, the card's way.
+          expect((angle * Math.sign(axis[2])) / DEGREE, where).toBeCloseTo(degrees, 6);
+        }
+      }
+    }
+  });
+
+  it('keeps a yaw-0 camera above the table as it was, bit for bit: Pose’s and Fold’s turn of the model', () => {
+    const next = random(48);
+    for (const cards of [[QUARTER_CW], [VERTICAL, EIGHTH_CCW], [HORIZONTAL, EXACT_CCW]]) {
+      for (const pitch of [0, 0.6, -1.2]) {
+        const source: FoldedFigureCamera = { yaw: 0, pitch, zoom: 1, orient: randomRotation(next) };
+        const turn = randomRotation(next);
+        // The orientation as it was worked out before the cards were read from the eye.
+        const before = multiplyMat3(
+          FACE_ON_T,
+          multiplyMat3(
+            cardsOnTable(cards),
+            multiplyMat3(FACE_ON, multiplyMat3(source.orient!, transposeMat3(inSim(turn))))
+          )
+        );
+        expect(carriedSpatialCamera(source, source, turn, cards).orient).toEqual(
+          nearestRotation(before)
+        );
+      }
     }
   });
 });
