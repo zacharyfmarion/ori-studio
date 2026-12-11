@@ -407,8 +407,8 @@ figure through all layers:
       toggle); words in eight more languages; analytics and docs.
 - [x] C: flow tests drawing on each pane with real wasm (`clickPane`),
       including the book fold and a rabbit ear through three layers.
-- [ ] Integration: merge A, B and C; build the wasm; cargo fmt, clippy and
+- [x] Integration: merge A, B and C; build the wasm; cargo fmt, clippy and
       tests for the fold crates; web lint, typecheck, tests and i18n check.
-- [ ] Browser QA on both panes with screenshots in the PR; one review and one
+- [x] Browser QA on both panes with screenshots in the PR; one review and one
       fix.
-- [ ] #797 retitled, body rewritten; this checklist and the memory note updated.
+- [x] #797 retitled, body rewritten; this checklist and the memory note updated.
