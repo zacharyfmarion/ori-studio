@@ -418,7 +418,7 @@ export function carriedFlatPose(
 }
 
 /** A step's flat picture's faces on the paper, if it keeps them and is drawn flat on the page. */
-function flatPageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
+export function flatPageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
   if (isLockedStep(step)) return 'not-flat';
   const source = step.source;
   if (source?.kind !== 'cp' && source?.kind !== 'fold-step') return 'not-flat';
