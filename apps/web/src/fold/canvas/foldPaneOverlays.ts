@@ -135,6 +135,28 @@ function packStrokes(strokes: readonly Stroke[]): StrokeGeometry | null {
 
 const withAlpha = ([r, g, b, a]: Rgba, alpha: number): Rgba => [r, g, b, a * alpha];
 
+/** A point picked, as the overlay draws one: a tool's own, such as Collapse's new line's start. */
+export function foldPickedDot(at: Point, inks: FoldOverlayInks): FoldOverlayDot {
+  return { at, radius: PICKED_RADIUS, fill: inks.accent, stroke: inks.outline };
+}
+
+/**
+ * Lines a click would set, lit as the overlay lights a hovered line: what
+ * Collapse sets on the pane under the pointer (`FoldCollapseHit.lit`), or on
+ * the other pane while Crease through all layers sets several.
+ */
+export function foldHoverLitStrokes(
+  lit: readonly (readonly [Point, Point])[],
+  inks: FoldOverlayInks
+): FoldOverlayStroke[] {
+  return lit.map(([a, b]) => ({
+    a,
+    b,
+    color: withAlpha(inks.accent, HOVER_LINE_ALPHA),
+    widthMul: LINE_WIDTH_MUL,
+  }));
+}
+
 /**
  * Where a pick is drawn on a pane: the scene frame on the folded pane — where
  * the spread draws its sheet point, while the pane is spread — the sheet on
@@ -442,7 +464,7 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
               fill: withAlpha(inks.accent, HOVER_FILL_ALPHA),
               stroke: inks.accent,
             }
-          : { at, radius: PICKED_RADIUS, fill: inks.accent, stroke: inks.outline }
+          : foldPickedDot(at, inks)
       );
     } else {
       // A line offered and under the pointer is lit as brightly as a pick: the one a click takes.
@@ -507,15 +529,8 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   if (input.echo) draw(input.echo, false);
 
   // Collapse lights what a click sets, where the pane draws it: every image seen of the piece.
-  if (hovered?.collapse) {
-    for (const [a, b] of hovered.collapse.lit)
-      strokes.push({
-        a,
-        b,
-        color: withAlpha(inks.accent, HOVER_LINE_ALPHA),
-        widthMul: LINE_WIDTH_MUL,
-      });
-  } else if (hovered?.pick) draw(hovered.pick, true);
+  if (hovered?.collapse) strokes.push(...foldHoverLitStrokes(hovered.collapse.lit, inks));
+  else if (hovered?.pick) draw(hovered.pick, true);
   // A segment being drawn along the line, on the folded pane: from its first
   // end to where a click would put the other.
   const [first] = along?.picks ?? [];

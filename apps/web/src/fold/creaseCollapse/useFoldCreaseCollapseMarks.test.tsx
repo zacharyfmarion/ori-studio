@@ -3,10 +3,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Rgba } from '../../cp-workspace/renderer/types';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { foldPickedDot, type FoldOverlayStroke } from '../canvas/foldPaneOverlays';
 import type { FoldCanvasInks } from '../canvas/useFoldCanvasInks';
-import { foldFoldedInstructionWidthMul } from '../canvas/useFoldCreasePatternStrokes';
-import type { FoldCollapsePieceIndex } from './creaseCollapsePieces';
+import {
+  FOLD_INSTRUCTION_WIDTH_MUL,
+  foldFoldedInstructionWidthMul,
+} from '../canvas/useFoldCreasePatternStrokes';
+import { bookScene, stripScene } from './creaseCollapse.fixtures';
+import { collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
+import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import type { FoldCollapsePick } from './creaseCollapsePicks';
+import { collapseSnapTargets } from './creaseCollapseSnap';
+import type { FoldCollapseNewLine } from './creaseCollapseStretches';
 import {
   useFoldCreaseCollapseMarks,
   type FoldCreaseCollapseMarks,
@@ -154,5 +162,161 @@ describe('Collapse’s marks', () => {
     expect(found.creasePattern!.dots).toEqual([
       expect.objectContaining({ at: { x: 0.5, y: 0.5 }, fill: DANGER }),
     ]);
+  });
+});
+
+describe('Collapse’s marks for new creases', () => {
+  const RADII = { point: 0.02, line: 0.02 };
+  const book = bookScene();
+  const quarters: FoldCollapseNewLine[] = [
+    { a: [0, 0.5], b: [0.5, 0.5], to: 'valley', letter: 'valley' },
+    { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain', letter: 'mountain' },
+  ];
+  const tool = (over: Partial<FoldCreaseCollapseTool> = {}) =>
+    ({
+      picks: [],
+      lines: [],
+      index: collapsePieceIndex(book, book),
+      marked: null,
+      mode: 'new',
+      to: 'valley',
+      throughAll: false,
+      start: null,
+      ...over,
+    }) as unknown as FoldCreaseCollapseTool;
+
+  let shown: FoldCreaseCollapseMarks | null = null;
+  function Drawn({ collapse }: { collapse: FoldCreaseCollapseTool }) {
+    const found = useFoldCreaseCollapseMarks(collapse, book, inks);
+    useEffect(() => {
+      shown = found;
+    });
+    return null;
+  }
+  const render = (collapse: FoldCreaseCollapseTool) => {
+    act(() => root.render(<Drawn collapse={collapse} />));
+    return shown!;
+  };
+  /** Strokes in drawing order, each from its left end, to a billionth. */
+  const rows = (strokes: readonly FoldOverlayStroke[] | undefined) =>
+    (strokes ?? []).map(({ a, b, color, widthMul }) => {
+      const [from, to] = [a, b]
+        .map(({ x, y }) => [x, y].map((n) => Math.round(n * 1e9) / 1e9 + 0))
+        .sort((p, q) => p[0]! - q[0]! || p[1]! - q[1]!);
+      return { from, to, color, widthMul };
+    });
+
+  beforeEach(() => {
+    shown = null;
+    root = createRoot(document.createElement('div'));
+    useWorkspaceStore.setState({ oristudioCpViewport: { ...viewport, lineWidth: 1 } });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    useWorkspaceStore.setState({ oristudioCpViewport: viewport });
+  });
+
+  it('draws the new lines on both panes as picks are drawn', () => {
+    const found = render(
+      tool({ lines: quarters, index: collapsePieceIndex(book, book, quarters) })
+    );
+    expect(found.pending!.creasePattern).toEqual([
+      { a: { x: 0, y: 0.5 }, b: { x: 0.5, y: 0.5 }, letter: 'valley' },
+      { a: { x: 0.5, y: 0.5 }, b: { x: 1, y: 0.5 }, letter: 'mountain' },
+    ]);
+    const width = foldFoldedInstructionWidthMul(1);
+    // The left half's valley, under the right half: faint and narrower. The right half's
+    // mountain, on top with its back up: a valley as seen.
+    expect(rows(found.folded!.strokes)).toEqual([
+      { from: [0, 0.5], to: [0.5, 0.5], color: [0, 0, 1, 0.4], widthMul: width * 0.6 },
+      { from: [0, 0.5], to: [0.5, 0.5], color: VALLEY, widthMul: width },
+    ]);
+  });
+
+  it('draws a start, the line from it to where a click ends it, and on the other pane what it creases', () => {
+    const index = collapsePieceIndex(book, book);
+    const start = { pane: 'folded' as const, at: { x: -0.1, y: 0.5 } };
+    const collapse = tool({ index, start, throughAll: true });
+    const before = render(collapse);
+    expect(before.pending).toBeNull();
+    expect(before.folded!.dots).toEqual([foldPickedDot(start.at, inks.overlay)]);
+    expect(before.folded!.strokes).toEqual([]);
+    expect(before.creasePattern).toBeNull();
+
+    const end = collapseNewHit(
+      collapseSnapTargets(index),
+      start,
+      'folded',
+      { x: 0.6, y: 0.5 },
+      RADII,
+      true
+    );
+    act(() => before.onFoldedHover(end));
+    const aiming = shown!;
+    expect(rows(aiming.folded!.strokes)).toEqual([
+      {
+        from: [-0.1, 0.5],
+        to: [0.6, 0.5],
+        color: VALLEY,
+        widthMul: foldFoldedInstructionWidthMul(1),
+      },
+    ]);
+    // Through both layers: the sheet in quarters, valley under and mountain over.
+    expect(rows(aiming.creasePattern!.strokes)).toEqual([
+      { from: [0, 0.5], to: [0.5, 0.5], color: VALLEY, widthMul: FOLD_INSTRUCTION_WIDTH_MUL },
+      { from: [0.5, 0.5], to: [1, 0.5], color: MOUNTAIN, widthMul: FOLD_INSTRUCTION_WIDTH_MUL },
+    ]);
+    // The same end again draws nothing new; the pointer on the other pane takes the line away.
+    act(() => aiming.onFoldedHover({ ...end }));
+    expect(shown).toBe(aiming);
+    act(() => aiming.onCreaseHover({ pane: 'crease-pattern', at: { x: 0.3, y: 0.3 }, pick: null }));
+    expect(shown!.creasePattern).toBeNull();
+    expect(shown!.folded!.strokes).toEqual([]);
+  });
+
+  it('draws nothing on the other pane for a line it would refuse', () => {
+    const index = collapsePieceIndex(book, book);
+    const start = { pane: 'crease-pattern' as const, at: { x: 0.25, y: 0.5 } };
+    const found = render(tool({ index, start, throughAll: true }));
+    act(() =>
+      found.onCreaseHover(
+        collapseNewHit(
+          collapseSnapTargets(index),
+          start,
+          'crease-pattern',
+          { x: 0.75, y: 0.5 },
+          RADII,
+          true
+        )
+      )
+    );
+    expect(shown!.creasePattern!.strokes).toHaveLength(1);
+    expect(shown!.folded).toBeNull();
+  });
+
+  it('lights on the other pane every layer a click through all layers sets', () => {
+    const scene = stripScene(
+      [
+        { x0: 0, x1: 0.25, s: 1, c: 0 },
+        { x0: 0.25, x1: 0.5, s: 1, c: 0 },
+        { x0: 0.5, x1: 0.75, s: -1, c: 1 },
+        { x0: 0.75, x1: 1, s: -1, c: 1 },
+      ],
+      [3, 2, 1, 0]
+    );
+    const index = collapsePieceIndex(scene, scene);
+    const found = render(tool({ index, mode: 'existing', throughAll: true }));
+    act(() =>
+      found.onFoldedHover(collapseExistingHit(index, 'folded', { x: 0.25, y: 0.5 }, 0.02, true))
+    );
+    const lit = shown!.creasePattern!.strokes.map(({ a, b }) => (a.x + b.x) / 2).sort();
+    expect(lit).toEqual([0.25, 0.75]);
+    // With the toggle off a click sets the layer clicked alone, lit where the pointer is.
+    const off = render(tool({ index, mode: 'existing', throughAll: false }));
+    act(() =>
+      off.onFoldedHover(collapseExistingHit(index, 'folded', { x: 0.25, y: 0.5 }, 0.02, false))
+    );
+    expect(shown!.creasePattern).toBeNull();
   });
 });

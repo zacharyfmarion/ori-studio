@@ -20,6 +20,40 @@ beforeEach(() => {
   runtime.track.mockClear();
 });
 
+it('counts a Collapse by its creases set, its new lines, its orders, the toggle and the panes drawn on', () => {
+  // Creases set alone: no new line is a bucket of its own.
+  trackFoldStepAdded('collapse', {
+    collapse: { creases: 3, newCreases: 0, orders: 1, throughAllLayers: false, drawnOn: 'none' },
+  });
+  expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+    op_kind: 'collapse',
+    crease_count_bucket: '<=5',
+    new_creases: '<=0',
+    order_count_bucket: '<=2',
+    through_all_layers: false,
+    drawn_on: 'none',
+  });
+  // New lines alone, drawn on both panes through all layers: counts and enums, never the lines.
+  trackFoldStepAdded('collapse', {
+    collapse: { creases: 0, newCreases: 2, orders: 5, throughAllLayers: true, drawnOn: 'both' },
+  });
+  expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+    op_kind: 'collapse',
+    crease_count_bucket: '<=1',
+    new_creases: '<=5',
+    order_count_bucket: '<=8',
+    through_all_layers: true,
+    drawn_on: 'both',
+  });
+  trackFoldStepAdded('collapse', {
+    collapse: { creases: 1, newCreases: 1, orders: 1, throughAllLayers: false, drawnOn: 'folded' },
+  });
+  expect(runtime.track).toHaveBeenLastCalledWith(
+    'fold step added',
+    expect.objectContaining({ new_creases: '<=1', drawn_on: 'folded' })
+  );
+});
+
 it('counts Repeat mode and a bucketed range size without source content', () => {
   trackFoldStepAdded('repeat', { repeat: { mode: 'individual', count: 7 } });
   expect(runtime.track).toHaveBeenCalledWith('fold step added', {

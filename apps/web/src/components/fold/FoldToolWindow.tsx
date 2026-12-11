@@ -392,7 +392,7 @@ export function FoldToolWindow({
           />
         </div>
       )}
-      {/* Collapse's letter in hand, and what is set: its status line keeps its room. */}
+      {/* Collapse's mode, letter in hand and toggle, and what is set: its status line keeps its room. */}
       {creaseCollapse && (
         <div className={styles.section}>
           <FoldCreaseCollapseControls controls={creaseCollapse} />

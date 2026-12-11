@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import {
   foldToolWindow,
+  type FoldToolWindowModel,
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../tools/foldToolWindow';
@@ -21,15 +22,20 @@ function verbs() {
     toggleFlap: vi.fn(),
     cancel: vi.fn(),
     commit: vi.fn(),
-    creaseCollapse: { setTo: vi.fn() },
+    setFreeLineSnap: vi.fn(),
+    creaseCollapse: { setTo: vi.fn(), setMode: vi.fn(), setThroughAll: vi.fn() },
   } satisfies FoldToolWindowVerbs;
 }
 
 const EMPTY: FoldCreaseCollapseWindowView = {
+  mode: 'existing',
   to: 'valley',
-  picks: 0,
+  throughAll: false,
+  creases: 0,
+  starting: false,
   status: 'empty',
   problem: null,
+  refusedLine: null,
   orders: null,
 };
 
@@ -42,45 +48,66 @@ const view = (
   readOnly: null,
   picks: 0,
   preview: null,
+  freeLineSnap: true,
   creaseCollapse: { ...EMPTY, ...collapse },
   ...extra,
 });
 
 const HOST = { coarse: false, alt: 'Option' };
 
+const status = (collapse: Partial<FoldCreaseCollapseWindowView>) =>
+  foldToolWindow(t, view(collapse), verbs(), HOST)!.creaseCollapse;
+
+/** Everything the window draws below the Crease row, which a change of mode must leave as it is. */
+function belowModeRow(model: FoldToolWindowModel) {
+  const { mode, ...rows } = model.creaseCollapse!;
+  return { options: mode.options, rows, footer: model.footer };
+}
+
 describe('the Collapse tool’s window', () => {
-  it('says what to click in one line, holds the letter, and keeps the status line’s room while it is empty', () => {
+  it('sets the paper’s creases by default: its rows, words and buttons while nothing is set', () => {
     const bound = verbs();
     const model = foldToolWindow(t, view(), bound, HOST)!;
     expect(model).toMatchObject({
       title: 'Collapse',
+      meta: '3 settings',
       lineMode: null,
       kind: null,
       movingSide: null,
       layers: null,
       refusal: null,
     });
+    // Snap to points is a new crease's: nothing snaps when a crease is clicked.
+    expect(model.freeLineSnap).toBeUndefined();
     expect(model.instructions.items).toEqual(['Click a crease to set it to the letter below.']);
+    expect(model.instructions.current).toBe(0);
     expect(model.instructions.notes).toEqual(['Enter collapses; Esc lets go of the creases set.']);
-    expect(model.creaseCollapse?.letter).toMatchObject({
-      label: 'Set to',
-      value: 'valley',
-      disabled: false,
-    });
+    const controls = model.creaseCollapse!;
+    expect(controls.mode).toMatchObject({ label: 'Crease', value: 'existing', disabled: false });
     expect(
-      model.creaseCollapse?.letter.options.map((option) => [option.value, option.label])
+      controls.mode.options.map((option) => [option.value, option.label, option.tooltip])
     ).toEqual([
+      ['existing', 'Existing', 'Existing crease'],
+      ['new', 'New', 'New crease'],
+    ]);
+    expect(controls.letter).toMatchObject({ label: 'Set to', value: 'valley', disabled: false });
+    expect(controls.letter.options.map((option) => [option.value, option.label])).toEqual([
       ['valley', 'Valley'],
       ['mountain', 'Mountain'],
-      ['open', 'Open'],
+      ['open', 'Auxiliary'],
     ]);
-    model.creaseCollapse?.letter.set('open');
-    expect(bound.creaseCollapse.setTo).toHaveBeenCalledWith('open');
-    expect(model.creaseCollapse).toMatchObject({
-      count: '0 creases set',
-      status: null,
-      refused: false,
+    expect(controls.throughAll).toMatchObject({
+      label: 'Crease through all layers',
+      checked: false,
+      disabled: false,
     });
+    expect(controls).toMatchObject({ count: '0 creases set', status: null, refused: false });
+    controls.mode.set('new');
+    expect(bound.creaseCollapse.setMode).toHaveBeenCalledWith('new');
+    controls.letter.set('open');
+    expect(bound.creaseCollapse.setTo).toHaveBeenCalledWith('open');
+    controls.throughAll.set(true);
+    expect(bound.creaseCollapse.setThroughAll).toHaveBeenCalledWith(true);
     // Nothing set: nothing to cancel, nothing to collapse.
     expect(model.footer?.cancel?.disabled).toBe(true);
     expect(model.footer?.commit).toMatchObject({
@@ -90,30 +117,75 @@ describe('the Collapse tool’s window', () => {
     });
   });
 
-  it('says where the creases set stand, in words, and collapses only what lands', () => {
-    const working = foldToolWindow(t, view({ picks: 1, status: 'working' }), verbs(), HOST)!;
-    expect(working.creaseCollapse).toMatchObject({
-      count: '1 crease set',
-      status: 'Working out the fold…',
+  it('draws new creases by their two ends, with Snap to points above its rows', () => {
+    const bound = verbs();
+    const model = foldToolWindow(t, view({ mode: 'new' }), bound, HOST)!;
+    expect(model.meta).toBe('4 settings');
+    expect(model.instructions.items).toEqual([
+      'Click where the new crease starts.',
+      'Click where it ends.',
+    ]);
+    expect(model.instructions.current).toBe(0);
+    expect(model.instructions.notes).toEqual([
+      'Hold Option to put an end anywhere.',
+      'Enter collapses; Esc lets go of the creases set.',
+    ]);
+    expect(model.freeLineSnap).toMatchObject({
+      label: 'Snap to points',
+      checked: true,
+      disabled: false,
     });
+    model.freeLineSnap?.set(false);
+    expect(bound.setFreeLineSnap).toHaveBeenCalledWith(false);
+    expect(model.creaseCollapse?.mode.value).toBe('new');
+    // A start placed: the next click ends the line, and Esc has something to let go of.
+    const starting = foldToolWindow(t, view({ mode: 'new', starting: true }), verbs(), HOST)!;
+    expect(starting.instructions.current).toBe(1);
+    expect(starting.footer?.cancel?.disabled).toBe(false);
+    expect(starting.footer?.commit.disabled).toBe(true);
+  });
+
+  it('changes nothing below the Crease row when the mode changes', () => {
+    const bound = verbs();
+    for (const held of [
+      {},
+      { creases: 3, status: 'landed' as const, orders: 2 },
+      { creases: 1, status: 'refused' as const, problem: 'vertex' as const },
+      { creases: 2, refusedLine: 'creases-nothing' as const, throughAll: true },
+    ]) {
+      const existing = foldToolWindow(t, view(held), bound, HOST)!;
+      const drawing = foldToolWindow(t, view({ ...held, mode: 'new' }), bound, HOST)!;
+      expect(belowModeRow(drawing)).toEqual(belowModeRow(existing));
+    }
+  });
+
+  it('counts the creases set and the lines drawn together', () => {
+    expect(status({ creases: 1, status: 'working' })?.count).toBe('1 crease set');
+    expect(status({ creases: 3, status: 'working' })?.count).toBe('3 creases set');
+  });
+
+  it('says where the creases set stand, in words, and collapses only what lands', () => {
+    const working = foldToolWindow(t, view({ creases: 1, status: 'working' }), verbs(), HOST)!;
+    expect(working.creaseCollapse).toMatchObject({ status: 'Working out the fold…' });
     expect(working.footer?.commit.disabled).toBe(true);
-    const one = foldToolWindow(t, view({ picks: 3, status: 'landed', orders: 1 }), verbs(), HOST)!;
-    expect(one.creaseCollapse?.status).toBe('Folds flat.');
-    expect(one.footer?.commit.disabled).toBe(false);
-    expect(one.footer?.cancel?.disabled).toBe(false);
-    const several = foldToolWindow(
+    const one = foldToolWindow(
       t,
-      view({ picks: 3, status: 'landed', orders: 17 }),
+      view({ creases: 3, status: 'landed', orders: 1 }),
       verbs(),
       HOST
     )!;
-    expect(several.creaseCollapse?.status).toBe('Folds flat, 17 layer orders.');
+    expect(one.creaseCollapse?.status).toBe('Folds flat.');
+    expect(one.footer?.commit.disabled).toBe(false);
+    expect(one.footer?.cancel?.disabled).toBe(false);
+    expect(status({ creases: 3, status: 'landed', orders: 17 })?.status).toBe(
+      'Folds flat, 17 layer orders.'
+    );
   });
 
   it('says why the creases set do not fold, and refuses to collapse them', () => {
     const vertex = foldToolWindow(
       t,
-      view({ picks: 2, status: 'refused', problem: 'vertex' }),
+      view({ creases: 2, status: 'refused', problem: 'vertex' }),
       verbs(),
       HOST
     )!;
@@ -122,23 +194,55 @@ describe('the Collapse tool’s window', () => {
       refused: true,
     });
     expect(vertex.footer?.commit.disabled).toBe(true);
-    expect(
-      foldToolWindow(t, view({ picks: 2, status: 'refused', problem: 'order' }), verbs(), HOST)!
-        .creaseCollapse?.status
-    ).toBe('No layer order fits these letters.');
+    const words = (problem: FoldCreaseCollapseWindowView['problem']) =>
+      status({ creases: 2, status: 'refused', problem })?.status;
+    expect(words('ends')).toBe('A crease ends inside the paper here.');
+    expect(words('new-ends')).toBe('A new crease ends inside the paper here.');
+    expect(words('order')).toBe('No layer order fits these letters.');
+    expect(words('on-line')).toBe(
+      'A new crease this Collapse adds runs along a crease or the paper’s edge.'
+    );
+    expect(words('twice')).toBe('Two new creases overlap here.');
+    expect(words('other')).toBe('These creases can’t collapse as set.');
+  });
+
+  it('says why a line drawn added nothing, over whatever the creases set do', () => {
+    const onItself = status({
+      mode: 'new',
+      creases: 2,
+      status: 'landed',
+      orders: 1,
+      refusedLine: 'folds-onto-itself',
+    });
+    expect(onItself).toMatchObject({
+      status:
+        'This line folds onto itself. Draw it on one side of the fold, or turn off Crease through all layers.',
+      refused: true,
+    });
+    expect(status({ mode: 'new', refusedLine: 'creases-nothing' })).toMatchObject({
+      status: 'This line crosses no paper it can crease.',
+      refused: true,
+    });
   });
 
   it('changes nothing on a sequence that cannot change, and names no key on a touch screen', () => {
     const locked = foldToolWindow(
       t,
-      view({ picks: 2, status: 'landed', orders: 1 }, { readOnly: 'locked' }),
+      view({ creases: 2, status: 'landed', orders: 1 }, { readOnly: 'locked' }),
       verbs(),
       HOST
     )!;
+    expect(locked.creaseCollapse?.mode.disabled).toBe(true);
     expect(locked.creaseCollapse?.letter.disabled).toBe(true);
+    expect(locked.creaseCollapse?.throughAll.disabled).toBe(true);
     expect(locked.footer?.commit.disabled).toBe(true);
-    expect(
-      foldToolWindow(t, view(), verbs(), { ...HOST, coarse: true })!.instructions.notes
-    ).toEqual([]);
+    const touch = { ...HOST, coarse: true };
+    expect(foldToolWindow(t, view(), verbs(), touch)!.instructions.notes).toEqual([]);
+    const drawing = foldToolWindow(t, view({ mode: 'new' }), verbs(), touch)!;
+    expect(drawing.instructions.items).toEqual([
+      'Tap where the new crease starts.',
+      'Tap where it ends.',
+    ]);
+    expect(drawing.instructions.notes).toEqual([]);
   });
 });
