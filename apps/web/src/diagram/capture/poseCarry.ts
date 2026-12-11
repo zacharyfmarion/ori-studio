@@ -12,6 +12,12 @@
  * page is read from those faces, kept on its stored picture; the new fold
  * from the kernel's paper scene, before any turn.
  *
+ * The same carry gives one step another's view, between any two flat steps
+ * (`stepViewCarry.ts`, Copy view from): there it knows the source's own pose,
+ * and where the paper did not move between the two folds it carries that
+ * pose exactly (`carriedFlatPoseFrom`). The vote itself is shared with the
+ * 3D carry (`paperVote.ts`).
+ *
  * Pure: no store, no kernel calls.
  */
 import type {
@@ -30,12 +36,12 @@ import {
 } from '../document/diagramDocument';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { paperBoxCentre } from './capturePaperFaces';
+import { extentOf, paperVote, type PaperPoint, type PaperVoteRule } from './paperVote';
+import { cardOf } from './stepCards';
+import { storedTurnOf } from './stepTurn';
 
 /** A 2 × 2 matrix, row by row. */
 type Mat2 = readonly [readonly [number, number], readonly [number, number]];
-
-/** A point on the paper, centred on the paper's box. */
-type PaperPoint = readonly [number, number];
 
 /** One face: its outline on the paper, and the linear part of its map onto a picture; null when it has none. */
 interface MappedFace {
@@ -91,20 +97,27 @@ export type CarriedFlatPose =
       kept: number;
     };
 
-/** How many samples across the paper, each way. */
-const GRID = 48;
+/** A flat step's pose as its render keeps it: the side its paper is read on, and its turn. */
+export interface StoredFlatPose {
+  side: 'front' | 'back';
+  /** Clockwise, in [0, 360). */
+  rotationDeg: number;
+}
+
 /** Two poses within this many degrees are one. */
 const SAME_DEGREES = 1;
-/** The least share of the paper a carried pose keeps where it was. */
-const LEAST_KEPT = 0.3;
-/** Two papers this close in size, relatively, are the same paper. */
-const SAME_SIZE = 0.005;
 /**
  * A turn kept to a hundredth of a degree: the noise of a stored picture's
  * rounded corners gone (a thousandth or so), and any angle a fold makes kept
  * closer than the eye can tell.
  */
 const TURN_PRECISION = 100;
+/**
+ * Two turns this close, in degrees, are one: half the vote's hundredth, so
+ * a turn the vote would keep as it is reads as no turn, and a stored turn
+ * (a thousandth) is never taken for its neighbour.
+ */
+const SAME_TURN = 0.005;
 
 /**
  * The kernel's rear pass against its front one: the fold mirrored left to
@@ -150,19 +163,29 @@ function turnMatrix(degrees: number): Mat2 {
 }
 
 /** A map's turn and mirror: degrees clockwise in [0, 360) to the first axis's image, and whether it mirrors. */
-function orientationOf(m: Mat2): { degrees: number; mirrored: boolean } {
+interface Orientation {
+  degrees: number;
+  mirrored: boolean;
+}
+
+function orientationOf(m: Mat2): Orientation {
   const degrees = (Math.atan2(m[1][0], m[0][0]) * 180) / Math.PI;
   return { degrees: ((degrees % 360) + 360) % 360, mirrored: det(m) < 0 };
 }
 
-function sameOrientation(
-  a: { degrees: number; mirrored: boolean },
-  b: { degrees: number; mirrored: boolean }
-): boolean {
+function sameOrientation(a: Orientation, b: Orientation): boolean {
   if (a.mirrored !== b.mirrored) return false;
-  const apart = Math.abs(a.degrees - b.degrees) % 360;
-  return Math.min(apart, 360 - apart) <= SAME_DEGREES;
+  return turnsApart(a.degrees, b.degrees) <= SAME_DEGREES;
 }
+
+/** How far apart two turns are, in degrees, read round 360°: at most 180. */
+function turnsApart(a: number, b: number): number {
+  const apart = Math.abs(a - b) % 360;
+  return Math.min(apart, 360 - apart);
+}
+
+const otherSide = (side: 'front' | 'back'): 'front' | 'back' =>
+  side === 'front' ? 'back' : 'front';
 
 /** What a card between two steps does to the page: over about its axis, or round its way. */
 function turnOf(turn: TurnKind): Mat2 {
@@ -224,20 +247,6 @@ function fittedMap(
   );
 }
 
-/** The paper's extent from its points, which are centred on its box. */
-function extentOf(points: Iterable<PaperPoint>): { width: number; height: number } {
-  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [x, y] of points) {
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x);
-    maxY = Math.max(maxY, y);
-  }
-  return Number.isFinite(minX)
-    ? { width: maxX - minX, height: maxY - minY }
-    : { width: 0, height: 0 };
-}
-
 /**
  * A flat capture's page, from the faces its picture keeps on the paper: each
  * face's map from the paper onto the posed, unspread picture. Null for faces
@@ -287,70 +296,59 @@ export function foldOfScene(scene: {
   return { faces: mapped, ...extentOf(sheet) };
 }
 
-/** Even-odd: whether a point lies in a ring. */
-function inside([x, y]: PaperPoint, ring: readonly PaperPoint[]): boolean {
-  let within = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [xi, yi] = ring[i]!;
-    const [xj, yj] = ring[j]!;
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) within = !within;
-  }
-  return within;
-}
-
-/** Each sample's face on a paper, or -1 off it: the faces bucketed by their boxes so a large fold is read fast. */
-function facesUnder(map: PaperMap, samples: readonly PaperPoint[]): Int32Array {
-  const cells = 32;
-  const [x0, y0] = [-map.width / 2, -map.height / 2];
-  const cellOf = (value: number, start: number, size: number) =>
-    Math.min(cells - 1, Math.max(0, Math.floor(((value - start) / (size || 1)) * cells)));
-  const buckets: number[][] = Array.from({ length: cells * cells }, () => []);
-  map.faces.forEach(({ ring, map: faceMap }, face) => {
-    if (!faceMap || ring.length < 3) return;
-    const { width, height } = extentOf(ring);
-    const [minX, minY] = [Math.min(...ring.map(([x]) => x)), Math.min(...ring.map(([, y]) => y))];
-    for (let i = cellOf(minX, x0, map.width); i <= cellOf(minX + width, x0, map.width); i += 1) {
-      for (
-        let j = cellOf(minY, y0, map.height);
-        j <= cellOf(minY + height, y0, map.height);
-        j += 1
-      ) {
-        buckets[j * cells + i]!.push(face);
-      }
-    }
-  });
-  const found = new Int32Array(samples.length).fill(-1);
-  samples.forEach((sample, index) => {
-    const bucket =
-      buckets[cellOf(sample[1], y0, map.height) * cells + cellOf(sample[0], x0, map.width)]!;
-    for (const face of bucket) {
-      if (inside(sample, map.faces[face]!.ring)) {
-        found[index] = face;
-        return;
-      }
-    }
-  });
-  return found;
+/** `paper` with every face's map turned `degrees` clockwise on the page after it. */
+function turnedPaper(paper: PaperMap, degrees: number): PaperMap {
+  const turn = turnMatrix(degrees);
+  return {
+    ...paper,
+    faces: paper.faces.map(({ ring, map }) => ({ ring, map: map && mul(turn, map) })),
+  };
 }
 
 /**
- * The pose that keeps the most paper where `page` showed it, for a fold read
- * on `heldSide` (`fold`'s maps): each sample of the paper, its page
- * orientation before — the cards applied — and its face's map in the new
- * fold, implies a pose; the one most samples agree on is carried, as a side
- * and a clockwise turn. The samples are nudged off round numbers, so none
- * sits on a crease of a 22.5° design.
+ * A page with its turn taken off: the fold it was posed from, on the side the
+ * page shows (each face's map turned back `rotationDeg`, its page's clockwise
+ * turn). The fold a flat step's view is carried onto (`stepViewCarry.ts`).
  */
-export function carriedFlatPose(
-  source: PoseCarrySource,
-  fold: PaperMap,
-  heldSide: 'front' | 'back'
-): CarriedFlatPose {
+export function foldOfPage(page: PaperMap, rotationDeg: number): PaperMap {
+  return turnedPaper(page, -rotationDeg);
+}
+
+/** A fold posed at a clockwise turn: the page it shows (`foldOfPage`'s inverse), as a live fold is read. */
+export function pageOfFold(fold: PaperMap, rotationDeg: number): PaperMap {
+  return turnedPaper(fold, rotationDeg);
+}
+
+/** Whether two flat poses show the paper alike: one side, and turns within {@link SAME_TURN}, read round 360°. */
+export function sameFlatPose(a: StoredFlatPose, b: StoredFlatPose): boolean {
+  return a.side === b.side && turnsApart(a.rotationDeg, b.rotationDeg) <= SAME_TURN;
+}
+
+/**
+ * The flat carry's pose for one sample: on the page's face `was` and the
+ * fold's face `is`, the turn and mirror `g` with `g · folded = cards · shown`,
+ * what keeps the sample as it was. Two within {@link SAME_DEGREES} are one.
+ */
+function flatPoseRule(cards: Mat2): PaperVoteRule<MappedFace, Orientation> {
+  return {
+    reads: (face) => Boolean(face.map),
+    poseOf: (was, is) => {
+      const shown = unit(was.map!);
+      const folded = unit(is.map!);
+      if (!shown || !folded) return null;
+      return orientationOf(mul(mul(cards, shown), transpose(folded)));
+    },
+    same: sameOrientation,
+  };
+}
+
+/** A flat carry, its turn not yet rounded: clockwise, in [0, 360). */
+type FlatVote =
+  | { status: 'carried'; side: 'front' | 'back'; turn: number; kept: number }
+  | Extract<CarriedFlatPose, { status: 'not-carried' }>;
+
+function flatVote(source: PoseCarrySource, fold: PaperMap, heldSide: 'front' | 'back'): FlatVote {
   const { page, turns } = source;
-  const sameSize =
-    Math.abs(page.width - fold.width) <= SAME_SIZE * Math.max(page.width, fold.width) &&
-    Math.abs(page.height - fold.height) <= SAME_SIZE * Math.max(page.height, fold.height);
-  if (!sameSize) return { status: 'not-carried', why: 'paper-size', kept: 0 };
   const cards = turns.reduce<Mat2>(
     (turned, turn) => mul(turnOf(turn), turned),
     [
@@ -358,64 +356,131 @@ export function carriedFlatPose(
       [0, 1],
     ]
   );
-  const samples: PaperPoint[] = [];
-  for (let row = 0; row < GRID; row += 1) {
-    for (let column = 0; column < GRID; column += 1) {
-      samples.push([
-        -page.width / 2 + ((column + 0.5731) / GRID) * page.width,
-        -page.height / 2 + ((row + 0.5413) / GRID) * page.height,
-      ]);
-    }
-  }
-  const before = facesUnder(page, samples);
-  const now = facesUnder(fold, samples);
-  // Each pose voted for, by its first sample's orientation, and the mean of its samples' turns.
-  const votes: {
-    orientation: ReturnType<typeof orientationOf>;
-    count: number;
-    cos: number;
-    sin: number;
-  }[] = [];
-  let counted = 0;
-  for (let index = 0; index < samples.length; index += 1) {
-    const was = before[index]!;
-    const is = now[index]!;
-    if (was < 0 || is < 0) continue;
-    const shown = unit(page.faces[was]!.map!);
-    const folded = unit(fold.faces[is]!.map!);
-    if (!shown || !folded) continue;
-    counted += 1;
-    // The pose g with g · folded = cards · shown: what keeps this sample as it was.
-    const orientation = orientationOf(mul(mul(cards, shown), transpose(folded)));
-    const radians = (orientation.degrees * Math.PI) / 180;
-    const vote = votes.find((each) => sameOrientation(each.orientation, orientation));
-    if (vote) {
-      vote.count += 1;
-      vote.cos += Math.cos(radians);
-      vote.sin += Math.sin(radians);
-    } else votes.push({ orientation, count: 1, cos: Math.cos(radians), sin: Math.sin(radians) });
-  }
-  // The most samples, and among equals the first found: the same answer for the same folds.
-  const best = votes.reduce<(typeof votes)[number] | null>(
-    (top, vote) => (!top || vote.count > top.count ? vote : top),
-    null
-  );
-  const kept = best && counted > 0 ? best.count / counted : 0;
-  if (!best || kept < LEAST_KEPT) return { status: 'not-carried', why: 'too-little-kept', kept };
+  const vote = paperVote(page, fold, flatPoseRule(cards));
+  if (vote.status === 'not-voted') return { status: 'not-carried', why: vote.why, kept: vote.kept };
   // Its samples' mean turn: the paper's big faces, which most samples fall on, say it most.
-  const degrees = (Math.atan2(best.sin, best.cos) * 180) / Math.PI;
-  const { mirrored } = best.orientation;
+  let [cos, sin] = [0, 0];
+  for (const { degrees } of vote.poses) {
+    const radians = (degrees * Math.PI) / 180;
+    cos += Math.cos(radians);
+    sin += Math.sin(radians);
+  }
+  const degrees = (Math.atan2(sin, cos) * 180) / Math.PI;
+  const { mirrored } = vote.poses[0];
   // A pose that mirrors is the fold's other side: the rear pass, turned to match (its first axis's image flips).
   const turn = (((mirrored ? degrees + 180 : degrees) % 360) + 360) % 360;
-  const rounded = Math.round(turn * TURN_PRECISION) / TURN_PRECISION;
-  const rotationDeg = rounded >= 360 ? 0 : rounded;
   return {
     status: 'carried',
-    side: mirrored ? (heldSide === 'front' ? 'back' : 'front') : heldSide,
-    rotationDeg,
-    kept,
+    side: mirrored ? otherSide(heldSide) : heldSide,
+    turn,
+    kept: vote.kept,
   };
 }
+
+/**
+ * The pose that keeps the most paper where `page` showed it, for a fold read
+ * on `heldSide` (`fold`'s maps): each sample of the paper, its page
+ * orientation before — the cards applied — and its face's map in the new
+ * fold, implies a pose; the one most samples agree on is carried, as a side
+ * and a clockwise turn (`paperVote`).
+ */
+export function carriedFlatPose(
+  source: PoseCarrySource,
+  fold: PaperMap,
+  heldSide: 'front' | 'back'
+): CarriedFlatPose {
+  const vote = flatVote(source, fold, heldSide);
+  if (vote.status !== 'carried') return vote;
+  const rounded = Math.round(vote.turn * TURN_PRECISION) / TURN_PRECISION;
+  return {
+    status: 'carried',
+    side: vote.side,
+    rotationDeg: rounded >= 360 ? 0 : rounded,
+    kept: vote.kept,
+  };
+}
+
+/** A pose on the page: a clockwise turn in degrees, after the paper is mirrored left to right when `mirrored`. */
+export interface PagePose {
+  mirrored: boolean;
+  degrees: number;
+}
+
+/**
+ * `pose` with `cards` applied in order, each as it acts on the page
+ * (`turnOf`), in exact degrees: a rotation adds its turn, counterclockwise
+ * taking it off; a turn-over side to side mirrors the page and runs its turn
+ * the other way; one top to bottom is that and a half turn. Not wrapped:
+ * 33.333° and a quarter turn make 123.333°, give or take the float.
+ */
+export function pagePoseWithCards(pose: PagePose, cards: readonly TurnKind[]): PagePose {
+  let { mirrored, degrees } = pose;
+  for (const card of cards) {
+    if (card.kind === 'turn-over') {
+      mirrored = !mirrored;
+      degrees = card.axis === 'horizontal' ? 180 - degrees : -degrees;
+    } else {
+      const by = turnRotationDegrees(card.rotate);
+      degrees += card.rotate.direction === 'ccw' ? -by : by;
+    }
+  }
+  return { mirrored, degrees };
+}
+
+/**
+ * The turns, in degrees, that the paper moves by between two folds exactly:
+ * multiples of an eighth of a turn, Fold's smallest preset. A Fold state's
+ * Turn Over and Rotate are kept in the next state's fold, and a linked
+ * pattern's held face often lies a quarter or an eighth of a turn from the
+ * step before's.
+ */
+const EXACT_MOVE = 45;
+
+/**
+ * `carriedFlatPose` from a step whose own turn is known, `rotationDeg`, its
+ * page kept at it (`source.page`). First the source's page with its turn
+ * taken off (`foldOfPage`) votes, with no cards, for how the paper moved
+ * between the two folds. When that is no turn, or a multiple of
+ * {@link EXACT_MOVE}, within {@link SAME_TURN}, on either side, the paper
+ * moved by exactly that, and the carried pose is the source's turn moved by
+ * it and the cards applied in exact degrees (`pagePoseWithCards`), kept to a
+ * thousandth as a step stores a turn (`storedTurnOf`): 33.333° copies as
+ * 33.333°, not the vote's 33.33°. Cards act on every sample alike, so the
+ * vote with them picks the same paper, keeps the same share and says the
+ * same pose, but rounded. Otherwise the pose is the vote's.
+ */
+export function carriedFlatPoseFrom(
+  source: PoseCarrySource,
+  rotationDeg: number,
+  fold: PaperMap,
+  heldSide: 'front' | 'back'
+): CarriedFlatPose {
+  const moved = flatVote({ page: foldOfPage(source.page, rotationDeg), turns: [] }, fold, heldSide);
+  if (moved.status === 'carried') {
+    const exact = Math.round(moved.turn / EXACT_MOVE) * EXACT_MOVE;
+    if (turnsApart(moved.turn, exact) <= SAME_TURN) {
+      // The move is R(exact), after the rear pass when it reads on the other side.
+      const carried = pagePoseWithCards(
+        { mirrored: moved.side !== heldSide, degrees: rotationDeg + exact },
+        source.turns
+      );
+      return {
+        status: 'carried',
+        side: carried.mirrored ? otherSide(heldSide) : heldSide,
+        rotationDeg: storedTurnOf(carried.degrees),
+        kept: moved.kept,
+      };
+    }
+  }
+  return carriedFlatPose(source, fold, heldSide);
+}
+
+/**
+ * Each stored picture's page, read once: a picture is a value the diagram
+ * replaces, never changes in place, so it is its own key, and the list that
+ * offers every step as a source reads each page once.
+ */
+const pageOfPicture = new WeakMap<object, PaperMap | 'no-faces'>();
 
 /** A step's flat picture's faces on the paper, if it keeps them and is drawn flat on the page. */
 export function flatPageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
@@ -425,10 +490,15 @@ export function flatPageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
   const { render } = source;
   if (render.mode !== 'folded-flat' || render.presentation?.kind === 'perspective')
     return 'not-flat';
-  if (step.picture?.kind !== 'scene') return 'not-flat';
-  const read = readPaperFaces(step.picture.paperFaces);
-  if (!read || read === NEWER_PAPER_FACES) return 'no-faces';
-  return pageOfPaperFaces(read.faces) ?? 'no-faces';
+  const picture = step.picture;
+  if (picture?.kind !== 'scene') return 'not-flat';
+  const known = pageOfPicture.get(picture);
+  if (known !== undefined) return known;
+  const read = readPaperFaces(picture.paperFaces);
+  const page =
+    !read || read === NEWER_PAPER_FACES ? 'no-faces' : (pageOfPaperFaces(read.faces) ?? 'no-faces');
+  pageOfPicture.set(picture, page);
+  return page;
 }
 
 /**
@@ -443,12 +513,9 @@ export function poseCarryAt(document: DiagramDocument, index: number): PoseCarry
   for (let at = Math.min(index, document.steps.length) - 1; at >= 0; at -= 1) {
     const entry = document.steps[at]!;
     if (isTurn(entry)) {
-      if (entry.unknown) return { status: 'none', why: 'unknown-turn' };
-      turns.unshift(
-        entry.kind === 'turn-over'
-          ? { kind: 'turn-over', axis: entry.axis }
-          : { kind: 'rotate', rotate: entry.rotate }
-      );
+      const card = cardOf(entry);
+      if (!card) return { status: 'none', why: 'unknown-turn' };
+      turns.unshift(card);
       continue;
     }
     const page = flatPageOf(entry);
