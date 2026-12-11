@@ -20,11 +20,13 @@ import {
   isFoldTurnOp,
   SQUARE_PAPER,
   type FoldIdFactory,
+  type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import {
   appendFoldStep,
   foldInsertTarget,
   insertFoldStep,
+  replaceFoldSteps,
   type FoldInsertDraft,
   type FoldStepDraft,
   type FoldStepRepin,
@@ -572,6 +574,8 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
     readonly repins: ReadonlyMap<string, FoldStepRepin>;
     readonly id: string;
   }[];
+  /** Every Replace written, in order. */
+  readonly replaces: { readonly draft: FoldInsertDraft; readonly id: string }[];
   /** Each time the session said an insert started (true) or ended (false), in order. */
   readonly insertBusies: boolean[];
 }
@@ -580,7 +584,8 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
  * The shown sequence, held as the slice holds it. A commit appends under its
  * parent — creating the sequence for the first — and puts the cursor on the
  * new step, as `commitFoldStep` does; an insert puts X in before the cursor's
- * active child and the cursor on X, as `insertFoldStep` does.
+ * active child and the cursor on X, as `insertFoldStep` does, and a Replace
+ * puts X in place of that child, as `replaceFoldSteps` does.
  */
 export function memoryFoldDocument(
   initial: Partial<FoldSessionDocument> = {},
@@ -591,10 +596,30 @@ export function memoryFoldDocument(
   const commits: FoldStepDraft[] = [];
   const batches: (number | undefined)[] = [];
   const inserts: MemoryFoldDocument['inserts'] = [];
+  const replaces: MemoryFoldDocument['replaces'] = [];
   const insertBusies: boolean[] = [];
   const set = (next: Partial<FoldSessionDocument>) => {
     value = { ...value, ...next };
     for (const listener of [...listeners]) listener();
+  };
+  /** Write `edit`'s document where an insert was asked for, the cursor on X, as the slice does. */
+  const writeAtInsert = (
+    draft: FoldInsertDraft,
+    loadId: number,
+    edit: (document: FoldSequenceDocument) => { document: FoldSequenceDocument; id: string } | null
+  ): string | null => {
+    const { held, reader } = value;
+    if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
+    if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
+    const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
+    if (target.status !== 'insert' || target.before !== draft.before) return null;
+    const written = edit(held.document);
+    if (!written) return null;
+    set({
+      held: { document: written.document, readOnlyRaw: null },
+      reader: withFoldCursor(reader, written.document, written.id),
+    });
+    return written.id;
   };
   return {
     read: () => value,
@@ -625,21 +650,19 @@ export function memoryFoldDocument(
       return appended.id;
     },
     inserts,
-    insert: (draft, repins, loadId, id) => {
-      const { held, reader } = value;
-      if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
-      if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
-      const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
-      if (target.status !== 'insert' || target.before !== draft.before) return null;
-      const inserted = insertFoldStep(held.document, draft, repins, () => id);
-      if (!inserted) return null;
-      inserts.push({ draft, repins, id });
-      set({
-        held: { document: inserted.document, readOnlyRaw: null },
-        reader: withFoldCursor(reader, inserted.document, inserted.id),
-      });
-      return inserted.id;
-    },
+    insert: (draft, repins, loadId, id) =>
+      writeAtInsert(draft, loadId, (document) => {
+        const inserted = insertFoldStep(document, draft, repins, () => id);
+        if (inserted) inserts.push({ draft, repins, id });
+        return inserted;
+      }),
+    replaces,
+    replace: (draft, loadId, id) =>
+      writeAtInsert(draft, loadId, (document) => {
+        const replaced = replaceFoldSteps(document, draft, () => id);
+        if (replaced) replaces.push({ draft, id });
+        return replaced;
+      }),
     insertBusies,
     insertBusy: (busy) => {
       insertBusies.push(busy);

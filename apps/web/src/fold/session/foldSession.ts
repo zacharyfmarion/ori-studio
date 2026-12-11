@@ -203,6 +203,13 @@ export interface FoldSessionDocumentSource {
     id: string
   ): string | null;
   /**
+   * Replace (D8), where an insert failed: X, `id`, after `draft.after` of
+   * the shown sequence in place of `draft.before`, which is deleted with
+   * every step under it, as one undo step, the cursor put on X: the slice's
+   * `replaceFoldSteps`. X's id, or null on the same guards as {@link insert}.
+   */
+  replace(draft: FoldInsertDraft, loadId: number, id: string): string | null;
+  /**
    * An insert started (true) or ended (false): true from the moment
    * `insertStep` holds the commit, before it waits for the replay, until it
    * returns. The slice locks the reader's moves meanwhile (`foldInsertBusy`).

@@ -14,7 +14,9 @@
  *   the next step on the path (D8), which then folds from it, with
  *   everything below it. Every step keeps its id; the steps below are
  *   written with the pins their refold recorded (`foldRebase`), in the same
- *   edit.
+ *   edit. Where an insert fails, **Replace** puts the step in after the
+ *   step on screen in place of the next one, which it deletes with
+ *   everything below it, as Delete does (D8).
  * - **Other in-place edits of a step are annotations** — its note, the
  *   marks made on it or on the sheet, and how its picture spreads its layers.
  *   None can break a step: inputs hold resolved points, and all are outside
@@ -63,6 +65,7 @@ import { normalizeFoldLandingOp } from './foldLandingMigration';
 import { foldInheritedSpread, sameAsInherited } from './foldStepSpread';
 import {
   activeChildOf,
+  childrenOf,
   foldStepTree,
   lockedIds,
   subtreeIds,
@@ -316,6 +319,82 @@ export function insertFoldStep(
   const result = { ...document, steps };
   if (!returnsAbove(result, inserted)) return null;
   return keepsReturnPaths(document, result, moving) ? { document: result, id } : null;
+}
+
+/**
+ * Replace (plan D8), offered where an insert fails: the document with X put
+ * in after `draft.after` in place of `draft.before`, which is deleted with
+ * every step under it, its branches included, as Delete step deletes it
+ * ({@link deleteFoldStep}); and X's id. X takes `before`'s slot in the
+ * steps, so every other child of `after` keeps its place, and nothing folds
+ * from X: it is the last step of its path.
+ *
+ * Null, for the document untouched, unless X's op can go in part way
+ * ({@link canInsertFoldOp}) and the file keeps X as it folds; `before` folds
+ * from `after`, and `after` is a step of the document or the sheet; X, when
+ * it is an Unfold to step, returns to a step above it; and X's new id names
+ * no step the document holds.
+ */
+export function replaceFoldSteps(
+  document: FoldSequenceDocument,
+  draft: FoldInsertDraft,
+  newId: FoldIdFactory = randomFoldId
+): { document: FoldSequenceDocument; id: string } | null {
+  const { after, before, op, choices } = draft;
+  if (!canInsertFoldOp(op) || !keptAsFolded({ parent: after, op, choices })) return null;
+  const tree = foldStepTree(document.steps);
+  const next = tree.byId.get(before);
+  if (!next || next.parent !== after || (after !== null && !tree.byId.has(after))) return null;
+  const id = newId('fstep');
+  if (tree.byId.has(id)) return null;
+  const replaced: FoldStep = {
+    id,
+    parent: after,
+    op,
+    ...(choices ? { choices } : {}),
+    expect: draft.expect,
+  };
+  const kept = deleteFoldStep(document, before);
+  // X goes where `before` was: after every step kept that came before it.
+  const keptIds = new Set(kept.steps.map((node) => node.id));
+  const slot = document.steps.findIndex((node) => node.id === before);
+  const at = document.steps.slice(0, slot).filter((node) => keptIds.has(node.id)).length;
+  const result = {
+    ...kept,
+    steps: [...kept.steps.slice(0, at), replaced, ...kept.steps.slice(at)],
+  };
+  return returnsAbove(result, replaced) ? { document: result, id } : null;
+}
+
+/** What Replace deletes ({@link replaceFoldSteps}), as a failed insert says it. */
+export interface FoldReplaceDeletes {
+  /** The path's steps it deletes, by id: `before`, and every step after it to the path's tip. */
+  readonly path: readonly string[];
+  /**
+   * The branches it deletes with them: each a child of one of those steps
+   * that is not on the path, with everything under it, as the refold's
+   * report counts a branch.
+   */
+  readonly branches: number;
+}
+
+/** What {@link replaceFoldSteps} deletes before `before`'s place, on the path `activeChild` follows. */
+export function foldReplaceDeletes(
+  document: FoldSequenceDocument,
+  activeChild: FoldActiveChildren,
+  before: string
+): FoldReplaceDeletes {
+  const tree = foldStepTree(document.steps);
+  const path: string[] = [];
+  let branches = 0;
+  // Bounded by the node count, so a tree a caller damaged cannot loop.
+  let node = tree.byId.get(before) ?? null;
+  for (let guard = tree.byId.size; node && guard > 0; guard -= 1) {
+    path.push(node.id);
+    branches += Math.max(0, childrenOf(tree, node.id).length - 1);
+    node = activeChildOf(tree, activeChild, node.id);
+  }
+  return { path, branches };
 }
 
 /** Whether `step`, when it is an Unfold to step, returns to a step above it in `document`. */
