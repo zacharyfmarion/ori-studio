@@ -22,8 +22,16 @@ export function diagramPaperStyle(style: DiagramStyle): PaperStyle {
 
 /** The style as the Diagram's painters draw it: {@link diagramPaperStyle} through its policy. */
 export function diagramSurfaceStyle(style: DiagramStyle): PaperStyle {
-  return surfacePaperStyle(diagramPaperStyle(style), DIAGRAM_STYLE_POLICY);
+  let drawn = surfaceStyles.get(style);
+  if (!drawn) {
+    drawn = surfacePaperStyle(diagramPaperStyle(style), DIAGRAM_STYLE_POLICY);
+    surfaceStyles.set(style, drawn);
+  }
+  return drawn;
 }
+
+/** Kept by style object, as its key is ({@link diagramStyleKey}): each painter of each step asks. */
+const surfaceStyles = new WeakMap<DiagramStyle, PaperStyle>();
 
 /**
  * A folded model's pens: its mountain and valley folds in the edge pen. A
