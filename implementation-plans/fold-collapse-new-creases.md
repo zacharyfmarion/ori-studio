@@ -379,13 +379,13 @@ figure through all layers:
 - [x] Revert #797's whole-line click: pieces again, the Option meaning
       restored, "Click a crease…"; keep letters read on the face and Edit's
       inks; update #797's plan (its PR body is rewritten at the end).
-- [ ] A: engine accepts `newCreases` and `newMarks` (canonical forms, derived
+- [x] A: engine accepts `newCreases` and `newMarks` (canonical forms, derived
       pattern, marks after import at this step, refusals with lists, the guard
       code, docs).
-- [ ] A: wasm request, wire op (empty lists omitted), both key registries.
-- [ ] A: TS types, reader (strict entries, any list non-empty), writer, engine
+- [x] A: wasm request, wire op (empty lists omitted), both key registries.
+- [x] A: TS types, reader (strict entries, any list non-empty), writer, engine
       client, worker, refusal mirror and notices, step sentence.
-- [ ] A: Rust, wasm and file tests, plus unchanged fh1 for an existing collapse
+- [x] A: Rust, wasm and file tests, plus unchanged fh1 for an existing collapse
       step.
 - [x] B: a line becomes stretches: top layer, through all layers, as drawn on
       the sheet, and on the sheet through all layers with the fold-onto-itself
