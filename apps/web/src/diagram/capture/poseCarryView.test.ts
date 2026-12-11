@@ -87,6 +87,26 @@ describe('foldOfPage and pageOfFold', () => {
       }
     }
   });
+
+  it('turn each face’s map clockwise on the page (y down), and leave a face with none', () => {
+    const fold: PaperMap = {
+      faces: [
+        {
+          ring: [],
+          map: [
+            [1, 0],
+            [0, 1],
+          ],
+        },
+        { ring: [], map: null },
+      ],
+      width: 1,
+      height: 1,
+    };
+    const [first, second] = pageOfFold(fold, 90).faces;
+    expect(first!.map!.flat().map((value) => Math.round(value))).toEqual([0, -1, 1, 0]);
+    expect(second!.map).toBeNull();
+  });
 });
 
 describe('sameFlatPose', () => {

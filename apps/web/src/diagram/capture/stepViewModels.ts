@@ -37,7 +37,7 @@ import { figuresGivenOrder } from './captureGivenOrder';
 import { abandonOnEngineLoss, CaptureEngineLostError } from './engineLoss';
 import { openLinkedPoseOf } from './openLinkedPose';
 import type { DiagramPoseSpatialView } from './poseController';
-import { flatPageOf, type PaperMap, type PoseCarryAbsence } from './poseCarry';
+import { flatPageOf, pageOfFold, type PaperMap, type PoseCarryAbsence } from './poseCarry';
 import { spatialPaperMapOf, type SpatialPaperMap } from './spatialPoseCarry';
 import { sheetOrigin, stepOwnHold } from './stepHold';
 import type { StepViewEnd } from './stepViewCarry';
@@ -70,26 +70,6 @@ function pageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
     pages.set(step, page);
   }
   return page;
-}
-
-type Mat2 = NonNullable<PaperMap['faces'][number]['map']>;
-
-/**
- * A fold's page at a turn of `rotationDeg` clockwise (y down): each face's map
- * turned, as the turn turns its picture. A stand-in for the core's
- * `pageOfFold` (`poseCarry.ts`) until that lands, here so this compiles.
- */
-export function pageAtTurn(fold: PaperMap, rotationDeg: number): PaperMap {
-  const radians = (rotationDeg * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(radians), Math.sin(radians)];
-  const turned = (m: Mat2): Mat2 => [
-    [cos * m[0][0] - sin * m[1][0], cos * m[0][1] - sin * m[1][1]],
-    [sin * m[0][0] + cos * m[1][0], sin * m[0][1] + cos * m[1][1]],
-  ];
-  return {
-    ...fold,
-    faces: fold.faces.map((face) => ({ ring: face.ring, map: face.map && turned(face.map) })),
-  };
 }
 
 const read = (render: StepViewEnd['render'], model: StepViewEnd['model'] | null): StepViewRead =>
@@ -152,7 +132,7 @@ export async function readStepView(step: DiagramStep, role: StepViewRole): Promi
     if (source?.kind === 'cp' && source.render.mode === 'folded-flat') {
       // The step's fold as Pose holds it, before any turn: its page is that fold at its turn.
       const fold = (await openLinkedPoseOf(step.id)?.flatFold?.()) ?? null;
-      const page = fold && pageAtTurn(fold, source.render.rotationDeg);
+      const page = fold && pageOfFold(fold, source.render.rotationDeg);
       return read(source.render, page && { mode: 'folded-flat', page });
     }
   } catch (error) {

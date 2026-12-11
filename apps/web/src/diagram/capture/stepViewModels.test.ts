@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramCpRender, DiagramStep } from '../document/diagramDocument';
 import { cpStep, foldStepStep, referencesStep } from '../document/diagramSteps.fixtures';
-import type { PaperMap } from './poseCarry';
-import { pageAtTurn, readStepView, stepViewNow } from './stepViewModels';
+import { pageOfFold, type PaperMap } from './poseCarry';
+import { readStepView, stepViewNow } from './stepViewModels';
 
 /** A page each step's stored faces read as; a step whose picture keeps none reads as none. */
 const PAGE: PaperMap = {
@@ -62,24 +62,6 @@ function linked(render: DiagramCpRender, faces = true): DiagramStep {
 beforeEach(() => {
   vi.clearAllMocks();
   open.openLinkedPoseOf.mockReturnValue(null);
-});
-
-describe('a fold’s page at a turn', () => {
-  it('turns each face’s map clockwise on the page, and leaves a face with none', () => {
-    const fold: PaperMap = {
-      faces: [...PAGE.faces, { ring: [], map: null }],
-      width: 1,
-      height: 1,
-    };
-    const page = pageAtTurn(fold, 90);
-    const [first, second] = page.faces;
-    expect(first!.map!.flat().map((value) => Math.round(value))).toEqual([0, -1, 1, 0]);
-    expect(first!.ring).toBe(PAGE.faces[0]!.ring);
-    expect(second!.map).toBeNull();
-    expect(page.width).toBe(1);
-    const whole = pageAtTurn(fold, 360).faces[0]!.map!.flat();
-    whole.forEach((value, index) => expect(value).toBeCloseTo([1, 0, 0, 1][index]!));
-  });
 });
 
 describe('a step’s end of a carry, as far as it can be had with no fold', () => {
@@ -143,7 +125,7 @@ describe('a step’s end of a carry, read on a press', () => {
     expect(flatFold).toHaveBeenCalledOnce();
     expect(read).toEqual({
       status: 'read',
-      end: { render: FLAT, model: { mode: 'folded-flat', page: pageAtTurn(fold, 90) } },
+      end: { render: FLAT, model: { mode: 'folded-flat', page: pageOfFold(fold, 90) } },
     });
   });
 
