@@ -1226,4 +1226,14 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       after a step with one after it; `fold step blocked` counts a fold
       located away from the tip, not a tool in hand while the reader steps
       back
+- [x] QA round 1 integrated (lanes I and J): lint, typecheck, i18n,
+      format, script tests, the web unit suite and `build:web` green; the
+      corpus check on both data sets with 0 mismatches, 0 leaks, 0 errors,
+      a Repeat of precreases among the inserts
+- [x] Browser check of round 1, with proof shared: no Insert | New branch
+      row in the window or the review; a fold away from the tip refused
+      with Go to last step; Rotate, Collapse, Adjust order, Unfold to step,
+      Turn over and Repeat disabled with their reason where nothing can go
+      in; Repeat inserting a repeat of a precrease at an old step, as one
+      undo step; branches a file holds still navigate
 - [ ] Draft PR to main, with the corpus counts in its description only
