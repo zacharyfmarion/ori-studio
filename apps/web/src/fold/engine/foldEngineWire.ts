@@ -40,7 +40,7 @@ import type {
   SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldCompoundReport } from './foldEngineCompoundWire';
-import { FOLD_IMPORT_REFUSAL_CODES } from './foldEngineIoWire';
+import { FOLD_IMPORT_REFUSAL_CODES, type FoldCollapseRefusalBody } from './foldEngineIoWire';
 import type { FoldNoOpening, FoldReverseKind } from './foldEngineReverseWire';
 import {
   FOLD_SWIVEL_REFUSAL_CODES,
@@ -331,10 +331,15 @@ export type FoldRefusalBody =
       readonly penetration: number;
     }
   | FoldCompoundRefusalBody
+  | FoldCollapseRefusalBody
   | {
       readonly code: Exclude<
         FoldRefusalCode,
-        'closure_adds_flaps' | 'near_miss' | 'sliver' | FoldCompoundRefusalBody['code']
+        | 'closure_adds_flaps'
+        | 'near_miss'
+        | 'sliver'
+        | FoldCompoundRefusalBody['code']
+        | FoldCollapseRefusalBody['code']
       >;
       readonly [field: string]: unknown;
     };

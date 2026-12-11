@@ -85,7 +85,11 @@ function click(
 
 /** Whether the creases set fold flat: the engine's answer to them. */
 function folds(calls: Calls, state: number, picks: readonly FoldCollapsePick[]): string {
-  const opened = calls.collapseOpen(state, collapseStretches(picks));
+  const opened = calls.collapseOpen(state, {
+    creases: collapseStretches(picks),
+    newCreases: [],
+    newMarks: [],
+  });
   if (opened.status === 'ok') calls.releaseImports([opened.import]);
   return opened.status;
 }

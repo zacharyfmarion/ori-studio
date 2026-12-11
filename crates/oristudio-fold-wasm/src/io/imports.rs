@@ -55,7 +55,7 @@ use oristudio_fold::complete::{Completions, Deadline};
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource, ViewSide};
 use oristudio_fold::{
-    Check, ChoiceCount, CollapseCrease, Collapsing, CompletionRefusal, CompletionSession,
+    Check, ChoiceCount, CollapseNamed, Collapsing, CompletionRefusal, CompletionSession,
     CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind, ImportRefusal,
     ImportTarget, Imported, ImportedPattern, Sheet, StartSide, State,
 };
@@ -215,11 +215,12 @@ fn other_side(side: ViewSide) -> ViewSide {
 
 /// Where a held pattern came from, which is what its step stores: a crease
 /// pattern file's text (a `cp-jump`), or the stretches a Collapse changed in
-/// its parent's own pattern (a `collapse`, [`super::collapse`]).
+/// its parent's own pattern and the lines it added, as the engine stores
+/// them (a `collapse`, [`super::collapse`]).
 #[derive(Debug)]
 enum Source {
     File { cp_json: String, origin: CpOrigin },
-    Collapse { creases: Vec<CollapseCrease> },
+    Collapse { named: CollapseNamed },
 }
 
 impl Source {
@@ -249,9 +250,11 @@ impl Source {
                 };
                 (Op::CpJump(jump.clone()), JumpOp::CpJump(jump))
             }
-            Source::Collapse { creases } => {
+            Source::Collapse { named } => {
                 let collapse = Collapse {
-                    creases: creases.clone(),
+                    creases: named.creases.clone(),
+                    new_creases: named.new_creases.clone(),
+                    new_marks: named.new_marks.clone(),
                     order_json,
                 };
                 (Op::Collapse(collapse.clone()), JumpOp::Collapse(collapse))
@@ -431,16 +434,17 @@ impl Imports {
         }))
     }
 
-    /// Collapse (`implementation-plans/fold-collapse-existing-creases.md`):
-    /// the held state's own crease pattern with `creases` changed, imported
-    /// after it and its order completed within `limits`, held as an import
-    /// is. Its picks land `collapse` steps, which store the stretches and the
-    /// order and nothing else ([`super::collapse`]).
+    /// Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+    /// `implementation-plans/fold-collapse-new-creases.md`): the held state's
+    /// own crease pattern with `named`'s creases changed and its new lines
+    /// added, imported after it and its order completed within `limits`,
+    /// held as an import is. Its picks land `collapse` steps, which store the
+    /// lists and the order and nothing else ([`super::collapse`]).
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
         state: u32,
-        creases: &[CollapseCrease],
+        named: &CollapseNamed,
         limits: &Limits,
     ) -> Result<Outcome<Opened>, IoCallError> {
         // A Collapse changes a flat state's own creases (plan D6).
@@ -449,7 +453,7 @@ impl Imports {
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
         let opened = (|| -> Result<_, IoRefusal> {
-            let collapsing = Collapsing::new(parent, creases)?;
+            let collapsing = Collapsing::new(parent, named)?;
             let completions = collapsing.pattern().complete(&limits.completion())?;
             Ok((collapsing, completions))
         })();
@@ -458,7 +462,7 @@ impl Imports {
             Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
         };
         let source = Source::Collapse {
-            creases: collapsing.creases().to_vec(),
+            named: collapsing.named().clone(),
         };
         Ok(Outcome::Ok(self.hold_opened(
             Placed::After(state, None),

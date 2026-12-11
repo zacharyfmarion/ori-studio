@@ -557,25 +557,57 @@ export interface FoldCollapseCrease {
   to: FoldCollapseTo;
 }
 
+/** A new fold a Collapse adds: its sheet ends, and its letter from the sheet's front. */
+export interface FoldCollapseNewCrease {
+  a: SheetPoint;
+  b: SheetPoint;
+  to: 'mountain' | 'valley';
+}
+
+/** A new flat line a Collapse adds, and the letter it remembers, as a precrease does. */
+export interface FoldCollapseNewMark {
+  a: SheetPoint;
+  b: SheetPoint;
+  letter: 'mountain' | 'valley';
+}
+
 /**
- * Collapse (`implementation-plans/fold-collapse-existing-creases.md`): the
- * parent collapsed along creases it already has. Only what changes is
- * stored — each stretch of the parent's creases by its sheet ends (never an
- * id, which renumbers), and what it becomes — with the order chosen, stored
- * as the order itself (`orderJson`, every pair by witnesses, as
- * `adjust-order` stores one). Every replay derives the crease pattern from
- * the parent again, so an earlier step that changes is followed.
+ * Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+ * `implementation-plans/fold-collapse-new-creases.md`): the parent collapsed
+ * along creases it has and new ones drawn on it. Only what changes is stored
+ * — each stretch of the parent's creases by its sheet ends (never an id,
+ * which renumbers) and what it becomes, and each new fold and new flat line
+ * by its sheet ends and letter — with the order chosen, stored as the order
+ * itself (`orderJson`, every pair by witnesses, as `adjust-order` stores
+ * one). Every replay derives the crease pattern from the parent again, so an
+ * earlier step that changes is followed.
+ *
+ * A new line is stored as the stretches of sheet it creases, worked out when
+ * it was drawn (through every layer or the top one), so a replay folds
+ * exactly what was drawn. `creases` may be empty when the step adds lines;
+ * `newCreases` and `newMarks` are written only when they have entries, so a
+ * step that adds no line keeps the bytes, and the `fh1` digest, it always had.
  *
  * Not the linked Import CP from Edit's document (`fold/collapse`), which is
  * a `cp-jump` with a `source` and a snapshot of its pattern.
  *
- * A build from before it reads the kind as unknown and keeps the step
- * locked, verbatim (`FoldLockedStep`), so it is never misread.
+ * A build from before it reads the kind as unknown, and one from before new
+ * lines reads their keys as a newer build's; either keeps the step locked,
+ * verbatim (`FoldLockedStep`), so it is never misread.
  */
 export interface FoldCollapseOp {
   kind: 'collapse';
   creases: readonly FoldCollapseCrease[];
+  newCreases?: readonly FoldCollapseNewCrease[];
+  newMarks?: readonly FoldCollapseNewMark[];
   orderJson: string;
+}
+
+/** What a Collapse is asked to do: the parent's creases it changes, and the new lines it adds. */
+export interface FoldCollapseNamed {
+  creases: readonly FoldCollapseCrease[];
+  newCreases: readonly FoldCollapseNewCrease[];
+  newMarks: readonly FoldCollapseNewMark[];
 }
 
 // --- Compound folds (plan D4), one block per family -------------------------

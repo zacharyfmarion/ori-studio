@@ -31,8 +31,9 @@ use oristudio_layer_order::{
 use crate::complete::{
     self, CompletionLimits, CompletionRefusal, CompletionSession, Completions, FixedKind, FixedPair,
 };
+use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
-use crate::numerics::TOL;
+use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::state::{
@@ -188,6 +189,39 @@ impl Unordered {
             let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
             crease.made_at = made_at(a, b, crease.kind);
         }
+    }
+
+    /// Add crease marks a step makes beside these parts' own, as Import CP
+    /// reads a mark: each clipped to the sheet, less the parts the creases
+    /// and the border cover, dropped when shorter than the minimum feature;
+    /// the older marks less the parts the new ones cover
+    /// ([`crease_marks::add`]). Nothing is derived from a mark: no face,
+    /// letter or constraint moves.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
+        let parts = &mut self.parts;
+        let outline = parts.sheet.outline();
+        let clipped: Vec<CreaseMark> = marks
+            .into_iter()
+            .filter_map(|m| {
+                let [u0, u1] = crease_marks::span_inside(m.a, m.b, outline)?;
+                Some(CreaseMark {
+                    a: m.at(u0),
+                    b: m.at(u1),
+                    ..m
+                })
+            })
+            .filter(|m| m.length() >= MIN_FEATURE)
+            .collect();
+        let mut added = crease_marks::carry(&clipped, &parts.vertices, &parts.creases);
+        added.retain(|m| {
+            !parts.creases.iter().any(|c| {
+                c.kind == CreaseKind::Border && {
+                    let [a, b] = c.vertices.map(|v| parts.vertices[v.index()]);
+                    crease_marks::covered(m, a, b).is_some()
+                }
+            })
+        });
+        parts.marks = crease_marks::add(&parts.marks, added);
     }
 
     /// The folded creases whose letter the order decides.

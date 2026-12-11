@@ -178,7 +178,9 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
             "spatial",
         ]],
         "adjust-order" => &[&["kind", "orderJson"]],
-        "collapse" => &[&["kind", "creases", "orderJson"]],
+        // The new lists are written only when a step adds lines
+        // (`implementation-plans/fold-collapse-new-creases.md`).
+        "collapse" => &[&["kind", "creases", "newCreases", "newMarks", "orderJson"]],
         "inside-reverse" | "outside-reverse" | "open-sink" | "closed-sink" | "unsink" => {
             &[ALONG_LINE, &["plane", "side"]]
         }
@@ -361,6 +363,8 @@ mod tests {
             json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "otherEnd": {} }),
             json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyOn": "behind" }),
             json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyPicks": [[0.25, 0.25]] }),
+            json!({ "kind": "collapse", "creases": [], "orderJson": "{}" }),
+            json!({ "kind": "collapse", "creases": [], "newCreases": [], "newMarks": [], "orderJson": "{}" }),
         ] {
             assert_eq!(checked(op.clone()), Ok(()), "{op}");
         }
@@ -371,5 +375,11 @@ mod tests {
             .is_err()
         );
         assert!(checked(json!({ "kind": "turn", "axis": "vertical", "angle": 90 })).is_err());
+        assert!(
+            checked(
+                json!({ "kind": "collapse", "creases": [], "newLines": [], "orderJson": "{}" })
+            )
+            .is_err()
+        );
     }
 }

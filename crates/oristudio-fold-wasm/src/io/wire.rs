@@ -180,18 +180,38 @@ pub struct AdjustOrder {
 }
 
 /// Collapse's step (`FoldCollapseOp` without its `kind`,
-/// `implementation-plans/fold-collapse-existing-creases.md`): the parent's
-/// own crease pattern with these stretches changed, landed with this order
-/// ([`crate::io::collapse`]).
+/// `implementation-plans/fold-collapse-existing-creases.md`,
+/// `implementation-plans/fold-collapse-new-creases.md`): the parent's own
+/// crease pattern with these stretches changed and these lines added, landed
+/// with this order ([`crate::io::collapse`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collapse {
     /// What changes: each stretch of the parent's creases by its sheet ends,
-    /// and what it becomes.
+    /// and what it becomes. May be empty when the step adds lines.
     pub creases: Vec<oristudio_fold::CollapseCrease>,
+    /// The new folds, by their sheet ends and letters. Written only when
+    /// there are some, so a step that adds none keeps its bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_creases: Vec<oristudio_fold::CollapseNewCrease>,
+    /// The new flat lines, by their sheet ends and the letters they
+    /// remember; written only when there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_marks: Vec<oristudio_fold::CollapseNewMark>,
     /// The order, as a [`oristudio_fold::WitnessOrder`]: every pair, by
     /// witnesses, as a `cp-jump`'s `orderJson` stores one.
     pub order_json: String,
+}
+
+impl Collapse {
+    /// What the step asks of its parent, as the engine reads it.
+    pub fn named(&self) -> oristudio_fold::CollapseNamed {
+        oristudio_fold::CollapseNamed {
+            creases: self.creases.clone(),
+            new_creases: self.new_creases.clone(),
+            new_marks: self.new_marks.clone(),
+        }
+    }
 }
 
 /// Where an import lands, and the spot it holds still.
@@ -467,7 +487,8 @@ impl AdoptedPaper {
 pub enum JumpOp {
     #[serde(rename = "cp-jump")]
     CpJump(CpJump),
-    /// A held Collapse's: `{ kind: 'collapse', creases, orderJson }`.
+    /// A held Collapse's: `{ kind: 'collapse', creases, newCreases?,
+    /// newMarks?, orderJson }`.
     #[serde(rename = "collapse")]
     Collapse(Collapse),
 }
@@ -640,8 +661,9 @@ pub enum IoRefusal {
     #[error("the Layer order dialog cannot open on this import: {reason}")]
     LayerUnavailable { reason: &'static str },
     /// A Collapse's own (`collapse_*`): its stretches name no creases of the
-    /// parent, or its folded creases do not fold flat at a vertex. Points
-    /// are sheet points.
+    /// parent, a line is named two ways, a new line runs along one the
+    /// parent has, or its folded creases do not fold flat at a vertex.
+    /// Points are sheet points.
     #[error(transparent)]
     Collapse(CollapseRefusal),
 }

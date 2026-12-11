@@ -1,26 +1,43 @@
-//! Collapse (`implementation-plans/fold-collapse-existing-creases.md`): the
-//! state folded again along creases it already has.
+//! Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+//! `implementation-plans/fold-collapse-new-creases.md`): the state folded
+//! again along creases it has, and along new ones drawn on it.
 //!
-//! A Collapse names some of its parent's creases and what each becomes —
-//! a mountain, a valley, or open (flat) — and lands whatever those letters
-//! fold to. It draws no line: every crease it names is one the parent has,
-//! a folded crease or a flat one, an edge of the face graph or a crease mark
-//! beside it. A line the parent does not have comes from a Precrease step
-//! before the Collapse.
+//! A Collapse is asked for three lists ([`CollapseNamed`]), every entry a
+//! stretch of the sheet by its two ends:
+//!
+//! - **creases**: stretches of the parent's own creases, and what each
+//!   becomes — a mountain, a valley, or open (flat) ([`CollapseCrease`]).
+//!   Each is a crease the parent has, a folded crease or a flat one, an edge
+//!   of the face graph or a crease mark beside it.
+//! - **new creases**: folds the parent does not have, each with its letter
+//!   from the sheet's front ([`CollapseNewCrease`]).
+//! - **new marks**: flat lines the parent does not have, each with the
+//!   letter it remembers, as a precrease's does ([`CollapseNewMark`]).
+//!
+//! It lands whatever those letters fold to. A Collapse with no entry in any
+//! list is refused (`collapse_empty`).
+//!
+//! **New lines are stored as stretches of the sheet.** Which layers a line
+//! drawn on the folded figure creases — the top one, or every one under it —
+//! the tool works out when the line is drawn, through the figure on screen,
+//! and sends the stretches that gives. So a replay folds exactly what was
+//! drawn, and the engine reads no layers.
 //!
 //! It is Import CP of a crease pattern derived in place
 //! ([`crate::import`]): the parent's own crease pattern
 //! ([`CreasePatternInput::of_state`]) with the named creases' letters
-//! changed, imported after the parent ([`ImportTarget::After`]), so the
-//! assignment folds flat the way an import does, its orders are an import's
-//! ‹ n of m ›, and it lands where a saved Import CP of the same pattern would
-//! land after the same parent: the view kept, the root continued.
+//! changed and the new folds added, imported after the parent
+//! ([`ImportTarget::After`]), so the assignment folds flat the way an import
+//! does, its orders are an import's ‹ n of m ›, and it lands where a saved
+//! Import CP of the same pattern would land after the same parent: the view
+//! kept, the root continued.
 //!
-//! **What a step stores** is only what it changes ([`CollapseCrease`], each
-//! by its sheet ends, never by an id that renumbers) and the order chosen,
-//! by witnesses ([`WitnessOrder`], the step's `orderJson`): every replay
-//! derives the pattern from the parent again, so an earlier step that
-//! changes is followed rather than overwritten.
+//! **What a step stores** is only what it changes — the three lists, every
+//! entry by its sheet ends, never by an id that renumbers — and the order
+//! chosen, by witnesses ([`WitnessOrder`], the step's `orderJson`): every
+//! replay derives the pattern from the parent again, so an earlier step that
+//! changes is followed rather than overwritten. Each list is stored merged
+//! where one entry continues another with its letter, in a fixed order.
 //!
 //! - **Naming a crease.** A stored stretch names the parts of the parent's
 //!   creases and crease marks that lie along it; it must be covered, end to
@@ -35,14 +52,36 @@
 //!   Open leaves it flat, remembering the letter it had. A crease mark folded
 //!   becomes a crease of the face graph, as Import CP makes one of a folded
 //!   segment: it must then run from crease to crease.
+//! - **A new fold** joins the derived pattern as a folded segment, so the
+//!   vertex check below and the import judge it exactly as they judge the
+//!   parent's creases. The import cuts it, and every line it meets, where it
+//!   crosses another line or ends on one.
+//! - **A new mark** is added after the import, beside the parent's marks:
+//!   clipped to the sheet, less any part a crease or the paper's edge
+//!   covers, as Import CP reads a mark ([`crate::crease_marks`]). It may
+//!   cross creases: a mark is no edge.
+//! - **No new line along an old one.** A new fold or mark that runs along a
+//!   line the parent has — a crease, a crease mark, the paper's edge — for
+//!   more than the minimum feature is refused (`collapse_new_line_on_line`):
+//!   that part is the crease already there, which the tool sends in
+//!   `creases`, so only a hand-edited file meets this. Two entries of one
+//!   list that overlap with different letters, and a new mark along a new
+//!   fold, name one line two ways (`collapse_crease_twice`).
 //! - **Flat at every vertex.** Before anything is derived, every inside
-//!   vertex the folded creases meet at is checked against Maekawa's and
-//!   Kawasaki's theorems, so an assignment that cannot fold flat is refused
+//!   vertex the folded creases meet at is checked: one where a single folded
+//!   crease ends with no other to meet it — a new fold drawn short of the
+//!   paper's edge — first ([`VertexRule::Ends`]), then Maekawa's and
+//!   Kawasaki's theorems. So an assignment that cannot fold flat is refused
 //!   at the vertex that breaks it (`collapse_not_flat_at_vertex`), not as a
 //!   face somewhere downstream.
 //! - **Made at.** A crease the Collapse leaves as it was keeps the step its
-//!   parent's was made at; one it changes, and one a crease mark became, is
-//!   the Collapse's own. So the step's instruction is what it changed.
+//!   parent's was made at; one it changes, one a crease mark became, and
+//!   every new fold and new mark is the Collapse's own. So the step's
+//!   instruction is what it changed and added.
+//!
+//! A refusal that names an entry gives its list ([`CollapseList`]) and its
+//! place there: as given for a coordinate that is not finite, as stored
+//! (merged and ordered) otherwise.
 //!
 //! **Ori Studio original work**, not a port: Import CP's pattern, faces and
 //! completion, with the pattern derived from the state.
@@ -52,11 +91,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::complete::CompletionLimits;
+use crate::crease_marks::CreaseMark;
 use crate::import::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportTarget,
     ImportedPattern,
 };
-use crate::numerics::TOL;
+use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
 use crate::state::State;
 use crate::witness::{Broken, WitnessOrder};
@@ -92,10 +132,67 @@ pub struct CollapseCrease {
     pub to: CollapseTo,
 }
 
-/// Which theorem a vertex breaks.
+/// A new fold a Collapse adds: `a` and `b` in sheet coordinates, and its
+/// letter from the sheet's front.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollapseNewCrease {
+    pub a: Point,
+    pub b: Point,
+    pub to: Letter,
+}
+
+/// A new flat line a Collapse adds: `a` and `b` in sheet coordinates, and
+/// the letter it remembers, as a precrease's does.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollapseNewMark {
+    pub a: Point,
+    pub b: Point,
+    pub letter: Letter,
+}
+
+/// What a Collapse is asked for (see the module docs): the parent's creases
+/// it changes, and the new lines it adds. Spelled as the bridge's request
+/// is, `{ creases, newCreases, newMarks }`, every list given.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollapseNamed {
+    pub creases: Vec<CollapseCrease>,
+    pub new_creases: Vec<CollapseNewCrease>,
+    pub new_marks: Vec<CollapseNewMark>,
+}
+
+impl CollapseNamed {
+    /// Only creases the parent has: a Collapse that adds no line.
+    pub fn existing(creases: &[CollapseCrease]) -> CollapseNamed {
+        CollapseNamed {
+            creases: creases.to_vec(),
+            ..CollapseNamed::default()
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.creases.is_empty() && self.new_creases.is_empty() && self.new_marks.is_empty()
+    }
+}
+
+/// Which of a Collapse's lists a refused entry is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CollapseList {
+    Creases,
+    NewCreases,
+    NewMarks,
+}
+
+/// Which rule a vertex breaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VertexRule {
+    /// A folded crease ends at an inside vertex, and no other folded crease
+    /// meets it there: paper folded along it cannot lie flat around its end.
+    Ends,
     /// Mountains and valleys at an inside vertex differ by other than two.
     Maekawa,
     /// The alternate angles between the folded creases do not sum to a half
@@ -104,30 +201,47 @@ pub enum VertexRule {
 }
 
 /// What a Collapse refuses before its pattern is imported. Points are sheet
-/// points.
+/// points; an entry is named by its list and its place there (see the
+/// module docs).
 #[derive(Debug, Clone, PartialEq, Serialize, Error)]
 #[serde(tag = "code")]
 pub enum CollapseRefusal {
-    /// Nothing named.
+    /// Nothing named and nothing added.
     #[serde(rename = "collapse_empty")]
-    #[error("the collapse names no crease")]
+    #[error("the collapse names no crease and adds no line")]
     Empty,
     #[serde(rename = "collapse_not_finite")]
-    #[error("crease {index} has a coordinate that is not finite")]
-    NotFinite { index: usize },
+    #[error("{list:?} entry {index} has a coordinate that is not finite")]
+    NotFinite { list: CollapseList, index: usize },
     /// A stretch that is not the parent's creases end to end: a gap, or an
     /// end inside a crease. `point` is where.
     #[serde(rename = "collapse_crease_missing")]
     #[error("crease {index} is not the state's creases at {point:?}")]
     CreaseMissing { index: usize, point: Point },
-    /// Two stretches name one crease two ways.
+    /// Two entries name one line two ways: two stretches of `creases` one
+    /// crease, two entries of a new list with different letters, or a new
+    /// mark a new fold (its list is `newMarks`).
     #[serde(rename = "collapse_crease_twice")]
-    #[error("crease {index} names a crease another names otherwise, at {point:?}")]
-    CreaseTwice { index: usize, point: Point },
+    #[error("{list:?} entry {index} names a line another names otherwise, at {point:?}")]
+    CreaseTwice {
+        list: CollapseList,
+        index: usize,
+        point: Point,
+    },
     /// The folded creases at an inside vertex cannot fold flat.
     #[serde(rename = "collapse_not_flat_at_vertex")]
     #[error("the creases at {point:?} break {rule:?}")]
     NotFlatAtVertex { rule: VertexRule, point: Point },
+    /// A new fold or mark runs along a crease, a crease mark or the paper's
+    /// edge for more than the minimum feature; `point` is that part's
+    /// middle.
+    #[serde(rename = "collapse_new_line_on_line")]
+    #[error("{list:?} entry {index} runs along a line the state has, at {point:?}")]
+    NewLineOnLine {
+        list: CollapseList,
+        index: usize,
+        point: Point,
+    },
 }
 
 impl CollapseRefusal {
@@ -138,6 +252,7 @@ impl CollapseRefusal {
             CollapseRefusal::CreaseMissing { .. } => "collapse_crease_missing",
             CollapseRefusal::CreaseTwice { .. } => "collapse_crease_twice",
             CollapseRefusal::NotFlatAtVertex { .. } => "collapse_not_flat_at_vertex",
+            CollapseRefusal::NewLineOnLine { .. } => "collapse_new_line_on_line",
         }
     }
 }
@@ -164,31 +279,47 @@ impl From<ImportRefusal> for CollapseError {
 }
 
 /// A Collapse's pattern after its parent, checked up to its layer order:
-/// the import, and the stretches it was named by, as a step stores them.
+/// the import, and the lists it was asked for, as a step stores them.
 #[derive(Debug, Clone)]
 pub struct Collapsing {
     pattern: ImportedPattern,
-    creases: Vec<CollapseCrease>,
+    named: CollapseNamed,
 }
 
 impl Collapsing {
-    /// The parent's crease pattern with `creases` changed, imported after
-    /// it (see the module docs).
-    pub fn new(parent: &State, creases: &[CollapseCrease]) -> Result<Collapsing, CollapseError> {
-        if creases.is_empty() {
+    /// The parent's crease pattern with `named`'s creases changed and its
+    /// new lines added, imported after it (see the module docs).
+    pub fn new(parent: &State, named: &CollapseNamed) -> Result<Collapsing, CollapseError> {
+        if named.is_empty() {
             return Err(CollapseRefusal::Empty.into());
         }
-        if let Some(index) = creases
-            .iter()
-            .position(|c| c.a.iter().chain(&c.b).any(|v| !v.is_finite()))
-        {
-            return Err(CollapseRefusal::NotFinite { index }.into());
-        }
-        let stored = canonical(creases);
-        let input = derived_input(parent, &stored)?;
+        not_finite(&named.creases, CollapseList::Creases)?;
+        not_finite(&named.new_creases, CollapseList::NewCreases)?;
+        not_finite(&named.new_marks, CollapseList::NewMarks)?;
+        let stored = CollapseNamed {
+            creases: canonical(&named.creases),
+            new_creases: canonical(&named.new_creases),
+            new_marks: canonical(&named.new_marks),
+        };
+        named_twice(&stored.new_creases, CollapseList::NewCreases)?;
+        named_twice(&stored.new_marks, CollapseList::NewMarks)?;
+        let old = old_lines(parent);
+        along_old_lines(&old, &stored.new_creases, CollapseList::NewCreases)?;
+        along_old_lines(&old, &stored.new_marks, CollapseList::NewMarks)?;
+        marks_on_new_folds(&stored)?;
+        let mut input = derived_input(parent, &stored.creases)?;
+        input
+            .segments
+            .extend(stored.new_creases.iter().map(|c| ImportSegment {
+                from: c.a,
+                to: c.b,
+                kind: folded(c.to),
+            }));
         check_vertices(parent, &input)?;
         let mut pattern = ImportedPattern::new(&input, ImportTarget::After(parent))?;
         let step = parent.step() + 1;
+        // A new fold lies along no crease of the parent's, so it is this
+        // step's, as a crease it changed is.
         pattern.retime(|a, b, kind| {
             let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
             match parent.crease_at(middle) {
@@ -196,9 +327,21 @@ impl Collapsing {
                 _ => step,
             }
         });
+        pattern.add_marks(
+            stored
+                .new_marks
+                .iter()
+                .map(|m| CreaseMark {
+                    a: m.a,
+                    b: m.b,
+                    letter: m.letter,
+                    made_at: step,
+                })
+                .collect(),
+        );
         Ok(Collapsing {
             pattern,
-            creases: stored,
+            named: stored,
         })
     }
 
@@ -207,10 +350,25 @@ impl Collapsing {
         &self.pattern
     }
 
-    /// The stretches as a step stores them: merged where one continues
-    /// another with the same letter, in a fixed order.
+    /// The lists as a step stores them: each merged where one entry
+    /// continues another with the same letter, in a fixed order.
+    pub fn named(&self) -> &CollapseNamed {
+        &self.named
+    }
+
+    /// The stretches of the parent's creases, as a step stores them.
     pub fn creases(&self) -> &[CollapseCrease] {
-        &self.creases
+        &self.named.creases
+    }
+
+    /// The new folds, as a step stores them.
+    pub fn new_creases(&self) -> &[CollapseNewCrease] {
+        &self.named.new_creases
+    }
+
+    /// The new marks, as a step stores them.
+    pub fn new_marks(&self) -> &[CollapseNewMark] {
+        &self.named.new_marks
     }
 
     /// Replay a stored order (plan D6): its witnesses and the letters must
@@ -227,15 +385,75 @@ impl Collapsing {
 /// The state a stored Collapse lands after `parent`.
 pub fn collapse(
     parent: &State,
-    creases: &[CollapseCrease],
+    named: &CollapseNamed,
     stored: &WitnessOrder,
     limits: &CompletionLimits,
 ) -> Result<Result<State, Broken>, CollapseError> {
-    Ok(Collapsing::new(parent, creases)?.replay(stored, limits))
+    Ok(Collapsing::new(parent, named)?.replay(stored, limits))
 }
 
 // ---------------------------------------------------------------------------
 // The stretches
+
+/// An entry of one of a Collapse's lists: a stretch of the sheet, and what
+/// it is.
+trait Entry: Copy {
+    type What: Copy + PartialEq;
+    fn ends(&self) -> [Point; 2];
+    fn what(&self) -> Self::What;
+    fn with_ends(&self, a: Point, b: Point) -> Self;
+}
+
+impl Entry for CollapseCrease {
+    type What = CollapseTo;
+    fn ends(&self) -> [Point; 2] {
+        [self.a, self.b]
+    }
+    fn what(&self) -> CollapseTo {
+        self.to
+    }
+    fn with_ends(&self, a: Point, b: Point) -> CollapseCrease {
+        CollapseCrease { a, b, ..*self }
+    }
+}
+
+impl Entry for CollapseNewCrease {
+    type What = Letter;
+    fn ends(&self) -> [Point; 2] {
+        [self.a, self.b]
+    }
+    fn what(&self) -> Letter {
+        self.to
+    }
+    fn with_ends(&self, a: Point, b: Point) -> CollapseNewCrease {
+        CollapseNewCrease { a, b, ..*self }
+    }
+}
+
+impl Entry for CollapseNewMark {
+    type What = Letter;
+    fn ends(&self) -> [Point; 2] {
+        [self.a, self.b]
+    }
+    fn what(&self) -> Letter {
+        self.letter
+    }
+    fn with_ends(&self, a: Point, b: Point) -> CollapseNewMark {
+        CollapseNewMark { a, b, ..*self }
+    }
+}
+
+/// Refuse the first entry of `list` with a coordinate that is not finite,
+/// by its place as given.
+fn not_finite<E: Entry>(entries: &[E], list: CollapseList) -> Result<(), CollapseRefusal> {
+    match entries
+        .iter()
+        .position(|e| e.ends().iter().flatten().any(|v| !v.is_finite()))
+    {
+        Some(index) => Err(CollapseRefusal::NotFinite { list, index }),
+        None => Ok(()),
+    }
+}
 
 /// A stretch's line: its start, unit direction and length.
 struct Along {
@@ -276,35 +494,29 @@ impl Along {
     }
 }
 
-/// The stretches merged where one continues another along one line with the
+/// The entries merged where one continues another along one line with the
 /// same letter, each running from its lower end, sorted: one order for one
 /// set of picks, whatever order they were picked in.
-fn canonical(creases: &[CollapseCrease]) -> Vec<CollapseCrease> {
-    let lower = |c: &CollapseCrease| {
-        let swap = c.a[0] > c.b[0] + TOL || ((c.a[0] - c.b[0]).abs() <= TOL && c.a[1] > c.b[1]);
-        if swap {
-            CollapseCrease {
-                a: c.b,
-                b: c.a,
-                to: c.to,
-            }
-        } else {
-            *c
-        }
+fn canonical<E: Entry>(entries: &[E]) -> Vec<E> {
+    let lower = |e: &E| {
+        let [a, b] = e.ends();
+        let swap = a[0] > b[0] + TOL || ((a[0] - b[0]).abs() <= TOL && a[1] > b[1]);
+        if swap { e.with_ends(b, a) } else { *e }
     };
-    let mut out: Vec<CollapseCrease> = creases.iter().map(lower).collect();
+    let mut out: Vec<E> = entries.iter().map(lower).collect();
     let mut merged = true;
     while merged {
         merged = false;
         'search: for i in 0..out.len() {
             for j in i + 1..out.len() {
-                if out[i].to != out[j].to {
+                if out[i].what() != out[j].what() {
                     continue;
                 }
-                let Some(line) = Along::of(out[i].a, out[i].b) else {
+                let ([ia, ib], [ja, jb]) = (out[i].ends(), out[j].ends());
+                let Some(line) = Along::of(ia, ib) else {
                     continue;
                 };
-                let Some([s, e]) = line.span(out[j].a, out[j].b) else {
+                let Some([s, e]) = line.span(ja, jb) else {
                     continue;
                 };
                 // Touching or overlapping along the line.
@@ -313,23 +525,19 @@ fn canonical(creases: &[CollapseCrease]) -> Vec<CollapseCrease> {
                 }
                 // The ends furthest apart along the line, as they were named:
                 // a merge never moves a point.
-                let ends = [out[i].a, out[i].b, out[j].a, out[j].b];
+                let ends = [ia, ib, ja, jb];
                 let along = |p: &Point| line.t(*p);
                 let first = ends
                     .iter()
                     .min_by(|p, q| along(p).total_cmp(&along(q)))
                     .copied()
-                    .unwrap_or(out[i].a);
+                    .unwrap_or(ia);
                 let last = ends
                     .iter()
                     .max_by(|p, q| along(p).total_cmp(&along(q)))
                     .copied()
-                    .unwrap_or(out[i].b);
-                out[i] = lower(&CollapseCrease {
-                    a: first,
-                    b: last,
-                    to: out[i].to,
-                });
+                    .unwrap_or(ib);
+                out[i] = lower(&out[i].with_ends(first, last));
                 out.remove(j);
                 merged = true;
                 break 'search;
@@ -337,13 +545,115 @@ fn canonical(creases: &[CollapseCrease]) -> Vec<CollapseCrease> {
         }
     }
     out.sort_by(|p, q| {
-        p.a[0]
-            .total_cmp(&q.a[0])
-            .then(p.a[1].total_cmp(&q.a[1]))
-            .then(p.b[0].total_cmp(&q.b[0]))
-            .then(p.b[1].total_cmp(&q.b[1]))
+        let ([pa, pb], [qa, qb]) = (p.ends(), q.ends());
+        pa[0]
+            .total_cmp(&qa[0])
+            .then(pa[1].total_cmp(&qa[1]))
+            .then(pb[0].total_cmp(&qb[0]))
+            .then(pb[1].total_cmp(&qb[1]))
     });
     out
+}
+
+/// The middle of the stretch where `q` runs along `p`, overlapping it by
+/// more than the tolerance; none where it does not.
+fn overlap(p: [Point; 2], q: [Point; 2]) -> Option<Point> {
+    let line = Along::of(p[0], p[1])?;
+    let [s, e] = line.span(q[0], q[1])?;
+    let (lo, hi) = (s.max(0.0), e.min(line.length));
+    (hi - lo > TOL).then(|| line.at((lo + hi) / 2.0))
+}
+
+/// Refuse an entry of a new list that overlaps an earlier one with another
+/// letter: one line named two ways. [`canonical`] has merged the entries
+/// that overlap with one letter.
+fn named_twice<E: Entry>(entries: &[E], list: CollapseList) -> Result<(), CollapseRefusal> {
+    for (index, entry) in entries.iter().enumerate() {
+        let twice = entries[..index]
+            .iter()
+            .filter(|e| e.what() != entry.what())
+            .find_map(|e| overlap(e.ends(), entry.ends()));
+        if let Some(point) = twice {
+            return Err(CollapseRefusal::CreaseTwice { list, index, point });
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a new mark along a new fold: one line, flat and folded.
+fn marks_on_new_folds(named: &CollapseNamed) -> Result<(), CollapseRefusal> {
+    for (index, mark) in named.new_marks.iter().enumerate() {
+        let twice = named
+            .new_creases
+            .iter()
+            .find_map(|fold| overlap(fold.ends(), mark.ends()));
+        if let Some(point) = twice {
+            return Err(CollapseRefusal::CreaseTwice {
+                list: CollapseList::NewMarks,
+                index,
+                point,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Every line the parent has, by its sheet ends: its creases, the border
+/// among them, and its crease marks.
+fn old_lines(parent: &State) -> Vec<[Point; 2]> {
+    parent
+        .creases()
+        .iter()
+        .map(|c| c.vertices.map(|v| parent.vertices()[v.index()]))
+        .chain(parent.crease_marks().iter().map(|m| [m.a, m.b]))
+        .collect()
+}
+
+/// Refuse a new line that runs along the lines `old` for more than the
+/// minimum feature: that part is a line the paper has, which `creases`
+/// names. Shorter is left to the import, which cuts there as anywhere.
+fn along_old_lines<E: Entry>(
+    old: &[[Point; 2]],
+    entries: &[E],
+    list: CollapseList,
+) -> Result<(), CollapseRefusal> {
+    for (index, entry) in entries.iter().enumerate() {
+        let [a, b] = entry.ends();
+        let Some(line) = Along::of(a, b) else {
+            continue;
+        };
+        let mut spans: Vec<[f64; 2]> = old
+            .iter()
+            .filter_map(|&[p, q]| {
+                let [s, e] = line.span(p, q)?;
+                let (lo, hi) = (s.max(0.0), e.min(line.length));
+                (hi > lo).then_some([lo, hi])
+            })
+            .collect();
+        if let Some([lo, hi]) = run_longer_than(&mut spans, MIN_FEATURE) {
+            return Err(CollapseRefusal::NewLineOnLine {
+                list,
+                index,
+                point: line.at((lo + hi) / 2.0),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The first run the spans make end to end, touching or overlapping to the
+/// tolerance, that is longer than `min`.
+fn run_longer_than(spans: &mut [[f64; 2]], min: f64) -> Option<[f64; 2]> {
+    spans.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    let mut run: Option<[f64; 2]> = None;
+    for &[lo, hi] in spans.iter() {
+        run = match run {
+            Some([start, end]) if lo <= end + TOL => Some([start, end.max(hi)]),
+            Some([start, end]) if end - start > min => return Some([start, end]),
+            _ => Some([lo, hi]),
+        };
+    }
+    run.filter(|[start, end]| end - start > min)
 }
 
 /// The parent's crease pattern as Import CP reads a state back
@@ -402,6 +712,7 @@ fn derived_input(
                 .any(|(p, to)| *to != crease.to && p[0] < part[1] - TOL && part[0] < p[1] - TOL)
             {
                 return Err(CollapseRefusal::CreaseTwice {
+                    list: CollapseList::Creases,
                     index,
                     point: line.at((lo + hi) / 2.0),
                 });
@@ -517,10 +828,12 @@ struct Ray {
     letter: Letter,
 }
 
-/// Refuse the first inside vertex whose folded creases break Maekawa's or
-/// Kawasaki's theorem. The vertices are the ends of every folded segment of
-/// the derived pattern and where two of them cross; at each, a segment
-/// ending there leaves it once and one passing through it twice.
+/// Refuse the first inside vertex where one folded crease ends alone, or
+/// whose folded creases break Maekawa's or Kawasaki's theorem. The vertices
+/// are the ends of every folded segment of the derived pattern and where two
+/// of them cross; at each, a segment ending there leaves it once and one
+/// passing through it twice. Flat creases are not folded, so a fold that
+/// ends on one ends alone.
 fn check_vertices(parent: &State, input: &CreasePatternInput) -> Result<(), CollapseRefusal> {
     let segments: Vec<(Point, Point, Letter)> = input
         .segments
@@ -583,6 +896,14 @@ fn check_vertices(parent: &State, input: &CreasePatternInput) -> Result<(), Coll
         }
         if rays.is_empty() {
             continue;
+        }
+        // Said apart from Maekawa's count, which it also breaks: the tool
+        // tells a line drawn short of the paper's edge by it.
+        if rays.len() == 1 {
+            return Err(CollapseRefusal::NotFlatAtVertex {
+                rule: VertexRule::Ends,
+                point: p,
+            });
         }
         let mountains = rays.iter().filter(|r| r.letter == Letter::Mountain).count();
         let valleys = rays.len() - mountains;

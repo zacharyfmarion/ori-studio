@@ -70,15 +70,23 @@
 //!     Outcome<{ state: number; summary: StateSummary;
 //!       op: { kind: 'adjust-order'; orderJson: string } }>;
 //!   /** Collapse: the held state's own crease pattern with these stretches
-//!    *  changed, imported after it and held as an import is. */
+//!    *  changed and these lines added, imported after it and held as an
+//!    *  import is. Every list is given, empty or not. */
 //!   collapse_open(state: number,
-//!     creases: { a: [number, number]; b: [number, number];
-//!       to: 'mountain' | 'valley' | 'open' }[],
+//!     named: {
+//!       creases: { a: [number, number]; b: [number, number];
+//!         to: 'mountain' | 'valley' | 'open' }[];
+//!       newCreases: { a: [number, number]; b: [number, number];
+//!         to: 'mountain' | 'valley' }[];
+//!       newMarks: { a: [number, number]; b: [number, number];
+//!         letter: 'mountain' | 'valley' }[] },
 //!     limits?: ImportLimits): Outcome<ImportOpened>;
 //!   /** Collapse: the `collapse` op one listed order per component lands,
-//!    *  as its step stores it; nothing lands. */
+//!    *  as its step stores it, a new list left out when empty; nothing
+//!    *  lands. */
 //!   collapse_op(import: number, choice: Uint32Array):
-//!     Outcome<{ op: { kind: 'collapse'; creases: …; orderJson: string } }>;
+//!     Outcome<{ op: { kind: 'collapse'; creases: …; newCreases?: …;
+//!       newMarks?: …; orderJson: string } }>;
 //!   /** Let imports go; how many were held. */
 //!   release_imports(imports: Uint32Array): number;
 //!   live_imports(): number;
@@ -294,21 +302,22 @@ impl FoldEngine {
         to_js_value(&landed)
     }
 
-    /// Collapse: the held state's own crease pattern with `creases` changed
-    /// (`[{ a, b, to: 'mountain' | 'valley' | 'open' }]`, sheet points),
-    /// imported after it and its order completed within `limits`, which may
-    /// be `undefined` or `null`; held under an import's handle.
+    /// Collapse: the held state's own crease pattern with `named`'s creases
+    /// changed and its new lines added (`{ creases, newCreases, newMarks }`,
+    /// sheet points, every list given), imported after it and its order
+    /// completed within `limits`, which may be `undefined` or `null`; held
+    /// under an import's handle.
     pub fn collapse_open(
         &mut self,
         state: u32,
-        creases: JsValue,
+        named: JsValue,
         limits: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let creases: Vec<oristudio_fold::CollapseCrease> = parse("creases", creases)?;
+        let named: oristudio_fold::CollapseNamed = parse("named", named)?;
         let limits: Limits = optional("limits", limits)?;
         let opened = self
             .imports
-            .open_collapse(&self.inner, state, &creases, &limits)
+            .open_collapse(&self.inner, state, &named, &limits)
             .map_err(thrown)?;
         to_js_value(&opened)
     }

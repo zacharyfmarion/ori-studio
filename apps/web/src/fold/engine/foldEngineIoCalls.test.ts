@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { FoldCollapseNamed } from '../document/foldSequenceDocument';
 import { createFoldEngineIoCalls, type FoldWasmIoEngine } from './foldEngineIoCalls';
 import type { FoldImportHeldMove } from './foldEngineIoWire';
 
 /**
  * The boundary's checks on a held pick (`importPickLayerOrder`'s `held`,
- * `implementation-plans/hold-still-face.md`, P10) and on the side an import
- * is turned over to (`implementation-plans/fold-import-dialog-side.md`): what
- * reaches the engine, and what is turned back as the caller's mistake before
- * it does.
+ * `implementation-plans/hold-still-face.md`, P10), on the side an import
+ * is turned over to (`implementation-plans/fold-import-dialog-side.md`) and
+ * on what a Collapse asks: what reaches the engine, and what is turned back
+ * as the caller's mistake before it does.
  */
 function engineHearing() {
   const heard: unknown[][] = [];
@@ -25,6 +26,10 @@ function engineHearing() {
         faces: [],
         vertices: [],
       };
+    },
+    collapse_open: (...args: unknown[]) => {
+      heard.push(args);
+      return { status: 'refused', refusal: { code: 'collapse_empty' } };
     },
   } as unknown as FoldWasmIoEngine;
   return { calls: createFoldEngineIoCalls(engine), heard };
@@ -92,6 +97,69 @@ describe('an import turned at the Fold engine’s boundary', () => {
     const { calls, heard } = engineHearing();
     expect(
       thrown(() => calls.importTurn(3, 90, 'top' as unknown as FoldImportHeldMove['side']))
+    ).toMatchObject({ code: 'invalid_input' });
+    expect(heard).toEqual([]);
+  });
+});
+
+/** `implementation-plans/fold-collapse-new-creases.md`: what a Collapse asks reaches the engine whole. */
+describe('a Collapse opened at the Fold engine’s boundary', () => {
+  const NAMED: FoldCollapseNamed = {
+    creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+    newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain' }],
+    newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'valley' }],
+  };
+
+  it('hands the engine every list, each entry field by field, and the limits', () => {
+    const { calls, heard } = engineHearing();
+    calls.collapseOpen(3, NAMED, { perComponent: 64 });
+    calls.collapseOpen(3, { creases: [], newCreases: [], newMarks: NAMED.newMarks });
+    expect(heard).toEqual([
+      [
+        3,
+        {
+          creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+          newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain' }],
+          newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'valley' }],
+        },
+        { perComponent: 64 },
+      ],
+      [
+        3,
+        {
+          creases: [],
+          newCreases: [],
+          newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'valley' }],
+        },
+        undefined,
+      ],
+    ]);
+  });
+
+  it('leaves behind what an entry carries beyond its fields, which the engine would refuse', () => {
+    const { calls, heard } = engineHearing();
+    const carried = {
+      creases: [],
+      newCreases: [{ a: [0, 0.5, 9], b: [1, 0.5], to: 'valley', id: 4 }],
+      newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'mountain', layers: 'all' }],
+      tool: 'collapse',
+    } as unknown as FoldCollapseNamed;
+    calls.collapseOpen(3, carried);
+    expect(heard[0]![1]).toEqual({
+      creases: [],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+      newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'mountain' }],
+    });
+  });
+
+  it.each([
+    ['no request', undefined],
+    ['a request with no new folds', { creases: [], newMarks: [] }],
+    ['a request whose new marks are no list', { creases: [], newCreases: [], newMarks: {} }],
+  ])('turns back %s before the engine hears it', (_what, named) => {
+    const { calls, heard } = engineHearing();
+    expect(
+      thrown(() => calls.collapseOpen(3, named as unknown as FoldCollapseNamed))
     ).toMatchObject({ code: 'invalid_input' });
     expect(heard).toEqual([]);
   });

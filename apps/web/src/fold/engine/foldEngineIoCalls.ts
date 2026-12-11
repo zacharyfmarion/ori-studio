@@ -19,7 +19,7 @@
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { foldStateFingerprint } from '../document/foldDigest';
-import type { FoldCollapseCrease, FoldPaperSide } from '../document/foldSequenceDocument';
+import type { FoldCollapseNamed, FoldPaperSide } from '../document/foldSequenceDocument';
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
 import type {
   FoldAdjustOrderFingerprinted,
@@ -56,7 +56,7 @@ export interface FoldWasmIoEngine {
   import_turn(importHandle: number, turnDeg: number, side: unknown): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
-  collapse_open(state: number, creases: unknown, limits: unknown): unknown;
+  collapse_open(state: number, named: unknown, limits: unknown): unknown;
   collapse_op(importHandle: number, choice: Uint32Array): unknown;
   import_edit_folded_figure(scene: unknown, target: unknown, limits: unknown): unknown;
   release_imports(imports: Uint32Array): number;
@@ -98,6 +98,11 @@ function requireTitle(title: unknown): string | undefined {
   if (title !== undefined && typeof title !== 'string')
     throw invalidInput('title must be a string');
   return title;
+}
+
+function requireList<T>(name: string, list: readonly T[]): readonly T[] {
+  if (!Array.isArray(list)) throw invalidInput(`${name} must be a list`);
+  return list;
 }
 
 function requireHandles(name: string, handles: unknown): Uint32Array {
@@ -216,14 +221,16 @@ export interface FoldEngineIoCalls {
     relations: Uint32Array
   ): FoldEngineOutcome<FoldAdjustOrderFingerprinted>;
   /**
-   * Collapse (`implementation-plans/fold-collapse-existing-creases.md`): the
-   * held state's own crease pattern with `creases` changed, imported after it
-   * and its orders completed, held under an import handle (`releaseImports`
-   * lets it go). Refused with the Collapse's own codes or an import's.
+   * Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+   * `implementation-plans/fold-collapse-new-creases.md`): the held state's
+   * own crease pattern with `named.creases` changed and its new folds and
+   * flat lines added, imported after it and its orders completed, held under
+   * an import handle (`releaseImports` lets it go). Refused with the
+   * Collapse's own codes or an import's.
    */
   collapseOpen(
     state: number,
-    creases: readonly FoldCollapseCrease[],
+    named: FoldCollapseNamed,
     limits?: FoldImportLimits
   ): FoldEngineOutcome<FoldImportOpened>;
   /** Collapse: the `collapse` op one listed order per component of a held Collapse lands, as its step stores it. Nothing lands. */
@@ -360,9 +367,26 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
         : landed;
     },
 
-    collapseOpen(state, creases, within) {
-      if (!Array.isArray(creases)) throw invalidInput('creases must be a list');
-      const asked = creases.map(({ a, b, to }) => ({ a: [a[0], a[1]], b: [b[0], b[1]], to }));
+    collapseOpen(state, named, within) {
+      requireObject('named', named);
+      // Field by field, so nothing the engine would refuse as unknown rides along.
+      const asked = {
+        creases: requireList('creases', named.creases).map(({ a, b, to }) => ({
+          a: [a[0], a[1]],
+          b: [b[0], b[1]],
+          to,
+        })),
+        newCreases: requireList('newCreases', named.newCreases).map(({ a, b, to }) => ({
+          a: [a[0], a[1]],
+          b: [b[0], b[1]],
+          to,
+        })),
+        newMarks: requireList('newMarks', named.newMarks).map(({ a, b, letter }) => ({
+          a: [a[0], a[1]],
+          b: [b[0], b[1]],
+          letter,
+        })),
+      };
       return engine.collapse_open(
         requireHandle('state', state),
         asked,

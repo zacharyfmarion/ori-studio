@@ -1140,6 +1140,18 @@ impl ImportedPattern {
         self.unordered.retime(made_at);
     }
 
+    /// Add crease marks beside the pattern's own, each made at the step it
+    /// carries: Collapse's new marks ([`crate::collapse`]), which read as
+    /// input would be dated 0, as an imported mark is, and so hidden from
+    /// the step that made them. They are trimmed as the import's own are
+    /// ([`Unordered::add_marks`]).
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
+        let before = self.unordered.parts().marks.len();
+        self.unordered.add_marks(marks);
+        let after = self.unordered.parts().marks.len();
+        self.summary.precreases = (self.summary.precreases + after).saturating_sub(before);
+    }
+
     /// An input point in sheet coordinates.
     pub fn to_sheet(&self, p: Point) -> Point {
         self.placement.to_sheet(p)

@@ -86,6 +86,8 @@ import {
   rectangleShape,
   type FoldChoices,
   type FoldCollapseCrease,
+  type FoldCollapseNewCrease,
+  type FoldCollapseNewMark,
   type FoldCompletionChoice,
   type FoldDirection,
   type FoldDivide,
@@ -446,7 +448,9 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
     ]),
   ],
   ['adjust-order', new Set(['kind', 'orderJson'])],
-  ['collapse', new Set(['kind', 'creases', 'orderJson'])],
+  // The new lists are written only when a step adds lines: a build without
+  // them locks such a step rather than collapse it without its new creases.
+  ['collapse', new Set(['kind', 'creases', 'newCreases', 'newMarks', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
   ['inside-reverse', COMPOUND_LINE_KEYS],
   ['outside-reverse', COMPOUND_LINE_KEYS],
@@ -730,13 +734,23 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const { orderJson } = value;
       return typeof orderJson === 'string' ? { kind, orderJson } : null;
     }
-    // A Collapse: at least one stretch, each by its two sheet ends and what it becomes, and its order.
+    // A Collapse: the parent's stretches it changes, each by its two sheet ends and what it
+    // becomes, the new folds and flat lines it adds, at least one entry in all, and its order.
+    // An empty new list reads as none, as it is written.
     case 'collapse': {
       const { orderJson } = value;
       const creases = readList(value.creases, readCollapseCrease);
-      return typeof orderJson === 'string' && creases && creases.length > 0
-        ? { kind, creases, orderJson }
-        : null;
+      const newCreases = readOptionalList(value.newCreases, readCollapseNewCrease);
+      const newMarks = readOptionalList(value.newMarks, readCollapseNewMark);
+      if (typeof orderJson !== 'string' || !creases || !newCreases || !newMarks) return null;
+      if (creases.length + newCreases.length + newMarks.length === 0) return null;
+      return {
+        kind,
+        creases,
+        ...(newCreases.length > 0 ? { newCreases } : {}),
+        ...(newMarks.length > 0 ? { newMarks } : {}),
+        orderJson,
+      };
     }
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
@@ -1467,6 +1481,27 @@ function readCollapseCrease(value: unknown): FoldCollapseCrease | null {
   return a && b && to ? { a, b, to } : null;
 }
 
+const COLLAPSE_NEW_CREASE_KEYS = new Set(['a', 'b', 'to']);
+const COLLAPSE_NEW_MARK_KEYS = new Set(['a', 'b', 'letter']);
+
+/** A Collapse's new fold: `{ a, b, to }` and nothing more, its ends two finite sheet points, `to` a letter. */
+function readCollapseNewCrease(value: unknown): FoldCollapseNewCrease | null {
+  if (!isRecord(value) || hasNewerKey(value, COLLAPSE_NEW_CREASE_KEYS)) return null;
+  const a = readPoint(value.a);
+  const b = readPoint(value.b);
+  const to = readDirection(value.to);
+  return a && b && to ? { a, b, to } : null;
+}
+
+/** A Collapse's new flat line: `{ a, b, letter }` and nothing more, the letter it remembers. */
+function readCollapseNewMark(value: unknown): FoldCollapseNewMark | null {
+  if (!isRecord(value) || hasNewerKey(value, COLLAPSE_NEW_MARK_KEYS)) return null;
+  const a = readPoint(value.a);
+  const b = readPoint(value.b);
+  const letter = readDirection(value.letter);
+  return a && b && letter ? { a, b, letter } : null;
+}
+
 /** Every entry of a list read by `read`, or null when the value is not a list or any entry does not read. */
 function readList<T>(value: unknown, read: (entry: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
@@ -1477,6 +1512,11 @@ function readList<T>(value: unknown, read: (entry: unknown) => T | null): T[] | 
     list.push(item);
   }
   return list;
+}
+
+/** {@link readList} for a list an op may leave out: absent is empty. */
+function readOptionalList<T>(value: unknown, read: (entry: unknown) => T | null): T[] | null {
+  return value === undefined ? [] : readList(value, read);
 }
 
 // ---------------------------------------------------------------------------
@@ -1621,10 +1661,29 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
       };
     case 'adjust-order':
       return { kind: op.kind, orderJson: op.orderJson };
+    // A new list only when it has entries: a step that adds no line keeps its bytes and its fh1.
     case 'collapse':
       return {
         kind: op.kind,
         creases: op.creases.map(({ a, b, to }) => ({ a: writePoint(a), b: writePoint(b), to })),
+        ...(op.newCreases?.length
+          ? {
+              newCreases: op.newCreases.map(({ a, b, to }) => ({
+                a: writePoint(a),
+                b: writePoint(b),
+                to,
+              })),
+            }
+          : {}),
+        ...(op.newMarks?.length
+          ? {
+              newMarks: op.newMarks.map(({ a, b, letter }) => ({
+                a: writePoint(a),
+                b: writePoint(b),
+                letter,
+              })),
+            }
+          : {}),
         orderJson: op.orderJson,
       };
     // Compound folds (plan D4), one block per family.

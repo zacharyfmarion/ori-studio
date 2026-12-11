@@ -166,9 +166,9 @@ export function useFoldCreaseCollapseTool(
       return undefined;
     }
     let current = true;
-    const stretches = collapseStretches(picks);
+    const named = { creases: collapseStretches(picks), newCreases: [], newMarks: [] };
     const timer = setTimeout(() => {
-      void withState(handle, (engine, state) => engine.collapseOpen(state, stretches)).then(
+      void withState(handle, (engine, state) => engine.collapseOpen(state, named)).then(
         (answer) => {
           const outcome = answer.status === 'answered' ? answer.value : null;
           if (!current) {
