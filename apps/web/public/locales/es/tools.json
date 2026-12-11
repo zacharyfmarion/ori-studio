@@ -501,6 +501,9 @@
       "offPath_one": "También cambian pasos de otra rama.",
       "offPath_many": "También cambian pasos de otras {{count}} ramas.",
       "offPath_other": "También cambian pasos de otras {{count}} ramas.",
+      "offPathUnchecked_one": "No se pudieron comprobar pasos de otra rama: tienen demasiados pliegues.",
+      "offPathUnchecked_many": "No se pudieron comprobar pasos de otras {{count}} ramas: tienen demasiados pliegues.",
+      "offPathUnchecked_other": "No se pudieron comprobar pasos de otras {{count}} ramas: tienen demasiados pliegues.",
       "refused": "Con este pliegue, no se pueden conservar los pasos posteriores.",
       "refusedFold": "Con este doblez, no se pueden conservar los pasos posteriores.",
       "refusedOther": "Con este paso insertado, no se pueden conservar los pasos posteriores.",
@@ -525,7 +528,9 @@
       "stopsFold": "El doblez se detiene en el paso {{step}}, que importa un patrón de pliegues.",
       "stopsOther": "Lo que cambia este paso se detiene en el paso {{step}}, que importa un patrón de pliegues.",
       "stopsRepeat": "Los pliegues se detienen en el paso {{step}}, que importa un patrón de pliegues.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "No se pudieron comprobar los pasos {{steps}}: tienen demasiados pliegues.",
+      "uncheckedStep": "No se pudo comprobar el paso {{step}}: tiene demasiados pliegues."
     },
     "key": {
       "commit": "Hacer el pliegue",

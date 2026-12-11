@@ -136,9 +136,11 @@ const at = (row) => ({ file: FILE, sequence: 'secret-sequence-2', after: null, .
 const cleanReport = {
   broken: false,
   differs: 0,
+  unchecked: 0,
   stops: false,
   offPathBroken: 0,
   offPathDiffers: 0,
+  offPathUnchecked: 0,
 };
 const ROWS = [
   { kind: 'sequence', file: FILE, sequence: 'secret-sequence-1', skipped: 'read_only' },
@@ -269,6 +271,10 @@ test('the summary counts what the rows hold', () => {
     line('differs after a folded step'),
     'differs after a folded step that the relative check calls the same: 1 (squash 1)'
   );
+  assert.equal(
+    line('reports of walked inserts'),
+    'reports of walked inserts (one can show several): clean 1, differs 1, broken 1, stops 0, off-path changes 0, unchecked 0, off-path unchecked 0'
+  );
   assert.ok(line('repeats under X').includes('D4 rebuilds 1 (repeat_choice 1)'));
   assert.ok(line('repeats under X').includes('repeat_choice refusals 1'));
   assert.equal(line('steps over 200 ms'), 'steps over 200 ms: 1 (repeat 1)');
@@ -282,6 +288,29 @@ test('the summary counts what the rows hold', () => {
     'mismatches: 1 in 1 inserts; by op kind squash 1; by position third 1; by what predicted 1'
   );
   assert.equal(line('time'), 'time: 12 s wall, 2 jobs');
+});
+
+test('an insert with a step it could not check is counted apart, never as clean (D8)', () => {
+  const walked = (report) =>
+    at({
+      kind: 'insert',
+      position: 'sheet',
+      variant: 'diag',
+      status: 'walked',
+      segments: 1,
+      nodes: 1,
+      report: { ...cleanReport, ...report },
+      mismatches: [],
+      leak: 0,
+      ms: 1,
+    });
+  const rows = [...ROWS, walked({ unchecked: 2 }), walked({ offPathUnchecked: 1 })];
+  assert.equal(
+    summaryLines(rows, { files: 1, found: 3, seconds: 1, jobs: 1 }).find((each) =>
+      each.startsWith('reports of walked inserts')
+    ),
+    'reports of walked inserts (one can show several): clean 1, differs 1, broken 1, stops 0, off-path changes 0, unchecked 1, off-path unchecked 1'
+  );
 });
 
 test('the summary never names a file, a sequence or a step', () => {

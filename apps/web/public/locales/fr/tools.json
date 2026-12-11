@@ -501,6 +501,9 @@
       "offPath_one": "Des étapes d’une autre branche changent aussi.",
       "offPath_many": "Des étapes de {{count}} autres branches changent aussi.",
       "offPath_other": "Des étapes de {{count}} autres branches changent aussi.",
+      "offPathUnchecked_one": "Des étapes d’une autre branche n’ont pas pu être vérifiées\u00a0: elles ont trop de plis.",
+      "offPathUnchecked_many": "Des étapes de {{count}} autres branches n’ont pas pu être vérifiées\u00a0: elles ont trop de plis.",
+      "offPathUnchecked_other": "Des étapes de {{count}} autres branches n’ont pas pu être vérifiées\u00a0: elles ont trop de plis.",
       "refused": "Avec ce pli, les étapes suivantes ne peuvent pas être conservées.",
       "refusedFold": "Avec ce pliage, les étapes suivantes ne peuvent pas être conservées.",
       "refusedOther": "Avec cette étape insérée, les étapes suivantes ne peuvent pas être conservées.",
@@ -525,7 +528,9 @@
       "stopsFold": "Le pliage s’arrête à l’étape {{step}}, qui importe un patron de plis.",
       "stopsOther": "Ce que change cette étape s’arrête à l’étape {{step}}, qui importe un patron de plis.",
       "stopsRepeat": "Les plis s’arrêtent à l’étape {{step}}, qui importe un patron de plis.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "Les étapes {{steps}} n’ont pas pu être vérifiées\u00a0: elles ont trop de plis.",
+      "uncheckedStep": "L’étape {{step}} n’a pas pu être vérifiée\u00a0: elle a trop de plis."
     },
     "key": {
       "commit": "Faire le pli",

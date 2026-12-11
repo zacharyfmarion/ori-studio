@@ -7337,7 +7337,11 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_one": "ebfde3c2dda0",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14677,7 +14681,11 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_one": "ebfde3c2dda0",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22019,7 +22027,11 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_one": "ebfde3c2dda0",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28910,7 +28922,10 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35801,7 +35816,10 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43141,7 +43159,11 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_one": "ebfde3c2dda0",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50481,7 +50503,11 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_one": "ebfde3c2dda0",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57372,6 +57398,9 @@
     "tools:fold.insert.replaceStepOther": "749ce9844ff6",
     "tools:fold.insert.replaceStepRepeat": "2def5f86a7fb",
     "tools:fold.insert.reviewTitle": "67266c81ba44",
-    "tools:fold.window.replace": "95e154398a4b"
+    "tools:fold.window.replace": "95e154398a4b",
+    "tools:fold.insert.offPathUnchecked_other": "d329e7a2bd68",
+    "tools:fold.insert.unchecked": "37384999b8d5",
+    "tools:fold.insert.uncheckedStep": "61ab904f54d3"
   }
 }

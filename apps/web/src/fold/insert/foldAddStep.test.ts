@@ -33,8 +33,8 @@ import { foldInsertAsks, type FoldInsertAsker } from './foldInsertAsker';
 
 const VALLEY = valleyAt(0.5);
 const CLEAN: FoldRebaseReport = {
-  path: { broken: null, differs: [], stopsAt: null },
-  offPath: { brokenBranches: 0, differsBranches: 0 },
+  path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+  offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
   total: 3,
 };
 const COMMITTED: FoldCommitOutcome = { status: 'committed', stepId: 'x', fingerprint: 'fs1:x' };

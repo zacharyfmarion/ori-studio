@@ -328,13 +328,15 @@ export function trackFoldOrdersSearched(
 /**
  * The worst of what an insert's refold found beyond the crease, as `fold
  * insert ended` reports it: a step that no longer folds, then the Import CP
- * the crease stops at, then a step that folds differently — another branch's
- * counted as the path's — else `clean`. Never which steps.
+ * the crease stops at, then a step that folds differently, then one it could
+ * not check — another branch's counted as the path's — else `clean`. Never
+ * which steps.
  */
 export function foldInsertReportKind({ path, offPath }: FoldRebaseReport): FoldInsertReportKind {
   if (path.broken !== null || offPath.brokenBranches > 0) return 'broken';
   if (path.stopsAt !== null) return 'stops';
   if (path.differs.length > 0 || offPath.differsBranches > 0) return 'differs';
+  if (path.unchecked.length > 0 || offPath.uncheckedBranches > 0) return 'unchecked';
   return 'clean';
 }
 

@@ -501,6 +501,9 @@
       "offPath_one": "Passos de outro ramo também mudam.",
       "offPath_many": "Passos de outros {{count}} ramos também mudam.",
       "offPath_other": "Passos de outros {{count}} ramos também mudam.",
+      "offPathUnchecked_one": "Não foi possível verificar passos de outro ramo: eles têm vincos demais.",
+      "offPathUnchecked_many": "Não foi possível verificar passos de outros {{count}} ramos: eles têm vincos demais.",
+      "offPathUnchecked_other": "Não foi possível verificar passos de outros {{count}} ramos: eles têm vincos demais.",
       "refused": "Com este vinco, os passos seguintes não podem ser mantidos.",
       "refusedFold": "Com esta dobra, os passos seguintes não podem ser mantidos.",
       "refusedOther": "Com este passo inserido, os passos seguintes não podem ser mantidos.",
@@ -525,7 +528,9 @@
       "stopsFold": "A dobra para no passo {{step}}, que importa um padrão de vincos.",
       "stopsOther": "O que este passo muda para no passo {{step}}, que importa um padrão de vincos.",
       "stopsRepeat": "Os vincos param no passo {{step}}, que importa um padrão de vincos.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "Não foi possível verificar os passos {{steps}}: eles têm vincos demais.",
+      "uncheckedStep": "Não foi possível verificar o passo {{step}}: ele tem vincos demais."
     },
     "key": {
       "commit": "Fazer a dobra",

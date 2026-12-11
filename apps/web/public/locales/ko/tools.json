@@ -459,6 +459,7 @@
       "differsStepRepeat": "이 접는 선들을 넣으면 {{step}}단계가 다르게 접힙니다.",
       "failedTitle": "삽입하지 못했습니다",
       "offPath_other": "다른 분기 {{count}}개의 단계도 바뀝니다.",
+      "offPathUnchecked_other": "다른 분기 {{count}}개의 단계는 접는 선이 너무 많아 확인하지 못했습니다.",
       "refused": "이 접는 선을 넣으면 이후 단계를 유지할 수 없습니다.",
       "refusedFold": "이 접기를 넣으면 이후 단계를 유지할 수 없습니다.",
       "refusedOther": "이 단계를 넣으면 이후 단계를 유지할 수 없습니다.",
@@ -481,7 +482,9 @@
       "stopsFold": "이 접기는 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
       "stopsOther": "이 단계가 바꾸는 내용은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
       "stopsRepeat": "이 접는 선들은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "{{steps}}단계는 접는 선이 너무 많아 확인하지 못했습니다.",
+      "uncheckedStep": "{{step}}단계는 접는 선이 너무 많아 확인하지 못했습니다."
     },
     "key": {
       "commit": "접기 확정",

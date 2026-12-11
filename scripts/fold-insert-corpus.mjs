@@ -584,9 +584,11 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       broken: report.path.broken !== null,
       ...(report.path.broken ? { brokenCode: report.path.broken.code } : {}),
       differs: report.path.differs.length,
+      unchecked: report.path.unchecked.length,
       stops: report.path.stopsAt !== null,
       offPathBroken: report.offPath.brokenBranches,
       offPathDiffers: report.offPath.differsBranches,
+      offPathUnchecked: report.offPath.uncheckedBranches,
     },
     mismatches: mismatches.map(mismatchRow),
     ...stateCounts(calls, live, oldStates),
@@ -1234,7 +1236,7 @@ function precreaseLines(rows) {
       ),
       (node) => node.op
     )}`,
-    `reports of walked inserts (one can show several): clean ${report((r) => !r.broken && !r.differs && !r.stops && !r.offPathBroken && !r.offPathDiffers)}, differs ${report((r) => r.differs > 0)}, broken ${report((r) => r.broken)}, stops ${report((r) => r.stops)}, off-path changes ${report((r) => r.offPathBroken > 0 || r.offPathDiffers > 0)}`,
+    `reports of walked inserts (one can show several): clean ${report((r) => !r.broken && !r.differs && !r.unchecked && !r.stops && !r.offPathBroken && !r.offPathDiffers && !r.offPathUnchecked)}, differs ${report((r) => r.differs > 0)}, broken ${report((r) => r.broken)}, stops ${report((r) => r.stops)}, off-path changes ${report((r) => r.offPathBroken > 0 || r.offPathDiffers > 0)}, unchecked ${report((r) => r.unchecked > 0)}, off-path unchecked ${report((r) => r.offPathUnchecked > 0)}`,
     `repeats under X: ${repeats.length}: ${outcomes(repeats)}; recorded ${counted(
       repeats.filter((node) => node.repeat?.walk === 'record'),
       (node) => node.repeat.code ?? 'ok'

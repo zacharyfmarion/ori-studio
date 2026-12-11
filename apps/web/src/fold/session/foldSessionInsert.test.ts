@@ -519,6 +519,43 @@ describe('insertStep: the review', () => {
     expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'ok' });
   });
 
+  it('asks first when a step after X could not be checked: neither written at once nor failed (D8)', async () => {
+    // A fold X moves the paper under every later step, so each is measured from its parent; with
+    // more creases than that compares, none can be checked.
+    const fold = valleyAt(0.9);
+    const t = setup({
+      engine: { moved: (trail) => trail.includes('valley@0.9'), creases: () => 700 },
+    });
+    t.session.retain();
+    await settle();
+    const phases: string[] = [];
+    t.session.store.subscribe(({ insert }) => phases.push(insert.status));
+
+    const inserting = t.session.insertStep(fold);
+    const asked = await Promise.race([
+      until(t.session, 'review').then(() => 'review'),
+      until(t.session, 'failed').then(() => 'failed'),
+      inserting.then((outcome) => outcome.status),
+    ]);
+    expect(asked).toBe('review');
+    expect(t.snapshot().insert).toMatchObject({
+      status: 'review',
+      op: fold,
+      report: { path: { broken: null, differs: [], unchecked: ['b', 'c'] } },
+    });
+    expect(t.source.inserts).toHaveLength(0);
+    // Nothing broke: there is no Replace to offer.
+    expect(t.session.replaceInsert()).toBe(false);
+    expect(t.session.confirmInsert()).toBe(true);
+    await expect(inserting).resolves.toMatchObject({
+      status: 'inserted',
+      report: { path: { unchecked: ['b', 'c'] } },
+    });
+    expect(t.source.inserts).toHaveLength(1);
+    expect(t.source.replaces).toHaveLength(0);
+    expect(phases).not.toContain('failed');
+  });
+
   it('discards it on cancelInsert, releasing what it landed, the preview it came from left on screen', async () => {
     const t = setup({ engine: { moved: MOVES_B } });
     t.session.retain();
@@ -1281,9 +1318,12 @@ describe('the insert gate and run', () => {
 });
 
 describe('foldInsertNext: what an insert does once its refold has ended (D3, D8)', () => {
-  const report = (path: Partial<FoldRebaseReport['path']> = {}): FoldRebaseReport => ({
-    path: { broken: null, differs: [], stopsAt: null, ...path },
-    offPath: { brokenBranches: 0, differsBranches: 0 },
+  const report = (
+    path: Partial<FoldRebaseReport['path']> = {},
+    offPath: Partial<FoldRebaseReport['offPath']> = {}
+  ): FoldRebaseReport => ({
+    path: { broken: null, differs: [], unchecked: [], stopsAt: null, ...path },
+    offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0, ...offPath },
     total: 2,
   });
   const done = (found = report()) => ({ status: 'done' as const, report: found });
@@ -1293,6 +1333,22 @@ describe('foldInsertNext: what an insert does once its refold has ended (D3, D8)
     expect(foldInsertNext(done(), true)).toEqual({ next: 'write' });
     expect(foldInsertNext(done(report({ differs: ['c'] })), true)).toEqual({ next: 'review' });
     expect(foldInsertNext(done(report({ stopsAt: 'c' })), false)).toEqual({ next: 'review' });
+  });
+
+  it('asks about a step it could not check, on the path or another branch, and never fails for one (D8)', () => {
+    for (const replaceable of [true, false]) {
+      expect(foldInsertNext(done(report({ unchecked: ['c'] })), replaceable)).toEqual({
+        next: 'review',
+      });
+      expect(foldInsertNext(done(report({}, { uncheckedBranches: 1 })), replaceable)).toEqual({
+        next: 'review',
+      });
+    }
+    // Beside a step that broke, it is the break that fails it.
+    expect(foldInsertNext(done(report({ ...broken.path, unchecked: ['b'] })), true)).toEqual({
+      next: 'fail',
+      cause: 'broken',
+    });
   });
 
   it('fails where a step on the path breaks and Replace can write the step; else asks in the review', () => {

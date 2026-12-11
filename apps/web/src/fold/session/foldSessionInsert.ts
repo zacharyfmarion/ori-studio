@@ -67,11 +67,11 @@ export interface FoldInsertFailure {
 
 /**
  * What an insert does once its refold has ended (D3, D8): writes X at once
- * (`write`); asks first about what the later steps do differently
- * (`review`); fails, and asks whether to Replace (`fail`, and why); or
- * cannot go in there at all (`block`, the walk's code) — the step on screen
- * moved on, or a newer build's step is under it, or Replace could not write
- * X either.
+ * (`write`); asks first about what the later steps do differently, or what
+ * it could not check (`review`); fails, and asks whether to Replace (`fail`,
+ * and why); or cannot go in there at all (`block`, the walk's code) — the
+ * step on screen moved on, or a newer build's step is under it, or Replace
+ * could not write X either.
  */
 export type FoldInsertNext =
   | { readonly next: 'write' | 'review' }
@@ -83,7 +83,8 @@ export type FoldInsertNext =
  * or refused with its code. `replaceable`: whether Replace could write X in
  * place of the steps after the step on screen (`replaceFoldSteps`). A step on
  * the path that no longer folds fails the insert only where Replace is there
- * to offer; anywhere else it is asked about in the review.
+ * to offer; anywhere else it is asked about in the review. A step the refold
+ * could not check never fails it: it is asked about (`foldInsertNeedsReview`).
  */
 export function foldInsertNext(
   ended:

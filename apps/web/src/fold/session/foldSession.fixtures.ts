@@ -107,6 +107,13 @@ export interface FakeFoldEngineOptions {
    * folds differently from how it did, its paper moved, but not broken.
    */
   moved?: (trail: readonly string[]) => boolean;
+  /**
+   * With `flatPoses`: how many creases `poses` lists for the state `trail`
+   * lands; none by default. Past 600 in each state, a step the refold
+   * measures from its moved parent has more creases than the relative test
+   * compares (`repeat_limit`), and goes unchecked.
+   */
+  creases?: (trail: readonly string[]) => number;
 }
 
 const REPORT: FoldReport = {
@@ -184,8 +191,11 @@ function notFaked(call: string): never {
 export const fakeFoldFingerprint = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
-/** The flat unit square, one face lying on the table — `x` to the right — as `poses` gives it after `trail`. */
-function flatPosesOf(trail: readonly string[], x = 0): FoldStatePoses {
+/**
+ * The flat unit square, one face lying on the table — `x` to the right — as
+ * `poses` gives it after `trail`, with `creases` flat creases across it.
+ */
+function flatPosesOf(trail: readonly string[], x = 0, creases = 0): FoldStatePoses {
   return {
     step: trail.length - 1,
     outline: [
@@ -218,7 +228,19 @@ function flatPosesOf(trail: readonly string[], x = 0): FoldStatePoses {
     ],
     planes: [{ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] }],
     sides: [],
-    creases: [],
+    creases: Array.from({ length: creases }, (_, k) => {
+      const y = (k + 1) / (creases + 1);
+      return {
+        id: k,
+        vertices: [0, 0] as [number, number],
+        from: { x: 0, y },
+        to: { x: 1, y },
+        kind: 'flat' as const,
+        letter: 'valley' as const,
+        made_at: 1,
+        units: 0,
+      };
+    }),
     marks: [],
     root: 0,
     view: { flipped: trail.includes('turn'), rotation: 0 },
@@ -234,6 +256,7 @@ export function fakeFoldEngine({
   report: plain,
   flatPoses = false,
   moved,
+  creases,
 }: FakeFoldEngineOptions = {}): FakeFoldEngine {
   const states = new Map<number, readonly string[]>();
   const log: string[] = [];
@@ -365,7 +388,7 @@ export function fakeFoldEngine({
     poses: (state) => {
       if (!flatPoses) return notFaked('poses');
       const trail = held(state);
-      return flatPosesOf(trail, moved?.(trail) ? 1 : 0);
+      return flatPosesOf(trail, moved?.(trail) ? 1 : 0, creases?.(trail) ?? 0);
     },
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),

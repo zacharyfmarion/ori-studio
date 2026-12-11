@@ -319,8 +319,8 @@ describe('the Fold canvas’s commit', () => {
         stepId: 'fstep-x',
         fingerprint: 'fs1:x',
         report: {
-          path: { broken: null, differs: [], stopsAt: null },
-          offPath: { brokenBranches: 0, differsBranches: 0 },
+          path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+          offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
           total: 1,
         },
       };
@@ -858,8 +858,8 @@ describe('the Fold canvas’s commit', () => {
 describe('a precrease committed in before the next step (Insert)', () => {
   const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.75), kind: 'precrease', direction: 'valley' };
   const CLEAN: FoldRebaseReport = {
-    path: { broken: null, differs: [], stopsAt: null },
-    offPath: { brokenBranches: 0, differsBranches: 0 },
+    path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+    offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
     total: 1,
   };
   /** Steps a and b, the reader on `cursor`: on a, a precrease can go in before b. */
@@ -1363,8 +1363,8 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
     stepId: 'fstep-x',
     fingerprint: 'fs1:x',
     report: {
-      path: { broken: null, differs: [], stopsAt: null },
-      offPath: { brokenBranches: 0, differsBranches: 0 },
+      path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+      offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
       total: 1,
     },
   };

@@ -2,11 +2,12 @@
  * The words of an insert (`implementation-plans/fold-insert-step.md`,
  * "Interaction", D7, D8): why nothing can be made from the step on screen,
  * the commit button's while the later steps fold again, the review's
- * sentences when one of them does not fold as it did, and the button that
- * inserts anyway; and, once an insert fails, its title, why it failed, what
- * Replace deletes, and Replace's button. The sentences name what goes in as
- * the folder knows it (`foldInsertSubject`): this crease, these creases,
- * this fold, this step.
+ * sentences when one of them does not fold as it did, or could not be
+ * checked, and the button that inserts anyway; and, once an insert fails,
+ * its title, why it failed, what Replace deletes, and Replace's button. The
+ * sentences name what goes in as the folder knows it (`foldInsertSubject`):
+ * this crease, these creases, this fold, this step. Those about the steps it
+ * could not check do not: what went in is no part of why.
  *
  * Step numbers are the steps' as they will be once the insert is written.
  * One step or several is said by how many there are, not by the plural form
@@ -250,7 +251,9 @@ export interface FoldInsertReviewInput {
 /**
  * What the review says, a sentence for each thing that changed, in this
  * order: the step on the path that no longer folds, those that fold
- * differently, the Import CP what goes in stops at, and the other branches.
+ * differently, those the refold could not check (D8), the Import CP what goes
+ * in stops at, and the other branches — those that change, then those with
+ * a step it could not check.
  */
 export function foldInsertReviewSentences(
   t: TFunction,
@@ -263,6 +266,8 @@ export function foldInsertReviewSentences(
     sentences.push(brokenSentence(t, subject, broken, path.broken.after));
   const differs = path.differs.flatMap((id) => numberOf(id) ?? []);
   if (differs.length > 0) sentences.push(differsSentence(t, subject, differs, language));
+  const unchecked = path.unchecked.flatMap((id) => numberOf(id) ?? []);
+  if (unchecked.length > 0) sentences.push(uncheckedSentence(t, unchecked, language));
   const stops = path.stopsAt ? numberOf(path.stopsAt) : null;
   if (stops !== null) sentences.push(stopsSentence(t, subject, stops));
   // A branch with a step that breaks and one that differs is counted under
@@ -274,6 +279,19 @@ export function foldInsertReviewSentences(
         count: branches,
         defaultValue_one: 'Steps on another branch change too.',
       })
+    );
+  }
+  if (offPath.uncheckedBranches > 0) {
+    sentences.push(
+      t(
+        'tools:fold.insert.offPathUnchecked',
+        'Steps on {{count}} other branches couldn’t be checked: they have too many creases.',
+        {
+          count: offPath.uncheckedBranches,
+          defaultValue_one:
+            'Steps on another branch couldn’t be checked: they have too many creases.',
+        }
+      )
     );
   }
   return sentences;
@@ -446,6 +464,26 @@ function differsSentence(
         { steps }
       );
   }
+}
+
+/**
+ * The steps the refold could not check, too many creases to compare (D8):
+ * one by its number, several as runs. What was put in is no part of why, so
+ * the sentence does not name it.
+ */
+function uncheckedSentence(t: TFunction, numbers: readonly number[], language: string): string {
+  if (numbers.length === 1) {
+    return t(
+      'tools:fold.insert.uncheckedStep',
+      'Step {{step}} couldn’t be checked: it has too many creases.',
+      { step: numbers[0] }
+    );
+  }
+  return t(
+    'tools:fold.insert.unchecked',
+    'Steps {{steps}} couldn’t be checked: they have too many creases.',
+    { steps: formatStepRuns(numbers, language) }
+  );
 }
 
 /** The Import CP what goes in stops at: the pattern it imports replaces it. */

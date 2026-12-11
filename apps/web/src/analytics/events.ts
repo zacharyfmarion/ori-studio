@@ -144,9 +144,10 @@ export type FoldInsertOpKind = FoldStepAddedOpKind | 'import_cp';
 /**
  * The worst of what an insert's refold found beyond the crease (`report`):
  * a step that no longer folds, the Import CP the crease stops at, a step
- * that folds differently — on the path or another branch — or nothing.
+ * that folds differently, a step it could not check (`unchecked`, since
+ * 2026-12-11) — on the path or another branch — or nothing.
  */
-export type FoldInsertReportKind = 'clean' | 'differs' | 'broken' | 'stops';
+export type FoldInsertReportKind = 'clean' | 'differs' | 'unchecked' | 'broken' | 'stops';
 
 /**
  * Where an insert was when it was cancelled (`cancelled_during`): folding the

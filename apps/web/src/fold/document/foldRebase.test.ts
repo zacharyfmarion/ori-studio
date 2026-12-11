@@ -338,8 +338,8 @@ async function expectWrittenAsPredicted(
 const outcomes = (result: { nodes: ReadonlyMap<string, { outcome: string }> }) =>
   Object.fromEntries([...result.nodes].map(([id, node]) => [id, node.outcome]));
 const quiet: FoldRebaseReport = {
-  path: { broken: null, differs: [], stopsAt: null },
-  offPath: { brokenBranches: 0, differsBranches: 0 },
+  path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+  offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
   total: 0,
 };
 
@@ -521,7 +521,73 @@ describe('rebaseFoldSteps', () => {
     });
     expect(result.report).toEqual({
       ...quiet,
-      path: { ...quiet.path, differs: ['c', 'e'] },
+      path: { ...quiet.path, differs: ['c', 'e'], unchecked: ['d'] },
+      total: 4,
+    });
+    expect(foldInsertNeedsReview(result.report)).toBe(true);
+    await expectWrittenAsPredicted(setup, result);
+  });
+
+  it('names a step that folded before and could not be checked, with none that differs, and asks about it; not one that had not landed (D8)', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.1), {
+        expect: landedAt('valley@0.5', 'valley@0.25', 'valley@0.1'),
+      }),
+      // Refused until X's crease is under it: it lands now, with nothing it landed before to be checked against.
+      step('d', 'c', valleyAt(0.05)),
+    ]);
+    const setup = await setUp(
+      document,
+      { after: 'a', before: 'b' },
+      {
+        unchecked: (label) => label === 'valley@0.1',
+        refuse: (label, parent) =>
+          label === 'valley@0.05' && !parent.trail.includes(CREASE) ? 'no_line' : null,
+      }
+    );
+    expect(setup.old.steps.get('d')?.status).toBe('broken');
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    expect(
+      [...result.nodes.values()].map((node) => [node.id, node.outcome, node.before, node.code])
+    ).toEqual([
+      ['b', 'same', 'ok', undefined],
+      ['c', 'unchecked', 'ok', 'too_far'],
+      ['d', 'unchecked', 'broken', 'no_old_state'],
+    ]);
+    expect(result.report).toEqual({
+      ...quiet,
+      path: { ...quiet.path, unchecked: ['c'] },
+      total: 3,
+    });
+    expect(foldInsertNeedsReview(result.report)).toBe(true);
+    // Inserted anyway, it keeps what it was saved at, as a step that differs does.
+    expect(result.repins.has('c')).toBe(false);
+    expect(result.nodes.get('c')?.replay.status).toBe('changed');
+    await expectWrittenAsPredicted(setup, result);
+  });
+
+  it('counts a branch off the path holding a step that could not be checked, and asks about it (D8)', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.75)),
+      step('f', 'b', valleyAt(0.6)),
+      step('g', 'f', valleyAt(0.3)),
+    ]);
+    const setup = await setUp(
+      document,
+      { after: 'a', before: 'b', activeChild: { b: 'c' } },
+      { unchecked: (label) => label === 'valley@0.3' }
+    );
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    expect(outcomes(result)).toEqual({ b: 'same', c: 'same', f: 'same', g: 'unchecked' });
+    expect(result.report).toEqual({
+      ...quiet,
+      offPath: { ...quiet.offPath, uncheckedBranches: 1 },
       total: 4,
     });
     expect(foldInsertNeedsReview(result.report)).toBe(true);
@@ -1064,8 +1130,8 @@ describe('rebaseFoldSteps', () => {
       g: 'inherited',
     });
     expect(result.report).toEqual({
-      path: { broken: null, differs: ['d'], stopsAt: null },
-      offPath: { brokenBranches: 1, differsBranches: 1 },
+      path: { broken: null, differs: ['d'], unchecked: [], stopsAt: null },
+      offPath: { brokenBranches: 1, differsBranches: 1, uncheckedBranches: 0 },
       total: 6,
     });
     await expectWrittenAsPredicted(setup, result);
@@ -1288,15 +1354,17 @@ describe('rebaseFoldSteps', () => {
 });
 
 describe('foldInsertNeedsReview', () => {
-  it('asks about anything beyond X: a break, a step that folds otherwise, an import, a branch', () => {
+  it('asks about anything beyond X: a break, a step that folds otherwise or could not be checked, an import, a branch', () => {
     expect(foldInsertNeedsReview(quiet)).toBe(false);
     expect(foldInsertNeedsReview({ ...quiet, total: 12 })).toBe(false);
     for (const report of [
       { ...quiet, path: { ...quiet.path, broken: { id: 'c', code: 'no_line', after: 0 } } },
       { ...quiet, path: { ...quiet.path, differs: ['c'] } },
+      { ...quiet, path: { ...quiet.path, unchecked: ['c'] } },
       { ...quiet, path: { ...quiet.path, stopsAt: 'j' } },
-      { ...quiet, offPath: { brokenBranches: 1, differsBranches: 0 } },
-      { ...quiet, offPath: { brokenBranches: 0, differsBranches: 2 } },
+      { ...quiet, offPath: { ...quiet.offPath, brokenBranches: 1 } },
+      { ...quiet, offPath: { ...quiet.offPath, differsBranches: 2 } },
+      { ...quiet, offPath: { ...quiet.offPath, uncheckedBranches: 1 } },
     ]) {
       expect(foldInsertNeedsReview(report), JSON.stringify(report)).toBe(true);
     }

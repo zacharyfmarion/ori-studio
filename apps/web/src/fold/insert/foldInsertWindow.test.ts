@@ -122,8 +122,13 @@ const failed = (cause: 'broken' | 'refused'): FoldInsertProgress => ({
   report:
     cause === 'broken'
       ? {
-          path: { broken: { id: 'b', code: 'no_side', after: 1 }, differs: [], stopsAt: null },
-          offPath: { brokenBranches: 0, differsBranches: 0 },
+          path: {
+            broken: { id: 'b', code: 'no_side', after: 1 },
+            differs: [],
+            unchecked: [],
+            stopsAt: null,
+          },
+          offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
           total: 7,
         }
       : null,
@@ -261,8 +266,8 @@ describe('foldInsertWindow', () => {
       ...underWayOf(7, 7),
       status: 'review',
       report: {
-        path: { broken: null, differs: ['b'], stopsAt: null },
-        offPath: { brokenBranches: 0, differsBranches: 0 },
+        path: { broken: null, differs: ['b'], unchecked: [], stopsAt: null },
+        offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
         total: 7,
       },
     };
@@ -286,6 +291,31 @@ describe('foldInsertWindow', () => {
     expect(insert.replace).not.toHaveBeenCalled();
     footer.cancel!.run();
     expect(insert.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a review of steps it could not check as it says any review, over Cancel and Insert anyway (D8)', () => {
+    const review = (unchecked: readonly string[]): FoldInsertProgress => ({
+      ...underWayOf(7, 7),
+      status: 'review',
+      report: {
+        path: { broken: null, differs: [], unchecked, stopsAt: null },
+        offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
+        total: 7,
+      },
+    });
+    const notice = (insert: FoldInsertProgress) =>
+      foldInsertWindow(t, precrease(), view({ insert, ask: asked(insert) }))!;
+    expect(notice(review(['c'])).refusal).toEqual({
+      code: FOLD_INSERT_REVIEW,
+      tone: 'warning',
+      title: '',
+      text: 'Step 4 couldn’t be checked: it has too many creases.',
+      actions: [],
+    });
+    const many = notice(review(['b', 'c']));
+    expect(many.refusal?.text).toBe('Steps 3–4 couldn’t be checked: they have too many creases.');
+    // No Replace: nothing broke.
+    expect(many.footer?.commit).toMatchObject({ label: 'Insert anyway', disabled: false });
   });
 
   it('says a failed insert under its title — what broke, then what Replace deletes — over Cancel and Replace (D8)', () => {

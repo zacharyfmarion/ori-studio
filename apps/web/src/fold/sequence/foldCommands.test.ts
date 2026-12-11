@@ -53,8 +53,8 @@ const INSERTED: FoldInsertOutcome = {
   stepId: 'x',
   fingerprint: 'fs1:x',
   report: {
-    path: { broken: null, differs: [], stopsAt: null },
-    offPath: { brokenBranches: 0, differsBranches: 0 },
+    path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+    offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
     total: 1,
   },
 };

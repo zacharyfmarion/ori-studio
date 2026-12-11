@@ -480,6 +480,8 @@
       "failedTitle": "Einfügen fehlgeschlagen",
       "offPath_one": "Schritte auf einem anderen Zweig ändern sich ebenfalls.",
       "offPath_other": "Schritte auf {{count}} anderen Zweigen ändern sich ebenfalls.",
+      "offPathUnchecked_one": "Schritte auf einem anderen Zweig ließen sich nicht prüfen: Sie haben zu viele Faltlinien.",
+      "offPathUnchecked_other": "Schritte auf {{count}} anderen Zweigen ließen sich nicht prüfen: Sie haben zu viele Faltlinien.",
       "refused": "Mit dieser Faltlinie lassen sich die späteren Schritte nicht behalten.",
       "refusedFold": "Mit dieser Faltung lassen sich die späteren Schritte nicht behalten.",
       "refusedOther": "Mit diesem eingefügten Schritt lassen sich die späteren Schritte nicht behalten.",
@@ -503,7 +505,9 @@
       "stopsFold": "Die Faltung endet bei Schritt {{step}}, der ein Faltmuster importiert.",
       "stopsOther": "Was dieser Schritt ändert, endet bei Schritt {{step}}, der ein Faltmuster importiert.",
       "stopsRepeat": "Die Faltlinien enden bei Schritt {{step}}, der ein Faltmuster importiert.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "Die Schritte {{steps}} ließen sich nicht prüfen: Sie haben zu viele Faltlinien.",
+      "uncheckedStep": "Schritt {{step}} ließ sich nicht prüfen: Er hat zu viele Faltlinien."
     },
     "key": {
       "commit": "Faltung ausführen",

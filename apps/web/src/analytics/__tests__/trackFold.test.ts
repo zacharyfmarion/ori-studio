@@ -116,30 +116,39 @@ describe('fold insert ended', () => {
     extra: {
       broken?: string;
       differs?: readonly string[];
+      unchecked?: readonly string[];
       stopsAt?: string;
       brokenBranches?: number;
       differsBranches?: number;
+      uncheckedBranches?: number;
     } = {}
   ) => ({
     path: {
       broken: extra.broken ? { id: extra.broken, code: 'layer_order', after: 2 } : null,
       differs: extra.differs ?? [],
+      unchecked: extra.unchecked ?? [],
       stopsAt: extra.stopsAt ?? null,
     },
     offPath: {
       brokenBranches: extra.brokenBranches ?? 0,
       differsBranches: extra.differsBranches ?? 0,
+      uncheckedBranches: extra.uncheckedBranches ?? 0,
     },
     total: 12,
   });
 
-  it('reads the worst its refold found: a break, then the Import CP stop, then a difference, another branch’s counted too', () => {
+  it('reads the worst its refold found: a break, then the Import CP stop, then a difference, then a step it could not check, another branch’s counted too', () => {
     expect(foldInsertReportKind(report())).toBe('clean');
     expect(foldInsertReportKind(report({ differs: ['c'] }))).toBe('differs');
     expect(foldInsertReportKind(report({ differsBranches: 1 }))).toBe('differs');
     expect(foldInsertReportKind(report({ differs: ['c'], stopsAt: 'd' }))).toBe('stops');
     expect(foldInsertReportKind(report({ stopsAt: 'd', broken: 'e' }))).toBe('broken');
     expect(foldInsertReportKind(report({ differs: ['c'], brokenBranches: 2 }))).toBe('broken');
+    // A step that folds but could not be checked (D8): below a difference, never clean.
+    expect(foldInsertReportKind(report({ unchecked: ['c'] }))).toBe('unchecked');
+    expect(foldInsertReportKind(report({ uncheckedBranches: 1 }))).toBe('unchecked');
+    expect(foldInsertReportKind(report({ unchecked: ['c'], differs: ['d'] }))).toBe('differs');
+    expect(foldInsertReportKind(report({ unchecked: ['c'], stopsAt: 'd' }))).toBe('stops');
   });
 
   it('sends how it ended, what it asked, the worst found and the later steps bucketed; a cancel says where it came', () => {
@@ -278,6 +287,19 @@ describe('fold insert ended', () => {
         reason: 'broken',
         opKind: 'valley',
         report: 'broken',
+        laterSteps: 4,
+      });
+    });
+
+    it('says an insert kept after a review of a step it could not check was unchecked, never clean (D8)', () => {
+      const asked = { ...underWay(), report: report({ unchecked: ['c'] }), status: 'review' };
+      expect(
+        foldInsertEndedOf(inserted(report({ unchecked: ['c'] })), asked as FoldInsertProgress)
+      ).toEqual({
+        outcome: 'inserted',
+        asked: 'review',
+        opKind: 'valley',
+        report: 'unchecked',
         laterSteps: 4,
       });
     });

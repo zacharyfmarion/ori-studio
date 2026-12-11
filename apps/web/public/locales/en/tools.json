@@ -480,6 +480,8 @@
       "failedTitle": "Insertion failed",
       "offPath_one": "Steps on another branch change too.",
       "offPath_other": "Steps on {{count}} other branches change too.",
+      "offPathUnchecked_one": "Steps on another branch couldn’t be checked: they have too many creases.",
+      "offPathUnchecked_other": "Steps on {{count}} other branches couldn’t be checked: they have too many creases.",
       "refused": "The later steps can’t be kept with this crease in place.",
       "refusedFold": "The later steps can’t be kept with this fold in place.",
       "refusedOther": "The later steps can’t be kept with this step in place.",
@@ -503,7 +505,9 @@
       "stopsFold": "The fold stops at step {{step}}, which imports a crease pattern.",
       "stopsOther": "What this step changes stops at step {{step}}, which imports a crease pattern.",
       "stopsRepeat": "The creases stop at step {{step}}, which imports a crease pattern.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "Steps {{steps}} couldn’t be checked: they have too many creases.",
+      "uncheckedStep": "Step {{step}} couldn’t be checked: it has too many creases."
     },
     "key": {
       "commit": "Commit fold",

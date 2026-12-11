@@ -24,8 +24,8 @@ const NUMBERS: Readonly<Record<string, number>> = { s9: 9, s10: 10, s12: 12, s14
 const numberOf = (id: string): number | null => NUMBERS[id] ?? null;
 
 const CLEAN: FoldRebaseReport = {
-  path: { broken: null, differs: [], stopsAt: null },
-  offPath: { brokenBranches: 0, differsBranches: 0 },
+  path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+  offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
   total: 19,
 };
 
@@ -84,6 +84,20 @@ describe('the words of an insert', () => {
     expect(said({ differs: ['turn'] })).toEqual([]);
   });
 
+  it('names the steps it could not check, one by its number or several as runs, whatever goes in (D8)', () => {
+    expect(said({ unchecked: ['s9'] })).toEqual([
+      'Step 9 couldn’t be checked: it has too many creases.',
+    ]);
+    expect(said({ unchecked: ['s9', 's10'] })).toEqual([
+      'Steps 9–10 couldn’t be checked: they have too many creases.',
+    ]);
+    expect(said({ unchecked: ['s12', 's9'] }, {}, 'fold')).toEqual([
+      'Steps 9 and 12 couldn’t be checked: they have too many creases.',
+    ]);
+    // A turn has no number to name.
+    expect(said({ unchecked: ['turn'] })).toEqual([]);
+  });
+
   it('says where the crease stops, at an Import CP', () => {
     expect(said({ stopsAt: 's30' })).toEqual([
       'The crease stops at step 30, which imports a crease pattern.',
@@ -99,17 +113,34 @@ describe('the words of an insert', () => {
     ]);
   });
 
-  it('says each in order: the break, the differences, the stop, the other branches', () => {
+  it('counts the other branches with a step it could not check apart from those that change (D8)', () => {
+    expect(said({}, { uncheckedBranches: 1 })).toEqual([
+      'Steps on another branch couldn’t be checked: they have too many creases.',
+    ]);
+    expect(said({}, { differsBranches: 1, uncheckedBranches: 2 })).toEqual([
+      'Steps on another branch change too.',
+      'Steps on 2 other branches couldn’t be checked: they have too many creases.',
+    ]);
+  });
+
+  it('says each in order: the break, the differences, the steps it could not check, the stop, the other branches', () => {
     expect(
       said(
-        { broken: { id: 's14', code: 'no_side', after: 2 }, differs: ['s9'], stopsAt: 's30' },
-        { differsBranches: 3 }
+        {
+          broken: { id: 's14', code: 'no_side', after: 2 },
+          differs: ['s9'],
+          unchecked: ['s12'],
+          stopsAt: 's30',
+        },
+        { differsBranches: 3, uncheckedBranches: 1 }
       )
     ).toEqual([
       'Step 14 no longer folds with this crease. The 2 steps after it can’t be shown.',
       'Step 9 folds differently with this crease.',
+      'Step 12 couldn’t be checked: it has too many creases.',
       'The crease stops at step 30, which imports a crease pattern.',
       'Steps on 3 other branches change too.',
+      'Steps on another branch couldn’t be checked: they have too many creases.',
     ]);
   });
 
@@ -166,7 +197,7 @@ describe('the words of an insert', () => {
   it('sets the sentences side by side for the window’s notice, as the language sets two sentences', () => {
     const report: FoldRebaseReport = {
       ...CLEAN,
-      path: { broken: null, differs: ['s9'], stopsAt: 's30' },
+      path: { ...CLEAN.path, differs: ['s9'], stopsAt: 's30' },
     };
     const input = { report, numberOf, language: 'en', subject: 'crease' as const };
     const text = (tr: TFunction, given: typeof input) =>
