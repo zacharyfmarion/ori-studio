@@ -7,8 +7,11 @@ import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, FOLD_CHOICE_COUNT_BUCKETS
 import type {
   DiagramStyleChoiceName,
   FoldChoiceKind,
+  FoldInsertAsked,
   FoldInsertCancelledDuring,
   FoldInsertEndOutcome,
+  FoldInsertFailureReason,
+  FoldInsertOpKind,
   FoldInsertReportKind,
   FoldMarkDivideMode,
   FoldRepeatPaper,
@@ -337,7 +340,13 @@ export function foldInsertReportKind({ path, offPath }: FoldRebaseReport): FoldI
 
 export interface FoldInsertEnded {
   outcome: FoldInsertEndOutcome;
-  /** The worst its refold found (`foldInsertReportKind`); null for an insert cancelled before its refold was done. */
+  /** What it asked before it ended: nothing, its review, or whether to Replace once it failed. */
+  asked: FoldInsertAsked;
+  /** Why it failed, where it asked whether to Replace. */
+  reason?: FoldInsertFailureReason;
+  /** The kind of step it put in, where the session said. */
+  opKind?: FoldInsertOpKind;
+  /** The worst its refold found (`foldInsertReportKind`); null where its refold did not finish, or could not keep the step. */
   report: FoldInsertReportKind | null;
   /** Where a cancelled insert was when it was cancelled. */
   cancelledDuring?: FoldInsertCancelledDuring;
@@ -345,52 +354,86 @@ export interface FoldInsertEnded {
   laterSteps: number;
 }
 
+/** An op's kind as `fold insert ended` names it: as {@link foldOpKindName}, and Import CP's too. */
+export function foldInsertOpKind(kind: FoldOpKind): FoldInsertOpKind {
+  return foldOpKindName(kind) ?? 'import_cp';
+}
+
 /**
  * What `fold insert ended` says of an insert once `insertStep` answers, or
- * null where it sends nothing. Written, its report says the rest. Cancelled
- * once it had begun to fold the later steps again, `refold` — the last of
- * its progress the session showed, as the snapshot is idle again by the time
- * insertStep answers — says how many it was folding again and, in review,
- * what the review asked about; a cancel while refolding has no report. Any
- * other end sends nothing: one stopped while it waited for the replay, before
- * it refolded anything; X refused, the insert not possible there, a failure,
- * or the document gone on meanwhile.
+ * null where it sends nothing. `refold` — the last of its progress the
+ * session showed, as the snapshot is idle again by the time insertStep
+ * answers — says what it asked (D3, D8), why it failed, the step it put in,
+ * and how many steps it folded again. Written, its report says the rest.
+ * Written by Replace, or cancelled once it had begun to fold the later steps
+ * again, the refold's report says what it found, where it finished: never
+ * while it refolded, nor where it could not keep the step. Any other end
+ * sends nothing: one stopped while it waited for the replay, before it
+ * refolded anything; X refused, the insert not possible there, a failure, or
+ * the document gone on meanwhile.
  */
 export function foldInsertEndedOf(
   outcome: FoldInsertOutcome,
   refold: FoldInsertProgress
 ): FoldInsertEnded | null {
+  const asked: FoldInsertAsked =
+    refold.status === 'review' || refold.status === 'failed' ? refold.status : 'none';
+  const said = {
+    asked,
+    ...(refold.status === 'failed' ? { reason: refold.failure.cause } : {}),
+    ...(refold.status !== 'idle' ? { opKind: foldInsertOpKind(refold.op.kind) } : {}),
+  };
   if (outcome.status === 'inserted') {
     return {
       outcome: 'inserted',
+      ...said,
       report: foldInsertReportKind(outcome.report),
       laterSteps: outcome.report.total,
     };
   }
-  if (outcome.status !== 'cancelled' || refold.status === 'idle') return null;
+  if (refold.status === 'idle') return null;
+  const found = refold.report ? foldInsertReportKind(refold.report) : null;
+  if (outcome.status === 'replaced') {
+    return {
+      outcome: 'replaced',
+      ...said,
+      reason: outcome.failure.cause,
+      report: found,
+      laterSteps: refold.total,
+    };
+  }
+  if (outcome.status !== 'cancelled') return null;
   return {
     outcome: 'cancelled',
-    report:
-      outcome.during === 'review' && refold.report ? foldInsertReportKind(refold.report) : null,
+    ...said,
+    report: outcome.during === 'refolding' ? null : found,
     cancelledDuring: outcome.during,
     laterSteps: refold.total,
   };
 }
 
 /**
- * An insert that refolded the later steps ended, once, from the canvas's
- * commit: written or cancelled, the worst its refold found, where a cancel
- * came, and how many steps it folded again, bucketed (`later_steps_bucket`).
- * Enums and a bucket only: never a step, a number or a line.
+ * An insert that refolded the later steps ended, once, from the verb that
+ * added its step: written, written by Replace or cancelled, what it asked
+ * first and why it failed, the kind of step it put in, the worst its refold
+ * found, where a cancel came, and how many steps it folded again, bucketed
+ * (`later_steps_bucket`). Enums and a bucket only: never a step, a number
+ * or a line.
  */
 export function trackFoldInsertEnded({
   outcome,
+  asked,
+  reason,
+  opKind,
   report,
   cancelledDuring,
   laterSteps,
 }: FoldInsertEnded): void {
   track(ANALYTICS_EVENTS.foldInsertEnded, {
     outcome,
+    asked,
+    ...(reason ? { reason } : {}),
+    ...(opKind ? { op_kind: opKind } : {}),
     ...(report ? { report } : {}),
     ...(cancelledDuring ? { cancelled_during: cancelledDuring } : {}),
     later_steps_bucket: bucketCount(laterSteps, COUNT_BUCKETS),
@@ -424,16 +467,6 @@ export function foldOpKindName(kind: FoldOpKind): FoldStepAddedOpKind | null {
     default:
       return kind;
   }
-}
-
-/**
- * A fold reached for at a step that is not the path's tip — its line picked,
- * and folding — cannot go in part way, so the tool window says so
- * (`implementation-plans/fold-insert-step.md`, D7): which kind of step, an
- * enum. Never which step, nor where.
- */
-export function trackFoldStepBlocked(opKind: FoldStepAddedOpKind): void {
-  track(ANALYTICS_EVENTS.foldStepBlocked, { op_kind: opKind });
 }
 
 /** Only the setting's state is reported, never the selected references. */

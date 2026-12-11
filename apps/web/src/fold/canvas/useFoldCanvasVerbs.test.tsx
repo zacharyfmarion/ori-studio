@@ -294,6 +294,7 @@ describe('the Fold canvas’s commit', () => {
       cursor,
       sheet: FOLD_PENDING_NODE,
       nodes: new Map(),
+      insert: FOLD_INSERT_IDLE,
     });
     // As the session commits: the new step follows the step on screen, and the cursor moves onto
     // it, the tip of the path it is on. Read after the commit, every step would say it was appended.
@@ -970,6 +971,8 @@ describe('a precrease committed in before the next step (Insert)', () => {
     expect(tracked.added).toHaveBeenCalledExactlyOnceWith('precrease', expect.anything(), 'insert');
     expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith({
       outcome: 'inserted',
+      asked: 'none',
+      opKind: 'precrease',
       report: 'clean',
       laterSteps: 1,
     });
@@ -980,18 +983,33 @@ describe('a precrease committed in before the next step (Insert)', () => {
     const { answer, clear } = mount();
     await act(async () => void bound!.verbs.commit());
     expect(foldInsertAsks()).toBe('window');
-    await answer({
-      status: 'replaced',
-      stepId: 'fstep-x',
-      fingerprint: 'fs1:x',
-      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0 } },
-    });
+    const failure = { cause: 'broken', deletes: { path: ['b'], branches: 0 } } as const;
+    const broken = { ...CLEAN, path: { ...CLEAN.path, broken: { id: 'b', code: 'x', after: 0 } } };
+    act(() =>
+      gateSession.publish(
+        at('a', {
+          ...underWay('refolding', broken),
+          status: 'failed',
+          failure,
+        } as FoldInsertProgress)
+      )
+    );
+    act(() => gateSession.publish(at('a')));
+    await answer({ status: 'replaced', stepId: 'fstep-x', fingerprint: 'fs1:x', failure });
     expect(foldInsertAsks()).toBeNull();
     expect(tracked.added).toHaveBeenCalledExactlyOnceWith(
       'precrease',
       expect.anything(),
       'replace'
     );
+    expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith({
+      outcome: 'replaced',
+      asked: 'failed',
+      reason: 'broken',
+      opKind: 'precrease',
+      report: 'broken',
+      laterSteps: 3,
+    });
     expect(clear).toHaveBeenCalledOnce();
   });
 
@@ -1004,6 +1022,8 @@ describe('a precrease committed in before the next step (Insert)', () => {
     await refolding.answer({ status: 'cancelled', by: 'user', during: 'refolding' });
     expect(tracked.insertEnded).toHaveBeenLastCalledWith({
       outcome: 'cancelled',
+      asked: 'none',
+      opKind: 'precrease',
       report: null,
       cancelledDuring: 'refolding',
       laterSteps: 3,
@@ -1022,6 +1042,8 @@ describe('a precrease committed in before the next step (Insert)', () => {
     await review.answer({ status: 'cancelled', by: 'change', during: 'review' });
     expect(tracked.insertEnded).toHaveBeenLastCalledWith({
       outcome: 'cancelled',
+      asked: 'review',
+      opKind: 'precrease',
       report: 'differs',
       cancelledDuring: 'review',
       laterSteps: 3,

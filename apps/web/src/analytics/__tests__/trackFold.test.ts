@@ -1,4 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FoldOp } from '../../fold/document/foldSequenceDocument';
+import {
+  FOLD_INSERT_IDLE,
+  type FoldInsertOutcome,
+  type FoldInsertPhase,
+  type FoldInsertProgress,
+} from '../../fold/session/foldSessionInsert';
 
 /**
  * The Fold events' shapes as the owner reads them in PostHog: enums and
@@ -13,11 +20,12 @@ vi.mock('../runtime', async (importOriginal) => {
 });
 
 const {
+  foldInsertEndedOf,
+  foldInsertOpKind,
   foldInsertReportKind,
   foldOpKindName,
   trackFoldChoiceOffered,
   trackFoldInsertEnded,
-  trackFoldStepBlocked,
   trackFoldLineRetried,
   trackFoldMarkAdded,
   trackFoldOrderResolved,
@@ -134,21 +142,33 @@ describe('fold insert ended', () => {
     expect(foldInsertReportKind(report({ differs: ['c'], brokenBranches: 2 }))).toBe('broken');
   });
 
-  it('sends how it ended, the worst found and the later steps bucketed; a cancel says where it came', () => {
-    trackFoldInsertEnded({ outcome: 'inserted', report: 'clean', laterSteps: 19 });
+  it('sends how it ended, what it asked, the worst found and the later steps bucketed; a cancel says where it came', () => {
+    trackFoldInsertEnded({
+      outcome: 'inserted',
+      asked: 'none',
+      opKind: 'valley',
+      report: 'clean',
+      laterSteps: 19,
+    });
     expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
       outcome: 'inserted',
+      asked: 'none',
+      op_kind: 'valley',
       report: 'clean',
       later_steps_bucket: '<=20',
     });
     trackFoldInsertEnded({
       outcome: 'cancelled',
+      asked: 'review',
+      opKind: 'precrease',
       report: 'differs',
       cancelledDuring: 'review',
       laterSteps: 3,
     });
     expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
       outcome: 'cancelled',
+      asked: 'review',
+      op_kind: 'precrease',
       report: 'differs',
       cancelled_during: 'review',
       later_steps_bucket: '<=5',
@@ -156,26 +176,210 @@ describe('fold insert ended', () => {
     // Cancelled while it refolded: there is no report yet to say.
     trackFoldInsertEnded({
       outcome: 'cancelled',
+      asked: 'none',
       report: null,
       cancelledDuring: 'refolding',
       laterSteps: 480,
     });
     expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
       outcome: 'cancelled',
+      asked: 'none',
       cancelled_during: 'refolding',
       later_steps_bucket: '<=500',
     });
   });
-});
 
-describe('fold step blocked (fold-insert-step plan, D7)', () => {
-  it('sends the kind of step that cannot go in part way, an enum and nothing else', () => {
-    trackFoldStepBlocked('valley');
-    expect(runtime.track).toHaveBeenLastCalledWith('fold step blocked', { op_kind: 'valley' });
-    trackFoldStepBlocked('repeat');
-    expect(runtime.track).toHaveBeenLastCalledWith('fold step blocked', { op_kind: 'repeat' });
+  it('sends why a failed insert failed, and an Import CP’s as `import_cp` (D8)', () => {
+    trackFoldInsertEnded({
+      outcome: 'replaced',
+      asked: 'failed',
+      reason: 'refused',
+      opKind: 'import_cp',
+      report: null,
+      laterSteps: 7,
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
+      outcome: 'replaced',
+      asked: 'failed',
+      reason: 'refused',
+      op_kind: 'import_cp',
+      later_steps_bucket: '<=10',
+    });
   });
 
+  describe('foldInsertEndedOf: what the event says of how an insert ended (D8)', () => {
+    const VALLEY: FoldOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
+      moving: [0.75, 0.5],
+      seed: { scope: 'all' },
+    } as FoldOp;
+    const underWay = (op: FoldOp = VALLEY) => ({
+      after: 'a',
+      before: 'b',
+      stepId: 'x',
+      op,
+      state: { id: 1, generation: 1 },
+      fingerprint: 'fs1:x',
+      done: 4,
+      total: 4,
+      nodes: new Map(),
+    });
+    const deletes = { path: ['b', 'c'], branches: 0 };
+    const refolding = { ...underWay(), report: null, status: 'refolding' } as FoldInsertProgress;
+    const reviewed = {
+      ...underWay(),
+      report: report({ differs: ['c'] }),
+      status: 'review',
+    } as FoldInsertProgress;
+    const broke = {
+      ...underWay(),
+      report: report({ broken: 'c' }),
+      status: 'failed',
+      failure: { cause: 'broken', deletes },
+    } as FoldInsertProgress;
+    const refused = {
+      ...underWay(),
+      report: null,
+      status: 'failed',
+      failure: { cause: 'refused', deletes },
+    } as FoldInsertProgress;
+    const inserted = (found = report()): FoldInsertOutcome => ({
+      status: 'inserted',
+      stepId: 'x',
+      fingerprint: 'fs1:x',
+      report: { ...found, total: 4 },
+    });
+
+    it('tells a clean insert from one written after its review, and from one inserted anyway once it failed', () => {
+      expect(foldInsertEndedOf(inserted(), refolding)).toEqual({
+        outcome: 'inserted',
+        asked: 'none',
+        opKind: 'valley',
+        report: 'clean',
+        laterSteps: 4,
+      });
+      expect(foldInsertEndedOf(inserted(report({ differs: ['c'] })), reviewed)).toEqual({
+        outcome: 'inserted',
+        asked: 'review',
+        opKind: 'valley',
+        report: 'differs',
+        laterSteps: 4,
+      });
+      expect(foldInsertEndedOf(inserted(report({ broken: 'c' })), broke)).toEqual({
+        outcome: 'inserted',
+        asked: 'failed',
+        reason: 'broken',
+        opKind: 'valley',
+        report: 'broken',
+        laterSteps: 4,
+      });
+    });
+
+    it('says a Replace failed, and why: a step that broke, with its report, or a refold that could not keep the step, with none', () => {
+      expect(
+        foldInsertEndedOf(
+          {
+            status: 'replaced',
+            stepId: 'x',
+            fingerprint: 'fs1:x',
+            failure: { cause: 'broken', deletes },
+          },
+          broke
+        )
+      ).toEqual({
+        outcome: 'replaced',
+        asked: 'failed',
+        reason: 'broken',
+        opKind: 'valley',
+        report: 'broken',
+        laterSteps: 4,
+      });
+      expect(
+        foldInsertEndedOf(
+          {
+            status: 'replaced',
+            stepId: 'x',
+            fingerprint: 'fs1:x',
+            failure: { cause: 'refused', deletes },
+          },
+          refused
+        )
+      ).toEqual({
+        outcome: 'replaced',
+        asked: 'failed',
+        reason: 'refused',
+        opKind: 'valley',
+        report: null,
+        laterSteps: 4,
+      });
+    });
+
+    it('says where a cancel came, the report once the refold finished, and an Import CP’s step as `import_cp`', () => {
+      const cancelled = (during: FoldInsertPhase): FoldInsertOutcome => ({
+        status: 'cancelled',
+        by: 'user',
+        during,
+      });
+      expect(foldInsertEndedOf(cancelled('refolding'), refolding)).toEqual({
+        outcome: 'cancelled',
+        asked: 'none',
+        opKind: 'valley',
+        report: null,
+        cancelledDuring: 'refolding',
+        laterSteps: 4,
+      });
+      expect(foldInsertEndedOf(cancelled('review'), reviewed)).toMatchObject({
+        asked: 'review',
+        report: 'differs',
+        cancelledDuring: 'review',
+      });
+      expect(foldInsertEndedOf(cancelled('failed'), broke)).toMatchObject({
+        asked: 'failed',
+        reason: 'broken',
+        report: 'broken',
+        cancelledDuring: 'failed',
+      });
+      const imported = {
+        ...underWay({ kind: 'cp-jump' } as FoldOp),
+        report: null,
+        status: 'failed',
+        failure: { cause: 'refused', deletes },
+      } as FoldInsertProgress;
+      expect(foldInsertEndedOf(cancelled('failed'), imported)).toEqual({
+        outcome: 'cancelled',
+        asked: 'failed',
+        reason: 'refused',
+        opKind: 'import_cp',
+        report: null,
+        cancelledDuring: 'failed',
+        laterSteps: 4,
+      });
+    });
+
+    it('says nothing of an insert stopped before it refolded, nor of one that ended otherwise', () => {
+      expect(
+        foldInsertEndedOf(
+          { status: 'cancelled', by: 'user', during: 'refolding' },
+          FOLD_INSERT_IDLE
+        )
+      ).toBeNull();
+      for (const outcome of [
+        { status: 'blocked', code: 'insert_target_moved' },
+        { status: 'stale' },
+      ] as FoldInsertOutcome[])
+        expect(foldInsertEndedOf(outcome, refolding)).toBeNull();
+    });
+  });
+});
+
+describe('the op kind Fold events name', () => {
   it('names an op’s kind as every Fold event does: snake_case, and Import CP’s never', () => {
     expect(foldOpKindName('valley')).toBe('valley');
     expect(foldOpKindName('repeat')).toBe('repeat');
@@ -186,6 +390,11 @@ describe('fold step blocked (fold-insert-step plan, D7)', () => {
     expect(foldOpKindName('rotate-3d')).toBe('rotate_3d');
     expect(foldOpKindName('adjust-order')).toBe('adjust_order');
     expect(foldOpKindName('cp-jump')).toBeNull();
+  });
+
+  it('names the step an insert put in the same way, Import CP’s as `import_cp`', () => {
+    expect(foldInsertOpKind('rabbit-ear')).toBe('rabbit_ear');
+    expect(foldInsertOpKind('cp-jump')).toBe('import_cp');
   });
 });
 
