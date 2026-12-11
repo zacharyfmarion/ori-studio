@@ -39,6 +39,7 @@ import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { diagramStepLayerOrderLook } from './stepLayerOrderActions';
 import { refreshDiagramStep } from './stepCaptureActions';
+import { appliedViewOf } from './applyView';
 import { createPoseController, linkedFoldKey } from './poseController';
 import { poseTurnOrient } from './poseTurn';
 import { isDefaultRender } from '../actions/diagramLinkedPoseActions';
@@ -716,7 +717,9 @@ describe('another step’s view, applied through Pose (Copy view from)', () => {
     const controller = createPoseController(stepId, listener());
     const before = state().diagramHistory.past.length;
     const outcome = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
-    expect(outcome).toEqual({ status: 'discarded' });
+    // An outcome of its own, which Copy view from's row says (a Refresh's to sort out).
+    expect(outcome).toEqual({ status: 'view-refused' });
+    expect(appliedViewOf(outcome)).toBe('refused');
     expect(render(stepId)).toMatchObject({ render: { mode: 'crease-pattern' } });
     expect(state().diagramHistory.past.length).toBe(before);
     expect(bindings.runtime!.fold).not.toHaveBeenCalled();
@@ -1994,6 +1997,37 @@ describe('a step with a layer order, posed (H7)', () => {
     await controller.run({ verb: 'show-folded' });
     expect(state().diagramHistory.past.slice(entries)).toHaveLength(1);
     expect(analytics.trackLayerConstraintsNeedAttention).toHaveBeenCalledOnce();
+    controller.dispose();
+  });
+
+  it('names its one undo step for Apply when an applied view’s order cannot be drawn (D10)', async () => {
+    const stepId = await constrainedStep();
+    flatInTheFile(stepId);
+    hostEngine.resolveLayerOrder.mockImplementation(async () =>
+      fakeLayerOrderResolutions.kept('clash', inSource)
+    );
+    const controller = createPoseController(stepId, listener());
+    const entries = state().diagramHistory.past.length;
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 60,
+      foldCase: 1,
+    };
+    const outcome = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    expect(outcome).toMatchObject({ status: 'needs-attention', changed: true });
+    // The Apply's one undo step, under its own name; counted as an Apply that changed the step.
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Apply view']);
+    expect(appliedViewOf(outcome)).toBe('applied');
+    // Asked again, flagged as it was: nothing recorded, and nothing applied.
+    const again = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    expect(again).toMatchObject({ status: 'needs-attention', changed: false });
+    expect(state().diagramHistory.past.slice(entries)).toHaveLength(1);
+    expect(appliedViewOf(again)).toBe('not-applied');
     controller.dispose();
   });
 

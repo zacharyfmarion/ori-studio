@@ -126,4 +126,17 @@ describe('what an Apply came to', () => {
     expect(appliedViewOf({ status: 'failed', message: 'no' } as never)).toBe('not-applied');
     expect(appliedViewOf(null)).toBe('not-applied');
   });
+
+  it('is refused when the step cannot take the view as it is shown now, which a Refresh sorts out', () => {
+    expect(appliedViewOf({ status: 'view-refused' })).toBe('refused');
+  });
+
+  it('is applied when its layer order could not be drawn and its record was flagged anew, as one undo step', () => {
+    const attention = { reason: 'constraints', count: 2 } as never;
+    expect(appliedViewOf({ status: 'needs-attention', attention, changed: true })).toBe('applied');
+    // Flagged so already: nothing was recorded.
+    expect(appliedViewOf({ status: 'needs-attention', attention, changed: false })).toBe(
+      'not-applied'
+    );
+  });
 });

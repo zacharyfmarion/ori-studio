@@ -44,8 +44,9 @@ export type DiagramCopyViewApply =
   | { kind: 'unread'; whose: 'source' | 'target' }
   /**
    * The step open in Pose needs a Refresh first: its link is out of date, so
-   * its picture is not of what Apply would pose, or it is a Fold step's flat
-   * picture keeping no faces on the paper, which a Refresh keeps.
+   * its picture is not of what Apply would pose; its creases fold another way
+   * than when it was posed, so it refused the view; or it is a Fold step's
+   * flat picture keeping no faces on the paper, which a Refresh keeps.
    */
   | { kind: 'refresh-target' };
 

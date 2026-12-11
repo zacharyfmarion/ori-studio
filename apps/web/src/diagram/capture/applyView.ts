@@ -19,12 +19,15 @@ import {
 export const APPLY_VIEW_LABEL = 'Apply view';
 
 /**
- * What an Apply came to: the step shows the view now (`applied`); it showed
- * it already, so nothing was recorded (`same`); or nothing changed — the step
- * shown another way since, or its capture refused, stopped or failed, each
- * said as a pose's is (`not-applied`).
+ * What an Apply came to: the step shows the view now, or its layer order
+ * could not be drawn and its record is flagged anew, one undo step either way
+ * (`applied`); it showed it already, so nothing was recorded (`same`); the
+ * step cannot take the view as it is shown now, its creases folding another
+ * way than when it was posed — a Refresh's to sort out (`refused`); or
+ * nothing changed — the step shown another way since, or its capture
+ * refused, stopped or failed, each said as a pose's is (`not-applied`).
  */
-export type AppliedStepView = 'applied' | 'same' | 'not-applied';
+export type AppliedStepView = 'applied' | 'same' | 'refused' | 'not-applied';
 
 /**
  * `render` with the view `view` shows, and nothing else of `view`: in 3D the
@@ -64,6 +67,16 @@ export function withAppliedView(
 export function appliedViewOf(
   outcome: DiagramCaptureOutcome | DiagramFoldCaptureOutcome | null
 ): AppliedStepView {
-  if (outcome?.status !== 'captured') return 'not-applied';
-  return outcome.changed ? 'applied' : 'same';
+  switch (outcome?.status) {
+    case 'captured':
+      return outcome.changed ? 'applied' : 'same';
+    // Kept back (D10): the step keeps its picture, its record flagged as the Apply's undo step,
+    // said as a pose's is. Flagged so already, nothing was recorded.
+    case 'needs-attention':
+      return outcome.changed ? 'applied' : 'not-applied';
+    case 'view-refused':
+      return 'refused';
+    default:
+      return 'not-applied';
+  }
 }

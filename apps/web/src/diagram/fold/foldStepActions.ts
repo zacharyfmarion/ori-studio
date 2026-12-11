@@ -40,7 +40,12 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
 import { sameJson } from '../../lib/documentFile/values';
-import { APPLY_VIEW_LABEL, withAppliedView, type AppliedStepView } from '../capture/applyView';
+import {
+  APPLY_VIEW_LABEL,
+  appliedViewOf,
+  withAppliedView,
+  type AppliedStepView,
+} from '../capture/applyView';
 import { turnedOverFrom } from '../capture/linkedPose';
 import { storedTurnOf } from '../capture/stepTurn';
 import {
@@ -323,9 +328,10 @@ async function poseAs(
  * the step's render with that view (`carriedStepView`), of which only the
  * view is taken, onto the step as it is now (`withAppliedView`) — one undo
  * step "Apply view", never counted as a pose; the view not yet on screen, so
- * Pose waits for its picture. `same` with nothing recorded when the step
- * shows it already; `not-applied` when it is shown another way now, or its
- * capture did not land, each said as a pose's is.
+ * Pose waits for its picture. What its capture came to (`appliedViewOf`):
+ * `same`, with nothing recorded, when the step shows it already, or its
+ * capture changed nothing; `not-applied` when it is shown another way now,
+ * or its capture did not land, each said as a pose's is.
  */
 export async function applyDiagramFoldStepView(
   stepId: string,
@@ -336,10 +342,10 @@ export async function applyDiagramFoldStepView(
   const render = source ? withAppliedView(source.render, view) : null;
   if (!source || !render) return 'not-applied';
   if (sameJson(render, source.render)) return 'same';
-  const applied = await poseAs(stepId, source, render, null, current, true, undefined, {
-    label: APPLY_VIEW_LABEL,
-  });
-  return applied ? 'applied' : 'not-applied';
+  // Captured as a pose is (`poseAs`), never counted as one: `diagram view copied` is Copy view from's.
+  return appliedViewOf(
+    await captureAs(stepId, source, render, APPLY_VIEW_LABEL, undefined, current, true)
+  );
 }
 
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */

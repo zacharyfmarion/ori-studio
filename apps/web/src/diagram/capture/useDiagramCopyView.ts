@@ -150,6 +150,8 @@ export function useDiagramCopyView(
             : ((await openLinkedPoseOf(step.id)?.applyView?.(carry.render, current)) ??
               'not-applied');
         if (applied === 'same') press.found = { kind: 'same' };
+        // Its creases fold another way than when it was posed: a Refresh first.
+        if (applied === 'refused') press.found = { kind: 'refresh-target' };
         if (applied === 'applied')
           press.copied = { render: carry.render, acrossTurn: carry.cards.length > 0 };
       });

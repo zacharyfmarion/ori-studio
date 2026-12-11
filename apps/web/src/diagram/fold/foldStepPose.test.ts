@@ -328,6 +328,27 @@ describe('another step’s view, applied to a Fold step (Copy view from)', () =>
     capture.mockImplementation(async () => ({ status: 'discarded' }));
     expect(await applyDiagramFoldStepView('s', { ...FLAT, rotationDeg: 90 })).toBe('not-applied');
   });
+
+  it('is the same view, counted as nothing, when its capture changed nothing', async () => {
+    // A 3D view whose camera the capture finds the step at already: nothing recorded.
+    install(SPATIAL);
+    capture.mockImplementation(async (_stepId: string, request: { render: DiagramCpRender }) => ({
+      status: 'captured',
+      changed: false,
+      render: request.render,
+      tooDetailed: false,
+      spreadFailed: null,
+      replaced: 0,
+    }));
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'front',
+      camera: { yaw: 0.5000001, pitch: -0.6, zoom: 1, orient: SPATIAL.camera.orient },
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('same');
+    expect(capture).toHaveBeenCalledOnce();
+    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+  });
 });
 
 describe('a Fold step’s pose verbs (D17)', () => {
