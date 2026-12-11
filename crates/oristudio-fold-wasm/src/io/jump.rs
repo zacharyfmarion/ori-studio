@@ -67,8 +67,10 @@ pub fn land_after(
             field: StoredField::OrderJson,
         })?;
     let target = match parent {
-        // A held spot is the engine's to use or not: only after the flat
-        // sheet a sequence starts from (`ImportTarget::Holding`).
+        // A held spot holds its paper where the parent has it
+        // (`ImportTarget::Holding`). Only a step on the flat sheet a sequence
+        // starts from stores one; a step put in before it later (Fold Insert)
+        // leaves it after a state of its own, where it holds the same paper.
         StateRef::Flat(state) => match jump.held_at {
             Some(at) => ImportTarget::Holding {
                 after: state,

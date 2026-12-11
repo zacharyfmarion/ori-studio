@@ -179,8 +179,17 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
         ]],
         "adjust-order" => &[&["kind", "orderJson"]],
         // The new lists are written only when a step adds lines
-        // (`implementation-plans/fold-collapse-new-creases.md`).
-        "collapse" => &[&["kind", "creases", "newCreases", "newMarks", "orderJson"]],
+        // (`implementation-plans/fold-collapse-new-creases.md`), the held
+        // point by every step made since Hold still
+        // (`implementation-plans/fold-collapse-hold-still.md`).
+        "collapse" => &[&[
+            "kind",
+            "creases",
+            "newCreases",
+            "newMarks",
+            "heldAt",
+            "orderJson",
+        ]],
         "inside-reverse" | "outside-reverse" | "open-sink" | "closed-sink" | "unsink" => {
             &[ALONG_LINE, &["plane", "side"]]
         }
@@ -365,6 +374,7 @@ mod tests {
             json!({ "kind": "swivel", "via": "valley-mountain", "valley": {}, "mountain": {}, "valleyPicks": [[0.25, 0.25]] }),
             json!({ "kind": "collapse", "creases": [], "orderJson": "{}" }),
             json!({ "kind": "collapse", "creases": [], "newCreases": [], "newMarks": [], "orderJson": "{}" }),
+            json!({ "kind": "collapse", "creases": [], "heldAt": [0.2, 0.5], "orderJson": "{}" }),
         ] {
             assert_eq!(checked(op.clone()), Ok(()), "{op}");
         }

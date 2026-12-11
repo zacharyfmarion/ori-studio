@@ -241,7 +241,7 @@ fn a_stored_order_replays_to_the_same_state() {
     let parent = precreased();
     let (collapsing, state) = landed(&parent, &CollapseNamed::existing(&preliminary()));
     let stored = WitnessOrder::of_state(&state).expect("witnesses");
-    let replayed = collapse(&parent, collapsing.named(), &stored, &limits())
+    let replayed = collapse(&parent, collapsing.named(), None, &stored, &limits())
         .unwrap_or_else(|e| panic!("{e}"))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(replayed.creases(), state.creases());
@@ -431,7 +431,7 @@ fn a_valley_drawn_through_both_layers_of_a_book_folds_it_in_quarters() {
     assert_eq!(parent.crease_diff(&state).added.len(), 2);
     // A stored order replays to the same state.
     let stored = WitnessOrder::of_state(&state).expect("witnesses");
-    let replayed = collapse(&parent, collapsing.named(), &stored, &limits())
+    let replayed = collapse(&parent, collapsing.named(), None, &stored, &limits())
         .unwrap_or_else(|e| panic!("{e}"))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(replayed.creases(), state.creases());
@@ -517,7 +517,7 @@ fn new_marks_alone_land_made_at_the_collapse() {
     assert_eq!(marks[1].letter, Letter::Mountain);
     // A stored order replays to the same marks.
     let stored = WitnessOrder::of_state(&state).expect("witnesses");
-    let replayed = collapse(&parent, collapsing.named(), &stored, &limits())
+    let replayed = collapse(&parent, collapsing.named(), None, &stored, &limits())
         .unwrap_or_else(|e| panic!("{e}"))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(replayed.crease_marks(), marks);

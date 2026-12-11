@@ -13,9 +13,16 @@
 //! What holds:
 //!
 //! - the op is `{ kind: 'collapse', creases, newCreases?, newMarks?,
-//!   orderJson }`, its lists as the engine stores them and a new list left
-//!   out when empty, so a step that adds no line is spelled, byte for byte,
-//!   as before; it lands, and lands again the same from the same parent;
+//!   heldAt?, orderJson }`, its lists as the engine stores them and a new
+//!   list left out when empty, so a step that adds no line is spelled, byte
+//!   for byte, as before; it lands, and lands again the same from the same
+//!   parent;
+//! - it holds still the paper under the point it is given, or with none the
+//!   paper that keeps the most of the sheet where it was, and stores the
+//!   point (`heldAt`); the answer reports the pieces of paper that move as
+//!   one; a step from before Hold still, which stores no point, is spelled
+//!   and lands as it always did, its parent's root continued
+//!   (`implementation-plans/fold-collapse-hold-still.md`);
 //! - a pick of a held Collapse lands the same op and state as `collapse_op`
 //!   and `apply` do;
 //! - letters that do not fold flat are refused with the rule they break and
@@ -32,7 +39,7 @@ use std::collections::BTreeSet;
 use oristudio_fold::{CollapseCrease, CollapseNamed, CollapseTo};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
-use oristudio_fold_wasm::io::{Collapse, HeldMove, Imports, JumpOp, Limits};
+use oristudio_fold_wasm::io::{Collapse, HeldMove, Imports, JumpOp, Limits, OpenedHeld};
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use serde_json::{Value, json};
 
@@ -135,10 +142,25 @@ fn named(value: Value) -> CollapseNamed {
 }
 
 fn opened(imports: &mut Imports, bridge: &Bridge, state: u32, named: &CollapseNamed) -> u32 {
-    match imports.open_collapse(bridge, state, named, &Limits::default()) {
+    holding(imports, bridge, state, named, None).0
+}
+
+/// A Collapse opened holding the paper under `held` still, or with none the
+/// most paper: its handle, and what it says it holds.
+fn holding(
+    imports: &mut Imports,
+    bridge: &Bridge,
+    state: u32,
+    named: &CollapseNamed,
+    held: Option<[f64; 2]>,
+) -> (u32, OpenedHeld) {
+    match imports.open_collapse(bridge, state, named, &Limits::default(), held) {
         Ok(Outcome::Ok(opened)) => {
             assert!(opened.count.orders >= 1);
-            opened.import
+            let held = opened
+                .held
+                .unwrap_or_else(|| panic!("a Collapse says what it holds"));
+            (opened.import, held)
         }
         Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
         Err(e) => panic!("{e}"),
@@ -157,7 +179,7 @@ fn first_op(imports: &Imports, import: u32) -> Collapse {
 /// The refusal a Collapse opens with, as the wire writes it.
 fn refusal(bridge: &Bridge, state: u32, named: &CollapseNamed) -> Value {
     let mut imports = Imports::new();
-    let body = match imports.open_collapse(bridge, state, named, &Limits::default()) {
+    let body = match imports.open_collapse(bridge, state, named, &Limits::default(), None) {
         Ok(Outcome::Refused(r)) => serde_json::to_value(&r).unwrap_or_default(),
         other => panic!("{other:?}"),
     };
@@ -400,20 +422,126 @@ fn a_stored_collapse_that_adds_no_line_is_spelled_as_before() {
         parent,
         &CollapseNamed::existing(&preliminary()),
     );
-    let text =
-        serde_json::to_string(&JumpOp::Collapse(first_op(&imports, import))).unwrap_or_default();
+    let made = first_op(&imports, import);
+    // A step made now stores the point it holds, and nothing else new.
+    let text = serde_json::to_string(&JumpOp::Collapse(made.clone())).unwrap_or_default();
     let written: serde_json::Map<String, Value> =
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         written.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["creases", "heldAt", "kind", "orderJson"]
+    );
+    // A step from before Hold still stores no point: spelled as it was.
+    let before = Collapse {
+        held_at: None,
+        ..made
+    };
+    let old = serde_json::to_string(&JumpOp::Collapse(before)).unwrap_or_default();
+    let written: serde_json::Map<String, Value> =
+        serde_json::from_str(&old).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        written.keys().map(String::as_str).collect::<Vec<_>>(),
         ["creases", "kind", "orderJson"]
     );
-    // Read and written back by the stored op's own type, byte for byte.
-    let read: Collapse = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(
-        serde_json::to_string(&JumpOp::Collapse(read)).unwrap_or_default(),
-        text
+    // Each read and written back by the stored op's own type, byte for byte.
+    for text in [text, old] {
+        let read: Collapse = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            serde_json::to_string(&JumpOp::Collapse(read)).unwrap_or_default(),
+            text
+        );
+    }
+}
+
+/// Where `state` has the paper at the sheet point `p`.
+fn image(bridge: &Bridge, state: u32, p: [f64; 2]) -> [f64; 2] {
+    bridge
+        .flat_state(state)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .image_of(p)
+        .unwrap_or_else(|| panic!("no face holds {p:?}"))
+}
+
+fn near(p: [f64; 2], q: [f64; 2]) -> bool {
+    (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9
+}
+
+#[test]
+fn a_collapse_holds_still_the_paper_under_its_point_and_stores_it() {
+    let mut bridge = Bridge::new();
+    let parent = precreased(&mut bridge);
+    let named = CollapseNamed::existing(&preliminary());
+    let mut imports = Imports::new();
+    // With no point, the most paper: the eight triangles move apart and
+    // tie, so the one the parent's root is on, as before Hold still.
+    let (import, most) = holding(&mut imports, &bridge, parent, &named, None);
+    assert_eq!(most.pieces.len(), 8);
+    assert!(most.pieces.iter().all(|piece| piece.len() == 1));
+    assert_eq!(most.piece, most.root);
+    let made = first_op(&imports, import);
+    assert_eq!(made.held_at, Some(most.at));
+    let child = landed(
+        &mut bridge,
+        parent,
+        &op(json!(JumpOp::Collapse(made.clone()))),
     );
+    assert!(near(
+        image(&bridge, child, most.at),
+        image(&bridge, parent, most.at)
+    ));
+    // Stored without its point, as a step from before Hold still: the
+    // parent's root continues, which here is the same paper.
+    let before = JumpOp::Collapse(Collapse {
+        held_at: None,
+        ..made
+    });
+    let old = landed(&mut bridge, parent, &op(json!(before)));
+    assert_eq!(keys(&bridge, old), keys(&bridge, child));
+    assert!(imports.release(import));
+
+    // A point in another triangle holds that one still, and is stored.
+    let spot = most.pieces[(most.root + 1) % most.pieces.len()][0];
+    let (import, held) = holding(&mut imports, &bridge, parent, &named, Some(spot));
+    assert_eq!(held.at, spot);
+    assert_ne!(held.piece, held.root);
+    assert_eq!(held.pieces[held.piece], [spot]);
+    let made = first_op(&imports, import);
+    assert_eq!(made.held_at, Some(spot));
+    let step = op(json!(JumpOp::Collapse(made)));
+    let child = landed(&mut bridge, parent, &step);
+    assert!(near(
+        image(&bridge, child, spot),
+        image(&bridge, parent, spot)
+    ));
+    // The root's paper is not where the parent has it: the model turned.
+    let root = most.pieces[most.root][0];
+    assert!(!near(
+        image(&bridge, child, root),
+        image(&bridge, parent, root)
+    ));
+    // It lands again the same, and a pick of the held Collapse lands it.
+    let again = landed(&mut bridge, parent, &step);
+    assert_eq!(keys(&bridge, again), keys(&bridge, child));
+    match imports.pick(&mut bridge, import, &[]) {
+        Ok(Outcome::Ok(picked)) => {
+            assert!(near(
+                image(&bridge, picked.state, spot),
+                image(&bridge, parent, spot)
+            ));
+        }
+        Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
+        Err(e) => panic!("{e}"),
+    }
+    assert!(imports.release(import));
+
+    // A point off the sheet holds nothing: the most paper is not asked
+    // for, so the parent's root continues — the paper the answer names —
+    // and no point is stored.
+    let (import, off) = holding(&mut imports, &bridge, parent, &named, Some([4.0, 4.0]));
+    assert_eq!(off.piece, off.root);
+    assert_eq!(off.pieces[off.piece], most.pieces[most.root]);
+    assert_eq!(first_op(&imports, import).held_at, None);
+    assert!(imports.release(import));
 }
 
 #[test]

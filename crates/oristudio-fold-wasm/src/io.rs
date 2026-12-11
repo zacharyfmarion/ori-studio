@@ -84,6 +84,6 @@ pub use jump::land;
 pub use wire::{
     AdjustOrder, AdoptedPaper, CarriedOrders, Collapse, ComponentCount, CpFile, CpFormat, CpJump,
     CpOrigin, Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold,
-    LayerOpening, Limits, Opened, OpenedSpatial, ReorderOp, Reordered, SentFolded, SentToEdit,
-    SheetFound, StoredField, Target,
+    LayerOpening, Limits, Opened, OpenedHeld, OpenedSpatial, ReorderOp, Reordered, SentFolded,
+    SentToEdit, SheetFound, StoredField, Target,
 };

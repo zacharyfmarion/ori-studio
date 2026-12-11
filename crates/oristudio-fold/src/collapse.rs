@@ -26,11 +26,20 @@
 //! It is Import CP of a crease pattern derived in place
 //! ([`crate::import`]): the parent's own crease pattern
 //! ([`CreasePatternInput::of_state`]) with the named creases' letters
-//! changed and the new folds added, imported after the parent
-//! ([`ImportTarget::After`]), so the assignment folds flat the way an import
-//! does, its orders are an import's ‹ n of m ›, and it lands where a saved
-//! Import CP of the same pattern would land after the same parent: the view
-//! kept, the root continued.
+//! changed and the new folds added, imported after the parent, so the
+//! assignment folds flat the way an import does, its orders are an import's
+//! ‹ n of m ›, and it lands where a saved Import CP of the same pattern
+//! would land after the same parent: the view kept.
+//!
+//! **What holds still** ([`CollapseHold`],
+//! `implementation-plans/fold-collapse-hold-still.md`). A step made since
+//! Hold still stores a sheet point (`heldAt`), and the paper under it stays
+//! where the parent has it ([`ImportTarget::Holding`]): the point picked
+//! with the pin, or, by default, the point whose paper holding still leaves
+//! the most of the sheet where it was ([`HeldPoint::MostPaper`]). A point on
+//! the paper, never a face id, so a precrease put in above the step later
+//! names the same paper. A step from before stores none, and its parent's
+//! root continues ([`ImportTarget::After`]), as it always did.
 //!
 //! **What a step stores** is only what it changes — the three lists, every
 //! entry by its sheet ends, never by an id that renumbers — and the order
@@ -92,9 +101,10 @@ use thiserror::Error;
 
 use crate::complete::CompletionLimits;
 use crate::crease_marks::CreaseMark;
+use crate::import::hold::{HeldPieces, held_pieces};
 use crate::import::{
-    CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportTarget,
-    ImportedPattern,
+    CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
+    ImportTarget, ImportedPattern,
 };
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
@@ -278,6 +288,29 @@ impl From<ImportRefusal> for CollapseError {
     }
 }
 
+/// What a Collapse holds still (see the module docs).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CollapseHold {
+    /// The parent's root continues, as after any import: a step saved
+    /// before Hold still, which stores no point.
+    Root,
+    /// The paper under this sheet point stays where the parent has it: the
+    /// point picked, or the one a step stores. A point off the sheet holds
+    /// nothing, and the root continues.
+    At(Point),
+    /// The paper whose holding still leaves the most of the sheet where the
+    /// parent has it: the tool's default, whose point a step then stores
+    /// ([`Collapsing::held`]).
+    MostPaper,
+}
+
+impl CollapseHold {
+    /// A stored step's: its point, or the root for none.
+    pub fn stored(held_at: Option<Point>) -> CollapseHold {
+        held_at.map_or(CollapseHold::Root, CollapseHold::At)
+    }
+}
+
 /// A Collapse's pattern after its parent, checked up to its layer order:
 /// the import, and the lists it was asked for, as a step stores them.
 #[derive(Debug, Clone)]
@@ -288,8 +321,20 @@ pub struct Collapsing {
 
 impl Collapsing {
     /// The parent's crease pattern with `named`'s creases changed and its
-    /// new lines added, imported after it (see the module docs).
+    /// new lines added, imported after it with the parent's root continued:
+    /// a step from before Hold still ([`CollapseHold::Root`]).
     pub fn new(parent: &State, named: &CollapseNamed) -> Result<Collapsing, CollapseError> {
+        Collapsing::holding(parent, named, CollapseHold::Root)
+    }
+
+    /// The parent's crease pattern with `named`'s creases changed and its
+    /// new lines added, imported after it, holding `hold` still (see the
+    /// module docs).
+    pub fn holding(
+        parent: &State,
+        named: &CollapseNamed,
+        hold: CollapseHold,
+    ) -> Result<Collapsing, CollapseError> {
         if named.is_empty() {
             return Err(CollapseRefusal::Empty.into());
         }
@@ -316,7 +361,18 @@ impl Collapsing {
                 kind: folded(c.to),
             }));
         check_vertices(parent, &input)?;
-        let mut pattern = ImportedPattern::new(&input, ImportTarget::After(parent))?;
+        let target = match hold {
+            CollapseHold::Root => ImportTarget::After(parent),
+            CollapseHold::At(p) => ImportTarget::Holding {
+                after: parent,
+                held: HeldPoint::Sheet(p),
+            },
+            CollapseHold::MostPaper => ImportTarget::Holding {
+                after: parent,
+                held: HeldPoint::MostPaper,
+            },
+        };
+        let mut pattern = ImportedPattern::new(&input, target)?;
         let step = parent.step() + 1;
         // A new fold lies along no crease of the parent's, so it is this
         // step's, as a crease it changed is.
@@ -348,6 +404,23 @@ impl Collapsing {
     /// The import the pattern is: its summary, its orders, its states.
     pub fn pattern(&self) -> &ImportedPattern {
         &self.pattern
+    }
+
+    /// The sheet point whose paper holds still, as a step stores it
+    /// (`heldAt`): the one asked for, or the one the most paper chose. None
+    /// with the root continued: [`CollapseHold::Root`], a point off the
+    /// sheet, or the most paper asked of letters that do not fold.
+    pub fn held(&self) -> Option<Point> {
+        self.pattern.held()
+    }
+
+    /// The paper that moves as one, piece by piece, against `parent` — the
+    /// state the Collapse was made after — with the piece held still and the
+    /// piece the parent's root is on ([`HeldPieces`]): what the tool lights
+    /// while the pin is pressed. None when either is in no piece.
+    pub fn pieces(&self, parent: &State) -> Option<HeldPieces> {
+        let unordered = self.pattern.unordered();
+        held_pieces(parent, unordered.parts(), &unordered.geometry().isometries)
     }
 
     /// The lists as a step stores them: each merged where one entry
@@ -382,14 +455,17 @@ impl Collapsing {
     }
 }
 
-/// The state a stored Collapse lands after `parent`.
+/// The state a stored Collapse lands after `parent`, holding still the
+/// paper under the point it stores (`held_at`), or with the parent's root
+/// continued for a step that stores none.
 pub fn collapse(
     parent: &State,
     named: &CollapseNamed,
+    held_at: Option<Point>,
     stored: &WitnessOrder,
     limits: &CompletionLimits,
 ) -> Result<Result<State, Broken>, CollapseError> {
-    Ok(Collapsing::new(parent, named)?.replay(stored, limits))
+    Ok(Collapsing::holding(parent, named, CollapseHold::stored(held_at))?.replay(stored, limits))
 }
 
 // ---------------------------------------------------------------------------

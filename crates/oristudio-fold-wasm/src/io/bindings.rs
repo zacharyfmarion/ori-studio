@@ -71,7 +71,11 @@
 //!       op: { kind: 'adjust-order'; orderJson: string } }>;
 //!   /** Collapse: the held state's own crease pattern with these stretches
 //!    *  changed and these lines added, imported after it and held as an
-//!    *  import is. Every list is given, empty or not. */
+//!    *  import is. Every list is given, empty or not. The paper under
+//!    *  `held`, a sheet point, holds still; with none, the paper that keeps
+//!    *  the most of the sheet where it was. The answer's `held` says which,
+//!    *  and the pieces of paper that move as one, each as a sheet point in
+//!    *  each of its faces. */
 //!   collapse_open(state: number,
 //!     named: {
 //!       creases: { a: [number, number]; b: [number, number];
@@ -80,13 +84,16 @@
 //!         to: 'mountain' | 'valley' }[];
 //!       newMarks: { a: [number, number]; b: [number, number];
 //!         letter: 'mountain' | 'valley' }[] },
-//!     limits?: ImportLimits): Outcome<ImportOpened>;
+//!     limits?: ImportLimits,
+//!     held?: [number, number] | null): Outcome<ImportOpened & { held?: {
+//!       at: [number, number]; pieces: [number, number][][];
+//!       piece: number; root: number } }>;
 //!   /** Collapse: the `collapse` op one listed order per component lands,
 //!    *  as its step stores it, a new list left out when empty; nothing
 //!    *  lands. */
 //!   collapse_op(import: number, choice: Uint32Array):
 //!     Outcome<{ op: { kind: 'collapse'; creases: …; newCreases?: …;
-//!       newMarks?: …; orderJson: string } }>;
+//!       newMarks?: …; heldAt?: [number, number]; orderJson: string } }>;
 //!   /** Let imports go; how many were held. */
 //!   release_imports(imports: Uint32Array): number;
 //!   live_imports(): number;
@@ -306,18 +313,23 @@ impl FoldEngine {
     /// changed and its new lines added (`{ creases, newCreases, newMarks }`,
     /// sheet points, every list given), imported after it and its order
     /// completed within `limits`, which may be `undefined` or `null`; held
-    /// under an import's handle.
+    /// under an import's handle. The paper under `held`, a sheet point or
+    /// `undefined` or `null`, holds still; with none, the paper that keeps
+    /// the most of the sheet where it was. Last, so a caller from before it
+    /// holds the most paper.
     pub fn collapse_open(
         &mut self,
         state: u32,
         named: JsValue,
         limits: JsValue,
+        held: JsValue,
     ) -> Result<JsValue, JsValue> {
         let named: oristudio_fold::CollapseNamed = parse("named", named)?;
         let limits: Limits = optional("limits", limits)?;
+        let held: Option<[f64; 2]> = optional("held", held)?;
         let opened = self
             .imports
-            .open_collapse(&self.inner, state, &named, &limits)
+            .open_collapse(&self.inner, state, &named, &limits, held)
             .map_err(thrown)?;
         to_js_value(&opened)
     }

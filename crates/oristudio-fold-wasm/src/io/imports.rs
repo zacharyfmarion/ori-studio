@@ -55,9 +55,9 @@ use oristudio_fold::complete::{Completions, Deadline};
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource, ViewSide};
 use oristudio_fold::{
-    Check, ChoiceCount, CollapseNamed, Collapsing, CompletionRefusal, CompletionSession,
-    CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind, ImportRefusal,
-    ImportTarget, Imported, ImportedPattern, Sheet, StartSide, State,
+    Check, ChoiceCount, CollapseHold, CollapseNamed, Collapsing, CompletionRefusal,
+    CompletionSession, CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind,
+    ImportRefusal, ImportTarget, Imported, ImportedPattern, Sheet, StartSide, State,
 };
 use oristudio_geometry::convex;
 use oristudio_layer_order::LayerOrder;
@@ -67,7 +67,7 @@ use super::kernel::{carried_orders, cp_json, input_of_cp_json, load, model_of_cp
 use super::wire::{
     AdoptedPaper, CheckWireLimits, Checked, Collapse, ComponentCount, CpFile, CpJump, CpOrigin,
     HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold, LayerOpening, Limits, Opened,
-    OpenedSpatial, SessionOpened, SheetFound, Target,
+    OpenedHeld, OpenedSpatial, SessionOpened, SheetFound, Target,
 };
 use crate::bridge::Bridge;
 use crate::wire::{Choices, Op, Outcome, Paper, PaperSide};
@@ -219,8 +219,16 @@ fn other_side(side: ViewSide) -> ViewSide {
 /// them (a `collapse`, [`super::collapse`]).
 #[derive(Debug)]
 enum Source {
-    File { cp_json: String, origin: CpOrigin },
-    Collapse { named: CollapseNamed },
+    File {
+        cp_json: String,
+        origin: CpOrigin,
+    },
+    /// A Collapse: the lists as its step stores them, and the point whose
+    /// paper it holds still (`heldAt`), when one is.
+    Collapse {
+        named: CollapseNamed,
+        held_at: Option<[f64; 2]>,
+    },
 }
 
 impl Source {
@@ -250,11 +258,12 @@ impl Source {
                 };
                 (Op::CpJump(jump.clone()), JumpOp::CpJump(jump))
             }
-            Source::Collapse { named } => {
+            Source::Collapse { named, held_at } => {
                 let collapse = Collapse {
                     creases: named.creases.clone(),
                     new_creases: named.new_creases.clone(),
                     new_marks: named.new_marks.clone(),
+                    held_at: *held_at,
                     order_json,
                 };
                 (Op::Collapse(collapse.clone()), JumpOp::Collapse(collapse))
@@ -429,6 +438,7 @@ impl Imports {
                     components: Vec::new(),
                     nodes: 0,
                     spatial: Some(spatial),
+                    held: None,
                 }
             }
         }))
@@ -438,22 +448,28 @@ impl Imports {
     /// `implementation-plans/fold-collapse-new-creases.md`): the held state's
     /// own crease pattern with `named`'s creases changed and its new lines
     /// added, imported after it and its order completed within `limits`,
-    /// held as an import is. Its picks land `collapse` steps, which store the
-    /// lists and the order and nothing else ([`super::collapse`]).
+    /// held as an import is. The paper under `held` holds still, or with
+    /// none the paper that keeps the most of the sheet where it was
+    /// (`implementation-plans/fold-collapse-hold-still.md`); the answer says
+    /// which, and the pieces of paper that move as one. Its picks land
+    /// `collapse` steps, which store the lists, the point held and the order
+    /// ([`super::collapse`]).
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
         state: u32,
         named: &CollapseNamed,
         limits: &Limits,
+        held: Option<[f64; 2]>,
     ) -> Result<Outcome<Opened>, IoCallError> {
         // A Collapse changes a flat state's own creases (plan D6).
         let parent = match bridge.flat_parent(state, "collapse")? {
             Ok(parent) => parent,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
+        let hold = held.map_or(CollapseHold::MostPaper, CollapseHold::At);
         let opened = (|| -> Result<_, IoRefusal> {
-            let collapsing = Collapsing::new(parent, named)?;
+            let collapsing = Collapsing::holding(parent, named, hold)?;
             let completions = collapsing.pattern().complete(&limits.completion())?;
             Ok((collapsing, completions))
         })();
@@ -461,16 +477,32 @@ impl Imports {
             Ok(opened) => opened,
             Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
         };
+        let held_at = collapsing.held();
+        let reported = collapsing.pieces(parent).and_then(|pieces| {
+            // With no point held, the parent's root continues: its paper.
+            let at = held_at.or_else(|| parent.face_witness(parent.root()))?;
+            Some(OpenedHeld {
+                at,
+                pieces: pieces.pieces,
+                piece: pieces.held,
+                root: pieces.root,
+            })
+        });
         let source = Source::Collapse {
             named: collapsing.named().clone(),
+            held_at,
         };
-        Ok(Outcome::Ok(self.hold_opened(
+        let opened = self.hold_opened(
             Placed::After(state, None),
             source,
             collapsing.pattern().clone(),
             completions,
             limits,
-        )))
+        );
+        Ok(Outcome::Ok(Opened {
+            held: reported,
+            ..opened
+        }))
     }
 
     /// The op that lands the order `choice` picks of a held Collapse, as its
@@ -555,6 +587,7 @@ impl Imports {
             components,
             nodes,
             spatial: None,
+            held: None,
         }
     }
 
@@ -594,6 +627,7 @@ impl Imports {
                 })
                 .collect(),
             spatial: None,
+            held: None,
         };
         held.completions = completions;
         held.limits = *limits;
@@ -1103,13 +1137,23 @@ pub(crate) fn import_any(
 }
 
 /// The engine's target for an import after `state` holding the spot `held`
-/// names, if it names one on the paper ([`held_in_input`]).
+/// names, if it names one on the paper ([`held_in_input`]) and `state` is
+/// the flat sheet a sequence starts from (step 0). Edit's spot is for the
+/// first step ([`Target`]): after a fold the model continues from it, as
+/// every import after a step does
+/// (`implementation-plans/fold-collapse-hold-still.md`, D5). A step stores
+/// the point it held, and its replays hold it wherever the step lands
+/// ([`super::jump::land_after`]).
 fn holding<'a>(
     input: &CreasePatternInput,
     state: &'a State,
     held: Option<[f64; 2]>,
 ) -> ImportTarget<'a> {
-    match held.and_then(|held| held_in_input(input, held)) {
+    let first_step = state.step() == 0;
+    match held
+        .filter(|_| first_step)
+        .and_then(|held| held_in_input(input, held))
+    {
         Some(at) => ImportTarget::Holding {
             after: state,
             held: HeldPoint::Input(at),
