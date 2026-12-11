@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "Nächste Diagrammänderung wiederherstellen",
     "redoNextFoldEdit": "Nächste Änderung an der Faltfolge wiederherstellen",
     "redoNextTreeEdit": "Nächste Baumbearbeitung wiederholen",
+    "redoToolEdit": "Nächste Änderung mit dem aktiven Werkzeug wiederherstellen",
     "references": "Referenzen",
     "relieveAllStrain": "Gesamte Dehnung ausgleichen",
     "relieveStrain": "Dehnung ausgleichen",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "Letzte Faltmuster-Bearbeitung rückgängig machen",
     "undoLastDiagramEdit": "Letzte Diagrammänderung rückgängig machen",
     "undoLastFoldEdit": "Letzte Änderung an der Faltfolge rückgängig machen",
-    "undoLastTreeEdit": "Letzte Baumbearbeitung rückgängig machen"
+    "undoLastTreeEdit": "Letzte Baumbearbeitung rückgängig machen",
+    "undoToolEdit": "Letzte Änderung mit dem aktiven Werkzeug rückgängig machen"
   },
   "close": "Schließen",
   "colorField": {

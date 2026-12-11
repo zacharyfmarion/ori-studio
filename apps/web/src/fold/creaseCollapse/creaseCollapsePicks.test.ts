@@ -329,4 +329,40 @@ describe('Collapse’s orders and refusals', () => {
       collapseProblem(refused({ code: 'collapse_crease_missing', point: [0, 1] })).problem
     ).toBe('other');
   });
+
+  it('tell an end of a new crease inside the paper from an end of a crease the paper has', () => {
+    const refused = (refusal: Record<string, unknown>) =>
+      ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
+    const ends = refused({ code: 'collapse_not_flat_at_vertex', rule: 'ends', point: [0.3, 0.5] });
+    const newEnds: [number, number][] = [
+      [0, 0.5],
+      [0.30000001, 0.5],
+    ];
+    expect(collapseProblem(ends, newEnds)).toEqual({ problem: 'new-ends', points: [[0.3, 0.5]] });
+    expect(collapseProblem(ends, [[0.4, 0.5]]).problem).toBe('ends');
+    expect(collapseProblem(ends).problem).toBe('ends');
+    // A T, where a crease meets a fold from one side, breaks Maekawa: the paper's vertex wording.
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_not_flat_at_vertex', rule: 'maekawa', point: [0.5, 0.5] }),
+        [[0.5, 0.5]]
+      ).problem
+    ).toBe('vertex');
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_new_line_on_line', list: 'newCreases', index: 0, point: [0, 0] })
+      ).problem
+    ).toBe('on-line');
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_crease_twice', list: 'newMarks', index: 1, point: [0, 0] })
+      ).problem
+    ).toBe('twice');
+    // Twice among the creases the paper has: the creases asked for are not the paper's.
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_crease_twice', list: 'creases', index: 1, point: [0, 0] })
+      ).problem
+    ).toBe('other');
+  });
 });

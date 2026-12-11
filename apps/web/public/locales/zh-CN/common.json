@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "重做下一次图解编辑",
     "redoNextFoldEdit": "重做折叠序列的下一次更改",
     "redoNextTreeEdit": "重做下一步树编辑",
+    "redoToolEdit": "重做用当前工具所做的下一步更改",
     "references": "参考",
     "relieveAllStrain": "缓解所有张力",
     "relieveStrain": "缓解张力",
@@ -316,7 +317,8 @@
     "undoLastCpEdit": "撤销上一步折痕图编辑",
     "undoLastDiagramEdit": "撤销上一次图解编辑",
     "undoLastFoldEdit": "撤销折叠序列的上一次更改",
-    "undoLastTreeEdit": "撤销上一步树编辑"
+    "undoLastTreeEdit": "撤销上一步树编辑",
+    "undoToolEdit": "撤销用当前工具所做的上一步更改"
   },
   "close": "关闭",
   "colorField": {

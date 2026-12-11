@@ -20,6 +20,7 @@ import { createMenuActionHandler, handleMenuAction, isMenuActionId } from './men
 import { registerCanvasSessionEnder } from '../cp-workspace/canvasObjects/canvasSessions';
 import { registerModalHistory } from '../keyboard/dialogShortcuts';
 import { handleAppKeyDown } from '../lib/appKeyboard';
+import { registerToolHistory } from '../workspaces/toolHistory';
 
 const analyticsMocks = vi.hoisted(() => ({ trackCountedUse: vi.fn() }));
 vi.mock('../analytics', async (importOriginal) => ({
@@ -394,6 +395,48 @@ describe('menu actions', () => {
     }
     // Ended before the undo ran (no undo call yet), and again before the redo.
     expect(reasons).toEqual(['history:0', 'history:1']);
+  });
+
+  it('lets a tool holding work of its own take Undo and Redo first, before any canvas session ends', async () => {
+    // Fold's Collapse steps back through its clicks and lines: the document's
+    // undo would change the step that work was done on, and drop it.
+    const deps = createDeps();
+    deps.workspace.activeEditingContext = 'fold';
+    const handle = createMenuActionHandler(deps);
+    const ran: string[] = [];
+    let answer: 'run' | 'hold' | 'pass' = 'run';
+    const ended: string[] = [];
+    const unregisterEnder = registerCanvasSessionEnder((reason) => ended.push(reason));
+    const unregister = registerToolHistory('fold', {
+      answer: () => answer,
+      run: (verb) => ran.push(verb),
+    });
+    try {
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      await expect(handle('edit.redo')).resolves.toBe(true);
+      expect(ran).toEqual(['undo', 'redo']);
+      // Held: neither the tool's step nor the document's runs.
+      answer = 'hold';
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      expect(ran).toEqual(['undo', 'redo']);
+      expect(deps.workspace.undo).not.toHaveBeenCalled();
+      expect(deps.workspace.redo).not.toHaveBeenCalled();
+      expect(ended).toEqual([]);
+      // Once it passes, Undo is the document's, as it always was.
+      answer = 'pass';
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      expect(deps.workspace.undo).toHaveBeenCalledOnce();
+      expect(ended).toEqual(['history']);
+      // Another workspace's Undo never asks Fold's tool.
+      answer = 'run';
+      deps.workspace.activeEditingContext = 'diagram';
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      expect(ran).toEqual(['undo', 'redo']);
+      expect(deps.workspace.undo).toHaveBeenCalledTimes(2);
+    } finally {
+      unregister();
+      unregisterEnder();
+    }
   });
 
   it('dispatches edit commands through workspace actions', async () => {

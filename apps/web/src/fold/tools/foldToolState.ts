@@ -21,7 +21,21 @@ import { sameTurnRotation, type TurnRotation } from '../../lib/steps/turn';
 import type { OristudioCpRatioExpression } from '../../lib/oristudioCpToolSettings';
 import { ratioExpressionFromHalves } from '../../lib/oristudioCpToolSettings';
 import type { FoldPick, FoldPointPick } from '../canvas/foldPicking';
+import {
+  FOLD_COLLAPSE_NO_HISTORY,
+  FOLD_COLLAPSE_UNUSED,
+  collapseEdited,
+  collapseRedone,
+  collapseUndone,
+  type FoldCollapseEdit,
+  type FoldCollapseHistory,
+  type FoldCollapseMode,
+  type FoldCollapseStart,
+  type FoldCollapseUse,
+} from '../creaseCollapse/creaseCollapseHistory';
+import type { FoldCollapseLineRefusal } from '../creaseCollapse/creaseCollapseNewCrease';
 import type { FoldCollapsePick } from '../creaseCollapse/creaseCollapsePicks';
+import type { FoldCollapseNewLine } from '../creaseCollapse/creaseCollapseStretches';
 import {
   FOLD_MARK_MAX_PARTS,
   type FoldChoices,
@@ -375,8 +389,22 @@ export interface FoldToolState {
   // Collapse's (`fold/creaseCollapse`).
   /** The letter a click sets a crease to: kept from one Collapse to the next. */
   collapseTo: FoldCollapseTo;
+  /** Whether a click sets a crease the paper has or draws a new one: kept from one Collapse to the next. */
+  collapseMode: FoldCollapseMode;
+  /** Crease through all layers: kept from one Collapse to the next. */
+  collapseThroughAll: boolean;
   /** The creases set so far, on the step on screen; let go as every pick is. */
   collapsePicks: readonly FoldCollapsePick[];
+  /** The new lines drawn so far, on the sheet; let go with the picks. */
+  collapseLines: readonly FoldCollapseNewLine[];
+  /** A new line's start, while its end is placed; null for none. */
+  collapseStart: FoldCollapseStart | null;
+  /** Collapse's own Undo and Redo (`creaseCollapseHistory`): each click or line that changed what it holds. */
+  collapseHistory: FoldCollapseHistory;
+  /** Why the last line drawn was refused, until the next click, line or setting; null for none. */
+  collapseRefused: FoldCollapseLineRefusal | null;
+  /** How what Collapse holds was made, for analytics: Crease through all layers, and the panes drawn on. */
+  collapseUse: FoldCollapseUse;
 }
 
 /** A line a construction took: as a step stores it, and on the folded pane. */
@@ -443,8 +471,30 @@ export const FOLD_TOOL_INITIAL: FoldToolState = {
   repeatIndividual: false,
   rebuild: null,
   collapseTo: 'valley',
+  collapseMode: 'existing',
+  collapseThroughAll: false,
   collapsePicks: [],
+  collapseLines: [],
+  collapseStart: null,
+  collapseHistory: FOLD_COLLAPSE_NO_HISTORY,
+  collapseRefused: null,
+  collapseUse: FOLD_COLLAPSE_UNUSED,
 };
+
+/** Everything Collapse holds let go, its history with it: the mode, the toggle and the letter stay. */
+const COLLAPSE_LET_GO = {
+  collapsePicks: [],
+  collapseLines: [],
+  collapseStart: null,
+  collapseHistory: FOLD_COLLAPSE_NO_HISTORY,
+  collapseRefused: null,
+  collapseUse: FOLD_COLLAPSE_UNUSED,
+} satisfies Partial<FoldToolState>;
+
+/** What Collapse holds, as an edit brings it back (`creaseCollapseHistory`). */
+function collapseHeld(state: FoldToolState): FoldCollapseEdit {
+  return { picks: state.collapsePicks, lines: state.collapseLines, use: state.collapseUse };
+}
 
 /**
  * What a new locate starts from: the tool, the line mode, the extent and the
@@ -470,7 +520,7 @@ function located({ chosenLetter, ...state }: FoldToolState): FoldToolState {
     hoveredFlap: null,
     hoveredLayer: null,
     compound: FOLD_COMPOUND_CHOICES_INITIAL,
-    collapsePicks: [],
+    ...COLLAPSE_LET_GO,
   };
 }
 
@@ -574,7 +624,9 @@ export function swivelMeetingLine(
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
   // The letter a fold that stands gives back asks for nothing until it is in hand, and
-  // the line a retake replaced asks for nothing at all.
+  // the line a retake replaced asks for nothing at all. A Collapse asks for its creases
+  // set and lines drawn alone: how they are made, a start placed and its history ask
+  // for nothing.
   const {
     hoveredFlap: _hovered,
     hoveredLayer: _hoveredLayer,
@@ -582,6 +634,12 @@ export function foldToolInputKey(state: FoldToolState): string {
     angleInput: _input,
     chosenLetter: _chosen,
     retakeOf: _retakeOf,
+    collapseMode: _collapseMode,
+    collapseThroughAll: _collapseThroughAll,
+    collapseStart: _collapseStart,
+    collapseHistory: _collapseHistory,
+    collapseRefused: _collapseRefused,
+    collapseUse: _collapseUse,
     rebuild,
     ...input
   } = state;
@@ -671,6 +729,8 @@ export function hasToolInput(state: FoldToolState): boolean {
   return (
     state.picks.length > 0 ||
     state.collapsePicks.length > 0 ||
+    state.collapseLines.length > 0 ||
+    state.collapseStart !== null ||
     state.extentPicks.length > 0 ||
     state.override !== null ||
     state.takenLine !== undefined ||
@@ -874,8 +934,33 @@ export interface FoldTools {
   // Collapse's (`fold/creaseCollapse`).
   /** Set creases to this letter with the next clicks. */
   setCollapseTo(to: FoldCollapseTo): void;
-  /** The creases set, as a click leaves them (`clickPiece`). */
+  /**
+   * The creases set, as the paper's pieces leave them (`picksOn`): not an
+   * edit, so nothing for Undo. A click's or a line's change is `editCollapse`.
+   */
   setCollapsePicks(picks: readonly FoldCollapsePick[]): void;
+  /** Set creases the paper has, or draw new ones: a start placed is let go. */
+  setCollapseMode(mode: FoldCollapseMode): void;
+  /** Crease through all layers, or not. */
+  setCollapseThroughAll(throughAll: boolean): void;
+  /** Place a new line's start; null lets go of it. */
+  placeCollapseStart(start: FoldCollapseStart | null): void;
+  /**
+   * What a click or a line leaves Collapse holding: one step of its own
+   * history, the start let go. Nothing when it changes nothing.
+   */
+  editCollapse(next: FoldCollapseEdit): void;
+  /** A line drawn and refused: why, until the next click, line or setting. The start is let go. */
+  refuseCollapseLine(reason: FoldCollapseLineRefusal): void;
+  /**
+   * Let go of every crease set and line drawn, as one step Undo brings back:
+   * Escape's rung. Whether there was anything to let go.
+   */
+  clearCollapse(): boolean;
+  /** Collapse's own Undo: a start placed first, then its edits. Whether there was a step. */
+  undoCollapse(): boolean;
+  /** Collapse's own Redo. Whether there was a step. */
+  redoCollapse(): boolean;
 }
 
 /**
@@ -1010,10 +1095,20 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     },
 
     setFreeLineSnap(freeLineSnap) {
-      set((state) => (state.freeLineSnap === freeLineSnap ? state : { ...state, freeLineSnap }));
+      set((state) =>
+        state.freeLineSnap === freeLineSnap
+          ? state
+          : { ...state, freeLineSnap, collapseRefused: null }
+      );
     },
 
     selectLineMode(lineMode, line) {
+      // Collapse's modes are Fold's Free line and Existing crease keys, as
+      // Repeat's axis is drawn in a line mode: Collapse stays in hand.
+      if (store.getState().tool === 'collapse' && (lineMode === 'free' || lineMode === 'crease')) {
+        api.setCollapseMode(lineMode === 'free' ? 'new' : 'existing');
+        return;
+      }
       if (line !== 'first' && pleatDrawingValley(store.getState())) {
         api.setSecondLineMode(lineMode);
         return;
@@ -1108,7 +1203,10 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         state.seed.scope !== 'top' ||
         state.swapped ||
         state.angle !== null ||
-        state.chosenLetter !== undefined
+        state.chosenLetter !== undefined ||
+        state.collapseHistory.undo.length > 0 ||
+        state.collapseHistory.redo.length > 0 ||
+        state.collapseRefused !== null
           ? restart(state)
           : state
       );
@@ -1533,13 +1631,111 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       set((state) => (state.rebuild === null ? state : { ...state, rebuild: null }));
     },
 
-    // Collapse's.
+    // Collapse's. A setting changed takes back a line's refusal: it was the last line's.
     setCollapseTo(collapseTo) {
-      set((state) => (state.collapseTo === collapseTo ? state : { ...state, collapseTo }));
+      set((state) =>
+        state.collapseTo === collapseTo ? state : { ...state, collapseTo, collapseRefused: null }
+      );
     },
 
     setCollapsePicks(collapsePicks) {
       set((state) => (state.collapsePicks === collapsePicks ? state : { ...state, collapsePicks }));
+    },
+
+    setCollapseMode(collapseMode) {
+      set((state) =>
+        state.collapseMode === collapseMode
+          ? state
+          : { ...state, collapseMode, collapseStart: null, collapseRefused: null }
+      );
+    },
+
+    setCollapseThroughAll(collapseThroughAll) {
+      set((state) =>
+        state.collapseThroughAll === collapseThroughAll
+          ? state
+          : { ...state, collapseThroughAll, collapseRefused: null }
+      );
+    },
+
+    placeCollapseStart(collapseStart) {
+      set((state) =>
+        state.collapseStart === collapseStart && state.collapseRefused === null
+          ? state
+          : { ...state, collapseStart, collapseRefused: null }
+      );
+    },
+
+    editCollapse(next) {
+      set((state) => {
+        const before = collapseHeld(state);
+        if (next.picks === before.picks && next.lines === before.lines && next.use === before.use) {
+          return state.collapseStart === null && state.collapseRefused === null
+            ? state
+            : { ...state, collapseStart: null, collapseRefused: null };
+        }
+        return {
+          ...state,
+          collapsePicks: next.picks,
+          collapseLines: next.lines,
+          collapseUse: next.use,
+          collapseStart: null,
+          collapseRefused: null,
+          collapseHistory: collapseEdited(state.collapseHistory, before),
+        };
+      });
+    },
+
+    refuseCollapseLine(collapseRefused) {
+      set((state) => ({ ...state, collapseRefused, collapseStart: null }));
+    },
+
+    clearCollapse() {
+      const state = store.getState();
+      if (state.collapsePicks.length === 0 && state.collapseLines.length === 0) return false;
+      api.editCollapse({ picks: [], lines: [], use: FOLD_COLLAPSE_UNUSED });
+      return true;
+    },
+
+    undoCollapse() {
+      const state = store.getState();
+      if (state.collapseStart !== null) {
+        store.setState({ ...state, collapseStart: null, collapseRefused: null }, true);
+        return true;
+      }
+      const undone = collapseUndone(state.collapseHistory, collapseHeld(state));
+      if (!undone) return false;
+      store.setState(
+        {
+          ...state,
+          collapsePicks: undone.edit.picks,
+          collapseLines: undone.edit.lines,
+          collapseUse: undone.edit.use,
+          collapseRefused: null,
+          collapseHistory: undone.history,
+        },
+        true
+      );
+      return true;
+    },
+
+    redoCollapse() {
+      const state = store.getState();
+      const redone = collapseRedone(state.collapseHistory, collapseHeld(state));
+      if (!redone) return false;
+      store.setState(
+        {
+          ...state,
+          collapsePicks: redone.edit.picks,
+          collapseLines: redone.edit.lines,
+          collapseUse: redone.edit.use,
+          collapseStart: null,
+          collapseRefused: null,
+          collapseHistory: redone.history,
+        },
+        true
+      );
+      return true;
     },
   };
   return api;

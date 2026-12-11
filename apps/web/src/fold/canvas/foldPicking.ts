@@ -207,6 +207,12 @@ export interface FoldCollapseHit {
   frontUp: boolean;
   /** Where the pane draws what the click sets, in the pane's frame: the hover lights these. */
   lit: readonly (readonly [Point, Point])[];
+  /**
+   * With Crease through all layers on: the pieces lying on it in the other
+   * layers, which the click sets too, each by its index and whether it faces
+   * the other way (`collapsePiecesLyingOn`). None when absent.
+   */
+  lying?: readonly { piece: number; flip: boolean }[];
 }
 
 /**
