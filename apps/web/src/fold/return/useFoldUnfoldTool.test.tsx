@@ -41,7 +41,7 @@ const landed = (id: number): FoldSessionNode => ({
   status: 'ok',
   state: { generation: 1, id },
   fingerprint: `fs1:${id}`,
-  path: `path-${id}`,
+  path: `fh1:${id}`,
 });
 
 /** Steps a, b and c, the reader on `cursor`. */
@@ -72,12 +72,12 @@ const unfoldFrom = (cursor: 'b' | 'c'): FoldReturnOp =>
     ? {
         kind: 'unfold-to',
         target: 'a',
-        source: { path: 'path-3', state: 'fs1:3', targetState: 'fs1:2' },
+        source: { path: 'fh1:3', state: 'fs1:3', targetState: 'fs1:2' },
       }
     : {
         kind: 'unfold-to',
         target: 'b',
-        source: { path: 'path-4', state: 'fs1:4', targetState: 'fs1:3' },
+        source: { path: 'fh1:4', state: 'fs1:4', targetState: 'fs1:3' },
       };
 
 const INSERTED: FoldInsertOutcome = {
