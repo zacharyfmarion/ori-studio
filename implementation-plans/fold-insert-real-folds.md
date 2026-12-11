@@ -252,15 +252,13 @@ oracle wherever it can be asked.
      it on the root's paper.
    - **Made on X's paper**: where the frame at the anchor is not the frame on
      the root's paper (for a fold: the anchor lies on X's flap), S differs,
-     `made_on_moved_paper`, as R2 recommends. If R2 says follow the flap, S
-     is judged with G read at its anchor instead. A whole model moved has one
-     frame, so this never fires there.
+     `made_on_moved_paper` (R2). A whole model moved has one frame, so this
+     never fires there.
    - **Material**: each piece S moved before must land at G ∘ M ∘ G⁻¹ applied
      to where it lies now, M being its old motion (old result pose ∘ old
      parent pose⁻¹).
      - With G the identity this says every piece moves as it moved before,
-       so X's flap is carried with its hinge (R1; if R1 says no, X's flap
-       keeps today's per-piece frame).
+       so X's flap is carried with its hinge (R1).
      - With one frame for the whole model, it is today's test.
      - Extra paper and creases are read as today
        (`repeatVerification.ts:255-261`, `:284`).
@@ -323,9 +321,9 @@ D8 stands, with lane K's word for the op ("this fold",
 4. The Step pane says, before the commit, which later Unfold to step undoes
    the fold, which later Repeat will repeat it (D4), and at which Import CP it
    stops.
-5. As decided: Insert anyway keeps the listed steps as they now fold (R3);
-   the window checks while the fold is a preview (R5); Send Step to Diagram
-   puts the inserted step in order (R6).
+5. Pending: what Insert anyway does to the steps the review listed (R3), and
+   whether Send Step to Diagram puts the inserted step in order in this PR
+   (R6). The window does not check the later steps during the preview (R5).
 
 ### Words
 
@@ -364,24 +362,23 @@ K's word for it; "this fold" stands for it here. Lane O picks the keys.
 | A fold left short of flat | Later steps that need flat paper break: "Insertion failed". Not made to succeed here. |
 | A compound fold, Collapse or Import CP as X, or X on a 3D parent | The same walk. Wasm tests on fixtures; unmeasured on the corpus. |
 | Turn over or Rotate part way (D8) | Unchanged here. X moves no paper, so today's test runs, and it has no view check (`repeatVerification.ts:269-272`): a later step whose only change is a turned picture counts as the same. A question for lane K, not this plan. |
-| A later step over 2,400 crease segments | Unchecked: silent as today, or named in the review (R4). |
+| A later step over 2,400 crease segments | Unchecked, and named in the review (R4). |
 | Several folds to insert | One at a time (D5). |
 
-## Decisions (pending)
+## Decisions
 
-None of these is decided. Each is to be asked of Zach, one at a time, in this
-order.
+Taken by the lead from the plan writer's recommendations on 2026-12-11,
+under Zach's standing rule (go with the recommendations unless a large fork).
+Each is what his request means, or the cautious side of a call that Insert
+anyway still leaves open to him:
 
-- **R1. Should a later step that carries the new fold's flap, along with the
-  paper it hangs from, count as folding as it did?** (pending)
-  - Recommendation: yes.
+- **R1. A later step that carries the new fold's flap, along with the paper
+  it hangs from, folds as it did.**
   - Why: it is the same move, and commutation agrees on all 54 measured
-    steps. Without it, any later fold that carries the flap along (a fold in
+    steps. Otherwise any later fold that carries the flap along (a fold in
     half, say) opens the review though it folds as it did.
 - **R2. A later step made on the flap the new fold moved (its line or anchor
-  on the flap): should it count as folding differently, or be judged in the
-  flap's frame, following the flap?** (pending)
-  - Recommendation: count it as folding differently.
+  on the flap) folds differently. It is not judged in the flap's frame.**
   - Why: it is an interaction in Zach's own sense. His example's second
     rabbit ear is made on the corner the new fold moves, and the engine
     refuses it there.
@@ -389,10 +386,28 @@ order.
     flap. A step anchored on the flap that also folds paper beside it would
     pass while that paper lands elsewhere [inferred], and telling the two
     apart is new code with new risk. Insert anyway still lets him keep it.
+- **R4. A later step the refold could not check (more than 2,400 crease
+  segments to compare) is named and opens the review**, instead of passing
+  silently as the Fold Insert build decided (`fold-insert-step.md:391-394`).
+  - Why: a real fold sends almost every later step to the test that has this
+    limit, so on a large model an insert could write with steps nobody
+    checked: the worst failure in another form.
+  - Why, too: neither corpus run hit it (no unchecked step in the lead's
+    external precrease run or in the spike), so it costs nothing measured.
+- **R5. The window does not check the later steps while the fold is still a
+  preview, in this PR.**
+  - Why: the loop after the commit is already short (in the spike the walk
+    took p50 38 ms, p90 107 ms, at most 716 ms), and Cancel goes back to the
+    preview.
+  - Why, too: a check during the preview needs a second refold under it,
+    about 2–3 agent-days [estimate]. Revisit once he has tried the loop.
+
+Pending, asked of Zach one at a time, in this order:
+
 - **R3. After Insert anyway, should the steps the review listed keep their
   Changed mark, as the Fold Insert build decided
   (`implementation-plans/fold-insert-step.md:399-400`), or keep how they now
-  fold?** (pending)
+  fold?** (pending; asked 2026-12-11)
   - Recommendation: keep how they now fold, for steps that were OK. Broken
     steps stay broken.
   - Why: a Changed fold step has no fix but deleting it and every step after
@@ -402,33 +417,19 @@ order.
   - Why, too: with real folds the differences run on. 370 interacting
     inserts in the spike left 1,518 later steps different, and the review has
     already named them.
-- **R4. Should a later step the refold could not check (more than 2,400
-  crease segments to compare) be named and open the review, rather than pass
-  silently as the Fold Insert build decided
-  (`fold-insert-step.md:391-394`)?** (pending)
-  - Recommendation: yes.
-  - Why: a real fold sends almost every later step to the test that has this
-    limit, so on a large model an insert could write with steps nobody
-    checked: the worst failure in another form.
-  - Why, too: neither corpus run hit it (no unchecked step in the lead's
-    external precrease run or in the spike), so it costs nothing measured.
-- **R5. Should the window check the later steps while the fold is still a
-  preview, rather than only after the commit?** (pending)
-  - Recommendation: not in this PR.
-  - Why: the loop after the commit is already short (in the spike the walk
-    took p50 38 ms, p90 107 ms, at most 716 ms), and Cancel goes back to the
-    preview.
-  - Why, too: a check during the preview needs a second refold under it,
-    about 2–3 agent-days [estimate]. Revisit once he has tried the loop.
+  - Where: D8 already lets a real fold be inserted, so the answer can land
+    with D8 on `claude/fold-insert-step` rather than wait for lane P.
 - **R6. Should Send Step to Diagram put an inserted step after the Diagram
   step that shows the step before it, rather than at the end?** (pending)
+  - D6 is Zach's answer from 2026-12-09: a follow-up. This asks whether that
+    follow-up lands in this PR.
   - Recommendation: yes.
   - Why: after a real fold, Refresh all draws the flap into every later
     linked Diagram step, while no Diagram step folds it [inferred].
   - Why, too: the Diagram can already place a pulled step after another
     (`diagram/document/diagramDocument.ts:2519-2523`; From Fold… does,
     `diagram/fold/foldBrowserActions.ts:54-57`). Send pulls to the end
-    (`:317`), which D6 named a follow-up.
+    (`:317`).
 - **R7. Asked only if lane N measures it. When a later Collapse or Import CP
   lands moved whole because the new fold shifted the point it anchors on,
   should those steps store the point they keep still?** (pending)
@@ -470,10 +471,8 @@ order.
 - `scripts/fold-insert-corpus.mjs`, `scripts/fold-insert-corpus.test.mjs`,
   `tests/corpus/README.md`: the real-fold families, the oracle, the shadow
   comparison, the gates.
-- As decided:
+- If decided so:
   - R3: `fold/session/foldSessionInsert.ts`, `foldRebase.ts`.
-  - R5: `fold/session/foldSession.ts`, `fold/insert/useFoldInsert.ts`,
-    `components/fold/FoldToolWindow.tsx`.
   - R6: `diagram/fold/foldBrowserActions.ts`.
   - R7: `crates/oristudio-fold/src/import/mod.rs`,
     `crates/oristudio-fold/src/collapse.rs`, `crates/oristudio-fold-wasm`,
@@ -500,7 +499,7 @@ another's work.
 
 - **L. "Folds as it did" for a fold that moved paper**, about 2–3 agent-days
   [estimate].
-  - **Builds**, as R1, R2 and R4 decide: X's footprint; the one-frame test,
+  - **Builds**, as R1, R2 and R4 have it: X's footprint; the one-frame test,
     with the anchor helper shared with Repeat; Import CP judged by the
     absolute check only; the made-on-X's-paper rule; the order rules; the view
     check; unchecked in the review; the D4 candidate compare, and a rebuilt
@@ -513,7 +512,7 @@ another's work.
     - the flap under a later plain fold: same;
     - a later flap laid over the flap's image, read side by side;
     - X moving the whole model: today's verdicts;
-    - more than 2,400 crease segments: as R4 decides;
+    - more than 2,400 crease segments: unchecked, and named (R4);
     - Zach's example with step 7 dropped by the test: clean; whole: broken
       at step 7;
     - a precrease, a Repeat of precreases, a turn and an order as X: every
@@ -556,7 +555,6 @@ under a later tuck.
     and i18n.
 - **P (R3)**: Insert anyway records the listed steps' new `fs1` when he
   answers.
-- **Q (R5)**: the check during the preview.
 - **S (R6)**: Send Step to Diagram puts the step in order.
 
 **Wave 3**, Rust, only if R7 is asked and answered yes.
@@ -640,7 +638,8 @@ named.
 - [x] Research: what later steps read, the refold with a real fold, the
       spike, the UX (2026-12-11)
 - [x] Plan
-- [ ] R1–R6 answered (R7 only if lane N measures root drift)
+- [x] R1, R2, R4 and R5 taken under the standing rule (2026-12-11)
+- [ ] R3 and R6 answered (R7 only if lane N measures root drift)
 - [ ] Lane K integrated on `claude/fold-insert-step`, and merged into this
       branch
 - [ ] L: footprint; one-frame test; Import CP absolute only; made on X's
@@ -651,7 +650,7 @@ named.
 - [ ] Wave 1 integrated; gates met on both data sets; browser check with
       proof
 - [ ] O: reasons, the unchecked line, the Step pane's facts, analytics, i18n
-- [ ] P, Q and S as decided
+- [ ] P and S as decided
 - [ ] Wave 2 integrated; lint, typecheck, tests and `build:web` green;
       browser check
 - [ ] T, only if R7 says yes
