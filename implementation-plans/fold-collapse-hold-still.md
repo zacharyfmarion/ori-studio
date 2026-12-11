@@ -137,4 +137,4 @@ larger side still).
 - [x] Checks: cargo fmt/clippy/test, wasm build, lint, tsc, vitest, i18n
 - [x] Browser: the owner's file (never committed) lands with a side still
       by default, and the pin holds the lower side as step 3
-- [ ] PR #797 body and memory
+- [x] PR #797 body and memory
