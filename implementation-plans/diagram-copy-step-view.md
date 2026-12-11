@@ -336,7 +336,19 @@ Binding and UI:
       state, thumbnails only while open, back to Previous step on another
       step, no row moves when held
 - [x] Analytics event; i18n extract, translations, stamp, check
-- [ ] One review, one fix
+- [x] One review, one fix: two read-only reviewers (core, UI); one fix
+      round on all of it — 3D cards read as the reader of the source sees
+      them, an allocation-free vote, one Perspective predicate
+      (`drawnInPerspective`), a stale or missing link holding the target, a
+      linked 3D target with no live view read on the press, a refused Apply
+      saying why, "Apply view" kept when the layer order cannot be drawn,
+      pictures kept as a picture alone, work keyed on what it reads, a
+      waiting Fold orbit dropped on Apply, a Fold Apply that changes nothing
+      said as the same view, the choice held while Apply runs, and seam
+      tests over the real core. Browser, after it: 37–41, 43 → 44 and
+      45 → 47 as before, and 43 yawed 90° → 44 across the turn-over: all 134
+      shared faces turned left to right on screen (the fixed-table reading
+      would have turned them top to bottom)
 - [x] Verify in the browser on the milk file (read in place, never
       committed): Previous step down 37–41 — every face a step does not
       move shown exactly as the step before shows it (within 0.01°), each
@@ -347,5 +359,7 @@ Binding and UI:
       face exact. Linked flat steps (with and without stored faces),
       crease patterns, Perspective and the held reasons checked on three
       other test diagrams
-- [ ] lint, typecheck, related vitest suites; `npm run diagram-corpus`
-      (Node 22) if a capture path changes
+- [x] lint, typecheck, vitest; `npm run diagram-corpus` (Node 22): tsc
+      clean, ESLint and Prettier clean on every changed file, i18n:check
+      passed, the whole web suite green (21,054 tests); "diagram corpus: 0 of
+      420 steps changed; 9 problems already broken before"
