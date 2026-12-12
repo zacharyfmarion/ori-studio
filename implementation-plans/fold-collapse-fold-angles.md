@@ -186,6 +186,24 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   - A stored Collapse with an angle replays the way a 3D `cp-jump` does, through
     `land_after`'s 3D branch.
   - Layer opening, rehold, Adjust order and Repeat stay refused on a Collapse.
+  - As built: a 3D Collapse is held as a 3D import is (`HeldSpatial`), which
+    now holds the op its step stores (`JumpOp`, a `spatial` jump or a
+    Collapse) instead of a jump's fields, so `pick` lands either and
+    `collapse_op` answers a 3D Collapse's op with no choice. Its answer is
+    a 3D import's (`count` 1 of 1, exact; no `components`; `nodes` 0;
+    `spatial: { order, others }`) plus the Collapse's `held`. The replay
+    needed nothing new: `Bridge::apply` already landed a 3D Collapse
+    (`Resolved::SpatialView`) through `Collapsing::replay`, which is
+    `ImportedSpatial::replay`, the same strict read `land_after`'s 3D branch
+    makes, with no search; a stored order that decides no stack is refused
+    (`import_order_broken`). After a 3D state a Collapse is refused
+    (`placed_parent`), opened or replayed (D13). The Layer order dialog,
+    its pin and a choice are thrown on a 3D Collapse as on any 3D import
+    (the caller's mistake), not refused.
+  - `spatial.order` is Import CP's word, so a Collapse is `carried` whenever
+    the gate takes the twin's order, including when nothing stacks in 3D
+    (the book's fold opened to 90° is `carried`, with an empty stored
+    order); `unstacked` only when the twin offered none it took.
 - **Check model** (`kernel.rs`, from the markers build). An open fold goes in as
   Red1/Blue2 at its `FoldMagnitude` (`checked_color` is the one place that
   decides what enters). Everything else stays as the markers build has it: the
@@ -318,10 +336,10 @@ Phase 1: engine
 - [x] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`
 - [x] Order carried from the twin, else Edit's search (D6)
 - [x] Hold: pieces and most paper by 3D pose (D7)
-- [ ] Bridge: open, op and replay of a 3D Collapse
+- [x] Bridge: open, op and replay of a 3D Collapse
 - [x] Check model: open folds at their magnitude
 - [x] Gate: flat rules left out at vertices the Collapse doesn't touch (D15); Import CP's gate unchanged
-- [ ] Tests:
+- [x] Tests:
   - a 3D Collapse on a parent with a vertex nudged off exact elsewhere (the
     markers build's test vertex) lands, and an import of the same pattern is
     still refused;
