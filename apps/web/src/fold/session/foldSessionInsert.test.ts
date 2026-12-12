@@ -556,6 +556,67 @@ describe('insertStep: the review', () => {
     expect(phases).not.toContain('failed');
   });
 
+  it('writes a step that was OK and folds differently as it folds now, so it stays OK; a step changed before keeps its own expect (D9)', async () => {
+    const landedAt = (...labels: string[]) => fakeFoldFingerprint([SHEET, ...labels]);
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25), { expect: landedAt('valley@0.5', 'valley@0.25') }),
+      step('c', 'b', valleyAt(0.75), { expect: 'fs1:00000000000000ff' }),
+    ]);
+    const t = setup({ document, engine: { moved: MOVES_B } });
+    t.session.retain();
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', b: 'ok', c: 'changed' });
+
+    const inserting = t.session.insertStep(CREASE);
+    await until(t.session, 'review');
+    expect(t.snapshot().insert).toMatchObject({ report: { path: { differs: ['b'] } } });
+    t.session.confirmInsert();
+    const outcome = await inserting;
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    const written = new Map(t.snapshot().sequence!.steps.map((node) => [node.id, node]));
+    expect(written.get('b')).toMatchObject({
+      expect: landedAt('valley@0.5', 'precrease', 'valley@0.25'),
+    });
+    expect(written.get('c')).toMatchObject({ expect: 'fs1:00000000000000ff' });
+
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'changed' });
+  });
+
+  it('writes the steps it could not check as they land now, so they stay OK (D9)', async () => {
+    const landedAt = (...labels: string[]) => fakeFoldFingerprint([SHEET, ...labels]);
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25), { expect: landedAt('valley@0.5', 'valley@0.25') }),
+      step('c', 'b', valleyAt(0.75), {
+        expect: landedAt('valley@0.5', 'valley@0.25', 'valley@0.75'),
+      }),
+    ]);
+    const fold = valleyAt(0.9);
+    const t = setup({
+      document,
+      engine: { moved: (trail) => trail.includes('valley@0.9'), creases: () => 700 },
+    });
+    t.session.retain();
+    await settle();
+
+    const inserting = t.session.insertStep(fold);
+    await until(t.session, 'review');
+    expect(t.snapshot().insert).toMatchObject({ report: { path: { unchecked: ['b', 'c'] } } });
+    t.session.confirmInsert();
+    const outcome = await inserting;
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    const written = new Map(t.snapshot().sequence!.steps.map((node) => [node.id, node.expect]));
+    expect([written.get('b'), written.get('c')]).toEqual([
+      landedAt('valley@0.5', 'valley@0.9', 'valley@0.25'),
+      landedAt('valley@0.5', 'valley@0.9', 'valley@0.25', 'valley@0.75'),
+    ]);
+
+    await settle();
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok', c: 'ok' });
+  });
+
   it('discards it on cancelInsert, releasing what it landed, the preview it came from left on screen', async () => {
     const t = setup({ engine: { moved: MOVES_B } });
     t.session.retain();

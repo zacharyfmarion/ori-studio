@@ -482,7 +482,7 @@ describe('rebaseFoldSteps', () => {
     await expectWrittenAsPredicted(setup, result);
   });
 
-  it('keeps the expect of a step that was changed, differs, or could not be judged, and gives none to a step that had none', async () => {
+  it('records again the expect of every step that was OK and lands, differing or unchecked too; keeps a changed step’s; gives none to a step that had none (D9)', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25), { expect: STALE }),
@@ -509,14 +509,20 @@ describe('rebaseFoldSteps', () => {
       ['d', 'unchecked', 'ok', 'too_far'],
       ['e', 'differs', 'ok', 'moved'],
     ]);
-    expect(result.repins.size).toBe(0);
-    // Each keeps showing what it was saved at; one with nothing saved lands OK.
+    // Written, the steps that were OK take how they fold now; the changed one keeps what it was
+    // saved at, as the insert did not change it; one with nothing saved stays without.
+    expect(Object.fromEntries([...result.repins].map(([id, repin]) => [id, repin.expect]))).toEqual(
+      {
+        c: landedAt('valley@0.5', CREASE, 'valley@0.25', 'valley@0.1~'),
+        d: landedAt('valley@0.5', CREASE, 'valley@0.25', 'valley@0.1~', 'valley@0.05'),
+      }
+    );
     expect(
       Object.fromEntries([...result.nodes].map(([id, node]) => [id, node.replay.status]))
     ).toEqual({
       b: 'changed',
-      c: 'changed',
-      d: 'changed',
+      c: 'ok',
+      d: 'ok',
       e: 'ok',
     });
     expect(result.report).toEqual({
@@ -563,9 +569,11 @@ describe('rebaseFoldSteps', () => {
       total: 3,
     });
     expect(foldInsertNeedsReview(result.report)).toBe(true);
-    // Inserted anyway, it keeps what it was saved at, as a step that differs does.
-    expect(result.repins.has('c')).toBe(false);
-    expect(result.nodes.get('c')?.replay.status).toBe('changed');
+    // Inserted anyway, it takes how it lands now, as a step that differs does (D9).
+    expect(result.repins.get('c')?.expect).toBe(
+      landedAt('valley@0.5', CREASE, 'valley@0.25', 'valley@0.1')
+    );
+    expect(result.nodes.get('c')?.replay.status).toBe('ok');
     await expectWrittenAsPredicted(setup, result);
   });
 

@@ -527,8 +527,9 @@ class RebaseWalk<S, G> {
       outcome = comparison.outcome;
       placed = comparison.placed;
       if (comparison.outcome !== 'same') code = comparison.code;
-      // Only a step that was OK takes its new state: a changed, differing or unchecked one keeps showing what it was saved at.
-      else if (before === 'ok' && node.expect !== undefined) expect = folded.outcome.fingerprint;
+      // A step that was OK takes the state it lands now, whether it folds as it did or not: once
+      // the insert is written, that is the step (D9). A changed one keeps what it was saved at.
+      if (before === 'ok' && node.expect !== undefined) expect = folded.outcome.fingerprint;
     }
 
     const path = this.write(node, folded.op, folded.choices, expect);
