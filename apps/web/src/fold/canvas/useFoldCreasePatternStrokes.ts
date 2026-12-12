@@ -54,6 +54,17 @@ export function foldPaneStrokeWidthPx(
 }
 
 /**
+ * The instruction's width on the folded pane, as a multiple of that pane's
+ * stroke width (the edge pen's: it draws no creases of its own): as wide as
+ * the crease-pattern pane draws it at the line width Edit's view is set to,
+ * so a line set on one pane reads as the same line on the other.
+ */
+export function foldFoldedInstructionWidthMul(lineWidth: number): number {
+  const crease = cpCreaseStrokeWidthPx(lineWidth, { ratio: 1, widthBoost: 1 });
+  return (FOLD_INSTRUCTION_WIDTH_MUL * crease) / OVERLAY_STROKE_CSS;
+}
+
+/**
  * The crease-pattern pane drawn through Edit's renderer path
  * (`cpPatternStrokes`), in the line style and width the user gave Edit's
  * view — and the instruction as Edit draws a tool's line, each fold in the
@@ -75,7 +86,8 @@ export function useFoldCreasePatternStrokes(
   const foldAngleDisplay = useFoldAngleDisplay();
   return useMemo(() => {
     if (!element || !lines) return null;
-    // A crease to be left open (Collapse's) in Edit's auxiliary colour, under the folds.
+    // A crease left open — the step's precrease or mark, or one Collapse sets
+    // open — in Edit's auxiliary colour, under the folds.
     const groups = [
       { color: FOLD_AUX_LINE_COLOR, segments: lines.instruction.filter((line) => line.open) },
       ...LETTERS.map((letter) => ({

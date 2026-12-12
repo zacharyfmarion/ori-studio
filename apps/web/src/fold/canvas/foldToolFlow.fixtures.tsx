@@ -31,6 +31,7 @@ import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls
 import { createFoldEngineVertexCalls } from '../engine/foldEngineSquashCalls';
 import { createFoldEngineReachCalls } from '../engine/foldEngineReachCalls';
 import { createFoldEnginePlaneCalls } from '../engine/foldEnginePlaneCalls';
+import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
@@ -72,8 +73,8 @@ export function exampleStep(document: FoldSequenceDocument, n: number): FoldStep
 
 /**
  * The worker's calls over the real bridge, in-process: the engine's, the
- * compound and vertex folds', and the swivel's reach composed over the
- * compound question as `foldSequenceWorker` composes it.
+ * compound and vertex folds', the imports', and the swivel's reach composed
+ * over the compound question as `foldSequenceWorker` composes it.
  */
 export async function foldFlowBridge() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
@@ -90,6 +91,8 @@ export async function foldFlowBridge() {
       ...createFoldEngineReachCalls(engine),
       // A 3D state's planes: their landmarks, sections and axiom roots, as the worker composes them.
       ...createFoldEnginePlaneCalls(engine),
+      // Imports, which Collapse opens what it sets under (`collapseOpen`, `collapseOp`).
+      ...createFoldEngineIoCalls(engine),
       swivelReach: (state: number, ask: FoldSwivelReachAsk) =>
         swivelReach((op) => compound.compoundAnalysis(state, op), ask),
     } as FoldEngineCalls;

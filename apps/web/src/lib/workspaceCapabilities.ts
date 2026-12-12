@@ -5,6 +5,7 @@ import { DESIGN_KINDS, designKindRegistry } from '../designKinds/registry';
 import type { DesignKindDescriptor } from '../designKinds/types';
 import type { AppStatus, Selection } from './sampleProject';
 import type { EditingContext } from '../workspaces/editingContext';
+import type { ToolHistoryAnswer } from '../workspaces/toolHistory';
 
 // Fallback translator returning the inline English default — used when a caller reads
 // capabilities imperatively or in tests without a live i18n instance.
@@ -232,6 +233,12 @@ export interface WorkspaceCapabilityInput {
   foldStepAtCursor?: boolean;
   historyPastCount: number;
   historyFutureCount: number;
+  /**
+   * How the tool in hand answers Undo and Redo, ahead of the document's
+   * history (`workspaces/toolHistory.ts`): a step of its own, work held that
+   * the document's would drop, or neither. Absent reads as neither.
+   */
+  toolHistory?: { undo: ToolHistoryAnswer; redo: ToolHistoryAnswer };
   clipboard: unknown | null;
   selection: Selection;
   /**
@@ -276,6 +283,8 @@ export function getWorkspaceCapabilities(
   // The workspaces whose undo stack belongs to them rather than to a design or
   // the crease pattern.
   const ownHistory = diagramMode || foldMode;
+  const toolUndo = input.toolHistory?.undo ?? 'pass';
+  const toolRedo = input.toolHistory?.redo ?? 'pass';
   const activeCpSurface =
     input.activeEditingContext === 'crease-pattern' && input.hasEditableCreasePattern;
   const isBusy = isWorkspaceBusy(input.status);
@@ -644,27 +653,39 @@ export function getWorkspaceCapabilities(
     ),
     // The Diagram's and Fold's histories are their own: a TreeMaker build or
     // optimize running in another workspace is no reason to hold their Undo back.
+    // A tool holding work of its own answers first: its step, or none while the
+    // document's would drop that work.
     'edit.undo': capability(
-      input.historyPastCount > 0 && (ownHistory || !isBusy),
+      toolUndo === 'run' ||
+        (toolUndo === 'pass' && input.historyPastCount > 0 && (ownHistory || !isBusy)),
       t('common:capability.undo', 'Undo'),
-      diagramMode
-        ? t('common:capability.undoLastDiagramEdit', 'Undo the last diagram edit')
-        : foldMode
-          ? t('common:capability.undoLastFoldEdit', 'Undo the last change to the fold sequence')
-          : activeCpSurface
-            ? t('common:capability.undoLastCpEdit', 'Undo the last crease-pattern edit')
-            : t('common:capability.undoLastTreeEdit', 'Undo the last tree edit')
+      toolUndo === 'hold'
+        ? t('common:capability.toolHeld', 'Finish or cancel the tool in hand first')
+        : toolUndo === 'run'
+          ? t('common:capability.undoToolEdit', 'Undo the last change made with the tool in hand')
+          : diagramMode
+            ? t('common:capability.undoLastDiagramEdit', 'Undo the last diagram edit')
+            : foldMode
+              ? t('common:capability.undoLastFoldEdit', 'Undo the last change to the fold sequence')
+              : activeCpSurface
+                ? t('common:capability.undoLastCpEdit', 'Undo the last crease-pattern edit')
+                : t('common:capability.undoLastTreeEdit', 'Undo the last tree edit')
     ),
     'edit.redo': capability(
-      input.historyFutureCount > 0 && (ownHistory || !isBusy),
+      toolRedo === 'run' ||
+        (toolRedo === 'pass' && input.historyFutureCount > 0 && (ownHistory || !isBusy)),
       t('common:capability.redo', 'Redo'),
-      diagramMode
-        ? t('common:capability.redoNextDiagramEdit', 'Redo the next diagram edit')
-        : foldMode
-          ? t('common:capability.redoNextFoldEdit', 'Redo the next change to the fold sequence')
-          : activeCpSurface
-            ? t('common:capability.redoNextCpEdit', 'Redo the next crease-pattern edit')
-            : t('common:capability.redoNextTreeEdit', 'Redo the next tree edit')
+      toolRedo === 'hold'
+        ? t('common:capability.toolHeld', 'Finish or cancel the tool in hand first')
+        : toolRedo === 'run'
+          ? t('common:capability.redoToolEdit', 'Redo the next change made with the tool in hand')
+          : diagramMode
+            ? t('common:capability.redoNextDiagramEdit', 'Redo the next diagram edit')
+            : foldMode
+              ? t('common:capability.redoNextFoldEdit', 'Redo the next change to the fold sequence')
+              : activeCpSurface
+                ? t('common:capability.redoNextCpEdit', 'Redo the next crease-pattern edit')
+                : t('common:capability.redoNextTreeEdit', 'Redo the next tree edit')
     ),
     // In the Diagram, Cut, Copy and Paste act on its annotations alone: a
     // selection or clipboard left in another workspace is not theirs.

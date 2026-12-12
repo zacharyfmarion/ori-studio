@@ -445,13 +445,30 @@ function words(
           'This version of Ori Studio cannot fold it as it is stored.'
         ),
       };
-    // A Collapse's own: its letters at a vertex, or a stretch the paper no longer has.
+    // A Collapse's own: a fold that ends inside the paper, its letters at a vertex, a new line
+    // along one the paper has, or a stretch the paper no longer has.
     case 'collapse_not_flat_at_vertex':
+      return refusal.rule === 'ends'
+        ? {
+            title: t('tools:fold.collapse.endsTitle', 'A crease ends inside the paper'),
+            text: t(
+              'tools:fold.collapse.ends',
+              'The crease at the marked point ends inside the paper, so it can’t fold flat.'
+            ),
+          }
+        : {
+            title: t('tools:fold.collapse.notFlatTitle', 'These creases don’t fold flat'),
+            text: t(
+              'tools:fold.collapse.notFlat',
+              'The creases at the marked point can’t fold flat with these letters.'
+            ),
+          };
+    case 'collapse_new_line_on_line':
       return {
-        title: t('tools:fold.collapse.notFlatTitle', 'These creases don’t fold flat'),
+        title: t('tools:fold.collapse.onLineTitle', 'A new crease runs along a line'),
         text: t(
-          'tools:fold.collapse.notFlat',
-          'The creases at the marked point can’t fold flat with these letters.'
+          'tools:fold.collapse.onLine',
+          'A new crease this Collapse adds runs along a crease or the paper’s edge.'
         ),
       };
     case 'collapse_crease_missing':

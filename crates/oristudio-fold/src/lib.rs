@@ -142,7 +142,8 @@ pub use anchor::SheetSegment;
 pub use anchored::{AnchoredFold, AnchoredRefused, FoldLine, LineRefusal, Resolved};
 pub use axioms::{Axiom, AxiomCandidate, AxiomReplay};
 pub use collapse::{
-    CollapseCrease, CollapseError, CollapseRefusal, CollapseTo, Collapsing, VertexRule, collapse,
+    CollapseCrease, CollapseError, CollapseHold, CollapseList, CollapseNamed, CollapseNewCrease,
+    CollapseNewMark, CollapseRefusal, CollapseTo, Collapsing, VertexRule, collapse,
 };
 pub use complete::{
     Check, CheckLimits, CheckStage, ChoiceCount, CompletionLimits, CompletionRefusal,
@@ -193,6 +194,7 @@ pub use fold::{
     FoldLineSpan, FoldReport, Folded, Grip, LayerGroup, Placement, PlainFold, Pleat, Push, Refold,
     RowOrder, SectionInterval, SectionRow, Seed, Snap,
 };
+pub use import::hold::HeldPieces;
 pub use import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
     ImportSummary, ImportTarget, Imported, ImportedPattern, NoOrder3dWhy, starting_sheet,

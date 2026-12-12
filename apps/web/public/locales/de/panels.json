@@ -2188,6 +2188,7 @@
       },
       "closedSink": "Versenke die Spitze geschlossen: Drücke sie hinein, ihre Lagen bleiben zusammen.",
       "collapse": "Entlang des gespeicherten Faltmusters zusammenfalten.",
+      "collapseAdding": "Zusammenfalten und dabei neue Falzlinien hinzufügen.",
       "collapseCreases": "Entlang vorhandener Falzlinien zusammenfalten.",
       "cpJump": "Lege das Papier entlang des importierten Faltmusters zusammen.",
       "crimp": {

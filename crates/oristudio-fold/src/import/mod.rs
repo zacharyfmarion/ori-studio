@@ -45,10 +45,12 @@
 //! - The state keeps the current view. Its root is the face containing the
 //!   previous root's witness, at the previous root's isometry, so the model
 //!   does not jump.
-//! - On the flat sheet a sequence starts from, a held spot may choose the
-//!   root instead ([`ImportTarget::Holding`]): the face under it stays where
-//!   the sheet has it, which is the face that holds still
-//!   (`implementation-plans/hold-still-face.md`, build decision 12).
+//! - A held spot may choose the root instead ([`ImportTarget::Holding`]):
+//!   the face under it stays where the previous state has its paper — on the
+//!   flat sheet a sequence starts from, where the sheet has it — which is the
+//!   face that holds still (`implementation-plans/hold-still-face.md`, build
+//!   decision 12; `implementation-plans/fold-collapse-hold-still.md`). Or
+//!   the paper that leaves the most of the sheet where it was ([`hold`]).
 //! - With the `kernel` feature, after a 3D state
 //!   (`implementation-plans/fold-3d-folds.md`, D6) the previous root keeps
 //!   its place too, and its plane becomes the table, as the return to flat
@@ -76,6 +78,7 @@
 //! the pattern as its file draws it.
 
 pub(crate) mod arrangement;
+pub(crate) mod hold;
 mod placement;
 #[cfg(feature = "kernel")]
 mod spatial;
@@ -290,15 +293,16 @@ pub enum ImportTarget<'a> {
     /// A sequence whose current state is this one: the pattern must fit its
     /// sheet; the view is kept and the root continues (plan D16).
     After(&'a State),
-    /// As [`ImportTarget::After`], holding still the face under `held`
-    /// (`implementation-plans/hold-still-face.md`, build decision 12). When
-    /// `after` is the flat sheet a sequence starts from ([`State::flat`],
-    /// step 0), every point of the paper lies on its one face, so the root
-    /// is the pattern's face under `held` — found by the rule that finds the
-    /// face under the sheet's witness otherwise — kept where the sheet has
-    /// it. A point off the sheet holds the face under the witness, as `After`
-    /// does. After any other state `held` is not used: the model continues
-    /// from the state's root, as every import after a step does.
+    /// As [`ImportTarget::After`], holding still the paper `held` names
+    /// (`implementation-plans/hold-still-face.md`, build decision 12;
+    /// `implementation-plans/fold-collapse-hold-still.md`, D4): the root is
+    /// the pattern's face under its point — found by the rule that finds the
+    /// face under the previous root's witness otherwise — kept where `after`
+    /// has the paper there ([`hold`]). On the flat sheet a sequence starts
+    /// from ([`State::flat`], step 0), every point of the paper lies on its
+    /// one face, so that is where the sheet has it. A point off the sheet
+    /// holds nothing: the model continues from the state's root, as `After`
+    /// does.
     Holding { after: &'a State, held: HeldPoint },
     /// A sequence whose current state is this 3D one (plan D6): the pattern
     /// must fit its sheet, and the view is kept. The root keeps its place
@@ -323,6 +327,13 @@ pub enum HeldPoint {
     /// In the sheet frame: what a step keeps ([`ImportedPattern::held`]),
     /// which its replays hold.
     Sheet(Point),
+    /// No point given: the one whose paper holding still leaves the most of
+    /// the sheet where `after` has it ([`hold::most_paper`]), for a pattern
+    /// derived from `after` in place (Collapse's default,
+    /// `implementation-plans/fold-collapse-hold-still.md`, D2). The point
+    /// chosen is the import's [`ImportedPattern::held`], which a step keeps
+    /// as [`HeldPoint::Sheet`].
+    MostPaper,
 }
 
 impl ImportTarget<'_> {
@@ -361,9 +372,10 @@ impl ImportTarget<'_> {
     }
 
     /// A sheet point on the root and the isometry it keeps; after a 3D
-    /// state, with the re-base that brought it to the table; and the held
-    /// point that chose it, when one did (see [`ImportTarget::Holding`]).
-    fn anchor(&self, sheet: &Sheet, placement: &Placement) -> Result<Anchor, ImportRefusal> {
+    /// state, with the re-base that brought it to the table. A held point
+    /// chooses the root once the faces are read ([`hold`]); until then the
+    /// previous root continues.
+    fn anchor(&self, sheet: &Sheet) -> Result<Anchor, ImportRefusal> {
         let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
         let centre = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
         let continued = |state: &State| {
@@ -374,22 +386,8 @@ impl ImportTarget<'_> {
         };
         Ok(match self {
             ImportTarget::Empty { .. } => Anchor::kept(centre, Isometry::IDENTITY),
-            ImportTarget::After(state) => continued(state),
-            ImportTarget::Holding { after, held } => {
-                let p = match *held {
-                    HeldPoint::Input(p) => placement.to_sheet(p),
-                    HeldPoint::Sheet(p) => p,
-                };
-                let on_sheet = p.iter().all(|c| c.is_finite())
-                    && convex::contains_point(sheet.outline(), p, -TOL);
-                if after.step() == 0 && on_sheet {
-                    Anchor {
-                        held: Some(p),
-                        ..Anchor::kept(p, after.isometry(after.root()).unwrap_or_default())
-                    }
-                } else {
-                    continued(after)
-                }
+            ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => {
+                continued(state)
             }
             #[cfg(feature = "kernel")]
             ImportTarget::AfterSpatial { state, up } => {
@@ -411,15 +409,13 @@ impl ImportTarget<'_> {
 }
 
 /// Where an import's root lands: a sheet point on the previous root, the
-/// isometry the root there keeps, after a 3D state the re-base that brought
-/// the previous root's plane to the table, and the held point that chose
-/// the root instead, when one did ([`ImportTarget::Holding`]).
+/// isometry the root there keeps, and after a 3D state the re-base that
+/// brought the previous root's plane to the table.
 struct Anchor {
     point: Point,
     isometry: Isometry,
     #[cfg(feature = "kernel")]
     rebase: Option<Pose>,
-    held: Option<Point>,
 }
 
 impl Anchor {
@@ -430,7 +426,6 @@ impl Anchor {
             isometry,
             #[cfg(feature = "kernel")]
             rebase: None,
-            held: None,
         }
     }
 }
@@ -1004,9 +999,9 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
             born: step,
         })
         .collect();
-    let anchor = target.anchor(&sheet, &placement)?;
+    let anchor = target.anchor(&sheet)?;
     let root = root_face(&arrangement, anchor.point);
-    let parts = StateParts {
+    let mut parts = StateParts {
         sheet,
         vertices: arrangement.vertices,
         creases,
@@ -1018,6 +1013,11 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         step,
         marks,
     };
+    // A held point chooses the root in place of the previous root's witness.
+    let held = match target {
+        ImportTarget::Holding { after, held } => hold::hold(after, held, &placement, &mut parts),
+        _ => None,
+    };
     Ok(Read {
         placement,
         summary,
@@ -1026,7 +1026,7 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         open,
         #[cfg(feature = "kernel")]
         rebase: anchor.rebase,
-        held: anchor.held,
+        held,
     })
 }
 
@@ -1083,12 +1083,13 @@ impl ImportedPattern {
         &self.summary
     }
 
-    /// The sheet point, in the sheet frame, whose face the import holds
-    /// still in place of the face under the sheet's witness: what a step
-    /// keeps (`cp-jump`'s `heldAt`), so that its replays hold that face too
-    /// ([`HeldPoint::Sheet`]). None when no held point chose the root: none
-    /// was given, it lay off the sheet, or the import is not on the flat
-    /// sheet ([`ImportTarget::Holding`]).
+    /// The sheet point, in the sheet frame, whose paper the import holds
+    /// still in place of the previous root's: what a step keeps (`cp-jump`'s
+    /// and `collapse`'s `heldAt`), so that its replays hold that paper too
+    /// ([`HeldPoint::Sheet`]). For [`HeldPoint::MostPaper`], the point it
+    /// chose. None when no held point chose the root: none was given, it lay
+    /// off the sheet, or the most paper was asked of a pattern that does not
+    /// derive ([`ImportTarget::Holding`]).
     pub fn held(&self) -> Option<Point> {
         self.held
     }
@@ -1138,6 +1139,18 @@ impl ImportedPattern {
     /// parent's dates for the creases it leaves alone ([`crate::collapse`]).
     pub(crate) fn retime(&mut self, made_at: impl Fn(Point, Point, CreaseKind) -> u32) {
         self.unordered.retime(made_at);
+    }
+
+    /// Add crease marks beside the pattern's own, each made at the step it
+    /// carries: Collapse's new marks ([`crate::collapse`]), which read as
+    /// input would be dated 0, as an imported mark is, and so hidden from
+    /// the step that made them. They are trimmed as the import's own are
+    /// ([`Unordered::add_marks`]).
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
+        let before = self.unordered.parts().marks.len();
+        self.unordered.add_marks(marks);
+        let after = self.unordered.parts().marks.len();
+        self.summary.precreases = (self.summary.precreases + after).saturating_sub(before);
     }
 
     /// An input point in sheet coordinates.
@@ -1305,17 +1318,26 @@ impl ImportedPattern {
     }
 }
 
-/// The root: the face containing `p`. When `p` lies on a crease (the centre
-/// of most square patterns is a vertex), of the faces around it the first
-/// counter-clockwise from +x by the direction of its centroid. The choice
-/// must not depend on numbering: the stored order is in model-frame terms,
-/// and a root of the other orientation would see the model from behind.
+/// The root: the face containing `p` ([`face_under`]). When `p` lies on a
+/// crease (the centre of most square patterns is a vertex), of the faces
+/// around it the first counter-clockwise from +x by the direction of its
+/// centroid. The choice must not depend on numbering: the stored order is
+/// in model-frame terms, and a root of the other orientation would see the
+/// model from behind.
 fn root_face(arrangement: &arrangement::Arrangement, p: Point) -> usize {
     let polygons: Vec<Vec<Point>> = arrangement
         .faces
         .iter()
         .map(|ring| ring.iter().map(|&v| arrangement.vertices[v]).collect())
         .collect();
+    face_under(&polygons, p)
+}
+
+/// The face, by position among `polygons`, under the sheet point `p`: the
+/// one face holding it by more than the tolerance; otherwise, of the faces
+/// it lies on — on a crease, or a vertex — the one whose middle is first
+/// counter-clockwise from east as seen from `p`.
+pub(crate) fn face_under(polygons: &[Vec<Point>], p: Point) -> usize {
     let mut inside = (0..polygons.len()).filter(|&f| convex::contains_point(&polygons[f], p, TOL));
     if let (Some(f), None) = (inside.next(), inside.next()) {
         return f;
