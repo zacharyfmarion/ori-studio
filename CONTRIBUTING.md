@@ -42,7 +42,7 @@ the [public roadmap](https://github.com/users/zacharyfmarion/projects/1).
 
 ## Development setup
 
-Prerequisites:
+### Prerequisites
 
 - **[Node.js 22](https://nodejs.org/)** (`npm ci` for a clean install)
 - **Rust**, installed with [rustup](https://rustup.rs/). `rust-toolchain.toml`
@@ -68,13 +68,99 @@ Prerequisites:
 [Emscripten](https://emscripten.org/) is optional: without it, the
 ReferenceFinder engine is downloaded prebuilt instead of compiled.
 
-Install and run:
+### Run the app
 
 ```sh
-npm ci             # install web/desktop dependencies
-npm run dev:web    # run the web app
+npm ci               # install web/desktop dependencies
+npm run dev:web      # run the web app at http://localhost:5173
 npm run dev:desktop  # run the Tauri desktop app
 ```
+
+`npm run dev:web` builds before it serves. Its `predev` hook builds the
+simulator package and compiles every Rust engine to WebAssembly, then starts
+Vite. The first run takes a few minutes. Later runs repeat the build, so every
+start waits on it even when no Rust has changed. Use this command for the first
+run, and whenever you are not sure the built engines match the source.
+
+### Start faster when no Rust has changed
+
+To skip the build and start Vite alone:
+
+```sh
+npm --workspace @treemaker/web run dev --ignore-scripts
+```
+
+This serves the WebAssembly that is already in `apps/web/src/generated/`; it
+rebuilds nothing. Those files are build outputs and are not tracked, so a fresh
+clone has none until `npm run dev:web` has run once.
+
+After you change a crate, rebuild its bridge before you trust what you see in
+the browser, for example:
+
+```sh
+npm --workspace @treemaker/web run build:oristudio-cp-wasm  # one bridge
+npm --workspace @treemaker/web run build:wasm               # all of them
+```
+
+The same goes for `packages/origami-simulator`, which the web app loads from its
+build output: run `npm --workspace @treemaker/web run build:simulator` after
+changing it. A stale engine passes lint, typecheck and the unit tests, so
+nothing tells you it is stale.
+
+AI agents start the server this way too, through `scripts/dev-server.sh start`.
+It runs Vite alone on port 5224, detached from the terminal, and is stopped with
+`scripts/dev-server.sh stop`. See
+[The dev server outlives the tooling](AGENTS.md#the-dev-server-outlives-the-tooling)
+in `AGENTS.md`.
+
+### Run the web app in Docker (optional)
+
+If you would rather not install the prerequisites, Docker with Compose can run
+the web app instead, at <http://localhost:5173>. Use the wrapper script rather
+than plain `docker compose`; it gives each checkout, worktrees included, its own
+project:
+
+```sh
+docker/compose.sh up web
+```
+
+The desktop app needs the prerequisites above and runs natively, since a
+container can only run its Linux build.
+
+What to expect:
+
+- **First start.** It compiles every Rust engine and takes a while: 11 to 15
+  minutes on an Apple Silicon Mac. Until the `VITE … ready` line appears in
+  the logs, the browser shows "the page isn't working".
+- **Later starts.** Only the engines whose code changed are rebuilt, so a
+  restart with nothing changed takes about 10 seconds.
+- **Image.** It is between 3.5 and 5 GB, depending on the machine. Checkouts on
+  the same toolchain share one image; a branch that changes `docker/Dockerfile`
+  or a toolchain pin gets its own, built automatically. Old ones are listed by
+  `docker images ori-studio-dev` and removed with `docker rmi`.
+
+Use one setup per checkout, either Docker or the host commands above, and never
+both at once. The container records which engines it has built in
+`apps/web/src/generated/.wasm-bridges.json`, and a host build does not update
+that record. If you have built on the host and want to go back to the container,
+delete that file first so the container rebuilds everything.
+
+Several checkouts:
+
+- **A second checkout at the same time** needs another port:
+  `ORI_WEB_PORT=5174 docker/compose.sh up web`. Its first start runs for 7 to 8
+  minutes even though the compiled crates come from a shared cache, because the
+  WebAssembly optimizer runs again for every engine.
+- **Different dependencies.** Checkouts share their npm dependencies. If their
+  `package-lock.json` files differ, give one its own with
+  `ORI_PRIVATE_NODE_MODULES=1`, on every `docker/compose.sh` command for that
+  checkout.
+- **Disk.** Each checkout keeps its own build volume, about 2 GB. Before
+  deleting a worktree, run `docker/compose.sh down -v` in it to remove that
+  volume.
+- **Folder names.** The project is named after the checkout's folder, so two
+  checkouts in folders with the same name share one project and replace each
+  other's container. Give them different folder names.
 
 See the [README](README.md#getting-started) for using the published crates and CLI.
 
