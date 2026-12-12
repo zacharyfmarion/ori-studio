@@ -75,9 +75,12 @@ use oristudio_cp::geometry::{
 };
 use oristudio_cp::model::CreasePatternModel;
 use oristudio_cp::operations::arrangement::add_line_segment_like_worker;
+use oristudio_cp::{CommandDiagnostic, check_camv_diagnostics};
 use oristudio_geometry::{Frame, convex};
 
+use crate::collapse::CollapseDerived;
 use crate::crease_marks::CreaseMark;
+use crate::import::{ImportKind, ImportSegment, Reading};
 use crate::pattern::{Crease, CreaseKind, EdgeId, FaceId, Letter, VertexId};
 use crate::sheet::Sheet;
 use crate::spatial::{FoldAngle, SpatialParts, SpatialState};
@@ -416,6 +419,114 @@ fn with_marks_drawn(mut model: CreasePatternModel, creases: usize) -> CreasePatt
 /// What a crease mark is in Edit: the auxiliary line Edit's "precreases as
 /// auxiliary lines" also turns a precrease into.
 pub const AUXILIARY: LineColor = LineColor::Cyan3;
+
+/// Edit's foldability check (`CheckCamv`, [`check_camv_diagnostics`]) on a
+/// pattern that folds flat, in sheet coordinates: what Edit marks if the
+/// pattern is drawn there, its points and segments brought back to the
+/// sheet (`implementation-plans/fold-collapse-foldability-markers.md`).
+///
+/// What Edit is given is the paper's border and the folds, nothing else:
+///
+/// | Segment | In the check |
+/// |---|---|
+/// | B | `Black0`, its paper's edge |
+/// | M, V, or a letter at a full fold | `Red1` / `Blue2`, classic |
+/// | a precrease, a crease mark, a guide | left out |
+/// | a fold short of flat | left out |
+///
+/// A precrease does not fold. Drawn unassigned, it would send its vertices
+/// to Edit's 3D check, which marks them undecided; drawn as an auxiliary
+/// line it would be ignored anyway. Left out, a fold that ends on one ends
+/// alone, as it does when the paper folds, and a vertex of precreases alone
+/// is no vertex. A fold short of flat is left out because nothing flat has
+/// one; a pattern with one is a 3D state's, which this does not check.
+///
+/// `lines` are drawn as they are, so they must meet only at their ends, as
+/// a state's lines do ([`crate::CreasePatternInput::of_state`]); `drawn`
+/// are drawn after them, in order, through Edit's own insertion path for a
+/// drawn line, which divides them and what they cross at every crossing
+/// and wherever one ends on another. Both lie on the sheet. The points of
+/// the paper's border should be among their ends.
+///
+/// The findings are Edit's entries, each `point` and every segment's ends
+/// in sheet coordinates (y up), in the order Edit gives them; none when
+/// Edit marks nothing.
+pub fn flat_findings(
+    sheet: &Sheet,
+    lines: &[ImportSegment],
+    drawn: &[ImportSegment],
+) -> Vec<CommandDiagnostic> {
+    let frame = KernelFrame::of(sheet);
+    let place = |p: Point| {
+        let [x, y] = frame.to_model(p);
+        KernelPoint::new(x, y)
+    };
+    let segment = |s: &ImportSegment| {
+        let color = checked_color(s.kind)?;
+        Some(LineSegment::with_color(place(s.from), place(s.to), color))
+    };
+    let mut model = CreasePatternModel::default();
+    for line in lines.iter().filter_map(segment) {
+        model.add_line_segment(line);
+    }
+    for line in drawn.iter().filter_map(segment) {
+        add_line_segment_like_worker(&mut model, &line);
+    }
+    check_camv_diagnostics(&model)
+        .entries
+        .into_iter()
+        .map(|entry| on_the_sheet(&frame, entry))
+        .collect()
+}
+
+/// [`flat_findings`] on the pattern a Collapse derives from `parent`
+/// ([`crate::collapse::derive`]): the parent's lines with the Collapse's
+/// creases changed as they are, then the crease marks it folds and its new
+/// folds drawn in, as Edit draws them, so each crossing of a new fold or a
+/// folded mark is a vertex. What Edit would mark were the Collapse's
+/// pattern drawn there; none when it marks nothing.
+pub fn collapse_flat_findings(parent: &State, derived: &CollapseDerived) -> Vec<CommandDiagnostic> {
+    let drawn: Vec<ImportSegment> = derived
+        .folded_marks()
+        .iter()
+        .cloned()
+        .chain(derived.new_folds())
+        .collect();
+    flat_findings(parent.sheet(), derived.lines(), &drawn)
+}
+
+/// The colour a segment is drawn in for [`flat_findings`]; none for one it
+/// leaves out.
+fn checked_color(kind: ImportKind) -> Option<LineColor> {
+    match kind {
+        ImportKind::Border => Some(LineColor::Black0),
+        ImportKind::Mountain => Some(LineColor::Red1),
+        ImportKind::Valley => Some(LineColor::Blue2),
+        ImportKind::Folded { letter, magnitude } if Reading::of(magnitude) == Reading::Full => {
+            Some(direction(letter).line_color())
+        }
+        ImportKind::Folded { .. }
+        | ImportKind::Unassigned { .. }
+        | ImportKind::CreaseMark { .. }
+        | ImportKind::Aux => None,
+    }
+}
+
+/// One of Edit's entries with its point and segments back in sheet
+/// coordinates.
+fn on_the_sheet(frame: &KernelFrame, mut entry: CommandDiagnostic) -> CommandDiagnostic {
+    let back = |p: KernelPoint| {
+        let [x, y] = frame.to_sheet([p.x, p.y]);
+        KernelPoint::new(x, y)
+    };
+    let segment_back = |s: &LineSegment| s.with_coordinates(back(s.a), back(s.b));
+    entry.point = entry.point.map(back);
+    entry.segments = entry.segments.iter().map(segment_back).collect();
+    for blb in &mut entry.big_little_big {
+        blb.segment = segment_back(&blb.segment);
+    }
+    entry
+}
 
 /// A crease pattern with a fold angle on every crease as Edit's 3D fold
 /// reads it, for the 3D state's gate (`crate::spatial`, plan "How the state
