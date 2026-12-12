@@ -3,7 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ANALYTICS_EVENTS } from '../../analytics/events';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
-import type { DiagramCpRender, DiagramStep } from '../document/diagramDocument';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { dropWaitingOrbit } from '../capture/waitingOrbit';
+import { createDiagram, type DiagramCpRender, type DiagramStep } from '../document/diagramDocument';
 import { foldStepStep } from '../document/diagramSteps.fixtures';
 import { useFoldStep3dPose, type FoldStep3dPose } from './useFoldStep3dPose';
 
@@ -28,6 +30,14 @@ vi.mock('../../workspaces/foldGateway', () => ({
     readFoldStep3dView: async () => null,
   }),
 }));
+// An orbit's capture, stood in for: only whether one lands is this test's.
+const actions = vi.hoisted(() => ({
+  orbitDiagramFoldStep: vi.fn(async (_stepId: string, ..._rest: unknown[]) => undefined),
+}));
+vi.mock('./foldStepActions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./foldStepActions')>()),
+  ...actions,
+}));
 
 const SPATIAL = {
   mode: 'folded-3d',
@@ -46,9 +56,11 @@ function Probe({ step }: { step: DiagramStep }) {
   return null;
 }
 
-async function mounted(): Promise<FoldStep3dPose> {
+async function mounted(
+  step: DiagramStep = foldStepStep('posed', { render: SPATIAL })
+): Promise<FoldStep3dPose> {
   root = createRoot(document.createElement('div'));
-  await act(async () => root!.render(<Probe step={foldStepStep('posed', { render: SPATIAL })} />));
+  await act(async () => root!.render(<Probe step={step} />));
   return seen.pose!;
 }
 
@@ -76,6 +88,38 @@ it('turns the live view’s up, then says so and counts it', async () => {
   expect(view.setUpright).toHaveBeenCalledOnce();
   expect(toasts.success).toHaveBeenCalledWith('Up direction set — drag to turn around it');
   expect(analytics.track).toHaveBeenCalledWith(ANALYTICS_EVENTS.modelUprightSet);
+});
+
+it('drops an orbit waiting to rest when a verb beside the view asks, as its own verbs do', async () => {
+  const step = foldStepStep('posed', { render: SPATIAL });
+  useWorkspaceStore.setState({
+    diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+  });
+  const turned = { ...SPATIAL.camera, yaw: 1.2 };
+  /** The view goes, capturing the orbit waiting as it does, and what that comes to lands. */
+  const leave = async () => {
+    await act(async () => root?.unmount());
+    root = null;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  // Left alone, the orbit waiting is captured as the view goes.
+  let pose = await mounted(step);
+  act(() => pose.onCamera(turned));
+  await leave();
+  expect(actions.orbitDiagramFoldStep).toHaveBeenCalledOnce();
+  expect(actions.orbitDiagramFoldStep.mock.calls[0]![0]).toBe('posed');
+
+  // Dropped first (Copy view from's Apply), it never is.
+  actions.orbitDiagramFoldStep.mockClear();
+  pose = await mounted(step);
+  act(() => pose.onCamera(turned));
+  dropWaitingOrbit('posed');
+  await leave();
+  expect(actions.orbitDiagramFoldStep).not.toHaveBeenCalled();
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
 });
 
 it('says nothing while no live view shows: there is no up to set', async () => {

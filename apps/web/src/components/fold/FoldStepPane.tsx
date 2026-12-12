@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { foldCapWords, type FoldCap } from '../../fold/foldCaps';
 import type { FoldStartSide } from '../../fold/document/foldSequenceDocument';
+import type { FoldBlockedReason } from '../../fold/insert/foldInsertPlacement';
+import { foldBlockedNotice } from '../../fold/insert/foldInsertWords';
 import { foldStepSentence, type FoldSentenceStep } from '../../fold/stepSentence';
 import {
   cpOriginLabel,
@@ -88,15 +90,6 @@ export interface FoldPendingFold {
 }
 
 /**
- * Where the cursor is when folding there starts a branch: after numbered step
- * `at` (0 is the flat sheet) of the active path's `total`.
- */
-export interface FoldBranchPosition {
-  at: number;
-  total: number;
-}
-
-/**
  * The Step pane: the step at the cursor in words and numbers — its sentence,
  * operation, line, layers and what it did to the crease pattern — how its
  * folded picture spreads its layers, then the fold in progress, if there is
@@ -115,7 +108,7 @@ export function FoldStepPane({
   step,
   pending = null,
   startSide,
-  branch = null,
+  blocked = null,
   fixes = [],
   spread = null,
 }: {
@@ -123,8 +116,11 @@ export function FoldStepPane({
   step: FoldStepPaneStep | null;
   pending?: FoldPendingFold | null;
   startSide: FoldStartSide;
-  /** Set when the cursor is not at the active path's tip: folding there starts a branch. */
-  branch?: FoldBranchPosition | null;
+  /**
+   * Set when nothing can go in at the step on screen, part way along the
+   * path (`foldBlockedHere`): under a newer build's step, or read-only.
+   */
+  blocked?: FoldBlockedReason | null;
   /** What a broken step's notice offers — its delete, from the action catalog. */
   fixes?: readonly NoticeAction[];
   /** How the step's folded picture spreads its layers (`useFoldStepSpread`); null for none to offer. */
@@ -132,22 +128,9 @@ export function FoldStepPane({
 }) {
   const { t } = useTranslation();
 
-  const branchNotice = branch && (
-    <Notice>
-      {branch.at === 0
-        ? t(
-            'panels:fold.step.branchSheet',
-            'You are at the flat sheet: folding here starts a new branch.'
-          )
-        : t(
-            'panels:fold.step.branchStep',
-            'You are at step {{at}} of {{total}}: folding here starts a new branch.',
-            {
-              at: branch.at,
-              total: branch.total,
-            }
-          )}
-    </Notice>
+  // A warning, in the tool window's words: the pane and the window say one thing.
+  const blockedNotice = blocked && (
+    <Notice tone="warning">{foldBlockedNotice(t, blocked).text}</Notice>
   );
   const pendingSection = pending && <PendingFold pending={pending} />;
 
@@ -160,7 +143,7 @@ export function FoldStepPane({
         <p className={styles.sentence}>
           {t('panels:fold.step.sheetNote', 'Nothing is folded yet. Fold the sheet to make step 1.')}
         </p>
-        {branchNotice && <div className={styles.notices}>{branchNotice}</div>}
+        {blockedNotice && <div className={styles.notices}>{blockedNotice}</div>}
         {pendingSection}
       </div>
     );
@@ -191,7 +174,7 @@ export function FoldStepPane({
       </header>
       <p className={styles.sentence}>{foldStepSentence(t, words)}</p>
 
-      <StatusNotices step={step} fixes={fixes} branchNotice={branchNotice} />
+      <StatusNotices step={step} fixes={fixes} blockedNotice={blockedNotice} />
 
       <div className={styles.rows}>
         <FieldRow label={t('panels:fold.step.operation', 'Operation')} kind="static">
@@ -310,16 +293,16 @@ function SpreadSection({ spread }: { spread: FoldStepSpreadControls }) {
 
 /**
  * What stands in the way of reading or folding from the step, worst first,
- * then the branch it would start.
+ * then why nothing can go in after it.
  */
 function StatusNotices({
   step,
   fixes,
-  branchNotice,
+  blockedNotice,
 }: {
   step: FoldStepPaneStep;
   fixes: readonly NoticeAction[];
-  branchNotice: ReactNode;
+  blockedNotice: ReactNode;
 }) {
   const { t } = useTranslation();
   const status = (() => {
@@ -374,12 +357,12 @@ function StatusNotices({
       )}
     </Notice>
   );
-  if (!status && !imported && !branchNotice) return null;
+  if (!status && !imported && !blockedNotice) return null;
   return (
     <div className={styles.notices}>
       {status}
       {imported}
-      {branchNotice}
+      {blockedNotice}
     </div>
   );
 }

@@ -63,6 +63,24 @@ const AREA = 1e-12;
  */
 export type RepeatCreaseTest = 'exact' | 'angles';
 
+/**
+ * How `verifyMaterial` reads creases beyond its crease test.
+ *
+ * `axisRule` (default true): a crease on the map's axis is the hinge between
+ * the two sides, so where the source changed it, the repeated step must turn
+ * it as far again (`verifyCreases`). Off, a crease on the axis is read as any
+ * other. Only a map with no axis to speak of asks for that: the identity,
+ * whose every point is "on the axis", so with the rule on every crease a
+ * later step makes where its parent had none is refused, even a step
+ * compared with itself (`verifySameStep`).
+ */
+export interface RepeatVerifyOptions {
+  axisRule?: boolean;
+}
+
+/** The identity of the sheet: a step compared with the same step, on its own paper. */
+const SAME_PAPER: FoldIsometry = [1, 0, 0, 0, 1, 0];
+
 /** The native operations refine faces; import/history operations need their own adapter. */
 export function changedFaces(before: RepeatStateOrScene, after: RepeatStateOrScene): number[] {
   const [was, now] = [repeatStateOf(before), repeatStateOf(after)];
@@ -106,7 +124,8 @@ export function verifyMaterial(
   ta: RepeatStateOrScene,
   map: FoldIsometry,
   side: RepeatSide = 'same',
-  creases: RepeatCreaseTest = 'exact'
+  creases: RepeatCreaseTest = 'exact',
+  options: RepeatVerifyOptions = {}
 ): RepeatMeasure {
   return verified(
     repeatStateOf(before),
@@ -115,8 +134,29 @@ export function verifyMaterial(
     repeatStateOf(ta),
     map,
     side,
-    creases
+    creases,
+    options
   );
+}
+
+/**
+ * Whether the step that landed `ta` from `tb` folds as the step that landed
+ * `after` from `before` did, on the same paper (`implementation-plans/fold-insert-step.md`,
+ * "What "folds as it did" means"): `verifyMaterial` with the identity map,
+ * creases held alike as far as they were folded (`angles`), and no axis
+ * rule, since the identity has no axis. Asked of a step folded again after
+ * a step was inserted above it, whose parent landed elsewhere: the paper it
+ * moves lands where it did, measured from where its parent now lies, in the
+ * order it did, and it changes the creases it changed. It throws as
+ * `verifyMaterial` does.
+ */
+export function verifySameStep(
+  before: RepeatStateOrScene,
+  after: RepeatStateOrScene,
+  tb: RepeatStateOrScene,
+  ta: RepeatStateOrScene
+): RepeatMeasure {
+  return verifyMaterial(before, after, tb, ta, SAME_PAPER, 'same', 'angles', { axisRule: false });
 }
 
 /** `verifyMaterial` of four states read. */
@@ -127,10 +167,11 @@ function verified(
   ta: RepeatState,
   map: FoldIsometry,
   side: RepeatSide,
-  creases: RepeatCreaseTest
+  creases: RepeatCreaseTest,
+  options: RepeatVerifyOptions = {}
 ): RepeatMeasure {
   try {
-    verifyMirrored(before, after, tb, ta, map, side, null, creases);
+    verifyMirrored(before, after, tb, ta, map, side, null, creases, options);
     return 'unmoved';
   } catch (error) {
     if (!(error instanceof RepeatFailure) || !MISPLACED.has(error.code) || !turnsOver(map))
@@ -138,7 +179,7 @@ function verified(
     const gauge = heldGauge(before, after, tb, ta, map);
     if (!gauge) throw error;
     try {
-      verifyMirrored(before, after, tb, ta, map, side, gauge, creases);
+      verifyMirrored(before, after, tb, ta, map, side, gauge, creases, options);
     } catch (again) {
       // Refused again, the step is refused as it first was.
       throw again instanceof RepeatFailure ? error : again;
@@ -178,7 +219,8 @@ function verifyMirrored(
   map: FoldIsometry,
   side: RepeatSide,
   gauge: HeldGauge | null,
-  creases: RepeatCreaseTest
+  creases: RepeatCreaseTest,
+  options: RepeatVerifyOptions
 ): void {
   // A gauge changes only where each face lies: its pose and what moved.
   const [moved, landed] = gauge ? [gauge.after, gauge.ta] : [after, ta];
@@ -239,7 +281,7 @@ function verifyMirrored(
   };
   if (!orderKept(after, ta, owners, flip, (a, b) => changed.has(a) || changed.has(b), turned))
     throw new RepeatFailure('repeat_order');
-  verifyCreases(before, after, tb, ta, map, creases);
+  verifyCreases(before, after, tb, ta, map, creases, options);
 }
 
 /**
@@ -391,7 +433,8 @@ function verifyCreases(
   tb: RepeatState,
   ta: RepeatState,
   map: FoldIsometry,
-  creases: RepeatCreaseTest
+  creases: RepeatCreaseTest,
+  { axisRule = true }: RepeatVerifyOptions
 ) {
   // What a crease the step changes held before it, alike on both sides: the same value, or with `angles` as far folded.
   const heldAlike = (was: string, old: string) =>
@@ -432,8 +475,10 @@ function verifyCreases(
   // crease going from 60° to 120°). A fold the source made flat along the
   // axis cannot be turned as far again, so its mirror — its own paper folded
   // back over — is refused; a precrease the source made along it is its own
-  // mirror, left as it is.
+  // mirror, left as it is. Without the axis rule (`verifySameStep`), no point
+  // is on an axis, and every crease is read by the general test below.
   const onAxis = (p: Point) => {
+    if (!axisRule) return false;
     const q = applyIsometry(map, p);
     return Math.hypot(q.x - p.x, q.y - p.y) < 1e-7;
   };

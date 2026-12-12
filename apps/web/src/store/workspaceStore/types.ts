@@ -105,7 +105,11 @@ import type {
   FoldSpreadSetting,
   FoldStartSide,
 } from '../../fold/document/foldSequenceDocument';
-import type { FoldStepDraft } from '../../fold/document/foldSequenceEdits';
+import type {
+  FoldInsertDraft,
+  FoldInsertLater,
+  FoldStepDraft,
+} from '../../fold/document/foldSequenceEdits';
 import type { FoldHistory, FoldSequences } from './foldState';
 import type {
   OristudioCpCommandPayload,
@@ -3169,6 +3173,14 @@ export interface FoldSliceState {
    * reconciled after every undo, redo and delete. Null with no sequence.
    */
   foldReader: FoldReaderState | null;
+  /**
+   * An insert is under way (Insert, D5): from the moment the session's
+   * `insertStep` starts until it returns — its wait for the replay, the
+   * refold and the review. The reader stays where it is meanwhile
+   * (`moveFoldCursor`), as any move would throw the refold away. False at
+   * start; never saved, never undone.
+   */
+  foldInsertBusy: boolean;
 }
 
 export interface FoldSliceActions {
@@ -3199,10 +3211,32 @@ export interface FoldSliceActions {
     expect: string,
     loadId: number
   ) => boolean;
+  /**
+   * A Repeat's operations as a step each, after `parent`, as one undo step,
+   * the cursor moved onto the last. The last step's id, or null — nothing
+   * written — when the sequences were replaced since `loadId`, the cursor is
+   * not `parent`, or `parent` is not the active path's tip: no step starts a
+   * branch (`implementation-plans/fold-insert-step.md`, D7).
+   */
   commitFoldSteps: (
     parent: string | null,
     entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[],
     loadId: number
+  ) => string | null;
+  /**
+   * Insert (plan D2, D9): X, `options.id`, between `draft.after` and
+   * `draft.before` of the shown sequence, every later step re-pinned as
+   * `later.repins` says and each step `later.deletes` names deleted with
+   * every step under it, as Delete step deletes it, as one undo step
+   * ("Insert step"), the cursor moved onto X. X's id, or null — nothing
+   * written — when the sequences were replaced since `loadId`, the cursor is
+   * not on `draft.after`, or `draft.before` is no longer the step an insert
+   * there goes before.
+   */
+  insertFoldStep: (
+    draft: FoldInsertDraft,
+    later: FoldInsertLater,
+    options: { loadId?: number; id: string }
   ) => string | null;
   updateFoldRepeat: (
     stepId: string,
@@ -3212,9 +3246,13 @@ export interface FoldSliceActions {
     loadId: number
   ) => boolean;
   /**
-   * `batch` names steps committed one after another as one action (a drop of
-   * several crease patterns): each extends the undo step the first opened,
-   * unless another edit, an undo or a redo came between.
+   * A step after `draft.parent`, the cursor moved onto it: its id, or null —
+   * nothing written — when the sequences were replaced since `loadId`, or
+   * `parent` already has a step after it: no step starts a branch
+   * (`implementation-plans/fold-insert-step.md`, D7). `batch` names steps
+   * committed one after another as one action (a drop of several crease
+   * patterns): each extends the undo step the first opened, unless another
+   * edit, an undo or a redo came between.
    */
   commitFoldStep: (
     draft: FoldStepDraft,
@@ -3259,9 +3297,13 @@ export interface FoldSliceActions {
   setFoldStartSide: (startSide: FoldStartSide) => boolean;
   /**
    * Put the reader on a step of the shown sequence — the flat sheet for null —
-   * and the active path through it. View state. Whether it moved.
+   * and the active path through it. View state. Whether it moved: never while
+   * an insert is under way ({@link FoldSliceState.foldInsertBusy}), as every
+   * strip click, arrow key, card verb and "go to step" link comes through here.
    */
   moveFoldCursor: (stepId: string | null) => boolean;
+  /** The session says an insert started or ended ({@link FoldSliceState.foldInsertBusy}). */
+  setFoldInsertBusy: (busy: boolean) => void;
   undoFold: () => boolean;
   redoFold: () => boolean;
 }

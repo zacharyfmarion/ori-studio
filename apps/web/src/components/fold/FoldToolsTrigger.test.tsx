@@ -17,7 +17,7 @@ vi.mock('../../analytics', async (importOriginal) => ({
 
 vi.mock('../../fold/session/useFoldSession', () => ({
   useFoldSessionState: (selector: (snapshot: unknown) => unknown) =>
-    selector({ readOnly: false, cursor: null }),
+    selector({ readOnly: false, cursor: null, activePath: [] }),
   useFoldCursor: () => ({ status: 'ready' }),
 }));
 
