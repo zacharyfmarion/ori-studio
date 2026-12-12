@@ -136,6 +136,10 @@ None of the seams is large:
 - **Wire (`foldEngineIoWire.ts`).** Add the new refusal code. Its `findings`
   are `OristudioCpDiagnosticEntry` as they are, less `message`: a refusal
   crosses without its sentences (found in the build).
+  - Edit's diagnostics modules (`severity.ts`, `geometry.ts`,
+    `CpDiagnosticGlyph`) take an entry without its `message` too
+    (`CpDiagnosticFinding`): a type-only widening, since none of them reads
+    the sentence (found in the build).
 - **`useFoldCreaseCollapseTool`.** `collapseProblem` reads the findings.
   `marked` stays for the other refusals.
 - **`useFoldCreaseCollapseMarks`.** Build marker geometry for each pane with
@@ -143,7 +147,9 @@ None of the seams is large:
   `resolveCpDiagnosticToneColors`, keyed by theme.
   - The crease pattern draws it as Edit does.
   - The folded pane draws the same markers at `sheetToScene`, without wedges
-    (D3).
+    (D3). A big-little-big vertex there is Edit's pentagon, the shape Edit
+    gives one it has no wedges for. The markers hide with the pane's other
+    marks while the model turns in 3D, is posed or has its order reviewed.
   - A vertex refusal no longer draws the red dot.
 - **`PaperPane`.** Add optional `diagnosticMarkers` and `diagnosticWedges`
   props, passed to the renderer as `CreasePatternWebglCanvas` passes them.
@@ -154,6 +160,14 @@ None of the seams is large:
 - **A new crease that ends inside the paper.** Check4 calls it an odd number
   of folds (a triangle). When every finding sits on a new line's end, the
   window keeps "A new crease ends inside the paper here."
+  - Built as: every finding is an odd number of folds at a point where one
+    fold ends alone, counting the folds once the Collapse folds
+    (`collapseFolds`). Then the window says a crease ends inside the paper, a
+    new one's when each point is a new line's end (found in the build).
+  - Why not the end alone: a new fold that ends on a fold (a T) is a new
+    line's end too, and Check4 marks it the same way. Read by the end alone,
+    the window would say a crease ends inside the paper where three folds
+    meet. A T is counted as a vertex like any other.
 - **Module placement.** Fold already imports `PaperPane` from
   `cp-workspace/surface/`, and the diagnostics' pure modules come the same
   way. Moving them to a shared home is optional, and a change of its own.
@@ -179,6 +193,9 @@ None of the seams is large:
   - The import's "not flat-foldable" and "ambiguous overlap" carry points.
     Draw them as Edit's generic ✕ rather than the red dot.
   - "No order fits" has no point and stays a sentence.
+    - Found in the build: it does carry points, a witness inside each face
+      the order search could not place (`refused_order`). They are not
+      vertices, so they keep the red dot.
   - If core's own vertex refusal ever speaks, it draws its rule's shape:
     crease ending alone → triangle, Maekawa → square, Kawasaki → circle.
 - **D5, no list.** Use one counted sentence with the glyphs of the shapes
@@ -227,19 +244,19 @@ None of the seams is large:
         kernel directly.
 - [x] `oristudio-fold-wasm`: the refusal, with its findings in sheet points,
       and a JSON shape test.
-- [ ] Web wire and tool: findings replace the dot for vertex refusals.
-- [ ] `PaperPane`: marker and wedge props reach the renderer.
-- [ ] Marks hook: the crease pattern as Edit draws it; the folded pane without
+- [x] Web wire and tool: findings replace the dot for vertex refusals.
+- [x] `PaperPane`: marker and wedge props reach the renderer.
+- [x] Marks hook: the crease pattern as Edit draws it; the folded pane without
       wedges; D4's ✕ and rule shapes.
-- [ ] Window: the counted sentence with glyphs; i18n extract, translate,
+- [x] Window: the counted sentence with glyphs; i18n extract, translate,
       stamp and check.
-- [ ] Validation:
+- [x] Validation:
   - [x] `cargo test -p oristudio-cp`, `cargo test -p oristudio-fold --features kernel`
         and `cargo test -p oristudio-fold-wasm`, each on its own (a feature
         flag given beside several packages applies to all of them);
   - [x] the new tests under `cargo test --workspace --test …` (key order
         differs in a workspace build);
-  - [ ] the vitest files touched, then `tsc` and ESLint;
+  - [x] the vitest files touched, then `tsc` and ESLint;
   - [x] `build:oristudio-fold-wasm` before the browser check.
 - [ ] Browser on the dev server, with the owner's example opened in place and
       never committed:
