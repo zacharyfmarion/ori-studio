@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode, Ref } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramAnnotation } from '../../diagram/document/diagramDocument';
 import type { StepZoomView } from '../../diagram/zoom/stepView';
@@ -57,7 +57,6 @@ export interface DiagramPoseGhost {
  * while one shows there (`hint` null): one surface in that corner, never two.
  */
 export function DiagramPoseStage({
-  ref,
   status,
   finalPicture,
   under,
@@ -72,8 +71,6 @@ export function DiagramPoseStage({
   cameraReadout = true,
   fullHeight = false,
 }: {
-  /** The stage itself, for what is placed against it or listens on it. */
-  ref?: Ref<HTMLDivElement>;
   /** A tool rail floating over the stage's left edge; nothing when absent. */
   rail?: ReactNode;
   /** Final Pages rendering at rest; the live canvas and its controls stay mounted. */
@@ -101,7 +98,6 @@ export function DiagramPoseStage({
   const { t } = useTranslation();
   return (
     <div
-      ref={ref}
       className={styles.view}
       data-full-height={fullHeight || undefined}
       data-status={status}
