@@ -38,4 +38,4 @@ instead of stopping short of an empty square (Zach, 2026-12-11).
 - [x] Re-measure the words when `art` changes
 - [x] Unit tests: geometry, look, layout and reflow
 - [x] Verified in the browser (Pages view, both None)
-- [ ] Draft PR
+- [x] Draft PR (#806)
