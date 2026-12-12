@@ -522,6 +522,51 @@ describe('Set Upright in Pose', () => {
   });
 });
 
+describe('Clear Pins and Spring Back in Pose', () => {
+  const verb = (id: 'clear-pins' | 'spring-back') =>
+    seen.pose!.actions.find((action) => action.id === id)!;
+
+  it('let go of what the live view’s hands hold, through the shared verbs, from this bar', async () => {
+    await linkedStep({
+      mode: 'simulated',
+      foldPercent: 50,
+      view: { yaw: 0.4, pitch: -0.6, zoom: 1 },
+    });
+    // No simulator running: refused, saying why.
+    expect(verb('clear-pins')).toMatchObject({ disabled: true, hint: 'Nothing is pinned' });
+    expect(verb('spring-back')).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
+    const verbs = { clearPins: vi.fn(), springBack: vi.fn() };
+    let letGo = () => {};
+    act(() => {
+      letGo = seen.pose!.registerLiveView({
+        setUpright: vi.fn(),
+        hand: { pinned: 3, posed: true, verbs },
+      });
+    });
+    expect(verb('clear-pins')).toMatchObject({ disabled: false });
+    expect(verb('spring-back')).toMatchObject({ disabled: false });
+    const commits = state().diagramHistory.past.length;
+    act(() => verb('clear-pins').run());
+    act(() => verb('spring-back').run());
+    expect(verbs.clearPins).toHaveBeenCalledWith('pose-toolbar');
+    expect(verbs.springBack).toHaveBeenCalledWith('pose-toolbar');
+    // Nothing committed here: the hands commit what the verbs change, once the paper rests.
+    expect(state().diagramHistory.past).toHaveLength(commits);
+
+    // Registered again as the hands let go: refused once there is nothing left.
+    act(() => {
+      letGo();
+      letGo = seen.pose!.registerLiveView({
+        setUpright: vi.fn(),
+        hand: { pinned: 0, posed: false, verbs },
+      });
+    });
+    expect(verb('clear-pins')).toMatchObject({ disabled: true, hint: 'Nothing is pinned' });
+    expect(verb('spring-back')).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
+    act(() => letGo());
+  });
+});
+
 it('keeps Pose busy after folding until spread preparation finishes, and stops on failure', async () => {
   let fail!: (error: Error) => void;
   const release = vi.fn();
