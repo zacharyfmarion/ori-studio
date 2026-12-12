@@ -37,12 +37,17 @@ export interface SimulatorToolVerbs {
   springBack: (source: Exclude<SimulatorPoseReleaseSource, 'fold-control' | 'restart'>) => void;
 }
 
-/** What the instructions can promise on this device. */
+/** What the instructions can promise on this device, and what the host shows itself. */
 export interface SimulatorToolHost {
   /** Cmd is the navigate modifier, and has a name worth printing. */
   apple: boolean;
   /** A finger: no Shift, no hover, and a tap toggles. */
   coarse: boolean;
+  /**
+   * The host's own bar has Clear Pins and Spring back (Pose's), so the tool
+   * window leaves them out. Default false: Simulate's window has them.
+   */
+  verbsOnBar?: boolean;
 }
 
 export interface SimulatorToolButton {
@@ -287,7 +292,8 @@ export function simulatorToolWindow(
 ): SimulatorToolWindowModel | null {
   const sections = simulatorTool(view.activeToolId).window(view);
   if (!sections) return null;
-  return {
+  const onBar = host.verbsOnBar === true;
+  const model: SimulatorToolWindowModel = {
     kind: sections.kind,
     title: windowTitle(t, sections.kind, view.pinnedCount),
     meta: windowMeta(t, view),
@@ -302,18 +308,20 @@ export function simulatorToolWindow(
       checked: view.options[id],
       set: (value: boolean) => verbs.setOption(id, value, 'tool-window'),
     })),
-    pins: sections.pins
-      ? {
-          clearLabel: t('panels:simulator.tools.pins.clear', 'Clear pins'),
-          clear: () => verbs.clearPins('tool-window'),
-        }
-      : null,
-    pose: sections.pose
-      ? {
-          springBackLabel: t('panels:simulator.tools.pose.springBack', 'Spring back'),
-          springBack: () => verbs.springBack('tool-window'),
-        }
-      : null,
+    pins:
+      sections.pins && !onBar
+        ? {
+            clearLabel: t('panels:simulator.tools.pins.clear', 'Clear pins'),
+            clear: () => verbs.clearPins('tool-window'),
+          }
+        : null,
+    pose:
+      sections.pose && !onBar
+        ? {
+            springBackLabel: t('panels:simulator.tools.pose.springBack', 'Spring back'),
+            springBack: () => verbs.springBack('tool-window'),
+          }
+        : null,
     needsPins: sections.needsPins
       ? {
           text: t(
@@ -326,6 +334,16 @@ export function simulatorToolWindow(
       : null,
     notices: view.notices.map((notice) => noticeText(t, notice)),
   };
+  // The pins' window under Orbit, its verbs on the bar, may have nothing left
+  // to say: then there is no window, and the host's hint shows instead.
+  const said =
+    model.instructions.length > 0 ||
+    model.toggles.length > 0 ||
+    model.pins !== null ||
+    model.pose !== null ||
+    model.needsPins !== null ||
+    model.notices.length > 0;
+  return said ? model : null;
 }
 
 /**
