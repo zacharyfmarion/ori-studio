@@ -178,6 +178,34 @@ function placementFor(
 }
 
 /**
+ * Why nothing can go in at the step on screen, part way along the path, as
+ * the Step pane warns in the tool window's words (D7; D9 keeps it): under a
+ * newer build's step, or in a read-only sequence. It reads where the step
+ * being folded goes (`pending`; null where the tool makes no step, undefined
+ * while none is being folded), and with none, where any step made here
+ * would (`here`). Null at the path's tip; where a step goes in, or is
+ * rebuilt in place; and on a step that no longer folds, or one after it,
+ * whose own notice says what can be done there.
+ */
+export function foldBlockedHere({
+  entries,
+  cursor,
+  pending,
+  here,
+}: {
+  entries: readonly Pick<FoldPathEntry, 'status'>[];
+  cursor: number;
+  pending: FoldPlacement | null | undefined;
+  here: FoldPlacement;
+}): FoldBlockedReason | null {
+  if (cursor >= entries.length - 1) return null;
+  const status = entries[cursor]?.status;
+  if (status === 'broken' || status === 'brokenAbove') return null;
+  const placed = pending === undefined ? here : pending;
+  return placed?.placement === 'blocked' ? placed.reason : null;
+}
+
+/**
  * Where a step a verb added goes on the path, as `fold step added` says it:
  * after the path's tip, or in before the next step — any later step that no
  * longer folds deleted, where it was inserted anyway (D9).

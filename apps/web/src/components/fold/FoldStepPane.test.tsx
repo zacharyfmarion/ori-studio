@@ -492,6 +492,19 @@ describe('FoldStepPane', () => {
     ]);
   });
 
+  it('says why nothing can go in under a newer build’s step, as a warning', () => {
+    render({ step: VALLEY_STEP, startSide: 'front', blocked: 'locked' });
+    expect(notices()).toEqual([
+      'A later step is from a newer Ori Studio, so nothing can go in before it.',
+    ]);
+    expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('warning');
+    // At the flat sheet too, and for a read-only sequence.
+    render({ step: null, startSide: 'front', blocked: 'read_only' });
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toContain('newer Ori Studio');
+    expect(host.querySelector('[role="status"]')?.getAttribute('data-tone')).toBe('warning');
+  });
+
   it('shows the fold in progress: its sentence and what it adds', () => {
     render({
       step: null,

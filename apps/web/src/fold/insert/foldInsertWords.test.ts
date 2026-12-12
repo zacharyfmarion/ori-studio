@@ -181,6 +181,16 @@ describe('the words of an insert', () => {
     expect(foldBlockedNotice(t, 'read_only').text).toBe(foldBlockedSentence(t, 'read_only'));
   });
 
+  it('says why nothing can be made here, as the Step pane warns it, in the tool window’s words, and never a branch', () => {
+    const warning = (reason: 'locked' | 'read_only') => foldBlockedNotice(t, reason).text;
+    expect(warning('locked')).toBe(
+      'A later step is from a newer Ori Studio, so nothing can go in before it.'
+    );
+    expect(warning('read_only')).toContain('newer Ori Studio');
+    for (const reason of ['locked', 'read_only'] as const)
+      expect(warning(reason)).not.toContain('branch');
+  });
+
   it('sets the sentences side by side for the window’s notice, as the language sets two sentences', () => {
     const report: FoldRebaseReport = {
       ...CLEAN,

@@ -180,6 +180,40 @@ describe('the Fold Step pane', () => {
     }
   });
 
+  it('warns, at a step before a newer build’s step, that nothing can go in there (D7; D9 keeps it)', async () => {
+    const steps = [
+      { id: 'fstep-1', parent: null, op: valleyAt(0.5) },
+      {
+        id: 'fstep-2',
+        parent: 'fstep-1',
+        unknown: { id: 'fstep-2', parent: 'fstep-1', op: { kind: 'sink' } },
+      },
+    ];
+    useWorkspaceStore.getState().installFoldSequences(
+      [
+        {
+          document: {
+            formatVersion: 1,
+            id: 'fold-locked-later',
+            title: '',
+            paper: { shape: { kind: 'square' }, startSide: 'front' },
+            steps,
+          },
+          readOnlyRaw: null,
+        },
+      ],
+      { v: 1, sequenceId: 'fold-locked-later', cursor: 'fstep-1', activeChild: {} }
+    );
+    await act(async () => settle());
+    expect(host.querySelector('h3')?.textContent).toBe('Step 1');
+    const warning = [...host.querySelectorAll('[role="status"]')].find(
+      (notice) => notice.getAttribute('data-tone') === 'warning'
+    );
+    expect(warning?.textContent).toBe(
+      'A later step is from a newer Ori Studio, so nothing can go in before it.'
+    );
+  });
+
   it('shows the fold a tool is making, and what committing it would change', async () => {
     await act(async () => {
       await app.session!.preview(valleyAt(0.5));

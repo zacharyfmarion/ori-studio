@@ -5,6 +5,7 @@ import { useFoldTools } from '../tools/foldToolState';
 import { useFoldInsertAsks } from './foldInsertAsker';
 import {
   foldBuiltOp,
+  foldCommitPlacement,
   foldInsertRefoldCount,
   foldPlacementAt,
   type FoldPlacement,
@@ -15,9 +16,10 @@ import { useFoldInsertTarget } from './useFoldInsertTarget';
 
 /**
  * Insert as every Fold surface reads it (`implementation-plans/fold-insert-step.md`):
- * the tool window (its blocked notice, its busy commit, what it asks) and
- * the strip's cards, from one binding of the session and the stores, so
- * neither can say another thing than the other.
+ * the tool window (its blocked notice, its busy commit, what it asks), the
+ * strip's cards and the Step pane's warning that nothing can go in, from one
+ * binding of the session and the stores, so none of them can say another
+ * thing than the others.
  */
 export interface FoldInsertBinding extends FoldInsertWindowView {
   /**
@@ -28,6 +30,11 @@ export interface FoldInsertBinding extends FoldInsertWindowView {
    * reads the same, with `foldPlacementOf`, when it runs.
    */
   placement: FoldPlacement | null;
+  /**
+   * Where any step committed after the step on screen goes: what the Step
+   * pane's warning reads with no step being folded (`foldBlockedHere`).
+   */
+  here: FoldPlacement;
 }
 
 /**
@@ -57,6 +64,10 @@ export function useFoldInsert(): FoldInsertBinding {
     () => foldPlacementAt(target, readOnly, { tool, rebuild }, built),
     [target, readOnly, tool, rebuild, built]
   );
+  const here = useMemo(
+    () => foldCommitPlacement({ rebuilding: false, readOnly, target }),
+    [readOnly, target]
+  );
   const blocked = useMemo(
     (): FoldInsertBlocked | null =>
       placement?.placement === 'blocked' ? { reason: placement.reason } : null,
@@ -67,6 +78,7 @@ export function useFoldInsert(): FoldInsertBinding {
   return useMemo(
     () => ({
       placement,
+      here,
       blocked,
       insert,
       busy,
@@ -76,6 +88,6 @@ export function useFoldInsert(): FoldInsertBinding {
       confirm: confirmFoldInsert,
       cancel: cancelFoldInsert,
     }),
-    [placement, blocked, insert, busy, total, ask, asker]
+    [placement, here, blocked, insert, busy, total, ask, asker]
   );
 }

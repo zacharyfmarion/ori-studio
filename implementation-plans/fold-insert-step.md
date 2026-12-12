@@ -130,7 +130,8 @@ which replaced D8's Replace).
      step 2 of 21: …" sentence pushed the pane's content down to say what
      the strip's Insert tag already shows. Everything else it shows stays.
    - Where nothing can go in (a step from a newer build below, a read-only
-     sequence), every step is blocked, and the window says which.
+     sequence), every step is blocked, and the window says which; so does
+     the Step pane, in a warning of the same words.
 3. **Precrease** (or Enter, or Repeat's commit): the new step is the one
    previewed; the later steps fold again, the path on screen first. Each
    later card shows that it is refolding until its new picture is in. The
@@ -434,7 +435,11 @@ Answered by Zach, 2026-12-11 (QA round 3):
     dialog those sentences are its own body, not a notice nested in it.
   - **No placement sentence.** The Step pane's "You are at step N of M: …"
     notice goes, whatever is being folded, with its words in every locale.
-    Everything else the pane shows stays.
+    Everything else the pane shows stays, its warning that nothing can go in
+    included: part way along the path, under a newer build's step or in a
+    read-only sequence, with a tool in hand or none, the pane still warns in
+    the tool window's words (`foldBlockedHere`), and says nothing of it on a
+    broken step or one after it, as before D9.
   - **Kept.** The broken-step notice and "Delete this step and what
     follows" stay as they are: they predate Fold Insert and serve steps
     that break other ways, such as an older file or too many faces. After
@@ -489,7 +494,8 @@ Answered by Zach, 2026-12-11 (QA round 3):
   `foldSession.ts`, the store's `insertFoldStep` (one write; `replaceInsert`
   and "Replace steps" gone); `fold/insert/` (the ask's words, Cancel | Insert
   anyway); `components/fold/insert/FoldInsertDialog.tsx` (its own body); the
-  Step pane (`useFoldStepPane.ts`, `FoldStepPane.tsx`, no placement notice);
+  Step pane (`useFoldStepPane.ts`, `FoldStepPane.tsx`, no placement notice,
+  the warning that nothing can go in kept through `foldBlockedHere`);
   `analytics/`, `docs/analytics.md`; the corpus check and its README.
 
 ## Implementation
@@ -1142,7 +1148,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
 - **Branch** (New branch chosen, or a tool that can only branch): today's sentence, followed by "Steps {{steps}} stay on the branch they are on." (`formatStepRuns`). That function moves from `diagram/stepNumberList.ts` to `lib/stepNumberList.ts`, and its five importers follow.
 - **No tool**, where an insert is possible: "You are at step {{at}} of {{total}}: a precrease here goes in before step {{next}}. Any other fold starts a new branch." (the mock's last frame), with a flat-sheet variant. Where no insert is possible, today's sentence stays.
 
-**Removed by D9 (2026-12-11):** the Step pane says nothing of where a step goes. `placement` left `FoldStepPaneModel` and `FoldStepPane`, `foldPlacementNotice` and the pane's sentences left the code, and their words left every locale. The strip's Insert tag and the tool window say where a step goes.
+**Removed by D9 (2026-12-11):** the Step pane says nothing of where a step goes. `placement` left `FoldStepPaneModel` and `FoldStepPane`, `foldPlacementNotice` and the pane's sentences left the code, and their words left every locale. The strip's Insert tag and the tool window say where a step goes. What stays is the pane's warning that nothing can go in, as before: `foldBlockedHere` (`foldInsertPlacement.ts`) reads the step being folded's placement, or with none the binding's `here`, and the pane shows `foldBlockedNotice(t, reason).text` as a warning, part way along the path and never on a broken step or one after it.
 
 **Spinner.** The new `components/ui/Spinner.tsx` has its own module, and `PictureLoading` composes it with no visible change. The copies in `DiagramImportDialog.tsx:311` and `LayerOrderBuilder.tsx:500,511` move later.
 
@@ -1470,5 +1476,8 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       deleted without it, and one broken before stays as it is stored; the
       corpus check and the wasm test leave such a step out of the write
       they hold the walk to (`foldInsertKeptWrite`); unit and session tests
+- [x] L fix 2: the Step pane's warning that nothing can go in, under a
+      newer build's step or read-only, back as before D9 (`foldBlockedHere`,
+      the binding's `here`), with its pane, panel, words and unit tests
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only

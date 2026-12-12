@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldLockedStep, FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldInsertTarget } from '../document/foldSequenceEdits';
-import { foldPathEntries } from '../sequence/foldSequencePath';
+import { foldPathEntries, type FoldEntryStatus } from '../sequence/foldSequencePath';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import {
   foldAddedPlacement,
+  foldBlockedHere,
   foldCommitPlacement,
   foldInsertNumberOf,
   foldInsertRefoldCount,
@@ -305,5 +306,57 @@ describe('foldNextStepNumber', () => {
     expect(foldNextStepNumber(entries, 2)).toBe(2);
     expect(foldNextStepNumber(entries, 3)).toBe(3);
     expect(foldNextStepNumber([], 0)).toBe(1);
+  });
+});
+
+describe('foldBlockedHere (D7; D9 keeps the Step pane’s warning)', () => {
+  // The sheet, steps 1 to 3.
+  const entries = foldPathEntries(
+    sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.4)),
+    ]),
+    ['a', 'b', 'c'],
+    FOLD_PENDING_NODE,
+    new Map(),
+    FOLD_PENDING_NODE
+  );
+  const blockedHere = (input: Partial<Parameters<typeof foldBlockedHere>[0]>) =>
+    foldBlockedHere({ entries, cursor: 1, pending: undefined, here: INSERTED, ...input });
+
+  it('says why nothing goes in, under a newer build’s step or read-only, with a tool in hand or none', () => {
+    expect(blockedHere({ here: blocked('locked') })).toBe('locked');
+    expect(blockedHere({ here: blocked('read_only') })).toBe('read_only');
+    // The step being folded is where it goes that counts.
+    expect(blockedHere({ pending: blocked('read_only') })).toBe('read_only');
+    expect(blockedHere({ pending: blocked('locked'), here: INSERTED })).toBe('locked');
+    // At the flat sheet too.
+    expect(blockedHere({ cursor: 0, here: blocked('locked') })).toBe('locked');
+  });
+
+  it('says nothing where a step goes in, is rebuilt in place or appended, nor for a tool that makes no step', () => {
+    expect(blockedHere({})).toBeNull();
+    expect(blockedHere({ pending: INSERTED })).toBeNull();
+    expect(blockedHere({ pending: REPLACED, here: blocked('locked') })).toBeNull();
+    expect(blockedHere({ pending: APPENDED })).toBeNull();
+    expect(blockedHere({ pending: null, here: blocked('locked') })).toBeNull();
+  });
+
+  it('says nothing at the path’s tip', () => {
+    expect(blockedHere({ cursor: 3, here: blocked('read_only') })).toBeNull();
+    expect(blockedHere({ cursor: 3, pending: blocked('read_only') })).toBeNull();
+  });
+
+  it('says nothing on a step that no longer folds, nor on one after it: its own notice says what to do', () => {
+    const on = (status: FoldEntryStatus) =>
+      blockedHere({
+        entries: entries.map((entry, index) => (index === 1 ? { ...entry, status } : entry)),
+        here: blocked('locked'),
+      });
+    expect(on('broken')).toBeNull();
+    expect(on('brokenAbove')).toBeNull();
+    // A Changed step still folds: what stops a step going in is still said.
+    expect(on('changed')).toBe('locked');
   });
 });
