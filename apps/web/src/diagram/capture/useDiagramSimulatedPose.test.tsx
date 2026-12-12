@@ -7,10 +7,12 @@ import {
   type DiagramSavedShape,
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
+import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { SimulatorFrameView } from '../../simulator/useSimulatorRuntime';
-import type { SimulatorShapeRestore } from '../../simulator/simulatorSession';
+import type { SimulatorShapeRead, SimulatorShapeRestore } from '../../simulator/simulatorSession';
 import { encodeSimulatorShapeState, type SimulatorShape } from '../../simulator/simulatorShape';
+import type { UseDiagramSimulatedHandOptions } from './useDiagramSimulatedHand';
 import { simulatedSaveNow } from './openLinkedPose';
 import type { SimulatedSave } from './poseController';
 import {
@@ -20,10 +22,11 @@ import {
 } from './useDiagramSimulatedPose';
 
 /**
- * Pose's live simulator against a stand-in runtime: what it saves as Pose
- * closes, and in what order it asks the worker; what it opens on, held or
- * not, or kept as its picture; which stored poses the view follows; and
- * Refresh while it is open.
+ * Pose's live simulator against a stand-in runtime and stand-in hands: what
+ * it saves as Pose closes, and in what order it asks the worker; what it
+ * opens on, held or not, or kept as its picture; which stored poses the view
+ * follows; Refresh while it is open; and what it commits of what the hands
+ * do, and when.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,11 +39,48 @@ const sim = vi.hoisted(() => ({
   model: null as unknown,
   /** Whether the worker says its solver had settled when a capture is asked. */
   settled: true,
+  /** What a capture reads instead of the positions below: `'pulling'` mid-pull. */
+  shapeRead: null as string | null,
   tracked: [] as string[],
   /** Whether the hook asked the runtime to stop stepping. */
   paused: undefined as boolean | undefined,
+  /** How the camera frames pinned or posed paper. */
+  framing: undefined as string | undefined,
   /** How the step's link stands: `stale` once its creases changed. */
   linkStatus: 'current',
+  /** Whether the pattern's aux lines are facets of the simulated paper. */
+  auxFacets: false,
+  /** Whether an aux line of the step's sheet moved since it was posed. */
+  auxMoved: false,
+  /** What the hook handed the simulator's keys. */
+  shortcuts: null as { active: boolean; handlers: { tools?: unknown } } | null,
+}));
+
+/** The stand-in hands: what the pose hook gave them, and what they hold. */
+const hands = vi.hoisted(() => ({
+  options: null as UseDiagramSimulatedHandOptions | null,
+  pulling: false,
+  pinned: [] as number[],
+  posed: false,
+  shortcuts: { selectTool: () => {} },
+  adoptRestored: null as unknown as (restored: { pins: readonly number[]; posed: boolean }) => void,
+}));
+
+vi.mock('./useDiagramSimulatedHand', () => ({
+  useDiagramSimulatedHand: (options: UseDiagramSimulatedHandOptions) => {
+    hands.options = options;
+    return {
+      tools: {
+        pinned: hands.pinned,
+        view: { posed: hands.posed },
+        shortcuts: hands.shortcuts,
+        observeFrame: () => {},
+        adoptRestored: hands.adoptRestored,
+      },
+      actions: {},
+      pulling: () => hands.pulling,
+    };
+  },
 }));
 
 vi.mock('../../simulator/useSimulatorRuntime', () => ({
@@ -48,10 +88,12 @@ vi.mock('../../simulator/useSimulatorRuntime', () => ({
     onFrame?: (frame: unknown) => void;
     initialShape?: unknown;
     paused?: boolean;
+    framing?: string;
   }) => {
     sim.onFrame = options.onFrame ?? null;
     sim.initialShape = options.initialShape;
     sim.paused = options.paused;
+    sim.framing = options.framing;
     // Its own effect, after the hook's: what the real runtime's release is.
     useEffect(() => () => void sim.log.push('runtime released'), []);
     return runtime;
@@ -66,15 +108,20 @@ vi.mock('../../analytics', () => ({
 const STATE = new Float32Array([0.5, 0, -0.25, 1.5]);
 const SCENE = { bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, items: [] };
 
+/** The positions a capture reads now: the hands' pins and pose with them. */
+let positions = STATE;
+
 const stillCapture = vi.fn(async (_options: unknown) => {
   sim.log.push('capture asked');
   const shape: SimulatorShape = {
     sheet: 'sk1:sheet',
-    pins: [],
-    posed: false,
-    state: STATE.slice(),
+    // Each pinned face as a point inside it on the sheet.
+    pins: hands.pinned.map((face) => [face / 10, 0.5, 0]),
+    posed: hands.posed,
+    state: positions.slice(),
   };
-  return { scene: SCENE, shape, settled: sim.settled };
+  const read = (sim.shapeRead ?? shape) as SimulatorShapeRead;
+  return { scene: SCENE, shape: read, settled: sim.settled };
 });
 const restoreShape = vi.fn(
   async (
@@ -98,13 +145,27 @@ const runtime = {
   },
 };
 vi.mock('../../simulator/workerGpuSupport', () => ({ useWorkerGpuSupport: () => true }));
-vi.mock('../../simulator/useSimulatorShortcuts', () => ({ useSimulatorShortcuts: () => {} }));
+vi.mock('../../simulator/useSimulatorShortcuts', () => ({
+  useSimulatorShortcuts: (options: { active: boolean; handlers: { tools?: unknown } }) => {
+    sim.shortcuts = options;
+  },
+}));
 vi.mock('../../cp-workspace/sheets/useCpSheetIndexState', () => ({
   useCpSheetIndexState: () => ({ status: 'ready', index: INDEX }),
 }));
 const INDEX = {};
 const SHEET = { id: 0 };
-vi.mock('./linkStatus', () => ({ stepSheet: () => SHEET, stepLinkStatus: () => sim.linkStatus }));
+vi.mock('./linkStatus', () => ({
+  stepSheet: () => SHEET,
+  // Given the sheet's lines as the mesh holds them, a moved aux line is a changed mesh.
+  stepLinkStatus: (...args: unknown[]) =>
+    args[4] === MESHED_LINES && sim.auxMoved ? 'stale' : sim.linkStatus,
+}));
+vi.mock('../../store/workspaceStore/cpSimulationAuxLines', () => ({
+  selectCpAuxLinesAreFacets: () => sim.auxFacets,
+}));
+/** The fingerprint of every line the step's sheet held when it was posed. */
+const MESHED_LINES = 'dl1:sheet-lines';
 vi.mock('../../store/workspaceStore/diagramCapture', () => ({
   SIMULATED_FRAME_PX: 512,
   storeSimulationFold: async () => ({ faces_vertices: [[0, 1, 2]] }),
@@ -131,7 +192,13 @@ const PUT_BACK = { restored: { pins: [], posed: false } };
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 const seen: { pose: DiagramSimulatedPose | null } = { pose: null };
-const viewport = { setView: vi.fn(), showFrame: vi.fn(), resetView: vi.fn(), zoomBy: vi.fn() };
+const viewport = {
+  setView: vi.fn(),
+  showFrame: vi.fn(),
+  resetView: vi.fn(),
+  zoomBy: vi.fn(),
+  cancelToolGesture: vi.fn(() => false),
+};
 
 function Probe(props: Parameters<typeof useDiagramSimulatedPose>[0]) {
   const pose = useDiagramSimulatedPose(props);
@@ -176,6 +243,25 @@ async function landed(onSave: ReturnType<typeof mount>['onSave'], call = -1) {
   return { ...save, captured: await save.capture };
 }
 
+/** The step's render once the controller has written a save: what the view is handed next. */
+async function written(
+  onSave: ReturnType<typeof mount>['onSave'],
+  call = -1
+): Promise<DiagramSimulatedPoseRender> {
+  const { foldPercent, view, captured } = await landed(onSave, call);
+  return { foldPercent, view, ...(captured?.shape ? { shape: captured.shape } : {}) };
+}
+
+/** The hands changed the paper, the worker has answered: a pin edit, a pull kept, Spring Back. */
+const handChange = () => act(() => hands.options!.commitAtRest());
+
+/** The paper moves, comes to rest, and whatever that asked of the worker answers. */
+async function rest() {
+  frame(false);
+  frame(true);
+  await act(async () => {});
+}
+
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: [
@@ -191,12 +277,24 @@ beforeEach(() => {
   sim.tracked = [];
   sim.model = { restored: null };
   sim.settled = true;
+  sim.shapeRead = null;
   sim.paused = undefined;
+  sim.framing = undefined;
   sim.linkStatus = 'current';
+  sim.auxFacets = false;
+  sim.auxMoved = false;
+  sim.shortcuts = null;
+  hands.options = null;
+  hands.pulling = false;
+  hands.pinned = [];
+  hands.posed = false;
+  hands.adoptRestored = vi.fn();
+  positions = STATE;
   stillCapture.mockClear();
   restoreShape.mockClear();
   setFoldPercent.mockClear();
   viewport.setView.mockClear();
+  viewport.cancelToolGesture.mockClear();
   useWorkspaceStore.setState({ diagram: createDiagram({ newId: () => 'diagram-1' }) });
 });
 
@@ -336,6 +434,8 @@ describe('useDiagramSimulatedPose', () => {
     push(VIEW);
     await act(async () => seen.pose!.foldAgain());
     expect(restoreShape).toHaveBeenLastCalledWith(45, null);
+    // Folded afresh: no pins, no pose on the paper.
+    expect(hands.adoptRestored).toHaveBeenCalledWith({ pins: [], posed: false });
     expect(seen.pose!.status).toBe('ready');
     expect(sim.paused).toBe(false);
     expect(sim.tracked).toEqual(['diagram simulation folded again']);
@@ -505,5 +605,269 @@ describe('useDiagramSimulatedPose', () => {
     act(() => vi.advanceTimersByTime(10_000));
     expect(stillCapture).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when a restore finds no model to answer it', async () => {
+    const props = mount();
+    await act(async () => {});
+    push(VIEW);
+    restoreShape.mockResolvedValueOnce(null);
+    mount({ ...props, render: { foldPercent: 30, view: VIEW, shape: stored(true) } });
+    await act(async () => {});
+    // Not folded from flat after it, nothing adopted, nothing outdated.
+    expect(restoreShape).toHaveBeenCalledOnce();
+    expect(hands.adoptRestored).not.toHaveBeenCalled();
+    expect(seen.pose!.status).toBe('ready');
+  });
+
+  it('refolds a step from flat when an aux line of its sheet moved and aux lines are facets', async () => {
+    const step = { ...cpStep('step-s'), source: { ...cpSource(), drawnFingerprint: MESHED_LINES } };
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+    });
+    sim.auxMoved = true;
+    sim.model = { restored: 'mismatch' };
+    const render = { foldPercent: 45, view: VIEW, shape: stored(false) };
+    // Drawn on the paper, an aux line is no part of the mesh: another build's positions.
+    mount({ render });
+    await act(async () => {});
+    expect(seen.pose!.status).toBe('outdated');
+    unmount();
+    // Built into it, the mesh the step was posed on changed: folded afresh.
+    sim.auxFacets = true;
+    mount({ render });
+    await act(async () => {});
+    expect(seen.pose!.status).toBe('ready');
+  });
+
+  describe('what the hands do', () => {
+    it('frames pinned or posed paper on its shape, and hands the tools the simulator’s keys', async () => {
+      mount();
+      await act(async () => {});
+      expect(sim.framing).toBe('shape');
+      expect(hands.options).toMatchObject({ stepId: 'step-s', ready: true });
+      expect(sim.shortcuts).toMatchObject({ active: true, handlers: { tools: hands.shortcuts } });
+    });
+
+    it('offers the tools only on a step that is up and current', async () => {
+      sim.model = { restored: 'mismatch' };
+      mount({ render: { foldPercent: 45, view: VIEW, shape: stored(false) } });
+      await act(async () => {});
+      expect(seen.pose!.status).toBe('outdated');
+      expect(hands.options!.ready).toBe(false);
+      await act(async () => seen.pose!.foldAgain());
+      expect(hands.options!.ready).toBe(true);
+    });
+
+    it('commits a hand change once, at the first rest after it', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      // A pin edit leaves settled paper still: woken where it is, at its fold %.
+      expect(setFoldPercent).toHaveBeenLastCalledWith(40);
+      // A frame asked for before the change is no rest.
+      frame(true);
+      frame(false);
+      expect(stillCapture).not.toHaveBeenCalled();
+      frame(true);
+      expect(stillCapture).toHaveBeenCalledOnce();
+      expect(stillCapture.mock.calls[0]![0]).not.toHaveProperty('keepPull');
+      await act(async () => {});
+      expect(onSave).toHaveBeenCalledOnce();
+      const save = await landed(onSave);
+      expect(save).toMatchObject({ foldPercent: 40, view: VIEW });
+      expect(save.captured?.shape).toMatchObject({ settled: true, pins: expect.any(String) });
+      // Resting again commits nothing more.
+      await rest();
+      expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('makes quick changes one undo step: a later change replaces the wait, and the capture it overtook', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      frame(false);
+      hands.pinned = [3, 5];
+      handChange();
+      await rest();
+      expect(onSave).toHaveBeenCalledOnce();
+      // Another change before a commit's capture answers: the paper it read is gone.
+      hands.pinned = [7];
+      handChange();
+      frame(false);
+      frame(true);
+      hands.pinned = [7, 8];
+      handChange();
+      await act(async () => {});
+      expect(onSave).toHaveBeenCalledOnce();
+      await rest();
+      expect(stillCapture).toHaveBeenCalledTimes(3);
+      expect(onSave).toHaveBeenCalledTimes(2);
+    });
+
+    it('adds no undo step leaving right after a commit lands, and shows the ghost only then', async () => {
+      const props = mount({ wantsSave: vi.fn((untouched: boolean) => !untouched) });
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      expect(props.onSave).toHaveBeenCalledOnce();
+      // The picture is not of this paper until the commit is written.
+      expect(seen.pose!.atStored).toBe(false);
+      mount({ ...props, render: await written(props.onSave) });
+      expect(restoreShape).not.toHaveBeenCalled();
+      expect(seen.pose!.atStored).toBe(true);
+      unmount();
+      expect(props.wantsSave).toHaveBeenLastCalledWith(true);
+      expect(props.onSave).toHaveBeenCalledOnce();
+    });
+
+    it('follows an undo between two commits at one fold % and camera, and adopts what it put back', async () => {
+      const props = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.posed = true;
+      positions = new Float32Array([0.5, 0.1, -0.25, 1.5]);
+      handChange();
+      await rest();
+      const first = await written(props.onSave);
+      mount({ ...props, render: first });
+      positions = new Float32Array([0.5, 0.3, -0.25, 1.5]);
+      handChange();
+      await rest();
+      const second = await written(props.onSave);
+      mount({ ...props, render: second });
+      expect(restoreShape).not.toHaveBeenCalled();
+      // Refresh saves the same paper again, which writes nothing: its save is never seen back.
+      act(() => void simulatedSaveNow('step-s'));
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledTimes(3);
+      // Undo: the first pull's pose, at the same fold % and camera as that save.
+      restoreShape.mockResolvedValueOnce({ pins: [], posed: true });
+      mount({ ...props, render: first });
+      await act(async () => {});
+      expect(restoreShape).toHaveBeenCalledOnce();
+      expect(restoreShape.mock.calls[0]![1]!.state).toEqual(
+        new Float32Array([0.5, 0.1, -0.25, 1.5])
+      );
+      expect(hands.adoptRestored).toHaveBeenCalledWith({ pins: [], posed: true });
+      // Redo goes forward again.
+      mount({ ...props, render: second });
+      await act(async () => {});
+      expect(restoreShape).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores nothing when an undo lands while a commit waits, and drops the gesture in hand', async () => {
+      const props = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      frame(false);
+      mount({ ...props, render: { foldPercent: 30, view: VIEW, shape: stored(true) } });
+      expect(viewport.cancelToolGesture).toHaveBeenCalled();
+      await act(async () => {});
+      await rest();
+      expect(stillCapture).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+    });
+
+    it('never captures with a pull in the hand: a rest under it commits once the pull ends', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      // A new pull pressed before the paper rests.
+      hands.pulling = true;
+      await rest();
+      expect(stillCapture).not.toHaveBeenCalled();
+      hands.pulling = false;
+      act(() => hands.options!.onPullEnd());
+      expect(stillCapture).toHaveBeenCalledOnce();
+      await act(async () => {});
+      expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('waits for the next rest when the worker reads a pull, or paper still moving', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      sim.shapeRead = 'pulling';
+      await rest();
+      expect(stillCapture).toHaveBeenCalledOnce();
+      sim.shapeRead = null;
+      sim.settled = false;
+      setFoldPercent.mockClear();
+      await rest();
+      expect(stillCapture).toHaveBeenCalledTimes(2);
+      // Read moving: woken to find its rest.
+      expect(setFoldPercent).toHaveBeenCalledWith(40);
+      expect(onSave).not.toHaveBeenCalled();
+      sim.settled = true;
+      await rest();
+      expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a pull in the hand when Pose is left mid-pull, and saves it', async () => {
+      sim.model = PUT_BACK;
+      const { onSave, wantsSave } = mount({
+        render: { foldPercent: 45, view: VIEW, shape: stored(true) },
+      });
+      await act(async () => {});
+      push(VIEW);
+      hands.pulling = true;
+      unmount();
+      // Opened on its own positions, but the hand's pull is a change.
+      expect(wantsSave).toHaveBeenLastCalledWith(false);
+      expect(stillCapture).toHaveBeenCalledWith(expect.objectContaining({ keepPull: true }));
+      expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('saves once when Pose is left with a commit waiting: the leave’s capture is the newer', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      frame(false);
+      unmount();
+      await act(async () => {});
+      expect(stillCapture).toHaveBeenCalledOnce();
+      expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('clears pins and pose on Reset Pose, even at the fold % the paper is at', async () => {
+      const props = mount({ render: { foldPercent: 0, view: VIEW } });
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      hands.posed = true;
+      handChange();
+      const reset = { yaw: Math.PI / 4, pitch: -0.955, zoom: 1.4 };
+      mount({ ...props, render: { foldPercent: 0, view: reset } });
+      await act(async () => {});
+      expect(restoreShape).toHaveBeenLastCalledWith(0, null);
+      expect(hands.adoptRestored).toHaveBeenLastCalledWith({ pins: [], posed: false });
+    });
+
+    it('lets held positions go on at a hand change, as Resume does', async () => {
+      sim.model = PUT_BACK;
+      mount({ render: { foldPercent: 45, view: VIEW, shape: stored(false) } });
+      await act(async () => {});
+      push(VIEW);
+      expect(seen.pose!.held).toBe(true);
+      hands.pinned = [3];
+      handChange();
+      expect(seen.pose!.held).toBe(false);
+      expect(setFoldPercent).toHaveBeenLastCalledWith(45);
+    });
   });
 });
