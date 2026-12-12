@@ -12,9 +12,7 @@
 //!   paper first, a target the fold moves before anything else its closure
 //!   says, a block that lands nowhere on the target and a target no order
 //!   fits both `tuck_infeasible`, offering flat paper's other targets, every
-//!   one of which lands — except a block whose hinge is a crease already
-//!   folded flat, which the plane view refuses as folding past flat before
-//!   it completes an order, where flat paper finds no order fits;
+//!   one of which lands;
 //! - a target flat paper lands, the plane view lands: its state, bit for bit
 //!   but for the root's placement, within 1e-12; where flat paper leaves a
 //!   choice of orders, the plane view leaves the same, each pick landing one
@@ -34,7 +32,11 @@
 //! `tests/fixtures/tuck-choice.json`). On that case the order chooser
 //! searched in slices finds what it finds searched whole, a budget that
 //! cuts it short leaves its count inexact, and a stored order that leaves
-//! the choice open is broken as flat paper says it.
+//! the choice open is broken as flat paper says it. A tuck whose block
+//! hinges on a crease already folded flat, which the plane view's full turn
+//! takes on past flat, completes its order first and is refused as flat
+//! paper's when none fits (the case kept as its sheet and folds,
+//! `tests/fixtures/tuck-past-flat.json`).
 
 #![cfg(feature = "kernel")]
 
@@ -252,12 +254,6 @@ struct Tally {
     /// refused as `tuck_infeasible`: what a closed form with no completion
     /// could not match (#705: 9 of 28 on macOS).
     closed_form_short: usize,
-    /// Flat paper found no order fits (`tuck_infeasible`) and the plane
-    /// view refused the hinge folding past flat (`folds_past_flat`) before
-    /// completing an order: a block whose hinge is a crease already folded
-    /// flat (on macOS seed 2, sequence 16, step 3, a fold along a valley).
-    /// Both refuse; only the code differs.
-    past_flat_for_no_order: usize,
     /// Fixes checked to land.
     fixes_landed: usize,
     /// Previews both answered.
@@ -360,12 +356,6 @@ fn against_every_face(
                 if code == "tuck_infeasible" =>
             {
                 tally.closed_form_short += 1;
-            }
-            (Answer::Refused { code, fixes }, Answer::Refused { code: theirs, .. })
-                if code == "folds_past_flat" && theirs == "tuck_infeasible" =>
-            {
-                assert_eq!(fixes, &[], "{case}");
-                tally.past_flat_for_no_order += 1;
             }
             (
                 Answer::Refused { code, fixes },
@@ -491,24 +481,32 @@ fn choice_case() -> ChoiceCase {
         tuck: PlainFold,
         target: Point,
     }
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/tuck-choice.json"
-    );
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let case: Case = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-    let mut flat = State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
-    for op in &case.folds {
+    let case: Case = fixture("tuck-choice.json");
+    ChoiceCase {
+        flat: folded(Sheet::square(), &case.folds),
+        tuck: case.tuck,
+        target: case.target,
+    }
+}
+
+/// A case kept in `tests/fixtures/`.
+fn fixture<T: serde::de::DeserializeOwned>(name: &str) -> T {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// The flat state a case kept as its folds folds: `sheet`, front up, folded
+/// by each of `folds` in turn.
+fn folded(sheet: Sheet, folds: &[PlainFold]) -> State {
+    let mut flat = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    for op in folds {
         flat = flat
             .fold(op)
             .unwrap_or_else(|e| panic!("{op:?}: {e}"))
             .state;
     }
-    ChoiceCase {
-        flat,
-        tuck: case.tuck,
-        target: case.target,
-    }
+    flat
 }
 
 /// Where flat paper's tuck leaves a choice of orders, the plane view's
@@ -1021,4 +1019,107 @@ fn on_a_3d_parent_a_target_whose_order_crosses_paper_is_a_tuck_no_order_fits() {
         "{refused:?}"
     );
     assert_eq!(refused.fixes, Vec::new());
+}
+
+/// A flat state whose tuck's moving block hinges on a crease already folded
+/// flat, and the tuck with two of its targets
+/// (`tests/fixtures/tuck-past-flat.json`: the digest campaign's draw on
+/// macOS, seed 2, sequence 16, its step 3 on a heptagon, kept as its sheet
+/// and folds so every platform folds the same state).
+struct PastFlatCase {
+    flat: State,
+    tuck: PlainFold,
+    targets: Vec<Point>,
+}
+
+fn past_flat_case() -> PastFlatCase {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        sheet: Vec<Point>,
+        folds: Vec<PlainFold>,
+        tuck: PlainFold,
+        targets: Vec<Point>,
+    }
+    let case: Case = fixture("tuck-past-flat.json");
+    let sheet = Sheet::polygon(case.sheet).unwrap_or_else(|e| panic!("{e}"));
+    PastFlatCase {
+        flat: folded(sheet, &case.folds),
+        tuck: case.tuck,
+        targets: case.targets,
+    }
+}
+
+/// Whether `moving` hinges on a crease folded flat that lies on `line`: a
+/// crease between a face that moves and one that stays.
+fn hinges_on_a_folded_crease(flat: &State, line: Line, moving: &[FaceId]) -> bool {
+    let on_line = |v| {
+        flat.vertex_image(v)
+            .is_some_and(|[x, y]| (line.n[0] * x + line.n[1] * y - line.d).abs() < 1e-9)
+    };
+    flat.creases().iter().any(|crease| {
+        let [a, b] = crease.vertices;
+        if !crease.kind.is_folded() || !on_line(a) || !on_line(b) {
+            return false;
+        }
+        let sides: Vec<bool> = flat
+            .faces()
+            .iter()
+            .filter(|face| {
+                let n = face.ring.len();
+                (0..n).any(|i| {
+                    let (p, q) = (face.ring[i], face.ring[(i + 1) % n]);
+                    (p, q) == (a, b) || (p, q) == (b, a)
+                })
+            })
+            .map(|face| moving.contains(&face.id))
+            .collect();
+        sides.len() == 2 && sides[0] != sides[1]
+    })
+}
+
+/// A tuck whose moving block hinges on a crease already folded flat: flat
+/// paper's tuck unfolds that crease (its toggle), completes the block's
+/// order and finds that none fits, `tuck_infeasible` naming the conflict's
+/// faces, with no other target to offer. The plane view's full turn takes
+/// the crease on past flat; it completes the order first, as flat paper
+/// does, and answers the same. (It had refused `folds_past_flat` before
+/// trying any order.)
+#[test]
+fn a_tuck_hinged_on_a_crease_folded_flat_answers_as_flat_paper() {
+    let PastFlatCase {
+        flat,
+        tuck,
+        targets,
+    } = past_flat_case();
+    let read = SpatialState::make(SpatialParts::from_state(&flat))
+        .unwrap_or_else(|e| panic!("read in 3D: {e}"));
+    let op =
+        SpatialFold::from_plain(&flat, &tuck, Turn::FULL).unwrap_or_else(|| panic!("no 3D fold"));
+    for at in targets {
+        let analysis = flat
+            .analyse_tuck_fold(&tuck_of(&tuck, at))
+            .unwrap_or_else(|e| panic!("{at:?}: flat paper's preview: {e}"));
+        assert!(
+            hinges_on_a_folded_crease(&flat, analysis.line, &analysis.moving),
+            "{at:?}: the block moving {:?}",
+            analysis.moving
+        );
+        let theirs = match flat.tuck_fold(&tuck_of(&tuck, at), &TuckChoices::default()) {
+            Err(CompoundRefused::Refused(refused)) => refused,
+            other => panic!("{at:?}: flat paper: {other:?}"),
+        };
+        let FoldRefusal::TuckInfeasible { faces, .. } = &theirs.refusal else {
+            panic!("{at:?}: flat paper: {theirs:?}");
+        };
+        assert!(!faces.is_empty(), "{at:?}: the conflict's faces");
+        let ours = fold_against(&read, &op, &[at])
+            .err()
+            .unwrap_or_else(|| panic!("{at:?}: the tuck landed"));
+        assert_eq!(
+            ours.refusal,
+            SpatialRefusal::Flat(theirs.refusal.clone()),
+            "{at:?}"
+        );
+        assert_eq!(ours.fixes, theirs.fixes, "{at:?}: flat paper's fixes");
+    }
 }
