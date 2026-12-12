@@ -422,17 +422,28 @@ export function buildDiagramLinkedPoseActions(
   // The simulator's verbs, in its shortcuts' words (its context menu's rows): always on a Simulated
   // step's bar, refused while there is nothing to let go, so nothing moves as they come to act. Like
   // a pin or a pull on the canvas they change the live paper, never wait for a capture, and are
-  // committed as the hands' changes are.
+  // committed as the hands' changes are. With no live view up they say so, as Set Upright does: the
+  // Step pane may read pins and a pose on the step's record meanwhile.
   const clearPins = action('clear-pins', t('tools:simulator.clearPins', 'Clear Pins'), {
     disabled: !deps.clearPins || (state.hand?.pinned ?? 0) === 0,
-    hint: t('panels:diagram.pose.nothingPinned', 'Nothing is pinned'),
+    hint: deps.clearPins
+      ? t('panels:diagram.pose.nothingPinned', 'Nothing is pinned')
+      : t(
+          'panels:diagram.pose.clearPinsNeedsView',
+          'Its live view isn’t showing, so its pins can’t be cleared'
+        ),
     waits: false,
     liveOnly: true,
     run: deps.clearPins,
   });
   const springBack = action('spring-back', t('tools:simulator.springBack', 'Spring Back'), {
     disabled: !deps.springBack || state.hand?.posed !== true,
-    hint: t('panels:diagram.pose.notPosed', 'The paper isn’t posed'),
+    hint: deps.springBack
+      ? t('panels:diagram.pose.notPosed', 'The paper isn’t posed')
+      : t(
+          'panels:diagram.pose.springBackNeedsView',
+          'Its live view isn’t showing, so the paper can’t spring back'
+        ),
     waits: false,
     liveOnly: true,
     run: deps.springBack,

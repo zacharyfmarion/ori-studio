@@ -129,10 +129,17 @@ describe('the linked pose verbs', () => {
     });
     idle.clear.run();
     idle.spring.run();
-    // No simulator running (loading, outdated, no WebGL2): nothing on its paper either.
+    // No simulator running (loading, outdated, no WebGL2): refused for that, as Set Upright is,
+    // whatever pins and pose the Step pane reads on the step's record meanwhile.
     const none = hands({}, false);
-    expect(none.clear).toMatchObject({ disabled: true, hint: 'Nothing is pinned' });
-    expect(none.spring).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
+    expect(none.clear).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so its pins can’t be cleared',
+    });
+    expect(none.spring).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so the paper can’t spring back',
+    });
     none.clear.run();
     none.spring.run();
     expect(clearPins).not.toHaveBeenCalled();
