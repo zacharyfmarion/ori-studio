@@ -1,11 +1,16 @@
 //! Edit's foldability check on a Collapse
 //! (`implementation-plans/fold-collapse-foldability-markers.md`): the pattern
 //! a Collapse derives from its parent ([`derive`]), checked as Edit checks a
-//! pattern drawn there ([`collapse_flat_findings`]), every finding in sheet
-//! points.
+//! pattern drawn there, at the vertices the Collapse touches
+//! ([`collapse_flat_findings`]), every finding in sheet points.
 //!
 //! What holds:
 //!
+//! - a vertex of the parent's that Edit marks, though it folds flat (an
+//!   imported design's coordinates a hair off), is marked only where the
+//!   Collapse touches it, and the engine's own check passes it there (D1,
+//!   D2); the Collapse touches the vertices where it adds, takes away or
+//!   re-letters a fold;
 //! - a new mountain across the book's fold is a square (Maekawa) where they
 //!   cross;
 //! - folds that keep Maekawa's and Kawasaki's theorems but put one letter
@@ -542,6 +547,133 @@ fn the_findings_are_edits_on_the_same_pattern_drawn_in_the_kernel() {
     }
     // Every case but the preliminary base marks something.
     assert_eq!(marked, 6);
+}
+
+/// The kink in [`nudged`]'s vertical fold, in sheet units: its top end this
+/// far right of the line through its other two points. Kawasaki's sum at
+/// the vertex is then twice `NUDGE / 0.75` radians, 9.9e-6°: ten times the
+/// 1e-6° Edit's check allows, and under a sixth of the engine's own 1e-6
+/// radians. Phase 0 of the plan found landed vertices of imported designs
+/// off by 5.4e-8° to 1.55e-5°.
+const NUDGE: f64 = 6.5e-8;
+
+/// The vertex where [`nudged`]'s folds cross.
+const P: Point = [0.25, 0.25];
+
+/// The square folded along y = ¼, both halves mountains, and across it at
+/// x = ¼, a valley below and a mountain above, whose top end is nudged
+/// [`NUDGE`] to the right: a vertex an imported design could land with, which
+/// folds flat to the engine and which Edit's check marks (Kawasaki's theorem,
+/// its letters correct).
+fn nudged() -> State {
+    let top = [0.25 + NUDGE, 1.0];
+    imported(&[
+        ([0.0, 0.25], P, ImportKind::Mountain),
+        (P, [1.0, 0.25], ImportKind::Mountain),
+        ([0.25, 0.0], P, ImportKind::Valley),
+        (P, top, ImportKind::Mountain),
+    ])
+}
+
+#[test]
+fn edit_marks_a_vertex_of_the_parents_only_where_the_collapse_touches_it() {
+    let parent = nudged();
+    // Edit's check on the parent alone marks its vertex: Kawasaki's sum, the
+    // letters correct.
+    let lines = CreasePatternInput::of_state(&parent).segments;
+    let found = flat_findings(parent.sheet(), &lines, &[]);
+    let finding = only(&found, "Angles", P);
+    assert_eq!(finding.violation_color.as_deref(), Some("Correct"));
+    // A new valley across the top right corner touches nothing of it: Edit,
+    // given the whole pattern, marks the vertex still, and the Collapse
+    // keeps none of that.
+    let corner = adding(vec![new_crease([0.8, 1.0], [1.0, 0.8], V)]);
+    let derived = derive(&parent, &corner).unwrap_or_else(|e| panic!("{e}"));
+    let drawn: Vec<ImportSegment> = derived.new_folds().collect();
+    only(
+        &flat_findings(parent.sheet(), derived.lines(), &drawn),
+        "Angles",
+        P,
+    );
+    assert!(!derived.touches(P));
+    assert_eq!(collapse_flat_findings(&parent, &derived), []);
+    // Every letter there turned over: the vertex is the Collapse's, and Edit
+    // marks it as it marked the parent's, while the engine's own check passes
+    // it, as the import does the parent.
+    let (m, v) = (CollapseTo::Mountain, CollapseTo::Valley);
+    let turned = CollapseNamed::existing(&[
+        stretch([0.0, 0.25], [1.0, 0.25], v),
+        stretch([0.25, 0.0], P, m),
+        stretch(P, [0.25 + NUDGE, 1.0], v),
+    ]);
+    let found = findings(&parent, &turned);
+    let finding = only(&found, "Angles", P);
+    assert_eq!(finding.violation_color.as_deref(), Some("Correct"));
+    assert!(passes_the_engines_own_check(&parent, &turned));
+}
+
+#[test]
+fn a_collapse_touches_the_vertices_where_it_adds_takes_away_or_reletters_a_fold() {
+    let parent = precreased();
+    // The left diagonal half folded, and a new valley from the left edge to
+    // the flat vertical midline.
+    let named = CollapseNamed {
+        creases: vec![stretch([0.0, 0.0], C, CollapseTo::Valley)],
+        new_creases: vec![new_crease([0.0, 0.75], [0.5, 0.75], V)],
+        new_marks: Vec::new(),
+    };
+    let derived = derive(&parent, &named).unwrap_or_else(|e| panic!("{e}"));
+    // The half folded is all that changed, in the two pieces the precrease
+    // along y = ¼ cuts it into, both valleys now.
+    let mut changed: Vec<(Point, Point)> = derived
+        .changed()
+        .iter()
+        .map(|s| {
+            assert_eq!(s.kind, ImportKind::Valley, "{s:?}");
+            if s.from[0] <= s.to[0] {
+                (s.from, s.to)
+            } else {
+                (s.to, s.from)
+            }
+        })
+        .collect();
+    changed.sort_by(|p, q| p.0[0].total_cmp(&q.0[0]));
+    let [(a, b), (c, d)] = changed[..] else {
+        panic!("two pieces: {changed:?}");
+    };
+    let quarter = [0.25, 0.25];
+    for (p, q) in [(a, [0.0, 0.0]), (b, quarter), (c, quarter), (d, C)] {
+        assert!(near(p, q), "{changed:?}");
+    }
+    // Its ends and the point between, the new fold's ends and every crease
+    // it crosses on the way.
+    for p in [
+        [0.0, 0.0],
+        quarter,
+        C,
+        [0.0, 0.75],
+        [0.25, 0.75],
+        [0.5, 0.75],
+    ] {
+        assert!(derived.touches(p), "{p:?}");
+    }
+    // Not the other half, the corners, the top of the flat midline the new
+    // fold ends on, or the paper past that end.
+    for p in [
+        [1.0, 1.0],
+        [0.75, 0.75],
+        [1.0, 0.0],
+        [0.5, 1.0],
+        [0.6, 0.75],
+    ] {
+        assert!(!derived.touches(p), "{p:?}");
+    }
+    // A stretch named with the letter it has changes nothing.
+    let book = book();
+    let same = CollapseNamed::existing(&[stretch([0.5, 0.0], [0.5, 1.0], CollapseTo::Valley)]);
+    let derived = derive(&book, &same).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(derived.changed(), []);
+    assert!(!derived.touches(C));
 }
 
 #[test]

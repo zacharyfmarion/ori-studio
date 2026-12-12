@@ -414,9 +414,6 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   // The Layer order dialog cannot open on a held import (row H10): the
   // import keeps its own chooser, so no one is shown this.
   'import_layer_unavailable',
-  // A Collapse whose pattern Edit's foldability check marks: every vertex it
-  // marks (`implementation-plans/fold-collapse-foldability-markers.md`).
-  'collapse_not_flat_at_vertices',
   // A Collapse's own (`CollapseRefusal::code` in `crates/oristudio-fold/src/collapse.rs`):
   // nothing picked or drawn, a stretch that is not the state's creases, a line
   // named two ways, folded creases that cannot fold flat at a vertex, and a new
@@ -438,11 +435,16 @@ export type FoldCollapseVertexRule = 'ends' | 'maekawa' | 'kawasaki';
 export type FoldCollapseList = 'creases' | 'newCreases' | 'newMarks';
 
 /**
- * A Collapse's refusals, with the fields its tool reads (`CollapseRefusal`,
- * and the bridge's `collapse_not_flat_at_vertices`, never with an empty list).
+ * A Collapse's refusals, with the fields its tool reads (`CollapseRefusal`).
  * An entry is named by its list and its place there: in the list as asked
  * for `collapse_not_finite`, in the list as stored, merged and in its fixed
  * order, for the rest. Points are sheet points.
+ *
+ * Opening a Collapse, a refusal after its pattern is derived — the engine's
+ * own at a vertex, or any of the import's — carries `findings` when Edit's
+ * foldability check marks a vertex the Collapse touches (`IoRefusal::Marked`;
+ * `implementation-plans/fold-collapse-foldability-markers.md`, D1, D2). What
+ * Edit marks never refuses one by itself.
  */
 export type FoldCollapseRefusalBody =
   | { readonly code: 'collapse_empty' }
@@ -468,17 +470,15 @@ export type FoldCollapseRefusalBody =
       readonly code: 'collapse_not_flat_at_vertex';
       readonly rule: FoldCollapseVertexRule;
       readonly point: SheetPoint;
-    }
-  | {
-      readonly code: 'collapse_not_flat_at_vertices';
-      readonly findings: readonly FoldCollapseFinding[];
+      /** What Edit's check marks where the Collapse touches, when it marks any; a replay's never. */
+      readonly findings?: readonly FoldCollapseFinding[];
     };
 
 /**
- * A vertex Edit's foldability check marks in a Collapse's pattern: Edit's
- * `CheckCamv` entry as Edit's panel reads it, without its sentence (the
- * bridge drops every `message`). Its point and segments are sheet points,
- * `{ x, y }` as Edit spells them, where the Collapse's other refusals send
- * `[x, y]`.
+ * A vertex Edit's foldability check marks in a Collapse's pattern, among
+ * those the Collapse touches: Edit's `CheckCamv` entry as Edit's panel reads
+ * it, without its sentence (the bridge drops every `message`). Its point and
+ * segments are sheet points, `{ x, y }` as Edit spells them, where the
+ * Collapse's refusals send `[x, y]`.
  */
 export type FoldCollapseFinding = Omit<OristudioCpDiagnosticEntry, 'message'>;

@@ -83,8 +83,9 @@ describe.skipIf(!available)('a Collapse that adds new lines, through the built b
     const sheet = ok(calls.sheet(SQUARE_PAPER)).state;
     const none: FoldCollapseNamed = { creases: [], newCreases: [], newMarks: [] };
 
-    // Edit's foldability check marks the end, as Edit's canvas does: an odd number of folds there,
-    // a finding without its sentence, its point an object on the sheet.
+    // The engine's own check refuses where it ends, and Edit's foldability check marks the end
+    // beside that, as Edit's canvas does: an odd number of folds there, a finding without its
+    // sentence, its point an object on the sheet.
     const ends = refused(
       calls.collapseOpen(sheet, {
         ...none,
@@ -92,7 +93,9 @@ describe.skipIf(!available)('a Collapse that adds new lines, through the built b
       })
     );
     expect(ends).toMatchObject({
-      code: 'collapse_not_flat_at_vertices',
+      code: 'collapse_not_flat_at_vertex',
+      rule: 'ends',
+      point: [0.5, 0.5],
       findings: [{ kind: 'CheckCamv', rule: 'NumberOfFolds', point: { x: 0.5, y: 0.5 } }],
     });
     expect(ends).not.toHaveProperty('findings.0.message');

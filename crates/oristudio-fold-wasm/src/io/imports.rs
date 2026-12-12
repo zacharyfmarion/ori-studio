@@ -457,12 +457,15 @@ impl Imports {
     /// `collapse` steps, which store the lists, the point held and the order
     /// ([`super::collapse`]).
     ///
-    /// Before its own check at each vertex, the pattern it derives goes
-    /// through Edit's foldability check, and a vertex Edit marks refuses it
-    /// with every vertex Edit marks (`collapse_not_flat_at_vertices`,
-    /// `implementation-plans/fold-collapse-foldability-markers.md`), so the
-    /// tool marks them as Edit would. A replay ([`super::collapse`]) runs the
-    /// engine's own check alone.
+    /// The engine's own check at each vertex and the import decide whether
+    /// it opens. When either refuses, the pattern it derives goes through
+    /// Edit's foldability check, and the refusal carries every vertex Edit
+    /// marks among those the Collapse touches ([`IoRefusal::Marked`]), so the
+    /// tool marks them as Edit would
+    /// (`implementation-plans/fold-collapse-foldability-markers.md`, D1,
+    /// D2). What Edit marks never refuses a Collapse itself: Edit's
+    /// tolerance marks vertices of imported designs that fold flat. A replay
+    /// ([`super::collapse`]) runs the engine's own check alone.
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
@@ -479,13 +482,13 @@ impl Imports {
         let hold = held.map_or(CollapseHold::MostPaper, CollapseHold::At);
         let opened = (|| -> Result<_, IoRefusal> {
             let derived = derive(parent, named)?;
-            let findings = collapse_flat_findings(parent, &derived);
-            if !findings.is_empty() {
-                return Err(IoRefusal::CollapseNotFlatAtVertices { findings });
-            }
-            let collapsing = Collapsing::from_derived(parent, derived, hold)?;
-            let completions = collapsing.pattern().complete(&limits.completion())?;
-            Ok((collapsing, completions))
+            let decided = (|| -> Result<_, IoRefusal> {
+                let collapsing = Collapsing::from_derived(parent, derived.clone(), hold)?;
+                let completions = collapsing.pattern().complete(&limits.completion())?;
+                Ok((collapsing, completions))
+            })();
+            // What Edit marks goes with a refusal alone, so it is read only then.
+            decided.map_err(|refusal| refusal.marked(collapse_flat_findings(parent, &derived)))
         })();
         let (collapsing, completions) = match opened {
             Ok(opened) => opened,

@@ -446,11 +446,9 @@ function words(
         ),
       };
     // A Collapse's own: a fold that ends inside the paper, its letters at a vertex, a new line
-    // along one the paper has, or a stretch the paper no longer has. Edit's check marking its
-    // vertices is the tool's alone (a replay runs the engine's own check): the vertex wording.
+    // along one the paper has, or a stretch the paper no longer has.
     case 'collapse_not_flat_at_vertex':
-    case 'collapse_not_flat_at_vertices':
-      return refusal.code === 'collapse_not_flat_at_vertex' && refusal.rule === 'ends'
+      return refusal.rule === 'ends'
         ? {
             title: t('tools:fold.collapse.endsTitle', 'A crease ends inside the paper'),
             text: t(

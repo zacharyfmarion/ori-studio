@@ -25,12 +25,17 @@
 //!   (`implementation-plans/fold-collapse-hold-still.md`);
 //! - a pick of a held Collapse lands the same op and state as `collapse_op`
 //!   and `apply` do;
-//! - letters that do not fold flat are refused with every vertex Edit's
-//!   foldability check marks, as its entries in sheet points and with no
-//!   sentence (`implementation-plans/fold-collapse-foldability-markers.md`),
-//!   while a replay keeps the engine's own check; a new line along an old one
-//!   is refused with its list, and the Layer order dialog does not open on a
-//!   Collapse, so no face can be held for one;
+//! - letters that do not fold flat are refused by the engine's own check at
+//!   a vertex, or by the import, and the refusal carries every vertex Edit's
+//!   foldability check marks among those the Collapse touches, as its entries
+//!   in sheet points and with no sentence
+//!   (`implementation-plans/fold-collapse-foldability-markers.md`); what Edit
+//!   marks never refuses a Collapse itself, so one that touches a vertex Edit
+//!   marks though it folds flat (an imported design's coordinates a hair
+//!   off) opens and lands, and one elsewhere is not marked there; a replay
+//!   keeps the engine's own check; a new line along an old one is refused
+//!   with its list, and the Layer order dialog does not open on a Collapse,
+//!   so no face can be held for one;
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -39,10 +44,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use oristudio_fold::{CollapseCrease, CollapseNamed, CollapseTo};
+use oristudio_fold::collapse::derive;
+use oristudio_fold::{
+    CollapseCrease, CollapseNamed, CollapseTo, CreasePatternInput, StartSide,
+    collapse_flat_findings, flat_findings,
+};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
-use oristudio_fold_wasm::io::{Collapse, HeldMove, Imports, JumpOp, Limits, OpenedHeld};
+use oristudio_fold_wasm::io::{
+    Collapse, CpFile, CpFormat, HeldMove, Imports, JumpOp, Limits, OpenedHeld, Target,
+};
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use serde_json::{Value, json};
 
@@ -248,10 +259,9 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
     assert!(imports.release(import));
 }
 
-/// The one finding of a `collapse_not_flat_at_vertices` refusal: its rule,
-/// at the sheet point `at`.
+/// The one vertex Edit's foldability check marks beside a refusal: its
+/// rule, at the sheet point `at`.
 fn finding(body: &Value, rule: &str, at: [f64; 2]) -> Value {
-    assert_eq!(body["code"], "collapse_not_flat_at_vertices", "{body}");
     let findings = body["findings"].as_array().cloned().unwrap_or_default();
     let [finding] = &findings[..] else {
         panic!("one finding: {body}");
@@ -265,14 +275,23 @@ fn finding(body: &Value, rule: &str, at: [f64; 2]) -> Value {
     finding.clone()
 }
 
+/// The engine's own refusal at a vertex: its rule, at `at`.
+fn engines_own(body: &Value, rule: &str, at: [f64; 2]) {
+    assert_eq!(body["code"], "collapse_not_flat_at_vertex", "{body}");
+    assert_eq!(body["rule"], rule, "{body}");
+    assert_eq!(body["point"], json!(at), "{body}");
+}
+
 #[test]
-fn letters_that_do_not_fold_flat_are_refused_at_their_vertex() {
+fn letters_that_do_not_fold_flat_are_refused_at_their_vertex_and_marked_as_edit_marks_it() {
     let mut bridge = Bridge::new();
     let parent = precreased(&mut bridge);
     // One diagonal half folded alone ends at the centre, where every other
     // crease is flat: an odd number of folds there.
     let half = CollapseNamed::existing(&[stretch([1.0, 1.0], CollapseTo::Valley)]);
-    finding(&refusal(&bridge, parent, &half), "NumberOfFolds", C);
+    let body = refusal(&bridge, parent, &half);
+    engines_own(&body, "ends", C);
+    finding(&body, "NumberOfFolds", C);
     // Both diagonals mountains: four mountains at the centre.
     let m = CollapseTo::Mountain;
     let diagonals = CollapseNamed::existing(&[
@@ -287,7 +306,9 @@ fn letters_that_do_not_fold_flat_are_refused_at_their_vertex() {
             to: m,
         },
     ]);
-    let found = finding(&refusal(&bridge, parent, &diagonals), "Maekawa", C);
+    let body = refusal(&bridge, parent, &diagonals);
+    engines_own(&body, "maekawa", C);
+    let found = finding(&body, "Maekawa", C);
     assert_eq!(found["violation_color"], "NotEnoughValley");
 }
 
@@ -316,7 +337,7 @@ fn object_keys(value: &Value) -> Vec<&str> {
 }
 
 #[test]
-fn a_collapse_edit_marks_is_refused_with_its_findings_as_the_wire_writes_them() {
+fn a_refused_collapse_carries_what_edit_marks_as_the_wire_writes_it() {
     let mut bridge = Bridge::new();
     // A new mountain across the book's valley: two of each at the centre.
     let parent = book(&mut bridge);
@@ -329,7 +350,9 @@ fn a_collapse_edit_marks_is_refused_with_its_findings_as_the_wire_writes_them() 
     assert_eq!(
         body,
         json!({
-            "code": "collapse_not_flat_at_vertices",
+            "code": "collapse_not_flat_at_vertex",
+            "rule": "maekawa",
+            "point": [0.5, 0.5],
             "findings": [{
                 "id": "CheckCamv-1",
                 "kind": "CheckCamv",
@@ -355,6 +378,9 @@ fn a_collapse_edit_marks_is_refused_with_its_findings_as_the_wire_writes_them() 
         "newMarks": []
     }));
     let body = refusal(&bridge, parent, &fan);
+    // The engine's own check reads only vertices inside the paper, so the
+    // import's completion refuses it, and Edit's mark goes with that refusal.
+    assert_eq!(body["code"], "import_no_order", "{body}");
     let found = finding(&body, "BigLittleBig", [0.5, 0.0]);
     assert_eq!(
         object_keys(&found),
@@ -393,6 +419,122 @@ fn a_collapse_edit_marks_is_refused_with_its_findings_as_the_wire_writes_them() 
     let mut keys = BTreeSet::new();
     every_key(&body, &mut keys);
     assert!(!keys.contains("message"), "{keys:?}");
+}
+
+/// How far right of the line through its other two points the top end of
+/// [`nudged_fold`]'s vertical crease lies, in sheet units, as in
+/// `oristudio-fold`'s `tests/collapse_findings.rs`: Kawasaki's sum at the
+/// vertex is then 9.9e-6°, ten times what Edit's check allows and under a
+/// sixth of what the engine's own does.
+const NUDGE: f64 = 6.5e-8;
+
+/// Where [`nudged_fold`]'s creases cross, on the sheet.
+const NUDGED_AT: [f64; 2] = [0.25, 0.25];
+
+/// The square creased along y = ¼ on the sheet, both halves mountains, and
+/// across it at x = ¼ a valley below and a mountain above whose top end is
+/// nudged [`NUDGE`] to the right, as a FOLD file (y down, as Edit reads
+/// FOLD): a vertex an imported design could land with, which folds flat to
+/// the engine and which Edit's check marks.
+fn nudged_fold() -> String {
+    json!({
+        "file_spec": 1.1,
+        "vertices_coords": [
+            [0, 0], [1, 0], [1, 1], [0, 1],
+            [0.25, 0.75], [0, 0.75], [1, 0.75], [0.25, 1], [0.25 + NUDGE, 0]
+        ],
+        "edges_vertices": [
+            [5, 4], [4, 6], [7, 4], [4, 8],
+            [0, 8], [8, 1], [1, 6], [6, 2], [2, 7], [7, 3], [3, 5], [5, 0]
+        ],
+        "edges_assignment": ["M", "M", "V", "M", "B", "B", "B", "B", "B", "B", "B", "B"]
+    })
+    .to_string()
+}
+
+/// [`nudged_fold`] imported into an empty sequence, its one order landed.
+fn nudged(bridge: &mut Bridge) -> u32 {
+    let mut imports = Imports::new();
+    let target = Target::Empty {
+        start_side: StartSide::Front,
+        held: None,
+    };
+    let file = CpFile::of(CpFormat::Fold);
+    let text = nudged_fold();
+    let opened = match imports.open(bridge, file, text.as_bytes(), target, &Limits::default()) {
+        Ok(Outcome::Ok(opened)) => opened,
+        other => panic!("{other:?}"),
+    };
+    let choice = vec![0; opened.components.len()];
+    match imports.pick(bridge, opened.import, &choice) {
+        Ok(Outcome::Ok(landed)) => landed.state,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn edit_marks_never_refuse_a_collapse_and_mark_only_the_vertices_it_touches() {
+    let mut bridge = Bridge::new();
+    let parent = nudged(&mut bridge);
+    let (m, v) = (CollapseTo::Mountain, CollapseTo::Valley);
+    // Every letter at the vertex turned over.
+    let turned = CollapseNamed::existing(&[
+        CollapseCrease {
+            a: [0.0, 0.25],
+            b: [1.0, 0.25],
+            to: v,
+        },
+        CollapseCrease {
+            a: [0.25, 0.0],
+            b: NUDGED_AT,
+            to: m,
+        },
+        CollapseCrease {
+            a: NUDGED_AT,
+            b: [0.25 + NUDGE, 1.0],
+            to: v,
+        },
+    ]);
+    {
+        let state = bridge.flat_state(parent).unwrap_or_else(|e| panic!("{e}"));
+        // Edit's check on the landed state marks the vertex: Kawasaki's
+        // theorem, its letters correct.
+        let lines = CreasePatternInput::of_state(state).segments;
+        let marked = flat_findings(state.sheet(), &lines, &[]);
+        let [finding] = &marked[..] else {
+            panic!("one finding: {marked:?}");
+        };
+        assert_eq!(finding.rule.as_deref(), Some("Angles"), "{finding:?}");
+        assert_eq!(finding.violation_color.as_deref(), Some("Correct"));
+        // So it does on the Collapse that turns its letters over.
+        let derived = derive(state, &turned).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(collapse_flat_findings(state, &derived).len(), 1);
+    }
+    // Which opens all the same, and lands.
+    let mut imports = Imports::new();
+    let import = opened(&mut imports, &bridge, parent, &turned);
+    match imports.pick(&mut bridge, import, &[]) {
+        Ok(Outcome::Ok(_)) => {}
+        other => panic!("{other:?}"),
+    }
+    // A new valley across the top right corner opens, as it always did.
+    let corner = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.8, 1.0], "b": [1.0, 0.8], "to": "valley" }],
+        "newMarks": []
+    }));
+    opened(&mut imports, &bridge, parent, &corner);
+    // A new mountain from the top edge that ends inside the paper is refused
+    // where it ends, and Edit marks that end alone: not the vertex it does
+    // not touch.
+    let short = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.6, 1.0], "b": [0.6, 0.6], "to": "mountain" }],
+        "newMarks": []
+    }));
+    let body = refusal(&bridge, parent, &short);
+    engines_own(&body, "ends", [0.6, 0.6]);
+    finding(&body, "NumberOfFolds", [0.6, 0.6]);
 }
 
 #[test]
@@ -442,17 +584,16 @@ fn a_new_line_refused_names_its_list() {
     let body = refusal(&bridge, parent, &twice);
     assert_eq!(body["code"], "collapse_crease_twice");
     assert_eq!(body["list"], "newMarks");
-    // A new fold drawn short of the paper's edge: Edit marks its end.
+    // A new fold drawn short of the paper's edge: it ends there, and Edit
+    // marks its end.
     let short = named(json!({
         "creases": [],
         "newCreases": [{ "a": [0.0, 0.6], "b": [0.3, 0.6], "to": "mountain" }],
         "newMarks": []
     }));
-    finding(
-        &refusal(&bridge, parent, &short),
-        "NumberOfFolds",
-        [0.3, 0.6],
-    );
+    let body = refusal(&bridge, parent, &short);
+    engines_own(&body, "ends", [0.3, 0.6]);
+    finding(&body, "NumberOfFolds", [0.3, 0.6]);
     // Nothing asked.
     let body = refusal(&bridge, parent, &CollapseNamed::default());
     assert_eq!(body["code"], "collapse_empty");

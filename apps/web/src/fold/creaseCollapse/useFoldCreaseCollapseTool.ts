@@ -128,7 +128,8 @@ export interface FoldCreaseCollapseRefused {
   problem: FoldCreaseCollapseProblem;
   /**
    * The vertices it marks, as Edit's foldability check marks them: Edit's own
-   * entries, or a refusal Edit's check does not cover read as one (plan D4).
+   * entries, then each vertex the refusal names that none of them covers,
+   * read as one (plan D4).
    */
   findings: FoldCollapseFinding[];
   /** The sheet points it names that no finding marks: a dot each. */
@@ -167,11 +168,17 @@ function foldsMeeting(folds: readonly FoldCollapseStretch[], [x, y]: SheetPoint)
  * (`implementation-plans/fold-collapse-foldability-markers.md`), and a dot
  * at each point a refusal names that no vertex marks.
  *
+ * The engine's own check at a vertex or the import refuses; what Edit marks
+ * among the vertices the Collapse touches comes beside that refusal
+ * (`findings`, plan D1, D2). A vertex the refusal names that Edit does not
+ * mark is marked as Edit would, by the refusal's rule, if any: else its ✕.
+ *
  * Where every vertex marked is a fold ending alone — one fold there, of
  * `folds`, the stretches that fold once the Collapse does — the window says
  * a crease ends inside the paper: a new one's when each is an end of a new
  * crease (`newEnds`, the folded new lines' ends as the request merged them).
- * A fold ending on another (a T) is a vertex like any other.
+ * A fold ending on another (a T) is a vertex like any other. With nothing of
+ * Edit's, the engine's rule says which.
  */
 export function collapseProblem(
   refused: FoldEngineRefused,
@@ -199,53 +206,66 @@ export function collapseProblem(
   ].filter((p): p is SheetPoint => p !== null);
   const onNew = ([x, y]: SheetPoint) =>
     newEnds.some((end) => Math.hypot(end[0] - x, end[1] - y) <= MIN_FEATURE);
-  // A refusal Edit's check does not cover, marked as a vertex Edit knows only by its rule, if any: else its ✕.
-  const marked = (rule: string | undefined): FoldCollapseFinding[] =>
-    points.map(([x, y], k) => ({
+  // What Edit's check marks beside the refusal: nothing beside one before the pattern is derived.
+  const edits = Array.isArray(body.findings)
+    ? body.findings.filter(
+        (finding): finding is FoldCollapseFinding =>
+          typeof finding === 'object' && finding !== null && 'kind' in finding
+      )
+    : [];
+  const unmarked = points.filter(
+    ([x, y]) => !edits.some(({ point: at }) => at && Math.hypot(at.x - x, at.y - y) <= MIN_FEATURE)
+  );
+  // Edit's marks, then each vertex the refusal names that Edit does not mark, by its rule, if any: else its ✕.
+  const marked = (rule: string | undefined): FoldCollapseFinding[] => [
+    ...edits,
+    ...unmarked.map(([x, y], k) => ({
       id: `${body.code}-${k + 1}`,
       kind: body.code,
       severity: 'error',
       point: { x, y },
       ...(rule ? { rule } : {}),
-    }));
+    })),
+  ];
+  const ending = (findings: readonly FoldCollapseFinding[]): FoldCreaseCollapseProblem | null => {
+    const ends = findings.flatMap(({ rule, point: at }): SheetPoint[] =>
+      rule === 'NumberOfFolds' && at ? [[at.x, at.y]] : []
+    );
+    const alone =
+      ends.length > 0 &&
+      ends.length === findings.length &&
+      ends.every((at) => foldsMeeting(folds, at) === 1);
+    return !alone ? null : ends.every(onNew) ? 'new-ends' : 'ends';
+  };
   switch (body.code) {
-    case 'collapse_not_flat_at_vertices': {
-      const findings = Array.isArray(body.findings)
-        ? body.findings.filter(
-            (finding): finding is FoldCollapseFinding =>
-              typeof finding === 'object' && finding !== null && 'kind' in finding
-          )
-        : [];
-      const ends = findings.flatMap(({ rule, point: at }): SheetPoint[] =>
-        rule === 'NumberOfFolds' && at ? [[at.x, at.y]] : []
-      );
-      const alone =
-        ends.length > 0 &&
-        ends.length === findings.length &&
-        ends.every((at) => foldsMeeting(folds, at) === 1);
-      const problem = !alone ? 'vertex' : ends.every(onNew) ? 'new-ends' : 'ends';
-      return { problem, findings, points: [] };
-    }
     case 'collapse_not_flat_at_vertex': {
       const rule = typeof body.rule === 'string' ? body.rule : '';
       const findings = marked(RULE_OF[rule as FoldCollapseVertexRule]);
+      if (edits.length > 0) return { problem: ending(findings) ?? 'vertex', findings, points: [] };
       if (rule !== 'ends') return { problem: 'vertex', findings, points: [] };
       const at = points[0];
       return { problem: at && onNew(at) ? 'new-ends' : 'ends', findings, points: [] };
     }
-    case 'import_not_flat_foldable':
-      return { problem: 'vertex', findings: marked(undefined), points: [] };
+    case 'import_not_flat_foldable': {
+      const findings = marked(undefined);
+      return { problem: ending(findings) ?? 'vertex', findings, points: [] };
+    }
     case 'import_ambiguous_overlap':
       return { problem: 'other', findings: marked(undefined), points: [] };
+    // The layers decide: what Edit marks is drawn beside the dots.
     case 'import_no_order':
-      return { problem: 'order', findings: [], points };
+      return { problem: 'order', findings: edits, points: unmarked };
     // Neither is ever asked for by the tool, whose lines merge and re-letter one another.
     case 'collapse_new_line_on_line':
-      return { problem: 'on-line', findings: [], points };
+      return { problem: 'on-line', findings: edits, points: unmarked };
     case 'collapse_crease_twice':
-      return { problem: body.list === 'creases' ? 'other' : 'twice', findings: [], points };
+      return {
+        problem: body.list === 'creases' ? 'other' : 'twice',
+        findings: edits,
+        points: unmarked,
+      };
     default:
-      return { problem: 'other', findings: [], points };
+      return { problem: 'other', findings: edits, points: unmarked };
   }
 }
 
