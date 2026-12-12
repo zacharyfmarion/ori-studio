@@ -47,6 +47,7 @@ import { announceUpdateCheck } from '../lib/updateFeedback';
 import { endOpenCanvasSessions } from '../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldMenuVerb } from '../fold/sequence/foldCommands';
 import { loadFold } from '../workspaces/foldGateway';
+import { runToolHistory } from '../workspaces/toolHistory';
 import { isShortcutBarrierOpen } from '../keyboard/shortcutDispatcher';
 import { runModalHistory, type ModalHistoryVerb } from '../keyboard/dialogShortcuts';
 
@@ -739,13 +740,18 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         return true;
       case 'edit.undo':
         // Every undo path — chords, the menu bar, the native menu, the phone
-        // pills — reaches this arm, so this is where an open canvas edit ends
-        // first: a text session commits (and the step then undoes it), and a
-        // pointer bracket mid-drag aborts so its later commit records nothing.
+        // pills — reaches this arm. A tool holding work of its own between
+        // clicks (Fold's Collapse) steps through that first, before anything
+        // here can end or drop it. Otherwise this is where an open canvas
+        // edit ends first: a text session commits (and the step then undoes
+        // it), and a pointer bracket mid-drag aborts so its later commit
+        // records nothing.
+        if (runToolHistory(deps.workspace.activeEditingContext, 'undo')) return true;
         endOpenCanvasSessions('history');
         await deps.workspace.undo();
         return true;
       case 'edit.redo':
+        if (runToolHistory(deps.workspace.activeEditingContext, 'redo')) return true;
         endOpenCanvasSessions('history');
         await deps.workspace.redo();
         return true;

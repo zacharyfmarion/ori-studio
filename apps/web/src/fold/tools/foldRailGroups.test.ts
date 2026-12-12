@@ -133,7 +133,7 @@ describe('foldRailGroups', () => {
       kind: 'tool',
       label: 'Collapse',
       description:
-        'Fold the model along creases it already has: set each to valley, mountain or open.',
+        'Fold along creases it has or new ones you draw: set each to valley, mountain or auxiliary.',
       shortcut: 'fold.toolCollapse',
       available: true,
       active: false,

@@ -33,7 +33,7 @@ describe('the Import CP contracts', () => {
     // Guard against passing vacuously on a moved file or a renamed function.
     expect(engine.length).toBeGreaterThan(15);
     expect(bridge.length).toBeGreaterThan(5);
-    expect(collapse.length).toBe(5);
+    expect(collapse.length).toBe(6);
     expect(FOLD_IMPORT_REFUSAL_CODES).toEqual([...engine, ...bridge, ...collapse]);
   });
 
