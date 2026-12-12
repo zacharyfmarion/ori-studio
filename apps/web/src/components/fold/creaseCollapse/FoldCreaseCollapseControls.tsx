@@ -1,28 +1,47 @@
 import type { FoldCollapseTo } from '../../../fold/document/foldSequenceDocument';
 import type { FoldCreaseCollapseControls as Controls } from '../../../fold/creaseCollapse/creaseCollapseToolWindow';
 import { FieldRow } from '../../ui/fieldRows/FieldRow';
+import { SegmentedRow } from '../../ui/fieldRows/SegmentedRow';
+import { ToggleRow } from '../../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { FoldKindMark } from '../FoldKindMark';
 import styles from './FoldCreaseCollapseControls.module.css';
 
-/** Each letter by the mark the rest of Fold draws it with: an open crease is an existing crease, solid. */
-const MARKS: Readonly<Record<FoldCollapseTo, 'valley' | 'mountain' | 'crease'>> = {
+/**
+ * Each letter by the mark the rest of Fold draws it with: Auxiliary, a flat
+ * line, by the Precrease kind's dashed mark — what a precrease leaves — so
+ * the solid line keeps meaning a crease the paper already has.
+ */
+const MARKS: Readonly<Record<FoldCollapseTo, 'valley' | 'mountain' | 'precrease'>> = {
   valley: 'valley',
   mountain: 'mountain',
-  open: 'crease',
+  open: 'precrease',
 };
 
 /**
  * Collapse's controls in the Fold tool window
- * (`fold/creaseCollapse/creaseCollapseToolWindow`): the letter a click sets
- * a crease to, then how many creases are set and where they stand. The
- * status line keeps its room whether or not it has words, so a message that
- * comes and goes never moves the control above it.
+ * (`fold/creaseCollapse/creaseCollapseToolWindow`): whether a click sets a
+ * crease the paper has or draws a new one, the letter it sets, Crease
+ * through all layers, then how many creases are set and where they stand.
+ * The status line keeps its room whether or not it has words, so a message
+ * that comes and goes never moves the rows above it.
  */
 export function FoldCreaseCollapseControls({ controls }: { controls: Controls }) {
-  const { letter } = controls;
+  const { mode, letter, throughAll } = controls;
   return (
     <div className={styles.root} data-fold-collapse="">
+      <SegmentedRow
+        label={mode.label}
+        value={mode.value}
+        options={mode.options.map((option) => ({
+          id: option.value,
+          label: option.label,
+          tooltip: option.tooltip,
+        }))}
+        disabled={mode.disabled}
+        divider={false}
+        onChange={(value) => mode.set(value === 'new' ? 'new' : 'existing')}
+      />
       <FieldRow label={letter.label} kind="segmented" divider={false} disabled={letter.disabled}>
         <SegmentedControl<FoldCollapseTo>
           size="sm"
@@ -39,6 +58,13 @@ export function FoldCreaseCollapseControls({ controls }: { controls: Controls })
           onChange={letter.set}
         />
       </FieldRow>
+      <ToggleRow
+        label={throughAll.label}
+        checked={throughAll.checked}
+        disabled={throughAll.disabled}
+        divider={false}
+        onChange={throughAll.set}
+      />
       <p className={styles.count} data-fold-collapse-count="">
         {controls.count}
       </p>

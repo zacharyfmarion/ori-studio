@@ -1,4 +1,4 @@
-/* Collapse's letter, then what is set and where it stands. */
+/* Collapse's rows — the mode, the letter, through all layers — then what is set and where it stands. */
 .root {
   display: grid;
   gap: 6px;
@@ -13,13 +13,14 @@
 }
 
 /*
- * Two lines' room, always: the longest message wraps once, and one that
- * comes or goes never moves the letter control or the buttons.
+ * Three lines' room, always: the longest message — a line that folds onto
+ * itself — wraps twice, and one that comes or goes never moves the rows
+ * above it or the buttons.
  */
 .status {
   --status-line: 1.35;
   margin: 0;
-  min-height: calc(2em * var(--status-line));
+  min-height: calc(3em * var(--status-line));
   color: var(--text-tertiary);
   font-size: 0.7rem;
   line-height: var(--status-line);

@@ -888,7 +888,8 @@ export function stepNumberIn(
   ].join('|');
   const found = kept.places.get(key);
   if (found !== undefined) return found;
-  // Its text is read for its size and length alone, so it is set in no font.
+  // Its text is read for its size and length alone, so it is set in no font;
+  // read alone, its markup shares no document, so its ids keep their names.
   const picture = cellPicture(
     step,
     assets,
@@ -899,7 +900,7 @@ export function stepNumberIn(
       mmPerUnit: scale.mmPerUnit,
       frameMm: scale.frameMm,
     },
-    'ink-',
+    '',
     { hanStyle, runs: (text, face) => [{ face, text }] }
   );
   const place = picture ? numberByInk(pictureInk(picture.markup), number) : null;

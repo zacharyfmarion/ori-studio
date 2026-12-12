@@ -39,6 +39,15 @@ function bookWithPrecrease(): FoldScene {
   return { ...scene, creases: [...scene.creases, precrease] };
 }
 
+/** The book with its precrease made by step 1 as well: the step folds the valley and precreases the diagonal. */
+function bookPrecreasedAtStep1(): FoldScene {
+  const scene = bookWithPrecrease();
+  return {
+    ...scene,
+    creases: scene.creases.map((crease) => (crease.id === 7 ? { ...crease, made_at: 1 } : crease)),
+  };
+}
+
 /**
  * The book's crease pattern as a 3D state's: the middle valley (crease 6)
  * standing at `degrees`, and a mountain (crease 7) beside it at `mountain`,
@@ -181,6 +190,28 @@ describe('the crease-pattern pane in Edit’s vocabulary', () => {
     expect(previewed.creases.map((line) => line.color)).toContain('Blue2');
   });
 
+  it('keeps a precrease the step made as the instruction, open as it stays, not by the letter it was folded with', () => {
+    const own = creasePatternPaneLines(bookPrecreasedAtStep1(), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: null,
+    });
+    // The valley the step folds keeps its letter; the precrease, left flat, is an auxiliary line.
+    expect(own.instruction).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley' },
+      { a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, letter: 'mountain', open: true },
+    ]);
+    // A precrease previewed is drawn as the one it lands as.
+    const previewed = creasePatternPaneLines(bookPrecreasedAtStep1(), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: new Set([7]),
+    });
+    expect(previewed.instruction).toEqual([
+      { a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, letter: 'mountain', open: true },
+    ]);
+  });
+
   it('leaves the precreases out when Precreases is off', () => {
     const lines = creasePatternPaneLines(bookWithPrecrease(), {
       display: { stepCreases: true, precreases: false },
@@ -227,20 +258,21 @@ describe('the crease-pattern pane in Edit’s vocabulary', () => {
     ]);
     expect(later.creases.map((line) => line.color)).not.toContain('Red1');
     expect(later.creases.map((line) => line.color).slice(-6)).toEqual(Array(6).fill('Black0'));
-    // The step that made them: its instruction, by letter.
+    // The step that made them: its instruction, open as a mark always stays, whatever the letter it remembers.
     const own = creasePatternPaneLines(scene, {
       display: FOLD_PANE_DISPLAY_DEFAULT,
       step: 2,
       instruction: null,
     });
     expect(own.instruction.map((line) => line.letter)).toEqual(['mountain', 'valley']);
+    expect(own.instruction.map((line) => line.open)).toEqual([true, true]);
     // A previewed pinch that adds no crease: its marks are still the instruction.
     const previewed = creasePatternPaneLines(scene, {
       display: FOLD_PANE_DISPLAY_DEFAULT,
       step: 2,
       instruction: new Set(),
     });
-    expect(previewed.instruction).toHaveLength(2);
+    expect(previewed.instruction.map((line) => line.open)).toEqual([true, true]);
     // Precreases off: a mark is a precrease of part of its line.
     const off = creasePatternPaneLines(scene, {
       display: { stepCreases: true, precreases: false },
@@ -317,6 +349,23 @@ describe('the pane’s strokes, through Edit’s renderer path', () => {
     expect(rgb(instruction.color, 0)).toBe('60a5fa');
     expect(instruction.dashSlot?.[0]).toBe(0);
     expect(instruction.widthMul[0]).toBe(FOLD_INSTRUCTION_WIDTH_MUL);
+  });
+
+  it('draws a precrease the step made in Edit’s auxiliary ink, as wide as its fold', () => {
+    const lines = creasePatternPaneLines(bookPrecreasedAtStep1(), {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      step: 1,
+      instruction: null,
+    });
+    act(() => root.render(<Probe lines={lines} />));
+    const instruction = latest!.instruction!;
+    // The precrease under the fold, in the ink it has from the next step on; never its mountain.
+    expect(instruction.count).toBe(2);
+    expect([0, 1].map((at) => rgb(instruction.color, at))).toEqual(['64c8c8', '60a5fa']);
+    expect([...instruction.widthMul]).toEqual([
+      FOLD_INSTRUCTION_WIDTH_MUL,
+      FOLD_INSTRUCTION_WIDTH_MUL,
+    ]);
   });
 
   it('follows the line style and width Edit’s view is set to', () => {

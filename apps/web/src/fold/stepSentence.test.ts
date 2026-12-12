@@ -301,6 +301,13 @@ describe('foldStepSentence', () => {
     expect(foldStepSentence(t, { op: 'unknown' })).toBe('A step made with a newer Ori Studio.');
   });
 
+  it('says a Collapse that adds new creases apart from one along existing creases alone', () => {
+    expect(foldStepSentence(t, { op: 'collapse' })).toBe('Collapse along existing creases.');
+    expect(foldStepSentence(t, { op: 'collapse', adding: true })).toBe(
+      'Collapse, adding new creases.'
+    );
+  });
+
   it('says a crimp by its kind, both its lines and its layers, and a tuck by where the flap goes', () => {
     const all = { kind: 'all' } as const;
     expect(

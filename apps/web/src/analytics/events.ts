@@ -87,6 +87,22 @@ export type FoldStepPrecreaseLayers = 'carried' | 'chosen';
  */
 export type FoldStepPleatEnd = 'valley' | 'mountain';
 
+/**
+ * Where a Fold Collapse's new lines were drawn (`drawn_on`, since
+ * 2026-12-10): on neither pane — no line drawn —, the folded pane, the crease
+ * pattern, or both.
+ */
+export type FoldStepCollapseDrawnOn = 'none' | 'folded' | 'crease_pattern' | 'both';
+
+/**
+ * What a Fold Collapse held still (`hold`, since 2026-12-11): paper picked
+ * with the Hold still pin, or with none picked the paper that leaves the
+ * most of the sheet where it was — the paper the step before kept still
+ * (`default_root`), or other paper (`default_other`), which a Collapse from
+ * before the pin would have shown turned.
+ */
+export type FoldStepCollapseHold = 'picked' | 'default_root' | 'default_other';
+
 /** How far a Fold rotation turned the model: its preset, or `other` for an exact angle (never the angle itself). */
 export type FoldStepRotationAmount = 'eighth' | 'quarter' | 'half' | 'other';
 
@@ -2391,6 +2407,14 @@ export const COUNT_BUCKETS = [1, 5, 10, 20, 50, 100, 200, 500] as const;
  * would put every choice in its first bucket.
  */
 export const FOLD_CHOICE_COUNT_BUCKETS = [2, 3, 4, 8] as const;
+
+/**
+ * Threshold ladder for how many new lines a Fold Collapse adds
+ * (`new_creases`): the standard count buckets, with none as a bucket of its
+ * own, so a Collapse along the creases the paper has reads apart from one
+ * that drew a line.
+ */
+export const FOLD_NEW_CREASE_COUNT_BUCKETS = [0, ...COUNT_BUCKETS] as const;
 
 /**
  * Threshold ladder for a face count Fold refused as over its cap (4,096,

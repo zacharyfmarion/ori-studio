@@ -24,9 +24,11 @@ import { collapseChoice } from './useFoldCreaseCollapseTool';
  * already has, and one short line it drew. A Precrease makes that line, and
  * a Collapse sets the rest; the Collapse lands the same paper the Import CP
  * did: the same folded lines, and at every cell the same sheet points
- * stacked in the same order with the same side up, once the views agree (a
- * Collapse keeps the root face the parent had still, so it lands a quarter
- * turn from the import, and a Rotate puts it back).
+ * stacked in the same order with the same side up. Holding the paper that
+ * leaves the most of the sheet where it was, it lands as the import did
+ * (`implementation-plans/fold-collapse-hold-still.md`); a Collapse from before
+ * the pin keeps the root face the parent had still, so it lands a quarter
+ * turn from the import, and a Rotate puts it back.
  *
  * Skipped when the bridge has not been built.
  */
@@ -151,6 +153,40 @@ function stackAt(scene: FoldScene, p: { x: number; y: number }): string | null {
     .join(' ');
 }
 
+/** Two states lie as one paper: the same folds, and the same layers at every cell of each. */
+function expectSamePaper(
+  calls: Calls,
+  keys: (state: number) => string[],
+  landedState: number,
+  savedState: number
+) {
+  // The same folds.
+  expect(foldedLines(keys(landedState))).toEqual(foldedLines(keys(savedState)));
+  // The same layers at every cell of the saved paper, and the Collapse's paper nowhere the saved has none.
+  const a = calls.scene(landedState);
+  const b = calls.scene(savedState);
+  const centre = (polygon: readonly { x: number; y: number }[]) => ({
+    x: polygon.reduce((sum, p) => sum + p.x, 0) / polygon.length,
+    y: polygon.reduce((sum, p) => sum + p.y, 0) / polygon.length,
+  });
+  // Where the model sits on the table is the view's, not the paper's: line the two up by their corners.
+  const corner = (scene: FoldScene) => {
+    const points = scene.subfaces.flatMap((cell) => cell.polygon);
+    return { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)) };
+  };
+  const [ca, cb] = [corner(a), corner(b)];
+  const toA = (p: { x: number; y: number }) => ({ x: p.x - cb.x + ca.x, y: p.y - cb.y + ca.y });
+  const toB = (p: { x: number; y: number }) => ({ x: p.x - ca.x + cb.x, y: p.y - ca.y + cb.y });
+  for (const cell of b.subfaces) {
+    const p = centre(cell.polygon);
+    expect(stackAt(a, toA(p)), `at ${p.x}, ${p.y}`).toBe(stackAt(b, p));
+  }
+  for (const cell of a.subfaces) {
+    const p = centre(cell.polygon);
+    expect(stackAt(b, toB(p)), `at ${p.x}, ${p.y}`).toBe(stackAt(a, p));
+  }
+}
+
 describe.skipIf(!available)('Collapse against a real Import CP', () => {
   it('lands the paper the Import CP landed, every folded line and every layer', async () => {
     const project = parseNativeProjectFile(readFileSync(FIXTURE, 'utf8'));
@@ -168,43 +204,25 @@ describe.skipIf(!available)('Collapse against a real Import CP', () => {
 
     const precreased = landed(calls, parent, PRECREASE);
     const creases: FoldCollapseCrease[] = SET.map(([a, b, to]) => ({ a, b, to }));
-    const opened = calls.collapseOpen(precreased, creases);
+    const opened = calls.collapseOpen(precreased, { creases, newCreases: [], newMarks: [] });
     if (opened.status !== 'ok') throw new Error(`refused: ${JSON.stringify(opened.refusal)}`);
     expect(opened.count).toEqual({ orders: 4, exact: true });
     const step = calls.collapseOp(opened.import, collapseChoice(opened.components, 3));
     if (step.status !== 'ok') throw new Error(`refused: ${JSON.stringify(step.refusal)}`);
-    expect(step.op.kind).toBe('collapse');
-    const collapsed = landed(calls, precreased, step.op);
-    const turned = landed(calls, collapsed, {
+    if (step.op.kind !== 'collapse') throw new Error(`built ${step.op.kind}`);
+    // Holding the paper that leaves the most of the sheet where it was, it lands as the import
+    // did, and stores the point it held.
+    expect(step.op.heldAt).toEqual(opened.held?.at);
+    expectSamePaper(calls, keys, landed(calls, precreased, step.op), saved);
+
+    // A Collapse from before the pin stores no point: it keeps the parent's root still, as it
+    // always did, and lands a quarter turn from the import, which a Rotate puts back.
+    const { heldAt: _held, ...before } = step.op;
+    const turned = landed(calls, landed(calls, precreased, before), {
       kind: 'rotate',
       rotate: { amount: 'quarter', direction: 'ccw' },
     });
-
-    // The same folds.
-    expect(foldedLines(keys(turned))).toEqual(foldedLines(keys(saved)));
-    // The same layers at every cell of the saved paper, and the Collapse's paper nowhere the saved has none.
-    const a = calls.scene(turned);
-    const b = calls.scene(saved);
-    const centre = (polygon: readonly { x: number; y: number }[]) => ({
-      x: polygon.reduce((sum, p) => sum + p.x, 0) / polygon.length,
-      y: polygon.reduce((sum, p) => sum + p.y, 0) / polygon.length,
-    });
-    // Where the model sits on the table is the view's, not the paper's: line the two up by their corners.
-    const corner = (scene: FoldScene) => {
-      const points = scene.subfaces.flatMap((cell) => cell.polygon);
-      return { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)) };
-    };
-    const [ca, cb] = [corner(a), corner(b)];
-    const toA = (p: { x: number; y: number }) => ({ x: p.x - cb.x + ca.x, y: p.y - cb.y + ca.y });
-    const toB = (p: { x: number; y: number }) => ({ x: p.x - ca.x + cb.x, y: p.y - ca.y + cb.y });
-    for (const cell of b.subfaces) {
-      const p = centre(cell.polygon);
-      expect(stackAt(a, toA(p)), `at ${p.x}, ${p.y}`).toBe(stackAt(b, p));
-    }
-    for (const cell of a.subfaces) {
-      const p = centre(cell.polygon);
-      expect(stackAt(b, toB(p)), `at ${p.x}, ${p.y}`).toBe(stackAt(a, p));
-    }
+    expectSamePaper(calls, keys, turned, saved);
     calls.releaseImports([opened.import]);
   });
 });
