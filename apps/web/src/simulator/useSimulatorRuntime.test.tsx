@@ -1315,3 +1315,144 @@ describe('shapes', () => {
     await act(async () => root?.unmount());
   });
 });
+
+describe('pin sets and restores, in one queue', () => {
+  let live: ReturnType<typeof useSimulatorRuntime> | null = null;
+  const SHAPE: SimulatorShape = {
+    sheet: 'sk1:0',
+    pins: [[0.5, 0, 0.5]],
+    posed: true,
+    state: new Float32Array(3),
+  };
+
+  function QueueProbe({ fold }: { fold: FoldDocument | null }) {
+    const runtime = useSimulatorRuntime({
+      fold,
+      solverOptions: { foldPercent: 40 },
+      triangulate: false,
+      canvas: null,
+      paused: true,
+    });
+    useEffect(() => {
+      live = runtime;
+    });
+    return null;
+  }
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  type PinAnswer = { applied: number; dropped: number; bitmap: ImageBitmap | null } | null;
+
+  async function mountLoaded(fold: FoldDocument = FOLD) {
+    await act(async () => root?.render(<QueueProbe fold={fold} />));
+    await settleLoads();
+  }
+
+  async function flush() {
+    await act(async () => {
+      for (let round = 0; round < 5; round += 1) await Promise.resolve();
+    });
+  }
+
+  beforeEach(() => {
+    live = null;
+    client.setPinnedFaces.mockClear();
+    client.restoreShape.mockReset();
+    client.restoreShape.mockImplementation(async () => ({ pins: [2], posed: true }));
+  });
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+  });
+
+  it('sends a restore only once a pin set asked for before it has its answer', async () => {
+    await mountLoaded();
+    const model = live!.model!;
+    const pinned = deferred<PinAnswer>();
+    client.setPinnedFaces.mockImplementationOnce(() => pinned.promise);
+
+    let restored: Promise<unknown> | undefined;
+    await act(async () => {
+      void live!.setPinnedFaces([1], model);
+      restored = live!.restoreShape(40, SHAPE);
+    });
+    await flush();
+    expect(client.restoreShape).not.toHaveBeenCalled();
+
+    await act(async () => {
+      pinned.resolve({ applied: 1, dropped: 0, bitmap: null });
+      await restored;
+    });
+    expect(client.restoreShape).toHaveBeenCalledWith({ foldPercent: 40, shape: SHAPE }, 1);
+  });
+
+  it('drops a pin set asked for while a restore was on its way, once it lands having put the paper back', async () => {
+    await mountLoaded();
+    const model = live!.model!;
+    const answer = deferred<SimulatorShapeRestore | null>();
+    client.restoreShape.mockImplementationOnce(() => answer.promise);
+
+    let restored: Promise<unknown> | undefined;
+    let stale: Promise<unknown> | undefined;
+    await act(async () => {
+      restored = live!.restoreShape(40, SHAPE);
+      stale = live!.setPinnedFaces([1, 4], model);
+    });
+    await flush();
+    expect(client.setPinnedFaces).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answer.resolve({ pins: [2], posed: true });
+      await restored;
+    });
+    // Read against the paper the restore replaced: the worker never sees it.
+    expect(await stale).toBeNull();
+    expect(client.setPinnedFaces).not.toHaveBeenCalled();
+
+    // One asked for after the restore landed is the paper as it is now.
+    let fresh: unknown;
+    await act(async () => {
+      fresh = await live!.setPinnedFaces([2, 4], model);
+    });
+    expect(client.setPinnedFaces).toHaveBeenCalledWith([2, 4], 1);
+    expect(fresh).toEqual({ applied: 2, dropped: 0 });
+  });
+
+  it('keeps a pin set queued behind a restore that changed nothing', async () => {
+    await mountLoaded();
+    const model = live!.model!;
+    client.restoreShape.mockImplementationOnce(async () => 'mismatch');
+
+    let outcome: unknown;
+    await act(async () => {
+      void live!.restoreShape(40, SHAPE);
+      outcome = await live!.setPinnedFaces([1], model);
+    });
+    expect(client.setPinnedFaces).toHaveBeenCalledWith([1], 1);
+    expect(outcome).toEqual({ applied: 1, dropped: 0 });
+  });
+
+  it('answers null for a restore whose session was replaced on its way', async () => {
+    await mountLoaded();
+    const answer = deferred<SimulatorShapeRestore | null>();
+    client.restoreShape.mockImplementationOnce(() => answer.promise);
+
+    let restored: Promise<unknown> | undefined;
+    await act(async () => {
+      restored = live!.restoreShape(40, SHAPE);
+    });
+    await mountLoaded({ ...FOLD } as FoldDocument);
+    let outcome: unknown = 'unset';
+    await act(async () => {
+      answer.resolve({ pins: [2], posed: true });
+      outcome = await restored;
+    });
+    expect(outcome).toBeNull();
+  });
+});

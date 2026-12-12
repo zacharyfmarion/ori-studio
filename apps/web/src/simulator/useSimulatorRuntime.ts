@@ -238,6 +238,11 @@ export interface SimulatorRuntime {
    * or a segment switch. Requests are sent in order, so the newest set is the
    * one that stays. Rejects if the worker does; the caller decides what the
    * user is told.
+   *
+   * Queued with {@link restoreShape}, so a set and a restore never cross. A
+   * set asked for before a restore that put the paper back has landed was read
+   * against the paper that restore replaced: it answers null without reaching
+   * the worker, and the paper keeps the pins the restore put back.
    */
   setPinnedFaces: (
     faces: readonly number[],
@@ -273,7 +278,11 @@ export interface SimulatorRuntime {
   /**
    * Put the paper in `shape` at `foldPercent`, or with null let it fold there
    * freely, in one worker call (`restoreShape`); the next frame shows it. Null
-   * when the session is gone.
+   * when the session is gone, or was replaced while the restore was on its
+   * way: what it put back went with it.
+   *
+   * Queued with {@link setPinnedFaces}: it waits for a set asked for before it,
+   * and a set asked for after it waits for its answer.
    */
   restoreShape: (
     foldPercent: number,
@@ -333,8 +342,12 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   // The model the worker session holds now, for checking a pin request against
   // without waiting for a render.
   const modelRef = useRef<SimulatorModelView | null>(null);
-  // Pin requests, chained so they reach the worker in the order they were made.
+  // Pin requests and restores, chained so they reach the worker in the order
+  // they were made.
   const pinQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  // Restores that have put the paper back, counted as they land. A pin set
+  // asked for before the latest of them was read against the paper it replaced.
+  const restoresRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [gpuActive, setGpuActive] = useState(false);
   /**
@@ -878,11 +891,14 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
       faces: readonly number[],
       forModel: SimulatorModelView
     ): Promise<SimulatorPinOutcome | null> => {
+      const restoresBefore = restoresRef.current;
       const send = async (): Promise<SimulatorPinOutcome | null> => {
         const client = clientRef.current;
         // Checked when the request's turn comes, not when it was made: the
         // model may have been replaced by a request queued ahead of it.
         if (!client || modelRef.current !== forModel || tokenRef.current === undefined) return null;
+        // And a restore ahead of it may have put the paper's pins back.
+        if (restoresRef.current !== restoresBefore) return null;
         const result = await client.setPinnedFaces([...faces], tokenRef.current);
         if (!result) return null;
         // Bitmap-present mode: the redraw comes back as a frame.
@@ -996,20 +1012,27 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   }, []);
 
   const restoreShape = useCallback(
-    async (
-      foldPercent: number,
-      shape: SimulatorShape | null
-    ): Promise<SimulatorShapeRestore | null> => {
-      const client = clientRef.current;
-      if (!client || tokenRef.current === undefined) return null;
-      const restored = await client.restoreShape({ foldPercent, shape }, tokenRef.current);
-      // Wake the loop for a frame of it. A restored shape steps nothing, so
-      // that frame is the only one; the free path folds on from flat.
-      if (restored !== null && restored !== 'mismatch') {
-        convergedRef.current = false;
-        framedRef.current = false;
-      }
-      return restored;
+    (foldPercent: number, shape: SimulatorShape | null): Promise<SimulatorShapeRestore | null> => {
+      const send = async (): Promise<SimulatorShapeRestore | null> => {
+        const client = clientRef.current;
+        const token = tokenRef.current;
+        if (!client || token === undefined) return null;
+        const restored = await client.restoreShape({ foldPercent, shape }, token);
+        // Replaced on its way: what it put back went with the old session.
+        if (tokenRef.current !== token) return null;
+        // A mismatch changed nothing, so the sets queued behind it still fit.
+        if (restored !== null && restored !== 'mismatch') {
+          restoresRef.current += 1;
+          // Wake the loop for a frame of it. A restored shape steps nothing,
+          // so that frame is the only one; the free path folds on from flat.
+          convergedRef.current = false;
+          framedRef.current = false;
+        }
+        return restored;
+      };
+      const sent = pinQueueRef.current.then(send, send);
+      pinQueueRef.current = sent.catch(() => undefined);
+      return sent;
     },
     []
   );
