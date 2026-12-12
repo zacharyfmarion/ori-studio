@@ -105,7 +105,7 @@ afterEach(() => {
 });
 
 describe('useDiagramSimulatedHand', () => {
-  it('keeps the tool in hand as Pose’s, with Clear pins in its window and Spring Back on the Pose bar', async () => {
+  it('keeps the tool in hand as Pose’s, with Clear pins and Spring back in its window', async () => {
     const runtime = fakeRuntime({ pins: [2], posed: true });
     mount({ runtime: runtime as unknown as SimulatorRuntime });
     await settle();
@@ -115,11 +115,11 @@ describe('useDiagramSimulatedHand', () => {
     const store = useWorkspaceStore.getState();
     expect(store.diagramPoseSimulatorTool).toBe('pin');
     expect(store.simulatorActiveToolId).toBe('orbit');
-    // Pins and a pose on the paper: Clear pins in the window, as Simulate's has it; Spring Back is the bar's.
+    // Pins and a pose on the paper: Clear pins and Spring back in the window, as Simulate's has them.
     expect(hand().actions.window).toMatchObject({
       kind: 'pin',
       pins: { clearLabel: 'Clear pins' },
-      pose: null,
+      pose: { springBackLabel: 'Spring back' },
     });
   });
 

@@ -11,7 +11,6 @@ import { spreadValuesHold } from '../../cp-workspace/folded/layerSpreadControls'
 import { onEngineLost } from '../../engines/engineHost';
 import { announceUprightSet } from '../../lib/uprightFeedback';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
-import type { SimulatorToolVerbs } from '../../simulator/tools/actions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   buildDiagramLinkedPoseActions,
@@ -20,7 +19,6 @@ import {
   SHOW_AS_ACTION,
   solutionPlaceLabel,
   type DiagramLinkedPoseAction,
-  type DiagramLinkedPoseHand,
   type DiagramLinkedPoseState,
   type DiagramLinkedPoseVerb,
   type DiagramSpreadControls,
@@ -68,20 +66,6 @@ import { storedTurnOf, type DiagramStepTurn } from './stepTurn';
 import { stopsNeedHeldFold, type TurnMeasure } from './rotationStops';
 
 export type { DiagramPoseSpatialView };
-
-/**
- * A live view showing the step, for the bar's verbs that act on it: its
- * Set Upright, and on a Simulated step the simulator's hands — whether they
- * left a pose, and the verb that lets it go (Spring Back).
- */
-export interface DiagramPoseLiveView extends SimulatorViewHandle {
-  hand?: DiagramPoseLiveHand;
-}
-
-/** The simulator's hands on a Simulated step's live view: what they hold, and the bar's verb. */
-export interface DiagramPoseLiveHand extends DiagramLinkedPoseHand {
-  verbs: Pick<SimulatorToolVerbs, 'springBack'>;
-}
 
 /** A flat fold's spread while it is on (Phase 13): what the Step pane shows of it, and its sliders' drags. */
 export interface DiagramLinkedSpread extends DiagramSpreadControls {
@@ -150,10 +134,9 @@ export interface DiagramLinkedPose {
   onOrbitGesture?: (active: boolean) => void;
   /**
    * A live view — the 3D one, or the simulator — showing the step, for Set
-   * Upright, and the simulator's for Spring Back too: registered while its
-   * viewport is up, again as what its hands hold changes, and the unregister.
+   * Upright: registered while its viewport is up, and the unregister.
    */
-  registerLiveView: (view: DiagramPoseLiveView) => () => void;
+  registerLiveView: (view: SimulatorViewHandle) => () => void;
   /**
    * A crease pattern's or a flat fold's turn, for the Rotation slider: a
    * drag previewed from the fold held, committed once (D5); null for a step
@@ -367,13 +350,12 @@ export function useDiagramLinkedPose(
     [controller]
   );
 
-  // The live view Set Upright turns, and a simulator's hands, while one shows: the latest registered, until it goes.
-  const [liveView, setLiveView] = useState<DiagramPoseLiveView | null>(null);
-  const registerLiveView = useCallback((handle: DiagramPoseLiveView) => {
+  // The live view Set Upright turns, while one shows: the latest registered, until it goes.
+  const [liveView, setLiveView] = useState<SimulatorViewHandle | null>(null);
+  const registerLiveView = useCallback((handle: SimulatorViewHandle) => {
     setLiveView(handle);
     return () => setLiveView((was) => (was === handle ? null : was));
   }, []);
-  const hand = liveView?.hand ?? null;
 
   const render = source?.render ?? null;
   const solutions = found !== null && found.key === foldKey ? found.value : null;
@@ -415,7 +397,6 @@ export function useDiagramLinkedPose(
             spreadFailed,
             mirrorAxes,
             liveView: liveView !== null,
-            hand,
             turnModel: turnModelOn,
             constrained,
             place,
@@ -432,7 +413,6 @@ export function useDiagramLinkedPose(
       spreadFailed,
       mirrorAxes,
       liveView,
-      hand,
       turnModelOn,
       constrained,
       place,
@@ -454,14 +434,12 @@ export function useDiagramLinkedPose(
         : undefined,
       // View state, never history: the rings come up in the live view, whose turns rest as a drag's do.
       setTurnModel: setDiagramPoseTurnModel,
-      // The simulator's shared verb, saying it came from this bar; the hands commit what it changes.
-      ...(hand ? { springBack: () => hand.verbs.springBack('pose-toolbar') } : {}),
     };
     return [
       buildDiagramLinkedPoseActions(poseState, deps),
       buildDiagramLinkedPoseActions(poseState, deps, { stopsAtLast: true }),
     ];
-  }, [poseState, t, controller, liveView, hand]);
+  }, [poseState, t, controller, liveView]);
 
   // The toolbar's Edit order…, from the saved source as the Step pane's Edit… is (H7, H8).
   const editLayerOrder = useCallback(

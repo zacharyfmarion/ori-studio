@@ -5,7 +5,6 @@ import {
   Axis3d,
   ChevronLeft,
   ChevronRight,
-  IterationCcw,
   Layers,
   RotateCcw,
   RotateCw,
@@ -40,8 +39,6 @@ const LINKED_POSE_ICONS: Partial<Record<DiagramLinkedPoseActionId, LucideIcon>> 
   // Fold's Rotate, whose rings it puts on the model (`FoldToolGlyph.tsx`): one icon for the one
   // concept. Rotate Right wears it too, but only on a flat step's bar, never beside this.
   'turn-model': RotateCw,
-  // The paper springing back round to the fold: not Reset's arrow, nor Back to Flat's beside it.
-  'spring-back': IterationCcw,
   'spread-layers': Layers,
   reset: Undo2,
 };

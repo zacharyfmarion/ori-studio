@@ -53,13 +53,12 @@ export interface DiagramSimulatedHand {
  * binding over Pose's own port, composed as `SimulatorPanel` composes it.
  *
  * What is Pose's here: the pins and pose a load restored are adopted, never
- * sent again (`pinsOnLoad: 'restored'`), so a held shape stays held; Spring
- * Back is the Pose bar's, so the tool window leaves it out
- * (`springBackOnBar`), while Clear pins stays in the window, as Simulate has
- * it; and every hand change goes to `commitAtRest`, which is how the step
- * keeps what the hands did. The fold taking a pose back is not one: it is a
- * fold move, saved as Pose is left. A pull is tracked from its press to its
- * let-go, at the gesture, so Pose never captures under the pointer.
+ * sent again (`pinsOnLoad: 'restored'`), so a held shape stays held; and
+ * every hand change goes to `commitAtRest`, which is how the step keeps what
+ * the hands did. The fold taking a pose back is not one: it is a fold move,
+ * saved as Pose is left. A pull is tracked from its press to its let-go, at
+ * the gesture, so Pose never captures under the pointer. The tool window is
+ * Simulate's, Clear pins and Spring back in it (Zach, 2026-12-12).
  */
 export function useDiagramSimulatedHand({
   stepId,
@@ -84,7 +83,7 @@ export function useDiagramSimulatedHand({
       if (change.kind !== 'pose-ended') commitAtRest();
     },
   });
-  const actions = useSimulatorToolActions(bound, { springBackOnBar: true });
+  const actions = useSimulatorToolActions(bound);
 
   const onPullEndRef = useRef(onPullEnd);
   useEffect(() => {

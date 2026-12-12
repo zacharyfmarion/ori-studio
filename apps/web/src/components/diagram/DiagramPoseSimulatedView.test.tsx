@@ -412,30 +412,23 @@ it('starts the window collapsed on a phone, as Fold’s does, and open elsewhere
   expect(localStorage.getItem('oristudio:diagram-tool-hint-collapsed')).toBe('false');
 });
 
-it('registers whether the hands left a pose with the bar, and their verbs, while the simulator runs', () => {
+it('registers its view for the bar’s Set Upright alone, while the simulator runs', () => {
   const unregister = vi.fn();
   const registerLiveView = vi.fn(() => unregister);
   simulated.pose = { ...simulated.pose!, hand: fakeHand('pin', true, { pinned: 3, posed: true }) };
   show(null, { registerLiveView });
-  expect(registerLiveView).toHaveBeenLastCalledWith(
-    expect.objectContaining({ hand: { posed: true, verbs: VERBS } })
-  );
-  // A pin let go is the tool window's (its Clear pins), not the bar's: nothing registered again.
-  simulated.pose = { ...simulated.pose, hand: fakeHand('pin', true, { pinned: 2, posed: true }) };
-  show(null, { registerLiveView });
-  expect(registerLiveView).toHaveBeenCalledOnce();
-  // The pose let go: registered again, the last one gone.
+  expect(registerLiveView).toHaveBeenCalledWith({ setUpright: expect.any(Function) });
+  // What the hands hold is the tool window's (Clear pins, Spring back), not the bar's: a pin or
+  // the pose let go registers nothing again.
   simulated.pose = { ...simulated.pose, hand: fakeHand('pin', true, { pinned: 2, posed: false }) };
   show(null, { registerLiveView });
-  expect(unregister).toHaveBeenCalledOnce();
-  expect(registerLiveView).toHaveBeenLastCalledWith(
-    expect.objectContaining({ hand: { posed: false, verbs: VERBS } })
-  );
+  expect(registerLiveView).toHaveBeenCalledOnce();
+  expect(unregister).not.toHaveBeenCalled();
   // Not running: nothing for the bar to act on.
   simulated.pose = { ...simulated.pose, status: 'loading' };
   show(null, { registerLiveView });
-  expect(unregister).toHaveBeenCalledTimes(2);
-  expect(registerLiveView).toHaveBeenCalledTimes(2);
+  expect(unregister).toHaveBeenCalledOnce();
+  expect(registerLiveView).toHaveBeenCalledOnce();
 });
 
 it('offers Simulate’s rows on a right-click, with no View submenu, each run as its key runs it', () => {

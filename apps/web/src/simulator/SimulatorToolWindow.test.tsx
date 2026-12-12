@@ -3,9 +3,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SimulatorToolWindow } from './SimulatorToolWindow';
 import type { SimulatorToolWindowModel } from './tools/actions';
-import { DEFAULT_SIMULATOR_TOOL_OPTIONS, type SimulatorToolsView } from './tools/types';
-import { useSimulatorToolActions } from './useSimulatorToolActions';
-import type { SimulatorTools } from './useSimulatorTools';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -141,55 +138,5 @@ describe('SimulatorToolWindow', () => {
 
     expect(localStorage.getItem('oristudio:simulator-tool-hint-collapsed')).toBe('true');
     expect(localStorage.getItem('oristudio:cp-tool-hint-collapsed')).toBeNull();
-  });
-});
-
-describe('SimulatorToolWindow for a host whose bar has Spring back', () => {
-  const tools = (view: Partial<SimulatorToolsView>) =>
-    ({
-      view: {
-        activeToolId: 'pin',
-        pinnedCount: 2,
-        options: DEFAULT_SIMULATOR_TOOL_OPTIONS,
-        notices: [],
-        posed: true,
-        ...view,
-      },
-      verbs: { selectTool: vi.fn(), clearPins: vi.fn(), setOption: vi.fn(), springBack: vi.fn() },
-    }) as unknown as SimulatorTools;
-
-  function Host(props: { view: Partial<SimulatorToolsView>; springBackOnBar?: boolean }) {
-    const actions = useSimulatorToolActions(tools(props.view), {
-      springBackOnBar: props.springBackOnBar,
-    });
-    return <SimulatorToolWindow container={viewport} model={actions.window} />;
-  }
-
-  const buttonNames = () =>
-    [...(windowEl()?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
-
-  it('leaves Spring back out, and keeps Clear pins, the instructions and the layers switch', () => {
-    act(() => root.render(<Host view={{}} springBackOnBar />));
-
-    expect(buttonNames()).toContain('Clear pins');
-    expect(buttonNames()).not.toContain('Spring back');
-    expect(windowEl()?.querySelectorAll('li').length).toBeGreaterThan(0);
-    expect(windowEl()?.querySelector('[role="switch"]')).not.toBeNull();
-  });
-
-  it('shows the pins under Orbit with Clear pins, and no window for a pose alone', () => {
-    act(() => root.render(<Host view={{ activeToolId: 'orbit' }} springBackOnBar />));
-    expect(buttonNames()).toContain('Clear pins');
-    expect(buttonNames()).not.toContain('Spring back');
-
-    act(() =>
-      root.render(<Host view={{ activeToolId: 'orbit', pinnedCount: 0 }} springBackOnBar />)
-    );
-    expect(windowEl()).toBeNull();
-  });
-
-  it('keeps both by default, as Simulate shows them', () => {
-    act(() => root.render(<Host view={{}} />));
-    expect(buttonNames()).toEqual(expect.arrayContaining(['Clear pins', 'Spring back']));
   });
 });

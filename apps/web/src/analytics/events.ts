@@ -2550,12 +2550,9 @@ export const FOLD_FAVORITE_COUNT_BUCKETS = [0, 3, 4, 10, 20] as const;
 export type SimulatorToolSelectSource =
   'rail' | 'picker' | 'shortcut' | 'context-menu' | 'escape' | 'tool-window';
 
-/**
- * What ended a pose a pull left: the fold control, a restart, or Spring back
- * from somewhere — Diagram Pose's bar (`pose-toolbar`) among them.
- */
+/** What ended a pose a pull left: the fold control, a restart, or Spring back from somewhere. */
 export type SimulatorPoseReleaseSource =
-  'fold-control' | 'restart' | 'tool-window' | 'context-menu' | 'shortcut' | 'pose-toolbar';
+  'fold-control' | 'restart' | 'tool-window' | 'context-menu' | 'shortcut';
 
 /** Why a Pull press did not grip. */
 export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';

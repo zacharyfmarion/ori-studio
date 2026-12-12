@@ -90,69 +90,11 @@ describe('the linked pose verbs', () => {
       })
     ).toEqual([...modes, 'turn-over', 'set-upright', 'spread-layers', 'reset']);
     // A simulation is posed in its own viewport (Pose's transport and its tools); here, how it is
-    // shown, which way is up, and letting go of the pose a pull left. Clear pins is the tool
-    // window's, as Simulate has it (Zach, 2026-12-12).
+    // shown and which way is up. Clear pins and Spring back are its tool window's, as Simulate has
+    // them (Zach, 2026-12-12).
     expect(
       ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
-    ).toEqual([...modes, 'set-upright', 'spring-back', 'reset']);
-  });
-
-  it('offers Spring Back on a Simulated step, refusing it, saying why, with nothing to let go', () => {
-    const render = { mode: 'simulated' as const, foldPercent: 60, view: DEFAULT_SIMULATED_VIEW };
-    const pose = vi.fn();
-    const springBack = vi.fn();
-    /** The verb, with the live simulator's (`live`) or without one. */
-    const spring = (state: Partial<DiagramLinkedPoseState>, live = true) =>
-      buildDiagramLinkedPoseActions(
-        { render, readOnly: false, busy: false, solutions: null, ...state },
-        { t, pose, ...(live ? { springBack } : {}) }
-      ).find((action) => action.id === 'spring-back')!;
-
-    // Nothing posed: there all the same, refused, saying why.
-    const idle = spring({ hand: { posed: false } });
-    expect(idle).toMatchObject({
-      label: 'Spring Back',
-      disabled: true,
-      waiting: false,
-      hint: 'The paper isn’t posed',
-    });
-    idle.run();
-    // No simulator running (loading, outdated, no WebGL2): refused for that, as Set Upright is,
-    // whatever pose the Step pane reads on the step's record meanwhile.
-    const none = spring({}, false);
-    expect(none).toMatchObject({
-      disabled: true,
-      hint: 'Its live view isn’t showing, so the paper can’t spring back',
-    });
-    none.run();
-    expect(springBack).not.toHaveBeenCalled();
-
-    // A pose: it lets go of it, the live view's verb, never a pose of the step.
-    const posed = spring({ hand: { posed: true } });
-    expect(posed).toMatchObject({ disabled: false, waiting: false, hint: undefined });
-    posed.run();
-    expect(springBack).toHaveBeenCalledOnce();
-    expect(pose).not.toHaveBeenCalled();
-
-    // As a pull on the canvas, it changes the live paper: a capture running holds the picture's
-    // verbs, not this, and a read-only diagram, which keeps none of it, lets it act as its canvas
-    // does.
-    for (const state of [{ busy: true }, { readOnly: true }, { readOnly: true, busy: true }]) {
-      expect(spring({ hand: { posed: true }, ...state })).toMatchObject({
-        disabled: false,
-        waiting: false,
-        hint: undefined,
-      });
-    }
-    spring({ hand: { posed: true }, busy: true }).run();
-    expect(springBack).toHaveBeenCalledTimes(2);
-    // Read-only and nothing to let go: refused for that, not for the diagram.
-    expect(spring({ hand: { posed: false }, readOnly: true }).hint).toBe('The paper isn’t posed');
-
-    // Only a Simulated step has it.
-    expect(
-      ids({ render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' } })
-    ).not.toContain('spring-back');
+    ).toEqual([...modes, 'set-upright', 'reset']);
   });
 
   it('sets a 3D or Simulated step upright in its live view, never as a pose, and holds it, saying why, with none', () => {

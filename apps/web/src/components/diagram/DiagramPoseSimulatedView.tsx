@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { SimulatedSave } from '../../diagram/capture/poseController';
-import type { DiagramPoseLiveView } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramSimulatedMenu } from '../../diagram/capture/useDiagramSimulatedMenu';
 import {
   useDiagramSimulatedPose,
@@ -24,6 +23,7 @@ import { SimulatorToolWindow } from '../../simulator/SimulatorToolWindow';
 import { SimulatorToolsTrigger } from '../../simulator/SimulatorToolsTrigger';
 import { SimulatorViewport } from '../../simulator/SimulatorViewport';
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';
+import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { simulatorCanvasLabels } from '../../simulator/tools/actions';
 import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramCapture';
 import { useDiagramOutdatedShapeEvent } from '../../analytics';
@@ -53,8 +53,7 @@ const ignoreCanvas = () => {};
  * saying why, and the bar still shows the step another way. So does a step
  * whose positions another build meshed differently (`outdated`), with Fold
  * Again beside the line. While it runs it is registered (`registerLiveView`)
- * for the bar's Set Upright, and with whether its paper holds a pose, for the
- * bar's Spring Back.
+ * for the bar's Set Upright.
  *
  * While it runs, the simulator's tools are on its canvas (`pose.hand`):
  * Orbit, Pin and Pull on a small rail in the stage's top-left corner — on a
@@ -62,8 +61,8 @@ const ignoreCanvas = () => {};
  * its Settings pill, where Simulate and Edit put theirs — the pinned faces
  * tinted, and the canvas saying what a drag does with the tool in hand. The
  * tool's window takes the stage's bottom-right corner while it has something
- * to say, in place of the hint there, with Clear pins in it as Simulate's
- * has; and a right-click on the stage offers Simulate's rows
+ * to say, in place of the hint there, with Clear pins and Spring back in it
+ * as Simulate's has them; and a right-click on the stage offers Simulate's rows
  * (`useDiagramSimulatedMenu`).
  */
 export function DiagramPoseSimulatedView({
@@ -92,7 +91,7 @@ export function DiagramPoseSimulatedView({
   onSave: (save: SimulatedSave) => Promise<void>;
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
-  registerLiveView?: (view: DiagramPoseLiveView) => () => void;
+  registerLiveView?: (view: SimulatorViewHandle) => () => void;
   fallback: ReactNode;
   /** The detail's Pose bar, given the transport. */
   toolbar: (transport: ReactNode) => ReactNode;
@@ -143,17 +142,12 @@ export function DiagramPoseSimulatedView({
   // What a drag does with Pin or Pull in hand, as Simulate says it; under Orbit, Pose's own words.
   const toolId = hand.tools.tool.id;
   const toolLabels = toolId === 'orbit' ? null : simulatorCanvasLabels(t, toolId);
-  const { posed } = hand.tools.view;
-  const { verbs } = hand.tools;
   useEffect(
     () =>
       ready && registerLiveView
-        ? registerLiveView({
-            setUpright: () => viewportRef.current?.setUpright(),
-            hand: { posed, verbs },
-          })
+        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
         : undefined,
-    [ready, registerLiveView, viewportRef, posed, verbs]
+    [ready, registerLiveView, viewportRef]
   );
   const menu = useDiagramSimulatedMenu(pose);
   // While the tool has something to say its window takes the corner, in place of the orbit's hint.

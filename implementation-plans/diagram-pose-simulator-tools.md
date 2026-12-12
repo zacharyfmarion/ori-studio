@@ -7,7 +7,8 @@ Pose's wiring and commits, Pose's UI) and wave C (one review, the browser,
 older-build and performance checks, one fix) are merged there, with main. In
 review as a draft PR to main (2026-12-12). Zach's first QA round the same day
 moved four things (no camera readout, the rail at the top, Clear pins in the
-tool window, a phone's Tools pill in the step's toolbar); see "QA round 1".
+tool window, a phone's Tools pill in the step's toolbar), then Spring Back into
+the tool window too; see "QA round 1".
 What wave C left is under "Wave D" in the checklist; its first item waits on
 Zach.**
 The shared halves landed on main in October (#437,
@@ -89,10 +90,14 @@ it ever restored a shape:
 | `adoptRestored({ pins, posed })`, and `pinsOnLoad: 'restored'` | `useSimulatorToolBinding` | The worker already holds restored pins; sending them again would unsettle the paper |
 | `restoreShape` through the pin queue | `useSimulatorRuntime` | A pick and a restore must not cross |
 | `keepPull` on the capture | `useSimulatorRuntime`, `simulatorSession.sessionCapture` | Leaving mid-pull keeps the pull before reading |
-| `springBackOnBar` on `SimulatorToolHost` | `simulator/tools/actions.ts` | The window drops Spring Back where a bar has it (`verbsOnBar`, for Clear too, until QA round 1) |
 | `floating` on `SimulatorToolRail` | the rail and its module | D6 A |
 | The bitmap render canvas sized to the view, not the next power of two | `simulator/simulatorSession.ts` | WebKit pays for every frame by the canvas's area (the spike, below) |
-| New analytics values | `analytics/events.ts` | `'pose-toolbar'`, `'diagram-pose'` |
+| New analytics values | `analytics/events.ts` | `'diagram-pose'` |
+
+The tool window needed no change in the end. Until QA round 1 the window left
+out the verbs a bar had (`verbsOnBar`, later `springBackOnBar`); that round put
+Clear pins and Spring back back in the window, as Simulate has them, and the
+option went with them.
 
 Built in wave A (merged 2026-12-11), as built:
 - `adoptRestored` takes `{ pins, posed }` (a restore's object answer as it is),
@@ -119,8 +124,9 @@ Built in wave B (merged 2026-12-11), as built:
 - The tool window anchors to the frame the stage and the Pose bar share, and
   the bar is marked `data-viewport-toolbar`, so on a phone the window steps over
   the bar instead of covering its Tools pill.
-- The bar's Spring Back reuses Simulate's string and wears `IterationCcw`
-  (Simulate says it in words alone).
+- The bar's Spring Back reused Simulate's string and wore `IterationCcw`
+  (Simulate says it in words alone). QA round 1 moved it into the tool window,
+  in words, as Simulate has it.
 
 ### What a step stores
 
@@ -355,21 +361,16 @@ Placement:
     in the step's toolbar, left of its Settings pill, where Simulate and Edit
     put theirs (QA round 1; D2 had it first on the Pose bar). The detail hands
     the view a slot there (`toolsSlot`), and the view portals the pill into it.
-- **Spring Back** goes on the Pose bar (D2).
-  - It comes from `diagramLinkedPoseActions`: Simulated gains a verb, fed by
-    the live pose.
-  - When there is nothing to act on, it is refused with a hint: "The paper
-    isn't posed".
-  - It calls the shared verb with source `'pose-toolbar'`.
-- **Clear pins** is in the tool window, as Simulate has it (QA round 1; D2 put
-  it on the bar). It reports `source` `tool-window`, `surface` `diagram-pose`.
+- **Clear pins and Spring back** are in the tool window, as Simulate has them
+  (QA round 1; D2 put them on the bar). They report `source` `tool-window`,
+  `surface` `diagram-pose`. The Pose bar has none of the hands' verbs.
 - **The tool window** (D4) is `SimulatorToolWindow`, at the bottom right where
   the Diagram's other tools put theirs. While it shows, it replaces the hint
   pill: one surface in that corner.
   - It keeps the instructions, Select through all layers, Pull's "Pin faces"
     prompt, and the strained and recovered notices.
-  - Spring Back is on the bar, so the window leaves it out (**new, shared:**
-    `SimulatorToolHost.springBackOnBar`). Clear pins stays in the window.
+  - It has Clear pins while a face is pinned and Spring back while the paper
+    holds a pose, as Simulate's has them. Under Orbit, either one opens it.
   - Under Orbit with nothing to say, there is no window and the hint pill shows.
 - **The hint and the cursor** follow the tool (`simulatorCanvasLabels`):
   crosshair for Pin, grab for Pull.
@@ -399,7 +400,9 @@ preferences the step does not store. F, C and L still do nothing in Pose.
 
 - `surface: 'diagram-pose'` on the simulator tool events. The type already has
   it.
-- `'pose-toolbar'` on `SimulatorPinsClearSource` and `SimulatorPoseReleaseSource`.
+- No new `source`: Clear pins and Spring back report `tool-window`, as in
+  Simulate. (`'pose-toolbar'` went with the bar's verbs in QA round 1; it never
+  shipped.)
 - `'diagram-pose'` on `ContextMenuSurface`.
 - `hand: 'none' | 'pinned' | 'posed'` on `diagram picture posed` for a Simulated
   step, so we can tell whether hand-posed pictures get made.
@@ -527,8 +530,10 @@ Decided 2026-12-12, Zach's first QA round of the PR (his words):
   Simulated, a spread's), and the rail in the top-left corner. The Step pane's
   View row still says a 3D step's angles.
 - "Also id rather have clear pins be in the samw place that it is in the
-  simulator workpsace": Clear pins in the tool window. Spring Back stays on
-  the bar until he says (asked the same day).
+  simulator workpsace": Clear pins in the tool window. Spring Back stayed on
+  the bar until he answered the same day's question, "Should Spring Back move
+  into the tool window too, as in Simulate?", with "Yes, move it": Spring back
+  in the tool window too.
 - "and on mobile tools should be in the top right like it is in edit /
   simulator workpsacxe": a phone's Tools pill in the step's toolbar, left of
   Settings.
@@ -569,7 +574,6 @@ Shared:
   `stillCapture({ keepPull })`.
 - `simulator/simulatorSession.ts`: `keepPull` on `sessionCapture`; the bitmap
   render canvas's size.
-- `simulator/tools/actions.ts`: `SimulatorToolHost.verbsOnBar`.
 - `simulator/SimulatorToolRail.tsx` and its module: `floating`.
 - `analytics/events.ts`, `analytics/trackSimulatorTools.ts`,
   `analytics/trackDiagram.ts`, and `docs/analytics.md` at the repo root.
@@ -586,13 +590,13 @@ Diagram:
   - the tool keys.
 - `diagram/document/diagramDocument.ts`: `DiagramSavedShape` gains `pins?` and
   `posed?`.
-- `diagram/actions/diagramLinkedPoseActions.ts`: Clear Pins and Spring Back;
-  `isDefaultRender`.
+- `diagram/actions/diagramLinkedPoseActions.ts`: `isDefaultRender` (pins and a
+  pose at 0% are a pose Reset lets go of).
 - `store/workspaceStore/slices/diagramSlice.ts`: `diagramPoseSimulatorTool`.
 - `components/diagram/DiagramPoseSimulatedView.tsx`, `DiagramPoseStage.tsx` and
   its module: the rail, the bottom-right corner, the context menu.
-- `components/diagram/DiagramLinkedPoseControls.tsx`: the two verbs and the
-  phone's pill.
+- `components/diagram/DiagramStepDetail.tsx` and its module: the slot for a
+  phone's Tools pill, left of Settings.
 - `components/diagram/DiagramStepPose.tsx`: the line about pins and pose.
 - `public/locales/*/`: the new strings.
 
@@ -660,7 +664,7 @@ Diagram:
 ### Phase 5: the UI
 - [x] The rail per D6 (with `floating` for A); the Tools pill on a phone.
 - [x] Clear Pins and Spring Back on the bar, refused with hints; `verbsOnBar` on
-      the tool window.
+      the tool window. (QA round 1 moved both into the tool window.)
 - [x] The tool window or the hint pill in the bottom-right corner, never both.
 - [x] The context menu on the stage.
 - [x] The Step pane's line about pins and pose.
@@ -733,7 +737,11 @@ Diagram:
 - [x] A phone's Tools pill in the step's toolbar, left of Settings.
 - [x] Main merged again (143 commits; the only conflict the generated
       `.hashes.json`, stamped again).
-- [ ] Asked Zach: Spring Back to the tool window too, as in Simulate?
+- [x] Asked Zach: Spring Back to the tool window too, as in Simulate? "Yes,
+      move it".
+- [x] Spring back in the tool window too: off the Pose bar, its two hints and
+      `pose-toolbar` for `simulator pose released` gone (never shipped).
+      `springBackOnBar` gone with it, so the shared tool window code is main's.
 
 ### Wave D: what wave C left (2026-12-12)
 - [ ] **Undo right after a pull** (asked Zach 2026-12-12; nothing built until he

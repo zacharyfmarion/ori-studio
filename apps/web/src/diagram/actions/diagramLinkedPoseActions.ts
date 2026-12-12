@@ -47,18 +47,16 @@ import {
  *   turn the model on Fold's rings (Turn Model); the view itself is dragged
  *   in the picture, or turned by its view cube, whose Top looks straight
  *   down. Spread Layers is there too, held, saying it needs a flat fold.
- * - **Simulated:** set which way is up, and let go of the pose a pull left
- *   (Spring Back); the simulator's transport folds it, and the view is
- *   dragged as the 3D one is. Clear pins is in the tool window, as Simulate
- *   has it (Zach, 2026-12-12).
+ * - **Simulated:** set which way is up; the simulator's transport folds it,
+ *   and the view is dragged as the 3D one is. Clear pins and Spring back
+ *   are in the simulator's tool window, as Simulate has them (Zach,
+ *   2026-12-12).
  *
  * Set Upright is no pose verb: as in Edit's 3D window and in Simulate, it
  * takes the direction pointing up on screen as the model's up, in the live
  * view, which then brings the step's camera to rest as a drag does. Nor is
  * Turn Model: a toggle of view state that puts the rings up in the live view,
- * whose turns then come to rest as a drag does. Nor is Spring Back: the
- * simulator's own verb on its live paper, which the hands commit as they
- * commit a pin or a pull (`useDiagramSimulatedHand`).
+ * whose turns then come to rest as a drag does.
  */
 export type DiagramLinkedPoseActionId =
   | 'show-crease-pattern'
@@ -72,36 +70,17 @@ export type DiagramLinkedPoseActionId =
   | 'next-solution'
   | 'set-upright'
   | 'turn-model'
-  | 'spring-back'
   | 'spread-layers'
   | 'reset';
 
-/** The actions the live view runs, not a pose of the step. */
-type DiagramLiveViewActionId = 'set-upright' | 'turn-model' | 'spring-back';
-
 /**
  * The verbs a pose of the step runs (`linkedPose.ts`): every action but Set
- * Upright, Turn Model and Spring Back, which the live view runs.
+ * Upright and Turn Model, which the live view runs.
  */
-export type DiagramLinkedPoseVerb = Exclude<DiagramLinkedPoseActionId, DiagramLiveViewActionId>;
-
-const LIVE_VIEW_ACTIONS: ReadonlySet<DiagramLinkedPoseActionId> = new Set<DiagramLiveViewActionId>([
-  'set-upright',
-  'turn-model',
-  'spring-back',
-]);
-
-function isPoseVerb(id: DiagramLinkedPoseActionId): id is DiagramLinkedPoseVerb {
-  return !LIVE_VIEW_ACTIONS.has(id);
-}
-
-/**
- * What the simulator's hands hold on a Simulated step's live view, for the
- * bar: whether the paper holds a pose a pull left — what Spring Back acts on.
- */
-export interface DiagramLinkedPoseHand {
-  posed: boolean;
-}
+export type DiagramLinkedPoseVerb = Exclude<
+  DiagramLinkedPoseActionId,
+  'set-upright' | 'turn-model'
+>;
 
 export interface DiagramLinkedPoseAction {
   id: DiagramLinkedPoseActionId;
@@ -153,11 +132,6 @@ export interface DiagramLinkedPoseState {
   mirrorAxes?: readonly number[] | null;
   /** A live view of the step shows — 3D, or the simulator — which Set Upright turns. */
   liveView?: boolean;
-  /**
-   * The simulator's hands on a Simulated step's live view, while it runs;
-   * null or absent while none does, when nothing is posed.
-   */
-  hand?: DiagramLinkedPoseHand | null;
   /** Turn Model is on: the live 3D view shows Fold's rings on the model (`diagramPoseTurnModel`). */
   turnModel?: boolean;
   /**
@@ -293,8 +267,6 @@ export function buildDiagramLinkedPoseActions(
     setUpright?: () => void;
     /** Turn Model on or off: the rings in the live 3D view, and the Step pane's angles. */
     setTurnModel?: (on: boolean) => void;
-    /** Spring Back, on the live simulator: the pose a pull left let go, back to the fold. */
-    springBack?: () => void;
   },
   {
     stopsAtLast = false,
@@ -331,24 +303,18 @@ export function buildDiagramLinkedPoseActions(
        * the picture does; one that changes none (Turn Model) never does.
        */
       waits?: boolean;
-      /**
-       * It acts on the live view's paper alone, as a gesture on the canvas
-       * does: a read-only diagram keeps nothing it does, and does not refuse it.
-       */
-      liveOnly?: boolean;
       /** What it does, when it is not a pose of the step. */
       run?: () => void;
     } = {}
   ): DiagramLinkedPoseAction => {
-    const locked = options.liveOnly ? undefined : readOnly;
-    const disabled = locked !== undefined || (options.disabled ?? false);
+    const disabled = readOnly !== undefined || (options.disabled ?? false);
     const held = waiting && (options.waits ?? true);
     return {
       id,
       label,
       disabled,
       waiting: held && !disabled,
-      hint: locked ?? (options.disabled ? options.hint : held ? capturing : undefined),
+      hint: readOnly ?? (options.disabled ? options.hint : held ? capturing : undefined),
       ...(options.pressed === undefined ? {} : { pressed: options.pressed }),
       run: () => {
         // The way already shown is no verb: pressed again it would capture a
@@ -357,7 +323,7 @@ export function buildDiagramLinkedPoseActions(
         // here too: a surface may keep it focusable rather than disable it.
         if (held || (!options.toggle && options.pressed) || disabled) return;
         if (options.run) options.run();
-        else if (isPoseVerb(id)) deps.pose(id);
+        else if (id !== 'set-upright' && id !== 'turn-model') deps.pose(id);
       },
     };
   };
@@ -413,23 +379,6 @@ export function buildDiagramLinkedPoseActions(
     toggle: true,
     waits: false,
     run: () => deps.setTurnModel?.(!turnModelOn),
-  });
-  // The simulator's verb, in its shortcut's words (its context menu's row): always on a Simulated
-  // step's bar, refused while there is nothing to let go, so nothing moves as it comes to act. Like
-  // a pull on the canvas it changes the live paper, never waits for a capture, and is committed as
-  // the hands' changes are. With no live view up it says so, as Set Upright does: the Step pane may
-  // read a pose on the step's record meanwhile.
-  const springBack = action('spring-back', t('tools:simulator.springBack', 'Spring Back'), {
-    disabled: !deps.springBack || state.hand?.posed !== true,
-    hint: deps.springBack
-      ? t('panels:diagram.pose.notPosed', 'The paper isn’t posed')
-      : t(
-          'panels:diagram.pose.springBackNeedsView',
-          'Its live view isn’t showing, so the paper can’t spring back'
-        ),
-    waits: false,
-    liveOnly: true,
-    run: deps.springBack,
   });
   const spreadLayers: DiagramLinkedPoseAction = {
     ...action('spread-layers', t('panels:diagram.pose.spreadLayers', 'Spread Layers'), {
@@ -525,7 +474,7 @@ export function buildDiagramLinkedPoseActions(
         reset,
       ];
     case 'simulated':
-      return [...modes, setUpright, springBack, reset];
+      return [...modes, setUpright, reset];
   }
 }
 

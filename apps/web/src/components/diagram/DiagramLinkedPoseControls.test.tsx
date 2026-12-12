@@ -10,12 +10,8 @@ import {
   buildDiagramPoseLayerOrderEntry,
   type DiagramStepLayerOrderState,
 } from '../../diagram/actions/diagramStepLayerOrderActions';
-import {
-  DEFAULT_SIMULATED_VIEW,
-  type DiagramCpRender,
-} from '../../diagram/document/diagramDocument';
+import type { DiagramCpRender } from '../../diagram/document/diagramDocument';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
-import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
 
@@ -316,76 +312,5 @@ describe('DiagramLinkedPoseControls', () => {
     expect(button().getAttribute('aria-pressed')).toBe('true');
     act(() => button().click());
     expect(pose.mock.calls).toEqual([['spread-layers'], ['spread-layers']]);
-  });
-
-  describe('a Simulated step’s hands (Spring Back, D2; Clear pins is the tool window’s)', () => {
-    const springBack = vi.fn();
-    const pose = vi.fn();
-    /** The bar as the step detail draws it for a Simulated step, the hands holding `hand`. */
-    function show(hand: DiagramLinkedPoseState['hand']) {
-      const actions = buildDiagramLinkedPoseActions(
-        {
-          render: { mode: 'simulated', foldPercent: 60, view: DEFAULT_SIMULATED_VIEW },
-          readOnly: false,
-          busy: false,
-          solutions: null,
-          liveView: true,
-          hand,
-        },
-        { t, pose, setUpright: vi.fn(), springBack },
-        { stopsAtLast: true }
-      );
-      host ??= document.body.appendChild(document.createElement('div'));
-      root ??= createRoot(host);
-      act(() =>
-        root!.render(
-          <TooltipProvider>
-            <div role="toolbar" aria-label="Pose">
-              <DiagramLinkedPoseControls actions={actions} keep={(run) => run()}>
-                <button type="button">Play</button>
-              </DiagramLinkedPoseControls>
-            </div>
-          </TooltipProvider>
-        )
-      );
-    }
-    const buttons = () => allByRole(byRole(host!, 'toolbar', 'Pose'), 'button');
-    const named = (name: string) =>
-      buttons().find((button) => accessibleName(button) === name) as HTMLButtonElement;
-
-    afterEach(() => {
-      springBack.mockClear();
-      pose.mockClear();
-    });
-
-    it('stands after the transport and Set Upright, before Reset, there with nothing to let go', () => {
-      show({ posed: false });
-      expect(buttons().map(accessibleName)).toEqual([
-        'Crease Pattern',
-        'Folded',
-        'Simulated',
-        'Play',
-        'Set Upright',
-        'Spring Back',
-        'Reset Pose',
-      ]);
-    });
-
-    // Its hints are the catalog's (`diagramLinkedPoseActions.test.ts`); here, that it is refused, focusable.
-    it('refuses with nothing posed, and lets the pose go once there is one', () => {
-      show({ posed: false });
-      // Refused, not disabled: it keeps the focus a press gave it.
-      expect(named('Spring Back').getAttribute('aria-disabled')).toBe('true');
-      expect(named('Spring Back').disabled).toBe(false);
-      act(() => named('Spring Back').click());
-      expect(springBack).not.toHaveBeenCalled();
-
-      show({ posed: true });
-      expect(named('Spring Back').hasAttribute('aria-disabled')).toBe(false);
-      act(() => named('Spring Back').click());
-      expect(springBack).toHaveBeenCalledOnce();
-      // The live view's verb, never a pose of the step's picture.
-      expect(pose).not.toHaveBeenCalled();
-    });
   });
 });
