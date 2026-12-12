@@ -2,8 +2,10 @@
 
 **Status: replanned 2026-12-11; D6 answered the same day (A, the floating
 rail); building on `claude/pose-sim-pinning-grabbing-33e917`. Wave A (the
-shared pieces, #623 carried, the record, the spike) is merged there; Pose's
-wiring and UI are next.** The shared halves landed on main in October (#437,
+shared pieces, #623 carried, the record, the spike) and wave B (the render
+canvas fit, Pose's wiring and commits, Pose's UI) are merged there, with main;
+wave C (one review, the browser and performance checks, one fix) is next.**
+The shared halves landed on main in October (#437,
 #438, #440), and Pose learned to save its shape when you leave it (#609). This
 rewrite drops what those replaced and keeps Zach's decisions D1–D6. The October
 version of this plan is in git history at 42d9a5d98.
@@ -97,6 +99,22 @@ Built in wave A (merged 2026-12-11), as built:
   restore whose session was replaced answers null.
 - An adopted set does not count as a pin edit for `simulator pinned fold moved`
   until the user next edits the pins.
+
+Built in wave B (merged 2026-12-11), as built:
+- The render canvas (`simulatorSession.ts`): while the largest view in use
+  changes size, the buffer only grows, a power of two at a time; once that size
+  has held for 750 ms it is fitted to it, each edge rounded up to 64 px
+  (`steadyCanvasEdge`, `PeakHold`). Pose's 1900×1344 view draws into 1920×1344.
+- Pose calls the hand hook (`useDiagramSimulatedHand`) from inside its pose
+  hook, which passes it `commitAtRest` and `onPullEnd`; the hand hook watches a
+  pull from press to let-go so Pose never captures under the pointer.
+- Each hand change wakes the solver with the same fold target, as Resume does:
+  a pin edit on settled paper sends no frames, so no rest would ever arrive.
+- The tool window anchors to the frame the stage and the Pose bar share, and
+  the bar is marked `data-viewport-toolbar`, so on a phone the window steps over
+  the bar instead of covering its Tools pill.
+- The bar's Clear Pins and Spring Back reuse Simulate's strings and wear
+  `PinOff` and `IterationCcw` (Simulate says both in words alone).
 
 ### What a step stores
 
@@ -433,6 +451,22 @@ performance is better than wrong. A slow commit is made cheaper, never skipped.
 - A pin edit on a settled paper wakes no ticks: the worker's answer carries
   the frame.
 
+**What the canvas fit measured** (wave B, 2026-12-11; Apple M1 Max, production
+builds, pixel ratio 2):
+- Headed WebKit, crane step 27 pulled in Pose: 20 → 30 frames/s, on-screen lag
+  p50 74 → 49 ms, a kept pull's settle 35 s → 5 s; crane step 5 at 75%: 20 → 29
+  frames/s. Simulate on the same model: 32–36 frames/s.
+- Headed WebKit, orbiting a Pose Simulated step: 42–46 → 49 frames on screen
+  per second, lag p50 40 → 22–25 ms.
+- Chromium (real GPU): no change in pulls or orbits.
+- Frames are identical pixel for pixel in Chromium and WebKit, in a 2048×2048
+  and a 1920×1344 buffer; every bitmap surface's screenshot is unchanged.
+- Reallocations: a CP canvas zoom with an inline window went from 10 to 1;
+  Pose's opening costs 2 (the power of two, then the fit) instead of 1.
+- What is left of Pose's gap to Simulate in WebKit (29 against 17 ms per tick
+  round trip): about 8 ms is the worker posting the frame's image back, which
+  grows with the buffer. Not this plan's; a follow-up.
+
 ## Risks
 
 1. **#623 is a draft and conflicts with main.** Without it, a shape that no
@@ -552,7 +586,7 @@ Diagram:
       long a pin edit and a kept pull take to settle. Record the numbers; stop
       and report if a pull lags by more than a frame or two. (WebKit at ratio 2
       lagged two frames; the cause and the fix are in Performance.)
-- [ ] Shared: size the bitmap render canvas to the view; measure WebKit at
+- [x] Shared: size the bitmap render canvas to the view; measure WebKit at
       ratio 2 and a zoom's reallocations again.
 
 ### Phase 2: the record
@@ -571,42 +605,42 @@ Diagram:
       queue. Tests with a fake runtime: adopting sends nothing, and a queued
       pick and a restore can't cross.
 - [x] Shared: `keepPull` on the capture.
-- [ ] Pose: `framing: 'shape'`; `pinsOnLoad: 'restored'`; adopt the restore's
+- [x] Pose: `framing: 'shape'`; `pinsOnLoad: 'restored'`; adopt the restore's
       answer on follow, Reset and Fold Again; a null answer changes nothing;
       cancel a pull in hand before following.
-- [ ] Pose: with "aux lines are facets" on, an aux line edit counts as stale.
+- [x] Pose: with "aux lines are facets" on, an aux line edit counts as stale.
 
 ### Phase 4: Pose's binding and commits
-- [ ] `diagramPoseSimulatorTool` in the diagram slice, back to Orbit when Pose
+- [x] `diagramPoseSimulatorTool` in the diagram slice, back to Orbit when Pose
       closes.
-- [ ] `poseToolState.ts`.
-- [ ] `useDiagramSimulatedHand.ts`: the binding and actions; `commitAtRest` per
+- [x] `poseToolState.ts`.
+- [x] `useDiagramSimulatedHand.ts`: the binding and actions; `commitAtRest` per
       hand change; held steps resume on a hand change.
-- [ ] `useDiagramSimulatedPose.ts`:
-  - [ ] `commitAtRest`, replaced by a later change and cancelled by a restore;
-  - [ ] the shape-aware `sentRef`, untouched after a commit;
-  - [ ] `atStored` requires no change since;
-  - [ ] `keepPull` on leaving.
+- [x] `useDiagramSimulatedPose.ts`:
+  - [x] `commitAtRest`, replaced by a later change and cancelled by a restore;
+  - [x] the shape-aware `sentRef`, untouched after a commit;
+  - [x] `atStored` requires no change since;
+  - [x] `keepPull` on leaving.
 - [x] `isDefaultRender` requires no pins and no pose.
-- [ ] Tests:
-  - [ ] each hand change commits once, at rest;
-  - [ ] leaving right after a commit adds no undo step;
-  - [ ] undo between two pulls at one fold and camera is followed;
-  - [ ] undo while a commit waits stores nothing;
-  - [ ] leaving mid-pull keeps the pull;
-  - [ ] Reset clears the pins.
+- [x] Tests:
+  - [x] each hand change commits once, at rest;
+  - [x] leaving right after a commit adds no undo step;
+  - [x] undo between two pulls at one fold and camera is followed;
+  - [x] undo while a commit waits stores nothing;
+  - [x] leaving mid-pull keeps the pull;
+  - [x] Reset clears the pins.
 
 ### Phase 5: the UI
-- [ ] The rail per D6 (with `floating` for A); the Tools pill on a phone.
-- [ ] Clear Pins and Spring Back on the bar, refused with hints; `verbsOnBar` on
+- [x] The rail per D6 (with `floating` for A); the Tools pill on a phone.
+- [x] Clear Pins and Spring Back on the bar, refused with hints; `verbsOnBar` on
       the tool window.
-- [ ] The tool window or the hint pill in the bottom-right corner, never both.
-- [ ] The context menu on the stage.
-- [ ] The Step pane's line about pins and pose.
-- [ ] Keys O, P and U; the Escape ladder.
-- [ ] Analytics and `docs/analytics.md`; i18n in all 9 catalogs, then
+- [x] The tool window or the hint pill in the bottom-right corner, never both.
+- [x] The context menu on the stage.
+- [x] The Step pane's line about pins and pose.
+- [x] Keys O, P and U; the Escape ladder.
+- [x] Analytics and `docs/analytics.md`; i18n in all 9 catalogs, then
       `i18n:check`.
-- [ ] Styling in modules; any global block touched moves first (AGENTS.md).
+- [x] Styling in modules; any global block touched moves first (AGENTS.md).
 
 ### Phase 6: verify
 - [ ] `npm run lint:web`, `typecheck:web` and `test:web` (Node 22).
@@ -623,3 +657,28 @@ Diagram:
       touching a step keeps its record.
 - [ ] `npm run diagram-corpus`, with its one-line summary in the PR.
 - [ ] Screenshots for the PR.
+
+### Wave C: what wave B's reports left (my calls, 2026-12-11)
+- [ ] Render canvas: keep wave A's shrink while sizes change. Wave B only grows
+      the buffer until the largest view's size has held, so a long zoom-out, or
+      a window that draws only when resized, keeps paying for the largest size
+      of the gesture. While sizes change, shrink to the power of two of what the
+      views need at most once per 750 ms, as before; fit to 64 px once the size
+      holds. Key the hold on the fitted size, so a pixel of jitter does not
+      restart it.
+- [ ] `dev/glBench.ts` pins requests of 512, 1024 and 2048, so its labels hold
+      under either rule; `packages/origami-simulator`'s mesh renderer no longer
+      calls the shared buffer grow-only.
+- [ ] `DiagramPoseStage` drops its `ref` prop: the tool window anchors to the
+      detail's frame, and nothing else uses it.
+- [ ] Phone: Pose's tool window starts collapsed, as Fold's does on a phone; open,
+      it covers the lower part of a stage the wrapped bar already shortens.
+- [ ] Leaving Pose while a hand commit is on its way to the controller records
+      no second, identical "Adjust pose" (check first whether the store already
+      drops a commit that changes nothing).
+- Known gap, not fixed: turning "aux lines are facets" on or off makes a shaped
+  step whose sheet has aux lines read as another build's (Fold Again, with the
+  earlier-version line, which is wrong there). Telling the two causes apart needs
+  the setting in the record, and a new key makes every older build refuse the
+  record of every step saved with the setting on. Nothing is lost: the picture
+  stays, and Fold Again refolds.
