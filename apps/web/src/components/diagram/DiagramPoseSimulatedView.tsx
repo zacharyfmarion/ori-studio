@@ -76,6 +76,7 @@ export function DiagramPoseSimulatedView({
   registerLiveView,
   fallback,
   toolbar,
+  windowContainer,
 }: {
   stepId: string;
   scope: DiagramCpScope;
@@ -92,6 +93,12 @@ export function DiagramPoseSimulatedView({
   fallback: ReactNode;
   /** The detail's Pose bar, given the transport and, on a phone, the Tools pill to lead it. */
   toolbar: (transport: ReactNode, tools: ReactNode) => ReactNode;
+  /**
+   * The frame the stage and the Pose bar share, whose corner the tool window
+   * takes: anchored there, it steps over the bar where the two would meet,
+   * as a phone's bar does, wrapped over the stage's foot.
+   */
+  windowContainer: HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const pose = useDiagramSimulatedPose({ stepId, scope, known, render, onSave, wantsSave });
@@ -144,8 +151,6 @@ export function DiagramPoseSimulatedView({
         : undefined,
     [ready, registerLiveView, viewportRef, pinned, posed, verbs]
   );
-  // The stage the tool window anchors to, and its right-click's menu.
-  const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const menu = useDiagramSimulatedMenu(pose);
   // While the tool has something to say its window takes the corner, in place of the orbit's hint.
   const toolWindow = ready ? hand.actions.window : null;
@@ -185,7 +190,6 @@ export function DiagramPoseSimulatedView({
       {pose.status !== 'ready' && fallback}
       {live && (
         <DiagramPoseStage
-          ref={setStage}
           status={pose.status}
           hidden={pose.status !== 'ready'}
           ghost={ghost}
@@ -244,7 +248,7 @@ export function DiagramPoseSimulatedView({
       )}
       {/* Outside the stage: both are portaled, and a right-click in either would bubble to the stage's menu. */}
       <SimulatorToolWindow
-        container={stage}
+        container={windowContainer}
         model={toolWindow}
         // The Diagram's window, as Annotate's is: its collapse, and clear of the Step pane's fields.
         collapseKey={STORAGE_KEYS.diagramToolHintCollapsed}

@@ -127,13 +127,16 @@ const PROPS: ComponentProps<typeof DiagramPoseSimulatedView> = {
   onSave: async () => undefined,
   wantsSave: () => false,
   fallback: <img src="fallback.svg" alt="" />,
-  // The transport and, on a phone, the Tools pill go to the detail's Pose bar: here a toolbar of its own.
+  // The transport and, on a phone, the Tools pill go to the detail's Pose bar: here a toolbar of its own,
+  // marked as the detail marks it, for the tool window to step over.
   toolbar: (transport, tools) => (
-    <div role="toolbar" aria-label="Pose">
+    <div role="toolbar" aria-label="Pose" data-viewport-toolbar="">
       {tools}
       {transport}
     </div>
   ),
+  // The detail's frame: `show` hands it the host, which holds the stage and the bar.
+  windowContainer: null,
 };
 
 let root: Root;
@@ -202,7 +205,7 @@ function show(
     root.render(
       <AnalyticsRuntimeProvider client={client}>
         <TooltipProvider>
-          <DiagramPoseSimulatedView {...PROPS} {...props} />
+          <DiagramPoseSimulatedView {...PROPS} windowContainer={host} {...props} />
         </TooltipProvider>
       </AnalyticsRuntimeProvider>
     )
@@ -351,6 +354,30 @@ it('gives the stage’s bottom-right corner to the tool’s window, and the hint
   show();
   expect(toolWindow()).not.toBeNull();
   expect(stageHint()).toBeNull();
+});
+
+it('puts the window in the frame’s corner, stepping over the Pose bar where the two would meet', () => {
+  // The frame 800×700 (jsdom's window is 1024×768), its stage ending 56px above its foot, and the bar.
+  let bar = { left: 200, right: 480, top: 640 };
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const box = this.matches('[data-viewport-toolbar]')
+      ? { ...bar, bottom: 688 }
+      : { left: 0, top: 0, right: 800, bottom: this === host ? 700 : 644 };
+    const { left, top, right, bottom } = box;
+    const size = { width: right - left, height: bottom - top };
+    return { ...box, ...size, x: left, y: top, toJSON: () => ({}) } as DOMRect;
+  });
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  // Beside the bar: 12px in from the frame's edges, on the bar's baseline rather than the stage's.
+  expect(toolWindow()!.style).toMatchObject({ left: '500px', bottom: '80px', width: '288px' });
+
+  // A phone's bar, wrapped across the frame's foot: the window sits over it, clear of its controls.
+  bar = { left: 8, right: 792, top: 540 };
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(toolWindow()!.style).toMatchObject({ left: '500px', bottom: '236px' });
 });
 
 it('keeps the window to a running simulator, collapsed as the Diagram’s windows are', () => {

@@ -160,6 +160,8 @@ export function DiagramStepDetail({
     [step.id]
   );
   const [poseRef, keepPoseFocus] = useKeepFocusWithin<HTMLDivElement>();
+  // The frame a live view's stage and the Pose bar share: its tool window's corner.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
@@ -247,6 +249,8 @@ export function DiagramStepDetail({
       ref={poseRef}
       className={styles.pose}
       aria-label={t('panels:diagram.detail.pose', 'Pose')}
+      // What a tool window in the stage's corner steps over where the two would meet (`useToolHintAnchor`).
+      data-viewport-toolbar=""
     >
       {linkedPose ? (
         <DiagramLinkedPoseControls
@@ -397,6 +401,7 @@ export function DiagramStepDetail({
         )
       ) : (
         <div
+          ref={setFrame}
           className={styles.stage}
           aria-busy={linkedPose?.connectedPreparing || foldPose?.connectedPreparing || undefined}
           data-picture={url !== null || undefined}
@@ -431,6 +436,7 @@ export function DiagramStepDetail({
               registerLiveView={linkedPose.registerLiveView}
               fallback={picture}
               toolbar={poseToolbar}
+              windowContainer={frame}
             />
           ) : url || linkedPose ? (
             <>
