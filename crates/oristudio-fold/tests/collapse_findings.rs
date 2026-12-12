@@ -23,13 +23,20 @@
 //! - a crease mark the Collapse folds is a fold wherever it crosses one;
 //! - a Collapse that folds flat gives nothing;
 //! - the findings are what Edit's `CheckCamv` gives on the same pattern drawn
-//!   in the kernel directly.
+//!   in the kernel directly;
+//! - a fold short of flat is drawn at its angle
+//!   (`implementation-plans/fold-collapse-fold-angles.md`, D9), so Edit checks
+//!   each vertex it meets in 3D: the book's top layer opened alone across its
+//!   folded edge is marked there, both layers opened together close, and a
+//!   fold short of flat cannot close where it ends inside the paper; again
+//!   what Edit gives on the same pattern;
+//! - a Collapse sets every fold, so Edit has nothing undecided to report.
 
 #![cfg(feature = "kernel")]
 
 mod support;
 
-use oristudio_cp::geometry::{LineColor, LineSegment, Point as KernelPoint};
+use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point as KernelPoint};
 use oristudio_cp::operations::arrangement::add_line_segment_like_worker;
 use oristudio_cp::{
     CommandDiagnostic, CreasePatternCommand, CreasePatternDocument, OperationId, execute_command,
@@ -347,10 +354,22 @@ fn a_collapse_that_folds_flat_gives_nothing() {
 /// A fold drawn in Edit: its ends on the sheet, and its letter.
 type Drawn = (Point, Point, Letter);
 
-/// Edit's `CheckCamv` on the unit square's border and `folds`, every line
+/// A line drawn in Edit: its ends on the sheet, its colour, and its fold
+/// angle in degrees when it is short of flat.
+type DrawnLine = (Point, Point, LineColor, Option<f64>);
+
+/// Edit's colour for a fold of `letter`.
+fn colour(letter: Letter) -> LineColor {
+    match letter {
+        Letter::Mountain => LineColor::Red1,
+        Letter::Valley => LineColor::Blue2,
+    }
+}
+
+/// Edit's `CheckCamv` on the unit square's border and `lines`, every line
 /// drawn whole through the kernel's insertion path for a drawn line, as Edit
 /// draws one; its points and segments back in sheet coordinates.
-fn drawn_in_edit(folds: &[Drawn]) -> Vec<CommandDiagnostic> {
+fn drawn_in_edit(lines: impl IntoIterator<Item = DrawnLine>) -> Vec<CommandDiagnostic> {
     let frame = KernelFrame::of(&Sheet::square());
     let place = |p: Point| {
         let [x, y] = frame.to_model(p);
@@ -361,19 +380,15 @@ fn drawn_in_edit(folds: &[Drawn]) -> Vec<CommandDiagnostic> {
         KernelPoint::new(x, y)
     };
     let corners: [Point; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-    let border = (0..4).map(|i| (corners[i], corners[(i + 1) % 4], LineColor::Black0));
-    let colored = folds.iter().map(|&(a, b, letter)| {
-        let color = match letter {
-            Letter::Mountain => LineColor::Red1,
-            Letter::Valley => LineColor::Blue2,
-        };
-        (a, b, color)
-    });
+    let border = (0..4).map(|i| (corners[i], corners[(i + 1) % 4], LineColor::Black0, None));
     let mut document = CreasePatternDocument::default();
-    for (a, b, color) in border.chain(colored) {
+    for (a, b, color, degrees) in border.chain(lines) {
+        let magnitude = degrees.map(|d| {
+            FoldMagnitude::from_degrees(d).unwrap_or_else(|| panic!("{d}° is not Edit's"))
+        });
         add_line_segment_like_worker(
             &mut document.crease_pattern,
-            &LineSegment::with_color(place(a), place(b), color),
+            &LineSegment::with_color(place(a), place(b), color).with_fold_magnitude(magnitude),
         );
     }
     let result = execute_command(
@@ -397,9 +412,10 @@ fn drawn_in_edit(folds: &[Drawn]) -> Vec<CommandDiagnostic> {
 }
 
 /// What each finding says, in an order of their own: its kind, severity,
-/// rule and colour, its point, and each wedge's direction, colour and
-/// verdict. A segment's far end is left out: the Collapse draws a parent's
-/// crease cut where its precreases met it, Edit draws it whole here.
+/// rule, colour, message and residual, its point, and each wedge's
+/// direction, colour and verdict. A segment's far end is left out: the
+/// Collapse draws a parent's crease cut where its precreases met it, Edit
+/// draws it whole here.
 fn said(found: &[CommandDiagnostic]) -> Vec<String> {
     // To 1e-9, and never a negative zero.
     let round = |v: f64, scale: f64| (v * scale).round() / scale + 0.0;
@@ -417,11 +433,13 @@ fn said(found: &[CommandDiagnostic]) -> Vec<String> {
                 .collect();
             wedges.sort();
             format!(
-                "{} {} {:?} {:?} ({}, {}) [{}]",
+                "{} {} {:?} {:?} {:?} {:?} ({}, {}) [{}]",
                 f.kind,
                 f.severity,
                 f.rule,
                 f.violation_color,
+                f.message,
+                f.residual_degrees.map(|r| round(r, 1e6)),
                 round(x, 1e9),
                 round(y, 1e9),
                 wedges.join(", ")
@@ -515,12 +533,154 @@ fn the_findings_are_edits_on_the_same_pattern_drawn_in_the_kernel() {
     let mut marked = 0;
     for (parent, named, folds) in &cases {
         let ours = findings(parent, named);
-        let edits = drawn_in_edit(folds);
+        let edits = drawn_in_edit(folds.iter().map(|&(a, b, l)| (a, b, colour(l), None)));
         assert_eq!(said(&ours), said(&edits), "{named:?}");
         marked += ours.len();
     }
     // Every case but the preliminary base marks something.
     assert_eq!(marked, 6);
+}
+
+/// A new fold left short of flat, at `degrees`.
+fn open_crease(a: Point, b: Point, to: Letter, degrees: f64) -> CollapseNewCrease {
+    CollapseNewCrease {
+        angle: Some(degrees),
+        ..new_crease(a, b, to)
+    }
+}
+
+/// A Collapse with a fold short of flat, the folds Edit is given for it, and
+/// what Edit marks: each finding's rule and point.
+struct OpenCase {
+    parent: State,
+    named: CollapseNamed,
+    drawn: Vec<DrawnLine>,
+    marks: Vec<(&'static str, Point)>,
+}
+
+/// Collapses that fold short of flat: each one's parent and folds, the
+/// lines Edit would hold for it, and what Edit marks.
+fn open_cases() -> Vec<OpenCase> {
+    let (red, blue) = (LineColor::Red1, LineColor::Blue2);
+    let book_fold = ([0.5, 0.0], [0.5, 1.0], blue, None);
+    vec![
+        // The book's top layer alone at 90° across its folded edge: three
+        // folds at C, two of them full, which cannot close. Edit's sentence
+        // for a vertex of three that does not close is its rigid one.
+        OpenCase {
+            parent: book(),
+            named: adding(vec![open_crease(C, [1.0, 0.5], V, 90.0)]),
+            drawn: vec![book_fold, (C, [1.0, 0.5], blue, Some(90.0))],
+            marks: vec![("Rigid", C)],
+        },
+        // Through both layers at 90°: a valley on the left half, which faces
+        // up, and a mountain on the right, which shows its back. It closes.
+        OpenCase {
+            parent: book(),
+            named: adding(vec![
+                open_crease([0.0, 0.5], C, V, 90.0),
+                open_crease(C, [1.0, 0.5], M, 90.0),
+            ]),
+            drawn: vec![
+                book_fold,
+                ([0.0, 0.5], C, blue, Some(90.0)),
+                (C, [1.0, 0.5], red, Some(90.0)),
+            ],
+            marks: vec![],
+        },
+        // Through both layers, at 90° on one and 60° on the other: four folds
+        // that miss closing.
+        OpenCase {
+            parent: book(),
+            named: adding(vec![
+                open_crease([0.0, 0.5], C, V, 90.0),
+                open_crease(C, [1.0, 0.5], M, 60.0),
+            ]),
+            drawn: vec![
+                book_fold,
+                ([0.0, 0.5], C, blue, Some(90.0)),
+                (C, [1.0, 0.5], red, Some(60.0)),
+            ],
+            marks: vec![("Closure", C)],
+        },
+        // The book's own fold opened to 90°: its ends are on the paper's edge.
+        OpenCase {
+            parent: book(),
+            named: CollapseNamed::existing(&[CollapseCrease {
+                angle: Some(90.0),
+                ..stretch([0.5, 0.0], [0.5, 1.0], CollapseTo::Valley)
+            }]),
+            drawn: vec![([0.5, 0.0], [0.5, 1.0], blue, Some(90.0))],
+            marks: vec![],
+        },
+        // Short of the edge, and ending on a flat diagonal: alone at its end,
+        // a fold short of flat cannot close.
+        OpenCase {
+            parent: precreased(),
+            named: adding(vec![
+                open_crease([0.0, 0.6], [0.3, 0.6], V, 90.0),
+                open_crease([0.0, 0.75], [0.25, 0.75], M, 45.0),
+            ]),
+            drawn: vec![
+                ([0.0, 0.6], [0.3, 0.6], blue, Some(90.0)),
+                ([0.0, 0.75], [0.25, 0.75], red, Some(45.0)),
+            ],
+            marks: vec![("Rigid", [0.3, 0.6]), ("Rigid", [0.25, 0.75])],
+        },
+        // From edge to edge across the flat diagonals and midline, which do
+        // not fold: no vertex.
+        OpenCase {
+            parent: precreased(),
+            named: adding(vec![open_crease([0.0, 0.6], [1.0, 0.6], V, 90.0)]),
+            drawn: vec![([0.0, 0.6], [1.0, 0.6], blue, Some(90.0))],
+            marks: vec![],
+        },
+    ]
+}
+
+#[test]
+fn a_fold_short_of_flat_is_drawn_at_its_angle_and_edit_checks_its_vertices_in_3d() {
+    for case in open_cases() {
+        let ours = findings(&case.parent, &case.named);
+        let edits = drawn_in_edit(case.drawn.iter().copied());
+        assert_eq!(said(&ours), said(&edits), "{:?}", case.named);
+        // Edit's 3D words for a vertex that does not close, never a flat
+        // rule.
+        assert_eq!(ours.len(), case.marks.len(), "{ours:#?}");
+        for (rule, at) in &case.marks {
+            let marked = ours.iter().any(|f| {
+                f.kind == "SpatialClosure"
+                    && f.severity == "error"
+                    && f.rule.as_deref() == Some(*rule)
+                    && near(point(f), *at)
+            });
+            assert!(marked, "{rule} at {at:?}: {ours:#?}");
+        }
+    }
+}
+
+#[test]
+fn a_collapse_sets_every_fold_so_edit_has_nothing_undecided() {
+    // Edit's information (a crease it could not decide, a vertex it did not
+    // check) never comes from a Collapse, which sets every fold.
+    for case in open_cases() {
+        let ours = findings(&case.parent, &case.named);
+        assert!(
+            ours.iter().all(|f| f.severity != "info"),
+            "{:?}: {ours:#?}",
+            case.named
+        );
+    }
+    // Drawn as undecided lines, the precreases the check model leaves out
+    // would give Edit something to solve where the fold crosses them.
+    let undecided = LineColor::None;
+    let edits = drawn_in_edit([
+        ([0.0, 0.6], [1.0, 0.6], LineColor::Blue2, Some(90.0)),
+        ([0.0, 0.0], [1.0, 1.0], undecided, None),
+        ([1.0, 0.0], [0.0, 1.0], undecided, None),
+        ([0.5, 0.0], [0.5, 1.0], undecided, None),
+    ]);
+    assert!(edits.iter().any(|f| f.severity == "info"), "{edits:#?}");
 }
 
 /// The vertex where [`nudged`]'s folds cross.

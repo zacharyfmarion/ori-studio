@@ -191,6 +191,19 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   decides what enters). Everything else stays as the markers build has it: the
   marks are kept at the vertices the Collapse touches, and `touches` already
   counts a change of magnitude alone.
+  - As built: `checked_color` became `checked_line`, which answers the
+    colour and, for a fold short of flat, its `FoldMagnitude`; a letter at 0°
+    is a precrease and stays out. Edit's 3D findings are `kind:
+    "SpatialClosure"`, `severity: "error"`. Which rule depends on the vertex:
+    a vertex of one or three folds that does not close is `rule: "Rigid"`,
+    with Edit's sentence "Vertex cannot fold: it is rigid, so every crease
+    here must be 0 degrees" (the book's top layer alone at 90° across its
+    folded edge is one: Edit's rigidity test is taken at the angles given,
+    where three folds that miss have no freedom left); four or more that
+    miss are `rule: "Closure"` with `residual_degrees`. So the "closure
+    finding" for the top layer alone is Edit's Rigid one. Its sentence says
+    more than is true there (the paper could fold along the book's edge
+    alone), which the web stage should word around, or leave as Edit's.
 - **Gate** (D15, `oristudio-cp/src/folding3d/admit.rs`). An option on
   `admit_with` that skips the flat rules at the points a caller trusts. Only
   Collapse's 3D landing passes it; Import CP's call is unchanged.
@@ -306,7 +319,7 @@ Phase 1: engine
 - [x] Order carried from the twin, else Edit's search (D6)
 - [x] Hold: pieces and most paper by 3D pose (D7)
 - [ ] Bridge: open, op and replay of a 3D Collapse
-- [ ] Check model: open folds at their magnitude
+- [x] Check model: open folds at their magnitude
 - [x] Gate: flat rules left out at vertices the Collapse doesn't touch (D15); Import CP's gate unchanged
 - [ ] Tests:
   - a 3D Collapse on a parent with a vertex nudged off exact elsewhere (the
