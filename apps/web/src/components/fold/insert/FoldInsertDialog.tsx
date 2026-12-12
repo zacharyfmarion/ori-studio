@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FoldInsertAsk } from '../../../fold/insert/foldInsertAsk';
 import { useFoldInsertAsks } from '../../../fold/insert/foldInsertAsker';
@@ -34,16 +34,19 @@ export function FoldInsertModal() {
 /**
  * The dialog itself. A press on the backdrop answers nothing — an answer
  * takes its button —, while Escape and the close button cancel, as the
- * window's Cancel does.
+ * window's Cancel does. Its words are its description too, read with its
+ * title as it opens.
  */
 function FoldInsertDialog({ ask }: { ask: FoldInsertAsk }) {
   const { t } = useTranslation();
+  const textId = useId();
   // Where focus was as the insert first asked: it goes back there once the dialog closes.
   const [returnFocus] = useState(() => (typeof document === 'undefined' ? null : dialogOpener()));
   const cancel = () => void cancelFoldInsert();
   return (
     <ModalFrame
       title={ask.title}
+      describedBy={textId}
       onClose={cancel}
       closeOnBackdrop={false}
       returnFocus={returnFocus}
@@ -58,7 +61,7 @@ function FoldInsertDialog({ ask }: { ask: FoldInsertAsk }) {
         </>
       }
     >
-      <p className={styles.text} data-fold-insert-ask={ask.code}>
+      <p id={textId} className={styles.text} data-fold-insert-ask={ask.code}>
         {ask.text}
       </p>
     </ModalFrame>

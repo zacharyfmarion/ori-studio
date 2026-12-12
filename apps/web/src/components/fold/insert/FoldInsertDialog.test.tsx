@@ -121,6 +121,17 @@ describe('the insert’s own dialog', () => {
     }
   });
 
+  it('is described by its words: assistive tech reads them with its title as it opens', () => {
+    for (const ask of [FAILED, REVIEW]) {
+      render(ask);
+      const shown = dialog()!;
+      // The accessible description: the text of every element `aria-describedby` names.
+      const ids = shown.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean) ?? [];
+      expect(ids).not.toEqual([]);
+      expect(ids.map((id) => document.getElementById(id)?.textContent).join(' ')).toBe(ask.text);
+    }
+  });
+
   it('says a review under its own title, its commit Insert anyway', () => {
     render(REVIEW);
     const shown = dialog()!;

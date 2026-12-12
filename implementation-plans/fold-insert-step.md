@@ -498,7 +498,8 @@ Answered by Zach, 2026-12-11 (QA round 3):
   Replace did); `fold/session/foldSessionInsert.ts`,
   `foldSession.ts`, the store's `insertFoldStep` (one write; `replaceInsert`
   and "Replace steps" gone); `fold/insert/` (the ask's words, Cancel | Insert
-  anyway); `components/fold/insert/FoldInsertDialog.tsx` (its own body); the
+  anyway); `components/fold/insert/FoldInsertDialog.tsx` (its own body, its
+  description too, through `ModalFrame`'s optional `describedBy`); the
   Step pane (`useFoldStepPane.ts`, `FoldStepPane.tsx`, no placement notice,
   the warning that nothing can go in kept through `foldBlockedHere`);
   `analytics/`, `docs/analytics.md`; the corpus check and its README.
@@ -1489,6 +1490,8 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       deletes "it" or "them" (and the steps after); "change too" counts
       only the branches that fold differently; Undo's "it" or "them" by how
       many steps go; words in every locale
+- [x] L fix 4: `reason: broken` described as a break on the path or on
+      another branch, in `analytics/events.ts` and `docs/analytics.md`
 - [x] L fix 5: the D9 check also holds a step that was Changed to folding
       (`broken`), in `foldInsertViolations` and so in the corpus check; a
       wasm session test saves the project and opens it again before its
@@ -1496,5 +1499,8 @@ Only counts go into the PR. No corpus file is named or committed, and the report
 - [x] L fix 6: `foldInsertNeedsReview` no longer tests a break, which
       fails the insert before it is asked; `foldBlockedSentence`'s comment
       true again; `FoldInsertSubjectOp` no longer exported
+- [x] L fix 7: the insert's own dialog is described by its words
+      (`ModalFrame`'s `describedBy`, `aria-describedby`); other dialogs
+      unchanged
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only
