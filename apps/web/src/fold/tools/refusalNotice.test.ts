@@ -95,6 +95,39 @@ describe('foldRefusalNotice', () => {
     });
   });
 
+  it('says a Collapse crease that ends inside the paper apart from letters that do not fold flat, and a new line along a line in its own words', () => {
+    // `implementation-plans/fold-collapse-new-creases.md`: a new crease may stop short of the
+    // paper's edge, and the engine names that rule before it counts letters.
+    const words = (refusal: FoldRefusalBody) =>
+      foldRefusalNotice(t, { refusal, fixes: [] }, context(), verbs());
+    expect(
+      words({ code: 'collapse_not_flat_at_vertex', rule: 'ends', point: [0.3, 0.6] })
+    ).toMatchObject({
+      code: 'collapse_not_flat_at_vertex',
+      title: 'A crease ends inside the paper',
+      text: 'The crease at the marked point ends inside the paper, so it can’t fold flat.',
+    });
+    for (const rule of ['maekawa', 'kawasaki'] as const) {
+      expect(
+        words({ code: 'collapse_not_flat_at_vertex', rule, point: [0.5, 0.5] }),
+        rule
+      ).toMatchObject({
+        title: 'These creases don’t fold flat',
+        text: 'The creases at the marked point can’t fold flat with these letters.',
+      });
+    }
+    for (const list of ['newCreases', 'newMarks'] as const) {
+      expect(
+        words({ code: 'collapse_new_line_on_line', list, index: 0, point: [0.25, 0.25] }),
+        list
+      ).toMatchObject({
+        code: 'collapse_new_line_on_line',
+        title: 'A new crease runs along a line',
+        text: 'A new crease this Collapse adds runs along a crease or the paper’s edge.',
+      });
+    }
+  });
+
   it('says every refusal a fold on a 3D state can reach the tools with in its own words, none as a flat model (fold-3d-folds §3)', () => {
     const invalidFlat = foldRefusalNotice(
       t,

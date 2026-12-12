@@ -1789,3 +1789,95 @@ describe('the order the Layer order dialog applied, posed (H8)', () => {
     expect(runtime.fold).toHaveBeenCalled();
   });
 });
+
+describe('another step’s view, applied (Copy view from)', () => {
+  const THREE_D: DiagramCpRender = {
+    mode: 'folded-3d',
+    camera: { yaw: 0.5, pitch: -0.5, zoom: 2 },
+    side: 'front',
+  };
+  const partial = () =>
+    cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
+
+  it('turns a crease pattern to the view’s turn and side, folding nothing', async () => {
+    const { session, runtime } = sessionWith();
+    const view: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 90, side: 'back' };
+    expect(await pose(session, CP, { verb: 'apply-view', view })).toMatchObject({
+      status: 'posed',
+      render: view,
+    });
+    expect(runtime.fold).not.toHaveBeenCalled();
+  });
+
+  it('folds a flat fold once, on the view’s side and at its turn, in its own layer order', async () => {
+    const { session, runtime } = sessionWith();
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 120,
+      foldCase: 4,
+    };
+    expect(await pose(session, FLAT, { verb: 'apply-view', view })).toMatchObject({
+      status: 'posed',
+      render: { mode: 'folded-flat', side: 'back', rotationDeg: 120, foldCase: 1 },
+    });
+    // Folded on the view's side, as a fold opened there is.
+    expect(runtime.fold).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold).mock.calls[0]).toContainEqual(
+      expect.objectContaining({ state: 'Back1' })
+    );
+  });
+
+  it('turns over the flat fold it holds for a view on the other side, folding it once', async () => {
+    const { session, runtime } = sessionWith();
+    const document = cpDocument();
+    await pose(session, FLAT, { verb: 'show-folded' }, document);
+    const view: DiagramCpRender = { ...FLAT, side: 'back', rotationDeg: 300 };
+    expect(await pose(session, FLAT, { verb: 'apply-view', view }, document)).toMatchObject({
+      render: { side: 'back', rotationDeg: 300 },
+    });
+    expect(runtime.fold).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.setModel).mock.calls.at(-1)![1]).toMatchObject({ state: 'Back1' });
+  });
+
+  it('looks at a 3D fold from the view’s direction, at its own zoom', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
+    const { session } = sessionWith(runtime);
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      camera: { yaw: 2, pitch: 0.25, zoom: 5 },
+      side: 'back',
+    };
+    expect(await pose(session, THREE_D, { verb: 'apply-view', view }, partial())).toMatchObject({
+      status: 'posed',
+      render: { mode: 'folded-3d', camera: { yaw: 2, pitch: 0.25, zoom: 2 }, side: 'front' },
+    });
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a view the step cannot take as it is now, and folds nothing', async () => {
+    const { session, runtime } = sessionWith();
+    const refused = { status: 'view-refused' };
+    // Shown another way than the view.
+    expect(await pose(session, CP, { verb: 'apply-view', view: FLAT })).toEqual(refused);
+    expect(await pose(session, FLAT, { verb: 'apply-view', view: THREE_D })).toEqual(refused);
+    // Presented in Perspective, whose view is its camera's.
+    const perspective = {
+      ...FLAT,
+      spread: DEFAULT_LAYER_SPREAD,
+      presentation: {
+        kind: 'perspective',
+        camera: DEFAULT_FOLDED_3D_CAMERA,
+        orderSide: 'front',
+      },
+    } as DiagramCpRender;
+    expect(await pose(session, perspective, { verb: 'apply-view', view: FLAT })).toEqual(refused);
+    // Its creases fold in 3D now, since it was posed flat.
+    expect(await pose(session, FLAT, { verb: 'apply-view', view: FLAT }, partial())).toEqual(
+      refused
+    );
+    expect(runtime.fold).not.toHaveBeenCalled();
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+  });
+});

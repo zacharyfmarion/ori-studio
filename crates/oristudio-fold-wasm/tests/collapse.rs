@@ -1,34 +1,45 @@
 //! Collapse through the bridge, natively
-//! (`implementation-plans/fold-collapse-existing-creases.md`): a held state's
-//! own crease pattern with some letters changed, opened as an import is
-//! (`Imports::open_collapse`), an order of it as the op a step stores
-//! (`Imports::collapse_op`), and that op landed as every replay lands it
-//! (`Bridge::apply`).
+//! (`implementation-plans/fold-collapse-existing-creases.md`,
+//! `implementation-plans/fold-collapse-new-creases.md`): a held state's own
+//! crease pattern with some letters changed and some lines added, opened as
+//! an import is (`Imports::open_collapse`), an order of it as the op a step
+//! stores (`Imports::collapse_op`), and that op landed as every replay lands
+//! it (`Bridge::apply`).
 //!
 //! The paper is a square precreased along both diagonals and both midlines,
-//! collapsed into a preliminary base.
+//! collapsed into a preliminary base, or folded in half like a book and
+//! folded again by new creases drawn across it.
 //!
 //! What holds:
 //!
-//! - the op is `{ kind: 'collapse', creases, orderJson }`, its stretches as
-//!   the engine stores them, and it lands, and lands again the same from the
-//!   same parent;
+//! - the op is `{ kind: 'collapse', creases, newCreases?, newMarks?,
+//!   heldAt?, orderJson }`, its lists as the engine stores them and a new
+//!   list left out when empty, so a step that adds no line is spelled, byte
+//!   for byte, as before; it lands, and lands again the same from the same
+//!   parent;
+//! - it holds still the paper under the point it is given, or with none the
+//!   paper that keeps the most of the sheet where it was, and stores the
+//!   point (`heldAt`); the answer reports the pieces of paper that move as
+//!   one; a step from before Hold still, which stores no point, is spelled
+//!   and lands as it always did, its parent's root continued
+//!   (`implementation-plans/fold-collapse-hold-still.md`);
 //! - a pick of a held Collapse lands the same op and state as `collapse_op`
 //!   and `apply` do;
-//! - letters that do not fold flat are refused with the vertex they break
-//!   at, and the Layer order dialog does not open on a Collapse, so no face
-//!   can be held for one;
-//! - a stored op whose order no longer reads, or whose stretch the parent no
-//!   longer has, is refused.
+//! - letters that do not fold flat are refused with the rule they break and
+//!   where, a new line along an old one with its list, and the Layer order
+//!   dialog does not open on a Collapse, so no face can be held for one;
+//! - a stored op whose order no longer reads, whose stretch the parent no
+//!   longer has, or whose new entry carries a key it does not know, is
+//!   refused.
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use oristudio_fold::{CollapseCrease, CollapseTo};
+use oristudio_fold::{CollapseCrease, CollapseNamed, CollapseTo};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
-use oristudio_fold_wasm::io::{HeldMove, Imports, JumpOp, Limits};
+use oristudio_fold_wasm::io::{Collapse, HeldMove, Imports, JumpOp, Limits, OpenedHeld};
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use serde_json::{Value, json};
 
@@ -61,15 +72,31 @@ fn precrease(through: [[f64; 2]; 2], moving: [f64; 2], direction: &str) -> Op {
     }))
 }
 
-/// The square precreased along its diagonals and midlines.
-fn precreased(bridge: &mut Bridge) -> u32 {
+fn square(bridge: &mut Bridge) -> u32 {
     let paper: Paper =
         serde_json::from_value(json!({ "shape": { "kind": "square" }, "startSide": "front" }))
             .unwrap_or_else(|e| panic!("{e}"));
-    let mut state = match bridge.sheet(&paper) {
+    match bridge.sheet(&paper) {
         Outcome::Ok(made) => made.state,
         Outcome::Refused(r) => panic!("{:?}", r.refusal),
-    };
+    }
+}
+
+/// The square folded in half, its right half over its left along x = ½.
+fn book(bridge: &mut Bridge) -> u32 {
+    let sheet = square(bridge);
+    let fold = op(json!({
+        "kind": "valley",
+        "line": { "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] },
+        "moving": [0.9, 0.5],
+        "seed": { "scope": "all" }
+    }));
+    landed(bridge, sheet, &fold)
+}
+
+/// The square precreased along its diagonals and midlines.
+fn precreased(bridge: &mut Bridge) -> u32 {
+    let mut state = square(bridge);
     for step in [
         precrease([[0.0, 0.0], [1.0, 1.0]], [0.9, 0.1], "valley"),
         precrease([[1.0, 0.0], [0.0, 1.0]], [0.1, 0.1], "valley"),
@@ -109,15 +136,55 @@ fn keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
         .collect()
 }
 
-fn opened(imports: &mut Imports, bridge: &Bridge, state: u32, creases: &[CollapseCrease]) -> u32 {
-    match imports.open_collapse(bridge, state, creases, &Limits::default()) {
+/// A Collapse as the bridge's request spells it.
+fn named(value: Value) -> CollapseNamed {
+    serde_json::from_value(value.clone()).unwrap_or_else(|e| panic!("named {value}: {e}"))
+}
+
+fn opened(imports: &mut Imports, bridge: &Bridge, state: u32, named: &CollapseNamed) -> u32 {
+    holding(imports, bridge, state, named, None).0
+}
+
+/// A Collapse opened holding the paper under `held` still, or with none the
+/// most paper: its handle, and what it says it holds.
+fn holding(
+    imports: &mut Imports,
+    bridge: &Bridge,
+    state: u32,
+    named: &CollapseNamed,
+    held: Option<[f64; 2]>,
+) -> (u32, OpenedHeld) {
+    match imports.open_collapse(bridge, state, named, &Limits::default(), held) {
         Ok(Outcome::Ok(opened)) => {
             assert!(opened.count.orders >= 1);
-            opened.import
+            let held = opened
+                .held
+                .unwrap_or_else(|| panic!("a Collapse says what it holds"));
+            (opened.import, held)
         }
         Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
         Err(e) => panic!("{e}"),
     }
+}
+
+/// The op the first order of a held Collapse lands.
+fn first_op(imports: &Imports, import: u32) -> Collapse {
+    match imports.collapse_op(import, &[]) {
+        Ok(Outcome::Ok(collapse)) => collapse,
+        Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// The refusal a Collapse opens with, as the wire writes it.
+fn refusal(bridge: &Bridge, state: u32, named: &CollapseNamed) -> Value {
+    let mut imports = Imports::new();
+    let body = match imports.open_collapse(bridge, state, named, &Limits::default(), None) {
+        Ok(Outcome::Refused(r)) => serde_json::to_value(&r).unwrap_or_default(),
+        other => panic!("{other:?}"),
+    };
+    assert!(imports.is_empty());
+    body["refusal"].clone()
 }
 
 #[test]
@@ -125,12 +192,13 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
     let mut bridge = Bridge::new();
     let parent = precreased(&mut bridge);
     let mut imports = Imports::new();
-    let import = opened(&mut imports, &bridge, parent, &preliminary());
-    let collapse = match imports.collapse_op(import, &[]) {
-        Ok(Outcome::Ok(collapse)) => collapse,
-        Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
-        Err(e) => panic!("{e}"),
-    };
+    let import = opened(
+        &mut imports,
+        &bridge,
+        parent,
+        &CollapseNamed::existing(&preliminary()),
+    );
+    let collapse = first_op(&imports, import);
     // Spelled as the document stores it: the eight halves merged where one
     // continues another with its letter — both diagonals, the vertical
     // midline, and the horizontal midline's two halves.
@@ -181,22 +249,301 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
 fn letters_that_do_not_fold_flat_are_refused_at_their_vertex() {
     let mut bridge = Bridge::new();
     let parent = precreased(&mut bridge);
+    // One diagonal half folded alone ends at the centre, where every other
+    // crease is flat.
+    let half = CollapseNamed::existing(&[stretch([1.0, 1.0], CollapseTo::Valley)]);
+    let body = refusal(&bridge, parent, &half);
+    assert_eq!(body["code"], "collapse_not_flat_at_vertex");
+    assert_eq!(body["rule"], "ends");
+    assert_eq!(body["point"], json!([0.5, 0.5]));
+    // Both diagonals mountains: four mountains at the centre.
+    let m = CollapseTo::Mountain;
+    let diagonals = CollapseNamed::existing(&[
+        CollapseCrease {
+            a: [0.0, 0.0],
+            b: [1.0, 1.0],
+            to: m,
+        },
+        CollapseCrease {
+            a: [1.0, 0.0],
+            b: [0.0, 1.0],
+            to: m,
+        },
+    ]);
+    let body = refusal(&bridge, parent, &diagonals);
+    assert_eq!(body["code"], "collapse_not_flat_at_vertex");
+    assert_eq!(body["rule"], "maekawa");
+    assert_eq!(body["point"], json!([0.5, 0.5]));
+}
+
+#[test]
+fn a_new_line_refused_names_its_list() {
+    let mut bridge = Bridge::new();
+    let parent = precreased(&mut bridge);
+    // A new fold along the flat diagonal.
+    let along = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.1, 0.1], "b": [0.4, 0.4], "to": "valley" }],
+        "newMarks": []
+    }));
+    let body = refusal(&bridge, parent, &along);
+    assert_eq!(body["code"], "collapse_new_line_on_line");
+    assert_eq!(body["list"], "newCreases");
+    assert_eq!(body["index"], 0);
+    // A new mark drawn along a new fold.
+    let twice = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.0, 0.75], "b": [1.0, 0.75], "to": "valley" }],
+        "newMarks": [{ "a": [0.2, 0.75], "b": [0.4, 0.75], "letter": "valley" }]
+    }));
+    let body = refusal(&bridge, parent, &twice);
+    assert_eq!(body["code"], "collapse_crease_twice");
+    assert_eq!(body["list"], "newMarks");
+    // A new fold drawn short of the paper's edge.
+    let short = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.0, 0.6], "b": [0.3, 0.6], "to": "mountain" }],
+        "newMarks": []
+    }));
+    let body = refusal(&bridge, parent, &short);
+    assert_eq!(body["rule"], "ends");
+    assert_eq!(body["point"], json!([0.3, 0.6]));
+    // Nothing asked.
+    let body = refusal(&bridge, parent, &CollapseNamed::default());
+    assert_eq!(body["code"], "collapse_empty");
+}
+
+#[test]
+fn the_request_names_every_list_and_nothing_else() {
+    let parse = |value: Value| serde_json::from_value::<CollapseNamed>(value);
+    assert!(parse(json!({ "creases": [] })).is_err());
+    assert!(
+        parse(json!({ "creases": [], "newCreases": [], "newMarks": [], "extra": [] })).is_err()
+    );
+    // A new fold is folded: it has no open.
+    assert!(
+        parse(json!({
+            "creases": [],
+            "newCreases": [{ "a": [0.0, 0.5], "b": [1.0, 0.5], "to": "open" }],
+            "newMarks": []
+        }))
+        .is_err()
+    );
+    assert!(
+        parse(json!({
+            "creases": [],
+            "newCreases": [],
+            "newMarks": [{ "a": [0.0, 0.5], "b": [1.0, 0.5], "letter": "valley", "made_at": 3 }]
+        }))
+        .is_err()
+    );
+}
+
+#[test]
+fn a_collapse_that_adds_new_folds_stores_them_and_lands_again() {
+    let mut bridge = Bridge::new();
+    let parent = book(&mut bridge);
     let mut imports = Imports::new();
-    match imports.open_collapse(
+    // The valley drawn across the book through both layers: on the sheet, a
+    // valley on the left half and a mountain on the right, given right first.
+    let quarters = named(json!({
+        "creases": [],
+        "newCreases": [
+            { "a": [1.0, 0.5], "b": [0.5, 0.5], "to": "mountain" },
+            { "a": [0.0, 0.5], "b": [0.5, 0.5], "to": "valley" }
+        ],
+        "newMarks": []
+    }));
+    let import = opened(&mut imports, &bridge, parent, &quarters);
+    let collapse = first_op(&imports, import);
+    let written = serde_json::to_value(JumpOp::Collapse(collapse.clone())).unwrap_or_default();
+    // As the engine stores them: merged and in order; no marks, so no key.
+    assert_eq!(written["creases"], json!([]));
+    assert_eq!(
+        written["newCreases"],
+        json!([
+            { "a": [0.0, 0.5], "b": [0.5, 0.5], "to": "valley" },
+            { "a": [0.5, 0.5], "b": [1.0, 0.5], "to": "mountain" }
+        ])
+    );
+    assert!(written.get("newMarks").is_none());
+    // Byte for byte through the stored op's own type.
+    let text = serde_json::to_string(&JumpOp::Collapse(collapse)).unwrap_or_default();
+    let read: Collapse = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        serde_json::to_string(&JumpOp::Collapse(read)).unwrap_or_default(),
+        text
+    );
+    // It lands the sheet in quarters, and lands again the same.
+    let step = op(written);
+    let first = landed(&mut bridge, parent, &step);
+    let second = landed(&mut bridge, parent, &step);
+    assert_eq!(keys(&bridge, first), keys(&bridge, second));
+    let state = bridge.flat_state(first).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(state.faces().len(), 4);
+    assert!(imports.release(import));
+}
+
+#[test]
+fn a_collapse_that_adds_only_marks_lands_them_made_at_its_step() {
+    let mut bridge = Bridge::new();
+    let parent = precreased(&mut bridge);
+    let mut imports = Imports::new();
+    let marked = named(json!({
+        "creases": [],
+        "newCreases": [],
+        "newMarks": [{ "a": [0.0, 0.75], "b": [1.0, 0.75], "letter": "valley" }]
+    }));
+    let import = opened(&mut imports, &bridge, parent, &marked);
+    let written =
+        serde_json::to_value(JumpOp::Collapse(first_op(&imports, import))).unwrap_or_default();
+    assert_eq!(written["creases"], json!([]));
+    assert!(written.get("newCreases").is_none());
+    assert_eq!(
+        written["newMarks"],
+        json!([{ "a": [0.0, 0.75], "b": [1.0, 0.75], "letter": "valley" }])
+    );
+    let child = landed(&mut bridge, parent, &op(written));
+    let state = bridge.flat_state(child).unwrap_or_else(|e| panic!("{e}"));
+    let marks = state.crease_marks();
+    assert_eq!(marks.len(), 1);
+    assert_eq!(marks[0].made_at, state.step());
+    assert!(imports.release(import));
+}
+
+/// The keys `text` stores, sorted. Not read into serde_json's own map, which
+/// keeps written order in a workspace build (oristudio-bp turns on
+/// `preserve_order`) and sorts in a crate build.
+fn stored_keys(text: &str) -> Vec<String> {
+    let stored: BTreeMap<String, Value> =
+        serde_json::from_str(text).unwrap_or_else(|e| panic!("{e}"));
+    stored.into_keys().collect()
+}
+
+#[test]
+fn a_stored_collapse_that_adds_no_line_is_spelled_as_before() {
+    let mut bridge = Bridge::new();
+    let parent = precreased(&mut bridge);
+    let mut imports = Imports::new();
+    let import = opened(
+        &mut imports,
         &bridge,
         parent,
-        &[stretch([1.0, 1.0], CollapseTo::Valley)],
-        &Limits::default(),
-    ) {
-        Ok(Outcome::Refused(r)) => {
-            assert_eq!(r.code(), "collapse_not_flat_at_vertex");
-            let body = serde_json::to_value(&r).unwrap_or_default();
-            assert_eq!(body["refusal"]["rule"], "maekawa");
-            assert_eq!(body["refusal"]["point"], json!([0.5, 0.5]));
-        }
-        other => panic!("{other:?}"),
+        &CollapseNamed::existing(&preliminary()),
+    );
+    let made = first_op(&imports, import);
+    // A step made now stores the point it holds, and nothing else new.
+    let text = serde_json::to_string(&JumpOp::Collapse(made.clone())).unwrap_or_default();
+    assert_eq!(
+        stored_keys(&text),
+        ["creases", "heldAt", "kind", "orderJson"]
+    );
+    // A step from before Hold still stores no point: spelled as it was.
+    let before = Collapse {
+        held_at: None,
+        ..made
+    };
+    let old = serde_json::to_string(&JumpOp::Collapse(before)).unwrap_or_default();
+    assert_eq!(stored_keys(&old), ["creases", "kind", "orderJson"]);
+    // Each read and written back by the stored op's own type, byte for byte.
+    for text in [text, old] {
+        let read: Collapse = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            serde_json::to_string(&JumpOp::Collapse(read)).unwrap_or_default(),
+            text
+        );
     }
-    assert!(imports.is_empty());
+}
+
+/// Where `state` has the paper at the sheet point `p`.
+fn image(bridge: &Bridge, state: u32, p: [f64; 2]) -> [f64; 2] {
+    bridge
+        .flat_state(state)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .image_of(p)
+        .unwrap_or_else(|| panic!("no face holds {p:?}"))
+}
+
+fn near(p: [f64; 2], q: [f64; 2]) -> bool {
+    (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9
+}
+
+#[test]
+fn a_collapse_holds_still_the_paper_under_its_point_and_stores_it() {
+    let mut bridge = Bridge::new();
+    let parent = precreased(&mut bridge);
+    let named = CollapseNamed::existing(&preliminary());
+    let mut imports = Imports::new();
+    // With no point, the most paper: the eight triangles move apart and
+    // tie, so the one the parent's root is on, as before Hold still.
+    let (import, most) = holding(&mut imports, &bridge, parent, &named, None);
+    assert_eq!(most.pieces.len(), 8);
+    assert!(most.pieces.iter().all(|piece| piece.len() == 1));
+    assert_eq!(most.piece, most.root);
+    let made = first_op(&imports, import);
+    assert_eq!(made.held_at, Some(most.at));
+    let child = landed(
+        &mut bridge,
+        parent,
+        &op(json!(JumpOp::Collapse(made.clone()))),
+    );
+    assert!(near(
+        image(&bridge, child, most.at),
+        image(&bridge, parent, most.at)
+    ));
+    // Stored without its point, as a step from before Hold still: the
+    // parent's root continues, which here is the same paper.
+    let before = JumpOp::Collapse(Collapse {
+        held_at: None,
+        ..made
+    });
+    let old = landed(&mut bridge, parent, &op(json!(before)));
+    assert_eq!(keys(&bridge, old), keys(&bridge, child));
+    assert!(imports.release(import));
+
+    // A point in another triangle holds that one still, and is stored.
+    let spot = most.pieces[(most.root + 1) % most.pieces.len()][0];
+    let (import, held) = holding(&mut imports, &bridge, parent, &named, Some(spot));
+    assert_eq!(held.at, spot);
+    assert_ne!(held.piece, held.root);
+    assert_eq!(held.pieces[held.piece], [spot]);
+    let made = first_op(&imports, import);
+    assert_eq!(made.held_at, Some(spot));
+    let step = op(json!(JumpOp::Collapse(made)));
+    let child = landed(&mut bridge, parent, &step);
+    assert!(near(
+        image(&bridge, child, spot),
+        image(&bridge, parent, spot)
+    ));
+    // The root's paper is not where the parent has it: the model turned.
+    let root = most.pieces[most.root][0];
+    assert!(!near(
+        image(&bridge, child, root),
+        image(&bridge, parent, root)
+    ));
+    // It lands again the same, and a pick of the held Collapse lands it.
+    let again = landed(&mut bridge, parent, &step);
+    assert_eq!(keys(&bridge, again), keys(&bridge, child));
+    match imports.pick(&mut bridge, import, &[]) {
+        Ok(Outcome::Ok(picked)) => {
+            assert!(near(
+                image(&bridge, picked.state, spot),
+                image(&bridge, parent, spot)
+            ));
+        }
+        Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
+        Err(e) => panic!("{e}"),
+    }
+    assert!(imports.release(import));
+
+    // A point off the sheet holds nothing: the most paper is not asked
+    // for, so the parent's root continues — the paper the answer names —
+    // and no point is stored.
+    let (import, off) = holding(&mut imports, &bridge, parent, &named, Some([4.0, 4.0]));
+    assert_eq!(off.piece, off.root);
+    assert_eq!(off.pieces[off.piece], most.pieces[most.root]);
+    assert_eq!(first_op(&imports, import).held_at, None);
+    assert!(imports.release(import));
 }
 
 #[test]
@@ -204,11 +551,13 @@ fn a_stored_collapse_the_parent_no_longer_fits_is_refused() {
     let mut bridge = Bridge::new();
     let parent = precreased(&mut bridge);
     let mut imports = Imports::new();
-    let import = opened(&mut imports, &bridge, parent, &preliminary());
-    let collapse = match imports.collapse_op(import, &[]) {
-        Ok(Outcome::Ok(collapse)) => collapse,
-        other => panic!("{other:?}"),
-    };
+    let import = opened(
+        &mut imports,
+        &bridge,
+        parent,
+        &CollapseNamed::existing(&preliminary()),
+    );
+    let collapse = first_op(&imports, import);
     let mut written = serde_json::to_value(JumpOp::Collapse(collapse)).unwrap_or_default();
     // An order that no longer reads.
     let mut unreadable = written.clone();
@@ -217,6 +566,11 @@ fn a_stored_collapse_the_parent_no_longer_fits_is_refused() {
         Outcome::Refused(r) => assert_eq!(r.code(), "import_stored_unreadable"),
         Outcome::Ok(_) => panic!("landed an unreadable order"),
     }
+    // A new entry with a key this build does not read is no op at all.
+    let mut unknown = written.clone();
+    unknown["newMarks"] =
+        json!([{ "a": [0.0, 0.8], "b": [1.0, 0.8], "letter": "valley", "layers": 2 }]);
+    assert!(serde_json::from_value::<Op>(unknown).is_err());
     // A stretch the parent has no crease along.
     written["creases"][0] = json!({ "a": [0.0, 0.75], "b": [1.0, 0.75], "to": "valley" });
     match apply(&mut bridge, parent, &op(written)) {

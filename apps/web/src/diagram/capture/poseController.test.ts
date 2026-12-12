@@ -20,6 +20,7 @@ import {
   fakeFoldSource,
   fakeLayerOrderResolutions,
   halfFoldKernelScene,
+  halfFoldOnSheetKernelScene,
   squareRenderSnapshot,
   movedLines,
   ORDERED_HANDLE,
@@ -38,6 +39,7 @@ import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { diagramStepLayerOrderLook } from './stepLayerOrderActions';
 import { refreshDiagramStep } from './stepCaptureActions';
+import { appliedViewOf } from './applyView';
 import { createPoseController, linkedFoldKey } from './poseController';
 import { poseTurnOrient } from './poseTurn';
 import { isDefaultRender } from '../actions/diagramLinkedPoseActions';
@@ -668,6 +670,81 @@ describe('the Pose controller', () => {
     );
     expect(render(stepId)).toMatchObject({ render: { mode: 'crease-pattern' } });
     controller.engineLost();
+    controller.dispose();
+  });
+});
+
+describe('another step’s view, applied through Pose (Copy view from)', () => {
+  const view: DiagramCpRender = {
+    mode: 'folded-flat',
+    side: 'back',
+    rotationDeg: 60,
+    foldCase: 1,
+  };
+
+  it('captures it once, as one undo step named for Apply, and counts it as no pose', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'show-folded' });
+    const before = state().diagramHistory.past.length;
+    const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;
+    analytics.trackDiagramPicturePosed.mockClear();
+
+    const outcome = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    expect(outcome).toMatchObject({ status: 'captured', changed: true });
+    expect(render(stepId)).toMatchObject({
+      render: { mode: 'folded-flat', side: 'back', rotationDeg: 60 },
+    });
+    expect(
+      state()
+        .diagramHistory.past.slice(before)
+        .map((entry) => entry.label)
+    ).toEqual(['Apply view']);
+    // Turned over on the fold it held: nothing folded again.
+    expect(bindings.runtime!.fold).toHaveBeenCalledTimes(folds);
+    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+    expect(state().diagramCaptures).toEqual({});
+
+    // The view it shows already: captured, and nothing recorded.
+    const again = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    expect(again).toMatchObject({ status: 'captured', changed: false });
+    expect(state().diagramHistory.past.length).toBe(before + 1);
+    controller.dispose();
+  });
+
+  it('commits nothing, and says nothing, for a view the step cannot take as it is shown', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const before = state().diagramHistory.past.length;
+    const outcome = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    // An outcome of its own, which Copy view from's row says (a Refresh's to sort out).
+    expect(outcome).toEqual({ status: 'view-refused' });
+    expect(appliedViewOf(outcome)).toBe('refused');
+    expect(render(stepId)).toMatchObject({ render: { mode: 'crease-pattern' } });
+    expect(state().diagramHistory.past.length).toBe(before);
+    expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.message).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('reads the flat fold it holds, before any turn, for a step whose picture keeps no faces', async () => {
+    // A fold whose every point is named on the sheet, as a carry reads it.
+    bindings.runtime = fakeCaptureRuntime({
+      paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()),
+    });
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    // Shown as its crease pattern: no flat fold to read.
+    expect(await controller.heldFlatFold()).toBeNull();
+    flatInTheFile(stepId);
+    const before = state().diagramHistory.past.length;
+    const fold = await controller.heldFlatFold();
+    expect(fold?.faces.filter((face) => face.map !== null)).toHaveLength(2);
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    // A capture with nothing to commit.
+    expect(state().diagramHistory.past.length).toBe(before);
+    expect(state().diagramCaptures).toEqual({});
     controller.dispose();
   });
 });
@@ -1921,6 +1998,37 @@ describe('a step with a layer order, posed (H7)', () => {
     await controller.run({ verb: 'show-folded' });
     expect(state().diagramHistory.past.slice(entries)).toHaveLength(1);
     expect(analytics.trackLayerConstraintsNeedAttention).toHaveBeenCalledOnce();
+    controller.dispose();
+  });
+
+  it('names its one undo step for Apply when an applied view’s order cannot be drawn (D10)', async () => {
+    const stepId = await constrainedStep();
+    flatInTheFile(stepId);
+    hostEngine.resolveLayerOrder.mockImplementation(async () =>
+      fakeLayerOrderResolutions.kept('clash', inSource)
+    );
+    const controller = createPoseController(stepId, listener());
+    const entries = state().diagramHistory.past.length;
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 60,
+      foldCase: 1,
+    };
+    const outcome = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    expect(outcome).toMatchObject({ status: 'needs-attention', changed: true });
+    // The Apply's one undo step, under its own name; counted as an Apply that changed the step.
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Apply view']);
+    expect(appliedViewOf(outcome)).toBe('applied');
+    // Asked again, flagged as it was: nothing recorded, and nothing applied.
+    const again = await controller.run({ verb: 'apply-view', view }, { label: 'Apply view' });
+    expect(again).toMatchObject({ status: 'needs-attention', changed: false });
+    expect(state().diagramHistory.past.slice(entries)).toHaveLength(1);
+    expect(appliedViewOf(again)).toBe('not-applied');
     controller.dispose();
   });
 

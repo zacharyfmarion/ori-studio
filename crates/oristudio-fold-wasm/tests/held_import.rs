@@ -9,8 +9,11 @@
 //!   state (an update of that first step), holds the face under it where the
 //!   sheet has it, and the op keeps the point it held, in the sheet frame, so
 //!   the stored op replays to the same state;
-//! - a later import, after a fold, lands as it always did: its op keeps no
-//!   point, and a point stored there is not used;
+//! - a later import, after a fold, lands as it always did: Edit's spot is
+//!   not used and its op keeps no point; a point stored there (only Fold
+//!   Insert, putting a step in before the first, leaves one) holds its paper
+//!   where the step before has it
+//!   (`implementation-plans/fold-collapse-hold-still.md`, D5);
 //! - Edit's folded figure imports holding its spot the same way;
 //! - the Layer order dialog's Hold still pin (P8–P10) is offered on the spot
 //!   the import holds, in the dialog's coordinates, from either start side,
@@ -351,7 +354,8 @@ fn an_update_of_the_first_step_holds_its_spot_and_a_later_import_does_not() {
     assert_eq!(jump(&later).held_at, None);
     assert_eq!(keys(&bridge, later.state), keys(&bridge, plain.state));
 
-    // A point stored on a later step is not used either.
+    // A point stored on a later step holds its paper where the step before
+    // has it: the pattern after itself, so where the root continued has it.
     let mut stored = json_of(&plain.op);
     stored["heldAt"] = json!(witness);
     let replayed = apply(&mut bridge, first.state, stored);

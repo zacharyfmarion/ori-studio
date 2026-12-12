@@ -1504,7 +1504,8 @@ export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
     `font-family="${uploadTextFamily('latin')}"`
   );
   const bounds = { minX: 0, minY: 0, maxX: drawing.width, maxY: drawing.height };
-  const areas = renderToStaticMarkup(annotationAreas(drawing));
+  // Most steps have no areas, and a render of none is no markup.
+  const areas = drawing.areas.length > 0 ? renderToStaticMarkup(annotationAreas(drawing)) : '';
   const items: PaperItem[] = [];
   if (areas !== '') items.push({ kind: 'markup', svg: areas, bounds, hidden: false });
   items.push(...lines);

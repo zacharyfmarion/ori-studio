@@ -270,8 +270,9 @@ export interface FoldPendingCreases {
   /** On the crease pattern, in sheet coordinates, each by its letter from the front. */
   creasePattern: readonly FoldInstructionLine[];
   /**
-   * Drawn over a landed preview's crease pattern too, not only until one
-   * lands: Collapse's creases set, which are what its preview changes.
+   * Collapse's, set the whole time it is in hand, even with nothing set: its
+   * creases set stay drawn over its landed preview, as what that preview
+   * changes, and the step's own creases are no instruction beside them.
    */
   overLanded?: true;
 }
