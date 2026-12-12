@@ -1,6 +1,7 @@
 import { normalizeFoldLandingOp } from './foldLandingMigration';
 import { describe, expect, it } from 'vitest';
 
+import { hasNewerKey } from '../../lib/documentFile';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import {
@@ -197,9 +198,47 @@ describe('the step tree', () => {
       { kind: 'adjust-order', orderJson: 7 },
       { kind: 'adjust-order', orderJson: '{}', turnDeg: 90 },
       { kind: 'adjust-order', orderJson: '{}', side: 'back' },
-      // A Collapse names at least one stretch, each by two sheet points and what it becomes, and stores its order.
+      // A Collapse names at least one stretch or new line, each by two sheet points and what it
+      // becomes, and stores its order.
       { kind: 'collapse', creases: [], orderJson: '{}' },
+      { kind: 'collapse', creases: [], newCreases: [], newMarks: [], orderJson: '{}' },
+      {
+        kind: 'collapse',
+        newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+        orderJson: '{}',
+      },
       { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }] },
+      // A new fold is folded, with a letter; a new flat line remembers one, by its own key.
+      {
+        kind: 'collapse',
+        creases: [],
+        newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'open' }],
+        orderJson: '{}',
+      },
+      {
+        kind: 'collapse',
+        creases: [],
+        newMarks: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+        orderJson: '{}',
+      },
+      {
+        kind: 'collapse',
+        creases: [],
+        newCreases: [{ a: [0, 0.5], b: [1, Number.NaN], to: 'valley' }],
+        orderJson: '{}',
+      },
+      {
+        kind: 'collapse',
+        creases: [],
+        newMarks: [{ a: [0, 0.5], b: [1, 0.5], letter: 'valley', layers: 2 }],
+        orderJson: '{}',
+      },
+      {
+        kind: 'collapse',
+        creases: [],
+        newMarks: { a: [0, 0.5], b: [1, 0.5], letter: 'valley' },
+        orderJson: '{}',
+      },
       { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'flat' }], orderJson: '{}' },
       { kind: 'collapse', creases: [{ a: [0, 0], b: [1], to: 'valley' }], orderJson: '{}' },
       {
@@ -213,6 +252,15 @@ describe('the step tree', () => {
         orderJson: '{}',
         turnDeg: 90,
       },
+      // The paper a Collapse holds still: a sheet point, two finite numbers, never a face.
+      ...[[0.5], { x: 0.5, y: 0.5 }, [0.5, 'middle'], [0.5, Number.POSITIVE_INFINITY], null, 3].map(
+        (heldAt) => ({
+          kind: 'collapse',
+          creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+          heldAt,
+          orderJson: '{}',
+        })
+      ),
       // A crimp's second line has no root to replay with, and its kind is one of two.
       { ...valleyOp, kind: 'crimp', second: valleyOp.line, crimp: 'sideways' },
       { ...valleyOp, kind: 'crimp', crimp: 'inside' },
@@ -278,6 +326,129 @@ describe('the step tree', () => {
     expect(isLockedStep(held.document.steps[1])).toBe(false);
     expect((held.document.steps[1] as FoldStep).op).toEqual(op);
     expect((writeFoldSequence(held).steps as { op: unknown }[])[1]!.op).toEqual(op);
+  });
+
+  it('writes a Collapse that adds no line exactly as before: no new list, not even an empty one', () => {
+    const op = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      orderJson: '{"faces":[],"orders":[]}',
+    };
+    for (const spelled of [op, { ...op, newCreases: [], newMarks: [] }]) {
+      const held = readSteps([raw('a', null, { op: spelled })]);
+      expect(isLockedStep(held.document.steps[0]), JSON.stringify(spelled)).toBe(false);
+      const written = (writeFoldSequence(held).steps as { op: unknown }[])[0]!.op;
+      expect(JSON.stringify(written)).toBe(JSON.stringify(op));
+    }
+  });
+
+  it('reads a Collapse that adds new folds and flat lines, with or without stretches, and writes it back as it came', () => {
+    const op = {
+      kind: 'collapse',
+      creases: [{ a: [0.5, 0], b: [0.5, 0.5], to: 'mountain' }],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'valley' },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+      ],
+      newMarks: [{ a: [0, 0.75], b: [1, 0.75], letter: 'mountain' }],
+      orderJson: '{"faces":[[0.25,0.25],[0.75,0.25]],"orders":[[0,1,1]]}',
+    };
+    for (const stored of [op, { ...op, creases: [] }]) {
+      const held = readSteps([raw('a', null), raw('b', 'a', { op: stored })]);
+      expect(isLockedStep(held.document.steps[1]), JSON.stringify(stored)).toBe(false);
+      expect((held.document.steps[1] as FoldStep).op).toEqual(stored);
+      const written = (writeFoldSequence(held).steps as { op: unknown }[])[1]!.op;
+      expect(JSON.stringify(written)).toBe(JSON.stringify(stored));
+      expect(readBackFoldStep((held.document.steps[1] as FoldStep).op)?.op).toEqual(stored);
+    }
+  });
+
+  it('reads the paper a Collapse holds still, a sheet point, and writes it back as it came', () => {
+    const op = {
+      kind: 'collapse',
+      creases: [{ a: [0.5, 0], b: [0.5, 1], to: 'valley' }],
+      newMarks: [{ a: [0, 0.75], b: [1, 0.75], letter: 'mountain' }],
+      heldAt: [0.25, 0.125],
+      orderJson: '{"faces":[[0.25,0.5],[0.75,0.5]],"orders":[[0,1,1]]}',
+    };
+    const { newMarks: _marks, ...plain } = op;
+    for (const stored of [op, plain]) {
+      const held = readSteps([raw('a', null), raw('b', 'a', { op: stored })]);
+      expect(isLockedStep(held.document.steps[1]), JSON.stringify(stored)).toBe(false);
+      expect((held.document.steps[1] as FoldStep).op).toEqual(stored);
+      const written = (writeFoldSequence(held).steps as { op: unknown }[])[1]!.op;
+      expect(JSON.stringify(written)).toBe(JSON.stringify(stored));
+      expect(readBackFoldStep((held.document.steps[1] as FoldStep).op)?.op).toEqual(stored);
+    }
+  });
+
+  it('writes a Collapse from before the pin exactly as before: no point held, not even an empty one', () => {
+    const op = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain' }],
+      orderJson: '{"faces":[],"orders":[]}',
+    };
+    const held = readSteps([raw('a', null, { op })]);
+    expect(isLockedStep(held.document.steps[0])).toBe(false);
+    expect('heldAt' in (held.document.steps[0] as FoldStep).op).toBe(false);
+    const written = (writeFoldSequence(held).steps as { op: unknown }[])[0]!.op;
+    expect(JSON.stringify(written)).toBe(JSON.stringify(op));
+  });
+
+  it('writes the point a Collapse holds as a key the build before the pin does not know, so that build locks it', () => {
+    // The keys a build with new lines and no pin knows a collapse by.
+    const beforeThePin = new Set(['kind', 'creases', 'newCreases', 'newMarks', 'orderJson']);
+    const op = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      heldAt: [0.75, 0.25],
+      orderJson: '{}',
+    };
+    const written = writeFoldSequence(readSteps([raw('a', null, { op })]));
+    const writtenOp = (written.steps as { op: Record<string, unknown> }[])[0]!.op;
+    expect(Object.keys(writtenOp).filter((key) => !beforeThePin.has(key))).toEqual(['heldAt']);
+    expect(hasNewerKey(writtenOp, beforeThePin)).toBe(true);
+    // Without a point held it is a step that build reads.
+    const { heldAt: _held, ...plain } = op;
+    const plainOp = (
+      writeFoldSequence(readSteps([raw('a', null, { op: plain })])).steps as {
+        op: Record<string, unknown>;
+      }[]
+    )[0]!.op;
+    expect(hasNewerKey(plainOp, beforeThePin)).toBe(false);
+  });
+
+  it('locks a Collapse with a key it does not know: the rule that makes a build without new lines lock one that adds some', () => {
+    // A build from before new lines knew a collapse's keys to be these, and
+    // locked any other, rather than collapse it without its new creases.
+    // This build applies the same rule to a key newer than it.
+    const before = ['kind', 'creases', 'orderJson'];
+    const newer = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      newPleats: [{ a: [0, 0.5], b: [1, 0.5] }],
+      orderJson: '{}',
+    };
+    const held = readSteps([raw('a', null, { op: newer }), raw('b', 'a')]);
+    expect([...lockedIds(foldStepTree(held.document.steps))].sort()).toEqual(['a', 'b']);
+    expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(newer);
+    // What this build writes of a step that adds lines: the keys a build from before does not know.
+    const op = {
+      kind: 'collapse',
+      creases: [],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+      newMarks: [{ a: [0, 0.25], b: [1, 0.25], letter: 'valley' }],
+      orderJson: '{}',
+    };
+    const written = writeFoldSequence(readSteps([raw('c', null, { op })]));
+    const writtenOp = (written.steps as { op: Record<string, unknown> }[])[0]!.op;
+    expect(Object.keys(writtenOp).filter((key) => !before.includes(key))).toEqual([
+      'newCreases',
+      'newMarks',
+    ]);
+    // So a build from before reads it as a newer build's step and locks it, as it would any key it does not know.
+    expect(hasNewerKey(writtenOp, new Set(before))).toBe(true);
   });
 
   it('reads an import’s turn, and writes it back only when there is one', () => {

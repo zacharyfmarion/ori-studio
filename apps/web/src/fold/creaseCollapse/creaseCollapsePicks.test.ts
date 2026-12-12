@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
+import type { FoldIsometry } from '../engine/foldEngineWire';
+import { applyIsometry } from '../canvas/foldCanvasGeometry';
 import {
   collapsePieceAt,
   collapsePieceIndex,
@@ -8,11 +10,18 @@ import {
 } from './creaseCollapsePieces';
 import {
   clickPiece,
+  collapseClick,
+  collapseLetterOnSheet,
   collapsePicksKey,
   collapseStretches,
   pickOf,
   picksOn,
+  piecesOfPick,
+  setPiece,
+  type FoldCollapseHeld,
 } from './creaseCollapsePicks';
+import { precreasedSquare } from './creaseCollapse.fixtures';
+import type { FoldCollapseNewLine } from './creaseCollapseStretches';
 import { collapseChoice, collapseProblem } from './useFoldCreaseCollapseTool';
 
 /**
@@ -132,6 +141,25 @@ describe('Collapse’s pieces', () => {
     expect(images).toHaveLength(1);
     expect(images[0]).toMatchObject({ visible: true, frontUp: true });
   });
+
+  it('say which side of the paper a click is on: the front on the crease pattern, the side up on the folded pane', () => {
+    // The whole square turned over about x = 0.5: every face shows its back.
+    const mirror: FoldIsometry = [-1, 0, 1, 0, 1, 0];
+    const flat = scene();
+    const turned = {
+      ...flat,
+      face_transforms: flat.face_transforms.map(() => mirror),
+      subfaces: flat.subfaces.map((cell) => ({
+        ...cell,
+        polygon: cell.polygon.map((p) => applyIsometry(mirror, p)),
+      })),
+    } as FoldScene;
+    const index = collapsePieceIndex(flat, turned);
+    expect(collapsePieceAt(index, 'crease-pattern', { x: 0.5, y: 0.8 }, 0.02)?.frontUp).toBe(true);
+    const folded = collapsePieceAt(index, 'folded', { x: 0.5, y: 0.8 }, 0.02);
+    expect(folded && index.pieces[folded.piece]?.now).toBe('mountain');
+    expect(folded?.frontUp).toBe(false);
+  });
 });
 
 describe('Collapse’s picks', () => {
@@ -159,6 +187,13 @@ describe('Collapse’s picks', () => {
     expect(clickPiece(opened, fold, 'mountain')).toEqual([]);
   });
 
+  it('read the letter in hand from the side of the paper clicked', () => {
+    expect(collapseLetterOnSheet('valley', true)).toBe('valley');
+    expect(collapseLetterOnSheet('valley', false)).toBe('mountain');
+    expect(collapseLetterOnSheet('mountain', false)).toBe('valley');
+    expect(collapseLetterOnSheet('open', false)).toBe('open');
+  });
+
   it('are asked for as stretches, keyed whatever their order, and let go when the paper has no piece for them', () => {
     const picks = clickPiece(clickPiece([], diagonal, 'valley'), fold, 'open');
     expect(collapseStretches(picks)).toEqual([
@@ -168,6 +203,98 @@ describe('Collapse’s picks', () => {
     expect(collapsePicksKey(picks)).toBe(collapsePicksKey([...picks].reverse()));
     expect(picksOn(picks, pieces)).toBe(picks);
     expect(picksOn(picks, [fold])).toEqual([picks[1]]);
+  });
+});
+
+describe('Collapse’s picks by the sheet they cover', () => {
+  const square = precreasedSquare();
+  const plain = collapsePieceIndex(square, square);
+  const crease = plain.pieces[0]!;
+  const across: FoldCollapseNewLine = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' };
+  const cut = collapsePieceIndex(square, square, [across]);
+  const lower = pieceFrom(cut.pieces, [0.5, 0], [0.5, 0.5])!;
+  const upper = pieceFrom(cut.pieces, [0.5, 0.5], [0.5, 1])!;
+
+  it('stand when a new line cuts the piece they were set on: both halves stay picked', () => {
+    const picks = clickPiece([], crease, 'mountain');
+    expect(picksOn(picks, cut.pieces)).toBe(picks);
+    expect(pickOf(picks, lower)).toBe(picks[0]);
+    expect(pickOf(picks, upper)).toBe(picks[0]);
+    // A pick the paper's own pieces no longer cover end to end is let go.
+    expect(picksOn(picks, [lower])).toEqual([]);
+  });
+
+  it('split when half of one is clicked, and merge again when the halves set alike', () => {
+    const picks = clickPiece([], crease, 'mountain');
+    // Half clicked with its own letter: only that half lets go.
+    const half = clickPiece(picks, lower, 'mountain');
+    expect(half).toEqual([
+      { a: [0.5, 0.5], b: [0.5, 1], to: 'mountain', was: 'open', letter: 'valley' },
+    ]);
+    // Half clicked with another letter: only that half changes.
+    const two = clickPiece(picks, lower, 'valley');
+    expect(two).toHaveLength(2);
+    expect(pickOf(two, lower)?.to).toBe('valley');
+    expect(pickOf(two, upper)?.to).toBe('mountain');
+    // Set alike again, the halves are one pick.
+    const one = clickPiece(two, lower, 'mountain');
+    expect(one).toEqual([
+      { a: [0.5, 0], b: [0.5, 1], to: 'mountain', was: 'open', letter: 'valley' },
+    ]);
+  });
+
+  it('are set by a drawn line, not toggled: already that letter, nothing changes', () => {
+    const picks = setPiece([], crease, 'mountain');
+    expect(setPiece(picks, crease, 'mountain')).toBe(picks);
+    expect(setPiece(picks, crease, 'valley')).toMatchObject([{ to: 'valley' }]);
+    // Already that on the paper: no pick, and one of another letter goes.
+    expect(setPiece(picks, crease, 'open')).toEqual([]);
+  });
+
+  it('are drawn through every piece a merged pick covers', () => {
+    const picks = clickPiece(clickPiece([], lower, 'mountain'), upper, 'mountain');
+    expect(picks).toHaveLength(1);
+    expect(piecesOfPick(cut.pieces, picks[0]!).sort()).toEqual(
+      [lower, upper].map((piece) => cut.pieces.indexOf(piece)).sort()
+    );
+  });
+});
+
+describe('A click on a new line’s piece', () => {
+  const square = precreasedSquare();
+  const across: FoldCollapseNewLine = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' };
+  const index = collapsePieceIndex(square, square, [across]);
+  const left = index.pieces.indexOf(pieceFrom(index.pieces, [0, 0.5], [0.5, 0.5])!);
+  const held: FoldCollapseHeld = { picks: [], lines: [across] };
+
+  it('with its own letter takes that stretch out of the line, which splits there', () => {
+    const next = collapseClick(held, index.pieces, left, 'valley');
+    expect(next.lines).toEqual([{ a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' }]);
+    expect(next.picks).toBe(held.picks);
+  });
+
+  it('with another letter re-letters that stretch; opened, it remembers its letter', () => {
+    const mountain = collapseClick(held, index.pieces, left, 'mountain');
+    expect(mountain.lines).toEqual(
+      expect.arrayContaining([
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', letter: 'mountain' },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' },
+      ])
+    );
+    expect(mountain.lines).toHaveLength(2);
+    const opened = collapseClick(held, index.pieces, left, 'open');
+    expect(opened.lines).toEqual(
+      expect.arrayContaining([{ a: [0, 0.5], b: [0.5, 0.5], to: 'open', letter: 'valley' }])
+    );
+  });
+
+  it('on a crease the paper has works as it always did, and is the same object when nothing changes', () => {
+    const crease = index.pieces.indexOf(pieceFrom(index.pieces, [0.5, 0], [0.5, 0.5])!);
+    const set = collapseClick(held, index.pieces, crease, 'mountain');
+    expect(set.picks).toMatchObject([{ a: [0.5, 0], b: [0.5, 0.5], to: 'mountain', was: 'open' }]);
+    expect(set.lines).toBe(held.lines);
+    // A precrease clicked with Open: already that, nothing taken.
+    expect(collapseClick(held, index.pieces, crease, 'open')).toBe(held);
   });
 });
 
@@ -200,6 +327,42 @@ describe('Collapse’s orders and refusals', () => {
     ).toEqual({ problem: 'order', points: [[0.2, 0.3]] });
     expect(
       collapseProblem(refused({ code: 'collapse_crease_missing', point: [0, 1] })).problem
+    ).toBe('other');
+  });
+
+  it('tell an end of a new crease inside the paper from an end of a crease the paper has', () => {
+    const refused = (refusal: Record<string, unknown>) =>
+      ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
+    const ends = refused({ code: 'collapse_not_flat_at_vertex', rule: 'ends', point: [0.3, 0.5] });
+    const newEnds: [number, number][] = [
+      [0, 0.5],
+      [0.30000001, 0.5],
+    ];
+    expect(collapseProblem(ends, newEnds)).toEqual({ problem: 'new-ends', points: [[0.3, 0.5]] });
+    expect(collapseProblem(ends, [[0.4, 0.5]]).problem).toBe('ends');
+    expect(collapseProblem(ends).problem).toBe('ends');
+    // A T, where a crease meets a fold from one side, breaks Maekawa: the paper's vertex wording.
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_not_flat_at_vertex', rule: 'maekawa', point: [0.5, 0.5] }),
+        [[0.5, 0.5]]
+      ).problem
+    ).toBe('vertex');
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_new_line_on_line', list: 'newCreases', index: 0, point: [0, 0] })
+      ).problem
+    ).toBe('on-line');
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_crease_twice', list: 'newMarks', index: 1, point: [0, 0] })
+      ).problem
+    ).toBe('twice');
+    // Twice among the creases the paper has: the creases asked for are not the paper's.
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_crease_twice', list: 'creases', index: 1, point: [0, 0] })
+      ).problem
     ).toBe('other');
   });
 });

@@ -1,7 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import type { DiagramCpRender } from '../document/diagramDocument';
-import type { PoseController } from './poseController';
+import type { LinkedPoseRequest } from './linkedPose';
+
+/**
+ * What captures the Amount slider's let-go: a linked pattern's pose
+ * controller, or a Fold step's own capture. What it comes to is its own to say.
+ */
+export interface SpatialSpreadCommit {
+  run: (request: LinkedPoseRequest) => Promise<unknown>;
+}
 
 export interface SpatialSpreadAmount {
   amount: number;
@@ -16,7 +24,7 @@ export interface SpatialSpreadAmount {
 export function useSpatialSpreadAmount(
   key: string | null,
   render: DiagramCpRender | null,
-  controller: Pick<PoseController, 'run'> | null,
+  controller: SpatialSpreadCommit | null,
   disabled: boolean
 ): SpatialSpreadAmount | null {
   const stored = render?.mode === 'folded-3d' ? render.spread : undefined;

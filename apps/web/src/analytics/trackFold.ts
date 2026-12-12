@@ -1,10 +1,18 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
 import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
-import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, FOLD_CHOICE_COUNT_BUCKETS } from './events';
+import {
+  ANALYTICS_EVENTS,
+  bucketCount,
+  COUNT_BUCKETS,
+  FOLD_CHOICE_COUNT_BUCKETS,
+  FOLD_NEW_CREASE_COUNT_BUCKETS,
+} from './events';
 import type {
   DiagramStyleChoiceName,
   FoldChoiceKind,
+  FoldStepCollapseDrawnOn,
+  FoldStepCollapseHold,
   FoldMarkDivideMode,
   FoldRepeatPaper,
   FoldSheetSetting,
@@ -53,8 +61,23 @@ type FoldStepAddedDetails =
     }
   | { amount: FoldStepRotationAmount }
   | { vertex: FoldStepVertexForm }
-  /** A Collapse: how many stretches it changed, and how many orders it had to choose among. */
-  | { collapse: { creases: number; orders: number } }
+  /**
+   * A Collapse: how many stretches of the paper's creases it changed, how
+   * many new lines it adds (folds and auxiliary marks, as stored), how many
+   * orders it had to choose among, whether Crease through all layers was on
+   * for any click or line, the panes its lines were drawn on, and what it
+   * held still.
+   */
+  | {
+      collapse: {
+        creases: number;
+        newCreases: number;
+        orders: number;
+        throughAllLayers: boolean;
+        drawnOn: FoldStepCollapseDrawnOn;
+        hold: FoldStepCollapseHold;
+      };
+    }
   | {
       repeat: {
         mode: 'grouped' | 'individual';
@@ -100,7 +123,9 @@ export function trackFoldStepAdded(
   track(ANALYTICS_EVENTS.foldStepAdded, { op_kind: opKind, ...detailProperties(details) });
 }
 
-function detailProperties(details: FoldStepAddedDetails | undefined): Record<string, string> {
+function detailProperties(
+  details: FoldStepAddedDetails | undefined
+): Record<string, string | boolean> {
   if (!details) return {};
   if ('repeat' in details) {
     const { mode, count, axisSource, side, rangeEnd, paper } = details.repeat;
@@ -116,9 +141,14 @@ function detailProperties(details: FoldStepAddedDetails | undefined): Record<str
   if ('amount' in details) return { amount: details.amount };
   if ('vertex' in details) return vertexFormProperties(details.vertex);
   if ('collapse' in details) {
+    const { creases, newCreases, orders, throughAllLayers, drawnOn, hold } = details.collapse;
     return {
-      crease_count_bucket: bucketCount(details.collapse.creases, COUNT_BUCKETS),
-      order_count_bucket: bucketCount(details.collapse.orders, FOLD_CHOICE_COUNT_BUCKETS),
+      crease_count_bucket: bucketCount(creases, COUNT_BUCKETS),
+      new_creases: bucketCount(newCreases, FOLD_NEW_CREASE_COUNT_BUCKETS),
+      order_count_bucket: bucketCount(orders, FOLD_CHOICE_COUNT_BUCKETS),
+      through_all_layers: throughAllLayers,
+      drawn_on: drawnOn,
+      hold,
     };
   }
   return {
