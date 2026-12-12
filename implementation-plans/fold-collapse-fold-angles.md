@@ -323,21 +323,60 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     `isAngledFoldOp`. A landed preview's own summary already turned the pane
     3D; the path rule is what keeps a committed 3D Collapse, and a file
     replaying one, from showing flat while it lands.
-  - As built: the hook takes whether the folded pane is 3D (`view.placed`).
-    The pieces are always the step on screen's creases; on a 3D preview
-    their layers are read through the step on screen's paper, which the
-    Collapse folds, so Crease through all layers on the crease pattern sets
-    what lies together there. The folded pane picks nothing and Collapse
-    draws nothing on it (`foldedIndexed: false`) until D8 gives it the
-    plane's paper, and the canvas hit-tests Collapse past the 3D routing
-    (`hitWith`). The Hold still pin finds the paper on the crease pattern,
-    with no piece lit until D8's fills.
+  - As built: the hook takes the folded pane while it is 3D (`placed`: the
+    picture's map at the frame the 3D pane settled on, null until it
+    settles, and its scene; null while the pane is flat). The pieces are
+    always the step on screen's creases; on a 3D preview their layers are
+    read through the step on screen's paper, which the Collapse folds, so
+    Crease through all layers on the crease pattern sets what lies together
+    there. Phase 2 left the folded pane picking nothing on a 3D preview
+    (`foldedIndexed: false`, hit-tested past the 3D routing); D8 below
+    replaced that.
 - **Folded pane in 3D** (D8).
   - Picks and hover go through `foldPlacedPicking.ts`: the plane's flat scene
     feeds `collapsePieceIndex`.
   - The piece under the pointer lights the way a located line does
     (`foldPlacedLocatedLine`).
   - The pin's lit paper uses the 3D pane's tool fills (`foldPlacedToolFills`).
+  - As built: on the folded pane the canvas hit-tests Collapse through
+    `foldPlacedHitTest`, as every Fold tool picks on a 3D state, and hands
+    the plane index it found to Collapse's `hitTest`; the crease pattern
+    goes on through `hitIn` (`useFoldCanvasVerbs`). `creaseCollapsePlaced.ts`
+    reads the pieces on that plane (`collapsePlanePieceIndex`): the plane's
+    flat scene feeds `collapsePieceIndex` as planned, with two changes the
+    plane needs. Each image keeps only the stretches the frame draws on its
+    face (`foldPlacedVisibleSegment`, the rule Repeat's axes and the vertex
+    guides keep), and it is read from the side of its face the eye sees.
+  - As built, against the plan: the piece under the pointer lights along
+    those visible stretches, not `foldPlacedLocatedLine`. A located line is
+    drawn across the plane at rest whatever covers it, so a stretch hidden
+    behind paper that stands would be picked, and lit, on the paper in front
+    of it. The crease pattern's hover through all layers lights on the model
+    by the same rule (`collapseLitPlaced`). On the 3D folded pane, through
+    all layers sets what lies together in that plane: the preview's layers,
+    where the crease pattern reads the step on screen's.
+  - As built: the pin reads the engine's pieces on the picture's faces
+    (`collapseHoldPiecesPlaced`; nothing until every face is named once),
+    holds the paper under a click on either pane, and lights the pieces on
+    the model through a `regions` tint added to `foldPlacedToolFills`. The
+    piece held is drawn at the picked strength and the one under the pointer
+    at the hover strength, in the face-pick ink, as a flat pane lights its
+    regions. The crease pattern lights its pieces as ever, and the held
+    face's dot shows on both panes once the Collapse lands.
+  - As built: New mode puts no end on the 3D folded pane. A line is drawn
+    on flat paper, the crease pattern's or a flat folded pane's.
+  - A refused Collapse needed no code. Its step is null, so the preview is
+    let go (`useFoldToolPreview`), the state view shows the step on screen
+    flat, and the markers draw through it as before.
+    `collapseToolFlow.wasm.test.tsx` covers the pick, the pin and the
+    refusal end to end over the real engine.
+  - Open, from Phase 2: each change to a Collapse previewed in 3D (a click
+    on either pane, the pin's included) lets its preview go before the next
+    is asked, after Collapse's delay: the session goes `landed`, `idle`,
+    `working`, `landed` (seen in the flow test). The state view keeps a
+    landing only while the next is `working`, so the folded pane shows the
+    step on screen flat in between and its frame settles again after. A
+    click on the 3D picture now meets this every time.
 - **Refusals and markers** (`collapseProblem` in `useFoldCreaseCollapseTool.ts`,
   and the markers hook).
   - Edit's 3D findings get Edit's shapes and sentences.
@@ -396,7 +435,10 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   hook, marks hook, hold hook)
 - `apps/web/src/components/fold/creaseCollapse/FoldCreaseCollapseControls.tsx`
 - `apps/web/src/fold/canvas/placed/foldShownPlaced.ts`, `foldPlacedPicking.ts`
-  (read only), `foldPlacedOverlays.ts` (read only)
+  (read only), `foldPlacedOverlays.ts` and `useFoldPlacedOverlays.ts` (a
+  `regions` tint)
+- `apps/web/src/fold/canvas/useFoldCanvasVerbs.ts`, `useFoldToolPreview.ts`,
+  `apps/web/src/components/fold/canvas/FoldCanvas.tsx` (D8 wiring)
 - `apps/web/src/analytics/events.ts`, `trackFold.ts`
 - `apps/web/src/fold/rebase/foldReseat.ts` (its notes), `foldRebase.wasm.test.ts`
 - `apps/web/public/locales/*/tools.json`
@@ -441,8 +483,8 @@ Phase 2: web, on the crease pattern pane
 - [x] Insert before a 3D Collapse keeps its angles and its order
 
 Phase 3: the folded pane in 3D
-- [ ] Picks and hover through the plane index (D8)
-- [ ] The pin's lit paper on a 3D preview
+- [x] Picks and hover through the plane index (D8)
+- [x] The pin's lit paper on a 3D preview
 
 Validation
 - [ ] `cargo fmt --check`, clippy, and `cargo test -p oristudio-fold` and `-p oristudio-fold-wasm`, each run alone
