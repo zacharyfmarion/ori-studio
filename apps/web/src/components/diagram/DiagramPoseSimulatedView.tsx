@@ -207,7 +207,7 @@ export function DiagramPoseSimulatedView({
             ) : null
           }
         >
-          {(canvasClassName) => (
+          {(canvasClassName, viewCubeCorner) => (
             <>
               <SimulatorViewport
                 ref={pose.viewportRef}
@@ -224,6 +224,7 @@ export function DiagramPoseSimulatedView({
                 viewSettings={DEFAULT_SIMULATOR_SETTINGS}
                 paperStyle={paperStyle}
                 viewCube
+                viewCubeCorner={viewCubeCorner}
                 initialView={opening}
                 pushCamera={pose.pushCamera}
                 pushRenderSettings={pose.runtime.setRenderSettings}

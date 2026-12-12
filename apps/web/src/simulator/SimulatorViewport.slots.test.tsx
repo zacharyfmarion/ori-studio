@@ -573,3 +573,30 @@ describe('SimulatorViewport overlay', () => {
     ]);
   });
 });
+
+describe('SimulatorViewport view cube corner', () => {
+  it('places the cube in the host’s box for it, last, as it places the cube without one', () => {
+    render({
+      canvasKey: 'gl',
+      interactive: true,
+      gpuActive: true,
+      viewCube: true,
+      overlay: <div data-near-rings="" />,
+      viewCubeCorner: (cube) => <div data-corner="">{cube}</div>,
+    });
+    const corner = host!.lastElementChild!;
+    expect(corner.matches('[data-corner]')).toBe(true);
+    expect(corner.firstElementChild?.matches(VIEW_CUBE)).toBe(true);
+    expect(layers().slice(0, 2)).toEqual(['canvas', '<div data-near-rings=""></div>']);
+  });
+
+  it('places nothing without a cube', () => {
+    render({
+      canvasKey: 'gl',
+      interactive: true,
+      gpuActive: true,
+      viewCubeCorner: (cube) => <div data-corner="">{cube}</div>,
+    });
+    expect(layers()).toEqual(['canvas']);
+  });
+});

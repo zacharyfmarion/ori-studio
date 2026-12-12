@@ -340,6 +340,13 @@ export interface SimulatorViewportProps {
    */
   viewCube?: boolean;
   /**
+   * The box the host places the cube in, for a host with something floating
+   * over the cube's corner: Pose's, raised clear of the bar at its stage's
+   * foot (`DiagramPoseStage`). Absent, the cube is placed as {@link viewCube}
+   * says.
+   */
+  viewCubeCorner?: (cube: ReactNode) => ReactNode;
+  /**
    * The camera this surface opens at, and returns to on reset. Defaults to
    * {@link DEFAULT_SIMULATOR_VIEW}, which is what every simulation wants; a
    * folded figure opens at the viewpoint stored on the figure.
@@ -437,6 +444,7 @@ export function SimulatorViewport({
   viewSettings,
   paperStyle,
   viewCube = false,
+  viewCubeCorner,
   initialView,
   renderSettings,
   highlights = EMPTY_HIGHLIGHTS,
@@ -1061,6 +1069,7 @@ export function SimulatorViewport({
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [canvasKey, zoomBy]);
 
+  const cube = viewCube && <SimulatorViewCube {...viewCubeBinding} placement="bottom-left" />;
   return (
     // A fragment, so the cube's arrival adds no box around the canvas and cannot
     // change how any of the three surfaces lay it out. The cube positions itself
@@ -1085,7 +1094,7 @@ export function SimulatorViewport({
       />
       {toolInput && <div ref={marqueeRef} className={styles.marquee} hidden aria-hidden="true" />}
       {overlay}
-      {viewCube && <SimulatorViewCube {...viewCubeBinding} placement="bottom-left" />}
+      {cube && viewCubeCorner ? viewCubeCorner(cube) : cube}
     </>
   );
 }

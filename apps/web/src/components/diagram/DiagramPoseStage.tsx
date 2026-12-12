@@ -3,11 +3,23 @@ import { useTranslation } from 'react-i18next';
 import type { DiagramAnnotation } from '../../diagram/document/diagramDocument';
 import type { StepZoomView } from '../../diagram/zoom/stepView';
 import type { SceneBounds } from '../../lib/paper/paperScene';
+import { FoldViewCubeCorner } from '../fold/canvas/FoldViewCubeCorner';
 import { ViewportStatusReadout } from '../ui/ViewportStatusReadout';
 import styles from './DiagramPoseStage.module.css';
 
 /** How much of an annotation shows in Pose: a ghost of where it is (D8). */
 const GHOST_OPACITY = 0.3;
+
+/** The step's stage, the bar at its foot included (`DiagramStepDetail`). */
+const STEP_STAGE = '[data-step-stage]';
+
+/**
+ * The view cube's box: raised clear of the bar where the bar reaches the
+ * cube's corner, as a phone's, wrapped to two or three rows, does.
+ */
+function cubeCorner(cube: ReactNode) {
+  return <FoldViewCubeCorner frame={STEP_STAGE}>{cube}</FoldViewCubeCorner>;
+}
 
 /** The step's annotations, and the frame of the capture they were drawn on. */
 export interface DiagramPoseAnnotations {
@@ -28,10 +40,10 @@ export interface DiagramPoseGhost {
 /**
  * A live view in Pose (D5, D19) — a step folded in 3D, or shown Simulated —
  * over the stage, above the toolbar floating at its foot: the view itself
- * (`children`, handed the class that sizes its canvas), the step's
- * annotations ghosted over it while it shows the pose they were drawn at, its
- * camera's yaw and pitch in the corner, and how to turn it. Positioned, so the
- * viewport's view cube anchors to it.
+ * (`children`, handed the class that sizes its canvas and the box its view
+ * cube goes in, clear of that toolbar), the step's annotations ghosted over
+ * it while it shows the pose they were drawn at, its camera's yaw and pitch in
+ * the corner, and how to turn it. Positioned, so the view cube anchors to it.
  *
  * Under the view, what it is given to lay there (`under`: the 3D view's
  * floor). Then its canvas is positioned, so it paints over that layer, and
@@ -83,7 +95,8 @@ export function DiagramPoseStage({
   /** Degrees, as the readout says them. */
   yaw: number;
   pitch: number;
-  children: (canvasClassName: string) => ReactNode;
+  /** The view, given the class for its canvas and its viewport's `viewCubeCorner`. */
+  children: (canvasClassName: string, viewCubeCorner: (cube: ReactNode) => ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -99,7 +112,7 @@ export function DiagramPoseStage({
     >
       {under}
       {finalPicture}
-      {children(styles.canvas)}
+      {children(styles.canvas, cubeCorner)}
       {ghost && (
         <svg
           className={styles.ghost}
