@@ -681,6 +681,10 @@ export function useFoldToolPreview(
   const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene, collapsePlaced);
   const collapsing = tools.tool === 'collapse';
   const collapseStep = creaseCollapse?.step ?? null;
+  // A click changes the creases set, and Collapse has no step until the engine answers for them: the session keeps
+  // the Collapse it last landed meanwhile, so the panes do not drop to the step on screen and back between clicks
+  // (flat to 3D and back, its frame settling again). A refusal, or nothing set, lets it go.
+  const collapseComing = creaseCollapse?.coming === true;
   const unfolding = tools.tool === 'unfold-to';
   const repeating = tools.tool === 'repeat';
   const showPlacedLanding = repeating || compounding || vertexing;
@@ -842,9 +846,9 @@ export function useFoldToolPreview(
       return undefined;
     }
     if (!step) {
-      // The next step for this line is coming: the session keeps the last
-      // until that one supersedes it (`FoldSession.preview`).
-      if (stepComing) return undefined;
+      // The next step for this line is coming, or Collapse's next: the session
+      // keeps the last until that one supersedes it (`FoldSession.preview`).
+      if (stepComing || collapseComing) return undefined;
       if (asked.current !== null) cancel();
       asked.current = null;
       return undefined;
@@ -869,7 +873,18 @@ export function useFoldToolPreview(
     };
     // The step is read through its key: an equal step must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repeating, analyse, preview, cancel, query, actionQuery, step?.key, stateKey, stepComing]);
+  }, [
+    repeating,
+    analyse,
+    preview,
+    cancel,
+    query,
+    actionQuery,
+    step?.key,
+    stateKey,
+    stepComing,
+    collapseComing,
+  ]);
   const shownAction = heldAction
     ? heldAction.value.status === 'ok'
       ? foldShownAction(heldAction.value)

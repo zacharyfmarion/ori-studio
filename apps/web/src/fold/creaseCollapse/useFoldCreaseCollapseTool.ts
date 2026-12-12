@@ -88,6 +88,13 @@ export interface FoldCreaseCollapseTool {
   verbs: FoldCreaseCollapseWindowVerbs;
   /** The `collapse` op of the order shown, as the session previews and commits it; null while none lands. */
   step: FoldToolStep | null;
+  /**
+   * Its next step is on its way: creases are set, and their answer or the op
+   * of the order shown is still being asked. Meanwhile the session keeps the
+   * Collapse it last previewed on the panes (`useFoldToolPreview`), flat or
+   * 3D, rather than drop to the step on screen between two clicks.
+   */
+  coming: boolean;
   /** The layer order review the window's chooser reads (`FoldOrderChooser`): Enter asks it when there are several. */
   resolution: FoldOrderResolution | null;
   /** How many layer orders the creases set land in; 1 while one or none. */
@@ -131,7 +138,8 @@ export interface FoldCreaseCollapseTool {
   /**
    * What the Collapse holds still, read on the scene shown
    * (`creaseCollapseHold`): the paper that moves as one, the piece held and
-   * the face under the point held. Null until an answer names it on the paper shown.
+   * the face under the point held. Null until the step this answer builds
+   * lands, and so is shown: never read on a picture landed for other creases.
    */
   held: FoldCollapseHoldPieces | null;
   /** The same, read on the Collapse previewed in 3D through `placed.map` (`collapseHoldPiecesPlaced`); null on flat paper. */
@@ -365,7 +373,9 @@ export function collapseProblem(
  * import handle): its ‹ n of m ›, and the `collapse` op of the order shown
  * (`collapseOp`), which the session previews as any step — so the folded
  * pane shows the paper collapsed as soon as it lands (`useFoldStateView`),
- * and lines go on being drawn on that. Several orders are reviewed with the
+ * and lines go on being drawn on that. While the next answer is asked after a
+ * change, the panes keep the Collapse landed last (`coming`); what it holds
+ * still is read only on its own landing. Several orders are reviewed with the
  * order chooser before the step is added, and nothing is drawn meanwhile. A
  * refusal names where the creases do not fold.
  *
@@ -532,27 +542,14 @@ export function useFoldCreaseCollapseTool(
   // --- The order shown, and its op.
   const live = answer?.status === 'opened' ? answer.opened : null;
   const count = live ? Math.min(Number.MAX_SAFE_INTEGER, live.count.orders) : 0;
-  // What it holds still, read on the scene shown: the Collapse previewed, once it lands — flat, or
-  // in 3D through the picture's map once its frame settles.
-  const liveHeld = live?.held ?? null;
-  const heldPieces = useMemo(
-    () => (liveHeld && folded ? collapseHoldPieces(folded, liveHeld) : null),
-    [liveHeld, folded]
-  );
-  const heldPlaced = useMemo(
-    () =>
-      liveHeld && placedMap && placedScene
-        ? collapseHoldPiecesPlaced(placedMap, placedScene, liveHeld)
-        : null,
-    [liveHeld, placedMap, placedScene]
-  );
   const [order, setOrder] = useState<{ key: string; index: number; reviewing: boolean }>({
     key: '',
     index: 0,
     reviewing: false,
   });
   const nav = order.key === key ? order : { key: key ?? '', index: 0, reviewing: false };
-  const [built, setBuilt] = useState<{ key: string; op: FoldCollapseOp } | null>(null);
+  // The op of the order shown; null once asked for when none came back, which ends the wait for it.
+  const [built, setBuilt] = useState<{ key: string; op: FoldCollapseOp | null } | null>(null);
   const opKey = live && key ? `${key}|${nav.index}` : null;
   useEffect(() => {
     if (!live || opKey === null || !handle) return undefined;
@@ -560,10 +557,14 @@ export function useFoldCreaseCollapseTool(
     const choice = collapseChoice(live.components, nav.index);
     void withState(handle, (engine) => engine.collapseOp(live.import, choice)).then(
       (reply) => {
-        if (current && reply.status === 'answered' && reply.value.status === 'ok')
-          setBuilt({ key: opKey, op: reply.value.op });
+        if (!current) return;
+        const ok = reply.status === 'answered' && reply.value.status === 'ok';
+        setBuilt({ key: opKey, op: ok ? reply.value.op : null });
       },
-      (error: unknown) => reportError(error, { surface: 'fold:collapse-op' })
+      (error: unknown) => {
+        reportError(error, { surface: 'fold:collapse-op' });
+        if (current) setBuilt({ key: opKey, op: null });
+      }
     );
     return () => {
       current = false;
@@ -571,10 +572,34 @@ export function useFoldCreaseCollapseTool(
     // The import is read through the key it was opened for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opKey, withState]);
-  const op = built && built.key === opKey ? built.op : null;
+  const builtHere = built && built.key === opKey ? built : null;
+  const op = builtHere?.op ?? null;
+  const opFailed = builtHere !== null && op === null;
   const step = useMemo<FoldToolStep | null>(
     () => (op ? { op, key: foldStepInputKey({ op }) } : null),
     [op]
+  );
+  // The creases set changed, or the order shown: until its answer and its op are in, the next step is on its way.
+  const coming = key !== null && builtHere === null && (answer === null || live !== null);
+
+  // What it holds still, read on the scene shown once this answer's own step has landed there:
+  // flat, or in 3D through the picture's map once its frame settles. Until then the panes show
+  // the Collapse previewed before (`coming`), whose paper this answer does not name.
+  const { pending } = session;
+  const landedHere =
+    step !== null && pending.status === 'landed' && foldStepInputKey(pending.request) === step.key;
+  const liveHeld = live?.held ?? null;
+  const shownHeld = landedHere ? liveHeld : null;
+  const heldPieces = useMemo(
+    () => (shownHeld && folded ? collapseHoldPieces(folded, shownHeld) : null),
+    [shownHeld, folded]
+  );
+  const heldPlaced = useMemo(
+    () =>
+      shownHeld && placedMap && placedScene
+        ? collapseHoldPiecesPlaced(placedMap, placedScene, shownHeld)
+        : null,
+    [shownHeld, placedMap, placedScene]
   );
 
   const inputKey = foldToolInputKey(tools);
@@ -586,10 +611,10 @@ export function useFoldCreaseCollapseTool(
       inputKey,
       active: nav.reviewing,
       required: count > 1 || !live.count.exact,
-      waiting: step === null,
+      waiting: step === null && !opFailed,
       searching: false,
       searched: false,
-      failed: false,
+      failed: opFailed,
       index: nav.index,
       count,
       exact: live.count.exact,
@@ -605,7 +630,7 @@ export function useFoldCreaseCollapseTool(
     };
     // `nav` is read through its fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, key, live, inputKey, nav.index, nav.reviewing, count, step]);
+  }, [active, key, live, inputKey, nav.index, nav.reviewing, count, step, opFailed]);
 
   // While an order is chosen nothing is drawn, as nothing is picked: a start placed is let go, and the pin.
   const reviewing = active && nav.reviewing;
@@ -705,7 +730,9 @@ export function useFoldCreaseCollapseTool(
           ? 'refused'
           : step
             ? 'landed'
-            : 'working';
+            : opFailed
+              ? 'failed'
+              : 'working';
   const start = reviewing ? null : tools.collapseStart;
   const pinning = !reviewing && tools.collapsePinning;
   return {
@@ -726,6 +753,7 @@ export function useFoldCreaseCollapseTool(
     },
     verbs: { setTo, setAngle, setMode, setThroughAll, setPinning },
     step,
+    coming,
     resolution,
     orders: Math.max(1, count),
     picks,
