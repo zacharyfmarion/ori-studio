@@ -1,10 +1,12 @@
 # Diagram: the simulator's tools in Pose
 
 **Status: replanned 2026-12-11; D6 answered the same day (A, the floating
-rail); building on `claude/pose-sim-pinning-grabbing-33e917`. Wave A (the
-shared pieces, #623 carried, the record, the spike) and wave B (the render
-canvas fit, Pose's wiring and commits, Pose's UI) are merged there, with main;
-wave C (one review, the browser and performance checks, one fix) is next.**
+rail); built on `claude/pose-sim-pinning-grabbing-33e917`. Wave A (the shared
+pieces, #623 carried, the record, the spike), wave B (the render canvas fit,
+Pose's wiring and commits, Pose's UI) and wave C (one review, the browser,
+older-build and performance checks, one fix) are merged there, with main. In
+review as a draft PR to main (2026-12-12). What wave C left is under "Wave D"
+in the checklist; its first item waits on Zach.**
 The shared halves landed on main in October (#437,
 #438, #440), and Pose learned to save its shape when you leave it (#609). This
 rewrite drops what those replaced and keeps Zach's decisions D1–D6. The October
@@ -152,8 +154,12 @@ With the tools, two keys are added, and each is written only when it applies:
 with any key beyond those three counts as another build's.
 - In Pose, such a step folds from flat.
 - Its page picture is unchanged.
-- An untouched Pose never replaces the record. Only re-posing the step there
-  replaces its pins.
+- An untouched Pose never replaces the record, with one exception: v0.11.0
+  and later also save on leaving when the step's picture must be redrawn
+  anyway (its link is stale, or the lighting changed). So an older build that
+  opens such a step and leaves without touching it replaces the record too,
+  dropping its pins and pose (wave C's review). Otherwise only re-posing the
+  step there replaces its pins.
 
 This is the path #609 designed for this case. Steps without pins or a pose read
 as they do now. Builds before v0.11.0 see the same `shape` field they see on
@@ -643,42 +649,99 @@ Diagram:
 - [x] Styling in modules; any global block touched moves first (AGENTS.md).
 
 ### Phase 6: verify
-- [ ] `npm run lint:web`, `typecheck:web` and `test:web` (Node 22).
-- [ ] In the browser, in Chromium and in WebKit (desktop):
-  - [ ] pin, pull, Done, and reopen: the same paper, with the pins tinted;
-  - [ ] undo and redo across pulls, and Reset;
-  - [ ] `]` mid-pull;
-  - [ ] save, reload and reopen; Duplicate;
-  - [ ] a held step;
-  - [ ] the phone layout.
-- [ ] The performance numbers above, in the PR.
-- [ ] Open the saved file in `v0.13.0`: shaped steps fold from flat in Pose,
+- [x] `npm run lint:web`, `typecheck:web` and `test:web` (Node 22): on
+      652deabd9, 1,673 test files and 21,341 tests pass.
+- [x] In the browser, in Chromium and in WebKit (desktop), wave C's matrix of
+      16 items at 397b73762, all passing in both; the fix re-checked in
+      Chromium, and the phone in both engines at 652deabd9:
+  - [x] pin, pull, Done, and reopen: the same paper, with the pins tinted;
+  - [x] undo and redo across pulls, and Reset;
+  - [x] `]` mid-pull;
+  - [x] save, reload and reopen; Duplicate;
+  - [x] a held step;
+  - [x] the phone layout.
+- [x] The performance numbers above, in the PR (wave C, at 5e9f626f0).
+- [x] Open the saved file in `v0.13.0`: shaped steps fold from flat in Pose,
       pages are unchanged, other steps behave as before, and leaving without
-      touching a step keeps its record.
-- [ ] `npm run diagram-corpus`, with its one-line summary in the PR.
-- [ ] Screenshots for the PR.
+      touching a step keeps its record. All as planned; orbiting and leaving
+      there rewrites the record to the three keys.
+- [x] `npm run diagram-corpus`: "0 of 420 steps changed; 9 problems already
+      broken before".
+- [x] Screenshots for the PR, on the app's own example crane.
 
 ### Wave C: what wave B's reports left (my calls, 2026-12-11)
-- [ ] Render canvas: keep wave A's shrink while sizes change. Wave B only grows
+- [x] From the review: Refresh while a hand commit waits records it once; a
+      hand change answered while an undo restores the paper commits nothing;
+      the hints for Clear Pins and Spring Back with no live view say so; and
+      `docs/analytics.md` counts hand commits under `simulate`.
+- [x] From the browser check: on a phone, the three-row bar covered the view
+      cube. The cube now sits in the Fold canvas's corner box
+      (`FoldViewCubeCorner`, given a `frame`), raised clear of the bar at the
+      stage's foot; on a desktop it does not move.
+- [x] Render canvas: keep wave A's shrink while sizes change. Wave B only grows
       the buffer until the largest view's size has held, so a long zoom-out, or
       a window that draws only when resized, keeps paying for the largest size
       of the gesture. While sizes change, shrink to the power of two of what the
       views need at most once per 750 ms, as before; fit to 64 px once the size
       holds. Key the hold on the fitted size, so a pixel of jitter does not
       restart it.
-- [ ] `dev/glBench.ts` pins requests of 512, 1024 and 2048, so its labels hold
+- [x] `dev/glBench.ts` pins requests of 512, 1024 and 2048, so its labels hold
       under either rule; `packages/origami-simulator`'s mesh renderer no longer
       calls the shared buffer grow-only.
-- [ ] `DiagramPoseStage` drops its `ref` prop: the tool window anchors to the
+- [x] `DiagramPoseStage` drops its `ref` prop: the tool window anchors to the
       detail's frame, and nothing else uses it.
-- [ ] Phone: Pose's tool window starts collapsed, as Fold's does on a phone; open,
+- [x] Phone: Pose's tool window starts collapsed, as Fold's does on a phone; open,
       it covers the lower part of a stage the wrapped bar already shortens.
-- [ ] Leaving Pose while a hand commit is on its way to the controller records
-      no second, identical "Adjust pose" (check first whether the store already
-      drops a commit that changes nothing).
+- [x] Leaving Pose while a hand commit is on its way to the controller records
+      no second, identical "Adjust pose". Not reproduced: the store already
+      drops a commit that changes nothing; two tests now pin that.
 - Known gap, not fixed: turning "aux lines are facets" on or off makes a shaped
   step whose sheet has aux lines read as another build's (Fold Again, with the
   earlier-version line, which is wrong there). Telling the two causes apart needs
   the setting in the record, and a new key makes every older build refuse the
   record of every step saved with the setting on. Nothing is lost: the picture
   stays, and Fold Again refolds.
+
+### Wave D: what wave C left (2026-12-12)
+- [ ] **Undo right after a pull** (asked Zach 2026-12-12; nothing built until he
+      answers). A pull's commit waits for the paper to rest, and an undo
+      cancels a waiting commit. So Cmd+Z in that wait takes back the entry
+      before it (a pin, say) and drops the pull, and redo brings back only that
+      entry. Seen in Chromium on the example crane: a pin, a pull, Cmd+Z 0.4 s
+      after letting go. My recommendation: commit at let-go, then fold the
+      rested state into the same entry (`commit(label, edit, extend)` in a
+      session, which any other edit, undo or redo ends), so Cmd+Z takes back
+      the pull itself and redo returns it. The Step pane's line would stop
+      lagging behind the paper too.
+- [ ] Large models' hand commits stutter: on an 8,989-triangle pattern, 0.2–0.35 s
+      on the page and 0.5–1.5 s in the worker, with frame gaps up to 244 ms.
+      The profile's hot spots: the PNG encode, the kept picture's digest,
+      storing the scene, the scene's SVG, and Pose's re-render.
+- [ ] WebKit hands each frame back to the page with the pick's reply, 10–16 ms
+      at DPR 2, so picks land about two frames behind Simulate's, and a large
+      model's pull runs at 19.5 fps against Simulate's 27–28.
+- [ ] An undo or Reset to a record without positions, at the same fold % and
+      with nothing held, takes no restore, so a Clear Pins or unpin answered in
+      that round trip could still commit.
+- [ ] Refresh mid-pull saves the step without its shape (`save(false)` keeps no
+      pull). Refresh has no shortcut, so this takes a second pointer.
+- [ ] A pull kept by leaving mid-pull sends no `simulator model pulled`.
+- [ ] `handMoved` and `ownShape` stay set when the store drops an identical
+      commit.
+- [ ] Phone: the opened tool window covers the lifted cube's right edge;
+      collapsed, it hides the notices. Neither checked on iOS.
+- [ ] `useDiagramSimulatedPose.test.tsx` mocks the hand hook; add one test
+      through the real one.
+- [ ] `dev/glBench.ts` labels headless Chromium as another engine.
+- Later question for Zach: should a step whose folds changed move its pins onto
+  the new mesh (`facesAtPinPoints`)? Today it refolds and loses them.
+- Seen, and not this branch's (it does not touch the cube's binding, the camera
+  or how a sheet is cut):
+  - In Chromium, Pose's view cube draws its labels mirrored at the example
+    crane's step 5 (yaw −46°, pitch 48°), and reads right at yaw 45°, pitch
+    −55°. Not yet compared with main at the same view. In WebKit the cube
+    draws as one flat face, in Simulate too.
+  - A large pattern's sheet key differs between Chromium and WebKit (19 of
+    8,989 triangles split the other way, and zeros signed differently), so a
+    large step shaped in one engine reads as another build's in the other
+    (f2f291b15, on main). The crane's keys match.
