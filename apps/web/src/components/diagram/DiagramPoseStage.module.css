@@ -36,6 +36,22 @@
   position: relative;
 }
 
+/*
+ * A tool rail floating over the left edge, centred in the band the readout
+ * and the view cube leave it: below the readout's inset and its one line,
+ * above the cube's inset, its edge and the 23px a turned cube overhangs its
+ * box (paper3d/orbit/viewCube/SimulatorViewCube.module.css). After the view
+ * in the stage, so it is over the canvas and the cube without a z-index.
+ */
+.rail {
+  --rail-clear-top: calc(var(--space-3) + 24px);
+  --rail-clear-bottom: calc(34px + 62px + 23px);
+  position: absolute;
+  top: calc((100% + var(--rail-clear-top) - var(--rail-clear-bottom)) / 2);
+  left: var(--space-3);
+  transform: translateY(-50%);
+}
+
 /* The step's annotations, ghosted over the view in its own device px (D8). */
 .ghost {
   position: absolute;

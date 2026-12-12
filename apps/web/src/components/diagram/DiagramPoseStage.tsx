@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramAnnotation } from '../../diagram/document/diagramDocument';
 import type { StepZoomView } from '../../diagram/zoom/stepView';
@@ -38,8 +38,13 @@ export interface DiagramPoseGhost {
  * the cube, the ghost, the readout and the hint over it, as before
  * (`implementation-plans/pose-floor-rotation.md`, section 5). A view given
  * none is laid out as it always was.
+ *
+ * A tool rail (`rail`: the simulator's, on a Simulated step) floats over its
+ * left edge, between the readout and the view cube, placed here so it never
+ * moves anything else on the stage.
  */
 export function DiagramPoseStage({
+  ref,
   status,
   finalPicture,
   under,
@@ -48,10 +53,15 @@ export function DiagramPoseStage({
   yaw,
   pitch,
   children,
+  rail,
   hint,
   cameraReadout = true,
   fullHeight = false,
 }: {
+  /** The stage itself, for what is placed against it or listens on it. */
+  ref?: Ref<HTMLDivElement>;
+  /** A tool rail floating over the stage's left edge; nothing when absent. */
+  rail?: ReactNode;
   /** Final Pages rendering at rest; the live canvas and its controls stay mounted. */
   finalPicture?: ReactNode;
   /** Laid on the stage under the view's canvas, which shows it where it is clear (the 3D view's floor). */
@@ -73,6 +83,7 @@ export function DiagramPoseStage({
   const { t } = useTranslation();
   return (
     <div
+      ref={ref}
       className={styles.view}
       data-full-height={fullHeight || undefined}
       data-status={status}
@@ -94,6 +105,7 @@ export function DiagramPoseStage({
           <g opacity={GHOST_OPACITY} dangerouslySetInnerHTML={{ __html: ghost.markup }} />
         </svg>
       )}
+      {rail && <div className={styles.rail}>{rail}</div>}
       {cameraReadout && (
         <ViewportStatusReadout>
           <span>

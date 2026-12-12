@@ -15,9 +15,12 @@ import { poseCreaseReferenceEdge } from '../../diagram/pictures/poseLineWeight';
 import { simulatedCaptureFrame } from '../../diagram/pictures/simulatedCaptureFrame';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
+import { SimulatorToolRail } from '../../simulator/SimulatorToolRail';
 import { SimulatorViewport } from '../../simulator/SimulatorViewport';
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
+import { simulatorCanvasLabels } from '../../simulator/tools/actions';
 import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramCapture';
 import { useDiagramOutdatedShapeEvent } from '../../analytics';
 import { Button } from '../ui/Button';
@@ -46,6 +49,11 @@ const ignoreCanvas = () => {};
  * whose positions another build meshed differently (`outdated`), with Fold
  * Again beside the line. While it runs it is registered (`registerLiveView`)
  * for the bar's Set Upright.
+ *
+ * While it runs, the simulator's tools are on its canvas (`pose.hand`):
+ * Orbit, Pin and Pull on a small rail over the stage's left edge — not on a
+ * phone — the pinned faces tinted, and the canvas saying what a drag does
+ * with the tool in hand.
  */
 export function DiagramPoseSimulatedView({
   stepId,
@@ -109,7 +117,11 @@ export function DiagramPoseSimulatedView({
   const live = pose.status === 'ready' || pose.status === 'loading' || pose.status === 'outdated';
   // Set Upright takes the up the view shows: only once it shows one.
   const ready = pose.status === 'ready';
-  const { viewportRef } = pose;
+  const { viewportRef, hand } = pose;
+  const phone = useIsPhoneLayout();
+  // What a drag does with Pin or Pull in hand, as Simulate says it; under Orbit, Pose's own words.
+  const toolId = hand.tools.tool.id;
+  const toolLabels = toolId === 'orbit' ? null : simulatorCanvasLabels(t, toolId);
   useEffect(
     () =>
       ready && registerLiveView
@@ -158,6 +170,15 @@ export function DiagramPoseSimulatedView({
           ghost={ghost}
           yaw={degrees.yaw}
           pitch={degrees.pitch}
+          rail={
+            ready && !phone ? (
+              <SimulatorToolRail
+                floating
+                buttons={hand.actions.rail}
+                disabled={!hand.tools.enabled}
+              />
+            ) : null
+          }
         >
           {(canvasClassName) => (
             <>
@@ -180,10 +201,13 @@ export function DiagramPoseSimulatedView({
                 pushCamera={pose.pushCamera}
                 pushRenderSettings={pose.runtime.setRenderSettings}
                 className={canvasClassName}
-                ariaLabel={t(
-                  'panels:diagram.pose.viewSimulated',
-                  'Simulated model: drag to turn it'
-                )}
+                ariaLabel={
+                  toolLabels?.ariaLabel ??
+                  t('panels:diagram.pose.viewSimulated', 'Simulated model: drag to turn it')
+                }
+                title={toolLabels?.title}
+                toolInput={hand.tools.toolInput}
+                highlights={hand.tools.highlights}
                 perfSurface="diagram-pose-simulated"
               />
               {pose.held && (

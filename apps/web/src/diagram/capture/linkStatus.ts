@@ -162,19 +162,34 @@ export function linkStatus(
 
 /**
  * {@link linkStatus} from a scope and what the step remembers of its creases
- * alone, as Simulated Pose has them: not the aux lines a fold's picture draws
- * beside them, nor the face a fold holds. So for a Simulated step, `stale`
- * here says its folds changed since it was posed.
+ * alone, as Simulated Pose has them: not the face a fold holds, and not the
+ * aux lines a fold's picture draws beside them — unless they are part of the
+ * model the step was posed on. So for a Simulated step, `stale` here says the
+ * mesh it was posed on changed since: its folds, or, with `meshedLines`, any
+ * line of its sheet.
+ *
+ * `meshedLines` is the fingerprint of every line the sheet held when the step
+ * was captured (its link's `drawnFingerprint`), given when the pattern's aux
+ * lines are built into the simulated paper as facets: an aux line moved then
+ * moves the mesh's facets too. Undefined otherwise, or for a link saved before
+ * it kept them, which can only be read by its folds.
  */
 export function stepLinkStatus(
   scope: DiagramCpScope,
   known: KnownCreases,
   document: OristudioCpDocumentSnapshot | null,
-  sheets: CpSheetIndex | null
+  sheets: CpSheetIndex | null,
+  meshedLines?: string
 ): DiagramLinkStatus {
   if (!document) return 'unknown';
   const creases = rememberedCreases(scope, known, document, sheets);
-  return typeof creases === 'string' ? creases : 'current';
+  if (typeof creases === 'string') return creases;
+  if (
+    meshedLines !== undefined &&
+    !creasesMatch(creases, { fingerprint: meshedLines, drawn: true })
+  )
+    return 'stale';
+  return 'current';
 }
 
 /** The creases a step's sheet holds now, when they are the ones it remembers; else how its link stands. */
