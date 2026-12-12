@@ -102,12 +102,16 @@ impl ImportedSpatial {
         input: &super::CreasePatternInput,
         target: super::ImportTarget<'_>,
     ) -> Result<ImportedSpatial, ImportRefusal> {
-        ImportedSpatial::of_read(super::read(input, target)?)
+        ImportedSpatial::of_read(super::read(input, target)?, &|_| false)
     }
 
     /// The 3D back half: the parts read, with their angles, through Edit's
-    /// admission.
-    pub(super) fn of_read(read: Read) -> Result<ImportedSpatial, ImportRefusal> {
+    /// admission, which trusts every vertex `trust` takes by its point in
+    /// the input's coordinates ([`super::Imported::trusting`]).
+    pub(super) fn of_read(
+        read: Read,
+        trust: &dyn Fn(Point) -> bool,
+    ) -> Result<ImportedSpatial, ImportRefusal> {
         let Read {
             placement,
             summary,
@@ -147,7 +151,13 @@ impl ImportedSpatial {
             root: parts.root,
             root_pose: Pose::embed(&parts.root_isometry),
         };
-        let admitted = Admitted::new(parts.clone())
+        let trusted: Vec<Point> = parts
+            .vertices
+            .iter()
+            .copied()
+            .filter(|&v| trust(placement.to_input(v)))
+            .collect();
+        let admitted = Admitted::trusting(parts.clone(), &trusted)
             .map_err(|refusal| not_foldable(refusal, &parts, &placement))?;
         Ok(ImportedSpatial {
             admitted,

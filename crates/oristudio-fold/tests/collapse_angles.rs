@@ -391,16 +391,17 @@ fn collapses_own_check_leaves_a_vertex_an_open_fold_meets_to_the_gate() {
 #[cfg(feature = "kernel")]
 mod in_3d {
     use oristudio_cp::folding3d::Fold3dGivenOrder;
+    use oristudio_fold::collapse::derive;
     use oristudio_fold::complete::CompletionLimits;
     use oristudio_fold::spatial::Pose;
     use oristudio_fold::{
         CollapseHold, CollapseLanded, CollapseNamed, CollapseNewMark, CollapseTo, Collapsing,
-        Direction, Imported, Letter, OrderSource, Ordered3d, SpatialState, State, collapse,
-        spatial_order_witnesses,
+        Direction, ImportRefusal, ImportTarget, Imported, Letter, OrderSource, Ordered3d,
+        SpatialState, State, collapse, spatial_order_witnesses,
     };
 
-    use super::support::{all, fold, precrease, x_eq};
-    use super::{book, letter_at, quartered, square, stretch};
+    use super::support::{NUDGED_AT, all, fold, nudged, precrease, x_eq};
+    use super::{adding, book, letter_at, new_crease, quartered, square, stretch};
 
     /// The book's fold opened to `degrees`, its letter kept.
     fn opened(degrees: f64) -> CollapseNamed {
@@ -665,6 +666,39 @@ mod in_3d {
         assert!(!keeps_its_place(&parent, &state, [0.225, 0.5]));
         // Its step keeps the point, which replays holding the same paper.
         let replayed = replayed(&parent, &named, Some(held), &state);
+        assert_eq!(replayed.parts(), state.parts());
+    }
+
+    #[test]
+    fn a_vertex_off_exact_the_collapse_does_not_touch_is_trusted_and_import_cp_still_refuses_it() {
+        // The parent landed flat with a vertex Edit's flat rules refuse;
+        // the Collapse folds a corner it never touches to 90°.
+        let parent = nudged();
+        let named = adding(vec![new_crease(
+            [0.8, 1.0],
+            [1.0, 0.8],
+            Letter::Valley,
+            Some(90.0),
+        )]);
+        let derived = derive(&parent, &named).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!derived.touches(NUDGED_AT));
+        // Import CP of the same pattern trusts nothing: Edit's gate refuses
+        // the vertex.
+        match Imported::new(&derived.input(), ImportTarget::After(&parent)) {
+            Err(ImportRefusal::NotFoldable3d { points, .. }) => {
+                assert!(
+                    points.iter().any(|p| (p[0] - NUDGED_AT[0]).abs() < 1e-6
+                        && (p[1] - NUDGED_AT[1]).abs() < 1e-6),
+                    "{points:?}"
+                );
+            }
+            other => panic!("{:?}", other.map(|i| i.summary().clone())),
+        }
+        // The Collapse trusts it, as its parent landed it, and lands; its
+        // step replays.
+        let state = landed(&parent, &named, CollapseHold::Root);
+        assert_eq!(state.parts().open.len(), 1);
+        let replayed = replayed(&parent, &named, None, &state);
         assert_eq!(replayed.parts(), state.parts());
     }
 }

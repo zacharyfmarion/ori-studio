@@ -647,7 +647,10 @@ impl Collapsing {
     /// reads Edit's foldability findings on it,
     /// `oristudio_fold::kernel::collapse_flat_findings`). With a crease
     /// folded short of flat it is imported in 3D, through Edit's gate, as
-    /// Import CP imports a pattern with angles ([`Imported::new`]).
+    /// Import CP imports a pattern with angles, but for one thing (plan
+    /// D15): the gate trusts every vertex the Collapse does not touch
+    /// ([`CollapseDerived::touches`]), which its parent landed flat with
+    /// ([`Imported::trusting`]).
     pub fn from_derived(
         parent: &State,
         derived: CollapseDerived,
@@ -655,7 +658,8 @@ impl Collapsing {
     ) -> Result<Collapsing, CollapseError> {
         let input = derived.input();
         check_vertices(parent, &input)?;
-        let mut imported = Imported::new(&input, hold.target(parent))?;
+        let untouched = |p: Point| !derived.touches(p);
+        let mut imported = Imported::trusting(&input, hold.target(parent), &untouched)?;
         let step = parent.step() + 1;
         // A new fold lies along no crease of the parent's, so it is this
         // step's, as a crease it changed is.

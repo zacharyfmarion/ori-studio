@@ -41,7 +41,7 @@ use oristudio_fold::{
     ImportSegment, KernelFrame, Letter, Sheet, StartSide, State, VertexRule,
     collapse_flat_findings, flat_findings,
 };
-use support::{Point, all, fold, imported, x_eq};
+use support::{NUDGE, NUDGED_AT, Point, all, fold, imported, nudged, x_eq};
 
 const C: Point = [0.5, 0.5];
 const M: Letter = Letter::Mountain;
@@ -523,31 +523,8 @@ fn the_findings_are_edits_on_the_same_pattern_drawn_in_the_kernel() {
     assert_eq!(marked, 6);
 }
 
-/// The kink in [`nudged`]'s vertical fold, in sheet units: its top end this
-/// far right of the line through its other two points. Kawasaki's sum at
-/// the vertex is then twice `NUDGE / 0.75` radians, 9.9e-6°: ten times the
-/// 1e-6° Edit's check allows, and under a sixth of the engine's own 1e-6
-/// radians. Phase 0 of the plan found landed vertices of imported designs
-/// off by 5.4e-8° to 1.55e-5°.
-const NUDGE: f64 = 6.5e-8;
-
 /// The vertex where [`nudged`]'s folds cross.
-const P: Point = [0.25, 0.25];
-
-/// The square folded along y = ¼, both halves mountains, and across it at
-/// x = ¼, a valley below and a mountain above, whose top end is nudged
-/// [`NUDGE`] to the right: a vertex an imported design could land with, which
-/// folds flat to the engine and which Edit's check marks (Kawasaki's theorem,
-/// its letters correct).
-fn nudged() -> State {
-    let top = [0.25 + NUDGE, 1.0];
-    imported(&[
-        ([0.0, 0.25], P, ImportKind::Mountain),
-        (P, [1.0, 0.25], ImportKind::Mountain),
-        ([0.25, 0.0], P, ImportKind::Valley),
-        (P, top, ImportKind::Mountain),
-    ])
-}
+const P: Point = NUDGED_AT;
 
 #[test]
 fn edit_marks_a_vertex_of_the_parents_only_where_the_collapse_touches_it() {

@@ -818,10 +818,25 @@ impl Imported {
         input: &CreasePatternInput,
         target: ImportTarget<'_>,
     ) -> Result<Imported, ImportRefusal> {
+        Imported::trusting(input, target, &|_| false)
+    }
+
+    /// [`Imported::new`], where in 3D Edit's gate trusts every vertex of the
+    /// pattern `trust` takes by its point in the input's coordinates
+    /// (`crate::spatial::Admitted::trusting`): Collapse's landing, which
+    /// trusts the vertices it leaves as its parent had them
+    /// (`implementation-plans/fold-collapse-fold-angles.md`, D15). Import CP
+    /// trusts none. A flat pattern is read as [`Imported::new`] reads it:
+    /// Fold's own flat checks hold every vertex of it.
+    pub fn trusting(
+        input: &CreasePatternInput,
+        target: ImportTarget<'_>,
+        trust: &dyn Fn(Point) -> bool,
+    ) -> Result<Imported, ImportRefusal> {
         let read = read(input, target)?;
         #[cfg(feature = "kernel")]
         if !read.open.is_empty() {
-            let spatial = ImportedSpatial::of_read(read)?;
+            let spatial = ImportedSpatial::of_read(read, trust)?;
             let held = match target {
                 ImportTarget::Holding {
                     after,
@@ -830,17 +845,19 @@ impl Imported {
                 _ => None,
             };
             let spatial = match held {
-                Some((after, p)) => ImportedSpatial::new(
-                    input,
-                    ImportTarget::Holding {
+                Some((after, p)) => {
+                    let target = ImportTarget::Holding {
                         after,
                         held: HeldPoint::Sheet(p),
-                    },
-                )?,
+                    };
+                    ImportedSpatial::of_read(self::read(input, target)?, trust)?
+                }
                 None => spatial,
             };
             return Ok(Imported::Spatial(Box::new(spatial)));
         }
+        #[cfg(not(feature = "kernel"))]
+        let _ = trust;
         ImportedPattern::of_read(read).map(|pattern| Imported::Flat(Box::new(pattern)))
     }
 

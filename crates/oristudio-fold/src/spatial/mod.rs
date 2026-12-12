@@ -370,7 +370,20 @@ pub struct Admitted {
 impl Admitted {
     /// Validity 1–4 and the plane views (see the module docs). Faces and
     /// creases are put in id order first.
-    pub fn new(mut parts: SpatialParts) -> Result<Admitted, SpatialRefusal> {
+    pub fn new(parts: SpatialParts) -> Result<Admitted, SpatialRefusal> {
+        Admitted::trusting(parts, &[])
+    }
+
+    /// [`Admitted::new`], Edit's gate trusting the vertices at the sheet
+    /// points `trusted` (`edit::judge`): it leaves out their flat rules, and
+    /// allows the loop their closure residual. Only a Collapse's landing
+    /// trusts any: the vertices it leaves as its parent, which landed flat,
+    /// had them (`implementation-plans/fold-collapse-fold-angles.md`, D15).
+    /// Every later admission of the parts trusts none.
+    pub fn trusting(
+        mut parts: SpatialParts,
+        trusted: &[Point],
+    ) -> Result<Admitted, SpatialRefusal> {
         parts.faces.sort_by_key(|f| f.id);
         parts.creases.sort_by_key(|c| c.id);
 
@@ -391,7 +404,7 @@ impl Admitted {
         }
 
         // 2 and 3. Edit's admission, placement and planes.
-        let judgement = edit::judge(&parts, root)?;
+        let judgement = edit::judge(&parts, root, trusted)?;
         for (edge, k) in open {
             if let [f, g] = topology.crease_faces[k][..]
                 && judgement.plane_of[f] == judgement.plane_of[g]
@@ -403,7 +416,9 @@ impl Admitted {
             }
         }
 
-        // 4. Hinges.
+        // 4. Hinges. A trusted vertex needs no more room here: its folds are
+        // all full, so what its residual turns the paper by is a turn about
+        // its own normal, which tilts no face across a hinge.
         if let Some(refusal) = edit::hinge_mismatch(&parts, &topology, &judgement.poses) {
             return Err(refusal);
         }

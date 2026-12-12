@@ -194,6 +194,31 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
 - **Gate** (D15, `oristudio-cp/src/folding3d/admit.rs`). An option on
   `admit_with` that skips the flat rules at the points a caller trusts. Only
   Collapse's 3D landing passes it; Import CP's call is unchanged.
+  - As built, and where the plan was wrong: skipping the flat rules is not
+    enough. On a disk the loop gap is the product of the vertex holonomies,
+    and a flat vertex off exact has one as large as its Kawasaki error. With
+    the markers build's test vertex (nudged 6.5e-8 of the sheet) and a corner
+    folded to 90°, the gate's flat rules refused at the vertex; with them
+    skipped, it refused `LoopNotClosed`, the gap 1.733e-7 rad against the
+    1e-7 bar. Nudges of 3e-8 and 1.5e-8 refused the same way at the flat
+    rules; unnudged, the gap was 2.4e-16 and it was admitted. So
+    `admit_trusting(segments, face, tolerances, trusted)` also allows the
+    loop gap the residual its vertex cycles measure at the trusted vertices,
+    summed (`LoopGap::vertex_residuals`, new): that much more rotation, and
+    `√2` times that much more offset relative to the span, the most a turn
+    that size moves a point of the paper. The sum is reported as
+    `Fold3dDiagnostics::trusted_residual_radians`. `admit_with` is
+    `admit_trusting` with nothing trusted, so Import CP's gate is unchanged.
+  - Fold's own hinge check (validity 4) needs no slack, contrary to the
+    design: a trusted vertex's folds are all full, so its holonomy turns paper
+    about the vertex's own normal and tilts no face across a hinge. Tried:
+    the test lands with the hinge bar unchanged.
+  - Trust is threaded as a predicate over the input's points
+    (`Imported::trusting`, `Admitted::trusting`, `edit::judge`), and a
+    Collapse trusts every vertex its derived pattern does not touch
+    (`!CollapseDerived::touches`). Only the landing trusts: any later
+    admission of the state (a 3D op after it) trusts nothing, so a 3D step
+    after such a Collapse is refused at the same vertex.
 
 ### Web
 
@@ -282,7 +307,7 @@ Phase 1: engine
 - [x] Hold: pieces and most paper by 3D pose (D7)
 - [ ] Bridge: open, op and replay of a 3D Collapse
 - [ ] Check model: open folds at their magnitude
-- [ ] Gate: flat rules left out at vertices the Collapse doesn't touch (D15); Import CP's gate unchanged
+- [x] Gate: flat rules left out at vertices the Collapse doesn't touch (D15); Import CP's gate unchanged
 - [ ] Tests:
   - a 3D Collapse on a parent with a vertex nudged off exact elsewhere (the
     markers build's test vertex) lands, and an import of the same pattern is

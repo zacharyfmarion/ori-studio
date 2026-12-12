@@ -51,6 +51,32 @@ pub fn imported(lines: &[(Point, Point, ImportKind)]) -> State {
         .unwrap_or_else(|e| panic!("{} {e}", e.code()))
 }
 
+/// The kink in [`nudged`]'s vertical fold, in sheet units: its top end this
+/// far right of the line through its other two points. Kawasaki's sum at
+/// the vertex is then twice `NUDGE / 0.75` radians, 9.9e-6°: ten times the
+/// 1e-6° Edit's check allows, and under a sixth of the engine's own 1e-6
+/// radians. Phase 0 of the Collapse foldability markers plan found landed
+/// vertices of imported designs off by 5.4e-8° to 1.55e-5°.
+pub const NUDGE: f64 = 6.5e-8;
+
+/// The vertex where [`nudged`]'s folds cross.
+pub const NUDGED_AT: Point = [0.25, 0.25];
+
+/// The square folded along y = ¼, both halves mountains, and across it at
+/// x = ¼, a valley below and a mountain above, whose top end is nudged
+/// [`NUDGE`] to the right: a vertex an imported design could land with, which
+/// folds flat to the engine and which Edit's check marks (Kawasaki's theorem,
+/// its letters correct).
+pub fn nudged() -> State {
+    let p = NUDGED_AT;
+    imported(&[
+        ([0.0, 0.25], p, ImportKind::Mountain),
+        (p, [1.0, 0.25], ImportKind::Mountain),
+        ([0.25, 0.0], p, ImportKind::Valley),
+        (p, [0.25 + NUDGE, 1.0], ImportKind::Mountain),
+    ])
+}
+
 /// The vertical line `x = c`.
 pub fn x_eq(c: f64) -> Line {
     Line::new([1.0, 0.0], c).unwrap_or_else(|| unreachable!())
