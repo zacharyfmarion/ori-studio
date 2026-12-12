@@ -134,7 +134,7 @@ describe('useFoldSession', () => {
 
   it('shows an insert as the session publishes it, through the session’s own verbs', async () => {
     // The step on screen is a, and b breaks on top of the crease: the insert fails, and asks
-    // whether to Replace first (D8).
+    // whether to insert anyway, deleting b, first (D9).
     app.session?.dispose();
     const document = sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]);
     runtime = inProcessFoldRuntime(() =>

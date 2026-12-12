@@ -704,7 +704,7 @@ export function useFoldCanvasVerbs(
           // Cancelled, the tool and its preview stay; refused, the preview
           // shows the refusal, as a commit's does; anything else changed
           // nothing, and the session has said so where it was a failure.
-          // An insert answered with Replace added its step (D8).
+          // An insert answered with Insert anyway once it failed added its step (D9).
           if (added.status !== 'added') return;
           // A rebuild puts its step in place of the saved one: counted as no placement.
           const rebuilt = placed.placement === 'replace';
