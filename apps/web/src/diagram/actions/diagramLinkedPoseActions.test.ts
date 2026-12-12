@@ -10,7 +10,13 @@ import {
   layerOrderLabel,
   solutionPlaceLabel,
 } from './diagramLinkedPoseActions';
-import type { DiagramLayerSpread } from '../document/diagramDocument';
+import {
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramCpRender,
+  type DiagramLayerSpread,
+} from '../document/diagramDocument';
+import { storedSimulatedShape } from '../capture/simulatedShape';
+import type { SimulatorShape } from '../../simulator/simulatorShape';
 
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
@@ -504,6 +510,34 @@ describe('the linked pose verbs', () => {
       disabled: true,
       hint: 'Already in its starting pose',
     });
+  });
+
+  it('resets a Simulated step flat at the starting view while a face is pinned or the paper posed', () => {
+    const flat = { mode: 'simulated' as const, foldPercent: 0, view: DEFAULT_SIMULATED_VIEW };
+    const read: SimulatorShape = {
+      sheet: 'sk1:sheet',
+      pins: [],
+      posed: false,
+      state: Float32Array.from([0]),
+    };
+    const shaped = (hand: Partial<SimulatorShape>) => ({
+      ...flat,
+      shape: storedSimulatedShape({ ...read, ...hand }, true),
+    });
+    const reset = (render: DiagramCpRender) =>
+      build({ render }).find((action) => action.id === 'reset')!;
+    expect(isDefaultRender(flat)).toBe(true);
+    // Positions alone, flat and still: nothing the hands did.
+    expect(isDefaultRender(shaped({}))).toBe(true);
+    expect(reset(shaped({})).disabled).toBe(true);
+    expect(isDefaultRender({ ...flat, foldPercent: 40 })).toBe(false);
+    expect(isDefaultRender(shaped({ pins: [[0.5, 0.5, 0]] }))).toBe(false);
+    expect(isDefaultRender(shaped({ posed: true }))).toBe(false);
+    expect(reset(shaped({ pins: [[0.5, 0.5, 0]] })).disabled).toBe(false);
+    // Another build's record, which Pose folds from flat: nothing here to let go of.
+    expect(isDefaultRender({ ...flat, shape: { pins: [[0.5, 0.5]], posed: true, id: 'a' } })).toBe(
+      true
+    );
   });
 });
 
