@@ -215,6 +215,43 @@ fn snaps_to_full(_units: u32) -> bool {
     false
 }
 
+/// The magnitude of a fold `degrees` short of flat, in 1e-7° units, as a
+/// Collapse is given one (`crate::collapse`): rounded as Edit rounds it, and
+/// only when it reads as folded short of flat ([`Reading::Open`]). None for
+/// an angle that is not a number, lies outside 0–180°, or reads as no fold
+/// or a full one.
+pub(crate) fn open_units(degrees: f64) -> Option<u32> {
+    match Reading::of(rounded_units(degrees)?) {
+        Reading::Open(units) => Some(units),
+        Reading::Full | Reading::Flat => None,
+    }
+}
+
+/// Degrees from 1e-7° units: the angle [`open_units`] rounds `degrees` to.
+pub(crate) fn degrees_of_units(units: u32) -> f64 {
+    f64::from(units) / f64::from(UNITS_PER_DEGREE)
+}
+
+/// Edit's unit: 1e-7° (`FoldMagnitude::UNITS_PER_DEGREE`).
+const UNITS_PER_DEGREE: u32 = FULL_UNITS / 180;
+
+/// Degrees in 1e-7° units, rounded as Edit rounds them
+/// (`FoldMagnitude::from_degrees`); none outside 0–180° or not a number.
+#[cfg(feature = "kernel")]
+fn rounded_units(degrees: f64) -> Option<u32> {
+    use oristudio_cp::geometry::FoldMagnitude;
+    FoldMagnitude::from_degrees(degrees)
+        .map(|magnitude| FoldMagnitude::to_transport(Some(magnitude)))
+}
+
+/// Without the kernel there is no Edit to round with: its rounding, as
+/// `FoldMagnitude::from_degrees` writes it.
+#[cfg(not(feature = "kernel"))]
+fn rounded_units(degrees: f64) -> Option<u32> {
+    (degrees.is_finite() && (0.0..=180.0).contains(&degrees))
+        .then(|| (degrees * f64::from(UNITS_PER_DEGREE)).round() as u32)
+}
+
 impl CreasePatternInput {
     /// A state's crease pattern as an import reads it back, in sheet
     /// coordinates: B, M and V as they are, and F remembering X as

@@ -125,6 +125,14 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     engine that doesn't know a key refuses it instead of dropping it.
   - An angle must be finite and strictly between 0 and 180, and never on an
     Auxiliary entry. Anything else is `invalid_input`.
+  - As built: "strictly between" is after rounding to Edit's 1e-7°, and short
+    of Edit's flat snap (1e-6° from 180°), so an angle the import would read
+    as a full fold does not read either. The entries check this as they
+    are read (serde `try_from`), which the bridge turns into `invalid_input`.
+    An entry made in code is checked again by `derive`, which refuses it as
+    `collapse_angle_invalid { list, index }`; only Rust callers can meet
+    that code. Stored angles are written back as Edit's unit gives them, so
+    two spellings of one angle store one.
 - **Merging** (`canonical`). A crease's `What` becomes its letter and its
   magnitude in units. Pieces at different angles never merge, and two
   overlapping entries at different angles are named twice.
@@ -246,7 +254,7 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
 ## Checklist
 
 Phase 1: engine
-- [ ] Entries: `angle`, `deny_unknown_fields`, validation
+- [x] Entries: `angle`, `deny_unknown_fields`, validation
 - [ ] Merge by letter and angle; overlapping entries at different angles are named twice
 - [ ] Derive `ImportKind::Folded`; Collapse's own check skips 3D vertices
 - [ ] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`

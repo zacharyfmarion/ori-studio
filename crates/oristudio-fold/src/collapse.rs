@@ -11,6 +11,14 @@
 //!   of the face graph or a crease mark beside it.
 //! - **new creases**: folds the parent does not have, each with its letter
 //!   from the sheet's front ([`CollapseNewCrease`]).
+//!
+//! A mountain or valley of either list may fold short of flat: its `angle`,
+//! in degrees (`implementation-plans/fold-collapse-fold-angles.md`, D5). One
+//! with none folds flat, as every step before angles did, and is spelled as
+//! one was. An angle must round, in Edit's 1e-7° unit, to strictly between
+//! 0° and 180°, short of what Edit's flat snap reads as a full fold, and a
+//! crease left open takes none: anything else does not read, and an entry
+//! made in code with one is refused (`collapse_angle_invalid`).
 //! - **new marks**: flat lines the parent does not have, each with the
 //!   letter it remembers, as a precrease's does ([`CollapseNewMark`]).
 //!
@@ -46,7 +54,8 @@
 //! chosen, by witnesses ([`WitnessOrder`], the step's `orderJson`): every
 //! replay derives the pattern from the parent again, so an earlier step that
 //! changes is followed rather than overwritten. Each list is stored merged
-//! where one entry continues another with its letter, in a fixed order.
+//! where one entry continues another with its letter and angle, in a fixed
+//! order, every angle as Edit's unit gives it back.
 //!
 //! - **Naming a crease.** A stored stretch names the parts of the parent's
 //!   creases and crease marks that lie along it; it must be covered, end to
@@ -114,7 +123,7 @@ use crate::crease_marks::CreaseMark;
 use crate::import::hold::{HeldPieces, held_pieces};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
-    ImportTarget, ImportedPattern,
+    ImportTarget, ImportedPattern, degrees_of_units, open_units,
 };
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
@@ -144,22 +153,105 @@ impl CollapseTo {
 }
 
 /// One stretch of the parent's creases and what it becomes: `a` and `b` in
-/// sheet coordinates (see the module docs).
+/// sheet coordinates (see the module docs), and how far a mountain or valley
+/// folds when short of flat.
+///
+/// Read with its angle checked ([`angle_is_valid`]): an angle that is not
+/// one a Collapse takes, an angle on `open`, or a key it does not know is
+/// the caller's mistake, and the entry does not read.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "CreaseEntry")]
 pub struct CollapseCrease {
     pub a: Point,
     pub b: Point,
     pub to: CollapseTo,
+    /// Degrees, in Edit's 1e-7° unit, strictly between 0° and 180°, for a
+    /// fold short of flat (`implementation-plans/fold-collapse-fold-angles.md`,
+    /// D5); none folds flat, as every step before angles did. Written only
+    /// when some, so an entry with none keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<f64>,
 }
 
-/// A new fold a Collapse adds: `a` and `b` in sheet coordinates, and its
-/// letter from the sheet's front.
+/// A new fold a Collapse adds: `a` and `b` in sheet coordinates, its letter
+/// from the sheet's front, and how far it folds when short of flat, as
+/// [`CollapseCrease::angle`]. Read with its angle checked, as a crease is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "NewCreaseEntry")]
 pub struct CollapseNewCrease {
     pub a: Point,
     pub b: Point,
     pub to: Letter,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<f64>,
+}
+
+/// [`CollapseCrease`] as it is spelled, before its angle is checked.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreaseEntry {
+    a: Point,
+    b: Point,
+    to: CollapseTo,
+    #[serde(default)]
+    angle: Option<f64>,
+}
+
+impl TryFrom<CreaseEntry> for CollapseCrease {
+    type Error = String;
+
+    fn try_from(entry: CreaseEntry) -> Result<CollapseCrease, String> {
+        let crease = CollapseCrease {
+            a: entry.a,
+            b: entry.b,
+            to: entry.to,
+            angle: entry.angle,
+        };
+        if crease.to == CollapseTo::Open && crease.angle.is_some() {
+            return Err("a crease left open takes no angle".to_string());
+        }
+        angle_is_valid(crease.angle)
+            .then_some(crease)
+            .ok_or_else(angle_message)
+    }
+}
+
+/// [`CollapseNewCrease`] as it is spelled, before its angle is checked.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewCreaseEntry {
+    a: Point,
+    b: Point,
+    to: Letter,
+    #[serde(default)]
+    angle: Option<f64>,
+}
+
+impl TryFrom<NewCreaseEntry> for CollapseNewCrease {
+    type Error = String;
+
+    fn try_from(entry: NewCreaseEntry) -> Result<CollapseNewCrease, String> {
+        let crease = CollapseNewCrease {
+            a: entry.a,
+            b: entry.b,
+            to: entry.to,
+            angle: entry.angle,
+        };
+        angle_is_valid(crease.angle)
+            .then_some(crease)
+            .ok_or_else(angle_message)
+    }
+}
+
+/// Whether an entry's angle is one a Collapse takes: none, or a number of
+/// degrees that rounds, in Edit's 1e-7° unit, to strictly between 0° and
+/// 180°, short of what Edit's flat snap reads as a full fold.
+fn angle_is_valid(angle: Option<f64>) -> bool {
+    angle.is_none_or(|degrees| open_units(degrees).is_some())
+}
+
+fn angle_message() -> String {
+    "an angle is a number of degrees strictly between 0 and 180, short of flat".to_string()
 }
 
 /// A new flat line a Collapse adds: `a` and `b` in sheet coordinates, and
@@ -233,6 +325,14 @@ pub enum CollapseRefusal {
     #[serde(rename = "collapse_not_finite")]
     #[error("{list:?} entry {index} has a coordinate that is not finite")]
     NotFinite { list: CollapseList, index: usize },
+    /// An entry's angle is not one a Collapse takes ([`CollapseCrease::angle`]):
+    /// not strictly between 0° and 180° once rounded to Edit's unit, read as
+    /// flat by Edit's flat snap, or given to a crease left open. Only an
+    /// entry made in code meets this; the bridge's reading refuses such an
+    /// entry as the caller's mistake. By its place as given.
+    #[serde(rename = "collapse_angle_invalid")]
+    #[error("{list:?} entry {index} has an angle a collapse does not take")]
+    AngleInvalid { list: CollapseList, index: usize },
     /// A stretch that is not the parent's creases end to end: a gap, or an
     /// end inside a crease. `point` is where.
     #[serde(rename = "collapse_crease_missing")]
@@ -269,6 +369,7 @@ impl CollapseRefusal {
         match self {
             CollapseRefusal::Empty => "collapse_empty",
             CollapseRefusal::NotFinite { .. } => "collapse_not_finite",
+            CollapseRefusal::AngleInvalid { .. } => "collapse_angle_invalid",
             CollapseRefusal::CreaseMissing { .. } => "collapse_crease_missing",
             CollapseRefusal::CreaseTwice { .. } => "collapse_crease_twice",
             CollapseRefusal::NotFlatAtVertex { .. } => "collapse_not_flat_at_vertex",
@@ -432,6 +533,8 @@ pub fn derive(parent: &State, named: &CollapseNamed) -> Result<CollapseDerived, 
     not_finite(&named.creases, CollapseList::Creases)?;
     not_finite(&named.new_creases, CollapseList::NewCreases)?;
     not_finite(&named.new_marks, CollapseList::NewMarks)?;
+    angle_invalid(&named.creases, CollapseList::Creases)?;
+    angle_invalid(&named.new_creases, CollapseList::NewCreases)?;
     let stored = CollapseNamed {
         creases: canonical(&named.creases),
         new_creases: canonical(&named.new_creases),
@@ -607,37 +710,75 @@ pub fn collapse(
 // The stretches
 
 /// An entry of one of a Collapse's lists: a stretch of the sheet, and what
-/// it is.
+/// it is — for a fold, its letter and how far it folds.
 trait Entry: Copy {
     type What: Copy + PartialEq;
     fn ends(&self) -> [Point; 2];
     fn what(&self) -> Self::What;
     fn with_ends(&self, a: Point, b: Point) -> Self;
+    /// Whether its angle is one it takes ([`angle_is_valid`]).
+    fn angle_ok(&self) -> bool {
+        true
+    }
+    /// The entry with its angle as Edit's unit gives it back: what a step
+    /// stores, so two spellings of one angle store one.
+    fn canonical_angle(&self) -> Self {
+        *self
+    }
+}
+
+/// An angle as Edit's unit gives it back ([`open_units`]): the degrees of its
+/// magnitude. One that is not an angle a Collapse takes is left as given.
+fn canonical_degrees(angle: Option<f64>) -> Option<f64> {
+    angle.map(|degrees| open_units(degrees).map_or(degrees, degrees_of_units))
+}
+
+/// An angle's magnitude in 1e-7° units: none folds flat.
+fn units(angle: Option<f64>) -> Option<u32> {
+    angle.and_then(open_units)
 }
 
 impl Entry for CollapseCrease {
-    type What = CollapseTo;
+    type What = (CollapseTo, Option<u32>);
     fn ends(&self) -> [Point; 2] {
         [self.a, self.b]
     }
-    fn what(&self) -> CollapseTo {
-        self.to
+    fn what(&self) -> (CollapseTo, Option<u32>) {
+        (self.to, units(self.angle))
     }
     fn with_ends(&self, a: Point, b: Point) -> CollapseCrease {
         CollapseCrease { a, b, ..*self }
     }
+    fn angle_ok(&self) -> bool {
+        !(self.to == CollapseTo::Open && self.angle.is_some()) && angle_is_valid(self.angle)
+    }
+    fn canonical_angle(&self) -> CollapseCrease {
+        CollapseCrease {
+            angle: canonical_degrees(self.angle),
+            ..*self
+        }
+    }
 }
 
 impl Entry for CollapseNewCrease {
-    type What = Letter;
+    type What = (Letter, Option<u32>);
     fn ends(&self) -> [Point; 2] {
         [self.a, self.b]
     }
-    fn what(&self) -> Letter {
-        self.to
+    fn what(&self) -> (Letter, Option<u32>) {
+        (self.to, units(self.angle))
     }
     fn with_ends(&self, a: Point, b: Point) -> CollapseNewCrease {
         CollapseNewCrease { a, b, ..*self }
+    }
+    fn angle_ok(&self) -> bool {
+        angle_is_valid(self.angle)
+    }
+    fn canonical_angle(&self) -> CollapseNewCrease {
+        CollapseNewCrease {
+            angle: canonical_degrees(self.angle),
+            ..*self
+        }
     }
 }
 
@@ -662,6 +803,15 @@ fn not_finite<E: Entry>(entries: &[E], list: CollapseList) -> Result<(), Collaps
         .position(|e| e.ends().iter().flatten().any(|v| !v.is_finite()))
     {
         Some(index) => Err(CollapseRefusal::NotFinite { list, index }),
+        None => Ok(()),
+    }
+}
+
+/// Refuse the first entry of `list` with an angle it does not take, by its
+/// place as given.
+fn angle_invalid<E: Entry>(entries: &[E], list: CollapseList) -> Result<(), CollapseRefusal> {
+    match entries.iter().position(|e| !e.angle_ok()) {
+        Some(index) => Err(CollapseRefusal::AngleInvalid { list, index }),
         None => Ok(()),
     }
 }
@@ -706,15 +856,19 @@ impl Along {
 }
 
 /// The entries merged where one continues another along one line with the
-/// same letter, each running from its lower end, sorted: one order for one
-/// set of picks, whatever order they were picked in.
+/// same letter and angle, each running from its lower end with its angle as
+/// Edit's unit gives it back, sorted: one order for one set of picks,
+/// whatever order they were picked in.
 fn canonical<E: Entry>(entries: &[E]) -> Vec<E> {
     let lower = |e: &E| {
         let [a, b] = e.ends();
         let swap = a[0] > b[0] + TOL || ((a[0] - b[0]).abs() <= TOL && a[1] > b[1]);
         if swap { e.with_ends(b, a) } else { *e }
     };
-    let mut out: Vec<E> = entries.iter().map(lower).collect();
+    let mut out: Vec<E> = entries
+        .iter()
+        .map(|e| lower(&e.canonical_angle()))
+        .collect();
     let mut merged = true;
     while merged {
         merged = false;

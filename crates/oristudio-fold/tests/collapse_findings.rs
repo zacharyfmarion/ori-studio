@@ -105,11 +105,21 @@ fn precreased() -> State {
 }
 
 fn stretch(a: Point, b: Point, to: CollapseTo) -> CollapseCrease {
-    CollapseCrease { a, b, to }
+    CollapseCrease {
+        a,
+        b,
+        to,
+        angle: None,
+    }
 }
 
 fn new_crease(a: Point, b: Point, to: Letter) -> CollapseNewCrease {
-    CollapseNewCrease { a, b, to }
+    CollapseNewCrease {
+        a,
+        b,
+        to,
+        angle: None,
+    }
 }
 
 /// A Collapse that changes none of the parent's creases and folds these.

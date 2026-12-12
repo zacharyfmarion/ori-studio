@@ -125,7 +125,12 @@ fn precreased(bridge: &mut Bridge) -> u32 {
 const C: [f64; 2] = [0.5, 0.5];
 
 fn stretch(b: [f64; 2], to: CollapseTo) -> CollapseCrease {
-    CollapseCrease { a: C, b, to }
+    CollapseCrease {
+        a: C,
+        b,
+        to,
+        angle: None,
+    }
 }
 
 /// Every diagonal half a mountain, three midline halves valleys, the left
@@ -299,11 +304,13 @@ fn letters_that_do_not_fold_flat_are_refused_at_their_vertex_and_marked_as_edit_
             a: [0.0, 0.0],
             b: [1.0, 1.0],
             to: m,
+            angle: None,
         },
         CollapseCrease {
             a: [1.0, 0.0],
             b: [0.0, 1.0],
             to: m,
+            angle: None,
         },
     ]);
     let body = refusal(&bridge, parent, &diagonals);
@@ -483,16 +490,19 @@ fn edit_marks_never_refuse_a_collapse_and_mark_only_the_vertices_it_touches() {
             a: [0.0, 0.25],
             b: [1.0, 0.25],
             to: v,
+            angle: None,
         },
         CollapseCrease {
             a: [0.25, 0.0],
             b: NUDGED_AT,
             to: m,
+            angle: None,
         },
         CollapseCrease {
             a: NUDGED_AT,
             b: [0.25 + NUDGE, 1.0],
             to: v,
+            angle: None,
         },
     ]);
     {

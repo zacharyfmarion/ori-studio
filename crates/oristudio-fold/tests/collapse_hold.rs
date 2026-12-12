@@ -80,11 +80,13 @@ fn pleat() -> CollapseNamed {
             a: [0.4, 0.0],
             b: [0.4, 1.0],
             to: CollapseTo::Valley,
+            angle: None,
         },
         CollapseCrease {
             a: [0.6, 0.0],
             b: [0.6, 1.0],
             to: CollapseTo::Mountain,
+            angle: None,
         },
     ])
 }
@@ -175,11 +177,13 @@ fn equal_pieces_hold_the_lowest_on_the_display() {
             a: [0.0, 0.4],
             b: [1.0, 0.4],
             to: CollapseTo::Valley,
+            angle: None,
         },
         CollapseCrease {
             a: [0.0, 0.6],
             b: [1.0, 0.6],
             to: CollapseTo::Mountain,
+            angle: None,
         },
     ]);
     let (collapsing, state) = landed(&parent, &named, CollapseHold::MostPaper);
@@ -196,6 +200,7 @@ fn equal_pieces_hold_the_roots() {
         a: [0.5, 0.0],
         b: [0.5, 1.0],
         to: CollapseTo::Valley,
+        angle: None,
     }]);
     let (_, by_root) = landed(&parent, &named, CollapseHold::Root);
     let (collapsing, state) = landed(&parent, &named, CollapseHold::MostPaper);
@@ -214,6 +219,7 @@ fn a_point_holds_its_paper_where_a_folded_parent_has_it() {
         a: [0.5, 0.0],
         b: [0.5, 1.0],
         to: CollapseTo::Open,
+        angle: None,
     }]);
     let right = [[0.75, 0.5], [0.9, 0.2]];
     let left = [[0.25, 0.5], [0.1, 0.9]];

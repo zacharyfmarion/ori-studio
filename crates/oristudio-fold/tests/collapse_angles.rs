@@ -1,0 +1,229 @@
+//! Collapse with fold angles (`implementation-plans/fold-collapse-fold-angles.md`):
+//! a crease of a Collapse, one the parent has or a new one, folded short of
+//! flat.
+//!
+//! What holds:
+//!
+//! - **Entries** (D5). `angle` is degrees, stored in Edit's 1e-7° unit, only
+//!   for a mountain or valley short of flat: an entry with none is spelled
+//!   byte for byte as before. An angle that is not a number, rounds to 0° or
+//!   180°, lies outside them, reads as flat by Edit's flat snap, or is given
+//!   to a crease left open does not read, and a key an entry does not know
+//!   does not either; an entry made in code with such an angle is refused
+//!   (`collapse_angle_invalid`).
+//! - **Merging.** Entries merge where one continues another at the same
+//!   letter and angle, never across angles; two new folds along one line at
+//!   different angles name it twice.
+
+mod support;
+
+use oristudio_fold::collapse::derive;
+use oristudio_fold::{
+    CollapseCrease, CollapseList, CollapseNamed, CollapseNewCrease, CollapseRefusal, CollapseTo,
+    Direction, Letter, Sheet, StartSide, State,
+};
+use serde_json::json;
+use support::{Point, all, fold, x_eq};
+
+const M: Letter = Letter::Mountain;
+const V: Letter = Letter::Valley;
+
+fn square() -> State {
+    State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The square folded in half, its right half over its left along x = ½.
+fn book() -> State {
+    fold(&square(), &all(x_eq(0.5), [0.9, 0.5], Direction::Valley)).state
+}
+
+fn stretch(a: Point, b: Point, to: CollapseTo, angle: Option<f64>) -> CollapseCrease {
+    CollapseCrease { a, b, to, angle }
+}
+
+fn new_crease(a: Point, b: Point, to: Letter, angle: Option<f64>) -> CollapseNewCrease {
+    CollapseNewCrease { a, b, to, angle }
+}
+
+fn adding(new_creases: Vec<CollapseNewCrease>) -> CollapseNamed {
+    CollapseNamed {
+        new_creases,
+        ..CollapseNamed::default()
+    }
+}
+
+/// How the bridge's request reads an entry: through serde.
+fn read_crease(value: serde_json::Value) -> Result<CollapseCrease, String> {
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+fn read_new_crease(value: serde_json::Value) -> Result<CollapseNewCrease, String> {
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+#[test]
+fn an_entry_with_no_angle_is_spelled_as_before() {
+    let crease = stretch([0.0, 0.0], [1.0, 1.0], CollapseTo::Mountain, None);
+    assert_eq!(
+        serde_json::to_string(&crease).unwrap_or_default(),
+        r#"{"a":[0.0,0.0],"b":[1.0,1.0],"to":"mountain"}"#
+    );
+    let new = new_crease([0.0, 0.5], [1.0, 0.5], V, None);
+    assert_eq!(
+        serde_json::to_string(&new).unwrap_or_default(),
+        r#"{"a":[0.0,0.5],"b":[1.0,0.5],"to":"valley"}"#
+    );
+    // And reads back as it was written.
+    assert_eq!(
+        read_crease(json!({ "a": [0.0, 0.0], "b": [1.0, 1.0], "to": "mountain" })),
+        Ok(crease)
+    );
+}
+
+#[test]
+fn an_angle_short_of_flat_reads_and_is_written() {
+    let crease =
+        read_crease(json!({ "a": [0.0, 0.0], "b": [1.0, 1.0], "to": "valley", "angle": 90 }))
+            .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(crease.angle, Some(90.0));
+    assert_eq!(
+        serde_json::to_string(&crease).unwrap_or_default(),
+        r#"{"a":[0.0,0.0],"b":[1.0,1.0],"to":"valley","angle":90.0}"#
+    );
+    let new = read_new_crease(
+        json!({ "a": [0.0, 0.5], "b": [1.0, 0.5], "to": "mountain", "angle": 0.5 }),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(new.angle, Some(0.5));
+}
+
+#[test]
+fn an_angle_a_collapse_does_not_take_does_not_read() {
+    let entry = |to: &str, angle: serde_json::Value| json!({ "a": [0.0, 0.0], "b": [1.0, 1.0], "to": to, "angle": angle });
+    // No fold, a full fold, past either, a hair from either once rounded to
+    // Edit's unit, and, with the kernel, what Edit's flat snap reads as a
+    // full fold (1e-6°): without it there is no Edit to snap with.
+    let mut refused = vec![
+        json!(0),
+        json!(180),
+        json!(-1),
+        json!(180.5),
+        json!(0.00000004),
+        json!(179.99999996),
+        json!("90"),
+    ];
+    if cfg!(feature = "kernel") {
+        refused.push(json!(179.9999995));
+    }
+    for angle in refused {
+        assert!(
+            read_crease(entry("valley", angle.clone())).is_err(),
+            "{angle}"
+        );
+        let new = json!({ "a": [0.0, 0.5], "b": [1.0, 0.5], "to": "valley", "angle": angle });
+        assert!(read_new_crease(new).is_err(), "{angle}");
+    }
+    // A crease left open folds nothing, so it takes no angle.
+    assert!(read_crease(entry("open", json!(90))).is_err());
+    // Just past Edit's flat snap is short of flat.
+    assert!(read_crease(entry("valley", json!(179.999998))).is_ok());
+    // A key an entry does not know.
+    let unknown = json!({ "a": [0.0, 0.0], "b": [1.0, 1.0], "to": "valley", "angel": 90 });
+    assert!(read_crease(unknown).is_err());
+    let unknown = json!({ "a": [0.0, 0.5], "b": [1.0, 0.5], "to": "valley", "spatial": true });
+    assert!(read_new_crease(unknown).is_err());
+}
+
+#[test]
+fn an_entry_made_in_code_with_an_angle_it_does_not_take_is_refused() {
+    let parent = book();
+    let fold_line = |to: CollapseTo, angle: f64| {
+        CollapseNamed::existing(&[stretch([0.5, 0.0], [0.5, 1.0], to, Some(angle))])
+    };
+    for angle in [0.0, 180.0, -10.0, 200.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            derive(&parent, &fold_line(CollapseTo::Valley, angle)),
+            Err(CollapseRefusal::AngleInvalid {
+                list: CollapseList::Creases,
+                index: 0,
+            }),
+            "{angle}"
+        );
+    }
+    assert_eq!(
+        derive(&parent, &fold_line(CollapseTo::Open, 90.0)),
+        Err(CollapseRefusal::AngleInvalid {
+            list: CollapseList::Creases,
+            index: 0,
+        })
+    );
+    let named = adding(vec![
+        new_crease([0.0, 0.25], [1.0, 0.25], V, Some(45.0)),
+        new_crease([0.0, 0.75], [1.0, 0.75], V, Some(180.0)),
+    ]);
+    assert_eq!(
+        derive(&parent, &named),
+        Err(CollapseRefusal::AngleInvalid {
+            list: CollapseList::NewCreases,
+            index: 1,
+        })
+    );
+    assert_eq!(
+        CollapseRefusal::AngleInvalid {
+            list: CollapseList::NewCreases,
+            index: 1,
+        }
+        .code(),
+        "collapse_angle_invalid"
+    );
+}
+
+#[test]
+fn entries_merge_at_one_angle_and_never_across_angles() {
+    let parent = book();
+    let derived = |new_creases| derive(&parent, &adding(new_creases));
+    // Two halves of one line at one angle merge into one entry, its angle as
+    // Edit's unit gives it back.
+    let merged = derived(vec![
+        new_crease([0.0, 0.25], [0.5, 0.25], M, Some(90.000_000_04)),
+        new_crease([0.5, 0.25], [1.0, 0.25], M, Some(90.0)),
+    ])
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        merged.named().new_creases,
+        vec![new_crease([0.0, 0.25], [1.0, 0.25], M, Some(90.0))]
+    );
+    // At two angles, they stay two.
+    let apart = derived(vec![
+        new_crease([0.5, 0.25], [1.0, 0.25], M, Some(90.0)),
+        new_crease([0.0, 0.25], [0.5, 0.25], M, Some(45.0)),
+    ])
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        apart.named().new_creases,
+        vec![
+            new_crease([0.0, 0.25], [0.5, 0.25], M, Some(45.0)),
+            new_crease([0.5, 0.25], [1.0, 0.25], M, Some(90.0)),
+        ]
+    );
+    // Flat and short of flat are two angles too.
+    let apart = derived(vec![
+        new_crease([0.0, 0.25], [0.5, 0.25], M, None),
+        new_crease([0.5, 0.25], [1.0, 0.25], M, Some(90.0)),
+    ])
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(apart.named().new_creases.len(), 2);
+    // Overlapping at two angles names one line twice.
+    assert_eq!(
+        derived(vec![
+            new_crease([0.0, 0.25], [0.6, 0.25], M, Some(90.0)),
+            new_crease([0.4, 0.25], [1.0, 0.25], M, Some(45.0)),
+        ])
+        .map(|d| d.named().clone()),
+        Err(CollapseRefusal::CreaseTwice {
+            list: CollapseList::NewCreases,
+            index: 1,
+            point: [0.5, 0.25],
+        })
+    );
+}

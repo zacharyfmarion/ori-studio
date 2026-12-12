@@ -92,11 +92,21 @@ fn limits() -> CompletionLimits {
 }
 
 fn stretch(a: Point, b: Point, to: CollapseTo) -> CollapseCrease {
-    CollapseCrease { a, b, to }
+    CollapseCrease {
+        a,
+        b,
+        to,
+        angle: None,
+    }
 }
 
 fn new_crease(a: Point, b: Point, to: Letter) -> CollapseNewCrease {
-    CollapseNewCrease { a, b, to }
+    CollapseNewCrease {
+        a,
+        b,
+        to,
+        angle: None,
+    }
 }
 
 fn new_mark(a: Point, b: Point, letter: Letter) -> CollapseNewMark {
