@@ -4040,14 +4040,13 @@
         "trigger": "Herramientas"
       },
       "pin": {
-        "box": "Arrastre un recuadro para fijar las caras que contiene, o haga clic en una cara.",
+        "box": "Arrastre un recuadro para fijar las caras que contiene.",
+        "click": "Haga clic en una cara para fijarla o soltarla.",
         "description": "Mantiene caras en su sitio mientras el resto del papel se pliega.",
         "label": "Fijar",
         "orbitApple": "Arrastrar con Cmd gira el modelo.",
         "orbitMiddle": "Arrastre con el botón central para girar el modelo.",
-        "shift": "Arrastrar con Mayús añade a las fijaciones. Mayús+clic fija o suelta una cara.",
         "throughLayers": "Seleccionar a través de todas las capas",
-        "touchBox": "Arrastre un recuadro para fijar las caras que contiene.",
         "touchOrbit": "Cambie a Órbita para girar el modelo.",
         "touchTap": "Toque una cara para fijarla o soltarla."
       },
@@ -4056,7 +4055,10 @@
         "count_one": "1 cara fijada",
         "count_many": "{{count}} caras fijadas",
         "count_other": "{{count}} caras fijadas",
-        "title": "Fijaciones"
+        "face": "Cara {{number}}",
+        "list": "Caras fijadas",
+        "title": "Fijaciones",
+        "unpin": "Soltar la cara {{number}}"
       },
       "pose": {
         "meta": "Mantenida",

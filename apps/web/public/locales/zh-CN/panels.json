@@ -3348,21 +3348,23 @@
         "trigger": "工具"
       },
       "pin": {
-        "box": "拖出方框以固定其中的面，或点击单个面。",
+        "box": "拖出方框以固定其中的面。",
+        "click": "点击面以固定或取消固定。",
         "description": "在纸张其余部分折叠时，将面固定在原位。",
         "label": "固定",
         "orbitApple": "按住 Cmd 拖动以转动模型。",
         "orbitMiddle": "用鼠标中键拖动以转动模型。",
-        "shift": "按住 Shift 拖动可添加固定。按住 Shift 点击可固定或取消固定单个面。",
         "throughLayers": "穿透所有层选择",
-        "touchBox": "拖出方框以固定其中的面。",
         "touchOrbit": "切换到环绕以转动模型。",
         "touchTap": "点按面以固定或取消固定。"
       },
       "pins": {
         "clear": "清除固定",
         "count_other": "已固定 {{count}} 个面",
-        "title": "固定"
+        "face": "面 {{number}}",
+        "list": "已固定的面",
+        "title": "固定",
+        "unpin": "取消固定面 {{number}}"
       },
       "pose": {
         "meta": "已保持形状",

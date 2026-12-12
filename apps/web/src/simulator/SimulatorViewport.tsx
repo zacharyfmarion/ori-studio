@@ -828,12 +828,11 @@ export function SimulatorViewport({
   /** A pointer sample in canvas CSS pixels, against the box the press measured. */
   const sampleOf = (
     kind: SimulatorPointerInput['kind'],
-    event: { clientX: number; clientY: number; shiftKey: boolean },
+    event: { clientX: number; clientY: number },
     drag: ToolDrag
   ): SimulatorPointerInput => ({
     kind,
     point: { x: event.clientX - drag.box.left, y: event.clientY - drag.box.top },
-    shift: event.shiftKey,
     touch: drag.touch,
   });
 
@@ -885,12 +884,7 @@ export function SimulatorViewport({
     releaseCapture(drag.pointerId);
     // Said to the tool: a pull has to put the paper back.
     deliver(
-      drag.engine.reduce(drag.state, {
-        kind: 'cancel',
-        point: { x: 0, y: 0 },
-        shift: false,
-        touch: drag.touch,
-      }),
+      drag.engine.reduce(drag.state, { kind: 'cancel', point: { x: 0, y: 0 }, touch: drag.touch }),
       drag
     );
     showMarquee(null);

@@ -28,7 +28,7 @@ const t = ((_key: string, a?: unknown, b?: unknown) => {
 function view(extra: Partial<SimulatorToolsView> = {}): SimulatorToolsView {
   return {
     activeToolId: 'orbit',
-    pinnedCount: 0,
+    pinned: [],
     options: DEFAULT_SIMULATOR_TOOL_OPTIONS,
     notices: [],
     posed: false,
@@ -37,7 +37,14 @@ function view(extra: Partial<SimulatorToolsView> = {}): SimulatorToolsView {
 }
 
 function verbs(): SimulatorToolVerbs {
-  return { selectTool: vi.fn(), clearPins: vi.fn(), setOption: vi.fn(), springBack: vi.fn() };
+  return {
+    selectTool: vi.fn(),
+    clearPins: vi.fn(),
+    removePin: vi.fn(),
+    emphasizePin: vi.fn(),
+    setOption: vi.fn(),
+    springBack: vi.fn(),
+  };
 }
 
 const MAC: SimulatorToolHost = { apple: true, coarse: false };
@@ -73,9 +80,9 @@ describe('simulatorToolButtons', () => {
       simulatorToolButtons(t, view(extra), verbs(), 'picker').find((button) => button.id === 'pin')
         ?.badge;
 
-    expect(badge({ pinnedCount: 3 })).toBe(true);
-    expect(badge({ pinnedCount: 3, activeToolId: 'pin' })).toBe(false);
-    expect(badge({ pinnedCount: 0 })).toBe(false);
+    expect(badge({ pinned: [0, 4, 9] })).toBe(true);
+    expect(badge({ pinned: [0, 4, 9], activeToolId: 'pin' })).toBe(false);
+    expect(badge({ pinned: [] })).toBe(false);
   });
 
   it('marks Pull while the paper holds a pose and another tool is in hand', () => {
@@ -96,7 +103,7 @@ describe('simulatorToolWindow', () => {
 
   it('shows the pins under Orbit, with Clear', () => {
     const bound = verbs();
-    const window = simulatorToolWindow(t, view({ pinnedCount: 3 }), bound, MAC);
+    const window = simulatorToolWindow(t, view({ pinned: [0, 4, 9] }), bound, MAC);
 
     expect(window).toMatchObject({
       kind: 'pins',
@@ -104,10 +111,29 @@ describe('simulatorToolWindow', () => {
       meta: '3 faces pinned',
       instructions: [],
       toggles: [],
-      pins: { clearLabel: 'Clear pins' },
+      pins: { listLabel: 'Pinned faces', clearLabel: 'Clear pins' },
     });
     window?.pins?.clear();
     expect(bound.clearPins).toHaveBeenCalledWith('tool-window');
+  });
+
+  it('lists each pin as a row, numbered from 1, that unpins and points at its own face', () => {
+    const bound = verbs();
+    const rows = simulatorToolWindow(t, view({ pinned: [0, 4, 9] }), bound, MAC)?.pins?.rows;
+
+    expect(rows?.map((row) => [row.face, row.label, row.removeLabel])).toEqual([
+      [0, 'Face 1', 'Unpin face 1'],
+      [4, 'Face 5', 'Unpin face 5'],
+      [9, 'Face 10', 'Unpin face 10'],
+    ]);
+    rows?.[1].remove();
+    expect(bound.removePin).toHaveBeenCalledWith(4);
+    rows?.[2].emphasize(true);
+    rows?.[2].emphasize(false);
+    expect(vi.mocked(bound.emphasizePin).mock.calls).toEqual([
+      [9, true],
+      [9, false],
+    ]);
   });
 
   it('keeps a notice on screen under Orbit even once the pins are gone', () => {
@@ -130,9 +156,10 @@ describe('simulatorToolWindow', () => {
     empty?.toggles[0].set(false);
     expect(bound.setOption).toHaveBeenCalledWith('pinThroughLayers', false, 'tool-window');
 
-    const one = simulatorToolWindow(t, view({ activeToolId: 'pin', pinnedCount: 1 }), bound, MAC);
+    const one = simulatorToolWindow(t, view({ activeToolId: 'pin', pinned: [6] }), bound, MAC);
     expect(one?.meta).toBe('1 face pinned');
     expect(one?.pins?.clearLabel).toBe('Clear pins');
+    expect(one?.pins?.rows.map((row) => row.label)).toEqual(['Face 7']);
   });
 
   it('says how to turn the model in the terms this device has', () => {
@@ -167,7 +194,7 @@ describe('the Pull tool’s window', () => {
 
   it('says how to pull, keep and put it back, in this device’s terms', () => {
     const instructions = (host: SimulatorToolHost) =>
-      simulatorToolWindow(t, view({ activeToolId: 'pull', pinnedCount: 2 }), verbs(), host)
+      simulatorToolWindow(t, view({ activeToolId: 'pull', pinned: [1, 2] }), verbs(), host)
         ?.instructions;
 
     expect(instructions(MAC)).toEqual([
@@ -184,7 +211,7 @@ describe('the Pull tool’s window', () => {
     const bound = verbs();
     const pulling = simulatorToolWindow(
       t,
-      view({ activeToolId: 'pull', pinnedCount: 1, posed: true }),
+      view({ activeToolId: 'pull', pinned: [1], posed: true }),
       bound,
       MAC
     );
@@ -209,8 +236,8 @@ describe('the Pull tool’s window', () => {
 describe('simulatorToolMenuVerbs', () => {
   it('offers Clear only while there are pins, and Spring back only while posed', () => {
     expect(simulatorToolMenuVerbs(view())).toEqual([]);
-    expect(simulatorToolMenuVerbs(view({ pinnedCount: 2 }))).toEqual(['simulator.pins.clear']);
-    expect(simulatorToolMenuVerbs(view({ pinnedCount: 2, posed: true }))).toEqual([
+    expect(simulatorToolMenuVerbs(view({ pinned: [1, 2] }))).toEqual(['simulator.pins.clear']);
+    expect(simulatorToolMenuVerbs(view({ pinned: [1, 2], posed: true }))).toEqual([
       'simulator.pins.clear',
       'simulator.pull.springBack',
     ]);

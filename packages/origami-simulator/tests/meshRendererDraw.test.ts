@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   EDGE_QUAD_VERTICES,
   EDGE_STRIDE,
+  EMPHASIS_MIX,
   FACE_FRAG,
   FACE_VERT,
   MeshRenderer,
@@ -716,6 +717,48 @@ describe('highlighted triangles', () => {
     renderer.render(CAMERA, { ...SETTINGS, showFaces: false }, null, { highlight: true });
 
     expect(draws).toEqual([]);
+  });
+});
+
+describe('emphasized triangles', () => {
+  it('draws them after the highlight, mixed further toward its tint', () => {
+    const { core, draws, floats } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    renderer.setHighlightTriangles([1, 3]);
+    renderer.setEmphasisTriangles([3]);
+    renderer.render(CAMERA, SETTINGS, null, { highlight: true });
+
+    // The whole mesh, the highlight's two triangles, then the emphasized one.
+    expect(draws).toEqual([
+      { count: 18, offset: 0 },
+      { count: 6, offset: 0 },
+      { count: 3, offset: 0 },
+    ]);
+    expect(floats.get('u_tintMix')).toBe(EMPHASIS_MIX);
+  });
+
+  it('draws them with no highlight set, and never in a frame that does not ask', () => {
+    const { core, draws } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    renderer.setEmphasisTriangles([2]);
+    renderer.render(CAMERA, SETTINGS, null);
+    expect(draws).toEqual([{ count: 18, offset: 0 }]);
+
+    renderer.render(CAMERA, SETTINGS, null, { highlight: true });
+    expect(draws.slice(1)).toEqual([
+      { count: 18, offset: 0 },
+      { count: 3, offset: 0 },
+    ]);
+  });
+
+  it('draws nothing extra once the emphasis is cleared', () => {
+    const { core, draws } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    renderer.setEmphasisTriangles([2]);
+    renderer.setEmphasisTriangles(null);
+    renderer.render(CAMERA, SETTINGS, null, { highlight: true });
+
+    expect(draws).toEqual([{ count: 18, offset: 0 }]);
   });
 });
 

@@ -7,17 +7,17 @@ import type {
 
 /**
  * The window for what the tools left on the paper, shown under a tool that has
- * no window of its own: the pins' count and Clear, Spring back while posed, and
+ * no window of its own: the pins and Clear, Spring back while posed, and
  * whatever the simulation has to say about them. Edit's resting tool is the
  * analog — its window opens only when there is something to act on.
  */
 function pinsWindow(view: SimulatorToolsView): SimulatorToolWindowSections | null {
-  if (view.pinnedCount === 0 && view.notices.length === 0 && !view.posed) return null;
+  if (view.pinned.length === 0 && view.notices.length === 0 && !view.posed) return null;
   return {
     kind: 'pins',
     instructions: false,
     options: [],
-    pins: view.pinnedCount > 0,
+    pins: view.pinned.length > 0,
     pose: view.posed,
     needsPins: false,
   };
@@ -50,7 +50,7 @@ const PIN: SimulatorToolDefinition = {
     kind: 'pin',
     instructions: true,
     options: ['pinThroughLayers'],
-    pins: view.pinnedCount > 0,
+    pins: view.pinned.length > 0,
     pose: view.posed,
     needsPins: false,
   }),
@@ -71,9 +71,9 @@ const PULL: SimulatorToolDefinition = {
     kind: 'pull',
     instructions: true,
     options: [],
-    pins: view.pinnedCount > 0,
+    pins: view.pinned.length > 0,
     pose: view.posed,
-    needsPins: view.pinnedCount === 0,
+    needsPins: view.pinned.length === 0,
   }),
 };
 

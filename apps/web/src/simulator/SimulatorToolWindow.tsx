@@ -1,17 +1,20 @@
+import type { MouseEvent } from 'react';
+import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
+import { IconButton } from '../components/ui/IconButton';
 import { ToggleRow } from '../components/ui/fieldRows/ToggleRow';
 import { ToolHintInstructions } from '../components/ui/tools/ToolHintInstructions';
 import { ToolHintWindow } from '../components/ui/tools/ToolHintWindow';
 import { STORAGE_KEYS } from '../lib/storage';
-import type { SimulatorToolWindowModel } from './tools/actions';
+import type { SimulatorPinRow, SimulatorToolWindowModel } from './tools/actions';
 import styles from './SimulatorToolWindow.module.css';
 
 /**
  * The Simulate canvas's tool window: Edit's window chrome, with whatever the
  * tool in hand has to say inside it — what it needs first, how to use it, its
- * options, Clear while there are pins, Spring back while the paper holds a pose,
- * and the simulation's notices about them.
+ * options, the pins and Clear while there are any, Spring back while the paper
+ * holds a pose, and the simulation's notices about them.
  *
  * One renderer for every tool. What a tool shows is its model, built in
  * `tools/actions.ts`; nothing here knows which tool it is drawing.
@@ -76,6 +79,11 @@ export function SimulatorToolWindow({
       )}
       {model.pins && (
         <div className={styles.section}>
+          <ul className={styles.pins} aria-label={model.pins.listLabel}>
+            {model.pins.rows.map((pin) => (
+              <PinRow key={pin.face} pin={pin} />
+            ))}
+          </ul>
           <Button
             size="sm"
             variant="secondary"
@@ -109,4 +117,46 @@ export function SimulatorToolWindow({
       )}
     </ToolHintWindow>
   );
+}
+
+/**
+ * One pin: its face, and the × that unpins it. Pointing at the row or focusing
+ * its × shows the face on the model over every layer, so a pin hidden under
+ * others can be found before it is removed.
+ */
+function PinRow({ pin }: { pin: SimulatorPinRow }) {
+  const show = () => pin.emphasize(true);
+  const hide = () => pin.emphasize(false);
+  return (
+    <li className={styles.pin} onPointerEnter={show} onPointerLeave={hide}>
+      <span className={styles.pinLabel}>{pin.label}</span>
+      <IconButton
+        size="sm"
+        aria-label={pin.removeLabel}
+        title={pin.removeLabel}
+        data-unpin=""
+        onFocus={show}
+        onBlur={hide}
+        onClick={(event) => {
+          keepFocusInList(event);
+          pin.remove();
+        }}
+      >
+        <X size={14} />
+      </IconButton>
+    </li>
+  );
+}
+
+/**
+ * A × pressed from the keyboard goes with its row: hand the focus to the row
+ * that takes its place, else the one before it. A pointer's press (a click with
+ * a count) has no focus to keep.
+ */
+function keepFocusInList(event: MouseEvent<HTMLButtonElement>) {
+  if (event.detail !== 0) return;
+  const row = event.currentTarget.closest('li');
+  const next = row?.nextElementSibling ?? row?.previousElementSibling;
+  const target = next?.querySelector('[data-unpin]');
+  if (target instanceof HTMLElement) target.focus();
 }

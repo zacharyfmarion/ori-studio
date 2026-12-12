@@ -2,17 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyPinPick, EMPTY_PIN_SET, pinPickOutcome, pinSetsEqual } from './pinSet';
 
 describe('applyPinPick', () => {
-  it('replaces the set, sorted and without repeats', () => {
-    expect(applyPinPick([1, 2], [9, 3, 9], 'replace')).toEqual([3, 9]);
-  });
-
-  it('empties the set when a replacing pick finds nothing', () => {
-    // A plain box or click on empty space, as Box Select empties a selection.
-    expect(applyPinPick([1, 2], [], 'replace')).toEqual(EMPTY_PIN_SET);
-  });
-
   it('adds without repeats, and keeps the very same set when nothing was found', () => {
     expect(applyPinPick([1, 5], [5, 2], 'add')).toEqual([1, 2, 5]);
+    expect(applyPinPick(EMPTY_PIN_SET, [9, 3, 9], 'add')).toEqual([3, 9]);
     const current = [1, 5];
     expect(applyPinPick(current, [], 'add')).toBe(current);
   });

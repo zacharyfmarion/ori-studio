@@ -12,15 +12,16 @@ function normalise(faces: Iterable<number>): PinSet {
   return [...new Set(faces)].sort((a, b) => a - b);
 }
 
-/** The faces pinned after a pick combines with the ones already pinned. */
+/**
+ * The faces pinned after a pick combines with the ones already pinned. A pick
+ * that found nothing hands back the very same set.
+ */
 export function applyPinPick(current: PinSet, picked: readonly number[], mode: PinMode): PinSet {
+  if (picked.length === 0) return current;
   switch (mode) {
-    case 'replace':
-      return normalise(picked);
     case 'add':
-      return picked.length === 0 ? current : normalise([...current, ...picked]);
+      return normalise([...current, ...picked]);
     case 'toggle': {
-      if (picked.length === 0) return current;
       const next = new Set(current);
       for (const face of new Set(picked)) {
         if (next.has(face)) next.delete(face);

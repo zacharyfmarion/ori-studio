@@ -42,7 +42,7 @@ pinned)") was waiting for.
 | # | Question | Decision |
 | --- | --- | --- |
 | 1 | Which faces a box picks | **Through all layers (default):** every face whose projected centre is inside the box. **Off:** faces with any visible part inside the box. A click always picks the frontmost face under the cursor. The toggle is persisted. |
-| 2 | How closely to follow Box Select | Parity: a plain drag or click replaces the pin set, Shift adds, and clicking empty space clears. **Exception: Escape never clears pins.** It cancels an in-flight box, then returns to Orbit. On touch, a box adds and a tap toggles; there is no modifier to choose with, and a stray tap must not drop the set. |
+| 2 | How closely to follow Box Select | Parity: a plain drag or click replaces the pin set, Shift adds, and clicking empty space clears. **Exception: Escape never clears pins.** It cancels an in-flight box, then returns to Orbit. On touch, a box adds and a tap toggles; there is no modifier to choose with, and a stray tap must not drop the set. *Changed 2026-12-07: a click toggles and a box adds on every device, Shift or not, and only Clear empties the set ([simulator-pin-click-toggles.md](simulator-pin-click-toggles.md)).* |
 | 3 | Restart with pins | Keep the pins, held on the flat sheet. Restart rewinds every vertex, pinned ones included, and the pins hold wherever they are. No special case. |
 | 4 | Rail contents | Orbit + Pin as a radio pair. `O`, `P` and Escape move between them. |
 | 5 | Phones | As in Edit: no rail. A **Tools** pill opens a sheet listing the tools. The pill, the sheet and its rows are extracted from Edit's phone picker so both workspaces share them (see "Phone: the Tools pill and sheet"). |
@@ -285,6 +285,12 @@ model for the length of a load. A gesture is bound to the model it was made
 over, and a pick answered after that model was replaced is dropped.
 
 ### Gestures
+
+> **Changed 2026-12-07** ([simulator-pin-click-toggles.md](simulator-pin-click-toggles.md)):
+> a click or tap pins or unpins the face under it, and a box adds what it
+> reaches, Shift or not. A gesture that finds nothing leaves the set as it was;
+> only Clear empties it. The table and the bullets below are the design as it
+> first shipped.
 
 | Input | Orbit tool | Pin tool |
 | --- | --- | --- |

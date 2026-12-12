@@ -15,13 +15,12 @@ export const SIMULATOR_CLICK_MOVE_THRESHOLD = 4;
 export interface BoxGestureState {
   /** Where the press landed, or null while idle. */
   start: CssPoint | null;
-  shift: boolean;
   touch: boolean;
   /** Set once the pointer has left the click threshold; it never goes back. */
   dragging: boolean;
 }
 
-const IDLE: BoxGestureState = { start: null, shift: false, touch: false, dragging: false };
+const IDLE: BoxGestureState = { start: null, touch: false, dragging: false };
 
 function rectBetween(a: CssPoint, b: CssPoint): CssRect {
   return {
@@ -59,12 +58,7 @@ export const boxGestureEngine: SimulatorGestureEngine<BoxGestureState> = {
   reduce(state, input: SimulatorPointerInput) {
     switch (input.kind) {
       case 'down':
-        return nothing({
-          start: input.point,
-          shift: input.shift,
-          touch: input.touch,
-          dragging: false,
-        });
+        return nothing({ start: input.point, touch: input.touch, dragging: false });
 
       case 'move': {
         const { start } = state;
@@ -81,18 +75,18 @@ export const boxGestureEngine: SimulatorGestureEngine<BoxGestureState> = {
       case 'up': {
         const { start } = state;
         if (!start) return nothing(IDLE);
-        const { shift, touch } = state;
+        const { touch } = state;
         if (state.dragging || beyondThreshold(start, input.point)) {
           return {
             state: IDLE,
             preview: null,
-            gesture: { kind: 'box', rect: rectBetween(start, input.point), shift, touch },
+            gesture: { kind: 'box', rect: rectBetween(start, input.point), touch },
           };
         }
         return {
           state: IDLE,
           preview: null,
-          gesture: { kind: 'click', point: start, shift, touch },
+          gesture: { kind: 'click', point: start, touch },
         };
       }
 

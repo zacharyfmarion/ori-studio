@@ -48,16 +48,9 @@ const SURFACE = { width: 400, height: 300 };
 const BOX: SimulatorGesture = {
   kind: 'box',
   rect: { left: 0, top: 0, right: 100, bottom: 100 },
-  shift: false,
   touch: false,
 };
-const CLICK: SimulatorGesture = {
-  kind: 'click',
-  point: { x: 5, y: 5 },
-  shift: false,
-  touch: false,
-};
-const SHIFT_CLICK: SimulatorGesture = { ...CLICK, shift: true };
+const CLICK: SimulatorGesture = { kind: 'click', point: { x: 5, y: 5 }, touch: false };
 
 /** What a Diagram step would scope its pins by. */
 interface StepScope {
@@ -87,6 +80,7 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
       applied: 1,
       dropped: 0,
     })),
+    setEmphasizedFaces: vi.fn(async () => true),
     beginPull: vi.fn(async (): Promise<SimulatorPullStart | null> => 'pulling'),
     movePull: vi.fn(),
     endPull: vi.fn(async () => ({ movedCreases: 4 })),
@@ -302,9 +296,9 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
       .mockImplementationOnce(async () => [5]);
     render(options(state.port, { runtime: fakeRuntime({ pickFaces }) }));
 
-    // Click pins face 5 alone; Shift-click then toggles it off again.
+    // A click pins face 5; a second click unpins it again.
     act(() => tools().runGesture(CLICK, SURFACE));
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     slow.resolve([5]);
     await settle();
 
@@ -329,7 +323,7 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
 
     act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
 
     expect(setPinnedFaces).toHaveBeenNthCalledWith(2, [1, 2], expect.anything());
@@ -356,7 +350,7 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
     expect(tools().pinned).toEqual([1]);
 
     // A pick made on the picture still on screen lands in that picture's scope.
-    act(() => tools().runGesture({ ...CLICK, shift: true }, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
     expect(state.pinsOf('a')).toEqual([1, 3]);
     expect(state.pinsOf('b')).toEqual([8]);
@@ -583,6 +577,7 @@ describe('the helpers a host composes', () => {
         'movePull',
         'pickFaces',
         'releasePose',
+        'setEmphasizedFaces',
         'setPinnedFaces',
       ].sort()
     );
