@@ -1084,9 +1084,10 @@ export function useFoldCanvasVerbs(
     ): FoldHit | null => {
       // A 3D state: a plane's index, the first pick's or the paper's under
       // the point — while the line is located from points, any plane they
-      // all touch — and every pick carries where it was made.
+      // all touch — and every pick carries where it was made. Collapse finds
+      // its own pieces, a 3D preview's on the crease pattern alone.
       const placed = live.current.placed;
-      if (!placed) return hitIn(null, pane, at, radii, tool, retaking);
+      if (!placed || tool.tool === 'collapse') return hitIn(null, pane, at, radii, tool, retaking);
       const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii, tool, retaking);
       const taken = takenPlanePick(tool);
       const hit = foldPlacedHitTest(

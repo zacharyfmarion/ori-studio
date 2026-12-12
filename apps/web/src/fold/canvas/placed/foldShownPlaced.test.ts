@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { FoldPlainOp, FoldStepNode } from '../../document/foldSequenceDocument';
+import type {
+  FoldCollapseOp,
+  FoldPlainOp,
+  FoldStepNode,
+} from '../../document/foldSequenceDocument';
 import {
   foldPathHoldsAngle,
   foldShowsPlaced,
+  isAngledCollapseOp,
   isAngledFoldOp,
   isAngleShortOfFlat,
 } from './foldShownPlaced';
@@ -57,6 +62,31 @@ describe('the one predicate: is the folded pane 3D?', () => {
     ).toBe(true);
     expect(foldPathHoldsAngle([step('a', book), locked])).toBe(false);
     expect(foldPathHoldsAngle(null)).toBe(false);
+  });
+
+  it('counts a Collapse that folds a crease short of flat, so its step is 3D while it lands', () => {
+    const flat: FoldCollapseOp = {
+      kind: 'collapse',
+      creases: [{ a: [0.5, 0], b: [0.5, 1], to: 'valley' }],
+      orderJson: '[]',
+    };
+    expect(isAngledCollapseOp(flat)).toBe(false);
+    // An angle on a crease of the step on screen, or on a new one.
+    const opened = { ...flat, creases: [{ ...flat.creases[0]!, angle: 90 }] };
+    expect(isAngledCollapseOp(opened)).toBe(true);
+    const drawn: FoldCollapseOp = {
+      ...flat,
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain', angle: 45 }],
+    };
+    expect(isAngledCollapseOp(drawn)).toBe(true);
+    // An open crease folds nothing: no paper stands.
+    expect(
+      isAngledCollapseOp({ ...flat, creases: [{ a: [0.5, 0], b: [0.5, 1], to: 'open' }] })
+    ).toBe(false);
+    // A fold's angle alone is a fold's: a Collapse asks its own entries.
+    expect(isAngledFoldOp(opened)).toBe(false);
+    expect(foldPathHoldsAngle([step('a', book), step('b', opened)])).toBe(true);
+    expect(foldPathHoldsAngle([step('a', book), step('b', flat)])).toBe(false);
   });
 });
 

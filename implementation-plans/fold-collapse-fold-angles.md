@@ -306,12 +306,32 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
 - **Crease pattern pane** (`useFoldCreaseCollapseMarks.ts`). Each set line short
   of flat carries `degrees`, so Edit's badge layer badges it as it does a 3D
   state's open folds.
+  - As built: a 3D landing's pattern carries the same angles on its open
+    folds, which are exactly the creases the Collapse sets (its parent is
+    flat), so each would be badged twice. While Collapse is in hand the
+    pattern's creases are drawn without their angles
+    (`foldLineWithoutAngle` in `useFoldCanvasPaint`): one badge per line
+    set, from the first click, whether or not the preview has landed.
 - **3D preview.**
   - The path rule (`isAngledFoldOp`, or a sibling `foldShowsPlaced` asks) counts
     a Collapse with an angle, so the pane turns 3D while the preview lands
     rather than a beat after.
   - `useFoldCreaseCollapseTool` builds its index from the creases of whatever is
     shown, flat or 3D.
+  - As built: the sibling is `isAngledCollapseOp` (an angle short of flat on
+    any crease or new crease), which `foldPathHoldsAngle` asks beside
+    `isAngledFoldOp`. A landed preview's own summary already turned the pane
+    3D; the path rule is what keeps a committed 3D Collapse, and a file
+    replaying one, from showing flat while it lands.
+  - As built: the hook takes whether the folded pane is 3D (`view.placed`).
+    The pieces are always the step on screen's creases; on a 3D preview
+    their layers are read through the step on screen's paper, which the
+    Collapse folds, so Crease through all layers on the crease pattern sets
+    what lies together there. The folded pane picks nothing and Collapse
+    draws nothing on it (`foldedIndexed: false`) until D8 gives it the
+    plane's paper, and the canvas hit-tests Collapse past the 3D routing
+    (`hitWith`). The Hold still pin finds the paper on the crease pattern,
+    with no piece lit until D8's fills.
 - **Folded pane in 3D** (D8).
   - Picks and hover go through `foldPlacedPicking.ts`: the plane's flat scene
     feeds `collapsePieceIndex`.
@@ -395,7 +415,7 @@ Phase 2: web, on the crease pattern pane
 - [x] Tool state: the angle in hand, reset on commit and clear
 - [x] Picks and lines carry the angle (D4)
 - [x] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
-- [ ] Badges on the crease pattern pane; path rule; index from a 3D preview
+- [x] Badges on the crease pattern pane; path rule; index from a 3D preview
 - [x] Markers for Edit's 3D findings and the gate's points
 - [ ] Analytics `open_creases`; strings in 8 locales
 

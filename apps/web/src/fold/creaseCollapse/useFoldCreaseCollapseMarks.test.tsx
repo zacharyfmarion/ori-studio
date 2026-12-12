@@ -9,6 +9,7 @@ import { MARKER_SHAPE, type Rgba } from '../../cp-workspace/renderer/types';
 import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { foldCreaseAngleBadgeInputs } from '../canvas/foldCreasePatternLines';
 import { foldPickedDot, type FoldOverlayStroke } from '../canvas/foldPaneOverlays';
 import { sheetToScene } from '../canvas/foldPicking';
 import type { FoldCanvasInks } from '../canvas/useFoldCanvasInks';
@@ -323,6 +324,68 @@ describe('Collapse’s marks for new creases', () => {
           start,
           'crease-pattern',
           { x: 0.75, y: 0.5 },
+          RADII,
+          true
+        )
+      )
+    );
+    expect(shown!.creasePattern!.strokes).toHaveLength(1);
+    expect(shown!.folded).toBeNull();
+  });
+
+  it('carries the angle of each crease set or line drawn short of flat on the crease pattern, which its badge reads', () => {
+    const opened: FoldCollapsePick = {
+      a: [0.5, 0],
+      b: [0.5, 1],
+      to: 'valley',
+      was: 'valley',
+      letter: 'valley',
+      angle: 90,
+    };
+    const drawn: FoldCollapseNewLine[] = [
+      { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', letter: 'mountain', angle: 45 },
+      { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' },
+    ];
+    const found = render(
+      tool({ picks: [opened], lines: drawn, index: collapsePieceIndex(book, book, drawn) })
+    );
+    const instruction = found.pending!.creasePattern;
+    expect(instruction).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley', degrees: 90 },
+      { a: { x: 0, y: 0.5 }, b: { x: 0.5, y: 0.5 }, letter: 'mountain', degrees: 45 },
+      { a: { x: 0.5, y: 0.5 }, b: { x: 1, y: 0.5 }, letter: 'valley' },
+    ]);
+    // Badged as Edit badges a 3D state's open folds, a mountain's negative; one folded flat has none.
+    const badges = foldCreaseAngleBadgeInputs(
+      { creases: [], instruction: [...instruction] },
+      (p) => p
+    );
+    expect(badges.map(({ degrees }) => degrees)).toEqual([90, -45]);
+  });
+
+  it('draws nothing on the folded pane while the Collapse previewed shows there in 3D', () => {
+    const drawn: FoldCollapseNewLine[] = [
+      { a: [0, 0.5], b: [0.5, 0.5], to: 'valley', letter: 'valley', angle: 90 },
+    ];
+    const index = collapsePieceIndex(book, book, drawn);
+    const start = { pane: 'crease-pattern' as const, at: { x: 0.25, y: 0.25 } };
+    const flat = render(tool({ lines: drawn, index, start, throughAll: true }));
+    expect(flat.folded!.strokes.length).toBeGreaterThan(0);
+    const placed = render(
+      tool({ lines: drawn, index, start, throughAll: true, foldedIndexed: false })
+    );
+    // The crease pattern as ever: the line drawn, the start.
+    expect(placed.pending!.creasePattern).toEqual(flat.pending!.creasePattern);
+    expect(placed.creasePattern!.dots).toEqual(flat.creasePattern!.dots);
+    expect(placed.folded).toBeNull();
+    // A line being drawn on the crease pattern draws there alone.
+    act(() =>
+      placed.onCreaseHover(
+        collapseNewHit(
+          collapseSnapTargets(index),
+          start,
+          'crease-pattern',
+          { x: 0.25, y: 0.75 },
           RADII,
           true
         )

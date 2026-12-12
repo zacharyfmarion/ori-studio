@@ -672,8 +672,8 @@ export function useFoldToolPreview(
   const repeat = useFoldRepeatTool(session, tools, index, repeatPlaced);
   // Adjust order previews nothing: its step is chosen in the Layer order dialog.
   const adjustOrder = useFoldAdjustOrderTool(session, tools);
-  // Collapse's step is the creases set and the order shown, previewed as any step's.
-  const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene);
+  // Collapse's step is the creases set and the order shown, previewed as any step's: in 3D when folded short of flat.
+  const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene, view.placed);
   const collapsing = tools.tool === 'collapse';
   const collapseStep = creaseCollapse?.step ?? null;
   const unfolding = tools.tool === 'unfold-to';
