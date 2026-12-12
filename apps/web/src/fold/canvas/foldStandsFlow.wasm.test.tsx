@@ -38,6 +38,7 @@ import {
   foldFlowBridge,
   FoldFlowPlacedCanvas,
   exampleStep,
+  exampleThrough,
   openedExample,
   untilFlow,
   type FoldFlowPlacedSeenRef,
@@ -166,11 +167,13 @@ async function openedAt(
 ): Promise<Flow & { document: FoldSequenceDocument }> {
   const document = openedExample(example);
   const id = document.steps[step - 1]?.id ?? null;
+  // Up to the step and no further, so a fold made there is appended (fold-insert-step D7).
+  const shown = exampleThrough(document, id);
   useWorkspaceStore
     .getState()
     .installFoldSequences(
-      [{ document, readOnlyRaw: null }],
-      withFoldCursor(initialFoldReaderState(document.id), document, id)
+      [{ document: shown, readOnlyRaw: null }],
+      withFoldCursor(initialFoldReaderState(shown.id), shown, id)
     );
   await untilFlow(() => {
     const node = cursor();

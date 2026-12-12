@@ -8,7 +8,7 @@
  *   a turn over, a rotation or a 3D turn takes none (plan, owner decisions),
  *   so the steps either side of it read 3 and 4.
  * - **Branches.** A step's branches are its siblings: the steps folded from
- *   the same state, in the order they were made. A step among two or more
+ *   the same state, in the document's order. A step among two or more
  *   reads "1 of 2", and the up and down moves go to its neighbours — the
  *   cursor moves there, and the active path runs through it.
  * - **Standing** is the session's (`FoldSessionNode`), with one distinction

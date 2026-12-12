@@ -253,17 +253,23 @@ describe('the Fold canvas’s state view', () => {
 
   it('asks a landed preview’s landmarks while it shows, so the step a commit makes of it can be picked on at once', async () => {
     const session = app.session!;
+    // At b, a tip of the path, where a commit adds a step (fold-insert-step D7).
+    await act(async () => {
+      moveTo('b');
+      await settle();
+    });
     await act(async () => {
       await session.preview(valleyAt(0.1));
       await settle();
     });
     const asked = landmarks.mock.calls.length;
+    const from = seen.length;
     // Committed: the step is on screen with its landmarks in hand, and none asked for it.
     runtime.hold();
     await act(async () => {
       await session.commitStep(valleyAt(0.1));
     });
-    const committed = seen.find((shown) => shown.cursorId !== 'a');
+    const committed = seen.slice(from).find((shown) => shown.cursorId !== 'b');
     expect(committed?.landmarks).not.toBeNull();
     expect(committed?.pickingStatus).toBe('preparing');
     expect(committed?.index).toBeNull();

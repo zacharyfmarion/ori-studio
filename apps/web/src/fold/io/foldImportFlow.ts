@@ -83,15 +83,21 @@ import type {
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldEngineOutcome, type FoldScene } from '../engine/foldEngineWire';
-import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
+import type { FoldLandedStep, FoldSession, FoldSessionWorker } from '../session/foldSession';
+import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { foldImportFaceCapRefusal, foldOverFaceCap } from '../foldFaceCap';
+import { foldPathInsertTarget } from '../insert/foldInsertPlacement';
 import { foldSample, foldSampleSource } from './foldImportFiles';
 import {
   unreadFileCode,
   type FoldImportLocalCode,
   type FoldImportRefusal,
 } from './foldImportRefusal';
-import { sameFoldState, selectFoldCursorNode } from '../session/foldSessionState';
+import {
+  sameFoldState,
+  selectFoldCursorAtTip,
+  selectFoldCursorNode,
+} from '../session/foldSessionState';
 import { foldCursorReady, type FoldCursorReady } from './foldSessionWaits';
 import { foldImportViewedSide } from './foldImportUp';
 
@@ -207,6 +213,13 @@ export type FoldImportFlowState =
     }
   /** The Layer order dialog is choosing the import's order: the import's own dialog steps aside. */
   | { readonly phase: 'ordering'; readonly request: FoldImportRequest }
+  /**
+   * The landed step goes in before the next step on the path, and the steps
+   * after it fold again (`insertLanded`, `implementation-plans/fold-insert-step.md`
+   * D8): the import's own dialog steps aside, and the insert asks what it
+   * must in its own. Cancelled there, the import ends (`idle`).
+   */
+  | { readonly phase: 'inserting'; readonly request: FoldImportRequest }
   | {
       readonly phase: 'failed';
       readonly request: FoldImportRequest;
@@ -251,6 +264,13 @@ export interface FoldImportLandedAs {
 
 export interface FoldImportFlowOptions {
   session: FoldSession;
+  /**
+   * Put a landed step in before the next step on the path, from a step that
+   * is not the tip (D8): the session's `insertLanded`, run as the app runs
+   * every insert (`runFoldInsert`, for its analytics). Left out, the
+   * session's own.
+   */
+  insertLanded?: (landed: FoldLandedStep) => Promise<FoldInsertOutcome>;
   orbitOf?: (sequenceId: string) => FoldOrbitAngles | null;
   /** Edit's chosen flat folded figure as the CP kernel's paper scene, with its held spot, or null when Edit has none. */
   editFoldedFigure: () => Promise<FoldEditFigureImport | null>;
@@ -405,6 +425,7 @@ const IDLE: FoldImportFlowState = { phase: 'idle' };
 
 export function createFoldImportFlow({
   session,
+  insertLanded,
   orbitOf,
   editFoldedFigure,
   projectCp,
@@ -493,6 +514,20 @@ export function createFoldImportFlow({
   };
 
   /**
+   * Why an import after the step on screen cannot go in part way along the
+   * path, or null where it can (at the tip it is appended): a file of
+   * several (`batch`) goes in only at the tip, as inserts are one at a time
+   * (D5), and nothing goes in under a newer build's step.
+   */
+  const partWayRefusal = (batch: number | undefined): FoldImportLocalCode | null => {
+    const { sequence, activePath, cursor } = session.store.getState();
+    const target = foldPathInsertTarget(sequence, activePath, cursor);
+    if (target.status === 'append') return null;
+    if (target.status === 'locked') return 'locked';
+    return batch === undefined ? null : 'several_part_way';
+  };
+
+  /**
    * Where an import after `where` lands, holding `held` when it lands on the
    * flat sheet (see the module docs): after a step the model continues.
    */
@@ -555,9 +590,8 @@ export function createFoldImportFlow({
         return true;
       }
     }
-    const state = { generation: where.state.generation, id: landed.state };
-    const outcome = await session.commitLanded({
-      state,
+    const step: FoldLandedStep = {
+      state: { generation: where.state.generation, id: landed.state },
       parent: where.empty ? null : where.state,
       op: landed.op,
       fingerprint: landed.fingerprint,
@@ -565,10 +599,20 @@ export function createFoldImportFlow({
       ...(landed.rebase ? { rebase: landed.rebase } : {}),
       ...(where.empty && adopt ? { adopt } : {}),
       ...(batch === undefined ? {} : { batch }),
-    });
+    };
+    // At the path's tip it is appended; anywhere else it goes in before the next step, the
+    // steps after it folding again on top of it (D8), while this dialog steps aside.
+    const { activePath, cursor } = session.store.getState();
+    const atTip = where.empty || selectFoldCursorAtTip({ activePath, cursor });
+    if (!atTip) store.setState({ phase: 'inserting', request }, true);
+    const outcome = atTip
+      ? await session.commitLanded(step)
+      : await (insertLanded ? insertLanded(step) : session.insertLanded(step));
     if (mine !== ticket) return false;
     switch (outcome.status) {
+      // Put in, any later step that no longer folded deleted with what follows it (D9).
       case 'committed':
+      case 'inserted':
         letGo();
         store.setState(
           { phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin },
@@ -585,7 +629,23 @@ export function createFoldImportFlow({
       case 'failed':
         store.setState({ phase: 'failed', request, error: outcome.error }, true);
         return false;
+      case 'cancelled':
+        // Cancelled in the insert's own dialog: the import ends there, and Import CP closes.
+        if (outcome.by === 'user') {
+          letGo();
+          store.setState(IDLE, true);
+        } else store.setState(local(request, 'changed'), true);
+        return false;
+      case 'blocked':
+        store.setState(
+          local(request, outcome.code === 'insert_locked_later' ? 'locked' : 'changed'),
+          true
+        );
+        return false;
+      // A redo put a step back after the step on screen while the pattern landed (`not-at-tip`):
+      // it no longer goes where it was landed, as after any other change.
       case 'stale':
+      case 'not-at-tip':
         store.setState(local(request, 'changed'), true);
         return false;
       case 'unavailable':
@@ -836,6 +896,15 @@ export function createFoldImportFlow({
           local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'),
           true
         );
+        return;
+      }
+      // Part way along the path a step goes in before the next one (D8), refused before
+      // anything is read or landed where it cannot: one step at a time (D5), so not a file of
+      // several, and never under a newer build's step. A Collapse updated from its source
+      // crease pattern is updated in place.
+      const partWay = project?.replace ? null : partWayRefusal(batch);
+      if (partWay) {
+        store.setState(local(request, partWay), true);
         return;
       }
 

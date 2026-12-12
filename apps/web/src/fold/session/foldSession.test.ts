@@ -719,8 +719,8 @@ describe('the Fold session: the step a tool folds', () => {
     expect(engine().log).toEqual(['summary']);
   });
 
-  it('folds a step it has no preview for, and committing where a step follows makes a branch', async () => {
-    const { session, source, snapshot, engine, cursor } = setup({ cursor: 'a' });
+  it('folds a step it has no preview for, at the path’s tip', async () => {
+    const { session, source, snapshot, engine, cursor } = setup({ cursor: 'b' });
     session.retain();
     await settle();
     engine().log.length = 0;
@@ -729,10 +729,100 @@ describe('the Fold session: the step a tool folds', () => {
     await settle();
     // Folded with its fingerprint, in one call.
     expect(engine().log).toEqual(['step:valley@0.6']);
-    expect(source.commits[0]).toMatchObject({ parent: 'a' });
-    // a now has three children; the active path runs through the new one.
-    expect(snapshot().activePath).toEqual(['a', committed.stepId]);
+    expect(source.commits[0]).toMatchObject({ parent: 'b' });
+    expect(snapshot().activePath).toEqual(['a', 'b', committed.stepId]);
     expect(cursor()).toMatchObject({ status: 'ok', fingerprint: committed.fingerprint });
+  });
+
+  it('commits nothing, and folds nothing, where a step follows: no commit starts a branch (fold-insert-step D7)', async () => {
+    const { session, source, snapshot, engine } = setup({ cursor: 'a' });
+    session.retain();
+    await settle();
+    engine().log.length = 0;
+    await expect(session.commitStep(valleyAt(0.6))).resolves.toEqual({ status: 'not-at-tip' });
+    // From the sheet of a sequence with steps too.
+    source.set({ reader: readerOn(snapshot().sequence!, null) });
+    await settle();
+    await expect(session.commitStep(valleyAt(0.6))).resolves.toEqual({ status: 'not-at-tip' });
+    expect(engine().log).toEqual([]);
+    expect(source.commits).toEqual([]);
+    // The branches the file holds are as they were, the reader free to move along them.
+    source.set({ reader: readerOn(snapshot().sequence!, 'b') });
+    await settle();
+    expect(snapshot()).toMatchObject({ cursor: 'b', activePath: ['a', 'b'] });
+  });
+
+  it('commits nothing where a step came after it while it folded — a redo — and lets its state go (D7)', async () => {
+    const { session, source, snapshot, engine, runtime } = setup({ cursor: 'b' });
+    session.retain();
+    await settle();
+    // Folded in the engine, with no preview to take, as Turn over commits at once.
+    runtime.hold();
+    const committing = session.commitStep(valleyAt(0.6));
+    await settle();
+    // A redo puts a step back after b, the cursor on it, before the fold lands.
+    const redone = sequenceOf([...branching().steps, step('d', 'b', valleyAt(0.1))]);
+    source.set({ held: { document: redone, readOnlyRaw: null }, reader: readerOn(redone, 'd') });
+    await runtime.open();
+    await expect(committing).resolves.toEqual({ status: 'not-at-tip' });
+    expect(source.commits).toEqual([]);
+    // No branch: b keeps the one step after it, the reader where the redo put it.
+    const after = (id: string) =>
+      snapshot()
+        .sequence!.steps.filter((node) => node.parent === id)
+        .map((node) => node.id);
+    expect(after('b')).toEqual(['d']);
+    expect(snapshot()).toMatchObject({ cursor: 'd', activePath: ['a', 'b', 'd'] });
+    await settle();
+    // The state it folded is let go: the engine holds the sheet's and the four steps' alone.
+    expect(engine().live()).toBe(5);
+  });
+
+  it('commits nothing of a preview it took where a step came after it while its fingerprint was asked (D7)', async () => {
+    const { session, source, snapshot, engine, runtime } = setup({ cursor: 'b' });
+    session.retain();
+    await settle();
+    // The fingerprint asked as the preview landed did not come: the commit asks it again.
+    const { fingerprint } = engine();
+    engine().fingerprint = () => {
+      throw { code: 'busy', message: 'not now' };
+    };
+    const preview = await session.preview(valleyAt(0.6));
+    if (preview.status !== 'landed') throw new Error(preview.status);
+    await settle();
+    engine().fingerprint = fingerprint;
+    runtime.hold();
+    const committing = session.commitStep(valleyAt(0.6));
+    await settle();
+    const redone = sequenceOf([...branching().steps, step('d', 'b', valleyAt(0.1))]);
+    source.set({ held: { document: redone, readOnlyRaw: null }, reader: readerOn(redone, 'd') });
+    await runtime.open();
+    await expect(committing).resolves.toEqual({ status: 'not-at-tip' });
+    expect(source.commits).toEqual([]);
+    expect(snapshot().pending.status).toBe('idle');
+    await settle();
+    // The preview's state went with it.
+    expect(engine().live()).toBe(5);
+  });
+
+  it('lets go of a landed step it is handed where a step follows, committing nothing (D7)', async () => {
+    const { session, source, snapshot, engine } = setup({ cursor: 'a' });
+    session.retain();
+    await settle();
+    const a = snapshot().nodes.get('a')!.state!;
+    const answer = engine().step(a.id, valleyAt(0.9));
+    if (answer.status !== 'ok') throw new Error(answer.refusal.code);
+    const outcome = await session.commitLanded({
+      state: { generation: a.generation, id: answer.state },
+      parent: a,
+      op: valleyAt(0.9),
+      fingerprint: answer.fingerprint,
+      summary: answer.summary,
+    });
+    expect(outcome).toEqual({ status: 'not-at-tip' });
+    expect(source.commits).toEqual([]);
+    // Let go, not handed to a replay.
+    expect(engine().trail(answer.state)).toBeUndefined();
   });
 
   it('folds from a step a commit just made, once the replay lands it', async () => {

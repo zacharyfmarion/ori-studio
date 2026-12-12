@@ -78,8 +78,12 @@ export function foldStepInputKey({ op, choices }: FoldEngineStepInput): string {
   return canonicalJson({ op: normalizeFoldLandingOp(op), choices });
 }
 
-/** Which step from which parent. */
-function adoptionKey(parent: FoldEngineStateHandle, step: FoldEngineStepInput): string {
+/**
+ * Which step from which parent: the slot an adoption takes. A second offer
+ * for one slot replaces the first and releases its state, so a caller
+ * offering several states at once (an insert's refold) offers one per slot.
+ */
+export function foldAdoptionKey(parent: FoldEngineStateHandle, step: FoldEngineStepInput): string {
   return `${parent.generation}:${parent.id}:${foldStepInputKey(step)}`;
 }
 
@@ -140,7 +144,7 @@ export function createFoldSessionEngine(
     engineVersion: inner.engineVersion,
     sheet: (paper) => inner.sheet(paper),
     step(parent, step) {
-      const key = adoptionKey(parent, step);
+      const key = foldAdoptionKey(parent, step);
       const offered = adoptions.get(key);
       if (!offered) return inner.step(parent, step);
       adoptions.delete(key);
@@ -154,7 +158,7 @@ export function createFoldSessionEngine(
       return Promise.resolve(adopted);
     },
     returnTo(parent, target, history, step) {
-      const key = adoptionKey(parent, step);
+      const key = foldAdoptionKey(parent, step);
       const offered = adoptions.get(key);
       if (!offered) return inner.returnTo!(parent, target, history, step);
       adoptions.delete(key);
@@ -171,7 +175,7 @@ export function createFoldSessionEngine(
     details: (state) => details.get(handleKey(state)),
 
     adopt(parent, step, landed, ticket) {
-      const key = adoptionKey(parent, step);
+      const key = foldAdoptionKey(parent, step);
       const replaced = adoptions.get(key);
       adoptions.set(key, { landed, ticket });
       // Known now, for a step shown at this state before the replay adopts it.
