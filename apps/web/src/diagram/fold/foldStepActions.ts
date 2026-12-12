@@ -39,6 +39,13 @@ import { humanizeError } from '../../lib/toastMessages';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
+import { sameJson } from '../../lib/documentFile/values';
+import {
+  APPLY_VIEW_LABEL,
+  appliedViewOf,
+  withAppliedView,
+  type AppliedStepView,
+} from '../capture/applyView';
 import { turnedOverFrom } from '../capture/linkedPose';
 import { storedTurnOf } from '../capture/stepTurn';
 import {
@@ -267,26 +274,33 @@ export function spreadFoldRender(
 }
 
 /**
- * Capture a Fold step again in `render`, as one undo step labelled as a pose,
- * and count it as `verb` when it changed the picture — a turn set on the
- * Rotation slider saying how (`turnedBy`), an orbit's camera that Turn Model
- * turned the model into saying what turned it (`turned`, `trackPose`).
- * `signal` stops it, with nothing to say (`captureAs`). Whether it now shows
- * that pose.
+ * Capture a Fold step again in `render`, as one undo step labelled as a pose
+ * ("Adjust pose" unless `label` says), and count it as `verb` when it changed
+ * the picture — a turn set on the Rotation slider saying how (`turnedBy`), an
+ * orbit's camera that Turn Model turned the model into saying what turned it
+ * (`turned`, `trackPose`); a null `verb` for a pose its own surface counts,
+ * which is not counted again. `signal` stops it, with nothing to say
+ * (`captureAs`). Whether it now shows that pose.
  */
 async function poseAs(
   stepId: string,
   source: DiagramFoldStepSource,
   render: DiagramCpRender,
-  verb: TrackedPoseVerb,
+  verb: TrackedPoseVerb | null,
   current?: () => boolean,
-  blocksPose = poseCaptureBlocksViewport(verb),
+  blocksPose = verb === null || poseCaptureBlocksViewport(verb),
   view?: FoldStateView,
   {
     turnedBy,
     turned,
     signal,
-  }: { turnedBy?: DiagramTurnedBy; turned?: DiagramTurnModelInput; signal?: AbortSignal } = {}
+    label = 'Adjust pose',
+  }: {
+    turnedBy?: DiagramTurnedBy;
+    turned?: DiagramTurnModelInput;
+    signal?: AbortSignal;
+    label?: string;
+  } = {}
 ): Promise<boolean> {
   // A view the state names is its camera's to say: the capture alone knows whether it moves.
   if (!view && JSON.stringify(render) === JSON.stringify(source.render)) return true;
@@ -294,19 +308,44 @@ async function poseAs(
     stepId,
     source,
     render,
-    'Adjust pose',
+    label,
     undefined,
     current,
     blocksPose,
     view,
     signal
   );
-  if (outcome.status === 'captured' && outcome.changed)
+  if (verb !== null && outcome.status === 'captured' && outcome.changed)
     trackPose(verb, outcome.render, {
       ...(turnedBy ? { turnedBy } : {}),
       ...(turned ? { turned } : {}),
     });
   return outcome.status === 'captured';
+}
+
+/**
+ * Give a Fold step another step's view (Copy view from's Apply): `view` is
+ * the step's render with that view (`carriedStepView`), of which only the
+ * view is taken, onto the step as it is now (`withAppliedView`) — one undo
+ * step "Apply view", never counted as a pose; the view not yet on screen, so
+ * Pose waits for its picture. What its capture came to (`appliedViewOf`):
+ * `same`, with nothing recorded, when the step shows it already, or its
+ * capture changed nothing; `not-applied` when it is shown another way now,
+ * or its capture did not land, each said as a pose's is.
+ */
+export async function applyDiagramFoldStepView(
+  stepId: string,
+  view: DiagramCpRender,
+  current?: () => boolean
+): Promise<AppliedStepView> {
+  const source = foldSourceOf(stepId);
+  const render = source ? withAppliedView(source.render, view) : null;
+  if (!source || !render) return 'not-applied';
+  if (sameJson(render, source.render)) return 'same';
+  // Captured as a pose is (`poseAs`), never counted as one: `diagram view copied` is Copy view from's.
+  return appliedViewOf(
+    await captureAs(stepId, source, render, APPLY_VIEW_LABEL, undefined, current, true)
+  );
 }
 
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */

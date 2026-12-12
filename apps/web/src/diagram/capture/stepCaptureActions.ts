@@ -577,6 +577,9 @@ export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
     case 'discarded':
     case 'busy':
       return;
+    // Copy view from's row says why, beside its Apply.
+    case 'view-refused':
+      return;
   }
 }
 

@@ -84,8 +84,15 @@ export const SelectItem = forwardRef<
      * never shows as picked.
      */
     icon?: ReactNode;
+    /**
+     * A picture before the option's label, in the list and never in the
+     * trigger: a step's, in Copy view from. Drawn while it is given, so a
+     * list whose pictures cost a paint gives them only while it is open —
+     * Radix lays every option out while the list is shut.
+     */
+    thumbnail?: ReactNode;
   }
->(({ children, description, icon, ...props }, ref) => (
+>(({ children, description, icon, thumbnail, ...props }, ref) => (
   <RadixSelect.Item ref={ref} className={styles.item} {...props}>
     <span className={styles.indicator} aria-hidden>
       {icon ?? (
@@ -94,6 +101,11 @@ export const SelectItem = forwardRef<
         </RadixSelect.ItemIndicator>
       )}
     </span>
+    {thumbnail !== undefined && (
+      <span className={styles.thumbnail} aria-hidden>
+        {thumbnail}
+      </span>
+    )}
     {description ? (
       <span className={styles.described}>
         <RadixSelect.ItemText>{children}</RadixSelect.ItemText>
