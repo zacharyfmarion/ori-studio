@@ -1375,6 +1375,68 @@ describe('FoldToolWindow', () => {
     ).toEqual([0, 0, 0, 0]);
   });
 
+  it('takes no press on Collapse’s own controls while an insert runs, its Hold still pin still first in the row', () => {
+    const own = { setTo: vi.fn(), setMode: vi.fn(), setThroughAll: vi.fn(), setPinning: vi.fn() };
+    const model = foldToolWindow(
+      t,
+      {
+        tool: 'collapse',
+        lineMode: 'axiom-2',
+        readOnly: null,
+        picks: 0,
+        preview: null,
+        creaseCollapse: {
+          mode: 'existing',
+          to: 'valley',
+          throughAll: false,
+          creases: 2,
+          starting: false,
+          status: 'landed',
+          problem: null,
+          refusedLine: null,
+          orders: 1,
+          pinning: false,
+        },
+      },
+      { ...verbs(), creaseCollapse: own },
+      { coarse: false, alt: 'Alt' }
+    );
+    show(
+      foldInsertWindow(t, model, {
+        busy: true,
+        insert: underWay('refolding', 2, 5),
+        total: 5,
+        ask: null,
+        asker: 'window',
+        blocked: null,
+        confirm: vi.fn(),
+        cancel: vi.fn(() => true),
+      })
+    );
+    const window = fold()!;
+    const footer = window.querySelector<HTMLElement>('[data-footer]')!;
+    // The pin keeps its place before Cancel and the busy commit, as when no insert runs.
+    expect(allByRole(footer, 'button').map((button) => accessibleName(button))).toEqual([
+      'Hold still',
+      'Cancel',
+      'Refolding 2 of 5',
+    ]);
+    const rows = window.querySelector<HTMLElement>('[data-fold-collapse]')!;
+    const pressable = [
+      byRole(footer, 'button', 'Hold still'),
+      ...allByRole(rows, 'button'),
+      ...allByRole(rows, 'switch'),
+    ] as HTMLButtonElement[];
+    // The pin, Existing and New, the three letters, and Crease through all layers.
+    expect(pressable).toHaveLength(7);
+    expect(pressable.every((control) => control.disabled)).toBe(true);
+    // Pressed anyway, none reaches the tool.
+    act(() => {
+      for (const control of pressable) control.click();
+    });
+    expect(Object.values(own).map((verb) => verb.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
   it('says the review as a warning with no buttons of its own, over Cancel and Insert anyway, which takes a click', () => {
     const calls = verbs();
     const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };

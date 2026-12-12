@@ -1528,5 +1528,10 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       saved before Hold still stores no `heldAt` and continues the parent's
       root, so where X moves the root it still folds differently (moved
       whole); re-pinning one is that plan's "Not in this PR"
+- [x] Main merged, Collapse's window: while a Collapse goes in, the
+      window holds its mode, letter, Crease through all layers and Hold
+      still pin still, the pin kept first in the footer's row so Cancel and
+      the busy commit never move (a letter pressed would have stopped the
+      insert); unit and rendered tests
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only
