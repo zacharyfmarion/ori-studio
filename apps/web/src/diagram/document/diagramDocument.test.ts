@@ -96,6 +96,8 @@ import {
   stepDiagramPicture,
   stepsIn,
 } from './diagramSteps.fixtures';
+import { shapeHandOf, storedSimulatedShape } from '../capture/simulatedShape';
+import type { SheetPoint } from '../../simulator/simulatorShape';
 
 function sequentialIds(): DiagramIdFactory {
   let next = 0;
@@ -284,6 +286,33 @@ describe('duplicateStep', () => {
     const { document } = duplicateStep(counted, 'step-3', ids)!;
     expect(stepsIn(document).map((step) => step.pageSteps)).toEqual([undefined, 4, undefined]);
     expect('pageSteps' in stepsIn(document)[2]!).toBe(false);
+  });
+
+  it('copies a Simulated step’s stored shape with it, pins and pose included', () => {
+    const { diagram, ids } = diagramWith(1);
+    const pins: SheetPoint[] = [
+      [0.25, 0.5, 0],
+      [0.1 + 0.2, -0, 1e-300],
+    ];
+    const state = Float32Array.from([0.5, -1]);
+    const shape = storedSimulatedShape({ sheet: 'sk1:sheet', pins, posed: true, state }, false)!;
+    const render = {
+      mode: 'simulated' as const,
+      foldPercent: 40,
+      view: DEFAULT_SIMULATED_VIEW,
+      shape,
+    };
+    const shaped = insertSteps(diagram, [cpStep('step-shaped', render)], 1);
+    const { document, stepId } = duplicateStep(shaped, 'step-shaped', ids)!;
+    const [original, copy] = stepsIn(document).slice(1);
+    expect(copy!.id).toBe(stepId);
+    expect(copy!.source).toEqual(original!.source);
+    const copied = copy!.source?.kind === 'cp' ? copy!.source.render : null;
+    expect(copied).toEqual(render);
+    expect(shapeHandOf(copied?.mode === 'simulated' ? copied.shape : undefined)).toEqual({
+      pins: 2,
+      posed: true,
+    });
   });
 
   it('refuses a missing or locked step', () => {
