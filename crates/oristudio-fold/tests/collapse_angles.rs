@@ -390,13 +390,15 @@ fn collapses_own_check_leaves_a_vertex_an_open_fold_meets_to_the_gate() {
 /// angles.
 #[cfg(feature = "kernel")]
 mod in_3d {
+    use oristudio_cp::folding3d::Fold3dGivenOrder;
     use oristudio_fold::complete::CompletionLimits;
     use oristudio_fold::{
         CollapseHold, CollapseLanded, CollapseNamed, CollapseNewMark, CollapseTo, Collapsing,
-        Imported, Letter, SpatialState, State, collapse, spatial_order_witnesses,
+        Imported, Letter, OrderSource, Ordered3d, SpatialState, State, collapse,
+        spatial_order_witnesses,
     };
 
-    use super::{book, stretch};
+    use super::{book, letter_at, quartered, stretch};
 
     /// The book's fold opened to `degrees`, its letter kept.
     fn opened(degrees: f64) -> CollapseNamed {
@@ -408,19 +410,49 @@ mod in_3d {
         )])
     }
 
-    /// The state a Collapse lands at the one order its gate takes first.
+    /// The quartered sheet's second fold, y = ½ through both layers, opened
+    /// to `degrees` on both halves, each keeping its letter: the doubled
+    /// paper's bottom half stays on the table, its top half stands up, each
+    /// still two layers.
+    fn half_opened(parent: &State, degrees: f64) -> CollapseNamed {
+        let to = |p| match letter_at(parent, p) {
+            Letter::Mountain => CollapseTo::Mountain,
+            Letter::Valley => CollapseTo::Valley,
+        };
+        CollapseNamed::existing(&[
+            stretch([0.0, 0.5], [0.5, 0.5], to([0.25, 0.5]), Some(degrees)),
+            stretch([0.5, 0.5], [1.0, 0.5], to([0.75, 0.5]), Some(degrees)),
+        ])
+    }
+
+    fn collapsing(parent: &State, named: &CollapseNamed, hold: CollapseHold) -> Collapsing {
+        Collapsing::holding(parent, named, hold).unwrap_or_else(|e| panic!("collapse refused: {e}"))
+    }
+
+    /// A 3D Collapse ordered as its preview orders it.
+    fn ordered(parent: &State, collapsing: &Collapsing) -> Ordered3d {
+        collapsing
+            .ordered(parent, &CompletionLimits::default(), None)
+            .unwrap_or_else(|| panic!("the collapse lands flat"))
+            .unwrap_or_else(|e| panic!("{} {e}", e.code()))
+    }
+
+    /// The state a Collapse lands at the order its preview takes.
     fn landed(parent: &State, named: &CollapseNamed, hold: CollapseHold) -> SpatialState {
-        let collapsing = Collapsing::holding(parent, named, hold)
-            .unwrap_or_else(|e| panic!("collapse refused: {e}"));
-        match collapsing.imported() {
-            Imported::Spatial(spatial) => {
-                spatial
-                    .ordered(&[], None)
-                    .unwrap_or_else(|e| panic!("{} {e}", e.code()))
-                    .state
-            }
-            Imported::Flat(_) => panic!("the collapse lands flat"),
-        }
+        ordered(parent, &collapsing(parent, named, hold)).state
+    }
+
+    /// Whether `f` lies on `g`'s front side in the flat `state`, faces named
+    /// by sheet points.
+    fn on_front_flat(state: &State, f: [f64; 2], g: [f64; 2]) -> bool {
+        let face = |p| {
+            state
+                .face_at(p)
+                .unwrap_or_else(|| panic!("no face at {p:?}"))
+        };
+        let (f, g) = (face(f), face(g));
+        let above = state.order().above(f, g) == Some(true);
+        above == state.front_up(g).unwrap_or_else(|| panic!("no side"))
     }
 
     /// A stored Collapse replayed, landing in 3D.
@@ -491,5 +523,51 @@ mod in_3d {
         }
         let replayed = replayed(&parent, &named, None, &state);
         assert_eq!(replayed.parts(), state.parts());
+    }
+
+    #[test]
+    fn opened_paper_is_stacked_as_the_same_collapse_folds_flat() {
+        let parent = quartered();
+        let named = half_opened(&parent, 90.0);
+        let collapsing = collapsing(&parent, &named, CollapseHold::Root);
+        let ordered = ordered(&parent, &collapsing);
+        // The flat twin's order, taken by the gate: no search.
+        assert_eq!(ordered.source, OrderSource::Carried);
+        assert!(!ordered.others);
+        // Two layers on the table, two standing: a pair in each plane, each
+        // on the side it is on folded flat, which here is the parent.
+        let stored = spatial_order_witnesses(&ordered.state).unwrap_or_else(|| panic!("witnesses"));
+        assert_eq!(stored.orders.len(), 2, "{stored:?}");
+        for &(f, g, s) in &stored.orders {
+            let (f, g) = (stored.faces[f as usize], stored.faces[g as usize]);
+            assert_eq!(s == 1, on_front_flat(&parent, f, g), "{f:?} {g:?}");
+        }
+        // It replays from what its step stores.
+        let replayed = replayed(&parent, &named, None, &ordered.state);
+        assert_eq!(replayed.parts(), ordered.state.parts());
+    }
+
+    #[test]
+    fn a_carried_order_the_gate_refuses_falls_through_to_the_search() {
+        let parent = quartered();
+        let collapsing = collapsing(&parent, &half_opened(&parent, 90.0), CollapseHold::Root);
+        let carried = ordered(&parent, &collapsing).state;
+        let Imported::Spatial(spatial) = collapsing.imported() else {
+            panic!("the collapse lands flat");
+        };
+        // Every pair on the side its letter does not fold it to.
+        let stored = spatial_order_witnesses(&carried).unwrap_or_else(|| panic!("witnesses"));
+        let flipped = Fold3dGivenOrder {
+            faces: stored.faces.iter().map(|&p| spatial.to_input(p)).collect(),
+            orders: stored.orders.iter().map(|&(f, g, s)| (f, g, -s)).collect(),
+            cells: Vec::new(),
+        };
+        assert!(spatial.with_carried(&flipped).is_err());
+        let searched = spatial
+            .ordered(&[flipped], None)
+            .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+        assert_eq!(searched.source, OrderSource::Searched);
+        // The letters leave one order, so the search finds the twin's.
+        assert_eq!(searched.state.parts(), carried.parts());
     }
 }

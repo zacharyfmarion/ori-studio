@@ -116,12 +116,18 @@
 //! **Ori Studio original work**, not a port: Import CP's pattern, faces and
 //! completion, with the pattern derived from the state.
 
+#[cfg(feature = "kernel")]
+use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_geometry::convex;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::complete::CompletionLimits;
+#[cfg(feature = "kernel")]
+use crate::complete::Deadline;
 use crate::crease_marks::CreaseMark;
+#[cfg(feature = "kernel")]
+use crate::import::Ordered3d;
 use crate::import::hold::{HeldPieces, held_pieces};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
@@ -569,6 +575,12 @@ pub fn derive(parent: &State, named: &CollapseNamed) -> Result<CollapseDerived, 
 pub struct Collapsing {
     imported: Imported,
     named: CollapseNamed,
+    /// A 3D Collapse's flat twin: its derived pattern with every fold at
+    /// 180°, whose flat orders its gate is offered first
+    /// ([`Collapsing::ordered`], plan D6). None for a flat Collapse. Read
+    /// only as an order is chosen, never on replay.
+    #[cfg(feature = "kernel")]
+    twin: Option<CreasePatternInput>,
 }
 
 /// What a Collapse lands: a flat state, as every Collapse did before
@@ -681,10 +693,44 @@ impl Collapsing {
                 spatial.add_marks(marks)?;
             }
         }
+        #[cfg(feature = "kernel")]
+        let twin = match imported {
+            Imported::Flat(_) => None,
+            Imported::Spatial(_) => Some(flat_twin(&input)),
+        };
         Ok(Collapsing {
             imported,
             named: derived.named,
+            #[cfg(feature = "kernel")]
+            twin,
         })
+    }
+
+    /// A 3D Collapse ordered after `parent`, the state it was made after
+    /// (plan D6): stacked as the same Collapse folds flat, where the gate
+    /// takes one of the flat twin's first orders ([`TWIN_ORDERS`]) for the
+    /// pairs it holds; Edit's search stopped at `deadline` when it takes
+    /// none, or the twin does not fold flat; refused when neither orders it
+    /// ([`ImportRefusal::NoOrder3d`]). All of it is Import CP's
+    /// ([`ImportedSpatial::ordered`]), the twin's orders carried as a FOLD
+    /// file's are. None for a flat Collapse, whose orders are its pattern's
+    /// ([`Collapsing::flat`]).
+    #[cfg(feature = "kernel")]
+    pub fn ordered(
+        &self,
+        parent: &State,
+        limits: &CompletionLimits,
+        deadline: Option<Deadline>,
+    ) -> Option<Result<Ordered3d, ImportRefusal>> {
+        let Imported::Spatial(spatial) = &self.imported else {
+            return None;
+        };
+        let carried = self
+            .twin
+            .as_ref()
+            .map(|twin| twin_orders(parent, twin, limits))
+            .unwrap_or_default();
+        Some(spatial.ordered(&carried, deadline))
     }
 
     /// The import the pattern is, flat or in 3D.
@@ -1260,6 +1306,80 @@ fn folded_at(letter: Letter, units: Option<u32>) -> ImportKind {
         (None, Letter::Mountain) => ImportKind::Mountain,
         (None, Letter::Valley) => ImportKind::Valley,
     }
+}
+
+// ---------------------------------------------------------------------------
+// A 3D Collapse's order (plan D6)
+
+/// How many of the flat twin's orders a 3D Collapse offers its gate before
+/// Edit's search: each one the gate refuses costs a run of it, and a
+/// preview reruns on every click. The first is the order the same Collapse
+/// lands flat; the rest differ only where the flat letters leave a choice.
+#[cfg(feature = "kernel")]
+pub const TWIN_ORDERS: usize = 16;
+
+/// The derived pattern with every fold short of flat folded flat, its letter
+/// kept: a 3D Collapse's flat twin. Paper on one side of an opened hinge
+/// turns as one, so a pair it stacks in one plane in 3D lies on the same
+/// side as it does flat.
+#[cfg(feature = "kernel")]
+fn flat_twin(input: &CreasePatternInput) -> CreasePatternInput {
+    let segments = input
+        .segments
+        .iter()
+        .map(|segment| match segment.kind {
+            ImportKind::Folded { letter, magnitude }
+                if matches!(Reading::of(magnitude), Reading::Open(_)) =>
+            {
+                ImportSegment {
+                    kind: folded_at(letter, None),
+                    ..segment.clone()
+                }
+            }
+            _ => segment.clone(),
+        })
+        .collect();
+    CreasePatternInput {
+        space: input.space,
+        segments,
+    }
+}
+
+/// The flat twin's first [`TWIN_ORDERS`] orders after `parent`, each as an
+/// order a source carries: every pair it decides, faces named by witnesses
+/// in the input's coordinates. None when the twin does not fold flat, or
+/// has no order: Edit's search orders the Collapse then.
+#[cfg(feature = "kernel")]
+fn twin_orders(
+    parent: &State,
+    twin: &CreasePatternInput,
+    limits: &CompletionLimits,
+) -> Vec<Fold3dGivenOrder> {
+    let Ok(pattern) = ImportedPattern::new(twin, ImportTarget::After(parent)) else {
+        return Vec::new();
+    };
+    let Ok(completions) = pattern.complete(limits) else {
+        return Vec::new();
+    };
+    let forced = completions.forced_pairs();
+    let (choices, _) = completions.picks(TWIN_ORDERS);
+    choices
+        .iter()
+        .filter_map(|choice| {
+            let mut pairs = forced.clone();
+            pairs.extend(completions.chosen_pairs(choice)?);
+            let witnessed = pattern.unordered().witness_order(&pairs)?;
+            Some(Fold3dGivenOrder {
+                faces: witnessed
+                    .faces
+                    .iter()
+                    .map(|&p| pattern.to_input(p))
+                    .collect(),
+                orders: witnessed.orders,
+                cells: Vec::new(),
+            })
+        })
+        .collect()
 }
 
 /// The first point of `[0, length]` no span covers, by more than the

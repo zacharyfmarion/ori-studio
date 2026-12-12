@@ -149,9 +149,21 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   - `retime` and `add_marks` gain 3D versions on `ImportedSpatial`. They touch
     only `made_at` and the marks, never geometry.
   - `replay` dispatches on flat or 3D.
+  - As built: the twin is held as its input and imported only when an order
+    is chosen (`Collapsing::ordered`), never on replay, so a replay costs one
+    import, as a flat one does. `pattern()` became `flat()`, which is None in
+    3D; `replay` and `collapse()` answer `CollapseLanded`, flat or 3D. Marks
+    are added after the gate admits the pattern, so the 3D `add_marks` checks
+    them as the gate would have, and refuses as the import would. The flat and
+    3D versions share `pattern::retime` and `crease_marks::add_read`.
 - **Order** (D6). `ImportedSpatial::ordered` is called with the twin's
   completions as `Fold3dGivenOrder`s. A flat state's `orderJson` is already
   that witness form: sheet points plus FOLD `faceOrders`.
+  - As built: the twin's first 16 orders (`TWIN_ORDERS`), each its forced
+    pairs plus one pick, since each refused one costs a gate run and a
+    preview reruns on every click. A twin that does not import or complete
+    offers none, and the search orders the Collapse. The answer's
+    `OrderSource` is Import CP's: `carried` means the twin's order.
 - **Hold** (D7, `import/hold.rs`).
   - Pieces of a 3D Collapse are grouped by 3D pose, by the same rule
     (`SAME_MOTION`).
@@ -257,8 +269,8 @@ Phase 1: engine
 - [x] Entries: `angle`, `deny_unknown_fields`, validation
 - [x] Merge by letter and angle; overlapping entries at different angles are named twice
 - [x] Derive `ImportKind::Folded`; Collapse's own check skips 3D vertices
-- [ ] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`
-- [ ] Order carried from the twin, else Edit's search (D6)
+- [x] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`
+- [x] Order carried from the twin, else Edit's search (D6)
 - [ ] Hold: pieces and most paper by 3D pose (D7)
 - [ ] Bridge: open, op and replay of a 3D Collapse
 - [ ] Check model: open folds at their magnitude
