@@ -455,6 +455,21 @@ Answered by Zach, 2026-12-11 (QA round 3):
     Neither D8 value shipped, so `docs/analytics.md` describes the current
     values only.
 
+### Open
+
+Left as it is after D9's one review:
+
+- **Undo at a fork opens its newest branch.** Insert anyway drops the
+  reader's choice of branch (`activeChild`) at every step it deletes, and
+  undo brings the steps back but not those choices
+  (`reconcileFoldReaderState`, `survivingChildren`). So a fork inside the
+  deleted steps opens on its newest branch after undo, not on the one the
+  folder had chosen. Likewise, where the first broken step on the path has a
+  sibling that still folds, the path after Insert anyway runs on into that
+  sibling. Delete step does both today, so the insert does as it does; the
+  fix, if it matters, is to keep the reader's choices with the undo entry,
+  for both verbs at once.
+
 ## Affected Areas
 
 - `fold/document/foldSequenceEdits.ts` — `insertFoldStep`; the module comment
@@ -1502,5 +1517,7 @@ Only counts go into the PR. No corpus file is named or committed, and the report
 - [x] L fix 7: the insert's own dialog is described by its words
       (`ModalFrame`'s `describedBy`, `aria-describedby`); other dialogs
       unchanged
+- [x] L fix 8: undo at a fork opening its newest branch left as Delete
+      step does it, in the Decisions' open list
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only
