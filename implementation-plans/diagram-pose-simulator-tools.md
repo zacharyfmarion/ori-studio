@@ -1,11 +1,12 @@
 # Diagram: the simulator's tools in Pose
 
 **Status: replanned 2026-12-11; D6 answered the same day (A, the floating
-rail); building on `claude/pose-sim-pinning-grabbing-33e917`.** The shared
-halves landed on main in October (#437, #438, #440), and Pose learned to save
-its shape when you leave it (#609). This rewrite drops what those replaced and
-keeps Zach's decisions D1–D6. The October version of this plan is in git
-history at 42d9a5d98.
+rail); building on `claude/pose-sim-pinning-grabbing-33e917`. Wave A (the
+shared pieces, #623 carried, the record, the spike) is merged there; Pose's
+wiring and UI are next.** The shared halves landed on main in October (#437,
+#438, #440), and Pose learned to save its shape when you leave it (#609). This
+rewrite drops what those replaced and keeps Zach's decisions D1–D6. The October
+version of this plan is in git history at 42d9a5d98.
 
 Conventions:
 - Paths are under `apps/web/src/` unless they say otherwise.
@@ -77,12 +78,25 @@ it ever restored a shape:
 | Change | Where | Why |
 | --- | --- | --- |
 | `sp1:` codec for pins | `simulator/simulatorShape.ts` | Pins go in the file as a compact, exact string |
-| `adoptPins(faces)` | `useSimulatorToolBinding` | The worker already holds restored pins; sending them again would unsettle the paper |
+| `adoptRestored({ pins, posed })`, and `pinsOnLoad: 'restored'` | `useSimulatorToolBinding` | The worker already holds restored pins; sending them again would unsettle the paper |
 | `restoreShape` through the pin queue | `useSimulatorRuntime` | A pick and a restore must not cross |
 | `keepPull` on the capture | `useSimulatorRuntime`, `simulatorSession.sessionCapture` | Leaving mid-pull keeps the pull before reading |
 | `verbsOnBar` on `SimulatorToolHost` | `simulator/tools/actions.ts` | The window drops Clear and Spring Back where a bar has them |
-| `floating` on `SimulatorToolRail` | the rail and its module | If D6 is A |
+| `floating` on `SimulatorToolRail` | the rail and its module | D6 A |
+| The bitmap render canvas sized to the view, not the next power of two | `simulator/simulatorSession.ts` | WebKit pays for every frame by the canvas's area (the spike, below) |
 | New analytics values | `analytics/events.ts` | `'pose-toolbar'`, `'diagram-pose'` |
+
+Built in wave A (merged 2026-12-11), as built:
+- `adoptRestored` takes `{ pins, posed }` (a restore's object answer as it is),
+  sends nothing, reports no hand change and tracks no event. A pick made before
+  an adoption is dropped if its turn or answer comes after it.
+- `pinsOnLoad: 'restored'` makes the binding adopt `model.restored` on each new
+  model (nothing for null or `'mismatch'`) instead of sending the port's pins.
+  Simulate keeps the default, `'scope'`.
+- A pin set asked for before a restore that has since landed is dropped, and a
+  restore whose session was replaced answers null.
+- An adopted set does not count as a pin edit for `simulator pinned fold moved`
+  until the user next edits the pins.
 
 ### What a step stores
 
@@ -152,20 +166,26 @@ the notices.
 3. **New, shared:** the binding adopts the restored pins. Today it binds a new
    model to the port's pins and sends them if there are any. Sending them again
    would call `applyPins`, which restarts the solver's clock: a held shape would
-   start moving, and a settled one would solve again. `adoptPins(faces)` records
-   in the port, and in what the binding last heard from the worker, that the
-   worker already holds these pins, and it sends nothing.
-4. **A shape that no longer fits** (`'mismatch'`: the pattern or the mesh builder
-   changed).
-   - With #623, the step shows its stored picture with status `outdated`. Fold
-     Again folds from flat and lets go of the pins and pose.
-   - On main today, Pose refolds from flat and the next leave saves the refold.
-     This must not ship with the tools (see Risks).
+   start moving, and a settled one would solve again. With
+   `pinsOnLoad: 'restored'`, the binding records in the port, and in what it
+   last heard from the worker, that the worker already holds these pins, and it
+   sends nothing.
+4. **A shape that no longer fits** (`'mismatch'`).
+   - The mesh builder changed and the step's folds did not (#623, carried): the
+     step shows its stored picture with status `outdated`. Fold Again folds from
+     flat and lets go of the pins and pose.
+   - The step's folds changed (its link is `stale`): Pose refolds from flat and
+     the next leave saves the refold, as for any stale step. A pose made on
+     other creases cannot be put back on these; undo still has it. With "aux
+     lines are facets" on, an aux line edit changes the mesh too, so it counts
+     as the pattern's doing, not the build's.
 
 **Undo and redo while Pose is open.** The follow effect already restores the
 step's shape when its record changes under Pose. Four changes:
-- The restore's answer reaches the binding through `adoptPins`, so the rail's
-  badge, the tint and the tool window agree with the worker.
+- The restore's answer reaches the binding through `adoptRestored`, so the
+  rail's badge, the tint and the tool window agree with the worker. A null
+  answer (the session went or was replaced) changes nothing: the new session
+  loads the step's shape itself.
 - **New, shared:** `restoreShape` goes through the runtime's pin queue. A pick is
   resolved against the mesh it was made on. A restore landing between a pick and
   its answer would apply the pick to the restored paper; in the queue they
@@ -268,7 +288,11 @@ pull first, as in Simulate.
 - **Framing:** `framing: 'shape'` (D3). Pose passes no framing today, which
   means `'anchor'`. With no pins the two frame alike; with pins, `'anchor'`
   would hold the camera on them, and the live view would drift from the
-  picture's framing.
+  picture's framing. Under `'shape'` a pull holds the framing only while it is
+  in the hand; letting go eases the camera back to fit the shape (200 ms time
+  constant, `framingFollow.ts`). The spike measured the grabbed face ending
+  60-odd px from where the pointer let go: that is the ease to the picture's
+  framing, not a lost pose.
 - **The ghost.** The annotation ghost shows when the view is the stored picture
   (`atStored`: settled or held, same fold and camera, not playing). It must also
   require that the paper has not changed since. Otherwise the ghost would sit
@@ -347,7 +371,7 @@ preferences the step does not store. F, C and L still do nothing in Pose.
 - `hand: 'none' | 'pinned' | 'posed'` on `diagram picture posed` for a Simulated
   step, so we can tell whether hand-posed pictures get made.
 - Restores send no tool events. The worker ends a pose with `'restore'` for that
-  reason, and `adoptPins` reports no pins change.
+  reason, and `adoptRestored` reports no pins change.
 - Update `docs/analytics.md`, and any PostHog insight that filters the tool
   events. Old events have no `surface`; read a missing one as Simulate.
 
@@ -390,20 +414,39 @@ a crane and the largest cpoogle model, with the numbers in the PR:
 The picture must be exact before it is fast; Zach's rule is that worse
 performance is better than wrong. A slow commit is made cheaper, never skipped.
 
+**What the spike measured** (wave A, 2026-12-11; Pose wired to a stub port):
+- Picks land on the face under the pointer in Chromium and WebKit, at pixel
+  ratio 1 and 2, zoomed or not, wherever the canvas sits in the stage. They
+  are CPU ray casts against the worker's last drawn camera, so the image
+  hand-off does not touch them. Presses on the rail and the tool window pick
+  nothing.
+- Chromium (real GPU): Pose at parity with Simulate on crane steps and a
+  2,011-triangle tortoise, at both ratios. A pull ran at 42–53 frames/s against
+  Simulate's 41–48; a pick took 20–31 ms to show against 19–30 ms.
+- WebKit (headed, production build): at parity at ratio 1. At ratio 2 a pull
+  ran at 18–20 frames/s against Simulate's 31–37, two frames behind. The cause:
+  WebKit clears the whole shared render canvas after each read, and that canvas
+  rounds Pose's 1900×1344 request up to 2048×2048. Rounded to 64 px instead
+  (1920×1344), Pose matched Simulate (31 against 33 frames/s), and a kept
+  pull's settle fell from 36 s to 5 s. That is the shared fix in the table
+  above; every surface that draws through `bitmapPresent` gains from it.
+- A pin edit on a settled paper wakes no ticks: the worker's answer carries
+  the frame.
+
 ## Risks
 
 1. **#623 is a draft and conflicts with main.** Without it, a shape that no
    longer fits refolds from flat, and the next leave saves the refold. Today
    that loses a solved mesh nobody made by hand. With the tools it would lose
-   hand poses after any change to the mesh builder or the pattern. So this
-   branch carries #623's commit, resolved against main, as its own commit, and
+   hand poses after any change to the mesh builder. So this branch carries
+   #623's commit, resolved against main, as its own commit (be2501416), and
    #623 closes when this merges (my call, 2026-12-11: the plan's Phase 0 named
    it as the alternative to waiting).
-2. **Picks and pulls through the image hand-off are new.** Offsets, pixel ratio
-   and lag could all go wrong. Phase 1 proves them before anything is built on
-   them.
-3. **WebKit** (desktop): the GPU read-back for picks, and the image hand-off.
-   Held to Chrome's bar.
+2. **Picks and pulls through the image hand-off are new.** Proven by the spike
+   (see Performance): picks land right at both pixel ratios in both browsers.
+3. **WebKit** (desktop): at pixel ratio 2 a pull ran at half Simulate's frame
+   rate until the render canvas was sized to the view. Held to Chrome's bar:
+   measured again on the real build.
 4. **The undo stack grows** in a long posing session, one step per pull. That is
    the point of committing as you go; Turn Model does the same.
 5. **Older builds** show a shaped step folded from flat in Pose, though its page
@@ -446,6 +489,10 @@ Calls made in this plan (open to Zach's veto):
 - Pose opens on Orbit, and the tool carries across `[` and `]`.
 - Pinned faces are tinted under every tool, as in Simulate.
 - Show as another way and back still starts Simulated from flat.
+- A step whose folds changed refolds from flat, and leaving saves the refold,
+  hand poses included, as #623 built it: a pose made on other creases cannot
+  be put back on these, and undo still has it. Only a build's new mesh keeps
+  the picture behind Fold Again.
 - The remaining shared changes land as their own commits in this feature's PR,
   not as PRs to main, under the one-feature-branch rule: they are small, and
   only Pose uses them.
@@ -453,13 +500,16 @@ Calls made in this plan (open to Zach's veto):
 ## Affected Areas
 
 Shared:
-- `simulator/simulatorShape.ts`: the `sp1:` codec.
-- `simulator/useSimulatorTools.ts` (`useSimulatorToolBinding`): `adoptPins`.
+- `simulator/simulatorShape.ts`: the `sp1:` codec; `lib/base64.ts` gains
+  `base64ToBytes`, so both codecs run one base64.
+- `simulator/useSimulatorTools.ts` (`useSimulatorToolBinding`):
+  `adoptRestored`, `pinsOnLoad`; `useSimulatorPull.ts`: `adoptPosed`.
 - `simulator/useSimulatorRuntime.ts`: `restoreShape` through the pin queue;
   `stillCapture({ keepPull })`.
-- `simulator/simulatorSession.ts`: `keepPull` on `sessionCapture`.
+- `simulator/simulatorSession.ts`: `keepPull` on `sessionCapture`; the bitmap
+  render canvas's size.
 - `simulator/tools/actions.ts`: `SimulatorToolHost.verbsOnBar`.
-- `simulator/SimulatorToolRail.tsx` and its module: `floating` (if D6 is A).
+- `simulator/SimulatorToolRail.tsx` and its module: `floating`.
 - `analytics/events.ts`, `analytics/trackSimulatorTools.ts`,
   `analytics/trackDiagram.ts`, and `docs/analytics.md` at the repo root.
 
@@ -490,33 +540,41 @@ Diagram:
 ### Phase 0: before building
 - [x] Shared seam and shape restore (#437, #438, #440); save on leaving (#609).
 - [x] Zach answers D6: A, the floating rail (2026-12-11).
-- [ ] #623's commit carried into this branch, resolved against main, its tests
-      green; Fold Again also lets go of the pins and pose.
+- [x] #623's commit carried into this branch, resolved against main, its tests
+      green (be2501416, b0616c76e). Fold Again letting go of the pins and pose
+      in the binding is Phase 3's Pose item.
 
 ### Phase 1: prove picks and pulls in Pose's viewport (throwaway spike)
-- [ ] Wire Pose's viewport to a binding over a stub port. Pin and pull by hand in
-      Chromium and WebKit; faces land right at pixel ratio 1 and 2.
-- [ ] Pull lag and pick time against Simulate, same model and size. Time how
+- [x] Wire Pose's viewport to a binding over a stub port. Pin and pull by hand in
+      Chromium and WebKit; faces land right at pixel ratio 1 and 2
+      (`claude/pose-tools-spike`, never merged).
+- [x] Pull lag and pick time against Simulate, same model and size. Time how
       long a pin edit and a kept pull take to settle. Record the numbers; stop
-      and report if a pull lags by more than a frame or two.
+      and report if a pull lags by more than a frame or two. (WebKit at ratio 2
+      lagged two frames; the cause and the fix are in Performance.)
+- [ ] Shared: size the bitmap render canvas to the view; measure WebKit at
+      ratio 2 and a zoom's reallocations again.
 
 ### Phase 2: the record
-- [ ] The `sp1:` codec: an exact round trip, and bad prefixes and lengths
+- [x] The `sp1:` codec: an exact round trip, and bad prefixes and lengths
       refused.
-- [ ] `DiagramSavedShape` gains `pins?` and `posed?`.
-- [ ] `storedSimulatedShape` stores them; `savedShapeOf` reads them and still
+- [x] `DiagramSavedShape` gains `pins?` and `posed?`.
+- [x] `storedSimulatedShape` stores them; `savedShapeOf` reads them and still
       refuses unknown keys; `simulatorShapeOf` decodes them; `shapeHandOf`.
-- [ ] Test: a step with no pins or pose writes exactly `sheet`, `state` and
+- [x] Test: a step with no pins or pose writes exactly `sheet`, `state` and
       `settled`.
-- [ ] Test: a shaped step survives saving and opening through `diagramFile`.
+- [x] Test: a shaped step survives saving and opening through `diagramFile`.
+- [x] Duplicate copies the record, pins and pose included (test added).
 
 ### Phase 3: opening and following
-- [ ] Shared: `adoptPins`, and the restore through the pin queue. Tests with a
-      fake runtime: adopting sends nothing, and a queued pick and a restore
-      can't cross.
-- [ ] Shared: `keepPull` on the capture.
-- [ ] Pose: `framing: 'shape'`; adopt `model.restored` at load and the restore's
-      answer on follow; cancel a pull in hand before following.
+- [x] Shared: `adoptRestored` and `pinsOnLoad`, and the restore through the pin
+      queue. Tests with a fake runtime: adopting sends nothing, and a queued
+      pick and a restore can't cross.
+- [x] Shared: `keepPull` on the capture.
+- [ ] Pose: `framing: 'shape'`; `pinsOnLoad: 'restored'`; adopt the restore's
+      answer on follow, Reset and Fold Again; a null answer changes nothing;
+      cancel a pull in hand before following.
+- [ ] Pose: with "aux lines are facets" on, an aux line edit counts as stale.
 
 ### Phase 4: Pose's binding and commits
 - [ ] `diagramPoseSimulatorTool` in the diagram slice, back to Orbit when Pose
@@ -529,7 +587,7 @@ Diagram:
   - [ ] the shape-aware `sentRef`, untouched after a commit;
   - [ ] `atStored` requires no change since;
   - [ ] `keepPull` on leaving.
-- [ ] `isDefaultRender` requires no pins and no pose.
+- [x] `isDefaultRender` requires no pins and no pose.
 - [ ] Tests:
   - [ ] each hand change commits once, at rest;
   - [ ] leaving right after a commit adds no undo step;
