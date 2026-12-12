@@ -681,3 +681,43 @@ node scripts/repeat-before-after.mjs --base <checkout> --after <checkout> \
 Output goes to `artifacts/repeat-before-after/` (gitignored); the script's
 header lists the columns and the options. Nothing from the corpus or the rows
 goes into the repository or a PR beyond the counts.
+
+## Insert across a corpus
+
+`scripts/fold-insert-corpus.mjs` asks whether Insert's walk says, before
+anything is written, exactly what a replay of the written document will say
+(`implementation-plans/fold-insert-step.md`, "Corpus check (lane F)"). In each
+Fold sequence it puts a precrease in after the sheet and after the steps a
+third and two thirds along the path the project saved, along several lines as
+the Precrease tool builds them (after a folded step, each through every layer
+and on the top flap, the tool's default); lets the walk fold every step under
+it again; writes the document twice — every step kept as the walk folded it
+(but one the file would not keep so, which goes with the steps under it),
+and as Insert anyway writes it, the first step that no longer folds deleted
+with every step after it (D9) — and replays each from scratch. A step the
+first replay sees otherwise than the walk predicted is a mismatch; a step
+that was OK before and is Changed or Broken in the second, one that was
+Changed and is Broken, or a deleted step still there, is a D9 violation; and
+an insert that leaves a state held, or lets go of one it did not land, leaks:
+there must be none of the three.
+Beside that it counts how each step came out and by which comparison,
+Repeat's relative test run in shadow against the walk's absolute one, what
+became of each Repeat (recorded, rebuilt, refused), the walk's time per step
+by face count, and how the session would end each insert and how many steps
+Insert anyway would delete, by the kind of step put in. Run it on the
+fixtures and the external Fold corpus, read in place:
+
+```sh
+export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"   # Node 22, as CI
+node scripts/fold-insert-corpus.mjs tests/fixtures/fold-regressions tests/fixtures/fold-examples
+node scripts/fold-insert-corpus.mjs \
+  <corpus>/models/completed <corpus>/models/in-progress <corpus>/models/regressions
+```
+
+`--sample k` reads every k-th file, `--only` the files whose name holds a
+substring, and `--jobs` sets how many run at once (the CPU count less two).
+Output goes to `artifacts/fold-insert-corpus/` (gitignored): the rows, which
+name steps by their ids, and the summary, which stdout prints too. The
+script's header lists the columns and the options. The summary and the
+progress are counts only, and only counts go into a PR: never a file name, a
+step or a row.

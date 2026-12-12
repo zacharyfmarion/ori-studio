@@ -12,7 +12,7 @@ import {
   replayNote,
   stripLabel,
 } from './foldSequenceWords';
-import { foldStripCards, type FoldStripCard } from './foldStripCards';
+import { foldStripCards, foldStripPictures, type FoldStripCard } from './foldStripCards';
 import { moveFoldReader } from './foldKeys';
 import { foldCardPictureSource } from './useFoldCardPictures';
 import type { FoldSequenceView } from './useFoldSequenceView';
@@ -59,7 +59,7 @@ const nextBranch = () => void moveFoldReader('nextBranch');
  */
 export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
   const { t } = useTranslation();
-  const { document, paper, entries, words, cursor, pending, progress, failed } = view;
+  const { document, paper, entries, words, cursor, pending, progress, failed, refolded } = view;
   // Repeat's range, lit on its cards while the tool is in hand: its first step through its last.
   const repeating = useFoldTools((state) => state.tool === 'repeat');
   const repeatFirst = useFoldTools((state) => state.repeatFirst);
@@ -67,19 +67,10 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
   const range = repeating ? repeatRange(entries, cursor, repeatFirst, repeatLast) : null;
   const rangeStart = range?.start ?? -1;
   const rangeEnd = range?.end ?? -1;
-  // Each card pictures its landed state, kept by its fingerprint across replays, with
-  // the layer spread the folded pane shows it with, and at the turn view where a 3D turn landed it (L28).
+  // Each card pictures its landed state — the later ones as an insert under way folds them again.
   const pictures = useMemo(
-    () =>
-      entries.map((entry) =>
-        foldCardPictureSource(
-          entry.session.state,
-          entry.session.fingerprint,
-          foldStepSpread(document, entry.id),
-          foldStepLandsAtTurnView(entry.node)
-        )
-      ),
-    [entries, document]
+    () => foldStripPictures(document, entries, cursor, refolded),
+    [document, entries, cursor, refolded]
   );
   // The step a tool is folding lands under the step on screen, whose spread it takes.
   const pendingState = pending?.state ?? null;
@@ -101,10 +92,11 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
           refused: pending.status === 'refused',
           words: pending.words,
           picture: pendingPicture,
-          branch: pending.branch,
+          placement: pending.placement?.placement ?? null,
         },
+        refolded,
       }),
-    [t, paper, entries, words, pictures, cursor, pending, pendingPicture]
+    [t, paper, entries, words, pictures, cursor, pending, pendingPicture, refolded]
   );
   const moves = foldPathMoves(entries, cursor);
 
