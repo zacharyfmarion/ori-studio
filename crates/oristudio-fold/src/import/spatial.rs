@@ -43,7 +43,8 @@ use oristudio_layer_order::FacePair;
 use serde::Serialize;
 
 use crate::complete::Deadline;
-use crate::pattern::{EdgeId, FaceId};
+use crate::crease_marks::CreaseMark;
+use crate::pattern::{CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::sheet::Sheet;
 use crate::spatial::{
@@ -185,9 +186,45 @@ impl ImportedSpatial {
         self.admitted.parts()
     }
 
+    /// Per face position: its pose, from Edit's placement.
+    pub fn poses(&self) -> &[Pose] {
+        self.admitted.poses()
+    }
+
+    /// Set the step each crease of the pattern was made at, by its sheet
+    /// ends, kind and angle short of flat, in place of the import's own
+    /// step, as [`super::ImportedPattern::retime`] does for a flat one:
+    /// Collapse keeps its parent's dates for the creases it leaves alone
+    /// ([`crate::collapse`]).
+    pub(crate) fn retime(
+        &mut self,
+        made_at: impl Fn(Point, Point, CreaseKind, Option<FoldAngle>) -> u32,
+    ) {
+        self.admitted.retime(made_at);
+    }
+
+    /// Add crease marks beside the pattern's own, each made at the step it
+    /// carries, as [`super::ImportedPattern::add_marks`] does for a flat
+    /// one: Collapse's new marks. A mark the gate does not take refuses the
+    /// import, as one read with the pattern would.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) -> Result<(), ImportRefusal> {
+        let before = self.admitted.parts().marks.len();
+        self.admitted
+            .add_marks(marks)
+            .map_err(|refusal| not_foldable(refusal, self.admitted.parts(), &self.placement))?;
+        let after = self.admitted.parts().marks.len();
+        self.summary.precreases = (self.summary.precreases + after).saturating_sub(before);
+        Ok(())
+    }
+
     /// An input point in sheet coordinates.
     pub fn to_sheet(&self, p: Point) -> Point {
         self.placement.to_sheet(p)
+    }
+
+    /// A sheet point in the input's coordinates.
+    pub fn to_input(&self, p: Point) -> Point {
+        self.placement.to_input(p)
     }
 
     /// The pairs an order must hold a side for ([`Admitted::pairs`]).

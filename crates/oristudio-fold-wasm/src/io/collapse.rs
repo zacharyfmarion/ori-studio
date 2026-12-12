@@ -17,22 +17,29 @@
 //!   commits that op as any step's.
 //! - **Landing** ([`land`]) derives the pattern from the parent again,
 //!   holds the stored point's paper still, and replays the stored order:
-//!   what `Bridge::apply` does with every stored one. A parent whose creases no longer include a stretch, whose letters
-//!   no longer fold flat, or that now has a line along a new one, refuses
-//!   (`collapse_*`, `import_*`), and the replay marks the step broken.
+//!   what `Bridge::apply` does with every stored one. A parent whose creases
+//!   no longer include a stretch, whose letters no longer fold flat, or that
+//!   now has a line along a new one, refuses (`collapse_*`, `import_*`), and
+//!   the replay marks the step broken.
+//!
+//! **A crease folded short of flat** (an entry's `angle`,
+//! `implementation-plans/fold-collapse-fold-angles.md`) lands the Collapse
+//! in 3D, as Import CP lands a pattern with angles: its stored order is the
+//! 3D one, every pair the state orders as a FOLD triple
+//! (`oristudio_fold::spatial_order_witnesses`), read back with no search.
 //!
 //! The step is held as a view change is, beside its parent
-//! (`resolve::Resolved::View`): its summary is the diff from the parent —
-//! the creases it folded, unfolded, reversed and added, and the marks it
-//! added — and it has no picture.
+//! (`resolve::Resolved::View`, `resolve::Resolved::SpatialView` in 3D): its
+//! summary is the diff from the parent — the creases it folded, unfolded,
+//! reversed and added, and the marks it added — and it has no picture.
 
 use oristudio_fold::complete::CompletionLimits;
-use oristudio_fold::{CollapseHold, Collapsing, State, WitnessOrder};
+use oristudio_fold::{CollapseHold, CollapseLanded, Collapsing, State, WitnessOrder};
 
 use super::wire::{Collapse, IoRefusal, StoredField};
 
-/// The state a stored `collapse` lands after `parent`.
-pub fn land(parent: &State, op: &Collapse) -> Result<State, IoRefusal> {
+/// The state a stored `collapse` lands after `parent`, flat or in 3D.
+pub fn land(parent: &State, op: &Collapse) -> Result<CollapseLanded, IoRefusal> {
     let stored: WitnessOrder =
         serde_json::from_str(&op.order_json).map_err(|_| IoRefusal::StoredUnreadable {
             field: StoredField::OrderJson,

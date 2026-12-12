@@ -33,8 +33,8 @@ use crate::complete::{
 };
 use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
-use crate::numerics::{MIN_FEATURE, TOL};
-use crate::pattern::{CreaseKind, EdgeId, FaceId};
+use crate::numerics::TOL;
+use crate::pattern::{self, CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::state::{
     BeforeOrder, Geometry, State, StateParts, before_order, folded_image, touched_scope,
@@ -181,47 +181,24 @@ impl Unordered {
     /// Nothing is derived from it: no face, letter or constraint moves
     /// (Collapse keeps the parent's dates for the creases it leaves alone).
     pub(crate) fn retime(&mut self, made_at: impl Fn(Point, Point, CreaseKind) -> u32) {
-        let vertices = &self.parts.vertices;
-        for crease in &mut self.parts.creases {
-            if crease.kind == CreaseKind::Border {
-                continue;
-            }
-            let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
-            crease.made_at = made_at(a, b, crease.kind);
-        }
+        let parts = &mut self.parts;
+        pattern::retime(&parts.vertices, &mut parts.creases, |crease, a, b| {
+            made_at(a, b, crease.kind)
+        });
     }
 
     /// Add crease marks a step makes beside these parts' own, as Import CP
-    /// reads a mark: each clipped to the sheet, less the parts the creases
-    /// and the border cover, dropped when shorter than the minimum feature;
-    /// the older marks less the parts the new ones cover
-    /// ([`crease_marks::add`]). Nothing is derived from a mark: no face,
-    /// letter or constraint moves.
+    /// reads a mark ([`crease_marks::add_read`]). Nothing is derived from a
+    /// mark: no face, letter or constraint moves.
     pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
         let parts = &mut self.parts;
-        let outline = parts.sheet.outline();
-        let clipped: Vec<CreaseMark> = marks
-            .into_iter()
-            .filter_map(|m| {
-                let [u0, u1] = crease_marks::span_inside(m.a, m.b, outline)?;
-                Some(CreaseMark {
-                    a: m.at(u0),
-                    b: m.at(u1),
-                    ..m
-                })
-            })
-            .filter(|m| m.length() >= MIN_FEATURE)
-            .collect();
-        let mut added = crease_marks::carry(&clipped, &parts.vertices, &parts.creases);
-        added.retain(|m| {
-            !parts.creases.iter().any(|c| {
-                c.kind == CreaseKind::Border && {
-                    let [a, b] = c.vertices.map(|v| parts.vertices[v.index()]);
-                    crease_marks::covered(m, a, b).is_some()
-                }
-            })
-        });
-        parts.marks = crease_marks::add(&parts.marks, added);
+        parts.marks = crease_marks::add_read(
+            &parts.sheet,
+            &parts.vertices,
+            &parts.creases,
+            &parts.marks,
+            marks,
+        );
     }
 
     /// The folded creases whose letter the order decides.

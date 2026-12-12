@@ -132,10 +132,10 @@ use std::sync::Arc;
 use oristudio_geometry::convex;
 use oristudio_layer_order::{FacePair, LayerOrder};
 
-use crate::crease_marks::CreaseMark;
+use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{Crease, EdgeId, Face, FaceId, Pattern};
+use crate::pattern::{self, Crease, CreaseKind, EdgeId, Face, FaceId, Pattern};
 use crate::refusal::FoldRefusal;
 use crate::sheet::Sheet;
 use crate::state::{State, StateParts, Topology, sheet_checks};
@@ -455,6 +455,41 @@ impl Admitted {
 
     pub fn parts(&self) -> &SpatialParts {
         &self.parts
+    }
+
+    /// Set the step each crease was made at from its sheet ends, kind and
+    /// angle short of flat, if any ([`pattern::retime`]): Collapse's dates.
+    /// Nothing the gate derived reads a date.
+    pub(crate) fn retime(
+        &mut self,
+        made_at: impl Fn(Point, Point, CreaseKind, Option<FoldAngle>) -> u32,
+    ) {
+        let SpatialParts {
+            vertices,
+            creases,
+            open,
+            ..
+        } = &mut self.parts;
+        pattern::retime(vertices, creases, |crease, a, b| {
+            made_at(a, b, crease.kind, open.get(&crease.id).copied())
+        });
+    }
+
+    /// Add crease marks a step makes beside the parts' own, as Import CP
+    /// reads a mark ([`crease_marks::add_read`]), then check every mark as
+    /// the gate does (`crease_marks::check`): Collapse's new marks. Nothing
+    /// else the gate derived reads a mark.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) -> Result<(), SpatialRefusal> {
+        let parts = &mut self.parts;
+        parts.marks = crease_marks::add_read(
+            &parts.sheet,
+            &parts.vertices,
+            &parts.creases,
+            &parts.marks,
+            marks,
+        );
+        crease_marks::check(&parts.as_flat(Isometry::IDENTITY))?;
+        Ok(())
     }
 
     /// Per face position: its pose, from Edit's placement.

@@ -125,10 +125,12 @@ use crate::crease_marks::CreaseMark;
 use crate::import::hold::{HeldPieces, held_pieces};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
-    ImportTarget, ImportedPattern, Reading, degrees_of_units, open_units,
+    ImportTarget, Imported, ImportedPattern, Reading, degrees_of_units, open_units,
 };
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
+#[cfg(feature = "kernel")]
+use crate::spatial::SpatialState;
 use crate::state::State;
 use crate::witness::{Broken, WitnessOrder};
 
@@ -561,11 +563,50 @@ pub fn derive(parent: &State, named: &CollapseNamed) -> Result<CollapseDerived, 
 }
 
 /// A Collapse's pattern after its parent, checked up to its layer order:
-/// the import, and the lists it was asked for, as a step stores them.
+/// the import, flat or in 3D, and the lists it was asked for, as a step
+/// stores them.
 #[derive(Debug, Clone)]
 pub struct Collapsing {
-    pattern: ImportedPattern,
+    imported: Imported,
     named: CollapseNamed,
+}
+
+/// What a Collapse lands: a flat state, as every Collapse did before
+/// angles, or, with a crease folded short of flat, a 3D one
+/// (`implementation-plans/fold-collapse-fold-angles.md`).
+#[derive(Debug, Clone)]
+pub enum CollapseLanded {
+    Flat(State),
+    #[cfg(feature = "kernel")]
+    Spatial(SpatialState),
+}
+
+impl CollapseLanded {
+    /// The state, when it lands flat.
+    pub fn into_flat(self) -> Option<State> {
+        match self {
+            CollapseLanded::Flat(state) => Some(state),
+            #[cfg(feature = "kernel")]
+            CollapseLanded::Spatial(_) => None,
+        }
+    }
+}
+
+impl CollapseHold {
+    /// The import's target after `parent` that holds this still.
+    fn target(self, parent: &State) -> ImportTarget<'_> {
+        match self {
+            CollapseHold::Root => ImportTarget::After(parent),
+            CollapseHold::At(p) => ImportTarget::Holding {
+                after: parent,
+                held: HeldPoint::Sheet(p),
+            },
+            CollapseHold::MostPaper => ImportTarget::Holding {
+                after: parent,
+                held: HeldPoint::MostPaper,
+            },
+        }
+    }
 }
 
 impl Collapsing {
@@ -588,61 +629,77 @@ impl Collapsing {
     }
 
     /// The pattern [`derive`] derived from `parent` — the same parent —
-    /// checked flat at every vertex and imported after it, holding `hold`
-    /// still: the rest of [`Collapsing::holding`], for a caller that looks
-    /// at the derived pattern first (the bridge reads Edit's foldability
-    /// findings on it, `oristudio_fold::kernel::collapse_flat_findings`).
+    /// checked flat at every vertex no fold short of flat meets and imported
+    /// after it, holding `hold` still: the rest of [`Collapsing::holding`],
+    /// for a caller that looks at the derived pattern first (the bridge
+    /// reads Edit's foldability findings on it,
+    /// `oristudio_fold::kernel::collapse_flat_findings`). With a crease
+    /// folded short of flat it is imported in 3D, through Edit's gate, as
+    /// Import CP imports a pattern with angles ([`Imported::new`]).
     pub fn from_derived(
         parent: &State,
         derived: CollapseDerived,
         hold: CollapseHold,
     ) -> Result<Collapsing, CollapseError> {
         let input = derived.input();
-        let stored = derived.named;
         check_vertices(parent, &input)?;
-        let target = match hold {
-            CollapseHold::Root => ImportTarget::After(parent),
-            CollapseHold::At(p) => ImportTarget::Holding {
-                after: parent,
-                held: HeldPoint::Sheet(p),
-            },
-            CollapseHold::MostPaper => ImportTarget::Holding {
-                after: parent,
-                held: HeldPoint::MostPaper,
-            },
-        };
-        let mut pattern = ImportedPattern::new(&input, target)?;
+        let mut imported = Imported::new(&input, hold.target(parent))?;
         let step = parent.step() + 1;
         // A new fold lies along no crease of the parent's, so it is this
         // step's, as a crease it changed is.
-        pattern.retime(|a, b, kind| {
+        let kept = |a: Point, b: Point, kind: CreaseKind| {
             let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
             match parent.crease_at(middle) {
                 Some(before) if before.kind == kind => before.made_at,
                 _ => step,
             }
-        });
-        pattern.add_marks(
-            stored
-                .new_marks
-                .iter()
-                .map(|m| CreaseMark {
-                    a: m.a,
-                    b: m.b,
-                    letter: m.letter,
-                    made_at: step,
-                })
-                .collect(),
-        );
+        };
+        let marks: Vec<CreaseMark> = derived
+            .named
+            .new_marks
+            .iter()
+            .map(|m| CreaseMark {
+                a: m.a,
+                b: m.b,
+                letter: m.letter,
+                made_at: step,
+            })
+            .collect();
+        match &mut imported {
+            Imported::Flat(pattern) => {
+                pattern.retime(kept);
+                pattern.add_marks(marks);
+            }
+            // The parent is flat, so a crease open part way is one the
+            // Collapse changed: this step's.
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(spatial) => {
+                spatial.retime(|a, b, kind, open| match open {
+                    Some(_) => step,
+                    None => kept(a, b, kind),
+                });
+                spatial.add_marks(marks)?;
+            }
+        }
         Ok(Collapsing {
-            pattern,
-            named: stored,
+            imported,
+            named: derived.named,
         })
     }
 
-    /// The import the pattern is: its summary, its orders, its states.
-    pub fn pattern(&self) -> &ImportedPattern {
-        &self.pattern
+    /// The import the pattern is, flat or in 3D.
+    pub fn imported(&self) -> &Imported {
+        &self.imported
+    }
+
+    /// The flat import the pattern is — its summary, its orders, its states
+    /// — when no crease folds short of flat.
+    pub fn flat(&self) -> Option<&ImportedPattern> {
+        match &self.imported {
+            Imported::Flat(pattern) => Some(pattern),
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(_) => None,
+        }
     }
 
     /// The sheet point whose paper holds still, as a step stores it
@@ -650,7 +707,7 @@ impl Collapsing {
     /// with the root continued: [`CollapseHold::Root`], a point off the
     /// sheet, or the most paper asked of letters that do not fold.
     pub fn held(&self) -> Option<Point> {
-        self.pattern.held()
+        self.imported.held()
     }
 
     /// The paper that moves as one, piece by piece, against `parent` — the
@@ -658,7 +715,7 @@ impl Collapsing {
     /// piece the parent's root is on ([`HeldPieces`]): what the tool lights
     /// while the pin is pressed. None when either is in no piece.
     pub fn pieces(&self, parent: &State) -> Option<HeldPieces> {
-        let unordered = self.pattern.unordered();
+        let unordered = self.flat()?.unordered();
         held_pieces(parent, unordered.parts(), &unordered.geometry().isometries)
     }
 
@@ -683,27 +740,33 @@ impl Collapsing {
         &self.named.new_marks
     }
 
-    /// Replay a stored order (plan D6): its witnesses and the letters must
-    /// decide one order.
+    /// Replay a stored order (plan D6). Flat, its witnesses and the letters
+    /// must decide one order; in 3D, as Import CP replays a 3D pattern
+    /// (`ImportedSpatial::replay`), with no search: every witness in one
+    /// face, and the gate holding the sides.
     pub fn replay(
         &self,
         stored: &WitnessOrder,
         limits: &CompletionLimits,
-    ) -> Result<State, Broken> {
-        self.pattern.replay(stored, limits)
+    ) -> Result<CollapseLanded, Broken> {
+        match &self.imported {
+            Imported::Flat(pattern) => pattern.replay(stored, limits).map(CollapseLanded::Flat),
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(spatial) => spatial.replay(stored).map(CollapseLanded::Spatial),
+        }
     }
 }
 
-/// The state a stored Collapse lands after `parent`, holding still the
-/// paper under the point it stores (`held_at`), or with the parent's root
-/// continued for a step that stores none.
+/// The state a stored Collapse lands after `parent`, flat or in 3D, holding
+/// still the paper under the point it stores (`held_at`), or with the
+/// parent's root continued for a step that stores none.
 pub fn collapse(
     parent: &State,
     named: &CollapseNamed,
     held_at: Option<Point>,
     stored: &WitnessOrder,
     limits: &CompletionLimits,
-) -> Result<Result<State, Broken>, CollapseError> {
+) -> Result<Result<CollapseLanded, Broken>, CollapseError> {
     Ok(Collapsing::holding(parent, named, CollapseHold::stored(held_at))?.replay(stored, limits))
 }
 

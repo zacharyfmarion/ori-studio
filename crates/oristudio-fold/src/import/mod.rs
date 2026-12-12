@@ -830,6 +830,16 @@ impl Imported {
             Imported::Spatial(pattern) => pattern.summary(),
         }
     }
+
+    /// The sheet point whose paper the import holds still, flat or in 3D
+    /// ([`ImportedPattern::held`]).
+    pub fn held(&self) -> Option<Point> {
+        match self {
+            Imported::Flat(pattern) => pattern.held(),
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(pattern) => pattern.held(),
+        }
+    }
 }
 
 /// An imported pattern read up to its state's parts: the sheet recovered,

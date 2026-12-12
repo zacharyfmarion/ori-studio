@@ -484,13 +484,16 @@ impl Imports {
             let derived = derive(parent, named)?;
             let decided = (|| -> Result<_, IoRefusal> {
                 let collapsing = Collapsing::from_derived(parent, derived.clone(), hold)?;
-                let completions = collapsing.pattern().complete(&limits.completion())?;
-                Ok((collapsing, completions))
+                let pattern = collapsing
+                    .flat()
+                    .ok_or(IoRefusal::Import(ImportRefusal::FoldsIn3d))?;
+                let completions = pattern.complete(&limits.completion())?;
+                Ok((pattern.clone(), collapsing, completions))
             })();
             // What Edit marks goes with a refusal alone, so it is read only then.
             decided.map_err(|refusal| refusal.marked(collapse_flat_findings(parent, &derived)))
         })();
-        let (collapsing, completions) = match opened {
+        let (pattern, collapsing, completions) = match opened {
             Ok(opened) => opened,
             Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
         };
@@ -512,7 +515,7 @@ impl Imports {
         let opened = self.hold_opened(
             Placed::After(state, None),
             source,
-            collapsing.pattern().clone(),
+            pattern,
             completions,
             limits,
         );

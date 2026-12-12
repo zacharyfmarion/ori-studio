@@ -95,8 +95,15 @@ fn pleat() -> CollapseNamed {
 fn landed(parent: &State, named: &CollapseNamed, hold: CollapseHold) -> (Collapsing, State) {
     let collapsing = Collapsing::holding(parent, named, hold)
         .unwrap_or_else(|e| panic!("collapse refused: {e}"));
-    let state = first_state(collapsing.pattern());
+    let state = first_state(flat(&collapsing));
     (collapsing, state)
+}
+
+/// The flat import a Collapse is.
+fn flat(collapsing: &Collapsing) -> &ImportedPattern {
+    collapsing
+        .flat()
+        .unwrap_or_else(|| panic!("the collapse lands in 3D"))
 }
 
 fn image(state: &State, p: Point) -> Point {
@@ -130,11 +137,9 @@ fn with_no_point_the_parents_root_continues() {
     assert!(!stays(&parent, &state, &LEFT));
     assert!(!stays(&parent, &state, &RIGHT));
     // As every step saved before: the same state as `Collapsing::new`.
-    let old = first_state(
-        Collapsing::new(&parent, &pleat())
-            .unwrap_or_else(|e| panic!("{e}"))
-            .pattern(),
-    );
+    let old = first_state(flat(
+        &Collapsing::new(&parent, &pleat()).unwrap_or_else(|e| panic!("{e}")),
+    ));
     assert_eq!(old.order(), state.order());
     assert!(stays(&old, &state, &[LEFT[0], MIDDLE[0], RIGHT[0]]));
 }
@@ -258,7 +263,9 @@ fn the_point_a_step_stores_replays_to_the_same_state() {
         &limits(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
-    .unwrap_or_else(|e| panic!("{e}"));
+    .unwrap_or_else(|e| panic!("{e}"))
+    .into_flat()
+    .unwrap_or_else(|| panic!("the collapse lands in 3D"));
     assert_eq!(replayed.order(), state.order());
     assert!(stays(&state, &replayed, &[LEFT[0], MIDDLE[0], RIGHT[0]]));
 }

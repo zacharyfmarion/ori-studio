@@ -385,3 +385,111 @@ fn collapses_own_check_leaves_a_vertex_an_open_fold_meets_to_the_gate() {
         "{refused:?}"
     );
 }
+
+/// Landing in 3D: through Edit's gate, as Import CP lands a pattern with
+/// angles.
+#[cfg(feature = "kernel")]
+mod in_3d {
+    use oristudio_fold::complete::CompletionLimits;
+    use oristudio_fold::{
+        CollapseHold, CollapseLanded, CollapseNamed, CollapseNewMark, CollapseTo, Collapsing,
+        Imported, Letter, SpatialState, State, collapse, spatial_order_witnesses,
+    };
+
+    use super::{book, stretch};
+
+    /// The book's fold opened to `degrees`, its letter kept.
+    fn opened(degrees: f64) -> CollapseNamed {
+        CollapseNamed::existing(&[stretch(
+            [0.5, 0.0],
+            [0.5, 1.0],
+            CollapseTo::Valley,
+            Some(degrees),
+        )])
+    }
+
+    /// The state a Collapse lands at the one order its gate takes first.
+    fn landed(parent: &State, named: &CollapseNamed, hold: CollapseHold) -> SpatialState {
+        let collapsing = Collapsing::holding(parent, named, hold)
+            .unwrap_or_else(|e| panic!("collapse refused: {e}"));
+        match collapsing.imported() {
+            Imported::Spatial(spatial) => {
+                spatial
+                    .ordered(&[], None)
+                    .unwrap_or_else(|e| panic!("{} {e}", e.code()))
+                    .state
+            }
+            Imported::Flat(_) => panic!("the collapse lands flat"),
+        }
+    }
+
+    /// A stored Collapse replayed, landing in 3D.
+    fn replayed(
+        parent: &State,
+        named: &CollapseNamed,
+        held_at: Option<[f64; 2]>,
+        state: &SpatialState,
+    ) -> SpatialState {
+        let stored = spatial_order_witnesses(state).unwrap_or_else(|| panic!("witnesses"));
+        match collapse(
+            parent,
+            named,
+            held_at,
+            &stored,
+            &CompletionLimits::default(),
+        ) {
+            Ok(Ok(CollapseLanded::Spatial(replayed))) => replayed,
+            Ok(Ok(CollapseLanded::Flat(_))) => panic!("the replay lands flat"),
+            Ok(Err(broken)) => panic!("broken: {broken}"),
+            Err(refused) => panic!("refused: {refused}"),
+        }
+    }
+
+    #[test]
+    fn a_book_opened_to_ninety_degrees_lands_in_3d_and_replays_identically() {
+        let parent = book();
+        let state = landed(&parent, &opened(90.0), CollapseHold::Root);
+        let parts = state.parts();
+        assert_eq!(parts.open.len(), 1);
+        let (edge, angle) = parts
+            .open
+            .iter()
+            .next()
+            .map(|(e, a)| (*e, *a))
+            .unwrap_or_else(|| panic!("no crease open"));
+        assert!((angle.degrees() - 90.0).abs() < 1e-9, "{}", angle.degrees());
+        // The crease it opened is the Collapse's; the border keeps 0.
+        let step = parent.step() + 1;
+        assert_eq!(parts.step, step);
+        for crease in &parts.creases {
+            let want = if crease.id == edge { step } else { 0 };
+            assert_eq!(crease.made_at, want, "{crease:?}");
+        }
+        // Replayed from what its step stores, with no search.
+        let replayed = replayed(&parent, &opened(90.0), None, &state);
+        assert_eq!(replayed.parts(), state.parts());
+    }
+
+    #[test]
+    fn new_marks_land_in_3d_made_at_the_collapse() {
+        let parent = book();
+        let named = CollapseNamed {
+            new_marks: vec![CollapseNewMark {
+                a: [0.0, 0.25],
+                b: [1.0, 0.25],
+                letter: Letter::Mountain,
+            }],
+            ..opened(45.0)
+        };
+        let state = landed(&parent, &named, CollapseHold::Root);
+        let marks = &state.parts().marks;
+        assert!(!marks.is_empty());
+        for mark in marks {
+            assert_eq!(mark.made_at, parent.step() + 1);
+            assert_eq!(mark.letter, Letter::Mountain);
+            assert!((mark.a[1] - 0.25).abs() < 1e-12 && (mark.b[1] - 0.25).abs() < 1e-12);
+        }
+        let replayed = replayed(&parent, &named, None, &state);
+        assert_eq!(replayed.parts(), state.parts());
+    }
+}

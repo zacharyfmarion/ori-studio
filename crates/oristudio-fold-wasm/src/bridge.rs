@@ -879,6 +879,10 @@ fn land_flat(
             },
             parent: handle,
         }),
+        Ok(Resolved::SpatialView(landed)) => Ok(Held::View {
+            state: Normalised::Spatial(landed),
+            parent: handle,
+        }),
         Ok(Resolved::Jump(landed)) => Ok(Held::Jump {
             state: Normalised::Flat {
                 state: landed,
@@ -998,7 +1002,9 @@ fn analysis_of(
             .analysis(parent)
             .ok_or_else(|| asks_its_own(op))?
             .map(|analysis| (analysis, ActionKind::Fold)),
-        Ok(Resolved::View(_) | Resolved::Jump(_)) => return Err(no_plain_fold(op)),
+        Ok(Resolved::View(_) | Resolved::SpatialView(_) | Resolved::Jump(_)) => {
+            return Err(no_plain_fold(op));
+        }
         Err(refusal) => Err(refusal),
     })
 }

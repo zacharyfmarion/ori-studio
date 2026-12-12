@@ -142,9 +142,9 @@ pub use anchor::SheetSegment;
 pub use anchored::{AnchoredFold, AnchoredRefused, FoldLine, LineRefusal, Resolved};
 pub use axioms::{Axiom, AxiomCandidate, AxiomReplay};
 pub use collapse::{
-    CollapseCrease, CollapseDerived, CollapseError, CollapseHold, CollapseList, CollapseNamed,
-    CollapseNewCrease, CollapseNewMark, CollapseRefusal, CollapseTo, Collapsing, VertexRule,
-    collapse,
+    CollapseCrease, CollapseDerived, CollapseError, CollapseHold, CollapseLanded, CollapseList,
+    CollapseNamed, CollapseNewCrease, CollapseNewMark, CollapseRefusal, CollapseTo, Collapsing,
+    VertexRule, collapse,
 };
 pub use complete::{
     Check, CheckLimits, CheckStage, ChoiceCount, CompletionLimits, CompletionRefusal,
