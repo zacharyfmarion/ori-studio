@@ -352,6 +352,10 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     unchanged, on both panes: Edit has no shape for a closure finding, so
     each is its ✕, as is the paper passing through itself.
 - **Analytics** (`events.ts`, `trackFold.ts`): `open_creases` (D12).
+  - As built: counted at the commit from the op as stored (`trackCommitted`):
+    the `creases` and `newCreases` entries that carry an angle, on
+    `new_creases`' ladder, so `<=0` is a flat Collapse. Documented in
+    `docs/analytics.md`.
 - **Strings**: new ones in all 8 locales.
 
 ### Later
@@ -417,7 +421,7 @@ Phase 2: web, on the crease pattern pane
 - [x] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
 - [x] Badges on the crease pattern pane; path rule; index from a 3D preview
 - [x] Markers for Edit's 3D findings and the gate's points
-- [ ] Analytics `open_creases`; strings in 8 locales
+- [x] Analytics `open_creases`; strings in 8 locales
 
 Phase 3: the folded pane in 3D
 - [ ] Picks and hover through the plane index (D8)

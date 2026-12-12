@@ -556,12 +556,15 @@ function trackCommitted(
   }
   // A Collapse locates no line and takes no layers: what it changed and added, among how many orders, and how.
   if (op.kind === 'collapse') {
+    const folds = [...op.creases, ...(op.newCreases ?? [])];
     trackFoldStepAdded(
       kind,
       {
         collapse: {
           creases: op.creases.length,
           newCreases: (op.newCreases?.length ?? 0) + (op.newMarks?.length ?? 0),
+          // Its folds short of flat, as stored: an entry carries an angle only then.
+          openCreases: folds.filter(({ angle }) => angle !== undefined).length,
           ...collapse,
         },
       },

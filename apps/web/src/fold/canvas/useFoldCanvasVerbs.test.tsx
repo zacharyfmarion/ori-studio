@@ -2824,6 +2824,8 @@ describe('Collapse on the canvas', () => {
         collapse: {
           creases: 1,
           newCreases: 3,
+          // Every fold flat.
+          openCreases: 0,
           orders: 3,
           throughAllLayers: true,
           drawnOn: 'both',
@@ -2835,6 +2837,52 @@ describe('Collapse on the canvas', () => {
     // A Collapse is one step: put down, what it held let go.
     expect(tools.store.getState()).toMatchObject({ collapseLines: [] });
     expect(tools.store.getState().tool).not.toBe('collapse');
+  });
+
+  it('counts the folds a Collapse stops short of flat, a crease’s and a new one’s, as stored', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-c',
+        fingerprint: 'fs1:0',
+      } as never)
+    );
+    const tools = createFoldTools();
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [
+        { a: [0, 0], b: [1, 1], to: 'valley', angle: 90 },
+        { a: [0, 1], b: [1, 0], to: 'open' },
+      ],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', angle: 45 },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'valley' },
+      ],
+      orderJson: '[]',
+    };
+    const creaseCollapse = {
+      view: { status: 'landed' },
+      orders: 1,
+      hold: 'default_root',
+      hitTest: vi.fn(),
+      pick: vi.fn(),
+    } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    act(() =>
+      root.render(
+        <Harness
+          session={session(commitStep)}
+          tools={tools}
+          preview={preview({ step: { op, key: 'collapse' }, creaseCollapse })}
+        />
+      )
+    );
+    act(() => tools.selectTool('collapse'));
+    await act(async () => void bound!.verbs.commit());
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'collapse',
+      { collapse: expect.objectContaining({ creases: 2, newCreases: 2, openCreases: 2 }) },
+      'append'
+    );
   });
 
   it('steps back on its own ladder with Escape: the start placed, then everything set, then Collapse', () => {
