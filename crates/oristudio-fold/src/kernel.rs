@@ -480,11 +480,20 @@ pub fn flat_findings(
 }
 
 /// [`flat_findings`] on the pattern a Collapse derives from `parent`
-/// ([`crate::collapse::derive`]): the parent's lines with the Collapse's
-/// creases changed as they are, then the crease marks it folds and its new
-/// folds drawn in, as Edit draws them, so each crossing of a new fold or a
-/// folded mark is a vertex. What Edit would mark were the Collapse's
-/// pattern drawn there; none when it marks nothing.
+/// ([`crate::collapse::derive`]), at the vertices the Collapse touches
+/// (`implementation-plans/fold-collapse-foldability-markers.md`, D2): what
+/// Edit would mark there were the Collapse's pattern drawn in Edit; none
+/// when it marks nothing.
+///
+/// Edit is given the whole pattern, as it would hold it: the parent's lines
+/// with the Collapse's creases changed as they are, then the crease marks it
+/// folds and its new folds drawn in, as Edit draws them, so each crossing of
+/// a new fold or a folded mark is a vertex. Its findings are kept where the
+/// Collapse adds, takes away or re-letters a fold
+/// ([`CollapseDerived::touches`]). Every other vertex folds as the parent
+/// does, flat, so a finding there is Edit's tolerance against the
+/// coordinates of an imported design: Check4 judges Kawasaki's theorem to
+/// 1e-6°, and such designs land with vertices off by up to 1.6e-5°.
 pub fn collapse_flat_findings(parent: &State, derived: &CollapseDerived) -> Vec<CommandDiagnostic> {
     let drawn: Vec<ImportSegment> = derived
         .folded_marks()
@@ -493,6 +502,9 @@ pub fn collapse_flat_findings(parent: &State, derived: &CollapseDerived) -> Vec<
         .chain(derived.new_folds())
         .collect();
     flat_findings(parent.sheet(), derived.lines(), &drawn)
+        .into_iter()
+        .filter(|finding| finding.point.is_some_and(|p| derived.touches([p.x, p.y])))
+        .collect()
 }
 
 /// The colour a segment is drawn in for [`flat_findings`]; none for one it

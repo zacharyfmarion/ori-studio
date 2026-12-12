@@ -62,7 +62,12 @@ const marksMaekawa = {
 };
 const notFlat = {
   status: 'refused',
-  refusal: { code: 'collapse_not_flat_at_vertices', findings: [marksMaekawa] },
+  refusal: {
+    code: 'collapse_not_flat_at_vertex',
+    rule: 'maekawa',
+    point: [0.5, 0.5],
+    findings: [marksMaekawa],
+  },
 };
 const session = {
   cursor: { state: { generation: 1, id: 1 } },
