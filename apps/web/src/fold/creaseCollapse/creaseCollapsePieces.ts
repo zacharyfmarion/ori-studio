@@ -50,6 +50,11 @@ export interface FoldCollapsePiece {
   mark: boolean;
   /** Part of a new line Collapse has drawn: its index among them. Absent for the paper's own lines. */
   line?: number;
+  /**
+   * A new line's angle, when it folds short of flat. The paper's own creases
+   * have none: a Collapse's step is flat (`implementation-plans/fold-collapse-fold-angles.md`, D13).
+   */
+  angle?: number;
 }
 
 interface Line {
@@ -59,6 +64,7 @@ interface Line {
   letter: FoldLetter;
   mark: boolean;
   line?: number;
+  angle?: number;
   /** Beside the face graph (a crease mark, a new line): cut by every line, and cuts every line. */
   loose: boolean;
   box: readonly [number, number, number, number];
@@ -128,6 +134,7 @@ export function collapsePieces(
         letter: drawn.letter,
         mark: false,
         line: k,
+        ...(drawn.angle === undefined ? {} : { angle: drawn.angle }),
         loose: true,
       })
     );
@@ -160,6 +167,7 @@ export function collapsePieces(
         letter: line.letter,
         mark: line.mark,
         ...(line.line === undefined ? {} : { line: line.line }),
+        ...(line.angle === undefined ? {} : { angle: line.angle }),
       });
     }
   }

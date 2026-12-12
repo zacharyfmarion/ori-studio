@@ -275,6 +275,13 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     angle.
   - Where the paper shows its back, the letter flips as today; the angle never
     does.
+  - As built: a pick or line keeps `angle` only when it folds short of flat
+    (`collapseAngleOf`: rounded as a step stores it, past Edit's flat snap,
+    never on Auxiliary), so a flat Collapse asks for and keys exactly what it
+    did. A new line's pieces carry its angle, so a click compares a new line
+    the same way as a crease the paper has. Every layer a line or a click
+    through all layers sets takes the angle in hand, its letter flipped where
+    the paper shows its back.
 - **Window** (`creaseCollapseToolWindow.ts`, `FoldCreaseCollapseControls.tsx`).
   - The Fold angle row goes under "Set to". It is built by a small
     `collapseAngleControl` beside `foldAngleControl`, which shares the format,
@@ -363,7 +370,7 @@ Phase 2: web, on the crease pattern pane
 - [x] Document read/write and digest: an old Collapse's fh1 is unchanged
 - [x] Engine calls copy `angle`
 - [x] Tool state: the angle in hand, reset on commit and clear
-- [ ] Picks and lines carry the angle (D4)
+- [x] Picks and lines carry the angle (D4)
 - [ ] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
 - [ ] Badges on the crease pattern pane; path rule; index from a 3D preview
 - [ ] Markers for Edit's 3D findings and the gate's points

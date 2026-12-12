@@ -33,7 +33,7 @@ import type { FoldCollapseDrawn } from './creaseCollapseNewCrease';
 import { collapseStretchImages } from './creaseCollapseNewCrease';
 import type { FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import { piecesOfPick } from './creaseCollapsePicks';
-import { SAME, type FoldCollapseNewLine } from './creaseCollapseStretches';
+import { FOLD_COLLAPSE_FLAT, SAME, type FoldCollapseNewLine } from './creaseCollapseStretches';
 import { useFoldCreaseCollapseHold } from './useFoldCreaseCollapseHold';
 import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
@@ -304,6 +304,7 @@ export function useFoldCreaseCollapseMarks(
   const marked = collapse?.marked ?? null;
   const mode = collapse?.mode ?? 'existing';
   const to = collapse?.to ?? 'valley';
+  const angle = collapse?.angle ?? FOLD_COLLAPSE_FLAT;
   const throughAll = collapse?.throughAll ?? false;
   const start = collapse?.start ?? null;
   const lineWidth = useWorkspaceStore((state) => state.oristudioCpViewport.lineWidth ?? 1);
@@ -415,7 +416,7 @@ export function useFoldCreaseCollapseMarks(
           color: to === 'open' ? inks.creases.open : inks.creases[to],
           widthMul: start.pane === 'folded' ? width : FOLD_INSTRUCTION_WIDTH_MUL,
         });
-        const drawn = collapseLineFrom(index, start, aim.at, to, throughAll);
+        const drawn = collapseLineFrom(index, start, aim.at, to, throughAll, angle);
         if (!drawn.refused) {
           const other = start.pane === 'folded' ? creasePattern : folded;
           other.strokes.push(...drawnOnOtherPane(index, drawn, start, inks, width));
@@ -429,7 +430,7 @@ export function useFoldCreaseCollapseMarks(
       );
     }
     return { folded, creasePattern };
-  }, [index, inks, lineWidth, mode, start, aim, to, throughAll]);
+  }, [index, inks, lineWidth, mode, start, aim, to, angle, throughAll]);
 
   // --- The vertices a refusal marks, apart from the pointer: a move draws them again on neither pane.
   const diagnostics = useMemo(

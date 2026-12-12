@@ -71,6 +71,8 @@ export interface FoldCreaseCollapseTool {
   mode: FoldCollapseMode;
   /** The letter in hand. */
   to: FoldCollapseTo;
+  /** The angle in hand, in degrees: 180 folds flat. */
+  angle: number;
   /** Crease through all layers. */
   throughAll: boolean;
   /** A new line's start while its end is placed; null for none, and while a layer order is chosen. */
@@ -587,6 +589,7 @@ export function useFoldCreaseCollapseTool(
     lines,
     mode: tools.collapseMode,
     to: tools.collapseTo,
+    angle: tools.collapseAngle,
     throughAll: tools.collapseThroughAll,
     start,
     index,

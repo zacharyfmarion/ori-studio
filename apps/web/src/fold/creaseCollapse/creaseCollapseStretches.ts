@@ -55,6 +55,16 @@ export interface FoldCollapseNewLine {
   to: FoldCollapseTo;
   /** The letter it holds: `to` when folded; when open, the letter it remembers. */
   letter: FoldLetter;
+  /** How far it folds, in degrees, short of flat (`collapseAngleOf`): absent folds it flat, and an open line has none. */
+  angle?: number;
+}
+
+/** Whether two new lines, or a line and what a click sets, fold alike: the same letter, at the same angle. */
+export function sameFold(
+  p: Pick<FoldCollapseNewLine, 'to' | 'angle'>,
+  q: Pick<FoldCollapseNewLine, 'to' | 'angle'>
+): boolean {
+  return p.to === q.to && p.angle === q.angle;
 }
 
 /** A stretch's line: where it starts, its unit direction and its length. */
@@ -215,20 +225,20 @@ export function joinedStretch(
   return [first, last];
 }
 
-/** Two new lines that are one: they continue one another, folded and lettered alike. */
+/** Two new lines that are one: they continue one another, folded and lettered alike, at one angle. */
 function continues(p: FoldCollapseNewLine, q: FoldCollapseNewLine): boolean {
-  return p.to === q.to && p.letter === q.letter && stretchesContinue(p, q);
+  return sameFold(p, q) && p.letter === q.letter && stretchesContinue(p, q);
 }
 
 function joined(p: FoldCollapseNewLine, q: FoldCollapseNewLine): FoldCollapseNewLine {
   const [a, b] = joinedStretch(p, q);
-  return { a, b, to: p.to, letter: p.letter };
+  return { ...p, a, b };
 }
 
 /**
  * New lines merged where collinear ones overlap or continue one another with
- * the same `to` and letter, and those too short to fold dropped. The same
- * array when nothing changes.
+ * the same `to`, letter and angle, and those too short to fold dropped. The
+ * same array when nothing changes.
  */
 export function mergeNewLines(
   lines: readonly FoldCollapseNewLine[]
@@ -264,8 +274,8 @@ export function newLinesWithout(
 }
 
 /**
- * The new lines with what lies along `stretch` folded and lettered as it
- * says, merged with its neighbours where they now fold alike.
+ * The new lines with what lies along `stretch` folded, lettered and angled as
+ * it says, merged with its neighbours where they now fold alike.
  */
 export function newLinesRelettered(
   lines: readonly FoldCollapseNewLine[],
@@ -274,13 +284,10 @@ export function newLinesRelettered(
   let changed = false;
   const next = lines.flatMap((line) => {
     const cut = stretchBoxesMeet(line, stretch) ? cutAlong(line, stretch) : null;
-    if (!cut || (line.to === stretch.to && line.letter === stretch.letter)) return [line];
+    if (!cut || (sameFold(line, stretch) && line.letter === stretch.letter)) return [line];
     changed = true;
     const [a, b] = cut.inside;
-    return [
-      ...cut.outside.map(([p, q]) => ({ ...line, a: p, b: q })),
-      { a, b, to: stretch.to, letter: stretch.letter },
-    ];
+    return [...cut.outside.map(([p, q]) => ({ ...line, a: p, b: q })), { ...stretch, a, b }];
   });
   return changed ? mergeNewLines(next) : lines;
 }
@@ -295,8 +302,9 @@ export function newLinesWith(
 
 /**
  * The new lines as a Collapse step stores them (`FoldCollapseOp`): the
- * folded ones as new creases, the flat ones as new crease marks with the
- * letter each remembers, merged where they continue one another.
+ * folded ones as new creases, each with its angle when it folds short of
+ * flat, the flat ones as new crease marks with the letter each remembers,
+ * merged where they continue one another.
  */
 export function collapseNewLists(lines: readonly FoldCollapseNewLine[]): {
   newCreases: FoldCollapseNewCrease[];
@@ -304,20 +312,28 @@ export function collapseNewLists(lines: readonly FoldCollapseNewLine[]): {
 } {
   const newCreases: FoldCollapseNewCrease[] = [];
   const newMarks: FoldCollapseNewMark[] = [];
-  for (const { a, b, to, letter } of mergeNewLines(lines)) {
+  for (const { a, b, to, letter, angle } of mergeNewLines(lines)) {
     if (to === 'open') newMarks.push({ a, b, letter });
-    else newCreases.push({ a, b, to });
+    else newCreases.push({ a, b, to, ...(angle !== undefined ? { angle } : {}) });
   }
   return { newCreases, newMarks };
+}
+
+/** A stretch's ends as a key, whichever way round it runs. */
+export function stretchKey({ a, b }: FoldCollapseStretch): string {
+  const [p, q] = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
+  return `${p[0].toFixed(9)},${p[1].toFixed(9)};${q[0].toFixed(9)},${q[1].toFixed(9)}`;
+}
+
+/** What a crease folds to as a key: its letter, and its angle when short of flat. */
+export function foldKey({ to, angle }: Pick<FoldCollapseNewLine, 'to' | 'angle'>): string {
+  return angle === undefined ? to : `${to}@${angle}`;
 }
 
 /** The new lines as a key: one set of lines, whatever order they were drawn in. */
 export function collapseNewLinesKey(lines: readonly FoldCollapseNewLine[]): string {
   return lines
-    .map(({ a, b, to, letter }) => {
-      const [p, q] = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
-      return `${p[0].toFixed(9)},${p[1].toFixed(9)};${q[0].toFixed(9)},${q[1].toFixed(9)}:${to}:${letter}`;
-    })
+    .map((line) => `${stretchKey(line)}:${foldKey(line)}:${line.letter}`)
     .sort()
     .join('|');
 }

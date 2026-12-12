@@ -263,6 +263,132 @@ describe('Collapse’s picks by the sheet they cover', () => {
   });
 });
 
+describe('Collapse’s picks at an angle (D4)', () => {
+  const pieces = collapsePieces(scene());
+  const diagonal = pieceFrom(pieces, [0.5, 0.5], [1, 1])!;
+  const fold = pieceFrom(pieces, [0.5, 0], [0.5, 0.5])!;
+  const square = precreasedSquare();
+  const across: FoldCollapseNewLine = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' };
+  const cut = collapsePieceIndex(square, square, [across]);
+  const lower = pieceFrom(cut.pieces, [0.5, 0], [0.5, 0.5])!;
+  const upper = pieceFrom(cut.pieces, [0.5, 0.5], [0.5, 1])!;
+
+  it('set a piece to the letter and the angle in hand; exactly those again let it go', () => {
+    const ninety = clickPiece([], diagonal, 'valley', 90);
+    expect(ninety).toEqual([
+      {
+        a: diagonal.sheet[0],
+        b: diagonal.sheet[1],
+        to: 'valley',
+        angle: 90,
+        was: 'open',
+        letter: 'valley',
+      },
+    ]);
+    // The same letter at another angle, or flat: set to that.
+    expect(clickPiece(ninety, diagonal, 'valley', 45)).toMatchObject([{ to: 'valley', angle: 45 }]);
+    const flat = clickPiece(ninety, diagonal, 'valley');
+    expect(flat).toHaveLength(1);
+    expect(flat[0]).not.toHaveProperty('angle');
+    // Exactly the letter and angle it is set to: back to what the step has.
+    expect(clickPiece(ninety, diagonal, 'valley', 90)).toEqual([]);
+  });
+
+  it('open a fold part way with its own letter; at 180° it is as it is', () => {
+    expect(clickPiece([], fold, 'mountain')).toEqual([]);
+    const opened = clickPiece([], fold, 'mountain', 90);
+    expect(opened).toEqual([
+      {
+        a: fold.sheet[0],
+        b: fold.sheet[1],
+        to: 'mountain',
+        angle: 90,
+        was: 'mountain',
+        letter: 'mountain',
+      },
+    ]);
+    // Its own letter at 180° is what the step has; so is the angle it was set to, again.
+    expect(clickPiece(opened, fold, 'mountain')).toEqual([]);
+    expect(clickPiece(opened, fold, 'mountain', 90)).toEqual([]);
+    // Set, not toggled, by a drawn line.
+    expect(setPiece(opened, fold, 'mountain', 90)).toBe(opened);
+    expect(setPiece(opened, fold, 'mountain')).toEqual([]);
+  });
+
+  it('never give an open crease an angle', () => {
+    const opened = clickPiece([], fold, 'open', 90);
+    expect(opened).toEqual([
+      { a: fold.sheet[0], b: fold.sheet[1], to: 'open', was: 'mountain', letter: 'mountain' },
+    ]);
+    expect(clickPiece([], diagonal, 'open', 90)).toEqual([]);
+  });
+
+  it('merge with a neighbour only at the same angle', () => {
+    const one = clickPiece(clickPiece([], lower, 'mountain', 90), upper, 'mountain', 90);
+    expect(one).toEqual([
+      { a: [0.5, 0], b: [0.5, 1], to: 'mountain', angle: 90, was: 'open', letter: 'valley' },
+    ]);
+    const ninety = clickPiece([], lower, 'mountain', 90);
+    expect(clickPiece(ninety, upper, 'mountain', 45)).toHaveLength(2);
+    expect(clickPiece(ninety, upper, 'mountain')).toHaveLength(2);
+  });
+
+  it('are asked for with their angles, and keyed by them', () => {
+    const picks = clickPiece(clickPiece([], diagonal, 'valley', 90), fold, 'open');
+    expect(collapseStretches(picks)).toEqual([
+      { a: diagonal.sheet[0], b: diagonal.sheet[1], to: 'valley', angle: 90 },
+      { a: fold.sheet[0], b: fold.sheet[1], to: 'open' },
+    ]);
+    expect(collapsePicksKey(picks)).toBe(collapsePicksKey([...picks].reverse()));
+    expect(collapsePicksKey(picks)).not.toBe(
+      collapsePicksKey(clickPiece(clickPiece([], diagonal, 'valley'), fold, 'open'))
+    );
+    expect(collapsePicksKey(picks)).not.toBe(
+      collapsePicksKey(clickPiece(clickPiece([], diagonal, 'valley', 45), fold, 'open'))
+    );
+  });
+
+  it('take a new line’s stretch out at its own letter and angle, and re-letter it at another', () => {
+    const angled: FoldCollapseNewLine = { ...across, angle: 90 };
+    const index = collapsePieceIndex(square, square, [angled]);
+    const left = index.pieces.indexOf(pieceFrom(index.pieces, [0, 0.5], [0.5, 0.5])!);
+    const held: FoldCollapseHeld = { picks: [], lines: [angled] };
+    expect(index.pieces[left]).toMatchObject({ now: 'valley', angle: 90 });
+    expect(collapseClick(held, index.pieces, left, 'valley', [], 90).lines).toEqual([
+      { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley', angle: 90 },
+    ]);
+    // Its own letter, flat: that stretch folds flat, the rest stays at 90°.
+    expect(collapseClick(held, index.pieces, left, 'valley').lines).toEqual(
+      expect.arrayContaining([
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'valley', letter: 'valley' },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley', angle: 90 },
+      ])
+    );
+  });
+
+  it('set every layer through all layers at the angle in hand, the letter flipped where `flip`', () => {
+    const lying = [{ piece: pieces.indexOf(fold), flip: true }];
+    const next = collapseClick(
+      { picks: [], lines: [] },
+      pieces,
+      pieces.indexOf(diagonal),
+      'valley',
+      lying,
+      90
+    );
+    expect(next.picks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ a: diagonal.sheet[0], to: 'valley', angle: 90 }),
+        // The fold is a mountain already: flipped to it, it opens part way.
+        expect.objectContaining({ a: fold.sheet[0], to: 'mountain', angle: 90 }),
+      ])
+    );
+    // Clicked again with the same in hand: let go, on every layer.
+    const again = collapseClick(next, pieces, pieces.indexOf(diagonal), 'valley', lying, 90);
+    expect(again.picks).toEqual([]);
+  });
+});
+
 describe('A click on a new line’s piece', () => {
   const square = precreasedSquare();
   const across: FoldCollapseNewLine = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' };
