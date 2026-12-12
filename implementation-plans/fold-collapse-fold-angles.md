@@ -255,7 +255,7 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
 
 Phase 1: engine
 - [x] Entries: `angle`, `deny_unknown_fields`, validation
-- [ ] Merge by letter and angle; overlapping entries at different angles are named twice
+- [x] Merge by letter and angle; overlapping entries at different angles are named twice
 - [ ] Derive `ImportKind::Folded`; Collapse's own check skips 3D vertices
 - [ ] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`
 - [ ] Order carried from the twin, else Edit's search (D6)

@@ -466,20 +466,21 @@ impl CollapseDerived {
         &self.folded_marks
     }
 
-    /// The new folds as folded segments, in sheet coordinates: lines that
-    /// may cross the parent's, or end on them.
+    /// The new folds as folded segments, in sheet coordinates, each at its
+    /// angle when short of flat: lines that may cross the parent's, or end
+    /// on them.
     pub fn new_folds(&self) -> impl Iterator<Item = ImportSegment> + '_ {
         self.named.new_creases.iter().map(|c| ImportSegment {
             from: c.a,
             to: c.b,
-            kind: folded(c.to),
+            kind: folded_at(c.to, units(c.angle)),
         })
     }
 
     /// The pieces of [`Self::lines`] whose kind the stretches change, as
-    /// they now are: a fold given the other letter, a flat crease folded, a
-    /// fold left open. A stretch that names a crease with the letter it has
-    /// changes nothing.
+    /// they now are: a fold given the other letter or an angle short of
+    /// flat, a flat crease folded, a fold left open. A stretch that names a
+    /// crease with the letter it has, and no angle, changes nothing.
     pub fn changed(&self) -> &[ImportSegment] {
         &self.changed
     }
@@ -1047,10 +1048,12 @@ fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, 
         .collect();
     let marks = parent.crease_marks();
     // Per edge, the parts of it the stretches name, along the edge from its
-    // first end, and what each becomes.
-    let mut named: Vec<Vec<([f64; 2], CollapseTo)>> = vec![Vec::new(); edges.len()];
+    // first end, and what each becomes: its letter and angle.
+    type Becomes = (CollapseTo, Option<u32>);
+    let mut named: Vec<Vec<([f64; 2], Becomes)>> = vec![Vec::new(); edges.len()];
     let mut folded_marks: Vec<ImportSegment> = Vec::new();
     for (index, crease) in creases.iter().enumerate() {
+        let becomes = crease.what();
         let Some(line) = Along::of(crease.a, crease.b) else {
             return Err(CollapseRefusal::CreaseMissing {
                 index,
@@ -1080,7 +1083,7 @@ fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, 
             let part = [u.min(v).max(0.0), u.max(v).min(edge.length)];
             if named[k]
                 .iter()
-                .any(|(p, to)| *to != crease.to && p[0] < part[1] - TOL && part[0] < p[1] - TOL)
+                .any(|(p, other)| *other != becomes && p[0] < part[1] - TOL && part[0] < p[1] - TOL)
             {
                 return Err(CollapseRefusal::CreaseTwice {
                     list: CollapseList::Creases,
@@ -1088,7 +1091,7 @@ fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, 
                     point: line.at((lo + hi) / 2.0),
                 });
             }
-            named[k].push((part, crease.to));
+            named[k].push((part, becomes));
             covered.push([lo, hi]);
         }
         for mark in marks {
@@ -1104,7 +1107,7 @@ fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, 
                 folded_marks.push(ImportSegment {
                     from: line.at(lo),
                     to: line.at(hi),
-                    kind: folded(letter),
+                    kind: folded_at(letter, becomes.1),
                 });
             }
         }
@@ -1140,7 +1143,9 @@ fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, 
             let kind = parts
                 .iter()
                 .find(|(part, _)| part[0] < middle && middle < part[1])
-                .map_or(segment.kind, |&(_, to)| changed_kind(segment.kind, to));
+                .map_or(segment.kind, |&(_, becomes)| {
+                    changed_kind(segment.kind, becomes)
+                });
             let piece = ImportSegment {
                 from: edge.at(lo),
                 to: edge.at(hi),
@@ -1159,11 +1164,11 @@ fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, 
     })
 }
 
-/// What a crease of `kind` becomes: folded with the letter given, or, open,
-/// flat remembering the letter it had.
-fn changed_kind(kind: ImportKind, to: CollapseTo) -> ImportKind {
+/// What a crease of `kind` becomes: folded with the letter given, at its
+/// angle when short of flat, or, open, flat remembering the letter it had.
+fn changed_kind(kind: ImportKind, (to, units): (CollapseTo, Option<u32>)) -> ImportKind {
     match (to.letter(), kind) {
-        (Some(letter), _) => folded(letter),
+        (Some(letter), _) => folded_at(letter, units),
         (None, ImportKind::Mountain) => ImportKind::Unassigned {
             hint: Some(Letter::Mountain),
         },
@@ -1174,10 +1179,14 @@ fn changed_kind(kind: ImportKind, to: CollapseTo) -> ImportKind {
     }
 }
 
-fn folded(letter: Letter) -> ImportKind {
-    match letter {
-        Letter::Mountain => ImportKind::Mountain,
-        Letter::Valley => ImportKind::Valley,
+/// A fold of `letter`: flat with no angle, as every Collapse before angles
+/// wrote it, otherwise at its magnitude in 1e-7° units, which Import CP reads
+/// as a crease folded short of flat ([`ImportKind::Folded`]).
+fn folded_at(letter: Letter, units: Option<u32>) -> ImportKind {
+    match (units, letter) {
+        (Some(magnitude), letter) => ImportKind::Folded { letter, magnitude },
+        (None, Letter::Mountain) => ImportKind::Mountain,
+        (None, Letter::Valley) => ImportKind::Valley,
     }
 }
 

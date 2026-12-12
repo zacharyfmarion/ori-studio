@@ -37,11 +37,11 @@ use oristudio_cp::{
 use oristudio_fold::collapse::derive;
 use oristudio_fold::{
     CollapseCrease, CollapseError, CollapseHold, CollapseNamed, CollapseNewCrease, CollapseNewMark,
-    CollapseRefusal, CollapseTo, Collapsing, CompletionLimits, CreasePatternInput, Direction,
-    ImportKind, ImportSegment, ImportSpace, ImportTarget, ImportedPattern, KernelFrame, Letter,
-    Sheet, StartSide, State, VertexRule, collapse_flat_findings, flat_findings,
+    CollapseRefusal, CollapseTo, Collapsing, CreasePatternInput, Direction, ImportKind,
+    ImportSegment, KernelFrame, Letter, Sheet, StartSide, State, VertexRule,
+    collapse_flat_findings, flat_findings,
 };
-use support::{Point, all, fold, x_eq};
+use support::{Point, all, fold, imported, x_eq};
 
 const C: Point = [0.5, 0.5];
 const M: Letter = Letter::Mountain;
@@ -54,42 +54,6 @@ fn square() -> State {
 /// The square folded in half, its right half over its left along x = ½.
 fn book() -> State {
     fold(&square(), &all(x_eq(0.5), [0.9, 0.5], Direction::Valley)).state
-}
-
-/// The unit square with `lines` imported on it, flat, at its first order.
-fn imported(lines: &[(Point, Point, ImportKind)]) -> State {
-    let corners: [Point; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-    let border = (0..4).map(|i| ImportSegment {
-        from: corners[i],
-        to: corners[(i + 1) % 4],
-        kind: ImportKind::Border,
-    });
-    let input = CreasePatternInput {
-        space: ImportSpace::Sheet,
-        segments: border
-            .chain(
-                lines
-                    .iter()
-                    .map(|&(from, to, kind)| ImportSegment { from, to, kind }),
-            )
-            .collect(),
-    };
-    let pattern = ImportedPattern::new(
-        &input,
-        ImportTarget::Empty {
-            start: StartSide::Front,
-        },
-    )
-    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
-    let completions = pattern
-        .complete(&CompletionLimits::default())
-        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
-    let order = completions
-        .order(&vec![0; completions.components().len()])
-        .unwrap_or_default();
-    pattern
-        .state(order)
-        .unwrap_or_else(|e| panic!("{} {e}", e.code()))
 }
 
 /// The square precreased along both diagonals, both midlines and y = ¼.

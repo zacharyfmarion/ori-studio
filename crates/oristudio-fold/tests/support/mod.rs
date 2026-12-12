@@ -4,7 +4,9 @@
 #![allow(dead_code)]
 
 use oristudio_fold::{
-    CreaseKind, Direction, FaceId, Folded, Letter, PlainFold, Refused, Seed, Side, State,
+    CompletionLimits, CreaseKind, CreasePatternInput, Direction, FaceId, Folded, ImportKind,
+    ImportSegment, ImportSpace, ImportTarget, ImportedPattern, Letter, PlainFold, Refused, Seed,
+    Side, StartSide, State,
 };
 use oristudio_geometry::Line;
 
@@ -12,6 +14,42 @@ pub type Point = [f64; 2];
 
 pub const V: CreaseKind = CreaseKind::Folded(Letter::Valley);
 pub const M: CreaseKind = CreaseKind::Folded(Letter::Mountain);
+
+/// The unit square with `lines` imported on it, flat, at its first order.
+pub fn imported(lines: &[(Point, Point, ImportKind)]) -> State {
+    let corners: [Point; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let border = (0..4).map(|i| ImportSegment {
+        from: corners[i],
+        to: corners[(i + 1) % 4],
+        kind: ImportKind::Border,
+    });
+    let input = CreasePatternInput {
+        space: ImportSpace::Sheet,
+        segments: border
+            .chain(
+                lines
+                    .iter()
+                    .map(|&(from, to, kind)| ImportSegment { from, to, kind }),
+            )
+            .collect(),
+    };
+    let pattern = ImportedPattern::new(
+        &input,
+        ImportTarget::Empty {
+            start: StartSide::Front,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let completions = pattern
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_default();
+    pattern
+        .state(order)
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()))
+}
 
 /// The vertical line `x = c`.
 pub fn x_eq(c: f64) -> Line {

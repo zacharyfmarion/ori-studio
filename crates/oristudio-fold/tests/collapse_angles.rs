@@ -13,17 +13,24 @@
 //!   (`collapse_angle_invalid`).
 //! - **Merging.** Entries merge where one continues another at the same
 //!   letter and angle, never across angles; two new folds along one line at
-//!   different angles name it twice.
+//!   different angles name it twice, and so do two stretches of one crease.
+//! - **Derive.** A letter with an angle is a fold short of flat in the
+//!   pattern derived (`ImportKind::Folded`): a crease of the parent's, a
+//!   crease mark it folds, a new fold. The same letter with no angle is a
+//!   full fold, and changes nothing where the parent has it.
 
 mod support;
 
 use oristudio_fold::collapse::derive;
 use oristudio_fold::{
     CollapseCrease, CollapseList, CollapseNamed, CollapseNewCrease, CollapseRefusal, CollapseTo,
-    Direction, Letter, Sheet, StartSide, State,
+    Direction, ImportKind, Letter, Sheet, StartSide, State,
 };
 use serde_json::json;
-use support::{Point, all, fold, x_eq};
+use support::{Point, all, fold, imported, x_eq};
+
+/// 90° in Edit's 1e-7° unit.
+const QUARTER: u32 = 900_000_000;
 
 const M: Letter = Letter::Mountain;
 const V: Letter = Letter::Valley;
@@ -226,4 +233,97 @@ fn entries_merge_at_one_angle_and_never_across_angles() {
             point: [0.5, 0.25],
         })
     );
+}
+
+#[test]
+fn two_stretches_of_one_crease_at_two_angles_name_it_twice() {
+    let parent = book();
+    let named = CollapseNamed::existing(&[
+        stretch([0.5, 0.0], [0.5, 0.6], CollapseTo::Valley, Some(90.0)),
+        stretch([0.5, 0.4], [0.5, 1.0], CollapseTo::Valley, Some(45.0)),
+    ]);
+    // Named at the middle of the second stretch's part of the crease, as
+    // two letters on one crease are.
+    assert_eq!(
+        derive(&parent, &named).map(|d| d.named().clone()),
+        Err(CollapseRefusal::CreaseTwice {
+            list: CollapseList::Creases,
+            index: 1,
+            point: [0.5, 0.7],
+        })
+    );
+    // At one angle they are one stretch.
+    let named = CollapseNamed::existing(&[
+        stretch([0.5, 0.0], [0.5, 0.6], CollapseTo::Valley, Some(90.0)),
+        stretch([0.5, 0.4], [0.5, 1.0], CollapseTo::Valley, Some(90.0)),
+    ]);
+    let derived = derive(&parent, &named).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        derived.named().creases,
+        vec![stretch(
+            [0.5, 0.0],
+            [0.5, 1.0],
+            CollapseTo::Valley,
+            Some(90.0)
+        )]
+    );
+}
+
+#[test]
+fn a_letter_with_an_angle_derives_a_fold_short_of_flat() {
+    let parent = book();
+    let quarter = |letter| ImportKind::Folded {
+        letter,
+        magnitude: QUARTER,
+    };
+    // The book's own valley, opened to 90°: the one piece changed, which the
+    // Collapse touches.
+    let opened = CollapseNamed::existing(&[stretch(
+        [0.5, 0.0],
+        [0.5, 1.0],
+        CollapseTo::Valley,
+        Some(90.0),
+    )]);
+    let derived = derive(&parent, &opened).unwrap_or_else(|e| panic!("{e}"));
+    let changed: Vec<ImportKind> = derived.changed().iter().map(|s| s.kind).collect();
+    assert_eq!(changed, vec![quarter(V)]);
+    assert!(
+        derived
+            .input()
+            .segments
+            .iter()
+            .any(|s| s.kind == quarter(V))
+    );
+    assert!(derived.touches([0.5, 0.5]));
+    // The same letter with no angle changes nothing.
+    let same =
+        CollapseNamed::existing(&[stretch([0.5, 0.0], [0.5, 1.0], CollapseTo::Valley, None)]);
+    let derived = derive(&parent, &same).unwrap_or_else(|e| panic!("{e}"));
+    assert!(derived.changed().is_empty());
+    // A new fold carries its angle; one with none is a full fold.
+    let named = adding(vec![
+        new_crease([0.0, 0.25], [1.0, 0.25], M, Some(90.0)),
+        new_crease([0.0, 0.75], [1.0, 0.75], V, None),
+    ]);
+    let derived = derive(&parent, &named).unwrap_or_else(|e| panic!("{e}"));
+    let kinds: Vec<ImportKind> = derived.new_folds().map(|s| s.kind).collect();
+    assert_eq!(kinds, vec![quarter(M), ImportKind::Valley]);
+    // A crease mark folded at an angle is a fold short of flat of its own.
+    let marked = imported(&[
+        ([0.5, 0.0], [0.5, 1.0], ImportKind::Valley),
+        (
+            [0.0, 0.75],
+            [1.0, 0.75],
+            ImportKind::CreaseMark { letter: V },
+        ),
+    ]);
+    let named = CollapseNamed::existing(&[stretch(
+        [0.0, 0.75],
+        [1.0, 0.75],
+        CollapseTo::Mountain,
+        Some(90.0),
+    )]);
+    let derived = derive(&marked, &named).unwrap_or_else(|e| panic!("{e}"));
+    let kinds: Vec<ImportKind> = derived.folded_marks().iter().map(|s| s.kind).collect();
+    assert_eq!(kinds, vec![quarter(M)]);
 }
