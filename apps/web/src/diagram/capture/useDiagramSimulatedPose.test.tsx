@@ -876,6 +876,27 @@ describe('useDiagramSimulatedPose', () => {
       expect((await landed(onSave)).captured?.shape).toMatchObject({ settled: true });
     });
 
+    it('saves the same paper again when Pose is left while a hand commit is on its way, for the store to drop', async () => {
+      // The controller is still committing the hand's save: it has not come back to the view.
+      const props = mount({ onSave: vi.fn((_save: SimulatedSave) => new Promise<void>(() => {})) });
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      expect(props.onSave).toHaveBeenCalledOnce();
+      unmount();
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      const commit = await landed(props.onSave, 0);
+      const leave = await landed(props.onSave, 1);
+      // Nothing changed since the commit's capture at rest: the very fold %, camera and positions,
+      // which the controller records no second time (`poseController.test.ts`).
+      expect(leave.foldPercent).toBe(commit.foldPercent);
+      expect(leave.view).toEqual(commit.view);
+      expect(leave.captured).toEqual(commit.captured);
+    });
+
     it('saves once when Pose is left with a commit waiting: the leave’s capture is the newer', async () => {
       const { onSave } = mount();
       await act(async () => {});
