@@ -20,7 +20,7 @@ import {
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../../fold/tools/foldToolWindow';
-import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
+import { accessibleName, allByRole, byRole, queryByRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import type { FoldOrderResolution } from '../../fold/orders/useFoldOrderResolution';
 import { FoldToolWindow } from './FoldToolWindow';
@@ -1532,6 +1532,58 @@ describe('FoldToolWindow', () => {
     expect(notice.getAttribute('data-tone')).toBe('warning');
     expect(allByRole(notice, 'button')).toEqual([]);
     expect(window.querySelector('[data-fold-window-dock]')?.contains(notice)).toBe(true);
+  });
+
+  it('leads Collapse’s footer with the Hold still pin, offered once the creases fold, pressed while armed', () => {
+    const calls = {
+      ...verbs(),
+      creaseCollapse: {
+        setTo: vi.fn(),
+        setMode: vi.fn(),
+        setThroughAll: vi.fn(),
+        setPinning: vi.fn(),
+      },
+    };
+    const collapse = (over: { status: 'working' | 'landed'; pinning: boolean }) =>
+      render(
+        {
+          tool: 'collapse',
+          creaseCollapse: {
+            mode: 'existing',
+            to: 'valley',
+            throughAll: false,
+            creases: 2,
+            starting: false,
+            problem: null,
+            refusedLine: null,
+            orders: over.status === 'landed' ? 1 : null,
+            ...over,
+          },
+        },
+        calls
+      );
+    const footer = () => fold()!.querySelector<HTMLElement>('[data-footer]')!;
+    const pin = () => byRole(footer(), 'button', 'Hold still') as HTMLButtonElement;
+    collapse({ status: 'working', pinning: false });
+    // In the row from the start, before Cancel and Collapse: offering it moves neither.
+    expect(allByRole(footer(), 'button').map((button) => accessibleName(button))).toEqual([
+      'Hold still',
+      'Cancel',
+      'Collapse',
+    ]);
+    expect(pin().disabled).toBe(true);
+    expect(pin().getAttribute('aria-pressed')).toBe('false');
+
+    collapse({ status: 'landed', pinning: false });
+    expect(pin().disabled).toBe(false);
+    act(() => pin().click());
+    expect(calls.creaseCollapse.setPinning).toHaveBeenLastCalledWith(true);
+
+    collapse({ status: 'landed', pinning: true });
+    expect(pin().getAttribute('aria-pressed')).toBe('true');
+    expect(fold()!.textContent).toContain('Pick the face that stays put');
+    act(() => pin().click());
+    expect(calls.creaseCollapse.setPinning).toHaveBeenLastCalledWith(false);
   });
 
   it('says it is finding the layers until the section arrives', () => {

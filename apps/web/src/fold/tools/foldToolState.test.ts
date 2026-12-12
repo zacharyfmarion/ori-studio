@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { flatSquareLandmarks, flatSquareScene } from '../canvas/foldCanvas.fixtures';
 import { foldPickIndex, type FoldPick, type FoldPointPick } from '../canvas/foldPicking';
+import { FOLD_COLLAPSE_UNUSED } from '../creaseCollapse/creaseCollapseHistory';
+import type { FoldCollapsePick } from '../creaseCollapse/creaseCollapsePicks';
+import type { FoldCollapseNewLine } from '../creaseCollapse/creaseCollapseStretches';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { buildFoldStep } from './foldStepBuilder';
 import {
@@ -949,5 +952,328 @@ describe('the sequence tools in hand', () => {
     });
     tools.dropRebuild();
     expect(tools.store.getState()).toMatchObject({ tool: 'unfold-to', rebuild: null });
+  });
+});
+
+describe('Collapse in hand', () => {
+  const line = (y: number, to: 'valley' | 'mountain' = 'valley'): FoldCollapseNewLine => ({
+    a: [0, y],
+    b: [1, y],
+    to,
+    letter: to,
+  });
+  const pick: FoldCollapsePick = {
+    a: [0, 0],
+    b: [1, 1],
+    to: 'mountain',
+    was: 'open',
+    letter: 'valley',
+  };
+  const folded = { throughAll: false, folded: true, creasePattern: false };
+  const start = { pane: 'folded' as const, at: { x: 0.25, y: 0.5 } };
+
+  it('keeps its mode, its toggle and its letter from one Collapse to the next, Existing and off at first', () => {
+    const tools = createFoldTools();
+    tools.selectTool('collapse');
+    expect(tools.store.getState()).toMatchObject({
+      collapseMode: 'existing',
+      collapseThroughAll: false,
+    });
+    tools.setCollapseMode('new');
+    tools.setCollapseThroughAll(true);
+    tools.setCollapseTo('open');
+    tools.editCollapse({ picks: [], lines: [line(0.5)], use: folded });
+    expect(tools.putDown()).toBe(true);
+    tools.selectTool('collapse');
+    expect(tools.store.getState()).toMatchObject({
+      collapseMode: 'new',
+      collapseThroughAll: true,
+      collapseTo: 'open',
+      // What it held is let go with it.
+      collapseLines: [],
+      collapseHistory: { undo: [], redo: [] },
+    });
+  });
+
+  it('takes Z for New and C for Existing, Collapse staying in hand', () => {
+    const tools = createFoldTools();
+    tools.selectTool('collapse');
+    tools.selectLineMode('free');
+    expect(tools.store.getState()).toMatchObject({ tool: 'collapse', collapseMode: 'new' });
+    tools.placeCollapseStart(start);
+    tools.selectLineMode('crease');
+    // Another mode lets go of a start placed in the last.
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'collapse',
+      collapseMode: 'existing',
+      collapseStart: null,
+    });
+    // With another tool in hand the keys are the line modes, as ever.
+    tools.selectTool('valley');
+    tools.selectLineMode('free');
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'valley',
+      lineMode: 'free',
+      collapseMode: 'existing',
+    });
+  });
+
+  it('makes each click or line one step of its own Undo and Redo, a start placed let go first', () => {
+    const tools = createFoldTools();
+    const now = () => tools.store.getState();
+    tools.selectTool('collapse');
+    tools.editCollapse({ picks: [pick], lines: [], use: FOLD_COLLAPSE_UNUSED });
+    tools.setCollapseMode('new');
+    tools.placeCollapseStart(start);
+    expect(hasToolInput(now())).toBe(true);
+    tools.editCollapse({ picks: [pick], lines: [line(0.5)], use: folded });
+    // A line drawn lets go of its start.
+    expect(now()).toMatchObject({ collapseStart: null, collapseLines: [line(0.5)] });
+    // An edit that changes nothing is no step.
+    tools.editCollapse({ picks: now().collapsePicks, lines: now().collapseLines, use: folded });
+    expect(now().collapseHistory.undo).toHaveLength(2);
+
+    tools.placeCollapseStart(start);
+    expect(tools.undoCollapse()).toBe(true);
+    expect(now()).toMatchObject({ collapseStart: null, collapseLines: [line(0.5)] });
+    expect(tools.undoCollapse()).toBe(true);
+    expect(now()).toMatchObject({ collapsePicks: [pick], collapseLines: [] });
+    expect(now().collapseUse).toBe(FOLD_COLLAPSE_UNUSED);
+    expect(tools.undoCollapse()).toBe(true);
+    expect(now()).toMatchObject({ collapsePicks: [], collapseLines: [] });
+    expect(tools.undoCollapse()).toBe(false);
+    expect(tools.redoCollapse()).toBe(true);
+    expect(tools.redoCollapse()).toBe(true);
+    expect(now()).toMatchObject({ collapsePicks: [pick], collapseLines: [line(0.5)] });
+    expect(now().collapseUse).toEqual(folded);
+    expect(tools.redoCollapse()).toBe(false);
+    // A new line after an undo: nothing left to redo.
+    tools.undoCollapse();
+    tools.editCollapse({ picks: [pick], lines: [line(0.25, 'mountain')], use: folded });
+    expect(now().collapseHistory.redo).toEqual([]);
+  });
+
+  it('lets go of everything set as one step Undo brings back: Escape’s rung', () => {
+    const tools = createFoldTools();
+    const now = () => tools.store.getState();
+    tools.selectTool('collapse');
+    expect(tools.clearCollapse()).toBe(false);
+    tools.editCollapse({ picks: [pick], lines: [line(0.5)], use: folded });
+    expect(tools.clearCollapse()).toBe(true);
+    expect(now()).toMatchObject({ tool: 'collapse', collapsePicks: [], collapseLines: [] });
+    expect(hasToolInput(now())).toBe(false);
+    expect(tools.clearCollapse()).toBe(false);
+    tools.undoCollapse();
+    expect(now()).toMatchObject({ collapsePicks: [pick], collapseLines: [line(0.5)] });
+  });
+
+  it('keeps a refused line’s reason until the next click, line or setting', () => {
+    const tools = createFoldTools();
+    const now = () => tools.store.getState();
+    tools.selectTool('collapse');
+    tools.setCollapseMode('new');
+    const refusedAgain = (change: () => void) => {
+      const steps = now().collapseHistory.undo.length;
+      tools.placeCollapseStart(start);
+      tools.refuseCollapseLine('folds-onto-itself');
+      // Refused: nothing added, no step to undo, and the start let go.
+      expect(now()).toMatchObject({ collapseRefused: 'folds-onto-itself', collapseStart: null });
+      expect(now().collapseHistory.undo).toHaveLength(steps);
+      change();
+      expect(now().collapseRefused).toBeNull();
+    };
+    refusedAgain(() => tools.placeCollapseStart(start));
+    refusedAgain(() => tools.editCollapse({ picks: [], lines: [line(0.5)], use: folded }));
+    refusedAgain(() => tools.setCollapseTo('mountain'));
+    refusedAgain(() => tools.setCollapseThroughAll(true));
+    refusedAgain(() => tools.setFreeLineSnap(false));
+    refusedAgain(() => tools.setCollapseMode('existing'));
+  });
+
+  it('lets go of everything it holds, its history too, when another step is shown', () => {
+    const tools = createFoldTools();
+    const now = () => tools.store.getState();
+    tools.selectTool('collapse');
+    tools.setCollapseMode('new');
+    tools.setCollapseThroughAll(true);
+    tools.editCollapse({ picks: [pick], lines: [line(0.5)], use: folded });
+    tools.placeCollapseStart(start);
+    tools.refuseCollapseLine('creases-nothing');
+    // The canvas clears the tools whenever the step on screen changes.
+    tools.clear();
+    expect(now()).toMatchObject({
+      tool: 'collapse',
+      collapseMode: 'new',
+      collapseThroughAll: true,
+      collapsePicks: [],
+      collapseLines: [],
+      collapseStart: null,
+      collapseRefused: null,
+      collapseHistory: { undo: [], redo: [] },
+      collapseUse: FOLD_COLLAPSE_UNUSED,
+    });
+    // Holding nothing but its history (Esc let go of it all): that goes too.
+    tools.editCollapse({ picks: [pick], lines: [], use: FOLD_COLLAPSE_UNUSED });
+    tools.clearCollapse();
+    tools.clear();
+    expect(now().collapseHistory).toEqual({ undo: [], redo: [] });
+  });
+
+  it('asks the engine again for creases set and lines drawn, never for how they were made', () => {
+    const tools = createFoldTools();
+    tools.selectTool('collapse');
+    const asked = () => foldToolInputKey(tools.store.getState());
+    const before = asked();
+    tools.setCollapseMode('new');
+    tools.setCollapseThroughAll(true);
+    tools.placeCollapseStart(start);
+    tools.refuseCollapseLine('creases-nothing');
+    expect(asked()).toBe(before);
+    tools.editCollapse({ picks: [], lines: [line(0.5)], use: folded });
+    const drawn = asked();
+    expect(drawn).not.toBe(before);
+    tools.undoCollapse();
+    expect(asked()).toBe(before);
+    tools.redoCollapse();
+    expect(asked()).toBe(drawn);
+  });
+
+  describe('the Hold still pin', () => {
+    it('holds the paper picked as one step of its own Undo and Redo, the creases set kept, and comes up', () => {
+      const tools = createFoldTools();
+      const now = () => tools.store.getState();
+      tools.selectTool('collapse');
+      tools.editCollapse({ picks: [pick], lines: [line(0.5)], use: folded });
+      expect(now().collapseHold).toBeNull();
+      tools.setCollapsePinning(true);
+      // Pressing it is no step.
+      expect(now()).toMatchObject({ collapsePinning: true });
+      expect(now().collapseHistory.undo).toHaveLength(1);
+      tools.holdCollapseAt([0.25, 0.75]);
+      expect(now()).toMatchObject({
+        collapseHold: [0.25, 0.75],
+        collapsePinning: false,
+        collapsePicks: [pick],
+        collapseLines: [line(0.5)],
+      });
+      expect(now().collapseUse).toEqual(folded);
+      expect(now().collapseHistory.undo).toHaveLength(2);
+      // The same point again changes nothing, and is no step; the pin still comes up.
+      tools.setCollapsePinning(true);
+      tools.holdCollapseAt([0.25, 0.75]);
+      expect(now()).toMatchObject({ collapseHold: [0.25, 0.75], collapsePinning: false });
+      expect(now().collapseHistory.undo).toHaveLength(2);
+      // Another point is another step.
+      tools.holdCollapseAt([0.5, 0.125]);
+      expect(now().collapseHistory.undo).toHaveLength(3);
+
+      expect(tools.undoCollapse()).toBe(true);
+      expect(now()).toMatchObject({ collapseHold: [0.25, 0.75], collapsePinning: false });
+      expect(tools.undoCollapse()).toBe(true);
+      expect(now()).toMatchObject({
+        collapseHold: null,
+        collapsePicks: [pick],
+        collapseLines: [line(0.5)],
+      });
+      expect(tools.redoCollapse()).toBe(true);
+      expect(now().collapseHold).toEqual([0.25, 0.75]);
+      expect(tools.redoCollapse()).toBe(true);
+      expect(now().collapseHold).toEqual([0.5, 0.125]);
+    });
+
+    it('keeps the paper held through the clicks and lines after it, and Undo steps back past them in turn', () => {
+      const tools = createFoldTools();
+      const now = () => tools.store.getState();
+      tools.selectTool('collapse');
+      tools.editCollapse({ picks: [pick], lines: [], use: FOLD_COLLAPSE_UNUSED });
+      tools.holdCollapseAt([0.25, 0.75]);
+      tools.editCollapse({ picks: [pick], lines: [line(0.5)], use: folded });
+      expect(now()).toMatchObject({ collapseHold: [0.25, 0.75], collapseLines: [line(0.5)] });
+      tools.undoCollapse();
+      expect(now()).toMatchObject({ collapseHold: [0.25, 0.75], collapseLines: [] });
+      tools.undoCollapse();
+      expect(now()).toMatchObject({ collapseHold: null, collapsePicks: [pick] });
+      tools.redoCollapse();
+      tools.redoCollapse();
+      expect(now()).toMatchObject({ collapseHold: [0.25, 0.75], collapseLines: [line(0.5)] });
+    });
+
+    it('comes up at any edit, Undo or Redo, and lets go of a start placed and a refused line when pressed', () => {
+      const tools = createFoldTools();
+      const now = () => tools.store.getState();
+      tools.selectTool('collapse');
+      tools.setCollapseMode('new');
+      tools.editCollapse({ picks: [], lines: [line(0.5)], use: folded });
+      tools.placeCollapseStart(start);
+      tools.setCollapsePinning(true);
+      expect(now()).toMatchObject({ collapsePinning: true, collapseStart: null });
+      tools.setCollapsePinning(false);
+      tools.refuseCollapseLine('creases-nothing');
+      tools.setCollapsePinning(true);
+      expect(now()).toMatchObject({ collapsePinning: true, collapseRefused: null });
+      tools.editCollapse({ picks: [], lines: [line(0.5), line(0.25)], use: folded });
+      expect(now().collapsePinning).toBe(false);
+      tools.setCollapsePinning(true);
+      tools.undoCollapse();
+      expect(now().collapsePinning).toBe(false);
+      tools.setCollapsePinning(true);
+      tools.redoCollapse();
+      expect(now().collapsePinning).toBe(false);
+      // An edit that changes nothing still lets it come up.
+      tools.setCollapsePinning(true);
+      tools.editCollapse({ picks: now().collapsePicks, lines: now().collapseLines, use: folded });
+      expect(now().collapsePinning).toBe(false);
+    });
+
+    it('lets go of the paper held with everything set, as one step Undo brings back, and with the step shown', () => {
+      const tools = createFoldTools();
+      const now = () => tools.store.getState();
+      tools.selectTool('collapse');
+      tools.editCollapse({ picks: [pick], lines: [], use: FOLD_COLLAPSE_UNUSED });
+      tools.holdCollapseAt([0.25, 0.75]);
+      tools.setCollapsePinning(true);
+      expect(tools.clearCollapse()).toBe(true);
+      expect(now()).toMatchObject({
+        collapseHold: null,
+        collapsePinning: false,
+        collapsePicks: [],
+      });
+      tools.undoCollapse();
+      expect(now()).toMatchObject({ collapseHold: [0.25, 0.75], collapsePicks: [pick] });
+      // Another step shown: all of it goes, the pin too.
+      tools.setCollapsePinning(true);
+      tools.clear();
+      expect(now()).toMatchObject({
+        tool: 'collapse',
+        collapseHold: null,
+        collapsePinning: false,
+        collapsePicks: [],
+        collapseHistory: { undo: [], redo: [] },
+      });
+      // Put down and taken up again: nothing held.
+      tools.editCollapse({ picks: [pick], lines: [], use: FOLD_COLLAPSE_UNUSED });
+      tools.holdCollapseAt([0.25, 0.75]);
+      tools.setCollapsePinning(true);
+      tools.putDown();
+      tools.selectTool('collapse');
+      expect(now()).toMatchObject({ collapseHold: null, collapsePinning: false });
+    });
+
+    it('asks the engine again for the paper held, never for the pin pressed', () => {
+      const tools = createFoldTools();
+      tools.selectTool('collapse');
+      const asked = () => foldToolInputKey(tools.store.getState());
+      tools.editCollapse({ picks: [pick], lines: [], use: FOLD_COLLAPSE_UNUSED });
+      const set = asked();
+      tools.setCollapsePinning(true);
+      expect(asked()).toBe(set);
+      tools.holdCollapseAt([0.25, 0.75]);
+      const holding = asked();
+      expect(holding).not.toBe(set);
+      tools.undoCollapse();
+      expect(asked()).toBe(set);
+      tools.redoCollapse();
+      expect(asked()).toBe(holding);
+    });
   });
 });

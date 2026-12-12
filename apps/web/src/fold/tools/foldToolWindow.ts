@@ -273,7 +273,7 @@ export interface FoldToolWindowView extends FoldToolsView {
   rotate3d?: FoldRotate3dWindowView;
   /** Adjust order's: whether the Layer order dialog can open on the step on screen (`fold/order`). */
   adjustOrder?: FoldAdjustOrderWindowView;
-  /** Collapse's: the letter in hand, the creases set and where they stand (`fold/creaseCollapse`). */
+  /** Collapse's: its mode, the letter in hand, the toggle, the creases set and where they stand (`fold/creaseCollapse`). */
   creaseCollapse?: FoldCreaseCollapseWindowView;
   // The sequence tools' (`fold/return`, `fold/repeat`); absent where the surface offers none.
   /** Unfold to step's targets and the one taken. */
@@ -342,7 +342,7 @@ export interface FoldToolWindowVerbs
   // The sequence tools'.
   unfold?: FoldUnfoldWindowVerbs;
   repeat?: FoldRepeatWindowVerbs;
-  /** Collapse's letter in hand (`fold/creaseCollapse`). */
+  /** Collapse's mode, letter in hand and Crease through all layers (`fold/creaseCollapse`). */
   creaseCollapse?: FoldCreaseCollapseWindowVerbs;
 }
 
@@ -482,6 +482,22 @@ export interface FoldWindowAside extends FoldWindowButton {
 }
 
 /**
+ * A toggle by its icon alone, at the start of the footer's row, before
+ * Cancel and the commit: Collapse's Hold still pin, the Layer order dialog's
+ * own icon and name. Always in the row of a window that has one, so pressing
+ * it, or its coming on, never moves the buttons beside it.
+ */
+export interface FoldWindowLead {
+  icon: 'pin';
+  /** Its name, and its tooltip. */
+  label: string;
+  pressed: boolean;
+  disabled: boolean;
+  /** Press it, or let it go: a click asks for the other of `pressed`. */
+  set: (pressed: boolean) => void;
+}
+
+/**
  * A step of the path to choose, by its key: Unfold to step's step to return
  * to, Repeat's first step and its last. Only the steps the tool can take are
  * offered.
@@ -555,13 +571,15 @@ export interface FoldToolWindowModel {
   steps?: FoldStepChoice | null;
   /** Repeat's axis, how it is saved, and a layer order to choose (`fold/repeat`); absent for every other tool. */
   repeat?: FoldRepeatControls;
-  /** Collapse's letter control and its status line (`fold/creaseCollapse`); absent for every other tool. */
+  /** Collapse's rows and its status line (`fold/creaseCollapse`); absent for every other tool. */
   creaseCollapse?: FoldCreaseCollapseControls;
   /**
    * Cancel and the commit; a window that offers one thing (Adjust order's) has
-   * no Cancel, and one with a verb of its own that is no step has it aside.
+   * no Cancel, and one with a verb of its own that is no step has it aside. A
+   * toggle of the tool's own leads the row (`FoldWindowLead`).
    */
   footer: {
+    lead?: FoldWindowLead;
     aside?: FoldWindowAside;
     cancel?: FoldWindowButton;
     commit: FoldWindowButton;
@@ -1037,7 +1055,9 @@ export function foldToolWindow(
     ((view.tool === 'crimp' || view.tool === 'pleat') &&
       (view.lineMode === 'free' || (view.secondLineMode ?? 'free') === 'free')) ||
     // Repeat's axis, drawn as a free line while one may be drawn.
-    (view.tool === 'repeat' && view.repeat?.drawing === true && view.lineMode === 'free');
+    (view.tool === 'repeat' && view.repeat?.drawing === true && view.lineMode === 'free') ||
+    // Collapse's new creases, drawn by their two ends.
+    (view.tool === 'collapse' && view.creaseCollapse?.mode === 'new');
   if (!model || !freeLine || view.freeLineSnap === undefined || !verbs.setFreeLineSnap)
     return model;
   return {

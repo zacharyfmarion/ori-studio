@@ -2683,8 +2683,124 @@ describe('Collapse on the canvas', () => {
       { point: 0.02, line: 0.02 }
     );
     expect(found).toBe(hit);
-    expect(hitTest).toHaveBeenCalledWith('crease-pattern', { x: 0.25, y: 0.25 }, 0.02);
+    // Both reaches, and no free point held: a new crease's end snaps.
+    expect(hitTest).toHaveBeenCalledWith(
+      'crease-pattern',
+      { x: 0.25, y: 0.25 },
+      { point: 0.02, line: 0.02 },
+      false
+    );
     act(() => bound!.verbs.pick(found));
     expect(pick).toHaveBeenCalledWith(hit);
+  });
+
+  it('counts the new lines a Collapse adds, its toggle and the panes they were drawn on, read before the commit lets go', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-c',
+        fingerprint: 'fs1:0',
+      } as never)
+    );
+    const tools = createFoldTools();
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'valley' },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+      ],
+      newMarks: [{ a: [0.5, 0], b: [0.5, 0.25], letter: 'valley' }],
+      orderJson: '[]',
+    };
+    const creaseCollapse = {
+      view: { status: 'landed' },
+      orders: 3,
+      // Held still where the Hold still pin picked.
+      hold: 'picked',
+      hitTest: vi.fn(),
+      pick: vi.fn(),
+    } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    act(() =>
+      root.render(
+        <Harness
+          session={session(commitStep)}
+          tools={tools}
+          preview={preview({ step: { op, key: 'collapse' }, creaseCollapse })}
+        />
+      )
+    );
+    act(() => {
+      tools.selectTool('collapse');
+      tools.editCollapse({
+        picks: [],
+        lines: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' }],
+        use: { throughAll: true, folded: true, creasePattern: true },
+      });
+    });
+    await act(async () => void bound!.verbs.commit());
+    expect(commitStep).toHaveBeenCalledWith(op, undefined);
+    expect(tracked.added).toHaveBeenLastCalledWith('collapse', {
+      collapse: {
+        creases: 1,
+        newCreases: 3,
+        orders: 3,
+        throughAllLayers: true,
+        drawnOn: 'both',
+        hold: 'picked',
+      },
+    });
+    // A Collapse is one step: put down, what it held let go.
+    expect(tools.store.getState()).toMatchObject({ collapseLines: [] });
+    expect(tools.store.getState().tool).not.toBe('collapse');
+  });
+
+  it('steps back on its own ladder with Escape: the start placed, then everything set, then Collapse', () => {
+    const tools = createFoldTools();
+    const cancelled = vi.fn();
+    const creaseCollapse = { hitTest: vi.fn(), pick: vi.fn() } as unknown as NonNullable<
+      FoldToolPreview['creaseCollapse']
+    >;
+    act(() =>
+      root.render(
+        <Harness
+          session={{ ...session(vi.fn()), cancel: cancelled } as unknown as FoldSessionSurface}
+          tools={tools}
+          preview={preview({ step: null, creaseCollapse })}
+          view={{ index: null } as unknown as FoldStateView}
+        />
+      )
+    );
+    act(() => tools.selectTool('collapse'));
+    const line = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' } as const;
+    act(() => {
+      tools.setCollapseMode('new');
+      tools.editCollapse({
+        picks: [],
+        lines: [line],
+        use: { throughAll: false, folded: true, creasePattern: false },
+      });
+      tools.placeCollapseStart({ pane: 'folded', at: { x: 0.2, y: 0.2 } });
+    });
+    const now = () => tools.store.getState();
+    // The start placed goes first, and only it.
+    expect(bound!.verbs.cancel()).toBe(true);
+    expect(now()).toMatchObject({ tool: 'collapse', collapseStart: null, collapseLines: [line] });
+    expect(cancelled).not.toHaveBeenCalled();
+    // Then every line drawn and crease set: an edit of Collapse's own, which Undo brings back.
+    expect(bound!.verbs.cancel()).toBe(true);
+    expect(now()).toMatchObject({ tool: 'collapse', collapseLines: [], collapsePicks: [] });
+    expect(cancelled).toHaveBeenCalledOnce();
+    act(() => {
+      tools.undoCollapse();
+    });
+    expect(now().collapseLines).toEqual([line]);
+    act(() => {
+      tools.clearCollapse();
+    });
+    // Then Collapse itself, its mode kept for the next time it is taken up.
+    expect(bound!.verbs.cancel()).toBe(true);
+    expect(now().tool).not.toBe('collapse');
+    expect(now().collapseMode).toBe('new');
   });
 });

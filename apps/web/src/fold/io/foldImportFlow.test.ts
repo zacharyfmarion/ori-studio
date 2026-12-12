@@ -16,6 +16,7 @@ import type {
   FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import type {
+  FoldCollapseRefusalBody,
   FoldImportHeldMove,
   FoldImportLayerOpening,
   FoldImportOpened,
@@ -62,7 +63,8 @@ interface FakeIo {
 interface FakeIoOptions {
   orders?: number[];
   truncated?: boolean;
-  refuse?: FoldImportRefusalCode;
+  /** An import's own refusal: a Collapse's carry fields an import never names. */
+  refuse?: Exclude<FoldImportRefusalCode, FoldCollapseRefusalBody['code']>;
   /** The sheet an empty target adopts. */
   paper?: FoldImportOpened['paper'];
   /** The engine can't open an import onto the Layer order dialog's faces. */

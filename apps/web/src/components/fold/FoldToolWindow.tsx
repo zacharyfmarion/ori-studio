@@ -3,7 +3,7 @@ import type { FoldOrderInspection } from '../../fold/orders/useFoldOrderInspecti
 import { FoldOrderChooser } from './orders/FoldOrderChooser';
 import type { FoldOrderResolution } from '../../fold/orders/useFoldOrderResolution';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, Axis3d, RotateCcw, RotateCw } from 'lucide-react';
+import { ArrowLeftRight, Axis3d, Pin, RotateCcw, RotateCw } from 'lucide-react';
 import type { TurnDirection, TurnRotationPreset } from '../../lib/steps/turn';
 import {
   FOLD_TOOL_SHORTCUTS,
@@ -14,6 +14,7 @@ import {
 } from '../../fold/tools/foldToolCatalog';
 import type {
   FoldWindowButton,
+  FoldWindowLead,
   FoldWindowProgress,
   FoldToolWindowModel,
 } from '../../fold/tools/foldToolWindow';
@@ -23,6 +24,7 @@ import { STORAGE_KEYS } from '../../lib/storage';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { Button } from '../ui/Button';
 import { FloatingPanelDock } from '../ui/FloatingPanel';
+import { IconButton } from '../ui/IconButton';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberRow } from '../ui/fieldRows/NumberRow';
 import { SegmentedRow } from '../ui/fieldRows/SegmentedRow';
@@ -97,6 +99,25 @@ function ChoiceSegments<K extends string>({
       <ChoiceControl choice={choice} />
       {choice.note && <p className={styles.note}>{choice.note}</p>}
     </div>
+  );
+}
+
+/** A toggle of the tool's own at the start of the footer's row, by its icon and name alone (`FoldWindowLead`). */
+function LeadToggle({ lead }: { lead: FoldWindowLead }) {
+  return (
+    <IconButton
+      size="sm"
+      variant="toolbar"
+      aria-label={lead.label}
+      title={lead.label}
+      aria-pressed={lead.pressed}
+      isActive={lead.pressed}
+      disabled={lead.disabled}
+      onClick={() => lead.set(!lead.pressed)}
+      data-fold-window-lead={lead.icon}
+    >
+      <Pin size={14} aria-hidden="true" />
+    </IconButton>
   );
 }
 
@@ -461,7 +482,7 @@ export function FoldToolWindow({
           />
         </div>
       )}
-      {/* Collapse's letter in hand, and what is set: its status line keeps its room. */}
+      {/* Collapse's mode, letter in hand and toggle, and what is set: its status line keeps its room. */}
       {creaseCollapse && (
         <div className={styles.section}>
           <FoldCreaseCollapseControls controls={creaseCollapse} />
@@ -717,7 +738,11 @@ export function FoldToolWindow({
           )}
           {footer && (
             <div className={styles.section} data-footer="">
-              <div className={styles.footer} data-single={footer.cancel ? undefined : ''}>
+              <div
+                className={styles.footer}
+                data-single={footer.cancel ? undefined : ''}
+                data-lead={footer.lead ? '' : undefined}
+              >
                 {/* A verb of the tool's own that is no step, a row of its own above the pair. */}
                 {footer.aside && (
                   <Button
@@ -733,6 +758,8 @@ export function FoldToolWindow({
                     {footer.aside.label}
                   </Button>
                 )}
+                {/* A toggle of the tool's own, by its icon, before the pair: always in the row, so the pair never moves. */}
+                {footer.lead && <LeadToggle lead={footer.lead} />}
                 {footer.cancel && (
                   <FooterButton
                     button={footer.cancel}
