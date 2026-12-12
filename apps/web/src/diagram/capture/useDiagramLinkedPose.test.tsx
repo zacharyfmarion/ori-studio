@@ -522,41 +522,35 @@ describe('Set Upright in Pose', () => {
   });
 });
 
-describe('Clear Pins and Spring Back in Pose', () => {
-  const verb = (id: 'clear-pins' | 'spring-back') =>
-    seen.pose!.actions.find((action) => action.id === id)!;
+describe('Spring Back in Pose', () => {
+  const springBack = () => seen.pose!.actions.find((action) => action.id === 'spring-back')!;
 
-  it('let go of what the live view’s hands hold, through the shared verbs, from this bar', async () => {
+  it('lets go of the pose the live view’s hands hold, through the shared verb, from this bar', async () => {
     await linkedStep({
       mode: 'simulated',
       foldPercent: 50,
       view: { yaw: 0.4, pitch: -0.6, zoom: 1 },
     });
+    // Clear pins is the tool window's, as Simulate has it: not on this bar.
+    expect(seen.pose!.actions.map((action) => action.id)).not.toContain('clear-pins');
     // No simulator running: refused, saying why.
-    expect(verb('clear-pins')).toMatchObject({
-      disabled: true,
-      hint: 'Its live view isn’t showing, so its pins can’t be cleared',
-    });
-    expect(verb('spring-back')).toMatchObject({
+    expect(springBack()).toMatchObject({
       disabled: true,
       hint: 'Its live view isn’t showing, so the paper can’t spring back',
     });
-    const verbs = { clearPins: vi.fn(), springBack: vi.fn() };
+    const verbs = { springBack: vi.fn() };
     let letGo = () => {};
     act(() => {
       letGo = seen.pose!.registerLiveView({
         setUpright: vi.fn(),
-        hand: { pinned: 3, posed: true, verbs },
+        hand: { posed: true, verbs },
       });
     });
-    expect(verb('clear-pins')).toMatchObject({ disabled: false });
-    expect(verb('spring-back')).toMatchObject({ disabled: false });
+    expect(springBack()).toMatchObject({ disabled: false });
     const commits = state().diagramHistory.past.length;
-    act(() => verb('clear-pins').run());
-    act(() => verb('spring-back').run());
-    expect(verbs.clearPins).toHaveBeenCalledWith('pose-toolbar');
+    act(() => springBack().run());
     expect(verbs.springBack).toHaveBeenCalledWith('pose-toolbar');
-    // Nothing committed here: the hands commit what the verbs change, once the paper rests.
+    // Nothing committed here: the hands commit what the verb changes, once the paper rests.
     expect(state().diagramHistory.past).toHaveLength(commits);
 
     // Registered again as the hands let go: refused once there is nothing left.
@@ -564,11 +558,10 @@ describe('Clear Pins and Spring Back in Pose', () => {
       letGo();
       letGo = seen.pose!.registerLiveView({
         setUpright: vi.fn(),
-        hand: { pinned: 0, posed: false, verbs },
+        hand: { posed: false, verbs },
       });
     });
-    expect(verb('clear-pins')).toMatchObject({ disabled: true, hint: 'Nothing is pinned' });
-    expect(verb('spring-back')).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
+    expect(springBack()).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
     act(() => letGo());
   });
 });

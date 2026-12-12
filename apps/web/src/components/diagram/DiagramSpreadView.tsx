@@ -10,7 +10,6 @@ import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
 import { spreadFrame } from '../../layer-spread/spreadFrame';
 import { CAPTURE_PX_PER_UNIT } from '../../diagram/capture/captureGeometry';
 import { sameCamera } from '../../diagram/capture/poseController';
-import { cameraDegrees } from '../../diagram/pictures/cameraDegrees';
 import { spreadCameraSide } from '../../layer-spread/presentation';
 import { registerDiagramGestureCancel } from '../../diagram/useDiagramShortcuts';
 import {
@@ -293,7 +292,6 @@ export function DiagramSpreadView({
       spreadPosePictureFrame(picture, view, style, rotationDeg, spatial, size, zoom, pixelRatio),
     [picture, view, style, rotationDeg, spatial, size, zoom, pixelRatio]
   );
-  const degrees = cameraDegrees(foldedFigureCameraOf(orbit));
   if (status === 'error') return <>{fallback}</>;
   return (
     <div
@@ -341,9 +339,6 @@ export function DiagramSpreadView({
           )
         }
         hidden={status === 'preparing'}
-        cameraReadout={spatial}
-        yaw={degrees.yaw}
-        pitch={degrees.pitch}
         ghost={
           (!settled.url || picture.scene || picture.sceneFrame) && ghostMarkup
             ? { markup: ghostMarkup, ...size }

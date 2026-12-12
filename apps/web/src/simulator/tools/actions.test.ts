@@ -206,20 +206,20 @@ describe('the Pull tool’s window', () => {
   });
 });
 
-describe('a host whose bar has Clear Pins and Spring back (verbsOnBar)', () => {
-  const ON_BAR: SimulatorToolHost = { ...MAC, verbsOnBar: true };
+describe('a host whose bar has Spring back (springBackOnBar)', () => {
+  const ON_BAR: SimulatorToolHost = { ...MAC, springBackOnBar: true };
   const shaped = { pinnedCount: 2, posed: true };
 
-  it('leaves both out of every tool’s window, and keeps the rest', () => {
-    const pinning = simulatorToolWindow(
-      t,
-      view({ ...shaped, activeToolId: 'pin' }),
-      verbs(),
-      ON_BAR
-    );
-    expect(pinning).toMatchObject({ kind: 'pin', meta: '2 faces pinned', pins: null, pose: null });
+  it('leaves Spring back out of every tool’s window, and keeps Clear pins and the rest', () => {
+    const bound = verbs();
+    const pinning = simulatorToolWindow(t, view({ ...shaped, activeToolId: 'pin' }), bound, ON_BAR);
+    expect(pinning).toMatchObject({ kind: 'pin', meta: '2 faces pinned', pose: null });
+    expect(pinning?.pins?.clearLabel).toBe('Clear pins');
     expect(pinning?.instructions).toHaveLength(3);
     expect(pinning?.toggles).toHaveLength(1);
+    // Clear pins in the window says it came from there, as Simulate's does.
+    pinning?.pins?.clear();
+    expect(bound.clearPins).toHaveBeenCalledWith('tool-window');
 
     const pulling = simulatorToolWindow(
       t,
@@ -227,7 +227,7 @@ describe('a host whose bar has Clear Pins and Spring back (verbsOnBar)', () => {
       verbs(),
       ON_BAR
     );
-    expect(pulling).toMatchObject({ kind: 'pull', pins: null, pose: null });
+    expect(pulling).toMatchObject({ kind: 'pull', pose: null });
     expect(pulling?.notices).toEqual(['Pinned faces are pulling against each other.']);
 
     // Pull's way to make pins is no bar verb, so it stays.
@@ -235,16 +235,22 @@ describe('a host whose bar has Clear Pins and Spring back (verbsOnBar)', () => {
     expect(asking?.needsPins?.pinLabel).toBe('Pin faces');
   });
 
-  it('shows no window under Orbit with nothing left to say, and one for a notice', () => {
-    expect(simulatorToolWindow(t, view(shaped), verbs(), ON_BAR)).toBeNull();
+  it('shows the pins under Orbit with Clear pins, and no window for a pose alone', () => {
+    const pins = simulatorToolWindow(t, view(shaped), verbs(), ON_BAR);
+    expect(pins).toMatchObject({ kind: 'pins', title: 'Pins', pose: null });
+    expect(pins?.pins?.clearLabel).toBe('Clear pins');
+
+    // A pose and no pins: Spring back is the bar's, so nothing is left to say.
+    expect(simulatorToolWindow(t, view({ posed: true }), verbs(), ON_BAR)).toBeNull();
 
     const noticed = simulatorToolWindow(
       t,
-      view({ ...shaped, notices: ['recovered'] }),
+      view({ posed: true, notices: ['recovered'] }),
       verbs(),
       ON_BAR
     );
-    expect(noticed).toMatchObject({ kind: 'pins', title: 'Pins', pins: null, pose: null });
+    // Titled for the pose it is about, as Simulate's is with no pins.
+    expect(noticed).toMatchObject({ kind: 'pins', title: 'Pose', pins: null, pose: null });
     expect(noticed?.notices).toHaveLength(1);
   });
 

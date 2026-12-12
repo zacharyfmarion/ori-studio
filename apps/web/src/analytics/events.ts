@@ -2505,8 +2505,8 @@ export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';
  */
 export const SIMULATOR_MOVED_CREASE_BUCKETS = [0, 1, 5, 20, 100, 500] as const;
 
-/** Where the simulator's pins were cleared from: `pose-toolbar` is Diagram Pose's bar. */
-export type SimulatorPinsClearSource = 'tool-window' | 'context-menu' | 'shortcut' | 'pose-toolbar';
+/** Where the simulator's pins were cleared from, in Simulate and in Diagram Pose alike. */
+export type SimulatorPinsClearSource = 'tool-window' | 'context-menu' | 'shortcut';
 
 /** Where a simulator tool option was changed. */
 export type SimulatorToolOptionSource = 'tool-window' | 'context-menu' | 'shortcut';

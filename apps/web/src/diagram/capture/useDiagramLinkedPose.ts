@@ -71,16 +71,16 @@ export type { DiagramPoseSpatialView };
 
 /**
  * A live view showing the step, for the bar's verbs that act on it: its
- * Set Upright, and on a Simulated step the simulator's hands — what they hold,
- * and the verbs that let it go (Clear Pins, Spring Back).
+ * Set Upright, and on a Simulated step the simulator's hands — whether they
+ * left a pose, and the verb that lets it go (Spring Back).
  */
 export interface DiagramPoseLiveView extends SimulatorViewHandle {
   hand?: DiagramPoseLiveHand;
 }
 
-/** The simulator's hands on a Simulated step's live view: what they hold, and its verbs. */
+/** The simulator's hands on a Simulated step's live view: what they hold, and the bar's verb. */
 export interface DiagramPoseLiveHand extends DiagramLinkedPoseHand {
-  verbs: Pick<SimulatorToolVerbs, 'clearPins' | 'springBack'>;
+  verbs: Pick<SimulatorToolVerbs, 'springBack'>;
 }
 
 /** A flat fold's spread while it is on (Phase 13): what the Step pane shows of it, and its sliders' drags. */
@@ -150,9 +150,8 @@ export interface DiagramLinkedPose {
   onOrbitGesture?: (active: boolean) => void;
   /**
    * A live view — the 3D one, or the simulator — showing the step, for Set
-   * Upright, and the simulator's for Clear Pins and Spring Back too:
-   * registered while its viewport is up, again as what its hands hold
-   * changes, and the unregister.
+   * Upright, and the simulator's for Spring Back too: registered while its
+   * viewport is up, again as what its hands hold changes, and the unregister.
    */
   registerLiveView: (view: DiagramPoseLiveView) => () => void;
   /**
@@ -455,13 +454,8 @@ export function useDiagramLinkedPose(
         : undefined,
       // View state, never history: the rings come up in the live view, whose turns rest as a drag's do.
       setTurnModel: setDiagramPoseTurnModel,
-      // The simulator's shared verbs, saying they came from this bar; the hands commit what they change.
-      ...(hand
-        ? {
-            clearPins: () => hand.verbs.clearPins('pose-toolbar'),
-            springBack: () => hand.verbs.springBack('pose-toolbar'),
-          }
-        : {}),
+      // The simulator's shared verb, saying it came from this bar; the hands commit what it changes.
+      ...(hand ? { springBack: () => hand.verbs.springBack('pose-toolbar') } : {}),
     };
     return [
       buildDiagramLinkedPoseActions(poseState, deps),

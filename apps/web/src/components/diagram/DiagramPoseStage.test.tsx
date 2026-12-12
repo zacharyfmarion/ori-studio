@@ -5,10 +5,10 @@ import { DiagramPoseStage } from './DiagramPoseStage';
 
 /**
  * Pose's view cube clears the bar at the foot of the step's stage: on a phone
- * the bar wraps to three rows (the Tools pill, Clear Pins and Spring Back with
- * the rest), 162 px tall, and the cube, placed 34 px above the view's 56 px
- * foot, was under it whole, so it could not be seen or pressed. The rects are
- * the ones measured in Chromium at 390 × 844.
+ * the bar can wrap to three rows, 162 px tall, and the cube, placed 34 px
+ * above the view's 56 px foot, was under it whole, so it could not be seen or
+ * pressed. The rects are the ones measured in Chromium at 390 × 844. Over the
+ * view, no readout of the camera's angles (Zach, 2026-12-12).
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,7 +66,7 @@ function show() {
   act(() =>
     root.render(
       <div data-step-stage="">
-        <DiagramPoseStage status="ready" ghost={null} yaw={0} pitch={0}>
+        <DiagramPoseStage status="ready" ghost={null}>
           {(canvasClassName, viewCubeCorner) => (
             <>
               <canvas className={canvasClassName} />
@@ -89,4 +89,10 @@ it('raises the view cube clear of a bar wrapped over it, as a phone’s is', () 
 it('leaves the cube where it is over a bar of one row, in the view’s foot', () => {
   rects.set('bar', BAR_ONE_ROW);
   expect(show()?.style.bottom).toBe('0px');
+});
+
+it('says no camera angles over the view', () => {
+  show();
+  expect(host.querySelector('[data-viewport-status-readout]')).toBeNull();
+  expect(host.textContent).not.toMatch(/Yaw|Pitch/);
 });

@@ -162,6 +162,8 @@ export function DiagramStepDetail({
   const [poseRef, keepPoseFocus] = useKeepFocusWithin<HTMLDivElement>();
   // The frame a live view's stage and the Pose bar share: its tool window's corner.
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  // Where a Simulated step's view seats a phone's Tools pill: left of the Settings pill, as Simulate's toolbar does.
+  const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
@@ -242,9 +244,8 @@ export function DiagramStepDetail({
     total: count,
   });
   // The bar under the picture: a linked step's verbs, with `transport` (the
-  // simulator's) between how it is shown and the rest, and its `tools` (a
-  // phone's Tools pill) ahead of them all, or an upload's.
-  const poseToolbar = (transport: ReactNode, tools: ReactNode = null) => (
+  // simulator's) between how it is shown and the rest, or an upload's.
+  const poseToolbar = (transport: ReactNode) => (
     <Toolbar
       ref={poseRef}
       className={styles.pose}
@@ -262,7 +263,6 @@ export function DiagramStepDetail({
               : linkedPose.toolbar
           }
           layerOrder={phone ? null : linkedPose.layerOrderEdit}
-          tools={tools}
           keep={keepPoseFocus}
         >
           {transport}
@@ -368,6 +368,7 @@ export function DiagramStepDetail({
           <Button size="sm" variant="primary" onClick={onBack}>
             {t('panels:diagram.detail.done', 'Done')}
           </Button>
+          <div className={styles.toolsSlot} ref={setToolsSlot} />
           <div className="panel-toolbar__pills" ref={drawerSlot} />
         </div>
       </div>
@@ -438,6 +439,7 @@ export function DiagramStepDetail({
               registerLiveView={linkedPose.registerLiveView}
               fallback={picture}
               toolbar={poseToolbar}
+              toolsSlot={toolsSlot}
               windowContainer={frame}
             />
           ) : url || linkedPose ? (

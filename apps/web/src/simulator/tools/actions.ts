@@ -44,10 +44,11 @@ export interface SimulatorToolHost {
   /** A finger: no Shift, no hover, and a tap toggles. */
   coarse: boolean;
   /**
-   * The host's own bar has Clear Pins and Spring back (Pose's), so the tool
-   * window leaves them out. Default false: Simulate's window has them.
+   * The host's own bar has Spring back (Pose's), so the tool window leaves it
+   * out. Default false: Simulate's window has it. Clear pins is the window's
+   * on every host, as Simulate has it.
    */
-  verbsOnBar?: boolean;
+  springBackOnBar?: boolean;
 }
 
 export interface SimulatorToolButton {
@@ -292,7 +293,7 @@ export function simulatorToolWindow(
 ): SimulatorToolWindowModel | null {
   const sections = simulatorTool(view.activeToolId).window(view);
   if (!sections) return null;
-  const onBar = host.verbsOnBar === true;
+  const springBackOnBar = host.springBackOnBar === true;
   const model: SimulatorToolWindowModel = {
     kind: sections.kind,
     title: windowTitle(t, sections.kind, view.pinnedCount),
@@ -308,15 +309,14 @@ export function simulatorToolWindow(
       checked: view.options[id],
       set: (value: boolean) => verbs.setOption(id, value, 'tool-window'),
     })),
-    pins:
-      sections.pins && !onBar
-        ? {
-            clearLabel: t('panels:simulator.tools.pins.clear', 'Clear pins'),
-            clear: () => verbs.clearPins('tool-window'),
-          }
-        : null,
+    pins: sections.pins
+      ? {
+          clearLabel: t('panels:simulator.tools.pins.clear', 'Clear pins'),
+          clear: () => verbs.clearPins('tool-window'),
+        }
+      : null,
     pose:
-      sections.pose && !onBar
+      sections.pose && !springBackOnBar
         ? {
             springBackLabel: t('panels:simulator.tools.pose.springBack', 'Spring back'),
             springBack: () => verbs.springBack('tool-window'),
@@ -334,8 +334,9 @@ export function simulatorToolWindow(
       : null,
     notices: view.notices.map((notice) => noticeText(t, notice)),
   };
-  // The pins' window under Orbit, its verbs on the bar, may have nothing left
-  // to say: then there is no window, and the host's hint shows instead.
+  // The pins' window under Orbit, with Spring back on the host's bar, may have
+  // nothing left to say (a pose, and no pins): then there is no window, and
+  // the host's hint shows instead.
   const said =
     model.instructions.length > 0 ||
     model.toggles.length > 0 ||

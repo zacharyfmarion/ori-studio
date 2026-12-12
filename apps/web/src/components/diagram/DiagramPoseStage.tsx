@@ -4,7 +4,6 @@ import type { DiagramAnnotation } from '../../diagram/document/diagramDocument';
 import type { StepZoomView } from '../../diagram/zoom/stepView';
 import type { SceneBounds } from '../../lib/paper/paperScene';
 import { FoldViewCubeCorner } from '../fold/canvas/FoldViewCubeCorner';
-import { ViewportStatusReadout } from '../ui/ViewportStatusReadout';
 import styles from './DiagramPoseStage.module.css';
 
 /** How much of an annotation shows in Pose: a ghost of where it is (D8). */
@@ -42,19 +41,20 @@ export interface DiagramPoseGhost {
  * over the stage, above the toolbar floating at its foot: the view itself
  * (`children`, handed the class that sizes its canvas and the box its view
  * cube goes in, clear of that toolbar), the step's annotations ghosted over
- * it while it shows the pose they were drawn at, its camera's yaw and pitch in
- * the corner, and how to turn it. Positioned, so the view cube anchors to it.
+ * it while it shows the pose they were drawn at, and how to turn it.
+ * Positioned, so the view cube anchors to it. It says no camera angles: the
+ * Step pane's View row has a 3D step's (Zach, 2026-12-12).
  *
  * Under the view, what it is given to lay there (`under`: the 3D view's
  * floor). Then its canvas is positioned, so it paints over that layer, and
- * the cube, the ghost, the readout and the hint over it, as before
+ * the cube, the ghost and the hint over it, as before
  * (`implementation-plans/pose-floor-rotation.md`, section 5). A view given
  * none is laid out as it always was.
  *
- * A tool rail (`rail`: the simulator's, on a Simulated step) floats over its
- * left edge, between the readout and the view cube, placed here so it never
- * moves anything else on the stage. The hint's corner is a tool window's
- * while one shows there (`hint` null): one surface in that corner, never two.
+ * A tool rail (`rail`: the simulator's, on a Simulated step) floats in its
+ * top-left corner, placed here so it never moves anything else on the stage.
+ * The hint's corner is a tool window's while one shows there (`hint` null):
+ * one surface in that corner, never two.
  */
 export function DiagramPoseStage({
   status,
@@ -62,13 +62,10 @@ export function DiagramPoseStage({
   under,
   hidden = false,
   ghost,
-  yaw,
-  pitch,
   children,
   rail,
   hint,
   onContextMenu,
-  cameraReadout = true,
   fullHeight = false,
 }: {
   /** A tool rail floating over the stage's left edge; nothing when absent. */
@@ -81,7 +78,6 @@ export function DiagramPoseStage({
   hint?: string | null;
   /** A right-click on the stage: the view's context menu. */
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
-  cameraReadout?: boolean;
   /** Diagram framing includes toolbar clearance in its camera fit already. */
   fullHeight?: boolean;
   /** The view's own state, for the inspector (`data-status`). */
@@ -89,9 +85,6 @@ export function DiagramPoseStage({
   /** Laid out but not shown: a view still loading sizes itself under the picture. */
   hidden?: boolean;
   ghost: DiagramPoseGhost | null;
-  /** Degrees, as the readout says them. */
-  yaw: number;
-  pitch: number;
   /** The view, given the class for its canvas and its viewport's `viewCubeCorner`. */
   children: (canvasClassName: string, viewCubeCorner: (cube: ReactNode) => ReactNode) => ReactNode;
 }) {
@@ -121,16 +114,6 @@ export function DiagramPoseStage({
         </svg>
       )}
       {rail && <div className={styles.rail}>{rail}</div>}
-      {cameraReadout && (
-        <ViewportStatusReadout>
-          <span>
-            {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', {
-              yaw,
-              pitch,
-            })}
-          </span>
-        </ViewportStatusReadout>
-      )}
       {hint !== null && (
         <p className={styles.hint} aria-hidden="true" data-stage-hint="">
           {hint ?? t('panels:diagram.pose.orbitHint', 'Drag to turn · Double-click to reset')}

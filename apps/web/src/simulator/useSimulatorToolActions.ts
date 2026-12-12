@@ -22,8 +22,8 @@ export interface SimulatorToolActions {
 }
 
 export interface SimulatorToolActionsOptions {
-  /** The host's bar has Clear Pins and Spring back; see `SimulatorToolHost.verbsOnBar`. */
-  verbsOnBar?: boolean;
+  /** The host's bar has Spring back; see `SimulatorToolHost.springBackOnBar`. */
+  springBackOnBar?: boolean;
 }
 
 /**
@@ -37,14 +37,14 @@ export function useSimulatorToolActions(
   const { t } = useTranslation();
   const coarse = useIsCoarsePointerSurface();
   const { view, verbs } = tools;
-  const verbsOnBar = options.verbsOnBar ?? false;
+  const springBackOnBar = options.springBackOnBar ?? false;
   return useMemo(() => {
-    const host = { apple: isApplePlatform(), coarse, verbsOnBar };
+    const host = { apple: isApplePlatform(), coarse, springBackOnBar };
     return {
       rail: simulatorToolButtons(t, view, verbs, 'rail'),
       picker: simulatorToolButtons(t, view, verbs, 'picker'),
       window: simulatorToolWindow(t, view, verbs, host),
       menu: simulatorToolMenuVerbs(view),
     };
-  }, [t, coarse, verbsOnBar, view, verbs]);
+  }, [t, coarse, springBackOnBar, view, verbs]);
 }

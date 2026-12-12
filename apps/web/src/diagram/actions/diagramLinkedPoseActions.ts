@@ -47,17 +47,18 @@ import {
  *   turn the model on Fold's rings (Turn Model); the view itself is dragged
  *   in the picture, or turned by its view cube, whose Top looks straight
  *   down. Spread Layers is there too, held, saying it needs a flat fold.
- * - **Simulated:** set which way is up, and let go of what the simulator's
- *   hands left — its pins (Clear Pins) and a pull's pose (Spring Back); the
- *   simulator's transport folds it, and the view is dragged as the 3D one is.
+ * - **Simulated:** set which way is up, and let go of the pose a pull left
+ *   (Spring Back); the simulator's transport folds it, and the view is
+ *   dragged as the 3D one is. Clear pins is in the tool window, as Simulate
+ *   has it (Zach, 2026-12-12).
  *
  * Set Upright is no pose verb: as in Edit's 3D window and in Simulate, it
  * takes the direction pointing up on screen as the model's up, in the live
  * view, which then brings the step's camera to rest as a drag does. Nor is
  * Turn Model: a toggle of view state that puts the rings up in the live view,
- * whose turns then come to rest as a drag does. Nor are Clear Pins and Spring
- * Back: the simulator's own verbs on its live paper, which the hands commit
- * as they commit a pin or a pull (`useDiagramSimulatedHand`).
+ * whose turns then come to rest as a drag does. Nor is Spring Back: the
+ * simulator's own verb on its live paper, which the hands commit as they
+ * commit a pin or a pull (`useDiagramSimulatedHand`).
  */
 export type DiagramLinkedPoseActionId =
   | 'show-crease-pattern'
@@ -71,24 +72,22 @@ export type DiagramLinkedPoseActionId =
   | 'next-solution'
   | 'set-upright'
   | 'turn-model'
-  | 'clear-pins'
   | 'spring-back'
   | 'spread-layers'
   | 'reset';
 
 /** The actions the live view runs, not a pose of the step. */
-type DiagramLiveViewActionId = 'set-upright' | 'turn-model' | 'clear-pins' | 'spring-back';
+type DiagramLiveViewActionId = 'set-upright' | 'turn-model' | 'spring-back';
 
 /**
  * The verbs a pose of the step runs (`linkedPose.ts`): every action but Set
- * Upright, Turn Model, Clear Pins and Spring Back, which the live view runs.
+ * Upright, Turn Model and Spring Back, which the live view runs.
  */
 export type DiagramLinkedPoseVerb = Exclude<DiagramLinkedPoseActionId, DiagramLiveViewActionId>;
 
 const LIVE_VIEW_ACTIONS: ReadonlySet<DiagramLinkedPoseActionId> = new Set<DiagramLiveViewActionId>([
   'set-upright',
   'turn-model',
-  'clear-pins',
   'spring-back',
 ]);
 
@@ -97,12 +96,10 @@ function isPoseVerb(id: DiagramLinkedPoseActionId): id is DiagramLinkedPoseVerb 
 }
 
 /**
- * What the simulator's hands hold on a Simulated step's live view: the faces
- * pinned on the model on screen, and whether the paper holds a pose a pull
- * left — what Clear Pins and Spring Back act on.
+ * What the simulator's hands hold on a Simulated step's live view, for the
+ * bar: whether the paper holds a pose a pull left — what Spring Back acts on.
  */
 export interface DiagramLinkedPoseHand {
-  pinned: number;
   posed: boolean;
 }
 
@@ -158,7 +155,7 @@ export interface DiagramLinkedPoseState {
   liveView?: boolean;
   /**
    * The simulator's hands on a Simulated step's live view, while it runs;
-   * null or absent while none does, when nothing is pinned or posed.
+   * null or absent while none does, when nothing is posed.
    */
   hand?: DiagramLinkedPoseHand | null;
   /** Turn Model is on: the live 3D view shows Fold's rings on the model (`diagramPoseTurnModel`). */
@@ -296,8 +293,6 @@ export function buildDiagramLinkedPoseActions(
     setUpright?: () => void;
     /** Turn Model on or off: the rings in the live 3D view, and the Step pane's angles. */
     setTurnModel?: (on: boolean) => void;
-    /** Clear Pins, on the live simulator: every face it pins let go. */
-    clearPins?: () => void;
     /** Spring Back, on the live simulator: the pose a pull left let go, back to the fold. */
     springBack?: () => void;
   },
@@ -419,23 +414,11 @@ export function buildDiagramLinkedPoseActions(
     waits: false,
     run: () => deps.setTurnModel?.(!turnModelOn),
   });
-  // The simulator's verbs, in its shortcuts' words (its context menu's rows): always on a Simulated
-  // step's bar, refused while there is nothing to let go, so nothing moves as they come to act. Like
-  // a pin or a pull on the canvas they change the live paper, never wait for a capture, and are
-  // committed as the hands' changes are. With no live view up they say so, as Set Upright does: the
-  // Step pane may read pins and a pose on the step's record meanwhile.
-  const clearPins = action('clear-pins', t('tools:simulator.clearPins', 'Clear Pins'), {
-    disabled: !deps.clearPins || (state.hand?.pinned ?? 0) === 0,
-    hint: deps.clearPins
-      ? t('panels:diagram.pose.nothingPinned', 'Nothing is pinned')
-      : t(
-          'panels:diagram.pose.clearPinsNeedsView',
-          'Its live view isn’t showing, so its pins can’t be cleared'
-        ),
-    waits: false,
-    liveOnly: true,
-    run: deps.clearPins,
-  });
+  // The simulator's verb, in its shortcut's words (its context menu's row): always on a Simulated
+  // step's bar, refused while there is nothing to let go, so nothing moves as it comes to act. Like
+  // a pull on the canvas it changes the live paper, never waits for a capture, and is committed as
+  // the hands' changes are. With no live view up it says so, as Set Upright does: the Step pane may
+  // read a pose on the step's record meanwhile.
   const springBack = action('spring-back', t('tools:simulator.springBack', 'Spring Back'), {
     disabled: !deps.springBack || state.hand?.posed !== true,
     hint: deps.springBack
@@ -542,7 +525,7 @@ export function buildDiagramLinkedPoseActions(
         reset,
       ];
     case 'simulated':
-      return [...modes, setUpright, clearPins, springBack, reset];
+      return [...modes, setUpright, springBack, reset];
   }
 }
 

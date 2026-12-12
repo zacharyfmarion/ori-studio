@@ -25,7 +25,7 @@ import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
  * Fold Again (`implementation-plans/diagram-outdated-simulated-shape.md`).
  * While it runs, the simulator's tools are on its canvas and its rail, their
  * window in the stage's corner, Simulate's rows on its right-click, and on a
- * phone the Tools pill on the bar
+ * phone the Tools pill in the step's toolbar
  * (`implementation-plans/diagram-pose-simulator-tools.md`). The simulator is
  * this file's.
  */
@@ -127,14 +127,15 @@ const PROPS: ComponentProps<typeof DiagramPoseSimulatedView> = {
   onSave: async () => undefined,
   wantsSave: () => false,
   fallback: <img src="fallback.svg" alt="" />,
-  // The transport and, on a phone, the Tools pill go to the detail's Pose bar: here a toolbar of its own,
-  // marked as the detail marks it, for the tool window to step over.
-  toolbar: (transport, tools) => (
+  // The transport goes to the detail's Pose bar: here a toolbar of its own, marked as the detail
+  // marks it, for the tool window to step over.
+  toolbar: (transport) => (
     <div role="toolbar" aria-label="Pose" data-viewport-toolbar="">
-      {tools}
       {transport}
     </div>
   ),
+  // The detail's toolbar slot for a phone's Tools pill: none unless a test hands one.
+  toolsSlot: null,
   // The detail's frame: `show` hands it the host, which holds the stage and the bar.
   windowContainer: null,
 };
@@ -411,20 +412,24 @@ it('starts the window collapsed on a phone, as Fold’s does, and open elsewhere
   expect(localStorage.getItem('oristudio:diagram-tool-hint-collapsed')).toBe('false');
 });
 
-it('registers what the hands hold with the bar, and their verbs, while the simulator runs', () => {
+it('registers whether the hands left a pose with the bar, and their verbs, while the simulator runs', () => {
   const unregister = vi.fn();
   const registerLiveView = vi.fn(() => unregister);
   simulated.pose = { ...simulated.pose!, hand: fakeHand('pin', true, { pinned: 3, posed: true }) };
   show(null, { registerLiveView });
   expect(registerLiveView).toHaveBeenLastCalledWith(
-    expect.objectContaining({ hand: { pinned: 3, posed: true, verbs: VERBS } })
+    expect.objectContaining({ hand: { posed: true, verbs: VERBS } })
   );
-  // A pin let go: registered again with the new count, the last one gone.
+  // A pin let go is the tool window's (its Clear pins), not the bar's: nothing registered again.
   simulated.pose = { ...simulated.pose, hand: fakeHand('pin', true, { pinned: 2, posed: true }) };
+  show(null, { registerLiveView });
+  expect(registerLiveView).toHaveBeenCalledOnce();
+  // The pose let go: registered again, the last one gone.
+  simulated.pose = { ...simulated.pose, hand: fakeHand('pin', true, { pinned: 2, posed: false }) };
   show(null, { registerLiveView });
   expect(unregister).toHaveBeenCalledOnce();
   expect(registerLiveView).toHaveBeenLastCalledWith(
-    expect.objectContaining({ hand: { pinned: 2, posed: true, verbs: VERBS } })
+    expect.objectContaining({ hand: { posed: false, verbs: VERBS } })
   );
   // Not running: nothing for the bar to act on.
   simulated.pose = { ...simulated.pose, status: 'loading' };
@@ -487,19 +492,21 @@ it('opens no menu while the simulator is not running, nor the page’s own over 
   expect(menuRows()).toEqual([]);
 });
 
-it('leads the Pose bar with the Tools pill on a phone, there before the simulator wakes', () => {
+it('seats the Tools pill in the step’s toolbar on a phone, there before the simulator wakes', () => {
+  // The detail's slot, left of its Settings pill: outside the stage and the Pose bar.
+  const slot = document.body.appendChild(document.createElement('div'));
   simulated.pose = { ...simulated.pose!, status: 'loading' };
   layout.phone = true;
-  show();
-  const bar = byRole(host, 'toolbar', 'Pose');
-  expect(accessibleName(allByRole(bar, 'button')[0])).toBe('Tools');
+  show(null, { toolsSlot: slot });
+  expect(allByRole(slot, 'button').map(accessibleName)).toEqual(['Tools']);
+  // Not on the Pose bar, as Simulate's and Edit's are not on theirs.
+  expect(allByRole(host, 'button').map(accessibleName)).not.toContain('Tools');
   simulated.pose = { ...simulated.pose, status: 'ready' };
-  show();
-  expect(accessibleName(allByRole(byRole(host, 'toolbar', 'Pose'), 'button')[0])).toBe('Tools');
+  show(null, { toolsSlot: slot });
+  expect(allByRole(slot, 'button').map(accessibleName)).toEqual(['Tools']);
   // Elsewhere the rail has the tools: no pill.
   layout.phone = false;
-  show();
-  expect(allByRole(byRole(host, 'toolbar', 'Pose'), 'button').map(accessibleName)).not.toContain(
-    'Tools'
-  );
+  show(null, { toolsSlot: slot });
+  expect(slot.childElementCount).toBe(0);
+  slot.remove();
 });

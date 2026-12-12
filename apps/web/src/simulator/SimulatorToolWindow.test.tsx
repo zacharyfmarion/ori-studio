@@ -144,7 +144,7 @@ describe('SimulatorToolWindow', () => {
   });
 });
 
-describe('SimulatorToolWindow for a host whose bar has Clear Pins and Spring back', () => {
+describe('SimulatorToolWindow for a host whose bar has Spring back', () => {
   const tools = (view: Partial<SimulatorToolsView>) =>
     ({
       view: {
@@ -158,25 +158,33 @@ describe('SimulatorToolWindow for a host whose bar has Clear Pins and Spring bac
       verbs: { selectTool: vi.fn(), clearPins: vi.fn(), setOption: vi.fn(), springBack: vi.fn() },
     }) as unknown as SimulatorTools;
 
-  function Host(props: { view: Partial<SimulatorToolsView>; verbsOnBar?: boolean }) {
-    const actions = useSimulatorToolActions(tools(props.view), { verbsOnBar: props.verbsOnBar });
+  function Host(props: { view: Partial<SimulatorToolsView>; springBackOnBar?: boolean }) {
+    const actions = useSimulatorToolActions(tools(props.view), {
+      springBackOnBar: props.springBackOnBar,
+    });
     return <SimulatorToolWindow container={viewport} model={actions.window} />;
   }
 
   const buttonNames = () =>
     [...(windowEl()?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
 
-  it('leaves both out, and keeps the instructions and the layers switch', () => {
-    act(() => root.render(<Host view={{}} verbsOnBar />));
+  it('leaves Spring back out, and keeps Clear pins, the instructions and the layers switch', () => {
+    act(() => root.render(<Host view={{}} springBackOnBar />));
 
-    expect(buttonNames()).not.toContain('Clear pins');
+    expect(buttonNames()).toContain('Clear pins');
     expect(buttonNames()).not.toContain('Spring back');
     expect(windowEl()?.querySelectorAll('li').length).toBeGreaterThan(0);
     expect(windowEl()?.querySelector('[role="switch"]')).not.toBeNull();
   });
 
-  it('shows no window under Orbit with nothing else to say', () => {
-    act(() => root.render(<Host view={{ activeToolId: 'orbit' }} verbsOnBar />));
+  it('shows the pins under Orbit with Clear pins, and no window for a pose alone', () => {
+    act(() => root.render(<Host view={{ activeToolId: 'orbit' }} springBackOnBar />));
+    expect(buttonNames()).toContain('Clear pins');
+    expect(buttonNames()).not.toContain('Spring back');
+
+    act(() =>
+      root.render(<Host view={{ activeToolId: 'orbit', pinnedCount: 0 }} springBackOnBar />)
+    );
     expect(windowEl()).toBeNull();
   });
 

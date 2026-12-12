@@ -30,7 +30,6 @@ import { usePoseFloor } from '../../diagram/capture/usePoseFloor';
 import { usePoseTurn } from '../../diagram/capture/usePoseTurn';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramPaperStyle } from '../../diagram/pictures/diagramPaperStyle';
-import { cameraDegrees } from '../../diagram/pictures/cameraDegrees';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
 import { folded3dCaptureFrame } from '../../diagram/pictures/folded3dCaptureFrame';
 import { poseCreaseReferenceEdge } from '../../diagram/pictures/poseLineWeight';
@@ -54,9 +53,8 @@ import { DiagramPoseTurnRingsOver, DiagramPoseTurnRingsUnder } from './DiagramPo
  * the picture once the view rests — with no drag held (`onOrbitGesture`), so a drag
  * that pauses is still one capture.
  *
- * Over it, the camera's yaw and pitch in the corner, how to turn it, and the
- * step's annotations ghosted (`ghost`) while the view shows the camera they
- * were drawn at — the capture's frame is found on the view by
+ * Over it, how to turn it, and the step's annotations ghosted (`ghost`) while
+ * the view shows the camera they were drawn at — the capture's frame is found on the view by
  * `folded3dCaptureFrame`. A turn away hides them: they belong to that picture.
  * Under it, Fold's floor where the table is (`usePoseFloor`), a layer on the
  * stage that no frame or capture has
@@ -161,21 +159,14 @@ export function DiagramPose3dView({
     viewportRef.current?.setView(stored);
   }, [stored]);
 
-  // What the view shows, for the readout and the ghost: its camera as the step
-  // would store it, and its size in the device px it is drawn at. Each a
+  // What the view shows, for the ghost: whether its camera is the step's
+  // stored one, and its size in the device px it is drawn at. Each a
   // primitive or a value compared on the way in, so an orbit frame that moves
   // neither renders nothing.
   const storedRef = useRef(camera);
   useLayoutEffect(() => {
     storedRef.current = camera;
   }, [camera]);
-  const [yaw, setYaw] = useState(() => cameraDegrees(camera).yaw);
-  const [pitch, setPitch] = useState(() => cameraDegrees(camera).pitch);
-  const showDegrees = useCallback((shown: FoldedFigureCamera) => {
-    const degrees = cameraDegrees(shown);
-    setYaw(degrees.yaw);
-    setPitch(degrees.pitch);
-  }, []);
   const [atStored, setAtStored] = useState(true);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 
@@ -195,7 +186,6 @@ export function DiagramPose3dView({
         height
       );
       const shown = foldedFigureCameraOf(kept);
-      showDegrees(shown);
       setAtStored(sameCamera(shown, storedRef.current));
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
       // Said only when Turn Model turned the model since the stored camera: otherwise reported as it always was.
@@ -203,11 +193,8 @@ export function DiagramPose3dView({
       if (turned) onCamera(shown, turned);
       else onCamera(shown);
     },
-    [floor, turnSource, setCamera, onCamera, showDegrees]
+    [floor, turnSource, setCamera, onCamera]
   );
-  // A new stored camera (the view rested and was captured, or an undo) is the
-  // view's own: the next push says whether the view still shows it.
-  useEffect(() => showDegrees(camera), [camera, showDegrees]);
 
   const frameRadius = useMemo(() => folded3dFrameRadius(view.model), [view]);
   const ghostMarkup = useMemo(() => {
@@ -248,8 +235,6 @@ export function DiagramPose3dView({
         </>
       }
       ghost={ghostMarkup && atStored && size ? { markup: ghostMarkup, ...size } : null}
-      yaw={yaw}
-      pitch={pitch}
       hint={
         turn.up
           ? t(
