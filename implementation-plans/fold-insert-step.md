@@ -278,7 +278,7 @@ pose, the sides and each crease's angle.
 | A later Unfold to step | Re-recorded; keeps the crease. |
 | A later Repeat | Re-recorded; rebuilt from its source when its range holds X (D4). If the mirror of the new crease is refused (on the axis, or already there), the Repeat breaks: the insert fails, and Insert anyway deletes it with what follows (D9). |
 | A later Import CP | The import replaces the paper, so the crease stops there; steps after it are unchanged. Reported once: "The crease stops at step 30, which imports a crease pattern." |
-| A later Collapse | It rebuilds its pattern from its parent each replay, so it takes the crease and leaves it flat (it names only the creases it changes). Its stored order is re-recorded on the faces the crease cuts. The most fragile op in the spike: a Collapse can land with the whole model turned over, because the face that stays still is now on other paper; that is reported as folding differently. |
+| A later Collapse | It rebuilds its pattern from its parent each replay, so it takes the crease and leaves it flat (it names only the creases it changes). Its stored order is re-recorded on the faces the crease cuts. A Collapse made since Hold still (`implementation-plans/fold-collapse-hold-still.md`) stores the sheet point whose paper it holds still (`heldAt`), re-seated as paper where the crease runs through it, so it lands where it did even where the crease moves the parent's root. One saved before stores none and continues the parent's root, the most fragile op in the spike: it can land with the whole model turned over, because the face that stays still is now on other paper; that is reported as folding differently. |
 | A later step's line within snapping distance of the crease | It may now snap onto the crease and fold slightly differently: reported as folding differently. |
 | A later step's choice no longer resolves to one result | Broken: the insert fails, and Insert anyway deletes it with what follows (D9). Flat creases only add forced orders, so this should be rare. |
 | A later reverse fold or crimp whose raised paper the crease cuts | Its stored opening is chosen again among those the engine offers on the new parent: the one that raises the pieces of the same faces that still move ("Re-seating a stored opening"). With no one such opening, or none the engine finds again, its witnesses are re-seated as before: one on the crease moves into the larger part of its face. The step folds, or breaks, as it did without this choice. |
@@ -830,7 +830,7 @@ export function rebaseFoldSteps<S, G>(port: FoldRebasePort<S, G>, input: FoldReb
 |---|---|---|---|
 | precrease, valley, mountain, unfold, refold, inside/outside reverse, crimp, pleat, tuck, squash, petal, rabbit ear, swivel, the sinks | stored points by role | expect | `port.step(P_new, {op, choices})` |
 | turn, rotate, rotate-3d | none (no points stored) | expect | `port.step` |
-| adjust-order, collapse | `orderJson` refined on the faces X cuts; a collapse's crease ends are lines and are left | expect | `port.step` |
+| adjust-order, collapse | `orderJson` refined on the faces X cuts; a collapse's `heldAt` (paper); the ends of its crease stretches, new folds and new marks are lines and are left | expect | `port.step` |
 | cp-jump | `heldAt` (paper); its own pattern's witnesses are left | expect; its children carry nothing; the first one on the path becomes `stopsAt` | `port.step` |
 | unfold-to | none | `source := {path: P's digest in working, state: P_new's fs1, targetState: the target's new fs1}`. If the target is not under X, its old fs1; if it is null, the sheet's. | `resolveFoldReturn(working, P, op, sheet, nodes)` (foldReturn.ts:45–86), then `port.returnTo`. A dependency code means broken. |
 | repeat whose range holds X (`pathBetween(working, first, last)`, 91, contains X) | none | everything, through `port.rebuildRepeat` | `port.step(P_new, {op: rebuilt})`, marked `rebuilt` |
@@ -911,12 +911,12 @@ States are read with `posesRepeatState(engine.poses(n))` (repeatState.ts:210), f
 
 **Roles.** `mapFoldOpPoints` is a typed port of spike.mjs:175–363, with one `case` per `FoldOp` kind (foldSequenceDocument.ts:1082) and a final `never` check:
 
-- **paper**: seeds (`depth` `at`, `flaps` `at`), `moving`, `on`, landing `targets`, `plane.on`, a tuck's `target` and `additionalTargets`, a squash's `flap`, a petal's `petal`, a `stayer`, a cp-jump's `heldAt`, and `choices.pocket`.
+- **paper**: seeds (`depth` `at`, `flaps` `at`), `moving`, `on`, landing `targets`, `plane.on`, a tuck's `target` and `additionalTargets`, a squash's `flap`, a petal's `petal`, a `stayer`, the `heldAt` of a cp-jump and of a collapse, and `choices.pocket`.
 - **witness**: `completion.faces`, `opening[i].upper`, and a pleat's `resolved[i].completion.faces`.
 - **order**: the `orderJson` faces of adjust-order and collapse.
 - **import-order**: the `orderJson` faces of a cp-jump.
 - **crease**: unfold and refold `crease`, petal `crease`, swivel `fold` and `edge`, and `at` on a line with `via: 'crease'`.
-- **line**: free `through`, axiom inputs, extent refs, petal `ends`, rabbit-ear `corners`, swivel `pivot`, `vertex` and `toward`, and collapse crease ends.
+- **line**: free `through`, axiom inputs, extent refs, petal `ends`, rabbit-ear `corners`, swivel `pivot`, `vertex` and `toward`, and the ends of a collapse's crease stretches, new folds (`newCreases`) and new marks (`newMarks`): sheet stretches the engine draws as lines, never looked up by face.
 - A Repeat's entries are visited only when the caller asks.
 
 **Refine pass first** (spike.mjs:619–658). It reads the old result's faces and does two things:
@@ -1519,5 +1519,14 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       unchanged
 - [x] L fix 8: undo at a fork opening its newest branch left as Delete
       step does it, in the Decisions' open list
+- [x] Main merged (#797's Collapse new lines and Hold still, #800, #804):
+      a Collapse's `heldAt` is re-seated as paper (D6 of
+      `fold-collapse-hold-still.md`), and the ends of its new folds and
+      marks are visited as lines and left; unit tests, and a wasm test of
+      an insert that moves the root under a Collapse: with `heldAt` it
+      lands where it did, its point moved off X. Known limit: a Collapse
+      saved before Hold still stores no `heldAt` and continues the parent's
+      root, so where X moves the root it still folds differently (moved
+      whole); re-pinning one is that plan's "Not in this PR"
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only
