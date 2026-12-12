@@ -403,6 +403,8 @@ export function DiagramStepDetail({
         <div
           ref={setFrame}
           className={styles.stage}
+          // What Pose's view cube clears the bar in (`DiagramPoseStage`).
+          data-step-stage=""
           aria-busy={linkedPose?.connectedPreparing || foldPose?.connectedPreparing || undefined}
           data-picture={url !== null || undefined}
           data-drop-target={dropping || undefined}

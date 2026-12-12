@@ -533,8 +533,14 @@ describe('Clear Pins and Spring Back in Pose', () => {
       view: { yaw: 0.4, pitch: -0.6, zoom: 1 },
     });
     // No simulator running: refused, saying why.
-    expect(verb('clear-pins')).toMatchObject({ disabled: true, hint: 'Nothing is pinned' });
-    expect(verb('spring-back')).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
+    expect(verb('clear-pins')).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so its pins can’t be cleared',
+    });
+    expect(verb('spring-back')).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so the paper can’t spring back',
+    });
     const verbs = { clearPins: vi.fn(), springBack: vi.fn() };
     let letGo = () => {};
     act(() => {

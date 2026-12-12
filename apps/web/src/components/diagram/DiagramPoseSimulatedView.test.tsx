@@ -393,6 +393,24 @@ it('keeps the window to a running simulator, collapsed as the Diagram’s window
   expect(localStorage.getItem('oristudio:simulator-tool-hint-collapsed')).toBeNull();
 });
 
+it('starts the window collapsed on a phone, as Fold’s does, and open elsewhere', () => {
+  layOutStage();
+  const expanded = () =>
+    toolWindow()!.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded');
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  expect(expanded()).toBe('true');
+  act(() => root.unmount());
+  root = createRoot(host);
+  layout.phone = true;
+  show();
+  expect(expanded()).toBe('false');
+  // Opened, it stays open: a choice once made is the one read back.
+  act(() => toolWindow()!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+  expect(expanded()).toBe('true');
+  expect(localStorage.getItem('oristudio:diagram-tool-hint-collapsed')).toBe('false');
+});
+
 it('registers what the hands hold with the bar, and their verbs, while the simulator runs', () => {
   const unregister = vi.fn();
   const registerLiveView = vi.fn(() => unregister);

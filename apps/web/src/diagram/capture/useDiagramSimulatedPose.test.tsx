@@ -777,6 +777,32 @@ describe('useDiagramSimulatedPose', () => {
       expect(props.onSave).not.toHaveBeenCalled();
     });
 
+    it('commits nothing of a hand change the worker answers while an undo puts the paper back', async () => {
+      const props = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      // Undo before the worker has answered the pin: its restore waits behind the pin set.
+      let answer: (restored: { pins: number[]; posed: boolean }) => void = () => {};
+      restoreShape.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      mount({ ...props, render: { foldPercent: 40, view: VIEW } });
+      expect(restoreShape).toHaveBeenLastCalledWith(40, null);
+      // The pin set answers first: a change to paper the undo replaces.
+      handChange();
+      await act(async () => answer({ pins: [], posed: false }));
+      expect(hands.adoptRestored).toHaveBeenLastCalledWith({ pins: [], posed: false });
+      await rest();
+      expect(stillCapture).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+      // The paper is the undone record's, ghost and all.
+      expect(seen.pose!.atStored).toBe(true);
+      // A change once it is back commits as ever.
+      hands.pinned = [5];
+      handChange();
+      await rest();
+      expect(props.onSave).toHaveBeenCalledOnce();
+    });
+
     it('never captures with a pull in the hand: a rest under it commits once the pull ends', async () => {
       const { onSave } = mount();
       await act(async () => {});
@@ -829,6 +855,46 @@ describe('useDiagramSimulatedPose', () => {
       expect(wantsSave).toHaveBeenLastCalledWith(false);
       expect(stillCapture).toHaveBeenCalledWith(expect.objectContaining({ keepPull: true }));
       expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('leaves Refresh to a hand commit still waiting for the paper to rest: one save, at rest', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      frame(false);
+      // Refresh while the paper still moves: its capture would be read moving.
+      sim.settled = false;
+      expect(simulatedSaveNow('step-s')).toBe(true);
+      await act(async () => {});
+      expect(stillCapture).not.toHaveBeenCalled();
+      sim.settled = true;
+      frame(true);
+      await act(async () => {});
+      expect(onSave).toHaveBeenCalledOnce();
+      expect((await landed(onSave)).captured?.shape).toMatchObject({ settled: true });
+    });
+
+    it('saves the same paper again when Pose is left while a hand commit is on its way, for the store to drop', async () => {
+      // The controller is still committing the hand's save: it has not come back to the view.
+      const props = mount({ onSave: vi.fn((_save: SimulatedSave) => new Promise<void>(() => {})) });
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      expect(props.onSave).toHaveBeenCalledOnce();
+      unmount();
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      const commit = await landed(props.onSave, 0);
+      const leave = await landed(props.onSave, 1);
+      // Nothing changed since the commit's capture at rest: the very fold %, camera and positions,
+      // which the controller records no second time (`poseController.test.ts`).
+      expect(leave.foldPercent).toBe(commit.foldPercent);
+      expect(leave.view).toEqual(commit.view);
+      expect(leave.captured).toEqual(commit.captured);
     });
 
     it('saves once when Pose is left with a commit waiting: the leave’s capture is the newer', async () => {

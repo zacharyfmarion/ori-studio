@@ -342,17 +342,29 @@ describe('the resize policy as the session actually applies it', () => {
   // and nothing about whether anything ever asks. These drive the policy the
   // way `sizeRenderCanvas` does, so a fit that is unreachable in practice fails
   // here rather than passing everywhere.
+  /**
+   * One render. What the windows need has held its size for `heldMs`, and the
+   * buffer has not changed size for `unchangedMs` (as long, unless given).
+   */
   const policy = (
-    over: Partial<Parameters<typeof renderCanvasResize>[0]> & { heldMs?: number } = {}
+    over: Partial<Parameters<typeof renderCanvasResize>[0]> & {
+      heldMs?: number;
+      unchangedMs?: number;
+    } = {}
   ) => {
-    const { heldMs = 10_000, ...rest } = over;
+    const { heldMs = 10_000, unchangedMs = heldMs, ...rest } = over;
     const peak = rest.peak ?? at(234, 234);
+    const callerRequest = rest.callerRequest ?? at(234, 234);
+    const need = at(
+      Math.max(peak.width, callerRequest.width),
+      Math.max(peak.height, callerRequest.height)
+    );
     return renderCanvasResize({
       current: at(2048, 2048),
-      callerRequest: at(234, 234),
+      callerRequest,
       peak,
       mode: 'bitmap',
-      hold: { ...peak, since: -heldMs },
+      hold: { ...need, since: -heldMs, resizedAt: -unchangedMs },
       at: 0,
       ...rest,
     });
@@ -368,17 +380,56 @@ describe('the resize policy as the session actually applies it', () => {
     expect(policy({ callerRequest: at(1900, 1344), peak: at(1900, 1344) })).toEqual(at(1920, 1344));
   });
 
-  it('keeps the buffer while the hold is still running', () => {
+  it('keeps the buffer while the hold runs, within SHRINK_HOLD_MS of its last resize', () => {
     // Otherwise a zoom-out reallocates once per frame of the gesture, which is
     // the thrash grow-only was introduced to remove.
     expect(policy({ heldMs: 100 })).toBeNull();
   });
 
-  it('restarts the hold when the peak changes size', () => {
-    // A peak held long ago at another size says nothing about this one.
-    const hold = { width: 1800, height: 1800, since: -10_000 };
-    expect(policy({ hold })).toBeNull();
-    expect(hold).toEqual({ width: 234, height: 234, since: 0 });
+  it('hands the buffer back to the power of two the windows need while the hold runs, once it has gone SHRINK_HOLD_MS unchanged', () => {
+    // A long zoom out, or a window that draws only as it is resized, stops
+    // paying for the largest size of the gesture as it goes; the 64 px fit
+    // still waits for the size to hold.
+    const small = at(300, 300);
+    expect(policy({ peak: small, callerRequest: small, heldMs: 100, unchangedMs: 800 })).toEqual(
+      at(512, 512)
+    );
+    expect(policy({ peak: small, callerRequest: small })).toEqual(at(320, 320));
+  });
+
+  it('restarts the hold when what the windows need changes size, and shrinks meanwhile', () => {
+    // A size held long ago says nothing about this one.
+    const hold = { width: 1800, height: 1800, since: -10_000, resizedAt: -10_000 };
+    expect(policy({ hold })).toEqual(at(256, 256));
+    expect(hold).toEqual({ width: 234, height: 234, since: 0, resizedAt: 0 });
+  });
+
+  it('restarts the hold when what the windows need grows, but not for a pixel back and forth', () => {
+    const hold = { width: 1900, height: 1344, since: -10_000, resizedAt: -10_000 };
+    const pose = (request: Size) =>
+      renderCanvasResize({
+        current: at(1920, 1344),
+        callerRequest: request,
+        peak: request,
+        mode: 'bitmap',
+        hold,
+        at: 0,
+      });
+    // A pixel narrower and shorter: the same fitted size, so the hold runs on.
+    expect(pose(at(1899, 1343))).toBeNull();
+    expect(hold.since).toBe(-10_000);
+    // A pixel wider: a view still growing is not fitted mid-gesture.
+    expect(pose(at(1901, 1343))).toBeNull();
+    expect(hold).toMatchObject({ width: 1901, height: 1344, since: 0 });
+  });
+
+  it('never shrinks the buffer below the window being attached', () => {
+    // `attachBitmapOutput` sizes the buffer for a window that has not drawn yet,
+    // so it is not in the peak: handing the buffer back to the others' size
+    // would only have it grown again on that window's first frame.
+    expect(
+      policy({ peak: at(300, 300), callerRequest: at(1500, 1500), heldMs: 100, unchangedMs: 800 })
+    ).toBeNull();
   });
 
   it('fits the buffer to the largest window in use, not to the one drawing', () => {
@@ -403,8 +454,9 @@ describe('the resize policy as the session actually applies it', () => {
   it('does not collapse to the floor before any window has a size', () => {
     // `peakRequestedSize` reports zeros when no session has been given a size
     // yet, and taking that literally would size the buffer to the minimum and
-    // then immediately regrow it.
-    expect(policy({ peak: at(0, 0), callerRequest: at(1500, 1500) })).toBeNull();
+    // then immediately regrow it. The caller's request stands.
+    expect(policy({ peak: at(0, 0), callerRequest: at(1500, 1500), heldMs: 0 })).toBeNull();
+    expect(policy({ peak: at(0, 0), callerRequest: at(1500, 1500) })).toEqual(at(1536, 1536));
   });
 
   it('ignores the peak in canvas mode, where the buffer is the visible surface', () => {
@@ -496,11 +548,21 @@ describe('the buffer across a gesture', () => {
     expect(resizes[1]!.frame).toBeGreaterThanOrEqual(zoom.length);
   });
 
-  it('a zoom out hands the buffer back once, when it ends', () => {
+  it('a zoom out hands the buffer back as it goes, at most once per SHRINK_HOLD_MS, and fits it when it ends', () => {
     const zoom = sweep(at(2000, 2000), at(300, 300), 2 * second);
     const { resizes } = run([...zoom, ...holding(at(300, 300), second)], at(2048, 2048));
-    expect(resizes.map((r) => r.size)).toEqual([at(320, 320)]);
-    expect(resizes[0]!.frame).toBeGreaterThanOrEqual(zoom.length);
+    expect(resizes.map((r) => r.size)).toEqual([at(1024, 1024), at(512, 512), at(320, 320)]);
+    expect((resizes[1]!.frame - resizes[0]!.frame) * FRAME_MS).toBeGreaterThanOrEqual(750);
+    expect(resizes[1]!.frame).toBeLessThan(zoom.length);
+    expect(resizes[2]!.frame).toBeGreaterThanOrEqual(zoom.length);
+  });
+
+  it('a window that draws only as it is resized stops paying for the largest size of a zoom out', () => {
+    // The inline window on a zoomed crease pattern draws once per size and not
+    // again until something changes: the hold never sees its size settle, so
+    // only the shrinks made during the gesture hand the buffer back.
+    const { current } = run(sweep(at(2000, 2000), at(300, 300), 2 * second), at(2048, 2048));
+    expect(current).toEqual(at(512, 512));
   });
 
   it('two windows taking turns share one buffer sized for the larger', () => {
@@ -523,6 +585,18 @@ describe('the buffer across a gesture', () => {
     ];
     const { resizes } = run(frames, at(512, 512));
     expect(resizes.map((r) => r.size)).toEqual([at(2048, 2048), at(1920, 1344)]);
+  });
+
+  it('a window measured a pixel differently frame to frame is still fitted', () => {
+    // Its size never holds to the pixel, but it holds to the size it is fitted
+    // to: a hold that restarted on every change would leave it in the power of
+    // two for as long as it drew.
+    const frames = Array.from({ length: 2 * second }, (_, i) => ({
+      request: i % 2 === 0 ? at(1900, 1344) : at(1901, 1343),
+    }));
+    const { resizes } = run(frames, at(512, 512));
+    expect(resizes.map((r) => r.size)).toEqual([at(2048, 2048), at(1920, 1344)]);
+    expect(resizes[1]!.frame * FRAME_MS).toBeLessThan(750 + 2 * FRAME_MS);
   });
 });
 

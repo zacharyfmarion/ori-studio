@@ -259,7 +259,7 @@ export function DiagramPose3dView({
           : undefined
       }
     >
-      {(canvasClassName) => (
+      {(canvasClassName, viewCubeCorner) => (
         <SimulatorViewport
           ref={viewportRef}
           canvasKey="diagram-pose-3d"
@@ -276,6 +276,7 @@ export function DiagramPose3dView({
           paperStyle={paperStyle}
           renderSettings={renderSettings}
           viewCube
+          viewCubeCorner={viewCubeCorner}
           initialView={stored}
           pushCamera={pushCamera}
           onOrbitGesture={onOrbitGesture}

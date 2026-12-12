@@ -582,6 +582,35 @@ describe('the Pose controller', () => {
     controller.dispose();
   });
 
+  it('records one Adjust pose when Pose is left while its hand commit is on its way, the leave saving the same paper', async () => {
+    const stepId = await linkedStep();
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const controller = createPoseController(stepId, listener());
+    const shape = { ...positions('ss1:AACAPw=='), pins: encodeSheetPoints([[0.25, 0.5, 0]]) };
+    let release = () => {};
+    const slow = new Promise<{
+      scene: ReturnType<typeof sheetWithCrease>;
+      shape: DiagramSavedShape;
+    }>((resolve) => (release = () => resolve({ scene: sheetWithCrease(), shape })));
+    const past = state().diagramHistory.past.length;
+    // The hand's commit, taken up and still on its way…
+    const commit = controller.simulate({ foldPercent: 40, view, capture: slow });
+    await Promise.resolve();
+    // …when Pose is left: its save is of the same paper, at rest, at the same fold % and camera.
+    const leave = controller.simulate(saved(40, view, shape));
+    release();
+    await commit;
+    await leave;
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 40, view, shape } });
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Adjust pose']);
+    controller.dispose();
+  });
+
   it('lands the save Pose asked for as it closed, though the controller goes in the same moment', async () => {
     const stepId = await linkedStep();
     const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
