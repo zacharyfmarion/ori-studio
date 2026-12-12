@@ -82,7 +82,11 @@ export type FoldCollapseClick =
 /** Unlike any edge: a hover over a piece follows the piece. */
 const PIECE_EDGE = -1_000_000;
 
-/** The piece's segments where a pane draws it: on the sheet, or every image seen of it. */
+/**
+ * The piece's segments where a pane draws it: on the sheet, or every image
+ * seen of it — on a 3D preview, the stretches of each the eye sees, where
+ * the picture draws them (`FoldCollapseImage.drawn`).
+ */
 function pieceOnPane(
   index: FoldCollapsePieceIndex,
   pane: FoldPaneId,
@@ -93,7 +97,7 @@ function pieceOnPane(
   if (pane === 'crease-pattern') return [[toPoint(found.sheet[0]), toPoint(found.sheet[1])]];
   return (index.imagesOf[piece] ?? []).flatMap((n) => {
     const image = index.images[n];
-    return image?.visible ? [image.scene] : [];
+    return image?.visible ? (image.drawn ?? [image.scene]) : [];
   });
 }
 

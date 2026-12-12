@@ -19,7 +19,9 @@
  * - **The folded pane** draws it through each face of the scene on screen
  *   it lies on (the step on screen, or the Collapse it previews: the same
  *   sheet, other faces); an image is clicked only where its face is on top,
- *   as the paper the viewer sees.
+ *   as the paper the viewer sees. On a 3D preview the scene is one plane's
+ *   (`creaseCollapsePlaced.ts`), and each image is drawn, and clicked, where
+ *   the picture shows it and the eye sees it ({@link FoldCollapsePlacing}).
  *
  * Pure: no React, no store, no engine.
  */
@@ -177,15 +179,35 @@ export function collapsePieces(
 /** One piece where the folded pane draws it: through a face it lies on, and whether that face is on top there. */
 export interface FoldCollapseImage {
   piece: number;
+  /** Where it lies in the scene's frame: the folded pane's, or on a 3D preview its plane's. */
   scene: readonly [Point, Point];
   visible: boolean;
-  /** The face it is drawn through shows its front. */
+  /** The face it is drawn through shows its front: to the viewer, on a 3D preview to the eye. */
   frontUp: boolean;
   /**
    * It lies on a folded edge: the faces on its two sides show opposite sides
    * of the paper, so no one letter is right for it as seen.
    */
   folded: boolean;
+  /**
+   * On a 3D preview, where the pane draws it: the stretches the eye sees, in
+   * the pane's frame (`FoldCollapsePlacing.seen`). Absent where the pane
+   * draws the scene's frame, and the image is `scene`.
+   */
+  drawn?: readonly (readonly [Point, Point])[];
+}
+
+/**
+ * How the folded pane draws the scene the pieces are read through, when it
+ * is not the scene's own frame: one plane of a 3D preview, which the picture
+ * shows in perspective, among the other planes' paper
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D8).
+ */
+export interface FoldCollapsePlacing {
+  /** The stretches of the sheet segment `a`–`b` of `face` the eye sees, in the pane's frame. */
+  seen(face: number, a: Point, b: Point): (readonly [Point, Point])[];
+  /** Whether `face` shows the eye its front. */
+  frontUp(face: number): boolean;
 }
 
 /** The pieces, indexed where each pane finds them. */
@@ -196,8 +218,10 @@ export interface FoldCollapsePieceIndex {
   /** Each piece's images, by index into `images`. */
   imagesOf: readonly (readonly number[])[];
   creasePattern: LineHitIndex;
-  /** The visible images, by index into `images` + 1. */
+  /** The visible images where the pane draws them, a segment each (`drawn`, or `scene`): by index into `foldedImages` + 1. */
   folded: LineHitIndex;
+  /** By segment of `folded`, the image it draws: its index into `images`. */
+  foldedImages: readonly number[];
   /** The new lines the pieces were cut with: a piece's `line` indexes them. */
   newLines: readonly FoldCollapseNewLine[];
   /** The step before the Collapse, which the pieces are of. */
@@ -211,12 +235,16 @@ export interface FoldCollapsePieceIndex {
 /**
  * The pieces of `parent` (the step on screen) with `newLines` drawn on it,
  * indexed on both panes, the folded pane's through `shown` — the step on
- * screen itself, or the Collapse it previews, whose sheet is the same.
+ * screen itself, or the Collapse it previews, whose sheet is the same. With
+ * `placing`, `shown` is one plane of a 3D preview: each image is kept where
+ * the eye sees it, where the picture draws it, and read from the side of its
+ * face the eye sees (see {@link FoldCollapsePlacing}).
  */
 export function collapsePieceIndex(
   parent: FoldScene,
   shown: FoldScene,
-  newLines: readonly FoldCollapseNewLine[] = []
+  newLines: readonly FoldCollapseNewLine[] = [],
+  placing?: FoldCollapsePlacing
 ): FoldCollapsePieceIndex {
   const pieces = collapsePieces(parent, newLines);
   const faces = collapseFacesOf(shown);
@@ -230,21 +258,30 @@ export function collapsePieceIndex(
     for (const f of faces.facesAtSheet(middle)) {
       const face = faces.faces[f];
       if (!face?.ring || !insideConvex(face.ring, middle, 1e-7)) continue;
+      // On a 3D preview, what of it the eye sees, where the picture draws it.
+      const drawn = placing?.seen(f, a, b);
       // A point just inside the face beside the piece's middle: whether that paper is on top.
       const inside = insideBeside(face.ring, middle);
       const image: FoldCollapseImage = {
         piece: k,
         scene: [applyIsometry(face.transform, a), applyIsometry(face.transform, b)],
-        visible: faces.topAt(applyIsometry(face.transform, inside)) === f,
-        frontUp: face.frontUp,
+        visible: drawn
+          ? drawn.length > 0
+          : faces.topAt(applyIsometry(face.transform, inside)) === f,
+        frontUp: placing ? placing.frontUp(f) : face.frontUp,
         folded: false,
+        ...(drawn ? { drawn } : {}),
       };
       // A crease's two faces draw it in one place: one image, seen if either face is.
       const same = seen.find((other) => sameSegment(other.scene, image.scene));
       if (same) {
         if (same.frontUp !== image.frontUp) same.folded = true;
         if (image.visible && !same.visible)
-          Object.assign(same, { visible: true, frontUp: image.frontUp });
+          Object.assign(same, {
+            visible: true,
+            frontUp: image.frontUp,
+            ...(drawn ? { drawn } : {}),
+          });
         continue;
       }
       seen.push(image);
@@ -259,10 +296,12 @@ export function collapsePieceIndex(
       b: toPoint(piece.sheet[1]),
     }))
   );
+  // Each visible image where the pane draws it: on a 3D preview, every stretch the eye sees.
+  const drawnSegments = images.flatMap((image, k) =>
+    image.visible ? (image.drawn ?? [image.scene]).map((segment) => ({ image: k, segment })) : []
+  );
   const folded = new LineHitIndex(
-    images.flatMap((image, k) =>
-      image.visible ? [{ id: k + 1, a: image.scene[0], b: image.scene[1] }] : []
-    )
+    drawnSegments.map(({ segment: [a, b] }, n) => ({ id: n + 1, a, b }))
   );
   const borders = parent.creases.flatMap((crease) =>
     crease.kind === 'border' ? [[toPair(crease.from), toPair(crease.to)] as const] : []
@@ -273,6 +312,7 @@ export function collapsePieceIndex(
     imagesOf,
     creasePattern,
     folded,
+    foldedImages: drawnSegments.map(({ image }) => image),
     newLines,
     parent,
     shown,
@@ -315,9 +355,10 @@ export function collapsePieceAt(
     return { piece: hit - 1, scene: image?.scene ?? null, frontUp: true, image: null };
   }
   const hit = index.folded.query(at.x, at.y, radius);
-  const image = hit > 0 ? index.images[hit - 1] : undefined;
-  return image
-    ? { piece: image.piece, scene: image.scene, frontUp: image.frontUp, image: hit - 1 }
+  const n = hit > 0 ? index.foldedImages[hit - 1] : undefined;
+  const image = n === undefined ? undefined : index.images[n];
+  return image && n !== undefined
+    ? { piece: image.piece, scene: image.scene, frontUp: image.frontUp, image: n }
     : null;
 }
 

@@ -955,10 +955,12 @@ export function useFoldCanvasVerbs(
       // Collapse: the crease under the pointer, or where a new crease's end
       // goes, on either pane, whatever the line mode. Its pieces are its own,
       // not the pick index, which is prepared again for each landing it
-      // previews: a click while that runs still sets a crease.
+      // previews: a click while that runs still sets a crease. On a 3D
+      // preview's folded pane it reads them on the plane `picked`.
       if (tool.tool === 'collapse')
         return (
-          live.current.preview.creaseCollapse?.hitTest(pane, at, radii, freePointHeld()) ?? null
+          live.current.preview.creaseCollapse?.hitTest(pane, at, radii, freePointHeld(), picked) ??
+          null
         );
       const { view: shown, picking: drawn } = live.current;
       const index = picked ?? (drawn === undefined ? shown.index : drawn);
@@ -1087,11 +1089,16 @@ export function useFoldCanvasVerbs(
     ): FoldHit | null => {
       // A 3D state: a plane's index, the first pick's or the paper's under
       // the point — while the line is located from points, any plane they
-      // all touch — and every pick carries where it was made. Collapse finds
-      // its own pieces, a 3D preview's on the crease pattern alone.
+      // all touch — and every pick carries where it was made.
       const placed = live.current.placed;
-      if (!placed || tool.tool === 'collapse') return hitIn(null, pane, at, radii, tool, retaking);
+      if (!placed) return hitIn(null, pane, at, radii, tool, retaking);
       const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii, tool, retaking);
+      // Collapse, on a 3D preview: the folded pane's pieces on the plane of the paper under the
+      // pointer, which it reads itself; the crease pattern's, its own as ever.
+      if (tool.tool === 'collapse')
+        return pane === 'folded'
+          ? foldPlacedHitTest(placed, pane, at, [], radii.point, resolve)
+          : hitIn(null, pane, at, radii, tool, retaking);
       const taken = takenPlanePick(tool);
       const hit = foldPlacedHitTest(
         placed,

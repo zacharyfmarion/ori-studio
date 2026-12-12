@@ -672,8 +672,13 @@ export function useFoldToolPreview(
   const repeat = useFoldRepeatTool(session, tools, index, repeatPlaced);
   // Adjust order previews nothing: its step is chosen in the Layer order dialog.
   const adjustOrder = useFoldAdjustOrderTool(session, tools);
-  // Collapse's step is the creases set and the order shown, previewed as any step's: in 3D when folded short of flat.
-  const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene, view.placed);
+  // Collapse's step is the creases set and the order shown, previewed as any step's: in 3D when folded short of flat,
+  // where it reads the folded pane's planes through the settled frame's map, as Repeat does.
+  const collapsePlaced = useMemo(
+    () => (view.placed ? { map: view.placedMap ?? null, scene: view.placedScene ?? null } : null),
+    [view.placed, view.placedMap, view.placedScene]
+  );
+  const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene, collapsePlaced);
   const collapsing = tools.tool === 'collapse';
   const collapseStep = creaseCollapse?.step ?? null;
   const unfolding = tools.tool === 'unfold-to';

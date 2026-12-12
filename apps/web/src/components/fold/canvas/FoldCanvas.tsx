@@ -303,6 +303,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   );
   // On a 3D state, the moving set's tint on the model itself, the other planes dimmed, the located line on the paper as drawn, the crease pattern's hover echoed.
   // Its Layers section picks flaps, as every 3D precrease's does (`picksLayers`): the flap under the pointer is lit.
+  // Collapse's Hold still pin lights the paper it picks among on the model too.
   const placedOverlays = useFoldPlacedOverlays({
     placed: view.placed === true,
     scene: view.placedScene ?? null,
@@ -310,6 +311,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     preview,
     squashWalls: squashMarks.placedWalls,
     hoveredFlap: toolState.hoveredFlap,
+    regions: collapseMarks.placedRegions,
     inks,
   });
   const componentPairs = importChoice?.opened.components[importChoice.component]?.pairs ?? [];
