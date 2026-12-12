@@ -51,6 +51,7 @@ use oristudio_cp::folding::{
 use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::geometry::Point;
 use oristudio_cp::session::{CpSession, EngineError, FoldSource};
+use oristudio_fold::collapse::derive;
 use oristudio_fold::complete::{Completions, Deadline};
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource, ViewSide};
@@ -58,6 +59,7 @@ use oristudio_fold::{
     Check, ChoiceCount, CollapseHold, CollapseNamed, Collapsing, CompletionRefusal,
     CompletionSession, CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind,
     ImportRefusal, ImportTarget, Imported, ImportedPattern, Sheet, StartSide, State,
+    collapse_flat_findings,
 };
 use oristudio_geometry::convex;
 use oristudio_layer_order::LayerOrder;
@@ -454,6 +456,13 @@ impl Imports {
     /// which, and the pieces of paper that move as one. Its picks land
     /// `collapse` steps, which store the lists, the point held and the order
     /// ([`super::collapse`]).
+    ///
+    /// Before its own check at each vertex, the pattern it derives goes
+    /// through Edit's foldability check, and a vertex Edit marks refuses it
+    /// with every vertex Edit marks (`collapse_not_flat_at_vertices`,
+    /// `implementation-plans/fold-collapse-foldability-markers.md`), so the
+    /// tool marks them as Edit would. A replay ([`super::collapse`]) runs the
+    /// engine's own check alone.
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
@@ -469,7 +478,12 @@ impl Imports {
         };
         let hold = held.map_or(CollapseHold::MostPaper, CollapseHold::At);
         let opened = (|| -> Result<_, IoRefusal> {
-            let collapsing = Collapsing::holding(parent, named, hold)?;
+            let derived = derive(parent, named)?;
+            let findings = collapse_flat_findings(parent, &derived);
+            if !findings.is_empty() {
+                return Err(IoRefusal::CollapseNotFlatAtVertices { findings });
+            }
+            let collapsing = Collapsing::from_derived(parent, derived, hold)?;
             let completions = collapsing.pattern().complete(&limits.completion())?;
             Ok((collapsing, completions))
         })();

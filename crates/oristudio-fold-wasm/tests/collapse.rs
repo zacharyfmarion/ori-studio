@@ -25,9 +25,12 @@
 //!   (`implementation-plans/fold-collapse-hold-still.md`);
 //! - a pick of a held Collapse lands the same op and state as `collapse_op`
 //!   and `apply` do;
-//! - letters that do not fold flat are refused with the rule they break and
-//!   where, a new line along an old one with its list, and the Layer order
-//!   dialog does not open on a Collapse, so no face can be held for one;
+//! - letters that do not fold flat are refused with every vertex Edit's
+//!   foldability check marks, as its entries in sheet points and with no
+//!   sentence (`implementation-plans/fold-collapse-foldability-markers.md`),
+//!   while a replay keeps the engine's own check; a new line along an old one
+//!   is refused with its list, and the Layer order dialog does not open on a
+//!   Collapse, so no face can be held for one;
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -245,17 +248,31 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
     assert!(imports.release(import));
 }
 
+/// The one finding of a `collapse_not_flat_at_vertices` refusal: its rule,
+/// at the sheet point `at`.
+fn finding(body: &Value, rule: &str, at: [f64; 2]) -> Value {
+    assert_eq!(body["code"], "collapse_not_flat_at_vertices", "{body}");
+    let findings = body["findings"].as_array().cloned().unwrap_or_default();
+    let [finding] = &findings[..] else {
+        panic!("one finding: {body}");
+    };
+    assert_eq!(finding["kind"], "CheckCamv");
+    assert_eq!(finding["severity"], "error");
+    assert_eq!(finding["rule"], rule, "{finding}");
+    let point = [&finding["point"]["x"], &finding["point"]["y"]].map(|c| c.as_f64());
+    let near = |c: Option<f64>, v: f64| c.is_some_and(|c| (c - v).abs() < 1e-9);
+    assert!(near(point[0], at[0]) && near(point[1], at[1]), "{finding}");
+    finding.clone()
+}
+
 #[test]
 fn letters_that_do_not_fold_flat_are_refused_at_their_vertex() {
     let mut bridge = Bridge::new();
     let parent = precreased(&mut bridge);
     // One diagonal half folded alone ends at the centre, where every other
-    // crease is flat.
+    // crease is flat: an odd number of folds there.
     let half = CollapseNamed::existing(&[stretch([1.0, 1.0], CollapseTo::Valley)]);
-    let body = refusal(&bridge, parent, &half);
-    assert_eq!(body["code"], "collapse_not_flat_at_vertex");
-    assert_eq!(body["rule"], "ends");
-    assert_eq!(body["point"], json!([0.5, 0.5]));
+    finding(&refusal(&bridge, parent, &half), "NumberOfFolds", C);
     // Both diagonals mountains: four mountains at the centre.
     let m = CollapseTo::Mountain;
     let diagonals = CollapseNamed::existing(&[
@@ -270,10 +287,136 @@ fn letters_that_do_not_fold_flat_are_refused_at_their_vertex() {
             to: m,
         },
     ]);
-    let body = refusal(&bridge, parent, &diagonals);
-    assert_eq!(body["code"], "collapse_not_flat_at_vertex");
-    assert_eq!(body["rule"], "maekawa");
-    assert_eq!(body["point"], json!([0.5, 0.5]));
+    let found = finding(&refusal(&bridge, parent, &diagonals), "Maekawa", C);
+    assert_eq!(found["violation_color"], "NotEnoughValley");
+}
+
+/// Every key of `value`, at any depth.
+fn every_key(value: &Value, keys: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                keys.insert(key.clone());
+                every_key(field, keys);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| every_key(item, keys)),
+        _ => {}
+    }
+}
+
+/// The keys of the object `value`, sorted.
+fn object_keys(value: &Value) -> Vec<&str> {
+    let mut keys: Vec<&str> = value
+        .as_object()
+        .map(|fields| fields.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    keys.sort_unstable();
+    keys
+}
+
+#[test]
+fn a_collapse_edit_marks_is_refused_with_its_findings_as_the_wire_writes_them() {
+    let mut bridge = Bridge::new();
+    // A new mountain across the book's valley: two of each at the centre.
+    let parent = book(&mut bridge);
+    let across = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.0, 0.5], "b": [1.0, 0.5], "to": "mountain" }],
+        "newMarks": []
+    }));
+    let body = refusal(&bridge, parent, &across);
+    assert_eq!(
+        body,
+        json!({
+            "code": "collapse_not_flat_at_vertices",
+            "findings": [{
+                "id": "CheckCamv-1",
+                "kind": "CheckCamv",
+                "severity": "error",
+                "point": { "x": 0.5, "y": 0.5 },
+                "rule": "Maekawa",
+                "violation_color": "Equal"
+            }]
+        })
+    );
+    // Big-little-big on the paper's edge: folds from the middle of the bottom
+    // edge at 60°, 80° and 130°, to the right, top and left edges, two
+    // mountains either side of the 20° angle.
+    let parent = square(&mut bridge);
+    let tan = |degrees: f64| degrees.to_radians().tan();
+    let fan = named(json!({
+        "creases": [],
+        "newCreases": [
+            { "a": [0.5, 0.0], "b": [1.0, 0.5 * tan(60.0)], "to": "mountain" },
+            { "a": [0.5, 0.0], "b": [0.5 + 1.0 / tan(80.0), 1.0], "to": "mountain" },
+            { "a": [0.5, 0.0], "b": [0.0, 0.5 * tan(50.0)], "to": "valley" }
+        ],
+        "newMarks": []
+    }));
+    let body = refusal(&bridge, parent, &fan);
+    let found = finding(&body, "BigLittleBig", [0.5, 0.0]);
+    assert_eq!(
+        object_keys(&found),
+        [
+            "big_little_big",
+            "id",
+            "kind",
+            "point",
+            "rule",
+            "segments",
+            "severity",
+            "violation_color"
+        ]
+    );
+    let wedges = found["big_little_big"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    // The paper's edge either side, and the three folds, each from the vertex.
+    assert_eq!(wedges.len(), 5);
+    assert_eq!(found["segments"].as_array().map(Vec::len), Some(5));
+    assert_eq!(
+        wedges.iter().filter(|w| w["violating"] == true).count(),
+        1,
+        "{found}"
+    );
+    for wedge in &wedges {
+        assert_eq!(object_keys(wedge), ["segment", "violating"]);
+        let segment = &wedge["segment"];
+        for key in ["a", "b", "color"] {
+            assert!(segment.get(key).is_some(), "{segment}");
+        }
+        assert_eq!(object_keys(&segment["a"]), ["x", "y"]);
+    }
+    // No sentence crosses the bridge, at any depth.
+    let mut keys = BTreeSet::new();
+    every_key(&body, &mut keys);
+    assert!(!keys.contains("message"), "{keys:?}");
+}
+
+#[test]
+fn a_replay_of_a_stored_collapse_keeps_the_engines_own_check() {
+    // A step stores only what opened, so a replay never meets Edit's
+    // findings; it refuses as it always did, by the engine's own rule.
+    let mut bridge = Bridge::new();
+    let parent = precreased(&mut bridge);
+    let half = op(json!({
+        "kind": "collapse",
+        "creases": [{ "a": [0.5, 0.5], "b": [1.0, 1.0], "to": "valley" }],
+        "orderJson": "{\"faces\":[],\"orders\":[]}"
+    }));
+    match apply(&mut bridge, parent, &half) {
+        Outcome::Refused(r) => {
+            let body = serde_json::to_value(&r).unwrap_or_default();
+            assert_eq!(
+                body["refusal"]["code"], "collapse_not_flat_at_vertex",
+                "{body}"
+            );
+            assert_eq!(body["refusal"]["rule"], "ends");
+        }
+        Outcome::Ok(_) => panic!("a fold that ends inside the paper landed"),
+    }
 }
 
 #[test]
@@ -299,15 +442,17 @@ fn a_new_line_refused_names_its_list() {
     let body = refusal(&bridge, parent, &twice);
     assert_eq!(body["code"], "collapse_crease_twice");
     assert_eq!(body["list"], "newMarks");
-    // A new fold drawn short of the paper's edge.
+    // A new fold drawn short of the paper's edge: Edit marks its end.
     let short = named(json!({
         "creases": [],
         "newCreases": [{ "a": [0.0, 0.6], "b": [0.3, 0.6], "to": "mountain" }],
         "newMarks": []
     }));
-    let body = refusal(&bridge, parent, &short);
-    assert_eq!(body["rule"], "ends");
-    assert_eq!(body["point"], json!([0.3, 0.6]));
+    finding(
+        &refusal(&bridge, parent, &short),
+        "NumberOfFolds",
+        [0.3, 0.6],
+    );
     // Nothing asked.
     let body = refusal(&bridge, parent, &CollapseNamed::default());
     assert_eq!(body["code"], "collapse_empty");

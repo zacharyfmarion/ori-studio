@@ -1,0 +1,577 @@
+//! Edit's foldability check on a Collapse
+//! (`implementation-plans/fold-collapse-foldability-markers.md`): the pattern
+//! a Collapse derives from its parent ([`derive`]), checked as Edit checks a
+//! pattern drawn there ([`collapse_flat_findings`]), every finding in sheet
+//! points.
+//!
+//! What holds:
+//!
+//! - a new mountain across the book's fold is a square (Maekawa) where they
+//!   cross;
+//! - folds that keep Maekawa's and Kawasaki's theorems but put one letter
+//!   either side of the smallest angle give wedges (big-little-big), at a
+//!   vertex inside the paper and at one on its edge, which the engine's own
+//!   check never looks at;
+//! - a new fold short of the edge is a triangle at its end, and so is one
+//!   that ends on a precrease; the precreases themselves give nothing, nor
+//!   does a new fold from edge to edge at its ends;
+//! - a crease mark the Collapse folds is a fold wherever it crosses one;
+//! - a Collapse that folds flat gives nothing;
+//! - the findings are what Edit's `CheckCamv` gives on the same pattern drawn
+//!   in the kernel directly.
+
+#![cfg(feature = "kernel")]
+
+mod support;
+
+use oristudio_cp::geometry::{LineColor, LineSegment, Point as KernelPoint};
+use oristudio_cp::operations::arrangement::add_line_segment_like_worker;
+use oristudio_cp::{
+    CommandDiagnostic, CreasePatternCommand, CreasePatternDocument, OperationId, execute_command,
+};
+use oristudio_fold::collapse::derive;
+use oristudio_fold::{
+    CollapseCrease, CollapseError, CollapseHold, CollapseNamed, CollapseNewCrease, CollapseNewMark,
+    CollapseRefusal, CollapseTo, Collapsing, CompletionLimits, CreasePatternInput, Direction,
+    ImportKind, ImportSegment, ImportSpace, ImportTarget, ImportedPattern, KernelFrame, Letter,
+    Sheet, StartSide, State, VertexRule, collapse_flat_findings, flat_findings,
+};
+use support::{Point, all, fold, x_eq};
+
+const C: Point = [0.5, 0.5];
+const M: Letter = Letter::Mountain;
+const V: Letter = Letter::Valley;
+
+fn square() -> State {
+    State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The square folded in half, its right half over its left along x = ½.
+fn book() -> State {
+    fold(&square(), &all(x_eq(0.5), [0.9, 0.5], Direction::Valley)).state
+}
+
+/// The unit square with `lines` imported on it, flat, at its first order.
+fn imported(lines: &[(Point, Point, ImportKind)]) -> State {
+    let corners: [Point; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let border = (0..4).map(|i| ImportSegment {
+        from: corners[i],
+        to: corners[(i + 1) % 4],
+        kind: ImportKind::Border,
+    });
+    let input = CreasePatternInput {
+        space: ImportSpace::Sheet,
+        segments: border
+            .chain(
+                lines
+                    .iter()
+                    .map(|&(from, to, kind)| ImportSegment { from, to, kind }),
+            )
+            .collect(),
+    };
+    let pattern = ImportedPattern::new(
+        &input,
+        ImportTarget::Empty {
+            start: StartSide::Front,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let completions = pattern
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_default();
+    pattern
+        .state(order)
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()))
+}
+
+/// The square precreased along both diagonals, both midlines and y = ¼.
+fn precreased() -> State {
+    let flat = |letter| ImportKind::Unassigned { hint: Some(letter) };
+    imported(&[
+        ([0.0, 0.0], [1.0, 1.0], flat(V)),
+        ([1.0, 0.0], [0.0, 1.0], flat(V)),
+        ([0.5, 0.0], [0.5, 1.0], flat(M)),
+        ([0.0, 0.5], [1.0, 0.5], flat(M)),
+        ([0.0, 0.25], [1.0, 0.25], flat(V)),
+    ])
+}
+
+fn stretch(a: Point, b: Point, to: CollapseTo) -> CollapseCrease {
+    CollapseCrease { a, b, to }
+}
+
+fn new_crease(a: Point, b: Point, to: Letter) -> CollapseNewCrease {
+    CollapseNewCrease { a, b, to }
+}
+
+/// A Collapse that changes none of the parent's creases and folds these.
+fn adding(new_creases: Vec<CollapseNewCrease>) -> CollapseNamed {
+    CollapseNamed {
+        creases: Vec::new(),
+        new_creases,
+        new_marks: Vec::new(),
+    }
+}
+
+/// Where the ray from `from` at `degrees` from the x axis leaves the unit
+/// square, on its edge exactly.
+fn to_edge(from: Point, degrees: f64) -> Point {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let d = [cos, sin];
+    let mut leaves: Option<(f64, Point)> = None;
+    for (k, edge) in [(0, 0.0), (0, 1.0), (1, 0.0), (1, 1.0)] {
+        if d[k].abs() < 1e-12 {
+            continue;
+        }
+        let t = (edge - from[k]) / d[k];
+        let other = from[1 - k] + t * d[1 - k];
+        if t <= 1e-12 || !(-1e-12..=1.0 + 1e-12).contains(&other) {
+            continue;
+        }
+        if leaves.is_none_or(|(s, _)| t < s) {
+            let mut p = [0.0; 2];
+            p[k] = edge;
+            p[1 - k] = other;
+            leaves = Some((t, p));
+        }
+    }
+    leaves.map_or_else(|| panic!("{from:?} at {degrees}°"), |(_, p)| p)
+}
+
+/// What Edit marks on the pattern a Collapse derives from `parent`.
+fn findings(parent: &State, named: &CollapseNamed) -> Vec<CommandDiagnostic> {
+    let derived = derive(parent, named).unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    collapse_flat_findings(parent, &derived)
+}
+
+/// The finding's point, which every flat finding has.
+fn point(finding: &CommandDiagnostic) -> Point {
+    let p = finding
+        .point
+        .unwrap_or_else(|| panic!("no point: {finding:?}"));
+    [p.x, p.y]
+}
+
+fn near(p: Point, q: Point) -> bool {
+    (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9
+}
+
+/// A segment's direction from its first end, in degrees from the x axis,
+/// in `[0, 360)`.
+fn bearing(segment: &LineSegment) -> f64 {
+    let degrees = (segment.b.y - segment.a.y)
+        .atan2(segment.b.x - segment.a.x)
+        .to_degrees();
+    degrees.rem_euclid(360.0)
+}
+
+/// The one finding of `found`, of `rule`, at `at`, as Edit spells one.
+fn only<'a>(found: &'a [CommandDiagnostic], rule: &str, at: Point) -> &'a CommandDiagnostic {
+    let [finding] = found else {
+        panic!("one finding, not {found:#?}");
+    };
+    assert_eq!(finding.kind, "CheckCamv");
+    assert_eq!(finding.severity, "error");
+    assert_eq!(finding.rule.as_deref(), Some(rule), "{finding:#?}");
+    assert!(near(point(finding), at), "{finding:#?}");
+    finding
+}
+
+/// The directions of the finding's violating wedges, from its point.
+fn violating(finding: &CommandDiagnostic) -> Vec<f64> {
+    let at = point(finding);
+    for wedge in &finding.big_little_big {
+        assert!(
+            near([wedge.segment.a.x, wedge.segment.a.y], at),
+            "{wedge:?}"
+        );
+    }
+    finding
+        .big_little_big
+        .iter()
+        .filter(|w| w.violating)
+        .map(|w| bearing(&w.segment))
+        .collect()
+}
+
+/// Whether the engine's own check at each vertex lets `named` through.
+fn passes_the_engines_own_check(parent: &State, named: &CollapseNamed) -> bool {
+    !matches!(
+        Collapsing::new(parent, named),
+        Err(CollapseError::Refused(
+            CollapseRefusal::NotFlatAtVertex { .. }
+        ))
+    )
+}
+
+#[test]
+fn a_new_mountain_across_the_books_fold_is_a_square_where_they_cross() {
+    let named = adding(vec![new_crease([0.0, 0.5], [1.0, 0.5], M)]);
+    let found = findings(&book(), &named);
+    let finding = only(&found, "Maekawa", C);
+    // Two valleys and two mountains.
+    assert_eq!(finding.violation_color.as_deref(), Some("Equal"));
+    assert!(finding.big_little_big.is_empty());
+}
+
+#[test]
+fn one_letter_either_side_of_the_smallest_angle_inside_the_paper_gives_wedges() {
+    // Four folds at the centre, 100°, 40°, 80° and 140° apart: Kawasaki's
+    // sums are 180° each and three mountains to a valley keep Maekawa's, but
+    // the 40° angle, smaller than both its neighbours, lies between two
+    // mountains, which cannot both fold over it.
+    let named = adding(vec![
+        new_crease(to_edge(C, 0.0), C, M),
+        new_crease(to_edge(C, 100.0), C, M),
+        new_crease(to_edge(C, 140.0), C, M),
+        new_crease(to_edge(C, 220.0), C, V),
+    ]);
+    let parent = square();
+    let found = findings(&parent, &named);
+    let finding = only(&found, "BigLittleBig", C);
+    assert_eq!(finding.big_little_big.len(), 4);
+    let [wedge] = violating(finding)[..] else {
+        panic!("one violating wedge: {finding:#?}");
+    };
+    assert!(
+        (wedge - 100.0).abs() < 1e-6 || (wedge - 140.0).abs() < 1e-6,
+        "{wedge}"
+    );
+    // The engine's own check, Maekawa's and Kawasaki's theorems, passes it.
+    assert!(passes_the_engines_own_check(&parent, &named));
+}
+
+#[test]
+fn a_vertex_on_the_paper_edge_is_checked() {
+    // Three folds from the middle of the bottom edge, at 60°, 80° and 130°:
+    // the 20° angle between the first two, smaller than its neighbours (60°
+    // and 50°), lies between two mountains.
+    let e = [0.5, 0.0];
+    let named = adding(vec![
+        new_crease(e, to_edge(e, 60.0), M),
+        new_crease(e, to_edge(e, 80.0), M),
+        new_crease(e, to_edge(e, 130.0), V),
+    ]);
+    let parent = square();
+    let found = findings(&parent, &named);
+    let finding = only(&found, "BigLittleBig", e);
+    // The paper's edge either side, and the three folds.
+    assert_eq!(finding.big_little_big.len(), 5);
+    let [wedge] = violating(finding)[..] else {
+        panic!("one violating wedge: {finding:#?}");
+    };
+    assert!(
+        (wedge - 60.0).abs() < 1e-6 || (wedge - 80.0).abs() < 1e-6,
+        "{wedge}"
+    );
+    // The engine's own check looks only inside the paper.
+    assert!(passes_the_engines_own_check(&parent, &named));
+}
+
+#[test]
+fn a_new_fold_short_of_the_edge_is_a_triangle_at_its_end() {
+    let named = adding(vec![new_crease([0.0, 0.6], [0.3, 0.6], V)]);
+    let found = findings(&precreased(), &named);
+    only(&found, "NumberOfFolds", [0.3, 0.6]);
+}
+
+#[test]
+fn a_new_fold_from_edge_to_edge_gives_nothing_at_its_ends() {
+    // Across both flat diagonals and the flat vertical midline, which do not
+    // fold.
+    let named = adding(vec![new_crease([0.0, 0.75], [1.0, 0.75], V)]);
+    assert_eq!(findings(&precreased(), &named), []);
+    assert_eq!(findings(&square(), &named), []);
+}
+
+#[test]
+fn a_fold_ending_on_a_precrease_ends_alone_and_precreases_give_nothing() {
+    let parent = precreased();
+    // It ends on the flat diagonal through (0.25, 0.75), which does not fold.
+    let named = adding(vec![new_crease([0.0, 0.75], [0.25, 0.75], M)]);
+    only(&findings(&parent, &named), "NumberOfFolds", [0.25, 0.75]);
+    // The precreases themselves, ends inside the paper and crossings, are
+    // nothing to Edit's check.
+    let lines = CreasePatternInput::of_state(&parent).segments;
+    assert_eq!(flat_findings(parent.sheet(), &lines, &[]), []);
+    // Nor are the marks a Collapse adds.
+    let marks = CollapseNamed {
+        creases: Vec::new(),
+        new_creases: Vec::new(),
+        new_marks: vec![CollapseNewMark {
+            a: [0.2, 0.6],
+            b: [0.45, 0.6],
+            letter: V,
+        }],
+    };
+    assert_eq!(findings(&parent, &marks), []);
+}
+
+#[test]
+fn a_crease_mark_the_collapse_folds_is_a_fold_where_it_crosses_one() {
+    // The book, with a crease mark across it along y = ¾.
+    let parent = imported(&[
+        ([0.5, 0.0], [0.5, 1.0], ImportKind::Valley),
+        (
+            [0.0, 0.75],
+            [1.0, 0.75],
+            ImportKind::CreaseMark { letter: V },
+        ),
+    ]);
+    assert_eq!(parent.crease_marks().len(), 1);
+    // Folding the mark as a valley puts four valleys where it crosses the
+    // book's fold.
+    let named = CollapseNamed::existing(&[stretch([0.0, 0.75], [1.0, 0.75], CollapseTo::Valley)]);
+    let found = findings(&parent, &named);
+    let finding = only(&found, "Maekawa", [0.5, 0.75]);
+    assert_eq!(
+        finding.violation_color.as_deref(),
+        Some("NotEnoughMountain")
+    );
+    // The engine's own check refuses it at the same vertex.
+    match Collapsing::new(&parent, &named) {
+        Err(CollapseError::Refused(CollapseRefusal::NotFlatAtVertex { rule, point })) => {
+            assert_eq!(rule, VertexRule::Maekawa);
+            assert!(near(point, [0.5, 0.75]), "{point:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_collapse_that_folds_flat_gives_nothing() {
+    // A preliminary base from the precreased square.
+    let (m, v) = (CollapseTo::Mountain, CollapseTo::Valley);
+    let preliminary = CollapseNamed::existing(&[
+        stretch(C, [0.0, 0.0], m),
+        stretch(C, [1.0, 1.0], m),
+        stretch(C, [1.0, 0.0], m),
+        stretch(C, [0.0, 1.0], m),
+        stretch(C, [0.5, 0.0], v),
+        stretch(C, [0.5, 1.0], v),
+        stretch(C, [0.0, 0.5], m),
+        stretch(C, [1.0, 0.5], v),
+    ]);
+    assert_eq!(findings(&precreased(), &preliminary), []);
+    // The book folded in quarters: a valley on its left half, which faces up,
+    // and a mountain on its right half, which shows its back.
+    let quarters = adding(vec![
+        new_crease([0.0, 0.5], C, V),
+        new_crease(C, [1.0, 0.5], M),
+    ]);
+    assert_eq!(findings(&book(), &quarters), []);
+}
+
+/// A fold drawn in Edit: its ends on the sheet, and its letter.
+type Drawn = (Point, Point, Letter);
+
+/// Edit's `CheckCamv` on the unit square's border and `folds`, every line
+/// drawn whole through the kernel's insertion path for a drawn line, as Edit
+/// draws one; its points and segments back in sheet coordinates.
+fn drawn_in_edit(folds: &[Drawn]) -> Vec<CommandDiagnostic> {
+    let frame = KernelFrame::of(&Sheet::square());
+    let place = |p: Point| {
+        let [x, y] = frame.to_model(p);
+        KernelPoint::new(x, y)
+    };
+    let back = |p: KernelPoint| {
+        let [x, y] = frame.to_sheet([p.x, p.y]);
+        KernelPoint::new(x, y)
+    };
+    let corners: [Point; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let border = (0..4).map(|i| (corners[i], corners[(i + 1) % 4], LineColor::Black0));
+    let colored = folds.iter().map(|&(a, b, letter)| {
+        let color = match letter {
+            Letter::Mountain => LineColor::Red1,
+            Letter::Valley => LineColor::Blue2,
+        };
+        (a, b, color)
+    });
+    let mut document = CreasePatternDocument::default();
+    for (a, b, color) in border.chain(colored) {
+        add_line_segment_like_worker(
+            &mut document.crease_pattern,
+            &LineSegment::with_color(place(a), place(b), color),
+        );
+    }
+    let result = execute_command(
+        &mut document,
+        CreasePatternCommand::new(OperationId::CheckCamv),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    result
+        .diagnostic_entries
+        .into_iter()
+        .map(|mut entry| {
+            entry.point = entry.point.map(back);
+            for wedge in &mut entry.big_little_big {
+                wedge.segment = wedge
+                    .segment
+                    .with_coordinates(back(wedge.segment.a), back(wedge.segment.b));
+            }
+            entry
+        })
+        .collect()
+}
+
+/// What each finding says, in an order of their own: its kind, severity,
+/// rule and colour, its point, and each wedge's direction, colour and
+/// verdict. A segment's far end is left out: the Collapse draws a parent's
+/// crease cut where its precreases met it, Edit draws it whole here.
+fn said(found: &[CommandDiagnostic]) -> Vec<String> {
+    // To 1e-9, and never a negative zero.
+    let round = |v: f64, scale: f64| (v * scale).round() / scale + 0.0;
+    let mut said: Vec<String> = found
+        .iter()
+        .map(|f| {
+            let [x, y] = point(f);
+            let mut wedges: Vec<String> = f
+                .big_little_big
+                .iter()
+                .map(|w| {
+                    let direction = round(bearing(&w.segment), 1e6).rem_euclid(360.0) + 0.0;
+                    format!("{direction} {:?} {}", w.segment.color, w.violating)
+                })
+                .collect();
+            wedges.sort();
+            format!(
+                "{} {} {:?} {:?} ({}, {}) [{}]",
+                f.kind,
+                f.severity,
+                f.rule,
+                f.violation_color,
+                round(x, 1e9),
+                round(y, 1e9),
+                wedges.join(", ")
+            )
+        })
+        .collect();
+    said.sort();
+    said
+}
+
+#[test]
+fn the_findings_are_edits_on_the_same_pattern_drawn_in_the_kernel() {
+    let e = [0.5, 0.0];
+    let cases: Vec<(State, CollapseNamed, Vec<Drawn>)> = vec![
+        // A new mountain across the book's valley.
+        (
+            book(),
+            adding(vec![new_crease([0.0, 0.5], [1.0, 0.5], M)]),
+            vec![([0.5, 0.0], [0.5, 1.0], V), ([0.0, 0.5], [1.0, 0.5], M)],
+        ),
+        // Big-little-big inside the paper.
+        (
+            square(),
+            adding(vec![
+                new_crease(to_edge(C, 0.0), C, M),
+                new_crease(to_edge(C, 100.0), C, M),
+                new_crease(to_edge(C, 140.0), C, M),
+                new_crease(to_edge(C, 220.0), C, V),
+            ]),
+            vec![
+                (to_edge(C, 0.0), C, M),
+                (to_edge(C, 100.0), C, M),
+                (to_edge(C, 140.0), C, M),
+                (to_edge(C, 220.0), C, V),
+            ],
+        ),
+        // Big-little-big on the paper's edge.
+        (
+            square(),
+            adding(vec![
+                new_crease(e, to_edge(e, 60.0), M),
+                new_crease(e, to_edge(e, 80.0), M),
+                new_crease(e, to_edge(e, 130.0), V),
+            ]),
+            vec![
+                (e, to_edge(e, 60.0), M),
+                (e, to_edge(e, 80.0), M),
+                (e, to_edge(e, 130.0), V),
+            ],
+        ),
+        // Short of the edge, and ending on a precrease: Edit has neither the
+        // precreases nor anything else here but the border.
+        (
+            precreased(),
+            adding(vec![
+                new_crease([0.0, 0.6], [0.3, 0.6], V),
+                new_crease([0.0, 0.75], [0.25, 0.75], M),
+            ]),
+            vec![([0.0, 0.6], [0.3, 0.6], V), ([0.0, 0.75], [0.25, 0.75], M)],
+        ),
+        // The preliminary base, its creases cut where the precrease along
+        // y = ¼ met them, against Edit's drawn whole.
+        (
+            precreased(),
+            CollapseNamed::existing(&[
+                stretch([0.0, 0.0], [1.0, 1.0], CollapseTo::Mountain),
+                stretch([1.0, 0.0], [0.0, 1.0], CollapseTo::Mountain),
+                stretch([0.5, 0.0], [0.5, 1.0], CollapseTo::Valley),
+                stretch([0.0, 0.5], C, CollapseTo::Mountain),
+                stretch(C, [1.0, 0.5], CollapseTo::Valley),
+            ]),
+            vec![
+                ([0.0, 0.0], [1.0, 1.0], M),
+                ([1.0, 0.0], [0.0, 1.0], M),
+                ([0.5, 0.0], [0.5, 1.0], V),
+                ([0.0, 0.5], C, M),
+                (C, [1.0, 0.5], V),
+            ],
+        ),
+        // Both diagonals mountains: Maekawa's count broken at the centre,
+        // the midlines left flat.
+        (
+            precreased(),
+            CollapseNamed::existing(&[
+                stretch([0.0, 0.0], [1.0, 1.0], CollapseTo::Mountain),
+                stretch([1.0, 0.0], [0.0, 1.0], CollapseTo::Mountain),
+            ]),
+            vec![([0.0, 0.0], [1.0, 1.0], M), ([1.0, 0.0], [0.0, 1.0], M)],
+        ),
+    ];
+    let mut marked = 0;
+    for (parent, named, folds) in &cases {
+        let ours = findings(parent, named);
+        let edits = drawn_in_edit(folds);
+        assert_eq!(said(&ours), said(&edits), "{named:?}");
+        marked += ours.len();
+    }
+    // Every case but the preliminary base marks something.
+    assert_eq!(marked, 6);
+}
+
+#[test]
+fn derive_refuses_what_comes_before_the_vertex_check_and_leaves_that_check_to_the_import() {
+    let parent = precreased();
+    assert_eq!(
+        derive(&parent, &CollapseNamed::default()),
+        Err(CollapseRefusal::Empty)
+    );
+    // Letters that break Maekawa's theorem at the centre derive: the
+    // engine's own check comes after, as `Collapsing::holding` runs it.
+    let diagonals = CollapseNamed::existing(&[
+        stretch([0.0, 0.0], [1.0, 1.0], CollapseTo::Mountain),
+        stretch([1.0, 0.0], [0.0, 1.0], CollapseTo::Mountain),
+    ]);
+    let derived = derive(&parent, &diagonals).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(derived.named().creases.len(), 2);
+    assert!(derived.folded_marks().is_empty());
+    assert_eq!(derived.new_folds().count(), 0);
+    // Every line the parent has, its diagonals folded.
+    assert_eq!(
+        derived.lines().len(),
+        CreasePatternInput::of_state(&parent).segments.len()
+    );
+    assert_eq!(derived.input().segments, derived.lines());
+    match Collapsing::from_derived(&parent, derived, CollapseHold::Root) {
+        Err(CollapseError::Refused(CollapseRefusal::NotFlatAtVertex { rule, point })) => {
+            assert_eq!(rule, VertexRule::Maekawa);
+            assert!(near(point, C), "{point:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
