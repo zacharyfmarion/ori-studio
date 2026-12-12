@@ -58,6 +58,7 @@ const lookOf = (patch: Partial<TitleBlockLook> = {}): TitleBlockLook => ({
   credits: CREDITS,
   note: '',
   sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS,
+  art: true,
   ...patch,
 });
 const setOf = (

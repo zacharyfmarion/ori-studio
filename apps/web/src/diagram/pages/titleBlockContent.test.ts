@@ -388,6 +388,7 @@ describe('titleBlockLook', () => {
       ],
       note: 'Use thin paper.',
       sizes: { modelSize: 0.5, patternSize: TITLE_BLOCK_ART_SIZE_DEFAULTS.patternSize },
+      art: true,
     });
     // The count follows the steps.
     expect(titleBlockLook(removeSteps(credited, ['s1'])).credits[1]).toEqual({
@@ -403,7 +404,22 @@ describe('titleBlockLook', () => {
       credits: [],
       note: '',
       sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS,
+      art: true,
     });
+  });
+
+  it('has no art only where its author set both the model and the crease pattern to None (Zach, 2026-12-11)', () => {
+    const steps = [cpStep('s1'), uploadStep('s2')];
+    const none = { kind: 'none' as const };
+    const artOf = (content: Parameters<typeof titleBlockDiagram>[1]) =>
+      titleBlockLook(titleBlockDiagram(steps, content)).art;
+    expect(artOf({})).toBe(true);
+    expect(artOf({ model: none })).toBe(true);
+    expect(artOf({ pattern: none })).toBe(true);
+    expect(artOf({ model: none, pattern: { kind: 'step', stepId: 's1' } })).toBe(true);
+    expect(artOf({ model: none, pattern: none })).toBe(false);
+    // Auto finding nothing is not the author's None: its square is kept, and marked on the Pages view.
+    expect(titleBlockLook(titleBlockDiagram([])).art).toBe(true);
   });
 });
 
