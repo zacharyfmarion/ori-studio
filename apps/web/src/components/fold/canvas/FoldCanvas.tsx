@@ -84,7 +84,6 @@ import { useFoldRepeatMarks } from '../../../fold/repeat/useFoldRepeatMarks';
 import { useFoldCreaseCollapseMarks } from '../../../fold/creaseCollapse/useFoldCreaseCollapseMarks';
 import { foldInsertWindow } from '../../../fold/insert/foldInsertWindow';
 import { useFoldInsert } from '../../../fold/insert/useFoldInsert';
-import { useTrackFoldStepBlocked } from '../../../fold/insert/useTrackFoldStepBlocked';
 import { isSequenceTool } from '../../../fold/tools/foldToolCatalog';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { shownFoldSequence } from '../../../store/workspaceStore/foldState';
@@ -550,8 +549,6 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   // Why the step in hand cannot be made here, and an insert under way, which takes the window's
   // dock over: the binding the strip and the Step pane read too.
   const insert = useFoldInsert();
-  // Counted here, where the window says it, and not by the strip or the Step pane.
-  useTrackFoldStepBlocked(insert.blocked);
   const windowModel = foldInsertWindow(
     t,
     foldToolWindow(

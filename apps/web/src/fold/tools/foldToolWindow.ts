@@ -453,9 +453,22 @@ export interface FoldWindowButton {
   /**
    * Under way, and taking no click until it is done: a spinner before the
    * label, which is cut short rather than widening its column — the commit
-   * while an insert folds the later steps again ("Refolding 3 of 19").
+   * while an insert folds the later steps again ("Refolding…").
    */
   busy?: boolean;
+  /** How far a busy button's work has come, where it counts it. */
+  progress?: FoldWindowProgress;
+}
+
+/**
+ * How far a busy button's work has come: its face fills that far from the
+ * left, and `said` — the count in words, too long for the face — is its
+ * title and its name to assistive tech ("Refolding 3 of 19").
+ */
+export interface FoldWindowProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly said: string;
 }
 
 /**

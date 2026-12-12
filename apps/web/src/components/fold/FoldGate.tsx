@@ -115,3 +115,13 @@ export function FoldImportOverlay() {
   const fold = useLoadedFold();
   return fold ? <fold.FoldImportModal /> : null;
 }
+
+/**
+ * The dialog an insert asks in when its step has no window of its own
+ * (`FoldInsertModal`). Only an insert opens it, and only Fold's code starts
+ * one, so this never asks for that code either.
+ */
+export function FoldInsertOverlay() {
+  const fold = useLoadedFold();
+  return fold ? <fold.FoldInsertModal /> : null;
+}

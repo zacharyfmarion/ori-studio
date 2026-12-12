@@ -75,11 +75,33 @@
 }
 
 /*
- * A busy button ("Refolding 120 of 480"): its column keeps its share of the
- * width however long the label, which is cut short instead.
+ * A busy button ("Refolding…"): its column keeps its share of the width
+ * however long the label, which is cut short instead. Its own stacking
+ * context, so its fill lies over its face and under its spinner and label.
  */
 .busy {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-width: 0;
+}
+
+/* How far its work has come ("Refolding 3 of 19"): the face, filled from the start. */
+.busyFill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: -1;
+  background: var(--accent-primary);
+  opacity: 0.22;
+  pointer-events: none;
+  transition: width 120ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busyFill {
+    transition: none;
+  }
 }
 
 .busyLabel {

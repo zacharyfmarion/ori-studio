@@ -1,11 +1,12 @@
 /**
  * Where a step made from the step on screen goes
- * (`implementation-plans/fold-insert-step.md`, D7): after the path's tip; in
- * between the step on screen and the next step on the path (Insert); in place
- * of the saved step a tool is rebuilding; or nowhere, and why. No step starts
- * a branch any more: the branches a file already holds load, draw and
- * navigate as they did, but a commit from a step that is not the tip either
- * goes in before the next step or cannot be made there.
+ * (`implementation-plans/fold-insert-step.md`, D7, D8): after the path's tip;
+ * in between the step on screen and the next step on the path (Insert); in
+ * place of the saved step a tool is rebuilding; or nowhere, and why. No step
+ * starts a branch any more: the branches a file already holds load, draw and
+ * navigate as they did, but a commit from a step that is not the tip goes in
+ * before the next step — any one step tries to (D8), and the refold says what
+ * that does to the steps after it.
  *
  * The one answer to "what does a commit here do": the tool window, the
  * strip's pending card, the Step pane's sentence and every commit read it,
@@ -13,29 +14,36 @@
  *
  * Pure: no React, no store.
  */
-import type { FoldOp, FoldRepeatOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
-import type { FoldEngineOp } from '../engine/foldEngineWire';
 import {
-  canInsertFoldOp,
-  foldInsertTarget,
-  type FoldInsertTarget,
-} from '../document/foldSequenceEdits';
+  isFoldTurnOp,
+  type FoldOp,
+  type FoldRepeatOp,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
+import type { FoldEngineOp } from '../engine/foldEngineWire';
+import { foldInsertTarget, type FoldInsertTarget } from '../document/foldSequenceEdits';
 import { foldStepTree, parentKey, subtreeIds } from '../document/foldStepTree';
 import { foldedStepCount, type FoldPathEntry } from '../sequence/foldSequencePath';
 import { selectFoldCursorAtTip, type FoldSessionSnapshot } from '../session/foldSessionState';
-import { isOneStepTool, type FoldToolId } from '../tools/foldToolCatalog';
+import type { FoldToolId } from '../tools/foldToolCatalog';
 import type { FoldToolState } from '../tools/foldToolState';
+import {
+  foldInsertSubject,
+  type FoldInsertSubject,
+  type FoldInsertSubjectOp,
+} from './foldInsertSubject';
 
 /**
  * Why no step can be made at the step on screen:
  *
- * - `not_insertable`: it is not the path's tip, and the step cannot go in
- *   part way (`canInsertFoldOp`);
  * - `locked`: the next step, or one under it, is a newer build's, whose pins
  *   cannot be recorded again;
  * - `read_only`: the sequence is a newer build's, and nothing in it changes.
+ *
+ * Being part way along the path is no reason (D8): any one step tries the
+ * insert there.
  */
-export type FoldBlockedReason = 'not_insertable' | 'locked' | 'read_only';
+export type FoldBlockedReason = 'locked' | 'read_only';
 
 /**
  * What a commit does: `append` at the path's tip, `insert` before the next
@@ -49,12 +57,6 @@ export type FoldPlacement =
 export type FoldCommitPlacement = FoldPlacement['placement'];
 
 export interface FoldCommitPlacementInput {
-  /**
-   * The op being committed — the kind control can turn a Precrease into a
-   * Valley — as far as its kind, or for a Repeat its entries, which say
-   * whether it can go in part way (`canInsertFoldOp`).
-   */
-  op: Pick<FoldOp, 'kind'> | FoldRepeatOp;
   /** The tool rebuilds a saved step in place: an Unfold's, a Repeat's. */
   rebuilding: boolean;
   readOnly: boolean;
@@ -73,12 +75,12 @@ const blocked = (reason: FoldBlockedReason): FoldPlacement => ({ placement: 'blo
 /**
  * Where the commit goes. In order: nothing changes in a read-only sequence;
  * a rebuild replaces its step; at the path's tip a step is appended; under a
- * step this build cannot record again nothing goes in; an op that can go in
- * part way (`canInsertFoldOp`) goes in before the next step, and any other
- * cannot be made here.
+ * step this build cannot record again nothing goes in; anywhere else the
+ * step goes in before the next step (D8) — any one step can
+ * (`canInsertFoldOp`), and the refold says what that does to the steps
+ * after it.
  */
 export function foldCommitPlacement({
-  op,
   rebuilding,
   readOnly,
   target,
@@ -87,20 +89,18 @@ export function foldCommitPlacement({
   if (rebuilding) return REPLACE;
   if (target.status === 'append') return APPEND;
   if (target.status === 'locked') return blocked('locked');
-  return canInsertFoldOp(op) ? INSERT : blocked('not_insertable');
+  return INSERT;
 }
 
 /**
  * The op the tool window's commit makes, as {@link foldCommitPlacement} reads
  * it: the step the tools built, or — while that is still to come (a line
- * being located, an extent's points being clicked, a turn not yet set) —
- * the step the tool in hand makes: a precrease for Precrease, and for every
- * other tool that adds a step one of its own kind. Once a step is built its
- * op decides: the kind control changes the tool, and the step with it. Null
- * for the Divide line, which adds marks to the step on screen and no step,
- * and for Repeat until its repeat is prepared: its entries, not its kind,
- * say whether it can go in part way, and part way it offers a range of
- * precreases only (`repeatRange`).
+ * being located, an extent's points being clicked, a turn not yet set, a
+ * repeat not yet prepared) — the step the tool in hand makes: a precrease
+ * for Precrease, and for every other tool that adds a step one of its own
+ * kind. Once a step is built its op decides: the kind control changes the
+ * tool, and the step with it. Null for the Divide line, which adds marks to
+ * the step on screen and no step.
  */
 export function foldWindowCommitOp(
   tool: FoldToolId,
@@ -108,51 +108,7 @@ export function foldWindowCommitOp(
 ): Pick<FoldOp, 'kind'> | FoldRepeatOp | null {
   if (built) return built;
   if (tool === 'precrease') return PRECREASE;
-  return tool === 'divide-line' || tool === 'repeat' ? null : { kind: tool };
-}
-
-/**
- * Whether a repeat of some of these steps — the active path's, from its
- * first through the step on screen — could go in part way through the path
- * (D7): a repeat goes in before the next step only when every step it
- * repeats is a precrease (`canInsertFoldOp`), so only where one of them is.
- * What Repeat is offered by at a step that is not the tip, on the rail, by
- * its key and from a menu; its window offers those steps alone.
- */
-export function foldRepeatsPartWay(
-  ops: Iterable<Pick<FoldOp, 'kind'> | null | undefined>
-): boolean {
-  for (const op of ops) if (op?.kind === 'precrease') return true;
-  return false;
-}
-
-/**
- * Whether Repeat is offered at the step on screen (D7): anywhere at the
- * active path's tip, where it adds after it whatever it repeats; at a step
- * before the tip, only where a precrease comes at or before the step on
- * screen ({@link foldRepeatsPartWay}).
- */
-export function selectFoldRepeatOffered(
-  snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'activePath' | 'cursor'>
-): boolean {
-  if (selectFoldCursorAtTip(snapshot)) return true;
-  const at = snapshot.activePath.indexOf(snapshot.cursor ?? '');
-  const byId = new Map((snapshot.sequence?.steps ?? []).map((node) => [node.id, node]));
-  return foldRepeatsPartWay(snapshot.activePath.slice(0, at + 1).map((id) => byId.get(id)?.op));
-}
-
-/**
- * Whether `tool` is held for one step that can never go in part way through
- * the path (`canInsertFoldOp`) — Rotate, Adjust order, Collapse, Unfold to
- * step — and so is not offered at a step that is not the tip (D7), on the
- * rail, by its key or from a menu. Repeat is held for one step that can: a
- * repeat of precreases goes in before the next step, so it is offered where
- * there is a precrease to repeat ({@link selectFoldRepeatOffered}). So is a
- * fold's tool: its kind control makes a precrease of it, and its window says
- * why any other fold cannot be made there.
- */
-export function foldToolOnlyAtTip(tool: FoldToolId): boolean {
-  return isOneStepTool(tool) && tool !== 'repeat';
+  return tool === 'divide-line' ? null : { kind: tool };
 }
 
 /** The session's snapshot, as far as where a commit goes reads it. */
@@ -223,14 +179,18 @@ function placementFor(
   readOnly: boolean,
   tools: Pick<FoldToolState, 'rebuild'>
 ): FoldPlacement {
-  return foldCommitPlacement({ op, rebuilding: tools.rebuild?.tool === op.kind, readOnly, target });
+  return foldCommitPlacement({ rebuilding: tools.rebuild?.tool === op.kind, readOnly, target });
 }
 
 /**
  * Where a step a verb added went on the path, as `fold step added` says it:
- * after the path's tip, or in before the next step.
+ * after the path's tip, in before the next step, or — the insert failed — in
+ * place of the steps after the step on screen, which Replace deleted (D8).
  */
-export type FoldAddedPlacement = Extract<FoldCommitPlacement, 'append' | 'insert'>;
+export type FoldAddedPlacement = 'append' | 'insert' | 'replace';
+
+/** Where a step is to go, read before it is added: Replace is only ever the folder's answer to a failed insert. */
+export type FoldAddPlacement = Exclude<FoldAddedPlacement, 'replace'>;
 
 /**
  * Where a step committed after the session's `cursor` goes on its path, for
@@ -241,14 +201,15 @@ export type FoldAddedPlacement = Extract<FoldCommitPlacement, 'append' | 'insert
  */
 export function foldAddedPlacement(
   snapshot: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>
-): FoldAddedPlacement {
+): FoldAddPlacement {
   return selectFoldCursorAtTip(snapshot) ? 'append' : 'insert';
 }
 
 /**
  * How many steps an insert after the step on screen folds again: the next
  * step on the path and every step under it, whatever their branch, as
- * `insertStep` counts them (`subtreeIds`); none where nothing can go in.
+ * `insertStep` counts them (`subtreeIds`) — the steps a Replace deletes;
+ * none where nothing can go in.
  */
 export function foldInsertRefoldCount(
   document: FoldSequenceDocument | null,
@@ -259,38 +220,41 @@ export function foldInsertRefoldCount(
 }
 
 /**
- * The number path entry `index` is shown with once a step that takes a
- * number goes in after entry `after`: the entry's own (`foldPathEntries`
- * numbers the path: the sheet is 0, a turn has none), moved on by one past
- * `after`. The one reading of "the numbers once it is written": the strip's
- * later cards while the step being folded would go in, and an insert's
- * review ({@link foldInsertNumberOf}).
+ * The number path entry `index` is shown with once a step goes in after
+ * entry `after`: the entry's own (`foldPathEntries` numbers the path: the
+ * sheet is 0, a turn has none), moved on by one past `after` when the step
+ * put in takes a number (`numbered`; a turn takes none). The one reading of
+ * "the numbers once it is written": the strip's later cards while the step
+ * being folded would go in, and an insert's review ({@link foldInsertNumberOf}).
  */
 export function foldNumberAfterInsert(
   entries: readonly Pick<FoldPathEntry, 'number'>[],
   after: number,
-  index: number
+  index: number,
+  numbered = true
 ): number | null {
   const number = entries[index]?.number ?? null;
-  return number !== null && index > after ? number + 1 : number;
+  return number !== null && numbered && index > after ? number + 1 : number;
 }
 
 /**
- * Each step's number, by id, once an insert puts its step after `after` —
- * null for the flat sheet — on the path `entries` ({@link foldNumberAfterInsert};
- * what goes in part way always takes a number): what the review names the
- * steps it asks about by. A step off the path has none, and where `after` is
- * off it nothing on it moves.
+ * Each step's number, by id, once an insert puts `op` after `after` — null
+ * for the flat sheet — on the path `entries` ({@link foldNumberAfterInsert}):
+ * what the review and a failed insert name the steps they speak of by. A
+ * step off the path has none, and where `after` is off it nothing on it
+ * moves. A turn put in takes no number, and moves none on.
  */
 export function foldInsertNumberOf(
   entries: readonly Pick<FoldPathEntry, 'id' | 'number'>[],
-  after: string | null
+  after: string | null,
+  op: Pick<FoldOp, 'kind'>
 ): (id: string) => number | null {
   const at = entries.findIndex((entry) => entry.id === after);
   const from = at < 0 ? entries.length : at;
+  const numbered = !isFoldTurnOp(op);
   return (id) => {
     const index = entries.findIndex((entry) => entry.id === id);
-    return index < 0 ? null : foldNumberAfterInsert(entries, from, index);
+    return index < 0 ? null : foldNumberAfterInsert(entries, from, index, numbered);
   };
 }
 
@@ -347,10 +311,10 @@ interface FoldPlacementPosition {
  * (`foldPlacementSentence`):
  *
  * - `insert`: the step being folded goes in before the next step;
- * - `precrease`: no step is being folded, and a precrease could go in here;
- *   any other fold is made at the last step;
- * - `blocked`: the step being folded cannot be made here — or, with none
- *   being folded, nothing can go in here — and why.
+ * - `next`: no step is being folded, and a step made here would go in
+ *   before the next one (D8);
+ * - `blocked`: nothing can go in here — under a newer build's step, or in a
+ *   read-only sequence — and why.
  */
 export type FoldPlacementNotice =
   | (FoldPlacementPosition & {
@@ -368,16 +332,13 @@ export type FoldPlacementNotice =
        * pane says the same number.
        */
       refolds: number;
-      /** The step being folded is a Repeat of precreases: the words name its creases. */
-      repeat?: boolean;
+      /** What goes in, as the words name it: a crease, a Repeat's creases, a fold, a step. */
+      subject: FoldInsertSubject;
+      /** It takes a number of its own; a turn takes none, and goes in between the numbers. */
+      numbered: boolean;
     })
-  | (FoldPlacementPosition & { kind: 'precrease'; later: readonly number[] })
-  | (FoldPlacementPosition & {
-      kind: 'blocked';
-      reason: FoldBlockedReason;
-      /** The step being folded is a Repeat: the words say what it repeats. */
-      repeat: boolean;
-    });
+  | (FoldPlacementPosition & { kind: 'next'; later: readonly number[] })
+  | (FoldPlacementPosition & { kind: 'blocked'; reason: FoldBlockedReason });
 
 export interface FoldPlacementNoticeInput {
   entries: readonly FoldPathEntry[];
@@ -388,40 +349,51 @@ export interface FoldPlacementNoticeInput {
    * step); undefined while no step is being folded.
    */
   pending: FoldPlacement | null | undefined;
+  /** The step being folded, when one is: what the words name. */
+  op?: FoldInsertSubjectOp;
   /**
-   * Where a precrease committed here goes: what the pane says with no step
-   * being folded — in before the next step, or nowhere, and why.
+   * Where a step committed here goes: what the pane says with no step being
+   * folded — in before the next step, or nowhere, and why.
    */
-  precrease: FoldPlacement;
+  here: FoldPlacement;
   /** How many steps an insert after the step on screen folds again ({@link foldInsertRefoldCount}). */
   refolds: number;
-  /** The step being folded is a Repeat. */
-  repeat?: boolean;
 }
 
 /**
  * The Step pane's {@link FoldPlacementNotice}, or null where it has nothing
- * to say: at the tip, where a step is appended, and for a rebuild, which
- * changes the step it rebuilds and adds none.
+ * to say: at the tip, where a step is appended; for a rebuild, which
+ * changes the step it rebuilds and adds none; and on a step that no longer
+ * folds, or one after it, which has no paper to fold — its own notice says
+ * what can be done there.
  */
 export function foldPlacementNotice({
   entries,
   cursor,
   pending,
-  precrease,
+  op,
+  here,
   refolds,
-  repeat = false,
 }: FoldPlacementNoticeInput): FoldPlacementNotice | null {
   if (cursor >= entries.length - 1) return null;
+  const status = entries[cursor]?.status;
+  if (status === 'broken' || status === 'brokenAbove') return null;
   const folding = pending !== undefined;
-  const placed = folding ? pending : precrease;
+  const placed = folding ? pending : here;
   if (placed === null || placed.placement === 'append' || placed.placement === 'replace')
     return null;
   const next = foldNextStepNumber(entries, cursor);
   const position = { at: next - 1, total: foldedStepCount(entries), next };
   if (placed.placement === 'blocked')
-    return { kind: 'blocked', reason: placed.reason, repeat: folding && repeat, ...position };
+    return { kind: 'blocked', reason: placed.reason, ...position };
   const later = entries.slice(cursor + 1).flatMap((entry) => entry.number ?? []);
-  if (!folding) return { kind: 'precrease', ...position, later };
-  return { kind: 'insert', ...position, later, refolds, repeat };
+  if (!folding || !op) return { kind: 'next', ...position, later };
+  return {
+    kind: 'insert',
+    ...position,
+    later,
+    refolds,
+    subject: foldInsertSubject(op),
+    numbered: !isFoldTurnOp(op),
+  };
 }

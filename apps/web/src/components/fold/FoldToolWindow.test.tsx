@@ -5,8 +5,13 @@ import i18n from '../../i18n';
 import { valleyAt } from '../../fold/document/foldSequence.fixtures';
 import type { FoldPrecreaseOp } from '../../fold/document/foldSequenceDocument';
 import type { FoldCrossSection } from '../../fold/engine/foldEngineWire';
+import {
+  FOLD_INSERT_FAILED,
+  FOLD_INSERT_REVIEW,
+  type FoldInsertAsk,
+} from '../../fold/insert/foldInsertAsk';
 import { foldInsertWindow, type FoldInsertWindowView } from '../../fold/insert/foldInsertWindow';
-import type { FoldInsertProgress } from '../../fold/session/foldSessionInsert';
+import type { FoldInsertProgress, FoldInsertUnderWay } from '../../fold/session/foldSessionInsert';
 import type { FoldShortcutId } from '../../fold/tools/foldToolCatalog';
 import {
   foldToolWindow,
@@ -149,21 +154,36 @@ const IDLE_INSERT: FoldInsertWindowView = {
   busy: false,
   insert: { status: 'idle' },
   total: 0,
-  review: null,
+  ask: null,
+  asker: null,
   blocked: null,
   confirm: () => undefined,
+  replace: () => undefined,
   cancel: () => false,
 };
 
+/** What an insert in review asks, as `foldInsertAsk` words it. */
+const reviewAsk = (text: string): FoldInsertAsk => ({
+  code: FOLD_INSERT_REVIEW,
+  title: 'Later steps change',
+  text,
+  anyway: null,
+  commit: { answer: 'confirm', label: 'Insert anyway' },
+});
+
+/** What a failed insert asks (D8): Insert anyway beside its words where the refold ran. */
+const failedAsk = (text: string, refoldRan: boolean): FoldInsertAsk => ({
+  code: FOLD_INSERT_FAILED,
+  title: 'Insertion failed',
+  text,
+  anyway: refoldRan ? 'Insert anyway' : null,
+  commit: { answer: 'replace', label: 'Replace' },
+});
+
 const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.5), kind: 'precrease', direction: 'valley' };
 
-/** An insert under way after step 1, in the phase asked, `done` of `total` later steps folded again. */
-const underWay = (
-  status: 'refolding' | 'review',
-  done: number,
-  total: number
-): FoldInsertProgress => ({
-  status,
+/** An insert under way after step 1, `done` of `total` later steps folded again. */
+const underWayOf = (done: number, total: number): FoldInsertUnderWay => ({
   after: 'a',
   before: 'b',
   stepId: 'x',
@@ -174,6 +194,20 @@ const underWay = (
   total,
   nodes: new Map(),
   report: null,
+});
+
+/** That insert in the phase asked. */
+const underWay = (
+  status: 'refolding' | 'review',
+  done: number,
+  total: number
+): FoldInsertProgress => ({ ...underWayOf(done, total), status });
+
+/** The same insert once it failed (D8): step b broke, and Replace would delete b and c. */
+const failedUnderWay = (done: number, total: number): FoldInsertProgress => ({
+  ...underWayOf(done, total),
+  status: 'failed',
+  failure: { cause: 'broken', deletes: { path: ['b', 'c'], branches: 0 } },
 });
 
 const fold = () => document.querySelector<HTMLElement>('[aria-label="Fold tool options"]');
@@ -1223,9 +1257,8 @@ describe('FoldToolWindow', () => {
     expect(queryByRole(fold()!, 'group', 'Where the crease goes')).toBeNull();
   });
 
-  it('says why a fold cannot be made away from the tip, its commit disabled, with Go to last step (D7)', () => {
+  it('says why nothing can go in under a newer build’s step, its commit disabled, with no way out', () => {
     const calls = verbs();
-    const toTip = vi.fn();
     const valley = foldToolWindow(
       t,
       { tool: 'valley', lineMode: 'axiom-2', readOnly: null, picks: 2, preview: preview() },
@@ -1233,54 +1266,28 @@ describe('FoldToolWindow', () => {
       { coarse: false, alt: 'Alt' }
     )!;
     const label = valley.footer!.commit.label;
-    show(
-      foldInsertWindow(t, valley, {
-        ...IDLE_INSERT,
-        blocked: { reason: 'not_insertable', kind: 'valley', toTip },
-      })
-    );
+    // Away from the tip with nothing in the way, a fold is committed as at the tip (D8).
+    show(foldInsertWindow(t, valley, IDLE_INSERT));
+    const open = fold()!.querySelector<HTMLElement>('[data-footer]')!;
+    expect((byRole(open, 'button', label) as HTMLButtonElement).disabled).toBe(false);
+
+    show(foldInsertWindow(t, valley, { ...IDLE_INSERT, blocked: { reason: 'locked' } }));
     const window = fold()!;
-    const notice = byRole(window, 'status', /Only a precrease can go in part way through/);
+    const notice = byRole(window, 'status', /from a newer Ori Studio/);
     expect(notice.getAttribute('data-tone')).toBe('warning');
-    expect(notice.textContent).toContain('Not at the last step');
-    expect(notice.textContent).toContain(
-      'Only a precrease can go in part way through. Go to the last step to make this fold.'
-    );
+    expect(notice.textContent).toContain('Nothing can go in here');
+    expect(allByRole(notice, 'button')).toEqual([]);
     // The commit keeps its name, so nothing moves, and takes no press.
     const footer = window.querySelector<HTMLElement>('[data-footer]')!;
     const commit = byRole(footer, 'button', label) as HTMLButtonElement;
     expect(commit.disabled).toBe(true);
     act(() => commit.click());
     expect(calls.commit).not.toHaveBeenCalled();
-    // Go to last step moves the cursor to the tip, where the fold can be made.
-    act(() => byRole(notice, 'button', 'Go to last step').click());
-    expect(toTip).toHaveBeenCalledTimes(1);
-
-    // A repeat of anything but precreases says what it repeats.
-    show(
-      foldInsertWindow(t, valley, {
-        ...IDLE_INSERT,
-        blocked: { reason: 'not_insertable', kind: 'repeat', toTip },
-      })
-    );
-    expect(
-      byRole(fold()!, 'status', /Only a repeat of precreases can go in part way through/)
-    ).toBeTruthy();
-
-    // Under a newer build's step nothing can go in, at the tip or not: no way out to offer.
-    show(
-      foldInsertWindow(t, valley, {
-        ...IDLE_INSERT,
-        blocked: { reason: 'locked', kind: 'valley', toTip: null },
-      })
-    );
-    const locked = byRole(fold()!, 'status', /from a newer Ori Studio/);
-    expect(allByRole(locked, 'button')).toEqual([]);
   });
 
   it('counts the later steps on a busy commit while an insert refolds, and stops it on Cancel', () => {
     const calls = verbs();
-    const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };
+    const insert = { confirm: vi.fn(), replace: vi.fn(), cancel: vi.fn(() => true) };
     const keys = (id: FoldShortcutId) =>
       ({ 'fold.commit': 'Enter', 'viewport.cancel': 'Esc' })[id as string];
     const busy = (progress: FoldInsertProgress) =>
@@ -1290,7 +1297,8 @@ describe('FoldToolWindow', () => {
           busy: true,
           insert: progress,
           total: 5,
-          review: null,
+          ask: null,
+          asker: 'window',
           blocked: null,
         }),
         keys
@@ -1300,10 +1308,16 @@ describe('FoldToolWindow', () => {
     const footer = () => fold()!.querySelector<HTMLElement>('[data-footer]')!;
     const waiting = byRole(footer(), 'button', 'Refolding 0 of 5') as HTMLButtonElement;
     expect([waiting.getAttribute('aria-busy'), waiting.disabled]).toEqual(['true', true]);
+    const fill = (button: HTMLElement) =>
+      button.querySelector<HTMLElement>('[data-busy-fill]')?.style.width;
+    expect(fill(waiting)).toBe('0%');
 
     busy(underWay('refolding', 2, 5));
     const refolding = byRole(footer(), 'button', 'Refolding 2 of 5') as HTMLButtonElement;
     expect([refolding.getAttribute('aria-busy'), refolding.disabled]).toEqual(['true', true]);
+    // Its face says what it does, short enough for its column; its fill, how far it has come.
+    expect(refolding.textContent).toBe('Refolding…');
+    expect(fill(refolding)).toBe('40%');
     // Enter does nothing while it refolds: the busy commit names no key.
     expect(refolding.title).toBe('Refolding 2 of 5');
     // Cancel stops the insert, not the tool, and Escape is its key.
@@ -1337,9 +1351,11 @@ describe('FoldToolWindow', () => {
         busy: true,
         insert: underWay('review', 5, 5),
         total: 5,
-        review: 'Step 3 folds differently with this crease.',
+        ask: reviewAsk('Step 3 folds differently with this crease.'),
+        asker: 'window',
         blocked: null,
         confirm: vi.fn(),
+        replace: vi.fn(),
         cancel: vi.fn(() => true),
       })
     );
@@ -1365,7 +1381,7 @@ describe('FoldToolWindow', () => {
 
   it('says the review as a warning with no buttons of its own, over Cancel and Insert anyway, which takes a click', () => {
     const calls = verbs();
-    const insert = { confirm: vi.fn(), cancel: vi.fn(() => true) };
+    const insert = { confirm: vi.fn(), replace: vi.fn(), cancel: vi.fn(() => true) };
     const keys = (id: FoldShortcutId) =>
       ({ 'fold.commit': 'Enter', 'viewport.cancel': 'Esc' })[id as string];
     show(
@@ -1374,13 +1390,15 @@ describe('FoldToolWindow', () => {
         busy: true,
         insert: underWay('review', 5, 5),
         total: 5,
-        review: 'Step 3 no longer folds with this crease.',
+        ask: reviewAsk('Step 3 no longer folds with this crease.'),
+        asker: 'window',
         blocked: null,
       }),
       keys
     );
     const window = fold()!;
-    const notice = byRole(window, 'status', /^Step 3 no longer folds/);
+    // Titled as the dialog titles it, its sentences under the title.
+    const notice = byRole(window, 'status', /^Later steps change Step 3 no longer folds/);
     expect(notice.getAttribute('data-tone')).toBe('warning');
     expect(queryByRole(window, 'alert', /no longer folds/)).toBeNull();
     expect(allByRole(notice, 'button')).toEqual([]);
@@ -1402,6 +1420,71 @@ describe('FoldToolWindow', () => {
     act(() => byRole(footer, 'button', 'Cancel').click());
     expect(insert.cancel).toHaveBeenCalledTimes(1);
     expect([calls.commit, calls.cancel].map((verb) => verb.mock.calls.length)).toEqual([0, 0]);
+  });
+
+  it('says a failed insert under its title, over Cancel and Replace, with Insert anyway beside its words where the refold ran (D8)', () => {
+    const calls = verbs();
+    const insert = { confirm: vi.fn(), replace: vi.fn(), cancel: vi.fn(() => true) };
+    const text =
+      'Step 3 no longer folds with this crease. Replace deletes steps 3–5 and makes this crease the last step.';
+    const failed = (refoldRan: boolean) =>
+      show(
+        foldInsertWindow(t, precreaseWindow(calls), {
+          ...insert,
+          busy: true,
+          insert: failedUnderWay(5, 5),
+          total: 5,
+          ask: failedAsk(text, refoldRan),
+          asker: 'window',
+          blocked: null,
+        })
+      );
+    failed(true);
+    const window = fold()!;
+    const notice = byRole(window, 'status', /^Insertion failed/);
+    expect(notice.getAttribute('data-tone')).toBe('warning');
+    expect(notice.textContent).toContain(text);
+    const footer = window.querySelector<HTMLElement>('[data-footer]')!;
+    // Replace is the commit; Cancel stops the insert; neither names a key.
+    expect(allByRole(footer, 'button').map((button) => button.textContent)).toEqual([
+      'Cancel',
+      'Replace',
+    ]);
+    const replace = byRole(footer, 'button', 'Replace') as HTMLButtonElement;
+    expect([replace.disabled, replace.title]).toEqual([false, 'Replace']);
+    act(() => replace.click());
+    expect(insert.replace).toHaveBeenCalledTimes(1);
+    // Insert anyway is the notice's own way on, and inserts as the review's does.
+    const anyway = byRole(notice, 'button', 'Insert anyway');
+    act(() => anyway.click());
+    expect(insert.confirm).toHaveBeenCalledTimes(1);
+    act(() => byRole(footer, 'button', 'Cancel').click());
+    expect(insert.cancel).toHaveBeenCalledTimes(1);
+    expect([calls.commit, calls.cancel].map((verb) => verb.mock.calls.length)).toEqual([0, 0]);
+
+    // Where the refold could not keep the crease at all, nothing was folded again: Replace or Cancel.
+    failed(false);
+    expect(allByRole(byRole(fold()!, 'status', /^Insertion failed/), 'button')).toEqual([]);
+  });
+
+  it('leaves the commit busy while the insert asks in its own dialog instead', () => {
+    const insert = { confirm: vi.fn(), replace: vi.fn(), cancel: vi.fn(() => true) };
+    show(
+      foldInsertWindow(t, precreaseWindow(verbs()), {
+        ...insert,
+        busy: true,
+        insert: failedUnderWay(5, 5),
+        total: 5,
+        ask: failedAsk('Step 3 no longer folds with this step in place.', true),
+        asker: 'dialog',
+        blocked: null,
+      })
+    );
+    const window = fold()!;
+    expect(queryByRole(window, 'status', /Insertion failed/)).toBeNull();
+    const footer = window.querySelector<HTMLElement>('[data-footer]')!;
+    const busy = byRole(footer, 'button', 'Refolding 5 of 5') as HTMLButtonElement;
+    expect([busy.getAttribute('aria-busy'), busy.disabled]).toEqual(['true', true]);
   });
 
   it('draws a busy commit with a spinner before its whole label, which takes no click', () => {

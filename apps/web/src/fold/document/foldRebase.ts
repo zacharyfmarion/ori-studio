@@ -222,11 +222,19 @@ export interface FoldRebaseReport {
     broken: { id: string; code: string; after: number } | null;
     /** The path's steps that fold differently. */
     differs: readonly string[];
+    /**
+     * The path's steps that folded before and land now, but could not be
+     * checked: too many creases to compare (D8).
+     */
+    unchecked: readonly string[];
     /** The Import CP the crease stops at: the path's first, ahead of any break. */
     stopsAt: string | null;
   };
-  /** The branches off the path holding a newly broken step, and those holding one that differs. */
-  offPath: { brokenBranches: number; differsBranches: number };
+  /**
+   * The branches off the path holding a newly broken step, those holding one
+   * that differs, and those holding one that could not be checked.
+   */
+  offPath: { brokenBranches: number; differsBranches: number; uncheckedBranches: number };
   total: number;
 }
 
@@ -249,14 +257,19 @@ export type FoldRebaseResult<S> =
    */
   | { status: 'refused'; code: FoldInsertRefusalCode };
 
-/** Whether an insert asks before it writes (D3): anything in its report beyond X itself. */
+/**
+ * Whether an insert asks before it writes (D3): anything in its report beyond
+ * X itself, a step it could not check included (D8).
+ */
 export function foldInsertNeedsReview({ path, offPath }: FoldRebaseReport): boolean {
   return (
     path.broken !== null ||
     path.differs.length > 0 ||
+    path.unchecked.length > 0 ||
     path.stopsAt !== null ||
     offPath.brokenBranches > 0 ||
-    offPath.differsBranches > 0
+    offPath.differsBranches > 0 ||
+    offPath.uncheckedBranches > 0
   );
 }
 
@@ -430,7 +443,8 @@ class RebaseWalk<S, G> {
     const { port, input, start } = this;
     const x = input.inserted;
     const xCreases = await this.ask(port.inserted(x.state, x.op));
-    // A precrease moves no paper, so X is placed; asking keeps the walk right for any op (D2).
+    // A precrease moves no paper, so X is placed; a fold or a turn moves it, and asking says
+    // so, its children then judged without their parent in place (D2, D8).
     const { placed } = await this.ask(
       port.compare({
         oldParent: null,
@@ -849,6 +863,18 @@ function newlyBroken<S>(node: FoldRebaseNode<S>): boolean {
   return node.outcome === 'broken' && (node.before === 'ok' || node.before === 'changed');
 }
 
+/**
+ * A step that folded before the insert and lands now, but could not be
+ * checked: the review names it (D8). While only precreases went in it never
+ * asked alone — X was placed, and only a step under one that differed was
+ * measured from its parent, where the crease check has its limit. A step
+ * that had not landed before has nothing to be checked against, and is not
+ * named.
+ */
+function newlyUnchecked<S>(node: FoldRebaseNode<S>): boolean {
+  return node.outcome === 'unchecked' && (node.before === 'ok' || node.before === 'changed');
+}
+
 function rebaseReport<S>(
   tree: FoldStepTree,
   path: readonly FoldStepNode[],
@@ -861,10 +887,12 @@ function rebaseReport<S>(
   let stopsAt: string | null = null;
   let interrupted = false;
   const differs: string[] = [];
+  const unchecked: string[] = [];
   for (const [at, step] of later.entries()) {
     const node = nodes.get(step.id);
     if (!node) continue;
     if (node.outcome === 'differs') differs.push(node.id);
+    if (newlyUnchecked(node)) unchecked.push(node.id);
     if (broken === null && newlyBroken(node)) {
       broken = { id: node.id, code: node.code ?? '', after: later.length - 1 - at };
     }
@@ -875,17 +903,19 @@ function rebaseReport<S>(
   // A branch: a child of a path step that is not on the path, with everything under it.
   let brokenBranches = 0;
   let differsBranches = 0;
+  let uncheckedBranches = 0;
   for (const step of later) {
     for (const child of childrenOf(tree, step.id)) {
       if (onPath.has(child.id)) continue;
       const branch = [...subtreeIds(tree, child.id)].flatMap((id) => nodes.get(id) ?? []);
       if (branch.some(newlyBroken)) brokenBranches += 1;
       if (branch.some((node) => node.outcome === 'differs')) differsBranches += 1;
+      if (branch.some(newlyUnchecked)) uncheckedBranches += 1;
     }
   }
   return {
-    path: { broken, differs, stopsAt },
-    offPath: { brokenBranches, differsBranches },
+    path: { broken, differs, unchecked, stopsAt },
+    offPath: { brokenBranches, differsBranches, uncheckedBranches },
     total: nodes.size,
   };
 }

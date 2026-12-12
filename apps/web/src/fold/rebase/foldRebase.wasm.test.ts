@@ -21,6 +21,7 @@ import { buildFoldStep } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
 import {
   flatPrecrease,
+  flatStep,
   FOLD_INSERT_AFTER_SHEET,
   FOLD_INSERT_CASES,
   foldInsertBridge,
@@ -38,7 +39,8 @@ import type { FoldRebaseInProcess } from './foldRebaseInProcess';
  * Insert end to end over the real bridge (`implementation-plans/fold-insert-step.md`,
  * "Tests", lane D): each fixture replayed through the in-process port, a
  * precrease put in after the sheet and after a step part way along the path
- * on screen — built as the Precrease tool builds it — every step under it
+ * on screen — built as the Precrease tool builds it, and as a valley fold
+ * through every layer along the same line (D8) — every step under it
  * folded again by the walk, the document written, and the written document
  * replayed from scratch. The walk says, before anything is written, what
  * that replay will say of each step: it must be exactly right, step by step,
@@ -256,6 +258,22 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
       const old = await replayed(e.port, document, reader);
       for (const where of [FOLD_INSERT_AFTER_SHEET, partWay(document)]) {
         const inserted = await insertedAt(e, document, reader, old, where);
+        expect(inserted.mismatches, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
+      }
+    }, 120_000);
+  }
+
+  for (const { file, partWay } of FOLD_INSERT_CASES) {
+    it(`predicts every step of ${file} after a valley fold through every layer goes in, after the sheet and part way (D8)`, async () => {
+      const e = await bridge();
+      const { document, reader } = openedFoldFixture(file);
+      const old = await replayed(e.port, document, reader);
+      for (const where of [FOLD_INSERT_AFTER_SHEET, partWay(document)]) {
+        const parent = where.after === null ? old.sheet.state : old.steps.get(where.after)?.state;
+        if (parent == null) throw new Error(`${where.after} did not land`);
+        const x = flatStep(e.flat, parent, { ...where, seed: 'every-layer' }, 'valley');
+        expect(x.op.kind).toBe('valley');
+        const inserted = await insert(e, document, reader, old, where.after, x);
         expect(inserted.mismatches, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
       }
     }, 120_000);

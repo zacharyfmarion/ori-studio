@@ -242,13 +242,11 @@ export interface WorkspaceCapabilityInput {
   /**
    * The Fold sequence on screen, for its verbs, imports and hand-offs: how
    * many steps it has, whether it is a newer build's — shown and never
-   * changed (plan D7) — whether a numbered step is at the reader or before
-   * it on its path — the page Export Step opens on; a turn before the first
-   * step has none — and whether the reader is on its path's tip, where an
-   * import adds its step (absent reads as yes; `fold-insert-step` D7).
-   * Absent reads as an empty sequence that can change.
+   * changed (plan D7) — and whether a numbered step is at the reader or
+   * before it on its path — the page Export Step opens on; a turn before the
+   * first step has none. Absent reads as an empty sequence that can change.
    */
-  foldSequence?: { stepCount: number; readOnly: boolean; pageAtCursor: boolean; atTip?: boolean };
+  foldSequence?: { stepCount: number; readOnly: boolean; pageAtCursor: boolean };
   /** Whether Edit has a flat, solved folded figure a Fold sequence can start from. */
   hasFoldStartingFigure?: boolean;
 }
@@ -1529,9 +1527,9 @@ export function getWorkspaceCapabilities(
 /**
  * Fold's imports and hand-offs (plan D16, D10, D11): shown only while
  * folding. An import adds a step, so a sequence a newer build wrote takes
- * none, and neither does a step that is not its path's tip: an import's step
- * never goes in part way through (`implementation-plans/fold-insert-step.md`,
- * D7). Any sheet takes a pattern of its own shape (an empty sequence adopts
+ * none; part way along the path it goes in before the next step
+ * (`implementation-plans/fold-insert-step.md`, D8), which the dialog says.
+ * Any sheet takes a pattern of its own shape (an empty sequence adopts
  * the pattern's), and a pattern of another shape is the engine's to refuse.
  * What leaves the sequence needs a step to carry, and Export Step a page to
  * open on: a numbered step at the reader or before it. Whether every step of
@@ -1548,12 +1546,7 @@ function foldIoCapabilities(
         'common:capability.foldReadOnly',
         'This sequence was made with a newer Ori Studio and opens read-only'
       )
-    : sequence.atTip === false
-      ? t(
-          'common:capability.foldImportNotAtTip',
-          'Go to the last step to import: only a precrease can go in part way through'
-        )
-      : null;
+    : null;
   // Its reason is what it does, or why it cannot.
   const fold = (label: string, reason: string, blocked: string | null) =>
     commandCapability(foldMode && blocked === null, foldMode, label, blocked ?? reason);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { precreaseAt, sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldLockedStep, FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldInsertTarget } from '../document/foldSequenceEdits';
-import { foldPathEntries } from '../sequence/foldSequencePath';
+import { foldPathEntries, type FoldEntryStatus } from '../sequence/foldSequencePath';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import {
   foldAddedPlacement,
@@ -16,10 +16,7 @@ import {
   foldPlacementNotice,
   foldPlacementNow,
   foldPlacementOf,
-  foldRepeatsPartWay,
-  foldToolOnlyAtTip,
   foldWindowCommitOp,
-  selectFoldRepeatOffered,
   type FoldCommitPlacementInput,
   type FoldPlacement,
   type FoldPlacementNoticeInput,
@@ -27,11 +24,11 @@ import {
 
 const PRECREASE = { kind: 'precrease' } as const;
 const VALLEY = { kind: 'valley' } as const;
+const TURN = { kind: 'turn' } as const;
 const INSERT: FoldInsertTarget = { status: 'insert', before: 'c' };
 
 const at = (input: Partial<FoldCommitPlacementInput> = {}) =>
   foldCommitPlacement({
-    op: PRECREASE,
     rebuilding: false,
     readOnly: false,
     target: INSERT,
@@ -41,55 +38,27 @@ const at = (input: Partial<FoldCommitPlacementInput> = {}) =>
 const APPENDED: FoldPlacement = { placement: 'append' };
 const INSERTED: FoldPlacement = { placement: 'insert' };
 const REPLACED: FoldPlacement = { placement: 'replace' };
-const blocked = (reason: 'not_insertable' | 'locked' | 'read_only'): FoldPlacement => ({
+const blocked = (reason: 'locked' | 'read_only'): FoldPlacement => ({
   placement: 'blocked',
   reason,
 });
 
-describe('foldCommitPlacement (D7: insert only, no new branches)', () => {
-  it('puts a precrease in before the next step, from a step that is not the tip', () => {
+describe('foldCommitPlacement (D7: no new branches; D8: any one step tries the insert)', () => {
+  it('puts the step in before the next step, from a step that is not the tip', () => {
     expect(at()).toEqual(INSERTED);
   });
 
   it('replaces a step rebuilt in place, before anything but a read-only sequence', () => {
     expect(at({ rebuilding: true })).toEqual(REPLACED);
-    expect(at({ rebuilding: true, op: VALLEY })).toEqual(REPLACED);
     expect(at({ rebuilding: true, target: { status: 'append' } })).toEqual(REPLACED);
   });
 
-  it('appends at the path’s tip, whatever the op', () => {
-    for (const op of [PRECREASE, VALLEY, { kind: 'turn' } as const, { kind: 'repeat' } as const])
-      expect(at({ op, target: { status: 'append' } })).toEqual(APPENDED);
+  it('appends at the path’s tip', () => {
+    expect(at({ target: { status: 'append' } })).toEqual(APPENDED);
   });
 
-  it('makes nothing of an op that cannot go in part way, away from the tip: never a branch', () => {
-    // The kind control can turn a Precrease into a Valley: the op decides, not the tool.
-    for (const kind of ['valley', 'mountain', 'turn', 'rotate', 'unfold-to', 'collapse'] as const)
-      expect(at({ op: { kind } })).toEqual(blocked('not_insertable'));
-  });
-
-  it('puts a repeat of precreases in, and makes nothing of a repeat of anything else (D7)', () => {
-    const repeatOf = (...ops: FoldOp[]): FoldRepeatOp => ({
-      kind: 'repeat',
-      source: { first: 'a', last: 'b', revision: 'fh1:b' },
-      parentState: 'fs1:b',
-      axis: { n: [1, 0], d: 0.5 },
-      steps: ops.map((op) => ({ op, expect: 'fs1:x', sourceStep: 'a' })),
-    });
-    expect(at({ op: repeatOf(precreaseAt(0.25), precreaseAt(0.75)) })).toEqual(INSERTED);
-    expect(at({ op: repeatOf(precreaseAt(0.25), valleyAt(0.5)) })).toEqual(
-      blocked('not_insertable')
-    );
-    expect(at({ op: repeatOf() })).toEqual(blocked('not_insertable'));
-    // A Repeat named by its kind alone holds no entries to read: it goes in nowhere part way.
-    expect(at({ op: { kind: 'repeat' } })).toEqual(blocked('not_insertable'));
-  });
-
-  it('makes nothing above a newer build’s step, whatever the op', () => {
+  it('makes nothing above a newer build’s step', () => {
     expect(at({ target: { status: 'locked', before: 'c' } })).toEqual(blocked('locked'));
-    expect(at({ op: VALLEY, target: { status: 'locked', before: 'c' } })).toEqual(
-      blocked('locked')
-    );
   });
 
   it('makes nothing in a read-only sequence, at the tip as anywhere', () => {
@@ -103,22 +72,16 @@ describe('foldWindowCommitOp', () => {
   it('is the tool’s own op while its step is still to come: a precrease for Precrease', () => {
     // An extent's points still being clicked, the top flap still being found: no step yet.
     expect(foldWindowCommitOp('precrease', null)).toEqual(PRECREASE);
-    expect(at({ op: foldWindowCommitOp('precrease', null)! })).toEqual(INSERTED);
-    // A valley before its line is located is still a valley, which cannot go in part way.
+    // A valley before its line is located is still a valley.
     expect(foldWindowCommitOp('valley', null)).toEqual(VALLEY);
-    expect(at({ op: foldWindowCommitOp('valley', null)! })).toEqual(blocked('not_insertable'));
+    // A repeat not yet prepared is a repeat.
+    expect(foldWindowCommitOp('repeat', null)).toEqual({ kind: 'repeat' });
   });
 
   it('is the step built, once there is one, and none for the Divide line, which makes no step', () => {
     expect(foldWindowCommitOp('precrease', PRECREASE)).toEqual(PRECREASE);
     expect(foldWindowCommitOp('precrease', VALLEY)).toEqual(VALLEY);
     expect(foldWindowCommitOp('divide-line', null)).toBeNull();
-  });
-
-  it('is none for Repeat until its repeat is prepared, whose entries decide whether it goes in (D7)', () => {
-    // Its kind alone would say a repeat goes in nowhere part way, before Repeat has read the range.
-    expect(foldWindowCommitOp('repeat', null)).toBeNull();
-    expect(foldWindowCommitOp('repeat', { kind: 'repeat' })).toEqual({ kind: 'repeat' });
   });
 });
 
@@ -147,21 +110,17 @@ describe('one reading for the window, the verbs and every commit', () => {
       : null,
   });
 
-  it('gives every reader the same answer: append at the tip; away from it, insert or nothing', () => {
+  it('gives every reader the same answer: append at the tip, insert anywhere before it', () => {
     const target = foldPathInsertTarget(sequence, ['a', 'b', 'c'], 'a');
     expect(foldPlacementAt(target, false, tools('precrease'), null)).toEqual(INSERTED);
     expect(foldPlacementNow(snapshot('a'), tools('precrease'), null)).toEqual(INSERTED);
     expect(foldPlacementOf(snapshot('a'), tools('precrease'), PRECREASE)).toEqual(INSERTED);
-    expect(foldPlacementNow(snapshot('a'), tools('valley'), VALLEY)).toEqual(
-      blocked('not_insertable')
-    );
-    expect(foldPlacementOf(snapshot('a'), tools('valley'), VALLEY)).toEqual(
-      blocked('not_insertable')
-    );
+    // A fold goes in part way too (D8), as a turn does.
+    expect(foldPlacementNow(snapshot('a'), tools('valley'), VALLEY)).toEqual(INSERTED);
+    expect(foldPlacementOf(snapshot('a'), tools('valley'), VALLEY)).toEqual(INSERTED);
+    expect(foldPlacementOf(snapshot('a'), tools('valley'), TURN)).toEqual(INSERTED);
     // From the flat sheet too: the first step is the next one.
-    expect(foldPlacementOf(snapshot(null), tools('valley'), VALLEY)).toEqual(
-      blocked('not_insertable')
-    );
+    expect(foldPlacementOf(snapshot(null), tools('valley'), VALLEY)).toEqual(INSERTED);
     expect(foldPlacementOf(snapshot('c'), tools('valley'), VALLEY)).toEqual(APPENDED);
     expect(foldPlacementNow(snapshot('c', true), tools('valley'), VALLEY)).toEqual(
       blocked('read_only')
@@ -173,54 +132,24 @@ describe('one reading for the window, the verbs and every commit', () => {
     expect(foldPlacementOf(snapshot('a'), tools('repeat', true), { kind: 'repeat' })).toEqual(
       REPLACED
     );
-    // Another kind than the rebuild's is no rebuild.
-    expect(foldPlacementOf(snapshot('a'), tools('repeat', true), VALLEY)).toEqual(
-      blocked('not_insertable')
+    // Another kind than the rebuild's is no rebuild: it goes in.
+    expect(foldPlacementOf(snapshot('a'), tools('repeat', true), VALLEY)).toEqual(INSERTED);
+  });
+
+  it('puts a repeat in part way whatever it repeats (D8)', () => {
+    const repeatOf = (...ops: FoldOp[]): FoldRepeatOp => ({
+      kind: 'repeat',
+      source: { first: 'a', last: 'b', revision: 'fh1:b' },
+      parentState: 'fs1:b',
+      axis: { n: [1, 0], d: 0.5 },
+      steps: ops.map((op) => ({ op, expect: 'fs1:x', sourceStep: 'a' })),
+    });
+    expect(foldPlacementNow(snapshot('a'), tools('repeat'), repeatOf(precreaseAt(0.25)))).toEqual(
+      INSERTED
     );
-  });
-});
-
-describe('foldToolOnlyAtTip', () => {
-  it('keeps the tools held for a step that never goes in part way out of hand away from the tip', () => {
-    for (const tool of ['rotate', 'adjust-order', 'collapse', 'unfold-to'] as const)
-      expect(foldToolOnlyAtTip(tool)).toBe(true);
-  });
-
-  it('leaves a fold’s tool, whose kind can make a precrease, and Repeat, which can repeat precreases', () => {
-    for (const tool of ['valley', 'mountain', 'precrease', 'squash', 'repeat'] as const)
-      expect(foldToolOnlyAtTip(tool)).toBe(false);
-  });
-});
-
-describe('where Repeat is offered part way (D7)', () => {
-  // a precrease, a valley, a precrease, a valley: and f, a valley at the sheet.
-  const sequence = sequenceOf([
-    step('p1', null, precreaseAt(0.25)),
-    step('f2', 'p1', valleyAt(0.5)),
-    step('p3', 'f2', precreaseAt(0.75)),
-    step('f4', 'p3', valleyAt(0.1)),
-    step('f', null, valleyAt(0.5)),
-  ]);
-  const offered = (activePath: string[], cursor: string | null) =>
-    selectFoldRepeatOffered({ sequence, activePath, cursor });
-
-  it('is offered at the tip, whatever comes before it', () => {
-    expect(offered(['p1', 'f2', 'p3', 'f4'], 'f4')).toBe(true);
-    expect(offered(['f'], 'f')).toBe(true);
-    expect(offered([], null)).toBe(true);
-  });
-
-  it('is offered away from the tip where a precrease comes at or before the step on screen', () => {
-    expect(offered(['p1', 'f2', 'p3', 'f4'], 'p1')).toBe(true);
-    expect(offered(['p1', 'f2', 'p3', 'f4'], 'f2')).toBe(true);
-    expect(offered(['p1', 'f2', 'p3', 'f4'], 'p3')).toBe(true);
-  });
-
-  it('is not offered away from the tip where only folds come before, nor at the sheet', () => {
-    expect(offered(['p1', 'f2', 'p3', 'f4'], null)).toBe(false);
-    expect(foldRepeatsPartWay([valleyAt(0.5), { kind: 'turn' }, null, undefined])).toBe(false);
-    expect(foldRepeatsPartWay([valleyAt(0.5), precreaseAt(0.5)])).toBe(true);
-    expect(foldRepeatsPartWay([])).toBe(false);
+    expect(foldPlacementNow(snapshot('a'), tools('repeat'), repeatOf(valleyAt(0.5)))).toEqual(
+      INSERTED
+    );
   });
 });
 
@@ -260,7 +189,7 @@ describe('what an insert folds again, and the numbers after it', () => {
   // The path as the strip numbers it: the sheet 0, a 1, the turn none, b 2, c 3.
   const entries = foldPathEntries(document, path, FOLD_PENDING_NODE, new Map(), FOLD_PENDING_NODE);
 
-  it('numbers each entry its own number, moved on by one past where the crease goes in', () => {
+  it('numbers each entry its own number, moved on by one past where a numbered step goes in', () => {
     // After step 1 (entry 1): the crease is 2, b is 3 and c is 4; the turn has none.
     expect(entries.map((_, index) => foldNumberAfterInsert(entries, 1, index))).toEqual([
       0,
@@ -277,11 +206,19 @@ describe('what an insert folds again, and the numbers after it', () => {
       3,
       4,
     ]);
+    // A turn put in takes no number, and moves none on.
+    expect(entries.map((_, index) => foldNumberAfterInsert(entries, 1, index, false))).toEqual([
+      0,
+      1,
+      null,
+      2,
+      3,
+    ]);
   });
 
-  it('names the review’s steps by those numbers, past a turn, from where the crease goes in', () => {
-    const numbers = (after: string | null) => {
-      const numberOf = foldInsertNumberOf(entries, after);
+  it('names the review’s steps by those numbers, past a turn, from where the step goes in', () => {
+    const numbers = (after: string | null, op: Pick<FoldOp, 'kind'> = PRECREASE) => {
+      const numberOf = foldInsertNumberOf(entries, after, op);
       return path.map((id) => [id, numberOf(id)]);
     };
     // After step 1: the crease is 2, b is 3 and c is 4; the turn has none.
@@ -291,6 +228,8 @@ describe('what an insert folds again, and the numbers after it', () => {
       ['b', 3],
       ['c', 4],
     ]);
+    // A fold goes in as a crease does.
+    expect(numbers('a', VALLEY)).toEqual(numbers('a'));
     // After the turn, the crease takes the number after a's.
     expect(numbers('t')).toEqual(numbers('a'));
     // After the sheet, every step moves on.
@@ -300,8 +239,15 @@ describe('what an insert folds again, and the numbers after it', () => {
       ['b', 3],
       ['c', 4],
     ]);
+    // A turn put in moves nothing on.
+    expect(numbers('a', TURN)).toEqual([
+      ['a', 1],
+      ['t', null],
+      ['b', 2],
+      ['c', 3],
+    ]);
     // A step off the path has none; a crease after one moves nothing on.
-    expect(foldInsertNumberOf(entries, 'a')('d')).toBeNull();
+    expect(foldInsertNumberOf(entries, 'a', PRECREASE)('d')).toBeNull();
     expect(numbers('d')).toEqual([
       ['a', 1],
       ['t', null],
@@ -379,15 +325,15 @@ describe('foldPlacementNotice', () => {
     FOLD_PENDING_NODE
   );
   /**
-   * The notice where a precrease can go in; an insert folds 3 steps again
-   * unless a case says otherwise: the turn and steps 2 and 3.
+   * The notice where a step can go in; an insert folds 3 steps again unless
+   * a case says otherwise: the turn and steps 2 and 3.
    */
   const notice = (input: Partial<FoldPlacementNoticeInput>) =>
     foldPlacementNotice({
       entries,
       cursor: 1,
       pending: undefined,
-      precrease: INSERTED,
+      here: INSERTED,
       refolds: 3,
       ...input,
     });
@@ -396,79 +342,75 @@ describe('foldPlacementNotice', () => {
 
   it('says nothing at the tip, for a step rebuilt in place, nor for a tool that makes no step', () => {
     expect(notice({ cursor: 4 })).toBeNull();
-    expect(notice({ cursor: 4, pending: INSERTED })).toBeNull();
+    expect(notice({ cursor: 4, pending: INSERTED, op: PRECREASE })).toBeNull();
     expect(notice({ pending: null })).toBeNull();
-    expect(notice({ pending: REPLACED })).toBeNull();
-    expect(notice({ pending: APPENDED })).toBeNull();
+    expect(notice({ pending: REPLACED, op: PRECREASE })).toBeNull();
+    expect(notice({ pending: APPENDED, op: PRECREASE })).toBeNull();
   });
 
-  it('says where the step being folded goes: in before the next step, the steps it folds again', () => {
-    expect(notice({ pending: INSERTED })).toEqual({
+  it('says where the step being folded goes, named for what it is, and the steps it folds again', () => {
+    expect(notice({ pending: INSERTED, op: PRECREASE })).toEqual({
       kind: 'insert',
       ...AT_STEP_1,
       later: [2, 3],
       refolds: 3,
-      repeat: false,
+      subject: 'crease',
+      numbered: true,
     });
     // The refold's own count, which takes in steps on other branches the path does not show.
-    expect(notice({ pending: INSERTED, refolds: 7 })).toEqual({
+    expect(notice({ pending: INSERTED, op: VALLEY, refolds: 7 })).toEqual({
       kind: 'insert',
       ...AT_STEP_1,
       later: [2, 3],
       refolds: 7,
-      repeat: false,
+      subject: 'fold',
+      numbered: true,
     });
-    // A repeat of precreases goes in as one step, named by its creases (D7).
-    expect(notice({ pending: INSERTED, repeat: true })).toEqual({
+    // A turn goes in between the numbers.
+    expect(notice({ pending: INSERTED, op: TURN })).toEqual({
       kind: 'insert',
       ...AT_STEP_1,
       later: [2, 3],
       refolds: 3,
-      repeat: true,
+      subject: 'step',
+      numbered: false,
     });
   });
 
-  it('says where a precrease goes with no fold in hand, every other fold being made at the tip', () => {
-    expect(notice({})).toEqual({ kind: 'precrease', ...AT_STEP_1, later: [2, 3] });
+  it('says a step made here goes in before the next one, with nothing being folded (D8)', () => {
+    expect(notice({})).toEqual({ kind: 'next', ...AT_STEP_1, later: [2, 3] });
     expect(notice({ cursor: 0 })).toEqual({
-      kind: 'precrease',
+      kind: 'next',
       at: 0,
       total: 3,
       next: 1,
       later: [1, 2, 3],
     });
     // At a turn, the step before it is the one the pane is at.
-    expect(notice({ cursor: 2 })).toEqual({ kind: 'precrease', ...AT_STEP_1, later: [2, 3] });
+    expect(notice({ cursor: 2 })).toEqual({ kind: 'next', ...AT_STEP_1, later: [2, 3] });
   });
 
-  it('says why the step being folded cannot be made here, a repeat said as one', () => {
-    expect(notice({ pending: blocked('not_insertable') })).toEqual({
-      kind: 'blocked',
-      ...AT_STEP_1,
-      reason: 'not_insertable',
-      repeat: false,
-    });
-    expect(notice({ pending: blocked('not_insertable'), repeat: true })).toEqual({
-      kind: 'blocked',
-      ...AT_STEP_1,
-      reason: 'not_insertable',
-      repeat: true,
-    });
+  it('says nothing on a step that no longer folds, nor on one after it: there is no paper to fold', () => {
+    const at = (status: FoldEntryStatus) =>
+      notice({
+        entries: entries.map((entry, index) => (index === 1 ? { ...entry, status } : entry)),
+      });
+    expect(at('broken')).toBeNull();
+    expect(at('brokenAbove')).toBeNull();
+    // A Changed step still folds: a step made there goes in.
+    expect(at('changed')).toEqual({ kind: 'next', ...AT_STEP_1, later: [2, 3] });
   });
 
-  it('says why nothing goes in with no fold in hand, under a newer build’s step or read-only', () => {
-    expect(notice({ precrease: blocked('locked') })).toEqual({
+  it('says why nothing goes in, under a newer build’s step or read-only, folding or not', () => {
+    expect(notice({ here: blocked('locked') })).toEqual({
       kind: 'blocked',
       ...AT_STEP_1,
       reason: 'locked',
-      repeat: false,
     });
-    expect(notice({ precrease: blocked('read_only'), repeat: true })).toEqual({
+    expect(notice({ pending: blocked('read_only'), op: VALLEY })).toEqual({
       kind: 'blocked',
       ...AT_STEP_1,
       reason: 'read_only',
-      // Nothing being folded is no repeat.
-      repeat: false,
     });
   });
 });

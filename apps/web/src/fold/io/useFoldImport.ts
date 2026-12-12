@@ -21,6 +21,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { getOristudioCpFoldedFigurePaperScene } from '../../store/workspaceStore/oristudioCpRuntime';
 import { projectCpImport } from '../collapse/projectCpImport';
+import { runFoldInsert } from '../insert/foldInsertRun';
 import { foldStartingFigureImport } from './foldEditFigure';
 import {
   createFoldImportFlow,
@@ -47,8 +48,13 @@ const NO_FILES: readonly PickedFile[] = [];
  * (row H10), whose code starts loading only once an import reports several.
  */
 export function createAppFoldImportFlow(): FoldImportFlow {
+  const session = foldSession();
   return createFoldImportFlow({
-    session: foldSession(),
+    session,
+    // Part way along the path, run as every insert is run, so `fold insert ended` counts it. Import
+    // CP steps aside meanwhile: what the insert asks, it asks in its own dialog (D8).
+    insertLanded: (landed) =>
+      runFoldInsert(session, () => session.insertLanded(landed), { asks: 'dialog' }),
     orbitOf: foldOrbitOf,
     editFoldedFigure: () =>
       foldStartingFigureImport(useWorkspaceStore.getState(), (handle) =>
@@ -109,8 +115,14 @@ export function useFoldImportFlow(
     const queued = createFoldImportQueue({ flow: made, onBatchEnded: trackFoldCpBatchEnded });
     useFoldImportOrderUi.setState({ spread: null });
     const unsubscribe = made.store.subscribe((next, before) => {
-      // A choice let go (the chooser's, or the Layer order dialog's Cancel) closes the import.
-      if ((before.phase === 'choosing' || before.phase === 'ordering') && next.phase === 'idle') {
+      // A choice let go (the chooser's, or the Layer order dialog's Cancel), or an insert
+      // cancelled in its own dialog, closes the import.
+      if (
+        (before.phase === 'choosing' ||
+          before.phase === 'ordering' ||
+          before.phase === 'inserting') &&
+        next.phase === 'idle'
+      ) {
         useFoldImportUiStore.getState().close();
       }
     });

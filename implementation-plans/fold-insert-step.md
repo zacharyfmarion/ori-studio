@@ -90,14 +90,20 @@ that folds from C moves with it, its own branches included. B's other
 branches stay as they are. Step ids do not change, so every link to a later
 step — a Diagram step, an Unfold's target, a Repeat's range — still names it.
 
-**Only a precrease can be inserted** (D2; other steps may follow later, so
-what may be inserted is one predicate, not an assumption spread through the
-refold): the whole line, a segment,
+**Only a precrease could be inserted at first** (D2; other steps may follow
+later, so what may be inserted is one predicate, not an assumption spread
+through the refold): the whole line, a segment,
 a pinch, through all layers or chosen ones. Every later step names paper by
 sheet points and draws its lines in its parent's frame, and a precrease
 leaves every piece of paper where it was, so those inputs mean what they
 meant. A fold that stays folded, a turn or a rotation moves the paper under
 them, and the later steps would fold something else without saying so.
+
+**Since D8 (2026-12-11) any one step is tried.** The refold says what the
+later steps make of it, as it always did for a precrease: where they fold as
+they did, or the folder keeps what changed, X goes in; where a step on the
+path no longer folds, the insert fails, and **Replace** makes X the last step
+in place of the steps after it.
 
 ### Interaction
 
@@ -110,34 +116,32 @@ them, and the later steps would fold something else without saying so.
    appends, goes in, replaces or is blocked, and why, is one predicate
    (`foldCommitPlacement`, which `foldPlacementOf` reads from the session);
    every surface that adds a step reads it.
-   - A precrease goes in: the later cards stay in line after the new one,
-     numbered one on, and the tag under the strip reads "Insert". So does a
-     Repeat of precreases: part way along the path, Repeat's range holds
-     precreases alone (the precrease on screen, or the last one before it),
-     and its creases go in as one step.
-   - Any other step is blocked. The tool window says why in place of its
-     commit, with **Go to last step** ("Only a precrease can go in part way
-     through. Go to the last step to make this fold."), and the strip's
-     pending card reads "Blocked". The tools whose step can never go in
-     (Rotate, Collapse, Adjust order, Unfold to step) are greyed out on the
-     rail and refused by their keys, with the same reason; Repeat is, where
-     no precrease comes at or before the step on screen. Import CP, single
-     or several files, is disabled with its reason, and Turn over adds
-     nothing and says why.
+   - Any one step goes in (D8, which replaced D7's refusals): the later
+     cards stay in line after the new one, numbered one on, and the tag
+     under the strip reads "Insert". A Repeat of any range goes in as the
+     one step it is saved as; so do Turn over, Rotate, Collapse, Adjust
+     order, Unfold to step and an Import CP of one file.
+   - Show as individual steps, which adds a step per entry, and an Import
+     CP of several files stay disabled part way, each saying why (D5: one
+     step at a time).
    - The Step pane says what a step committed here does: "You are at step 2
      of 21: this crease goes in as step 3, and the 19 steps after it fold
-     again on top of it." A Repeat's reads "these creases". With no tool in
-     hand: "You are at step 2 of 21: a precrease here goes in before step 3.
-     Other folds are made at the last step."
+     again on top of it." A fold's reads "this fold", a Repeat's "these
+     creases", any other step's "this step". With no tool in hand: "You are
+     at step 2 of 21: a step made here goes in before the next one, and the
+     steps after it fold again on top of it." A step that no longer folds,
+     or one after it, has no paper to fold, so the pane says only that.
    - Where nothing can go in (a step from a newer build below, a read-only
      sequence), every step is blocked, and the window says which.
 3. **Precrease** (or Enter, or Repeat's commit): the new step is the one
    previewed; the later steps fold again, the path on screen first. Each
    later card shows that it is refolding until its new picture is in. The
-   commit button reads "Refolding 3 of 19" beside a spinner, and Cancel (or
-   Esc) stops it and goes back to the preview. While it refolds, and while it
-   waits for an answer, the strip and the arrow keys don't move the cursor
-   and the canvas takes no picks; the camera still moves.
+   commit button reads "Refolding…" beside a spinner, its face filling as
+   the steps refold, and its tooltip counts them ("Refolding 3 of 19" — the
+   count does not fit the button). Cancel (or Esc) stops it and goes back to
+   the preview. While it refolds, and while it waits for an answer, the strip
+   and the arrow keys don't move the cursor and the canvas takes no picks;
+   the camera still moves.
    **Nothing is written until the refold is done**, so a save, an undo or a
    crash meanwhile finds the sequence as it was.
 4. Every later step folds as it did, plus the crease: the sequence is written
@@ -154,8 +158,23 @@ them, and the later steps would fold something else without saying so.
    Insert anyway takes a click (Enter does nothing here) and keeps those
    steps as they are (broken, or **Changed**) for the author to fix (D3).
    Cancel goes back to the preview.
+
+   Since D8, a step on the path that no longer folds **fails the insert**
+   instead, wherever Replace can write X. The notice's heading reads
+   "Insertion failed" (a review's reads "Later steps change", in the window
+   as in the dialog), and below the line that says what broke, one sentence
+   says what Replace deletes:
+   "Step 4 no longer folds with this crease. Replace deletes steps 3–4 and
+   makes this crease the last step." The footer reads **Cancel** |
+   **Replace**, and **Insert anyway** is the notice's own action. Where the
+   refold could not keep X at all, the notice says "The later steps can’t
+   be kept with this fold in place.", with Replace and Cancel only. The
+   words name what was tried: this crease, this fold, these creases, or
+   this step. Turn over and an Import CP of one file, which have no window,
+   ask the same in one small dialog.
 6. Undo takes the whole insert back, at once: the old states are still
-   cached.
+   cached. A Replace is one undo step too, "Replace steps": undo brings
+   the deleted steps back, the reader on the branch it was on.
 
 ### What Insert writes
 
@@ -239,7 +258,12 @@ pose, the sides and each crease's angle.
 | Insert before step 1 | Allowed from the flat sheet card: X folds from the sheet, the old first step from X. |
 | The fork has other branches | Only the branch on screen moves under X. The others stay, and "Branch 1 of 2" now chooses between X and them. |
 | Branches further down | Everything under C moves and refolds, every branch; problems are counted by branch. |
-| Not a precrease | Blocked, with why and Go to last step (D7); a Repeat of precreases goes in. Until D7 it started a branch. |
+| Not a precrease | Tried, as a precrease is (D8): any fold, a Repeat of any range, Turn over, Rotate, Collapse, Adjust order, Unfold to step, an Import CP of one file. Until D7 it started a branch; from D7 until D8 it was blocked, with why and Go to last step. |
+| Several steps at once part way | Show as individual steps and an Import CP of several files stay disabled part way, each saying why (D5). |
+| A later step on the path no longer folds | The insert fails (D8): "Insertion failed", what broke, and what Replace deletes. Replace, Insert anyway (D3's, the steps kept broken) or Cancel. Where Replace could not write X, the review asks instead, as before D8. |
+| The refold cannot keep X there | The insert fails (D8), with Replace and Cancel only: nothing was folded again to keep. Where Replace could not write X either, nothing is added, as before D8. |
+| Replace at a fork | The step after the step on screen goes with every step under it, its own branches too; the step on screen's other branches stay. X is the last step, the cursor on it; the next fold appends. Undo brings every step back, the reader on the branch it was on. |
+| Turn over, Import CP of one file | No window of their own: a failure or a review asks in one small dialog, with the window's words and buttons. |
 | A later Unfold to step | Re-recorded; keeps the crease. |
 | A later Repeat | Re-recorded; rebuilt from its source when its range holds X (D4). If the mirror of the new crease is refused (on the axis, or already there), the Repeat breaks and is reported. |
 | A later Import CP | The import replaces the paper, so the crease stops there; steps after it are unchanged. Reported once: "The crease stops at step 30, which imports a crease pattern." |
@@ -248,7 +272,7 @@ pose, the sides and each crease's angle.
 | A later step's choice no longer resolves to one result | Broken, reported. Flat creases only add forced orders, so this should be rare. |
 | A later reverse fold or crimp whose raised paper the crease cuts | Its stored opening is chosen again among those the engine offers on the new parent: the one that raises the pieces of the same faces that still move ("Re-seating a stored opening"). With no one such opening, or none the engine finds again, its witnesses are re-seated as before: one on the crease moves into the larger part of its face. The step folds, or breaks, as it did without this choice. |
 | The crease splits a face past the face cap (4,096) | That step is refused (`too_many_faces`), reported as broken. |
-| A locked step (newer build) under C | Nothing can go in there: every step is blocked, and the window says why (D7). Its pins cannot be re-recorded. |
+| A locked step (newer build) under C | Nothing can go in there: every step is blocked, and the window says why (D7; D8 keeps it). Its pins cannot be re-recorded, and Replace is not offered. |
 | Read-only sequence | No insert, as no other edit. |
 | Step on screen broken or still replaying | Blocked, as adding any step is. |
 | Edit during the refold | The refold stops; nothing is written. |
@@ -313,6 +337,54 @@ Answered by Zach, 2026-12-10:
     `placement: branch`, and `fold step blocked` counts a fold reached for
     there that cannot go in — its line picked and folding, not a tool merely
     in hand while the reader steps back — by `op_kind`.
+  - **Replaced by D8 (2026-12-11):** the refusals above of a step that is
+    not a precrease, and `fold step blocked` with them. What D7 says of
+    branches stands: no step starts one, and those a file holds still load,
+    draw and switch.
+
+Answered by Zach, 2026-12-11:
+
+- **D8. Try any step part way; Replace when it fails.** "i dont like this
+  UX - instead we should be allowing users to attempt to insert and then
+  show a dialog saying "Insertion failed - would you like to replace?" or
+  something like that, and if yes then that step replaces the sequence and
+  they can build from there".
+  - At a step that is not the tip, every verb that adds one step tries the
+    insert instead of being refused: any fold or precrease from a tool, a
+    Repeat of anything, Rotate, Collapse, Adjust order, Unfold to step, Turn
+    over, and Import CP of one file. `canInsertFoldOp` takes every op.
+    Show as individual steps, which adds a step per entry, and Import CP of
+    several files stay disabled part way, with their reason (D5: one step
+    at a time). A step from a newer build under the next step, or a
+    read-only sequence, still blocks everything.
+  - The refold runs as before. Where every later step folds as it did, X is
+    written at once; where one folds differently, stops at an Import CP or
+    changes another branch, the review asks as before (D3).
+  - An unchecked later step opens the review; it was silent while only
+    precreases went in.
+  - Where a step on the path no longer folds, or the refold cannot keep X
+    there (`insert_not_insertable`), **the insert fails**: the window is
+    titled "Insertion failed", says what broke in words for the step tried
+    and, in one sentence, what Replace deletes; its footer reads **Cancel** |
+    **Replace**. Where the refold ran, **Insert anyway** stays, as the
+    notice's own action, and keeps the broken steps as D3 kept them. A verb
+    with no window of its own — Turn over, Import CP of one file — asks in
+    one small dialog with the same words.
+  - **Replace** deletes the step after the step on screen with every step
+    under it, its branches included, as Delete step deletes it, and writes
+    X there as the last step of its path: one undo step, "Replace steps".
+    Other branches at the step on screen stay. X lands as it folded, the
+    cursor moves onto it, and the next fold appends. Undo brings every step
+    back with the reader on the branch it was on; redo lands on X. The same
+    guards as an insert's write hold: a document that moved on meanwhile
+    writes nothing.
+  - A failure the refold cannot answer with Replace (the step on screen
+    moved on, or Replace could not write X either) adds nothing, as a
+    blocked insert did; a broken step where Replace could not write X is
+    asked about in the review.
+  - What happens once the refold ends is one pure function,
+    `foldInsertNext` (`fold/session/foldSessionInsert.ts`), which the
+    session and the corpus check both ask.
 
 ## Affected Areas
 
@@ -340,6 +412,14 @@ Answered by Zach, 2026-12-10:
   `cancelled`), `report`, `cancelled_during` and a bucketed
   `later_steps_bucket`.
 - `public/locales/*` — the new words, eight locales.
+- D8 (lane K): `fold/document/foldSequenceEdits.ts` (`replaceFoldSteps`,
+  `foldReplaceDeletes`); `fold/document/foldReaderState.ts` (undoing a
+  Replace keeps the branch); `fold/session/foldSessionInsert.ts`,
+  `foldSession.ts` (the `failed` phase, `replaceInsert`, `foldInsertNext`);
+  the store's `replaceFoldSteps` ("Replace steps"); `fold/insert/` (where an
+  insert asks, `foldInsertAsk.ts`, the window's Replace); the shared dialog
+  `components/fold/insert/FoldInsertDialog.tsx`; every verb's add through
+  `addFoldStep`; `analytics/`; `scripts/fold-insert-corpus.mjs` (real folds).
 
 ## Implementation
 
@@ -391,7 +471,9 @@ rule: go with the recommendations unless a large fork):
 - The comparison is the four-step test in "What "folds as it did" means":
   `fs1`, then the absolute check, then "differs" when the parent landed where
   it did, else the relative test (`repeat_limit` there counts as unchecked:
-  the step folds, keeps its `expect`, and is not reported).
+  the step folds and keeps its `expect`). While only precreases went in, an
+  unchecked step was not reported; since D8 one that folded before opens
+  the review (see "The report").
 - A step whose whole model lands moved by one rigid motion folds
   differently: the picture changes.
 - A rebuilt Repeat (D4) that asks for a choice takes the one candidate that
@@ -658,8 +740,9 @@ An unfold-to that returns above X has a history that passes through X's state, s
 
 - `path.broken`: the first path step after X that newly broke (its old status was `ok` or `changed`), with the number of path steps after it. A step that was already broken before the insert is not reported.
 - `path.differs`: the path steps whose outcome is `differs`.
+- `path.unchecked` (D8): the path steps that folded before (old status `ok` or `changed`) and land now, but could not be checked, as they have too many creases to compare (outcome `unchecked`). A step that had not landed before has nothing to be checked against, and is not named.
 - `path.stopsAt`: the first cp-jump on the path after X, if it comes before any break.
-- `offPath`: the branches off the path that hold a newly broken step, or a step that differs. A branch is a child of a path step that is not on the path, together with its subtree.
+- `offPath`: the branches off the path that hold a newly broken step (`brokenBranches`), a step that differs (`differsBranches`), or a step that folded before and could not be checked (`uncheckedBranches`, D8). A branch is a child of a path step that is not on the path, together with its subtree.
 - **When the review opens.** `foldInsertNeedsReview` is true when any of the above is set. A clean report writes straight away (D3).
 
 ### "Folds as it did" (lane B)
@@ -951,7 +1034,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
   - It stays in place, disabled, while refolding and during review, so nothing moves.
   - No row where no insert is possible: at the path's tip, under a locked step, in a read-only sequence, for any other tool.
 - **Refolding.** `FoldWindowButton` (446–451) gains `busy?`.
-  - While refolding, the commit button reads "Refolding {{done}} of {{total}}". It is disabled and busy: the new `components/ui/Spinner`, plus `aria-busy`.
+  - While refolding, the commit button reads "Refolding…", its face filled as far as the refold has come; its title and accessible name say "Refolding {{done}} of {{total}}" (QA round 2: the count did not fit the button). It is disabled and busy: the new `components/ui/Spinner`, plus `aria-busy`.
   - Cancel (or Esc) runs `cancelInsert`: the refold stops and the window goes back to the preview, so the folder can pick New branch or move the line. A second Esc drops the line, as today.
   - The label must fit the commit column at the window's narrowest width with three-digit counts. If it does not, the label goes in a span styled by the component's own module with an ellipsis; never a new rule in the shared `ui-button` block.
 - **Review.** The report's sentences show in the window's refusal slot: `model.refusal`, a `FoldWindowNotice` with code `insert_review` and the new `tone: 'warning'` (`FoldRefusalNotice` passes `notice.tone ?? 'danger'`, 19). The notice has no actions of its own, so the dock never shows two Cancels. The footer stays: Cancel goes back to the preview, and the commit button, primary, reads "Insert anyway".
@@ -994,6 +1077,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
   - `later_steps_bucket`: `bucketCount(total, COUNT_BUCKETS)` (events.ts:2360); bucketed keys end in `_bucket` here.
 - `docs/analytics.md`: the `fold step added` row (371) gains `placement`, and there is a new row for `fold insert ended`.
 - No ids, step numbers or geometry are sent.
+- D8 (lane K): `placement` gains `replace`, a step Replace wrote. `fold insert ended` is sent from every verb that adds a step (`runFoldInsert`) and gains `outcome` `replaced`; `asked` (`none`, `review`, `failed`: what it asked before it ended, so a clean insert, one kept after its review, one Replace wrote and one inserted anyway after it failed read apart); `reason` (`broken` or `refused`, where it failed); `op_kind` (as `fold step added` names it, `import_cp` for an Import CP's); and `cancelled_during` `failed`. `fold step blocked` is removed: nothing sends it once every one-step verb tries the insert, and it never shipped.
 
 ### i18n (lanes G1 and G2)
 
@@ -1095,7 +1179,8 @@ The `.wasm.test.ts` files follow the idiom of `fold/repeat/repeatBehind.wasm.tes
 **Where it inserts.** In every sequence:
 
 - after the sheet, along the spike's four lines;
-- after the active path's steps at one third and two thirds of the way along. There it uses whole lines through the parent's middle at 0°, 45°, 90° and 135°, plus one segment precrease.
+- after the active path's steps at one third and two thirds of the way along. There it uses whole lines through the parent's middle at 0°, 45°, 90° and 135°, plus one segment precrease;
+- since D8, at every position, after those, a valley and a mountain fold through every layer along each of those whole lines. The summary reads them under a heading of their own, so the precreases' and repeats' lines read as before, and counts every insert by X's kind as the session would end it: at once, after its review, failed and why, or blocked (`foldInsertNext`).
 
 **What it counts:**
 
@@ -1236,4 +1321,25 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       Turn over and Repeat disabled with their reason where nothing can go
       in; Repeat inserting a repeat of a precrease at an old step, as one
       undo step; branches a file holds still navigate
+- [x] D8 answered (2026-12-11): try any one step part way; a failed insert
+      offers Replace
+- [x] K: `canInsertFoldOp` takes every op; every one-step verb adds through
+      `addFoldStep` and goes in part way (fold tools, Repeat over any range,
+      Turn over, Rotate, Collapse, Adjust order, Unfold to step, an Import
+      CP of one file); Show as individual steps and several Import CP files
+      stay disabled there (D5); lane I's at-tip gates and their words gone
+- [x] K: the failure: `failed` phase, Replace and Insert anyway in the
+      window, the shared dialog for Turn over and an Import CP of one file,
+      words in every locale; `foldInsertNext` decides what follows a refold
+- [x] K: Replace: `replaceFoldSteps`, the store's "Replace steps", the
+      session's `replaceInsert`; undo of a Replace at a fork keeps the
+      reader's branch; wasm end-to-end tests of a valley fold put in part
+      way and of Replace on a fixture whose next step breaks
+- [x] K: `fold insert ended` gains `replaced`, `asked`, `reason`,
+      `op_kind`; `fold step blocked` removed; `docs/analytics.md`
+- [x] K: corpus check puts in a valley and a mountain fold through every
+      layer along the precreases' whole lines, reported apart and by how the
+      session would end each insert; on the repo's fixtures 0 mismatches,
+      0 leaks, the precreases' and repeats' counts unchanged
+- [ ] K: browser check of D8 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only

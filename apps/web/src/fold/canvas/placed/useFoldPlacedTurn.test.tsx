@@ -16,7 +16,7 @@ vi.mock('../../../analytics', async (importOriginal) => ({
 import { ANALYTICS_EVENTS } from '../../../analytics/events';
 import type { OrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
 import type { FoldStateSummary } from '../../engine/foldEngineWire';
-import type { FoldCommitOutcome } from '../../session/foldSession';
+import type { FoldStepAdded } from '../../insert/foldAddStep';
 import { turnRingsSource } from '../../../paper3d/turn/turnRingsSource';
 import { TURN_NONE, pendingTurnRotation } from '../../../paper3d/turn/turnGimbal';
 import {
@@ -62,8 +62,12 @@ const PICTURE: FoldTurnPicture = { sequence: SEQUENCE, cursor: 'fstep-1', summar
 /** Where the user left the eye: above and to the side. */
 const EYE: FoldOrbitAngles = { yaw: 0.4, pitch: -1.0, roll: 0 };
 
-const committed = (stepId: string): FoldCommitOutcome =>
-  ({ status: 'committed', stepId, fingerprint: 'fs1:0' }) as unknown as FoldCommitOutcome;
+const committed = (stepId: string): FoldStepAdded => ({
+  status: 'added',
+  stepId,
+  fingerprint: 'fs1:0',
+  placement: 'append',
+});
 
 /** The pane's orbit camera, as far as the hook drives it. */
 function orbitAt(angles: FoldOrbitAngles) {
@@ -235,7 +239,7 @@ describe('Set upright in the 3D Rotate window (section 6)', () => {
     expect(cancelled).toBe(true);
     expect(foldTurnPending().getState().on).toBeNull();
     act(() => setFoldTurnRing(PICTURE, 'spin', 30, 'fields'));
-    const commit = vi.fn(() => new Promise<FoldCommitOutcome>(() => undefined));
+    const commit = vi.fn(() => new Promise<FoldStepAdded>(() => undefined));
     const putDown = vi.fn();
     let applied = false;
     act(() => {
@@ -330,10 +334,10 @@ describe('Cancel, Esc and the turn dropped (L7, L8, L10)', () => {
     const props = options(orbit.camera);
     render(props);
     act(() => void foldTurnVerbs()!.setUpright());
-    let answer: (outcome: FoldCommitOutcome) => void = () => undefined;
+    let answer: (outcome: FoldStepAdded) => void = () => undefined;
     const commit = vi.fn(
       () =>
-        new Promise<FoldCommitOutcome>((resolve) => {
+        new Promise<FoldStepAdded>((resolve) => {
           answer = resolve;
         })
     );
@@ -405,7 +409,10 @@ describe('Cancel, Esc and the turn dropped (L7, L8, L10)', () => {
     act(() => setFoldTurnRing(PICTURE, 'spin', 25, 'fields'));
     const putDown = vi.fn();
     await act(async () => {
-      foldTurnVerbs()!.apply(async () => ({ status: 'stale' }), putDown);
+      foldTurnVerbs()!.apply(
+        async () => ({ status: 'not-added', outcome: { status: 'stale' } }),
+        putDown
+      );
       await Promise.resolve();
       await Promise.resolve();
     });

@@ -52,13 +52,6 @@ function placement(
       'Starts the sequence on the crease pattern’s sheet, folded along its creases. Use it when a state can’t be reached one fold at a time.'
     );
   }
-  // An import's step is added after the path's tip, never part way through (fold-insert-step D7).
-  if (!selectFoldCursorAtTip(snapshot)) {
-    return t(
-      'dialogs:foldImport.placement.notAtTip',
-      'A crease pattern is added after the last step, never part way through: go to the last step to import one.'
-    );
-  }
   const byId = new Map(steps.map((node) => [node.id, node]));
   let number = 0;
   for (const id of snapshot.activePath) {
@@ -67,8 +60,9 @@ function placement(
     if (id === snapshot.cursor) break;
   }
   const at = snapshot.cursor === null ? 0 : number;
-  const where =
-    at === 0
+  // Part way along the path the step goes in before the next one, one file at a time (D5, D8).
+  const where = selectFoldCursorAtTip(snapshot)
+    ? at === 0
       ? t(
           'dialogs:foldImport.placement.afterSheet',
           'Adds a step after the flat sheet, its folded state computed from the creases.'
@@ -76,6 +70,16 @@ function placement(
       : t(
           'dialogs:foldImport.placement.afterStep',
           'Adds a step after step {{number}}, its folded state computed from the creases.',
+          { number: at }
+        )
+    : at === 0
+      ? t(
+          'dialogs:foldImport.placement.insertSheet',
+          'One crease pattern goes in after the flat sheet, its folded state computed from the creases, and the steps after it fold again on top of it.'
+        )
+      : t(
+          'dialogs:foldImport.placement.insertStep',
+          'One crease pattern goes in after step {{number}}, its folded state computed from the creases, and the steps after it fold again on top of it.',
           { number: at }
         );
   return `${where} ${t(
@@ -188,9 +192,14 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
     notice && state.phase === 'refused' && state.searchLimited
       ? { ...notice, actions: notice.actions.filter((action) => action.id !== 'search-longer') }
       : notice;
-  // Paused on a file with more after it: Skip leaves it out and goes on with them.
+  // Paused on a file with more after it: Skip leaves it out and goes on with them — but for
+  // several files part way along the path, which would each be refused the same way.
+  const skippable =
+    progress.status === 'paused' &&
+    progress.index < progress.total - 1 &&
+    searchable?.code !== 'several_part_way';
   const shownNotice =
-    searchable && progress.status === 'paused' && progress.index < progress.total - 1
+    searchable && skippable
       ? {
           ...searchable,
           actions: [
@@ -203,8 +212,10 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
           ],
         }
       : searchable;
-  // The order is chosen elsewhere: on the canvas, or in the Layer order dialog.
-  if (state.phase === 'choosing' || state.phase === 'ordering') return null;
+  // The order is chosen elsewhere: on the canvas, or in the Layer order dialog; an insert's
+  // refold asks in its own dialog.
+  if (state.phase === 'choosing' || state.phase === 'ordering' || state.phase === 'inserting')
+    return null;
 
   return (
     <ImportDialogFrame
@@ -213,7 +224,8 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
       onClose={close}
       onRequest={(next) => void flow?.open(next)}
       onFiles={(files, via) => queue?.start(files, via)}
-      multiple
+      // Part way along the path a step goes in one at a time (D5): one file is picked there.
+      multiple={selectFoldCursorAtTip({ cursor, activePath })}
       busy={state.phase === 'working' || progress.status === 'running'}
       offerFigure
       status={importStatus(t, state, progress)}

@@ -3236,6 +3236,17 @@ export interface FoldSliceActions {
     repins: ReadonlyMap<string, FoldStepRepin>,
     options: { loadId?: number; id: string }
   ) => string | null;
+  /**
+   * Replace (plan D8), where an insert failed: X, `options.id`, after
+   * `draft.after` of the shown sequence in place of `draft.before`, which is
+   * deleted with every step under it, as one undo step ("Replace steps"),
+   * the cursor moved onto X, the path's last step now. X's id, or null —
+   * nothing written — on the same guards as {@link insertFoldStep}'s.
+   */
+  replaceFoldSteps: (
+    draft: FoldInsertDraft,
+    options: { loadId?: number; id: string }
+  ) => string | null;
   updateFoldRepeat: (
     stepId: string,
     expected: import('../../fold/document/foldSequenceDocument').FoldRepeatOp,

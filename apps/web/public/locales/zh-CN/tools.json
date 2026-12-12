@@ -312,12 +312,7 @@
     "blocked": {
       "locked": "后面的某一步来自更新版本的 Ori Studio，因此无法在它之前插入任何内容。",
       "lockedTitle": "无法在此插入",
-      "notAtTip": "只有预折可以插入到序列中途。请转到最后一步再添加这一步。",
-      "notInsertable": "只有预折可以插入到序列中途。请转到最后一步再进行这次折叠。",
-      "notInsertableRepeat": "只有预折的重复可以插入到序列中途。请转到最后一步再重复这些步骤。",
-      "notInsertableTitle": "不在最后一步",
-      "readOnlyTitle": "只读",
-      "repeatNotAtTip": "只有预折的重复可以插入到序列中途，而这一步之前没有预折。请转到最后一步再重复步骤。"
+      "readOnlyTitle": "只读"
     },
     "categoryLabel": "折叠工作区",
     "chooser": {
@@ -447,17 +442,49 @@
     },
     "insert": {
       "broken_other": "加入这条折痕后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
+      "brokenFold_other": "加入这一折后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
       "brokenLast": "加入这条折痕后，第 {{step}} 步无法再折叠。",
+      "brokenLastFold": "加入这一折后，第 {{step}} 步无法再折叠。",
+      "brokenLastOther": "加入这一步后，第 {{step}} 步无法再折叠。",
       "brokenLastRepeat": "加入这些折痕后，第 {{step}} 步无法再折叠。",
+      "brokenOther_other": "加入这一步后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
       "brokenRepeat_other": "加入这些折痕后，第 {{step}} 步无法再折叠。之后的 {{count}} 步无法显示。",
       "differs": "加入这条折痕后，第 {{steps}} 步的折叠结果会改变。",
+      "differsFold": "加入这一折后，第 {{steps}} 步的折叠结果会改变。",
+      "differsOther": "加入这一步后，第 {{steps}} 步的折叠结果会改变。",
       "differsRepeat": "加入这些折痕后，第 {{steps}} 步的折叠结果会改变。",
       "differsStep": "加入这条折痕后，第 {{step}} 步的折叠结果会改变。",
+      "differsStepFold": "加入这一折后，第 {{step}} 步的折叠结果会改变。",
+      "differsStepOther": "加入这一步后，第 {{step}} 步的折叠结果会改变。",
       "differsStepRepeat": "加入这些折痕后，第 {{step}} 步的折叠结果会改变。",
+      "failedTitle": "插入失败",
       "offPath_other": "另外 {{count}} 个分支上的步骤也会改变。",
+      "offPathUnchecked_other": "另外 {{count}} 个分支上的步骤折痕太多，未能检查。",
+      "refused": "加入这条折痕后，后续步骤无法保留。",
+      "refusedFold": "加入这一折后，后续步骤无法保留。",
+      "refusedOther": "加入这一步后，后续步骤无法保留。",
+      "refusedRepeat": "加入这些折痕后，后续步骤无法保留。",
+      "replace": "替换会删除第 {{steps}} 步，并使这条折痕成为最后一步。",
+      "replaceBranches_other": "另外 {{count}} 个分支上的步骤也会被删除。",
+      "replaceFold": "替换会删除第 {{steps}} 步，并使这一折成为最后一步。",
+      "replaceLater": "替换会删除后续步骤，并使这条折痕成为最后一步。",
+      "replaceLaterFold": "替换会删除后续步骤，并使这一折成为最后一步。",
+      "replaceLaterOther": "替换会删除后续步骤，并使这一步成为最后一步。",
+      "replaceLaterRepeat": "替换会删除后续步骤，并使这些折痕成为最后一步。",
+      "replaceOther": "替换会删除第 {{steps}} 步，并使这一步成为最后一步。",
+      "replaceRepeat": "替换会删除第 {{steps}} 步，并使这些折痕成为最后一步。",
+      "replaceStep": "替换会删除第 {{step}} 步，并使这条折痕成为最后一步。",
+      "replaceStepFold": "替换会删除第 {{step}} 步，并使这一折成为最后一步。",
+      "replaceStepOther": "替换会删除第 {{step}} 步，并使这一步成为最后一步。",
+      "replaceStepRepeat": "替换会删除第 {{step}} 步，并使这些折痕成为最后一步。",
+      "reviewTitle": "后续步骤会改变",
       "stops": "折痕在第 {{step}} 步中断，这一步导入了折痕图。",
+      "stopsFold": "这一折在第 {{step}} 步中断，这一步导入了折痕图。",
+      "stopsOther": "这一步带来的改变在第 {{step}} 步中断，这一步导入了折痕图。",
       "stopsRepeat": "这些折痕在第 {{step}} 步中断，这一步导入了折痕图。",
-      "then": "{{said}}{{next}}"
+      "then": "{{said}}{{next}}",
+      "unchecked": "第 {{steps}} 步的折痕太多，未能检查。",
+      "uncheckedStep": "第 {{step}} 步的折痕太多，未能检查。"
     },
     "key": {
       "commit": "完成折叠",
@@ -1433,10 +1460,11 @@
       "precreaseLayersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击层可只给这些层压出折痕。",
       "precreaseLayersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点层可只给这些层压出折痕。",
       "refolding": "正在重新折叠 {{done}} / {{total}}",
+      "refoldingShort": "正在重新折叠…",
+      "replace": "替换",
       "settings_other": "{{count}} 项设置",
       "snapFreeLine": "吸附到点",
-      "swap": "交换",
-      "toLastStep": "转到最后一步"
+      "swap": "交换"
     }
   },
   "foldAngleDisplay": {

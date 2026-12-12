@@ -273,6 +273,7 @@ function surface(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurfa
     commitStep,
     insertStep: vi.fn(() => Promise.resolve({ status: 'stale' as const })),
     confirmInsert: vi.fn(() => false),
+    replaceInsert: vi.fn(() => false),
     cancelInsert: vi.fn(() => false),
     cancel: vi.fn(),
     withState: vi.fn(),
@@ -522,18 +523,17 @@ describe('Enter and Escape with a precrease going in before the next step', () =
     expect(commitStep).not.toHaveBeenCalled();
   });
 
-  it('adds nothing for a fold that cannot go in part way: neither Enter nor the commit, nor waits to (D7)', () => {
+  it('commits a fold through insertStep part way, by Enter and by the commit alike (fold-insert-step D8)', () => {
     tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'valley' });
     const VALLEY_HERE = FOLDS[0]!.op;
-    // Landed, and still landing: neither commits, nor queues a commit for later.
-    for (const preview of [landed(VALLEY_HERE), landed(VALLEY_HERE, null, { landing: true })]) {
-      render(preview);
-      focus(null);
-      enter();
-      act(() => button('Valley fold').click());
-    }
+    render(landed(VALLEY_HERE));
+    focus(null);
+    expect(enter().defaultPrevented).toBe(true);
+    expect(session.insertStep).toHaveBeenCalledExactlyOnceWith(VALLEY_HERE, undefined);
+    vi.mocked(session.insertStep).mockClear();
+    act(() => button('Valley fold').click());
+    expect(session.insertStep).toHaveBeenCalledExactlyOnceWith(VALLEY_HERE, undefined);
     expect(commitStep).not.toHaveBeenCalled();
-    expect(session.insertStep).not.toHaveBeenCalled();
   });
 
   it('takes Enter and commits nothing while an insert is under way', () => {

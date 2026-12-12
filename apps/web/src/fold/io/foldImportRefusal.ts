@@ -20,6 +20,7 @@ import type { FoldImportRequest } from './foldImportFlow';
 import type { FoldPaperSide } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
 import { foldCapOf, foldCapWords } from '../foldCaps';
+import { foldBlockedNotice } from '../insert/foldInsertWords';
 
 /**
  * The dialog's own reasons, before the engine is asked:
@@ -32,9 +33,11 @@ import { foldCapOf, foldCapWords } from '../foldCaps';
  * - `no_state`: the step on screen has no state to add a step after (it is
  *   broken, locked, or the replay stopped);
  * - `read_only`: the sequence is a newer build's;
- * - `not_at_tip`: the step on screen is not the last step of the path, and
- *   an Import CP step cannot go in part way through
- *   (`implementation-plans/fold-insert-step.md`, D7);
+ * - `several_part_way`: several files, at a step that is not the last step
+ *   of the path: a step goes in part way through one at a time
+ *   (`implementation-plans/fold-insert-step.md`, D5, D8);
+ * - `locked`: a later step on the path is a newer build's, so nothing goes in
+ *   before it;
  * - `changed`: the sequence or the step on screen changed while the pattern
  *   was being imported, so it no longer goes where it was landed;
  * - for Import starting sheet (`foldStartingSheet`), an outline that is no
@@ -50,7 +53,8 @@ export type FoldImportLocalCode =
   | 'no_project_cp'
   | 'no_state'
   | 'read_only'
-  | 'not_at_tip'
+  | 'several_part_way'
+  | 'locked'
   | 'changed'
   | 'sheet_not_convex'
   | 'sheet_side_short'
@@ -404,14 +408,16 @@ function localWords(
           'Made with a newer Ori Studio: this sequence opens read-only.'
         ),
       };
-    case 'not_at_tip':
+    case 'several_part_way':
       return {
-        title: t('dialogs:foldImport.refusal.notAtTip.title', 'Not at the last step'),
+        title: t('dialogs:foldImport.refusal.severalPartWay.title', 'One file at a time here'),
         text: t(
-          'dialogs:foldImport.refusal.notAtTip.text',
-          'Only a precrease can go in part way through. Go to the last step to import a crease pattern.'
+          'dialogs:foldImport.refusal.severalPartWay.text',
+          'Part way through the sequence, crease patterns go in one at a time. Import one file, or go to the last step to import several.'
         ),
       };
+    case 'locked':
+      return foldBlockedNotice(t, 'locked');
     case 'changed':
       return {
         title: t('dialogs:foldImport.refusal.changed.title', 'The sequence changed'),

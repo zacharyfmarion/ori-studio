@@ -4,7 +4,9 @@
  * browser's Back unmounts Import CP — it closes Import CP too, so Forward
  * finds it closed rather than importing the file again (row H10's review).
  * And the app's flow sends the held face event for a face the Layer order
- * dialog's pin picked. The flow is stood in for: this is the hook's part.
+ * dialog's pin picked, and runs a pattern's insert part way as every insert
+ * is run, asking in the insert's own dialog. The flow is stood in for: this
+ * is the hook's part.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -40,11 +42,17 @@ vi.mock('./foldImportFlow', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../store/workspaceStore/foldSession', () => ({ foldSession: () => ({}) }));
+/** The app's session, as far as a test asks it: nothing, unless a test hands one over. */
+const app = vi.hoisted(() => ({ session: {} as unknown }));
+vi.mock('../../store/workspaceStore/foldSession', () => ({ foldSession: () => app.session }));
 vi.mock('../../analytics/trackHeldFace', () => ({
   trackHeldFaceChanged: (properties: unknown) => tracked.held.push(properties),
 }));
 
+import { createStore } from 'zustand/vanilla';
+import { foldInsertAsks } from '../insert/foldInsertAsker';
+import type { FoldLandedStep } from '../session/foldSession';
+import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { useFoldImportUiStore } from './foldImportUiStore';
 import { createAppFoldImportFlow, useFoldImportFlow } from './useFoldImport';
 
@@ -118,6 +126,32 @@ describe('useFoldImportFlow', () => {
 });
 
 describe('createAppFoldImportFlow', () => {
+  it('runs a pattern’s insert part way as every insert is run, asking in the insert’s own dialog (fold-insert-step D8)', async () => {
+    const asked: unknown[] = [];
+    const insertLanded = vi.fn(async (): Promise<FoldInsertOutcome> => {
+      asked.push(foldInsertAsks());
+      return { status: 'cancelled', by: 'user', during: 'failed' };
+    });
+    app.session = {
+      store: createStore(() => ({ insert: { status: 'idle' }, cursor: 'a' })),
+      cancelInsert: vi.fn(() => false),
+      insertLanded,
+    };
+    try {
+      createAppFoldImportFlow();
+      const landed = { op: { kind: 'cp-jump' } } as unknown as FoldLandedStep;
+      await expect(made.options.at(-1)?.insertLanded?.(landed)).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+      expect(insertLanded).toHaveBeenCalledExactlyOnceWith(landed);
+      expect(asked).toEqual(['dialog']);
+      // Let go as it ended.
+      expect(foldInsertAsks()).toBeNull();
+    } finally {
+      app.session = {};
+    }
+  });
+
   it('counts a face the Layer order dialog’s pin held as a held face changed from Fold’s import', () => {
     createAppFoldImportFlow();
     const options = made.options.at(-1);

@@ -387,42 +387,6 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
   });
 });
 
-describe('the rail at a step that is not the tip (fold-insert-step D7)', () => {
-  const NOT_AT_TIP =
-    'Only a precrease can go in part way through. Go to the last step to add this step.';
-  const REPEAT_NOT_AT_TIP =
-    'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.';
-
-  it('greys out Turn over and the tools held for a step that never goes in part way, saying why', () => {
-    const groups = foldRailGroups(t, view({ atTip: false, repeatOffered: true }), verbs());
-    for (const id of ['turn-over', 'rotate', 'adjust-order', 'collapse', 'unfold-to'])
-      expect(item(groups, id)).toMatchObject({ available: false, reason: NOT_AT_TIP });
-    for (const id of ['valley', 'precrease', 'squash', 'repeat'])
-      expect(item(groups, id)).toMatchObject({ available: true, reason: null });
-  });
-
-  it('greys out Repeat where no precrease comes before the step on screen to repeat', () => {
-    const groups = foldRailGroups(t, view({ atTip: false, repeatOffered: false }), verbs());
-    expect(item(groups, 'repeat')).toMatchObject({
-      available: false,
-      reason: REPEAT_NOT_AT_TIP,
-    });
-    // At the tip, Repeat repeats anything.
-    const tip = foldRailGroups(t, view({ atTip: true, repeatOffered: false }), verbs());
-    expect(item(tip, 'repeat')).toMatchObject({ available: true, reason: null });
-  });
-
-  it('offers the tool in hand to rebuild a step in place, which adds no step', () => {
-    const groups = foldRailGroups(
-      t,
-      view({ atTip: false, repeatOffered: false, rebuilding: 'repeat' }),
-      verbs()
-    );
-    expect(item(groups, 'repeat')).toMatchObject({ available: true, reason: null });
-    expect(item(groups, 'unfold-to')).toMatchObject({ available: false, reason: NOT_AT_TIP });
-  });
-});
-
 describe('swivel line toolbar', () => {
   it('highlights the chosen line mode only for a swivel by its valley and mountain', () => {
     for (const swivelInput of ['edge', 'valley-mountain'] as const) {

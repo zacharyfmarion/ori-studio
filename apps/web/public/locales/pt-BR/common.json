@@ -147,7 +147,6 @@
     "foldGoToStep": "Vá até um passo para exportá-lo",
     "foldImportCp": "Importar CP...",
     "foldImportCpHint": "Adicionar um passo que dobra o papel segundo um padrão de vincos",
-    "foldImportNotAtTip": "Vá para o último passo para importar: só uma pré-dobra pode ser inserida no meio da sequência",
     "foldImportSampleHint": "Adicionar um passo que dobra o papel segundo um padrão de exemplo",
     "foldMountain": "Dobra monte",
     "foldNoStartingFigure": "Dobre primeiro o padrão na Edição até ficar plano",

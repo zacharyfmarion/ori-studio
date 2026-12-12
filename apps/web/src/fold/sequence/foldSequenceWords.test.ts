@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldStepNode } from '../document/foldSequenceDocument';
+import type { FoldOp, FoldStepNode } from '../document/foldSequenceDocument';
 import {
   foldInsertRefoldCount,
   foldPlacementNotice,
@@ -14,16 +14,24 @@ import { foldPlacementSentence, pendingBadge, pendingTag } from './foldSequenceW
 
 const t = i18n.t.bind(i18n);
 
+type FoldInsertNotice = Extract<FoldPlacementNotice, { kind: 'insert' }>;
+
 /**
- * The pane's sentence for an insert. It folds again as many steps as come
- * after it unless a case says otherwise, as on a path with no turn and no
- * branch below.
+ * The pane's sentence for an insert, of a crease unless a case says
+ * otherwise. It folds again as many steps as come after it unless a case
+ * says otherwise, as on a path with no turn and no branch below.
  */
 const sayInsert = (
-  notice: Omit<Extract<FoldPlacementNotice, { kind: 'insert' }>, 'kind' | 'refolds'> & {
-    refolds?: number;
-  }
-) => foldPlacementSentence(t, { kind: 'insert', refolds: notice.later.length, ...notice });
+  notice: Omit<FoldInsertNotice, 'kind' | 'refolds' | 'subject' | 'numbered'> &
+    Partial<Pick<FoldInsertNotice, 'refolds' | 'subject' | 'numbered'>>
+) =>
+  foldPlacementSentence(t, {
+    kind: 'insert',
+    refolds: notice.later.length,
+    subject: 'crease',
+    numbered: true,
+    ...notice,
+  });
 
 /** At step 2 of 5, where the next step takes 3. */
 const AT_STEP = { at: 2, total: 5, next: 3 };
@@ -74,9 +82,9 @@ describe('foldPlacementSentence', () => {
     );
   });
 
-  it('names a repeat of precreases by its creases: they go in as one step (D7)', () => {
+  it('names a repeat of precreases by its creases: they go in as one step', () => {
     const repeat = (notice: Parameters<typeof sayInsert>[0]) =>
-      sayInsert({ ...notice, repeat: true });
+      sayInsert({ ...notice, subject: 'creases' });
     expect(repeat({ ...AT_STEP, later: [3, 4, 5] })).toBe(
       'You are at step 2 of 5: these creases go in as step 3, and the 3 steps after it fold again on top of them.'
     );
@@ -94,6 +102,39 @@ describe('foldPlacementSentence', () => {
     );
   });
 
+  it('names a fold as a fold, and any other numbered step as a step (D8)', () => {
+    const fold = (notice: Parameters<typeof sayInsert>[0]) =>
+      sayInsert({ ...notice, subject: 'fold' });
+    expect(fold({ ...AT_STEP, later: [3, 4, 5] })).toBe(
+      'You are at step 2 of 5: this fold goes in as step 3, and the 3 steps after it fold again on top of it.'
+    );
+    expect(fold({ ...AT_SHEET, later: [1] })).toBe(
+      'You are at the flat sheet: this fold goes in as step 1, and the step after it folds again on top of it.'
+    );
+    expect(fold({ ...AT_LAST_STEP, later: [] })).toBe(
+      'You are at step 5 of 5: this fold goes in as step 6.'
+    );
+    const other = (notice: Parameters<typeof sayInsert>[0]) =>
+      sayInsert({ ...notice, subject: 'step' });
+    expect(other({ ...AT_STEP, later: [3, 4, 5] })).toBe(
+      'You are at step 2 of 5: this step goes in as step 3, and the 3 steps after it fold again on top of it.'
+    );
+    expect(other({ ...AT_SHEET_ONLY, later: [] })).toBe(
+      'You are at the flat sheet: this step goes in as step 1.'
+    );
+  });
+
+  it('puts a turn in before the next step: it takes no number (D8)', () => {
+    const turn = (notice: Parameters<typeof sayInsert>[0]) =>
+      sayInsert({ ...notice, subject: 'step', numbered: false });
+    expect(turn({ ...AT_STEP, later: [3, 4, 5] })).toBe(
+      'You are at step 2 of 5: this turn goes in before the next step, and the 3 steps after it fold again.'
+    );
+    expect(turn({ ...AT_SHEET, later: [1] })).toBe(
+      'You are at the flat sheet: this turn goes in before the next step, and the step after it folds again.'
+    );
+  });
+
   it('names no step after the crease where only turns follow, which have no number', () => {
     expect(sayInsert({ ...AT_LAST_STEP, later: [] })).toBe(
       'You are at step 5 of 5: this crease goes in as step 6.'
@@ -103,48 +144,37 @@ describe('foldPlacementSentence', () => {
     );
   });
 
-  it('says where a precrease goes with no fold in hand, and that other folds are made at the last step', () => {
-    expect(foldPlacementSentence(t, { kind: 'precrease', ...AT_STEP, later: [3, 4, 5] })).toBe(
-      'You are at step 2 of 5: a precrease here goes in before step 3. Other folds are made at the last step.'
+  it('says a step made here goes in before the next one, with no step in hand (D8)', () => {
+    expect(foldPlacementSentence(t, { kind: 'next', ...AT_STEP, later: [3, 4, 5] })).toBe(
+      'You are at step 2 of 5: a step made here goes in before the next one, and the steps after it fold again on top of it.'
     );
-    expect(
-      foldPlacementSentence(t, { kind: 'precrease', ...AT_SHEET, later: [1, 2, 3, 4, 5] })
-    ).toBe(
-      'You are at the flat sheet: a precrease here goes in before step 1. Other folds are made at the last step.'
+    expect(foldPlacementSentence(t, { kind: 'next', ...AT_SHEET, later: [1, 2, 3, 4, 5] })).toBe(
+      'You are at the flat sheet: a step made here goes in before the next one, and the steps after it fold again on top of it.'
     );
   });
 
-  it('names no step that is not there, where only turns follow', () => {
-    expect(foldPlacementSentence(t, { kind: 'precrease', ...AT_LAST_STEP, later: [] })).toBe(
-      'You are at step 5 of 5: a precrease here goes in as step 6. Other folds are made at the last step.'
-    );
-    expect(foldPlacementSentence(t, { kind: 'precrease', ...AT_SHEET_ONLY, later: [] })).toBe(
-      'You are at the flat sheet: a precrease here goes in as step 1. Other folds are made at the last step.'
-    );
-  });
-
-  it('says why the step in hand cannot be made here, in the tool window’s words, and never a branch', () => {
-    const blocked = (reason: 'not_insertable' | 'locked' | 'read_only', repeat = false) =>
-      foldPlacementSentence(t, { kind: 'blocked', ...AT_STEP, reason, repeat });
-    expect(blocked('not_insertable')).toBe(
-      'Only a precrease can go in part way through. Go to the last step to make this fold.'
-    );
-    expect(blocked('not_insertable', true)).toBe(
-      'Only a repeat of precreases can go in part way through. Go to the last step to repeat these steps.'
-    );
+  it('says why nothing can be made here, in the tool window’s words, and never a branch', () => {
+    const blocked = (reason: 'locked' | 'read_only') =>
+      foldPlacementSentence(t, { kind: 'blocked', ...AT_STEP, reason });
     expect(blocked('locked')).toBe(
       'A later step is from a newer Ori Studio, so nothing can go in before it.'
     );
     expect(blocked('read_only')).toContain('newer Ori Studio');
-    for (const reason of ['not_insertable', 'locked', 'read_only'] as const)
+    for (const reason of ['locked', 'read_only'] as const)
       expect(blocked(reason)).not.toContain('branch');
   });
 });
 
 describe('the Step pane’s sentence on a path that ends in a turn', () => {
   const TURN = { kind: 'turn', axis: 'vertical' } as const;
+  const PRECREASE = { kind: 'precrease' } as const;
   /** What the pane says at entry `cursor` of the path through `steps`, with `pending` being folded. */
-  const sentence = (steps: FoldStepNode[], cursor: number, pending: FoldPlacement | undefined) => {
+  const sentence = (
+    steps: FoldStepNode[],
+    cursor: number,
+    pending: FoldPlacement | undefined,
+    op: Pick<FoldOp, 'kind'> = PRECREASE
+  ) => {
     const document = sequenceOf(steps);
     const entries = foldPathEntries(
       document,
@@ -158,8 +188,9 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
       entries,
       cursor,
       pending,
-      // A precrease goes in before a next step; at the tip, it is appended.
-      precrease: { placement: before ? 'insert' : 'append' },
+      op,
+      // A step goes in before a next step; at the tip, it is appended.
+      here: { placement: before ? 'insert' : 'append' },
       refolds: foldInsertRefoldCount(
         document,
         before ? { status: 'insert', before } : { status: 'append' }
@@ -179,11 +210,11 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
       'You are at step 2 of 2: this crease goes in as step 3.'
     );
     expect(sentence(steps, 2, undefined)).toBe(
-      'You are at step 2 of 2: a precrease here goes in as step 3. Other folds are made at the last step.'
+      'You are at step 2 of 2: a step made here goes in before the next one, and the steps after it fold again on top of it.'
     );
     // A turn alone, at the flat sheet.
     expect(sentence([step('t', null, TURN)], 0, undefined)).toBe(
-      'You are at the flat sheet: a precrease here goes in as step 1. Other folds are made at the last step.'
+      'You are at the flat sheet: a step made here goes in before the next one, and the steps after it fold again on top of it.'
     );
   });
 
@@ -197,6 +228,10 @@ describe('the Step pane’s sentence on a path that ends in a turn', () => {
     ];
     expect(sentence(steps, 1, { placement: 'insert' })).toBe(
       'You are at step 1 of 2: this crease goes in as step 2, and the 3 steps after it fold again on top of it.'
+    );
+    // A valley says the same of itself.
+    expect(sentence(steps, 1, { placement: 'insert' }, { kind: 'valley' })).toBe(
+      'You are at step 1 of 2: this fold goes in as step 2, and the 3 steps after it fold again on top of it.'
     );
   });
 });

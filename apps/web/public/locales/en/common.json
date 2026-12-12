@@ -147,7 +147,6 @@
     "foldGoToStep": "Go to a step to export it",
     "foldImportCp": "Import CP...",
     "foldImportCpHint": "Add a step that collapses the paper into a crease pattern",
-    "foldImportNotAtTip": "Go to the last step to import: only a precrease can go in part way through",
     "foldImportSampleHint": "Add a step that collapses the paper into a sample crease pattern",
     "foldMountain": "Mountain Fold",
     "foldNoStartingFigure": "Fold the crease pattern flat in Edit first",

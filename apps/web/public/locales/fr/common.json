@@ -147,7 +147,6 @@
     "foldGoToStep": "Allez à une étape pour l’exporter",
     "foldImportCp": "Importer un CP...",
     "foldImportCpHint": "Ajouter une étape qui replie le papier selon un patron de plis",
-    "foldImportNotAtTip": "Allez à la dernière étape pour importer : seul un prépliage peut s’insérer en cours de séquence",
     "foldImportSampleHint": "Ajouter une étape qui replie le papier selon un patron d’exemple",
     "foldMountain": "Pli montagne",
     "foldNoStartingFigure": "Pliez d’abord le patron à plat dans Édition",

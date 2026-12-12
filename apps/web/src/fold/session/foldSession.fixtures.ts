@@ -20,11 +20,13 @@ import {
   isFoldTurnOp,
   SQUARE_PAPER,
   type FoldIdFactory,
+  type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import {
   appendFoldStep,
   foldInsertTarget,
   insertFoldStep,
+  replaceFoldSteps,
   type FoldInsertDraft,
   type FoldStepDraft,
   type FoldStepRepin,
@@ -99,6 +101,19 @@ export interface FakeFoldEngineOptions {
    * step it folds again does, unless it is refused.
    */
   flatPoses?: boolean;
+  /**
+   * With `flatPoses`: the states whose trail this holds lie a unit to the
+   * right of where every other lies — so a step the refold lands there
+   * folds differently from how it did, its paper moved, but not broken.
+   */
+  moved?: (trail: readonly string[]) => boolean;
+  /**
+   * With `flatPoses`: how many creases `poses` lists for the state `trail`
+   * lands; none by default. Past 600 in each state, a step the refold
+   * measures from its moved parent has more creases than the relative test
+   * compares (`repeat_limit`), and goes unchecked.
+   */
+  creases?: (trail: readonly string[]) => number;
 }
 
 const REPORT: FoldReport = {
@@ -176,8 +191,11 @@ function notFaked(call: string): never {
 export const fakeFoldFingerprint = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
-/** The flat unit square, one face lying on the table, as `poses` gives it after `trail`. */
-function flatPosesOf(trail: readonly string[]): FoldStatePoses {
+/**
+ * The flat unit square, one face lying on the table — `x` to the right — as
+ * `poses` gives it after `trail`, with `creases` flat creases across it.
+ */
+function flatPosesOf(trail: readonly string[], x = 0, creases = 0): FoldStatePoses {
   return {
     step: trail.length - 1,
     outline: [
@@ -202,7 +220,7 @@ function flatPosesOf(trail: readonly string[]): FoldStatePoses {
             [0, 1, 0],
             [0, 0, 1],
           ],
-          t: [0, 0, 0],
+          t: [x, 0, 0],
         },
         plane: 0,
         in_plane: [1, 0, 0, 1, 0, 0],
@@ -210,7 +228,19 @@ function flatPosesOf(trail: readonly string[]): FoldStatePoses {
     ],
     planes: [{ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] }],
     sides: [],
-    creases: [],
+    creases: Array.from({ length: creases }, (_, k) => {
+      const y = (k + 1) / (creases + 1);
+      return {
+        id: k,
+        vertices: [0, 0] as [number, number],
+        from: { x: 0, y },
+        to: { x: 1, y },
+        kind: 'flat' as const,
+        letter: 'valley' as const,
+        made_at: 1,
+        units: 0,
+      };
+    }),
     marks: [],
     root: 0,
     view: { flipped: trail.includes('turn'), rotation: 0 },
@@ -225,6 +255,8 @@ export function fakeFoldEngine({
   compound,
   report: plain,
   flatPoses = false,
+  moved,
+  creases,
 }: FakeFoldEngineOptions = {}): FakeFoldEngine {
   const states = new Map<number, readonly string[]>();
   const log: string[] = [];
@@ -353,7 +385,11 @@ export function fakeFoldEngine({
     stepSummary: () => notFaked('stepSummary'),
     stepAction: () => notFaked('stepAction'),
     scene: () => notFaked('scene'),
-    poses: (state) => (flatPoses ? flatPosesOf(held(state)) : notFaked('poses')),
+    poses: (state) => {
+      if (!flatPoses) return notFaked('poses');
+      const trail = held(state);
+      return flatPosesOf(trail, moved?.(trail) ? 1 : 0, creases?.(trail) ?? 0);
+    },
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),
     defaultPinchLength: () => notFaked('defaultPinchLength'),
@@ -572,6 +608,8 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
     readonly repins: ReadonlyMap<string, FoldStepRepin>;
     readonly id: string;
   }[];
+  /** Every Replace written, in order. */
+  readonly replaces: { readonly draft: FoldInsertDraft; readonly id: string }[];
   /** Each time the session said an insert started (true) or ended (false), in order. */
   readonly insertBusies: boolean[];
 }
@@ -580,7 +618,8 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
  * The shown sequence, held as the slice holds it. A commit appends under its
  * parent — creating the sequence for the first — and puts the cursor on the
  * new step, as `commitFoldStep` does; an insert puts X in before the cursor's
- * active child and the cursor on X, as `insertFoldStep` does.
+ * active child and the cursor on X, as `insertFoldStep` does, and a Replace
+ * puts X in place of that child, as `replaceFoldSteps` does.
  */
 export function memoryFoldDocument(
   initial: Partial<FoldSessionDocument> = {},
@@ -591,10 +630,30 @@ export function memoryFoldDocument(
   const commits: FoldStepDraft[] = [];
   const batches: (number | undefined)[] = [];
   const inserts: MemoryFoldDocument['inserts'] = [];
+  const replaces: MemoryFoldDocument['replaces'] = [];
   const insertBusies: boolean[] = [];
   const set = (next: Partial<FoldSessionDocument>) => {
     value = { ...value, ...next };
     for (const listener of [...listeners]) listener();
+  };
+  /** Write `edit`'s document where an insert was asked for, the cursor on X, as the slice does. */
+  const writeAtInsert = (
+    draft: FoldInsertDraft,
+    loadId: number,
+    edit: (document: FoldSequenceDocument) => { document: FoldSequenceDocument; id: string } | null
+  ): string | null => {
+    const { held, reader } = value;
+    if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
+    if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
+    const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
+    if (target.status !== 'insert' || target.before !== draft.before) return null;
+    const written = edit(held.document);
+    if (!written) return null;
+    set({
+      held: { document: written.document, readOnlyRaw: null },
+      reader: withFoldCursor(reader, written.document, written.id),
+    });
+    return written.id;
   };
   return {
     read: () => value,
@@ -625,21 +684,19 @@ export function memoryFoldDocument(
       return appended.id;
     },
     inserts,
-    insert: (draft, repins, loadId, id) => {
-      const { held, reader } = value;
-      if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
-      if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
-      const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
-      if (target.status !== 'insert' || target.before !== draft.before) return null;
-      const inserted = insertFoldStep(held.document, draft, repins, () => id);
-      if (!inserted) return null;
-      inserts.push({ draft, repins, id });
-      set({
-        held: { document: inserted.document, readOnlyRaw: null },
-        reader: withFoldCursor(reader, inserted.document, inserted.id),
-      });
-      return inserted.id;
-    },
+    insert: (draft, repins, loadId, id) =>
+      writeAtInsert(draft, loadId, (document) => {
+        const inserted = insertFoldStep(document, draft, repins, () => id);
+        if (inserted) inserts.push({ draft, repins, id });
+        return inserted;
+      }),
+    replaces,
+    replace: (draft, loadId, id) =>
+      writeAtInsert(draft, loadId, (document) => {
+        const replaced = replaceFoldSteps(document, draft, () => id);
+        if (replaced) replaces.push({ draft, id });
+        return replaced;
+      }),
     insertBusies,
     insertBusy: (busy) => {
       insertBusies.push(busy);

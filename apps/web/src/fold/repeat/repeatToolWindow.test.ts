@@ -399,35 +399,24 @@ describe("Repeat's window", () => {
     expect(model.footer?.commit.disabled).toBe(true);
   });
 
-  it('says part way through the path that only a repeat of precreases goes in, with a way to the last step (fold-insert-step D7)', () => {
-    const calls = verbs();
-    const toLastStep = vi.fn();
-    calls.repeat = { ...calls.repeat, toLastStep };
-    const model = windowOf(
-      repeat(
-        { kind: 'unavailable', why: 'part-way' },
-        { range: null, axes: null, axis: -1, drawing: false, partWay: true }
-      ),
-      calls
-    );
-    expect(model.refusal).toMatchObject({
-      tone: 'warning',
-      title: 'Not at the last step',
-      text: 'Only a repeat of precreases can go in part way through, and no precrease comes before this step. Go to the last step to repeat steps.',
-    });
-    expect(model.refusal?.actions?.map((action) => action.label)).toEqual(['Go to last step']);
-    model.refusal?.actions?.[0]?.run();
-    expect(toLastStep).toHaveBeenCalledOnce();
-    // The notice says it: no status note says it twice. Nothing to commit.
-    expect(model.instructions.notes).toEqual([]);
-    expect(model.footer?.commit.disabled).toBe(true);
+  it('offers any range part way through the path, as at the tip, with nothing in the way (fold-insert-step D8)', () => {
+    const model = windowOf(repeat({ kind: 'ready', busy: false }, { partWay: true }));
+    expect(model.refusal).toBeNull();
+    expect(model.steps).not.toBeNull();
+    expect(model.footer?.commit.disabled).toBe(false);
   });
 
-  it('adds a repeat that goes in part way as one step: its creases are one insert (fold-insert-step D7)', () => {
+  it('adds a repeat that goes in part way as one step, and says so beside the switch (fold-insert-step D5, D8)', () => {
     const ready: FoldRepeatPhase = { kind: 'ready', busy: false };
     const model = windowOf(repeat(ready, { partWay: true }));
-    expect(model.repeat?.individual).toMatchObject({ checked: false, disabled: true });
-    expect(windowOf(repeat(ready)).repeat?.individual).toMatchObject({ disabled: false });
+    expect(model.repeat?.individual).toMatchObject({
+      checked: false,
+      disabled: true,
+      note: 'Part way through the sequence, a repeat goes in as one step.',
+    });
+    const tip = windowOf(repeat(ready)).repeat?.individual;
+    expect(tip).toMatchObject({ disabled: false });
+    expect(tip).not.toHaveProperty('note');
   });
 
   it('waits for the steps to finish folding, with no range to offer yet', () => {

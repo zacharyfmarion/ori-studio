@@ -312,12 +312,7 @@
     "blocked": {
       "locked": "뒤의 단계가 더 새로운 버전의 Ori Studio에서 만들어져 그 앞에는 아무것도 삽입할 수 없습니다.",
       "lockedTitle": "여기에는 아무것도 삽입할 수 없습니다",
-      "notAtTip": "중간에는 미리 접기만 삽입할 수 있습니다. 이 단계를 추가하려면 마지막 단계로 이동하세요.",
-      "notInsertable": "중간에는 미리 접기만 삽입할 수 있습니다. 이 접기를 하려면 마지막 단계로 이동하세요.",
-      "notInsertableRepeat": "중간에는 미리 접기의 반복만 삽입할 수 있습니다. 이 단계들을 반복하려면 마지막 단계로 이동하세요.",
-      "notInsertableTitle": "마지막 단계가 아닙니다",
-      "readOnlyTitle": "읽기 전용",
-      "repeatNotAtTip": "중간에는 미리 접기의 반복만 삽입할 수 있는데, 이 단계 앞에는 미리 접기가 없습니다. 단계를 반복하려면 마지막 단계로 이동하세요."
+      "readOnlyTitle": "읽기 전용"
     },
     "categoryLabel": "접기 작업 공간",
     "chooser": {
@@ -447,17 +442,49 @@
     },
     "insert": {
       "broken_other": "이 접는 선을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다. 그 뒤의 {{count}}개 단계는 표시할 수 없습니다.",
+      "brokenFold_other": "이 접기를 넣으면 {{step}}단계를 더 이상 접을 수 없습니다. 그 뒤의 {{count}}개 단계는 표시할 수 없습니다.",
       "brokenLast": "이 접는 선을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "brokenLastFold": "이 접기를 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "brokenLastOther": "이 단계를 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
       "brokenLastRepeat": "이 접는 선들을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "brokenOther_other": "이 단계를 넣으면 {{step}}단계를 더 이상 접을 수 없습니다. 그 뒤의 {{count}}개 단계는 표시할 수 없습니다.",
       "brokenRepeat_other": "이 접는 선들을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다. 그 뒤의 {{count}}개 단계는 표시할 수 없습니다.",
       "differs": "이 접는 선을 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsFold": "이 접기를 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsOther": "이 단계를 넣으면 {{steps}}단계가 다르게 접힙니다.",
       "differsRepeat": "이 접는 선들을 넣으면 {{steps}}단계가 다르게 접힙니다.",
       "differsStep": "이 접는 선을 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "differsStepFold": "이 접기를 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "differsStepOther": "이 단계를 넣으면 {{step}}단계가 다르게 접힙니다.",
       "differsStepRepeat": "이 접는 선들을 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "failedTitle": "삽입하지 못했습니다",
       "offPath_other": "다른 분기 {{count}}개의 단계도 바뀝니다.",
+      "offPathUnchecked_other": "다른 분기 {{count}}개의 단계는 접는 선이 너무 많아 확인하지 못했습니다.",
+      "refused": "이 접는 선을 넣으면 이후 단계를 유지할 수 없습니다.",
+      "refusedFold": "이 접기를 넣으면 이후 단계를 유지할 수 없습니다.",
+      "refusedOther": "이 단계를 넣으면 이후 단계를 유지할 수 없습니다.",
+      "refusedRepeat": "이 접는 선들을 넣으면 이후 단계를 유지할 수 없습니다.",
+      "replace": "대체하면 {{steps}}단계가 삭제되고 이 접는 선이 마지막 단계가 됩니다.",
+      "replaceBranches_other": "다른 분기 {{count}}개의 단계도 삭제됩니다.",
+      "replaceFold": "대체하면 {{steps}}단계가 삭제되고 이 접기가 마지막 단계가 됩니다.",
+      "replaceLater": "대체하면 이후 단계가 삭제되고 이 접는 선이 마지막 단계가 됩니다.",
+      "replaceLaterFold": "대체하면 이후 단계가 삭제되고 이 접기가 마지막 단계가 됩니다.",
+      "replaceLaterOther": "대체하면 이후 단계가 삭제되고 이 단계가 마지막 단계가 됩니다.",
+      "replaceLaterRepeat": "대체하면 이후 단계가 삭제되고 이 접는 선들이 마지막 단계가 됩니다.",
+      "replaceOther": "대체하면 {{steps}}단계가 삭제되고 이 단계가 마지막 단계가 됩니다.",
+      "replaceRepeat": "대체하면 {{steps}}단계가 삭제되고 이 접는 선들이 마지막 단계가 됩니다.",
+      "replaceStep": "대체하면 {{step}}단계가 삭제되고 이 접는 선이 마지막 단계가 됩니다.",
+      "replaceStepFold": "대체하면 {{step}}단계가 삭제되고 이 접기가 마지막 단계가 됩니다.",
+      "replaceStepOther": "대체하면 {{step}}단계가 삭제되고 이 단계가 마지막 단계가 됩니다.",
+      "replaceStepRepeat": "대체하면 {{step}}단계가 삭제되고 이 접는 선들이 마지막 단계가 됩니다.",
+      "reviewTitle": "이후 단계가 바뀝니다",
       "stops": "접는 선은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
+      "stopsFold": "이 접기는 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
+      "stopsOther": "이 단계가 바꾸는 내용은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
       "stopsRepeat": "이 접는 선들은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
-      "then": "{{said}} {{next}}"
+      "then": "{{said}} {{next}}",
+      "unchecked": "{{steps}}단계는 접는 선이 너무 많아 확인하지 못했습니다.",
+      "uncheckedStep": "{{step}}단계는 접는 선이 너무 많아 확인하지 못했습니다."
     },
     "key": {
       "commit": "접기 확정",
@@ -1433,10 +1460,11 @@
       "precreaseLayersHelpWoven": "이 겹들은 서로 엮여 있어 포인터 아래의 겹 더미를 보여 줍니다. 겹을 클릭하면 그 겹에만 접는 선을 냅니다.",
       "precreaseLayersHelpWovenTouch": "이 겹들은 서로 엮여 있어 마지막으로 선을 터치한 곳의 겹 더미를 보여 줍니다. 겹을 탭하면 그 겹에만 접는 선을 냅니다.",
       "refolding": "다시 접는 중… {{total}}개 중 {{done}}개",
+      "refoldingShort": "다시 접는 중…",
+      "replace": "대체",
       "settings_other": "설정 {{count}}개",
       "snapFreeLine": "점에 스냅",
-      "swap": "바꾸기",
-      "toLastStep": "마지막 단계로 이동"
+      "swap": "바꾸기"
     }
   },
   "foldAngleDisplay": {

@@ -106,24 +106,55 @@ export type FoldStepPlane = 'table' | 'raised';
 /**
  * Where a Fold step went on the path (`placement`, since 2026-12-09): after
  * its last step, or put in before the next step, the steps after it folded
- * again on top of it. A step starts no new branch since 2026-12-10
+ * again on top of it; or, since 2026-12-11, put in where an insert failed in
+ * place of the steps after it, which Replace deleted (`replace`, D8). A step
+ * starts no new branch since 2026-12-10
  * (`implementation-plans/fold-insert-step.md`, D7), so `branch`, sent for one
  * that did until then, is sent no more.
  */
-export type FoldStepPlacement = 'append' | 'insert';
+export type FoldStepPlacement = 'append' | 'insert' | 'replace';
 
-/** How a Fold insert ended (`fold insert ended`'s `outcome`): written, or stopped before it wrote. */
-export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
+/**
+ * How a Fold insert ended (`fold insert ended`'s `outcome`): written; written
+ * in place of the steps after the step on screen, which it deleted, once it
+ * failed (`replaced`, since 2026-12-11, D8); or stopped before it wrote.
+ */
+export type FoldInsertEndOutcome = 'inserted' | 'replaced' | 'cancelled';
+
+/**
+ * What an insert asked before it ended (`asked`, since 2026-12-11): nothing,
+ * as its refold found nothing to ask about; its review of what the later
+ * steps do differently (D3); or, once it failed, whether to Replace (D8).
+ */
+export type FoldInsertAsked = 'none' | 'review' | 'failed';
+
+/**
+ * Why an insert failed (`reason`, since 2026-12-11, D8): a step on the path
+ * no longer folds with the new step in place (`broken`), or the refold could
+ * not keep the new step there (`refused`).
+ */
+export type FoldInsertFailureReason = 'broken' | 'refused';
+
+/**
+ * The step an insert put in (`op_kind`, since 2026-12-11): as `fold step
+ * added` names it, or `import_cp` for an Import CP's, which it never names.
+ */
+export type FoldInsertOpKind = FoldStepAddedOpKind | 'import_cp';
 
 /**
  * The worst of what an insert's refold found beyond the crease (`report`):
  * a step that no longer folds, the Import CP the crease stops at, a step
- * that folds differently — on the path or another branch — or nothing.
+ * that folds differently, a step it could not check (`unchecked`, since
+ * 2026-12-11) — on the path or another branch — or nothing.
  */
-export type FoldInsertReportKind = 'clean' | 'differs' | 'broken' | 'stops';
+export type FoldInsertReportKind = 'clean' | 'differs' | 'unchecked' | 'broken' | 'stops';
 
-/** Where an insert was when it was cancelled (`cancelled_during`): folding the later steps again, or in its review. */
-export type FoldInsertCancelledDuring = 'refolding' | 'review';
+/**
+ * Where an insert was when it was cancelled (`cancelled_during`): folding the
+ * later steps again, in its review, or — since 2026-12-11 — failed, asking
+ * whether to Replace (D8).
+ */
+export type FoldInsertCancelledDuring = 'refolding' | 'review' | 'failed';
 
 /**
  * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
@@ -1929,18 +1960,12 @@ export const ANALYTICS_EVENTS = {
   foldOrdersSearched: 'fold orders searched',
   /**
    * An insert that refolded the later steps ended (`implementation-plans/fold-insert-step.md`):
-   * written or cancelled, the worst its refold found, where a cancel came, and how many steps
-   * it folded again, bucketed. Whether folders keep an insert once they see what it changes.
+   * written, written by Replace once it failed, or cancelled; what it asked first and, failed,
+   * why; the kind of step it put in; the worst its refold found, where a cancel came, and how
+   * many steps it folded again, bucketed. Whether folders keep an insert once they see what it
+   * changes, and what they do with one that fails.
    */
   foldInsertEnded: 'fold insert ended',
-  /**
-   * A fold reached for at a step that is not the path's tip — its line picked, and folding — cannot
-   * go in part way, so the tool window says so (`implementation-plans/fold-insert-step.md`, D7): its
-   * kind (`op_kind`), once each time a step on screen and a kind meet that way. A tool merely in
-   * hand while the reader steps back sends nothing. Whether folders reach for folds part way
-   * through, now that no step starts a new branch.
-   */
-  foldStepBlocked: 'fold step blocked',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */
   foldMarkAdded: 'fold mark added',
   /** The Paper pane's sheet changed: which setting, and the sheet's shape and starting side after it. */

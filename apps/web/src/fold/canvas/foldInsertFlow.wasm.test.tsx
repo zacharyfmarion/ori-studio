@@ -175,7 +175,16 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       ]);
       // Steps 6 to 12 folded again, each as it did: no review was asked.
       expect(sent('fold insert ended')).toEqual([
-        ['fold insert ended', { outcome: 'inserted', report: 'clean', later_steps_bucket: '<=10' }],
+        [
+          'fold insert ended',
+          {
+            outcome: 'inserted',
+            asked: 'none',
+            op_kind: 'precrease',
+            report: 'clean',
+            later_steps_bucket: '<=10',
+          },
+        ],
       ]);
       const later = document.steps.slice(5).map((step) => step.id);
       expect(later).toHaveLength(7);

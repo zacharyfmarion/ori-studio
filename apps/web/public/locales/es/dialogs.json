@@ -345,7 +345,8 @@
       "afterSheet": "Añade un paso después de la hoja plana, con su estado plegado calculado a partir de los pliegues.",
       "afterStep": "Añade un paso después del paso {{number}}, con su estado plegado calculado a partir de los pliegues.",
       "empty": "Empieza la secuencia en la hoja del patrón de pliegues, plegada por sus pliegues. Úsalo cuando un estado no se pueda alcanzar pliegue a pliegue.",
-      "notAtTip": "Un patrón de pliegues se añade después del último paso, nunca a mitad de la secuencia: ve al último paso para importar uno.",
+      "insertSheet": "Se inserta un patrón de pliegues después de la hoja plana, con su estado plegado calculado a partir de los pliegues, y los pasos siguientes se vuelven a plegar sobre él.",
+      "insertStep": "Se inserta un patrón de pliegues después del paso {{number}}, con su estado plegado calculado a partir de los pliegues, y los pasos siguientes se vuelven a plegar sobre él.",
       "sheet": "Toma el contorno del patrón como la hoja con la que empieza la secuencia: cualquier forma convexa de 3 a 8 lados. Sus pliegues no se importan; usa Importar CP para plegar a partir de ellos.",
       "sheetStartsOver_one": "La secuencia vuelve a empezar: se borra su {{count}} paso. Deshacer lo recupera.",
       "sheetStartsOver_many": "La secuencia vuelve a empezar: se borran sus {{count}} pasos. Deshacer los recupera.",
@@ -415,10 +416,6 @@
         "text": "El paso en pantalla no tiene estado plegado, así que no se puede añadir nada después. Ve a un paso que se pliegue.",
         "title": "Este paso no se pliega"
       },
-      "notAtTip": {
-        "text": "Solo un prepliegue puede insertarse a mitad de la secuencia. Ve al último paso para importar un patrón de pliegues.",
-        "title": "No estás en el último paso"
-      },
       "notFlat": {
         "text": "Plegado por sus montes y valles, el patrón no queda plano.",
         "title": "No se pliega en plano"
@@ -438,6 +435,10 @@
       "readOnly": {
         "text": "Creada con una versión más reciente de Ori Studio: esta secuencia se abre en modo de solo lectura.",
         "title": "Secuencia de solo lectura"
+      },
+      "severalPartWay": {
+        "text": "A mitad de la secuencia, los patrones de pliegues se insertan de uno en uno. Importa un solo archivo, o ve al último paso para importar varios.",
+        "title": "Aquí, un archivo cada vez"
       },
       "shapeMismatch": {
         "text": "La hoja del patrón no tiene la forma de la de esta secuencia. Impórtalo en una secuencia vacía.",

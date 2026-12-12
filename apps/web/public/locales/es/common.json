@@ -147,7 +147,6 @@
     "foldGoToStep": "Ve a un paso para exportarlo",
     "foldImportCp": "Importar CP...",
     "foldImportCpHint": "Añadir un paso que pliega el papel según un patrón de pliegues",
-    "foldImportNotAtTip": "Ve al último paso para importar: solo un prepliegue puede insertarse a mitad de la secuencia",
     "foldImportSampleHint": "Añadir un paso que pliega el papel según un patrón de ejemplo",
     "foldMountain": "Pliegue monte",
     "foldNoStartingFigure": "Pliega primero en plano el patrón en Editar",

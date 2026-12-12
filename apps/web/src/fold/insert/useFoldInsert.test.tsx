@@ -112,38 +112,30 @@ const until = (status: FoldInsertProgress['status']) =>
   );
 
 describe('useFoldInsert', () => {
-  it('says where a commit goes from the step on screen and the tool in hand: append, insert, or blocked with why (D7)', async () => {
+  it('says where a commit goes from the step on screen and the tool in hand: append, or insert whatever the tool (D8)', async () => {
     // At the path's tip a step is appended: nothing blocked, nothing to fold again.
     expect(binding).toMatchObject({
       placement: { placement: 'append' },
-      precrease: { placement: 'append' },
+      here: { placement: 'append' },
       blocked: null,
       total: 0,
       busy: false,
       insert: { status: 'idle' },
-      review: null,
+      ask: null,
+      asker: null,
     });
 
     await atFirstStep();
-    // The valley in hand cannot go in part way, and starts no branch: blocked, with the way to the tip.
-    expect(binding?.placement).toEqual({ placement: 'blocked', reason: 'not_insertable' });
-    expect(binding?.blocked).toMatchObject({ reason: 'not_insertable', kind: 'valley' });
-    expect(binding?.blocked?.toTip).toEqual(expect.any(Function));
-    // A precrease would go in before step 2; steps 2 and 3 fold again on top of it.
-    expect(binding?.precrease).toEqual({ placement: 'insert' });
+    // The valley in hand goes in before step 2, as a precrease does; steps 2 and 3 fold again on top of it.
+    expect(binding?.placement).toEqual({ placement: 'insert' });
+    expect(binding?.here).toEqual({ placement: 'insert' });
+    expect(binding?.blocked).toBeNull();
     expect(binding?.total).toBe(2);
     act(() => foldTools().selectTool('precrease'));
     expect(binding?.placement).toEqual({ placement: 'insert' });
     expect(binding?.blocked).toBeNull();
-
-    // Go to last step: the cursor onto the path's tip, where the valley can be made.
-    act(() => foldTools().selectTool('valley'));
-    act(() => binding!.blocked!.toTip!());
-    await act(() => settle());
-    const { activePath, cursor } = app.session!.store.getState();
-    expect(cursor).toBe(activePath.at(-1));
-    expect(binding?.placement).toEqual({ placement: 'append' });
-    expect(binding?.blocked).toBeNull();
+    act(() => foldTools().selectTool('rotate'));
+    expect(binding?.placement).toEqual({ placement: 'insert' });
   });
 
   it('is busy from the moment an insert starts, its progress idle while X lands, and Cancel stops it', async () => {
@@ -166,13 +158,21 @@ describe('useFoldInsert', () => {
     expect(steps().some((step) => step.op?.kind === 'precrease')).toBe(false);
   });
 
-  it('says what the review asks, numbered as the steps will be once it is written, and Insert anyway writes it', async () => {
+  it('says what a failed insert asks, numbered as the steps will be once it is written, and Insert anyway writes it (D8)', async () => {
     await atFirstStep();
     const inserting = startInsert();
-    await until('review');
-    expect(binding).toMatchObject({ busy: true, insert: { status: 'review', total: 2 } });
-    // Step 3 now, step 4 once X is step 2.
-    expect(binding?.review).toBe('Step 4 no longer folds with this crease.');
+    await until('failed');
+    expect(binding).toMatchObject({ busy: true, insert: { status: 'failed', total: 2 } });
+    // Steps 2 and 3 now, 3 and 4 once X is step 2.
+    expect(binding?.ask).toEqual({
+      code: 'insert_failed',
+      title: 'Insertion failed',
+      text:
+        'Step 4 no longer folds with this crease. ' +
+        'Replace deletes steps 3–4 and makes this crease the last step.',
+      anyway: 'Insert anyway',
+      commit: { answer: 'replace', label: 'Replace' },
+    });
 
     act(() => binding!.confirm());
     await act(async () => {
@@ -180,7 +180,28 @@ describe('useFoldInsert', () => {
       await settle();
     });
     await expect(inserting).resolves.toMatchObject({ status: 'inserted' });
-    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, review: null });
-    expect(steps().filter((step) => step.op?.kind === 'precrease')).toHaveLength(1);
+    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, ask: null });
+    expect(steps().map((step) => step.op?.kind)).toEqual([
+      'valley',
+      'precrease',
+      'valley',
+      'valley',
+    ]);
+  });
+
+  it('writes the crease in place of the later steps on Replace, the last step (D8)', async () => {
+    await atFirstStep();
+    const inserting = startInsert();
+    await until('failed');
+
+    act(() => binding!.replace());
+    await act(async () => {
+      await inserting;
+      await settle();
+    });
+    await expect(inserting).resolves.toMatchObject({ status: 'replaced' });
+    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, ask: null });
+    expect(steps().map((step) => step.op?.kind)).toEqual(['valley', 'precrease']);
+    expect(app.session!.store.getState().cursor).toBe(steps()[1]!.id);
   });
 });
