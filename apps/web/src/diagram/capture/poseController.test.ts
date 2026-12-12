@@ -45,6 +45,7 @@ import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { TURN_NONE, type Turn3d } from '../../paper3d/turn/turnGimbal';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { ringsBounds } from '../../layer-order/panes/layerPaneFigure';
+import { encodeSheetPoints } from '../../simulator/simulatorShape';
 import { stepsIn } from '../document/diagramSteps.fixtures';
 import type {
   DiagramCpRender,
@@ -502,6 +503,30 @@ describe('the Pose controller', () => {
     // Positions the simulator could not read: the step is saved without them.
     await controller.simulate(saved(40, { ...view, yaw: 1 }));
     expect((render(stepId) as DiagramCpSource).render).not.toHaveProperty('shape');
+    controller.dispose();
+  });
+
+  it('says what the hands left on each Simulated picture it saves: a pose over pins, or neither', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const pins = encodeSheetPoints([
+      [0.25, 0.5, 0],
+      [0.75, 0.5, 0],
+    ]);
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+    await controller.simulate(saved(40, view, positions('ss1:AAAAAA==')));
+    await controller.simulate(saved(40, view, { ...positions('ss1:AAAAAA=='), pins }));
+    await controller.simulate(saved(40, view, { ...positions('ss1:AACAPw=='), pins, posed: true }));
+    await controller.simulate(saved(40, view, { ...positions('ss1:AAAAAA=='), posed: true }));
+    // Never which faces, nor how many.
+    expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+      ['simulate', 'simulated', { hand: 'none' }],
+      ['simulate', 'simulated', { hand: 'pinned' }],
+      ['simulate', 'simulated', { hand: 'posed' }],
+      ['simulate', 'simulated', { hand: 'posed' }],
+    ]);
     controller.dispose();
   });
 

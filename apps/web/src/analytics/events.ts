@@ -490,6 +490,13 @@ export type DiagramPoseAction =
 export type DiagramPictureSide = 'front' | 'back';
 
 /**
+ * What the simulator's hands left on a Simulated step's saved shape, for
+ * `diagram picture posed`: a pose a pull left (whether or not faces are
+ * pinned too), pinned faces alone, or neither.
+ */
+export type DiagramPictureHand = 'none' | 'pinned' | 'posed';
+
+/**
  * How a step's turn was set on the Rotation slider, for `diagram picture
  * posed`'s `rotate_to`: on a stop the slider snapped to, elsewhere on the
  * slider (dragged, or stepped by a key), or an angle typed.
@@ -1253,6 +1260,8 @@ export type ContextMenuSurface =
   | 'simulator'
   | 'references'
   | 'diagram'
+  // A Simulated step's live view in Pose: the simulator's rows, on a Diagram step.
+  | 'diagram-pose'
   | 'fold';
 
 /**
@@ -2448,9 +2457,12 @@ export const FOLD_FAVORITE_COUNT_BUCKETS = [0, 3, 4, 10, 20] as const;
 export type SimulatorToolSelectSource =
   'rail' | 'picker' | 'shortcut' | 'context-menu' | 'escape' | 'tool-window';
 
-/** What ended a pose a pull left: the fold control, a restart, or Spring back from somewhere. */
+/**
+ * What ended a pose a pull left: the fold control, a restart, or Spring back
+ * from somewhere — Diagram Pose's bar (`pose-toolbar`) among them.
+ */
 export type SimulatorPoseReleaseSource =
-  'fold-control' | 'restart' | 'tool-window' | 'context-menu' | 'shortcut';
+  'fold-control' | 'restart' | 'tool-window' | 'context-menu' | 'shortcut' | 'pose-toolbar';
 
 /** Why a Pull press did not grip. */
 export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';
@@ -2461,8 +2473,8 @@ export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';
  */
 export const SIMULATOR_MOVED_CREASE_BUCKETS = [0, 1, 5, 20, 100, 500] as const;
 
-/** Where the simulator's pins were cleared from. */
-export type SimulatorPinsClearSource = 'tool-window' | 'context-menu' | 'shortcut';
+/** Where the simulator's pins were cleared from: `pose-toolbar` is Diagram Pose's bar. */
+export type SimulatorPinsClearSource = 'tool-window' | 'context-menu' | 'shortcut' | 'pose-toolbar';
 
 /** Where a simulator tool option was changed. */
 export type SimulatorToolOptionSource = 'tool-window' | 'context-menu' | 'shortcut';
