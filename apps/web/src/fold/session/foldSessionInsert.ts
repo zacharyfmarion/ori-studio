@@ -60,8 +60,9 @@ export interface FoldInsertUnderWay {
 
 /**
  * Why an insert failed (D8, D9): a step that folded no longer folds with X
- * in place (`broken`), or the refold could not keep the steps after X — a
- * later step the file would not keep as it now folds (`refused`).
+ * in place, or lands as the file would not keep it (`broken`); or the refold
+ * could not keep the steps after X — the write it ends with did not go in
+ * (`refused`).
  */
 export type FoldInsertFailureCause = 'broken' | 'refused';
 
@@ -109,10 +110,9 @@ export type FoldInsertNext =
  * folded again, each that no longer folds deleted with every step after it —
  * and fails where that deletes any step; otherwise it asks first only about
  * what the folder would see (`foldInsertNeedsReview`). Refused because the
- * file would not keep a later step as it now folds, Insert anyway makes X
- * the last step, every step after the step on screen deleted, where the file
- * keeps X so; it fails, and asks first. Refused for any other reason, it is
- * blocked.
+ * write the refold ended with did not go in, Insert anyway makes X the last
+ * step, every step after the step on screen deleted, where the file keeps X
+ * so; it fails, and asks first. Refused for any other reason, it is blocked.
  */
 export function foldInsertNext(
   document: FoldSequenceDocument,

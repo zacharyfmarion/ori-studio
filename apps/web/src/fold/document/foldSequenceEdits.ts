@@ -259,8 +259,7 @@ export function foldRepinKept(
 
 /**
  * Why an insert does not go ahead (`rebaseFoldSteps`): decided before anything
- * is folded, but for a re-pin the file would not keep ({@link foldRepinKept}),
- * found when its step is refolded.
+ * is folded, but for the write the refold ends with ({@link insertFoldStep}).
  */
 export type FoldInsertRefusalCode =
   'insert_not_insertable' | 'insert_target_moved' | 'insert_locked_later';

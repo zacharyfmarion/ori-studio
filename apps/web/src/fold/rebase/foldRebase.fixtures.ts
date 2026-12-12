@@ -38,6 +38,11 @@ import {
   type FoldStep,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
+import {
+  insertFoldStep,
+  type FoldInsertDraft,
+  type FoldStepRepin,
+} from '../document/foldSequenceEdits';
 import { readFoldSequences, type ReadFoldSequenceOptions } from '../document/foldSequenceFile';
 import { foldStepTree, subtreeIds } from '../document/foldStepTree';
 import {
@@ -642,19 +647,20 @@ const brokeAsRepeat = (replay: FoldNodeReplay<number> | undefined, id: string) =
  * {@link foldInsertMismatches} holds against what. Every step the walk
  * folded is still there, the ones Insert anyway deletes (D9) too — as they
  * were, re-pinned as the walk re-pinned them — so its word on each, a break
- * included, is checked against what the replay says.
+ * included, is checked against what the replay says; but for a step the file
+ * would not keep as it folded ({@link foldInsertKeptWrite}).
  */
 export interface FoldInsertReplayed {
   /** Asked again of a Repeat the replay names only `repeat_failed`. */
   engine: Pick<FoldEngineCalls, 'step' | 'release'>;
   /** The settled replay of the document before the insert. */
   old: FoldReplayProgress<number>;
-  /** The walk's word on each step under X, and the re-pins it wrote. */
+  /** The walk's word on each step `written` holds under X, and the re-pins it wrote. */
   walk: {
     nodes: ReadonlyMap<string, FoldRebaseNode<number>>;
     repins: ReadonlyMap<string, unknown>;
   };
-  /** The document with X in, every step kept (`deletes` none). */
+  /** The document with X in, every step kept as the walk folded it ({@link foldInsertKeptWrite}). */
   written: FoldSequenceDocument;
   /** The replay of `written` from scratch. */
   now: FoldReplayProgress<number>;
@@ -669,6 +675,38 @@ export function foldInsertDeleted(
 ): Set<string> {
   const tree = foldStepTree(document.steps);
   return new Set(deletes.flatMap((id) => [...subtreeIds(tree, id)]));
+}
+
+/**
+ * The write {@link foldInsertMismatches} holds the walk's word to, as
+ * `written`, and the word it holds: X in, X's id `id`, and every step the
+ * walk folded as it folded it, the ones Insert anyway deletes (D9) too. A
+ * step the file would not keep as it folded (`unkept`) no write holds so: it
+ * goes, with every step under it, and the walk's word on them with it. Null
+ * where the file does not take that write.
+ */
+export function foldInsertKeptWrite<S>(
+  document: FoldSequenceDocument,
+  walk: {
+    draft: FoldInsertDraft;
+    repins: ReadonlyMap<string, FoldStepRepin>;
+    nodes: ReadonlyMap<string, FoldRebaseNode<S>>;
+  },
+  id: string
+): { written: FoldSequenceDocument; nodes: ReadonlyMap<string, FoldRebaseNode<S>> } | null {
+  const unkept = [...walk.nodes.values()].filter((node) => node.unkept).map((node) => node.id);
+  const kept = insertFoldStep(
+    document,
+    walk.draft,
+    { repins: walk.repins, deletes: unkept },
+    () => id
+  );
+  if (!kept) return null;
+  const gone = foldInsertDeleted(document, unkept);
+  return {
+    written: kept.document,
+    nodes: new Map([...walk.nodes].filter(([step]) => !gone.has(step))),
+  };
 }
 
 /**

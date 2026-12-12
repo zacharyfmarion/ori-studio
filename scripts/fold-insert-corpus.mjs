@@ -5,9 +5,11 @@
  * of precreases, or a valley or a mountain fold (D8) is put in part way
  * along the path on screen, every step under it is folded again by
  * Insert's walk (`rebaseFoldSteps`), the document is written twice
- * (`insertFoldStep`) — every step kept, and as Insert anyway writes it, the
- * first step that no longer folds deleted with every step after it (D9) —
- * and each written document is replayed from scratch by the app's replayer,
+ * (`insertFoldStep`) — every step kept as the walk folded it, but one the
+ * file would not keep so (`foldInsertKeptWrite`), and as Insert anyway
+ * writes it, the first step that no longer folds deleted with every step
+ * after it (D9) — and each written document is replayed from scratch by the
+ * app's replayer,
  * as opening the file does. The walk says, before anything is written, what
  * the first replay will say of each step; a step where it was wrong is a
  * mismatch. In the second, a step that folded before the insert and is
@@ -73,7 +75,8 @@
  *
  * - `node`: a step under X. `file`, `sequence` (its id), `after`, `position`,
  *   `variant`, `step`; `op`, its kind; the walk's `outcome`, `before` (its
- *   status before the insert), `by`, `code`, `rebuilt` and `placed`;
+ *   status before the insert), `by`, `code`, `rebuilt`, `unkept` (the file
+ *   would not keep it as it folded) and `placed`;
  *   `relative`, the shadow's outcome, code and ms; `ms`, the walk's time on
  *   the step; `faces`, its state's face count (its old state's where it no
  *   longer lands); `reseat`, where the re-seat ran, the points it moved, the
@@ -163,6 +166,7 @@ export { RepeatFailure } from './apps/web/src/fold/repeat/repeatGeometry';
 export {
   foldInsertBridge,
   foldInsertDeleted,
+  foldInsertKeptWrite,
   foldInsertMismatches,
   foldInsertViolations,
   openedFoldSequences,
@@ -607,14 +611,10 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
   }
 
   const next = app.foldInsertNext(document, draft, result, X);
-  // Every step kept, as the walk folded it: its word on each, a break included, is held to the replay.
-  const kept = app.insertFoldStep(
-    document,
-    result.draft,
-    { repins: result.repins, deletes: [] },
-    () => X
-  );
-  const keptDocument = kept?.document ?? next.write.document;
+  // Every step kept, as the walk folded it: its word on each, a break included, is held to the
+  // replay — but for a step the file would not keep as it folded, which goes with its word.
+  const kept = app.foldInsertKeptWrite(document, result, X);
+  const keptDocument = kept?.written ?? next.write.document;
   // As Insert anyway writes it, whatever the session would ask first: as the session hands it to the store.
   const accepted = app.insertFoldStep(document, draft, next.write.later, () => X);
   const acceptedDocument = accepted?.document ?? next.write.document;
@@ -626,7 +626,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
     mismatches = app.foldInsertMismatches({
       engine: flat,
       old,
-      walk: result,
+      walk: { nodes: kept?.nodes ?? result.nodes, repins: result.repins },
       written: keptDocument,
       now,
       x: { id: X, fingerprint: landed.fingerprint },
@@ -843,6 +843,7 @@ function nodeRows(app, input) {
       ...(told.compare?.outcome === 'same' ? { by: told.compare.by } : {}),
       ...(node.code !== undefined ? { code: node.code } : {}),
       ...(node.rebuilt ? { rebuilt: true } : {}),
+      ...(node.unkept ? { unkept: true } : {}),
       placed: node.placed,
       ...(relative ? { relative } : {}),
       ms: round(told.ms ?? 0),

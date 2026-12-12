@@ -186,7 +186,10 @@ One edit, `insertFoldStep`:
     **Changed** before keeps its own.
   - A step that newly breaks is not written: Insert anyway deletes it with
     every step under it (D9). A step that was broken before is written, as
-    the refold re-seated it.
+    the refold re-seated it. A step the file would not keep as it now
+    folds is never re-pinned: one that lands so breaks there and is
+    deleted as any newly broken step, and one that was broken before is
+    written as it is stored (the D9 fix round).
   - **Unfold to step**: `source` := its parent's `fh1` and `fs1` and its
     target's `fs1`. The target keeps its id. The unfolded paper keeps the
     crease: seen in the spike for an insert before the target; for one
@@ -262,7 +265,8 @@ pose, the sides and each crease's angle.
 | Several steps at once part way | Show as individual steps and an Import CP of several files stay disabled part way, each saying why (D5). |
 | A later step no longer folds | The insert fails (D8): "Insertion failed", what broke, what Insert anyway deletes, and that undo brings it back. Cancel or Insert anyway, which deletes the first step that no longer folds with every step after it (D9). An insert never leaves a broken step: D8's Replace, and D3's Insert anyway that kept the steps broken, are gone. |
 | A step on another branch no longer folds | The insert fails as for one on the path (D9; D8 asked in the review): Insert anyway deletes that branch's first step that no longer folds with every step after it, and the ask says steps on other branches are deleted too. |
-| The refold cannot keep X there | The insert fails (D8): Cancel, or Insert anyway, which makes X the last step, deleting every step after the step on screen (D9). Where X cannot be written even as the last step, nothing is added. |
+| A later step lands as the file would not keep it | Its re-pin is never written (D9 fix round): it is broken there (`repin_not_kept`), so the insert fails, and Insert anyway deletes it with what follows, as any step that no longer folds. One that was broken before stays as it is stored. Until the fix round such a re-pin refused the whole walk, and Insert anyway made X the last step. |
+| The refold cannot keep X there | The write the refold ends with does not go in (`insert_not_insertable`; since the fix round only a re-pinned op that costs an Unfold to step its return could do it). The insert fails (D8): Cancel, or Insert anyway, which makes X the last step, deleting every step after the step on screen (D9). Where X cannot be written even as the last step, nothing is added. |
 | Insert anyway at a fork | A deleted step goes with every step under it, its own branches too; the other branches at the step on screen stay. Where the step after the step on screen goes, X is the last step, the cursor on it, and the next fold appends. One undo brings every step back, the path through the step after the step on screen; a fork among the deleted steps opens on its newest branch, as after undoing Delete step. |
 | Turn over, Import CP of one file | No window of their own: a failure or a review asks in one small dialog, with the window's words and buttons, the words its whole body (D9). |
 | A later Unfold to step | Re-recorded; keeps the crease. |
@@ -788,7 +792,7 @@ export function rebaseFoldSteps<S, G>(port: FoldRebasePort<S, G>, input: FoldReb
      - Otherwise call `port.compare({oldParent: P_old, old: N_old, newParent: P_new, now, inserted: carriedOut(N), parentPlaced: placed(P)})`.
    - **Expect.** N takes the new fs1 when N's old status was `ok` and N had an `expect`, whatever the comparison says (D9; until D9, only when it was `same`). Otherwise N keeps its own.
    - **Prediction.** `foldLanding(path(N), outcome, expect, N.id)`, or `foldUnlanded('broken', …)` with the dependency code. A broken node keeps its re-seated op.
-   - **Repin.** Record a repin when the op, choices or expect changed, and write it into `working`.
+   - **Repin.** Record a repin when the op, choices or expect changed, and write it into `working`. A repin the file would not keep as N folds (`foldRepinKept`) is never recorded: N stays as it is stored (`unkept`), and where it landed it is broken there instead (`repin_not_kept`), so no replay is handed its landing, the steps under it inherit the break, and Insert anyway deletes it where it folded before (D9). Until the D9 fix round such a repin refused the whole walk (`insert_not_insertable`), and Insert anyway then made X the last step.
    - **Cancel.** If `!current()` after any await, return `stopped` with `owned`.
    - **Errors.** If the port rejects, release `owned` through `port.release` and rethrow.
    - **Progress.** Call `onProgress` after each node.
@@ -815,7 +819,7 @@ An unfold-to that returns above X has a history that passes through X's state, s
 - `path.stopsAt`: the first cp-jump on the path after X, if it comes before any break.
 - `offPath`: the branches off the path that hold a newly broken step (`brokenBranches`), a step that differs (`differsBranches`), or a step that folded before and could not be checked (`uncheckedBranches`, D8). A branch is a child of a path step that is not on the path, together with its subtree.
 - **What Insert anyway deletes** (D9), beside the report: `deletes`, every step that newly broke, on the path or off it, none under another; the write deletes each with every step under it. `foldInsertDeletes` says it as the ask words it: the path's steps from the first that goes, the branches it deletes steps of, and how many steps in all.
-- **What follows the refold** (`foldInsertNext`): where Insert anyway deletes steps — any newly broken step, or, where the refold could not keep X (`insert_not_insertable`), every step after the step on screen, X made the last step — the insert fails and asks "Insertion failed" (D8, D9). Otherwise `foldInsertNeedsReview` decides: a difference, an unchecked step, the Import CP stop or a change on another branch opens the review, "Later steps change" (D3). A clean report writes straight away. Both asks are answered Cancel or Insert anyway.
+- **What follows the refold** (`foldInsertNext`): where Insert anyway deletes steps — any newly broken step, or, where the write the refold ends with did not go in (`insert_not_insertable`), every step after the step on screen, X made the last step — the insert fails and asks "Insertion failed" (D8, D9). Otherwise `foldInsertNeedsReview` decides: a difference, an unchecked step, the Import CP stop or a change on another branch opens the review, "Later steps change" (D3). A clean report writes straight away. Both asks are answered Cancel or Insert anyway.
 
 ### "Folds as it did" (lane B)
 
@@ -1267,7 +1271,7 @@ The `.wasm.test.ts` files follow the idiom of `fold/repeat/repeatBehind.wasm.tes
 - milliseconds per node, against face count;
 - since D9, for each kind of X, how many steps Insert anyway would delete per failed insert, bucketed as `deleted_bucket` is.
 
-**The mismatch check.** After each insert, the script writes the document with `insertFoldStep` and replays it from scratch with `createFoldReplayer`. A mismatch is a step whose replayed status differs from the walk's prediction. There must be none. Since D9 this write keeps every step, newly broken ones included, so the walk's prediction is checked for each of them.
+**The mismatch check.** After each insert, the script writes the document with `insertFoldStep` and replays it from scratch with `createFoldReplayer`. A mismatch is a step whose replayed status differs from the walk's prediction. There must be none. Since D9 this write keeps every step, newly broken ones included, so the walk's prediction is checked for each of them; but for a step the file would not keep as the walk folded it (`unkept`), which no write can hold so: it goes from this write with every step under it, and the walk's word on them is not checked (`foldInsertKeptWrite`).
 
 **The D9 check.** For every insert, the ones that end in the review or "Insertion failed" above all, the script also writes the document as Insert anyway writes it (the walk's own write, which must equal `insertFoldStep` with the walk's deletes; for a refused walk, X made the last step) and replays it fresh, as opening the file does. A clean insert writes the same document both ways, so one replay answers for both. A D9 violation is a step that was OK before the insert and is now Changed or Broken (`not_ok`), or a step Insert anyway deleted that is still there (`kept`). There must be none; the summary counts them beside the mismatches, and a violation fails the run.
 
@@ -1460,5 +1464,11 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       branch move from review to failed, every other count unchanged
 - [x] L (H): D9 in this plan; D3, D8, the Interaction, Edge cases and the
       report updated
+- [x] L fix 1: a re-pin the file would not keep no longer refuses the
+      walk: a step that lands so breaks there (`repin_not_kept`) and is
+      deleted as any newly broken step, one that no longer folds is
+      deleted without it, and one broken before stays as it is stored; the
+      corpus check and the wasm test leave such a step out of the write
+      they hold the walk to (`foldInsertKeptWrite`); unit and session tests
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only

@@ -691,19 +691,20 @@ Fold sequence it puts a precrease in after the sheet and after the steps a
 third and two thirds along the path the project saved, along several lines as
 the Precrease tool builds them (after a folded step, each through every layer
 and on the top flap, the tool's default); lets the walk fold every step under
-it again; writes the document twice — every step kept, and as Insert anyway
-writes it, the first step that no longer folds deleted with every step after
-it (D9) — and replays each from scratch. A step the first replay sees
-otherwise than the walk predicted is a mismatch; a step that folded before
-and is Changed or Broken in the second, or a deleted step still there, is a
-D9 violation; and an insert that leaves a state held, or lets go of one it
-did not land, leaks: there must be none of the three. Beside that it counts
-how each step came out and by which comparison, Repeat's relative test run in
-shadow against the walk's absolute one, what became of each Repeat (recorded,
-rebuilt, refused), the walk's time per step by face count, and how the
-session would end each insert and how many steps Insert anyway would delete,
-by the kind of step put in. Run it on the fixtures and the external Fold
-corpus, read in place:
+it again; writes the document twice — every step kept as the walk folded it
+(but one the file would not keep so, which goes with the steps under it),
+and as Insert anyway writes it, the first step that no longer folds deleted
+with every step after it (D9) — and replays each from scratch. A step the
+first replay sees otherwise than the walk predicted is a mismatch; a step
+that folded before and is Changed or Broken in the second, or a deleted step
+still there, is a D9 violation; and an insert that leaves a state held, or
+lets go of one it did not land, leaks: there must be none of the three.
+Beside that it counts how each step came out and by which comparison,
+Repeat's relative test run in shadow against the walk's absolute one, what
+became of each Repeat (recorded, rebuilt, refused), the walk's time per step
+by face count, and how the session would end each insert and how many steps
+Insert anyway would delete, by the kind of step put in. Run it on the
+fixtures and the external Fold corpus, read in place:
 
 ```sh
 export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"   # Node 22, as CI

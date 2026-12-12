@@ -27,6 +27,7 @@ import {
   foldInsertBridge,
   foldInsertCase,
   foldInsertDeleted,
+  foldInsertKeptWrite,
   foldInsertMismatches,
   foldInsertViolations,
   openedFoldFixture,
@@ -113,7 +114,7 @@ async function placedPrecrease(
 
 interface Inserted {
   nodes: ReadonlyMap<string, FoldRebaseNode<number>>;
-  /** The document with X in, every step kept as the walk folded it: the ones Insert anyway deletes too. */
+  /** The document with X in, every step kept as the walk folded it, the ones Insert anyway deletes too ({@link foldInsertKeptWrite}). */
   written: FoldSequenceDocument;
   /** Its replay from scratch. */
   now: FoldReplayProgress<number>;
@@ -159,12 +160,7 @@ async function insert(
     current: () => true,
   });
   if (result.status !== 'done') throw new Error(`the walk ended ${JSON.stringify(result)}`);
-  const kept = insertFoldStep(
-    document,
-    result.draft,
-    { repins: result.repins, deletes: [] },
-    () => X
-  );
+  const kept = foldInsertKeptWrite(document, result, X);
   if (!kept) throw new Error('the write was refused');
   const later = { repins: result.repins, deletes: result.deletes };
   const accepted = insertFoldStep(document, result.draft, later, () => X);
@@ -181,12 +177,12 @@ async function insert(
     if (!now?.done) throw new Error('the replay of the written document did not finish');
     return now;
   };
-  const now = await replay(kept.document, 2);
+  const now = await replay(kept.written, 2);
   const mismatches = foldInsertMismatches({
     engine: e.flat,
     old,
-    walk: result,
-    written: kept.document,
+    walk: { nodes: kept.nodes, repins: result.repins },
+    written: kept.written,
     now,
     x: { id: X, fingerprint: landed.fingerprint },
   }).map((mismatch) => mismatch.text);
@@ -204,7 +200,7 @@ async function insert(
   port.release(landed.state);
   return {
     nodes: result.nodes,
-    written: kept.document,
+    written: kept.written,
     now,
     mismatches,
     accepted: { deletes: result.deletes, written: accepted.document, now: acceptedNow },

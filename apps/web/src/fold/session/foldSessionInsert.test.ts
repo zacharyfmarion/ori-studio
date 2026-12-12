@@ -99,8 +99,8 @@ const BREAKS_C: FakeFoldEngineOptions['refuse'] = (op, parent) =>
 /**
  * sheet → a → b → c, c as a tool might have handed it over, with a key the
  * file does not write: pinned at its state, it is re-pinned on top of X, and
- * that re-pin the file would not keep — the refold cannot write the steps
- * after X.
+ * that re-pin the file would not keep. c lands, but no write can hold it as
+ * it landed: it no longer folds (D9).
  */
 function unkeptC(): FoldSequenceDocument {
   const unkept = { ...valleyAt(0.75), closure: 'refuse' } as unknown as FoldOp;
@@ -822,7 +822,7 @@ describe('insertStep: a failed insert (D8, D9)', () => {
     { x: 'the preview’s', previewed: true },
     { x: 'its own', previewed: false },
   ])(
-    'fails when the refold finds a step it cannot write, Insert anyway to make X the last step, and gives back $x X on Cancel',
+    'fails when the refold finds a step it cannot write as it now folds, Insert anyway to delete it, and gives back $x X on Cancel (D9)',
     async ({ previewed }) => {
       const t = setup({ document: unkeptC() });
       t.session.retain();
@@ -832,21 +832,19 @@ describe('insertStep: a failed insert (D8, D9)', () => {
       if (preview && preview.status !== 'landed') throw new Error(preview.status);
       await settle();
       const live = t.engine().live();
-      const published: string[][] = [];
-      t.session.store.subscribe(({ insert }) => {
-        if (insert.status !== 'idle') published.push([...insert.nodes.keys()]);
-      });
 
       const inserting = t.session.insertStep(CREASE);
       await until(t.session, 'failed');
       expect(t.snapshot().insert).toMatchObject({
         status: 'failed',
-        report: null,
-        // Insert anyway deletes every step after the one on screen.
-        failure: { cause: 'refused', deletes: { path: ['b', 'c'], branches: 0, count: 2 } },
+        report: { path: { broken: { id: 'c', code: 'repin_not_kept' } } },
+        // Insert anyway deletes c alone, as any step that no longer folds: b stays.
+        failure: { cause: 'broken', deletes: { path: ['c'], branches: 0, count: 1 } },
       });
-      // b was shown refolded before c was reached; the walk let go of it, and the failure shows none.
-      expect(published.slice(-2)).toEqual([['b'], []]);
+      const failed = t.snapshot().insert;
+      if (failed.status !== 'failed') throw new Error(failed.status);
+      // c is shown broken, its landing shown nowhere.
+      expect(failed.nodes.get('c')).toMatchObject({ outcome: 'broken', replay: { state: null } });
       expect(t.session.cancelInsert()).toBe(true);
       await expect(inserting).resolves.toEqual({
         status: 'cancelled',
@@ -871,7 +869,7 @@ describe('insertStep: a failed insert (D8, D9)', () => {
     }
   );
 
-  it('makes X the last step on confirmInsert where the refold could not write the steps after it: the cursor on X, folded once (D9)', async () => {
+  it('deletes on confirmInsert a step the refold could not write as it now folds, keeping the step before it: the cursor on X, folded once (D9)', async () => {
     const t = setup({ document: unkeptC() });
     t.session.retain();
     await settle();
@@ -886,37 +884,40 @@ describe('insertStep: a failed insert (D8, D9)', () => {
     const outcome = await inserting;
     if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
     const xPrint = fakeFoldFingerprint([SHEET, 'valley@0.5', 'precrease']);
-    expect(outcome).toMatchObject({ fingerprint: xPrint, report: null });
+    expect(outcome).toMatchObject({
+      fingerprint: xPrint,
+      report: { path: { broken: { id: 'c', code: 'repin_not_kept' } } },
+    });
     expect(t.session.confirmInsert()).toBe(false);
+    // Nothing the file would not keep is written: c goes, and b folds from X as it did.
     expect(t.source.inserts).toEqual([
       {
         draft: { after: 'a', before: 'b', op: CREASE, expect: xPrint },
-        later: { repins: new Map(), deletes: ['b'] },
+        later: { repins: new Map(), deletes: ['c'] },
         id: outcome.stepId,
       },
     ]);
-    // b and c are gone; X is the last step, the cursor on it, shown at once at the state it landed.
     const shown = t.snapshot();
     expect(shown.sequence?.steps.map((node) => [node.id, node.parent])).toEqual([
       ['a', null],
       [outcome.stepId, 'a'],
+      ['b', outcome.stepId],
     ]);
-    expect([shown.cursor, shown.activePath]).toEqual([outcome.stepId, ['a', outcome.stepId]]);
+    expect([shown.cursor, shown.activePath]).toEqual([outcome.stepId, ['a', outcome.stepId, 'b']]);
     expect(shown.insert).toEqual({ status: 'idle' });
     expect(shown.nodes.get(outcome.stepId)?.state).toEqual(preview.state);
-    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok' });
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok' });
 
     await settle();
-    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok' });
-    // X landed once, for the preview: nothing was folded again to show it.
+    expect(t.statuses()).toEqual({ a: 'ok', [outcome.stepId]: 'ok', b: 'ok' });
+    // Nothing was folded again to show it.
     expect(steps(t.engine())).toHaveLength(folded);
-    // Nothing the refold landed is left: only X holds the crease.
+    // c's landing, which no write holds, is let go of; X's and b's are shown.
     expect(liveTrails(t.engine()).filter((trail) => trail.includes('precrease'))).toEqual([
       [SHEET, 'valley@0.5', 'precrease'],
+      [SHEET, 'valley@0.5', 'precrease', 'valley@0.25'],
     ]);
     for (const engine of t.engines()) expect(t.strays(engine)).toEqual([]);
-    // The next step is appended after X, at the path's tip.
-    expect((await t.session.commitStep(valleyAt(0.9))).status).toBe('committed');
   });
 
   it('writes nothing, and lets every state go, when Insert anyway finds the document moved on', async () => {
@@ -1337,7 +1338,12 @@ describe('insertStep over the Fold slice', () => {
       document: straight,
       kept: ['b'],
     },
-    { what: 'X made the last step', engine: {}, document: unkeptC, kept: [] },
+    {
+      what: 'the step the file would not keep as it now folds deleted',
+      engine: {},
+      document: unkeptC,
+      kept: ['b'],
+    },
   ])(
     'writes Insert anyway as one undo step, Insert step, $what, the cursor on X; undone the steps come back, redone they go (D9)',
     async ({ engine, document: made, kept }) => {
