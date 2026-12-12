@@ -101,9 +101,11 @@ them, and the later steps would fold something else without saying so.
 
 **Since D8 (2026-12-11) any one step is tried.** The refold says what the
 later steps make of it, as it always did for a precrease: where they fold as
-they did, or the folder keeps what changed, X goes in; where a step on the
-path no longer folds, the insert fails, and **Replace** makes X the last step
-in place of the steps after it.
+they did, or the folder keeps what changed, X goes in, and every later step
+that was OK takes how it folds now (D9). Where a step no longer folds, the
+insert fails, and **Insert anyway** deletes the first step that no longer
+folds with every step after it: an insert never leaves a broken step (D9,
+which replaced D8's Replace).
 
 ### Interaction
 
@@ -124,13 +126,9 @@ in place of the steps after it.
    - Show as individual steps, which adds a step per entry, and an Import
      CP of several files stay disabled part way, each saying why (D5: one
      step at a time).
-   - The Step pane says what a step committed here does: "You are at step 2
-     of 21: this crease goes in as step 3, and the 19 steps after it fold
-     again on top of it." A fold's reads "this fold", a Repeat's "these
-     creases", any other step's "this step". With no tool in hand: "You are
-     at step 2 of 21: a step made here goes in before the next one, and the
-     steps after it fold again on top of it." A step that no longer folds,
-     or one after it, has no paper to fold, so the pane says only that.
+   - The Step pane says nothing of where a step goes (D9): its "You are at
+     step 2 of 21: …" sentence pushed the pane's content down to say what
+     the strip's Insert tag already shows. Everything else it shows stays.
    - Where nothing can go in (a step from a newer build below, a read-only
      sequence), every step is blocked, and the window says which.
 3. **Precrease** (or Enter, or Repeat's commit): the new step is the one
@@ -147,34 +145,32 @@ in place of the steps after it.
 4. Every later step folds as it did, plus the crease: the sequence is written
    as one undo entry, "Insert step", and that is all. No message.
 5. Otherwise, the window says so in its refusal slot (warning, not danger),
-   once, after the refold, and the footer below it reads **Cancel** |
-   **Insert anyway**:
-   - "Step 14 no longer folds with this crease. The 8 steps after it can't be
-     shown.";
-   - "Steps 9 and 10 fold differently with this crease.";
-   - "The crease stops at step 30, which imports a crease pattern.";
-   - "Steps on 2 other branches change too."
+   once, after the refold: a title, and below it what happened. The footer
+   reads **Cancel** | **Insert anyway**, the only answers (D9).
+   - "Later steps change", where every later step still folds (D3):
+     "Steps 9 and 10 fold differently with this crease."; "The crease stops
+     at step 30, which imports a crease pattern."; "Steps on 2 other
+     branches change too."
+   - "Insertion failed", where a step no longer folds (D8), with what
+     Insert anyway deletes and that undo brings it back (D9): "Step 14 no
+     longer folds with this crease. Insert anyway deletes steps 14–22. Undo
+     brings them back." A break on another branch fails the insert too:
+     "… Steps on 2 other branches are deleted too." Where the refold could
+     not keep X at all: "The later steps can’t be kept with this crease in
+     place. Insert anyway deletes steps 3–22 and makes this crease the last
+     step. Undo brings them back."
 
-   Insert anyway takes a click (Enter does nothing here) and keeps those
-   steps as they are (broken, or **Changed**) for the author to fix (D3).
-   Cancel goes back to the preview.
-
-   Since D8, a step on the path that no longer folds **fails the insert**
-   instead, wherever Replace can write X. The notice's heading reads
-   "Insertion failed" (a review's reads "Later steps change", in the window
-   as in the dialog), and below the line that says what broke, one sentence
-   says what Replace deletes:
-   "Step 4 no longer folds with this crease. Replace deletes steps 3–4 and
-   makes this crease the last step." The footer reads **Cancel** |
-   **Replace**, and **Insert anyway** is the notice's own action. Where the
-   refold could not keep X at all, the notice says "The later steps can’t
-   be kept with this fold in place.", with Replace and Cancel only. The
-   words name what was tried: this crease, this fold, these creases, or
-   this step. Turn over and an Import CP of one file, which have no window,
-   ask the same in one small dialog.
-6. Undo takes the whole insert back, at once: the old states are still
-   cached. A Replace is one undo step too, "Replace steps": undo brings
-   the deleted steps back, the reader on the branch it was on.
+   The words name what was tried: this crease, this fold, these creases, or
+   this step. Insert anyway takes a click (Enter does nothing here). It
+   writes X; every later step that was OK and still folds takes how it
+   folds now, so none shows **Changed**, now or once the file is saved and
+   opened again; and the first step that no longer folds goes, with every
+   step after it, on the path and on any branch (D9). Cancel goes back to
+   the preview. Turn over and an Import CP of one file, which have no
+   window, ask the same in one small dialog, its words the dialog's own
+   body rather than a notice inside it.
+6. Undo takes the whole insert back, at once, the steps Insert anyway
+   deleted included: the old states are still cached.
 
 ### What Insert writes
 
@@ -183,10 +179,14 @@ One edit, `insertFoldStep`:
 - **X**: parent B, its op, choices and `expect`, as any commit.
 - **C**: its parent becomes X.
 - For every step that folds from X, from the refold:
-  - `expect` := its new `fs1` when it folds as it did; kept when it folds
-    differently, so the step shows **Changed** until it is fixed — the
-    existing words fit: "This step folds differently than when it was saved.
-    Check its inputs and the steps above it."
+  - `expect` := its new `fs1` for a step that was OK, whether it folds as it
+    did, differently, or could not be checked: once the insert is written,
+    that is the step (D9). Until D9 one that folded differently kept its
+    `expect` and showed **Changed** until it was fixed. A step that was
+    **Changed** before keeps its own.
+  - A step that newly breaks is not written: Insert anyway deletes it with
+    every step under it (D9). A step that was broken before is written, as
+    the refold re-seated it.
   - **Unfold to step**: `source` := its parent's `fh1` and `fs1` and its
     target's `fs1`. The target keeps its id. The unfolded paper keeps the
     crease: seen in the spike for an insert before the target; for one
@@ -260,19 +260,20 @@ pose, the sides and each crease's angle.
 | Branches further down | Everything under C moves and refolds, every branch; problems are counted by branch. |
 | Not a precrease | Tried, as a precrease is (D8): any fold, a Repeat of any range, Turn over, Rotate, Collapse, Adjust order, Unfold to step, an Import CP of one file. Until D7 it started a branch; from D7 until D8 it was blocked, with why and Go to last step. |
 | Several steps at once part way | Show as individual steps and an Import CP of several files stay disabled part way, each saying why (D5). |
-| A later step on the path no longer folds | The insert fails (D8): "Insertion failed", what broke, and what Replace deletes. Replace, Insert anyway (D3's, the steps kept broken) or Cancel. Where Replace could not write X, the review asks instead, as before D8. |
-| The refold cannot keep X there | The insert fails (D8), with Replace and Cancel only: nothing was folded again to keep. Where Replace could not write X either, nothing is added, as before D8. |
-| Replace at a fork | The step after the step on screen goes with every step under it, its own branches too; the step on screen's other branches stay. X is the last step, the cursor on it; the next fold appends. Undo brings every step back, the reader on the branch it was on. |
-| Turn over, Import CP of one file | No window of their own: a failure or a review asks in one small dialog, with the window's words and buttons. |
+| A later step no longer folds | The insert fails (D8): "Insertion failed", what broke, what Insert anyway deletes, and that undo brings it back. Cancel or Insert anyway, which deletes the first step that no longer folds with every step after it (D9). An insert never leaves a broken step: D8's Replace, and D3's Insert anyway that kept the steps broken, are gone. |
+| A step on another branch no longer folds | The insert fails as for one on the path (D9; D8 asked in the review): Insert anyway deletes that branch's first step that no longer folds with every step after it, and the ask says steps on other branches are deleted too. |
+| The refold cannot keep X there | The insert fails (D8): Cancel, or Insert anyway, which makes X the last step, deleting every step after the step on screen (D9). Where X cannot be written even as the last step, nothing is added. |
+| Insert anyway at a fork | A deleted step goes with every step under it, its own branches too; the other branches at the step on screen stay. Where the step after the step on screen goes, X is the last step, the cursor on it, and the next fold appends. One undo brings every step back, the path through the step after the step on screen; a fork among the deleted steps opens on its newest branch, as after undoing Delete step. |
+| Turn over, Import CP of one file | No window of their own: a failure or a review asks in one small dialog, with the window's words and buttons, the words its whole body (D9). |
 | A later Unfold to step | Re-recorded; keeps the crease. |
-| A later Repeat | Re-recorded; rebuilt from its source when its range holds X (D4). If the mirror of the new crease is refused (on the axis, or already there), the Repeat breaks and is reported. |
+| A later Repeat | Re-recorded; rebuilt from its source when its range holds X (D4). If the mirror of the new crease is refused (on the axis, or already there), the Repeat breaks: the insert fails, and Insert anyway deletes it with what follows (D9). |
 | A later Import CP | The import replaces the paper, so the crease stops there; steps after it are unchanged. Reported once: "The crease stops at step 30, which imports a crease pattern." |
 | A later Collapse | It rebuilds its pattern from its parent each replay, so it takes the crease and leaves it flat (it names only the creases it changes). Its stored order is re-recorded on the faces the crease cuts. The most fragile op in the spike: a Collapse can land with the whole model turned over, because the face that stays still is now on other paper; that is reported as folding differently. |
 | A later step's line within snapping distance of the crease | It may now snap onto the crease and fold slightly differently: reported as folding differently. |
-| A later step's choice no longer resolves to one result | Broken, reported. Flat creases only add forced orders, so this should be rare. |
+| A later step's choice no longer resolves to one result | Broken: the insert fails, and Insert anyway deletes it with what follows (D9). Flat creases only add forced orders, so this should be rare. |
 | A later reverse fold or crimp whose raised paper the crease cuts | Its stored opening is chosen again among those the engine offers on the new parent: the one that raises the pieces of the same faces that still move ("Re-seating a stored opening"). With no one such opening, or none the engine finds again, its witnesses are re-seated as before: one on the crease moves into the larger part of its face. The step folds, or breaks, as it did without this choice. |
-| The crease splits a face past the face cap (4,096) | That step is refused (`too_many_faces`), reported as broken. |
-| A locked step (newer build) under C | Nothing can go in there: every step is blocked, and the window says why (D7; D8 keeps it). Its pins cannot be re-recorded, and Replace is not offered. |
+| The crease splits a face past the face cap (4,096) | That step is refused (`too_many_faces`): broken, so the insert fails, and Insert anyway deletes it with what follows (D9). |
+| A locked step (newer build) under C | Nothing can go in there: every step is blocked, and the window says why (D7; D8 and D9 keep it). Its pins cannot be re-recorded, nor can it be deleted. |
 | Read-only sequence | No insert, as no other edit. |
 | Step on screen broken or still replaying | Blocked, as adding any step is. |
 | Edit during the refold | The refold stops; nothing is written. |
@@ -296,6 +297,9 @@ Answered by Zach, 2026-12-09:
   and "folds as it did" are written for any op.
 - **D3. When a later step breaks or folds differently.** Ask once, after the
   refold: Cancel or Insert anyway (the recommendation; not contradicted).
+  Insert anyway kept those steps as they were, broken or **Changed**, until
+  D9: since then a step that folds differently takes how it folds now, and
+  one that no longer folds is deleted with every step after it.
 - **D4. A Repeat whose range now holds the new step.** It repeats the new
   step too ("repeat should work how you would expect").
 - **D5. Several steps at once.** One inserted step at a time. No "Bring steps
@@ -364,27 +368,78 @@ Answered by Zach, 2026-12-11:
     precreases went in.
   - Where a step on the path no longer folds, or the refold cannot keep X
     there (`insert_not_insertable`), **the insert fails**: the window is
-    titled "Insertion failed", says what broke in words for the step tried
-    and, in one sentence, what Replace deletes; its footer reads **Cancel** |
-    **Replace**. Where the refold ran, **Insert anyway** stays, as the
-    notice's own action, and keeps the broken steps as D3 kept them. A verb
-    with no window of its own — Turn over, Import CP of one file — asks in
-    one small dialog with the same words.
-  - **Replace** deletes the step after the step on screen with every step
-    under it, its branches included, as Delete step deletes it, and writes
-    X there as the last step of its path: one undo step, "Replace steps".
-    Other branches at the step on screen stay. X lands as it folded, the
-    cursor moves onto it, and the next fold appends. Undo brings every step
-    back with the reader on the branch it was on; redo lands on X. The same
-    guards as an insert's write hold: a document that moved on meanwhile
-    writes nothing.
-  - A failure the refold cannot answer with Replace (the step on screen
-    moved on, or Replace could not write X either) adds nothing, as a
-    blocked insert did; a broken step where Replace could not write X is
-    asked about in the review.
+    titled "Insertion failed" and says what broke in words for the step
+    tried. A verb with no window of its own — Turn over, Import CP of one
+    file — asks in one small dialog with the same words.
+  - As D8 built it, the footer read **Cancel** | **Replace**, and **Insert
+    anyway** stayed as the notice's own action, keeping the broken steps as
+    D3 kept them. **Replace** deleted the step after the step on screen with
+    every step under it, as Delete step deletes it, and wrote X there as the
+    last step: one undo step, "Replace steps". A broken step where Replace
+    could not write X was asked about in the review. **Replaced by D9
+    (2026-12-11):** one Insert anyway in Replace's place, which deletes only
+    from the first step that no longer folds, and makes X the last step only
+    where the refold could not keep it; Replace, "Replace steps" and the
+    notice's own Insert anyway are gone, and a broken step always fails the
+    insert.
+  - A failure Insert anyway cannot answer (the step on screen moved on, or
+    X cannot be written even as the last step) adds nothing, as a blocked
+    insert did.
   - What happens once the refold ends is one pure function,
     `foldInsertNext` (`fold/session/foldSessionInsert.ts`), which the
     session and the corpus check both ask.
+
+Answered by Zach, 2026-12-11 (QA round 3):
+
+- **D9. Insert anyway is the new state, and an insert never leaves a broken
+  step.**
+  - "this part feels wrong...like once we "insert anyway", thats just the
+    new state, i wouldb't expect that to persist beyond saving and
+    re-opening."
+  - "Also this wording "You are at step 3 of 4..." feels unnecessary and is
+    going to push a bunch of content down, please remove it"
+  - "I like the dialog version but the design is wierd - it shouldn't be
+    nested since its the only content, and the "Insert anyway" button
+    should just take the place of the "Replace button" instead of being a
+    separate button (they would do the same thing right?). Also I would't
+    want "broken" state...i would just expect all steps after the first
+    broken step to be deleted (but avaialble to come back after an undo).
+    So no need for the "delete this step and what follows thing""
+
+  What follows from them:
+
+  - **The new state.** Once the insert is written, every later step that
+    was OK and still folds takes how it folds now: the walk records its new
+    `fs1` whether it folds as it did, differently, or could not be checked.
+    It shows OK after the insert, and after the file is saved and opened
+    again. A step that was **Changed** before keeps its own `expect`, and
+    Cancel still writes nothing.
+  - **No broken steps.** Insert anyway deletes the first step that no
+    longer folds with every step after it — on the path, and on any branch
+    where a step newly breaks — in the insert's one undo step, "Insert
+    step"; undo brings them back. Where the refold could not keep X at all,
+    it makes X the last step, deleting every step after the step on screen.
+    So an insert that would delete a step fails ("Insertion failed"),
+    whatever broke and wherever; a break only on another branch, which D8
+    asked about in the review, fails too.
+  - **One answer.** Insert anyway takes Replace's place: Cancel | Insert
+    anyway are the only answers, in the window and in the dialog, for a
+    failure as for a review. The ask says what broke, what Insert anyway
+    deletes, and that undo brings it back: "Step 7 no longer folds with this
+    fold. Insert anyway deletes steps 7–8. Undo brings them back." In the
+    dialog those sentences are its own body, not a notice nested in it.
+  - **No placement sentence.** The Step pane's "You are at step N of M: …"
+    notice goes, whatever is being folded, with its words in every locale.
+    Everything else the pane shows stays.
+  - **Kept.** The broken-step notice and "Delete this step and what
+    follows" stay as they are: they predate Fold Insert and serve steps
+    that break other ways, such as an older file or too many faces. After
+    D9 an insert never produces one. Everything else D8 does stays.
+  - **Analytics.** `fold insert ended` drops the outcome `replaced` and
+    adds `deleted_bucket`, how many steps Insert anyway deleted, sent only
+    where it deleted some; `fold step added`'s `placement` drops `replace`.
+    Neither D8 value shipped, so `docs/analytics.md` describes the current
+    values only.
 
 ## Affected Areas
 
@@ -420,6 +475,18 @@ Answered by Zach, 2026-12-11:
   insert asks, `foldInsertAsk.ts`, the window's Replace); the shared dialog
   `components/fold/insert/FoldInsertDialog.tsx`; every verb's add through
   `addFoldStep`; `analytics/`; `scripts/fold-insert-corpus.mjs` (real folds).
+- D9 (lane L): `fold/document/foldRebase.ts` (every OK step takes its new
+  `fs1`; the done walk's `deletes` and its Insert-anyway write);
+  `fold/document/foldSequenceEdits.ts` (`insertFoldStep` deletes,
+  `foldInsertDeletes`; `replaceFoldSteps` and `foldReplaceDeletes` gone);
+  `fold/document/foldReaderState.ts` (comments only: undoing an insert that
+  deleted the step after the step on screen keeps the branch, as undoing a
+  Replace did); `fold/session/foldSessionInsert.ts`,
+  `foldSession.ts`, the store's `insertFoldStep` (one write; `replaceInsert`
+  and "Replace steps" gone); `fold/insert/` (the ask's words, Cancel | Insert
+  anyway); `components/fold/insert/FoldInsertDialog.tsx` (its own body); the
+  Step pane (`useFoldStepPane.ts`, `FoldStepPane.tsx`, no placement notice);
+  `analytics/`, `docs/analytics.md`; the corpus check and its README.
 
 ## Implementation
 
@@ -479,8 +546,12 @@ rule: go with the recommendations unless a large fork):
 - A rebuilt Repeat (D4) that asks for a choice takes the one candidate that
   folds as the saved entry did; none or several breaks it (`repeat_choice`).
 - `expect` is recorded again only for a step judged the same that was OK and
-  had one. Changed, differing and unchecked steps keep theirs.
-- A broken step is written with its re-seated op.
+  had one. Changed, differing and unchecked steps keep theirs. Since D9 a
+  step that was OK and had one takes its new `fs1` whatever the comparison
+  said, differing and unchecked ones too; a Changed step still keeps its own.
+- A broken step is written with its re-seated op. Since D9 only one that was
+  broken before the insert is written at all: Insert anyway deletes a newly
+  broken one with everything under it.
 - X goes at C's index in `document.steps`, so sibling order, "Branch n of m"
   and the newest-child fallback stay as they were.
 - The insert waits for the running replay to settle, so it compares against
@@ -715,7 +786,7 @@ export function rebaseFoldSteps<S, G>(port: FoldRebasePort<S, G>, input: FoldReb
    - **Compare**, once N has landed:
      - If N had no state before, the outcome is `unchecked`.
      - Otherwise call `port.compare({oldParent: P_old, old: N_old, newParent: P_new, now, inserted: carriedOut(N), parentPlaced: placed(P)})`.
-   - **Expect.** N takes the new fs1 only when the comparison is `same`, N's old status was `ok`, and N had an `expect`. Otherwise N keeps its own.
+   - **Expect.** N takes the new fs1 when N's old status was `ok` and N had an `expect`, whatever the comparison says (D9; until D9, only when it was `same`). Otherwise N keeps its own.
    - **Prediction.** `foldLanding(path(N), outcome, expect, N.id)`, or `foldUnlanded('broken', …)` with the dependency code. A broken node keeps its re-seated op.
    - **Repin.** Record a repin when the op, choices or expect changed, and write it into `working`.
    - **Cancel.** If `!current()` after any await, return `stopped` with `owned`.
@@ -738,12 +809,13 @@ An unfold-to that returns above X has a history that passes through X's state, s
 
 **The report:**
 
-- `path.broken`: the first path step after X that newly broke (its old status was `ok` or `changed`), with the number of path steps after it. A step that was already broken before the insert is not reported.
+- `path.broken`: the first path step after X that newly broke (its old status was `ok` or `changed`), and its code. A step that was already broken before the insert is not reported. (Until D9 it also counted the path steps after it, which could not be shown; since D9 Insert anyway deletes them, and the ask counts what it deletes instead.)
 - `path.differs`: the path steps whose outcome is `differs`.
 - `path.unchecked` (D8): the path steps that folded before (old status `ok` or `changed`) and land now, but could not be checked, as they have too many creases to compare (outcome `unchecked`). A step that had not landed before has nothing to be checked against, and is not named.
 - `path.stopsAt`: the first cp-jump on the path after X, if it comes before any break.
 - `offPath`: the branches off the path that hold a newly broken step (`brokenBranches`), a step that differs (`differsBranches`), or a step that folded before and could not be checked (`uncheckedBranches`, D8). A branch is a child of a path step that is not on the path, together with its subtree.
-- **When the review opens.** `foldInsertNeedsReview` is true when any of the above is set. A clean report writes straight away (D3).
+- **What Insert anyway deletes** (D9), beside the report: `deletes`, every step that newly broke, on the path or off it, none under another; the write deletes each with every step under it. `foldInsertDeletes` says it as the ask words it: the path's steps from the first that goes, the branches it deletes steps of, and how many steps in all.
+- **What follows the refold** (`foldInsertNext`): where Insert anyway deletes steps — any newly broken step, or, where the refold could not keep X (`insert_not_insertable`), every step after the step on screen, X made the last step — the insert fails and asks "Insertion failed" (D8, D9). Otherwise `foldInsertNeedsReview` decides: a difference, an unchecked step, the Import CP stop or a change on another branch opens the review, "Later steps change" (D3). A clean report writes straight away. Both asks are answered Cancel or Insert anyway.
 
 ### "Folds as it did" (lane B)
 
@@ -1000,8 +1072,9 @@ insertFoldStep: (draft: FoldInsertDraft, repins: ReadonlyMap<string, FoldStepRep
 ### UI (lanes G1 and G2)
 
 As built in waves 2 and 3. D7 (lane I) has since removed the choice, the
-`branch` placement and the New branch state: where this section and D7
-differ, D7 holds.
+`branch` placement and the New branch state, and D9 (lane L) the Step pane's
+placement sentence and Replace: where this section and D7 or D9 differ, they
+hold.
 
 **Placement predicate** (`fold/insert/foldInsertPlacement.ts`):
 
@@ -1037,7 +1110,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
   - While refolding, the commit button reads "Refolding…", its face filled as far as the refold has come; its title and accessible name say "Refolding {{done}} of {{total}}" (QA round 2: the count did not fit the button). It is disabled and busy: the new `components/ui/Spinner`, plus `aria-busy`.
   - Cancel (or Esc) runs `cancelInsert`: the refold stops and the window goes back to the preview, so the folder can pick New branch or move the line. A second Esc drops the line, as today.
   - The label must fit the commit column at the window's narrowest width with three-digit counts. If it does not, the label goes in a span styled by the component's own module with an ellipsis; never a new rule in the shared `ui-button` block.
-- **Review.** The report's sentences show in the window's refusal slot: `model.refusal`, a `FoldWindowNotice` with code `insert_review` and the new `tone: 'warning'` (`FoldRefusalNotice` passes `notice.tone ?? 'danger'`, 19). The notice has no actions of its own, so the dock never shows two Cancels. The footer stays: Cancel goes back to the preview, and the commit button, primary, reads "Insert anyway".
+- **Review.** The report's sentences show in the window's refusal slot: `model.refusal`, a `FoldWindowNotice` with code `insert_review` and the new `tone: 'warning'` (`FoldRefusalNotice` passes `notice.tone ?? 'danger'`, 19). The notice has no actions of its own, so the dock never shows two Cancels. The footer stays: Cancel goes back to the preview, and the commit button, primary, reads "Insert anyway". Since D9 a failure reads the same way, Cancel | Insert anyway in the footer and no action in the notice; the dialog for Turn over and an Import CP of one file shows the words as its own body, not in a notice.
 - **Keys** stay in the shortcut registry. `viewport.cancel` and `fold.commit` already run the window's verbs (foldToolWindow.ts:1265–1284).
   - In `useFoldCanvasVerbs`, cancel tries `cancelInsert()` first.
   - The commit verb does nothing while an insert is running: Enter is swallowed, and Insert anyway needs a click.
@@ -1065,6 +1138,8 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
 - **Branch** (New branch chosen, or a tool that can only branch): today's sentence, followed by "Steps {{steps}} stay on the branch they are on." (`formatStepRuns`). That function moves from `diagram/stepNumberList.ts` to `lib/stepNumberList.ts`, and its five importers follow.
 - **No tool**, where an insert is possible: "You are at step {{at}} of {{total}}: a precrease here goes in before step {{next}}. Any other fold starts a new branch." (the mock's last frame), with a flat-sheet variant. Where no insert is possible, today's sentence stays.
 
+**Removed by D9 (2026-12-11):** the Step pane says nothing of where a step goes. `placement` left `FoldStepPaneModel` and `FoldStepPane`, `foldPlacementNotice` and the pane's sentences left the code, and their words left every locale. The strip's Insert tag and the tool window say where a step goes.
+
 **Spinner.** The new `components/ui/Spinner.tsx` has its own module, and `PictureLoading` composes it with no visible change. The copies in `DiagramImportDialog.tsx:311` and `LayerOrderBuilder.tsx:500,511` move later.
 
 ### Analytics (lanes G1 and G2)
@@ -1078,6 +1153,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
 - `docs/analytics.md`: the `fold step added` row (371) gains `placement`, and there is a new row for `fold insert ended`.
 - No ids, step numbers or geometry are sent.
 - D8 (lane K): `placement` gains `replace`, a step Replace wrote. `fold insert ended` is sent from every verb that adds a step (`runFoldInsert`) and gains `outcome` `replaced`; `asked` (`none`, `review`, `failed`: what it asked before it ended, so a clean insert, one kept after its review, one Replace wrote and one inserted anyway after it failed read apart); `reason` (`broken` or `refused`, where it failed); `op_kind` (as `fold step added` names it, `import_cp` for an Import CP's); and `cancelled_during` `failed`. `fold step blocked` is removed: nothing sends it once every one-step verb tries the insert, and it never shipped.
+- D9 (lane L): `placement` loses `replace` and `outcome` loses `replaced`, neither of which shipped; an insert Insert anyway wrote once it failed is `insert`, and its `fold insert ended` reads `inserted` with `asked` `failed` and its `reason`. `fold insert ended` gains `deleted_bucket`, how many steps Insert anyway deleted, in `later_steps_bucket`'s buckets, sent only where it deleted some. `docs/analytics.md` describes the current values only.
 
 ### i18n (lanes G1 and G2)
 
@@ -1085,6 +1161,7 @@ This replaces `branch: cursor !== entries.length - 1 && op.kind !== rebuilding` 
 
 - In `tools`: `fold.window.placementLabel` ("Where the crease goes", the row's accessible name), `placementInsert`, `placementInsertTip`, `placementBranch`, `placementBranchTip`, `refolding`, `insertAnyway`, and `fold.insert.broken` / `differs` / `stops` / `offPath` (with plural forms).
 - In `panels`: `fold.sequence.tagInsert`, `fold.step.insertSheet`, `fold.step.insertStep`, `fold.step.insertAnySheet`, `fold.step.insertAnyStep`, `fold.step.branchKeeps`. The existing `branchSheet` and `branchStep` keep their English, so their translations stay valid.
+- D9 removed the Step pane's `fold.step.insert*` and `fold.step.next*` keys from every locale, and the window's Replace words; the ask's words in `tools` (`fold.insert.*`) say what Insert anyway deletes and that undo brings it back.
 
 **Process**, run in apps/web:
 
@@ -1180,16 +1257,19 @@ The `.wasm.test.ts` files follow the idiom of `fold/repeat/repeatBehind.wasm.tes
 
 - after the sheet, along the spike's four lines;
 - after the active path's steps at one third and two thirds of the way along. There it uses whole lines through the parent's middle at 0°, 45°, 90° and 135°, plus one segment precrease;
-- since D8, at every position, after those, a valley and a mountain fold through every layer along each of those whole lines. The summary reads them under a heading of their own, so the precreases' and repeats' lines read as before, and counts every insert by X's kind as the session would end it: at once, after its review, failed and why, or blocked (`foldInsertNext`).
+- since D8, at every position, after those, a valley and a mountain fold through every layer along each of those whole lines. The summary reads them under a heading of their own, so the precreases' and repeats' lines read as before, and counts every insert by X's kind as the session would end it: at once, after its review, failed and why, or blocked (`foldInsertNext`). Since D9 "failed" is every insert whose Insert anyway deletes steps, a break on another branch included.
 
 **What it counts:**
 
 - outcomes, by class and by op kind;
 - which comparison rule decided each step (`by`);
 - the relative test run alongside the absolute check on every landed step, through `verifySameStep` directly, and how often the two agree;
-- milliseconds per node, against face count.
+- milliseconds per node, against face count;
+- since D9, for each kind of X, how many steps Insert anyway would delete per failed insert, bucketed as `deleted_bucket` is.
 
-**The mismatch check.** After each insert, the script writes the document with `insertFoldStep` and replays it from scratch with `createFoldReplayer`. A mismatch is a step whose replayed status differs from the walk's prediction. There must be none.
+**The mismatch check.** After each insert, the script writes the document with `insertFoldStep` and replays it from scratch with `createFoldReplayer`. A mismatch is a step whose replayed status differs from the walk's prediction. There must be none. Since D9 this write keeps every step, newly broken ones included, so the walk's prediction is checked for each of them.
+
+**The D9 check.** For every insert, the ones that end in the review or "Insertion failed" above all, the script also writes the document as Insert anyway writes it (the walk's own write, which must equal `insertFoldStep` with the walk's deletes; for a refused walk, X made the last step) and replays it fresh, as opening the file does. A clean insert writes the same document both ways, so one replay answers for both. A D9 violation is a step that was OK before the insert and is now Changed or Broken (`not_ok`), or a step Insert anyway deleted that is still there (`kept`). There must be none; the summary counts them beside the mismatches, and a violation fails the run.
 
 Only counts go into the PR. No corpus file is named or committed, and the reporter's file is never used as a fixture.
 
@@ -1342,4 +1422,43 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       session would end each insert; on the repo's fixtures 0 mismatches,
       0 leaks, the precreases' and repeats' counts unchanged
 - [ ] K: browser check of D8 at integration (the lead)
+- [x] D9 answered (2026-12-11, QA round 3): Insert anyway is the new state;
+      an insert never leaves a broken step; Insert anyway takes Replace's
+      place; the Step pane's placement notice goes
+- [x] L (A): every later step that was OK takes its new `fs1` on Insert
+      anyway, whether it folds as it did, differently or unchecked; none
+      shows Changed after the insert or after save and reopen; a Changed
+      step keeps its own; unit, session and wasm tests
+- [x] L (B): the walk's `deletes` (every newly broken step, on the path or
+      off it) and its Insert-anyway write; `insertFoldStep` deletes them in
+      the insert's one undo step, "Insert step", and undo brings them back;
+      a refused refold makes X the last step; any newly broken step fails
+      the insert; `replaceFoldSteps`, `replaceInsert`, "Replace steps" and
+      Replace's words removed; wasm end-to-end tests through the session:
+      a valley fold whose next step breaks on `collapse-person-step-28`, at
+      a fork, undone and redone; a break part way along `petal-fold`, the
+      step before it kept; a step
+      that folds differently on `crimp-lines-meet-on-fold`, OK after a
+      fresh replay
+- [x] L (C): the ask is Cancel | Insert anyway in the window and the
+      dialog, for a failure as for a review, with what Insert anyway
+      deletes and that undo brings it back; the dialog's words its own body,
+      not a nested notice; words in every locale
+- [x] L (D): the Step pane's "You are at step N of M: …" notice, its model
+      field, `foldPlacementNotice` and its words in every locale removed;
+      a pane test at an earlier step, folding or not, finds no notice
+- [x] L (E): the broken-step notice and "Delete this step and what follows"
+      kept, for steps that break other ways
+- [x] L (F): `fold insert ended` without `replaced`, with `deleted_bucket`
+      only where Insert anyway deleted steps; `placement` without `replace`;
+      `docs/analytics.md` with the current values only
+- [x] L (G): the corpus check writes each insert as Insert anyway writes it
+      too, replays it fresh and counts D9 violations beside the mismatches;
+      it reports the steps Insert anyway would delete by X's kind; on the
+      repo's fixtures 0 mismatches, 0 leaks, 0 D9 violations; one precrease
+      and 11 valley and 11 mountain inserts whose only break is on another
+      branch move from review to failed, every other count unchanged
+- [x] L (H): D9 in this plan; D3, D8, the Interaction, Edge cases and the
+      report updated
+- [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only
