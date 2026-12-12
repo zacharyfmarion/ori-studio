@@ -447,7 +447,7 @@ Phase 3: the folded pane in 3D
 Validation
 - [ ] `cargo fmt --check`, clippy, and `cargo test -p oristudio-fold` and `-p oristudio-fold-wasm`, each run alone
 - [ ] `npm --workspace @treemaker/web run build:oristudio-fold-wasm`; `creaseCollapse.wasm.test.ts`
-- [ ] vitest (creaseCollapse, document, digest, window), tsc, eslint, prettier, `i18n:check`
+- [x] vitest (creaseCollapse, document, digest, window), tsc, eslint, prettier, `i18n:check`
 - [ ] Replay every landed Collapse on this Mac (the replay797 harness): identical before and after
 - [ ] Browser, light and dark:
   - a hinge at 90°: lands 3D, the held face stays on the table, badges show;
