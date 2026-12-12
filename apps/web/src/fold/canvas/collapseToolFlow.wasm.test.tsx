@@ -500,6 +500,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       const behind = map.sheetIn(map.planeOf(otherFace!), [0.5, 1 - y])!;
       const front = map.paperAt(behind);
       expect(front, 'paper in front of it').not.toBeNull();
+      expect(front!.plane, 'on another plane').not.toBe(map.planeOf(otherFace!));
       const found = seen.current!.verbs.hitTest('folded', behind, FOLD_FLOW_RADII);
       expect(found).not.toBeNull();
       expect(found!.collapse?.piece).not.toBe(otherFold);
