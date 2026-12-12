@@ -7253,7 +7253,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14509,7 +14511,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21767,7 +21771,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -28590,7 +28596,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -35413,7 +35421,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -42669,7 +42679,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -49925,7 +49937,9 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -56748,6 +56762,8 @@
     "panels:diagram.pagePane.newStyle": "b61dd88d6412",
     "panels:diagram.pose.turnHint": "007b89694f3e",
     "panels:diagram.pose.turnModel": "b6345d8050a2",
-    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b"
+    "panels:diagram.pose.turnModelNeedsView": "94673b27b65b",
+    "panels:diagram.pose.foldAgain": "33506c09c701",
+    "panels:diagram.pose.simulatedOutdated": "162eab8d766b"
   }
 }

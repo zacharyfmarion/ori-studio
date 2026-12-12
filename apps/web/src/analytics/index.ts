@@ -175,6 +175,7 @@ export {
   trackDiagramArrowShaped,
   trackDiagramPicturePosed,
   trackDiagramSimulationResumed,
+  trackDiagramSimulationFoldedAgain,
   trackDiagramPictureRemoved,
   trackDiagramSourceOpened,
   trackDiagramReferencesBrowserOpened,
@@ -240,6 +241,7 @@ export {
 
 export { useAppOpenedEvent } from './useAppOpenedEvent';
 export { useBpPatternNotFoundEvent } from './useBpPatternNotFoundEvent';
+export { useDiagramOutdatedShapeEvent } from './useDiagramOutdatedShapeEvent';
 export { useLandingSectionViewedEvents, useLandingViewedEvent } from './useLandingViewedEvent';
 export { useWorkspaceViewedEvent } from './useWorkspaceViewedEvent';
 export { useSettingsSectionViewedEvent } from './useSettingsSectionViewedEvent';
