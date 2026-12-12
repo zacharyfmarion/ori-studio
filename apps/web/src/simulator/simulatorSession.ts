@@ -964,7 +964,7 @@ export interface PerfSnapshot {
    * stale size by a window that is not drawing.
    */
   peak: { width: number; height: number };
-  /** The shared, grow-only render canvas. */
+  /** The shared render canvas. */
   canvas: { width: number; height: number };
   /** What GL actually backed it with, which the browser may clamp. */
   buffer: { width: number; height: number };
@@ -1368,9 +1368,8 @@ const api = {
    */
   attachBitmapOutput(width: number, height: number): void {
     if (renderCanvas && presentMode === 'bitmap') {
-      // Grow-only, like every other size request in this mode — see
-      // {@link sizeRenderCanvas}. Shrinking here would hand the reallocation
-      // back on the next window that wants the larger size.
+      // Sized as a render is — see {@link sizeRenderCanvas}. The request can
+      // grow the buffer, never shrink it below what the windows in use need.
       sizeRenderCanvas(width, height);
       return;
     }
@@ -2235,7 +2234,7 @@ async function readFrame(
  *
  * Kind-agnostic by design — a running solver and a static folded mesh both
  * satisfy {@link MeshRenderSource}, and everything below this line (the
- * grow-only, capped and quantised canvas, the aspect-preserving viewport fit,
+ * shared, capped and quantised canvas, the aspect-preserving viewport fit,
  * the Y-flipped crop) is the same for both because each of those exists for a
  * reason that has nothing to do with what is being drawn.
  *
@@ -2246,16 +2245,20 @@ async function readFrame(
 /**
  * Size the shared drawing buffer for a render.
  *
- * Resizing a drawing buffer reallocates it, which costs ~2.2ms and stalls on the
- * GPU process. Sizing it to each request meant paying that on *every* render:
- * once per frame while a window zooms, and once per message when two windows of
- * different sizes take turns — measured at 78% worker occupancy with only ~95ms
- * of actual GL command submission behind it.
+ * Two costs pull against each other. Resizing a drawing buffer reallocates it,
+ * ~2.2ms and a stall on the GPU process: sized to each request, that was paid on
+ * *every* render, once per frame while a window zooms and once per message when
+ * two windows of different sizes take turns. And every render pays for the
+ * buffer's whole area, because WebKit clears all of it after each read (see
+ * {@link nextRenderCanvasSize}).
  *
- * In bitmap mode the canvas is scratch, not the frame, so it grows to the
- * largest render anyone has asked for and stays there; each render takes the
- * corner it needs and is cropped out. Window size stops being a performance
- * variable. See `implementation-plans/inline-simulation-performance.md`.
+ * So in bitmap mode, where the canvas is scratch shared by every window and each
+ * render takes the corner it needs, the buffer only grows while the sizes asked
+ * for are changing, a power of two at a time; once they have held for
+ * {@link SHRINK_HOLD_MS} it is fitted to the largest. A zoom reallocates it a
+ * handful of times, and a view that stays one size pays for about its own
+ * pixels. The frame is the same either way: its viewport and crop come from the
+ * view, not the buffer. See `implementation-plans/inline-simulation-performance.md`.
  *
  * In canvas mode it stays exact: the transferred canvas *is* the visible
  * surface, and a buffer larger than the drawing would be stretched across it by
@@ -2264,14 +2267,19 @@ async function readFrame(
 /** Floor, so a window measured mid-collapse still renders something usable. */
 const MIN_BITMAP_RENDER_EDGE = 128;
 
+/** A requested edge as the buffer can serve it: at least the floor, at most the cap. */
+function servedEdge(edge: number): number {
+  return Math.min(MAX_BITMAP_RENDER_EDGE, Math.max(MIN_BITMAP_RENDER_EDGE, Math.ceil(edge)));
+}
+
 /**
- * Quantised edge for the *canvas*, which is the expensive thing to change.
+ * Quantised edge the *canvas* grows to while sizes are changing.
  *
  * Grow-only alone does nothing for a monotonically increasing sequence, and
  * zooming in is exactly that — every frame wants a few more pixels than the
  * last, so the buffer reallocated every frame regardless, at 3.6ms when small
- * and 95ms by the time it reached 8192. Snapped to powers of two there are at
- * most four growth events in a session.
+ * and 95ms by the time it reached 8192. Snapped to powers of two, each axis
+ * grows at most four times in a gesture.
  *
  * Deliberately *not* used for the render viewport. Quantising each axis
  * separately changes the aspect ratio — a 257x255 window would render 512x256
@@ -2279,72 +2287,86 @@ const MIN_BITMAP_RENDER_EDGE = 128;
  * viewport costs nothing, so there is nothing to buy by rounding it.
  */
 export function bitmapCanvasEdge(edge: number): number {
-  const wanted = Math.max(MIN_BITMAP_RENDER_EDGE, Math.ceil(edge));
-  if (wanted >= MAX_BITMAP_RENDER_EDGE) return MAX_BITMAP_RENDER_EDGE;
-  return 2 ** Math.ceil(Math.log2(wanted));
+  return Math.min(MAX_BITMAP_RENDER_EDGE, 2 ** Math.ceil(Math.log2(servedEdge(edge))));
 }
 
 /**
- * How long the peak must stay below the buffer before it is given back.
+ * The step a steady buffer is fitted to.
  *
- * Grows are instant; only shrinking waits. Long enough that a zoom-out gesture
- * settles first — so the buffer is handed back once, not once per frame of the
- * gesture — and short enough that letting go of a zoom returns the frame rate
- * before the next thing you try feels slow.
+ * Fine enough that the buffer is within a few percent of the view: Pose's
+ * 1900x1344 render gets 1920x1344, where its power of two, 2048x2048, ran a pull
+ * in WebKit at half Simulate's frame rate. Coarse enough that a window measured
+ * a pixel differently does not reallocate.
  */
-const SHRINK_HOLD_MS = 750;
+const STEADY_CANVAS_STEP = 64;
+
+/** Edge the *canvas* is fitted to once sizes have held steady. */
+export function steadyCanvasEdge(edge: number): number {
+  return Math.min(
+    MAX_BITMAP_RENDER_EDGE,
+    Math.ceil(servedEdge(edge) / STEADY_CANVAS_STEP) * STEADY_CANVAS_STEP
+  );
+}
 
 /**
- * When the buffer last changed size, so a shrink can be made to wait.
- * `-Infinity` lets the first one happen immediately.
+ * How long the largest request must hold its size before the buffer is fitted
+ * to it.
+ *
+ * Grows are instant; only fitting waits. Long enough that a gesture ends first —
+ * so a zoom or a window resize fits the buffer once, not once per frame — and
+ * short enough that letting go of a zoom returns the frame rate before the next
+ * thing you try feels slow.
  */
-let lastCanvasResizeMs = -Infinity;
+const SHRINK_HOLD_MS = 750;
 
 export function nextRenderCanvasSize(options: {
   current: { width: number; height: number };
   requested: { width: number; height: number };
   mode: PresentMode;
   /**
-   * Whether the buffer may be handed back when the request is smaller than it.
-   * Omitted or false keeps the historical grow-only behaviour, which is what a
-   * caller that cannot see the *other* windows' sizes must ask for — see
-   * {@link renderCanvasResize}.
+   * Whether the request has held its size (see {@link renderCanvasResize}): the
+   * buffer is then fitted to it, shrinking as well as growing. Omitted or false,
+   * it only grows, a power of two at a time — what a caller that cannot see the
+   * *other* windows' sizes must ask for.
    */
-  allowShrink?: boolean;
+  steady?: boolean;
 }): { width: number; height: number } | null {
-  const { current, requested, mode, allowShrink = false } = options;
+  const { current, requested, mode, steady = false } = options;
   if (mode === 'canvas') {
     const width = Math.max(1, Math.floor(requested.width));
     const height = Math.max(1, Math.floor(requested.height));
     if (current.width === width && current.height === height) return null;
     return { width, height };
   }
-  const width = bitmapCanvasEdge(requested.width);
-  const height = bitmapCanvasEdge(requested.height);
-  if (current.width >= width && current.height >= height) {
-    if (!allowShrink) return null;
-    // Give the buffer back once nobody needs it.
+  if (steady) {
+    // Worth a reallocation whenever it changes the size. With
+    // `preserveDrawingBuffer: false`, reading the canvas each frame obliges the
+    // browser to clear the whole drawing buffer before the next draw, four
+    // samples deep under multisampling. That clear is the browser's — no
+    // scissor of ours bounds it — and it is charged on every render for as long
+    // as the buffer stays big.
     //
-    // This was grow-only, on the reasoning that a reallocation costs ~2.2ms and
-    // stalls the GPU process, so never paying it twice is the cheaper trade.
-    // That holds for the *allocation* and misses what the allocation then costs
-    // per frame: with `preserveDrawingBuffer: false`, reading the canvas each
-    // frame obliges the browser to clear the whole drawing buffer before the
-    // next draw, and multisampling makes that four samples deep. That clear is
-    // the browser's, not ours — no scissor of ours bounds it — and it is
-    // charged on every render for as long as the buffer stays big.
-    //
-    // Measured in WebKit, one deep zoom and back: 234x234 windows drawing into
-    // a 2048x2048 buffer cost ~7ms per render, against 0.69ms once the buffer
-    // is 512x512. So the trade is one 2.2ms stall against ~6ms every frame
-    // until the tab closes, and grow-only is on the wrong side of it. Chromium
-    // fast-paths the clear and shows none of this, which is why it went unseen.
+    // Measured in WebKit: 234x234 windows drawing into a 2048x2048 buffer cost
+    // ~7ms per render against 0.69ms at 512x512, and Pose's 1900x1344 view
+    // pulled at 18–20 frames/s in its 2048x2048 power of two against 31 at
+    // 1920x1344. Chromium fast-paths the clear and shows none of this, which is
+    // why it went unseen.
+    const width = steadyCanvasEdge(requested.width);
+    const height = steadyCanvasEdge(requested.height);
     if (current.width === width && current.height === height) return null;
     return { width, height };
   }
+  // Against the served edge, so a request past the cap fits a capped buffer
+  // rather than "growing" it to the size it already is.
+  if (
+    current.width >= servedEdge(requested.width) &&
+    current.height >= servedEdge(requested.height)
+  ) {
+    return null;
+  }
   return {
-    width: Math.max(current.width, width),
-    height: Math.max(current.height, height),
+    width: Math.max(current.width, bitmapCanvasEdge(requested.width)),
+    height: Math.max(current.height, bitmapCanvasEdge(requested.height)),
   };
 }
 
@@ -2377,9 +2399,9 @@ const ACTIVE_RENDER_MS = 1000;
  * Recency is what distinguishes the two. A window that is drawing still gets
  * its size honoured on the frame it asks — that is what stops the thrash — and
  * one that has not drawn for {@link ACTIVE_RENDER_MS} stops holding the buffer
- * up for everyone else. Shrinking is still rate-limited by `SHRINK_HOLD_MS`, so
- * a window that goes quiet and comes back pays one reallocation, not a stream
- * of them.
+ * up for everyone else. Fitting still waits for the peak to hold for
+ * `SHRINK_HOLD_MS`, so a window that goes quiet and comes back costs a few
+ * reallocations, not a stream of them.
  */
 function peakRequestedSize(at = nowMs()): { width: number; height: number } {
   const views: Array<Pick<SessionView, 'width' | 'height' | 'lastRenderedAt'>> = [];
@@ -2413,11 +2435,27 @@ export function activePeakSize(
 }
 
 /**
- * The whole resize policy, as a pure function.
+ * The largest request the buffer was last sized against, and since when it has
+ * held that size: the clock a fit waits on. Carried from render to render and
+ * kept by {@link renderCanvasResize}.
+ */
+export interface PeakHold {
+  width: number;
+  height: number;
+  since: number;
+}
+
+/** A hold that has seen no request yet, so the first one starts its clock. */
+export function createPeakHold(): PeakHold {
+  return { width: 0, height: 0, since: -Infinity };
+}
+
+/**
+ * The whole resize policy, render by render.
  *
- * Exported and taking every input explicitly — the elapsed time and the peak,
+ * Exported and taking every input explicitly — the time, the peak and the hold,
  * rather than reading a clock and a session map — because the interesting half
- * of this policy is *when shrinking is allowed*, and a test that calls
+ * of this policy is *when the buffer is fitted*, and a test that calls
  * {@link nextRenderCanvasSize} with the flag already set proves nothing about
  * whether anything ever sets it. jsdom has no `OffscreenCanvas`, so driving
  * `sizeRenderCanvas` itself is not an option; this is the seam that makes the
@@ -2427,13 +2465,23 @@ export function renderCanvasResize(options: {
   current: { width: number; height: number };
   /** What the window being drawn asked for. */
   callerRequest: { width: number; height: number };
-  /** The largest request across every live window, or null if none has a size. */
-  peak: { width: number; height: number } | null;
+  /** The largest request across the windows in use; zeros if none has a size. */
+  peak: { width: number; height: number };
   mode: PresentMode;
-  /** Time since the buffer last changed size. */
-  msSinceResize: number;
+  /** The peak's hold so far. Its clock restarts here whenever the peak changes size. */
+  hold: PeakHold;
+  /** When this render is. */
+  at: number;
 }): { width: number; height: number } | null {
-  const { current, callerRequest, peak, mode, msSinceResize } = options;
+  const { current, callerRequest, peak, mode, hold, at } = options;
+  // A peak that changes size is a gesture under way — a zoom, a window being
+  // resized, a window starting or stopping — and the buffer is not fitted to a
+  // size that is about to change again.
+  if (peak.width !== hold.width || peak.height !== hold.height) {
+    hold.width = peak.width;
+    hold.height = peak.height;
+    hold.since = at;
+  }
   // Canvas mode is not shared: the buffer *is* the visible surface, it must
   // match the drawing exactly or the compositor stretches it, and there is one
   // consumer. The peak is a bitmap-mode idea and consulting it here could size
@@ -2441,35 +2489,36 @@ export function renderCanvasResize(options: {
   if (mode === 'canvas') {
     return nextRenderCanvasSize({ current, requested: callerRequest, mode });
   }
-  // Growth is decided by the caller's own request, so a window that needs more
-  // pixels gets them on the frame it asks. Shrinking is decided by the peak
-  // across every live window, and only once the last resize has held — see
-  // {@link SHRINK_HOLD_MS}.
-  const allowShrink = msSinceResize >= SHRINK_HOLD_MS;
-  // A peak of zero means no window has been given a size yet; fall back to the
-  // caller's request rather than collapsing the buffer to the floor.
-  const usable = allowShrink && peak && peak.width > 0 && peak.height > 0;
+  // Until the peak holds, growth is decided by the caller's own request, so a
+  // window that needs more pixels gets them on the frame it asks. Once it has
+  // held, the buffer is fitted to the peak, which covers every window in use. A
+  // peak of zero means no window has been given a size yet: the caller's
+  // request stands rather than the buffer collapsing to the floor.
+  const steady = at - hold.since >= SHRINK_HOLD_MS && peak.width > 0 && peak.height > 0;
   return nextRenderCanvasSize({
     current,
-    requested: usable ? peak : callerRequest,
+    requested: steady ? peak : callerRequest,
     mode,
-    allowShrink,
+    steady,
   });
 }
+
+/** The shared buffer's hold. */
+const peakHold = createPeakHold();
 
 function sizeRenderCanvas(width: number, height: number, at = nowMs()): void {
   if (!renderCanvas) return;
   const next = renderCanvasResize({
     current: renderCanvas,
     callerRequest: { width, height },
-    peak: peakRequestedSize(),
+    peak: peakRequestedSize(at),
     mode: presentMode,
-    msSinceResize: at - lastCanvasResizeMs,
+    hold: peakHold,
+    at,
   });
   if (!next) return;
   renderCanvas.width = next.width;
   renderCanvas.height = next.height;
-  lastCanvasResizeMs = at;
 }
 
 async function renderGpu(
@@ -2558,7 +2607,7 @@ async function renderGpuFrame(
   // Split three ways, because the total cannot distinguish the failure modes and
   // they have opposite fixes. `snapshot` is the one to watch: a browser that
   // cannot copy a sub-rect on the GPU snapshots the *whole* drawing buffer here,
-  // so it scales with the grow-only canvas rather than with the window — and the
+  // so it scales with the shared canvas rather than with the window — and the
   // sizes below are what make that visible instead of inferred.
   perf.resizeTotalMs += resized - started;
   perf.drawTotalMs += drawn - resized;
