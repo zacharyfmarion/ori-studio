@@ -129,9 +129,9 @@ export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
 export type FoldInsertAsked = 'none' | 'review' | 'failed';
 
 /**
- * Why an insert failed (`reason`, since 2026-12-11, D8): a step on the path
- * no longer folds with the new step in place (`broken`), or the refold could
- * not keep the new step there (`refused`).
+ * Why an insert failed (`reason`, since 2026-12-11, D8): a step that no
+ * longer folds with the new step in place, on the path or on another branch
+ * (`broken`), or the refold could not keep the new step there (`refused`).
  */
 export type FoldInsertFailureReason = 'broken' | 'refused';
 
