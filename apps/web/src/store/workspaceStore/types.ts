@@ -107,8 +107,8 @@ import type {
 } from '../../fold/document/foldSequenceDocument';
 import type {
   FoldInsertDraft,
+  FoldInsertLater,
   FoldStepDraft,
-  FoldStepRepin,
 } from '../../fold/document/foldSequenceEdits';
 import type { FoldHistory, FoldSequences } from './foldState';
 import type {
@@ -3224,27 +3224,18 @@ export interface FoldSliceActions {
     loadId: number
   ) => string | null;
   /**
-   * Insert (plan D2): X, `options.id`, between `draft.after` and
+   * Insert (plan D2, D9): X, `options.id`, between `draft.after` and
    * `draft.before` of the shown sequence, every later step re-pinned as
-   * `repins` says, as one undo step, the cursor moved onto X. X's id, or null
-   * — nothing written — when the sequences were replaced since `loadId`, the
-   * cursor is not on `draft.after`, or `draft.before` is no longer the step
-   * an insert there goes before.
+   * `later.repins` says and each step `later.deletes` names deleted with
+   * every step under it, as Delete step deletes it, as one undo step
+   * ("Insert step"), the cursor moved onto X. X's id, or null — nothing
+   * written — when the sequences were replaced since `loadId`, the cursor is
+   * not on `draft.after`, or `draft.before` is no longer the step an insert
+   * there goes before.
    */
   insertFoldStep: (
     draft: FoldInsertDraft,
-    repins: ReadonlyMap<string, FoldStepRepin>,
-    options: { loadId?: number; id: string }
-  ) => string | null;
-  /**
-   * Replace (plan D8), where an insert failed: X, `options.id`, after
-   * `draft.after` of the shown sequence in place of `draft.before`, which is
-   * deleted with every step under it, as one undo step ("Replace steps"),
-   * the cursor moved onto X, the path's last step now. X's id, or null —
-   * nothing written — on the same guards as {@link insertFoldStep}'s.
-   */
-  replaceFoldSteps: (
-    draft: FoldInsertDraft,
+    later: FoldInsertLater,
     options: { loadId?: number; id: string }
   ) => string | null;
   updateFoldRepeat: (

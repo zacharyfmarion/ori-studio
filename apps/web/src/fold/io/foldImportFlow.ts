@@ -610,10 +610,9 @@ export function createFoldImportFlow({
       : await (insertLanded ? insertLanded(step) : session.insertLanded(step));
     if (mine !== ticket) return false;
     switch (outcome.status) {
-      // Put in, or — the insert failed — put in in place of the steps after it (Replace, D8).
+      // Put in, any later step that no longer folded deleted with what follows it (D9).
       case 'committed':
       case 'inserted':
-      case 'replaced':
         letGo();
         store.setState(
           { phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin },

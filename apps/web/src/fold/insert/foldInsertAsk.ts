@@ -1,20 +1,20 @@
 /**
  * What an insert asks, wherever it asks it (`implementation-plans/fold-insert-step.md`,
- * D3, D8): in the tool window of the verb that made the step, or in the
+ * D3, D8, D9): in the tool window of the verb that made the step, or in the
  * insert's own dialog for a verb with none (`foldInsertAsker`). One model,
- * so both say the same words over the same buttons.
+ * so both say the same words over the same buttons: Cancel, and Insert
+ * anyway, the commit.
  *
- * - **Review** (D3): the later steps fold, but not all as they did. Titled
- *   "Later steps change": its sentences, a warning, over Cancel and Insert
- *   anyway.
- * - **Failed** (D8): a step on the path no longer folds, or the refold could
- *   not keep what goes in there. Titled "Insertion failed": what broke, as
- *   the review says it, then what Replace deletes; over Cancel and Replace.
- *   Where the refold ran, Insert anyway is still offered, beside the
- *   sentences: it writes the insert as the review's does, the steps before
- *   the break kept.
+ * - **Review** (D3): the later steps fold, but not all as they did, and
+ *   Insert anyway deletes nothing. Titled "Later steps change": its
+ *   sentences, a warning.
+ * - **Failed** (D9): Insert anyway deletes steps — a step that folded no
+ *   longer folds, and goes with every step after it; or the refold could not
+ *   keep the steps after what goes in, and every one of them goes. Titled
+ *   "Insertion failed": what broke, as the review says it, then what Insert
+ *   anyway deletes, and that Undo brings it back.
  *
- * Neither Replace nor Insert anyway names a key: each takes a click (D3).
+ * Insert anyway names no key: it takes a click (D3).
  *
  * Pure: words in, the ask out.
  */
@@ -23,10 +23,9 @@ import type { FoldInsertProgress } from '../session/foldSessionInsert';
 import { foldInsertSubject } from './foldInsertSubject';
 import {
   foldInsertAnywayLabel,
+  foldInsertDeletesSentences,
   foldInsertFailedTitle,
   foldInsertRefusedSentence,
-  foldInsertReplaceLabel,
-  foldInsertReplaceSentences,
   foldInsertReviewSentences,
   foldInsertReviewTitle,
   foldInsertSentencesText,
@@ -35,7 +34,7 @@ import {
 /** The review's notice, by its code: what the window, the dialog and their tests find it by. */
 export const FOLD_INSERT_REVIEW = 'insert_review';
 
-/** A failed insert's notice, by its code (D8). */
+/** A failed insert's notice, by its code (D9). */
 export const FOLD_INSERT_FAILED = 'insert_failed';
 
 /** An insert that asks: in review, or failed. */
@@ -48,10 +47,8 @@ export interface FoldInsertAsk {
   readonly title: string;
   /** Its sentences, as the language sets them side by side. */
   readonly text: string;
-  /** Insert anyway's label, offered beside the sentences: a failed insert whose refold ran. Null where it is not. */
-  readonly anyway: string | null;
-  /** The commit: Insert anyway in review (`confirm`), Replace once failed (`replace`). */
-  readonly commit: { readonly answer: 'confirm' | 'replace'; readonly label: string };
+  /** The commit's label: Insert anyway, the one answer besides Cancel. */
+  readonly commit: string;
 }
 
 export interface FoldInsertAskInput {
@@ -74,29 +71,31 @@ export function foldInsertAsk(
   const said = insert.report
     ? foldInsertReviewSentences(t, { report: insert.report, numberOf, language, subject })
     : [];
+  const commit = foldInsertAnywayLabel(t);
   if (insert.status === 'review') {
     return {
       code: FOLD_INSERT_REVIEW,
       title: foldInsertReviewTitle(t),
       text: foldInsertSentencesText(t, said),
-      anyway: null,
-      commit: { answer: 'confirm', label: foldInsertAnywayLabel(t) },
+      commit,
     };
   }
   const { cause, deletes } = insert.failure;
   // Refused, nothing was folded again to name: only that the later steps cannot stay.
   const broke = cause === 'refused' ? [foldInsertRefusedSentence(t, subject)] : said;
-  const replace = foldInsertReplaceSentences(t, {
+  const deleted = foldInsertDeletesSentences(t, {
     numbers: deletes.path.flatMap((id) => numberOf(id) ?? []),
+    onPath: deletes.path.length > 0,
     branches: deletes.branches,
+    count: deletes.count,
+    last: cause === 'refused',
     language,
     subject,
   });
   return {
     code: FOLD_INSERT_FAILED,
     title: foldInsertFailedTitle(t),
-    text: foldInsertSentencesText(t, [...broke, ...replace]),
-    anyway: cause === 'broken' ? foldInsertAnywayLabel(t) : null,
-    commit: { answer: 'replace', label: foldInsertReplaceLabel(t) },
+    text: foldInsertSentencesText(t, [...broke, ...deleted]),
+    commit,
   };
 }

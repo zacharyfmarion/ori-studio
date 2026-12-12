@@ -160,7 +160,6 @@ describe('useFoldSession', () => {
     expect(surface.insert).toEqual({ status: 'idle' });
     expect(surface.insertStep).toBe(session.insertStep);
     expect(surface.confirmInsert).toBe(session.confirmInsert);
-    expect(surface.replaceInsert).toBe(session.replaceInsert);
     expect(surface.cancelInsert).toBe(session.cancelInsert);
 
     let inserting: Promise<FoldInsertOutcome> | null = null;
@@ -175,8 +174,8 @@ describe('useFoldSession', () => {
       op: CREASE,
       done: 1,
       total: 1,
-      report: { path: { broken: { id: 'b', code: 'nothing_stays', after: 0 } } },
-      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0 } },
+      report: { path: { broken: { id: 'b', code: 'nothing_stays' } } },
+      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0, count: 1 } },
     });
     await act(async () => {
       expect(latest().surface.cancelInsert()).toBe(true);

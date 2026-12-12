@@ -4,15 +4,17 @@
  * the path, C, everything that folds from C folds again on top of X, and the
  * pins each step saved are recorded again from that refold: its `expect`, an
  * Unfold to step's `source`, a Repeat's `parentState` and entries. Written
- * together (`insertFoldStep`), the steps replay as they did, plus X.
+ * together (`insertFoldStep`), the steps replay as they now fold, plus X —
+ * but for each step that no longer folds, which goes with everything after
+ * it, so an insert never leaves a broken step (D9).
  *
  * It folds nothing and reads no state itself: a {@link FoldRebasePort} does
  * both, as a `FoldEnginePort` does for the replay. `S` names a landed state
  * and `G` a crease X made; both are opaque here. Nor does it write anything.
- * It ends with the document `insertFoldStep` makes of its re-pins, each
- * step's outcome, what the replay of that document will say of each step —
- * by the replay's own rules (`foldLanding`) — and the report Insert asks
- * about before it writes (D3).
+ * It ends with the document `insertFoldStep` makes of its re-pins and its
+ * deletes, each step's outcome, what the replay of that document will say of
+ * each step — by the replay's own rules (`foldLanding`) — and the report
+ * Insert asks about before it writes (D3).
  *
  * Pure orchestration, as `foldReplay` and `foldReturn` are: no React, no
  * store, no engine.
@@ -195,7 +197,10 @@ export interface FoldRebaseNode<S> {
   outcome: FoldRebaseOutcome;
   /** Its status in the old replay. */
   before: FoldStepStatus;
-  /** What the replay of the written document will say of it. */
+  /**
+   * What the replay of the written document will say of it; of a step the
+   * write deletes, or one under it, what the replay would say of it kept.
+   */
   replay: FoldNodeReplay<S>;
   /** It landed where it did before. */
   placed: boolean;
@@ -218,8 +223,8 @@ export interface FoldRebaseProgress<S> {
 /** What an insert changes beyond X, for the review (D3); `total` counts every step under X. */
 export interface FoldRebaseReport {
   path: {
-    /** The first step on the path that newly broke, and how many path steps follow it. */
-    broken: { id: string; code: string; after: number } | null;
+    /** The first step on the path that newly broke, and why. */
+    broken: { id: string; code: string } | null;
     /** The path's steps that fold differently. */
     differs: readonly string[];
     /**
@@ -244,6 +249,11 @@ export type FoldRebaseResult<S> =
       document: FoldSequenceDocument;
       draft: FoldInsertDraft;
       repins: ReadonlyMap<string, FoldStepRepin>;
+      /**
+       * The steps the write deletes, each with every step under it: those
+       * that folded before and no longer do (D9). None is under another.
+       */
+      deletes: readonly string[];
       nodes: ReadonlyMap<string, FoldRebaseNode<S>>;
       report: FoldRebaseReport;
       /** Every state the walk landed, now the caller's. X's was the caller's all along. */
@@ -345,7 +355,7 @@ function startInsert<S>(
     expect: inserted.fingerprint,
   };
   // Null only when the file would not keep X as it folds, or its id is taken.
-  const working = insertFoldStep(document, draft, new Map(), () => inserted.id);
+  const working = insertFoldStep(document, draft, { repins: new Map(), deletes: [] }, () => inserted.id);
   if (!working) return { code: 'insert_not_insertable' };
   return {
     draft,
@@ -471,7 +481,10 @@ class RebaseWalk<S, G> {
       input.onProgress?.({ done: this.nodes.size, total: this.under.size, node });
     }
 
-    const written = insertFoldStep(input.document, start.draft, this.repins, () => x.id);
+    // A step that no longer folds goes, with everything after it: the insert leaves none (D9).
+    const deletes = [...this.nodes.values()].filter(newlyBroken).map((node) => node.id);
+    const later = { repins: this.repins, deletes };
+    const written = insertFoldStep(input.document, start.draft, later, () => x.id);
     // Every re-pin was held to the file's rule as it was recorded, so this is null only for a re-pinned op that loses an Unfold to step its return.
     if (!written) throw new RebaseRefused('insert_not_insertable');
     return {
@@ -479,6 +492,7 @@ class RebaseWalk<S, G> {
       document: written.document,
       draft: start.draft,
       repins: this.repins,
+      deletes,
       nodes: this.nodes,
       report: rebaseReport(this.tree, this.path, this.nodes),
       owned: [...this.owned],
@@ -859,7 +873,11 @@ function pathThrough(
   return foldReaderActivePath(document, withFoldCursor(reader, document, id));
 }
 
-/** A step that folded before the insert and does not now: what the review speaks of. */
+/**
+ * A step that folded before the insert and does not now: what the question
+ * speaks of, and what Insert anyway deletes (D9). One broken before is left
+ * as it is: the insert did not break it.
+ */
 function newlyBroken<S>(node: FoldRebaseNode<S>): boolean {
   return node.outcome === 'broken' && (node.before === 'ok' || node.before === 'changed');
 }
@@ -889,14 +907,12 @@ function rebaseReport<S>(
   let interrupted = false;
   const differs: string[] = [];
   const unchecked: string[] = [];
-  for (const [at, step] of later.entries()) {
+  for (const step of later) {
     const node = nodes.get(step.id);
     if (!node) continue;
     if (node.outcome === 'differs') differs.push(node.id);
     if (newlyUnchecked(node)) unchecked.push(node.id);
-    if (broken === null && newlyBroken(node)) {
-      broken = { id: node.id, code: node.code ?? '', after: later.length - 1 - at };
-    }
+    if (broken === null && newlyBroken(node)) broken = { id: node.id, code: node.code ?? '' };
     if (node.outcome === 'broken' || node.outcome === 'inherited') interrupted = true;
     else if (!interrupted && stopsAt === null && step.op?.kind === 'cp-jump') stopsAt = node.id;
   }

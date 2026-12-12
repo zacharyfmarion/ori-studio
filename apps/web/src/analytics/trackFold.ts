@@ -389,21 +389,12 @@ export function foldInsertEndedOf(
     return {
       outcome: 'inserted',
       ...said,
-      report: foldInsertReportKind(outcome.report),
-      laterSteps: outcome.report.total,
+      report: outcome.report ? foldInsertReportKind(outcome.report) : null,
+      laterSteps: outcome.report?.total ?? (refold.status === 'idle' ? 0 : refold.total),
     };
   }
   if (refold.status === 'idle') return null;
   const found = refold.report ? foldInsertReportKind(refold.report) : null;
-  if (outcome.status === 'replaced') {
-    return {
-      outcome: 'replaced',
-      ...said,
-      reason: outcome.failure.cause,
-      report: found,
-      laterSteps: refold.total,
-    };
-  }
   if (outcome.status !== 'cancelled') return null;
   return {
     outcome: 'cancelled',

@@ -7,13 +7,11 @@ import type { FoldInsertAsk } from '../../../fold/insert/foldInsertAsk';
 const harness = vi.hoisted(() => ({
   ask: null as FoldInsertAsk | null,
   confirm: vi.fn(),
-  replace: vi.fn(),
   cancel: vi.fn(() => true),
 }));
 vi.mock('../../../fold/insert/useFoldInsertAsk', () => ({
   useFoldInsertAsk: () => harness.ask,
   confirmFoldInsert: harness.confirm,
-  replaceFoldInsert: harness.replace,
   cancelFoldInsert: harness.cancel,
 }));
 
@@ -26,23 +24,19 @@ import { FoldInsertModal } from './FoldInsertDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** A failed insert, as `foldInsertAsk` words it (D8): Insert anyway beside its words where the refold ran. */
-const failed = (refoldRan: boolean): FoldInsertAsk => ({
+/** A failed insert, as `foldInsertAsk` words it (D9): what broke, then what Insert anyway deletes. */
+const FAILED: FoldInsertAsk = {
   code: FOLD_INSERT_FAILED,
   title: 'Insertion failed',
-  text: refoldRan
-    ? 'Step 3 no longer folds after this step. Replace deletes steps 3–4 and makes this step the last one.'
-    : 'The later steps can’t be kept with this step in place. Replace deletes steps 3–4 and makes this step the last one.',
-  anyway: refoldRan ? 'Insert anyway' : null,
-  commit: { answer: 'replace', label: 'Replace' },
-});
+  text: 'Step 3 no longer folds with this step in place. Insert anyway deletes steps 3–4. Undo brings them back.',
+  commit: 'Insert anyway',
+};
 
 const REVIEW: FoldInsertAsk = {
   code: FOLD_INSERT_REVIEW,
   title: 'Later steps change',
-  text: 'Step 3 folds differently after this step.',
-  anyway: null,
-  commit: { answer: 'confirm', label: 'Insert anyway' },
+  text: 'Step 3 folds differently with this step in place.',
+  commit: 'Insert anyway',
 };
 
 let host: HTMLDivElement;
@@ -53,7 +47,7 @@ const initialLayout = useLayoutStore.getInitialState();
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   harness.ask = null;
-  for (const verb of [harness.confirm, harness.replace, harness.cancel]) verb.mockClear();
+  for (const verb of [harness.confirm, harness.cancel]) verb.mockClear();
   useLayoutStore.setState({ ...initialLayout, activeWorkspace: 'fold' }, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -85,61 +79,42 @@ describe('the insert’s own dialog', () => {
     // Nothing asked, or asked in the verb's own window: no dialog.
     render(null);
     expect(dialog()).toBeNull();
-    render(failed(true), 'window');
+    render(FAILED, 'window');
     expect(dialog()).toBeNull();
     // An insert run some other way asks in the window too.
-    render(failed(true), null);
+    render(FAILED, null);
     expect(dialog()).toBeNull();
 
-    render(failed(true));
+    render(FAILED);
     expect(dialog()?.getAttribute('aria-label')).toBe('Insertion failed');
     act(() => useLayoutStore.setState({ activeWorkspace: 'edit' }));
     expect(dialog()).toBeNull();
   });
 
-  it('says a failed insert under its title, over Cancel and Replace, with Insert anyway beside its words where the refold ran (D8)', () => {
-    render(failed(true));
+  it('says a failed insert under its title, over Cancel and Insert anyway, and no other button (D9)', () => {
+    render(FAILED);
     const shown = dialog()!;
-    const notice = shown.querySelector(`[data-fold-insert-ask="${FOLD_INSERT_FAILED}"]`)!;
-    expect(notice.textContent).toContain(
-      'Step 3 no longer folds after this step. Replace deletes steps 3–4 and makes this step the last one.'
-    );
-    // Replace is the primary verb, in the commit's place; Insert anyway stays beside the words.
-    expect(shown.querySelector('[data-fold-insert-commit="replace"]')?.textContent?.trim()).toBe(
-      'Replace'
-    );
-    click(byRole(shown, 'button', 'Replace'));
-    expect(harness.replace).toHaveBeenCalledOnce();
-    click(byRole(notice, 'button', 'Insert anyway'));
+    const said = shown.querySelector(`[data-fold-insert-ask="${FOLD_INSERT_FAILED}"]`)!;
+    expect(said.textContent).toBe(FAILED.text);
+    // Insert anyway is the primary verb, in the commit's place; the words offer none of their own.
+    expect(allByRole(said, 'button')).toEqual([]);
+    click(byRole(shown, 'button', 'Insert anyway'));
     expect(harness.confirm).toHaveBeenCalledOnce();
     click(byRole(shown, 'button', 'Cancel'));
     expect(harness.cancel).toHaveBeenCalledOnce();
-  });
-
-  it('offers no Insert anyway where the refold could not keep the step in place', () => {
-    render(failed(false));
-    const shown = dialog()!;
-    expect(shown.textContent).toContain('The later steps can’t be kept with this step in place.');
-    expect(allByRole(shown, 'button').map((button) => button.textContent?.trim())).not.toContain(
-      'Insert anyway'
-    );
-    click(byRole(shown, 'button', 'Replace'));
-    expect(harness.replace).toHaveBeenCalledOnce();
-    expect(harness.confirm).not.toHaveBeenCalled();
   });
 
   it('says a review under its own title, its commit Insert anyway', () => {
     render(REVIEW);
     const shown = dialog()!;
     expect(shown.getAttribute('aria-label')).toBe('Later steps change');
-    expect(shown.textContent).toContain('Step 3 folds differently after this step.');
+    expect(shown.textContent).toContain('Step 3 folds differently with this step in place.');
     click(byRole(shown, 'button', 'Insert anyway'));
     expect(harness.confirm).toHaveBeenCalledOnce();
-    expect(harness.replace).not.toHaveBeenCalled();
   });
 
   it('cancels on Escape and the close button, and not on a press on the backdrop', () => {
-    render(failed(true));
+    render(FAILED);
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });

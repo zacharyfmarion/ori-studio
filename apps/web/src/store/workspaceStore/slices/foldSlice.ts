@@ -113,35 +113,6 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
   const outlived = (loadId: number | undefined) =>
     loadId !== undefined && loadId !== get().foldLoadId;
 
-  /**
-   * Write X, `id`, where an insert was asked for — between the step on
-   * screen, `draft.after`, and its active child, `draft.before` — as one
-   * undo step, and put the cursor on it: an insert, or the Replace a failed
-   * one offers. Nothing, and null, when the sequences were replaced since
-   * `loadId`, the cursor has left `draft.after`, `draft.before` is no longer
-   * the step that follows it or a step under it is locked, or `edit` writes
-   * nothing.
-   */
-  const writeInsertDraft = (
-    draft: foldEdits.FoldInsertDraft,
-    loadId: number | undefined,
-    id: string,
-    label: string,
-    edit: (document: FoldSequenceDocument) => { document: FoldSequenceDocument } | null
-  ): string | null => {
-    const shown = shownFoldSequence(get());
-    const reader = get().foldReader;
-    if (outlived(loadId) || !shown || !reader || reader.cursor !== draft.after) return null;
-    const target = foldEdits.foldInsertTarget(shown.document, reader.activeChild, draft.after);
-    if (target.status !== 'insert' || target.before !== draft.before) return null;
-    const next = commitShown(label, (document) => edit(document)?.document ?? document);
-    const after = get().foldReader;
-    if (!next?.[0] || !after) return null;
-    // X is the step on screen, and the active path runs through it.
-    set({ foldReader: withFoldCursor(after, next[0].document, id) });
-    return id;
-  };
-
   return {
     ...discardFoldState(),
     // The session's, not the project's: a load keeps it, as the session ends its insert itself.
@@ -199,15 +170,24 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       return id;
     },
 
-    insertFoldStep: (draft, repins, { loadId, id }) =>
-      writeInsertDraft(draft, loadId, id, 'Insert step', (document) =>
-        foldEdits.insertFoldStep(document, draft, repins, () => id)
-      ),
+    insertFoldStep: (draft, later, { loadId, id }) => {
+      const shown = shownFoldSequence(get());
+      const reader = get().foldReader;
+      if (outlived(loadId) || !shown || !reader || reader.cursor !== draft.after) return null;
+      const target = foldEdits.foldInsertTarget(shown.document, reader.activeChild, draft.after);
+      if (target.status !== 'insert' || target.before !== draft.before) return null;
+      // The steps it deletes go as Delete step takes them, in the same undo step (D9).
+      const next = commitShown(
+        'Insert step',
+        (document) => foldEdits.insertFoldStep(document, draft, later, () => id)?.document ?? document
+      );
+      const after = get().foldReader;
+      if (!next?.[0] || !after) return null;
+      // X is the step on screen, and the active path runs through it.
+      set({ foldReader: withFoldCursor(after, next[0].document, id) });
+      return id;
+    },
 
-    replaceFoldSteps: (draft, { loadId, id }) =>
-      writeInsertDraft(draft, loadId, id, 'Replace steps', (document) =>
-        foldEdits.replaceFoldSteps(document, draft, () => id)
-      ),
     updateFoldRepeat: (stepId, expected, op, expect, loadId) =>
       !outlived(loadId) &&
       commitShown('Update Repeat from source', (document) =>

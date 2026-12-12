@@ -6,11 +6,8 @@ import { useFoldSessionState } from '../session/useFoldSession';
 import { foldInsertAsk, type FoldInsertAsk } from './foldInsertAsk';
 import { foldInsertNumberOf } from './foldInsertPlacement';
 
-/** Insert anyway: write the insert in review, or the failed one whose refold ran. */
+/** Insert anyway: write the insert in review, or the failed one, deleting what it deletes (D9). */
 export const confirmFoldInsert = (): void => void foldSession().confirmInsert();
-
-/** Replace: write the failed insert's step in place of the later steps (D8). */
-export const replaceFoldInsert = (): void => void foldSession().replaceInsert();
 
 /** Stop the insert under way and go back to the preview; false when none runs. */
 export const cancelFoldInsert = (): boolean => foldSession().cancelInsert();

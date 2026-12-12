@@ -1,6 +1,6 @@
 /**
  * Where an insert under way asks what it must (`implementation-plans/fold-insert-step.md`,
- * D3, D8): its review, and whether to Replace once it has failed. A verb
+ * D3, D8, D9): its review, and whether to insert anyway once it has failed. A verb
  * with a window of its own — the fold tools, Repeat, Rotate, Collapse,
  * Adjust order, Unfold to step — asks in that window (`window`); one with
  * none — Turn over, a turn from a menu or a key, one file's Import CP — in

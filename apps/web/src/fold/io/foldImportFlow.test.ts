@@ -393,7 +393,7 @@ describe('Import CP’s flow', () => {
     expect(source.commits).toEqual([]);
   });
 
-  it('is done when the insert failed and was answered with Replace: the pattern is the last step (D8)', async () => {
+  it('is done when the insert failed and Insert anyway made the pattern the last step (D9)', async () => {
     const held = heldInsert();
     const { flow, io, imported, source } = setup(
       sequenceOf([step('a', null), step('b', 'a')]),
@@ -406,12 +406,8 @@ describe('Import CP’s flow', () => {
     );
     const opened = flow.open(FILE);
     await settle();
-    held.answer({
-      status: 'replaced',
-      stepId: 'x',
-      fingerprint: 'fs1:x',
-      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0 } },
-    });
+    // The refold could not write the steps after it: nothing it found to report.
+    held.answer({ status: 'inserted', stepId: 'x', fingerprint: 'fs1:x', report: null });
     await opened;
     expect(flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'x', origin: 'cp' });
     expect(io().calls).toEqual(['importCp:after', 'importPick:', 'releaseImports:101']);

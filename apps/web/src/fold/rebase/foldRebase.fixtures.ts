@@ -637,7 +637,13 @@ const brokeAsRepeat = (replay: FoldNodeReplay<number> | undefined, id: string) =
   replay.refusal?.at === id &&
   replay.refusal.code === 'repeat_failed';
 
-/** An insert written and replayed afresh: what {@link foldInsertMismatches} holds against what. */
+/**
+ * An insert written with every step kept, and replayed afresh: what
+ * {@link foldInsertMismatches} holds against what. Every step the walk
+ * folded is still there, the ones Insert anyway deletes (D9) too — as they
+ * were, re-pinned as the walk re-pinned them — so its word on each, a break
+ * included, is checked against what the replay says.
+ */
 export interface FoldInsertReplayed {
   /** Asked again of a Repeat the replay names only `repeat_failed`. */
   engine: Pick<FoldEngineCalls, 'step' | 'release'>;
@@ -648,11 +654,21 @@ export interface FoldInsertReplayed {
     nodes: ReadonlyMap<string, FoldRebaseNode<number>>;
     repins: ReadonlyMap<string, unknown>;
   };
+  /** The document with X in, every step kept (`deletes` none). */
   written: FoldSequenceDocument;
   /** The replay of `written` from scratch. */
   now: FoldReplayProgress<number>;
   /** X's id, and the state it landed. */
   x: { id: string; fingerprint: string };
+}
+
+/** The steps an insert deletes (D9): each the walk names, with every step under it before the insert. */
+export function foldInsertDeleted(
+  document: FoldSequenceDocument,
+  deletes: readonly string[]
+): Set<string> {
+  const tree = foldStepTree(document.steps);
+  return new Set(deletes.flatMap((id) => [...subtreeIds(tree, id)]));
 }
 
 /**
@@ -772,4 +788,51 @@ export function foldInsertMismatches({
     });
   }
   return mismatches;
+}
+
+/** An insert written as Insert anyway writes it, and replayed afresh: what {@link foldInsertViolations} holds against what. */
+export interface FoldInsertAccepted {
+  /** The settled replay of the document before the insert. */
+  old: FoldReplayProgress<number>;
+  /** The steps the write was to delete, each with every step under it ({@link foldInsertDeleted}). */
+  deleted: ReadonlySet<string>;
+  written: FoldSequenceDocument;
+  /** The replay of `written` from scratch. */
+  now: FoldReplayProgress<number>;
+}
+
+/**
+ * One way an insert written as Insert anyway writes it leaves the sequence
+ * other than D9 promises: a step that was OK before, and is still there, no
+ * longer replays OK — Changed, or Broken (`not_ok`); or a step it deletes is
+ * still there (`kept`).
+ */
+export interface FoldInsertViolation {
+  what: 'not_ok' | 'kept';
+  id: string;
+  /** Its status now; null for none. */
+  now: string | null;
+  /** The sentence a check reports it in. */
+  text: string;
+}
+
+/** Every way an insert written as Insert anyway writes it breaks D9's promise, over a fresh replay. */
+export function foldInsertViolations({
+  old,
+  deleted,
+  written,
+  now,
+}: FoldInsertAccepted): FoldInsertViolation[] {
+  const violations: FoldInsertViolation[] = [];
+  const writtenIds = new Set(written.steps.map((step) => step.id));
+  for (const [id, before] of old.steps) {
+    const status = now.steps.get(id)?.status ?? null;
+    if (deleted.has(id)) {
+      if (!writtenIds.has(id) && status === null) continue;
+      violations.push({ what: 'kept', id, now: status, text: `${id}, deleted, is still there` });
+    } else if (before.status === 'ok' && status !== 'ok') {
+      violations.push({ what: 'not_ok', id, now: status, text: `${id} was OK, now ${status}` });
+    }
+  }
+  return violations;
 }

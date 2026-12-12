@@ -13,12 +13,7 @@ import {
   type FoldReaderState,
 } from './foldReaderState';
 import type { FoldPrecreaseOp } from './foldSequenceDocument';
-import {
-  appendFoldStep,
-  deleteFoldStep,
-  insertFoldStep,
-  replaceFoldSteps,
-} from './foldSequenceEdits';
+import { appendFoldStep, deleteFoldStep, insertFoldStep } from './foldSequenceEdits';
 import { sequenceOf, sequentialIds, step, valleyAt } from './foldSequence.fixtures';
 
 /** A at the sheet; B and C under A (C the newer); D under B; E at the sheet beside A. */
@@ -239,7 +234,7 @@ describe('reconcileFoldReaderState around an insert', () => {
     insertFoldStep(
       tree(),
       { after: 'a', before: 'b', op: crease, expect: 'fs1:00000000000000aa' },
-      new Map(),
+      { repins: new Map(), deletes: [] },
       () => 'x'
     )!.document;
 
@@ -282,16 +277,17 @@ describe('reconcileFoldReaderState around an insert', () => {
   });
 });
 
-describe('reconcileFoldReaderState around a Replace (fold-insert-step D8)', () => {
-  /** X in place of B, at the fork where C is the newer child: B and D deleted. */
+describe('reconcileFoldReaderState around an insert that made X the last step (fold-insert-step D9)', () => {
+  /** X in B's place, at the fork where C is the newer child: B and D deleted. */
   const replaced = () =>
-    replaceFoldSteps(
+    insertFoldStep(
       tree(),
       { after: 'a', before: 'b', op: valleyAt(0.5), expect: 'fs1:00000000000000aa' },
+      { repins: new Map(), deletes: ['b'] },
       () => 'x'
     )!.document;
 
-  it('after undoing a Replace at a fork, keeps the branch of the step it deleted', () => {
+  it('after undoing it at a fork, keeps the branch of the step it deleted', () => {
     const before = replaced();
     const reader = withFoldCursor(at(null), before, 'x');
     expect(pathIds(reader, before)).toEqual(['a', 'x']);

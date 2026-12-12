@@ -11,12 +11,7 @@ import {
   type FoldPlacement,
 } from './foldInsertPlacement';
 import type { FoldInsertBlocked, FoldInsertWindowView } from './foldInsertWindow';
-import {
-  cancelFoldInsert,
-  confirmFoldInsert,
-  replaceFoldInsert,
-  useFoldInsertAsk,
-} from './useFoldInsertAsk';
+import { cancelFoldInsert, confirmFoldInsert, useFoldInsertAsk } from './useFoldInsertAsk';
 import { useFoldInsertTarget } from './useFoldInsertTarget';
 
 /**
@@ -46,7 +41,7 @@ export interface FoldInsertBinding extends FoldInsertWindowView {
  * The one binding of the session and the stores for Insert: where a commit
  * goes and why it cannot, the insert under way and whether one is, how many
  * steps it folds again, what it asks and where, and its answers — Insert
- * anyway, Replace and Cancel.
+ * anyway and Cancel.
  *
  * `busy` is the store's `foldInsertBusy`: true from the moment `insertStep`
  * starts until it returns, the wait for the replay and the landing of its
@@ -91,7 +86,6 @@ export function useFoldInsert(): FoldInsertBinding {
       ask,
       asker,
       confirm: confirmFoldInsert,
-      replace: replaceFoldInsert,
       cancel: cancelFoldInsert,
     }),
     [placement, here, blocked, insert, busy, total, ask, asker]

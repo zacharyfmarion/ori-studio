@@ -183,14 +183,11 @@ function placementFor(
 }
 
 /**
- * Where a step a verb added went on the path, as `fold step added` says it:
- * after the path's tip, in before the next step, or — the insert failed — in
- * place of the steps after the step on screen, which Replace deleted (D8).
+ * Where a step a verb added goes on the path, as `fold step added` says it:
+ * after the path's tip, or in before the next step — any later step that no
+ * longer folds deleted, where it was inserted anyway (D9).
  */
-export type FoldAddedPlacement = 'append' | 'insert' | 'replace';
-
-/** Where a step is to go, read before it is added: Replace is only ever the folder's answer to a failed insert. */
-export type FoldAddPlacement = Exclude<FoldAddedPlacement, 'replace'>;
+export type FoldAddedPlacement = 'append' | 'insert';
 
 /**
  * Where a step committed after the session's `cursor` goes on its path, for
@@ -201,15 +198,14 @@ export type FoldAddPlacement = Exclude<FoldAddedPlacement, 'replace'>;
  */
 export function foldAddedPlacement(
   snapshot: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>
-): FoldAddPlacement {
+): FoldAddedPlacement {
   return selectFoldCursorAtTip(snapshot) ? 'append' : 'insert';
 }
 
 /**
  * How many steps an insert after the step on screen folds again: the next
  * step on the path and every step under it, whatever their branch, as
- * `insertStep` counts them (`subtreeIds`) — the steps a Replace deletes;
- * none where nothing can go in.
+ * `insertStep` counts them (`subtreeIds`); none where nothing can go in.
  */
 export function foldInsertRefoldCount(
   document: FoldSequenceDocument | null,

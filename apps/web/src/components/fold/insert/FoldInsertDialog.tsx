@@ -5,10 +5,8 @@ import { useFoldInsertAsks } from '../../../fold/insert/foldInsertAsker';
 import {
   cancelFoldInsert,
   confirmFoldInsert,
-  replaceFoldInsert,
   useFoldInsertAsk,
 } from '../../../fold/insert/useFoldInsertAsk';
-import { FOLD_INSERT_ANYWAY } from '../../../fold/insert/foldInsertWindow';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { Button } from '../../ui/Button';
 import { ModalFrame } from '../../ui/ModalFrame';
@@ -44,7 +42,6 @@ function FoldInsertDialog({ ask }: { ask: FoldInsertAsk }) {
   // Where focus was as the insert first asked: it goes back there once the dialog closes.
   const [returnFocus] = useState(() => (typeof document === 'undefined' ? null : dialogOpener()));
   const cancel = () => void cancelFoldInsert();
-  const commit = ask.commit.answer === 'replace' ? replaceFoldInsert : confirmFoldInsert;
   return (
     <ModalFrame
       title={ask.title}
@@ -56,21 +53,14 @@ function FoldInsertDialog({ ask }: { ask: FoldInsertAsk }) {
           <Button variant="secondary" onClick={cancel}>
             {t('tools:fold.window.cancel', 'Cancel')}
           </Button>
-          <Button variant="primary" onClick={commit} data-fold-insert-commit={ask.commit.answer}>
-            {ask.commit.label}
+          <Button variant="primary" onClick={confirmFoldInsert}>
+            {ask.commit}
           </Button>
         </>
       }
     >
       <div data-fold-insert-ask={ask.code}>
-        <Notice
-          tone="warning"
-          actions={
-            ask.anyway
-              ? [{ id: FOLD_INSERT_ANYWAY, label: ask.anyway, run: confirmFoldInsert }]
-              : []
-          }
-        >
+        <Notice tone="warning">
           <p className={styles.text}>{ask.text}</p>
         </Notice>
       </div>

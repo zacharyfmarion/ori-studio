@@ -124,7 +124,7 @@ describe('fold insert ended', () => {
     } = {}
   ) => ({
     path: {
-      broken: extra.broken ? { id: extra.broken, code: 'layer_order', after: 2 } : null,
+      broken: extra.broken ? { id: extra.broken, code: 'layer_order' } : null,
       differs: extra.differs ?? [],
       unchecked: extra.unchecked ?? [],
       stopsAt: extra.stopsAt ?? null,
@@ -200,7 +200,7 @@ describe('fold insert ended', () => {
 
   it('sends why a failed insert failed, and an Import CP’s as `import_cp` (D8)', () => {
     trackFoldInsertEnded({
-      outcome: 'replaced',
+      outcome: 'inserted',
       asked: 'failed',
       reason: 'refused',
       opKind: 'import_cp',
@@ -208,7 +208,7 @@ describe('fold insert ended', () => {
       laterSteps: 7,
     });
     expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
-      outcome: 'replaced',
+      outcome: 'inserted',
       asked: 'failed',
       reason: 'refused',
       op_kind: 'import_cp',
@@ -240,7 +240,7 @@ describe('fold insert ended', () => {
       total: 4,
       nodes: new Map(),
     });
-    const deletes = { path: ['b', 'c'], branches: 0 };
+    const deletes = { path: ['b', 'c'], branches: 0, count: 2 };
     const refolding = { ...underWay(), report: null, status: 'refolding' } as FoldInsertProgress;
     const reviewed = {
       ...underWay(),
@@ -304,37 +304,14 @@ describe('fold insert ended', () => {
       });
     });
 
-    it('says a Replace failed, and why: a step that broke, with its report, or a refold that could not keep the step, with none', () => {
+    it('says an insert made the last step on Insert anyway, where the refold could not keep it, was written, with no report (D9)', () => {
       expect(
         foldInsertEndedOf(
-          {
-            status: 'replaced',
-            stepId: 'x',
-            fingerprint: 'fs1:x',
-            failure: { cause: 'broken', deletes },
-          },
-          broke
-        )
-      ).toEqual({
-        outcome: 'replaced',
-        asked: 'failed',
-        reason: 'broken',
-        opKind: 'valley',
-        report: 'broken',
-        laterSteps: 4,
-      });
-      expect(
-        foldInsertEndedOf(
-          {
-            status: 'replaced',
-            stepId: 'x',
-            fingerprint: 'fs1:x',
-            failure: { cause: 'refused', deletes },
-          },
+          { status: 'inserted', stepId: 'x', fingerprint: 'fs1:x', report: null },
           refused
         )
       ).toEqual({
-        outcome: 'replaced',
+        outcome: 'inserted',
         asked: 'failed',
         reason: 'refused',
         opKind: 'valley',

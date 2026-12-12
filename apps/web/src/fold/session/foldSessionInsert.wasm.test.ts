@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldInsertNeedsReview, type FoldRebaseNode } from '../document/foldRebase';
 import { withFoldCursor } from '../document/foldReaderState';
 import { step } from '../document/foldSequence.fixtures';
-import type { FoldOp } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { childrenOf, foldStepTree, subtreeIds } from '../document/foldStepTree';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
@@ -18,9 +18,11 @@ import {
   foldInsertCase,
   foldReplaySaid,
   openedFoldFixture,
+  type FoldInsertAt,
 } from '../rebase/foldRebase.fixtures';
 import { createFoldSession, type FoldSession } from './foldSession';
 import { inProcessFoldRuntime, settle } from './foldSession.fixtures';
+import type { FoldInsertFailure } from './foldSessionInsert';
 
 /**
  * Insert through the session over the real bridge, in-process — exactly the
@@ -32,10 +34,12 @@ import { inProcessFoldRuntime, settle } from './foldSession.fixtures';
  * and C, built as the Precrease tool builds it. Once the replay that follows
  * has settled, every step shows what the walk said it would; undo brings
  * every step back as it was and keeps the reader on C's branch at the fork;
- * redo lands on X, every step as the insert left it. And where C no longer
- * folds on top of a valley fold put in there, the insert fails and Replace
- * deletes C with every step under it, X the last step beside the fork (D8),
- * which undo and redo take back and forth the same way.
+ * redo lands on X, every step as the insert left it. Where a later step no
+ * longer folds on top of a valley fold put in there, the insert fails, and
+ * Insert anyway deletes that step with every step under it, the fork kept
+ * (D9), which undo and redo take back and forth the same way. And whatever
+ * Insert anyway writes, a session of its own replaying it afresh finds every
+ * step that was OK still OK: none Changed, none Broken (D9).
  *
  * Skipped when the bridge has not been built; CI builds it first.
  */
@@ -113,6 +117,71 @@ function shown(session: FoldSession) {
   );
 }
 
+/**
+ * Insert `x` after the step on screen, answering Insert anyway once it
+ * fails, and wait for the replay that follows: how it ended, the failure it
+ * asked about, the walk's word on every later step, and the steps it was to
+ * delete — each that folded and no longer does, with every step under it in
+ * `document`.
+ */
+async function insertedAnyway(
+  session: FoldSession,
+  document: FoldSequenceDocument,
+  x: { op: FoldOp; choices?: FoldChoices }
+) {
+  const failures: FoldInsertFailure[] = [];
+  let predicted: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> = new Map();
+  const watch = session.store.subscribe(({ insert }) => {
+    if (insert.status !== 'failed' || failures.length > 0) return;
+    failures.push(insert.failure);
+    predicted = insert.nodes;
+    // Insert anyway, once the failure waits for its answer.
+    void Promise.resolve().then(() => session.confirmInsert());
+  });
+  const outcome = await replayedAfter(session, () => session.insertStep(x.op, x.choices));
+  watch();
+  const [failure] = failures;
+  if (outcome.status !== 'inserted' || !failure) throw new Error(JSON.stringify(outcome));
+  const tree = foldStepTree(document.steps);
+  const gone = new Set(
+    [...predicted.values()]
+      .filter((node) => node.outcome === 'broken' && ['ok', 'changed'].includes(node.before))
+      .flatMap((node) => [...subtreeIds(tree, node.id)])
+  );
+  expect(failure.deletes.count, 'what the failure says it deletes').toBe(gone.size);
+  const written = new Set(store().foldSequences[0]?.document.steps.map((node) => node.id));
+  for (const id of gone) expect(written.has(id), `${id}, deleted`).toBe(false);
+  return { outcome, failure, predicted, gone };
+}
+
+/** The slice's shown sequence replayed from scratch, in a session of its own over a new engine. */
+async function replayedAfresh(): Promise<ReturnType<typeof shown>> {
+  const fresh = createFoldSession({
+    document: foldSessionDocumentSource(useWorkspaceStore),
+    runtime: await bridge(),
+  });
+  sessions.push(fresh);
+  await replayedAfter(fresh, () => fresh.retain());
+  return shown(fresh);
+}
+
+/**
+ * Every step `before` showed OK that a fresh replay of the document as
+ * Insert anyway wrote it shows otherwise, by id, beside its status now;
+ * none of the steps it deleted (D9).
+ */
+function noLongerOk(
+  before: ReturnType<typeof shown>,
+  now: ReturnType<typeof shown>,
+  deleted: ReadonlySet<string>
+): string[] {
+  return [...before].flatMap(([id, was]) =>
+    deleted.has(id) || was?.status !== 'ok' || now.get(id)?.status === 'ok'
+      ? []
+      : [`${id}: ${now.get(id)?.status ?? 'gone'}`]
+  );
+}
+
 describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the slice)', () => {
   for (const file of [
     'fold-regressions/unfold-to-after-import.osf',
@@ -173,7 +242,7 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       });
       const outcome = await replayedAfter(session, () => session.insertStep(x.op, x.choices));
       watch();
-      if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+      if (outcome.status !== 'inserted' || !outcome.report) throw new Error(JSON.stringify(outcome));
       expect(reviewed, 'asked about what it changes').toBe(foldInsertNeedsReview(outcome.report));
       expect(confirmed).toBe(reviewed);
       expect(store().foldHistory.past.at(-1)?.label).toBe('Insert step');
@@ -214,7 +283,7 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
     }, 120_000);
   }
 
-  it('fails a valley fold the next step no longer folds on top of, and Replace makes it the last step, undone and redone at a fork (D8)', async () => {
+  it('deletes the step that no longer folds on top of a valley fold, with every step after it, on Insert anyway: one undo step, the fork kept, undone and redone (D9)', async () => {
     const file = 'fold-regressions/collapse-person-step-28.osf';
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     const { document, reader } = openedFoldFixture(file);
@@ -223,7 +292,7 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
     if (b === null || reader.cursor === null) throw new Error('the case goes in after a step');
     const [c, ...others] = childrenOf(foldStepTree(document.steps), b).map((node) => node.id);
     if (!c || others.length > 0) throw new Error(`${b} has no one child`);
-    // A second branch at B, as a file holds one, the file's own on screen: Replace keeps it.
+    // A second branch at B, as a file holds one, the file's own on screen: Insert anyway keeps it.
     const d = 'fstep-fork';
     const forked = { ...document, steps: [...document.steps, step(d, b, TURN_OVER)] };
     store().installFoldSequences(
@@ -239,7 +308,7 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
     await replayedAfter(session, () => session.retain());
     expect(store().foldReader?.activeChild[b]).toBe(c);
     const before = shown(session);
-    const replaced = [...subtreeIds(foldStepTree(document.steps), c)];
+    const past = store().foldHistory.past.length;
 
     // X, a valley fold through every layer along the case's line: C no longer folds on top of it.
     const parent = session.store.getState().nodes.get(b)?.state;
@@ -250,36 +319,30 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       { ...where, seed: 'every-layer' },
       'valley'
     );
-    let failed: unknown = null;
-    const watch = session.store.subscribe(({ insert }) => {
-      if (insert.status !== 'failed' || failed) return;
-      failed = insert.failure;
-      // Replace, once the failure waits for its answer.
-      void Promise.resolve().then(() => session.replaceInsert());
-    });
-    const outcome = await session.insertStep(x.op, x.choices);
-    watch();
-    await settled(session);
-    if (outcome.status !== 'replaced') throw new Error(JSON.stringify(outcome));
-    expect(failed).toEqual(outcome.failure);
-    expect(outcome.failure).toMatchObject({ cause: 'broken', deletes: { branches: 0 } });
-    // What Replace deletes is the path from C on: every step the file's branch holds after B.
-    expect(new Set(outcome.failure.deletes.path)).toEqual(new Set(replaced));
+    const { outcome, failure, gone } = await insertedAnyway(session, forked, x);
+    // C goes, and every step under it: the path from C on, all the file's branch holds after B.
+    const steps = subtreeIds(foldStepTree(document.steps), c);
+    expect(gone).toEqual(steps);
+    expect(failure).toMatchObject({ cause: 'broken', deletes: { branches: 0, count: steps.size } });
+    expect(new Set(failure.deletes.path)).toEqual(steps);
 
-    // One undo step; X the last step after B, beside the fork, the cursor on it, landed as folded.
-    expect(store().foldHistory.past.at(-1)?.label).toBe('Replace steps');
+    // One undo step, Insert step; X the last step after B, beside the fork, the cursor on it.
+    expect(store().foldHistory.past).toHaveLength(past + 1);
+    expect(store().foldHistory.past.at(-1)?.label).toBe('Insert step');
     expect(store().foldReader?.cursor).toBe(outcome.stepId);
     expect(childrenIn(b)).toEqual([outcome.stepId, d]);
     expect(childrenIn(outcome.stepId)).toEqual([]);
-    const steps = store().foldSequences[0]!.document.steps.map((node) => node.id);
-    for (const id of replaced) expect(steps).not.toContain(id);
     const after = shown(session);
     expect(after.get(outcome.stepId)).toMatchObject({
       status: 'ok',
       fingerprint: outcome.fingerprint,
     });
     for (const [id, was] of before)
-      if (!replaced.includes(id)) expect(after.get(id), `${id}, kept`).toEqual(was);
+      if (!gone.has(id)) expect(after.get(id), `${id}, kept`).toEqual(was);
+    // Replayed afresh, no step that was OK is Changed or Broken, and none of those that went is there.
+    const fresh = await replayedAfresh();
+    for (const id of gone) expect(fresh.has(id), `${id}, deleted`).toBe(false);
+    expect(noLongerOk(before, fresh, gone)).toEqual([]);
 
     // Undo: every step back as it was, the cursor on B, C's branch still B's at the fork.
     await replayedAfter(session, () => expect(store().undoFold()).toBe(true));
@@ -290,9 +353,8 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
     expect(session.store.getState().activePath).not.toContain(d);
     expect(shown(session)).toEqual(before);
 
-    // Redo: X the last step again, the cursor on it.
-    expect(store().redoFold()).toBe(true);
-    await settled(session);
+    // Redo: the insert again, the steps that went gone, the cursor on X.
+    await replayedAfter(session, () => expect(store().redoFold()).toBe(true));
     expect(store().foldReader?.cursor).toBe(outcome.stepId);
     expect(childrenIn(b)).toEqual([outcome.stepId, d]);
     expect(shown(session).get(outcome.stepId)).toMatchObject({
@@ -300,4 +362,125 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       fingerprint: outcome.fingerprint,
     });
   }, 120_000);
+
+  it('keeps the step before the one that no longer folds, as it folds now, and deletes the rest on Insert anyway: a fresh replay finds nothing Changed or Broken, and undo brings them back (petal-fold, D9)', async () => {
+    const file = 'fold-examples/petal-fold.osf';
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    const { document, reader } = openedFoldFixture(file);
+    store().installFoldSequences(
+      [{ document, readOnlyRaw: null }],
+      withFoldCursor(reader, document, null)
+    );
+    const runtime = await bridge();
+    const session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
+    sessions.push(session);
+    await replayedAfter(session, () => session.retain());
+    const before = shown(session);
+    const tree = foldStepTree(document.steps);
+    const [first] = childrenOf(tree, null).map((node) => node.id);
+    const [second] = first ? childrenOf(tree, first).map((node) => node.id) : [];
+    if (!first || !second) throw new Error('petal-fold starts with two steps');
+
+    // X after the sheet, a valley fold along the square's horizontal middle: the first valley
+    // fold folds again on top of it, differently, and the second no longer folds.
+    const sheet = session.store.getState().sheet.state;
+    if (!sheet) throw new Error('the sheet did not land');
+    const x = flatStep(withFlatScenes(runtime.engine()), sheet.id, HORIZONTAL_MIDDLE, 'valley');
+    const { outcome, failure, predicted, gone } = await insertedAnyway(session, document, x);
+    expect(predicted.get(first)).toMatchObject({ outcome: 'differs', before: 'ok' });
+    expect(predicted.get(second)).toMatchObject({ outcome: 'broken', before: 'ok' });
+    expect(failure.deletes.path[0]).toBe(second);
+    expect(gone).toEqual(subtreeIds(tree, second));
+
+    // X, then the first fold as it folds now; nothing after it.
+    const written = store().foldSequences[0]!.document.steps;
+    expect(written.map((node) => [node.id, node.parent])).toEqual([
+      [outcome.stepId, null],
+      [first, outcome.stepId],
+    ]);
+    expect(written[1]).toMatchObject({ expect: predicted.get(first)?.replay.fingerprint });
+    const fresh = await replayedAfresh();
+    expect([...fresh.keys()]).toEqual([outcome.stepId, first]);
+    expect(noLongerOk(before, fresh, gone)).toEqual([]);
+
+    // Undo: every step back as it was.
+    await replayedAfter(session, () => expect(store().undoFold()).toBe(true));
+    expect(store().foldSequences[0]!.document.steps.map((node) => node.id)).toEqual(
+      document.steps.map((node) => node.id)
+    );
+    expect(shown(session)).toEqual(before);
+  }, 120_000);
+
+  it('writes a later step the review says folds differently as it folds now on Insert anyway, and a fresh replay finds it OK (crimp-lines-meet-on-fold, D9)', async () => {
+    const file = 'fold-examples/crimp-lines-meet-on-fold.osf';
+    // The Import CP step: X along the anti-diagonal moves the whole pattern it lays down.
+    const moved = 'fstep-crimp-lines-meet-on-fold-3';
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    const { document, reader } = openedFoldFixture(file);
+    store().installFoldSequences(
+      [{ document, readOnlyRaw: null }],
+      withFoldCursor(reader, document, null)
+    );
+    const runtime = await bridge();
+    const session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
+    sessions.push(session);
+    await replayedAfter(session, () => session.retain());
+    const before = shown(session);
+    expect(before.get(moved)?.status).toBe('ok');
+
+    // X after the sheet, as the Precrease tool builds it.
+    const sheet = session.store.getState().sheet.state;
+    if (!sheet) throw new Error('the sheet did not land');
+    const x = flatPrecrease(withFlatScenes(runtime.engine()), sheet.id, ANTI_DIAGONAL);
+    let predicted: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> = new Map();
+    const asked: string[] = [];
+    const watch = session.store.subscribe(({ insert }) => {
+      if (insert.status === 'idle' || asked.length > 0) return;
+      predicted = insert.nodes;
+      if (insert.status !== 'review') return;
+      asked.push(...(insert.report?.path.differs ?? []));
+      // Insert anyway, once the review waits for its answer.
+      void Promise.resolve().then(() => session.confirmInsert());
+    });
+    const outcome = await replayedAfter(session, () => session.insertStep(x.op, x.choices));
+    watch();
+    if (outcome.status !== 'inserted') throw new Error(JSON.stringify(outcome));
+    expect(asked).toEqual([moved]);
+    // Written as it folds now: what it landed is what it expects.
+    const node = predicted.get(moved);
+    expect(node).toMatchObject({ outcome: 'differs', before: 'ok' });
+    const written = store().foldSequences[0]!.document.steps.find((each) => each.id === moved);
+    expect(written).toMatchObject({ expect: node?.replay.fingerprint });
+    // Nothing deleted, and nothing that was OK is Changed or Broken, shown or replayed afresh.
+    const none = new Set<string>();
+    expect(noLongerOk(before, shown(session), none)).toEqual([]);
+    const fresh = await replayedAfresh();
+    expect(fresh.get(moved)).toMatchObject({ status: 'ok', fingerprint: node?.replay.fingerprint });
+    expect(noLongerOk(before, fresh, none)).toEqual([]);
+  }, 120_000);
 });
+
+/**
+ * After the sheet, through two points either side of the square's middle,
+ * every layer: as the corpus check draws its sheet lines.
+ */
+const atTheSheet = (dx: number, dy: number): FoldInsertAt => {
+  const k = 0.25 / Math.hypot(dx, dy);
+  return {
+    after: null,
+    through: [
+      [0.5 - k * dx, 0.5 - k * dy],
+      [0.5 + k * dx, 0.5 + k * dy],
+    ],
+    seed: 'every-layer',
+  };
+};
+/** The square's anti-diagonal and its horizontal middle (the corpus check's `anti` and `midH`). */
+const ANTI_DIAGONAL = atTheSheet(1, -1);
+const HORIZONTAL_MIDDLE = atTheSheet(1, 0);
