@@ -325,9 +325,10 @@ export type DiagramSimulatedShape = Readonly<Record<string, unknown>>;
 
 /**
  * A simulated step's positions as Pose saves them
- * (`implementation-plans/diagram-simulated-pose-save-on-done.md`), in the
- * simulator's own encodings (`simulator/simulatorShape.ts`), so they are put
- * back exactly: the picture Pose drew from them is the one it shows.
+ * (`implementation-plans/diagram-simulated-pose-save-on-done.md`), with the
+ * pins and pose its tools left (`implementation-plans/diagram-pose-simulator-tools.md`),
+ * in the simulator's own encodings (`simulator/simulatorShape.ts`), so they
+ * are put back exactly: the picture Pose drew from them is the one it shows.
  */
 export type DiagramSavedShape = {
   /**
@@ -340,6 +341,19 @@ export type DiagramSavedShape = {
   state: string;
   /** Whether the solver had settled when Pose saved them: if not, Pose opens on them held, with Play to go on. */
   settled: boolean;
+  /**
+   * The faces pinned in Pose, `sp1:` (`encodeSheetPoints`): base64 of
+   * little-endian float64 x, y, z a face, a point inside it on the flat
+   * sheet, so a pin outlives anything that renumbers faces but leaves the
+   * sheet alone. Written only when a face is pinned.
+   */
+  pins?: string;
+  /**
+   * The paper holds a pull's pose: it rests where a pull left it, and Spring
+   * Back lets it go. Written only when it does. Clear Pins keeps a pose, so
+   * one can be here without pins.
+   */
+  posed?: true;
 };
 
 /**
