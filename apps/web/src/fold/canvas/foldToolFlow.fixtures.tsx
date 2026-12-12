@@ -39,9 +39,17 @@ import { selectFoldCursorNode } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import type { FoldTools } from '../tools/foldToolState';
 import { swivelReach, type FoldSwivelReachAsk } from '../tools/vertex/swivelReach';
-import { foldPickIndex, type FoldHit, type FoldPaneId, type FoldPickIndex } from './foldPicking';
+import {
+  foldPickData,
+  foldPickIndex,
+  type FoldHit,
+  type FoldPaneId,
+  type FoldPickIndex,
+} from './foldPicking';
+import { prepareFoldSheetBindings } from './foldPickPreparation';
 import { useFoldCanvasVerbs, type FoldCanvasVerbs } from './useFoldCanvasVerbs';
-import type { FoldStateView } from './useFoldStateView';
+import type { FoldPickingRequest } from './useFoldPickPreparation';
+import { useFoldStateView, type FoldStateView } from './useFoldStateView';
 import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
 import { useFoldPlacedTools, type FoldPlacedTools } from './placed/useFoldPlacedTools';
 import { useFoldPlacedOverlays } from './placed/useFoldPlacedOverlays';
@@ -286,6 +294,66 @@ export function FoldFlowPlacedCanvas({
     };
   });
   return null;
+}
+
+/**
+ * The pick index's worker (`picking.worker.ts`), its body run in process, as
+ * jsdom has no workers: the state view prepares its picks with one
+ * (`useFoldPickPreparation`). Stub the global `Worker` with it.
+ */
+export class FoldFlowPickingWorker {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message: string }) => void) | null = null;
+  private live = true;
+
+  postMessage(data: FoldPickingRequest) {
+    setTimeout(() => {
+      if (!this.live) return;
+      const index = foldPickData(foldPickIndex(data.scene, data.landmarks, data.marks));
+      const bindings = prepareFoldSheetBindings(data.scene, data.landmarks);
+      this.onmessage?.({ data: { kind: 'ready', index, bindings } });
+    });
+  }
+
+  terminate() {
+    this.live = false;
+  }
+}
+
+/**
+ * {@link FoldFlowPlacedCanvas} over the state view the app's canvas paints
+ * from (`useFoldStateView`) rather than one made by hand: the step on screen,
+ * or the landing a tool previews, flat or 3D, as the panes would show it.
+ * Every view it gave is handed out, in order, in `views`. It reads the app's
+ * session, so `foldSession()` must be mocked to `session`, and the global
+ * `Worker` stubbed with {@link FoldFlowPickingWorker}.
+ */
+export function FoldFlowViewedCanvas({
+  session,
+  tools,
+  seenRef,
+  views,
+  inks = null,
+}: {
+  session: FoldSession;
+  tools: FoldTools;
+  seenRef: FoldFlowPlacedSeenRef;
+  views: FoldStateView[];
+  inks?: FoldCanvasInks | null;
+}) {
+  const view = useFoldStateView();
+  useEffect(() => {
+    views.push(view);
+  });
+  return (
+    <FoldFlowPlacedCanvas
+      session={session}
+      tools={tools}
+      view={view}
+      seenRef={seenRef}
+      inks={inks}
+    />
+  );
 }
 
 /** Let the session and the hooks answer until `ready` holds. */

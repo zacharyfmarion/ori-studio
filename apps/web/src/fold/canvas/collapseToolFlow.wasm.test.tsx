@@ -16,7 +16,7 @@ import { isPlacedFoldScene, type FoldScene } from '../engine/foldEngineWire';
 import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { settle } from '../session/foldSession.fixtures';
-import { selectFoldCursorNode } from '../session/foldSessionState';
+import { sameFoldState, selectFoldCursorNode } from '../session/foldSessionState';
 import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { foldCreaseDiff } from '../sequence/foldStepDiff';
 import { creaseDiffLines } from '../stepWords';
@@ -29,7 +29,8 @@ import {
   FOLD_FLOW_RADII,
   foldFlowBridge,
   FoldFlowCanvas,
-  FoldFlowPlacedCanvas,
+  FoldFlowPickingWorker,
+  FoldFlowViewedCanvas,
   type FoldFlowPlacedSeenRef,
   type FoldFlowSeenRef,
 } from './foldToolFlow.fixtures';
@@ -315,6 +316,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
     afterEach(() => {
       act(() => root.unmount());
       host.remove();
+      vi.unstubAllGlobals();
       session.dispose();
       foldTools().store.setState(FOLD_TOOL_INITIAL, true);
       useLayoutStore.setState(useLayoutStore.getInitialState(), true);
@@ -401,27 +403,27 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       expect(cursor().summary?.spatial).toBe(true);
     });
 
-    it('on its 3D preview picks and lights a crease where the folded pane draws it, lights the paper the pin picks on the model, and goes back to the flat step with its markers once refused', async () => {
+    it('on its 3D preview picks and lights a crease where the folded pane draws it, lights the paper the pin picks on the model, keeps that preview on the panes while a click asks again, and goes back to the flat step with its markers once refused', async () => {
       await folded(BOOK);
-      const { scene, view: onStep } = await onScreen();
-      // The flat step as the 3D pane's picks read a view too: no marks on it.
-      const view = { ...onStep, markPoints: [], marks: [] } as unknown as FoldStateView;
-      // One canvas throughout, its view swapped as the state view swaps it: the tools are not started over.
+      const { scene } = await onScreen();
+      const onStep = cursor().state!;
+      // One canvas throughout, over the app's own state view as `FoldCanvas` paints from it: the
+      // step on screen, then the Collapse previewed, flat or 3D. The tools are not started over.
+      vi.stubGlobal('Worker', FoldFlowPickingWorker);
       const seen: FoldFlowPlacedSeenRef = { current: null };
-      const show = (shown: FoldStateView) =>
-        act(async () => {
-          root.render(
-            <FoldFlowPlacedCanvas
-              session={session}
-              tools={foldTools()}
-              view={shown}
-              seenRef={seen}
-              inks={INKS}
-            />
-          );
-          await settle();
-        });
-      await show(view);
+      const views: FoldStateView[] = [];
+      await act(async () => {
+        root.render(
+          <FoldFlowViewedCanvas
+            session={session}
+            tools={foldTools()}
+            seenRef={seen}
+            views={views}
+            inks={INKS}
+          />
+        );
+        await settle();
+      });
       act(() => {
         foldTools().selectTool('collapse');
         foldTools().setCollapseMode('new');
@@ -433,30 +435,18 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       const edge = at([0, 0.5]);
       const fold = at([0.5, 0.5]);
       await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
-      await until(
-        () => seen.current?.preview.creaseCollapse?.view.status === 'landed',
-        'the Collapse landing in 3D'
-      );
-      const pending = snapshot().pending;
-      if (pending.status !== 'landed') throw new Error('nothing landed');
-      const picture = await session.withState(pending.state, (engine, state) =>
-        engine.scene(state)
-      );
-      if (picture.status !== 'answered' || !isPlacedFoldScene(picture.value))
-        throw new Error('no 3D picture');
-      const placedScene = picture.value;
-      // The folded pane as the state view shows a Collapse landed in 3D, its frame settled from above.
-      await show({
-        cursorId: snapshot().cursor,
-        placed: true,
-        placedShown: true,
-        placedScene,
-        shownState: pending.state,
-        index: null,
-        scene: null,
-        markPoints: [],
-        marks: [],
-      } as unknown as FoldStateView);
+      // The state view shows the Collapse landed in 3D: its picture, with its frame settled from above.
+      const shown = await until(() => {
+        const view = views.at(-1);
+        return (
+          seen.current?.preview.creaseCollapse?.view.status === 'landed' &&
+          view?.placed &&
+          view.placedScene &&
+          view
+        );
+      }, 'the Collapse landing in 3D');
+      const placedScene = shown.placedScene!;
+      expect(isPlacedFoldScene(placedScene)).toBe(true);
       await act(async () => {
         seen.current!.placed.onSettled(foldSettledAt(placedScene, lookingFrom(EYE)));
         await settle();
@@ -505,14 +495,24 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
         expect(Math.max(offSegment(a, drawn), offSegment(b, drawn))).toBeLessThan(1e-6);
       // Where paper in front hides the other stretch, the pointer finds that paper, not the fold behind it.
       const [otherFace] = map.facesAt([0.5, 1 - y]);
-      if (otherFace !== undefined && seenOn([0.5, 1 - y]) === undefined) {
-        const behind = map.sheetIn(map.planeOf(otherFace), [0.5, 1 - y])!;
-        const found = seen.current!.verbs.hitTest('folded', behind, FOLD_FLOW_RADII);
-        expect(found?.collapse?.piece).not.toBe(otherFold);
-      }
+      expect(otherFace, 'the other stretch of the fold, on paper').toBeDefined();
+      expect(seenOn([0.5, 1 - y]), 'hidden from the eye').toBeUndefined();
+      const behind = map.sheetIn(map.planeOf(otherFace!), [0.5, 1 - y])!;
+      const front = map.paperAt(behind);
+      expect(front, 'paper in front of it').not.toBeNull();
+      const found = seen.current!.verbs.hitTest('folded', behind, FOLD_FLOW_RADII);
+      expect(found).not.toBeNull();
+      expect(found!.collapse?.piece).not.toBe(otherFold);
 
       // The pin pressed: the paper under the pointer on the model, the piece held picked and that one lit.
       act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      // There too it is the paper in front that the pin reads, not the stretch behind it.
+      const pinnedFront = await until(
+        () => seen.current?.verbs.hitTest('folded', behind, FOLD_FLOW_RADII)?.collapseHold,
+        'the paper in front under the pin'
+      );
+      expect(pinnedFront.sheet[0]).toBeCloseTo(front!.sheet[0], 6);
+      expect(pinnedFront.sheet[1]).toBeCloseTo(front!.sheet[1], 6);
       // Either layer of that half, whichever faces the eye there.
       const layers: SheetPoint[] = [
         [0.25, y],
@@ -541,12 +541,33 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       // On the crease pattern the pieces as ever; nothing drawn flat over the model.
       expect(seen.current!.collapseMarks.regions!['crease-pattern']).toBeDefined();
       expect(seen.current!.collapseMarks.regions!.folded).toBeUndefined();
-      // A click there holds that paper, by its point on the sheet.
+      // A click there holds that paper, by its point on the sheet, and asks the Collapse again. Until
+      // that lands the panes keep the Collapse on show, in 3D: the session keeps its preview rather
+      // than let it go, so they never turn to the flat step on screen and back between.
+      const statuses: string[] = [];
+      const stop = session.store.subscribe(({ pending }) => statuses.push(pending.status));
+      const from = views.length;
       await clickPane(seen, onPaper, 'folded');
       const stored = held().collapseHold!;
       expect(stored[0]).toBeCloseTo(corner[0], 6);
       expect(stored[1]).toBeCloseTo(corner[1], 6);
       expect(held().collapsePinning).toBe(false);
+      await until(() => {
+        const pending = snapshot().pending;
+        const op = pending.status === 'landed' ? pending.request.op : null;
+        return (
+          op?.kind === 'collapse' &&
+          op.heldAt !== undefined &&
+          Math.hypot(op.heldAt[0] - corner[0], op.heldAt[1] - corner[1]) < 1e-6
+        );
+      }, 'the Collapse held as picked, landed');
+      stop();
+      expect(statuses).toContain('working');
+      expect(statuses).not.toContain('idle');
+      const since = views.slice(from);
+      expect(since.length).toBeGreaterThan(0);
+      expect(since.every((view) => view.placed)).toBe(true);
+      expect(since.some((view) => sameFoldState(view.shownState ?? null, onStep))).toBe(false);
 
       // Half the book's fold let open, on the crease pattern: the other half folded flat across a
       // line folded part way does not fold, and the Collapse is refused. Nothing it previewed
@@ -561,7 +582,11 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       }, 'the refusal');
       expect(refused.findings.length).toBeGreaterThan(0);
       await until(() => snapshot().pending.status === 'idle', 'the preview let go');
-      await show(view);
+      const flat = await until(() => {
+        const view = views.at(-1);
+        return view && !view.placed && view.scene && view;
+      }, 'the step on screen, flat');
+      expect(sameFoldState(flat.shownState ?? null, onStep)).toBe(true);
       expect(seen.current!.preview.creaseCollapse!.placed).toBeNull();
       // The markers on both panes, the folded pane's where the flat step has the vertex.
       const marked = (markers: { center: ArrayLike<number> }, p: Point) =>
