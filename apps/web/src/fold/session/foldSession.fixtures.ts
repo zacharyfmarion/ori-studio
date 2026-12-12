@@ -14,22 +14,24 @@ import type {
 } from '../../store/workspaceStore/foldSequenceRuntime';
 import type { FoldEngineCrashCause } from '../engine/foldEngineTrap';
 import { foldStateFingerprint } from '../document/foldDigest';
-import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
+import {
+  initialFoldReaderState,
+  reconcileFoldReaderState,
+  withFoldCursor,
+} from '../document/foldReaderState';
 import {
   createFoldSequence,
   isFoldTurnOp,
   SQUARE_PAPER,
   type FoldIdFactory,
-  type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import {
   appendFoldStep,
   foldInsertTarget,
   insertFoldStep,
-  replaceFoldSteps,
   type FoldInsertDraft,
+  type FoldInsertLater,
   type FoldStepDraft,
-  type FoldStepRepin,
 } from '../document/foldSequenceEdits';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
@@ -605,11 +607,9 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
   /** Every insert written, in order. */
   readonly inserts: {
     readonly draft: FoldInsertDraft;
-    readonly repins: ReadonlyMap<string, FoldStepRepin>;
+    readonly later: FoldInsertLater;
     readonly id: string;
   }[];
-  /** Every Replace written, in order. */
-  readonly replaces: { readonly draft: FoldInsertDraft; readonly id: string }[];
   /** Each time the session said an insert started (true) or ended (false), in order. */
   readonly insertBusies: boolean[];
 }
@@ -618,8 +618,8 @@ export interface MemoryFoldDocument extends FoldSessionDocumentSource {
  * The shown sequence, held as the slice holds it. A commit appends under its
  * parent — creating the sequence for the first — and puts the cursor on the
  * new step, as `commitFoldStep` does; an insert puts X in before the cursor's
- * active child and the cursor on X, as `insertFoldStep` does, and a Replace
- * puts X in place of that child, as `replaceFoldSteps` does.
+ * active child, deleting what it deletes, and the cursor on X, as
+ * `insertFoldStep` does.
  */
 export function memoryFoldDocument(
   initial: Partial<FoldSessionDocument> = {},
@@ -630,30 +630,10 @@ export function memoryFoldDocument(
   const commits: FoldStepDraft[] = [];
   const batches: (number | undefined)[] = [];
   const inserts: MemoryFoldDocument['inserts'] = [];
-  const replaces: MemoryFoldDocument['replaces'] = [];
   const insertBusies: boolean[] = [];
   const set = (next: Partial<FoldSessionDocument>) => {
     value = { ...value, ...next };
     for (const listener of [...listeners]) listener();
-  };
-  /** Write `edit`'s document where an insert was asked for, the cursor on X, as the slice does. */
-  const writeAtInsert = (
-    draft: FoldInsertDraft,
-    loadId: number,
-    edit: (document: FoldSequenceDocument) => { document: FoldSequenceDocument; id: string } | null
-  ): string | null => {
-    const { held, reader } = value;
-    if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
-    if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
-    const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
-    if (target.status !== 'insert' || target.before !== draft.before) return null;
-    const written = edit(held.document);
-    if (!written) return null;
-    set({
-      held: { document: written.document, readOnlyRaw: null },
-      reader: withFoldCursor(reader, written.document, written.id),
-    });
-    return written.id;
   };
   return {
     read: () => value,
@@ -684,19 +664,27 @@ export function memoryFoldDocument(
       return appended.id;
     },
     inserts,
-    insert: (draft, repins, loadId, id) =>
-      writeAtInsert(draft, loadId, (document) => {
-        const inserted = insertFoldStep(document, draft, repins, () => id);
-        if (inserted) inserts.push({ draft, repins, id });
-        return inserted;
-      }),
-    replaces,
-    replace: (draft, loadId, id) =>
-      writeAtInsert(draft, loadId, (document) => {
-        const replaced = replaceFoldSteps(document, draft, () => id);
-        if (replaced) replaces.push({ draft, id });
-        return replaced;
-      }),
+    insert: (draft, later, loadId, id) => {
+      const { held, reader } = value;
+      if (loadId !== value.loadId || !held || held.readOnlyRaw || !reader) return null;
+      if (reader.sequenceId !== held.document.id || reader.cursor !== draft.after) return null;
+      const target = foldInsertTarget(held.document, reader.activeChild, draft.after);
+      if (target.status !== 'insert' || target.before !== draft.before) return null;
+      const written = insertFoldStep(held.document, draft, later, () => id);
+      if (!written) return null;
+      inserts.push({ draft, later, id });
+      // The reader follows the steps it deleted as the slice's does, then goes onto X.
+      const kept = reconcileFoldReaderState(reader, {
+        before: held.document,
+        after: written.document,
+        cause: 'delete',
+      });
+      set({
+        held: { document: written.document, readOnlyRaw: null },
+        reader: withFoldCursor(kept, written.document, written.id),
+      });
+      return written.id;
+    },
     insertBusies,
     insertBusy: (busy) => {
       insertBusies.push(busy);

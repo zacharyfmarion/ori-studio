@@ -11,20 +11,15 @@ import {
   type FoldPlacement,
 } from './foldInsertPlacement';
 import type { FoldInsertBlocked, FoldInsertWindowView } from './foldInsertWindow';
-import {
-  cancelFoldInsert,
-  confirmFoldInsert,
-  replaceFoldInsert,
-  useFoldInsertAsk,
-} from './useFoldInsertAsk';
+import { cancelFoldInsert, confirmFoldInsert, useFoldInsertAsk } from './useFoldInsertAsk';
 import { useFoldInsertTarget } from './useFoldInsertTarget';
 
 /**
  * Insert as every Fold surface reads it (`implementation-plans/fold-insert-step.md`):
  * the tool window (its blocked notice, its busy commit, what it asks), the
- * strip's cards and the Step pane's sentence, from one binding of the
- * session and the stores, so none of them can say another thing than the
- * others.
+ * strip's cards and the Step pane's warning that nothing can go in, from one
+ * binding of the session and the stores, so none of them can say another
+ * thing than the others.
  */
 export interface FoldInsertBinding extends FoldInsertWindowView {
   /**
@@ -37,7 +32,7 @@ export interface FoldInsertBinding extends FoldInsertWindowView {
   placement: FoldPlacement | null;
   /**
    * Where any step committed after the step on screen goes: what the Step
-   * pane says with no step being folded (D8).
+   * pane's warning reads with no step being folded (`foldBlockedHere`).
    */
   here: FoldPlacement;
 }
@@ -46,7 +41,7 @@ export interface FoldInsertBinding extends FoldInsertWindowView {
  * The one binding of the session and the stores for Insert: where a commit
  * goes and why it cannot, the insert under way and whether one is, how many
  * steps it folds again, what it asks and where, and its answers — Insert
- * anyway, Replace and Cancel.
+ * anyway and Cancel.
  *
  * `busy` is the store's `foldInsertBusy`: true from the moment `insertStep`
  * starts until it returns, the wait for the replay and the landing of its
@@ -91,7 +86,6 @@ export function useFoldInsert(): FoldInsertBinding {
       ask,
       asker,
       confirm: confirmFoldInsert,
-      replace: replaceFoldInsert,
       cancel: cancelFoldInsert,
     }),
     [placement, here, blocked, insert, busy, total, ask, asker]

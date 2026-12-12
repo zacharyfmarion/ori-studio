@@ -421,10 +421,11 @@ describe('the Fold slice', () => {
     expect(state().moveFoldCursor(a)).toBe(true);
     const past = state().foldHistory.past.length;
 
-    const id = state().insertFoldStep(insertAfter(a, b), new Map([[b, again(0.25)]]), {
-      loadId: state().foldLoadId,
-      id: 'fstep-inserted',
-    });
+    const id = state().insertFoldStep(
+      insertAfter(a, b),
+      { repins: new Map([[b, again(0.25)]]), deletes: [] },
+      { loadId: state().foldLoadId, id: 'fstep-inserted' }
+    );
 
     expect(id).toBe('fstep-inserted');
     // X takes b's slot; b folds from X, at the state its refold recorded.
@@ -459,7 +460,7 @@ describe('the Fold slice', () => {
       draft: FoldInsertDraft,
       repins: ReadonlyMap<string, FoldStepRepin> = new Map(),
       loadId = state().foldLoadId
-    ) => state().insertFoldStep(draft, repins, { loadId, id: 'fstep-inserted' });
+    ) => state().insertFoldStep(draft, { repins, deletes: [] }, { loadId, id: 'fstep-inserted' });
     const recorded = () => ({
       sequences: state().foldSequences,
       past: state().foldHistory.past.length,
@@ -496,83 +497,84 @@ describe('the Fold slice', () => {
     expect(cursor()).toBe(a);
   });
 
-  it('replaces the steps after the one on screen with X as one undo step, the cursor on X, the next step appended after it (D8)', () => {
+  it('deletes the first step that no longer folds and what follows it in the insert’s own undo step, the cursor on X; undo brings them back (D9)', () => {
     const { a, b } = foldTwo();
     const c = state().commitFoldStep(valley(b, 0.75))!;
-    // A branch a file may hold at b, under the step Replace deletes, and one at a, beside it.
+    const d = state().commitFoldStep(valley(c, 0.1))!;
+    // A branch a file may hold at c, under the step that goes, and one at a, beside X.
     const branched = {
       ...shown(),
       steps: [
         ...shown().steps,
-        step('fstep-s', b, valleyAt(0.9)),
+        step('fstep-s', c, valleyAt(0.9)),
         step('fstep-o', a, valleyAt(0.3)),
       ],
     };
-    // The path runs through b and c, not the newer branch at a.
+    // The path runs through b, c and d, not the newer branch at a.
     state().installFoldSequences(
       [{ document: branched, readOnlyRaw: null }],
-      withFoldCursor(initialFoldReaderState(branched.id), branched, c)
+      withFoldCursor(initialFoldReaderState(branched.id), branched, d)
     );
     expect(state().moveFoldCursor(a)).toBe(true);
     expect(state().foldReader?.activeChild[a]).toBe(b);
     const before = shown();
     const past = state().foldHistory.past.length;
 
-    const id = state().replaceFoldSteps(
-      { after: a, before: b, op: valleyAt(0.6), expect: 'fs1:replaced' },
+    // b folds again from X; c no longer folds: it goes with d and the branch under it.
+    const id = state().insertFoldStep(
+      insertAfter(a, b),
+      { repins: new Map([[b, again(0.25)]]), deletes: [c] },
       { loadId: state().foldLoadId, id: 'fstep-x' }
     );
 
     expect(id).toBe('fstep-x');
-    // b, c under it and the branch at b are gone; the branch at a stays; X is in b's slot.
     expect(shown().steps.map((node) => [node.id, node.parent])).toEqual([
       [a, null],
       [id, a],
+      [b, id],
       ['fstep-o', a],
     ]);
-    expect(shown().steps[1]).toMatchObject({ op: valleyAt(0.6), expect: 'fs1:replaced' });
+    expect(shown().steps[2]).toMatchObject({ op: valleyAt(0.25), expect: 'fs1:again-0.25' });
     expect(state().foldHistory.past).toHaveLength(past + 1);
-    expect(state().foldHistory.past.at(-1)?.label).toBe('Replace steps');
-    expect(state().dirty).toBe(true);
+    expect(state().foldHistory.past.at(-1)?.label).toBe('Insert step');
     expect(cursor()).toBe(id);
     expect(state().foldReader?.activeChild[a]).toBe(id);
-    // Nothing follows X: the next step is appended after it, and starts no branch.
-    const next = state().commitFoldStep(valley(id, 0.1));
-    expect(next).not.toBeNull();
-    expect(state().undoFold()).toBe(true);
 
-    // Undo brings every deleted step back, the cursor on a again; redo replaces them again.
+    // Undo brings every deleted step back, the cursor on a again; redo writes the insert again.
     expect(state().undoFold()).toBe(true);
     expect(shown()).toEqual(before);
     expect(cursor()).toBe(a);
+    expect(state().foldReader?.activeChild[a]).toBe(b);
     expect(state().redoFold()).toBe(true);
-    expect(stepIds()).toEqual([a, id, 'fstep-o']);
+    expect(stepIds()).toEqual([a, id, b, 'fstep-o']);
     expect(cursor()).toBe(id);
   });
 
-  it('replaces nothing the sequences, the reader or the document have moved on from', () => {
+  it('makes X the last step where the step after the one on screen goes, the next step appended after it (D9)', () => {
     const { a, b } = foldTwo();
-    const draft: FoldInsertDraft = { after: a, before: b, op: valleyAt(0.6), expect: 'fs1:x' };
-    const recorded = () => ({
-      sequences: state().foldSequences,
-      past: state().foldHistory.past.length,
-    });
-    // The cursor is on b, not on a.
-    let before = recorded();
-    expect(state().replaceFoldSteps(draft, { id: 'fstep-x' })).toBeNull();
-    expect(recorded()).toEqual(before);
-    // The sequences were replaced since.
+    const c = state().commitFoldStep(valley(b, 0.75))!;
     expect(state().moveFoldCursor(a)).toBe(true);
-    const loadId = state().foldLoadId;
-    state().installFoldSequences(state().foldSequences, state().foldReader);
-    before = recorded();
-    expect(state().replaceFoldSteps(draft, { loadId, id: 'fstep-x' })).toBeNull();
-    // `before` is no longer the step after the one on screen.
-    expect(
-      state().replaceFoldSteps({ ...draft, before: 'fstep-gone' }, { id: 'fstep-x' })
-    ).toBeNull();
-    expect(recorded()).toEqual(before);
-    expect(stepIds()).toEqual([a, b]);
+    const before = shown();
+
+    const id = state().insertFoldStep(
+      { after: a, before: b, op: valleyAt(0.6), expect: 'fs1:last' },
+      { repins: new Map(), deletes: [b] },
+      { loadId: state().foldLoadId, id: 'fstep-x' }
+    );
+
+    expect(id).toBe('fstep-x');
+    expect(stepIds()).toEqual([a, id]);
+    expect(state().foldHistory.past.at(-1)?.label).toBe('Insert step');
+    expect(cursor()).toBe(id);
+    // Nothing follows X: the next step is appended after it, and starts no branch.
+    expect(state().commitFoldStep(valley(id, 0.1))).not.toBeNull();
+    expect(state().undoFold()).toBe(true);
+    // Undo puts b back after a, and the path runs through it to c.
+    expect(state().undoFold()).toBe(true);
+    expect(shown()).toEqual(before);
+    expect(cursor()).toBe(a);
+    expect(state().foldReader?.activeChild[a]).toBe(b);
+    expect(state().moveFoldCursor(c)).toBe(true);
   });
 
   it('inserts nothing into a newer build’s sequence', () => {
@@ -582,7 +584,11 @@ describe('the Fold slice', () => {
     expect(state().moveFoldCursor('fstep-6')).toBe(true);
 
     expect(
-      state().insertFoldStep(insertAfter('fstep-6', 'fstep-7'), new Map(), { id: 'fstep-inserted' })
+      state().insertFoldStep(
+        insertAfter('fstep-6', 'fstep-7'),
+        { repins: new Map(), deletes: [] },
+        { id: 'fstep-inserted' }
+      )
     ).toBeNull();
     expect(state().foldSequences).toBe(read);
     expect(state().foldHistory.past).toEqual([]);
@@ -606,10 +612,11 @@ describe('the Fold slice', () => {
     expect(state().dirty).toBe(false);
 
     // The insert lands X and puts the cursor on it, busy or not.
-    const id = state().insertFoldStep(insertAfter(a, b), new Map([[b, again(0.25)]]), {
-      loadId: state().foldLoadId,
-      id: 'fstep-inserted',
-    });
+    const id = state().insertFoldStep(
+      insertAfter(a, b),
+      { repins: new Map([[b, again(0.25)]]), deletes: [] },
+      { loadId: state().foldLoadId, id: 'fstep-inserted' }
+    );
     expect(id).toBe('fstep-inserted');
     expect(cursor()).toBe(id);
 

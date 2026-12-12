@@ -20,7 +20,14 @@ import {
   type FoldOp,
   type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
-import type { FoldInsertRefusalCode, FoldReplaceDeletes } from '../document/foldSequenceEdits';
+import {
+  insertFoldStep,
+  type FoldInsertDeletes,
+  type FoldInsertDraft,
+  type FoldInsertLater,
+  type FoldInsertRefusalCode,
+  type FoldStepRepin,
+} from '../document/foldSequenceEdits';
 import { childrenOf, foldStepTree } from '../document/foldStepTree';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
@@ -52,58 +59,98 @@ export interface FoldInsertUnderWay {
 }
 
 /**
- * Why an insert failed (D8): a step on the active path no longer folds with
- * X in place (`broken`), or the refold could not keep X there — a later
- * step the file would not keep as it now folds (`refused`).
+ * Why an insert failed (D8, D9): a step that folded no longer folds with X
+ * in place, or lands as the file would not keep it (`broken`); or the refold
+ * could not keep the steps after X — the write it ends with did not go in
+ * (`refused`).
  */
 export type FoldInsertFailureCause = 'broken' | 'refused';
 
-/** An insert that failed, as it asks whether to Replace (D8). */
+/** An insert that failed, as it asks whether to insert anyway (D9). */
 export interface FoldInsertFailure {
   readonly cause: FoldInsertFailureCause;
-  /** What Replace deletes: the path's steps from `before` to its tip, and the branches that leave them. */
-  readonly deletes: FoldReplaceDeletes;
+  /** What Insert anyway deletes: the path's steps from the first that goes to its tip, and the branches. */
+  readonly deletes: FoldInsertDeletes;
 }
 
 /**
- * What an insert does once its refold has ended (D3, D8): writes X at once
- * (`write`); asks first about what the later steps do differently, or what
- * it could not check (`review`); fails, and asks whether to Replace (`fail`,
- * and why); or cannot go in there at all (`block`, the walk's code) — the
- * step on screen moved on, or a newer build's step is under it, or Replace
- * could not write X either.
+ * What Insert anyway writes once the refold has ended (D9): the steps under
+ * X as they folded again, re-pinned, and the steps it deletes; the document
+ * so written; and what the refold found, null where it could not keep the
+ * steps after X.
+ */
+export interface FoldInsertWrite {
+  readonly later: FoldInsertLater;
+  readonly document: FoldSequenceDocument;
+  readonly report: FoldRebaseReport | null;
+}
+
+/**
+ * What an insert does once its refold has ended (D3, D9), with what Insert
+ * anyway writes: writes X at once (`write`); asks first about what the later
+ * steps do differently, or what it could not check (`review`); fails, as
+ * Insert anyway deletes steps, and asks first (`fail`, and why); or cannot
+ * go in there at all (`block`, the walk's code) — the step on screen moved
+ * on, a newer build's step is under it, or the file would not keep X even as
+ * the last step.
  */
 export type FoldInsertNext =
-  | { readonly next: 'write' | 'review' }
-  | { readonly next: 'fail'; readonly cause: FoldInsertFailureCause }
+  | { readonly next: 'write' | 'review'; readonly write: FoldInsertWrite }
+  | {
+      readonly next: 'fail';
+      readonly cause: FoldInsertFailureCause;
+      readonly write: FoldInsertWrite;
+    }
   | { readonly next: 'block'; readonly code: FoldInsertRefusalCode };
 
 /**
- * {@link FoldInsertNext} for a refold that ended so: done with its report,
- * or refused with its code. `replaceable`: whether Replace could write X in
- * place of the steps after the step on screen (`replaceFoldSteps`). A step on
- * the path that no longer folds fails the insert only where Replace is there
- * to offer; anywhere else it is asked about in the review. A step the refold
- * could not check never fails it: it is asked about (`foldInsertNeedsReview`).
+ * {@link FoldInsertNext} for X, `id`, as `draft` puts it in `document`,
+ * once the refold ended so: done, with its write, or refused, with its code.
+ * Done, Insert anyway writes what the walk wrote — every step under X as it
+ * folded again, each that no longer folds deleted with every step after it —
+ * and fails where that deletes any step; otherwise it asks first only about
+ * what the folder would see (`foldInsertNeedsReview`). Refused because the
+ * write the refold ended with did not go in, Insert anyway makes X the last
+ * step, every step after the step on screen deleted, where the file keeps X
+ * so; it fails, and asks first. Refused for any other reason, it is blocked.
  */
 export function foldInsertNext(
+  document: FoldSequenceDocument,
+  draft: FoldInsertDraft,
   ended:
-    | { readonly status: 'done'; readonly report: FoldRebaseReport }
+    | {
+        readonly status: 'done';
+        readonly document: FoldSequenceDocument;
+        readonly repins: ReadonlyMap<string, FoldStepRepin>;
+        readonly deletes: readonly string[];
+        readonly report: FoldRebaseReport;
+      }
     | { readonly status: 'refused'; readonly code: FoldInsertRefusalCode },
-  replaceable: boolean
+  id: string
 ): FoldInsertNext {
   if (ended.status === 'refused') {
-    return ended.code === 'insert_not_insertable' && replaceable
-      ? { next: 'fail', cause: 'refused' }
+    const later: FoldInsertLater = { repins: new Map(), deletes: [draft.before] };
+    const last =
+      ended.code === 'insert_not_insertable'
+        ? insertFoldStep(document, draft, later, () => id)
+        : null;
+    return last
+      ? { next: 'fail', cause: 'refused', write: { later, document: last.document, report: null } }
       : { next: 'block', code: ended.code };
   }
-  if (ended.report.path.broken !== null && replaceable) return { next: 'fail', cause: 'broken' };
-  return { next: foldInsertNeedsReview(ended.report) ? 'review' : 'write' };
+  const write: FoldInsertWrite = {
+    later: { repins: ended.repins, deletes: ended.deletes },
+    document: ended.document,
+    report: ended.report,
+  };
+  if (ended.deletes.length > 0) return { next: 'fail', cause: 'broken', write };
+  return { next: foldInsertNeedsReview(ended.report) ? 'review' : 'write', write };
 }
 
 /**
  * An insert's phase: `refolding` the steps under X; in `review`, asking
- * about what changed (D3); `failed`, asking whether to Replace (D8).
+ * about what changed (D3); `failed`, asking whether to insert anyway, which
+ * deletes steps (D9).
  */
 export type FoldInsertProgress =
   | { readonly status: 'idle' }
@@ -115,27 +162,20 @@ export type FoldInsertProgress =
 export type FoldInsertPhase = Exclude<FoldInsertProgress['status'], 'idle'>;
 
 /**
- * How an insert ended: written (`inserted`), or written in place of the
- * steps after the step on screen, which it deleted (`replaced`, D8);
- * stopped before it wrote (`cancelled`) by the folder, by a change to what
- * it folds from, or by the engine going or being let go; X refused by the
- * engine (`refused`); not possible there (`blocked`); a failure (`failed`);
- * the document gone on meanwhile, so nothing was written (`stale`); or
- * nothing could be folded.
+ * How an insert ended: written (`inserted`), any step that no longer folded
+ * deleted with what follows it (D9); stopped before it wrote (`cancelled`)
+ * by the folder, by a change to what it folds from, or by the engine going
+ * or being let go; X refused by the engine (`refused`); not possible there
+ * (`blocked`); a failure (`failed`); the document gone on meanwhile, so
+ * nothing was written (`stale`); or nothing could be folded.
  */
 export type FoldInsertOutcome =
   | {
       readonly status: 'inserted';
       readonly stepId: string;
       readonly fingerprint: FoldStateFingerprint;
-      readonly report: FoldRebaseReport;
-    }
-  | {
-      readonly status: 'replaced';
-      readonly stepId: string;
-      readonly fingerprint: FoldStateFingerprint;
-      /** Why the insert failed, and what Replace deleted. */
-      readonly failure: FoldInsertFailure;
+      /** What its refold found; null where it could not keep the steps after X, made the last step. */
+      readonly report: FoldRebaseReport | null;
     }
   | {
       readonly status: 'cancelled';
@@ -154,11 +194,10 @@ export const FOLD_INSERT_IDLE: FoldInsertProgress = Object.freeze({ status: 'idl
 export type FoldInsertCancelCause = Extract<FoldInsertOutcome, { status: 'cancelled' }>['by'];
 
 /**
- * An answer to what an insert asks: write it anyway (`confirm`: the
- * review's Insert anyway, or a failed insert's whose refold ran), write
- * Replace (a failed insert's, D8), or neither.
+ * An answer to what an insert asks: write it anyway (`confirm`, Insert
+ * anyway, the review's or a failed insert's), or not.
  */
-export type FoldInsertAnswer = 'confirm' | 'cancel' | 'replace';
+export type FoldInsertAnswer = 'confirm' | 'cancel';
 
 export interface FoldInsertGate {
   /** The answer, once given. */
@@ -210,21 +249,17 @@ export interface FoldInsertRun {
   until(ready: () => boolean, subscribe: (listener: () => void) => () => void): Promise<boolean>;
   /**
    * Ask the folder, in review or failed: the answer, `cancel` when the run
-   * is stopped meanwhile. Only `takes` answer it; Cancel always does.
+   * is stopped meanwhile.
    */
-  ask(
-    during: Exclude<FoldInsertPhase, 'refolding'>,
-    takes: readonly Exclude<FoldInsertAnswer, 'cancel'>[]
-  ): Promise<FoldInsertAnswer>;
-  /** Answer what it asks. False when it asks nothing, or takes no such answer. */
-  answer(given: Exclude<FoldInsertAnswer, 'cancel'>): boolean;
+  ask(during: Exclude<FoldInsertPhase, 'refolding'>): Promise<FoldInsertAnswer>;
+  /** Insert anyway, the answer to what it asks. False when it asks nothing. */
+  confirm(): boolean;
 }
 
 export function createFoldInsertRun(): FoldInsertRun {
   let cancelled: FoldInsertCancelCause | null = null;
   let during: FoldInsertPhase = 'refolding';
   let gate: FoldInsertGate | null = null;
-  let takes: readonly FoldInsertAnswer[] = [];
   const listeners = new Set<() => void>();
   const onCancel = (listener: () => void) => {
     listeners.add(listener);
@@ -264,15 +299,13 @@ export function createFoldInsertRun(): FoldInsertRun {
         const stopListening = onCancel(() => finish(false));
       });
     },
-    ask(asked, answers) {
+    ask(asked) {
       during = asked;
-      takes = answers;
       gate = createFoldInsertGate();
       if (cancelled !== null) gate.settle('cancel');
       return gate.wait();
     },
-    answer: (given) =>
-      cancelled === null && gate !== null && takes.includes(given) && gate.settle(given),
+    confirm: () => cancelled === null && gate !== null && gate.settle('confirm'),
   };
 }
 
@@ -306,11 +339,12 @@ export interface FoldInsertHandOff {
  * Every state an insert landed that the replay of `written` will ask for, as
  * it will ask: X from the step on screen, and each step under X that landed,
  * from its parent's new state, with its op and choices as written. A step the
- * replay will not ask for is left out, to be let go: one with no state (it
- * broke, or a break above it stops it), one whose details the session does
- * not hold, one whose parent is left out (the replay folds from another
- * state there), and a step from the same state as one already offered (a
- * second offer would take its slot; the replay lands both at one path).
+ * replay will not ask for is left out, to be let go: one `written` deleted,
+ * one with no state (it broke, or a break above it stops it), one whose
+ * details the session does not hold, one whose parent is left out (the
+ * replay folds from another state there), and a step from the same state as
+ * one already offered (a second offer would take its slot; the replay lands
+ * both at one path).
  */
 export function foldInsertHandOff(
   written: FoldSequenceDocument,

@@ -14,9 +14,8 @@
  *   the next step on the path (D8), which then folds from it, with
  *   everything below it. Every step keeps its id; the steps below are
  *   written with the pins their refold recorded (`foldRebase`), in the same
- *   edit. Where an insert fails, **Replace** puts the step in after the
- *   step on screen in place of the next one, which it deletes with
- *   everything below it, as Delete does (D8).
+ *   edit, and a step that no longer folds is deleted with everything below
+ *   it, as Delete does, so an insert never leaves a broken step (D9).
  * - **Other in-place edits of a step are annotations** — its note, the
  *   marks made on it or on the sheet, and how its picture spreads its layers.
  *   None can break a step: inputs hold resolved points, and all are outside
@@ -237,6 +236,16 @@ export interface FoldStepRepin {
 }
 
 /**
+ * What an insert writes of the steps under X: the pins each one's refold
+ * recorded, by id, and the steps Insert anyway deletes (D9), each with every
+ * step under it, as Delete step deletes it.
+ */
+export interface FoldInsertLater {
+  readonly repins: ReadonlyMap<string, FoldStepRepin>;
+  readonly deletes: readonly string[];
+}
+
+/**
  * Whether the file keeps `step` re-pinned this way as it folds: the rule
  * {@link insertFoldStep} holds every re-pin to, and the refold holds each one
  * to as it records it.
@@ -250,20 +259,23 @@ export function foldRepinKept(
 
 /**
  * Why an insert does not go ahead (`rebaseFoldSteps`): decided before anything
- * is folded, but for a re-pin the file would not keep ({@link foldRepinKept}),
- * found when its step is refolded.
+ * is folded, but for the write the refold ends with ({@link insertFoldStep}).
  */
 export type FoldInsertRefusalCode =
   'insert_not_insertable' | 'insert_target_moved' | 'insert_locked_later';
 
 /**
- * Insert (plan D2): the document with X put in between `draft.after` and
+ * Insert (plan D2, D9): the document with X put in between `draft.after` and
  * `draft.before`, and X's id. X folds from `after` and takes `before`'s slot
  * in the steps, so every sibling keeps its place: a fork's "Branch n of m"
  * and the newest-child fallback (`activeChildOf`) read as they did, and every
  * parent stays ahead of its children. `before` folds from X, everything under
- * it moving with it, and each step `repins` names takes the op, choices and
- * expect its refold recorded ({@link repinnedFoldStep}). Nothing else changes.
+ * it moving with it, and each step `later.repins` names takes the op, choices
+ * and expect its refold recorded ({@link repinnedFoldStep}). Each step
+ * `later.deletes` names goes with every step under it, as Delete step deletes
+ * it ({@link deleteFoldStep}); a re-pin of one is moot. Where that is `before`
+ * itself, nothing folds from X: it is the last step of its path. Nothing else
+ * changes.
  *
  * Null, for the document untouched, unless:
  *
@@ -274,6 +286,7 @@ export type FoldInsertRefusalCode =
  * - nothing at or under `before` is locked;
  * - each re-pin names a step under `before` that still holds the op the
  *   refold read, the guard {@link updateFoldRepeat} uses;
+ * - each step deleted is `before` or a step under it;
  * - X, when it is an Unfold to step, returns to a step above it, as an
  *   appended one must ({@link appendFoldStep}); and every Unfold to step
  *   under `before` that could return still can;
@@ -282,7 +295,7 @@ export type FoldInsertRefusalCode =
 export function insertFoldStep(
   document: FoldSequenceDocument,
   draft: FoldInsertDraft,
-  repins: ReadonlyMap<string, FoldStepRepin>,
+  { repins, deletes }: FoldInsertLater,
   newId: FoldIdFactory = randomFoldId
 ): { document: FoldSequenceDocument; id: string } | null {
   const { after, before, op, choices } = draft;
@@ -302,6 +315,8 @@ export function insertFoldStep(
     )
       return null;
   }
+  if (deletes.some((stepId) => !moving.has(stepId))) return null;
+  const deleted = new Set(deletes.flatMap((stepId) => [...subtreeIds(tree, stepId)]));
   const id = newId('fstep');
   if (tree.byId.has(id)) return null;
   const inserted: FoldStep = {
@@ -312,89 +327,63 @@ export function insertFoldStep(
     expect: draft.expect,
   };
   const steps = document.steps.flatMap((node): FoldStepNode[] => {
+    // X takes `before`'s slot, whether `before` stays, folding from X, or goes.
+    const slot = node.id === before ? [inserted] : [];
+    if (deleted.has(node.id)) return slot;
     const repin = repins.get(node.id);
     const kept = repin && !isLockedStep(node) ? repinnedFoldStep(node, repin) : node;
-    return node.id === before ? [inserted, { ...kept, parent: id }] : [kept];
+    return [...slot, node.id === before ? { ...kept, parent: id } : kept];
   });
   const result = { ...document, steps };
   if (!returnsAbove(result, inserted)) return null;
   return keepsReturnPaths(document, result, moving) ? { document: result, id } : null;
 }
 
-/**
- * Replace (plan D8), offered where an insert fails: the document with X put
- * in after `draft.after` in place of `draft.before`, which is deleted with
- * every step under it, its branches included, as Delete step deletes it
- * ({@link deleteFoldStep}); and X's id. X takes `before`'s slot in the
- * steps, so every other child of `after` keeps its place, and nothing folds
- * from X: it is the last step of its path.
- *
- * Null, for the document untouched, unless X's op can go in part way
- * ({@link canInsertFoldOp}) and the file keeps X as it folds; `before` folds
- * from `after`, and `after` is a step of the document or the sheet; X, when
- * it is an Unfold to step, returns to a step above it; and X's new id names
- * no step the document holds.
- */
-export function replaceFoldSteps(
-  document: FoldSequenceDocument,
-  draft: FoldInsertDraft,
-  newId: FoldIdFactory = randomFoldId
-): { document: FoldSequenceDocument; id: string } | null {
-  const { after, before, op, choices } = draft;
-  if (!canInsertFoldOp(op) || !keptAsFolded({ parent: after, op, choices })) return null;
-  const tree = foldStepTree(document.steps);
-  const next = tree.byId.get(before);
-  if (!next || next.parent !== after || (after !== null && !tree.byId.has(after))) return null;
-  const id = newId('fstep');
-  if (tree.byId.has(id)) return null;
-  const replaced: FoldStep = {
-    id,
-    parent: after,
-    op,
-    ...(choices ? { choices } : {}),
-    expect: draft.expect,
-  };
-  const kept = deleteFoldStep(document, before);
-  // X goes where `before` was: after every step kept that came before it.
-  const keptIds = new Set(kept.steps.map((node) => node.id));
-  const slot = document.steps.findIndex((node) => node.id === before);
-  const at = document.steps.slice(0, slot).filter((node) => keptIds.has(node.id)).length;
-  const result = {
-    ...kept,
-    steps: [...kept.steps.slice(0, at), replaced, ...kept.steps.slice(at)],
-  };
-  return returnsAbove(result, replaced) ? { document: result, id } : null;
-}
-
-/** What Replace deletes ({@link replaceFoldSteps}), as a failed insert says it. */
-export interface FoldReplaceDeletes {
-  /** The path's steps it deletes, by id: `before`, and every step after it to the path's tip. */
+/** What Insert anyway deletes (D9), as the insert's question says it. */
+export interface FoldInsertDeletes {
+  /**
+   * The path's steps it deletes, by id: the first that goes — the first
+   * that no longer folds, or the step after the one on screen where X is to
+   * be the last step — and every step after it to the path's tip.
+   */
   readonly path: readonly string[];
   /**
-   * The branches it deletes with them: each a child of one of those steps
-   * that is not on the path, with everything under it, as the refold's
-   * report counts a branch.
+   * The branches off the path it deletes steps of: each a child of a path
+   * step from `before` on that is not on the path, with everything under it,
+   * as the refold's report counts a branch.
    */
   readonly branches: number;
+  /** How many steps it deletes, every branch's included. */
+  readonly count: number;
 }
 
-/** What {@link replaceFoldSteps} deletes before `before`'s place, on the path `activeChild` follows. */
-export function foldReplaceDeletes(
+/**
+ * What {@link insertFoldStep} deletes of the steps from `before` on, along
+ * the path `activeChild` follows: each step `deletes` names, with every step
+ * under it.
+ */
+export function foldInsertDeletes(
   document: FoldSequenceDocument,
   activeChild: FoldActiveChildren,
-  before: string
-): FoldReplaceDeletes {
+  before: string,
+  deletes: readonly string[]
+): FoldInsertDeletes {
   const tree = foldStepTree(document.steps);
+  const deleted = new Set(deletes.flatMap((id) => [...subtreeIds(tree, id)]));
   const path: string[] = [];
   let branches = 0;
   // Bounded by the node count, so a tree a caller damaged cannot loop.
   let node = tree.byId.get(before) ?? null;
   for (let guard = tree.byId.size; node && guard > 0; guard -= 1) {
-    path.push(node.id);
-    branches += Math.max(0, childrenOf(tree, node.id).length - 1);
-    node = activeChildOf(tree, activeChild, node.id);
+    if (deleted.has(node.id)) path.push(node.id);
+    const next = activeChildOf(tree, activeChild, node.id);
+    for (const child of childrenOf(tree, node.id)) {
+      if (child.id === next?.id) continue;
+      if ([...subtreeIds(tree, child.id)].some((id) => deleted.has(id))) branches += 1;
+    }
+    node = next;
   }
-  return { path, branches };
+  return { path, branches, count: deleted.size };
 }
 
 /** Whether `step`, when it is an Unfold to step, returns to a step above it in `document`. */

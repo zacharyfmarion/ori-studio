@@ -26,7 +26,10 @@ import {
   FOLD_INSERT_CASES,
   foldInsertBridge,
   foldInsertCase,
+  foldInsertDeleted,
+  foldInsertKeptWrite,
   foldInsertMismatches,
+  foldInsertViolations,
   openedFoldFixture,
   precreaseAcross,
   repeatOfPrecreases,
@@ -111,13 +114,26 @@ async function placedPrecrease(
 
 interface Inserted {
   nodes: ReadonlyMap<string, FoldRebaseNode<number>>;
+  /** The document with X in, every step kept as the walk folded it, the ones Insert anyway deletes too ({@link foldInsertKeptWrite}). */
   written: FoldSequenceDocument;
+  /** Its replay from scratch. */
   now: FoldReplayProgress<number>;
-  /** Every way the replay of the written document parts from the walk's word, or from the steps the insert leaves alone. */
+  /** Every way that replay parts from the walk's word, or from the steps the insert leaves alone. */
   mismatches: string[];
+  /** What Insert anyway writes (D9): the steps the walk deletes, the document, and its replay from scratch. */
+  accepted: {
+    deletes: readonly string[];
+    written: FoldSequenceDocument;
+    now: FoldReplayProgress<number>;
+  };
+  /** Every step OK before that the replay of what Insert anyway wrote finds otherwise, or deleted and still there (D9). */
+  violations: string[];
 }
 
-/** Put X in after `after`, refold, write, and replay the written document afresh. */
+/**
+ * Put X in after `after`, refold, and write it twice — every step kept, and
+ * as Insert anyway writes it — replaying each afresh.
+ */
 async function insert(
   e: Bridge,
   document: FoldSequenceDocument,
@@ -144,31 +160,52 @@ async function insert(
     current: () => true,
   });
   if (result.status !== 'done') throw new Error(`the walk ended ${JSON.stringify(result)}`);
-  const written = insertFoldStep(document, result.draft, result.repins, () => X);
-  if (!written) throw new Error('the write was refused');
-  expect(canonicalJson(written.document)).toBe(canonicalJson(result.document));
+  const kept = foldInsertKeptWrite(document, result, X);
+  if (!kept) throw new Error('the write was refused');
+  const later = { repins: result.repins, deletes: result.deletes };
+  const accepted = insertFoldStep(document, result.draft, later, () => X);
+  if (!accepted) throw new Error('Insert anyway’s write was refused');
+  expect(canonicalJson(accepted.document)).toBe(canonicalJson(result.document));
 
   const replayer = createFoldReplayer(port);
-  const now = await replayer.run({
-    loadId: 2,
-    sequence: written.document,
-    activeChild: withFoldCursor(reader, written.document, X).activeChild,
-  });
-  if (!now?.done) throw new Error('the replay of the written document did not finish');
-
+  const replay = async (written: FoldSequenceDocument, loadId: number) => {
+    const now = await replayer.run({
+      loadId,
+      sequence: written,
+      activeChild: withFoldCursor(reader, written, X).activeChild,
+    });
+    if (!now?.done) throw new Error('the replay of the written document did not finish');
+    return now;
+  };
+  const now = await replay(kept.written, 2);
   const mismatches = foldInsertMismatches({
     engine: e.flat,
     old,
-    walk: result,
-    written: written.document,
+    walk: { nodes: kept.nodes, repins: result.repins },
+    written: kept.written,
     now,
     x: { id: X, fingerprint: landed.fingerprint },
   }).map((mismatch) => mismatch.text);
+  replayer.clear();
+  const acceptedNow = await replay(accepted.document, 3);
+  const violations = foldInsertViolations({
+    old,
+    deleted: foldInsertDeleted(document, result.deletes),
+    written: accepted.document,
+    now: acceptedNow,
+  }).map((violation) => violation.text);
 
   replayer.clear();
   for (const state of result.owned) port.release(state);
   port.release(landed.state);
-  return { nodes: result.nodes, written: written.document, now, mismatches };
+  return {
+    nodes: result.nodes,
+    written: kept.written,
+    now,
+    mismatches,
+    accepted: { deletes: result.deletes, written: accepted.document, now: acceptedNow },
+    violations,
+  };
 }
 
 async function replayed(
@@ -259,6 +296,7 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
       for (const where of [FOLD_INSERT_AFTER_SHEET, partWay(document)]) {
         const inserted = await insertedAt(e, document, reader, old, where);
         expect(inserted.mismatches, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
+        expect(inserted.violations, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
       }
     }, 120_000);
   }
@@ -275,6 +313,7 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
         expect(x.op.kind).toBe('valley');
         const inserted = await insert(e, document, reader, old, where.after, x);
         expect(inserted.mismatches, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
+        expect(inserted.violations, `${file}, after ${where.after ?? 'the sheet'}`).toEqual([]);
       }
     }, 120_000);
   }
@@ -375,6 +414,10 @@ describe.skipIf(!existsSync(WASM))('Insert end to end (the walk, the write, the 
     expect(repeat).toMatchObject({ outcome: 'broken', code: 'repeat_creases' });
     expect(repeat?.rebuilt).toBeUndefined();
     expect(inserted.now.steps.get('fstep-rbd-9')?.status).toBe('broken');
+    // No longer folding, Insert anyway deletes it, and the steps after it (D9).
+    expect(inserted.accepted.deletes).toEqual(['fstep-rbd-9']);
+    expect(inserted.accepted.now.steps.has('fstep-rbd-9')).toBe(false);
+    expect(inserted.violations).toEqual([]);
   }, 120_000);
 
   it('sees a Repeat that refuses the pins the walk wrote, which the replay names only repeat_failed', async () => {

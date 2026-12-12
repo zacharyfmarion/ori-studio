@@ -158,20 +158,19 @@ describe('useFoldInsert', () => {
     expect(steps().some((step) => step.op?.kind === 'precrease')).toBe(false);
   });
 
-  it('says what a failed insert asks, numbered as the steps will be once it is written, and Insert anyway writes it (D8)', async () => {
+  it('says what a failed insert asks, numbered as the steps will be once it is written, and Insert anyway writes it, the step that no longer folds deleted (D8, D9)', async () => {
     await atFirstStep();
     const inserting = startInsert();
     await until('failed');
     expect(binding).toMatchObject({ busy: true, insert: { status: 'failed', total: 2 } });
-    // Steps 2 and 3 now, 3 and 4 once X is step 2.
+    // Steps 2 and 3 now, 3 and 4 once X is step 2: only step 4 goes.
     expect(binding?.ask).toEqual({
       code: 'insert_failed',
       title: 'Insertion failed',
       text:
         'Step 4 no longer folds with this crease. ' +
-        'Replace deletes steps 3–4 and makes this crease the last step.',
-      anyway: 'Insert anyway',
-      commit: { answer: 'replace', label: 'Replace' },
+        'Insert anyway deletes step 4. Undo brings it back.',
+      commit: 'Insert anyway',
     });
 
     act(() => binding!.confirm());
@@ -181,27 +180,7 @@ describe('useFoldInsert', () => {
     });
     await expect(inserting).resolves.toMatchObject({ status: 'inserted' });
     expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, ask: null });
-    expect(steps().map((step) => step.op?.kind)).toEqual([
-      'valley',
-      'precrease',
-      'valley',
-      'valley',
-    ]);
-  });
-
-  it('writes the crease in place of the later steps on Replace, the last step (D8)', async () => {
-    await atFirstStep();
-    const inserting = startInsert();
-    await until('failed');
-
-    act(() => binding!.replace());
-    await act(async () => {
-      await inserting;
-      await settle();
-    });
-    await expect(inserting).resolves.toMatchObject({ status: 'replaced' });
-    expect(binding).toMatchObject({ busy: false, insert: { status: 'idle' }, ask: null });
-    expect(steps().map((step) => step.op?.kind)).toEqual(['valley', 'precrease']);
+    expect(steps().map((step) => step.op?.kind)).toEqual(['valley', 'precrease', 'valley']);
     expect(app.session!.store.getState().cursor).toBe(steps()[1]!.id);
   });
 });

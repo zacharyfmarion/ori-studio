@@ -17,10 +17,9 @@ import {
   appendFoldStep,
   canInsertFoldOp,
   deleteFoldStep,
+  foldInsertDeletes,
   foldInsertTarget,
-  foldReplaceDeletes,
   insertFoldStep,
-  replaceFoldSteps,
   setFoldMarks,
   setFoldPaperShape,
   setFoldPaperStyle,
@@ -28,6 +27,7 @@ import {
   setFoldStartSide,
   setFoldStepNote,
   type FoldInsertDraft,
+  type FoldInsertLater,
   type FoldStepRepin,
 } from './foldSequenceEdits';
 import { childrenOf, foldStepTree } from './foldStepTree';
@@ -270,9 +270,15 @@ describe('insertFoldStep', () => {
     op: FoldOp,
     expect: string | undefined = undefined
   ): FoldStepRepin => ({ expected, op, choices: undefined, expect });
+  /** Nothing re-pinned, nothing deleted: the steps under X folded as they were. */
+  const NONE: FoldInsertLater = { repins: new Map(), deletes: [] };
+  const repinning = (entries: readonly (readonly [string, FoldStepRepin])[]): FoldInsertLater => ({
+    repins: new Map(entries),
+    deletes: [],
+  });
 
   it('puts X in the slot of the step it goes in before, so a fork’s siblings keep their order', () => {
-    const inserted = insertFoldStep(forked(), draft('a', 'b'), new Map(), sequentialIds())!;
+    const inserted = insertFoldStep(forked(), draft('a', 'b'), NONE, sequentialIds())!;
     expect(inserted.id).toBe('fstep-1');
     expect(ids(inserted.document.steps)).toEqual(['a', 'fstep-1', 'b', 'c', 'd', 'e']);
     expect(inserted.document.steps[1]).toEqual({
@@ -292,7 +298,7 @@ describe('insertFoldStep', () => {
     const inserted = insertFoldStep(
       original,
       draft('a', 'b'),
-      new Map([['d', repin(valleyAt(0.1), moved, 'fs1:000000000000000d')]]),
+      repinning([['d', repin(valleyAt(0.1), moved, 'fs1:000000000000000d')]]),
       sequentialIds()
     )!;
     const [a, , b, c, d, e] = inserted.document.steps;
@@ -319,7 +325,7 @@ describe('insertFoldStep', () => {
     const inserted = insertFoldStep(
       original,
       draft('a', 'b'),
-      new Map([['b', repin(valleyAt(0.25), valleyAt(0.25), 'fs1:00000000000000bb')]]),
+      repinning([['b', repin(valleyAt(0.25), valleyAt(0.25), 'fs1:00000000000000bb')]]),
       () => 'x'
     )!;
     // Final values, not a patch: the choices it no longer has are gone.
@@ -336,7 +342,7 @@ describe('insertFoldStep', () => {
 
   it('inserts from the flat sheet', () => {
     const original = forked();
-    const inserted = insertFoldStep(original, draft(null, 'a'), new Map(), () => 'x')!;
+    const inserted = insertFoldStep(original, draft(null, 'a'), NONE, () => 'x')!;
     expect(inserted.document.steps.slice(0, 2)).toEqual([
       { id: 'x', parent: null, op: x, expect: landedAt },
       { ...original.steps[0], parent: 'x' },
@@ -344,27 +350,27 @@ describe('insertFoldStep', () => {
   });
 
   it('refuses a step that the one it goes in before does not fold from, or that is gone', () => {
-    expect(insertFoldStep(forked(), draft('b', 'c'), new Map())).toBeNull();
-    expect(insertFoldStep(forked(), draft(null, 'b'), new Map())).toBeNull();
-    expect(insertFoldStep(forked(), draft('a', 'missing'), new Map())).toBeNull();
+    expect(insertFoldStep(forked(), draft('b', 'c'), NONE)).toBeNull();
+    expect(insertFoldStep(forked(), draft(null, 'b'), NONE)).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'missing'), NONE)).toBeNull();
     const orphaned: FoldSequenceDocument = { ...forked(), steps: [step('b', 'a', valleyAt(0.25))] };
-    expect(insertFoldStep(orphaned, draft('a', 'b'), new Map())).toBeNull();
+    expect(insertFoldStep(orphaned, draft('a', 'b'), NONE)).toBeNull();
   });
 
   it('refuses when a step at or under the one it goes in before is locked', () => {
-    expect(insertFoldStep(document(), draft('a', 'l'), new Map())).toBeNull();
-    expect(insertFoldStep(document(), draft(null, 'a'), new Map())).toBeNull();
-    expect(insertFoldStep(document(), draft('a', 'b'), new Map())).not.toBeNull();
+    expect(insertFoldStep(document(), draft('a', 'l'), NONE)).toBeNull();
+    expect(insertFoldStep(document(), draft(null, 'a'), NONE)).toBeNull();
+    expect(insertFoldStep(document(), draft('a', 'b'), NONE)).not.toBeNull();
   });
 
   it('refuses a re-pin of a step that holds another op now, or of a step outside what moves', () => {
     const stale = repin(valleyAt(0.9), valleyAt(0.1));
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map([['d', stale]]))).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b'), repinning([['d', stale]]))).toBeNull();
     const sibling = repin(valleyAt(0.75), valleyAt(0.75), 'fs1:000000000000000c');
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map([['c', sibling]]))).toBeNull();
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map([['missing', sibling]]))).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b'), repinning([['c', sibling]]))).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b'), repinning([['missing', sibling]]))).toBeNull();
     const above = repin(valleyAt(0.5), valleyAt(0.5));
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map([['a', above]]))).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b'), repinning([['a', above]]))).toBeNull();
   });
 
   it('refuses an Unfold to step that would lose its return, and keeps one that had none', () => {
@@ -384,29 +390,24 @@ describe('insertFoldStep', () => {
         step('s', 'a', valleyAt(0.75)),
         step('r', 'b', op),
       ]);
-    expect(insertFoldStep(returning(back), draft('a', 'b'), new Map())).not.toBeNull();
+    expect(insertFoldStep(returning(back), draft('a', 'b'), NONE)).not.toBeNull();
     const resourced = repin(back, {
       ...back,
       source: { ...back.source, state: 'fs1:0000000000000003' },
     });
     expect(
-      insertFoldStep(returning(back), draft('a', 'b'), new Map([['r', resourced]]))
+      insertFoldStep(returning(back), draft('a', 'b'), repinning([['r', resourced]]))
     ).not.toBeNull();
     const astray = repin(back, { ...back, target: 's' });
-    expect(insertFoldStep(returning(back), draft('a', 'b'), new Map([['r', astray]]))).toBeNull();
+    expect(insertFoldStep(returning(back), draft('a', 'b'), repinning([['r', astray]]))).toBeNull();
     // One that could not return before is not the insert's doing: its replay breaks it as before.
     expect(
-      insertFoldStep(returning({ ...back, target: 's' }), draft('a', 'b'), new Map())
+      insertFoldStep(returning({ ...back, target: 's' }), draft('a', 'b'), NONE)
     ).not.toBeNull();
   });
 
   it('puts a fold in as it puts a precrease in (D8)', () => {
-    const fold = insertFoldStep(
-      forked(),
-      draft('a', 'b', { op: valleyAt(0.6) }),
-      new Map(),
-      () => 'x'
-    )!;
+    const fold = insertFoldStep(forked(), draft('a', 'b', { op: valleyAt(0.6) }), NONE, () => 'x')!;
     expect(fold.document.steps[1]).toEqual({
       id: 'x',
       parent: 'a',
@@ -417,7 +418,7 @@ describe('insertFoldStep', () => {
     const turn = insertFoldStep(
       forked(),
       draft('a', 'b', { op: { kind: 'turn', axis: 'vertical' } }),
-      new Map(),
+      NONE,
       () => 'x'
     );
     expect(turn?.document.steps[1]).toMatchObject({ id: 'x', op: { kind: 'turn' } });
@@ -436,134 +437,40 @@ describe('insertFoldStep', () => {
     // X between b and d. Back to a, above b: kept. Back to b, its own parent, to c on
     // another branch, or to d, which now folds from X: not.
     const between = (target: string) =>
-      insertFoldStep(forked(), draft('b', 'd', { op: returning(target) }), new Map());
+      insertFoldStep(forked(), draft('b', 'd', { op: returning(target) }), NONE);
     expect(between('a')).not.toBeNull();
     for (const target of ['b', 'c', 'd']) expect(between(target), target).toBeNull();
   });
 
   it('refuses an op that cannot go in part way, and one the file would not keep as it folds', () => {
     expect(
-      insertFoldStep(forked(), draft('a', 'b', { op: { kind: 'repeat' } as FoldOp }), new Map())
+      insertFoldStep(forked(), draft('a', 'b', { op: { kind: 'repeat' } as FoldOp }), NONE)
     ).toBeNull();
     const model = {
       ...x,
       line: { via: 'model', line: { n: [0, 1], d: 0.5 } },
     } as unknown as FoldOp;
-    expect(insertFoldStep(forked(), draft('a', 'b', { op: model }), new Map())).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b', { op: model }), NONE)).toBeNull();
     const choices = { root: { n: [0, 0] as [number, number], d: 0.5 } };
-    expect(insertFoldStep(forked(), draft('a', 'b', { choices }), new Map())).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b', { choices }), NONE)).toBeNull();
     const unkept = repin(valleyAt(0.1), {
       ...valleyAt(0.1),
       closure: 'refuse',
     } as unknown as FoldOp);
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map([['d', unkept]]))).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b'), repinning([['d', unkept]]))).toBeNull();
   });
 
   it('makes X’s id with the factory it is given, never one the document holds', () => {
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map(), () => 'fstep-new')?.id).toBe(
+    expect(insertFoldStep(forked(), draft('a', 'b'), NONE, () => 'fstep-new')?.id).toBe(
       'fstep-new'
     );
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map(), () => 'c')).toBeNull();
-    expect(insertFoldStep(forked(), draft('a', 'b'), new Map())?.id).toMatch(/^fstep-/);
-  });
-});
-
-describe('replaceFoldSteps', () => {
-  const x = valleyAt(0.6);
-  const landedAt = 'fs1:00000000000000aa';
-  const draft = (
-    after: string | null,
-    before: string,
-    rest: Partial<FoldInsertDraft> = {}
-  ): FoldInsertDraft => ({ after, before, op: x, expect: landedAt, ...rest });
-
-  it('deletes the step X goes in before with everything under it, X in its slot, and keeps the other branches (D8)', () => {
-    const original = forked();
-    const replaced = replaceFoldSteps(original, draft('a', 'b'), sequentialIds())!;
-    expect(replaced.id).toBe('fstep-1');
-    // b and d, under it, are gone; c, the other branch at a, and e stay as they were.
-    expect(ids(replaced.document.steps)).toEqual(['a', 'fstep-1', 'c', 'e']);
-    expect(replaced.document.steps[1]).toEqual({
-      id: 'fstep-1',
-      parent: 'a',
-      op: x,
-      expect: landedAt,
-    });
-    expect(replaced.document.steps[0]).toBe(original.steps[0]);
-    expect(replaced.document.steps[2]).toBe(original.steps[2]);
-    const tree = foldStepTree(replaced.document.steps);
-    expect(ids(childrenOf(tree, 'a'))).toEqual(['fstep-1', 'c']);
-    // The last step of its path: nothing folds from it.
-    expect(childrenOf(tree, 'fstep-1')).toEqual([]);
+    expect(insertFoldStep(forked(), draft('a', 'b'), NONE, () => 'c')).toBeNull();
+    expect(insertFoldStep(forked(), draft('a', 'b'), NONE)?.id).toMatch(/^fstep-/);
   });
 
-  it('deletes as Delete step does, a locked step and a branch under it included', () => {
-    const under: FoldLockedStep = { ...locked, parent: 'b' };
-    const original = sequenceOf([
-      step('a', null, valleyAt(0.5)),
-      step('b', 'a', valleyAt(0.25)),
-      under,
-      step('m', 'l'),
-      step('n', 'b', valleyAt(0.75)),
-      step('o', 'a', valleyAt(0.9)),
-    ]);
-    const replaced = replaceFoldSteps(original, draft('a', 'b'), () => 'x')!;
-    const deleted = deleteFoldStep(original, 'b');
-    expect(ids(deleted.steps)).toEqual(['a', 'o']);
-    expect(replaced.document.steps).toEqual([
-      deleted.steps[0],
-      { id: 'x', parent: 'a', op: x, expect: landedAt },
-      deleted.steps[1],
-    ]);
-  });
-
-  it('keeps choices X folded with, and replaces from the flat sheet', () => {
-    const choices = { root: { n: [0, 1] as [number, number], d: 0.6 } };
-    const replaced = replaceFoldSteps(forked(), draft(null, 'e', { choices }), () => 'x')!;
-    expect(ids(replaced.document.steps)).toEqual(['a', 'b', 'c', 'd', 'x']);
-    expect(replaced.document.steps[4]).toEqual({
-      id: 'x',
-      parent: null,
-      op: x,
-      choices,
-      expect: landedAt,
-    });
-  });
-
-  it('writes nothing where an insert writes nothing for the same reasons', () => {
-    // Not the next step from `after`, a step that is gone, or an orphan.
-    expect(replaceFoldSteps(forked(), draft('b', 'c'))).toBeNull();
-    expect(replaceFoldSteps(forked(), draft('a', 'missing'))).toBeNull();
-    const orphaned: FoldSequenceDocument = { ...forked(), steps: [step('b', 'a', valleyAt(0.25))] };
-    expect(replaceFoldSteps(orphaned, draft('a', 'b'))).toBeNull();
-    // A step that is no step yet, or one the file would not keep as it folds.
-    expect(
-      replaceFoldSteps(forked(), draft('a', 'b', { op: { kind: 'repeat' } as FoldOp }))
-    ).toBeNull();
-    const model = {
-      ...x,
-      line: { via: 'model', line: { n: [0, 1], d: 0.5 } },
-    } as unknown as FoldOp;
-    expect(replaceFoldSteps(forked(), draft('a', 'b', { op: model }))).toBeNull();
-    // An Unfold to step that returns to no step above it, and an id the document holds.
-    const back: FoldReturnOp = {
-      kind: 'unfold-to',
-      target: 'c',
-      source: {
-        path: 'fh1:0000000000000001',
-        state: 'fs1:0000000000000001',
-        targetState: 'fs1:0000000000000002',
-      },
-    };
-    expect(replaceFoldSteps(forked(), draft('a', 'b', { op: back }))).toBeNull();
-    expect(replaceFoldSteps(forked(), draft('a', 'b'), () => 'c')).toBeNull();
-    expect(replaceFoldSteps(forked(), draft('a', 'b'))?.id).toMatch(/^fstep-/);
-  });
-});
-
-describe('foldReplaceDeletes', () => {
-  it('names the path’s steps from the one X goes in before to the tip, and counts the branches that leave them', () => {
-    const tree = sequenceOf([
+  /** A → B → C → D on the path; S (T under it) off B; U off C; O off A, above X. */
+  const branched = () =>
+    sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25)),
       step('c', 'b', valleyAt(0.75)),
@@ -573,18 +480,143 @@ describe('foldReplaceDeletes', () => {
       step('u', 'c', valleyAt(0.3)),
       step('o', 'a', valleyAt(0.4)),
     ]);
-    // On the path a → b → c → d: s (with t under it) and u leave it below b; o leaves a, above.
-    expect(foldReplaceDeletes(tree, { a: 'b', b: 'c', c: 'd' }, 'b')).toEqual({
+
+  it('deletes each step it is given with every step under it, as Delete step does, and keeps the steps before it (D9)', () => {
+    const original = branched();
+    const inserted = insertFoldStep(
+      original,
+      draft('a', 'b'),
+      {
+        repins: new Map([['b', repin(valleyAt(0.25), valleyAt(0.25), 'fs1:00000000000000bb')]]),
+        deletes: ['c'],
+      },
+      () => 'x'
+    )!;
+    // C goes with D and U, as Delete step takes them; B, re-pinned, folds from X.
+    expect(ids(inserted.document.steps)).toEqual(
+      ids(deleteFoldStep(original, 'c').steps).flatMap((id) => (id === 'b' ? ['x', 'b'] : [id]))
+    );
+    expect(ids(inserted.document.steps)).toEqual(['a', 'x', 'b', 's', 't', 'o']);
+    expect(inserted.document.steps[2]).toEqual({
+      id: 'b',
+      parent: 'x',
+      op: valleyAt(0.25),
+      expect: 'fs1:00000000000000bb',
+    });
+    expect(inserted.document.steps[3]).toBe(original.steps[4]);
+  });
+
+  it('deletes a branch’s step with what is under it, and leaves the path as it is (D9)', () => {
+    const inserted = insertFoldStep(
+      branched(),
+      draft('a', 'b'),
+      { repins: new Map(), deletes: ['s', 'u'] },
+      () => 'x'
+    )!;
+    expect(ids(inserted.document.steps)).toEqual(['a', 'x', 'b', 'c', 'd', 'o']);
+  });
+
+  it('makes X the last step where the step it goes in before is deleted, X in its slot (D9)', () => {
+    const original = forked();
+    const inserted = insertFoldStep(
+      original,
+      draft('a', 'b'),
+      { repins: new Map(), deletes: ['b'] },
+      sequentialIds()
+    )!;
+    // B and D, under it, are gone; C, the other branch at A, and E stay as they were.
+    expect(ids(inserted.document.steps)).toEqual(['a', 'fstep-1', 'c', 'e']);
+    expect(inserted.document.steps[1]).toEqual({
+      id: 'fstep-1',
+      parent: 'a',
+      op: x,
+      expect: landedAt,
+    });
+    expect(inserted.document.steps[0]).toBe(original.steps[0]);
+    expect(inserted.document.steps[2]).toBe(original.steps[2]);
+    const tree = foldStepTree(inserted.document.steps);
+    expect(ids(childrenOf(tree, 'a'))).toEqual(['fstep-1', 'c']);
+    expect(childrenOf(tree, 'fstep-1')).toEqual([]);
+    // From the flat sheet too.
+    const first = insertFoldStep(
+      original,
+      draft(null, 'e'),
+      { repins: new Map(), deletes: ['e'] },
+      () => 'x'
+    )!;
+    expect(ids(first.document.steps)).toEqual(['a', 'b', 'c', 'd', 'x']);
+  });
+
+  it('drops a re-pin of a step it deletes, and refuses to delete a step that does not move with X', () => {
+    const moot = insertFoldStep(
+      forked(),
+      draft('a', 'b'),
+      {
+        repins: new Map([['d', repin(valleyAt(0.1), valleyAt(0.1), 'fs1:000000000000000d')]]),
+        deletes: ['d'],
+      },
+      () => 'x'
+    )!;
+    expect(ids(moot.document.steps)).toEqual(['a', 'x', 'b', 'c', 'e']);
+    // C is a branch beside B, A is above X, and the last is no step at all.
+    for (const deleted of ['c', 'a', 'missing']) {
+      expect(
+        insertFoldStep(forked(), draft('a', 'b'), { repins: new Map(), deletes: [deleted] }),
+        deleted
+      ).toBeNull();
+    }
+  });
+});
+
+describe('foldInsertDeletes', () => {
+  /** A → B → C → D on the path; S (T under it) off B; U off C; O off A, above X. */
+  const tree = sequenceOf([
+    step('a', null, valleyAt(0.5)),
+    step('b', 'a', valleyAt(0.25)),
+    step('c', 'b', valleyAt(0.75)),
+    step('d', 'c', valleyAt(0.1)),
+    step('s', 'b', valleyAt(0.9)),
+    step('t', 's', valleyAt(0.2)),
+    step('u', 'c', valleyAt(0.3)),
+    step('o', 'a', valleyAt(0.4)),
+  ]);
+  const path = { a: 'b', b: 'c', c: 'd' };
+
+  it('names the path’s steps that go, from the first to the tip, and counts the branches it deletes steps of (D9)', () => {
+    // C goes with D, and U off it.
+    expect(foldInsertDeletes(tree, path, 'b', ['c'])).toEqual({
+      path: ['c', 'd'],
+      branches: 1,
+      count: 3,
+    });
+    // X made the last step: B goes with everything under it, S's branch and U's too.
+    expect(foldInsertDeletes(tree, path, 'b', ['b'])).toEqual({
       path: ['b', 'c', 'd'],
       branches: 2,
+      count: 6,
     });
-    // The newest child where none is named, as the path takes it.
-    expect(foldReplaceDeletes(tree, { a: 'b' }, 'b')).toEqual({
+  });
+
+  it('counts a branch’s steps where none on the path goes, and nothing where nothing does', () => {
+    expect(foldInsertDeletes(tree, path, 'b', ['t'])).toEqual({
+      path: [],
+      branches: 1,
+      count: 1,
+    });
+    expect(foldInsertDeletes(tree, path, 'b', [])).toEqual({ path: [], branches: 0, count: 0 });
+  });
+
+  it('follows the path as it is taken, the newest child where none is named', () => {
+    expect(foldInsertDeletes(tree, { a: 'b' }, 'b', ['b'])).toEqual({
       path: ['b', 's', 't'],
       branches: 1,
+      count: 6,
     });
-    expect(foldReplaceDeletes(tree, {}, 'd')).toEqual({ path: ['d'], branches: 0 });
-    expect(foldReplaceDeletes(tree, {}, 'missing')).toEqual({ path: [], branches: 0 });
+    expect(foldInsertDeletes(tree, {}, 'missing', [])).toEqual({
+      path: [],
+      branches: 0,
+      count: 0,
+    });
   });
 });
 

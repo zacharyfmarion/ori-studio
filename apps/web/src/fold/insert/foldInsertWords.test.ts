@@ -6,15 +6,15 @@ import {
   foldBlockedNotice,
   foldBlockedSentence,
   foldInsertAnywayLabel,
+  foldInsertDeletesSentences,
   foldInsertFailedTitle,
   foldInsertRefusedSentence,
-  foldInsertReplaceLabel,
-  foldInsertReplaceSentences,
   foldInsertReviewSentences,
   foldInsertReviewTitle,
   foldInsertSentencesText,
   foldRefoldingLabel,
   foldRefoldingShortLabel,
+  type FoldInsertDeletesInput,
 } from './foldInsertWords';
 import type { FoldInsertSubject } from './foldInsertSubject';
 
@@ -59,16 +59,10 @@ describe('the words of an insert', () => {
     expect(said()).toEqual([]);
   });
 
-  it('says which step no longer folds, and how many after it cannot be shown', () => {
-    const broken = (after: number) => said({ broken: { id: 's14', code: 'no_side', after } });
-    expect(broken(8)).toEqual([
-      'Step 14 no longer folds with this crease. The 8 steps after it can’t be shown.',
+  it('says which step no longer folds, and nothing of the steps after it: what Insert anyway deletes says that (D9)', () => {
+    expect(said({ broken: { id: 's14', code: 'no_side' } })).toEqual([
+      'Step 14 no longer folds with this crease.',
     ]);
-    expect(broken(1)).toEqual([
-      'Step 14 no longer folds with this crease. The step after it can’t be shown.',
-    ]);
-    // None after it: the second sentence goes.
-    expect(broken(0)).toEqual(['Step 14 no longer folds with this crease.']);
   });
 
   it('lists the steps that fold differently, as runs, or names the one', () => {
@@ -106,10 +100,10 @@ describe('the words of an insert', () => {
     ]);
   });
 
-  it('counts the other branches that change, never more than do', () => {
-    expect(said({}, { brokenBranches: 2 })).toEqual(['Steps on 2 other branches change too.']);
+  it('counts the other branches with a step that folds differently; one with a step that no longer folds is said with what Insert anyway deletes (D9)', () => {
     expect(said({}, { differsBranches: 1 })).toEqual(['Steps on another branch change too.']);
-    // One branch can hold a step that breaks and one that differs.
+    expect(said({}, { differsBranches: 2 })).toEqual(['Steps on 2 other branches change too.']);
+    expect(said({}, { brokenBranches: 2 })).toEqual([]);
     expect(said({}, { brokenBranches: 1, differsBranches: 2 })).toEqual([
       'Steps on 2 other branches change too.',
     ]);
@@ -129,7 +123,7 @@ describe('the words of an insert', () => {
     expect(
       said(
         {
-          broken: { id: 's14', code: 'no_side', after: 2 },
+          broken: { id: 's14', code: 'no_side' },
           differs: ['s9'],
           unchecked: ['s12'],
           stopsAt: 's30',
@@ -137,7 +131,7 @@ describe('the words of an insert', () => {
         { differsBranches: 3, uncheckedBranches: 1 }
       )
     ).toEqual([
-      'Step 14 no longer folds with this crease. The 2 steps after it can’t be shown.',
+      'Step 14 no longer folds with this crease.',
       'Step 9 folds differently with this crease.',
       'Step 12 couldn’t be checked: it has too many creases.',
       'The crease stops at step 30, which imports a crease pattern.',
@@ -148,36 +142,27 @@ describe('the words of an insert', () => {
 
   it('names what goes in as the folder knows it, in each sentence that names it (D8)', () => {
     const path = {
-      broken: { id: 's14', code: 'repeat_unsupported', after: 2 },
+      broken: { id: 's14', code: 'repeat_unsupported' },
       differs: ['s9', 's10'],
       stopsAt: 's30',
     };
     expect(said(path, {}, 'creases')).toEqual([
-      'Step 14 no longer folds with these creases. The 2 steps after it can’t be shown.',
+      'Step 14 no longer folds with these creases.',
       'Steps 9–10 fold differently with these creases.',
       'The creases stop at step 30, which imports a crease pattern.',
     ]);
     expect(said(path, {}, 'fold')).toEqual([
-      'Step 14 no longer folds with this fold. The 2 steps after it can’t be shown.',
+      'Step 14 no longer folds with this fold.',
       'Steps 9–10 fold differently with this fold.',
       'The fold stops at step 30, which imports a crease pattern.',
     ]);
     expect(said(path, {}, 'step')).toEqual([
-      'Step 14 no longer folds with this step in place. The 2 steps after it can’t be shown.',
+      'Step 14 no longer folds with this step in place.',
       'Steps 9–10 fold differently with this step in place.',
       'What this step changes stops at step 30, which imports a crease pattern.',
     ]);
     const one = (subject: FoldInsertSubject, path: Partial<FoldRebaseReport['path']>) =>
       said(path, {}, subject);
-    expect(one('creases', { broken: { id: 's14', code: 'no_side', after: 1 } })).toEqual([
-      'Step 14 no longer folds with these creases. The step after it can’t be shown.',
-    ]);
-    expect(one('fold', { broken: { id: 's14', code: 'no_side', after: 0 } })).toEqual([
-      'Step 14 no longer folds with this fold.',
-    ]);
-    expect(one('step', { broken: { id: 's14', code: 'no_side', after: 0 } })).toEqual([
-      'Step 14 no longer folds with this step in place.',
-    ]);
     expect(one('creases', { differs: ['s9'] })).toEqual([
       'Step 9 folds differently with these creases.',
     ]);
@@ -194,6 +179,16 @@ describe('the words of an insert', () => {
     });
     expect(foldBlockedNotice(t, 'read_only').title).toBe('Read-only');
     expect(foldBlockedNotice(t, 'read_only').text).toBe(foldBlockedSentence(t, 'read_only'));
+  });
+
+  it('says why nothing can be made here, as the Step pane warns it, in the tool window’s words, and never a branch', () => {
+    const warning = (reason: 'locked' | 'read_only') => foldBlockedNotice(t, reason).text;
+    expect(warning('locked')).toBe(
+      'A later step is from a newer Ori Studio, so nothing can go in before it.'
+    );
+    expect(warning('read_only')).toContain('newer Ori Studio');
+    for (const reason of ['locked', 'read_only'] as const)
+      expect(warning(reason)).not.toContain('branch');
   });
 
   it('sets the sentences side by side for the window’s notice, as the language sets two sentences', () => {
@@ -223,11 +218,11 @@ describe('the words of an insert', () => {
   });
 });
 
-describe('the words of a failed insert (D8)', () => {
-  it('titles it, and labels Replace', () => {
+describe('the words of a failed insert (D8, D9)', () => {
+  it('titles it, and the review, and labels Insert anyway, the one answer besides Cancel', () => {
     expect(foldInsertFailedTitle(t)).toBe('Insertion failed');
-    expect(foldInsertReplaceLabel(t)).toBe('Replace');
     expect(foldInsertReviewTitle(t)).toBe('Later steps change');
+    expect(foldInsertAnywayLabel(t)).toBe('Insert anyway');
   });
 
   it('says the later steps cannot be kept where the refold refused what goes in, worded for it', () => {
@@ -240,38 +235,134 @@ describe('the words of a failed insert (D8)', () => {
     ]);
   });
 
-  it('says which steps Replace deletes — as runs, one by its number, or none to name — and what is last after it', () => {
-    const replace = (
-      numbers: readonly number[],
-      subject: FoldInsertSubject = 'fold',
-      branches = 0
-    ) => foldInsertReplaceSentences(t, { numbers, branches, language: 'en', subject });
-    expect(replace([4, 5, 6, 7])).toEqual([
-      'Replace deletes steps 4–7 and makes this fold the last step.',
+  /** What Insert anyway deletes, a fold going in: the path's steps by default, nothing else. */
+  const deletes = (given: Partial<FoldInsertDeletesInput> = {}) =>
+    foldInsertDeletesSentences(t, {
+      numbers: [7, 8],
+      onPath: true,
+      branches: 0,
+      count: 2,
+      last: false,
+      language: 'en',
+      subject: 'fold',
+      ...given,
+    });
+
+  it('says which steps Insert anyway deletes — as runs, one by its number, or none to name — and that Undo brings them back (D9)', () => {
+    expect(deletes()).toEqual(['Insert anyway deletes steps 7–8.', 'Undo brings them back.']);
+    expect(deletes({ numbers: [7], count: 1 })).toEqual([
+      'Insert anyway deletes step 7.',
+      'Undo brings it back.',
     ]);
-    expect(replace([4])).toEqual(['Replace deletes step 4 and makes this fold the last step.']);
-    // Only turns after it: none has a number to name.
-    expect(replace([])).toEqual([
-      'Replace deletes the later steps and makes this fold the last step.',
+    // A turn after it goes too, with no number to name: it brings back more than the one named.
+    expect(deletes({ numbers: [7], count: 2 })).toEqual([
+      'Insert anyway deletes step 7.',
+      'Undo brings them back.',
     ]);
-    expect(replace([4, 5], 'crease')).toEqual([
-      'Replace deletes steps 4–5 and makes this crease the last step.',
+    // Only turns, two of them: none has a number to name.
+    expect(deletes({ numbers: [], count: 2 })).toEqual([
+      'Insert anyway deletes the later steps.',
+      'Undo brings them back.',
     ]);
-    expect(replace([4, 5], 'creases')).toEqual([
-      'Replace deletes steps 4–5 and makes these creases the last step.',
+    // What goes in is not named: the steps it deletes are the same whatever it is.
+    expect(deletes({ subject: 'crease' })).toEqual(deletes({ subject: 'step' }));
+  });
+
+  it('says the branches it deletes steps of beside the path’s, and Undo by how many steps go (D9)', () => {
+    expect(deletes({ branches: 1, count: 3 })).toEqual([
+      'Insert anyway deletes steps 7–8.',
+      'Steps on another branch are deleted too.',
+      'Undo brings them back.',
     ]);
-    expect(replace([4], 'step')).toEqual([
-      'Replace deletes step 4 and makes this step the last one.',
+    expect(deletes({ branches: 3, count: 5 })[1]).toBe(
+      'Steps on 3 other branches are deleted too.'
+    );
+  });
+
+  it('says, where only steps on other branches go, that a step there no longer folds, then deletes it or them (D9)', () => {
+    const offPath = (branches: number, count: number) =>
+      deletes({ numbers: [], onPath: false, branches, count });
+    // One branch: its step alone, or with the steps after it.
+    expect(offPath(1, 1)).toEqual([
+      'A step on another branch no longer folds with this fold.',
+      'Insert anyway deletes it.',
+      'Undo brings it back.',
+    ]);
+    expect(offPath(1, 3)).toEqual([
+      'A step on another branch no longer folds with this fold.',
+      'Insert anyway deletes it and the steps after it.',
+      'Undo brings them back.',
+    ]);
+    // Several: a step on each alone, or with the steps after them.
+    expect(offPath(2, 2)).toEqual([
+      'Steps on 2 other branches no longer fold with this fold.',
+      'Insert anyway deletes them.',
+      'Undo brings them back.',
+    ]);
+    expect(offPath(2, 5)).toEqual([
+      'Steps on 2 other branches no longer fold with this fold.',
+      'Insert anyway deletes them and the steps after them.',
+      'Undo brings them back.',
     ]);
   });
 
-  it('says the branches that leave the deleted steps go too', () => {
-    const replace = (branches: number) =>
-      foldInsertReplaceSentences(t, { numbers: [4, 5], branches, language: 'en', subject: 'fold' });
-    expect(replace(1)).toEqual([
-      'Replace deletes steps 4–5 and makes this fold the last step.',
-      'Steps on another branch are deleted too.',
+  it('names what goes in, in the sentence of a step on another branch that no longer folds, as the path’s break does (D9)', () => {
+    const subjects: readonly FoldInsertSubject[] = ['crease', 'creases', 'fold', 'step'];
+    const broke = (branches: number) =>
+      subjects.map(
+        (subject) => deletes({ numbers: [], onPath: false, branches, count: branches, subject })[0]
+      );
+    expect(broke(1)).toEqual([
+      'A step on another branch no longer folds with this crease.',
+      'A step on another branch no longer folds with these creases.',
+      'A step on another branch no longer folds with this fold.',
+      'A step on another branch no longer folds with this step in place.',
     ]);
-    expect(replace(3)[1]).toBe('Steps on 3 other branches are deleted too.');
+    expect(broke(3)).toEqual([
+      'Steps on 3 other branches no longer fold with this crease.',
+      'Steps on 3 other branches no longer fold with these creases.',
+      'Steps on 3 other branches no longer fold with this fold.',
+      'Steps on 3 other branches no longer fold with this step in place.',
+    ]);
+  });
+
+  it('says what is last once Insert anyway deletes every step after the one on screen, worded for what goes in (D9)', () => {
+    const last = (numbers: readonly number[], subject: FoldInsertSubject = 'fold') =>
+      deletes({ numbers, count: Math.max(numbers.length, 1), last: true, subject })[0];
+    expect(last([6, 7, 8])).toBe(
+      'Insert anyway deletes steps 6–8 and makes this fold the last step.'
+    );
+    expect(last([4])).toBe('Insert anyway deletes step 4 and makes this fold the last step.');
+    expect(last([])).toBe(
+      'Insert anyway deletes the later steps and makes this fold the last step.'
+    );
+    expect(last([4, 5], 'crease')).toBe(
+      'Insert anyway deletes steps 4–5 and makes this crease the last step.'
+    );
+    expect(last([4, 5], 'creases')).toBe(
+      'Insert anyway deletes steps 4–5 and makes these creases the last step.'
+    );
+    expect(last([4], 'step')).toBe(
+      'Insert anyway deletes step 4 and makes this step the last one.'
+    );
+    expect(last([], 'crease')).toBe(
+      'Insert anyway deletes the later steps and makes this crease the last step.'
+    );
+    expect(deletes({ numbers: [4], count: 1, last: true })).toEqual([
+      'Insert anyway deletes step 4 and makes this fold the last step.',
+      'Undo brings it back.',
+    ]);
+  });
+
+  it('says what broke, then what Insert anyway deletes, side by side', () => {
+    const broke = foldInsertReviewSentences(t, {
+      report: { ...CLEAN, path: { ...CLEAN.path, broken: { id: 's14', code: 'no_side' } } },
+      numberOf,
+      language: 'en',
+      subject: 'fold',
+    });
+    expect(foldInsertSentencesText(t, [...broke, ...deletes({ numbers: [14, 15] })])).toBe(
+      'Step 14 no longer folds with this fold. Insert anyway deletes steps 14–15. Undo brings them back.'
+    );
   });
 });

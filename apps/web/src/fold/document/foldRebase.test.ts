@@ -17,6 +17,7 @@ import {
   createFoldReplayer,
   type FoldEngineOutcome,
   type FoldEnginePort,
+  type FoldNodeReplay,
   type FoldReplayProgress,
 } from './foldReplay';
 import type {
@@ -31,7 +32,7 @@ import type {
   FoldStep,
 } from './foldSequenceDocument';
 import { insertFoldStep } from './foldSequenceEdits';
-import type { FoldActiveChildren } from './foldStepTree';
+import { foldStepTree, subtreeIds, type FoldActiveChildren } from './foldStepTree';
 import { sequenceOf, step, valleyAt } from './foldSequence.fixtures';
 
 /** A fake state: what landed it, the sheet first, one label per fold or crease. */
@@ -293,9 +294,14 @@ function finished(result: FoldRebaseResult<Trail>) {
 }
 
 /**
- * What the walk says it writes is what writing it gives: the insert with its
- * re-pins, each step's path as that document spells it, and what a fresh
- * replay of it says of each step.
+ * What the walk says it writes is what writing it gives. With every step
+ * kept, as the walk folded it, a fresh replay says of each step what the walk
+ * said, a break included, at the path that document spells for it. As
+ * Insert anyway writes it (`result.document`: the insert with its re-pins
+ * and its deletes, D9), each step it deletes is gone, and every other step
+ * replays as the walk said. A step the file would not keep as it folded
+ * (`unkept`) no write holds as the walk folded it: neither holds the walk to
+ * its word on it, or on a step under it.
  */
 async function expectWrittenAsPredicted(
   setup: Setup,
@@ -308,30 +314,44 @@ async function expectWrittenAsPredicted(
     op: input.inserted.op,
     expect: input.inserted.fingerprint,
   });
-  expect(result.document).toEqual(
-    insertFoldStep(input.document, result.draft, result.repins, () => 'x')?.document
-  );
-  const replay = await createFoldReplayer(fakeEngine(setup.options).engine).run({
-    loadId: 2,
-    sequence: result.document,
-    activeChild: input.activeChild,
+  const write = (deletes: readonly string[]) =>
+    insertFoldStep(input.document, result.draft, { repins: result.repins, deletes }, () => 'x')
+      ?.document;
+  expect(result.document).toEqual(write(result.deletes));
+  const tree = foldStepTree(input.document.steps);
+  const under = (ids: readonly string[]) => new Set(ids.flatMap((id) => [...subtreeIds(tree, id)]));
+  const unkept = [...result.nodes.values()].filter((node) => node.unkept).map((node) => node.id);
+  const unsaid = under(unkept);
+  const kept = write(unkept);
+  if (!kept) throw new Error('the write with every step kept was refused');
+  const replayOf = (sequence: FoldSequenceDocument) =>
+    createFoldReplayer(fakeEngine(setup.options).engine).run({
+      loadId: 2,
+      sequence,
+      activeChild: input.activeChild,
+    });
+  const said = (replay: FoldNodeReplay<Trail> | undefined) => ({
+    status: replay?.status,
+    fingerprint: replay?.fingerprint,
+    refusal: replay?.refusal,
   });
-  expect(replay?.steps.get('x')).toMatchObject({
+
+  const all = await replayOf(kept);
+  expect(all?.steps.get('x')).toMatchObject({
     status: 'ok',
     fingerprint: input.inserted.fingerprint,
   });
   for (const [id, node] of result.nodes) {
-    expect(node.replay.path, id).toBe(foldNodeDigest(result.document, id));
-    const fresh = replay?.steps.get(id);
-    const { status, fingerprint, refusal } = node.replay;
-    expect(
-      { status: fresh?.status, fingerprint: fresh?.fingerprint, refusal: fresh?.refusal },
-      id
-    ).toEqual({
-      status,
-      fingerprint,
-      refusal,
-    });
+    if (unsaid.has(id)) continue;
+    expect(node.replay.path, id).toBe(foldNodeDigest(kept, id));
+    expect(said(all?.steps.get(id)), id).toEqual(said(node.replay));
+  }
+
+  const accepted = await replayOf(result.document);
+  const deleted = under(result.deletes);
+  for (const [id, node] of result.nodes) {
+    if (deleted.has(id)) expect(accepted?.steps.has(id), `${id}, deleted`).toBe(false);
+    else if (!unsaid.has(id)) expect(said(accepted?.steps.get(id)), id).toEqual(said(node.replay));
   }
 }
 
@@ -482,7 +502,7 @@ describe('rebaseFoldSteps', () => {
     await expectWrittenAsPredicted(setup, result);
   });
 
-  it('keeps the expect of a step that was changed, differs, or could not be judged, and gives none to a step that had none', async () => {
+  it('records again the expect of every step that was OK and lands, differing or unchecked too; keeps a changed step’s; gives none to a step that had none (D9)', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25), { expect: STALE }),
@@ -509,14 +529,20 @@ describe('rebaseFoldSteps', () => {
       ['d', 'unchecked', 'ok', 'too_far'],
       ['e', 'differs', 'ok', 'moved'],
     ]);
-    expect(result.repins.size).toBe(0);
-    // Each keeps showing what it was saved at; one with nothing saved lands OK.
+    // Written, the steps that were OK take how they fold now; the changed one keeps what it was
+    // saved at, as the insert did not change it; one with nothing saved stays without.
+    expect(Object.fromEntries([...result.repins].map(([id, repin]) => [id, repin.expect]))).toEqual(
+      {
+        c: landedAt('valley@0.5', CREASE, 'valley@0.25', 'valley@0.1~'),
+        d: landedAt('valley@0.5', CREASE, 'valley@0.25', 'valley@0.1~', 'valley@0.05'),
+      }
+    );
     expect(
       Object.fromEntries([...result.nodes].map(([id, node]) => [id, node.replay.status]))
     ).toEqual({
       b: 'changed',
-      c: 'changed',
-      d: 'changed',
+      c: 'ok',
+      d: 'ok',
       e: 'ok',
     });
     expect(result.report).toEqual({
@@ -563,9 +589,11 @@ describe('rebaseFoldSteps', () => {
       total: 3,
     });
     expect(foldInsertNeedsReview(result.report)).toBe(true);
-    // Inserted anyway, it keeps what it was saved at, as a step that differs does.
-    expect(result.repins.has('c')).toBe(false);
-    expect(result.nodes.get('c')?.replay.status).toBe('changed');
+    // Inserted anyway, it takes how it lands now, as a step that differs does (D9).
+    expect(result.repins.get('c')?.expect).toBe(
+      landedAt('valley@0.5', CREASE, 'valley@0.25', 'valley@0.1')
+    );
+    expect(result.nodes.get('c')?.replay.status).toBe('ok');
     await expectWrittenAsPredicted(setup, result);
   });
 
@@ -621,7 +649,7 @@ describe('rebaseFoldSteps', () => {
     });
   });
 
-  it('breaks a step that no longer folds, and everything after it, keeping the op it was re-seated to', async () => {
+  it('breaks a step that no longer folds, and everything after it, and writes it deleted with them: the steps before it kept (D9)', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25)),
@@ -643,9 +671,8 @@ describe('rebaseFoldSteps', () => {
 
     expect(outcomes(result)).toEqual({ b: 'same', c: 'broken', d: 'inherited', e: 'inherited' });
     expect(result.nodes.get('c')).toMatchObject({ before: 'ok', code: 'no_line', placed: false });
-    expect(result.nodes.get('e')?.replay).toEqual({
+    expect(result.nodes.get('e')?.replay).toMatchObject({
       status: 'broken',
-      path: foldNodeDigest(result.document, 'e'),
       state: null,
       fingerprint: null,
       refusal: { at: 'c', code: 'no_line' },
@@ -663,16 +690,23 @@ describe('rebaseFoldSteps', () => {
     ]);
     expect(result.report).toEqual({
       ...quiet,
-      path: { ...quiet.path, broken: { id: 'c', code: 'no_line', after: 2 } },
+      path: { ...quiet.path, broken: { id: 'c', code: 'no_line' } },
       total: 4,
     });
-    expect(foldInsertNeedsReview(result.report)).toBe(true);
     // Nothing after the break is folded or asked about.
     expect(setup.calls.slice(-2)).toEqual(['reseat valley@0.1', 'step valley@0.11']);
+    // Written, the break goes with everything after it, and the step before it stays: the
+    // insert fails on it (D9).
+    expect(result.deletes).toEqual(['c']);
+    expect(result.document.steps.map((node) => [node.id, node.parent])).toEqual([
+      ['a', null],
+      ['x', 'a'],
+      ['b', 'x'],
+    ]);
     await expectWrittenAsPredicted(setup, result);
   });
 
-  it('does not report a step that was broken before the insert', async () => {
+  it('does not report a step that was broken before the insert, and leaves it as it is', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25)),
@@ -690,6 +724,9 @@ describe('rebaseFoldSteps', () => {
     expect(result.nodes.get('c')?.before).toBe('broken');
     expect(result.report).toEqual({ ...quiet, total: 3 });
     expect(foldInsertNeedsReview(result.report)).toBe(false);
+    // The insert did not break it: it is written as it was, broken, and nothing goes.
+    expect(result.deletes).toEqual([]);
+    expect(result.document.steps.map((node) => node.id)).toEqual(['a', 'x', 'b', 'c', 'd']);
     await expectWrittenAsPredicted(setup, result);
   });
 
@@ -914,7 +951,9 @@ describe('rebaseFoldSteps', () => {
       replay: { status: 'broken', refusal: { at: 'rp', code: 'repeat_failed' } },
     });
     expect(result.nodes.get('k')?.replay.refusal).toEqual({ at: 'rp', code: 'repeat_failed' });
-    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_choice', after: 1 });
+    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_choice' });
+    // Written, it goes, and k after it (D9).
+    expect(result.deletes).toEqual(['rp']);
     expect(setup.calls.slice(-2)).toEqual(['record', 'step repeat']);
     await expectWrittenAsPredicted(setup, result);
 
@@ -996,8 +1035,8 @@ describe('rebaseFoldSteps', () => {
       replay: { status: 'broken', refusal: { at: 'rp', code: 'repeat_failed' } },
     });
     expect(result.nodes.get('rp')?.rebuilt).toBeUndefined();
-    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_unsupported', after: 1 });
-    expect(foldInsertNeedsReview(result.report)).toBe(true);
+    expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_unsupported' });
+    expect(result.deletes).toEqual(['rp']);
     await expectWrittenAsPredicted(setup, result);
   });
 
@@ -1134,6 +1173,9 @@ describe('rebaseFoldSteps', () => {
       offPath: { brokenBranches: 1, differsBranches: 1, uncheckedBranches: 0 },
       total: 6,
     });
+    // The branch's step that broke goes with the step under it; the others stay (D9).
+    expect(result.deletes).toEqual(['f']);
+    expect(result.document.steps.map((node) => node.id)).toEqual(['a', 'x', 'b', 'c', 'd', 'h']);
     await expectWrittenAsPredicted(setup, result);
   });
 
@@ -1171,7 +1213,11 @@ describe('rebaseFoldSteps', () => {
     expect(result.repins.get('b')?.op).toEqual(valleyAt(0.26));
     expect(result.nodes.get('c')?.replay.path).toBe(foldNodeDigest(result.document, 'c'));
     expect(result.nodes.get('c')?.replay.path).not.toBe(
-      foldNodeDigest(insertFoldStep(document, result.draft, new Map(), () => 'x')!.document, 'c')
+      foldNodeDigest(
+        insertFoldStep(document, result.draft, { repins: new Map(), deletes: [] }, () => 'x')!
+          .document,
+        'c'
+      )
     );
     await expectWrittenAsPredicted(setup, result);
   });
@@ -1320,49 +1366,144 @@ describe('rebaseFoldSteps', () => {
     expect(setup.released).not.toContain(setup.input.inserted.state);
   });
 
-  it('refuses, once it records one, a re-pin the file would not keep, letting go of every state it landed', async () => {
+  it('breaks a step that lands as the file would not keep it, and writes it deleted with the steps after it; the walk goes on (D9)', async () => {
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.1)),
+      step('d', 'c', valleyAt(0.05)),
+      step('f', 'b', valleyAt(0.6)),
+    ]);
+    // A key the tools use and the file does not write, which would change the fold once read back.
+    const unkept = { ...valleyAt(0.1), closure: 'refuse' } as unknown as FoldOp;
+    const setup = await setUp(
+      document,
+      { after: 'a', before: 'b', activeChild: { b: 'c' } },
+      { reseat: (op) => (labelOf(op) === 'valley@0.1' ? unkept : op) }
+    );
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+    // c lands, but no write can hold it as it landed: it breaks there, and d under it.
+    expect(outcomes(result)).toEqual({ b: 'same', c: 'broken', d: 'inherited', f: 'same' });
+    expect(result.nodes.get('c')).toMatchObject({
+      before: 'ok',
+      code: 'repin_not_kept',
+      placed: false,
+      unkept: true,
+      replay: { status: 'broken', state: null, refusal: { at: 'c', code: 'repin_not_kept' } },
+    });
+    expect(result.nodes.get('d')?.replay.refusal).toEqual({ at: 'c', code: 'repin_not_kept' });
+    // The branch beside it is folded all the same.
+    expect(setup.calls.filter((call) => call.startsWith('step'))).toEqual([
+      'step valley@0.25',
+      'step valley@0.1',
+      'step valley@0.6',
+    ]);
+    // Nothing the file would not keep is recorded, and nothing refuses the insert: c goes as a break goes.
+    expect(result.repins.has('c')).toBe(false);
+    expect(result.report).toEqual({
+      ...quiet,
+      path: { ...quiet.path, broken: { id: 'c', code: 'repin_not_kept' } },
+      total: 4,
+    });
+    expect(result.deletes).toEqual(['c']);
+    expect(result.document.steps.map((node) => [node.id, node.parent])).toEqual([
+      ['a', null],
+      ['x', 'a'],
+      ['b', 'x'],
+      ['f', 'b'],
+    ]);
+    // c's landing is the caller's, which no replay is handed.
+    expect(result.owned).toContainEqual({
+      trail: [SHEET, 'valley@0.5', CREASE, 'valley@0.25', 'valley@0.1'],
+    });
+    expect(setup.released).toEqual([]);
+    await expectWrittenAsPredicted(setup, result);
+  });
+
+  it('writes no re-pin the file would not keep for a step that no longer folds: it is deleted all the same, and nothing is refused (D9)', async () => {
     const document = sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('b', 'a', valleyAt(0.25)),
       step('c', 'b', valleyAt(0.1)),
       step('d', 'c', valleyAt(0.05)),
     ]);
-    // A key the tools use and the file does not write, which would change the fold once read back.
-    const unkept = { ...valleyAt(0.1), closure: 'refuse' } as unknown as FoldOp;
+    const unkept = { ...valleyAt(0.11), closure: 'refuse' } as unknown as FoldOp;
     const setup = await setUp(
       document,
       { after: 'a', before: 'b' },
-      { reseat: (op) => (labelOf(op) === 'valley@0.1' ? unkept : op) }
+      {
+        reseat: (op) => (labelOf(op) === 'valley@0.1' ? unkept : op),
+        refuse: (label) => (label === 'valley@0.11' ? 'no_line' : null),
+      }
     );
-    const progress: FoldRebaseProgress<Trail>[] = [];
-    const result = await rebaseFoldSteps(setup.rebase, {
-      ...setup.input,
-      onProgress: (step) => progress.push(step),
-    });
+    const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
 
-    expect(result).toEqual({ status: 'refused', code: 'insert_not_insertable' });
-    // It stops at c: nothing after it is folded.
-    expect(setup.calls.slice(-3)).toEqual(['reseat valley@0.1', 'step valley@0.1', 'compare']);
-    // b was published before c was refused: its state is let go of with c's, and the caller drops it.
-    expect(progress.map(({ node }) => node.id)).toEqual(['b']);
-    expect(setup.released).toEqual([
-      progress[0]?.node.replay.state,
-      { trail: [SHEET, 'valley@0.5', CREASE, 'valley@0.25', 'valley@0.1'] },
-    ]);
-    expect(setup.released).not.toContain(setup.input.inserted.state);
+    expect(outcomes(result)).toEqual({ b: 'same', c: 'broken', d: 'inherited' });
+    expect(result.nodes.get('c')).toMatchObject({ before: 'ok', code: 'no_line', unkept: true });
+    expect(result.repins.has('c')).toBe(false);
+    expect(result.report.path.broken).toEqual({ id: 'c', code: 'no_line' });
+    expect(result.deletes).toEqual(['c']);
+    expect(result.document.steps.map((node) => node.id)).toEqual(['a', 'x', 'b']);
+    await expectWrittenAsPredicted(setup, result);
   });
+
+  it.each([
+    {
+      now: 'breaks again',
+      refuse: (label: string) => (label === 'valley@0.1' ? 'no_line' : null),
+      code: 'no_line',
+    },
+    {
+      now: 'lands',
+      refuse: (label: string, parent: Trail) =>
+        label === 'valley@0.1' && !parent.trail.includes(CREASE) ? 'no_line' : null,
+      code: 'repin_not_kept',
+    },
+  ])(
+    'leaves a step that was broken before as it is stored where the file would not keep it as it folds now, and it $now: nothing refused, nothing deleted',
+    async ({ refuse, code }) => {
+      const document = sequenceOf([
+        step('a', null, valleyAt(0.5)),
+        step('b', 'a', valleyAt(0.25)),
+        step('c', 'b', valleyAt(0.1)),
+        step('d', 'c', valleyAt(0.05)),
+      ]);
+      const unkept = { ...valleyAt(0.1), closure: 'refuse' } as unknown as FoldOp;
+      const setup = await setUp(
+        document,
+        { after: 'a', before: 'b' },
+        { reseat: (op) => (labelOf(op) === 'valley@0.1' ? unkept : op), refuse }
+      );
+      const result = finished(await rebaseFoldSteps(setup.rebase, setup.input));
+
+      expect(outcomes(result)).toEqual({ b: 'same', c: 'broken', d: 'inherited' });
+      expect(result.nodes.get('c')).toMatchObject({ before: 'broken', code, unkept: true });
+      expect(result.nodes.get('c')?.replay.state).toBeNull();
+      expect(result.repins.has('c')).toBe(false);
+      // The insert did not break it: it is not reported, and is written as it was stored.
+      expect(result.report).toEqual({ ...quiet, total: 3 });
+      expect(result.deletes).toEqual([]);
+      expect(result.document.steps.map((node) => [node.id, node.op])).toEqual([
+        ['a', valleyAt(0.5)],
+        ['x', crease],
+        ['b', valleyAt(0.25)],
+        ['c', valleyAt(0.1)],
+        ['d', valleyAt(0.05)],
+      ]);
+      await expectWrittenAsPredicted(setup, result);
+    }
+  );
 });
 
 describe('foldInsertNeedsReview', () => {
-  it('asks about anything beyond X: a break, a step that folds otherwise or could not be checked, an import, a branch', () => {
+  it('asks about anything beyond X: a step that folds otherwise or could not be checked, an import, a branch', () => {
     expect(foldInsertNeedsReview(quiet)).toBe(false);
     expect(foldInsertNeedsReview({ ...quiet, total: 12 })).toBe(false);
     for (const report of [
-      { ...quiet, path: { ...quiet.path, broken: { id: 'c', code: 'no_line', after: 0 } } },
       { ...quiet, path: { ...quiet.path, differs: ['c'] } },
       { ...quiet, path: { ...quiet.path, unchecked: ['c'] } },
       { ...quiet, path: { ...quiet.path, stopsAt: 'j' } },
-      { ...quiet, offPath: { ...quiet.offPath, brokenBranches: 1 } },
       { ...quiet, offPath: { ...quiet.offPath, differsBranches: 2 } },
       { ...quiet, offPath: { ...quiet.offPath, uncheckedBranches: 1 } },
     ]) {

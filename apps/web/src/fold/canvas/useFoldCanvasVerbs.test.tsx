@@ -168,7 +168,6 @@ function session(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurfa
     // An insert a test does not answer writes nothing: the document moved on.
     insertStep: vi.fn(async () => ({ status: 'stale' as const })),
     confirmInsert: vi.fn(() => false),
-    replaceInsert: vi.fn(() => false),
     cancelInsert: vi.fn(() => false),
     cancel: vi.fn(),
     withState: vi.fn(),
@@ -979,12 +978,12 @@ describe('a precrease committed in before the next step (Insert)', () => {
     expect(clear).toHaveBeenCalledOnce();
   });
 
-  it('counts a step a failed insert wrote on Replace as added in place of the later steps, asked in the tool’s window, and lets go of the tools (D8)', async () => {
+  it('counts a step a failed insert wrote on Insert anyway as added in part way, asked in the tool’s window, and lets go of the tools (D9)', async () => {
     const { answer, clear } = mount();
     await act(async () => void bound!.verbs.commit());
     expect(foldInsertAsks()).toBe('window');
-    const failure = { cause: 'broken', deletes: { path: ['b'], branches: 0 } } as const;
-    const broken = { ...CLEAN, path: { ...CLEAN.path, broken: { id: 'b', code: 'x', after: 0 } } };
+    const failure = { cause: 'broken', deletes: { path: ['b'], branches: 0, count: 1 } } as const;
+    const broken = { ...CLEAN, path: { ...CLEAN.path, broken: { id: 'b', code: 'x' } }, total: 3 };
     act(() =>
       gateSession.publish(
         at('a', {
@@ -995,20 +994,17 @@ describe('a precrease committed in before the next step (Insert)', () => {
       )
     );
     act(() => gateSession.publish(at('a')));
-    await answer({ status: 'replaced', stepId: 'fstep-x', fingerprint: 'fs1:x', failure });
+    await answer({ status: 'inserted', stepId: 'fstep-x', fingerprint: 'fs1:x', report: broken });
     expect(foldInsertAsks()).toBeNull();
-    expect(tracked.added).toHaveBeenCalledExactlyOnceWith(
-      'precrease',
-      expect.anything(),
-      'replace'
-    );
+    expect(tracked.added).toHaveBeenCalledExactlyOnceWith('precrease', expect.anything(), 'insert');
     expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith({
-      outcome: 'replaced',
+      outcome: 'inserted',
       asked: 'failed',
       reason: 'broken',
       opKind: 'precrease',
       report: 'broken',
       laterSteps: 3,
+      deleted: 1,
     });
     expect(clear).toHaveBeenCalledOnce();
   });

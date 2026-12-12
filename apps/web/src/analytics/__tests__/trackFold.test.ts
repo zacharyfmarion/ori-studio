@@ -124,7 +124,7 @@ describe('fold insert ended', () => {
     } = {}
   ) => ({
     path: {
-      broken: extra.broken ? { id: extra.broken, code: 'layer_order', after: 2 } : null,
+      broken: extra.broken ? { id: extra.broken, code: 'layer_order' } : null,
       differs: extra.differs ?? [],
       unchecked: extra.unchecked ?? [],
       stopsAt: extra.stopsAt ?? null,
@@ -198,25 +198,68 @@ describe('fold insert ended', () => {
     });
   });
 
-  it('sends why a failed insert failed, and an Import CP’s as `import_cp` (D8)', () => {
+  it('sends why a failed insert failed, how many steps Insert anyway deleted, bucketed, and an Import CP’s as `import_cp` (D8, D9)', () => {
     trackFoldInsertEnded({
-      outcome: 'replaced',
+      outcome: 'inserted',
       asked: 'failed',
       reason: 'refused',
       opKind: 'import_cp',
       report: null,
       laterSteps: 7,
+      deleted: 7,
     });
     expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
-      outcome: 'replaced',
+      outcome: 'inserted',
       asked: 'failed',
       reason: 'refused',
       op_kind: 'import_cp',
       later_steps_bucket: '<=10',
+      deleted_bucket: '<=10',
+    });
+    // The deleted steps bucket as the later steps do.
+    trackFoldInsertEnded({
+      outcome: 'inserted',
+      asked: 'failed',
+      reason: 'broken',
+      opKind: 'valley',
+      report: 'broken',
+      laterSteps: 40,
+      deleted: 1,
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold insert ended', {
+      outcome: 'inserted',
+      asked: 'failed',
+      reason: 'broken',
+      op_kind: 'valley',
+      report: 'broken',
+      later_steps_bucket: '<=50',
+      deleted_bucket: '<=1',
     });
   });
 
-  describe('foldInsertEndedOf: what the event says of how an insert ended (D8)', () => {
+  it('sends `deleted_bucket` only where Insert anyway deleted steps: never for a cancel, nor for none (D9)', () => {
+    trackFoldInsertEnded({
+      outcome: 'cancelled',
+      asked: 'failed',
+      reason: 'broken',
+      opKind: 'valley',
+      report: 'broken',
+      cancelledDuring: 'failed',
+      laterSteps: 4,
+    });
+    expect(runtime.track.mock.lastCall?.[1]).not.toHaveProperty('deleted_bucket');
+    trackFoldInsertEnded({
+      outcome: 'inserted',
+      asked: 'none',
+      opKind: 'valley',
+      report: 'clean',
+      laterSteps: 4,
+      deleted: 0,
+    });
+    expect(runtime.track.mock.lastCall?.[1]).not.toHaveProperty('deleted_bucket');
+  });
+
+  describe('foldInsertEndedOf: what the event says of how an insert ended (D8, D9)', () => {
     const VALLEY: FoldOp = {
       kind: 'valley',
       line: {
@@ -240,7 +283,7 @@ describe('fold insert ended', () => {
       total: 4,
       nodes: new Map(),
     });
-    const deletes = { path: ['b', 'c'], branches: 0 };
+    const deletes = { path: ['b', 'c'], branches: 0, count: 2 };
     const refolding = { ...underWay(), report: null, status: 'refolding' } as FoldInsertProgress;
     const reviewed = {
       ...underWay(),
@@ -281,6 +324,7 @@ describe('fold insert ended', () => {
         report: 'differs',
         laterSteps: 4,
       });
+      // Inserted anyway: it deleted the steps its failure named (D9).
       expect(foldInsertEndedOf(inserted(report({ broken: 'c' })), broke)).toEqual({
         outcome: 'inserted',
         asked: 'failed',
@@ -288,6 +332,7 @@ describe('fold insert ended', () => {
         opKind: 'valley',
         report: 'broken',
         laterSteps: 4,
+        deleted: 2,
       });
     });
 
@@ -304,42 +349,20 @@ describe('fold insert ended', () => {
       });
     });
 
-    it('says a Replace failed, and why: a step that broke, with its report, or a refold that could not keep the step, with none', () => {
+    it('says an insert made the last step on Insert anyway, where the refold could not keep it, was written, with no report, and the steps it deleted (D9)', () => {
       expect(
         foldInsertEndedOf(
-          {
-            status: 'replaced',
-            stepId: 'x',
-            fingerprint: 'fs1:x',
-            failure: { cause: 'broken', deletes },
-          },
-          broke
-        )
-      ).toEqual({
-        outcome: 'replaced',
-        asked: 'failed',
-        reason: 'broken',
-        opKind: 'valley',
-        report: 'broken',
-        laterSteps: 4,
-      });
-      expect(
-        foldInsertEndedOf(
-          {
-            status: 'replaced',
-            stepId: 'x',
-            fingerprint: 'fs1:x',
-            failure: { cause: 'refused', deletes },
-          },
+          { status: 'inserted', stepId: 'x', fingerprint: 'fs1:x', report: null },
           refused
         )
       ).toEqual({
-        outcome: 'replaced',
+        outcome: 'inserted',
         asked: 'failed',
         reason: 'refused',
         opKind: 'valley',
         report: null,
         laterSteps: 4,
+        deleted: 2,
       });
     });
 
@@ -368,6 +391,8 @@ describe('fold insert ended', () => {
         report: 'broken',
         cancelledDuring: 'failed',
       });
+      // Cancelled, it deleted nothing.
+      expect(foldInsertEndedOf(cancelled('failed'), broke)).not.toHaveProperty('deleted');
       const imported = {
         ...underWay({ kind: 'cp-jump' } as FoldOp),
         report: null,

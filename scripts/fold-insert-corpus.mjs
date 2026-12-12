@@ -4,12 +4,19 @@
  * "Corpus check (lane F)"): in every Fold sequence a precrease X, a repeat
  * of precreases, or a valley or a mountain fold (D8) is put in part way
  * along the path on screen, every step under it is folded again by
- * Insert's walk (`rebaseFoldSteps`), the document is written
- * (`insertFoldStep`), and the written document is replayed from scratch by
- * the app's replayer. The walk says, before anything is written, what that
- * replay will say of each step; a step where it was wrong is a mismatch, and
- * there must be none. By hand, locally, never in CI, and it keeps no
- * goldens: every run asks again.
+ * Insert's walk (`rebaseFoldSteps`), the document is written twice
+ * (`insertFoldStep`) — every step kept as the walk folded it, but one the
+ * file would not keep so (`foldInsertKeptWrite`), and as Insert anyway
+ * writes it, the first step that no longer folds deleted with every step
+ * after it (D9) — and each written document is replayed from scratch by the
+ * app's replayer,
+ * as opening the file does. The walk says, before anything is written, what
+ * the first replay will say of each step; a step where it was wrong is a
+ * mismatch. In the second, a step that was OK before the insert and is
+ * Changed or Broken now, one that was Changed and is Broken now, or a step
+ * Insert anyway deletes that is still there, is a D9 violation. There must
+ * be neither. By hand, locally, never
+ * in CI, and it keeps no goldens: every run asks again.
  *
  * Where X goes, on the path the project saved (the reader's active children;
  * the newest children in a sequence the reader is not on):
@@ -69,7 +76,8 @@
  *
  * - `node`: a step under X. `file`, `sequence` (its id), `after`, `position`,
  *   `variant`, `step`; `op`, its kind; the walk's `outcome`, `before` (its
- *   status before the insert), `by`, `code`, `rebuilt` and `placed`;
+ *   status before the insert), `by`, `code`, `rebuilt`, `unkept` (the file
+ *   would not keep it as it folded) and `placed`;
  *   `relative`, the shadow's outcome, code and ms; `ms`, the walk's time on
  *   the step; `faces`, its state's face count (its old state's where it no
  *   longer lands); `reseat`, where the re-seat ran, the points it moved, the
@@ -87,15 +95,23 @@
  *   `valley`, `mountain`, as a `node` and an insert's `error` row also say);
  *   `status` (`walked`, `unbuilt`, `x_refused`, `walk_refused`) and `code`;
  *   `ends`, what the session would do once the refold ended
- *   (`foldInsertNext`: `clean`, `review`, `failed` with its `cause`, or
- *   `blocked`); `segments`, the creases and marks X made;
- *   `nodes`; `report`, the review's (whether a path step newly broke and its
- *   code, how many path steps differ, a stop at an Import CP, the branches
- *   off the path that break or differ); `mismatches`, each with its step,
- *   kind, what parted and both words; `leak`, how many more states the
- *   engine held after it than before (below 0 when it let go of more than
- *   it landed); `freed`, how many of the old replay's states it no longer
- *   holds; `ms`, the walk's time.
+ *   (`foldInsertNext`: `clean`, `review`, `failed` — "Insertion failed",
+ *   Insert anyway deleting steps — with its `cause` and `deleted`, how many
+ *   steps Insert anyway deletes, or `blocked`); `segments`, the creases and
+ *   marks X made; `nodes`; `report`, the review's (whether a path step
+ *   newly broke and its code, how many path steps differ, a stop at an
+ *   Import CP, the branches off the path that break or differ);
+ *   `mismatches`, each with its step, kind, what parted and both words;
+ *   `violations`, each with its step, kind, what (`not_ok`, a step that
+ *   was OK before and is Changed or Broken now; `broken`, one that was
+ *   Changed before and is Broken now; `kept`, a step Insert anyway deletes
+ *   that is still there) and its status now; `leak`, how many more
+ *   states the engine held after it than before (below 0 when it let go of
+ *   more than it landed); `freed`, how many of the old replay's states it no
+ *   longer holds; `ms`, the walk's time. A walk refused where X can still be
+ *   the last step ends `failed` too (`refused`): Insert anyway's write then
+ *   makes X the last step, and is replayed and held to D9 as any other, X
+ *   landing as it did and every step it keeps folding as it did.
  * - `skip`: a position skipped, and why; `sequence`: one skipped whole
  *   (`read_only`, or `sheet` when its sheet did not land); `error`: what
  *   threw, its numbers blanked, and the `sequence` it ended when it ended
@@ -115,8 +131,8 @@
  * runs that many files at once, each worker thread with a wasm of its own.
  * `--only` keeps the files whose name holds the substring, and `--sample k`
  * every k-th file in sorted order, for a quick run. The exit code is 1 when
- * any insert mismatched, held on to a state or let go of one it did not
- * land, or anything threw.
+ * any insert mismatched, broke D9's promise, held on to a state or let go of
+ * one it did not land, or anything threw.
  */
 
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
@@ -135,9 +151,9 @@ const WASM = 'apps/web/src/generated/oristudio-fold-wasm';
 const ENTRY = `
 export { rebaseFoldSteps } from './apps/web/src/fold/document/foldRebase';
 export {
+  foldInsertDeletes,
   foldInsertTarget,
   insertFoldStep,
-  replaceFoldSteps,
 } from './apps/web/src/fold/document/foldSequenceEdits';
 export { foldInsertNext } from './apps/web/src/fold/session/foldSessionInsert';
 export { createFoldReplayer } from './apps/web/src/fold/document/foldReplay';
@@ -151,7 +167,10 @@ export { posesRepeatState } from './apps/web/src/fold/repeat/repeatState';
 export { RepeatFailure } from './apps/web/src/fold/repeat/repeatGeometry';
 export {
   foldInsertBridge,
+  foldInsertDeleted,
+  foldInsertKeptWrite,
   foldInsertMismatches,
+  foldInsertViolations,
   openedFoldSequences,
   repeatOfPrecreases,
   stepAcross,
@@ -210,6 +229,13 @@ export const FOLDED_FOLD_VARIANTS = FOLD_TOOLS.flatMap((tool) =>
 
 /** What an insert does once its refold has ended, as the session decides it (`foldInsertNext`), by the summary's words. */
 const ENDS = { write: 'clean', review: 'review', fail: 'failed', block: 'blocked' };
+
+/**
+ * The buckets the summary counts the steps a failed insert's Insert anyway
+ * deletes in: those `fold insert ended` sends them in (`deleted_bucket`,
+ * `COUNT_BUCKETS` in `apps/web/src/analytics/events.ts`).
+ */
+export const DELETED_BUCKETS = [1, 5, 10, 20, 50, 100, 200, 500];
 
 /** How the summary names each seed the variants after a folded step crease with. */
 const SEEDS = [
@@ -464,9 +490,11 @@ function variantsAt(app, { calls, flat }, { document, reader, old, where, parent
 }
 
 /**
- * One insert: X built and folded, the walk, the write, the written document
- * replayed afresh and held to the walk's word, the shadow, and every state
- * let go again. The insert's row first, then each step's.
+ * One insert: X built and folded, the walk, and the session's end of it
+ * (`foldInsertNext`); the document written with every step kept, replayed
+ * afresh and held to the walk's word, and written as Insert anyway writes
+ * it, replayed afresh and held to D9; the shadow; and every state let go
+ * again. The insert's row first, then each step's.
  */
 async function insertRows(app, { calls, flat, port }, job, emit) {
   const { document, reader, old, oldStates, steps, where, before, parent, variant } = job;
@@ -479,14 +507,41 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
   const landed = await port.step(parent, x);
   if (!landed.landed)
     return emit({ kind: 'insert', ...head, status: 'x_refused', code: landed.code });
-  // What the session does once the refold has ended: whether Replace could write X decides
-  // whether a break fails the insert (D8).
+  // The step the session writes, X's landing its expect: what Insert anyway writes from (D9).
   const draft = { after: where.after, before, ...x, expect: landed.fingerprint };
-  const replaceable = app.replaceFoldSteps(document, draft, () => X) !== null;
-  const ends = (ended) => {
-    const next = app.foldInsertNext(ended, replaceable);
-    return { ends: ENDS[next.next], ...(next.next === 'fail' ? { cause: next.cause } : {}) };
+  // What the session does once the refold has ended, as the row says it: failed, how many steps Insert anyway deletes.
+  const endOf = (next) => ({
+    ends: ENDS[next.next],
+    ...(next.next === 'fail'
+      ? {
+          cause: next.cause,
+          deleted: app.foldInsertDeletes(
+            document,
+            reader.activeChild,
+            before,
+            next.write.later.deletes
+          ).count,
+        }
+      : {}),
+  });
+  const replayer = app.createFoldReplayer(port);
+  /** `written` replayed from scratch, as opening the file does, the reader on X: every earlier replay let go first. */
+  const replay = async (written, loadId) => {
+    replayer.clear();
+    const now = await replayer.run({
+      loadId,
+      sequence: written,
+      activeChild: app.withFoldCursor(reader, written, X).activeChild,
+    });
+    if (!now?.done) throw new Error('the replay of the written document did not finish');
+    return now;
   };
+  /** The step's op kind before the insert, as a row names it. */
+  const kindOf = (id) => {
+    const stored = steps.get(id);
+    return stored && !app.isLockedStep(stored) ? stored.op.kind : 'locked';
+  };
+  const violationRow = ({ what, id, now }) => ({ what, step: id, op: kindOf(id), now });
 
   const probe = probed(app, port, flat);
   const started = performance.now();
@@ -511,42 +566,79 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
   if (result.status !== 'done') {
     // A refused walk let go of its states itself; a stopped one hands them over.
     if (result.status === 'stopped') for (const state of result.owned) port.release(state);
-    port.release(landed.state);
+    const next =
+      result.status === 'refused' ? app.foldInsertNext(document, draft, result, X) : null;
+    let checked = {};
+    try {
+      // Failed, Insert anyway makes X the last step, the steps after it deleted: held to D9 too.
+      if (next?.next === 'fail') {
+        const written = next.write.document;
+        const deleted = app.foldInsertDeleted(document, next.write.later.deletes);
+        const now = await replay(written, 2);
+        // X lands as it did, and every step it keeps folds as it did: none of them is under X.
+        const keptOld = {
+          ...old,
+          steps: new Map([...old.steps].filter(([id]) => !deleted.has(id))),
+        };
+        const mismatches = app.foldInsertMismatches({
+          engine: flat,
+          old: keptOld,
+          walk: { nodes: new Map(), repins: new Map() },
+          written,
+          now,
+          x: { id: X, fingerprint: landed.fingerprint },
+        });
+        const violations = app.foldInsertViolations({ old, deleted, written, now });
+        checked = {
+          mismatches: mismatches.map(mismatchRow),
+          violations: violations.map(violationRow),
+        };
+      }
+    } finally {
+      replayer.clear();
+      port.release(landed.state);
+    }
     await settled();
     return emit({
       kind: 'insert',
       ...head,
       status: 'walk_refused',
       code: result.status === 'refused' ? result.code : result.status,
-      ...(result.status === 'refused' ? ends(result) : {}),
+      ...(next ? endOf(next) : {}),
+      ...checked,
       segments: probe.segments(),
       ...stateCounts(calls, live, oldStates),
       ms,
     });
   }
 
-  const written = app.insertFoldStep(document, result.draft, result.repins, () => X);
-  const writtenDocument = written?.document ?? result.document;
-  const replayer = app.createFoldReplayer(port);
+  const next = app.foldInsertNext(document, draft, result, X);
+  // Every step kept, as the walk folded it: its word on each, a break included, is held to the
+  // replay — but for a step the file would not keep as it folded, which goes with its word.
+  const kept = app.foldInsertKeptWrite(document, result, X);
+  const keptDocument = kept?.written ?? next.write.document;
+  // As Insert anyway writes it, whatever the session would ask first: as the session hands it to the store.
+  const accepted = app.insertFoldStep(document, draft, next.write.later, () => X);
+  const acceptedDocument = accepted?.document ?? next.write.document;
   let mismatches;
+  let violations;
   let nodes;
   try {
-    const now = await replayer.run({
-      loadId: 2,
-      sequence: writtenDocument,
-      activeChild: app.withFoldCursor(reader, writtenDocument, X).activeChild,
-    });
-    if (!now?.done) throw new Error('the replay of the written document did not finish');
+    const now = await replay(keptDocument, 2);
     mismatches = app.foldInsertMismatches({
       engine: flat,
       old,
-      walk: result,
-      written: writtenDocument,
+      walk: { nodes: kept?.nodes ?? result.nodes, repins: result.repins },
+      written: keptDocument,
       now,
       x: { id: X, fingerprint: landed.fingerprint },
     });
-    // The walk's document is the one the write makes: as the end-to-end test holds it.
-    if (!written || app.canonicalJson(written.document) !== app.canonicalJson(result.document))
+    // Each write is the one the walk said it would be: as the end-to-end test holds it.
+    if (
+      !kept ||
+      !accepted ||
+      app.canonicalJson(accepted.document) !== app.canonicalJson(next.write.document)
+    )
       mismatches.push({
         what: 'written',
         id: X,
@@ -559,12 +651,23 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       flat,
       old,
       result,
-      written: writtenDocument,
+      written: keptDocument,
       steps,
       head,
       probe,
       mismatches,
       parents: { old: parent, now: landed.state },
+    });
+    // Where Insert anyway deletes nothing it writes the same document: that replay answers for both.
+    const acceptedNow =
+      app.canonicalJson(acceptedDocument) === app.canonicalJson(keptDocument)
+        ? now
+        : await replay(acceptedDocument, 3);
+    violations = app.foldInsertViolations({
+      old,
+      deleted: app.foldInsertDeleted(document, next.write.later.deletes),
+      written: acceptedDocument,
+      now: acceptedNow,
     });
   } finally {
     replayer.clear();
@@ -577,7 +680,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
     kind: 'insert',
     ...head,
     status: 'walked',
-    ...ends(result),
+    ...endOf(next),
     segments: probe.segments(),
     nodes: result.nodes.size,
     report: {
@@ -591,6 +694,7 @@ async function insertRows(app, { calls, flat, port }, job, emit) {
       offPathUnchecked: report.offPath.uncheckedBranches,
     },
     mismatches: mismatches.map(mismatchRow),
+    violations: violations.map(violationRow),
     ...stateCounts(calls, live, oldStates),
     ms,
   });
@@ -741,6 +845,7 @@ function nodeRows(app, input) {
       ...(told.compare?.outcome === 'same' ? { by: told.compare.by } : {}),
       ...(node.code !== undefined ? { code: node.code } : {}),
       ...(node.rebuilt ? { rebuilt: true } : {}),
+      ...(node.unkept ? { unkept: true } : {}),
       placed: node.placed,
       ...(relative ? { relative } : {}),
       ms: round(told.ms ?? 0),
@@ -869,7 +974,7 @@ function runFiles(files, { bundle, wasmDir, jobs, rowsFile, started }) {
     let flushed = 0;
     let finished = 0;
     let writing = Promise.resolve();
-    const tally = { inserts: 0, mismatches: 0, leaks: 0, errors: 0 };
+    const tally = { inserts: 0, mismatches: 0, violations: 0, leaks: 0, errors: 0 };
     const flush = () => {
       while (flushed < files.length && results[flushed] !== null) {
         const rows = results[flushed];
@@ -886,13 +991,14 @@ function runFiles(files, { bundle, wasmDir, jobs, rowsFile, started }) {
       for (const row of rows) {
         if (row.kind === 'insert' && row.status === 'walked') tally.inserts += 1;
         if (row.kind === 'insert') tally.mismatches += row.mismatches?.length ?? 0;
+        if (row.kind === 'insert') tally.violations += row.violations?.length ?? 0;
         if (row.kind === 'insert' && leaked(row)) tally.leaks += 1;
         if (row.kind === 'error') tally.errors += 1;
       }
       flush();
       const seconds = ((performance.now() - started) / 1000).toFixed(0);
       process.stderr.write(
-        `[${finished}/${files.length} files] ${tally.inserts} inserts, ${tally.mismatches} mismatches, ${tally.leaks} leaks, ${tally.errors} errors, ${seconds} s\n`
+        `[${finished}/${files.length} files] ${tally.inserts} inserts, ${tally.mismatches} mismatches, ${tally.violations} D9 violations, ${tally.leaks} leaks, ${tally.errors} errors, ${seconds} s\n`
       );
       if (finished === files.length) writing.then(() => resolve(all), reject);
     };
@@ -1005,12 +1111,13 @@ async function main() {
 // ---------------------------------------------------------------------------
 // The summary: counts only, from the rows (pure, and tested)
 
-/** Whether the run found what must never happen: a mismatch, a leak, or anything that threw. */
+/** Whether the run found what must never happen: a mismatch, a D9 violation, a leak, or anything that threw. */
 export function runFailed(rows) {
   return rows.some(
     (row) =>
       row.kind === 'error' ||
-      (row.kind === 'insert' && ((row.mismatches?.length ?? 0) > 0 || leaked(row)))
+      (row.kind === 'insert' &&
+        ((row.mismatches?.length ?? 0) > 0 || (row.violations?.length ?? 0) > 0 || leaked(row)))
   );
 }
 
@@ -1124,7 +1231,8 @@ const FOLDED_GROUPS = [
  * files, the sequences and what threw, over every row; then the lines a
  * precrease X and a repeat X are read by, as before there were real folds
  * to put in; then the real folds' own; then how the session would end every
- * insert, by X's kind (D3, D8).
+ * insert, and how many steps Insert anyway would delete, by X's kind (D3,
+ * D9).
  */
 export function summaryLines(rows, { files, found, seconds, jobs }) {
   const of = (kind) => rows.filter((row) => row.kind === kind);
@@ -1137,6 +1245,7 @@ export function summaryLines(rows, { files, found, seconds, jobs }) {
     ...precreaseLines(rows.filter((row) => !realFold(row))),
     ...realFoldLines(rows.filter(realFold)),
     endsLine(of('insert')),
+    deletedLine(of('insert')),
     `time: ${seconds.toFixed(0)} s wall, ${jobs} jobs`,
   ];
 }
@@ -1259,6 +1368,7 @@ function precreaseLines(rows) {
     `relative check ms: ${spread(shadowed.map((node) => node.relative.ms))}`,
     leaksLine(inserts),
     mismatchesLine(inserts),
+    violationsLine(inserts),
   ];
 }
 
@@ -1295,15 +1405,16 @@ function realFoldLines(rows) {
     `  ms per step, inherited left out: ${spread(folded.map((node) => node.ms))}`,
     `  ${leaksLine(inserts)}`,
     `  ${mismatchesLine(inserts)}`,
+    `  ${violationsLine(inserts)}`,
   ];
 }
 
 /**
  * How the session would end each insert once its refold had ended
- * (`foldInsertNext`, D3, D8), by X's kind: written at once (`clean`), after
- * its review (`review`), failed and asking whether to Replace (`failed`, by
- * why), or not let in there (`blocked`). An insert whose X was not built or
- * not landed has none.
+ * (`foldInsertNext`, D3, D9), by X's kind: written at once (`clean`), after
+ * its review (`review`), failed — "Insertion failed", as Insert anyway
+ * deletes steps — by why (`failed`), or not let in there (`blocked`). An
+ * insert whose X was not built or not landed has none.
  */
 function endsLine(inserts) {
   const kinds = ['precrease', 'repeat', ...FOLD_TOOLS]
@@ -1321,7 +1432,34 @@ function endsLine(inserts) {
         );
       return `${these[0].tool} ${these.length}: ${counts.join(', ')}`;
     });
-  return `inserts by X's kind, as the session would end them (D3, D8): ${kinds.length ? kinds.join('; ') : 'none'}`;
+  return `inserts by X's kind, as the session would end them (D3, D9): ${kinds.length ? kinds.join('; ') : 'none'}`;
+}
+
+/** `<=5`: the bucket of {@link DELETED_BUCKETS} a count falls in, as `bucketCount` names it. */
+function deletedBucket(count) {
+  const bound = DELETED_BUCKETS.find((each) => count <= each);
+  return bound === undefined ? `>${DELETED_BUCKETS[DELETED_BUCKETS.length - 1]}` : `<=${bound}`;
+}
+
+/**
+ * How many steps Insert anyway would delete, by X's kind (D9): of every
+ * failed insert, how many there are, the steps they would delete between
+ * them, and how many deletes each bucket holds, smallest first.
+ */
+function deletedLine(inserts) {
+  const labels = [...DELETED_BUCKETS.map(deletedBucket), deletedBucket(Infinity)];
+  const kinds = ['precrease', 'repeat', ...FOLD_TOOLS]
+    .map((tool) => inserts.filter((row) => row.tool === tool && row.ends === 'failed'))
+    .filter((these) => these.length > 0)
+    .map((these) => {
+      const steps = these.reduce((sum, row) => sum + (row.deleted ?? 0), 0);
+      const buckets = labels
+        .map((label) => [label, these.filter((row) => deletedBucket(row.deleted ?? 0) === label)])
+        .filter(([, held]) => held.length > 0)
+        .map(([label, held]) => [label, held.length]);
+      return `${these[0].tool} ${these.length} failed, ${steps} steps (${listed(buckets)})`;
+    });
+  return `steps Insert anyway would delete, by X's kind (D9; per failed insert, bucketed as deleted_bucket is): ${kinds.length ? kinds.join('; ') : 'none'}`;
 }
 
 /** Inserts that held on to states, and those that let go of states they did not land. */
@@ -1338,6 +1476,21 @@ function mismatchesLine(inserts) {
     (row.mismatches ?? []).map((mismatch) => ({ ...mismatch, position: row.position }))
   );
   return `mismatches: ${mismatches.length} in ${inserts.filter((row) => (row.mismatches?.length ?? 0) > 0).length} inserts; by op kind ${listed(countBy(mismatches, (m) => m.op))}; by position ${listed(countBy(mismatches, (m) => m.position))}; by what ${listed(countBy(mismatches, (m) => m.what))}`;
+}
+
+/**
+ * Every way a replay of what Insert anyway wrote broke D9's promise, counted
+ * beside how many inserts were written so and checked: a step that was OK
+ * before and is Changed or Broken now (`not_ok`), one that was Changed
+ * before and is Broken now (`broken`), or one it deletes still there
+ * (`kept`).
+ */
+function violationsLine(inserts) {
+  const checked = inserts.filter((row) => row.violations !== undefined);
+  const violations = checked.flatMap((row) =>
+    row.violations.map((violation) => ({ ...violation, position: row.position }))
+  );
+  return `D9 violations: ${violations.length} in ${checked.filter((row) => row.violations.length > 0).length} of ${checked.length} inserts written as Insert anyway writes them; by op kind ${listed(countBy(violations, (v) => v.op))}; by position ${listed(countBy(violations, (v) => v.position))}; by what ${listed(countBy(violations, (v) => v.what))}`;
 }
 
 if (!isMainThread) await runWorker(workerData);

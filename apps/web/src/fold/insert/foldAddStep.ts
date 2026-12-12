@@ -12,9 +12,9 @@
  * - **A commit turned down as `not-at-tip`** — a redo put a step back after
  *   the step on screen while it folded — goes in before that step instead,
  *   folded again. A landed step cannot be landed again: it adds nothing.
- * - **An insert that failed and was answered with Replace** added its step
- *   too, as the last on the path, the steps after the step on screen
- *   deleted (`replace`, D8).
+ * - **An insert that failed and was answered with Insert anyway** added its
+ *   step too, in before the next step, the first later step that no longer
+ *   folded deleted with what follows it (`insert`, D9).
  * - **Under a newer build's step** nothing goes in, and a toast says why.
  *
  * No React: the session and the tools' store are handed in.
@@ -27,7 +27,7 @@ import type { FoldCommitOutcome, FoldLandedStep, FoldSession } from '../session/
 import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import type { FoldToolState } from '../tools/foldToolState';
 import type { FoldInsertAsker } from './foldInsertAsker';
-import type { FoldAddedPlacement, FoldAddPlacement } from './foldInsertPlacement';
+import type { FoldAddedPlacement } from './foldInsertPlacement';
 import { runFoldInsert, type FoldInsertRunSession } from './foldInsertRun';
 
 /** The session, as far as adding a step the session folds asks it. */
@@ -75,7 +75,7 @@ export type FoldStepAdded =
 
 export interface FoldAddStepOptions {
   /** Where the step goes, read before anything moved the cursor (`foldAddedPlacement`). */
-  placement: FoldAddPlacement;
+  placement: FoldAddedPlacement;
   /** The tools whose input made the step: a change to it stops an insert (`runFoldInsert`). */
   tools?: StoreApi<FoldToolState>;
   /** Where an insert asks: the verb's own window (the default), or, for a verb with none, the insert's dialog. */
@@ -123,9 +123,8 @@ function added(
 }
 
 function inserted(outcome: FoldInsertOutcome): FoldStepAdded {
+  // An insert that deleted the steps that no longer folded too (D9).
   if (outcome.status === 'inserted') return added(outcome, 'insert');
-  // Failed, then Replace: the step is the path's last, the steps that followed it deleted (D8).
-  if (outcome.status === 'replaced') return added(outcome, 'replace');
   // Under a newer build's step nothing goes in: said, as a key to a tool greyed out says why.
   if (outcome.status === 'blocked' && outcome.code === 'insert_locked_later')
     refuseFoldStep('locked');

@@ -703,8 +703,7 @@ export function useFoldRepeatTool(
     // tip; in before the next step, as one step (D8); or nowhere, which the window says.
     const placed = placementNow(op).placement;
     if (placed === 'blocked') return;
-    // Where it went: as read before anything moves the cursor, or as the insert ended — in place of
-    // the later steps where it failed and was answered with Replace (D8).
+    // Where it went: as read before anything moves the cursor, or as the insert ended.
     let placement: FoldAddedPlacement = foldAddedPlacement(now);
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
     const source: RepeatAxisSource =

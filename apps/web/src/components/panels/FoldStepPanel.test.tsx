@@ -144,7 +144,7 @@ describe('the Fold Step pane', () => {
     expect(useWorkspaceStore.getState().foldSequences[0]?.document.steps).toBe(steps);
   });
 
-  it('says where a step made away from the tip goes: in before the next step, whatever it is (D8)', async () => {
+  it('says nothing of where a step made at an earlier step goes, folding or not: the strip and the window say it (D9)', async () => {
     await act(async () => {
       await app.session!.commitStep(valleyAt(0.5));
       await app.session!.commitStep(valleyAt(0.25));
@@ -154,26 +154,64 @@ describe('the Fold Step pane', () => {
         .moveFoldCursor(useWorkspaceStore.getState().foldSequences[0]!.document.steps[0]!.id);
       await settle();
     });
-    expect(host.textContent).toContain(
-      'You are at step 1 of 2: a step made here goes in before the next one, and the steps after it fold again on top of it.'
-    );
+    /** The pane's notices: none, at a step that folds as it did. */
+    const notices = () => [...host.querySelectorAll('[role="status"], [role="alert"]')];
+    // Step 1 of 2, as it always shows.
+    expect(host.querySelector('h3')?.textContent).toBe('Step 1');
+    expect(rows()).toMatchObject({ Operation: 'Valley fold' });
+    expect(notices()).toEqual([]);
+    expect(host.textContent).not.toContain('You are at');
 
-    await act(async () => {
-      await app.session!.preview({ ...valleyAt(0.75), kind: 'precrease', direction: 'valley' });
-      await settle();
-    });
-    expect(host.textContent).toContain(
-      'You are at step 1 of 2: this crease goes in as step 2, and the step after it folds again on top of it.'
-    );
+    for (const op of [
+      { ...valleyAt(0.75), kind: 'precrease', direction: 'valley' } as const,
+      valleyAt(0.75),
+    ]) {
+      await act(async () => {
+        await app.session!.preview(op);
+        await settle();
+      });
+      // The step being folded still shows, under the step on screen.
+      const pending = [...host.querySelectorAll('[role="group"]')].find(
+        (group) => group.getAttribute('aria-label') === 'Pending fold'
+      );
+      expect(pending).toBeDefined();
+      expect(notices()).toEqual([]);
+      expect(host.textContent).not.toContain('You are at');
+    }
+  });
 
-    await act(async () => {
-      await app.session!.preview(valleyAt(0.75));
-      await settle();
-    });
-    expect(host.textContent).toContain(
-      'You are at step 1 of 2: this fold goes in as step 2, and the step after it folds again on top of it.'
+  it('warns, at a step before a newer build’s step, that nothing can go in there (D7; D9 keeps it)', async () => {
+    const steps = [
+      { id: 'fstep-1', parent: null, op: valleyAt(0.5) },
+      {
+        id: 'fstep-2',
+        parent: 'fstep-1',
+        unknown: { id: 'fstep-2', parent: 'fstep-1', op: { kind: 'sink' } },
+      },
+    ];
+    useWorkspaceStore.getState().installFoldSequences(
+      [
+        {
+          document: {
+            formatVersion: 1,
+            id: 'fold-locked-later',
+            title: '',
+            paper: { shape: { kind: 'square' }, startSide: 'front' },
+            steps,
+          },
+          readOnlyRaw: null,
+        },
+      ],
+      { v: 1, sequenceId: 'fold-locked-later', cursor: 'fstep-1', activeChild: {} }
     );
-    expect(host.textContent).not.toContain('branch');
+    await act(async () => settle());
+    expect(host.querySelector('h3')?.textContent).toBe('Step 1');
+    const warning = [...host.querySelectorAll('[role="status"]')].find(
+      (notice) => notice.getAttribute('data-tone') === 'warning'
+    );
+    expect(warning?.textContent).toBe(
+      'A later step is from a newer Ori Studio, so nothing can go in before it.'
+    );
   });
 
   it('shows the fold a tool is making, and what committing it would change', async () => {

@@ -106,32 +106,32 @@ export type FoldStepPlane = 'table' | 'raised';
 /**
  * Where a Fold step went on the path (`placement`, since 2026-12-09): after
  * its last step, or put in before the next step, the steps after it folded
- * again on top of it; or, since 2026-12-11, put in where an insert failed in
- * place of the steps after it, which Replace deleted (`replace`, D8). A step
- * starts no new branch since 2026-12-10
- * (`implementation-plans/fold-insert-step.md`, D7), so `branch`, sent for one
- * that did until then, is sent no more.
+ * again on top of it — an insert that Insert anyway wrote, deleting steps,
+ * included (`implementation-plans/fold-insert-step.md`, D9). A step starts
+ * no new branch since 2026-12-10 (D7), so `branch`, sent for one that did
+ * until then, is sent no more.
  */
-export type FoldStepPlacement = 'append' | 'insert' | 'replace';
+export type FoldStepPlacement = 'append' | 'insert';
 
 /**
- * How a Fold insert ended (`fold insert ended`'s `outcome`): written; written
- * in place of the steps after the step on screen, which it deleted, once it
- * failed (`replaced`, since 2026-12-11, D8); or stopped before it wrote.
+ * How a Fold insert ended (`fold insert ended`'s `outcome`): written — as it
+ * folded, after its review, or by Insert anyway once it failed (D9) — or
+ * stopped before it wrote.
  */
-export type FoldInsertEndOutcome = 'inserted' | 'replaced' | 'cancelled';
+export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
 
 /**
  * What an insert asked before it ended (`asked`, since 2026-12-11): nothing,
  * as its refold found nothing to ask about; its review of what the later
- * steps do differently (D3); or, once it failed, whether to Replace (D8).
+ * steps do differently (D3); or, once it failed, whether to insert anyway,
+ * deleting the steps that no longer fold (D9).
  */
 export type FoldInsertAsked = 'none' | 'review' | 'failed';
 
 /**
- * Why an insert failed (`reason`, since 2026-12-11, D8): a step on the path
- * no longer folds with the new step in place (`broken`), or the refold could
- * not keep the new step there (`refused`).
+ * Why an insert failed (`reason`, since 2026-12-11, D8): a step that no
+ * longer folds with the new step in place, on the path or on another branch
+ * (`broken`), or the refold could not keep the new step there (`refused`).
  */
 export type FoldInsertFailureReason = 'broken' | 'refused';
 
@@ -152,7 +152,7 @@ export type FoldInsertReportKind = 'clean' | 'differs' | 'unchecked' | 'broken' 
 /**
  * Where an insert was when it was cancelled (`cancelled_during`): folding the
  * later steps again, in its review, or — since 2026-12-11 — failed, asking
- * whether to Replace (D8).
+ * whether to insert anyway (D9).
  */
 export type FoldInsertCancelledDuring = 'refolding' | 'review' | 'failed';
 
@@ -1960,10 +1960,10 @@ export const ANALYTICS_EVENTS = {
   foldOrdersSearched: 'fold orders searched',
   /**
    * An insert that refolded the later steps ended (`implementation-plans/fold-insert-step.md`):
-   * written, written by Replace once it failed, or cancelled; what it asked first and, failed,
-   * why; the kind of step it put in; the worst its refold found, where a cancel came, and how
-   * many steps it folded again, bucketed. Whether folders keep an insert once they see what it
-   * changes, and what they do with one that fails.
+   * written or cancelled; what it asked first and, failed, why; the kind of step it put in; the
+   * worst its refold found, where a cancel came, how many steps it folded again and, where
+   * Insert anyway deleted steps, how many, bucketed. Whether folders keep an insert once they
+   * see what it changes, and what they do with one that fails.
    */
   foldInsertEnded: 'fold insert ended',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */

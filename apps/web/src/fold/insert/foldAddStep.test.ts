@@ -96,9 +96,12 @@ describe('addFoldStep', () => {
     );
   });
 
-  it('says a step a failed insert wrote on Replace was added as the last step, and how the insert ended (D8)', async () => {
+  it('says a step a failed insert wrote on Insert anyway was put in, how the insert ended and how many steps it deleted (D9)', async () => {
     const session = sessionOf();
-    const failure = { cause: 'refused', deletes: { path: ['b', 'c'], branches: 0 } } as const;
+    const failure = {
+      cause: 'refused',
+      deletes: { path: ['b', 'c'], branches: 0, count: 2 },
+    } as const;
     vi.spyOn(session, 'insertStep').mockImplementation(async () => {
       // The insert failed where the refold could not keep the step: no report to ask about.
       session.store.setState({
@@ -118,18 +121,20 @@ describe('addFoldStep', () => {
         },
       });
       session.store.setState({ insert: FOLD_IDLE });
-      return { status: 'replaced', stepId: 'x', fingerprint: 'fs1:x', failure };
+      // Insert anyway made it the last step: nothing the refold found to report.
+      return { status: 'inserted', stepId: 'x', fingerprint: 'fs1:x', report: null };
     });
     await expect(addFoldStep(session, VALLEY, undefined, { placement: 'insert' })).resolves.toEqual(
-      { status: 'added', stepId: 'x', fingerprint: 'fs1:x', placement: 'replace' }
+      { status: 'added', stepId: 'x', fingerprint: 'fs1:x', placement: 'insert' }
     );
     expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith({
-      outcome: 'replaced',
+      outcome: 'inserted',
       asked: 'failed',
       reason: 'refused',
       opKind: 'valley',
       report: null,
       laterSteps: 2,
+      deleted: 2,
     });
   });
 

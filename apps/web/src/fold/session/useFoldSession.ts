@@ -61,7 +61,6 @@ export interface FoldSessionSurface {
   insertStep: FoldSession['insertStep'];
   insertLanded: FoldSession['insertLanded'];
   confirmInsert: FoldSession['confirmInsert'];
-  replaceInsert: FoldSession['replaceInsert'];
   cancelInsert: FoldSession['cancelInsert'];
   cancel: FoldSession['cancel'];
   cancelSearch: FoldSession['cancelSearch'];
@@ -112,7 +111,6 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
       insertStep: session.insertStep,
       insertLanded: session.insertLanded,
       confirmInsert: session.confirmInsert,
-      replaceInsert: session.replaceInsert,
       cancelInsert: session.cancelInsert,
       cancel: session.cancel,
       cancelSearch: session.cancelSearch,

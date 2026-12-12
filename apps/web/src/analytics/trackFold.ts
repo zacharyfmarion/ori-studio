@@ -342,9 +342,9 @@ export function foldInsertReportKind({ path, offPath }: FoldRebaseReport): FoldI
 
 export interface FoldInsertEnded {
   outcome: FoldInsertEndOutcome;
-  /** What it asked before it ended: nothing, its review, or whether to Replace once it failed. */
+  /** What it asked before it ended: nothing, its review, or whether to insert anyway once it failed. */
   asked: FoldInsertAsked;
-  /** Why it failed, where it asked whether to Replace. */
+  /** Why it failed, where it asked whether to insert anyway. */
   reason?: FoldInsertFailureReason;
   /** The kind of step it put in, where the session said. */
   opKind?: FoldInsertOpKind;
@@ -354,6 +354,11 @@ export interface FoldInsertEnded {
   cancelledDuring?: FoldInsertCancelledDuring;
   /** How many steps it folded again: every step under the crease, whatever branch. */
   laterSteps: number;
+  /**
+   * How many steps Insert anyway deleted, every branch's included, where it
+   * deleted some (D9): absent for any other end.
+   */
+  deleted?: number;
 }
 
 /** An op's kind as `fold insert ended` names it: as {@link foldOpKindName}, and Import CP's too. */
@@ -365,14 +370,15 @@ export function foldInsertOpKind(kind: FoldOpKind): FoldInsertOpKind {
  * What `fold insert ended` says of an insert once `insertStep` answers, or
  * null where it sends nothing. `refold` — the last of its progress the
  * session showed, as the snapshot is idle again by the time insertStep
- * answers — says what it asked (D3, D8), why it failed, the step it put in,
- * and how many steps it folded again. Written, its report says the rest.
- * Written by Replace, or cancelled once it had begun to fold the later steps
- * again, the refold's report says what it found, where it finished: never
- * while it refolded, nor where it could not keep the step. Any other end
- * sends nothing: one stopped while it waited for the replay, before it
- * refolded anything; X refused, the insert not possible there, a failure, or
- * the document gone on meanwhile.
+ * answers — says what it asked (D3, D9), why it failed, the step it put in,
+ * and how many steps it folded again. Written, its report says the rest, and
+ * written by Insert anyway once it failed, how many steps it deleted.
+ * Cancelled once it had begun to fold the later steps again, the refold's
+ * report says what it found, where it finished: never while it refolded, nor
+ * where it could not keep the step. Any other end sends nothing: one stopped
+ * while it waited for the replay, before it refolded anything; X refused,
+ * the insert not possible there, a failure, or the document gone on
+ * meanwhile.
  */
 export function foldInsertEndedOf(
   outcome: FoldInsertOutcome,
@@ -386,24 +392,18 @@ export function foldInsertEndedOf(
     ...(refold.status !== 'idle' ? { opKind: foldInsertOpKind(refold.op.kind) } : {}),
   };
   if (outcome.status === 'inserted') {
+    // A failed insert is written only by Insert anyway, which deletes what its failure names.
+    const deleted = refold.status === 'failed' ? refold.failure.deletes.count : 0;
     return {
       outcome: 'inserted',
       ...said,
-      report: foldInsertReportKind(outcome.report),
-      laterSteps: outcome.report.total,
+      report: outcome.report ? foldInsertReportKind(outcome.report) : null,
+      laterSteps: outcome.report?.total ?? (refold.status === 'idle' ? 0 : refold.total),
+      ...(deleted > 0 ? { deleted } : {}),
     };
   }
   if (refold.status === 'idle') return null;
   const found = refold.report ? foldInsertReportKind(refold.report) : null;
-  if (outcome.status === 'replaced') {
-    return {
-      outcome: 'replaced',
-      ...said,
-      reason: outcome.failure.cause,
-      report: found,
-      laterSteps: refold.total,
-    };
-  }
   if (outcome.status !== 'cancelled') return null;
   return {
     outcome: 'cancelled',
@@ -416,11 +416,11 @@ export function foldInsertEndedOf(
 
 /**
  * An insert that refolded the later steps ended, once, from the verb that
- * added its step: written, written by Replace or cancelled, what it asked
- * first and why it failed, the kind of step it put in, the worst its refold
- * found, where a cancel came, and how many steps it folded again, bucketed
- * (`later_steps_bucket`). Enums and a bucket only: never a step, a number
- * or a line.
+ * added its step: written or cancelled, what it asked first and why it
+ * failed, the kind of step it put in, the worst its refold found, where a
+ * cancel came, how many steps it folded again (`later_steps_bucket`) and,
+ * where Insert anyway deleted steps, how many (`deleted_bucket`), bucketed
+ * alike. Enums and buckets only: never a step, a number or a line.
  */
 export function trackFoldInsertEnded({
   outcome,
@@ -430,6 +430,7 @@ export function trackFoldInsertEnded({
   report,
   cancelledDuring,
   laterSteps,
+  deleted,
 }: FoldInsertEnded): void {
   track(ANALYTICS_EVENTS.foldInsertEnded, {
     outcome,
@@ -439,6 +440,7 @@ export function trackFoldInsertEnded({
     ...(report ? { report } : {}),
     ...(cancelledDuring ? { cancelled_during: cancelledDuring } : {}),
     later_steps_bucket: bucketCount(laterSteps, COUNT_BUCKETS),
+    ...(deleted && deleted > 0 ? { deleted_bucket: bucketCount(deleted, COUNT_BUCKETS) } : {}),
   });
 }
 
