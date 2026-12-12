@@ -439,6 +439,31 @@ describe('mapFoldOpPoints: every stored point by its role', () => {
         'op.orderJson.faces[1] order',
       ],
     ],
+    [
+      'a Collapse that adds lines and holds paper still: every stretch’s ends, where it holds still, and its order',
+      {
+        kind: 'collapse',
+        creases: [{ a: [0.5, 0], b: [0.5, 0.5], to: 'mountain' }],
+        newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+        newMarks: [{ a: [0.5, 0.5], b: [0.5, 0.75], letter: 'mountain' }],
+        heldAt: [0.25, 0.25],
+        orderJson: order([
+          [0.25, 0.25],
+          [0.25, 0.75],
+        ]),
+      },
+      [
+        'op.creases[0].a line',
+        'op.creases[0].b line',
+        'op.newCreases[0].a line',
+        'op.newCreases[0].b line',
+        'op.newMarks[0].a line',
+        'op.newMarks[0].b line',
+        'op.heldAt paper',
+        'op.orderJson.faces[0] order',
+        'op.orderJson.faces[1] order',
+      ],
+    ],
     ['a turn', { kind: 'turn', axis: 'vertical' }, []],
     ['a rotate', { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, []],
     ['a 3D turn', { kind: 'rotate-3d', turn: { frontBack: 30, leftRight: 0, spin: 0 } }, []],
@@ -543,6 +568,36 @@ describe('mapFoldOpPoints: every stored point by its role', () => {
     expect(moved.choices?.completion).toBe(choices.completion);
     // No key is added that the input lacks.
     expect(Object.keys(moved.op).sort()).toEqual(Object.keys(op).sort());
+  });
+
+  it('visits every pair a Collapse stores, and moves where it holds still into a copy that shares its stretches', () => {
+    const op = frozen<FoldOp>({
+      kind: 'collapse',
+      creases: [{ a: [0.5, 0], b: [0.5, 0.5], to: 'mountain' }],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+      newMarks: [{ a: [0.5, 0.5], b: [0.5, 0.75], letter: 'mountain' }],
+      heldAt: [0.25, 0.5],
+      orderJson: order([
+        [0.25, 0.25],
+        [0.25, 0.75],
+      ]),
+    });
+    const paths = visits(op).map((visit) => visit.split(' ')[0]!);
+    expect(paths.sort()).toEqual(pairsIn(op, 'op').sort());
+
+    const moved = mapFoldOpPoints(op, undefined, (point, _path, role) =>
+      role === 'paper' ? [point[0], 0.25] : undefined
+    ).op;
+    if (moved.kind !== 'collapse' || op.kind !== 'collapse') throw new Error('not a Collapse');
+    expect(moved.heldAt).toEqual([0.25, 0.25]);
+    expect(moved.creases).toBe(op.creases);
+    expect(moved.newCreases).toBe(op.newCreases);
+    expect(moved.newMarks).toBe(op.newMarks);
+    expect(moved.orderJson).toBe(op.orderJson);
+    // A Collapse from before new lines and Hold still keeps its keys: none is added.
+    const plain = frozen<FoldOp>({ kind: 'collapse', creases: [], orderJson: op.orderJson });
+    const everyMoved = mapFoldOpPoints(plain, undefined, () => [0, 0]).op;
+    expect(Object.keys(everyMoved).sort()).toEqual(Object.keys(plain).sort());
   });
 
   it('gives back the very op and choices when nothing changes, even where a point comes back alike', () => {

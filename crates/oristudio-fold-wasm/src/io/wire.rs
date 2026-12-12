@@ -125,8 +125,11 @@ pub struct CpJump {
     /// spot picked in Edit, kept by the import that held it
     /// (`ImportedPattern::held`, or `ImportedSpatial::held` for a pattern
     /// that lands in 3D). None, and left out of the op, for the middle, as
-    /// every step from before it. After any other step it is not used: the
-    /// model continues from that step.
+    /// every step from before it. The face under it holds still where the
+    /// step before has it, wherever the step lands
+    /// (`implementation-plans/fold-collapse-hold-still.md`, D5): Edit's spot
+    /// is only sent for a step on the flat sheet, and a step put in before
+    /// it later (Fold Insert) leaves it after a state of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_at: Option<[f64; 2]>,
     /// After a 3D state whose root lies off the table: which side of the
@@ -180,18 +183,47 @@ pub struct AdjustOrder {
 }
 
 /// Collapse's step (`FoldCollapseOp` without its `kind`,
-/// `implementation-plans/fold-collapse-existing-creases.md`): the parent's
-/// own crease pattern with these stretches changed, landed with this order
-/// ([`crate::io::collapse`]).
+/// `implementation-plans/fold-collapse-existing-creases.md`,
+/// `implementation-plans/fold-collapse-new-creases.md`): the parent's own
+/// crease pattern with these stretches changed and these lines added, landed
+/// with this order ([`crate::io::collapse`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collapse {
     /// What changes: each stretch of the parent's creases by its sheet ends,
-    /// and what it becomes.
+    /// and what it becomes. May be empty when the step adds lines.
     pub creases: Vec<oristudio_fold::CollapseCrease>,
+    /// The new folds, by their sheet ends and letters. Written only when
+    /// there are some, so a step that adds none keeps its bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_creases: Vec<oristudio_fold::CollapseNewCrease>,
+    /// The new flat lines, by their sheet ends and the letters they
+    /// remember; written only when there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_marks: Vec<oristudio_fold::CollapseNewMark>,
+    /// The paper that holds still, by a sheet point (y up, as the order's
+    /// witnesses are): it stays where the parent has it
+    /// (`implementation-plans/fold-collapse-hold-still.md`) — the point the
+    /// Hold still pin picked, or the one that keeps the most paper still.
+    /// Never a face id, so a precrease put in above the step names the same
+    /// paper. Left out by every step from before it, which the parent's root
+    /// continues, as it always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_at: Option<[f64; 2]>,
     /// The order, as a [`oristudio_fold::WitnessOrder`]: every pair, by
     /// witnesses, as a `cp-jump`'s `orderJson` stores one.
     pub order_json: String,
+}
+
+impl Collapse {
+    /// What the step asks of its parent, as the engine reads it.
+    pub fn named(&self) -> oristudio_fold::CollapseNamed {
+        oristudio_fold::CollapseNamed {
+            creases: self.creases.clone(),
+            new_creases: self.new_creases.clone(),
+            new_marks: self.new_marks.clone(),
+        }
+    }
 }
 
 /// Where an import lands, and the spot it holds still.
@@ -322,6 +354,28 @@ pub struct Opened {
     /// from and whether Edit's search had others. Left out for a flat one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spatial: Option<OpenedSpatial>,
+    /// A Collapse's: what holds still and the paper that moves as one.
+    /// Left out for any other import, and for a Collapse whose pieces can't
+    /// be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<OpenedHeld>,
+}
+
+/// What a Collapse holds still, as [`Opened::held`] says it
+/// (`implementation-plans/fold-collapse-hold-still.md`): the sheet point
+/// whose paper stays where the parent has it — the one asked for, or the one
+/// that keeps the most paper still, which its op stores; or, when neither
+/// held (a point off the sheet), the parent root's witness, whose paper an
+/// import with no point keeps — and the paper that moves as one, piece by
+/// piece, each as a sheet point inside each of its faces: the piece held,
+/// and the one the parent's root is on, which holds still with no point.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedHeld {
+    pub at: [f64; 2],
+    pub pieces: Vec<Vec<[f64; 2]>>,
+    pub piece: usize,
+    pub root: usize,
 }
 
 /// A 3D import's order, as [`Opened::spatial`] says it: the source's, the
@@ -467,7 +521,8 @@ impl AdoptedPaper {
 pub enum JumpOp {
     #[serde(rename = "cp-jump")]
     CpJump(CpJump),
-    /// A held Collapse's: `{ kind: 'collapse', creases, orderJson }`.
+    /// A held Collapse's: `{ kind: 'collapse', creases, newCreases?,
+    /// newMarks?, orderJson }`.
     #[serde(rename = "collapse")]
     Collapse(Collapse),
 }
@@ -640,8 +695,9 @@ pub enum IoRefusal {
     #[error("the Layer order dialog cannot open on this import: {reason}")]
     LayerUnavailable { reason: &'static str },
     /// A Collapse's own (`collapse_*`): its stretches name no creases of the
-    /// parent, or its folded creases do not fold flat at a vertex. Points
-    /// are sheet points.
+    /// parent, a line is named two ways, a new line runs along one the
+    /// parent has, or its folded creases do not fold flat at a vertex.
+    /// Points are sheet points.
     #[error(transparent)]
     Collapse(CollapseRefusal),
 }

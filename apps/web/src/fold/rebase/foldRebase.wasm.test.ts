@@ -7,16 +7,25 @@ import { FOLD_TOP_VIEW } from '../canvas/placed/foldPlacedCamera';
 import { picking, raised, RADII } from '../canvas/placed/foldPlacedPicks.fixtures';
 import { canonicalJson, type FoldStateFingerprint } from '../document/foldDigest';
 import { rebaseFoldSteps, type FoldRebaseNode } from '../document/foldRebase';
-import { withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
+import {
+  initialFoldReaderState,
+  withFoldCursor,
+  type FoldReaderState,
+} from '../document/foldReaderState';
 import { createFoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
+import { sequenceOf } from '../document/foldSequence.fixtures';
 import {
   isLockedStep,
+  SQUARE_PAPER,
   type FoldChoices,
+  type FoldCollapseOp,
   type FoldOp,
   type FoldSequenceDocument,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
 import { canInsertFoldOp, foldInsertTarget, insertFoldStep } from '../document/foldSequenceEdits';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import { buildFoldStep } from '../tools/foldStepBuilder';
 import { FOLD_EVERY_LAYER } from '../tools/foldToolState';
 import {
@@ -711,6 +720,103 @@ describe.skipIf(!existsSync(WASM))(
         expect(inserted.nodes.get(step)).toMatchObject({ outcome: 'same' });
         expect(openingJson(inserted.written, step)).toBe(openingJson(document, step));
       }
+    }, 120_000);
+  }
+);
+
+/**
+ * The sheet collapsed along a new valley at x = 0.4, with a new flat line
+ * across x = 0.7 near the foot, as Collapse commits it holding still what it
+ * holds by default: the strip left of the valley folds over, and the rest,
+ * the most paper, holds still.
+ */
+async function collapsedAlongLine(): Promise<FoldCollapseOp> {
+  const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+  wasm.initSync({ module: readFileSync(WASM) });
+  const raw = new wasm.FoldEngine();
+  const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineIoCalls(raw) };
+  const sheet = calls.sheet(SQUARE_PAPER);
+  if (sheet.status !== 'ok') throw new Error('no sheet');
+  const opened = calls.collapseOpen(sheet.state, {
+    creases: [],
+    newCreases: [{ a: [0.4, 0], b: [0.4, 1], to: 'valley' }],
+    newMarks: [{ a: [0.6, 0.1], b: [0.9, 0.1], letter: 'mountain' }],
+  });
+  if (opened.status !== 'ok') throw new Error(`refused: ${JSON.stringify(opened.refusal)}`);
+  const made = calls.collapseOp(
+    opened.import,
+    opened.components.map(() => 0)
+  );
+  if (made.status !== 'ok') throw new Error(`refused: ${JSON.stringify(made.refusal)}`);
+  return made.op;
+}
+
+/** The Collapse step's op as `document` stores it. */
+function collapseIn(document: FoldSequenceDocument): FoldCollapseOp {
+  const node = document.steps.find((step) => step.id === COLLAPSE);
+  if (!node || isLockedStep(node) || node.op.kind !== 'collapse') throw new Error('no Collapse');
+  return node.op;
+}
+
+const COLLAPSE = 'fstep-collapse';
+
+/**
+ * X along x = 0.7, its right side moving: the root is its left part now,
+ * whose middle, (0.35, ½), lies on the strip the Collapse folds over. It runs
+ * through the point the Collapse holds still, the middle of the rest.
+ */
+const ACROSS_THE_HELD_POINT: FoldOp = {
+  kind: 'precrease',
+  direction: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0.7, 0],
+      [0.7, 1],
+    ],
+  },
+  moving: [0.9, 0.5],
+  seed: { scope: 'all' },
+};
+
+describe.skipIf(!existsSync(WASM))(
+  'Insert under a Collapse that holds paper still (fold-collapse-hold-still D6)',
+  () => {
+    async function insertedUnder(op: FoldCollapseOp): Promise<Inserted> {
+      const e = await bridge();
+      const document = sequenceOf([{ id: COLLAPSE, parent: null, op }]);
+      const reader = initialFoldReaderState(document.id);
+      const old = await replayed(e.port, document, reader);
+      expect(old.steps.get(COLLAPSE)?.status).toBe('ok');
+      return insert(e, document, reader, old, null, { op: ACROSS_THE_HELD_POINT });
+    }
+
+    it('lands a Collapse where it did when X changes the root under it, the point it holds moved off X', async () => {
+      const collapse = await collapsedAlongLine();
+      expect(collapse.heldAt?.[0]).toBeCloseTo(0.7, 9);
+      expect(collapse.heldAt?.[1]).toBeCloseTo(0.5, 9);
+      const inserted = await insertedUnder(collapse);
+      expect(inserted.mismatches).toEqual([]);
+      expect(inserted.violations).toEqual([]);
+      expect(inserted.nodes.get(COLLAPSE)).toMatchObject({ outcome: 'same', placed: true });
+      // Re-seated as paper: off X, still on the paper it held, right of the strip.
+      const written = collapseIn(inserted.written);
+      const heldAt = written.heldAt;
+      expect(heldAt).toBeDefined();
+      expect(Math.abs(heldAt![0] - 0.7)).toBeGreaterThan(0.1);
+      expect(heldAt![0]).toBeGreaterThan(0.4);
+      // Its new lines as drawn, the flat one X crosses too: lines, which no crease moves.
+      expect(written.newCreases).toEqual(collapse.newCreases);
+      expect(written.newMarks).toEqual(collapse.newMarks);
+      expect(inserted.now.steps.get(COLLAPSE)?.status).toBe('ok');
+    }, 120_000);
+
+    it('moves one from before Hold still whole: the root it continues lies on the strip now', async () => {
+      const { kind, creases, newCreases, newMarks, orderJson } = await collapsedAlongLine();
+      const inserted = await insertedUnder({ kind, creases, newCreases, newMarks, orderJson });
+      expect(inserted.mismatches).toEqual([]);
+      expect(inserted.violations).toEqual([]);
+      expect(inserted.nodes.get(COLLAPSE)).toMatchObject({ outcome: 'differs', placed: false });
     }, 120_000);
   }
 );

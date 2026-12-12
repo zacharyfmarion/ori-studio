@@ -179,6 +179,18 @@ function refusalBody(code: FoldRefusalCode): FoldRefusalBody {
     // The sinks'.
     case 'sink_several_points':
       return { code, flaps: 2, faces: [0, 1] };
+    // A Collapse's own.
+    case 'collapse_empty':
+      return { code };
+    case 'collapse_not_finite':
+      return { code, list: 'creases', index: 0 };
+    case 'collapse_crease_missing':
+      return { code, index: 0, point: [0.5, 0.5] };
+    case 'collapse_crease_twice':
+    case 'collapse_new_line_on_line':
+      return { code, list: 'newCreases', index: 0, point: [0.5, 0.5] };
+    case 'collapse_not_flat_at_vertex':
+      return { code, rule: 'maekawa', point: [0.5, 0.5] };
     default:
       return { code };
   }

@@ -16,7 +16,8 @@
  *   open — leaves the window busy until it is answered there.
  *
  * The controls that make the crease — its kind, its moving side, its layers,
- * its extent and its line mode — are held still while an insert runs,
+ * its extent and its line mode, and Collapse's mode, letter, Crease through
+ * all layers and Hold still pin — are held still while an insert runs,
  * because the insert writes the crease it took when it began, and the window
  * must never show another. The answers are the footer's, not the notice's,
  * so the dock never shows two Cancels, nor any second action. Neither the
@@ -69,9 +70,13 @@ const NOTHING = () => undefined;
 
 /**
  * `model` with the controls that make the crease held still: what an insert
- * writes is the crease it folded the later steps again on top of.
+ * writes is the crease it folded the later steps again on top of. Collapse's
+ * own are its mode, the letter in hand, Crease through all layers and the
+ * Hold still pin, which stays in the footer's row so nothing beside it moves.
  */
 function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
+  const collapse = model.creaseCollapse;
+  const lead = model.footer?.lead;
   return {
     ...model,
     lineMode: model.lineMode && { ...model.lineMode, disabled: true },
@@ -79,6 +84,20 @@ function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
     movingSide: model.movingSide && { ...model.movingSide, disabled: true },
     layers: model.layers && { ...model.layers, disabled: true },
     ...(model.extent ? { extent: { ...model.extent, disabled: true } } : {}),
+    ...(collapse
+      ? {
+          creaseCollapse: {
+            ...collapse,
+            mode: { ...collapse.mode, disabled: true },
+            letter: { ...collapse.letter, disabled: true },
+            throughAll: { ...collapse.throughAll, disabled: true },
+          },
+        }
+      : {}),
+    footer: model.footer && {
+      ...model.footer,
+      ...(lead ? { lead: { ...lead, disabled: true } } : {}),
+    },
   };
 }
 
@@ -143,6 +162,7 @@ export function foldInsertWindow(
     run: () => void view.cancel(),
   };
   const footer = (commit: FoldWindowButton): FoldToolWindowModel['footer'] => ({
+    ...(model.footer?.lead ? { lead: model.footer.lead } : {}),
     ...(model.footer?.aside ? { aside: model.footer.aside } : {}),
     cancel,
     commit,

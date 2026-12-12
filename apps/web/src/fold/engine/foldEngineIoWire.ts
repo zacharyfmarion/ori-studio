@@ -335,6 +335,27 @@ export interface FoldAdjustOrderLanded {
 }
 
 /**
+ * What a Collapse holds still (`implementation-plans/fold-collapse-hold-still.md`),
+ * in the sheet frame (y up): the paper under `at` stays where the parent has
+ * it. `pieces` is the paper that moves as one, against the parent: each piece
+ * as one sheet point inside each of its faces. `piece` is the piece held
+ * still, and `root` the one the parent's root is on — `piece` when the paper
+ * held is what a Collapse that held nothing kept still.
+ */
+export interface FoldCollapseHeld {
+  /** The point whose paper holds still: the one picked, or the most paper's; the parent root's when nothing is held. */
+  at: SheetPoint;
+  pieces: SheetPoint[][];
+  piece: number;
+  root: number;
+}
+
+/** A Collapse opened (`collapse_open`): an import, and what it holds still when the engine can say. */
+export interface FoldCollapseOpened extends FoldImportOpened {
+  held?: FoldCollapseHeld;
+}
+
+/**
  * A Collapse's order as the op its step stores (`collapse_op`,
  * `implementation-plans/fold-collapse-existing-creases.md`): nothing lands;
  * the tool previews and commits it as any step.
@@ -393,13 +414,53 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   // import keeps its own chooser, so no one is shown this.
   'import_layer_unavailable',
   // A Collapse's own (`CollapseRefusal::code` in `crates/oristudio-fold/src/collapse.rs`):
-  // nothing picked, a stretch that is not the state's creases, a crease named
-  // two ways, and folded creases that cannot fold flat at a vertex.
+  // nothing picked or drawn, a stretch that is not the state's creases, a line
+  // named two ways, folded creases that cannot fold flat at a vertex, and a new
+  // line along a crease, a crease mark or the paper's edge.
   'collapse_empty',
   'collapse_not_finite',
   'collapse_crease_missing',
   'collapse_crease_twice',
   'collapse_not_flat_at_vertex',
+  'collapse_new_line_on_line',
 ] as const;
 
 export type FoldImportRefusalCode = (typeof FOLD_IMPORT_REFUSAL_CODES)[number];
+
+/** The rule a Collapse's folded creases break at an inside vertex (`VertexRule`). */
+export type FoldCollapseVertexRule = 'ends' | 'maekawa' | 'kawasaki';
+
+/** Which of a Collapse's lists a refused entry is in (`CollapseList`). */
+export type FoldCollapseList = 'creases' | 'newCreases' | 'newMarks';
+
+/**
+ * A Collapse's refusals, with the fields its tool reads (`CollapseRefusal`).
+ * An entry is named by its list and its place there: in the list as asked
+ * for `collapse_not_finite`, in the list as stored, merged and in its fixed
+ * order, for the rest. Points are sheet points.
+ */
+export type FoldCollapseRefusalBody =
+  | { readonly code: 'collapse_empty' }
+  | {
+      readonly code: 'collapse_not_finite';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+    }
+  | { readonly code: 'collapse_crease_missing'; readonly index: number; readonly point: SheetPoint }
+  | {
+      readonly code: 'collapse_crease_twice';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+      readonly point: SheetPoint;
+    }
+  | {
+      readonly code: 'collapse_new_line_on_line';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+      readonly point: SheetPoint;
+    }
+  | {
+      readonly code: 'collapse_not_flat_at_vertex';
+      readonly rule: FoldCollapseVertexRule;
+      readonly point: SheetPoint;
+    };

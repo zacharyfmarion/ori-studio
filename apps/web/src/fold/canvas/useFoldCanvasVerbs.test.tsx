@@ -80,6 +80,7 @@ import {
 import { buildReverseStep } from '../tools/reverse/reverseStep';
 import { registerFoldTurnVerbs, type FoldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import { seedForTool } from '../tools/topFlapSeed';
+import { runToolHistory, toolHistoryAnswer } from '../../workspaces/toolHistory';
 import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldAlongLine } from './foldAlongLine';
 import { foldPickIndex, type FoldPaneId } from './foldPicking';
@@ -1468,6 +1469,82 @@ describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D
     }
   });
 
+  it('stops a Collapse going in part way on its own Undo, holds Redo, and leaves both to the document once the step is in', async () => {
+    tracked.added.mockClear();
+    const surface = session(vi.fn<FoldSessionSurface['commitStep']>());
+    const answers: ((outcome: FoldInsertOutcome) => void)[] = [];
+    vi.mocked(surface.insertStep).mockImplementation(
+      () => new Promise((resolve) => void answers.push(resolve))
+    );
+    // Asked to go in with every key it stores: its new lines and the point it holds still.
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+      newMarks: [{ a: [0.5, 0], b: [0.5, 0.25], letter: 'mountain' }],
+      heldAt: [0.25, 0.25],
+      orderJson: '[]',
+    };
+    const creaseCollapse = {
+      view: { status: 'landed' },
+      orders: 1,
+      hold: 'default_root',
+      hitTest: vi.fn(),
+      pick: vi.fn(),
+    } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    const tools = createFoldTools();
+    on('a');
+    act(() =>
+      root.render(
+        <Harness
+          session={surface}
+          tools={tools}
+          preview={preview({ step: { op, key: 'collapse' }, creaseCollapse })}
+        />
+      )
+    );
+    const across = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' } as const;
+    const down = { a: [0.5, 0], b: [0.5, 1], to: 'mountain', letter: 'mountain' } as const;
+    const use = { throughAll: true, folded: true, creasePattern: false };
+    act(() => {
+      tools.selectTool('collapse');
+      tools.editCollapse({ picks: [], lines: [across], use });
+      tools.editCollapse({ picks: [], lines: [across, down], use });
+    });
+    act(() => void bound!.verbs.commit());
+    expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(op, undefined);
+
+    // Going in, Collapse still holds what it drew, ahead of the document's history: Redo, with
+    // nothing of its own to redo, is held, and the insert goes on.
+    expect(toolHistoryAnswer('fold', 'redo')).toBe('hold');
+    act(() => void runToolHistory('fold', 'redo'));
+    expect(surface.cancelInsert).not.toHaveBeenCalled();
+    // Undo steps back its last line: the Collapse in hand is no longer the one going in, which
+    // stops. Nothing was written, and the document's history was never asked.
+    expect(toolHistoryAnswer('fold', 'undo')).toBe('run');
+    act(() => void runToolHistory('fold', 'undo'));
+    expect(tools.store.getState().collapseLines).toEqual([across]);
+    expect(surface.cancelInsert).toHaveBeenCalledOnce();
+    await act(async () => answers[0]!({ status: 'cancelled', by: 'user', during: 'refolding' }));
+    expect(tracked.added).not.toHaveBeenCalled();
+
+    // Redone and committed again, it goes in, and Collapse lets go of everything it held: Undo
+    // and Redo are the document's, whose one step, Insert step, takes the whole insert back.
+    act(() => void runToolHistory('fold', 'redo'));
+    expect(tools.store.getState().collapseLines).toEqual([across, down]);
+    act(() => void bound!.verbs.commit());
+    await act(async () => answers[1]!(INSERTED));
+    expect(tracked.added).toHaveBeenCalledExactlyOnceWith('collapse', expect.anything(), 'insert');
+    expect(tools.store.getState()).toMatchObject({
+      collapseLines: [],
+      collapseHistory: { undo: [], redo: [] },
+    });
+    expect([toolHistoryAnswer('fold', 'undo'), toolHistoryAnswer('fold', 'redo')]).toEqual([
+      'pass',
+      'pass',
+    ]);
+  });
+
   it('puts a step in before the next one where a step came after the step on screen while it folded — a redo', async () => {
     const info = vi.spyOn(toast, 'info');
     tracked.added.mockClear();
@@ -2683,8 +2760,129 @@ describe('Collapse on the canvas', () => {
       { point: 0.02, line: 0.02 }
     );
     expect(found).toBe(hit);
-    expect(hitTest).toHaveBeenCalledWith('crease-pattern', { x: 0.25, y: 0.25 }, 0.02);
+    // Both reaches, and no free point held: a new crease's end snaps.
+    expect(hitTest).toHaveBeenCalledWith(
+      'crease-pattern',
+      { x: 0.25, y: 0.25 },
+      { point: 0.02, line: 0.02 },
+      false
+    );
     act(() => bound!.verbs.pick(found));
     expect(pick).toHaveBeenCalledWith(hit);
+  });
+
+  it('counts the new lines a Collapse adds, its toggle and the panes they were drawn on, read before the commit lets go', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-c',
+        fingerprint: 'fs1:0',
+      } as never)
+    );
+    const tools = createFoldTools();
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'valley' },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+      ],
+      newMarks: [{ a: [0.5, 0], b: [0.5, 0.25], letter: 'valley' }],
+      orderJson: '[]',
+    };
+    const creaseCollapse = {
+      view: { status: 'landed' },
+      orders: 3,
+      // Held still where the Hold still pin picked.
+      hold: 'picked',
+      hitTest: vi.fn(),
+      pick: vi.fn(),
+    } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    act(() =>
+      root.render(
+        <Harness
+          session={session(commitStep)}
+          tools={tools}
+          preview={preview({ step: { op, key: 'collapse' }, creaseCollapse })}
+        />
+      )
+    );
+    act(() => {
+      tools.selectTool('collapse');
+      tools.editCollapse({
+        picks: [],
+        lines: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' }],
+        use: { throughAll: true, folded: true, creasePattern: true },
+      });
+    });
+    await act(async () => void bound!.verbs.commit());
+    expect(commitStep).toHaveBeenCalledWith(op, undefined);
+    // At the tip, so appended (`placement`, Fold Insert).
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'collapse',
+      {
+        collapse: {
+          creases: 1,
+          newCreases: 3,
+          orders: 3,
+          throughAllLayers: true,
+          drawnOn: 'both',
+          hold: 'picked',
+        },
+      },
+      'append'
+    );
+    // A Collapse is one step: put down, what it held let go.
+    expect(tools.store.getState()).toMatchObject({ collapseLines: [] });
+    expect(tools.store.getState().tool).not.toBe('collapse');
+  });
+
+  it('steps back on its own ladder with Escape: the start placed, then everything set, then Collapse', () => {
+    const tools = createFoldTools();
+    const cancelled = vi.fn();
+    const creaseCollapse = { hitTest: vi.fn(), pick: vi.fn() } as unknown as NonNullable<
+      FoldToolPreview['creaseCollapse']
+    >;
+    act(() =>
+      root.render(
+        <Harness
+          session={{ ...session(vi.fn()), cancel: cancelled } as unknown as FoldSessionSurface}
+          tools={tools}
+          preview={preview({ step: null, creaseCollapse })}
+          view={{ index: null } as unknown as FoldStateView}
+        />
+      )
+    );
+    act(() => tools.selectTool('collapse'));
+    const line = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' } as const;
+    act(() => {
+      tools.setCollapseMode('new');
+      tools.editCollapse({
+        picks: [],
+        lines: [line],
+        use: { throughAll: false, folded: true, creasePattern: false },
+      });
+      tools.placeCollapseStart({ pane: 'folded', at: { x: 0.2, y: 0.2 } });
+    });
+    const now = () => tools.store.getState();
+    // The start placed goes first, and only it.
+    expect(bound!.verbs.cancel()).toBe(true);
+    expect(now()).toMatchObject({ tool: 'collapse', collapseStart: null, collapseLines: [line] });
+    expect(cancelled).not.toHaveBeenCalled();
+    // Then every line drawn and crease set: an edit of Collapse's own, which Undo brings back.
+    expect(bound!.verbs.cancel()).toBe(true);
+    expect(now()).toMatchObject({ tool: 'collapse', collapseLines: [], collapsePicks: [] });
+    expect(cancelled).toHaveBeenCalledOnce();
+    act(() => {
+      tools.undoCollapse();
+    });
+    expect(now().collapseLines).toEqual([line]);
+    act(() => {
+      tools.clearCollapse();
+    });
+    // Then Collapse itself, its mode kept for the next time it is taken up.
+    expect(bound!.verbs.cancel()).toBe(true);
+    expect(now().tool).not.toBe('collapse');
+    expect(now().collapseMode).toBe('new');
   });
 });

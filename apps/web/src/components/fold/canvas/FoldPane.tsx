@@ -159,8 +159,8 @@ const NO_REDRAW = () => () => undefined;
 const NO_SUBSCRIBE = () => () => undefined;
 const NO_SHOWN = () => null;
 
-/** A click takes what it hits, and bare paper takes nothing. */
-const takesPick = (hit: FoldHit) => hit.pick != null;
+/** A click takes what it hits, and bare paper takes nothing — but the paper Collapse's Hold still pin holds. */
+const takesPick = (hit: FoldHit) => hit.pick != null || hit.collapseHold !== undefined;
 
 /**
  * One pane of the Fold canvas (plan D13): a `PaperPane` in Fold's frame and

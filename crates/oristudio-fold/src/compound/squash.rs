@@ -16,14 +16,16 @@
 //!   for the least m whose walls nest, layer m − 1 − i wrapped round layer
 //!   m + i by folded creases on one line, the spine, for every i < m (a
 //!   lifted unit of nested wraps). It opens between its walls: the first m
-//!   layers are the upper layer, the next m the lower, each grown as above,
-//!   and paper reached across the spine from paper that is no ply's is the
-//!   other wall's. [`Squash::opening`] opens it elsewhere, k layers down for
-//!   any 0 < k < 2m, the wraps on one side of the opening riding closed with
-//!   that wall; plies joined across the opening anywhere but on s or h would
-//!   tear, and are [`NoFlap::OpeningOutside`]. A flap whose top two layers
-//!   share a crease is the two-layer flap above, unchanged — unless a drawn
-//!   hinge's reading of those two is refused (below).
+//!   layers are the upper layer, the next m the lower, each grown as above.
+//!   Paper that is no ply's, reached across the spine, is the other wall's
+//!   where the fold turns it toward the opening, and stays in its wall where
+//!   the fold turns it away: a sheet folded under the lower wall there is
+//!   the lower wall's. [`Squash::opening`] opens it elsewhere, k layers
+//!   down for any 0 < k < 2m, the wraps on one side of the opening riding
+//!   closed with that wall; plies joined across the opening anywhere but on
+//!   s or h would tear, and are [`NoFlap::OpeningOutside`]. A flap whose top
+//!   two layers share a crease is the two-layer flap above, unchanged —
+//!   unless a drawn hinge's reading of those two is refused (below).
 //! - **A drawn hinge** ([`Squash::hinge`]) is h instead: O is where it
 //!   crosses the spine, within it, and only the flap's end on the flap
 //!   point's side of h squashes, lifted along h and pressed flat, the
@@ -823,8 +825,8 @@ impl State {
             })
         };
         // Which wall each face is in: a ply's own, across flat creases; across
-        // the spine from paper that is no ply's, the other wall. A ply above
-        // the opening is the upper wall's.
+        // the spine, the wall on the side the fold turns the paper to. A ply
+        // above the opening is the upper wall's.
         let wall = match growth {
             Growth::Flat => self
                 .squash_flat_walls(base, &hinge_line, &reaches)
@@ -868,10 +870,13 @@ impl State {
         })
     }
 
-    /// Which wall each face of `base`'s flap is in, as the squash always read
-    /// it: a ply's own, across flat creases off the hinge; across the spine
-    /// from paper that is no ply's, the other wall. A ply above the opening
-    /// is the upper wall's. None when a face is reached from both walls.
+    /// Which wall each face of `base`'s flap is in: a ply's own, across flat
+    /// creases off the hinge. Paper that is no ply's, reached across the
+    /// spine, takes the wall on the side the fold turns it to: folded over
+    /// the paper it is joined to, the upper; under it, the lower. Toward the
+    /// opening that is the other wall; away from it, as a sheet folded under
+    /// the lower wall is, its own. A ply above the opening is the upper
+    /// wall's. None when a face is reached from both walls.
     fn squash_flat_walls(
         &self,
         base: &Base,
@@ -927,8 +932,12 @@ impl State {
                 let Some(g) = topology.across(k, f).filter(|_| joins(k)) else {
                     continue;
                 };
-                let flat = matches!(creases[k].kind, CreaseKind::Flat(_));
-                let side = wall[f].map(|upper| upper == flat);
+                // Unordered, a fold on the spine is taken to turn toward the
+                // opening, as the walls' own folds there do.
+                let side = match creases[k].kind {
+                    CreaseKind::Flat(_) => wall[f],
+                    _ => toward(self, g, f, base.direction).or(wall[f].map(|upper| !upper)),
+                };
                 match wall[g] {
                     None => {
                         wall[g] = side;

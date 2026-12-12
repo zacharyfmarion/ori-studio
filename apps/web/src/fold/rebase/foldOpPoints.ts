@@ -5,8 +5,8 @@
  *
  * - `paper`: paper, by a point inside a face. A seed's points, `moving`,
  *   `on`, a landing's targets, a working plane's `on`, a tuck's target and
- *   additional targets, a squash's flap, a petal's petal, a `stayer`, an
- *   Import CP's `heldAt`, and a sink's pocket.
+ *   additional targets, a squash's flap, a petal's petal, a `stayer`, the
+ *   `heldAt` of an Import CP and of a Collapse, and a sink's pocket.
  * - `witness`: a face of a stored layer choice, by its witness. A
  *   completion's faces, an opening's upper block, a pleat leg's completion.
  * - `order`: a face of a stored layer order, by its witness: the `orderJson`
@@ -18,7 +18,7 @@
  * - `line`: a point that places a line, an extent or a vertex, not paper. A
  *   free line's two points, an axiom's inputs, a precrease's extent, a
  *   petal's ends, a rabbit ear's corners, a swivel's pivot, vertex and rays,
- *   a Collapse's crease ends.
+ *   a Collapse's crease ends and the ends of the new folds and marks it adds.
  *
  * A point's path is where it sits, from `op` or `choices`:
  * `op.line.through[0]`, `op.orderJson.faces[2]`, `choices.completion.faces[1]`.
@@ -260,14 +260,26 @@ function mapOp(op: FoldOp, path: string, h: Hooks): FoldOp {
         orderJson: mapOrderJson(op.orderJson, `${path}.orderJson`, 'order', h),
       });
     case 'collapse': {
+      // Every stretch it names, a crease of the parent's or a new fold or mark, by its two
+      // sheet ends: the engine draws each as a line, never looks one up by face.
+      const ends = (stretch: { a: SheetPoint; b: SheetPoint }, at: string) => ({
+        a: h.point(stretch.a, `${at}.a`, 'line'),
+        b: h.point(stretch.b, `${at}.b`, 'line'),
+      });
       const creases = mapEach(op.creases, (crease, i) =>
-        withChanges(crease, {
-          a: h.point(crease.a, `${path}.creases[${i}].a`, 'line'),
-          b: h.point(crease.b, `${path}.creases[${i}].b`, 'line'),
-        })
+        withChanges(crease, ends(crease, `${path}.creases[${i}]`))
       );
+      const newCreases =
+        op.newCreases &&
+        mapEach(op.newCreases, (crease, i) =>
+          withChanges(crease, ends(crease, `${path}.newCreases[${i}]`))
+        );
+      const newMarks =
+        op.newMarks &&
+        mapEach(op.newMarks, (mark, i) => withChanges(mark, ends(mark, `${path}.newMarks[${i}]`)));
+      const heldAt = op.heldAt && h.point(op.heldAt, `${path}.heldAt`, 'paper');
       const orderJson = mapOrderJson(op.orderJson, `${path}.orderJson`, 'order', h);
-      return withChanges(op, { creases, orderJson });
+      return withChanges(op, { creases, newCreases, newMarks, heldAt, orderJson });
     }
     case 'repeat':
       if (!h.repeat) return op;

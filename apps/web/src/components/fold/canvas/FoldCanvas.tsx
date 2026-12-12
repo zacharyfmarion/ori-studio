@@ -281,7 +281,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     swivelMarks.pending ??
     takenLines ??
     repeatCreases;
-  const regions = fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
+  const regions =
+    collapseMarks.regions ?? fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
   // What the Layers section lights: the flap under the pointer, or what a precrease's pick there creases, and its folded edges.
   const sheetScale = view.scene?.sheet ?? null;
   const layersHover = useMemo(
@@ -518,6 +519,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const { onHover: onSquashHover } = squashMarks;
   const { onFoldedHover: onRepeatFoldedHover, onCreaseHover: onRepeatCreaseHover } = repeatMarks;
   const { onCreaseHover: onPlacedCreaseHover } = placedOverlays;
+  const { onFoldedHover: onCollapseFoldedHover, onCreaseHover: onCollapseCreaseHover } =
+    collapseMarks;
   const onFoldedHover = useCallback(
     (hit: FoldHit | null) => {
       onWovenHover(hit);
@@ -527,8 +530,16 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       setFoldedEcho((was) => foldHoverEcho(hit, was));
       setFoldedRetaken((was) => foldHoverRetaken(hit, was));
       onRepeatFoldedHover(hit);
+      onCollapseFoldedHover(hit);
     },
-    [onWovenHover, onPetalHover, onSwivelHover, onSquashHover, onRepeatFoldedHover]
+    [
+      onWovenHover,
+      onPetalHover,
+      onSwivelHover,
+      onSquashHover,
+      onRepeatFoldedHover,
+      onCollapseFoldedHover,
+    ]
   );
   const onCreaseHover = useCallback(
     (hit: FoldHit | null) => {
@@ -536,8 +547,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       onSwivelHover(hit);
       onRepeatCreaseHover(hit);
       onPlacedCreaseHover(hit);
+      onCollapseCreaseHover(hit);
     },
-    [onPetalHover, onSwivelHover, onRepeatCreaseHover, onPlacedCreaseHover]
+    [onPetalHover, onSwivelHover, onRepeatCreaseHover, onPlacedCreaseHover, onCollapseCreaseHover]
   );
   // While a refused line's retake is answered, the window holds the refused line's answer, dimmed: it keeps its height.
   const windowPreview = foldWindowShown(preview);

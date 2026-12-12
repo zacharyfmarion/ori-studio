@@ -1,0 +1,665 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleMenuAction } from '../../commands/menuActions';
+import { collapseAction } from '../../diagram/fold/foldStepMarkPlan';
+import i18n from '../../i18n';
+import type { Point } from '../../lib/geometry';
+import { useLayoutStore } from '../../store/layoutStore';
+import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
+import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { initialFoldReaderState } from '../document/foldReaderState';
+import { createFoldSequence, type FoldOp, type SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldScene } from '../engine/foldEngineWire';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
+import { createFoldSession, type FoldSession } from '../session/foldSession';
+import { settle } from '../session/foldSession.fixtures';
+import { selectFoldCursorNode } from '../session/foldSessionState';
+import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
+import { foldCreaseDiff } from '../sequence/foldStepDiff';
+import { creaseDiffLines } from '../stepWords';
+import { FOLD_TOOL_INITIAL, foldTools } from '../tools/foldToolState';
+import { foldPickIndex, sheetToScene, type FoldPaneId } from './foldPicking';
+import {
+  clickPane,
+  commitPreviewed,
+  FOLD_FLOW_AVAILABLE,
+  foldFlowBridge,
+  FoldFlowCanvas,
+  type FoldFlowSeenRef,
+} from './foldToolFlow.fixtures';
+import type { FoldStateView } from './useFoldStateView';
+
+/**
+ * Collapse drawing new creases over the real engine
+ * (`implementation-plans/fold-collapse-new-creases.md`): each click through
+ * the canvas's own hit test and pick, on either pane, the engine collapsing
+ * what is drawn, and the step it lands committed as Enter commits it. Undo
+ * and Redo through the Edit menu's own arm, and Escape through the canvas's.
+ *
+ * Skipped when the bridge has not been built.
+ */
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let session: FoldSession;
+// The app's one session is this test's: Collapse asks it for the step on screen's own scene.
+vi.mock('../../store/workspaceStore/foldSession', async (original) => ({
+  ...(await original<typeof import('../../store/workspaceStore/foldSession')>()),
+  foldSession: () => session,
+}));
+/** The steps `fold step added` counted, by their details: enums and buckets alone. */
+const stepsAdded = vi.hoisted(() => [] as unknown[][]);
+vi.mock('../../analytics', async (original) => ({
+  ...(await original<typeof import('../../analytics')>()),
+  trackFoldStepAdded: (...args: unknown[]) => {
+    stepsAdded.push(args);
+  },
+}));
+/** Errors a hook caught and reported rather than threw: none is expected. */
+const reported = vi.hoisted(() => [] as string[]);
+vi.mock('../../monitoring', async (original) => ({
+  ...(await original<typeof import('../../monitoring')>()),
+  reportError: (error: unknown, context?: { surface?: string }) => {
+    reported.push(
+      `${context?.surface ?? ''}: ${error instanceof Error ? error.message : JSON.stringify(error)}`
+    );
+  },
+}));
+let host: HTMLDivElement;
+let root: Root;
+const snapshot = () => session.store.getState();
+const cursor = () => selectFoldCursorNode(snapshot());
+const held = () => foldTools().store.getState();
+
+/** A valley fold of everything on `moving`'s side of the vertical line x = `x`. */
+const valleyAt = (x: number, movingX: number): FoldOp => ({
+  kind: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [x, 0],
+      [x, 1],
+    ],
+  },
+  moving: [movingX, 0.5],
+  seed: { scope: 'all' },
+});
+/** The right half folded over onto the left: the left half where it lay, the right half over it, its back up. */
+const BOOK = [valleyAt(0.5, 0.9)];
+/** The square precreased along y = ½ through every layer. */
+const ACROSS: FoldOp = {
+  kind: 'precrease',
+  direction: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [1, 0.5],
+    ],
+  },
+  moving: [0.5, 0.75],
+  seed: { scope: 'all' },
+};
+/**
+ * A letter fold: the right third over the middle, then the left third over
+ * both. Top to bottom: the left third, back up; the right third, back up;
+ * the middle third, front up — a flap of three layers, joined at its long
+ * folded edges.
+ */
+const LETTER = [valleyAt(2 / 3, 0.9), valleyAt(1 / 3, 0.1)];
+
+/** Waits, in real time, for the session, the engine and the hooks until `ready` holds. */
+async function until<T>(ready: () => T | null | undefined | false, what: string): Promise<T> {
+  const end = Date.now() + 15_000;
+  for (;;) {
+    const value = ready();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 5));
+      await settle(2);
+    });
+  }
+}
+
+/** `ops` folded from the blank square, the last one on screen. */
+async function folded(ops: readonly FoldOp[]): Promise<void> {
+  const document = createFoldSequence({ shape: { kind: 'square' }, startSide: 'front' });
+  useWorkspaceStore
+    .getState()
+    .installFoldSequences([{ document, readOnlyRaw: null }], initialFoldReaderState(document.id));
+  await until(() => cursor().status === 'ok', 'the sheet');
+  for (const op of ops) {
+    expect(await session.commitStep(op)).toMatchObject({ status: 'committed' });
+    await settle();
+  }
+  await until(() => cursor().status === 'ok', 'the folds');
+}
+
+/** The step on screen as the panes show it: its scene, and what is picked on it. */
+async function onScreen(): Promise<{ scene: FoldScene; view: FoldStateView }> {
+  const scene = await session.withCursor((engine, at) => engine.scene(at));
+  const landmarks = await session.withCursor((engine, at) => engine.landmarks(at, []));
+  if (scene.status !== 'answered' || landmarks.status !== 'answered') throw new Error('no scene');
+  const flat = flatScene(scene.value);
+  const view = { index: foldPickIndex(flat, landmarks.value, []), scene: flat } as FoldStateView;
+  return { scene: flat, view };
+}
+
+/** The canvas's tool pipeline over the step on screen, and Collapse taken up on it. */
+async function collapseOn(
+  view: FoldStateView,
+  mode: 'existing' | 'new',
+  throughAll: boolean
+): Promise<FoldFlowSeenRef> {
+  const seen: FoldFlowSeenRef = { current: null };
+  await act(async () => {
+    root.render(
+      <FoldFlowCanvas session={session} tools={foldTools()} view={view} seenRef={seen} />
+    );
+    await settle();
+  });
+  // After the canvas is up: it starts the tools over for the step on screen as it mounts.
+  act(() => {
+    foldTools().selectTool('collapse');
+    foldTools().setCollapseMode(mode);
+    foldTools().setCollapseThroughAll(throughAll);
+  });
+  // Its pieces are indexed once the step on screen's own scene is in, as a click finds them.
+  await until(() => seen.current?.preview.creaseCollapse?.index, 'the pieces Collapse can set');
+  return seen;
+}
+
+/** A line drawn by its two ends, a click each, on one pane. */
+async function draw(seen: FoldFlowSeenRef, from: Point, to: Point, pane: FoldPaneId = 'folded') {
+  await clickPane(seen, from, pane);
+  expect(held().collapseStart, 'the first click places a start').not.toBeNull();
+  await clickPane(seen, to, pane);
+}
+
+/** Where the folded pane shows a sheet point, and a point `t` of the way on from `p` to `q` there. */
+function onFolded(scene: FoldScene) {
+  const at = (sheet: SheetPoint): Point => {
+    const point = sheetToScene(scene, sheet);
+    if (!point) throw new Error(`no paper at ${sheet.join(', ')}`);
+    return point;
+  };
+  const past = (p: Point, q: Point, t: number): Point => ({
+    x: p.x + (q.x - p.x) * t,
+    y: p.y + (q.y - p.y) * t,
+  });
+  return { at, past };
+}
+
+/** The step on screen as the Step pane words what it changed, and the state it lands. */
+async function stepRead(): Promise<{ words: string[]; child: FoldScene }> {
+  const summarised = await session.withCursor(FOLD_STEP_SUMMARY_QUERY);
+  const landed = await session.withCursor((engine, at) => engine.scene(at));
+  if (summarised.status !== 'answered' || landed.status !== 'answered')
+    throw new Error('no step on screen');
+  const child = flatScene(landed.value);
+  const summary = summarised.value.summary;
+  const diff = summary
+    ? foldCreaseDiff(summary, new Map(child.creases.map((crease) => [crease.id, crease])))
+    : null;
+  return { words: diff ? creaseDiffLines(i18n.t.bind(i18n), diff) : [], child };
+}
+
+/** Collapse's answer, once the engine has given one for what is held now: never a failure. */
+const answered = (seen: FoldFlowSeenRef) => {
+  const collapse = seen.current?.preview.creaseCollapse;
+  if (collapse?.view.status === 'failed') throw new Error(`failed: ${reported.join('; ')}`);
+  return collapse && collapse.view.status !== 'working' && collapse.view.status !== 'empty'
+    ? collapse
+    : null;
+};
+
+/** The Collapse previewed as landed, its step on screen in the preview. */
+const landedPreview = (seen: FoldFlowSeenRef) =>
+  until(() => {
+    const preview = seen.current?.preview;
+    return (
+      preview?.creaseCollapse?.view.status === 'landed' &&
+      preview.landed &&
+      !preview.landing &&
+      preview
+    );
+  }, 'the Collapse landing');
+
+const rounded = (n: number) => Math.round(n * 1e9) / 1e9 + 0;
+/** Creases or lines whatever their order and the way each runs, to a billionth. */
+const plain = (creases: readonly { a: SheetPoint; b: SheetPoint; to: string }[] | undefined) =>
+  (creases ?? [])
+    .map(({ a, b, to }) => {
+      const [p, q] = [a, b]
+        .map(([x, y]) => [rounded(x), rounded(y)] as const)
+        .sort((m, n) => m[0] - n[0] || m[1] - n[1]);
+      return { a: p, b: q, to };
+    })
+    .sort((m, n) => m.a[0] - n.a[0] || m.a[1] - n.a[1]);
+
+/** The book in quarters: a valley on the left half, a mountain on the right half, as the sheet's front reads them. */
+const QUARTERS = [
+  { a: [0, 0.5], b: [0.5, 0.5], to: 'valley' },
+  { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+];
+
+/** Every cell of a landed figure stacks `layers` faces. */
+function stacks(scene: FoldScene, layers: number): boolean {
+  return scene.subfaces.every((cell) => cell.faces_top_to_bottom.length === layers);
+}
+
+// Each case waits on the engine several times over, and Collapse waits a moment after each click before it asks.
+describe.skipIf(!FOLD_FLOW_AVAILABLE)(
+  'Collapse drawing new creases, over the real engine',
+  { timeout: 30_000 },
+  () => {
+    beforeEach(async () => {
+      useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+      // Collapse's clicks reach the tools' one store, as on the app's canvas.
+      foldTools().store.setState(FOLD_TOOL_INITIAL, true);
+      session = createFoldSession({
+        document: foldSessionDocumentSource(useWorkspaceStore),
+        runtime: await foldFlowBridge(),
+      });
+      session.retain();
+      await settle();
+      host = document.createElement('div');
+      document.body.append(host);
+      root = createRoot(host);
+      reported.length = 0;
+      stepsAdded.length = 0;
+    });
+
+    afterEach(() => {
+      act(() => root.unmount());
+      host.remove();
+      session.dispose();
+      foldTools().store.setState(FOLD_TOOL_INITIAL, true);
+      useLayoutStore.setState(useLayoutStore.getInitialState(), true);
+      expect(reported).toEqual([]);
+    });
+
+    it('folds the book in quarters with a valley drawn across it through all layers, and commits it', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      const { at, past } = onFolded(scene);
+      // From off the paper past the raw edges, across the folded figure, to off it past the fold.
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      expect(plain(held().collapseLines)).toEqual(QUARTERS);
+      expect(held().collapseUse).toEqual({ throughAll: true, folded: true, creasePattern: false });
+
+      const preview = await landedPreview(seen);
+      // The sheet in quarters: four faces, stacked four deep everywhere.
+      expect(preview.landed!.summary.faces).toBe(4);
+      expect(stacks(preview.landed!.scene as FoldScene, 4)).toBe(true);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.creases).toEqual([]);
+      expect(plain(op.newCreases)).toEqual(QUARTERS);
+      expect(op.newMarks).toBeUndefined();
+      // A Collapse is one step: committed, it is put down, and what it held let go.
+      expect(held()).toMatchObject({ collapseLines: [], collapseStart: null });
+      expect(held().tool).not.toBe('collapse');
+
+      // The Step pane words the step from the engine's summary of it: the creases it adds.
+      const { words, child } = await stepRead();
+      expect(words).toEqual(['Adds 2 creases (1 M, 1 V)']);
+      // The Diagram draws the creases it folds on the picture it folds from, where they are seen:
+      // the valley drawn across the top layer, the left half's under it hidden.
+      const spans = collapseAction(scene, child)?.spans.map(({ from, to, direction, hidden }) => ({
+        from: [rounded(from.x), rounded(from.y)],
+        to: [rounded(to.x), rounded(to.y)],
+        direction,
+        hidden,
+      }));
+      expect(spans).toEqual([
+        { from: [0.5, 0.5], to: [0, 0.5], direction: 'valley', hidden: false },
+      ]);
+    });
+
+    it('draws Auxiliary lines through all layers that fold nothing: the step adds them as crease marks', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      act(() => foldTools().setCollapseTo('open'));
+      const { at, past } = onFolded(scene);
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      // Left flat, each remembering the letter it would fold in, as the sheet's front reads it.
+      expect(held().collapseLines.every(({ to }) => to === 'open')).toBe(true);
+      const remembered = (lines: readonly { a: SheetPoint; b: SheetPoint; letter: string }[]) =>
+        plain(lines.map(({ a, b, letter }) => ({ a, b, to: letter })));
+      expect(remembered(held().collapseLines)).toEqual(QUARTERS);
+
+      await landedPreview(seen);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.newCreases).toBeUndefined();
+      expect(remembered(op.newMarks ?? [])).toEqual(QUARTERS);
+      // The Step pane counts them as crease marks; the Diagram draws no fold for a step that folds nothing.
+      const { words, child } = await stepRead();
+      expect(words).toEqual(['Adds 2 crease marks']);
+      expect(collapseAction(scene, child)).toBeNull();
+    });
+
+    it('with Crease through all layers off creases the top layer up to the fold, and is refused there: a T', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', false);
+      const { at, past } = onFolded(scene);
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      // The right half is on top, its back up: a valley seen is a mountain on the sheet, stopped at the fold.
+      expect(plain(held().collapseLines)).toEqual([QUARTERS[1]]);
+      const collapse = await until(() => answered(seen), 'the engine’s answer');
+      expect(collapse.view.status).toBe('refused');
+      // Two folds and one crease meeting at the fold: the paper cannot lie flat there.
+      expect(collapse.view.problem).toBe('vertex');
+      expect(collapse.marked?.map(([x, y]) => [rounded(x), rounded(y)])).toEqual([[0.5, 0.5]]);
+    });
+
+    it('on the crease pattern creases as drawn, through all layers the half lying on it too, and refuses a line that folds onto itself', async () => {
+      await folded(BOOK);
+      const { view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      // Across the fold through all layers: the line lands on itself needing both letters.
+      await draw(seen, { x: 0.25, y: 0.5 }, { x: 0.75, y: 0.5 }, 'crease-pattern');
+      expect(held()).toMatchObject({
+        collapseRefused: 'folds-onto-itself',
+        collapseLines: [],
+        collapseStart: null,
+      });
+      expect(seen.current!.preview.creaseCollapse!.view.refusedLine).toBe('folds-onto-itself');
+      // Inside the left half through all layers: both halves creased, each ending inside the paper.
+      await draw(seen, { x: 0.1, y: 0.5 }, { x: 0.4, y: 0.5 }, 'crease-pattern');
+      expect(held().collapseRefused).toBeNull();
+      expect(plain(held().collapseLines)).toEqual([
+        { a: [0.1, 0.5], b: [0.4, 0.5], to: 'valley' },
+        { a: [0.6, 0.5], b: [0.9, 0.5], to: 'mountain' },
+      ]);
+      const ends = await until(() => answered(seen), 'the engine’s answer');
+      expect(ends.view.status).toBe('refused');
+      expect(ends.view.problem).toBe('new-ends');
+      // Undone, and drawn again from off the paper to the fold's middle, where the end snaps.
+      act(() => {
+        foldTools().undoCollapse();
+      });
+      expect(held().collapseLines).toEqual([]);
+      await draw(seen, { x: -0.1, y: 0.5 }, { x: 0.505, y: 0.497 }, 'crease-pattern');
+      expect(plain(held().collapseLines)).toEqual(QUARTERS);
+      expect(held().collapseUse).toEqual({ throughAll: true, folded: false, creasePattern: true });
+      await landedPreview(seen);
+
+      // With the toggle off, as drawn alone: across the whole sheet, a valley either side of a valley fold.
+      act(() => {
+        foldTools().clearCollapse();
+        foldTools().setCollapseThroughAll(false);
+      });
+      await draw(seen, { x: -0.1, y: 0.5 }, { x: 1.1, y: 0.5 }, 'crease-pattern');
+      expect(plain(held().collapseLines)).toEqual([{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }]);
+      const across = await until(() => answered(seen), 'the engine’s answer');
+      expect(across.view.status).toBe('refused');
+      expect(across.view.problem).toBe('vertex');
+    });
+
+    it('in Existing mode through all layers sets the crease lying under the one clicked, and folds the book in quarters', async () => {
+      await folded([ACROSS, ...BOOK]);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'existing', true);
+      const { at } = onFolded(scene);
+      // The precrease on the right half, on top with its back up, over the left half's.
+      const hit = await clickPane(seen, at([0.75, 0.5]));
+      expect(hit?.collapse?.lying).toHaveLength(1);
+      const picks = held().collapsePicks.map(({ a, b, to }) => ({
+        x: rounded((a[0] + b[0]) / 2),
+        to,
+      }));
+      expect(picks.sort((p, q) => p.x - q.x)).toEqual([
+        { x: 0.25, to: 'valley' },
+        { x: 0.75, to: 'mountain' },
+      ]);
+      const preview = await landedPreview(seen);
+      expect(preview.landed!.summary.faces).toBe(4);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.newCreases).toBeUndefined();
+      expect(plain(op.creases)).toEqual(QUARTERS);
+    });
+
+    it('rabbit-ears a flap of three layers, each line drawn once through all layers, and lands flat', async () => {
+      await folded(LETTER);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      const { at } = onFolded(scene);
+      // The rabbit ear on the flap's corner triangle, as the middle third lies on the sheet:
+      // its right angle O on the folded edge's foot, P the flap's other corner, Q up the folded
+      // edge, I where the angles' bisectors meet, and D below it on the raw edge, O to P.
+      const third = 1 / 3;
+      const r = third * (1 - Math.SQRT2 / 2);
+      const O: SheetPoint = [third, 0];
+      const P: SheetPoint = [2 * third, 0];
+      const Q: SheetPoint = [third, third];
+      const I: SheetPoint = [third + r, r];
+      const D: SheetPoint = [third + r, 0];
+      const lines: [SheetPoint, SheetPoint, 'valley' | 'mountain'][] = [
+        [O, I, 'valley'],
+        [P, I, 'valley'],
+        [Q, I, 'valley'],
+        [I, D, 'mountain'],
+      ];
+      for (const [from, to, letter] of lines) {
+        act(() => foldTools().setCollapseTo(letter));
+        await draw(seen, at(from), at(to));
+      }
+      // Four lines, each in three layers.
+      expect(held().collapseLines).toHaveLength(12);
+      const outcome = await until(() => answered(seen), 'the engine’s answer');
+      if (outcome.view.status !== 'landed') {
+        throw new Error(
+          `refused: ${JSON.stringify({
+            problem: outcome.view.problem,
+            at: outcome.marked,
+            newCreases: held().collapseLines,
+          })}`
+        );
+      }
+      const preview = await landedPreview(seen);
+      // The ear's layers stack several ways (a dozen, as the engine counts them today): Enter
+      // opens their review, and accepting adds the order shown.
+      expect(outcome.view.orders).toBeGreaterThan(1);
+      expect(preview.orderResolution?.required).toBe(true);
+      // The Hold still pin pressed: reviewing the orders picks nothing, so it comes up.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      expect(held().collapsePinning).toBe(true);
+      await act(async () => {
+        expect(seen.current!.verbs.commit()).toBe(true);
+        await settle();
+      });
+      await until(() => seen.current?.preview.orderResolution?.active, 'the orders’ review');
+      await until(() => !held().collapsePinning, 'the pin let go');
+      expect(seen.current!.preview.creaseCollapse!.view.pinning).toBe(false);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.newCreases).toHaveLength(12);
+      expect(cursor().status).toBe('ok');
+      expect(cursor().summary?.spatial).toBeUndefined();
+    });
+
+    it('holds the paper picked with the Hold still pin where the book has it, one step of its Undo, and stores the point', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      const { at, past } = onFolded(scene);
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      const first = await landedPreview(seen);
+      const where = (landed: FoldScene, p: SheetPoint) => {
+        const point = sheetToScene(landed, p);
+        if (!point) throw new Error(`no paper at ${p.join(', ')}`);
+        return [rounded(point.x), rounded(point.y)];
+      };
+      const still = (landed: FoldScene, p: SheetPoint) =>
+        expect(where(landed, p)).toEqual(where(scene, p));
+      // The valley across folds one half of the book onto the other: one half lies where the
+      // book has it, the other moves. Which one held by default is the engine's to say.
+      const halves: SheetPoint[] = [
+        [0.25, 0.25],
+        [0.25, 0.75],
+      ];
+      const landedFirst = first.landed!.scene as FoldScene;
+      const moved = halves.filter(
+        (p) => JSON.stringify(where(landedFirst, p)) !== JSON.stringify(where(scene, p))
+      );
+      expect(moved).toHaveLength(1);
+      expect(seen.current!.preview.creaseCollapse!.hold).not.toBe('picked');
+      const steps = held().collapseHistory.undo.length;
+
+      // The pin pressed, a click on the crease pattern on the half that moved holds it still.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      expect(seen.current!.preview.creaseCollapse!.view.pinning).toBe(true);
+      const hit = await clickPane(seen, { x: moved[0]![0], y: moved[0]![1] }, 'crease-pattern');
+      expect(hit?.collapseHold?.sheet).toEqual(moved[0]);
+      expect(held()).toMatchObject({ collapseHold: moved[0], collapsePinning: false });
+      expect(held().collapseHistory.undo).toHaveLength(steps + 1);
+      const holding = await until(() => {
+        const preview = seen.current?.preview;
+        return (
+          preview?.creaseCollapse?.view.status === 'landed' &&
+          preview.landed &&
+          !preview.landing &&
+          preview.landed.scene !== first.landed!.scene &&
+          preview
+        );
+      }, 'the Collapse holding the half picked');
+      still(holding.landed!.scene as FoldScene, moved[0]!);
+      expect(holding.creaseCollapse!.hold).toBe('picked');
+
+      // Undo lets go of it, and the half it held moves again; Redo holds it again.
+      act(() => {
+        expect(foldTools().undoCollapse()).toBe(true);
+      });
+      expect(held()).toMatchObject({ collapseHold: null, collapsePinning: false });
+      expect(plain(held().collapseLines)).toEqual(QUARTERS);
+      act(() => {
+        expect(foldTools().redoCollapse()).toBe(true);
+      });
+      expect(held().collapseHold).toEqual(moved[0]);
+
+      // On the folded pane a click takes the paper on top: the book's right half, back up.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setPinning(true));
+      const top = await clickPane(seen, at([0.75, 0.75]), 'folded');
+      const sheet = top?.collapseHold?.sheet.map(rounded);
+      expect(sheet).toEqual([0.75, 0.75]);
+      act(() => {
+        expect(foldTools().undoCollapse()).toBe(true);
+      });
+      expect(held().collapseHold).toEqual(moved[0]);
+
+      const landed = await until(() => {
+        const preview = seen.current?.preview;
+        return (
+          preview?.creaseCollapse?.view.status === 'landed' &&
+          preview.creaseCollapse.hold === 'picked' &&
+          preview.landed &&
+          !preview.landing &&
+          preview
+        );
+      }, 'the Collapse holding the half picked again');
+      still(landed.landed!.scene as FoldScene, moved[0]!);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.heldAt).toEqual(moved[0]);
+      expect(plain(op.newCreases)).toEqual(QUARTERS);
+      // Counted by what it held, never where; at the tip, so appended (`placement`, Fold Insert).
+      expect(stepsAdded.at(-1)).toEqual([
+        'collapse',
+        { collapse: expect.objectContaining({ hold: 'picked' }) },
+        'append',
+      ]);
+      // Replayed, the step holds the half picked where the book has it.
+      const replayed = await session.withCursor((engine, state) => engine.scene(state));
+      if (replayed.status !== 'answered') throw new Error('no scene');
+      still(flatScene(replayed.value), moved[0]!);
+    });
+
+    it('steps Undo and Redo through its own edits while it holds any, then reaches the document; Escape steps back', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const bookStep = snapshot().cursor;
+      expect(bookStep).not.toBeNull();
+      act(() => useLayoutStore.getState().activateWorkspace('fold'));
+      expect(useWorkspaceStore.getState().activeEditingContext).toBe('fold');
+      const seen = await collapseOn(view, 'new', true);
+      const { at, past } = onFolded(scene);
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      const quartered = held().collapseLines;
+      expect(plain(quartered)).toEqual(QUARTERS);
+      // A second edit: the right half's stretch taken out, in Existing mode, by its own letter seen
+      // (the toggle off: on, the left half's lying under it would go with it).
+      act(() => {
+        foldTools().setCollapseMode('existing');
+        foldTools().setCollapseThroughAll(false);
+      });
+      await clickPane(seen, at([0.75, 0.5]));
+      expect(plain(held().collapseLines)).toEqual([QUARTERS[0]]);
+
+      const undo = async (verb: 'edit.undo' | 'edit.redo') => {
+        let ran = false;
+        await act(async () => {
+          ran = await handleMenuAction(verb);
+          await settle();
+        });
+        return ran;
+      };
+      expect(await undo('edit.undo')).toBe(true);
+      expect(held().collapseLines).toBe(quartered);
+      expect(snapshot().cursor).toBe(bookStep);
+      expect(await undo('edit.redo')).toBe(true);
+      expect(plain(held().collapseLines)).toEqual([QUARTERS[0]]);
+      expect(await undo('edit.undo')).toBe(true);
+      expect(await undo('edit.undo')).toBe(true);
+      // Holding nothing, and the document's step still on screen.
+      expect(held()).toMatchObject({ tool: 'collapse', collapseLines: [], collapsePicks: [] });
+      expect(snapshot().cursor).toBe(bookStep);
+
+      // Escape: a start placed goes first; then everything set, which Undo brings back; then Collapse.
+      act(() => foldTools().setCollapseMode('new'));
+      expect(await undo('edit.redo')).toBe(true);
+      await clickPane(seen, at([0.1, 0.2]));
+      expect(held().collapseStart).not.toBeNull();
+      act(() => {
+        expect(seen.current!.verbs.cancel()).toBe(true);
+      });
+      expect(held()).toMatchObject({ collapseStart: null, collapseLines: quartered });
+      act(() => {
+        expect(seen.current!.verbs.cancel()).toBe(true);
+      });
+      expect(held()).toMatchObject({ tool: 'collapse', collapseLines: [] });
+      expect(await undo('edit.undo')).toBe(true);
+      expect(held().collapseLines).toBe(quartered);
+      // Undone to nothing: Undo is the document's again, and takes the book back.
+      expect(await undo('edit.undo')).toBe(true);
+      expect(held().collapseLines).toEqual([]);
+      expect(await undo('edit.undo')).toBe(true);
+      await until(() => snapshot().cursor !== bookStep && cursor().status === 'ok', 'the undo');
+      expect(snapshot().cursor).toBeNull();
+      // Collapse holds nothing on the sheet: Redo is the document's, and brings the book back.
+      expect(await undo('edit.redo')).toBe(true);
+      await until(() => snapshot().cursor === bookStep && cursor().status === 'ok', 'the redo');
+      act(() => {
+        expect(seen.current!.verbs.cancel()).toBe(true);
+      });
+      expect(held().tool).not.toBe('collapse');
+    });
+  }
+);

@@ -35,9 +35,7 @@ use crate::view::{StartSide, View};
 #[cfg(feature = "kernel")]
 pub(crate) use derive::reflection_through;
 pub(crate) use derive::{Geometry, Topology, ring_position};
-#[cfg(feature = "kernel")]
-pub(crate) use gate::sheet_checks;
-pub(crate) use gate::{BeforeOrder, before_order, folded_image, touched_scope};
+pub(crate) use gate::{BeforeOrder, before_order, folded_image, sheet_checks, touched_scope};
 
 type Point = [f64; 2];
 

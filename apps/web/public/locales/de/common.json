@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "Nächste Diagrammänderung wiederherstellen",
     "redoNextFoldEdit": "Nächste Änderung an der Faltfolge wiederherstellen",
     "redoNextTreeEdit": "Nächste Baumbearbeitung wiederholen",
+    "redoToolEdit": "Nächste Änderung mit dem aktiven Werkzeug wiederherstellen",
     "references": "Referenzen",
     "relieveAllStrain": "Gesamte Dehnung ausgleichen",
     "relieveStrain": "Dehnung ausgleichen",
@@ -308,6 +309,7 @@
     "takeRotate": "Das Drehen-Werkzeug nehmen: das Modell um einen Teil einer Umdrehung oder einen genauen Winkel drehen, als eigener Schritt",
     "toggleMountainValley": "Berg/Tal umschalten",
     "toggleSelectedMountainValleyLines": "Ausgewählte Berg- und Talfalten umschalten",
+    "toolHeld": "Schließe zuerst das aktive Werkzeug ab oder brich es ab",
     "treeEditsRequireTree": "Baumbearbeitung erfordert ein Baumdokument",
     "treeMaker4ExportRequiresTree": "Der TreeMaker 4-Export erfordert ein Baumdokument",
     "treeMaker5ExportRequiresTree": "Der TreeMaker 5-Export erfordert ein Baumdokument",
@@ -316,7 +318,8 @@
     "undoLastCpEdit": "Letzte Faltmuster-Bearbeitung rückgängig machen",
     "undoLastDiagramEdit": "Letzte Diagrammänderung rückgängig machen",
     "undoLastFoldEdit": "Letzte Änderung an der Faltfolge rückgängig machen",
-    "undoLastTreeEdit": "Letzte Baumbearbeitung rückgängig machen"
+    "undoLastTreeEdit": "Letzte Baumbearbeitung rückgängig machen",
+    "undoToolEdit": "Letzte Änderung mit dem aktiven Werkzeug rückgängig machen"
   },
   "close": "Schließen",
   "colorField": {

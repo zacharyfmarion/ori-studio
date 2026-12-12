@@ -130,10 +130,11 @@ import {
   type FoldSwivelReach,
   type FoldSwivelReachAsk,
 } from '../fold/tools/vertex/swivelReach';
-import type { FoldCollapseCrease } from '../fold/document/foldSequenceDocument';
+import type { FoldCollapseNamed } from '../fold/document/foldSequenceDocument';
 import type {
   FoldAdjustOrderFingerprinted,
   FoldAdjustOrderOpening,
+  FoldCollapseOpened,
   FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
@@ -637,13 +638,19 @@ const api = {
     return changing((calls) => calls.adjustOrderPick(state, digest, relations));
   },
 
-  /** Collapse: a held state's own crease pattern with `creases` changed, imported after it and held under an import handle. */
+  /**
+   * Collapse: a held state's own crease pattern with `named.creases` changed
+   * and its new lines added, imported after it and held under an import
+   * handle, the paper under `held` (a sheet point) kept still, or with none
+   * the paper that leaves the most of the sheet where it was.
+   */
   async collapseOpen(
     state: number,
-    creases: readonly FoldCollapseCrease[],
-    limits?: import('../fold/engine/foldEngineIoWire').FoldImportLimits
-  ): Promise<FoldEngineOutcome<FoldImportOpened>> {
-    return changing((calls) => calls.collapseOpen(state, creases, limits));
+    named: FoldCollapseNamed,
+    limits?: FoldImportLimits,
+    held?: SheetPoint | null
+  ): Promise<FoldEngineOutcome<FoldCollapseOpened>> {
+    return changing((calls) => calls.collapseOpen(state, named, limits, held));
   },
 
   /** Collapse: the `collapse` op an order of a held Collapse lands, as its step stores it. Nothing lands. */

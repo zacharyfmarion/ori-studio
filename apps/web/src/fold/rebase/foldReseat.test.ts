@@ -425,6 +425,29 @@ describe('reseatFoldStep: the move pass', () => {
     expect(reseat(imported)).toMatchObject({ op: imported, moved: 0, left: 0 });
   });
 
+  it('moves where a Collapse holds still as paper, and leaves the ends of the new folds and marks it adds', () => {
+    // A new valley from the foot of the crease to the right edge, a mark from the crease, and
+    // the paper held still at (0.4, ¼): each on the inserted crease. The new lines' ends stay
+    // where they are, as they are drawn; the paper held moves into the larger part of the old
+    // result's face holding it, [0.4, 1] × [0, ½].
+    const newCreases = [{ a: [0.4, 0], b: [1, 0.6], to: 'valley' }] as const;
+    const newMarks = [{ a: [0.4, 0.8], b: [0.9, 0.8], letter: 'mountain' }] as const;
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [],
+      newCreases,
+      newMarks,
+      heldAt: [0.4, 0.25],
+      orderJson: JSON.stringify({ faces: [[0.7, 0.25]], orders: [] }),
+    };
+    const result = reseat(op);
+    if (result.op.kind !== 'collapse') throw new Error('not a Collapse');
+    near(result.op.heldAt, 0.7, 0.25);
+    expect(result.op.newCreases).toBe(newCreases);
+    expect(result.op.newMarks).toBe(newMarks);
+    expect(result).toMatchObject({ moved: 1, left: 0 });
+  });
+
   it('leaves stored orders to the refine pass: never moved, so left as they are without an old result', () => {
     const op: FoldOp = {
       kind: 'adjust-order',

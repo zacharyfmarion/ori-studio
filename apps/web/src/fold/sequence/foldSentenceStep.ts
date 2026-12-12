@@ -221,7 +221,10 @@ export function foldSentenceStepOf(
     case 'adjust-order':
       return { op: 'adjust-order' };
     case 'collapse':
-      return { op: 'collapse' };
+      return {
+        op: 'collapse',
+        ...(op.newCreases?.length || op.newMarks?.length ? { adding: true } : {}),
+      };
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
     case 'outside-reverse':

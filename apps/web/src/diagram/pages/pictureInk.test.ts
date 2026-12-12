@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { prefixIds } from '../pictures/prefixIds';
 import { inkLeftBetween, inkTopBetween, pictureInk } from './pictureInk';
 
 /** Markup drawn in mm: a page picture's markup is in pt. */
@@ -55,6 +56,15 @@ describe('pictureInk', () => {
     near(ink.bounds!.minY, 30);
     // Within the window's arc, not its box: at 9 mm off its middle it starts 17.86 mm over it.
     near(inkTopBetween(ink, 59, 61)!, 50 - Math.sqrt(400 - 81));
+  });
+
+  it('reads the same ink whatever a page names its ids', () => {
+    // A step's number reads its picture alone, its ids as drawn; a page renames them for its cell.
+    const markup = inMm(
+      '<defs><clipPath id="w"><circle cx="50" cy="50" r="20"/></clipPath></defs>' +
+        '<g clip-path="url(#w)"><rect x="0" y="0" width="100" height="100" fill="#ffffff"/></g>'
+    );
+    expect(pictureInk(prefixIds(markup, 'page-2-'))).toEqual(pictureInk(markup));
   });
 
   it('takes a nested picture, an upload, as its box', () => {

@@ -240,6 +240,7 @@
     "redoNextDiagramEdit": "Redo the next diagram edit",
     "redoNextFoldEdit": "Redo the next change to the fold sequence",
     "redoNextTreeEdit": "Redo the next tree edit",
+    "redoToolEdit": "Redo the next change made with the tool in hand",
     "references": "References",
     "relieveAllStrain": "Relieve All Strain",
     "relieveStrain": "Relieve Strain",
@@ -308,6 +309,7 @@
     "takeRotate": "Take the Rotate tool: turn the model by a part of a turn or an exact angle, as a step of its own",
     "toggleMountainValley": "Toggle Mountain/Valley",
     "toggleSelectedMountainValleyLines": "Toggle selected mountain and valley lines",
+    "toolHeld": "Finish or cancel the tool in hand first",
     "treeEditsRequireTree": "Tree edits require a tree document",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 export requires a tree document",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 export requires a tree document",
@@ -316,7 +318,8 @@
     "undoLastCpEdit": "Undo the last crease-pattern edit",
     "undoLastDiagramEdit": "Undo the last diagram edit",
     "undoLastFoldEdit": "Undo the last change to the fold sequence",
-    "undoLastTreeEdit": "Undo the last tree edit"
+    "undoLastTreeEdit": "Undo the last tree edit",
+    "undoToolEdit": "Undo the last change made with the tool in hand"
   },
   "close": "Close",
   "colorField": {

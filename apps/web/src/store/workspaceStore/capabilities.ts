@@ -27,6 +27,7 @@ import {
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { hasAttachedSolveInput } from '../../cp-workspace/annotations/suppressionRegion';
 import type { EditingContext } from '../../workspaces/editingContext';
+import { toolHistoryAnswer } from '../../workspaces/toolHistory';
 import { stepById, turnById } from '../../diagram/document/diagramDocument';
 import { hasProjectDocument } from './projectDocuments';
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
@@ -228,6 +229,10 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
     foldStepAtCursor: foldStepAtCursor(state),
     historyPastCount,
     historyFutureCount,
+    toolHistory: {
+      undo: toolHistoryAnswer(context, 'undo'),
+      redo: toolHistoryAnswer(context, 'redo'),
+    },
     clipboard: state.clipboard,
     selection: selectSelection(state),
     foldSequence: foldSequenceCapabilityInput(state),

@@ -330,6 +330,64 @@ describe('fh1', () => {
     expect(foldNodeDigest(document, 'c')).toBe('fh1:4cb149b292b5bc8d');
   });
 
+  // A Collapse that adds no line is written as every Collapse was before new lines, so a
+  // saved step keeps its fh1; one that adds lines is another path.
+  it('spells a Collapse that adds no line as it always has, and tells new lines apart', () => {
+    const before: FoldStep = step('b', 'a', {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      orderJson: '{"faces":[],"orders":[]}',
+    });
+    expect(JSON.stringify(writeFoldOp(before.op))).toBe(
+      '{"kind":"collapse","creases":[{"a":[0,0],"b":[1,1],"to":"valley"}],"orderJson":"{\\"faces\\":[],\\"orders\\":[]}"}'
+    );
+    // As the build before new lines spells it: from the op as that build wrote it.
+    const written: FoldLockedStep = {
+      id: 'b',
+      parent: 'a',
+      unknown: {
+        id: 'b',
+        parent: 'a',
+        op: {
+          kind: 'collapse',
+          creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+          orderJson: '{"faces":[],"orders":[]}',
+        },
+      },
+    };
+    expect(foldStepKey(before)).toBe(foldStepKey(written));
+    const path = foldNodeDigest(sequenceOf([step('a', null), written]), 'b');
+    expect(path).toBe('fh1:3ffb876598860f94');
+    expect(foldNodeDigest(sequenceOf([step('a', null), before]), 'b')).toBe(path);
+    const adding: FoldStep = step('b', 'a', {
+      ...(before.op as Extract<FoldStep['op'], { kind: 'collapse' }>),
+      newMarks: [{ a: [0, 0.25], b: [1, 0.25], letter: 'valley' }],
+    });
+    expect(foldStepKey(adding)).not.toBe(foldStepKey(before));
+  });
+
+  // A Collapse from before the pin holds the previous root's paper and is written without a
+  // point held, so it keeps its fh1; one that holds a point is another path, and so is each point.
+  it('spells a Collapse that holds no point as it always has, and tells the points held apart', () => {
+    const before: FoldStep = step('b', 'a', {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      orderJson: '{"faces":[],"orders":[]}',
+    });
+    expect(foldNodeDigest(sequenceOf([step('a', null), before]), 'b')).toBe('fh1:3ffb876598860f94');
+    const holding = (heldAt: [number, number]): FoldStep =>
+      step('b', 'a', {
+        ...(before.op as Extract<FoldStep['op'], { kind: 'collapse' }>),
+        heldAt,
+      });
+    expect(JSON.stringify(writeFoldOp(holding([0.25, 0.75]).op))).toBe(
+      '{"kind":"collapse","creases":[{"a":[0,0],"b":[1,1],"to":"valley"}],"heldAt":[0.25,0.75],"orderJson":"{\\"faces\\":[],\\"orders\\":[]}"}'
+    );
+    expect(foldStepKey(holding([0.25, 0.75]))).not.toBe(foldStepKey(before));
+    expect(foldStepKey(holding([0.25, 0.75]))).not.toBe(foldStepKey(holding([0.75, 0.25])));
+    expect(foldStepKey(holding([0.25, 0.75]))).toBe(foldStepKey(holding([0.25, 0.75])));
+  });
+
   describe('carried on from the path before it', () => {
     /** The definition: the paper's key, then every step's from the sheet down, in one digest. */
     const wholePath = (document: FoldSequenceDocument, id: string) =>

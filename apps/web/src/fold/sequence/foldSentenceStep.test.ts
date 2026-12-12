@@ -214,6 +214,28 @@ describe('a stored step as its sentence reads it', () => {
     expect(
       foldSentenceStepOf({ kind: 'cp-jump', cpJson: '{}', orderJson: '{}', origin: 'cp' }, none)
     ).toEqual({ op: 'cp-jump' });
+    // A Collapse that adds a new fold or a new flat line says so; one along existing creases alone does not.
+    const collapse = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      orderJson: '{}',
+    } as const;
+    expect(foldSentenceStepOf(collapse, none)).toEqual({ op: 'collapse' });
+    expect(foldSentenceStepOf({ ...collapse, newCreases: [], newMarks: [] }, none)).toEqual({
+      op: 'collapse',
+    });
+    expect(
+      foldSentenceStepOf(
+        { ...collapse, newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain' }] },
+        none
+      )
+    ).toEqual({ op: 'collapse', adding: true });
+    expect(
+      foldSentenceStepOf(
+        { ...collapse, creases: [], newMarks: [{ a: [0, 0.5], b: [1, 0.5], letter: 'valley' }] },
+        none
+      )
+    ).toEqual({ op: 'collapse', adding: true });
     const line = {
       via: 'free',
       through: [

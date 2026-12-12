@@ -12,7 +12,12 @@ import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldChoiceOffered, trackFoldLineRetried, trackFoldStepAdded } from '../../analytics';
-import type { FoldStepAddedOpKind, FoldStepVertexForm } from '../../analytics';
+import type {
+  FoldStepAddedOpKind,
+  FoldStepCollapseDrawnOn,
+  FoldStepCollapseHold,
+  FoldStepVertexForm,
+} from '../../analytics';
 import { readHeldModifiers } from '../../keyboard/heldModifiers';
 import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -130,6 +135,8 @@ import type { FoldLineBy } from '../tools/foldToolCatalog';
 import { isFoldAltLatched } from './foldAltLatch';
 import { resolveAlongPick } from './foldAlongLine';
 import { repeatAxisHit, repeatHit } from '../repeat/repeatDrawn';
+import { collapseDrawnOn } from '../creaseCollapse/creaseCollapseHistory';
+import { useFoldCreaseCollapseHistory } from '../creaseCollapse/useFoldCreaseCollapseHistory';
 import { toPair, transformLine } from './foldCanvasGeometry';
 import {
   resolveFoldEdgePoint,
@@ -467,6 +474,18 @@ interface FoldSwivelCommitted {
   valleyFrom?: FoldSwivelValleyFrom;
 }
 
+/** How a Collapse committed was made, beyond its op: read from the tools before the commit lets go of them. */
+interface FoldCollapseCommitted {
+  /** How many layer orders it had to choose among. */
+  orders: number;
+  /** Crease through all layers was on for a click or a line. */
+  throughAllLayers: boolean;
+  /** The panes its lines were drawn on. */
+  drawnOn: FoldStepCollapseDrawnOn;
+  /** What it held still: the paper picked with the pin, or its own. */
+  hold: FoldStepCollapseHold;
+}
+
 /**
  * How a vertex fold named what it takes, as `fold step added` counts it: a
  * petal fold's hinge, a swivel's form and target, and on a folded edge its
@@ -508,7 +527,7 @@ function trackCommitted(
   defaulted: boolean,
   swivel: FoldSwivelCommitted,
   committed: FoldAddedPlacement | null,
-  collapseOrders = 1,
+  collapse: FoldCollapseCommitted,
   fold3d?: FoldStep3dDetails
 ): void {
   const placement = committed ?? undefined;
@@ -535,11 +554,17 @@ function trackCommitted(
     trackFoldStepAdded(kind, undefined, placement);
     return;
   }
-  // A Collapse locates no line and takes no layers: how many stretches it changed, and among how many orders.
+  // A Collapse locates no line and takes no layers: what it changed and added, among how many orders, and how.
   if (op.kind === 'collapse') {
     trackFoldStepAdded(
       kind,
-      { collapse: { creases: op.creases.length, orders: collapseOrders } },
+      {
+        collapse: {
+          creases: op.creases.length,
+          newCreases: (op.newCreases?.length ?? 0) + (op.newMarks?.length ?? 0),
+          ...collapse,
+        },
+      },
       placement
     );
     return;
@@ -650,6 +675,8 @@ export function useFoldCanvasVerbs(
   useEffect(() => {
     tools.clear();
   }, [tools, cursorId]);
+  // Collapse's clicks and lines are undone ahead of the sequence's steps.
+  useFoldCreaseCollapseHistory(tools);
 
   /** The session as a verb adds a step through it (`addFoldStep`): the canvas's own verbs, as they are now. */
   const adding = useCallback(
@@ -682,7 +709,14 @@ export function useFoldCanvasVerbs(
         ...(shared ? { shared } : {}),
         ...(valley ? { valleyFrom: swivelValleyFrom(valley) } : {}),
       };
-      const collapseOrders = live.current.preview.creaseCollapse?.orders ?? 1;
+      // How a Collapse was made, read before the commit lets go of it.
+      const { collapseUse } = tools.store.getState();
+      const collapse: FoldCollapseCommitted = {
+        orders: live.current.preview.creaseCollapse?.orders ?? 1,
+        throughAllLayers: collapseUse.throughAll,
+        drawnOn: collapseDrawnOn(collapseUse),
+        hold: live.current.preview.creaseCollapse?.hold ?? 'default_root',
+      };
       // A 3D step's plane: the one its line was picked on, in the state it folds.
       const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;
       const placedScene = live.current.view.placedScene;
@@ -709,7 +743,7 @@ export function useFoldCanvasVerbs(
           // A rebuild puts its step in place of the saved one: counted as no placement.
           const rebuilt = placed.placement === 'replace';
           const counted = rebuilt ? null : added.placement;
-          trackCommitted(op, defaulted, swivel, counted, collapseOrders, fold3d);
+          trackCommitted(op, defaulted, swivel, counted, collapse, fold3d);
           tools.clear();
           // A rotation applied puts Rotate down, as Turn over is done at once:
           // left in hand, it would preview another turn on the step just made.
@@ -915,12 +949,14 @@ export function useFoldCanvasVerbs(
       tool: FoldToolState,
       retaking: boolean
     ): FoldHit | null => {
-      // Collapse: the crease under the pointer, on either pane, whatever the
-      // line mode. Its pieces are its own, not the pick index, which is
-      // prepared again for each landing it previews: a click while that
-      // runs still sets a crease.
+      // Collapse: the crease under the pointer, or where a new crease's end
+      // goes, on either pane, whatever the line mode. Its pieces are its own,
+      // not the pick index, which is prepared again for each landing it
+      // previews: a click while that runs still sets a crease.
       if (tool.tool === 'collapse')
-        return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
+        return (
+          live.current.preview.creaseCollapse?.hitTest(pane, at, radii, freePointHeld()) ?? null
+        );
       const { view: shown, picking: drawn } = live.current;
       const index = picked ?? (drawn === undefined ? shown.index : drawn);
       // While a 3D state is on screen, Repeat's axes need no index before a
@@ -1835,12 +1871,20 @@ export function useFoldCanvasVerbs(
           live.current.preview.unfold?.putDown();
           return true;
         }
-        // Collapse lets go of the creases set first, and is put down by the next Escape.
-        if (state().tool === 'collapse' && state().collapsePicks.length > 0) {
-          setQueued(null);
-          tools.clear();
-          live.current.session.cancel();
-          return true;
+        // Collapse steps back on its own ladder: a new line's start placed,
+        // then every crease set and line drawn (an edit Undo brings back),
+        // and is put down by the next Escape.
+        if (state().tool === 'collapse') {
+          if (state().collapseStart !== null) {
+            setQueued(null);
+            tools.placeCollapseStart(null);
+            return true;
+          }
+          if (tools.clearCollapse()) {
+            setQueued(null);
+            live.current.session.cancel();
+            return true;
+          }
         }
         // Rotate on a 3D state: a ring in hand goes back first, then the turn pending, the eye with it (L7, L10).
         if (state().tool === 'rotate' && live.current.view.placed && foldTurnVerbs()?.cancel()) {

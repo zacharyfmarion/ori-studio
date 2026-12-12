@@ -415,4 +415,62 @@ describe('foldInsertWindow', () => {
     expect(locating?.lineMode?.disabled).toBe(false);
     expect(foldInsertWindow(t, locating, view())?.lineMode?.disabled).toBe(true);
   });
+
+  it('holds Collapse’s own controls still while an insert runs, the Hold still pin kept at the head of its row', () => {
+    // A letter pressed would change what the tools hold, and so stop the insert; the pin would
+    // pick other paper to hold still. Neither may change the step the insert writes.
+    const model = foldToolWindow(
+      t,
+      {
+        tool: 'collapse',
+        lineMode: 'axiom-2',
+        readOnly: null,
+        picks: 0,
+        preview: null,
+        freeLineSnap: true,
+        creaseCollapse: {
+          mode: 'new',
+          to: 'valley',
+          throughAll: true,
+          creases: 2,
+          starting: false,
+          status: 'landed',
+          problem: null,
+          refusedLine: null,
+          orders: 1,
+          pinning: false,
+        },
+      },
+      {
+        ...verbs(),
+        setFreeLineSnap: vi.fn(),
+        creaseCollapse: {
+          setTo: vi.fn(),
+          setMode: vi.fn(),
+          setThroughAll: vi.fn(),
+          setPinning: vi.fn(),
+        },
+      },
+      { coarse: false, alt: 'Alt' }
+    )!;
+    const controls = (shown: FoldToolWindowModel | null) => ({
+      mode: shown?.creaseCollapse?.mode.disabled,
+      letter: shown?.creaseCollapse?.letter.disabled,
+      throughAll: shown?.creaseCollapse?.throughAll.disabled,
+      pin: shown?.footer?.lead?.disabled,
+    });
+    expect(controls(model)).toEqual({ mode: false, letter: false, throughAll: false, pin: false });
+    // While it waits to start, while it refolds, and while it asks.
+    for (const insert of [
+      view(),
+      view({ insert: underWay('refolding', 3, 7) }),
+      view({ insert: failed('broken'), ask: asked(failed('broken')) }),
+    ]) {
+      const shown = foldInsertWindow(t, model, insert);
+      expect(controls(shown)).toEqual({ mode: true, letter: true, throughAll: true, pin: true });
+      // Still first in the row, as it is pressed or not: Cancel and the commit beside it never move.
+      expect(Object.keys(shown!.footer!)).toEqual(['lead', 'cancel', 'commit']);
+      expect(shown!.footer!.lead).toMatchObject({ icon: 'pin', pressed: false });
+    }
+  });
 });
