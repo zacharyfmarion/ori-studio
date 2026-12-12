@@ -1533,5 +1533,13 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       still pin still, the pin kept first in the footer's row so Cancel and
       the busy commit never move (a letter pressed would have stopped the
       insert); unit and rendered tests
+- [x] Main merged, Undo and Redo: while a Collapse goes in it still holds
+      its edits, so Undo (asked of the tool first, main's tool history)
+      steps back its last one, which stops the insert with nothing
+      written, and Redo with nothing of its own is held; once the step is
+      in Collapse lets go, so Undo takes back "Insert step" whole. A
+      Collapse part way goes in with its new lines and `heldAt` as asked,
+      and the written step keeps them. Tests over the canvas's verbs and
+      the wasm walk
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only

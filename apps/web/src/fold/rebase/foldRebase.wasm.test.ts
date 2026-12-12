@@ -725,9 +725,10 @@ describe.skipIf(!existsSync(WASM))(
 );
 
 /**
- * The sheet collapsed along a new valley at x = 0.4, as Collapse commits it
- * holding still what it holds by default: the strip left of the line folds
- * over, and the rest, the most paper, holds still.
+ * The sheet collapsed along a new valley at x = 0.4, with a new flat line
+ * across x = 0.7 near the foot, as Collapse commits it holding still what it
+ * holds by default: the strip left of the valley folds over, and the rest,
+ * the most paper, holds still.
  */
 async function collapsedAlongLine(): Promise<FoldCollapseOp> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
@@ -739,7 +740,7 @@ async function collapsedAlongLine(): Promise<FoldCollapseOp> {
   const opened = calls.collapseOpen(sheet.state, {
     creases: [],
     newCreases: [{ a: [0.4, 0], b: [0.4, 1], to: 'valley' }],
-    newMarks: [],
+    newMarks: [{ a: [0.6, 0.1], b: [0.9, 0.1], letter: 'mountain' }],
   });
   if (opened.status !== 'ok') throw new Error(`refused: ${JSON.stringify(opened.refusal)}`);
   const made = calls.collapseOp(
@@ -799,17 +800,20 @@ describe.skipIf(!existsSync(WASM))(
       expect(inserted.violations).toEqual([]);
       expect(inserted.nodes.get(COLLAPSE)).toMatchObject({ outcome: 'same', placed: true });
       // Re-seated as paper: off X, still on the paper it held, right of the strip.
-      const heldAt = collapseIn(inserted.written).heldAt;
+      const written = collapseIn(inserted.written);
+      const heldAt = written.heldAt;
       expect(heldAt).toBeDefined();
       expect(Math.abs(heldAt![0] - 0.7)).toBeGreaterThan(0.1);
       expect(heldAt![0]).toBeGreaterThan(0.4);
-      expect(collapseIn(inserted.written).newCreases).toEqual(collapse.newCreases);
+      // Its new lines as drawn, the flat one X crosses too: lines, which no crease moves.
+      expect(written.newCreases).toEqual(collapse.newCreases);
+      expect(written.newMarks).toEqual(collapse.newMarks);
       expect(inserted.now.steps.get(COLLAPSE)?.status).toBe('ok');
     }, 120_000);
 
     it('moves one from before Hold still whole: the root it continues lies on the strip now', async () => {
-      const { kind, creases, newCreases, orderJson } = await collapsedAlongLine();
-      const inserted = await insertedUnder({ kind, creases, newCreases, orderJson });
+      const { kind, creases, newCreases, newMarks, orderJson } = await collapsedAlongLine();
+      const inserted = await insertedUnder({ kind, creases, newCreases, newMarks, orderJson });
       expect(inserted.mismatches).toEqual([]);
       expect(inserted.violations).toEqual([]);
       expect(inserted.nodes.get(COLLAPSE)).toMatchObject({ outcome: 'differs', placed: false });
