@@ -578,6 +578,65 @@ describe('Collapse’s marks where Edit’s foldability check marks vertices', (
     expect(shapes('kawasaki')).toEqual([MARKER_SHAPE.disc]);
   });
 
+  it('marks what the 3D gate refuses with Edit’s ✕ on both panes, Edit’s vertex and the gate’s points alike', () => {
+    const refused = (refusal: Record<string, unknown>) =>
+      collapseProblem({ status: 'refused', refusal } as unknown as FoldEngineRefused);
+    // A vertex that doesn't close at these angles, as Edit marks it; and one the gate names that Edit does not.
+    const open = finding({
+      id: 'SpatialClosure-1',
+      kind: 'SpatialClosure',
+      rule: 'Closure',
+      residual_degrees: 30,
+      point: { x: 0.25, y: 0.5 },
+    });
+    const gate = refused({
+      code: 'import_not_foldable_3d',
+      reason: 'vertex_closure',
+      points: [
+        [0.25, 0.5],
+        [0.75, 0.25],
+      ],
+      findings: [open],
+    });
+    const found = render(tool(gate.findings, gate.points)).diagnostics!;
+    for (const pane of ['crease-pattern', 'folded'] as const) {
+      expect(Array.from(found[pane].markers.shape)).toEqual([
+        MARKER_SHAPE.cross,
+        MARKER_SHAPE.cross,
+      ]);
+      expect(Array.from(found[pane].markers.stroke.slice(0, 3))).toEqual(
+        floats(TONES.danger.slice(0, 3))
+      );
+    }
+    expect(Array.from(found['crease-pattern'].markers.center)).toEqual(
+      floats([0.25, 0.5, 0.75, 0.25])
+    );
+    expect(Array.from(found.folded.markers.center)).toEqual(
+      floats([...onFolded(0.25, 0.5), ...onFolded(0.75, 0.25)])
+    );
+    // The markers say where: no dot.
+    expect(shown!.creasePattern).toBeNull();
+    // The paper passing through itself at a vertex: Edit's own mark for that, its ✕ in the refusal tone.
+    const through = finding({
+      id: 'SpatialClosure-2',
+      kind: 'SpatialClosure',
+      rule: 'SelfIntersection',
+      point: { x: 0.75, y: 0.75 },
+    });
+    const crossing = refused({
+      code: 'import_not_foldable_3d',
+      reason: 'local_crossing',
+      points: [[0.75, 0.75]],
+      findings: [through],
+    });
+    const passes = render(tool(crossing.findings, crossing.points)).diagnostics!;
+    expect(Array.from(passes.folded.markers.shape)).toEqual([MARKER_SHAPE.cross]);
+    expect(Array.from(passes.folded.markers.center)).toEqual(floats(onFolded(0.75, 0.75)));
+    // No order at these angles marks no vertex of its own: only what Edit marks beside it.
+    const order = refused({ code: 'import_3d_no_order', why: 'none' });
+    expect(render(tool(order.findings, order.points)).diagnostics).toBeNull();
+  });
+
   it('draws none for a refusal that marks no vertex, its point dotted; and keeps them between renders', () => {
     const dotted = render(tool([], [[0.25, 0.5]]));
     expect(dotted.diagnostics).toBeNull();

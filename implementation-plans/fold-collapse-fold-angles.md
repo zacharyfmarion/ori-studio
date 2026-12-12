@@ -288,6 +288,21 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     detents and wording but has no reach.
   - The row is disabled with Auxiliary in hand and when read-only.
   - Status "Folds in 3D.", plus the 3D refusal sentences.
+  - As built: the two rows share one builder (`foldAngleRow`: label, format,
+    exact entry, steps), the detents of a line's row with none blocked, and
+    the smallest turn (`FOLD_ANGLE_SMALLEST_TURN`), so the range is 1° to
+    180°. The row stays where it is with Auxiliary in hand, disabled; Insert's
+    held-still window shows it disabled too. The sentences: a vertex that does
+    not close is Edit's own sentence when one vertex is marked ("The creases
+    here do not close up: 30° off."), counted when several are; the paper
+    passing through itself, no shape paper can take, and no order found (or
+    too slow to find) are one sentence each.
+  - Edit's sentence for `Rigid` ("This vertex is rigid, so every crease here
+    must be flat") says more than is true at a Collapse's vertex, as the
+    engine's note above found: the book's top layer alone at 90° is marked
+    `Rigid`, and the paper there could still fold along the book's edge
+    alone. The window words around it: "The creases at the marked point
+    can’t fold part way."
 - **Crease pattern pane** (`useFoldCreaseCollapseMarks.ts`). Each set line short
   of flat carries `degrees`, so Edit's badge layer badges it as it does a 3D
   state's open folds.
@@ -308,6 +323,14 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   - Edit's 3D findings get Edit's shapes and sentences.
   - `import_not_foldable_3d` puts Edit's ✕ at its points.
   - `import_3d_no_order` is a sentence.
+  - As built: the gate's `reason` picks the sentence. `flat_foldability` is
+    the flat rules at a vertex whose folds are all flat, so it reads as a
+    flat Collapse's refusal does, by rule shape; Edit's findings or a closure
+    code read as a vertex that does not close; `local_crossing` as the paper
+    passing through itself; every other code as no shape paper can take.
+    Edit's 3D findings and the gate's points are drawn by the markers hook
+    unchanged, on both panes: Edit has no shape for a closure finding, so
+    each is its ✕, as is the paper passing through itself.
 - **Analytics** (`events.ts`, `trackFold.ts`): `open_creases` (D12).
 - **Strings**: new ones in all 8 locales.
 
@@ -371,9 +394,9 @@ Phase 2: web, on the crease pattern pane
 - [x] Engine calls copy `angle`
 - [x] Tool state: the angle in hand, reset on commit and clear
 - [x] Picks and lines carry the angle (D4)
-- [ ] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
+- [x] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
 - [ ] Badges on the crease pattern pane; path rule; index from a 3D preview
-- [ ] Markers for Edit's 3D findings and the gate's points
+- [x] Markers for Edit's 3D findings and the gate's points
 - [ ] Analytics `open_creases`; strings in 8 locales
 
 Phase 3: the folded pane in 3D

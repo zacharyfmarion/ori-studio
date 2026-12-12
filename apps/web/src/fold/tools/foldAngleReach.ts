@@ -36,8 +36,8 @@ export const FOLD_ANGLE_MAX = 180;
 /** Where a drag snaps, beside the touch angle. */
 export const FOLD_ANGLE_DETENTS: readonly number[] = [0, 45, 90, 135, 180];
 
-/** The smallest turn the row offers along a line: a turn of 0 folds nothing. */
-const SMALLEST_TURN = 1;
+/** The smallest turn the row offers along a line, and for a Collapse: a turn of 0 folds nothing. */
+export const FOLD_ANGLE_SMALLEST_TURN = 1;
 
 /** What the row can offer, in its degrees. */
 export interface FoldAngleReach {
@@ -79,7 +79,7 @@ function lineReach(reached: FoldReached, kind: FoldPlainOp['kind']): FoldAngleRe
   const limit = Math.min(FOLD_ANGLE_MAX, degrees(way.limit));
   const stop = way.stop ?? way.at_limit ?? null;
   return {
-    range: limit > 0 ? { from: Math.min(SMALLEST_TURN, limit), to: limit } : null,
+    range: limit > 0 ? { from: Math.min(FOLD_ANGLE_SMALLEST_TURN, limit), to: limit } : null,
     touch: stop ? Math.min(FOLD_ANGLE_MAX, degrees(stop.detent)) : null,
     standing: null,
     below: null,

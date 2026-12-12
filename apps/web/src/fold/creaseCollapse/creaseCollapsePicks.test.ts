@@ -648,6 +648,84 @@ describe('Collapse’s orders and refusals', () => {
     // The folds not known: no end is read as one.
     expect(collapseProblem(ends, newEnds).problem).toBe('vertex');
   });
+
+  it('mark what Edit’s 3D gate refuses: Edit’s 3D marks, then its ✕ at each point they do not cover', () => {
+    /** A vertex Edit's 3D check marks, as the bridge sends it. */
+    const closure = (rule: string, x: number, y: number, k = 1) => ({
+      id: `CheckCamv-${k}`,
+      kind: 'SpatialClosure',
+      severity: 'error',
+      point: { x, y },
+      rule,
+      residual_degrees: 30,
+    });
+    const notFoldable = (reason: string, points: [number, number][], findings?: unknown[]) =>
+      refused({
+        code: 'import_not_foldable_3d',
+        reason,
+        points,
+        ...(findings ? { findings } : {}),
+      });
+    // A vertex that does not close at its angles: Edit's mark covers the point the gate names.
+    const rigid = closure('Rigid', 0.5, 0.5);
+    expect(collapseProblem(notFoldable('vertex_closure', [[0.5, 0.5]], [rigid]))).toEqual({
+      problem: 'closure',
+      findings: [rigid],
+      points: [],
+    });
+    // Edit marks none: the gate's point is Edit's ✕.
+    expect(collapseProblem(notFoldable('vertex_closure', [[0.25, 0.5]]))).toEqual({
+      problem: 'closure',
+      findings: [
+        {
+          id: 'import_not_foldable_3d-1',
+          kind: 'import_not_foldable_3d',
+          severity: 'error',
+          point: { x: 0.25, y: 0.5 },
+        },
+      ],
+      points: [],
+    });
+    // By the flat rules, at a vertex whose folds are all flat: worded as a flat refusal.
+    expect(
+      collapseProblem(notFoldable('flat_foldability', [[0.5, 0.5]], [marks('Maekawa', 0.5, 0.5)]))
+        .problem
+    ).toBe('vertex');
+    // The paper through itself, and any other shape it cannot take: an ✕ at each point it names.
+    const crossing = collapseProblem(
+      notFoldable('local_crossing', [
+        [0.2, 0.2],
+        [0.8, 0.8],
+      ])
+    );
+    expect(crossing.problem).toBe('crossing');
+    expect(crossing.findings.map(({ point }) => point)).toEqual([
+      { x: 0.2, y: 0.2 },
+      { x: 0.8, y: 0.8 },
+    ]);
+    expect(collapseProblem(notFoldable('loop_not_closed', [])).problem).toBe('shape');
+    expect(collapseProblem(notFoldable('open_in_one_plane', [[0.5, 0.25]])).problem).toBe('shape');
+    // Edit marks the paper passing through itself at a vertex: its own sentence says so.
+    const through = closure('SelfIntersection', 0.5, 0.5);
+    expect(collapseProblem(notFoldable('local_crossing', [[0.5, 0.5]], [through]))).toEqual({
+      problem: 'closure',
+      findings: [through],
+      points: [],
+    });
+    // No layer order in 3D: a sentence, by why, with what Edit marks beside it.
+    expect(collapseProblem(refused({ code: 'import_3d_no_order', why: 'none' }))).toEqual({
+      problem: 'order-3d',
+      findings: [],
+      points: [],
+    });
+    expect(
+      collapseProblem(refused({ code: 'import_3d_no_order', why: 'refused', gate: 'faces_cross' }))
+        .problem
+    ).toBe('order-3d');
+    expect(
+      collapseProblem(refused({ code: 'import_3d_no_order', why: 'gave_up', findings: [rigid] }))
+    ).toEqual({ problem: 'order-3d-slow', findings: [rigid], points: [] });
+  });
 });
 
 describe('Collapse’s folds once it folds', () => {

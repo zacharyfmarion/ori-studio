@@ -181,6 +181,15 @@ function foldsMeeting(folds: readonly FoldCollapseStretch[], [x, y]: SheetPoint)
  * crease (`newEnds`, the folded new lines' ends as the request merged them).
  * A fold ending on another (a T) is a vertex like any other. With nothing of
  * Edit's, the engine's rule says which.
+ *
+ * Folded short of flat, Edit's 3D gate refuses
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D9, D10): Edit's 3D
+ * marks at the vertices the Collapse touches go with it, and each point the
+ * gate names that none covers — a vertex, or a face — is Edit's ✕. A vertex
+ * the gate refuses by the flat rules is worded as a flat refusal; one that
+ * does not close, or any Edit marks, as one that does not close up; the paper
+ * passing through itself, or any other shape it cannot take, by what it is.
+ * No layer order in 3D is a sentence, with what Edit marks beside it.
  */
 export function collapseProblem(
   refused: FoldEngineRefused,
@@ -194,6 +203,10 @@ export function collapseProblem(
     point?: unknown;
     points?: unknown;
     findings?: unknown;
+    /** The 3D gate's own code, refusing a Collapse folded short of flat (`import_not_foldable_3d`). */
+    reason?: unknown;
+    /** Why no layer order was found in 3D (`import_3d_no_order`). */
+    why?: unknown;
   };
   const point = (value: unknown): SheetPoint | null =>
     Array.isArray(value) &&
@@ -254,9 +267,27 @@ export function collapseProblem(
     }
     case 'import_ambiguous_overlap':
       return { problem: 'other', findings: marked(undefined), points: [] };
+    case 'import_not_foldable_3d': {
+      const findings = marked(undefined);
+      // A vertex whose folds are all flat, by the flat rules (D15 leaves out only those it does not touch).
+      if (body.reason === 'flat_foldability')
+        return { problem: ending(findings) ?? 'vertex', findings, points: [] };
+      const closure =
+        edits.length > 0 ||
+        body.reason === 'vertex_closure' ||
+        body.reason === 'vertex_indeterminate';
+      const problem = closure ? 'closure' : body.reason === 'local_crossing' ? 'crossing' : 'shape';
+      return { problem, findings, points: [] };
+    }
     // The layers decide: what Edit marks is drawn beside the dots.
     case 'import_no_order':
       return { problem: 'order', findings: edits, points: unmarked };
+    case 'import_3d_no_order':
+      return {
+        problem: body.why === 'gave_up' ? 'order-3d-slow' : 'order-3d',
+        findings: edits,
+        points: unmarked,
+      };
     // Neither is ever asked for by the tool, whose lines merge and re-letter one another.
     case 'collapse_new_line_on_line':
       return { problem: 'on-line', findings: edits, points: unmarked };
@@ -497,6 +528,7 @@ export function useFoldCreaseCollapseTool(
   }, [reviewing]);
 
   const setTo = useCallback((to: FoldCollapseTo) => foldTools().setCollapseTo(to), []);
+  const setAngle = useCallback((angle: number) => foldTools().setCollapseAngle(angle), []);
   const setMode = useCallback((mode: FoldCollapseMode) => foldTools().setCollapseMode(mode), []);
   const setThroughAll = useCallback(
     (throughAll: boolean) => foldTools().setCollapseThroughAll(throughAll),
@@ -571,6 +603,7 @@ export function useFoldCreaseCollapseTool(
     view: {
       mode: tools.collapseMode,
       to: tools.collapseTo,
+      angle: tools.collapseAngle,
       throughAll: tools.collapseThroughAll,
       creases: picks.length + lines.length,
       starting: start !== null,
@@ -579,9 +612,10 @@ export function useFoldCreaseCollapseTool(
       findings: refused?.findings ?? NO_FINDINGS,
       refusedLine: tools.collapseRefused,
       orders: live ? count : null,
+      spatial: live?.spatial !== undefined,
       pinning,
     },
-    verbs: { setTo, setMode, setThroughAll, setPinning },
+    verbs: { setTo, setAngle, setMode, setThroughAll, setPinning },
     step,
     resolution,
     orders: Math.max(1, count),

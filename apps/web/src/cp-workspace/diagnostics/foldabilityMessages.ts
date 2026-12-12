@@ -333,10 +333,14 @@ export function spatialRuleMessage(
   }
 }
 
-/** The sentence for a diagnostic entry, or `null` if it is not one of ours. */
+/**
+ * The sentence for a diagnostic entry, or `null` if it is not one of ours.
+ * It never reads the kernel's own `message`, so an entry without one — as
+ * Fold's Collapse receives Edit's across its bridge — is worded the same.
+ */
 export function foldabilityEntryMessage(
   t: TFunction,
-  entry: OristudioCpDiagnosticEntry
+  entry: Omit<OristudioCpDiagnosticEntry, 'message'>
 ): string | null {
   if (isSpatialRule(entry.rule)) return spatialRuleMessage(t, entry.rule, entry);
   if (!isRule(entry.rule) || !isColor(entry.violation_color)) return null;
