@@ -368,6 +368,12 @@ export function useDiagramSimulatedPose({
    * that answers at another count is dropped, the paper it read replaced.
    */
   const commitsRef = useRef(0);
+  /**
+   * Restores on their way — an undo's or Fold Again's — until each answers.
+   * A hand change the worker answers meanwhile was made on the paper they
+   * replace, so it commits nothing.
+   */
+  const restoringRef = useRef(0);
   /** The hands, once bound: what the frames, the follow and Fold Again tell them. */
   const handRef = useRef<DiagramSimulatedHand | null>(null);
   const lastPublishedRef = useRef(0);
@@ -572,7 +578,7 @@ export function useDiagramSimulatedPose({
     setFoldPercent,
     setCamera,
     reset,
-    restoreShape,
+    restoreShape: putBack,
     stillCapture,
     status: runtimeStatus,
     model: loaded,
@@ -581,6 +587,19 @@ export function useDiagramSimulatedPose({
     captureRef.current = stillCapture;
     readyRef.current = runtimeStatus === 'ready';
   }, [stillCapture, runtimeStatus]);
+
+  /** Put the paper back (the runtime's `restoreShape`), on its way until the worker answers: see {@link restoringRef}. */
+  const restoreShape = useCallback(
+    async (...args: Parameters<typeof putBack>) => {
+      restoringRef.current += 1;
+      try {
+        return await putBack(...args);
+      } finally {
+        restoringRef.current -= 1;
+      }
+    },
+    [putBack]
+  );
 
   /**
    * Set the solver going from where it is: the same fold target again, which
@@ -598,9 +617,11 @@ export function useDiagramSimulatedPose({
    * The hands changed the paper (`onHandChange`): commit it once it rests.
    * A later change before that rest replaces this wait. Held positions go
    * on, as Resume lets them, and a pin edit on settled paper, which the
-   * worker answers without moving it, is woken to find its rest.
+   * worker answers without moving it, is woken to find its rest. Nothing
+   * while a restore is on its way: the change was of the paper it replaces.
    */
   const commitAtRest = useCallback(() => {
+    if (restoringRef.current > 0) return;
     changed();
     setHandMoved(true);
     cancelCommit();

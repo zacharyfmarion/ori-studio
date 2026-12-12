@@ -777,6 +777,32 @@ describe('useDiagramSimulatedPose', () => {
       expect(props.onSave).not.toHaveBeenCalled();
     });
 
+    it('commits nothing of a hand change the worker answers while an undo puts the paper back', async () => {
+      const props = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      // Undo before the worker has answered the pin: its restore waits behind the pin set.
+      let answer: (restored: { pins: number[]; posed: boolean }) => void = () => {};
+      restoreShape.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      mount({ ...props, render: { foldPercent: 40, view: VIEW } });
+      expect(restoreShape).toHaveBeenLastCalledWith(40, null);
+      // The pin set answers first: a change to paper the undo replaces.
+      handChange();
+      await act(async () => answer({ pins: [], posed: false }));
+      expect(hands.adoptRestored).toHaveBeenLastCalledWith({ pins: [], posed: false });
+      await rest();
+      expect(stillCapture).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+      // The paper is the undone record's, ghost and all.
+      expect(seen.pose!.atStored).toBe(true);
+      // A change once it is back commits as ever.
+      hands.pinned = [5];
+      handChange();
+      await rest();
+      expect(props.onSave).toHaveBeenCalledOnce();
+    });
+
     it('never captures with a pull in the hand: a rest under it commits once the pull ends', async () => {
       const { onSave } = mount();
       await act(async () => {});
