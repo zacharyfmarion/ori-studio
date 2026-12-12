@@ -2,6 +2,7 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldCollapseFinding } from '../engine/foldEngineIoWire';
 import type { FoldScene } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { createFoldTools, type FoldToolState } from '../tools/foldToolState';
@@ -50,22 +51,35 @@ const pick: FoldCollapsePick = {
   was: 'open',
   letter: 'valley',
 };
+/** The vertex Edit's foldability check marks, as the bridge sends it: without its sentence. */
+const marksMaekawa = {
+  id: 'CheckCamv-1',
+  kind: 'CheckCamv',
+  severity: 'error',
+  point: { x: 0.5, y: 0.5 },
+  rule: 'Maekawa',
+  violation_color: 'Equal',
+};
 const notFlat = {
   status: 'refused',
-  refusal: { code: 'collapse_not_flat_at_vertex', point: [0.5, 0.5] },
+  refusal: { code: 'collapse_not_flat_at_vertices', findings: [marksMaekawa] },
 };
 const session = {
   cursor: { state: { generation: 1, id: 1 } },
   withState: vi.fn(() => Promise.resolve({ status: 'answered', value: notFlat })),
 } as unknown as FoldSessionSurface;
 
-const renders: { marks: FoldCreaseCollapseMarks; marked: readonly SheetPoint[] }[] = [];
+const renders: {
+  marks: FoldCreaseCollapseMarks;
+  findings: readonly FoldCollapseFinding[];
+  marked: readonly SheetPoint[];
+}[] = [];
 
 function Probe({ tools }: { tools: FoldToolState }) {
   const collapse = useFoldCreaseCollapseTool(session, tools, scene);
   const marks = useFoldCreaseCollapseMarks(collapse, scene, null);
   useEffect(() => {
-    renders.push({ marks, marked: collapse?.marked ?? [] });
+    renders.push({ marks, findings: collapse?.findings ?? [], marked: collapse?.marked ?? [] });
   });
   return null;
 }
@@ -106,7 +120,10 @@ describe('useFoldCreaseCollapseTool', () => {
     await act(() => vi.advanceTimersByTimeAsync(CREASE_COLLAPSE_DELAY_MS));
     render();
     const [before, after] = renders.slice(-2);
-    expect(after!.marked).toEqual([[0.5, 0.5]]);
+    // The vertex as Edit's check marks it, and no dot beside it.
+    expect(after!.findings).toEqual([marksMaekawa]);
+    expect(after!.findings).toBe(before!.findings);
+    expect(after!.marked).toEqual([]);
     expect(after!.marked).toBe(before!.marked);
     expect(after!.marks).toBe(before!.marks);
   });

@@ -501,6 +501,11 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     () => overlayFor('crease-pattern', foldedEcho, foldedRetaken),
     [overlayFor, foldedEcho, foldedRetaken]
   );
+  // The vertices where Collapse's creases do not fold, as Edit's canvas marks them; on the folded pane, hidden
+  // with its overlays.
+  const foldedDiagnostics =
+    turning3d || posed.posed || resolvingOrder ? null : collapseMarks.diagnostics?.folded;
+  const creaseDiagnostics = collapseMarks.diagnostics?.['crease-pattern'];
 
   // --- The letters the step's sentence names its references by, on the folded pane.
   const letters = useFoldStepLetters(session, toolView, preview, picking, foldedMap);
@@ -653,6 +658,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               }
               hitTest={(at, radii) => (posed.posed ? null : verbs.hitTest('folded', at, radii))}
               overlay={resolvingOrder ? () => NO_PANE_OVERLAY : foldedOverlay}
+              diagnosticMarkers={foldedDiagnostics?.markers ?? null}
+              diagnosticWedges={foldedDiagnostics?.wedges ?? null}
               onHover={onFoldedHover}
               onZoomPercentChange={setZoomPercent}
               onActivate={placed.settle}
@@ -737,6 +744,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               keepInViewKey={paint.creasePattern.keepInView}
               hitTest={(at, radii) => verbs.hitTest('crease-pattern', at, radii)}
               overlay={creaseOverlay}
+              diagnosticMarkers={creaseDiagnostics?.markers ?? null}
+              diagnosticWedges={creaseDiagnostics?.wedges ?? null}
               onHover={onCreaseHover}
               onZoomPercentChange={showFolded ? undefined : setZoomPercent}
               ariaLabel={t(

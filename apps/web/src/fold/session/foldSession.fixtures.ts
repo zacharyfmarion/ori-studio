@@ -151,6 +151,20 @@ function refusalBody(code: FoldRefusalCode): FoldRefusalBody {
       return { code, list: 'newCreases', index: 0, point: [0.5, 0.5] };
     case 'collapse_not_flat_at_vertex':
       return { code, rule: 'maekawa', point: [0.5, 0.5] };
+    case 'collapse_not_flat_at_vertices':
+      return {
+        code,
+        findings: [
+          {
+            id: 'CheckCamv-1',
+            kind: 'CheckCamv',
+            severity: 'error',
+            point: { x: 0.5, y: 0.5 },
+            rule: 'Maekawa',
+            violation_color: 'Equal',
+          },
+        ],
+      };
     default:
       return { code };
   }

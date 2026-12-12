@@ -364,6 +364,8 @@
       "newTip": "Neue Faltlinie",
       "noOrder": "Keine Lagenreihenfolge passt zu diesen Faltarten.",
       "notFlat": "Die Falzlinien am markierten Punkt lassen sich mit diesen Faltarten nicht flach falten.",
+      "notFlatAt_one": "Die Falzlinien am markierten Punkt lassen sich mit diesen Faltarten nicht flach falten.",
+      "notFlatAt_other": "Die Falzlinien an den {{count}} markierten Punkten lassen sich mit diesen Faltarten nicht flach falten.",
       "notFlatTitle": "Diese Falzlinien falten nicht flach",
       "onLine": "Eine neue Falzlinie, die dieses Zusammenfalten hinzufügt, verläuft auf einer Falzlinie oder der Papierkante.",
       "onLineTitle": "Eine neue Falzlinie verläuft auf einer vorhandenen Linie",

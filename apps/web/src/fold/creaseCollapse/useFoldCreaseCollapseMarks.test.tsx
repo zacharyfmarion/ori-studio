@@ -1,10 +1,20 @@
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Rgba } from '../../cp-workspace/renderer/types';
+import {
+  buildCpDiagnosticMarkers,
+  buildCpDiagnosticWedges,
+} from '../../cp-workspace/diagnostics/geometry';
+import { MARKER_SHAPE, type Rgba } from '../../cp-workspace/renderer/types';
+import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
+import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldPickedDot, type FoldOverlayStroke } from '../canvas/foldPaneOverlays';
+import { sheetToScene } from '../canvas/foldPicking';
 import type { FoldCanvasInks } from '../canvas/useFoldCanvasInks';
+import type { SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldCollapseFinding } from '../engine/foldEngineIoWire';
+import type { FoldEngineRefused } from '../engine/foldEngineWire';
 import {
   FOLD_INSTRUCTION_WIDTH_MUL,
   foldFoldedInstructionWidthMul,
@@ -20,7 +30,7 @@ import {
   useFoldCreaseCollapseMarks,
   type FoldCreaseCollapseMarks,
 } from './useFoldCreaseCollapseMarks';
-import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
+import { collapseProblem, type FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,6 +40,16 @@ const OPEN: Rgba = [0, 1, 1, 1];
 const DANGER: Rgba = [1, 0.5, 0, 1];
 const INK: Rgba = [0.5, 0.5, 0.5, 1];
 const FACE_PICK: Rgba = [0.65, 0.55, 0.98, 1];
+/** Edit's marker tones, each its own. */
+const TONES: FoldCanvasInks['diagnostics'] = {
+  danger: [0.9, 0.1, 0.2, 1],
+  warning: [0.9, 0.6, 0.1, 1],
+  mountain: [1, 0.25, 0.25, 1],
+  valley: [0.25, 0.5, 1, 1],
+  neutral: [0.5, 0.5, 0.55, 1],
+  unknown: [1, 0, 0.5, 1],
+  info: [0.5, 0.7, 0.9, 1],
+};
 const inks: FoldCanvasInks = {
   accent: INK,
   danger: DANGER,
@@ -37,6 +57,7 @@ const inks: FoldCanvasInks = {
   overlay: { accent: INK, mark: INK, outline: INK, selection: INK },
   ground: 'black',
   creases: { mountain: MOUNTAIN, valley: VALLEY, open: OPEN },
+  diagnostics: TONES,
 };
 
 /** The folded pane's picture of one image, on its own row so a stroke says which it is. */
@@ -159,7 +180,7 @@ describe('Collapse’s marks', () => {
     expect(thick).toBeCloseTo(2 * thin);
   });
 
-  it('draws the crease pattern by its letter from the front, and marks where it does not fold', () => {
+  it('draws the crease pattern by its letter from the front, and dots a point a refusal names', () => {
     const found = drawn(1);
     expect(found.pending!.creasePattern).toEqual([
       { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 0.5 }, letter: 'valley' },
@@ -412,5 +433,159 @@ describe('Collapse’s marks for the paper held still', () => {
     const after = render(collapse);
     expect(after).toBe(before);
     expect(after.regions).toBe(before.regions);
+  });
+});
+
+describe('Collapse’s marks where Edit’s foldability check marks vertices', () => {
+  const book = bookScene();
+  const finding = (over: Partial<FoldCollapseFinding>): FoldCollapseFinding => ({
+    id: 'CheckCamv-1',
+    kind: 'CheckCamv',
+    severity: 'error',
+    ...over,
+  });
+  const ray = (a: Point, b: Point): OristudioCpLineSegment => ({
+    a,
+    b,
+    color: 'Red1',
+    active: 'ACTIVE_NONE_0',
+    selected: 0,
+    customized: 0,
+    customized_color: { red: 0, green: 0, blue: 0 },
+  });
+  // On the left half, which the book leaves where it lies, and on the right half, folded over it.
+  const triangle = finding({
+    rule: 'NumberOfFolds',
+    violation_color: 'NotEnoughValley',
+    point: { x: 0.25, y: 0.5 },
+  });
+  const square = finding({
+    id: 'CheckCamv-2',
+    rule: 'Maekawa',
+    violation_color: 'Equal',
+    point: { x: 0.75, y: 0.25 },
+  });
+  const blb = finding({
+    id: 'CheckCamv-3',
+    rule: 'BigLittleBig',
+    violation_color: 'Correct',
+    point: { x: 0.75, y: 0.75 },
+    big_little_big: [
+      { segment: ray({ x: 0.75, y: 0.75 }, { x: 1, y: 0.75 }), violating: true },
+      { segment: ray({ x: 0.75, y: 0.75 }, { x: 0.75, y: 1 }), violating: false },
+    ],
+  });
+  const tool = (findings: readonly FoldCollapseFinding[], marked: SheetPoint[] = []) =>
+    ({
+      picks: [],
+      lines: [],
+      index: collapsePieceIndex(book, book),
+      findings,
+      marked,
+      mode: 'existing',
+      to: 'valley',
+      throughAll: false,
+      start: null,
+      held: null,
+      pinning: false,
+      view: { status: 'refused' },
+    }) as unknown as FoldCreaseCollapseTool;
+
+  let shown: FoldCreaseCollapseMarks | null = null;
+  function Drawn({ collapse }: { collapse: FoldCreaseCollapseTool }) {
+    const found = useFoldCreaseCollapseMarks(collapse, book, inks);
+    useEffect(() => {
+      shown = found;
+    });
+    return null;
+  }
+  const render = (collapse: FoldCreaseCollapseTool) => {
+    act(() => root.render(<Drawn collapse={collapse} />));
+    return shown!;
+  };
+  const floats = (values: readonly number[]) => Array.from(Float32Array.from(values));
+  const onFolded = (x: number, y: number) => {
+    const at = sheetToScene(book, [x, y])!;
+    return [at.x, at.y];
+  };
+
+  beforeEach(() => {
+    shown = null;
+    root = createRoot(document.createElement('div'));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+  });
+
+  it('draws them on the crease pattern as Edit’s canvas does, wedges and all, and dots none of them', () => {
+    const found = render(tool([triangle, square, blb]));
+    const { markers, wedges } = found.diagnostics!['crease-pattern'];
+    // Edit's own geometry for the same entries, in its tones: the big-little-big vertex is its wedges.
+    expect(markers).toEqual(buildCpDiagnosticMarkers([triangle, square, blb], TONES));
+    expect(Array.from(markers.shape)).toEqual([MARKER_SHAPE.triangle, MARKER_SHAPE.square]);
+    expect(Array.from(markers.center)).toEqual(floats([0.25, 0.5, 0.75, 0.25]));
+    expect(wedges).toEqual(buildCpDiagnosticWedges([blb], TONES));
+    expect(wedges!.count).toBe(2);
+    // The markers say where: no dot on either pane.
+    expect(found.creasePattern).toBeNull();
+    expect(found.folded).toBeNull();
+  });
+
+  it('draws the same markers on the folded pane where the paper shown has each vertex, without wedges', () => {
+    const found = render(tool([triangle, square, blb]));
+    const creasePattern = found.diagnostics!['crease-pattern'].markers;
+    const { markers, wedges } = found.diagnostics!.folded;
+    expect(wedges).toBeNull();
+    // A big-little-big vertex with no wedges to fan is Edit's pentagon.
+    expect(Array.from(markers.shape)).toEqual([
+      MARKER_SHAPE.triangle,
+      MARKER_SHAPE.square,
+      MARKER_SHAPE.pentagon,
+    ]);
+    expect(Array.from(markers.center)).toEqual(
+      floats([...onFolded(0.25, 0.5), ...onFolded(0.75, 0.25), ...onFolded(0.75, 0.75)])
+    );
+    // The right half lies over the left: its vertices are not where the sheet has them.
+    expect(onFolded(0.75, 0.25)).toEqual([0.25, 0.25]);
+    // Each in the crease pattern's tone: the triangle's a valley too few, the square's neutral.
+    expect(Array.from(markers.stroke.slice(0, 8))).toEqual(
+      Array.from(creasePattern.stroke.slice(0, 8))
+    );
+    expect(Array.from(markers.stroke.slice(0, 3))).toEqual(floats(TONES.valley.slice(0, 3)));
+    expect(Array.from(markers.stroke.slice(4, 7))).toEqual(floats(TONES.neutral.slice(0, 3)));
+  });
+
+  it('marks a refusal Edit’s check does not cover by its rule’s shape, or Edit’s ✕, in the refusal tone', () => {
+    const refused = (refusal: Record<string, unknown>) =>
+      collapseProblem({ status: 'refused', refusal } as unknown as FoldEngineRefused);
+    // The import's: no rule, so Edit's mark for an entry it has no shape for.
+    const overlap = refused({ code: 'import_ambiguous_overlap', points: [[0.25, 0.5]] });
+    const crossed = render(tool(overlap.findings, overlap.points)).diagnostics!;
+    expect(Array.from(crossed['crease-pattern'].markers.shape)).toEqual([MARKER_SHAPE.cross]);
+    expect(Array.from(crossed.folded.markers.shape)).toEqual([MARKER_SHAPE.cross]);
+    expect(Array.from(crossed['crease-pattern'].markers.stroke.slice(0, 3))).toEqual(
+      floats(TONES.danger.slice(0, 3))
+    );
+    expect(shown!.creasePattern).toBeNull();
+    // Core's own vertex refusal: its rule's shape.
+    const shapes = (rule: string) => {
+      const core = refused({ code: 'collapse_not_flat_at_vertex', rule, point: [0.25, 0.5] });
+      return Array.from(render(tool(core.findings)).diagnostics!.folded.markers.shape);
+    };
+    expect(shapes('ends')).toEqual([MARKER_SHAPE.triangle]);
+    expect(shapes('maekawa')).toEqual([MARKER_SHAPE.square]);
+    expect(shapes('kawasaki')).toEqual([MARKER_SHAPE.disc]);
+  });
+
+  it('draws none for a refusal that marks no vertex, its point dotted; and keeps them between renders', () => {
+    const dotted = render(tool([], [[0.25, 0.5]]));
+    expect(dotted.diagnostics).toBeNull();
+    expect(dotted.creasePattern!.dots).toEqual([
+      expect.objectContaining({ at: { x: 0.25, y: 0.5 }, fill: DANGER }),
+    ]);
+    const collapse = tool([triangle]);
+    const before = render(collapse);
+    expect(render(collapse).diagnostics).toBe(before.diagnostics);
   });
 });

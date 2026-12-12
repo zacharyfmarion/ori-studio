@@ -40,6 +40,7 @@ const EMPTY: FoldCreaseCollapseWindowView = {
   starting: false,
   status: 'empty',
   problem: null,
+  findings: [],
   refusedLine: null,
   orders: null,
   pinning: false,
@@ -210,6 +211,44 @@ describe('the Collapse tool’s window', () => {
     );
     expect(words('twice')).toBe('Two new creases overlap here.');
     expect(words('other')).toBe('These creases can’t collapse as set.');
+  });
+
+  it('counts the vertices marked, beside one glyph of each shape and tone they are marked with', () => {
+    const finding = (id: string, rule: string, violation_color: string) => ({
+      id,
+      kind: 'CheckCamv',
+      severity: 'error',
+      point: { x: 0.5, y: 0.5 },
+      rule,
+      violation_color,
+    });
+    const findings = [
+      finding('CheckCamv-1', 'NumberOfFolds', 'NotEnoughValley'),
+      finding('CheckCamv-2', 'Maekawa', 'Equal'),
+      finding('CheckCamv-3', 'NumberOfFolds', 'NotEnoughValley'),
+      finding('CheckCamv-4', 'NumberOfFolds', 'NotEnoughMountain'),
+    ];
+    const refused = (over: Partial<FoldCreaseCollapseWindowView>) =>
+      status({ creases: 2, status: 'refused', problem: 'vertex', findings, ...over });
+    expect(refused({})).toMatchObject({
+      status: 'The creases at the 4 marked points can’t fold flat with these letters.',
+      refused: true,
+    });
+    // As they first appear: a triangle for a valley missing, the square, a triangle for a mountain missing.
+    expect(refused({})?.glyphs.map((glyph) => glyph.id)).toEqual([
+      'CheckCamv-1',
+      'CheckCamv-2',
+      'CheckCamv-4',
+    ]);
+    // One vertex: the sentence it always was.
+    expect(refused({ findings: findings.slice(0, 1) })).toMatchObject({
+      status: 'The creases at the marked point can’t fold flat with these letters.',
+      glyphs: [findings[0]],
+    });
+    // Beside no other words: a crease ending inside the paper, or a line drawn that added nothing.
+    expect(refused({ problem: 'new-ends' })?.glyphs).toEqual([]);
+    expect(refused({ mode: 'new', refusedLine: 'creases-nothing' })?.glyphs).toEqual([]);
+    expect(status({ creases: 2, status: 'working', findings })?.glyphs).toEqual([]);
   });
 
   it('says why a line drawn added nothing, over whatever the creases set do', () => {

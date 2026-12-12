@@ -355,6 +355,7 @@
       "newTip": "新折痕",
       "noOrder": "没有符合这些类型的层叠顺序。",
       "notFlat": "标记点处的折痕按这些类型无法折平。",
+      "notFlatAt_other": "{{count}} 个标记点处的折痕按这些类型无法折平。",
       "notFlatTitle": "这些折痕无法折平",
       "onLine": "此次收拢添加的一条新折痕与已有折痕或纸边重合。",
       "onLineTitle": "新折痕与已有的线重合",
