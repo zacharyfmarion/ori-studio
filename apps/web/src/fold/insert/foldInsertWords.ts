@@ -372,9 +372,13 @@ function brokenSentence(t: TFunction, subject: FoldInsertSubject, step: number):
         { step }
       );
     case 'fold':
-      return t('tools:fold.insert.brokenStepFold', 'Step {{step}} no longer folds with this fold.', {
-        step,
-      });
+      return t(
+        'tools:fold.insert.brokenStepFold',
+        'Step {{step}} no longer folds with this fold.',
+        {
+          step,
+        }
+      );
     case 'step':
       return t(
         'tools:fold.insert.brokenStepOther',

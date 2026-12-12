@@ -407,12 +407,7 @@ describe('insertFoldStep', () => {
   });
 
   it('puts a fold in as it puts a precrease in (D8)', () => {
-    const fold = insertFoldStep(
-      forked(),
-      draft('a', 'b', { op: valleyAt(0.6) }),
-      NONE,
-      () => 'x'
-    )!;
+    const fold = insertFoldStep(forked(), draft('a', 'b', { op: valleyAt(0.6) }), NONE, () => 'x')!;
     expect(fold.document.steps[1]).toEqual({
       id: 'x',
       parent: 'a',
@@ -498,9 +493,9 @@ describe('insertFoldStep', () => {
       () => 'x'
     )!;
     // C goes with D and U, as Delete step takes them; B, re-pinned, folds from X.
-    expect(ids(inserted.document.steps)).toEqual(ids(deleteFoldStep(original, 'c').steps).flatMap(
-      (id) => (id === 'b' ? ['x', 'b'] : [id])
-    ));
+    expect(ids(inserted.document.steps)).toEqual(
+      ids(deleteFoldStep(original, 'c').steps).flatMap((id) => (id === 'b' ? ['x', 'b'] : [id]))
+    );
     expect(ids(inserted.document.steps)).toEqual(['a', 'x', 'b', 's', 't', 'o']);
     expect(inserted.document.steps[2]).toEqual({
       id: 'b',

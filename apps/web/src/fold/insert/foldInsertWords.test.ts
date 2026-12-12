@@ -264,7 +264,9 @@ describe('the words of a failed insert (D8, D9)', () => {
       'Steps on another branch are deleted too.',
       'Undo brings them back.',
     ]);
-    expect(deletes({ branches: 3, count: 5 })[1]).toBe('Steps on 3 other branches are deleted too.');
+    expect(deletes({ branches: 3, count: 5 })[1]).toBe(
+      'Steps on 3 other branches are deleted too.'
+    );
     // Nothing on the path goes: only a branch's steps.
     expect(deletes({ numbers: [], onPath: false, branches: 1, count: 1 })).toEqual([
       'Insert anyway deletes steps on another branch.',
@@ -291,7 +293,9 @@ describe('the words of a failed insert (D8, D9)', () => {
     expect(last([4, 5], 'creases')).toBe(
       'Insert anyway deletes steps 4–5 and makes these creases the last step.'
     );
-    expect(last([4], 'step')).toBe('Insert anyway deletes step 4 and makes this step the last one.');
+    expect(last([4], 'step')).toBe(
+      'Insert anyway deletes step 4 and makes this step the last one.'
+    );
     expect(last([], 'crease')).toBe(
       'Insert anyway deletes the later steps and makes this crease the last step.'
     );

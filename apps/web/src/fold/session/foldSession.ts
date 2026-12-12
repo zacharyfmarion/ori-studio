@@ -1888,8 +1888,10 @@ export function createFoldSession({
       return { status: 'blocked', code: next.code };
     }
     // Refused, the walk let go of every state it landed: none of them is shown any more.
-    const nodes: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> =
-      result.status === 'done' ? result.nodes : new Map();
+    const nodes: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> = result.status ===
+    'done'
+      ? result.nodes
+      : new Map();
     const owned: readonly FoldEngineStateHandle[] = result.status === 'done' ? result.owned : [];
     if (next.next === 'fail') {
       // Insert anyway deletes steps — the first that no longer folds and what follows it, or

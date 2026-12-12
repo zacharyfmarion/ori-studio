@@ -242,7 +242,8 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
       });
       const outcome = await replayedAfter(session, () => session.insertStep(x.op, x.choices));
       watch();
-      if (outcome.status !== 'inserted' || !outcome.report) throw new Error(JSON.stringify(outcome));
+      if (outcome.status !== 'inserted' || !outcome.report)
+        throw new Error(JSON.stringify(outcome));
       expect(reviewed, 'asked about what it changes').toBe(foldInsertNeedsReview(outcome.report));
       expect(confirmed).toBe(reviewed);
       expect(store().foldHistory.past.at(-1)?.label).toBe('Insert step');

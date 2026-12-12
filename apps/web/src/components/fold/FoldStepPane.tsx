@@ -278,7 +278,13 @@ function SpreadSection({ spread }: { spread: FoldStepSpreadControls }) {
 }
 
 /** What stands in the way of reading or folding from the step, worst first. */
-function StatusNotices({ step, fixes }: { step: FoldStepPaneStep; fixes: readonly NoticeAction[] }) {
+function StatusNotices({
+  step,
+  fixes,
+}: {
+  step: FoldStepPaneStep;
+  fixes: readonly NoticeAction[];
+}) {
   const { t } = useTranslation();
   const status = (() => {
     switch (step.status) {

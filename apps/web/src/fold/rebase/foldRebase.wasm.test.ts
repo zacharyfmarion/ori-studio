@@ -159,7 +159,12 @@ async function insert(
     current: () => true,
   });
   if (result.status !== 'done') throw new Error(`the walk ended ${JSON.stringify(result)}`);
-  const kept = insertFoldStep(document, result.draft, { repins: result.repins, deletes: [] }, () => X);
+  const kept = insertFoldStep(
+    document,
+    result.draft,
+    { repins: result.repins, deletes: [] },
+    () => X
+  );
   if (!kept) throw new Error('the write was refused');
   const later = { repins: result.repins, deletes: result.deletes };
   const accepted = insertFoldStep(document, result.draft, later, () => X);

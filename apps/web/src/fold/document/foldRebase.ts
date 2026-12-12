@@ -355,7 +355,12 @@ function startInsert<S>(
     expect: inserted.fingerprint,
   };
   // Null only when the file would not keep X as it folds, or its id is taken.
-  const working = insertFoldStep(document, draft, { repins: new Map(), deletes: [] }, () => inserted.id);
+  const working = insertFoldStep(
+    document,
+    draft,
+    { repins: new Map(), deletes: [] },
+    () => inserted.id
+  );
   if (!working) return { code: 'insert_not_insertable' };
   return {
     draft,

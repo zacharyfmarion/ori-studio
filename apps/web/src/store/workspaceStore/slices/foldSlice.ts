@@ -179,7 +179,8 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       // The steps it deletes go as Delete step takes them, in the same undo step (D9).
       const next = commitShown(
         'Insert step',
-        (document) => foldEdits.insertFoldStep(document, draft, later, () => id)?.document ?? document
+        (document) =>
+          foldEdits.insertFoldStep(document, draft, later, () => id)?.document ?? document
       );
       const after = get().foldReader;
       if (!next?.[0] || !after) return null;
