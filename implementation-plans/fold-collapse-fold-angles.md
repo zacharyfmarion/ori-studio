@@ -457,10 +457,21 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   with no pin it runs Edit's gate twice, imports and completes the flat twin
   before it knows whether the 3D state stacks any pair, tries up to 16
   carried orders, and may search for up to 10 s, with no cancel ticket, so
-  stale work holds the worker. Unmeasured: time it on a large design in the
-  browser. If it is slow, skip the twin when nothing stacks, give a preview's
-  open a shorter search budget, or give it a cancel ticket as pleat and
-  placement searches have.
+  stale work holds the worker. Measured once in the browser: the Crane
+  example's Pattern 21 (74 creases, imported flat), a new crease through all
+  layers at 90° (36 creases set), answered "Folds in 3D." 321 ms after the
+  click, its order carried with no search. A design whose flat twin offers no
+  order would search; if that proves slow, skip the twin when nothing stacks,
+  give a preview's open a shorter search budget, or give it a cancel ticket
+  as pleat and placement searches have.
+- **The window's height.** The Fold angle row adds 42 px to Collapse's
+  window. In New mode the window reaches its height cap in a viewport under
+  about 880 px tall, and the status line's words go under the docked
+  Cancel/Collapse row: hidden at 820 px, 5 px of them at 860 px, all shown
+  from 880 px. On the markers build they show at 820 px. Moving the status
+  into the dock only moves what hides (the rows above it would), so a fix is
+  in the window's room — its height cap, or what it scrolls away first — not
+  in where Collapse's rows sit.
 
 ## Affected Areas
 
@@ -549,7 +560,7 @@ Validation
     change: the 96 saved Collapses it asked again at 90° all differ (the 9
     that only open do not, as they should not), and so do all 410 steps of
     20 files replayed under a deliberately changed digest.
-- [ ] Browser, light and dark (the lead's: no agent here drives the browser):
+- [x] Browser, light and dark (the lead's: no agent here drives the browser):
   - a second click on a Collapse previewed in 3D keeps the 3D picture up,
     no flash to the flat step and no refit, until the next one lands;
   - a hinge at 90°: lands 3D, the held face stays on the table, badges show;
@@ -557,3 +568,17 @@ Validation
   - commit, then reload: it replays;
   - Undo works;
   - Escape resets the angle
+  - as run, on this branch's dev server at 1280 × 820: the book's crease set
+    to 90° lands 3D with the held face on the table and a 90° badge; set to
+    mountain and back to valley, the panes' DOM never left 3D, the view cube
+    stayed and the zoom stayed at 29% (13 mutation batches watched; the badge
+    changed in 66 ms); the pin, armed and clicked on the crease pattern and
+    then on the standing half of the 3D model, moved the held face each
+    time, lit in the face-pick ink; the top layer alone at 90° put Edit's ✕
+    at the vertex on both panes and disabled Collapse; Enter committed the
+    step (`"angle":90` in the saved op), and the project saved to text,
+    reloaded and reopened replayed it in 3D; Cmd+Z undid a pick and then the
+    committed step, Cmd+Shift+Z brought it back in 3D; Escape let the creases
+    go and put the angle back to 180°; no console errors. Light and dark
+    captured headless for the hinge, through all layers, the refusal and the
+    pin. Found: the window's height (see Later).
