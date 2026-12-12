@@ -92,9 +92,9 @@ None of the seams is large:
   feature). So the check runs at the kernel boundary, called from the wasm's
   `open_collapse`. Core's `check_vertices` stays for replay and for builds
   without the kernel.
-  - Two vertex checks then exist. In the browser Edit's runs first, so it is
-    the one the user sees, and core's speaks only if Edit's passes something
-    it refuses.
+  - Two vertex checks then exist. Core's and the import decide whether a
+    Collapse opens; Edit's says where it can't fold, beside their refusal
+    (D1, settled by Phase 0).
   - Removing the duplicate would make the engine depend on the kernel. That
     is the one real architecture change, and not worth it here.
 - **Edit's HUD list reads Edit's store directly and takes no props**
@@ -125,23 +125,38 @@ None of the seams is large:
     face graph, so it crosses the parent's creases with no vertex there
     (found in the build);
   - then `check_camv_diagnostics`, with each point and big-little-big segment
-    mapped back to the sheet by `KernelFrame::to_sheet`.
-- **`oristudio-fold-wasm` `open_collapse`**: after the derive, when there are
-  findings, refuse with a new `IoRefusal` variant in `io/wire.rs`:
-  `collapse_not_flat_at_vertices { findings }`. Core then never names a
-  kernel type. Otherwise it runs as today.
+    mapped back to the sheet by `KernelFrame::to_sheet`;
+  - kept only at the vertices the Collapse touches (D2): a point on a piece
+    of the parent's creases whose kind it changes, a crease mark it folds or
+    a new fold (`CollapseDerived::touches`). Edit still checks the whole
+    pattern, so each finding keeps the id Edit gives it.
+- **`oristudio-fold-wasm` `open_collapse`**: after the derive, run the
+  engine's own check and the import as before. If either refuses, Edit's
+  findings are read and go with its refusal (D1): `IoRefusal::Marked
+  { refusal, findings }` in `io/wire.rs`, which crosses as the refusal it
+  carries, under its code, with `findings` beside its fields. Core then never
+  names a kernel type. A Collapse that opens never runs Edit's check.
 
 ### Web
 
-- **Wire (`foldEngineIoWire.ts`).** Add the new refusal code. Its `findings`
-  are `OristudioCpDiagnosticEntry` as they are, less `message`: a refusal
-  crosses without its sentences (found in the build).
+- **Wire (`foldEngineIoWire.ts`).** `findings` beside a refusal that comes
+  after the derive: core's `collapse_not_flat_at_vertex`, typed, and the
+  import's, which carry their other fields untyped. No new code (D1). The
+  findings are `OristudioCpDiagnosticEntry` as they are, less `message`: a
+  refusal crosses without its sentences (found in the build).
   - Edit's diagnostics modules (`severity.ts`, `geometry.ts`,
     `CpDiagnosticGlyph`) take an entry without its `message` too
     (`CpDiagnosticFinding`): a type-only widening, since none of them reads
     the sentence (found in the build).
-- **`useFoldCreaseCollapseTool`.** `collapseProblem` reads the findings.
-  `marked` stays for the other refusals.
+- **`useFoldCreaseCollapseTool`.** `collapseProblem` reads the findings
+  beside any refusal. A point the refusal names that no finding covers is
+  marked after them by D4's rules. `marked` stays for the other refusals.
+  - The window's words follow the refusal: a vertex for core's and the
+    import's "not flat-foldable" (read by the findings, see below); "No layer
+    order fits" for `import_no_order`, with the findings drawn beside its
+    dots (found in the fix: a big-little-big vertex on the paper's edge,
+    which core does not check, reaches the import, whose layer order
+    refuses it).
 - **`useFoldCreaseCollapseMarks`.** Build marker geometry for each pane with
   `buildCpDiagnosticMarkers`, `buildCpDiagnosticWedges` and
   `resolveCpDiagnosticToneColors`, keyed by theme.
@@ -168,23 +183,35 @@ None of the seams is large:
     line's end too, and Check4 marks it the same way. Read by the end alone,
     the window would say a crease ends inside the paper where three folds
     meet. A T is counted as a vertex like any other.
+  - With no findings beside it, core's rule says which (its `ends` is a fold
+    ending alone).
+  - Left as it is (found in the fix): a vertex the Collapse touches on an
+    imported design whose coordinates are a hair off is marked too, so a new
+    crease ending inside the paper there reads as the counted sentence
+    rather than "A new crease ends inside the paper here."
 - **Module placement.** Fold already imports `PaperPane` from
   `cp-workspace/surface/`, and the diagnostics' pure modules come the same
   way. Moving them to a shared home is optional, and a change of its own.
 - **Analytics.** None new: this changes feedback inside an existing tool.
 
-### Decisions (recommended)
+### Decisions (recommended; D1 and D2 settled by Phase 0)
 
-- **D1, gate.** A finding refuses the Collapse, and the refusal carries every
-  finding.
-  - Each finding is a vertex that can't fold flat, and the import would
-    refuse anyway, later and less precisely.
-  - Phase 0 checks this is safe. If Edit's check marks a state that already
-    landed, findings mark without refusing, and the import decides.
-- **D2, scope.** Check the whole pattern, as Edit does.
-  - The parent folded flat, so only vertices this Collapse touches can give
-    new findings. Phase 0 confirms that landed states raise none.
-  - If some do, mark only the vertices this Collapse touches.
+- **D1, gate: findings mark without refusing, and the import decides.**
+  - The plan's first choice was that a finding refuses the Collapse, since
+    each finding should be a vertex that can't fold flat. Phase 0 found Edit's
+    check marking flat states that already landed, so it took the plan's
+    fallback.
+  - Core's own check and the import decide whether a Collapse opens. When
+    either refuses, its refusal carries every finding, and the panes mark
+    them in Edit's shapes. A Collapse that opens shows none of them.
+- **D2, scope: mark only the vertices this Collapse touches.**
+  - The plan's first choice was the whole pattern, as Edit checks it. Its
+    premise, that landed states raise no findings, was false: Edit would
+    mark a Collapse at vertices it never touched, up to 42 of them.
+  - Everywhere it does not add, take away or re-letter a fold, the folds are
+    the parent's, which folded flat. Scoping alone would not have made
+    refusing safe: a Collapse crease crossing a crease a hair off can be
+    marked and still fold flat. So both fallbacks go together.
 - **D3, the folded pane.** The same markers, without wedges: the wedges
   point along creases, which lie on top of each other once folded. Edit has
   no folded pane to copy.
@@ -198,6 +225,9 @@ None of the seams is large:
       vertices, so they keep the red dot.
   - If core's own vertex refusal ever speaks, it draws its rule's shape:
     crease ending alone → triangle, Maekawa → square, Kawasaki → circle.
+    - Since D1 it decides, so it speaks whenever the letters don't fold at
+      a vertex inside the paper; its shape is drawn only where none of
+      Edit's findings covers its point.
 - **D5, no list.** Use one counted sentence with the glyphs of the shapes
   present, rather than Edit's HUD.
 
@@ -219,13 +249,25 @@ None of the seams is large:
 
 ## Checklist
 
-- [ ] Phase 0, before building. For every flat state in the local Fold files
+- [x] Phase 0, before building. For every flat state in the local Fold files
       (read in place, never copied into the repo), build this check's model
       (its folds and border) and run Edit's check.
-  - [ ] Count the states with any finding (expect none) and time the
-        largest.
-  - [ ] Settle D1 and D2 with the result: a finding there is a Check4 false
-        positive, or a Fold bug.
+  - [x] Count the states with any finding (expect none) and time the
+        largest. 8,335 landed flat states from about 800 files: 128 of them,
+        in 4 files holding 3 imported 22.5° designs, carry findings at 73
+        distinct vertices, up to 42 in one state. Every one is Angles or
+        BigLittleBig with Maekawa holding (colour Correct), none on the
+        border. Kawasaki sums run 5.4e-8° to 1.55e-5° (median 2e-6°),
+        against Check4's 1e-6°; the engine's own check allows about 5.7e-5°.
+        Engine-made sequences (19,120 states) and the 105 landed Collapse
+        steps give none. Flipping the letter of a fold with an end inside the
+        paper, or dropping that fold, was marked at that end every time
+        (5,472 of 5,472 each). The largest pattern (1,757 creases) takes
+        about 1.2–1.3 ms native.
+  - [x] Settle D1 and D2 with the result: a finding there is a Check4 false
+        positive, or a Fold bug. False positives: coordinate noise that
+        arrives with imported designs (Edit's check on their stored patterns
+        marks the same), not a bug in the new code. Both fallbacks taken.
 - [x] `oristudio-cp`: `check_camv_diagnostics`, with the `CheckCamv` arm
       calling it. Edit's CAMV tests and its Oriedita parity tests pass
       unchanged.
@@ -258,6 +300,22 @@ None of the seams is large:
         differs in a workspace build);
   - [x] the vitest files touched, then `tsc` and ESLint;
   - [x] `build:oristudio-fold-wasm` before the browser check.
+- [x] D1 and D2's fallbacks, after Phase 0:
+  - [x] `oristudio-fold`: `CollapseDerived::changed` and `touches`;
+        `collapse_flat_findings` keeps the findings at vertices the
+        Collapse touches. Tests: a parent vertex nudged so that Check4 marks
+        it and the engine's check passes is marked only by a Collapse that
+        touches it; what a Collapse touches.
+  - [x] `oristudio-fold-wasm`: `IoRefusal::Marked` replaces
+        `collapse_not_flat_at_vertices`. Tests: the nudged vertex as a FOLD
+        import, where a Collapse touching it opens and lands, and one
+        elsewhere is refused with its own vertex marked alone; core's and
+        the import's refusals carry the findings, in the wire's shape.
+  - [x] Web: the code retired; `collapseProblem` reads `findings` beside any
+        refusal; tests moved to the codes the engine now sends.
+  - [x] Validation re-run: the Rust tests above, `cargo fmt`, clippy, the
+        vitest files touched and the Collapse wasm suites, `tsc`, ESLint,
+        Prettier, and `build:oristudio-fold-wasm`.
 - [ ] Browser on the dev server, with the owner's example opened in place and
       never committed:
   - [ ] markers sit at the right vertices, in the shapes Edit shows for the
