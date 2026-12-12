@@ -170,6 +170,14 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   - The most-paper default needs the 3D placement, so a 3D Collapse with no pin
     first finds the point from the admitted placement, then reads the import
     holding that point.
+  - As built: the hold module's pieces and most paper are generic over a
+    face's motion (`hold::Motion`: an `Isometry` flat, a `Pose` in 3D, its
+    pose after the lifted previous isometry), with the same tie rules. `read()`
+    leaves a 3D most-paper hold to `Imported::new`, which admits the pattern
+    with the root continued, reads the point from its poses
+    (`most_paper_spatial`), and imports again holding that point. So opening
+    such a Collapse admits it twice; its replay, which holds the stored point,
+    once. Import CP never asks for the most paper.
 - **Bridge** (`io/imports.rs`, `io/collapse.rs`, `bridge.rs`, `resolve.rs`).
   - `open_collapse` lands a 3D Collapse the way `open_carrying` lands a 3D
     import (`hold_spatial`, with `FoldCollapseOpened.spatial` set). Its source
@@ -271,7 +279,7 @@ Phase 1: engine
 - [x] Derive `ImportKind::Folded`; Collapse's own check skips 3D vertices
 - [x] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`
 - [x] Order carried from the twin, else Edit's search (D6)
-- [ ] Hold: pieces and most paper by 3D pose (D7)
+- [x] Hold: pieces and most paper by 3D pose (D7)
 - [ ] Bridge: open, op and replay of a 3D Collapse
 - [ ] Check model: open folds at their magnitude
 - [ ] Gate: flat rules left out at vertices the Collapse doesn't touch (D15); Import CP's gate unchanged

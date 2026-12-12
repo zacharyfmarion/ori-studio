@@ -759,10 +759,34 @@ impl Collapsing {
     /// The paper that moves as one, piece by piece, against `parent` — the
     /// state the Collapse was made after — with the piece held still and the
     /// piece the parent's root is on ([`HeldPieces`]): what the tool lights
-    /// while the pin is pressed. None when either is in no piece.
+    /// while the pin is pressed. In 3D by the poses Edit's gate placed, so a
+    /// crease opened part way parts the paper on its two sides. None when
+    /// either is in no piece.
     pub fn pieces(&self, parent: &State) -> Option<HeldPieces> {
-        let unordered = self.flat()?.unordered();
-        held_pieces(parent, unordered.parts(), &unordered.geometry().isometries)
+        match &self.imported {
+            Imported::Flat(pattern) => {
+                let unordered = pattern.unordered();
+                let parts = unordered.parts();
+                held_pieces(
+                    parent,
+                    &parts.faces,
+                    &parts.vertices,
+                    parts.root,
+                    &unordered.geometry().isometries,
+                )
+            }
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(spatial) => {
+                let parts = spatial.parts();
+                held_pieces(
+                    parent,
+                    &parts.faces,
+                    &parts.vertices,
+                    parts.root,
+                    spatial.poses(),
+                )
+            }
+        }
     }
 
     /// The lists as a step stores them: each merged where one entry

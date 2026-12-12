@@ -809,7 +809,11 @@ pub enum Imported {
 impl Imported {
     /// The pattern imported against `target`: flat exactly as
     /// [`ImportedPattern::new`] makes it when no crease folds short of
-    /// flat, otherwise in 3D.
+    /// flat, otherwise in 3D. In 3D the most paper ([`HeldPoint::MostPaper`])
+    /// is read from the poses Edit's gate places with the previous root
+    /// continued, and the pattern read again holding the point it chose
+    /// (`hold`'s module docs), which a step then keeps: so a 3D Collapse
+    /// with no pin is admitted twice as it opens, and once as it replays.
     pub fn new(
         input: &CreasePatternInput,
         target: ImportTarget<'_>,
@@ -817,8 +821,25 @@ impl Imported {
         let read = read(input, target)?;
         #[cfg(feature = "kernel")]
         if !read.open.is_empty() {
-            return ImportedSpatial::of_read(read)
-                .map(|spatial| Imported::Spatial(Box::new(spatial)));
+            let spatial = ImportedSpatial::of_read(read)?;
+            let held = match target {
+                ImportTarget::Holding {
+                    after,
+                    held: HeldPoint::MostPaper,
+                } => hold::most_paper_spatial(after, &spatial).map(|p| (after, p)),
+                _ => None,
+            };
+            let spatial = match held {
+                Some((after, p)) => ImportedSpatial::new(
+                    input,
+                    ImportTarget::Holding {
+                        after,
+                        held: HeldPoint::Sheet(p),
+                    },
+                )?,
+                None => spatial,
+            };
+            return Ok(Imported::Spatial(Box::new(spatial)));
         }
         ImportedPattern::of_read(read).map(|pattern| Imported::Flat(Box::new(pattern)))
     }
@@ -1061,7 +1082,13 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         marks,
     };
     // A held point chooses the root in place of the previous root's witness.
+    // The most paper of a pattern that folds in 3D is read from the poses
+    // Edit's gate places: the root continues until then ([`Imported::new`]).
     let held = match target {
+        ImportTarget::Holding {
+            held: HeldPoint::MostPaper,
+            ..
+        } if !open.is_empty() => None,
         ImportTarget::Holding { after, held } => hold::hold(after, held, &placement, &mut parts),
         _ => None,
     };

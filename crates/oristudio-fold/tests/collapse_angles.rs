@@ -392,13 +392,15 @@ fn collapses_own_check_leaves_a_vertex_an_open_fold_meets_to_the_gate() {
 mod in_3d {
     use oristudio_cp::folding3d::Fold3dGivenOrder;
     use oristudio_fold::complete::CompletionLimits;
+    use oristudio_fold::spatial::Pose;
     use oristudio_fold::{
         CollapseHold, CollapseLanded, CollapseNamed, CollapseNewMark, CollapseTo, Collapsing,
-        Imported, Letter, OrderSource, Ordered3d, SpatialState, State, collapse,
+        Direction, Imported, Letter, OrderSource, Ordered3d, SpatialState, State, collapse,
         spatial_order_witnesses,
     };
 
-    use super::{book, letter_at, quartered, stretch};
+    use super::support::{all, fold, precrease, x_eq};
+    use super::{book, letter_at, quartered, square, stretch};
 
     /// The book's fold opened to `degrees`, its letter kept.
     fn opened(degrees: f64) -> CollapseNamed {
@@ -440,6 +442,42 @@ mod in_3d {
     /// The state a Collapse lands at the order its preview takes.
     fn landed(parent: &State, named: &CollapseNamed, hold: CollapseHold) -> SpatialState {
         ordered(parent, &collapsing(parent, named, hold)).state
+    }
+
+    /// The square precreased along x = ¾, then folded along x = 0.45, its
+    /// right side over its left: a left face of 0.45 of the sheet, and two
+    /// right ones of 0.3 and 0.25.
+    fn uneven_book() -> State {
+        let creased = precrease(&square(), &all(x_eq(0.75), [0.9, 0.5], Direction::Valley)).state;
+        fold(&creased, &all(x_eq(0.45), [0.9, 0.5], Direction::Valley)).state
+    }
+
+    /// The uneven book's fold opened to `degrees`, its letter kept.
+    fn uneven_opened(parent: &State, degrees: f64) -> CollapseNamed {
+        let to = match letter_at(parent, [0.45, 0.5]) {
+            Letter::Mountain => CollapseTo::Mountain,
+            Letter::Valley => CollapseTo::Valley,
+        };
+        CollapseNamed::existing(&[stretch([0.45, 0.0], [0.45, 1.0], to, Some(degrees))])
+    }
+
+    /// Whether the paper at sheet point `p` is where `parent` has it.
+    fn keeps_its_place(parent: &State, state: &SpatialState, p: [f64; 2]) -> bool {
+        let was = parent
+            .face_at(p)
+            .and_then(|f| parent.isometry(f))
+            .unwrap_or_else(|| panic!("no face at {p:?} before"));
+        let is = state
+            .face_at(p)
+            .and_then(|f| state.pose(f))
+            .unwrap_or_else(|| panic!("no face at {p:?}"));
+        let was = Pose::embed(&was);
+        let entries =
+            |pose: &Pose| -> Vec<f64> { pose.r.iter().flatten().chain(&pose.t).copied().collect() };
+        entries(&was)
+            .iter()
+            .zip(entries(&is))
+            .all(|(a, b)| (a - b).abs() < 1e-9)
     }
 
     /// Whether `f` lies on `g`'s front side in the flat `state`, faces named
@@ -569,5 +607,64 @@ mod in_3d {
         assert_eq!(searched.source, OrderSource::Searched);
         // The letters leave one order, so the search finds the twin's.
         assert_eq!(searched.state.parts(), carried.parts());
+    }
+
+    #[test]
+    fn a_crease_opened_part_way_parts_the_pieces_and_the_pinned_one_keeps_its_place() {
+        let parent = uneven_book();
+        let named = uneven_opened(&parent, 90.0);
+        let (left, right, far) = ([0.225, 0.5], [0.6, 0.5], [0.875, 0.5]);
+        for (pin, moved) in [(left, right), (right, left)] {
+            let collapsing = collapsing(&parent, &named, CollapseHold::At(pin));
+            assert_eq!(collapsing.held(), Some(pin));
+            // Read flat, the fold opened part way would leave every face in
+            // one piece: none of them moves folded flat.
+            let pieces = collapsing
+                .pieces(&parent)
+                .unwrap_or_else(|| panic!("pieces"));
+            assert_eq!(pieces.pieces.len(), 2, "{pieces:?}");
+            let piece_of = |p: [f64; 2]| {
+                pieces
+                    .pieces
+                    .iter()
+                    .position(|piece| piece.iter().any(|q| (q[0] - p[0]).abs() < 0.1))
+            };
+            assert_eq!(piece_of(pin), Some(pieces.held));
+            assert_eq!(piece_of(right), piece_of(far));
+            assert_ne!(piece_of(left), piece_of(right));
+            let state = ordered(&parent, &collapsing).state;
+            assert!(keeps_its_place(&parent, &state, pin));
+            assert!(!keeps_its_place(&parent, &state, moved));
+            // It replays holding the same paper.
+            let replayed = replayed(&parent, &named, collapsing.held(), &state);
+            assert_eq!(replayed.parts(), state.parts());
+        }
+    }
+
+    #[test]
+    fn with_no_pin_the_most_paper_is_read_from_the_poses() {
+        let parent = uneven_book();
+        let named = uneven_opened(&parent, 90.0);
+        let collapsing = collapsing(&parent, &named, CollapseHold::MostPaper);
+        // The right side, 0.55 of the sheet in two faces, outweighs the left
+        // face of 0.45: its larger face holds still. Read flat, the sheet
+        // would be one piece, held at its largest face, on the left.
+        let held = collapsing.held().unwrap_or_else(|| panic!("a point"));
+        assert!(
+            (held[0] - 0.6).abs() < 1e-9 && (held[1] - 0.5).abs() < 1e-9,
+            "{held:?}"
+        );
+        let pieces = collapsing
+            .pieces(&parent)
+            .unwrap_or_else(|| panic!("pieces"));
+        assert_eq!(pieces.pieces.len(), 2);
+        assert_eq!(pieces.pieces[pieces.held].len(), 2);
+        let state = ordered(&parent, &collapsing).state;
+        assert!(keeps_its_place(&parent, &state, [0.6, 0.5]));
+        assert!(keeps_its_place(&parent, &state, [0.875, 0.5]));
+        assert!(!keeps_its_place(&parent, &state, [0.225, 0.5]));
+        // Its step keeps the point, which replays holding the same paper.
+        let replayed = replayed(&parent, &named, Some(held), &state);
+        assert_eq!(replayed.parts(), state.parts());
     }
 }
