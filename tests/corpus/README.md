@@ -696,9 +696,10 @@ it again; writes the document twice — every step kept as the walk folded it
 and as Insert anyway writes it, the first step that no longer folds deleted
 with every step after it (D9) — and replays each from scratch. A step the
 first replay sees otherwise than the walk predicted is a mismatch; a step
-that folded before and is Changed or Broken in the second, or a deleted step
-still there, is a D9 violation; and an insert that leaves a state held, or
-lets go of one it did not land, leaks: there must be none of the three.
+that was OK before and is Changed or Broken in the second, one that was
+Changed and is Broken, or a deleted step still there, is a D9 violation; and
+an insert that leaves a state held, or lets go of one it did not land, leaks:
+there must be none of the three.
 Beside that it counts how each step came out and by which comparison,
 Repeat's relative test run in shadow against the walk's absolute one, what
 became of each Repeat (recorded, rebuilt, refused), the walk's time per step

@@ -1,7 +1,17 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createNativeProjectFile,
+  parseNativeProjectFile,
+  serializeNativeProjectFile,
+} from '../../lib/nativeProjectFile';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
+import {
+  projectDocumentFileValues,
+  projectDocumentViewState,
+  readProjectDocuments,
+} from '../../store/workspaceStore/projectDocuments';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldInsertNeedsReview, type FoldRebaseNode } from '../document/foldRebase';
 import { withFoldCursor } from '../document/foldReaderState';
@@ -39,7 +49,8 @@ import type { FoldInsertFailure } from './foldSessionInsert';
  * Insert anyway deletes that step with every step under it, the fork kept
  * (D9), which undo and redo take back and forth the same way. And whatever
  * Insert anyway writes, a session of its own replaying it afresh finds every
- * step that was OK still OK: none Changed, none Broken (D9).
+ * step that was OK still OK: none Changed, none Broken (D9) — once through
+ * the project file too, saved and opened again.
  *
  * Skipped when the bridge has not been built; CI builds it first.
  */
@@ -152,6 +163,32 @@ async function insertedAnyway(
   const written = new Set(store().foldSequences[0]?.document.steps.map((node) => node.id));
   for (const id of gone) expect(written.has(id), `${id}, deleted`).toBe(false);
   return { outcome, failure, predicted, gone };
+}
+
+/**
+ * The project saved as the app saves it — its Fold sequences and reader
+ * state through the file's writer, to the text of a .osf — then opened again
+ * into a store as it is at launch: the shown sequence as the file gives it
+ * back.
+ */
+function savedAndOpened(): FoldSequenceDocument {
+  const text = serializeNativeProjectFile(
+    createNativeProjectFile({
+      workspaceTitle: 'Insert',
+      filename: 'insert.osf',
+      path: null,
+      designs: [],
+      creasePattern: null,
+      ...projectDocumentFileValues(store()),
+      workspaceViewState: projectDocumentViewState(store()),
+      appVersion: '0.0.0-test',
+    })
+  );
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+  readProjectDocuments(parseNativeProjectFile(text).workspace).install(useWorkspaceStore.getState);
+  const reopened = store().foldSequences[0]?.document;
+  if (!reopened) throw new Error('the file gave back no sequence');
+  return reopened;
 }
 
 /** The slice's shown sequence replayed from scratch, in a session of its own over a new engine. */
@@ -415,7 +452,7 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
     expect(shown(session)).toEqual(before);
   }, 120_000);
 
-  it('writes a later step the review says folds differently as it folds now on Insert anyway, and a fresh replay finds it OK (crimp-lines-meet-on-fold, D9)', async () => {
+  it('writes a later step the review says folds differently as it folds now on Insert anyway, and a fresh replay finds it OK, the project saved and opened again (crimp-lines-meet-on-fold, D9)', async () => {
     const file = 'fold-examples/crimp-lines-meet-on-fold.osf';
     // The Import CP step: X along the anti-diagonal moves the whole pattern it lays down.
     const moved = 'fstep-crimp-lines-meet-on-fold-3';
@@ -461,7 +498,17 @@ describe.skipIf(!existsSync(WASM))('Insert through the session (the bridge, the 
     // Nothing deleted, and nothing that was OK is Changed or Broken, shown or replayed afresh.
     const none = new Set<string>();
     expect(noLongerOk(before, shown(session), none)).toEqual([]);
+    const steps = store().foldSequences[0]!.document.steps.map((each) => each.id);
+    // Saved and opened again (D9: what Insert anyway writes is the new state): the file keeps
+    // every step, and what the moved step expects, so a replay of what it gives back finds
+    // nothing Changed or Broken.
+    const reopened = savedAndOpened();
+    expect(reopened.steps.map((each) => each.id)).toEqual(steps);
+    expect(reopened.steps.find((each) => each.id === moved)).toMatchObject({
+      expect: node?.replay.fingerprint,
+    });
     const fresh = await replayedAfresh();
+    expect([...fresh.keys()].sort()).toEqual([...steps].sort());
     expect(fresh.get(moved)).toMatchObject({ status: 'ok', fingerprint: node?.replay.fingerprint });
     expect(noLongerOk(before, fresh, none)).toEqual([]);
   }, 120_000);

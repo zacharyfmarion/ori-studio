@@ -842,11 +842,13 @@ export interface FoldInsertAccepted {
 /**
  * One way an insert written as Insert anyway writes it leaves the sequence
  * other than D9 promises: a step that was OK before, and is still there, no
- * longer replays OK — Changed, or Broken (`not_ok`); or a step it deletes is
- * still there (`kept`).
+ * longer replays OK — Changed, or Broken (`not_ok`); a step that was
+ * Changed before, and is still there, is Broken now (`broken`): an insert
+ * never leaves a step that no longer folds; or a step it deletes is still
+ * there (`kept`).
  */
 export interface FoldInsertViolation {
-  what: 'not_ok' | 'kept';
+  what: 'not_ok' | 'broken' | 'kept';
   id: string;
   /** Its status now; null for none. */
   now: string | null;
@@ -870,6 +872,8 @@ export function foldInsertViolations({
       violations.push({ what: 'kept', id, now: status, text: `${id}, deleted, is still there` });
     } else if (before.status === 'ok' && status !== 'ok') {
       violations.push({ what: 'not_ok', id, now: status, text: `${id} was OK, now ${status}` });
+    } else if (before.status === 'changed' && status === 'broken') {
+      violations.push({ what: 'broken', id, now: status, text: `${id} was Changed, now broken` });
     }
   }
   return violations;

@@ -654,7 +654,7 @@ const violating = (violations, extra = {}) =>
     ...extra,
   });
 
-test('a D9 violation is counted beside the mismatches: a step OK before and Changed or Broken now, or one deleted and still there (D9)', () => {
+test('a D9 violation is counted beside the mismatches: a step OK before and Changed or Broken now, one Changed before and Broken now, or one deleted and still there (D9)', () => {
   const clean = ROWS.filter((row) => row.kind !== 'error' && !(row.mismatches?.length > 0));
   const twoParted = violating([
     { what: 'not_ok', step: 'secret-step-2', op: 'squash', now: 'broken' },
@@ -663,17 +663,20 @@ test('a D9 violation is counted beside the mismatches: a step OK before and Chan
   const rows = [
     ...clean,
     twoParted,
-    violating([{ what: 'not_ok', step: 'secret-step-4', op: 'squash', now: 'changed' }], {
-      position: 'sheet',
-      after: null,
-    }),
+    violating(
+      [
+        { what: 'not_ok', step: 'secret-step-4', op: 'squash', now: 'changed' },
+        { what: 'broken', step: 'secret-step-5', op: 'valley', now: 'broken' },
+      ],
+      { position: 'sheet', after: null }
+    ),
     // A walk refused where X can only be the last step: its write is checked as any other.
     violating([], { ...refused('insert_not_insertable'), cause: 'refused' }),
   ];
   const lines = summaryLines(rows, META);
   assert.equal(
     lines.find((each) => each.startsWith('D9 violations')),
-    'D9 violations: 3 in 2 of 4 inserts written as Insert anyway writes them; by op kind squash 2, valley 1; by position third 2, sheet 1; by what not_ok 2, kept 1'
+    'D9 violations: 4 in 2 of 4 inserts written as Insert anyway writes them; by op kind squash 2, valley 2; by position sheet 2, third 2; by what not_ok 2, broken 1, kept 1'
   );
   assert.equal(runFailed(rows), true);
   for (const line of lines) assert.ok(!line.includes('secret'), line);

@@ -12,9 +12,10 @@
  * app's replayer,
  * as opening the file does. The walk says, before anything is written, what
  * the first replay will say of each step; a step where it was wrong is a
- * mismatch. In the second, a step that folded before the insert and is
- * Changed or Broken now, or a step Insert anyway deletes that is still
- * there, is a D9 violation. There must be neither. By hand, locally, never
+ * mismatch. In the second, a step that was OK before the insert and is
+ * Changed or Broken now, one that was Changed and is Broken now, or a step
+ * Insert anyway deletes that is still there, is a D9 violation. There must
+ * be neither. By hand, locally, never
  * in CI, and it keeps no goldens: every run asks again.
  *
  * Where X goes, on the path the project saved (the reader's active children;
@@ -102,8 +103,9 @@
  *   Import CP, the branches off the path that break or differ);
  *   `mismatches`, each with its step, kind, what parted and both words;
  *   `violations`, each with its step, kind, what (`not_ok`, a step that
- *   folded before and is Changed or Broken now; `kept`, a step Insert anyway
- *   deletes that is still there) and its status now; `leak`, how many more
+ *   was OK before and is Changed or Broken now; `broken`, one that was
+ *   Changed before and is Broken now; `kept`, a step Insert anyway deletes
+ *   that is still there) and its status now; `leak`, how many more
  *   states the engine held after it than before (below 0 when it let go of
  *   more than it landed); `freed`, how many of the old replay's states it no
  *   longer holds; `ms`, the walk's time. A walk refused where X can still be
@@ -1478,9 +1480,10 @@ function mismatchesLine(inserts) {
 
 /**
  * Every way a replay of what Insert anyway wrote broke D9's promise, counted
- * beside how many inserts were written so and checked: a step that folded
- * before and is Changed or Broken now (`not_ok`), or one it deletes still
- * there (`kept`).
+ * beside how many inserts were written so and checked: a step that was OK
+ * before and is Changed or Broken now (`not_ok`), one that was Changed
+ * before and is Broken now (`broken`), or one it deletes still there
+ * (`kept`).
  */
 function violationsLine(inserts) {
   const checked = inserts.filter((row) => row.violations !== undefined);

@@ -1284,7 +1284,7 @@ The `.wasm.test.ts` files follow the idiom of `fold/repeat/repeatBehind.wasm.tes
 
 **The mismatch check.** After each insert, the script writes the document with `insertFoldStep` and replays it from scratch with `createFoldReplayer`. A mismatch is a step whose replayed status differs from the walk's prediction. There must be none. Since D9 this write keeps every step, newly broken ones included, so the walk's prediction is checked for each of them; but for a step the file would not keep as the walk folded it (`unkept`), which no write can hold so: it goes from this write with every step under it, and the walk's word on them is not checked (`foldInsertKeptWrite`).
 
-**The D9 check.** For every insert, the ones that end in the review or "Insertion failed" above all, the script also writes the document as Insert anyway writes it (the walk's own write, which must equal `insertFoldStep` with the walk's deletes; for a refused walk, X made the last step) and replays it fresh, as opening the file does. A clean insert writes the same document both ways, so one replay answers for both. A D9 violation is a step that was OK before the insert and is now Changed or Broken (`not_ok`), or a step Insert anyway deleted that is still there (`kept`). There must be none; the summary counts them beside the mismatches, and a violation fails the run.
+**The D9 check.** For every insert, the ones that end in the review or "Insertion failed" above all, the script also writes the document as Insert anyway writes it (the walk's own write, which must equal `insertFoldStep` with the walk's deletes; for a refused walk, X made the last step) and replays it fresh, as opening the file does. A clean insert writes the same document both ways, so one replay answers for both. A D9 violation is a step that was OK before the insert and is now Changed or Broken (`not_ok`), a step that was Changed before and is now Broken (`broken`: an insert never leaves a step that no longer folds), or a step Insert anyway deleted that is still there (`kept`). There must be none; the summary counts them beside the mismatches, and a violation fails the run.
 
 Only counts go into the PR. No corpus file is named or committed, and the reporter's file is never used as a fixture.
 
@@ -1489,5 +1489,9 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       deletes "it" or "them" (and the steps after); "change too" counts
       only the branches that fold differently; Undo's "it" or "them" by how
       many steps go; words in every locale
+- [x] L fix 5: the D9 check also holds a step that was Changed to folding
+      (`broken`), in `foldInsertViolations` and so in the corpus check; a
+      wasm session test saves the project and opens it again before its
+      fresh replay
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only
