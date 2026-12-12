@@ -263,6 +263,10 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
 - **Tool state** (`foldToolState.ts`). Add `collapseAngle` (default 180) and
   `setCollapseAngle`. It goes into `foldToolInputKey`, and resets on commit and
   when Escape clears the Collapse.
+  - As built: it resets wherever Collapse lets go of what it holds
+    (`COLLAPSE_LET_GO`: a commit, the tool put down, another step shown) and
+    on Escape's rung (`clearCollapse`), which Undo does not bring back: it is
+    a setting, as the letter is, not part of the creases set.
 - **Picks and lines** (`creaseCollapsePicks.ts`, `creaseCollapseStretches.ts`,
   `creaseCollapseInput.ts`).
   - Picks and new lines gain `angle?`.
@@ -358,7 +362,7 @@ Phase 1: engine
 Phase 2: web, on the crease pattern pane
 - [x] Document read/write and digest: an old Collapse's fh1 is unchanged
 - [x] Engine calls copy `angle`
-- [ ] Tool state: the angle in hand, reset on commit and clear
+- [x] Tool state: the angle in hand, reset on commit and clear
 - [ ] Picks and lines carry the angle (D4)
 - [ ] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
 - [ ] Badges on the crease pattern pane; path rule; index from a 3D preview

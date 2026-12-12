@@ -11,16 +11,32 @@
  *
  * Pure: no React, no store, no engine.
  */
-import type {
-  FoldCollapseNewCrease,
-  FoldCollapseNewMark,
-  FoldCollapseTo,
-  SheetPoint,
+import {
+  canonicalFoldAngle,
+  isCollapseFoldAngle,
+  type FoldCollapseNewCrease,
+  type FoldCollapseNewMark,
+  type FoldCollapseTo,
+  type SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldLetter } from '../engine/foldEngineWire';
 
 /** How far apart, in sheet units, two points are one: the engine's `TOL`. */
 export const SAME = 1e-6;
+
+/** The angle in hand that folds a crease flat, as every Collapse did before angles: 180°. */
+export const FOLD_COLLAPSE_FLAT = 180;
+
+/**
+ * The angle a crease set to `to` with `degrees` in hand keeps
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D5), as a step
+ * stores it: none when it folds flat — at 180°, or near enough that the
+ * engine reads it as flat — and none when it is left open.
+ */
+export function collapseAngleOf(to: FoldCollapseTo, degrees: number): number | undefined {
+  const angle = canonicalFoldAngle(degrees);
+  return to !== 'open' && angle !== null && isCollapseFoldAngle(angle) ? angle : undefined;
+}
 
 /** The shortest stretch the engine takes for a feature: its `MIN_FEATURE`. */
 export const MIN_FEATURE = 1e-4;
