@@ -693,10 +693,10 @@ describe('rebaseFoldSteps', () => {
       path: { ...quiet.path, broken: { id: 'c', code: 'no_line' } },
       total: 4,
     });
-    expect(foldInsertNeedsReview(result.report)).toBe(true);
     // Nothing after the break is folded or asked about.
     expect(setup.calls.slice(-2)).toEqual(['reseat valley@0.1', 'step valley@0.11']);
-    // Written, the break goes with everything after it, and the step before it stays.
+    // Written, the break goes with everything after it, and the step before it stays: the
+    // insert fails on it (D9).
     expect(result.deletes).toEqual(['c']);
     expect(result.document.steps.map((node) => [node.id, node.parent])).toEqual([
       ['a', null],
@@ -1037,7 +1037,6 @@ describe('rebaseFoldSteps', () => {
     expect(result.nodes.get('rp')?.rebuilt).toBeUndefined();
     expect(result.report.path.broken).toEqual({ id: 'rp', code: 'repeat_unsupported' });
     expect(result.deletes).toEqual(['rp']);
-    expect(foldInsertNeedsReview(result.report)).toBe(true);
     await expectWrittenAsPredicted(setup, result);
   });
 
@@ -1498,15 +1497,13 @@ describe('rebaseFoldSteps', () => {
 });
 
 describe('foldInsertNeedsReview', () => {
-  it('asks about anything beyond X: a break, a step that folds otherwise or could not be checked, an import, a branch', () => {
+  it('asks about anything beyond X: a step that folds otherwise or could not be checked, an import, a branch', () => {
     expect(foldInsertNeedsReview(quiet)).toBe(false);
     expect(foldInsertNeedsReview({ ...quiet, total: 12 })).toBe(false);
     for (const report of [
-      { ...quiet, path: { ...quiet.path, broken: { id: 'c', code: 'no_line' } } },
       { ...quiet, path: { ...quiet.path, differs: ['c'] } },
       { ...quiet, path: { ...quiet.path, unchecked: ['c'] } },
       { ...quiet, path: { ...quiet.path, stopsAt: 'j' } },
-      { ...quiet, offPath: { ...quiet.offPath, brokenBranches: 1 } },
       { ...quiet, offPath: { ...quiet.offPath, differsBranches: 2 } },
       { ...quiet, offPath: { ...quiet.offPath, uncheckedBranches: 1 } },
     ]) {

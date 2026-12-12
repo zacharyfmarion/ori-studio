@@ -1493,5 +1493,8 @@ Only counts go into the PR. No corpus file is named or committed, and the report
       (`broken`), in `foldInsertViolations` and so in the corpus check; a
       wasm session test saves the project and opens it again before its
       fresh replay
+- [x] L fix 6: `foldInsertNeedsReview` no longer tests a break, which
+      fails the insert before it is asked; `foldBlockedSentence`'s comment
+      true again; `FoldInsertSubjectOp` no longer exported
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only

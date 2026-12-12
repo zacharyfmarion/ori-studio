@@ -32,7 +32,7 @@ const FOLDS: ReadonlySet<FoldOpKind> = new Set<FoldOpKind>([
 ]);
 
 /** A step as far as its subject reads it: its kind, and a Repeat's entries when they are known. */
-export interface FoldInsertSubjectOp {
+interface FoldInsertSubjectOp {
   readonly kind: FoldOpKind;
   readonly steps?: readonly { readonly op: { readonly kind: FoldOpKind } }[];
 }

@@ -349,7 +349,8 @@ function lastSentence(
 
 /**
  * Why nothing can be made from the step on screen, as the tool window's
- * notice says it (`foldInsertWindow`): a title and a sentence.
+ * notice says it (`foldInsertWindow`): a title and a sentence. The Step
+ * pane's warning is the sentence alone.
  */
 export function foldBlockedNotice(
   t: TFunction,
@@ -368,7 +369,8 @@ export function foldBlockedNotice(
 
 /**
  * Why nothing can go in at the step on screen, in one sentence: what the
- * Step pane says there, and the window's notice under its title.
+ * Step pane warns there, part way along the path (`foldBlockedHere`), and
+ * the window's notice under its title — both through {@link foldBlockedNotice}.
  */
 export function foldBlockedSentence(t: TFunction, reason: FoldBlockedReason): string {
   return reason === 'locked'

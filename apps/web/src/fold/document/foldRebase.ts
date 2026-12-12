@@ -278,16 +278,16 @@ export type FoldRebaseResult<S> =
   | { status: 'refused'; code: FoldInsertRefusalCode };
 
 /**
- * Whether an insert asks before it writes (D3): anything in its report beyond
- * X itself, a step it could not check included (D8).
+ * Whether an insert that deletes nothing asks before it writes (D3): anything
+ * in its report beyond X itself, a step it could not check included (D8). A
+ * step that no longer folds is no part of it: that fails the insert before
+ * this is asked (`foldInsertNext`, D9).
  */
 export function foldInsertNeedsReview({ path, offPath }: FoldRebaseReport): boolean {
   return (
-    path.broken !== null ||
     path.differs.length > 0 ||
     path.unchecked.length > 0 ||
     path.stopsAt !== null ||
-    offPath.brokenBranches > 0 ||
     offPath.differsBranches > 0 ||
     offPath.uncheckedBranches > 0
   );
