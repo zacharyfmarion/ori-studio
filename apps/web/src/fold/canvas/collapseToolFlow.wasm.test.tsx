@@ -322,6 +322,45 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       ]);
     });
 
+    it('opens the book’s far half to 90° with a line drawn across it at that angle: it lands in 3D and commits with its angle', async () => {
+      await folded(BOOK);
+      const { scene, view } = await onScreen();
+      const seen = await collapseOn(view, 'new', true);
+      // The angle in hand (`implementation-plans/fold-collapse-fold-angles.md`): every line drawn takes it.
+      act(() => seen.current!.preview.creaseCollapse!.verbs.setAngle(90));
+      expect(held().collapseAngle).toBe(90);
+      const { at, past } = onFolded(scene);
+      const edge = at([0, 0.5]);
+      const fold = at([0.5, 0.5]);
+      await draw(seen, past(fold, edge, 1.2), past(edge, fold, 1.2));
+      expect(plain(held().collapseLines)).toEqual(QUARTERS);
+      expect(held().collapseLines.map(({ angle }) => angle)).toEqual([90, 90]);
+
+      // In 3D: one half of the doubled paper on the table, the other standing, one order. The
+      // folded pane shows the step landed (`useFoldStateView`); no flat landing is previewed.
+      const preview = await until(() => {
+        const shown = seen.current?.preview;
+        return shown?.creaseCollapse?.view.status === 'landed' && !shown.landing && shown;
+      }, 'the Collapse landing');
+      const pending = snapshot().pending;
+      expect(pending.status === 'landed' && pending.summary.spatial).toBe(true);
+      expect(preview.landed).toBeNull();
+      expect(preview.creaseCollapse!.view).toMatchObject({ spatial: true, orders: 1 });
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(plain(op.newCreases)).toEqual(QUARTERS);
+      expect(op.newCreases?.map(({ angle }) => angle)).toEqual([90, 90]);
+      // Counted by how many of its folds stop short of flat, never the angle.
+      expect(stepsAdded.at(-1)).toEqual([
+        'collapse',
+        { collapse: expect.objectContaining({ newCreases: 2, openCreases: 2 }) },
+        'append',
+      ]);
+      // Committed, it is put down with its angle back at flat (D3), and its step lands in 3D.
+      expect(held()).toMatchObject({ collapseLines: [], collapseAngle: 180 });
+      expect(cursor().summary?.spatial).toBe(true);
+    });
+
     it('draws Auxiliary lines through all layers that fold nothing: the step adds them as crease marks', async () => {
       await folded(BOOK);
       const { scene, view } = await onScreen();

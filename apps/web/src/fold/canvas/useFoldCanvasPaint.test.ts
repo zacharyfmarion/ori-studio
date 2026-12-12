@@ -178,14 +178,21 @@ describe('Rotate’s preview on the panes', () => {
   });
 
   it('badges a crease Collapse sets short of flat once, over the 3D landing whose open fold it is', () => {
-    const settled = { ...view, since: 1, imported: false } as FoldStateView;
-    // The book's fold opened to 90°: the landing's one open fold, badged as a 3D state's is.
+    // The book's fold opened to 90°: the landing's one open fold, badged as a 3D state's is. A
+    // Collapse's 3D landing is the state shown (`useFoldStateView`), no landed preview of its own.
     const placed = {
       ...book,
       spatial: { render: { edge_fold_degrees: [90] }, edge_ids: [6] },
     } as unknown as FoldPlacedScene;
-    const landedPlaced = { scene: placed, summary: view.summary!, added: new Set<number>() };
-    const landing = paintOf({ ...idle, landedPlaced }, settled).creasePattern.lines!;
+    const shown = {
+      ...view,
+      scene: null,
+      placedScene: placed,
+      placed: true,
+      since: 1,
+      imported: false,
+    } as unknown as FoldStateView;
+    const landing = paintOf(idle, shown).creasePattern.lines!;
     expect(foldCreaseAngleBadgeInputs(landing, (p) => p).map(({ degrees }) => degrees)).toEqual([
       90,
     ]);
@@ -196,7 +203,7 @@ describe('Rotate’s preview on the panes', () => {
       creasePattern: [{ a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley', degrees: 90 }],
       overLanded: true,
     };
-    const lines = paintOf({ ...idle, landedPlaced }, settled, set).creasePattern.lines!;
+    const lines = paintOf(idle, shown, set).creasePattern.lines!;
     expect(foldCreaseAngleBadgeInputs(lines, (p) => p)).toEqual([
       { lineId: lines.creases.length + 1, a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, degrees: 90 },
     ]);
