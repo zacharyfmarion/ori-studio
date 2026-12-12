@@ -356,6 +356,21 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     the `creases` and `newCreases` entries that carry an angle, on
     `new_creases`' ladder, so `<=0` is a flat Collapse. Documented in
     `docs/analytics.md`.
+- **Insert** (`fold/rebase/foldOpPoints.ts`, `foldReseat.ts`, from #799). A
+  precrease put in before a 3D Collapse goes into its pattern open, as before
+  a flat one, so the Collapse keeps its angles and its order is recorded
+  again on the faces the crease cuts.
+  - As built: no code. The entries are lines, copied whole with their
+    `angle`. The refine pass keeps each cut part at its face's pose and reads
+    overlap where the parts lie, so it records a 3D order's pairs again
+    exactly as a flat one's. The thought of leaving a 3D Collapse's order as
+    stored, as an Import CP's own order is left, is wrong: an import replaces
+    the paper, so no inserted crease reaches its pattern, while a Collapse
+    takes the crease. Left as stored, the order no longer lands: a face's
+    witness can lie on the crease, and the parts it cuts off have no side.
+    The end-to-end Insert test shows both on the quartered sheet's second
+    fold opened to 90° (`foldRebase.wasm.test.ts`): written, it lands 3D and
+    the same, its two pairs become three; left as stored, it breaks.
 - **Strings**: new ones in all 8 locales.
 
 ### Later
@@ -383,6 +398,7 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
 - `apps/web/src/fold/canvas/placed/foldShownPlaced.ts`, `foldPlacedPicking.ts`
   (read only), `foldPlacedOverlays.ts` (read only)
 - `apps/web/src/analytics/events.ts`, `trackFold.ts`
+- `apps/web/src/fold/rebase/foldReseat.ts` (its notes), `foldRebase.wasm.test.ts`
 - `apps/web/public/locales/*/tools.json`
 
 ## Checklist
@@ -422,6 +438,7 @@ Phase 2: web, on the crease pattern pane
 - [x] Badges on the crease pattern pane; path rule; index from a 3D preview
 - [x] Markers for Edit's 3D findings and the gate's points
 - [x] Analytics `open_creases`; strings in 8 locales
+- [x] Insert before a 3D Collapse keeps its angles and its order
 
 Phase 3: the folded pane in 3D
 - [ ] Picks and hover through the plane index (D8)
