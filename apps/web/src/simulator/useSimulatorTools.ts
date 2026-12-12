@@ -118,10 +118,11 @@ export interface UseSimulatorToolBindingOptions<Scope> extends SimulatorToolHost
    * Where a new model's pins come from.
    * - `'scope'`, the default (Simulate): the pins its scope holds in the port,
    *   sent to the worker if there are any.
-   * - `'restored'` (Pose): the pins its load restored (`model.restored`), or
-   *   none when it restored nothing or the shape no longer fits. They are
-   *   adopted as {@link SimulatorTools.adoptRestored} adopts them, so the
-   *   port's pins from before the load are replaced, never sent.
+   * - `'restored'` (Pose): the pins and pose its load restored
+   *   (`model.restored`), or none when it restored nothing or the shape no
+   *   longer fits. They are adopted as {@link SimulatorTools.adoptRestored}
+   *   adopts them, so the port's pins from before the load are replaced,
+   *   never sent.
    */
   pinsOnLoad?: 'scope' | 'restored';
 }
@@ -156,9 +157,10 @@ export interface SimulatorTools {
    * holds: its pins go in the port, and the paper counts as posed or not, at
    * once. The worker already has them, so nothing is sent, no hand change is
    * reported and nothing is tracked; the next pin edit sends the whole set as
-   * usual. A pick aimed before it and answered after it is dropped: the paper
-   * it was aimed at is gone. `{ pins: [], posed: false }` adopts nothing, as
-   * Reset and Fold Again need. For the model on screen; nothing without one.
+   * usual. A pick aimed before it whose turn or answer comes after it is
+   * dropped: the paper it was aimed at is gone. `{ pins: [], posed: false }`
+   * adopts nothing, as Reset and Fold Again need. For the model on screen;
+   * nothing without one.
    */
   adoptRestored: (restored: SimulatorRestoredHand) => void;
 }
@@ -343,7 +345,8 @@ export function useSimulatorToolBinding<Scope>(
     live.current = { options, bound, activeToolId, toolOptions, pinned, notices, t };
   });
 
-  // The worker's copy. `faces` is the set it last acknowledged for `model`.
+  // The worker's copy. `faces` is the set it last acknowledged for `model`, or
+  // the set a restore put there (`adopt`).
   const heldRef = useRef<{ model: SimulatorModelView; faces: PinSet } | null>(null);
   // The model the worker last dropped unknown ids for, so it is reported once.
   const droppedForRef = useRef<SimulatorModelView | null>(null);
