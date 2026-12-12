@@ -11614,6 +11614,32 @@ describe('the project diagram', () => {
       expect(state().diagramPoseTurnModel).toBe(false);
     });
 
+    it('opens Pose on Orbit, and keeps the simulator’s tool while walking the steps', () => {
+      const { first, second } = authorTwoSteps();
+      useWorkspaceStore.setState({ dirty: false });
+      const past = state().diagramHistory.past.length;
+      expect(state().diagramPoseSimulatorTool).toBe('orbit');
+      state().openDiagramStep(first);
+      state().setDiagramPoseSimulatorTool('pull');
+      expect(state().diagramPoseSimulatorTool).toBe('pull');
+
+      // `[` and `]` walk the steps; Pose and Annotate switch: the tool stays.
+      state().selectDiagramStep(second);
+      state().openDiagramStep(second, 'annotate');
+      state().openDiagramStep(second, 'pose');
+      expect(state().diagramPoseSimulatorTool).toBe('pull');
+      // Simulate's tool is its own.
+      expect(state().simulatorActiveToolId).toBe('orbit');
+      // View state: never history, never unsaved work.
+      expect(state().dirty).toBe(false);
+      expect(state().diagramHistory.past).toHaveLength(past);
+
+      // Back to the list and in again: Orbit.
+      state().closeDiagramStep();
+      state().openDiagramStep(first);
+      expect(state().diagramPoseSimulatorTool).toBe('orbit');
+    });
+
     it('chooses one step’s pattern at a time, and lets the picker go with the step', () => {
       const { first, second } = authorTwoSteps();
       useWorkspaceStore.setState({ dirty: false });
