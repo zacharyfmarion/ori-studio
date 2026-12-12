@@ -86,7 +86,8 @@ export function useFoldCreasePatternStrokes(
   const foldAngleDisplay = useFoldAngleDisplay();
   return useMemo(() => {
     if (!element || !lines) return null;
-    // A crease to be left open (Collapse's) in Edit's auxiliary colour, under the folds.
+    // A crease left open — the step's precrease or mark, or one Collapse sets
+    // open — in Edit's auxiliary colour, under the folds.
     const groups = [
       { color: FOLD_AUX_LINE_COLOR, segments: lines.instruction.filter((line) => line.open) },
       ...LETTERS.map((letter) => ({

@@ -195,14 +195,14 @@ describe('Collapse’s marks for new creases', () => {
     }) as unknown as FoldCreaseCollapseTool;
 
   let shown: FoldCreaseCollapseMarks | null = null;
-  function Drawn({ collapse }: { collapse: FoldCreaseCollapseTool }) {
+  function Drawn({ collapse }: { collapse: FoldCreaseCollapseTool | null }) {
     const found = useFoldCreaseCollapseMarks(collapse, book, inks);
     useEffect(() => {
       shown = found;
     });
     return null;
   }
-  const render = (collapse: FoldCreaseCollapseTool) => {
+  const render = (collapse: FoldCreaseCollapseTool | null) => {
     act(() => root.render(<Drawn collapse={collapse} />));
     return shown!;
   };
@@ -224,6 +224,13 @@ describe('Collapse’s marks for new creases', () => {
   afterEach(() => {
     act(() => root.unmount());
     useWorkspaceStore.setState({ oristudioCpViewport: viewport });
+  });
+
+  it('is the crease pattern’s instruction from the moment it is in hand, with nothing set yet', () => {
+    // No lines, but Collapse's: the step's own creases are no instruction beside its creases set.
+    expect(render(tool()).pending).toEqual({ folded: [], creasePattern: [], overLanded: true });
+    // Put down, nothing of its own.
+    expect(render(null).pending).toBeNull();
   });
 
   it('draws the new lines on both panes as picks are drawn', () => {
@@ -248,7 +255,7 @@ describe('Collapse’s marks for new creases', () => {
     const start = { pane: 'folded' as const, at: { x: -0.1, y: 0.5 } };
     const collapse = tool({ index, start, throughAll: true });
     const before = render(collapse);
-    expect(before.pending).toBeNull();
+    expect(before.pending!.creasePattern).toEqual([]);
     expect(before.folded!.dots).toEqual([foldPickedDot(start.at, inks.overlay)]);
     expect(before.folded!.strokes).toEqual([]);
     expect(before.creasePattern).toBeNull();

@@ -271,7 +271,8 @@ export function useFoldCanvasPaint(
   // An Import CP step's own creases are the whole pattern: there is nothing
   // for them to stand out of, so they are drawn as the pattern is, at Edit's
   // width, rather than as an instruction over it.
-  // Collapse's creases set are the only instruction while it is in hand: the step's own would cover them.
+  // Collapse's creases set are the only instruction while it is in hand, none at
+  // first: the step's own would cover them, or read as creases set.
   const pattern = (!landed && view.imported) || pendingOverLanded;
   const cpLines = useMemo(() => {
     if (!cpSource || !cpSummary) return null;

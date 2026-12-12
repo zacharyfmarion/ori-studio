@@ -17,8 +17,10 @@
  *   and line style Edit draws its auxiliary lines in.
  * - The instruction — the step's own creases and marks, or the ones a
  *   previewed fold would add — is the line a tool is drawing, kept apart for
- *   the pane to draw as Edit draws a tool's preview: in the crease colour it
- *   would make, solid (`useFoldCreasePatternStrokes`).
+ *   the pane to draw as Edit draws a tool's preview: in the colour of the line
+ *   it makes, solid (`useFoldCreasePatternStrokes`). A fold's is its crease
+ *   colour; a precrease's, left flat, is the auxiliary colour it has from the
+ *   next step on, not the letter it was folded with.
  *
  * Which creases are shown, and which are the instruction, is the pane's one
  * rule (`foldPaneCrease`), shared with the paper picture of the same state
@@ -40,7 +42,10 @@ export interface FoldInstructionLine {
   a: Point;
   b: Point;
   letter: FoldLetter;
-  /** A crease to be left open (flat), as Collapse sets one: Edit's auxiliary line, at the instruction's width. */
+  /**
+   * A crease left open (flat) — a precrease or crease mark the step made, or
+   * one Collapse sets open: Edit's auxiliary line, at the instruction's width.
+   */
   open?: true;
   /** How far it is folded, in degrees, when it stands short of flat (a 3D state's): what its badge reads. */
   degrees?: number;
@@ -130,17 +135,19 @@ export function creasePatternPaneLines(
           a,
           b,
           letter: shown.letter,
+          ...(crease.kind === 'flat' ? { open: true as const } : {}),
           ...(degrees === undefined ? {} : { degrees }),
         });
         break;
     }
   }
-  // A crease mark: an auxiliary line as a flat crease is, or the instruction it is.
+  // A crease mark: an auxiliary line as a flat crease is, or the instruction it
+  // is, drawn as the auxiliary line it stays: a mark is never folded.
   for (const mark of scene.crease_marks ?? []) {
     const shown = foldPaneMark(mark, options);
     if (!shown) continue;
     if (shown.as === 'instruction')
-      instruction.push({ a: mark.from, b: mark.to, letter: shown.letter });
+      instruction.push({ a: mark.from, b: mark.to, letter: shown.letter, open: true });
     else flat.push({ a: mark.from, b: mark.to, color: FOLD_AUX_LINE_COLOR });
   }
   return { creases: [...flat, ...folds, ...border], instruction };

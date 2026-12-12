@@ -36,6 +36,14 @@ const OTHER: Readonly<Record<FoldLetter, FoldLetter>> = { mountain: 'valley', va
 /** No line drawn: one array, so the marks drawn from it stay the same between renders. */
 const NO_LINES: readonly FoldCollapseNewLine[] = [];
 
+/**
+ * Collapse in hand with nothing set yet: no lines, but Collapse's all the
+ * same, so the crease pattern draws the step's own creases as what they are
+ * rather than as an instruction that reads as creases set
+ * (`useFoldCanvasPaint`). One object, so the panes keep their pictures.
+ */
+const NOTHING_SET: FoldPendingCreases = { folded: [], creasePattern: [], overLanded: true };
+
 /** CSS px: the dot on a point where the creases set do not fold. */
 const MARKED_RADIUS = 6;
 
@@ -58,7 +66,11 @@ export type FoldCollapseAim =
     };
 
 export interface FoldCreaseCollapseMarks {
-  /** The creases set and new lines drawn on the crease pattern, as its instruction in Edit's colours. */
+  /**
+   * The creases set and new lines drawn on the crease pattern, as its
+   * instruction in Edit's colours: none yet, but not null, the whole time
+   * Collapse is in hand.
+   */
   pending: FoldPendingCreases | null;
   /**
    * On each pane: the creases set and lines drawn, in Edit's colours (the
@@ -234,6 +246,7 @@ export function useFoldCreaseCollapseMarks(
   shown: FoldScene | null,
   inks: FoldCanvasInks | null
 ): FoldCreaseCollapseMarks {
+  const inHand = collapse != null;
   const picks = collapse?.picks ?? null;
   const lines = collapse?.lines ?? NO_LINES;
   const index = collapse?.index ?? null;
@@ -383,12 +396,12 @@ export function useFoldCreaseCollapseMarks(
       return dots.length > 0 || strokes.length > 0 ? { dots, strokes } : null;
     };
     return {
-      pending: held?.pending ?? null,
+      pending: held?.pending ?? (inHand ? NOTHING_SET : null),
       folded: join(held?.folded, live.folded, hold.dots?.folded),
       creasePattern: join(held?.creasePattern, live.creasePattern, hold.dots?.['crease-pattern']),
       regions: hold.regions,
       onFoldedHover,
       onCreaseHover,
     };
-  }, [held, live, hold, onFoldedHover, onCreaseHover]);
+  }, [inHand, held, live, hold, onFoldedHover, onCreaseHover]);
 }
