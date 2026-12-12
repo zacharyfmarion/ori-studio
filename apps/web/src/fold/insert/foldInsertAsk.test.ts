@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
-import { valleyAt } from '../document/foldSequence.fixtures';
+import { precreaseAt, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldRebaseReport } from '../document/foldRebase';
 import type { FoldInsertDeletes } from '../document/foldSequenceEdits';
 import type { FoldInsertUnderWay } from '../session/foldSessionInsert';
@@ -92,22 +92,55 @@ describe('foldInsertAsk: one ask for the tool window and the dialog (D9)', () =>
     );
   });
 
-  it('says the branches it deletes steps of, with the path’s or alone', () => {
-    const offPath: FoldRebaseReport = {
+  describe('says what no longer folds on other branches, and what Insert anyway deletes of them', () => {
+    /** A crease going in, the report and what Insert anyway deletes as given. */
+    const creaseText = (deletes: FoldInsertDeletes, report: FoldRebaseReport) =>
+      ask({ ...failing('broken', deletes, report), op: precreaseAt(0.5) }).text;
+    const branchesBroken = (brokenBranches: number): FoldRebaseReport => ({
       ...CLEAN,
-      offPath: { ...CLEAN.offPath, brokenBranches: 1 },
-    };
-    expect(ask(failing('broken', { path: [], branches: 1, count: 2 }, offPath)).text).toBe(
-      'Steps on another branch change too. Insert anyway deletes steps on another branch. Undo brings them back.'
-    );
-    const both: FoldRebaseReport = {
-      ...CLEAN,
-      path: { ...CLEAN.path, broken: { id: 's6', code: 'no_side' } },
-    };
-    expect(ask(failing('broken', { path: ['s6', 's7'], branches: 2, count: 5 }, both)).text).toBe(
-      'Step 7 no longer folds with this fold. Insert anyway deletes steps 7–8. ' +
-        'Steps on 2 other branches are deleted too. Undo brings them back.'
-    );
+      offPath: { ...CLEAN.offPath, brokenBranches },
+    });
+
+    it('one other branch, with steps after the one that no longer folds', () => {
+      expect(creaseText({ path: [], branches: 1, count: 3 }, branchesBroken(1))).toBe(
+        'A step on another branch no longer folds with this crease. ' +
+          'Insert anyway deletes it and the steps after it. Undo brings them back.'
+      );
+    });
+
+    it('one other branch, deleting only the step that no longer folds', () => {
+      expect(creaseText({ path: [], branches: 1, count: 1 }, branchesBroken(1))).toBe(
+        'A step on another branch no longer folds with this crease. ' +
+          'Insert anyway deletes it. Undo brings it back.'
+      );
+    });
+
+    it('several other branches', () => {
+      expect(creaseText({ path: [], branches: 2, count: 5 }, branchesBroken(2))).toBe(
+        'Steps on 2 other branches no longer fold with this crease. ' +
+          'Insert anyway deletes them and the steps after them. Undo brings them back.'
+      );
+      // Only the step on each that no longer folds.
+      expect(creaseText({ path: [], branches: 2, count: 2 }, branchesBroken(2))).toBe(
+        'Steps on 2 other branches no longer fold with this crease. ' +
+          'Insert anyway deletes them. Undo brings them back.'
+      );
+    });
+
+    it('the path and another branch: the branch only as deleted too', () => {
+      const both: FoldRebaseReport = {
+        ...branchesBroken(1),
+        path: { ...CLEAN.path, broken: { id: 's6', code: 'no_side' } },
+      };
+      expect(creaseText({ path: ['s6', 's7'], branches: 1, count: 4 }, both)).toBe(
+        'Step 7 no longer folds with this crease. Insert anyway deletes steps 7–8. ' +
+          'Steps on another branch are deleted too. Undo brings them back.'
+      );
+      expect(ask(failing('broken', { path: ['s6', 's7'], branches: 2, count: 5 }, both)).text).toBe(
+        'Step 7 no longer folds with this fold. Insert anyway deletes steps 7–8. ' +
+          'Steps on 2 other branches are deleted too. Undo brings them back.'
+      );
+    });
   });
 
   it('says, where the refold could not keep the later steps, that Insert anyway deletes them and makes the fold the last step', () => {

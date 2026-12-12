@@ -11,8 +11,9 @@
  * - **Failed** (D9): Insert anyway deletes steps — a step that folded no
  *   longer folds, and goes with every step after it; or the refold could not
  *   keep the steps after what goes in, and every one of them goes. Titled
- *   "Insertion failed": what broke, as the review says it, then what Insert
- *   anyway deletes, and that Undo brings it back.
+ *   "Insertion failed": what broke on the path, as the review says it, then
+ *   what Insert anyway deletes — a step on another branch that no longer
+ *   folds said with it —, and that Undo brings it back.
  *
  * Insert anyway names no key: it takes a click (D3).
  *

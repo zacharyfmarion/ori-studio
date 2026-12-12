@@ -156,10 +156,15 @@ which replaced D8's Replace).
      Insert anyway deletes and that undo brings it back (D9): "Step 14 no
      longer folds with this crease. Insert anyway deletes steps 14–22. Undo
      brings them back." A break on another branch fails the insert too:
-     "… Steps on 2 other branches are deleted too." Where the refold could
-     not keep X at all: "The later steps can’t be kept with this crease in
-     place. Insert anyway deletes steps 3–22 and makes this crease the last
-     step. Undo brings them back."
+     "… Steps on 2 other branches are deleted too." beside the path's, or
+     on its own: "A step on another branch no longer folds with this
+     crease. Insert anyway deletes it and the steps after it. Undo brings
+     them back." ("Insert anyway deletes it. Undo brings it back." where
+     that step goes alone; "Steps on 2 other branches no longer fold with
+     this crease. Insert anyway deletes them and the steps after them." for
+     several). Where the refold could not keep X at all: "The later steps
+     can’t be kept with this crease in place. Insert anyway deletes steps
+     3–22 and makes this crease the last step. Undo brings them back."
 
    The words name what was tried: this crease, this fold, these creases, or
    this step. Insert anyway takes a click (Enter does nothing here). It
@@ -1479,5 +1484,10 @@ Only counts go into the PR. No corpus file is named or committed, and the report
 - [x] L fix 2: the Step pane's warning that nothing can go in, under a
       newer build's step or read-only, back as before D9 (`foldBlockedHere`,
       the binding's `here`), with its pane, panel, words and unit tests
+- [x] L fix 3: a failed insert whose only breaks are on other branches
+      says a step there no longer folds, worded for what goes in, then
+      deletes "it" or "them" (and the steps after); "change too" counts
+      only the branches that fold differently; Undo's "it" or "them" by how
+      many steps go; words in every locale
 - [ ] L: browser check of D9 at integration (the lead)
 - [ ] Draft PR to main, with the corpus counts in its description only

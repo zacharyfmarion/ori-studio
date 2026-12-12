@@ -95,7 +95,10 @@ export interface FoldInsertDeletesInput {
   numbers: readonly number[];
   /** Whether it deletes any of the path's steps, named or not. */
   onPath: boolean;
-  /** How many branches off the path it deletes steps of. */
+  /**
+   * How many branches off the path it deletes steps of. Where it deletes
+   * none of the path's, each holds a step that no longer folds.
+   */
   branches: number;
   /** How many steps it deletes in all, every branch's included. */
   count: number;
@@ -108,9 +111,15 @@ export interface FoldInsertDeletesInput {
 }
 
 /**
- * What Insert anyway deletes (D9), after a failed insert says what broke:
- * the path's steps — and, where it makes what goes in the last step, that
- * too —, then the branches, and that Undo brings them back.
+ * What Insert anyway deletes (D9), after a failed insert says what broke on
+ * the path: the path's steps — and, where it makes what goes in the last
+ * step, that too —, then the branches, and that Undo brings them back: "it"
+ * for one step, "them" for more.
+ *
+ * Where only steps on other branches go, nothing said before names them, so
+ * it says first that a step there no longer folds, and then what Insert
+ * anyway deletes as "it" or "them": that step, or one on each branch, and
+ * the steps after them where more go.
  */
 export function foldInsertDeletesSentences(
   t: TFunction,
@@ -120,26 +129,115 @@ export function foldInsertDeletesSentences(
   if (last) sentences.push(lastSentence(t, numbers, language, subject));
   else if (onPath) sentences.push(deletesSentence(t, numbers, language));
   if (branches > 0) {
-    sentences.push(
-      last || onPath
-        ? t(
-            'tools:fold.insert.deletedBranches',
-            'Steps on {{count}} other branches are deleted too.',
-            { count: branches, defaultValue_one: 'Steps on another branch are deleted too.' }
-          )
-        : t(
-            'tools:fold.insert.deletesBranches',
-            'Insert anyway deletes steps on {{count}} other branches.',
-            { count: branches, defaultValue_one: 'Insert anyway deletes steps on another branch.' }
-          )
-    );
+    if (last || onPath) {
+      sentences.push(
+        t(
+          'tools:fold.insert.deletedBranches',
+          'Steps on {{count}} other branches are deleted too.',
+          {
+            count: branches,
+            defaultValue_one: 'Steps on another branch are deleted too.',
+          }
+        )
+      );
+    } else {
+      sentences.push(
+        brokenBranchesSentence(t, subject, branches),
+        branchDeletesSentence(t, branches, count)
+      );
+    }
   }
   sentences.push(
-    count === 1 && numbers.length === 1
+    count === 1
       ? t('tools:fold.insert.undoOne', 'Undo brings it back.')
       : t('tools:fold.insert.undo', 'Undo brings them back.')
   );
   return sentences;
+}
+
+/**
+ * A step on another branch that no longer folds — one on each of several
+ * branches —, where only steps on other branches go. One branch or several
+ * is said by how many there are, as the step numbers are.
+ */
+function brokenBranchesSentence(
+  t: TFunction,
+  subject: FoldInsertSubject,
+  branches: number
+): string {
+  if (branches === 1) {
+    switch (subject) {
+      case 'crease':
+        return t(
+          'tools:fold.insert.brokenBranch',
+          'A step on another branch no longer folds with this crease.'
+        );
+      case 'creases':
+        return t(
+          'tools:fold.insert.brokenBranchRepeat',
+          'A step on another branch no longer folds with these creases.'
+        );
+      case 'fold':
+        return t(
+          'tools:fold.insert.brokenBranchFold',
+          'A step on another branch no longer folds with this fold.'
+        );
+      case 'step':
+        return t(
+          'tools:fold.insert.brokenBranchOther',
+          'A step on another branch no longer folds with this step in place.'
+        );
+    }
+  }
+  const count = branches;
+  switch (subject) {
+    case 'crease':
+      return t(
+        'tools:fold.insert.brokenBranches',
+        'Steps on {{count}} other branches no longer fold with this crease.',
+        { count }
+      );
+    case 'creases':
+      return t(
+        'tools:fold.insert.brokenBranchesRepeat',
+        'Steps on {{count}} other branches no longer fold with these creases.',
+        { count }
+      );
+    case 'fold':
+      return t(
+        'tools:fold.insert.brokenBranchesFold',
+        'Steps on {{count}} other branches no longer fold with this fold.',
+        { count }
+      );
+    case 'step':
+      return t(
+        'tools:fold.insert.brokenBranchesOther',
+        'Steps on {{count}} other branches no longer fold with this step in place.',
+        { count }
+      );
+  }
+}
+
+/**
+ * What Insert anyway deletes where only steps on other branches go, after
+ * {@link brokenBranchesSentence}: the step that no longer folds on each, and
+ * the steps after them where more go than one a branch.
+ */
+function branchDeletesSentence(t: TFunction, branches: number, count: number): string {
+  if (branches === 1) {
+    return count === 1
+      ? t('tools:fold.insert.deletesBrokenBranch', 'Insert anyway deletes it.')
+      : t(
+          'tools:fold.insert.deletesBrokenBranchLater',
+          'Insert anyway deletes it and the steps after it.'
+        );
+  }
+  return count === branches
+    ? t('tools:fold.insert.deletesBrokenBranches', 'Insert anyway deletes them.')
+    : t(
+        'tools:fold.insert.deletesBrokenBranchesLater',
+        'Insert anyway deletes them and the steps after them.'
+      );
 }
 
 /** The path's steps Insert anyway deletes: one by its number, several as runs, or none to name. */
@@ -299,8 +397,10 @@ export interface FoldInsertReviewInput {
  * deletes (D9) —, a sentence for each thing that changed, in this order: the
  * step on the path that no longer folds, those that fold differently, those
  * the refold could not check (D8), the Import CP what goes in stops at, and
- * the other branches — those that change, then those with a step it could
- * not check.
+ * the other branches — those with a step that folds differently, then those
+ * with a step it could not check. A branch with a step that no longer folds
+ * is said with what Insert anyway deletes of it
+ * ({@link foldInsertDeletesSentences}); only a failed insert has one.
  */
 export function foldInsertReviewSentences(
   t: TFunction,
@@ -316,13 +416,10 @@ export function foldInsertReviewSentences(
   if (unchecked.length > 0) sentences.push(uncheckedSentence(t, unchecked, language));
   const stops = path.stopsAt ? numberOf(path.stopsAt) : null;
   if (stops !== null) sentences.push(stopsSentence(t, subject, stops));
-  // A branch with a step that breaks and one that differs is counted under
-  // both: the larger count never says more branches change than do.
-  const branches = Math.max(offPath.brokenBranches, offPath.differsBranches);
-  if (branches > 0) {
+  if (offPath.differsBranches > 0) {
     sentences.push(
       t('tools:fold.insert.offPath', 'Steps on {{count}} other branches change too.', {
-        count: branches,
+        count: offPath.differsBranches,
         defaultValue_one: 'Steps on another branch change too.',
       })
     );

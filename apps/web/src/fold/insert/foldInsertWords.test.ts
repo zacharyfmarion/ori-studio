@@ -100,10 +100,10 @@ describe('the words of an insert', () => {
     ]);
   });
 
-  it('counts the other branches that change, never more than do', () => {
-    expect(said({}, { brokenBranches: 2 })).toEqual(['Steps on 2 other branches change too.']);
+  it('counts the other branches with a step that folds differently; one with a step that no longer folds is said with what Insert anyway deletes (D9)', () => {
     expect(said({}, { differsBranches: 1 })).toEqual(['Steps on another branch change too.']);
-    // One branch can hold a step that breaks and one that differs.
+    expect(said({}, { differsBranches: 2 })).toEqual(['Steps on 2 other branches change too.']);
+    expect(said({}, { brokenBranches: 2 })).toEqual([]);
     expect(said({}, { brokenBranches: 1, differsBranches: 2 })).toEqual([
       'Steps on 2 other branches change too.',
     ]);
@@ -259,8 +259,8 @@ describe('the words of a failed insert (D8, D9)', () => {
       'Insert anyway deletes step 7.',
       'Undo brings them back.',
     ]);
-    // Only turns: none has a number to name.
-    expect(deletes({ numbers: [], count: 1 })).toEqual([
+    // Only turns, two of them: none has a number to name.
+    expect(deletes({ numbers: [], count: 2 })).toEqual([
       'Insert anyway deletes the later steps.',
       'Undo brings them back.',
     ]);
@@ -268,7 +268,7 @@ describe('the words of a failed insert (D8, D9)', () => {
     expect(deletes({ subject: 'crease' })).toEqual(deletes({ subject: 'step' }));
   });
 
-  it('says the branches it deletes steps of, beside the path’s or alone (D9)', () => {
+  it('says the branches it deletes steps of beside the path’s, and Undo by how many steps go (D9)', () => {
     expect(deletes({ branches: 1, count: 3 })).toEqual([
       'Insert anyway deletes steps 7–8.',
       'Steps on another branch are deleted too.',
@@ -277,14 +277,53 @@ describe('the words of a failed insert (D8, D9)', () => {
     expect(deletes({ branches: 3, count: 5 })[1]).toBe(
       'Steps on 3 other branches are deleted too.'
     );
-    // Nothing on the path goes: only a branch's steps.
-    expect(deletes({ numbers: [], onPath: false, branches: 1, count: 1 })).toEqual([
-      'Insert anyway deletes steps on another branch.',
+  });
+
+  it('says, where only steps on other branches go, that a step there no longer folds, then deletes it or them (D9)', () => {
+    const offPath = (branches: number, count: number) =>
+      deletes({ numbers: [], onPath: false, branches, count });
+    // One branch: its step alone, or with the steps after it.
+    expect(offPath(1, 1)).toEqual([
+      'A step on another branch no longer folds with this fold.',
+      'Insert anyway deletes it.',
+      'Undo brings it back.',
+    ]);
+    expect(offPath(1, 3)).toEqual([
+      'A step on another branch no longer folds with this fold.',
+      'Insert anyway deletes it and the steps after it.',
       'Undo brings them back.',
     ]);
-    expect(deletes({ numbers: [], onPath: false, branches: 2, count: 2 })[0]).toBe(
-      'Insert anyway deletes steps on 2 other branches.'
-    );
+    // Several: a step on each alone, or with the steps after them.
+    expect(offPath(2, 2)).toEqual([
+      'Steps on 2 other branches no longer fold with this fold.',
+      'Insert anyway deletes them.',
+      'Undo brings them back.',
+    ]);
+    expect(offPath(2, 5)).toEqual([
+      'Steps on 2 other branches no longer fold with this fold.',
+      'Insert anyway deletes them and the steps after them.',
+      'Undo brings them back.',
+    ]);
+  });
+
+  it('names what goes in, in the sentence of a step on another branch that no longer folds, as the path’s break does (D9)', () => {
+    const subjects: readonly FoldInsertSubject[] = ['crease', 'creases', 'fold', 'step'];
+    const broke = (branches: number) =>
+      subjects.map(
+        (subject) => deletes({ numbers: [], onPath: false, branches, count: branches, subject })[0]
+      );
+    expect(broke(1)).toEqual([
+      'A step on another branch no longer folds with this crease.',
+      'A step on another branch no longer folds with these creases.',
+      'A step on another branch no longer folds with this fold.',
+      'A step on another branch no longer folds with this step in place.',
+    ]);
+    expect(broke(3)).toEqual([
+      'Steps on 3 other branches no longer fold with this crease.',
+      'Steps on 3 other branches no longer fold with these creases.',
+      'Steps on 3 other branches no longer fold with this fold.',
+      'Steps on 3 other branches no longer fold with this step in place.',
+    ]);
   });
 
   it('says what is last once Insert anyway deletes every step after the one on screen, worded for what goes in (D9)', () => {
