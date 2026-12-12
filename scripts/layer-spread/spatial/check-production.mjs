@@ -52,9 +52,7 @@ try {
               throw new Error(`Picking mismatch: ${JSON.stringify(picks.at(-1))}`);
           }
         }
-      console.log(
-        `${name}: 0–100% (0–4× displacement), both camera sides, capture and picking passed`
-      );
+      console.log(`${name}: 0–100%, both camera sides, capture and picking passed`);
     }
     await page.evaluate(() => window.runSpatialCase('strip', 4));
     const raster = await page.evaluate(() => window.captureSpatialRaster());

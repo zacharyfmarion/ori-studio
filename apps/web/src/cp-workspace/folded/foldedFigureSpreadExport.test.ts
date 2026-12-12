@@ -190,18 +190,24 @@ describe('a spread figure’s export', () => {
     expect(target.buriesFaces).toBe(false);
   });
 
-  it('settles a Default spread once, leaving its hidden anchor rings out', async () => {
-    workers.capture.mockImplementation(async (live: ConnectedPaperScene) =>
-      connectedPaperScene(live.connected, live.sheet, true)
-    );
-    const target = targetOf(figure(record(DEFAULT_CONNECTED_SPREAD)), plainBook());
-    const scene = await target.buildScene(input());
-    expect(scene!.items.length).toBeGreaterThan(0);
-    expect(scene!.items.some((item) => item.kind === 'face' && item.hidden)).toBe(false);
-    // Another page size draws the same scene: no new capture.
-    await target.buildScene(input(80));
-    expect(workers.capture).toHaveBeenCalledTimes(1);
-  });
+  it.each([1, 2, 3] as const)(
+    'settles a v%s Default spread once, leaving its hidden anchor rings out',
+    async (version) => {
+      workers.capture.mockImplementation(async (live: ConnectedPaperScene) =>
+        connectedPaperScene(live.connected, live.sheet, true)
+      );
+      const target = targetOf(
+        figure(record({ ...DEFAULT_CONNECTED_SPREAD, version })),
+        plainBook()
+      );
+      const scene = await target.buildScene(input());
+      expect(scene!.items.length).toBeGreaterThan(0);
+      expect(scene!.items.some((item) => item.kind === 'face' && item.hidden)).toBe(false);
+      // Another page size draws the same scene: no new capture.
+      await target.buildScene(input(80));
+      expect(workers.capture).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('draws a Default spread too complex to clip as a bitmap, at the page’s size, in the page’s pens', async () => {
     workers.capture.mockImplementation(async (live: unknown) => live);

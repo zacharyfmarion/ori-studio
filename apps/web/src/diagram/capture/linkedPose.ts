@@ -1,6 +1,8 @@
 import { withSpreadCamera } from '../../layer-spread/presentation';
+import { entersPerspective, spreadInPerspective } from '../../layer-spread/equalOpening';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
+import { DEFAULT_SPATIAL_SPREAD } from '../../cp-workspace/folded/spatialSpreadSettings';
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 /**
@@ -18,6 +20,8 @@ import { antipodalCamera, type FoldedFigureCamera } from '../../paper3d/folded3d
 import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   LAYER_SPREAD_EDIT_VERBS,
+  startedSpread,
+  spreadOutOfPerspective,
   withSpreadField,
   type LayerSpreadEdit,
 } from '../../cp-workspace/folded/layerSpreadSettings';
@@ -310,6 +314,8 @@ export async function poseLinkedStep(
     const mirrorAxes = await session.flatMirrorAxes();
     const turn = upright ? (uprightTurn(mirrorAxes, turnDeg) ?? turnDeg) : turnDeg;
     const picture = await session.flatPicture(turn, spread, presentation);
+    if (request.verb === 'spread-equal-opening' && capturedSpreadFailed(picture))
+      return { status: 'unavailable' };
     const drawn: DiagramFlatRender = {
       mode: 'folded-flat',
       side: state.side,
@@ -373,7 +379,8 @@ export async function poseLinkedStep(
         carry && startsFoldedAfresh({ render, remembered }, 'folded') ? carry() : undefined;
       return flat(target, undefined, undefined, offered ? { carry: offered } : {});
     }
-    if (target.mode === 'folded-3d' && spatialRoute) return spatial(target.camera, target.side);
+    if (target.mode === 'folded-3d' && spatialRoute)
+      return spatial(target.camera, target.side, target.spread);
     return folded(target.mode === 'folded-flat' ? target.rotationDeg : 0);
   };
 
@@ -407,9 +414,16 @@ export async function poseLinkedStep(
   if (request.verb === 'layer-order') {
     // A flat fold's, in the pose it was opened on: creases that fold in 3D now cannot take it.
     if (spatialRoute) return { status: 'order-refused' };
-    const { side, rotationDeg, foldCase, spread } = request.render;
+    // Shown as it was: a picture in Perspective 3D stays there, at its version.
+    const { side, rotationDeg, foldCase, spread, presentation } = request.render;
     return flat(
-      { side, rotationDeg, foldCase, ...(spread ? { spread } : {}) },
+      {
+        side,
+        rotationDeg,
+        foldCase,
+        ...(spread ? { spread } : {}),
+        ...(presentation ? { presentation } : {}),
+      },
       undefined,
       undefined,
       {
@@ -499,8 +513,15 @@ export async function poseLinkedStep(
     const { rotationDeg, foldCase, spread } = render;
     const pose: FlatPose = { ...render };
     if (request.verb === 'spread-presentation' && spread?.kind === 'connected') {
+      // A presentation says the pose has been in Perspective 3D: Diagram asked of one never there writes none.
+      if (request.kind === 'diagram' && !render.presentation) return flat(pose);
+      // Shown in Perspective 3D for the first time, a spread is drawn by version 2; one shown there before keeps its version.
+      const shown = entersPerspective(render.presentation, request.kind)
+        ? spreadInPerspective(spread)
+        : spread;
       return flat({
         ...pose,
+        spread: shown,
         presentation: {
           ...render.presentation,
           kind: request.kind,
@@ -552,18 +573,25 @@ export async function poseLinkedStep(
         // The order it leaves exists, though a fold opened fresh to go back has not found it.
         return flat({ ...pose, foldCase: Math.max(1, foldCase - 1) }, undefined, foldCase);
       case 'reset':
-        // Upright, from the front, the first order: the spread has its own off switch.
-        return flat({ side: 'front', rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) });
+        // Upright, from the front, the first order: the spread has its own off switch. With
+        // no presentation left, a Default spread goes back to version 1, which draws alike here.
+        return flat({
+          side: 'front',
+          rotationDeg: 0,
+          foldCase: 1,
+          ...(spread ? { spread: spreadOutOfPerspective(spread) } : {}),
+        });
       case 'spread-layers': {
         const { spread: _was, ...unspread } = pose;
-        return flat(spread ? unspread : { ...unspread, spread: spreadStart.any });
+        return flat(spread ? unspread : { ...unspread, spread: startedSpread(spreadStart.any) });
       }
       case 'spread-kind':
         // The other kind, from where the steps before left it: each kind keeps its own settings.
         if (!spread || request.verb !== 'spread-kind' || spread.kind === request.kind)
           return flat(pose);
-        return flat({ ...pose, spread: spreadStart[request.kind] });
+        return flat({ ...pose, spread: startedSpread(spreadStart[request.kind]) });
       case 'spread-amount':
+      case 'spread-equal-opening':
       case 'spread-direction':
       case 'spread-keep':
       case 'spread-skew':
@@ -580,11 +608,7 @@ export async function poseLinkedStep(
   const { camera, side } = render;
   switch (verb) {
     case 'spread-layers':
-      return spatial(
-        camera,
-        side,
-        render.spread ? null : { kind: 'spatial', version: 1, amount: 1 }
-      );
+      return spatial(camera, side, render.spread ? null : DEFAULT_SPATIAL_SPREAD);
     case 'spread-amount':
       return spatial(
         camera,
@@ -593,6 +617,14 @@ export async function poseLinkedStep(
           ? { ...render.spread, amount: clampSpatialSpreadAmount(request.amount) }
           : undefined
       );
+    case 'spread-equal-opening':
+      if (request.verb !== 'spread-equal-opening' || render.spread?.version !== 1)
+        return { status: 'unavailable' };
+      return spatial(camera, side, {
+        ...render.spread,
+        version: 2,
+        amount: clampSpatialSpreadAmount(request.amount),
+      });
     case 'orbit':
       return spatial(request.verb === 'orbit' ? request.camera : camera, side);
     case 'turn-over':

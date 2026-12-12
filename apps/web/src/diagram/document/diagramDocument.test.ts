@@ -1,4 +1,4 @@
-import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
+import { SHARED_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -1421,7 +1421,7 @@ describe('the ways a linked pattern is shown (D19)', () => {
       side: 'front',
       rotationDeg: 45,
       foldCase: 1,
-      spread: DEFAULT_CONNECTED_SPREAD,
+      spread: SHARED_CONNECTED_SPREAD,
     });
     expect(renderToShowAs({ render: pattern }, 'folded')).not.toHaveProperty('spread');
     // The pattern and the simulation take none.
@@ -1504,13 +1504,13 @@ describe('a flat fold’s spread (Phase 13)', () => {
       any: depth(0.03, 'up-left'),
       depth: depth(0.03, 'up-left'),
       affine: affine(0.06),
-      connected: DEFAULT_CONNECTED_SPREAD,
+      connected: SHARED_CONNECTED_SPREAD,
     });
     expect(spreadStartsFor(document, 'step-b')).toEqual({
       any: depth(0.1, 'down'),
       depth: depth(0.1, 'down'),
       affine: DEFAULT_AFFINE_SPREAD,
-      connected: DEFAULT_CONNECTED_SPREAD,
+      connected: SHARED_CONNECTED_SPREAD,
     });
     expect(spreadStartsFor(document, 'step-a')).toEqual(DEFAULT_SPREAD_STARTS);
   });
@@ -1535,7 +1535,7 @@ describe('a flat fold’s spread (Phase 13)', () => {
   });
 
   it('defaults to connected spread while preserving both legacy defaults', () => {
-    expect(DEFAULT_LAYER_SPREAD).toEqual(DEFAULT_CONNECTED_SPREAD);
+    expect(DEFAULT_LAYER_SPREAD).toEqual(SHARED_CONNECTED_SPREAD);
     expect(DEFAULT_AFFINE_SPREAD).toEqual({
       kind: 'affine',
       amount: 0.03,
@@ -1545,8 +1545,8 @@ describe('a flat fold’s spread (Phase 13)', () => {
     });
     expect(DEFAULT_DEPTH_SPREAD).toEqual({ kind: 'depth', amount: 0.025, toward: 'down' });
     expect(DEFAULT_SPREAD_STARTS).toEqual({
-      any: DEFAULT_CONNECTED_SPREAD,
-      connected: DEFAULT_CONNECTED_SPREAD,
+      any: SHARED_CONNECTED_SPREAD,
+      connected: SHARED_CONNECTED_SPREAD,
       depth: DEFAULT_DEPTH_SPREAD,
       affine: DEFAULT_AFFINE_SPREAD,
     });

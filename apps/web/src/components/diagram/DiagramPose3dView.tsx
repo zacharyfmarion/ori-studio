@@ -40,6 +40,7 @@ import { SimulatorViewport, type SimulatorViewportHandle } from '../../simulator
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { sameCamera } from '../../diagram/capture/poseController';
+import { spatialDrawAmount } from '../../cp-workspace/folded/spatialSpreadSettings';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { usePreparedSpatialMesh } from '../../cp-workspace/folded/useSpatialFoldedMesh';
 import { PaperFloor } from '../paper/PaperFloor';
@@ -121,7 +122,9 @@ export function DiagramPose3dView({
   }, [view, spreadDrawn]);
   const { mesh: spatialMesh } = usePreparedSpatialMesh(view.model, view.aux, !!spread);
   const mesh = spreadDrawn ? spatialMesh : legacyMesh;
-  const amount = spread?.amount ?? 0;
+  // The amount drawn (`displacementScale`): a version 2 spread's Amount times the solve's gain,
+  // as the window draws it; the floor and the rings are placed from the paper as drawn.
+  const amount = spatialDrawAmount(spread, spatialMesh?.spreadGain);
   // The floor under the model, laid on the stage under the canvas: never in a frame or a capture.
   const floor = usePoseFloor(mesh, amount);
   // Turn Model's rings, which turn the model by the view's camera, as an owner of its viewpoint sets it.

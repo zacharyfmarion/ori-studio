@@ -850,9 +850,10 @@ describe('turning a step on the Rotation slider', () => {
     const controller = createPoseController(stepId, listening);
     await controller.run({ verb: 'show-folded' });
     const source = render(stepId);
+    // A fresh fold starts its Default spread at the shared scale, as every new Diagram spread does.
     expect(
       source?.kind === 'cp' && source.render.mode === 'folded-flat' && source.render.spread
-    ).toEqual(DEFAULT_CONNECTED_SPREAD);
+    ).toEqual({ ...DEFAULT_CONNECTED_SPREAD, version: 3 });
     controller.previewTurn(-45);
     expect(listening.turn).toHaveBeenLastCalledWith({ turn: -45, picture: null }, keyOf(stepId));
     await controller.commitTurn(315, 'slider');
@@ -982,7 +983,7 @@ describe('spreading a flat fold’s layers (Phase 13)', () => {
     const one = createPoseController(first, listener());
     await one.run({ verb: 'show-folded' });
     // New steps use connected; an explicitly selected legacy spread still inherits.
-    expect(spreadOf(first)).toEqual(DEFAULT_CONNECTED_SPREAD);
+    expect(spreadOf(first)).toEqual({ ...DEFAULT_CONNECTED_SPREAD, version: 3 });
     await one.run({ verb: 'spread-kind', kind: 'affine' });
     await one.run({ verb: 'spread-keep', keep: 'bottom' });
     expect(spreadOf(first)).toEqual({ ...AFFINE, keep: 'bottom' });

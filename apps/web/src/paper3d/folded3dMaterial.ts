@@ -243,8 +243,11 @@ export function prepareSpatialMaterial(model: OristudioCpFolded3dRenderModel): S
 }
 
 /**
- * Each material vertex where `amount` of the spread puts it, in the render
- * model's own coordinates: what the window draws and the OBJ export writes.
+ * Each material vertex where the spread's field, drawn `amount` times over,
+ * puts it, in the render model's own coordinates: what the window draws and
+ * the OBJ export writes. `amount` is the drawn one (`spatialDrawAmount`) — a
+ * version 2 spread's Amount times its solve's gain — so it is not held to the
+ * stored Amount's range.
  */
 export function posedMaterialPositions(
   prepared: SpatialMaterial,
@@ -252,9 +255,8 @@ export function posedMaterialPositions(
   amount: number
 ): Point3[] {
   const { source, scale } = prepared;
-  const spreadAmount = clampSpatialSpreadAmount(amount);
   return source.positions.map(
-    (p, v) => p.map((x, a) => x + spreadAmount * scale * solution.displacements[v]![a]!) as Point3
+    (p, v) => p.map((x, a) => x + amount * scale * solution.displacements[v]![a]!) as Point3
   );
 }
 
@@ -267,7 +269,12 @@ export function spatialMaterialMesh(
   amount: number,
   aux?: OristudioCpFolded3dAuxLines | null
 ): Folded3dMesh {
-  return materialMesh(model, prepared, posedMaterialPositions(prepared, solution, amount), aux);
+  return materialMesh(
+    model,
+    prepared,
+    posedMaterialPositions(prepared, solution, clampSpatialSpreadAmount(amount)),
+    aux
+  );
 }
 
 /**

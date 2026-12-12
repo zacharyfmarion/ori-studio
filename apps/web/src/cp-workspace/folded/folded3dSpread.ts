@@ -10,6 +10,8 @@ import {
   type SpatialMaterial,
   type SpatialSpreadSolution,
 } from '../../paper3d/folded3dMaterial';
+import { spatialOpeningGain } from '../../layer-spread/spatialOpening';
+import { spatialDrawAmount } from './spatialSpreadSettings';
 import type { Folded3dMesh } from '../../paper3d/folded3dMesh';
 import { posedMesh } from '../../paper3d/posedMesh';
 
@@ -43,6 +45,7 @@ export function spatialBaseMesh(
   const rest = spatialMaterialMesh(model, source, solution, 0, aux);
   const opened = spatialMaterialMesh(model, source, solution, 1, aux);
   rest.displacement = Float32Array.from(opened.positions, (v, i) => v - rest.positions[i]!);
+  rest.spreadGain = spatialOpeningGain(source.input, solution);
   meshes.set(model, { aux, solution, mesh: rest });
   return rest;
 }
@@ -71,7 +74,12 @@ export function posedSpatialMesh(
   const source = spatialSource(model);
   const solution = meshes.get(model)?.solution ?? spatialSpreadService().peek(source.input);
   if (!solution) return null;
-  return posedMesh(spatialBaseMesh(model, aux, solution), amount);
+  const base = spatialBaseMesh(model, aux, solution);
+  // As the window draws it: a version 2 spread's Amount times the solve's gain.
+  return posedMesh(
+    base,
+    spatialDrawAmount(figure.spread?.kind === 'spatial' ? figure.spread : null, base.spreadGain)
+  );
 }
 
 export async function ensureSpatialSpread(

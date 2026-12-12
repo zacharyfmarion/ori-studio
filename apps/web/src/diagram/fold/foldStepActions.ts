@@ -4,9 +4,11 @@ import {
   type FoldedFigureCamera,
 } from '../../paper3d/folded3dCamera';
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import { DEFAULT_SPATIAL_SPREAD } from '../../cp-workspace/folded/spatialSpreadSettings';
 import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
+import { entersPerspective, spreadInPerspective } from '../../layer-spread/equalOpening';
 /**
  * The verbs of a Diagram step linked to a Fold step (plan D17), bound to the
  * store: Refresh, Show as, its pose — turned, turned over, to an angle, its
@@ -27,7 +29,9 @@ import {
 } from '../../analytics';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
-  DEFAULT_SPREAD_STARTS,
+  SHARED_SPREAD_STARTS as DEFAULT_SPREAD_STARTS,
+  startedSpread,
+  spreadOutOfPerspective,
   withSpreadField,
   type LayerSpreadEdit,
   type LayerSpreadStarts,
@@ -93,7 +97,8 @@ async function captureAs(
   current?: () => boolean,
   blocksPose = true,
   view?: FoldStateView,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireSpread = false
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -108,6 +113,7 @@ async function captureAs(
     label,
     current,
     blocksPose,
+    ...(requireSpread ? { requireSpread } : {}),
     ...(joinEntry ? { joinEntry } : {}),
     ...(signal ? { signal } : {}),
   });
@@ -216,13 +222,14 @@ export function posedFoldRender(render: DiagramCpRender, verb: FoldStepPoseVerb)
       return { ...render, rotationDeg: quarter(render.rotationDeg) };
     case 'folded-flat':
       if (verb === 'reset') {
+        // With no presentation left, a Default spread goes back to version 1, which draws alike here.
         const { spread } = render;
         return {
           mode: 'folded-flat',
           side: 'front',
           rotationDeg: 0,
           foldCase: 1,
-          ...(spread ? { spread } : {}),
+          ...(spread ? { spread: spreadOutOfPerspective(spread) } : {}),
         };
       }
       if (verb === 'turn-over') {
@@ -263,11 +270,11 @@ export function spreadFoldRender(
   const { spread, ...unspread } = render;
   switch (request.verb) {
     case 'spread-layers':
-      return spread ? unspread : { ...unspread, spread: starts.any };
+      return spread ? unspread : { ...unspread, spread: startedSpread(starts.any) };
     case 'spread-kind':
       return !spread || spread.kind === request.kind
         ? render
-        : { ...render, spread: starts[request.kind] };
+        : { ...render, spread: startedSpread(starts[request.kind]) };
     default:
       return spread ? { ...render, spread: withSpreadField(spread, request) } : render;
   }
@@ -313,7 +320,8 @@ async function poseAs(
     current,
     blocksPose,
     view,
-    signal
+    signal,
+    verb === 'spread-equal-opening'
   );
   if (verb !== null && outcome.status === 'captured' && outcome.changed)
     trackPose(verb, outcome.render, {
@@ -374,12 +382,9 @@ export function posedFold3dRender(
     case 'reset':
       return { render: { ...render, side: 'front' }, view: 'default' };
     case 'spread-layers': {
+      // A new spread, at the version a linked pattern's 3D picture starts one at.
       const { spread, ...unspread } = render;
-      return {
-        render: spread
-          ? unspread
-          : { ...unspread, spread: { kind: 'spatial', version: 1, amount: 1 } },
-      };
+      return { render: spread ? unspread : { ...unspread, spread: DEFAULT_SPATIAL_SPREAD } };
     }
   }
 }
@@ -507,11 +512,13 @@ export async function spreadDiagramFoldStep(
   stepId: string,
   request: FoldStepSpreadRequest
 ): Promise<boolean> {
+  const measuredSource = request.verb === 'spread-equal-opening' ? foldSourceOf(stepId) : null;
   let captured = false;
   await queueStepPoseEdit(
     stepId,
     request.verb === 'spread-layers' ? null : request.verb,
     async (current) => {
+      if (measuredSource && foldSourceOf(stepId) !== measuredSource) return;
       captured = await captureSpreadEdit(stepId, request, current);
     }
   );
@@ -675,10 +682,15 @@ export async function presentDiagramFoldStep(
   const source = foldSourceOf(stepId);
   if (!source || source.render.mode !== 'folded-flat' || source.render.spread?.kind !== 'connected')
     return false;
+  // Older v1 poses adopt v2 on their first visit to Perspective. A shared-scale pose keeps v3.
+  const { spread } = source.render;
+  const shown = entersPerspective(source.render.presentation, presentation.kind)
+    ? spreadInPerspective(spread)
+    : spread;
   return poseAs(
     stepId,
     source,
-    { ...source.render, presentation },
+    { ...source.render, spread: shown, presentation },
     'spread-presentation',
     current,
     !background
@@ -694,6 +706,8 @@ export function setDiagramFoldPresentation(
     const source = foldSourceOf(stepId);
     if (source?.render.mode !== 'folded-flat' || source.render.spread?.kind !== 'connected') return;
     const previous = source.render.presentation;
+    // A presentation says the step has been in Perspective 3D: Diagram asked of one never there writes none.
+    if (kind === 'diagram' && !previous) return;
     await presentDiagramFoldStep(
       stepId,
       {

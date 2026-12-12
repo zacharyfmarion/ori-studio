@@ -1,5 +1,6 @@
 import { SpatialSpreadAmountRow } from '../paper/SpatialSpreadAmountRow';
 import { SpreadPresentationRow } from './SpreadPresentationRow';
+import { SpreadEqualOpeningNotice } from './SpreadEqualOpeningNotice';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
@@ -202,6 +203,12 @@ export function DiagramStepPose({
                 disabled={foldPose.presentationHeld}
               />
             )}
+            {/* Pose's alone, as a linked step's is: the Pages inspector has no open Pose to measure from. */}
+            {!main && foldPose.equalOpening && (
+              <div className={styles.notice}>
+                <SpreadEqualOpeningNotice update={foldPose.equalOpening} />
+              </div>
+            )}
           </>
         )}
         {render.mode === 'folded-3d' && (
@@ -311,6 +318,11 @@ export function DiagramStepPose({
                 spreadFailedOf(step.picture)
               }
             />
+          )}
+          {linkedPose.equalOpening && (
+            <div className={styles.notice}>
+              <SpreadEqualOpeningNotice update={linkedPose.equalOpening} />
+            </div>
           )}
         </>
       )}
