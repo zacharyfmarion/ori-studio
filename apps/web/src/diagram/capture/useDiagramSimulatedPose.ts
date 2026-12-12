@@ -663,8 +663,16 @@ export function useDiagramSimulatedPose({
     markOutdated(lost);
   }, [loaded, hold, markOutdated, cancelCommit]);
 
-  // Refresh from beside the open step: save what it shows now.
-  useEffect(() => registerSimulatedSaveNow(stepId, () => save(false)), [stepId, save]);
+  // Refresh from beside the open step: save what it shows now — or, with a
+  // hand commit waiting, let that save it once the paper rests, rather than
+  // store the paper moving as an undo step of its own.
+  useEffect(
+    () =>
+      registerSimulatedSaveNow(stepId, () => {
+        if (!waitRef.current) save(false);
+      }),
+    [stepId, save]
+  );
 
   // The step's pose changed from outside — an undo, Reset — so the view goes
   // to it: its positions, pins and pose put back, or for a render with none,

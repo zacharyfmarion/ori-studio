@@ -831,6 +831,25 @@ describe('useDiagramSimulatedPose', () => {
       expect(onSave).toHaveBeenCalledOnce();
     });
 
+    it('leaves Refresh to a hand commit still waiting for the paper to rest: one save, at rest', async () => {
+      const { onSave } = mount();
+      await act(async () => {});
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      frame(false);
+      // Refresh while the paper still moves: its capture would be read moving.
+      sim.settled = false;
+      expect(simulatedSaveNow('step-s')).toBe(true);
+      await act(async () => {});
+      expect(stillCapture).not.toHaveBeenCalled();
+      sim.settled = true;
+      frame(true);
+      await act(async () => {});
+      expect(onSave).toHaveBeenCalledOnce();
+      expect((await landed(onSave)).captured?.shape).toMatchObject({ settled: true });
+    });
+
     it('saves once when Pose is left with a commit waiting: the leave’s capture is the newer', async () => {
       const { onSave } = mount();
       await act(async () => {});
