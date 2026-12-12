@@ -1728,7 +1728,7 @@ export function layoutDiagramPages(
       ...(pageIndex === 0 && titleBand
         ? {
             titleBlock: setTitleBlock(
-              titleBlockParts(titleBand, titleBlockLookOf(titles).sizes),
+              titleBlockParts(titleBand, titleBlockLookOf(titles)),
               titles,
               setter
             ),

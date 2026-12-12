@@ -305,6 +305,57 @@ describe('the flow’s title block grows to its words after an edit of them', ()
   });
 });
 
+describe('with no art, the block’s words run from margin to margin (Zach, 2026-12-11)', () => {
+  const NONE = { kind: 'none' as const };
+  /** `document` with its parts set by `patch`, as an edit leaves it. */
+  const chosen = (
+    document: DiagramDocument,
+    patch: Parameters<typeof setTitleBlockContent>[1]
+  ): DiagramDocument => {
+    const next = setTitleBlockContent(document, patch);
+    noteTitleBlockEdit(document, next);
+    return next;
+  };
+
+  it('runs the band, the subtitle’s rule and the note across the block where both parts are None, measured again', () => {
+    const before = adopted(edited(held(), LOREM));
+    const was = blockOf(layout(before));
+    const { block } = was.geometry;
+    const end = block.x + block.w;
+    expect(was.geometry.column.x + was.geometry.column.w).toBeLessThan(end - 10);
+
+    const after = chosen(before, { model: NONE, pattern: NONE });
+    expect(measuresTitleBlock(after)).toBe(true);
+    const pages = layout(after);
+    const set = blockOf(pages);
+    expect(set.geometry.column).toEqual({ ...set.geometry.block });
+    expect(set.band.x + set.band.w).toBeCloseTo(end, 9);
+    expect(set.subtitle!.rule!.x2).toBeCloseTo(end, 9);
+    // The note wraps across the wider column: fewer lines, and the block grows less for them.
+    expect(set.note!.lines.length).toBeLessThan(was.note!.lines.length);
+    expect(set.note!.cut).toBe(false);
+    expect(pages.titleBlockRoom).toBeLessThan(block.h);
+    expect(set.geometry.block.h).toBe(pages.titleBlockRoom);
+
+    // Choosing the model again gives the art its room back, measured again.
+    const back = chosen(adopted(after, pages), { model: 'auto' });
+    expect(measuresTitleBlock(back)).toBe(true);
+    const again = layout(back);
+    expect(blockOf(again).geometry.column).toEqual(was.geometry.column);
+    expect(again.titleBlockRoom).toBe(block.h);
+  });
+
+  it('keeps the column short of the art where one part alone is None, and measures nothing again', () => {
+    const before = held();
+    const column = blockOf(layout(before)).geometry.column;
+    for (const patch of [{ model: NONE }, { pattern: NONE }]) {
+      const after = chosen(before, patch);
+      expect(measuresTitleBlock(after), JSON.stringify(patch)).toBe(false);
+      expect(blockOf(layout(after)).geometry.column, JSON.stringify(patch)).toEqual(column);
+    }
+  });
+});
+
 describe('through the store', () => {
   const state = () => useWorkspaceStore.getState();
   beforeEach(() => {

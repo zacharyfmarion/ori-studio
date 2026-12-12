@@ -90,7 +90,7 @@ export function titleBlockGeometry(
   sizes: TitleBlockSizes
 ): TitleBlockGeometry | null {
   const band = titleBlockBand(setup, headMm, footMm);
-  return band ? titleBlockParts(band, sizes) : null;
+  return band ? titleBlockParts(band, { sizes, art: true }) : null;
 }
 
 /** A diagram of `entries`, its title block's content set by `content`. */

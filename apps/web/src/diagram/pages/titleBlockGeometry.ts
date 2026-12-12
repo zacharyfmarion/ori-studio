@@ -21,7 +21,10 @@
  * (`titleBlockColumn.ts` sets it). The model is drawn on top of the column
  * where it reaches it, and never moves a word (Zach, 2026-10-15). They read
  * the band and the sizes, never what the block shows, so choosing another
- * model or none reflows nothing. The same on a left page and a right one.
+ * model, or none for one part, reflows nothing. With none for both, the block
+ * has no art and the column runs from margin to margin (Zach, 2026-12-11):
+ * its words are measured again across it (`titleBlockWordsKey`). The same on
+ * a left page and a right one.
  *
  * Pure.
  */
@@ -35,6 +38,7 @@ import {
   titleBlockLookOf,
   titleBlockTextMm,
   type DiagramTitles,
+  type TitleBlockLook,
 } from './titleBlockColumn';
 
 /** Neither the crease pattern's square nor the model's box is wider than this share of the band: a grid of two rows gives the band half the page. */
@@ -87,7 +91,8 @@ export interface TitleBlockGeometry extends TitleBlockBand {
   modelAlign: PictureAlign;
   /**
    * The text column: from the left margin to {@link HEADER_GAP_MM} short of the pattern as its size says, as tall as
-   * the band. The model's size never moves it: the model is drawn on top of it where they meet.
+   * the band; to the right margin where the block has no art ({@link TitleBlockLook.art}). The model's size never
+   * moves it: the model is drawn on top of it where they meet.
    */
   column: PageBox;
 }
@@ -119,7 +124,7 @@ export function grownTitleBlockBand(band: TitleBlockBand, heightMm: number | nul
 }
 
 /**
- * The parts of a band at `sizes`, as {@link fittedArtSizes} draws them: the
+ * The parts of a band at `look`'s sizes, as {@link fittedArtSizes} draws them: the
  * pattern's square, `patternSize` of the band's share ({@link
  * TitleBlockBand.artH}) on a side, its top on the band's and its right on the
  * margin; the model's box, `modelSize` of it tall and at most {@link
@@ -129,8 +134,14 @@ export function grownTitleBlockBand(band: TitleBlockBand, heightMm: number | nul
  * {@link HEADER_GAP_MM} short of the pattern as `sizes` says it. Where a
  * pair the sliders do not offer draws the pattern smaller, the column still
  * ends at the pattern said, so that nothing of the model's moves a word.
+ * Where the block has no art, the column is the block's width: the pattern's
+ * and the model's boxes are where they would stand, and nothing is drawn in
+ * them.
  */
-export function titleBlockParts(band: TitleBlockBand, sizes: TitleBlockSizes): TitleBlockGeometry {
+export function titleBlockParts(
+  band: TitleBlockBand,
+  { sizes, art }: Pick<TitleBlockLook, 'sizes' | 'art'>
+): TitleBlockGeometry {
   const { block, artH } = band;
   const foot = block.y + artH;
   const end = block.x + block.w;
@@ -146,7 +157,7 @@ export function titleBlockParts(band: TitleBlockBand, sizes: TitleBlockSizes): T
   const y = clamp(corner.y - MODEL_ANCHOR.y * h, block.y, foot - h);
   const model = { x, y, w, h };
   const modelAlign = { x: (corner.x - x) / w, y: (corner.y - y) / h };
-  const columnEnd = end - square(sizes.patternSize) - HEADER_GAP_MM;
+  const columnEnd = art ? end - square(sizes.patternSize) - HEADER_GAP_MM : end;
   const column = { x: block.x, y: block.y, w: Math.max(0, columnEnd - block.x), h: block.h };
   return { ...band, pattern, model, modelAlign, column };
 }
@@ -158,14 +169,14 @@ export const TITLE_BLOCK_ROOM_STEP_MM = 0.5;
  * The room the block's words need in `band` at J1b's sizes (`titleBlockTextMm`), up to the next half millimetre:
  * what the store keeps after an edit of them (`DiagramTitleBlockContent.room`), and what the flow's block grows to
  * past its share (`grownTitleBlockMm`). Read across the column the band's share leaves, which its growing never
- * changes: the art keeps its size.
+ * changes: the art keeps its size. With no art, across the whole block.
  */
 export function titleBlockRoom(
   band: TitleBlockBand,
   titles: DiagramTitles,
   setter: TextSetter
 ): number {
-  const { column } = titleBlockParts(band, titleBlockLookOf(titles).sizes);
+  const { column } = titleBlockParts(band, titleBlockLookOf(titles));
   return (
     Math.ceil(titleBlockTextMm(column, titles, setter) / TITLE_BLOCK_ROOM_STEP_MM - 1e-9) *
     TITLE_BLOCK_ROOM_STEP_MM
