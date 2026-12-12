@@ -10,6 +10,8 @@ import {
   DEFAULT_SIMULATED_VIEW,
   type DiagramCpScope,
 } from '../../diagram/document/diagramDocument';
+import type { DiagramSimulatedHand } from '../../diagram/capture/useDiagramSimulatedHand';
+import type { SimulatorToolId } from '../../simulator/tools/types';
 import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
@@ -19,7 +21,9 @@ import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
  * view's alone (`implementation-plans/pose-floor-rotation.md`, section 4).
  * A step whose saved shape this build cannot put back keeps its picture, with
  * Fold Again (`implementation-plans/diagram-outdated-simulated-shape.md`).
- * The simulator is this file's.
+ * While it runs, the simulator's tools are on its canvas and its rail
+ * (`implementation-plans/diagram-pose-simulator-tools.md`). The simulator is
+ * this file's.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,11 +31,41 @@ const simulated = vi.hoisted(() => ({ pose: null as DiagramSimulatedPose | null 
 vi.mock('../../diagram/capture/useDiagramSimulatedPose', () => ({
   useDiagramSimulatedPose: () => simulated.pose,
 }));
-vi.mock('../../simulator/SimulatorViewport', () => ({
-  SimulatorViewport: (props: { ariaLabel?: string; className?: string }) => (
-    <canvas aria-label={props.ariaLabel} className={props.className} />
-  ),
+const layout = vi.hoisted(() => ({ phone: false }));
+vi.mock('../../platform/phoneLayout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/phoneLayout')>()),
+  useIsPhoneLayout: () => layout.phone,
 }));
+/** What the canvas was handed of the tools. */
+const canvas = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+vi.mock('../../simulator/SimulatorViewport', () => ({
+  SimulatorViewport: (props: { ariaLabel?: string; className?: string; title?: string }) => {
+    canvas.props = props;
+    return <canvas aria-label={props.ariaLabel} title={props.title} className={props.className} />;
+  },
+}));
+
+const TOOL_INPUT = { mode: 'pin', enabled: true, onGesture: () => undefined };
+const HIGHLIGHTS = { faces: [3] };
+
+/** The tools on the canvas, `id` in hand. */
+function fakeHand(id: SimulatorToolId = 'orbit', enabled = true): DiagramSimulatedHand {
+  const button = (tool: SimulatorToolId, label: string) => ({
+    id: tool,
+    icon: tool,
+    label,
+    description: '',
+    shortcut: `simulator.tool.${tool}`,
+    active: tool === id,
+    badge: false,
+    select: () => undefined,
+  });
+  return {
+    tools: { tool: { id }, enabled, toolInput: TOOL_INPUT, highlights: HIGHLIGHTS },
+    actions: { rail: [button('orbit', 'Orbit'), button('pin', 'Pin'), button('pull', 'Pull')] },
+    pulling: () => false,
+  } as unknown as DiagramSimulatedHand;
+}
 
 const PROPS: ComponentProps<typeof DiagramPoseSimulatedView> = {
   stepId: 'step-1',
@@ -69,7 +103,10 @@ beforeEach(() => {
     step: () => undefined,
     scrub: () => undefined,
     rewind: () => undefined,
+    hand: fakeHand(),
   };
+  layout.phone = false;
+  canvas.props = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -146,4 +183,39 @@ it('offers Fold Again only beside that line', () => {
   expect(byRole(host, 'status', /needs WebGL2/)).toBeTruthy();
   expect(allByRole(host, 'button').map(accessibleName)).not.toContain('Fold Again');
   expect(shown(client)).toBe(0);
+});
+
+it('puts the simulator’s tools on its canvas: their input, the pins’ tint, and a rail on the stage', () => {
+  show();
+  expect(canvas.props).toMatchObject({ toolInput: TOOL_INPUT, highlights: HIGHLIGHTS });
+  const rail = byRole(host, 'toolbar', 'Simulator tools');
+  expect(rail.hasAttribute('data-floating')).toBe(true);
+  expect(allByRole(rail, 'button').map(accessibleName)).toEqual(['Orbit', 'Pin', 'Pull']);
+  // Over the stage, beside the canvas: nothing on the stage moves for it.
+  expect(rail.closest('[data-status="ready"]')).not.toBeNull();
+  expect(rail.contains(host.querySelector('canvas'))).toBe(false);
+});
+
+it('shows the rail only while the simulator is ready, and never on a phone', () => {
+  simulated.pose = { ...simulated.pose!, status: 'loading' };
+  show();
+  expect(allByRole(host, 'toolbar').map(accessibleName)).not.toContain('Simulator tools');
+  simulated.pose = { ...simulated.pose, status: 'ready' };
+  layout.phone = true;
+  show();
+  expect(allByRole(host, 'toolbar').map(accessibleName)).not.toContain('Simulator tools');
+});
+
+it('says what a drag does with the tool in hand, in Pose’s own words under Orbit', () => {
+  show();
+  const orbitCanvas = host.querySelector('canvas')!;
+  expect(orbitCanvas.getAttribute('aria-label')).toBe('Simulated model: drag to turn it');
+  expect(orbitCanvas.hasAttribute('title')).toBe(false);
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  const pinCanvas = host.querySelector('canvas')!;
+  expect(pinCanvas.getAttribute('aria-label')).toMatch(/pin it/);
+  expect(pinCanvas.getAttribute('title')).toBe(
+    'Drag a box or click a face to pin it, scroll to zoom'
+  );
 });
