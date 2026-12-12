@@ -24,6 +24,7 @@ import {
   type FoldStep,
 } from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
+import { foldStepTree, pathTo } from '../document/foldStepTree';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldEngineCrimpTuckCalls } from '../engine/foldEngineCrimpTuckCalls';
@@ -72,6 +73,24 @@ export function exampleStep(document: FoldSequenceDocument, n: number): FoldStep
 }
 
 /**
+ * `document` up to step `id` and no further: the steps on its path, so the
+ * step is the path's tip, where a flow test folds the document's next step
+ * again — a step is committed only at the tip
+ * (`implementation-plans/fold-insert-step.md`, D7). The whole document for
+ * the sheet (null).
+ */
+export function exampleThrough(
+  document: FoldSequenceDocument,
+  id: string | null
+): FoldSequenceDocument {
+  if (id === null) return { ...document, steps: [] };
+  const path = pathTo(foldStepTree(document.steps), id);
+  if (!path) throw new Error(`no step ${id}`);
+  const kept = new Set(path.map((node) => node.id));
+  return { ...document, steps: document.steps.filter((node) => kept.has(node.id)) };
+}
+
+/**
  * The worker's calls over the real bridge, in-process: the engine's, the
  * compound and vertex folds', the imports', and the swivel's reach composed
  * over the compound question as `foldSequenceWorker` composes it.
@@ -107,6 +126,7 @@ function useSurface(session: FoldSession): FoldSessionSurface {
   const readOnly = useStore(session.store, (snapshot) => snapshot.readOnly);
   const pending = useStore(session.store, (snapshot) => snapshot.pending);
   const analysis = useStore(session.store, (snapshot) => snapshot.analysis);
+  const insert = useStore(session.store, (snapshot) => snapshot.insert);
   const error = useStore(session.store, (snapshot) => snapshot.error);
   return useMemo(
     () => ({
@@ -115,12 +135,18 @@ function useSurface(session: FoldSession): FoldSessionSurface {
       readOnly,
       pending,
       analysis,
+      insert,
       error,
       analyse: session.analyse,
       preview: session.preview,
       resolveOrders: session.resolveOrders,
       axiomRoots: session.axiomRoots,
       commitStep: session.commitStep,
+      commitLanded: session.commitLanded,
+      insertStep: session.insertStep,
+      insertLanded: session.insertLanded,
+      confirmInsert: session.confirmInsert,
+      cancelInsert: session.cancelInsert,
       cancel: session.cancel,
       cancelSearch: session.cancelSearch,
       withState: session.withState,
@@ -130,7 +156,7 @@ function useSurface(session: FoldSession): FoldSessionSurface {
       peek: session.peek,
       retry: session.retry,
     }),
-    [session, cursor, cursorId, readOnly, pending, analysis, error]
+    [session, cursor, cursorId, readOnly, pending, analysis, insert, error]
   );
 }
 

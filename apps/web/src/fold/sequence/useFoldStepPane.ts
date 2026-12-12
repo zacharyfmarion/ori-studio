@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction } from '../../commands/menuActions';
 import type {
-  FoldBranchPosition,
   FoldPendingFold,
   FoldStepPaneStep,
   FoldStepStatus,
@@ -10,11 +9,12 @@ import type {
 import type { NoticeAction } from '../../components/ui/Notice';
 import { isLockedStep } from '../document/foldSequenceDocument';
 import { foldCommand } from '../foldActions';
+import { foldBlockedHere, type FoldBlockedReason } from '../insert/foldInsertPlacement';
 import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery } from '../session/useFoldSession';
 import { foldActionsAt, foldCommandActionId } from './foldCommands';
 import { foldCompoundPaneRows } from './foldCompoundRows';
-import { foldedStepCount, type FoldEntryStatus, type FoldPathEntry } from './foldSequencePath';
+import type { FoldEntryStatus } from './foldSequencePath';
 import { foldCreaseDiff } from './foldStepDiff';
 import type { FoldSequenceView } from './useFoldSequenceView';
 
@@ -27,29 +27,25 @@ function paneStatus(status: FoldEntryStatus): FoldStepStatus {
 export interface FoldStepPaneModel {
   step: FoldStepPaneStep | null;
   pending: FoldPendingFold | null;
-  branch: FoldBranchPosition | null;
+  /** Why nothing can go in at the step on screen, part way along the path (`foldBlockedHere`). */
+  blocked: FoldBlockedReason | null;
   fixes: NoticeAction[];
-}
-
-/** The number a fold made at `index` would follow: the last numbered entry up to it. */
-function numberAt(entries: readonly FoldPathEntry[], index: number): number {
-  for (let at = index; at >= 0; at -= 1) {
-    const number = entries[at]?.number;
-    if (number !== null && number !== undefined) return number;
-  }
-  return 0;
 }
 
 /**
  * The Step pane of the sequence on screen (plan D14): the step at the cursor
  * in the words the strip uses, the engine's summary of it — its layers, its
- * crease counts and what it changed — the step a tool is folding, where
- * folding would start a branch, and a broken step's way out (its Delete, as
- * the catalog words it).
+ * crease counts and what it changed — the step a tool is folding, why
+ * nothing can go in here, part way along the path, and a broken step's way
+ * out (its Delete, as the catalog words it). Where a step folded here goes
+ * is the strip's and the tool window's to say
+ * (`implementation-plans/fold-insert-step.md`, D9).
  */
 export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   const { t } = useTranslation();
   const { document, entries, frames, words, cursor, pending, readOnly } = view;
+  // Where a step made here would go: what the warning reads with no step being folded.
+  const { here } = view.insert;
   const entry = entries[cursor];
   const summarised = useFoldStateQuery(
     entry?.id ? entry.session.state : null,
@@ -92,7 +88,6 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
           refused: pending.status === 'refused',
         }
       : null;
-    const atTip = cursor === entries.length - 1;
     const remove = foldCommand(
       foldActionsAt(t, document, entries, cursor, readOnly),
       'delete-step'
@@ -100,10 +95,12 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     return {
       step,
       pending: pendingFold,
-      branch:
-        atTip || pending?.branch === false
-          ? null
-          : { at: numberAt(entries, cursor), total: foldedStepCount(entries) },
+      blocked: foldBlockedHere({
+        entries,
+        cursor,
+        pending: pending ? pending.placement : undefined,
+        here,
+      }),
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled
           ? [
@@ -128,5 +125,6 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     pending,
     pendingSummary,
     readOnly,
+    here,
   ]);
 }

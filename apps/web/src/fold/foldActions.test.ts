@@ -125,16 +125,22 @@ describe('buildFoldActions', () => {
     expect(bound.rotate).toHaveBeenCalledTimes(1);
   });
 
-  it('says a verb that adds a step starts a branch anywhere but the tip', () => {
-    const tip = buildFoldActions(CONTEXT, deps());
-    expect(command(tip, 'turn-over').note).toBeUndefined();
-    const inside = buildFoldActions(at({ atTip: false }), deps());
-    for (const id of ['turn-over', 'rotate', 'import-cp'] as const) {
-      expect(command(inside, id).note).toBe('Starts a new branch');
+  it('offers every verb that adds a step anywhere along the path, as at the tip: it goes in before the next step (D8)', () => {
+    const ids = ['turn-over', 'rotate', 'unfold-last', 'unfold-to', 'import-cp', 'repeat'] as const;
+    const bound = { ...deps(), repeat: vi.fn() };
+    const tip = buildFoldActions(CONTEXT, bound);
+    for (const id of ids) expect(command(tip, id)).toMatchObject({ disabled: false });
+    const inside = buildFoldActions(at({ atTip: false }), bound);
+    for (const id of ids) {
+      expect(command(inside, id)).toMatchObject({ disabled: false });
+      expect(command(inside, id).hint).toBeUndefined();
     }
-    // Taking the sequence out or deleting a step starts nothing.
-    expect(command(inside, 'send-to-edit').note).toBeUndefined();
-    expect(command(inside, 'delete-step').note).toBeUndefined();
+    // No row says it starts a branch: none does.
+    expect(inside.some((action) => 'note' in action)).toBe(false);
+    expect(choice(inside).disabled).toBe(false);
+    // Taking the sequence out, or deleting a step, adds none.
+    expect(command(inside, 'send-to-edit').disabled).toBe(false);
+    expect(command(inside, 'delete-step').disabled).toBe(false);
   });
 
   it('adds no step where the state cannot be folded from, and says why', () => {
@@ -295,11 +301,9 @@ describe('buildFoldActions', () => {
         hint,
       });
     }
-    // The flat sheet has no step to repeat; away from the tip, a repeat starts a branch.
+    // The flat sheet has no step to repeat; away from the tip, a repeat of any steps goes in (D8).
     expect(command(buildFoldActions(at({ step: null }), bound), 'repeat').disabled).toBe(true);
-    expect(command(buildFoldActions(at({ atTip: false }), bound), 'repeat').note).toBe(
-      'Starts a new branch'
-    );
+    expect(command(buildFoldActions(at({ atTip: false }), bound), 'repeat').disabled).toBe(false);
   });
 });
 

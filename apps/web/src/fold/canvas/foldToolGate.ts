@@ -13,11 +13,16 @@
  * undo, a file opened) is put down ({@link foldPlacedToolDrop},
  * `useFoldPlacedToolDrop`), so no tool that needs flat paper is ever in hand
  * on one.
+ *
+ * Being part way along the path keeps no tool out of hand: any one step
+ * tries the insert there (`implementation-plans/fold-insert-step.md`, D8).
  */
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
 import i18n from '../../i18n';
 import { foldSession } from '../../store/workspaceStore/foldSession';
+import type { FoldBlockedReason } from '../insert/foldInsertPlacement';
+import { foldBlockedNotice } from '../insert/foldInsertWords';
 import {
   foldToolLabel,
   foldToolPlacedBlock,
@@ -62,6 +67,19 @@ export function selectFoldTool(
   }
   tools.selectTool(tool);
   return true;
+}
+
+/**
+ * Say why a step done at once — a turn from its key or a menu — cannot be
+ * added from the step on screen (`FoldBlockedReason`: under a newer build's
+ * step, or in a read-only sequence), as a key to a tool greyed out says why:
+ * a toast by default.
+ */
+export function refuseFoldStep(
+  reason: FoldBlockedReason,
+  { t = i18n.t.bind(i18n), refused = (why) => void toast.info(why) }: FoldToolGateOptions = {}
+): void {
+  refused(foldBlockedNotice(t, reason).text);
 }
 
 /**

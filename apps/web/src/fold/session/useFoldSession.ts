@@ -5,6 +5,7 @@ import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldSession, FoldStateCall } from './foldSession';
+import type { FoldInsertProgress } from './foldSessionInsert';
 import {
   sameFoldState,
   selectFoldActivePath,
@@ -39,6 +40,16 @@ export interface FoldSessionSurface {
   pending: FoldPendingStep;
   /** What a fold along the tool's line would move. */
   analysis: FoldPendingAnalysis;
+  /**
+   * The insert under way — refolding, then in review — or idle. It leaves
+   * idle only once the inserted step has landed: while
+   * {@link FoldSessionSurface.insertStep} waits for the replay to settle and
+   * lands that step it is still idle, though commits are already answered
+   * busy and {@link FoldSessionSurface.cancelInsert} already stops it. A
+   * surface that shows the insert from the click on tracks insertStep's
+   * promise for that window.
+   */
+  insert: FoldInsertProgress;
   /** Why the replay stopped short, if it did; {@link FoldSessionSurface.retry} tries again. */
   error: WasmErrorEnvelope | null;
   analyse: FoldSession['analyse'];
@@ -46,6 +57,11 @@ export interface FoldSessionSurface {
   resolveOrders: FoldSession['resolveOrders'];
   axiomRoots: FoldSession['axiomRoots'];
   commitStep: FoldSession['commitStep'];
+  commitLanded: FoldSession['commitLanded'];
+  insertStep: FoldSession['insertStep'];
+  insertLanded: FoldSession['insertLanded'];
+  confirmInsert: FoldSession['confirmInsert'];
+  cancelInsert: FoldSession['cancelInsert'];
   cancel: FoldSession['cancel'];
   cancelSearch: FoldSession['cancelSearch'];
   withState: FoldSession['withState'];
@@ -75,6 +91,7 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
   const readOnly = useStore(session.store, (snapshot) => snapshot.readOnly);
   const pending = useStore(session.store, (snapshot) => snapshot.pending);
   const analysis = useStore(session.store, (snapshot) => snapshot.analysis);
+  const insert = useStore(session.store, (snapshot) => snapshot.insert);
   const error = useStore(session.store, (snapshot) => snapshot.error);
   return useMemo(
     () => ({
@@ -83,12 +100,18 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
       readOnly,
       pending,
       analysis,
+      insert,
       error,
       analyse: session.analyse,
       preview: session.preview,
       resolveOrders: session.resolveOrders,
       axiomRoots: session.axiomRoots,
       commitStep: session.commitStep,
+      commitLanded: session.commitLanded,
+      insertStep: session.insertStep,
+      insertLanded: session.insertLanded,
+      confirmInsert: session.confirmInsert,
+      cancelInsert: session.cancelInsert,
       cancel: session.cancel,
       cancelSearch: session.cancelSearch,
       withState: session.withState,
@@ -98,7 +121,7 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
       peek: session.peek,
       retry: session.retry,
     }),
-    [session, cursor, cursorId, readOnly, pending, analysis, error]
+    [session, cursor, cursorId, readOnly, pending, analysis, insert, error]
   );
 }
 

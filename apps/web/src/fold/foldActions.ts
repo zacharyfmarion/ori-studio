@@ -10,9 +10,9 @@
  * sequence and bound callbacks, and returns plain data.
  *
  * A verb that adds a step — a fold, a turn, Import CP — adds it after the
- * step it acts on. Anywhere but the tip of the active path that starts a
- * branch (plan D6), and the descriptor says so in `note` rather than the verb
- * changing its name.
+ * step it acts on: at the tip of the active path, or anywhere else in before
+ * the next step, the steps after it folding again on top of it. No step
+ * starts a branch (`implementation-plans/fold-insert-step.md`, D7, D8).
  */
 import type { TFunction } from 'i18next';
 import { sendToEditPrimary, type SendToEditSurfaceSource } from '../designKinds/sendToEditActions';
@@ -68,8 +68,6 @@ export interface FoldCommand {
   disabled: boolean;
   /** Why it is disabled, when it is. */
   hint?: string;
-  /** What else it does, said beside the label: a verb that will start a branch. */
-  note?: string;
   danger?: boolean;
   run: () => void;
 }
@@ -119,7 +117,7 @@ export interface FoldActionContext {
   state: FoldStateStatus;
   /** The active path's last state: what the sequence exports carry (plan D6). */
   path: FoldStateStatus;
-  /** At the tip of the active path, where a new step continues it rather than branching. */
+  /** At the tip of the active path, where a step is appended; anywhere else it goes in before the next step. */
   atTip: boolean;
   /** Written by a newer build: the sequence opens read-only (plan D7). */
   readOnly: boolean;
@@ -261,16 +259,6 @@ function diagramBlock(t: TFunction, context: FoldActionContext): string | null {
 }
 
 /**
- * Why Import CP cannot start here, or null when it can: whatever stops adding
- * a step. Any sheet takes a pattern of its own shape (an empty sequence takes
- * the pattern's), a polygon's as well as a square's (plan D16); a pattern of
- * another shape is the engine's to refuse.
- */
-function importBlock(t: TFunction, context: FoldActionContext): string | null {
-  return addStepBlock(t, context);
-}
-
-/**
  * The ordered verbs for the step in `context`. Frequency first and grouped by
  * intent, destructive last, as every catalog here orders them: what to fold →
  * turning the model → bringing a pattern in → taking the sequence out →
@@ -278,15 +266,13 @@ function importBlock(t: TFunction, context: FoldActionContext): string | null {
  */
 export function buildFoldActions(context: FoldActionContext, deps: FoldActionDeps): FoldAction[] {
   const { t } = deps;
+  // Any sheet takes a pattern of its own shape (an empty sequence takes the pattern's), a
+  // polygon's as well as a square's (plan D16); a pattern of another shape is the engine's to refuse.
   const addBlock = addStepBlock(t, context);
-  const branchNote = context.atTip
-    ? undefined
-    : t('panels:fold.actions.startsBranch', 'Starts a new branch');
   const outBlock = pathBlock(t, context.path, context.stepCount);
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
   const sendBlock = context.stepCount === 0 ? outBlock : stateBlock(t, context.state);
-  const importHint = importBlock(t, context);
   const sendToEdit = sendToEditPrimary(t, foldSendToEditSource(t));
   const toDiagram = diagramBlock(t, context);
   const step = context.step;
@@ -298,7 +284,6 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
     icon: id,
     disabled: addBlock !== null,
     hint: addBlock ?? undefined,
-    note: branchNote,
     run: () => deps.turn(turn),
   });
 
@@ -342,7 +327,6 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       icon: 'rotate',
       disabled: addBlock !== null,
       hint: addBlock ?? undefined,
-      note: branchNote,
       run: deps.rotate,
     },
     // Unfold to step and Repeat take their tools in hand, which preview what their windows set.
@@ -358,7 +342,6 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       hint:
         addBlock ??
         (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
-      note: branchNote,
       run: () => deps.unfold(id === 'unfold-last'),
     })),
     {
@@ -368,7 +351,6 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       label: t('panels:fold.repeat.open', 'Repeat…'),
       disabled: addBlock !== null || step === null || !deps.repeat,
       hint: addBlock ?? undefined,
-      note: branchNote,
       run: () => deps.repeat?.(),
     },
     { kind: 'separator', id: 'after-turns' },
@@ -377,9 +359,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       id: 'import-cp',
       label: t('panels:fold.actions.importCp', 'Import CP…'),
       icon: 'import-cp',
-      disabled: importHint !== null,
-      hint: importHint ?? undefined,
-      note: branchNote,
+      disabled: addBlock !== null,
+      hint: addBlock ?? undefined,
       run: deps.importCp,
     },
     { kind: 'separator', id: 'after-import' },

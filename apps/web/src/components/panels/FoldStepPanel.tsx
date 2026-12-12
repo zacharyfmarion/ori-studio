@@ -55,7 +55,7 @@ export function FoldStepPanel() {
           step={pane.step}
           pending={pane.pending}
           startSide={view.paper.startSide}
-          branch={pane.branch}
+          blocked={pane.blocked}
           fixes={pane.fixes}
           spread={spread}
         />

@@ -23,10 +23,14 @@ const session = vi.hoisted(() => {
     readOnly: false,
     pending: { status: 'idle' as const },
     analysis: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
     error: null,
     analyse: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     preview: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     commitStep: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
+    insertStep: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
+    confirmInsert: () => false,
+    cancelInsert: () => false,
     cancel: () => undefined,
     withState: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
     withNode: () => Promise.resolve({ status: 'unavailable', reason: 'no-state' }),
@@ -45,6 +49,7 @@ const session = vi.hoisted(() => {
     nodes: new Map(),
     activePath: [],
     pending: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
   };
   return { node, surface, snapshot };
 });
@@ -269,6 +274,7 @@ import {
   setFoldAltLatched,
 } from '../../../fold/canvas/foldAltLatch';
 import { foldPaneDisplay, resetFoldPaneDisplay } from '../../../fold/canvas/foldPaneDisplay';
+import { sequenceOf, step, valleyAt } from '../../../fold/document/foldSequence.fixtures';
 import {
   resetFoldToolFavorites,
   toggleFoldToolFavorite,
@@ -796,6 +802,44 @@ describe('the Fold canvas', () => {
       }
     } finally {
       foldTools().putDown();
+    }
+  });
+
+  it('offers a precrease and a valley part way through alike, nothing in the way, before the step is built (fold-insert-step D8)', () => {
+    type Model = {
+      phase: string;
+      footer: { commit: { disabled?: boolean } } | null;
+      refusal: { code: string; tone?: string; actions: { id: string }[] } | null;
+    } | null;
+    const shown = () => toolWindowModels.at(-1) as Model;
+    // Steps a and b on the path, a on screen: a precrease after it can go in before b.
+    const snapshot = session.snapshot as Record<string, unknown>;
+    const was = { ...snapshot };
+    Object.assign(snapshot, {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath: ['a', 'b'],
+      cursor: 'a',
+    });
+    try {
+      mount();
+      act(() => {
+        foldTools().selectTool('precrease');
+        expect(foldTools().pick(POINT_PICK)).toBe(true);
+        expect(foldTools().pick({ ...POINT_PICK, sheet: [1, 1], scene: { x: 1, y: 1 } })).toBe(
+          true
+        );
+      });
+      // Located, with no step built yet (the worker-less session folds nothing, as while an
+      // extent's points are clicked or the top flap is found): the footer, nothing in the way.
+      expect(shown()).toMatchObject({ phase: 'preview', refusal: null });
+      expect(shown()?.footer).not.toHaveProperty('placement');
+      // Valley in hand instead, along the same line, its step no more built: any one step tries
+      // the insert part way, so nothing stands in its way either.
+      act(() => foldTools().selectTool('valley'));
+      expect(shown()).toMatchObject({ phase: 'preview', refusal: null });
+      expect(shown()?.footer).not.toHaveProperty('placement');
+    } finally {
+      Object.assign(snapshot, was);
     }
   });
 });

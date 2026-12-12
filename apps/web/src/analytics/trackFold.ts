@@ -1,5 +1,7 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
-import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
+import type { FoldRebaseReport } from '../fold/document/foldRebase';
+import type { FoldCpOrigin, FoldOpKind } from '../fold/document/foldSequenceDocument';
+import type { FoldInsertOutcome, FoldInsertProgress } from '../fold/session/foldSessionInsert';
 import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
 import {
   ANALYTICS_EVENTS,
@@ -11,6 +13,12 @@ import {
 import type {
   DiagramStyleChoiceName,
   FoldChoiceKind,
+  FoldInsertAsked,
+  FoldInsertCancelledDuring,
+  FoldInsertEndOutcome,
+  FoldInsertFailureReason,
+  FoldInsertOpKind,
+  FoldInsertReportKind,
   FoldStepCollapseDrawnOn,
   FoldStepCollapseHold,
   FoldMarkDivideMode,
@@ -24,6 +32,7 @@ import type {
   FoldStepAngleInput,
   FoldStepExtent,
   FoldStepLayerScope,
+  FoldStepPlacement,
   FoldStepPlane,
   FoldStepPleatEnd,
   FoldStepPrecreaseLayers,
@@ -115,12 +124,20 @@ type FoldStepAddedDetails =
  * its line was picked on paper on the table or standing (`fold_plane`), and,
  * once the angle control reports it, which part set the angle
  * (`fold_angle_input`); a flat-only step carries none of them.
+ * Any step says where it went on the path, when the caller read it before the
+ * commit moved the reader onto the step (`placement`): after the last step, or
+ * in before the next step.
  */
 export function trackFoldStepAdded(
   opKind: FoldStepAddedOpKind,
-  details?: FoldStepAddedDetails
+  details?: FoldStepAddedDetails,
+  placement?: FoldStepPlacement
 ): void {
-  track(ANALYTICS_EVENTS.foldStepAdded, { op_kind: opKind, ...detailProperties(details) });
+  track(ANALYTICS_EVENTS.foldStepAdded, {
+    op_kind: opKind,
+    ...detailProperties(details),
+    ...(placement ? { placement } : {}),
+  });
 }
 
 function detailProperties(
@@ -336,6 +353,154 @@ export function trackFoldOrdersSearched(
     found: foundMore ? 'more' : 'none',
     count_bucket: bucketCount(count, FOLD_CHOICE_COUNT_BUCKETS),
   });
+}
+
+/**
+ * The worst of what an insert's refold found beyond the crease, as `fold
+ * insert ended` reports it: a step that no longer folds, then the Import CP
+ * the crease stops at, then a step that folds differently, then one it could
+ * not check — another branch's counted as the path's — else `clean`. Never
+ * which steps.
+ */
+export function foldInsertReportKind({ path, offPath }: FoldRebaseReport): FoldInsertReportKind {
+  if (path.broken !== null || offPath.brokenBranches > 0) return 'broken';
+  if (path.stopsAt !== null) return 'stops';
+  if (path.differs.length > 0 || offPath.differsBranches > 0) return 'differs';
+  if (path.unchecked.length > 0 || offPath.uncheckedBranches > 0) return 'unchecked';
+  return 'clean';
+}
+
+export interface FoldInsertEnded {
+  outcome: FoldInsertEndOutcome;
+  /** What it asked before it ended: nothing, its review, or whether to insert anyway once it failed. */
+  asked: FoldInsertAsked;
+  /** Why it failed, where it asked whether to insert anyway. */
+  reason?: FoldInsertFailureReason;
+  /** The kind of step it put in, where the session said. */
+  opKind?: FoldInsertOpKind;
+  /** The worst its refold found (`foldInsertReportKind`); null where its refold did not finish, or could not keep the step. */
+  report: FoldInsertReportKind | null;
+  /** Where a cancelled insert was when it was cancelled. */
+  cancelledDuring?: FoldInsertCancelledDuring;
+  /** How many steps it folded again: every step under the crease, whatever branch. */
+  laterSteps: number;
+  /**
+   * How many steps Insert anyway deleted, every branch's included, where it
+   * deleted some (D9): absent for any other end.
+   */
+  deleted?: number;
+}
+
+/** An op's kind as `fold insert ended` names it: as {@link foldOpKindName}, and Import CP's too. */
+export function foldInsertOpKind(kind: FoldOpKind): FoldInsertOpKind {
+  return foldOpKindName(kind) ?? 'import_cp';
+}
+
+/**
+ * What `fold insert ended` says of an insert once `insertStep` answers, or
+ * null where it sends nothing. `refold` — the last of its progress the
+ * session showed, as the snapshot is idle again by the time insertStep
+ * answers — says what it asked (D3, D9), why it failed, the step it put in,
+ * and how many steps it folded again. Written, its report says the rest, and
+ * written by Insert anyway once it failed, how many steps it deleted.
+ * Cancelled once it had begun to fold the later steps again, the refold's
+ * report says what it found, where it finished: never while it refolded, nor
+ * where it could not keep the step. Any other end sends nothing: one stopped
+ * while it waited for the replay, before it refolded anything; X refused,
+ * the insert not possible there, a failure, or the document gone on
+ * meanwhile.
+ */
+export function foldInsertEndedOf(
+  outcome: FoldInsertOutcome,
+  refold: FoldInsertProgress
+): FoldInsertEnded | null {
+  const asked: FoldInsertAsked =
+    refold.status === 'review' || refold.status === 'failed' ? refold.status : 'none';
+  const said = {
+    asked,
+    ...(refold.status === 'failed' ? { reason: refold.failure.cause } : {}),
+    ...(refold.status !== 'idle' ? { opKind: foldInsertOpKind(refold.op.kind) } : {}),
+  };
+  if (outcome.status === 'inserted') {
+    // A failed insert is written only by Insert anyway, which deletes what its failure names.
+    const deleted = refold.status === 'failed' ? refold.failure.deletes.count : 0;
+    return {
+      outcome: 'inserted',
+      ...said,
+      report: outcome.report ? foldInsertReportKind(outcome.report) : null,
+      laterSteps: outcome.report?.total ?? (refold.status === 'idle' ? 0 : refold.total),
+      ...(deleted > 0 ? { deleted } : {}),
+    };
+  }
+  if (refold.status === 'idle') return null;
+  const found = refold.report ? foldInsertReportKind(refold.report) : null;
+  if (outcome.status !== 'cancelled') return null;
+  return {
+    outcome: 'cancelled',
+    ...said,
+    report: outcome.during === 'refolding' ? null : found,
+    cancelledDuring: outcome.during,
+    laterSteps: refold.total,
+  };
+}
+
+/**
+ * An insert that refolded the later steps ended, once, from the verb that
+ * added its step: written or cancelled, what it asked first and why it
+ * failed, the kind of step it put in, the worst its refold found, where a
+ * cancel came, how many steps it folded again (`later_steps_bucket`) and,
+ * where Insert anyway deleted steps, how many (`deleted_bucket`), bucketed
+ * alike. Enums and buckets only: never a step, a number or a line.
+ */
+export function trackFoldInsertEnded({
+  outcome,
+  asked,
+  reason,
+  opKind,
+  report,
+  cancelledDuring,
+  laterSteps,
+  deleted,
+}: FoldInsertEnded): void {
+  track(ANALYTICS_EVENTS.foldInsertEnded, {
+    outcome,
+    asked,
+    ...(reason ? { reason } : {}),
+    ...(opKind ? { op_kind: opKind } : {}),
+    ...(report ? { report } : {}),
+    ...(cancelledDuring ? { cancelled_during: cancelledDuring } : {}),
+    later_steps_bucket: bucketCount(laterSteps, COUNT_BUCKETS),
+    ...(deleted && deleted > 0 ? { deleted_bucket: bucketCount(deleted, COUNT_BUCKETS) } : {}),
+  });
+}
+
+/**
+ * A Fold op's kind as the Fold events name it (`op_kind`): snake_case, as
+ * their enums are. Null for Import CP's, which no event names by its op.
+ */
+export function foldOpKindName(kind: FoldOpKind): FoldStepAddedOpKind | null {
+  switch (kind) {
+    case 'cp-jump':
+      return null;
+    case 'unfold-to':
+      return 'unfold_to';
+    case 'rotate-3d':
+      return 'rotate_3d';
+    case 'adjust-order':
+      return 'adjust_order';
+    case 'inside-reverse':
+      return 'inside_reverse';
+    case 'outside-reverse':
+      return 'outside_reverse';
+    case 'rabbit-ear':
+      return 'rabbit_ear';
+    case 'open-sink':
+      return 'open_sink';
+    case 'closed-sink':
+      return 'closed_sink';
+    default:
+      return kind;
+  }
 }
 
 /** Only the setting's state is reported, never the selected references. */

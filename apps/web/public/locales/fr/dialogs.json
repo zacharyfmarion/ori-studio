@@ -344,8 +344,9 @@
     "placement": {
       "afterSheet": "Ajoute une étape après la feuille à plat, son état plié calculé à partir des plis.",
       "afterStep": "Ajoute une étape après l’étape {{number}}, son état plié calculé à partir des plis.",
-      "branch": "Elle commence une nouvelle branche.",
       "empty": "Commence la séquence sur la feuille du patron de plis, pliée selon ses plis. Utilisez-le quand un état ne peut pas être atteint pli après pli.",
+      "insertSheet": "Un patron de plis s’insère après la feuille à plat, son état plié calculé à partir des plis, et les étapes suivantes sont de nouveau pliées par-dessus.",
+      "insertStep": "Un patron de plis s’insère après l’étape {{number}}, son état plié calculé à partir des plis, et les étapes suivantes sont de nouveau pliées par-dessus.",
       "sheet": "Prend le contour du motif comme feuille de départ de la séquence : toute forme convexe de 3 à 8 côtés. Ses plis ne sont pas importés ; utilisez Importer un CP pour plier à partir d’eux.",
       "sheetStartsOver_one": "La séquence recommence : son {{count}} pas est effacé. Annuler le rétablit.",
       "sheetStartsOver_many": "La séquence recommence : ses {{count}} pas sont effacés. Annuler les rétablit.",
@@ -434,6 +435,10 @@
       "readOnly": {
         "text": "Créée avec une version plus récente d’Ori Studio\u00a0: cette séquence s’ouvre en lecture seule.",
         "title": "Séquence en lecture seule"
+      },
+      "severalPartWay": {
+        "text": "Au milieu de la séquence, les patrons de plis s’insèrent un par un. Importez un seul fichier, ou allez à la dernière étape pour en importer plusieurs.",
+        "title": "Un fichier à la fois ici"
       },
       "shapeMismatch": {
         "text": "La feuille du patron n’a pas la forme de celle de cette séquence. Importez-le plutôt dans une séquence vide.",

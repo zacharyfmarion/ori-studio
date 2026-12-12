@@ -217,6 +217,65 @@ describe('the Fold panel', () => {
     expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
   });
 
+  it('keeps the reader where it is when a card is clicked while an insert is under way', async () => {
+    stubPointer(false);
+    await render();
+    await act(async () => {
+      await app.session!.commitStep(valleyAt(0.5));
+      await settle();
+    });
+    const step = useWorkspaceStore.getState().foldReader?.cursor;
+    expect(step).not.toBeNull();
+    const clickSheet = () =>
+      act(() => stripCards()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    clickSheet();
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBe(step);
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    clickSheet();
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
+  });
+
+  it('opens no card menu while an insert is under way: its rows would act on the step on screen', async () => {
+    stubPointer(false);
+    await render();
+    await act(async () => {
+      await app.session!.commitStep(valleyAt(0.5));
+      await settle();
+    });
+    const step = useWorkspaceStore.getState().foldReader?.cursor;
+    expect(step).not.toBeNull();
+    const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
+    const rightClick = (card: Element | undefined) => {
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 10,
+        clientY: 10,
+      });
+      act(() => card?.dispatchEvent(event));
+      return event;
+    };
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    // Another card — the sheet — and the card on screen alike: the browser's menu is kept away,
+    // and no row offers to delete, rotate or repeat the step on screen.
+    for (const card of [stripCards()[0], stripCards()[1]]) {
+      expect(rightClick(card).defaultPrevented).toBe(true);
+      expect(menuItems()).toHaveLength(0);
+      expect(useWorkspaceStore.getState().foldReader?.cursor).toBe(step);
+    }
+    expect(menu.handleMenuAction).not.toHaveBeenCalled();
+
+    // Once it ends, a right-click takes the reader to its card and opens that card's menu.
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    rightClick(stripCards()[0]);
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
+    expect(menuItems().length).toBeGreaterThan(0);
+  });
+
   it('runs the tool rail down its whole side, beside the header', async () => {
     stubPointer(false);
     foldTools().selectTool('valley');

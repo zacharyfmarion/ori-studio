@@ -2033,8 +2033,7 @@
       "replayingHint": "Todavía se están doblando los pasos anteriores.",
       "rotate": "Girar…",
       "sendToEditTitle": "Enviar el patrón de pliegues del paso activo al lienzo de edición",
-      "sheetHint": "La hoja plana es donde empiezan los pasos: no hay ningún paso que eliminar.",
-      "startsBranch": "Empieza una rama nueva"
+      "sheetHint": "La hoja plana es donde empiezan los pasos: no hay ningún paso que eliminar."
     },
     "canvas": {
       "adjustSpread": "Ajustar separación",
@@ -2156,6 +2155,7 @@
       "individualCountSame_one": "Repetir {{count}} operación en el otro lado, como una entrada individual.",
       "individualCountSame_many": "Repetir {{count}} operaciones en el otro lado, como entradas individuales.",
       "individualCountSame_other": "Repetir {{count}} operaciones en el otro lado, como entradas individuales.",
+      "individualPartWay": "A mitad de la secuencia, una repetición se inserta como un solo paso.",
       "invalidAxis": "Esta línea no empareja regiones de papel y capas coincidentes en el modelo inicial.",
       "label": "Repetir",
       "limit": "Esta repetición supera el límite de búsqueda. Prueba un intervalo más corto.",
@@ -3481,7 +3481,7 @@
       "stepCount_other": "{{count}} pasos",
       "stripLabel": "Pasos",
       "switchBranch": "Cambiar de rama",
-      "tagBranch": "Rama nueva",
+      "tagInsert": "Inserción",
       "tagNext": "Siguiente"
     },
     "spread": {
@@ -3490,8 +3490,6 @@
     "step": {
       "blocks": "Bloques",
       "blocksHelp": "Pilas de papel que giran juntas: la parte de abajo y la de arriba de cada abertura, y cada solapa que se mueve entera.",
-      "branchSheet": "Estás en la hoja plana: si doblas aquí, empieza una rama nueva.",
-      "branchStep": "Estás en el paso {{at}} de {{total}}: si doblas aquí, empieza una rama nueva.",
       "broken": "Este paso ya no se puede doblar: aquello de lo que se hizo ya no está en el papel antes de él. Este paso y los siguientes solo se pueden eliminar.",
       "brokenAbove": "Un paso anterior ya no se puede doblar, así que este no se puede mostrar.",
       "changed": "Este paso se pliega de otra forma que cuando se guardó. Revisa sus entradas y los pasos anteriores.",

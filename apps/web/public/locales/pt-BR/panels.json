@@ -2033,8 +2033,7 @@
       "replayingHint": "Os passos anteriores ainda estão sendo dobrados.",
       "rotate": "Girar…",
       "sendToEditTitle": "Enviar o padrão de vincos do passo ativo para o canvas de Edição",
-      "sheetHint": "A folha plana é onde os passos começam: não há passo para excluir.",
-      "startsBranch": "Começa um novo ramo"
+      "sheetHint": "A folha plana é onde os passos começam: não há passo para excluir."
     },
     "canvas": {
       "adjustSpread": "Ajustar separação",
@@ -2156,6 +2155,7 @@
       "individualCountSame_one": "Repetir {{count}} operação do outro lado, como uma entrada individual.",
       "individualCountSame_many": "Repetir {{count}} operações do outro lado, como entradas individuais.",
       "individualCountSame_other": "Repetir {{count}} operações do outro lado, como entradas individuais.",
+      "individualPartWay": "No meio da sequência, uma repetição é inserida como um único passo.",
       "invalidAxis": "Esta linha não associa regiões de papel e camadas correspondentes no modelo inicial.",
       "label": "Repetir",
       "limit": "Esta repetição excede o limite de busca. Tente um intervalo menor.",
@@ -3481,7 +3481,7 @@
       "stepCount_other": "{{count}} passos",
       "stripLabel": "Passos",
       "switchBranch": "Trocar de ramo",
-      "tagBranch": "Novo ramo",
+      "tagInsert": "Inserção",
       "tagNext": "Próximo"
     },
     "spread": {
@@ -3490,8 +3490,6 @@
     "step": {
       "blocks": "Blocos",
       "blocksHelp": "Pilhas de papel que giram juntas: a parte de baixo e a de cima de cada abertura, e cada aba que se move inteira.",
-      "branchSheet": "Você está na folha plana: dobrar aqui começa um novo ramo.",
-      "branchStep": "Você está no passo {{at}} de {{total}}: dobrar aqui começa um novo ramo.",
       "broken": "Este passo não dobra mais: aquilo de que ele foi feito não está mais no papel antes dele. Ele e os passos seguintes só podem ser excluídos.",
       "brokenAbove": "Um passo anterior não dobra mais, por isso este não pode ser mostrado.",
       "changed": "Este passo dobra de forma diferente de quando foi salvo. Confira suas entradas e os passos anteriores.",

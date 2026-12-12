@@ -66,6 +66,12 @@ describe('the Fold tools’ state', () => {
     expect(tools.store.getState().freeLineSnap).toBe(false);
   });
 
+  it('remembers no choice of where a step goes: there is none to make (D7)', () => {
+    const tools = createFoldTools();
+    expect(tools.store.getState()).not.toHaveProperty('insertPlacement');
+    expect(tools).not.toHaveProperty('setInsertPlacement');
+  });
+
   it('locates once every click is in, and takes no click past the last', () => {
     const tools = createFoldTools();
     expect(tools.pick(point(1, 0))).toBe(true);

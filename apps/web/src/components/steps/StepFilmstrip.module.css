@@ -91,20 +91,14 @@
  * rule so the selection still reads on the card the reader is on — which a
  * preview usually is.
  *
- * A preview and a new branch are not part of the sequence yet: their card is
- * tinted in their hue, frame and ground. Solid, never dashed — these states
- * are Fold's, whose cards are paper, and a dashed line round paper is a
- * valley fold. A blocked step's picture fades, since it shows a fold that
- * will not happen.
+ * A preview is not part of the sequence yet: its card is tinted in its hue,
+ * frame and ground. Solid, never dashed — these states are Fold's, whose
+ * cards are paper, and a dashed line round paper is a valley fold. A blocked
+ * step's picture fades, since it shows a fold that will not happen.
  */
 .card[data-state='preview'] {
   border-color: color-mix(in srgb, var(--accent-primary) 60%, var(--border-subtle));
   background: color-mix(in srgb, var(--accent-primary) 9%, var(--bg-canvas, #0c0f12));
-}
-
-.card[data-state='new-branch'] {
-  border-color: var(--status-warning);
-  background: color-mix(in srgb, var(--status-warning) 9%, var(--bg-canvas, #0c0f12));
 }
 
 .card[data-state='blocked'] {
@@ -117,10 +111,6 @@
 
 .card[data-state='preview'] .badge {
   color: var(--accent-primary);
-}
-
-.card[data-state='new-branch'] .badge {
-  color: var(--status-warning);
 }
 
 .card[data-state='blocked'] .badge {

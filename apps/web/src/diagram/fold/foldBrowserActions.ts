@@ -37,7 +37,7 @@ import {
   type DiagramPullAnchor,
   type SentDiagramEntry,
 } from '../document/diagramDocument';
-import { formatStepRuns } from '../stepNumberList';
+import { formatStepRuns } from '../../lib/stepNumberList';
 import { mergedPullTargets } from './foldPrecreaseMerge';
 import type { FoldPullStepTarget, FoldPullTarget } from './foldPull';
 import type { FoldMergedRun } from './foldStepMerge';

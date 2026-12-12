@@ -24,7 +24,7 @@ import {
 import { reportError } from '../../../monitoring';
 import { followFoldEye } from '../../canvas/placed/foldOrbitStore';
 import type { FoldRotate3dOp, FoldTurn3d } from '../../document/foldSequenceDocument';
-import type { FoldCommitOutcome } from '../../session/foldSession';
+import type { FoldStepAdded } from '../../insert/foldAddStep';
 import { isTurnNone, turnOf } from '../../../paper3d/turn/turnGimbal';
 import {
   appliedFoldTurn,
@@ -72,14 +72,16 @@ export function canApplyFoldTurn(
 }
 
 /**
- * Add the turn pending on `picture` as one step, from the step on screen, and
- * once it is added put Rotate down (`putDown`, the tools' own). Whether a
- * step was asked for: false when no turn is pending there, a ring is in hand,
- * or the turn is none. A refused or failed step leaves the turn pending, as
- * it was, and Rotate in hand.
+ * Add the turn pending on `picture` as one step, from the step on screen —
+ * at the path's tip, or in before the next step (`add`, `addFoldStep`;
+ * `implementation-plans/fold-insert-step.md`, D8) — and once it is added put
+ * Rotate down (`putDown`, the tools' own). Whether a step was asked for:
+ * false when no turn is pending there, a ring is in hand, or the turn is
+ * none. A refused, failed or cancelled step leaves the turn pending, as it
+ * was, and Rotate in hand.
  */
 export function applyFoldTurn(
-  commitStep: (op: FoldRotate3dOp) => Promise<FoldCommitOutcome>,
+  add: (op: FoldRotate3dOp) => Promise<FoldStepAdded>,
   picture: FoldTurnPicture | null,
   putDown: () => void
 ): boolean {
@@ -89,17 +91,17 @@ export function applyFoldTurn(
   if (!op) return false;
   const input = foldTurnInputOf(pending.inputs);
   applyingFoldTurn(picture);
-  void commitStep(op).then(
-    (outcome) => {
-      if (outcome.status !== 'committed') {
+  void add(op).then(
+    (added) => {
+      if (added.status !== 'added') {
         appliedFoldTurn(null);
         return;
       }
-      followFoldEye(picture.cursor, outcome.stepId);
-      appliedFoldTurn(outcome.stepId);
+      followFoldEye(picture.cursor, added.stepId);
+      appliedFoldTurn(added.stepId);
       // Applied first, so the turn the pane composes outlives the tool it is put down with.
       putDown();
-      trackFoldStepAdded('rotate_3d');
+      trackFoldStepAdded('rotate_3d', undefined, added.placement);
       trackFoldModelTurned(input, foldTurnAxesOf(op.turn));
     },
     (error: unknown) => {

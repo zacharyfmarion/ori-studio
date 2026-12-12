@@ -1,4 +1,4 @@
-import { LoaderCircle } from 'lucide-react';
+import { Spinner } from './Spinner';
 import styles from './PictureLoading.module.css';
 
 /**
@@ -10,7 +10,7 @@ import styles from './PictureLoading.module.css';
 export function PictureLoading() {
   return (
     <span className={styles.loading} data-picture-loading="">
-      <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
+      <Spinner size={16} />
     </span>
   );
 }

@@ -28,10 +28,14 @@ const session = vi.hoisted(() => {
     readOnly: false,
     pending: { status: 'idle' as const },
     analysis: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
     error: null,
     analyse: unavailable,
     preview: unavailable,
     commitStep: unavailable,
+    insertStep: unavailable,
+    confirmInsert: () => false,
+    cancelInsert: () => false,
     cancel: () => undefined,
     withState: unavailable,
     withNode: unavailable,
@@ -50,6 +54,7 @@ const session = vi.hoisted(() => {
     nodes: new Map(),
     activePath: [],
     pending: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
   };
   return { node, surface, snapshot };
 });

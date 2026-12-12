@@ -57,6 +57,13 @@ export interface ModalFrameProps {
   /** Names the dialog and its close button, and heads the bar. */
   title: string;
   /**
+   * The id of the element in the body that says what the dialog is about,
+   * its description to assistive tech (`aria-describedby`): for a dialog
+   * whose body is a few sentences and its answers, so they are read with
+   * its title when it opens. None by default.
+   */
+  describedBy?: string;
+  /**
    * Right after the title, before any detail: a control that belongs with it
    * (a phone's pane switch). On a phone the title, the lead and the close
    * button keep one line: the title truncates first, then the lead shrinks.
@@ -116,6 +123,7 @@ export interface ModalFrameProps {
  */
 export function ModalFrame({
   title,
+  describedBy,
   lead,
   detail,
   tools,
@@ -158,6 +166,7 @@ export function ModalFrame({
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      aria-describedby={describedBy}
       data-shortcut-barrier=""
       className={styles.backdrop}
       onMouseDown={closeOnBackdrop ? onClose : undefined}

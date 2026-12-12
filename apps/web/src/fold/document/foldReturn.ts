@@ -1,4 +1,4 @@
-/** History dependencies for an append-only return. No store or engine calls. */
+/** History dependencies for a return (an Unfold to step). No store or engine calls. */
 import type { FoldNodeReplay } from './foldReplay';
 import type { FoldReturnOp, FoldSequenceDocument } from './foldSequenceDocument';
 import { foldStepTree, pathTo } from './foldStepTree';

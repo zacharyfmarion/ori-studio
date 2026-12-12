@@ -15,10 +15,11 @@
  *
  * One departure from the plan's wording, by design: a path whose `fh1`
  * changed under a step that still lands is `stale`, not `missing`. A step's
- * id never moves to another path — the tree is append-only (D6) — so its
- * path changes only when the sheet does under it: Front up / Back up keeps
- * every step and mirrors what it folds (`setFoldStartSide`). The step is
- * still there to capture, so Refresh, not Relink, is what the reader needs.
+ * id keeps naming that step (D6), so its path changes only when what it
+ * folds from does: Front up / Back up keeps every step and mirrors what it
+ * folds (`setFoldStartSide`), and Insert can put a step above it, re-seating
+ * it on that step's crease (`insertFoldStep`). The step is still there to
+ * capture, so Refresh, not Relink, is what the reader needs.
  * The engine version is diagnostic only: a new engine that lands the same
  * state leaves the link current.
  *

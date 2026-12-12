@@ -1548,7 +1548,9 @@ export function getWorkspaceCapabilities(
 /**
  * Fold's imports and hand-offs (plan D16, D10, D11): shown only while
  * folding. An import adds a step, so a sequence a newer build wrote takes
- * none; any sheet takes a pattern of its own shape (an empty sequence adopts
+ * none; part way along the path it goes in before the next step
+ * (`implementation-plans/fold-insert-step.md`, D8), which the dialog says.
+ * Any sheet takes a pattern of its own shape (an empty sequence adopts
  * the pattern's), and a pattern of another shape is the engine's to refuse.
  * What leaves the sequence needs a step to carry, and Export Step a page to
  * open on: a numbered step at the reader or before it. Whether every step of

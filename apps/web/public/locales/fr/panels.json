@@ -2033,8 +2033,7 @@
       "replayingHint": "Les étapes précédentes sont encore en cours de pliage.",
       "rotate": "Tourner…",
       "sendToEditTitle": "Envoyer le patron de plis de l’étape active vers le canevas Édition",
-      "sheetHint": "La feuille à plat est le point de départ des étapes\u00a0: il n’y a pas d’étape à supprimer.",
-      "startsBranch": "Commence une nouvelle branche"
+      "sheetHint": "La feuille à plat est le point de départ des étapes\u00a0: il n’y a pas d’étape à supprimer."
     },
     "canvas": {
       "adjustSpread": "Ajuster l’écartement",
@@ -2156,6 +2155,7 @@
       "individualCountSame_one": "Répéter {{count}} opération de l’autre côté, comme entrée individuelle.",
       "individualCountSame_many": "Répéter {{count}} opérations de l’autre côté, comme entrées individuelles.",
       "individualCountSame_other": "Répéter {{count}} opérations de l’autre côté, comme entrées individuelles.",
+      "individualPartWay": "Au milieu de la séquence, une répétition s’insère comme une seule étape.",
       "invalidAxis": "Cette ligne ne relie pas des zones de papier et des couches correspondantes dans le modèle initial.",
       "label": "Répéter",
       "limit": "Cette répétition dépasse la limite de recherche. Essayez une plage plus courte.",
@@ -3481,7 +3481,7 @@
       "stepCount_other": "{{count}} étapes",
       "stripLabel": "Étapes",
       "switchBranch": "Changer de branche",
-      "tagBranch": "Nouvelle branche",
+      "tagInsert": "Insertion",
       "tagNext": "Suivante"
     },
     "spread": {
@@ -3490,8 +3490,6 @@
     "step": {
       "blocks": "Blocs",
       "blocksHelp": "Piles de papier qui tournent d’un seul tenant\u00a0: la partie basse et la partie haute de chaque ouverture, et chaque rabat qui bouge en entier.",
-      "branchSheet": "Vous êtes sur la feuille à plat\u00a0: plier ici commence une nouvelle branche.",
-      "branchStep": "Vous êtes à l’étape {{at}} sur {{total}}\u00a0: plier ici commence une nouvelle branche.",
       "broken": "Cette étape ne se plie plus\u00a0: ce dont elle est faite n’est plus sur le papier avant elle. Elle et les étapes suivantes ne peuvent qu’être supprimées.",
       "brokenAbove": "Une étape précédente ne se plie plus, donc celle-ci ne peut pas être affichée.",
       "changed": "Cette étape se plie autrement que lors de son enregistrement. Vérifiez ses entrées et les étapes précédentes.",

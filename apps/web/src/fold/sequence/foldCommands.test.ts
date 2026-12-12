@@ -26,6 +26,7 @@ import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSessio
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession } from '../session/foldSession';
+import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import {
@@ -39,11 +40,24 @@ import {
   turnOp,
 } from './foldCommands';
 import { foldPathEntries } from './foldSequencePath';
+import { foldInsertAsks } from '../insert/foldInsertAsker';
 import { foldTools } from '../tools/foldToolState';
 
 const t = i18n.t.bind(i18n);
 const state = () => useWorkspaceStore.getState();
 const shownSteps = () => state().foldSequences[0]?.document.steps ?? [];
+
+/** An insert the session wrote, every step after it folding as it did. */
+const INSERTED: FoldInsertOutcome = {
+  status: 'inserted',
+  stepId: 'x',
+  fingerprint: 'fs1:x',
+  report: {
+    path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+    offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
+    total: 1,
+  },
+};
 
 beforeEach(async () => {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
@@ -153,6 +167,33 @@ describe('the catalog’s context', () => {
     });
   });
 
+  it('offers Repeat at every step before the tip, whatever comes before it (fold-insert-step D8)', () => {
+    // Three valleys: no precrease anywhere.
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.75)),
+    ]);
+    const ok = { ...FOLD_PENDING_NODE, status: 'ok' as const };
+    const entries = foldPathEntries(
+      document,
+      ['a', 'b', 'c'],
+      ok,
+      new Map([
+        ['a', ok],
+        ['b', ok],
+        ['c', ok],
+      ]),
+      FOLD_PENDING_NODE
+    );
+    for (const at of [1, 2, 3]) {
+      const repeat = foldActionsAt(t, document, entries, at, false).find(
+        (action) => action.kind === 'command' && action.id === 'repeat'
+      );
+      expect(repeat, `step ${at}`).toMatchObject({ disabled: false, hint: undefined });
+    }
+  });
+
   it('turns a turn into the step that makes it', () => {
     expect(turnOp({ kind: 'turn-over', axis: 'vertical' })).toEqual({
       kind: 'turn',
@@ -172,7 +213,55 @@ describe('running the verbs', () => {
     expect(shownSteps().map((node) => node.op)).toEqual([{ kind: 'turn', axis: 'vertical' }]);
     expect(state().foldReader?.cursor).toBe(shownSteps()[0]?.id);
     // The step it added is counted as the rail's and T's turn is; the press was `command invoked`'s.
-    expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn']]);
+    // Added after the path's tip — the sheet, here — it is appended.
+    expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'append']]);
+  });
+
+  it('puts a turn in before the next step from a step before the path’s tip, counted as an insert (fold-insert-step D8)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await app.session!.commitStep(valleyAt(0.25));
+    await settle();
+    state().moveFoldCursor(shownSteps()[0]!.id);
+    await settle();
+    analytics.trackFoldStepAdded.mockClear();
+    const commitStep = vi.spyOn(app.session!, 'commitStep');
+    // The session's insert is its own tests' (foldSessionInsert.test.ts): here, that the verb asks
+    // it, and that it asks in the insert's own dialog, a turn having no window (D8).
+    const asked: unknown[] = [];
+    const insertStep = vi.spyOn(app.session!, 'insertStep').mockImplementation(async () => {
+      asked.push(foldInsertAsks());
+      return INSERTED;
+    });
+    try {
+      expect(runFoldMenuVerb(t, { kind: 'command', id: 'turn-over' })).toBe(true);
+      await settle();
+      expect(commitStep).not.toHaveBeenCalled();
+      expect(insertStep).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'turn', axis: 'vertical' },
+        undefined
+      );
+      expect(asked).toEqual(['dialog']);
+      expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'insert']]);
+    } finally {
+      commitStep.mockRestore();
+      insertStep.mockRestore();
+    }
+  });
+
+  it('offers every verb that adds a step at a step before the path’s tip (fold-insert-step D8)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await app.session!.commitStep(valleyAt(0.25));
+    await settle();
+    state().moveFoldCursor(shownSteps()[0]!.id);
+    await settle();
+    const refused = vi.fn();
+    // Rotate and Unfold to step take their tools; Import CP dispatches its row.
+    for (const id of ['rotate', 'unfold-last', 'unfold-to', 'import-cp'] as const) {
+      expect(runFoldMenuVerb(t, { kind: 'command', id }, refused), id).toBe(true);
+      foldTools().putDown();
+    }
+    expect(refused).not.toHaveBeenCalled();
+    expect(menu.handleMenuAction.mock.calls).toEqual([['fold.import-cp']]);
   });
 
   it('deletes the step on screen and what follows, and nothing at the sheet', async () => {
@@ -235,30 +324,78 @@ describe('running the verbs', () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
-    const [first] = shownSteps();
-    const turn = currentFoldActions(t, first!.id).find(
+    const [first, last] = shownSteps();
+    state().moveFoldCursor(first!.id);
+    await settle();
+    // The last step's card: the path's tip, where a turn is added.
+    const turn = currentFoldActions(t, last!.id).find(
       (action) => action.kind === 'command' && action.id === 'turn-over'
     );
-    expect(turn).toMatchObject({ note: 'Starts a new branch' });
+    expect(turn).toMatchObject({ disabled: false });
+    expect(turn).not.toHaveProperty('note');
     if (turn?.kind === 'command') turn.run();
     await settle();
     const added = shownSteps()[2];
-    expect(added).toMatchObject({ parent: first!.id, op: { kind: 'turn' } });
+    expect(added).toMatchObject({ parent: last!.id, op: { kind: 'turn' } });
     expect(state().foldReader?.cursor).toBe(added?.id);
+  });
+
+  it('puts a turn in before the step a redo put back after its step while it folded (D8)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await settle();
+    // The tip when it was asked; by the time it landed, a redo had put a step back after it.
+    const commitStep = vi
+      .spyOn(app.session!, 'commitStep')
+      .mockResolvedValue({ status: 'not-at-tip' });
+    const insertStep = vi.spyOn(app.session!, 'insertStep').mockResolvedValue(INSERTED);
+    analytics.trackFoldStepAdded.mockClear();
+    try {
+      const turn = currentFoldActions(t, shownSteps()[0]!.id).find(
+        (action) => action.kind === 'command' && action.id === 'turn-over'
+      );
+      if (turn?.kind !== 'command') throw new Error('no turn');
+      turn.run();
+      await settle();
+      expect(commitStep).toHaveBeenCalledTimes(1);
+      expect(insertStep).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'turn', axis: 'vertical' },
+        undefined
+      );
+      expect(analytics.trackFoldStepAdded.mock.calls).toEqual([['turn', undefined, 'insert']]);
+    } finally {
+      commitStep.mockRestore();
+      insertStep.mockRestore();
+    }
+  });
+
+  it('offers a turn on the card of a step before the tip (fold-insert-step D8)', async () => {
+    await app.session!.commitStep(valleyAt(0.5));
+    await app.session!.commitStep(valleyAt(0.25));
+    await settle();
+    const [first] = shownSteps();
+    for (const id of ['turn-over', 'rotate'] as const) {
+      const action = currentFoldActions(t, first!.id).find(
+        (each) => each.kind === 'command' && each.id === id
+      );
+      expect(action).toMatchObject({ disabled: false });
+      expect(action).not.toHaveProperty('note');
+    }
   });
 
   it('takes the Rotate tool at a card’s step, the reader put there first, and adds nothing until it is applied', async () => {
     await app.session!.commitStep(valleyAt(0.5));
     await app.session!.commitStep(valleyAt(0.25));
     await settle();
-    const [first] = shownSteps();
-    const rotate = currentFoldActions(t, first!.id).find(
+    const [first, last] = shownSteps();
+    state().moveFoldCursor(first!.id);
+    await settle();
+    const rotate = currentFoldActions(t, last!.id).find(
       (action) => action.kind === 'command' && action.id === 'rotate'
     );
-    expect(rotate).toMatchObject({ label: 'Rotate…', note: 'Starts a new branch' });
+    expect(rotate).toMatchObject({ label: 'Rotate…', disabled: false });
     if (rotate?.kind === 'command') rotate.run();
     await settle();
-    expect(state().foldReader?.cursor).toBe(first!.id);
+    expect(state().foldReader?.cursor).toBe(last!.id);
     expect(foldTools().store.getState().tool).toBe('rotate');
     expect(shownSteps()).toHaveLength(2);
     foldTools().putDown();

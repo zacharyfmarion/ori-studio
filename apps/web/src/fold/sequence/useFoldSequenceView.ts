@@ -5,9 +5,12 @@ import {
   type FoldPaper,
   type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
+import type { FoldRebaseNode } from '../document/foldRebase';
 import { foldedLineOf, squashPocketsOf } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineOp, FoldReport } from '../engine/foldEngineWire';
+import type { FoldPlacement } from '../insert/foldInsertPlacement';
+import { useFoldInsert, type FoldInsertBinding } from '../insert/useFoldInsert';
 import { useFoldSessionState } from '../session/useFoldSession';
 import {
   sameFoldState,
@@ -15,7 +18,6 @@ import {
   type FoldSessionProgress,
 } from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
-import { useFoldTools } from '../tools/foldToolState';
 import { foldNodeSentenceStep, foldSentenceStepOf, repeatEarlierOf } from './foldSentenceStep';
 import type { FoldPathEntry } from './foldSequencePath';
 import type { FoldStateFrame } from './foldStateFrame';
@@ -32,8 +34,12 @@ export interface FoldSequencePending {
   state: FoldEngineStateHandle | null;
   frame: FoldStateFrame | null;
   report: FoldReport | null;
-  /** It folds from a step that is not the path's tip: committing it starts a branch. */
-  branch: boolean;
+  /**
+   * Where committing it puts it (`foldCommitPlacement`): after the path's tip,
+   * or in before the next step on the path — or nowhere, and why. Null for a
+   * step rebuilt in place — an unfold's, a repeat's — which adds nothing.
+   */
+  placement: FoldPlacement | null;
 }
 
 /** The sequence on screen as the strip, the Step pane and the Diagram's From Fold… read it. */
@@ -52,11 +58,23 @@ export interface FoldSequenceView {
   words: readonly FoldSentenceStep[];
   /** The step on screen, by entry index. */
   cursor: number;
+  /** Where a commit goes and why it cannot, and an insert under way (`useFoldInsert`). */
+  insert: FoldInsertBinding;
+  /**
+   * While an insert is under way (`insert.busy`): the steps its refold has
+   * folded again so far, by id, each with the state it landed at and what it
+   * came out as — every later step on the path is shown from here, and as
+   * still folding until its node arrives. Null while no insert runs.
+   */
+  refolded: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> | null;
   pending: FoldSequencePending | null;
   progress: FoldSessionProgress;
   /** The replay stopped short, and a retry is offered. */
   failed: boolean;
 }
+
+/** An insert under way that has folded nothing again yet: it waits for the replay, or lands its step. */
+const NOTHING_REFOLDED: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> = new Map();
 
 /**
  * The shown sequence, its active path, each step's picture and words, and the
@@ -67,8 +85,13 @@ export function useFoldSequenceView(): FoldSequenceView {
   const { sequence, document, entries, cursor } = useFoldPath();
   const readOnly = useFoldSessionState((snapshot) => snapshot.readOnly);
   const pendingStep = useAnsweredPendingStep(useFoldSessionState((snapshot) => snapshot.pending));
-  // A step rebuilt in place — an unfold's, a repeat's — replaces its step: it starts no branch.
-  const rebuilding = useFoldTools((state) => state.rebuild?.tool ?? null);
+  const insert = useFoldInsert();
+  const { placement } = insert;
+  const refolded = insert.busy
+    ? insert.insert.status === 'idle'
+      ? NOTHING_REFOLDED
+      : insert.insert.nodes
+    : null;
   const progress = useFoldSessionState((snapshot) => snapshot.progress);
   const failed = useFoldSessionState((snapshot) => snapshot.error !== null);
   const pendingState = pendingStep.status === 'landed' ? pendingStep.state : null;
@@ -135,9 +158,10 @@ export function useFoldSequenceView(): FoldSequenceView {
       state: pendingStep.status === 'landed' ? pendingStep.state : null,
       frame: pendingFrame,
       report,
-      branch: cursor !== entries.length - 1 && op.kind !== rebuilding,
+      // Where a commit goes, as the window and the Step pane say it (`useFoldInsert`).
+      placement: placementOf(placement),
     };
-  }, [pendingStep, frames, sides, cursor, pendingFrame, entries, rebuilding]);
+  }, [pendingStep, frames, sides, cursor, pendingFrame, entries, placement]);
 
   return {
     document,
@@ -148,10 +172,17 @@ export function useFoldSequenceView(): FoldSequenceView {
     frames,
     words,
     cursor,
+    insert,
+    refolded,
     pending,
     progress,
     failed,
   };
+}
+
+/** A commit's placement as the pending step carries it: a rebuild replaces its step, and goes nowhere new. */
+function placementOf(placement: FoldPlacement | null): FoldPlacement | null {
+  return placement?.placement === 'replace' ? null : placement;
 }
 
 type AnsweredPendingStep = Extract<FoldPendingStep, { status: 'landed' | 'refused' }>;

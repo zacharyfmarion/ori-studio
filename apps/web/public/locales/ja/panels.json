@@ -1893,8 +1893,7 @@
       "replayingHint": "前のステップをまだ折っています。",
       "rotate": "回転…",
       "sendToEditTitle": "現在のステップの展開図を編集キャンバスに送る",
-      "sheetHint": "平らな紙はステップの出発点です。削除するステップはありません。",
-      "startsBranch": "新しい分岐を始めます"
+      "sheetHint": "平らな紙はステップの出発点です。削除するステップはありません。"
     },
     "canvas": {
       "adjustSpread": "層の間隔を調整",
@@ -1996,6 +1995,7 @@
       "individualCount_other": "{{count}} 操作を個別の項目として繰り返します。",
       "individualCountBehind_other": "{{count}} 操作を裏側でも、個別の項目として繰り返します。",
       "individualCountSame_other": "{{count}} 操作を反対側でも、個別の項目として繰り返します。",
+      "individualPartWay": "手順の途中では、繰り返しは 1 つのステップとして挿入されます。",
       "invalidAxis": "この線では、開始時のモデルの紙の領域と層が対応しません。",
       "label": "繰り返し",
       "limit": "検索の上限を超えました。範囲を短くしてください。",
@@ -2819,7 +2819,7 @@
       "stepCount_other": "{{count}} ステップ",
       "stripLabel": "ステップ",
       "switchBranch": "分岐を切り替え",
-      "tagBranch": "新しい分岐",
+      "tagInsert": "挿入",
       "tagNext": "次"
     },
     "spread": {
@@ -2828,8 +2828,6 @@
     "step": {
       "blocks": "ブロック",
       "blocksHelp": "ひとまとまりで回る紙の重なり。各開きの下側と上側、そして丸ごと動く各フラップです。",
-      "branchSheet": "平らな紙の位置にいます。ここで折ると新しい分岐が始まります。",
-      "branchStep": "ステップ {{at}} / {{total}} にいます。ここで折ると新しい分岐が始まります。",
       "broken": "このステップはもう折れません。元になったものが、その前の紙の上にありません。このステップと以降のステップは削除のみできます。",
       "brokenAbove": "前のステップがもう折れないため、このステップは表示できません。",
       "changed": "このステップの折れ方が保存時と異なります。入力と前のステップを確認してください。",

@@ -5,7 +5,10 @@ import { dragCarriesFiles } from '../../../lib/fileDrop';
 import { pickedFileFromFile, type PickedFile } from '../../../platform/fileService';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { useFoldSessionState } from '../../../fold/session/useFoldSession';
-import type { FoldSessionSnapshot } from '../../../fold/session/foldSessionState';
+import {
+  selectFoldCursorAtTip,
+  type FoldSessionSnapshot,
+} from '../../../fold/session/foldSessionState';
 import type { FoldImportFlowState, FoldImportRequest } from '../../../fold/io/foldImportFlow';
 import { foldImportFileOrder, foldImportFileRequest } from '../../../fold/io/foldImportFiles';
 import type { FoldImportQueueState, FoldImportVia } from '../../../fold/io/foldImportQueue';
@@ -57,9 +60,9 @@ function placement(
     if (id === snapshot.cursor) break;
   }
   const at = snapshot.cursor === null ? 0 : number;
-  const branches = snapshot.cursor !== (snapshot.activePath.at(-1) ?? null);
-  const where =
-    at === 0
+  // Part way along the path the step goes in before the next one, one file at a time (D5, D8).
+  const where = selectFoldCursorAtTip(snapshot)
+    ? at === 0
       ? t(
           'dialogs:foldImport.placement.afterSheet',
           'Adds a step after the flat sheet, its folded state computed from the creases.'
@@ -68,11 +71,18 @@ function placement(
           'dialogs:foldImport.placement.afterStep',
           'Adds a step after step {{number}}, its folded state computed from the creases.',
           { number: at }
+        )
+    : at === 0
+      ? t(
+          'dialogs:foldImport.placement.insertSheet',
+          'One crease pattern goes in after the flat sheet, its folded state computed from the creases, and the steps after it fold again on top of it.'
+        )
+      : t(
+          'dialogs:foldImport.placement.insertStep',
+          'One crease pattern goes in after step {{number}}, its folded state computed from the creases, and the steps after it fold again on top of it.',
+          { number: at }
         );
-  const branch = branches
-    ? ` ${t('dialogs:foldImport.placement.branch', 'It starts a new branch.')}`
-    : '';
-  return `${where}${branch} ${t(
+  return `${where} ${t(
     'dialogs:foldImport.placement.why',
     'Use it when the next state can’t be reached one fold at a time.'
   )}`;
@@ -182,9 +192,14 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
     notice && state.phase === 'refused' && state.searchLimited
       ? { ...notice, actions: notice.actions.filter((action) => action.id !== 'search-longer') }
       : notice;
-  // Paused on a file with more after it: Skip leaves it out and goes on with them.
+  // Paused on a file with more after it: Skip leaves it out and goes on with them — but for
+  // several files part way along the path, which would each be refused the same way.
+  const skippable =
+    progress.status === 'paused' &&
+    progress.index < progress.total - 1 &&
+    searchable?.code !== 'several_part_way';
   const shownNotice =
-    searchable && progress.status === 'paused' && progress.index < progress.total - 1
+    searchable && skippable
       ? {
           ...searchable,
           actions: [
@@ -197,8 +212,10 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
           ],
         }
       : searchable;
-  // The order is chosen elsewhere: on the canvas, or in the Layer order dialog.
-  if (state.phase === 'choosing' || state.phase === 'ordering') return null;
+  // The order is chosen elsewhere: on the canvas, or in the Layer order dialog; an insert's
+  // refold asks in its own dialog.
+  if (state.phase === 'choosing' || state.phase === 'ordering' || state.phase === 'inserting')
+    return null;
 
   return (
     <ImportDialogFrame
@@ -207,7 +224,8 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
       onClose={close}
       onRequest={(next) => void flow?.open(next)}
       onFiles={(files, via) => queue?.start(files, via)}
-      multiple
+      // Part way along the path a step goes in one at a time (D5): one file is picked there.
+      multiple={selectFoldCursorAtTip({ cursor, activePath })}
       busy={state.phase === 'working' || progress.status === 'running'}
       offerFigure
       status={importStatus(t, state, progress)}

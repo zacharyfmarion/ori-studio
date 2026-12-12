@@ -25,14 +25,18 @@ vi.mock('../../../fold/io/useFoldImport', async () => {
   };
 });
 
-/** The sequence on screen: one step, the reader on it. */
+/** The sequence on screen: one step, the reader on it, unless a test puts the reader elsewhere. */
+const session = vi.hoisted(() => ({
+  oneStep: {
+    sequence: { steps: [{ id: 'a', parent: null, op: { kind: 'valley' } }] },
+    cursor: 'a',
+    activePath: ['a'],
+  },
+  snapshot: null as unknown,
+}));
 vi.mock('../../../fold/session/useFoldSession', () => ({
   useFoldSessionState: (select: (snapshot: unknown) => unknown) =>
-    select({
-      sequence: { steps: [{ id: 'a', parent: null, op: { kind: 'valley' } }] },
-      cursor: 'a',
-      activePath: ['a'],
-    }),
+    select(session.snapshot ?? session.oneStep),
 }));
 
 import { useLayoutStore } from '../../../store/layoutStore';
@@ -116,6 +120,47 @@ describe('Import CP’s dialog', () => {
     expect(button('Pattern 2')).toBeDefined();
     expect(button('Waterbomb base')).toBeUndefined();
     expect(dialog()?.textContent).toContain('Adds a step after step 1');
+  });
+
+  it('says one pattern goes in before the next step, the reader on a step before the last, and takes one file there (fold-insert-step D5, D8)', () => {
+    const steps = [
+      { id: 'a', parent: null, op: { kind: 'valley' } },
+      { id: 'b', parent: 'a', op: { kind: 'valley' } },
+    ];
+    session.snapshot = { sequence: { steps }, cursor: 'a', activePath: ['a', 'b'] };
+    try {
+      open();
+      expect(dialog()?.textContent).toContain(
+        'One crease pattern goes in after step 1, its folded state computed from the creases, and the steps after it fold again on top of it.'
+      );
+      expect(dialog()?.textContent).not.toContain('Adds a step after');
+      expect(dialog()?.textContent).not.toContain('branch');
+      expect(button('Drop a .cp, .fold, .ori or .orh file')).toBeDefined();
+      // At the flat sheet, the same.
+      act(() => {
+        session.snapshot = { sequence: { steps }, cursor: null, activePath: ['a', 'b'] };
+        root.render(<FoldImportModal />);
+      });
+      expect(dialog()?.textContent).toContain(
+        'One crease pattern goes in after the flat sheet, its folded state computed from the creases'
+      );
+    } finally {
+      session.snapshot = null;
+    }
+    // At the tip, several files are picked at once.
+    act(() => root.render(<FoldImportModal />));
+    expect(button('Drop .cp, .fold, .ori or .orh files')).toBeDefined();
+  });
+
+  it('steps aside while a pattern goes in, the insert asking in its own dialog', () => {
+    open();
+    act(() =>
+      harness.store.setState({
+        phase: 'inserting',
+        request: { kind: 'sample', sample: 'preliminary-base' },
+      })
+    );
+    expect(dialog()).toBeNull();
   });
 
   it('links the selected Edit pattern as it is pressed', () => {

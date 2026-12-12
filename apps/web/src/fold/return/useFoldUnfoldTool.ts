@@ -6,6 +6,8 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { canonicalJson } from '../document/foldDigest';
 import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
+import { addFoldStep, foldAddSession, type FoldStepAdded } from '../insert/foldAddStep';
+import { foldAddedPlacement } from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { useFoldSessionState } from '../session/useFoldSession';
@@ -158,20 +160,24 @@ export function useFoldUnfoldTool(
     }
     committing.current = true;
     setBusy(true);
-    void session.commitStep(op).then(
-      (answer) => {
+    // At the path's tip it is appended; anywhere else it goes in before the next step, the
+    // steps after it folding again on top of it (D8), read before the commit moves the cursor.
+    // The tools are held meanwhile: a change that reaches them stops the insert.
+    const placement = foldAddedPlacement(now);
+    void addFoldStep(foldAddSession(session, foldSession().store), op, undefined, {
+      placement,
+      tools: foldTools().store,
+    }).then(
+      (added) => {
         committing.current = false;
         setBusy(false);
-        if (answer.status === 'committed') {
-          trackFoldStepAdded('unfold_to');
+        if (added.status === 'added') {
+          trackFoldStepAdded('unfold_to', undefined, added.placement);
           foldTools().putDown();
-        } else {
-          setFailure({
-            key: step.key,
-            code:
-              answer.status === 'refused' ? answer.refused.refusal.code : 'return_source_changed',
-          });
+          return;
         }
+        const code = unfoldFailureOf(added.outcome);
+        if (code) setFailure({ key: step.key, code });
       },
       (error: unknown) => {
         committing.current = false;
@@ -206,4 +212,24 @@ export function useFoldUnfoldTool(
     commit,
     putDown,
   };
+}
+
+/**
+ * What the window says of an unfold that was not added: the engine's
+ * refusal, or that the history moved on. Nothing for an insert that was
+ * cancelled, or blocked under a newer build's step, which a toast says.
+ */
+function unfoldFailureOf(
+  outcome: Extract<FoldStepAdded, { status: 'not-added' }>['outcome']
+): string | null {
+  switch (outcome.status) {
+    case 'refused':
+      return outcome.refused.refusal.code;
+    case 'cancelled':
+      return null;
+    case 'blocked':
+      return outcome.code === 'insert_locked_later' ? null : 'return_source_changed';
+    default:
+      return 'return_source_changed';
+  }
 }

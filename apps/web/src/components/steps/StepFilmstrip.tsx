@@ -29,9 +29,7 @@ export type StepFilmstripCardKind = 'fold' | 'turn-over' | 'done';
  *
  * - `preview`: the step the reader is about to commit, not yet part of the
  *   sequence;
- * - `blocked`: a step that cannot be made as asked;
- * - `new-branch`: a step that, committed, starts a branch rather than
- *   continuing the one on screen;
+ * - `blocked`: a step that cannot be made as asked, or where it is asked;
  * - `imported`: a state taken from a crease pattern rather than folded;
  * - `changed`: a step that folds to another state than the one it was saved
  *   at — the software changed, not the step;
@@ -42,7 +40,7 @@ export type StepFilmstripCardKind = 'fold' | 'turn-over' | 'done';
  * colour is no help to a screen reader, or to a reader who cannot tell it.
  */
 export type StepFilmstripCardState =
-  'preview' | 'blocked' | 'new-branch' | 'imported' | 'changed' | 'locked' | 'pending';
+  'preview' | 'blocked' | 'imported' | 'changed' | 'locked' | 'pending';
 
 /** One card: a picture, its chrome, and the sentence under the strip when it is active. */
 export interface StepFilmstripCard {

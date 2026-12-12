@@ -26,6 +26,7 @@ import { pleatToolWindow } from './pleat/pleatToolWindow';
  * React-free and store-free: it takes a view and bound verbs and returns data.
  */
 import type { TFunction } from 'i18next';
+import type { NoticeTone } from '../../components/ui/Notice';
 import {
   evaluateOrieditaRatioExpression,
   formatOrieditaRatioHalf,
@@ -445,9 +446,29 @@ export interface FoldLayersSection {
 
 export interface FoldWindowButton {
   label: string;
-  shortcut: FoldShortcutId;
+  /** The key that runs it, named in its title; absent for one that takes a click (Insert anyway, D3). */
+  shortcut?: FoldShortcutId;
   disabled: boolean;
   run: () => void;
+  /**
+   * Under way, and taking no click until it is done: a spinner before the
+   * label, which is cut short rather than widening its column — the commit
+   * while an insert folds the later steps again ("Refolding…").
+   */
+  busy?: boolean;
+  /** How far a busy button's work has come, where it counts it. */
+  progress?: FoldWindowProgress;
+}
+
+/**
+ * How far a busy button's work has come: its face fills that far from the
+ * left, and `said` — the count in words, too long for the face — is its
+ * title and its name to assistive tech ("Refolding 3 of 19").
+ */
+export interface FoldWindowProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly said: string;
 }
 
 /**
@@ -498,6 +519,8 @@ export type FoldWindowNotice = Omit<FoldRefusalNoticeModel, 'code'> & {
   code: string;
   /** How to try the refused line again, under the refusal's sentence (`FoldPreview.retry`). */
   retry?: string;
+  /** A refusal is danger, the default; an insert's review asks a question, a warning. */
+  tone?: NoticeTone;
 };
 
 /** The step a refused line's last click made (`FoldPreview.retry`). */

@@ -344,8 +344,9 @@
     "placement": {
       "afterSheet": "Adiciona um passo depois da folha plana, com o estado dobrado calculado a partir dos vincos.",
       "afterStep": "Adiciona um passo depois do passo {{number}}, com o estado dobrado calculado a partir dos vincos.",
-      "branch": "Ele começa um novo ramo.",
       "empty": "Começa a sequência na folha do padrão de vincos, dobrada pelos seus vincos. Use quando um estado não puder ser alcançado uma dobra de cada vez.",
+      "insertSheet": "Um padrão de vincos é inserido depois da folha plana, com o estado dobrado calculado a partir dos vincos, e os passos seguintes são dobrados de novo sobre ele.",
+      "insertStep": "Um padrão de vincos é inserido depois do passo {{number}}, com o estado dobrado calculado a partir dos vincos, e os passos seguintes são dobrados de novo sobre ele.",
       "sheet": "Usa o contorno do padrão como a folha com que a sequência começa: qualquer forma convexa de 3 a 8 lados. Seus vincos não são importados; use Importar CP para dobrar a partir deles.",
       "sheetStartsOver_one": "A sequência recomeça: seu {{count}} passo é apagado. Desfazer o traz de volta.",
       "sheetStartsOver_many": "A sequência recomeça: seus {{count}} passos são apagados. Desfazer os traz de volta.",
@@ -434,6 +435,10 @@
       "readOnly": {
         "text": "Criada com uma versão mais recente do Ori Studio: esta sequência abre somente para leitura.",
         "title": "Sequência somente para leitura"
+      },
+      "severalPartWay": {
+        "text": "No meio da sequência, os padrões de vincos são inseridos um de cada vez. Importe um único arquivo, ou vá ao último passo para importar vários.",
+        "title": "Um arquivo por vez aqui"
       },
       "shapeMismatch": {
         "text": "A folha do padrão não tem o formato da folha desta sequência. Importe-o em uma sequência vazia.",
