@@ -240,8 +240,9 @@ export function DiagramStepDetail({
     total: count,
   });
   // The bar under the picture: a linked step's verbs, with `transport` (the
-  // simulator's) between how it is shown and the rest, or an upload's.
-  const poseToolbar = (transport: ReactNode) => (
+  // simulator's) between how it is shown and the rest, and its `tools` (a
+  // phone's Tools pill) ahead of them all, or an upload's.
+  const poseToolbar = (transport: ReactNode, tools: ReactNode = null) => (
     <Toolbar
       ref={poseRef}
       className={styles.pose}
@@ -257,6 +258,7 @@ export function DiagramStepDetail({
               : linkedPose.toolbar
           }
           layerOrder={phone ? null : linkedPose.layerOrderEdit}
+          tools={tools}
           keep={keepPoseFocus}
         >
           {transport}

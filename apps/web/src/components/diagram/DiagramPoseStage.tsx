@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { MouseEventHandler, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramAnnotation } from '../../diagram/document/diagramDocument';
 import type { StepZoomView } from '../../diagram/zoom/stepView';
@@ -41,7 +41,8 @@ export interface DiagramPoseGhost {
  *
  * A tool rail (`rail`: the simulator's, on a Simulated step) floats over its
  * left edge, between the readout and the view cube, placed here so it never
- * moves anything else on the stage.
+ * moves anything else on the stage. The hint's corner is a tool window's
+ * while one shows there (`hint` null): one surface in that corner, never two.
  */
 export function DiagramPoseStage({
   ref,
@@ -55,6 +56,7 @@ export function DiagramPoseStage({
   children,
   rail,
   hint,
+  onContextMenu,
   cameraReadout = true,
   fullHeight = false,
 }: {
@@ -66,7 +68,10 @@ export function DiagramPoseStage({
   finalPicture?: ReactNode;
   /** Laid on the stage under the view's canvas, which shows it where it is clear (the 3D view's floor). */
   under?: ReactNode;
-  hint?: string;
+  /** How to turn the view, in the bottom-right corner; the orbit's words when absent, and nothing when null. */
+  hint?: string | null;
+  /** A right-click on the stage: the view's context menu. */
+  onContextMenu?: MouseEventHandler<HTMLDivElement>;
   cameraReadout?: boolean;
   /** Diagram framing includes toolbar clearance in its camera fit already. */
   fullHeight?: boolean;
@@ -90,6 +95,7 @@ export function DiagramPoseStage({
       data-hidden={hidden || undefined}
       data-final={!!finalPicture || undefined}
       data-under={under ? '' : undefined}
+      onContextMenu={onContextMenu}
     >
       {under}
       {finalPicture}
@@ -116,9 +122,11 @@ export function DiagramPoseStage({
           </span>
         </ViewportStatusReadout>
       )}
-      <p className={styles.hint} aria-hidden="true">
-        {hint ?? t('panels:diagram.pose.orbitHint', 'Drag to turn · Double-click to reset')}
-      </p>
+      {hint !== null && (
+        <p className={styles.hint} aria-hidden="true" data-stage-hint="">
+          {hint ?? t('panels:diagram.pose.orbitHint', 'Drag to turn · Double-click to reset')}
+        </p>
+      )}
     </div>
   );
 }

@@ -20,7 +20,13 @@ import type {
   SimulatorShapeRestore,
 } from '../../simulator/simulatorSession';
 import type { SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
-import { useSimulatorShortcuts } from '../../simulator/useSimulatorShortcuts';
+import type { SimulatorShortcutId } from '../../keyboard/shortcuts';
+import {
+  runSimulatorShortcut,
+  useSimulatorShortcuts,
+  type SimulatorShortcutHandlers,
+  type SimulatorVerbSource,
+} from '../../simulator/useSimulatorShortcuts';
 import {
   useSimulatorRuntime,
   type SimulatorFrameView,
@@ -206,6 +212,12 @@ export interface DiagramSimulatedPose {
   scrub: (percent: number) => void;
   /** Back to flat, the camera kept. */
   rewind: () => void;
+  /**
+   * Run one of the simulator's verbs as its key runs it (`runSimulatorShortcut`),
+   * through the very handlers the keys have: the context menu's rows, which
+   * say where they came from.
+   */
+  runVerb: (id: SimulatorShortcutId, source: SimulatorVerbSource) => void;
   /**
    * The simulator's tools on the step (`useDiagramSimulatedHand`): the
    * canvas's input and tint, the rail's and the bar's descriptors. Live only
@@ -843,24 +855,28 @@ export function useDiagramSimulatedPose({
   // ahead of the Diagram's, so Space, the arrows, Home, R, the view keys and
   // the tools' O, P, U are its, and `[` / `]` and Undo are still Pose's.
   // Escape cancels a gesture, then puts Orbit in the hand; at Orbit it
-  // declines, and the Diagram's Escape leaves Pose.
+  // declines, and the Diagram's Escape leaves Pose. The context menu's rows
+  // run the same handlers (`runVerb`).
+  const shortcuts: SimulatorShortcutHandlers = {
+    playPause: togglePlay,
+    nudgeFold: (delta) => scrub(playheadRef.current.value + delta),
+    setFoldPercent: scrub,
+    rewind,
+    restart: () => {
+      rewind();
+      viewportRef.current?.resetView();
+    },
+    resetView: () => viewportRef.current?.resetView(),
+    zoomBy: (factor) => viewportRef.current?.zoomBy(factor),
+    tools: hand.tools.shortcuts,
+  };
   useSimulatorShortcuts({
     active: status === 'ready',
     foldStepPercent: FOLD_STEP_PERCENT,
-    handlers: {
-      playPause: togglePlay,
-      nudgeFold: (delta) => scrub(playheadRef.current.value + delta),
-      setFoldPercent: scrub,
-      rewind,
-      restart: () => {
-        rewind();
-        viewportRef.current?.resetView();
-      },
-      resetView: () => viewportRef.current?.resetView(),
-      zoomBy: (factor) => viewportRef.current?.zoomBy(factor),
-      tools: hand.tools.shortcuts,
-    },
+    handlers: shortcuts,
   });
+  const runVerb = (id: SimulatorShortcutId, source: SimulatorVerbSource) =>
+    void runSimulatorShortcut(id, shortcuts, FOLD_STEP_PERCENT, source);
 
   const atStored =
     (settled || held) &&
@@ -887,6 +903,7 @@ export function useDiagramSimulatedPose({
     step,
     scrub,
     rewind,
+    runVerb,
     hand,
   };
 }
