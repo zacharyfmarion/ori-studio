@@ -34,7 +34,7 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_fold::{CollapseCrease, CollapseNamed, CollapseTo};
 use oristudio_fold_wasm::bridge::Bridge;
@@ -411,6 +411,15 @@ fn a_collapse_that_adds_only_marks_lands_them_made_at_its_step() {
     assert!(imports.release(import));
 }
 
+/// The keys `text` stores, sorted. Not read into serde_json's own map, which
+/// keeps written order in a workspace build (oristudio-bp turns on
+/// `preserve_order`) and sorts in a crate build.
+fn stored_keys(text: &str) -> Vec<String> {
+    let stored: BTreeMap<String, Value> =
+        serde_json::from_str(text).unwrap_or_else(|e| panic!("{e}"));
+    stored.into_keys().collect()
+}
+
 #[test]
 fn a_stored_collapse_that_adds_no_line_is_spelled_as_before() {
     let mut bridge = Bridge::new();
@@ -425,10 +434,8 @@ fn a_stored_collapse_that_adds_no_line_is_spelled_as_before() {
     let made = first_op(&imports, import);
     // A step made now stores the point it holds, and nothing else new.
     let text = serde_json::to_string(&JumpOp::Collapse(made.clone())).unwrap_or_default();
-    let written: serde_json::Map<String, Value> =
-        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
-        written.keys().map(String::as_str).collect::<Vec<_>>(),
+        stored_keys(&text),
         ["creases", "heldAt", "kind", "orderJson"]
     );
     // A step from before Hold still stores no point: spelled as it was.
@@ -437,12 +444,7 @@ fn a_stored_collapse_that_adds_no_line_is_spelled_as_before() {
         ..made
     };
     let old = serde_json::to_string(&JumpOp::Collapse(before)).unwrap_or_default();
-    let written: serde_json::Map<String, Value> =
-        serde_json::from_str(&old).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(
-        written.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["creases", "kind", "orderJson"]
-    );
+    assert_eq!(stored_keys(&old), ["creases", "kind", "orderJson"]);
     // Each read and written back by the stored op's own type, byte for byte.
     for text in [text, old] {
         let read: Collapse = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
