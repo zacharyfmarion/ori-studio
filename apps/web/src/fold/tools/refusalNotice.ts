@@ -438,6 +438,9 @@ function words(
     case 'import_figure_incomplete':
     case 'fold_export_too_large':
     case 'import_layer_unavailable':
+    // A Collapse's fold angle it does not take: the reader locks such a step
+    // and the tool never asks for one, so only a stored step could carry it.
+    case 'collapse_angle_invalid':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
         text: t(
