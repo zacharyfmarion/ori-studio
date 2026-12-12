@@ -3,14 +3,18 @@ import { MAX_BITMAP_RENDER_EDGE, fitRenderWithin } from './simulatorLimits';
 import {
   activePeakSize,
   bitmapCanvasEdge,
+  createPeakHold,
   nextRenderCanvasSize,
   renderCanvasResize,
+  steadyCanvasEdge,
 } from './simulatorSession';
+
+type Size = { width: number; height: number };
 
 const at = (width: number, height: number) => ({ width, height });
 
 describe('choosing a canvas size', () => {
-  it('snaps up to the next power of two', () => {
+  it('snaps up to the next power of two while sizes change', () => {
     // Grow-only does nothing for a monotonically increasing sequence, and zooming
     // in is exactly that: every frame wants a few more pixels than the last, so
     // the buffer reallocated every frame anyway — 3.6ms small, 95ms by 8192.
@@ -19,16 +23,36 @@ describe('choosing a canvas size', () => {
     expect(bitmapCanvasEdge(1024)).toBe(1024);
   });
 
+  it('fits a steady size to the next 64 pixels', () => {
+    // Pose's view at pixel ratio 2 is the case that showed the cost: a power of
+    // two gave it 2048x2048, and WebKit pays for the whole buffer every frame.
+    expect(steadyCanvasEdge(1900)).toBe(1920);
+    expect(steadyCanvasEdge(1344)).toBe(1344);
+    expect(steadyCanvasEdge(300)).toBe(320);
+  });
+
+  it('never fits a steady size smaller than the request, nor a step larger', () => {
+    for (let edge = 128; edge <= MAX_BITMAP_RENDER_EDGE; edge += 1) {
+      const fitted = steadyCanvasEdge(edge);
+      expect(fitted).toBeGreaterThanOrEqual(edge);
+      expect(fitted - edge).toBeLessThan(64);
+    }
+  });
+
   it('never exceeds the cap', () => {
     // Past what the browser can back, the drawing buffer is silently clamped and
     // every window renders transparent with no error raised anywhere.
-    expect(bitmapCanvasEdge(4000)).toBe(MAX_BITMAP_RENDER_EDGE);
-    expect(bitmapCanvasEdge(50_000)).toBe(MAX_BITMAP_RENDER_EDGE);
+    for (const edge of [2049, 4000, 50_000]) {
+      expect(bitmapCanvasEdge(edge)).toBe(MAX_BITMAP_RENDER_EDGE);
+      expect(steadyCanvasEdge(edge)).toBe(MAX_BITMAP_RENDER_EDGE);
+    }
   });
 
   it('keeps a floor for a window measured before layout', () => {
     expect(bitmapCanvasEdge(0)).toBeGreaterThan(0);
     expect(bitmapCanvasEdge(1)).toBe(bitmapCanvasEdge(0));
+    expect(steadyCanvasEdge(0)).toBeGreaterThan(0);
+    expect(steadyCanvasEdge(1)).toBe(steadyCanvasEdge(0));
   });
 
   it('takes at most a handful of steps across the whole range', () => {
@@ -83,6 +107,18 @@ describe('sizing the shared render canvas', () => {
       ).toEqual(at(1024, 512));
     });
 
+    it('grows out of a fitted size a power of two at a time', () => {
+      // A fitted buffer is not a power of two. Growing out of it in 64px steps
+      // would reallocate on nearly every frame of a zoom.
+      expect(
+        nextRenderCanvasSize({
+          current: at(1920, 1344),
+          requested: at(1910, 1350),
+          mode: 'bitmap',
+        })
+      ).toEqual(at(2048, 2048));
+    });
+
     it('stops growing at the cap however far you zoom', () => {
       let size = at(128, 128);
       const resizes: number[] = [];
@@ -102,26 +138,33 @@ describe('sizing the shared render canvas', () => {
       expect(size.width).toBe(MAX_BITMAP_RENDER_EDGE);
     });
 
-    it('hands the buffer back when asked, once nobody needs it', () => {
+    it('fits a steady request, shrinking the buffer', () => {
       // Why this is worth a reallocation. The buffer is only read through
       // `createImageBitmap`, and with `preserveDrawingBuffer: false` that
       // obliges the browser to clear the whole of it before the next draw — a
       // clear that is the browser's, so no scissor of ours bounds it, and that
       // is charged per render for as long as the buffer stays big. Measured in
       // WebKit: 234x234 windows drawing into a 2048x2048 buffer cost ~7ms a
-      // render against 0.69ms at 512x512. Grow-only paid that forever after one
-      // deep zoom.
+      // render against 0.69ms at 512x512.
       expect(
         nextRenderCanvasSize({
           current: at(2048, 2048),
           requested: at(234, 234),
           mode: 'bitmap',
-          allowShrink: true,
+          steady: true,
         })
       ).toEqual(at(256, 256));
+      expect(
+        nextRenderCanvasSize({
+          current: at(2048, 2048),
+          requested: at(1900, 1344),
+          mode: 'bitmap',
+          steady: true,
+        })
+      ).toEqual(at(1920, 1344));
     });
 
-    it('shrinks only when asked, so a caller that cannot see the other windows does not', () => {
+    it('fits only when steady, so a caller that cannot see the other windows does not shrink it', () => {
       // The buffer is shared. A window sizing it by its own request alone would
       // thrash it against a larger sibling on every message, which is the
       // regression the grow-only rule was introduced to remove.
@@ -134,17 +177,32 @@ describe('sizing the shared render canvas', () => {
       ).toBeNull();
     });
 
-    it('still does not resize when the request is already the right bucket', () => {
-      // Shrinking must not mean resizing on every render: 500 and 512 are the
-      // same bucket, so there is nothing to hand back.
+    it('still does not resize when the buffer already fits the steady request', () => {
+      // Fitting must not mean resizing on every render.
       expect(
         nextRenderCanvasSize({
-          current: at(512, 512),
-          requested: at(500, 500),
+          current: at(1920, 1344),
+          requested: at(1900, 1344),
           mode: 'bitmap',
-          allowShrink: true,
+          steady: true,
         })
       ).toBeNull();
+    });
+
+    it('does not mistake a request past the cap for growth', () => {
+      // The buffer cannot serve more than the cap, so a deep zoom's request
+      // fits a capped buffer; anything else would set the canvas to the size it
+      // already is, which reallocates it, on every frame.
+      for (const steady of [false, true]) {
+        expect(
+          nextRenderCanvasSize({
+            current: at(MAX_BITMAP_RENDER_EDGE, MAX_BITMAP_RENDER_EDGE),
+            requested: at(9000, 3000),
+            mode: 'bitmap',
+            steady,
+          })
+        ).toBeNull();
+      }
     });
 
     it('settles once the largest window has been seen', () => {
@@ -237,19 +295,38 @@ describe("the render viewport keeps the window's shape", () => {
     // crossed a bucket boundary on one axis but not the other.
     for (let w = 120; w < 1400; w += 7) {
       const h = Math.round(w * 0.83);
-      const canvas = { width: bitmapCanvasEdge(w), height: bitmapCanvasEdge(h) };
-      const fitted = fitRenderWithin({ width: w, height: h }, canvas);
-      expect(aspect(fitted)).toBeCloseTo(w / h, 2);
+      for (const edge of [bitmapCanvasEdge, steadyCanvasEdge]) {
+        const canvas = { width: edge(w), height: edge(h) };
+        const fitted = fitRenderWithin({ width: w, height: h }, canvas);
+        expect(aspect(fitted)).toBeCloseTo(w / h, 2);
+      }
     }
   });
 
   it('stays inside the canvas it will be cropped from', () => {
     for (let w = 120; w < 4000; w += 31) {
       const h = Math.round(w * 1.6);
-      const canvas = { width: bitmapCanvasEdge(w), height: bitmapCanvasEdge(h) };
-      const fitted = fitRenderWithin({ width: w, height: h }, canvas);
-      expect(fitted.width).toBeLessThanOrEqual(canvas.width);
-      expect(fitted.height).toBeLessThanOrEqual(canvas.height);
+      for (const edge of [bitmapCanvasEdge, steadyCanvasEdge]) {
+        const canvas = { width: edge(w), height: edge(h) };
+        const fitted = fitRenderWithin({ width: w, height: h }, canvas);
+        expect(fitted.width).toBeLessThanOrEqual(canvas.width);
+        expect(fitted.height).toBeLessThanOrEqual(canvas.height);
+      }
+    }
+  });
+
+  it('crops the same frame from a fitted buffer as from a grown one', () => {
+    // What keeps the picture identical when the buffer is fitted: the render's
+    // viewport and crop, and so its camera, depend on the request alone.
+    for (let w = 100; w < 4200; w += 53) {
+      for (const ratio of [0.5, 0.71, 1, 1.4, 2.3]) {
+        const h = Math.round(w * ratio);
+        const grown = { width: bitmapCanvasEdge(w), height: bitmapCanvasEdge(h) };
+        const fitted = { width: steadyCanvasEdge(w), height: steadyCanvasEdge(h) };
+        expect(fitRenderWithin({ width: w, height: h }, fitted)).toEqual(
+          fitRenderWithin({ width: w, height: h }, grown)
+        );
+      }
     }
   });
 
@@ -261,43 +338,65 @@ describe("the render viewport keeps the window's shape", () => {
 });
 
 describe('the resize policy as the session actually applies it', () => {
-  // The tests above set `allowShrink` themselves, which proves the leaf handles
-  // it and nothing about whether anything ever asks. These drive the policy the
-  // way `sizeRenderCanvas` does, so a shrink that is unreachable in practice
-  // fails here rather than passing everywhere.
-  const policy = (over: Partial<Parameters<typeof renderCanvasResize>[0]> = {}) =>
-    renderCanvasResize({
+  // The tests above set `steady` themselves, which proves the leaf handles it
+  // and nothing about whether anything ever asks. These drive the policy the
+  // way `sizeRenderCanvas` does, so a fit that is unreachable in practice fails
+  // here rather than passing everywhere.
+  const policy = (
+    over: Partial<Parameters<typeof renderCanvasResize>[0]> & { heldMs?: number } = {}
+  ) => {
+    const { heldMs = 10_000, ...rest } = over;
+    const peak = rest.peak ?? at(234, 234);
+    return renderCanvasResize({
       current: at(2048, 2048),
       callerRequest: at(234, 234),
-      peak: at(234, 234),
+      peak,
       mode: 'bitmap',
-      msSinceResize: 10_000,
-      ...over,
+      hold: { ...peak, since: -heldMs },
+      at: 0,
+      ...rest,
     });
+  };
 
-  it('hands the buffer back once every window is small and the hold has passed', () => {
+  it('hands the buffer back once every window is small and the peak has held', () => {
     // The reported bug, end to end: zoom in far, zoom back out, and the buffer
     // stops being charged for the zoom.
     expect(policy()).toEqual(at(256, 256));
   });
 
+  it("fits the buffer to Pose's view once it holds", () => {
+    expect(policy({ callerRequest: at(1900, 1344), peak: at(1900, 1344) })).toEqual(at(1920, 1344));
+  });
+
   it('keeps the buffer while the hold is still running', () => {
     // Otherwise a zoom-out reallocates once per frame of the gesture, which is
     // the thrash grow-only was introduced to remove.
-    expect(policy({ msSinceResize: 100 })).toBeNull();
+    expect(policy({ heldMs: 100 })).toBeNull();
   });
 
-  it('keeps the buffer for a small window while a large one is still open', () => {
+  it('restarts the hold when the peak changes size', () => {
+    // A peak held long ago at another size says nothing about this one.
+    const hold = { width: 1800, height: 1800, since: -10_000 };
+    expect(policy({ hold })).toBeNull();
+    expect(hold).toEqual({ width: 234, height: 234, since: 0 });
+  });
+
+  it('fits the buffer to the largest window in use, not to the one drawing', () => {
     // The buffer is shared. Sizing it to whoever is drawing right now is how two
     // windows of different sizes thrash it against each other.
-    expect(policy({ peak: at(1800, 1800) })).toBeNull();
+    expect(policy({ peak: at(1800, 1800) })).toEqual(at(1856, 1856));
   });
 
   it('grows for the caller immediately, without waiting out the hold', () => {
     // A window that needs more pixels gets them on the frame it asks, even mid
-    // gesture — only shrinking waits.
+    // gesture — only fitting waits.
     expect(
-      policy({ current: at(256, 256), callerRequest: at(900, 900), msSinceResize: 0 })
+      policy({
+        current: at(256, 256),
+        callerRequest: at(900, 900),
+        peak: at(900, 900),
+        heldMs: 0,
+      })
     ).toEqual(at(1024, 1024));
   });
 
@@ -315,6 +414,115 @@ describe('the resize policy as the session actually applies it', () => {
     expect(policy({ mode: 'canvas', callerRequest: at(400, 400), peak: at(2048, 2048) })).toEqual(
       at(400, 400)
     );
+  });
+});
+
+describe('the buffer across a gesture', () => {
+  // Frames as `sizeRenderCanvas` sees them, one hold carried throughout. Each
+  // frame is one window's render; `peak` is the largest window in use.
+  const FRAME_MS = 16;
+
+  function run(frames: ReadonlyArray<{ request: Size; peak?: Size }>, start: Size) {
+    const hold = createPeakHold();
+    let current = start;
+    const resizes: Array<{ frame: number; size: Size }> = [];
+    frames.forEach((frame, index) => {
+      const next = renderCanvasResize({
+        current,
+        callerRequest: frame.request,
+        peak: frame.peak ?? frame.request,
+        mode: 'bitmap',
+        hold,
+        at: index * FRAME_MS,
+      });
+      if (next) {
+        resizes.push({ frame: index, size: next });
+        current = next;
+      }
+    });
+    return { resizes, current };
+  }
+
+  /** `count` frames of one unchanging request. */
+  const holding = (request: Size, count: number) =>
+    Array.from({ length: count }, () => ({ request }));
+
+  /** A request moving evenly from one size to another over `count` frames. */
+  const sweep = (from: Size, to: Size, count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const t = count === 1 ? 1 : i / (count - 1);
+      return {
+        request: at(
+          Math.round(from.width + (to.width - from.width) * t),
+          Math.round(from.height + (to.height - from.height) * t)
+        ),
+      };
+    });
+
+  const second = Math.ceil(1000 / FRAME_MS);
+
+  it('opens on a steady view: grows once, then fits once it holds', () => {
+    // Pose at pixel ratio 2. Fitting at once would be a guess: the first frames
+    // of a window are exactly when its size is still being measured.
+    const { resizes, current } = run(holding(at(1900, 1344), 2 * second), at(512, 512));
+    expect(resizes.map((r) => r.size)).toEqual([at(2048, 2048), at(1920, 1344)]);
+    expect(resizes[1]!.frame * FRAME_MS).toBeGreaterThanOrEqual(750);
+    expect(current).toEqual(at(1920, 1344));
+  });
+
+  it('a zoom in grows a power of two at a time, then fits once when it ends', () => {
+    // From a fitted buffer. Each axis grows at most once an octave, however
+    // many frames the zoom takes.
+    const zoom = sweep(at(300, 240), at(1500, 1200), 2 * second);
+    const { resizes } = run([...zoom, ...holding(at(1500, 1200), second)], at(320, 256));
+    expect(resizes.map((r) => r.size)).toEqual([
+      at(512, 512),
+      at(1024, 512),
+      at(1024, 1024),
+      at(2048, 1024),
+      at(2048, 2048),
+      at(1536, 1216),
+    ]);
+    expect(resizes.at(-1)!.frame).toBeGreaterThanOrEqual(zoom.length);
+  });
+
+  it('a slow zoom is not fitted until it stops', () => {
+    // A pixel a frame for thirteen seconds. Fitting to the size of the moment
+    // whenever the buffer had held would shrink it, then regrow it a frame
+    // later, over and over for as long as the zoom went on.
+    const zoom = sweep(at(1100, 1100), at(1900, 1900), 801);
+    const { resizes } = run([...zoom, ...holding(at(1900, 1900), second)], at(1024, 1024));
+    expect(resizes.map((r) => r.size)).toEqual([at(2048, 2048), at(1920, 1920)]);
+    expect(resizes[1]!.frame).toBeGreaterThanOrEqual(zoom.length);
+  });
+
+  it('a zoom out hands the buffer back once, when it ends', () => {
+    const zoom = sweep(at(2000, 2000), at(300, 300), 2 * second);
+    const { resizes } = run([...zoom, ...holding(at(300, 300), second)], at(2048, 2048));
+    expect(resizes.map((r) => r.size)).toEqual([at(320, 320)]);
+    expect(resizes[0]!.frame).toBeGreaterThanOrEqual(zoom.length);
+  });
+
+  it('two windows taking turns share one buffer sized for the larger', () => {
+    // Each draws on alternate frames; both are in use, so the peak is the larger.
+    const peak = at(1500, 1500);
+    const frames = Array.from({ length: 3 * second }, (_, i) => ({
+      request: i % 2 === 0 ? at(300, 300) : peak,
+      peak,
+    }));
+    const { resizes, current } = run(frames, at(512, 512));
+    expect(resizes.map((r) => r.size)).toEqual([at(2048, 2048), at(1536, 1536)]);
+    expect(current).toEqual(at(1536, 1536));
+  });
+
+  it('a window measured a pixel differently does not reallocate', () => {
+    const frames = [
+      ...holding(at(1900, 1344), 2 * second),
+      ...holding(at(1901, 1343), 2 * second),
+      ...holding(at(1900, 1344), 2 * second),
+    ];
+    const { resizes } = run(frames, at(512, 512));
+    expect(resizes.map((r) => r.size)).toEqual([at(2048, 2048), at(1920, 1344)]);
   });
 });
 
