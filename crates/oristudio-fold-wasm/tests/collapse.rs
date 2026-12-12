@@ -37,7 +37,8 @@
 //!   trusting the vertex as its parent landed it
 //!   (`implementation-plans/fold-collapse-fold-angles.md`, D15, whose other
 //!   cases are in `collapse_angles.rs`), where Import CP of the same pattern
-//!   is refused there; a replay keeps the engine's own check; a new line
+//!   is refused there, and so is a 3D step after the Collapse, which trusts
+//!   nothing; a replay keeps the engine's own check; a new line
 //!   along an old one is refused with its list, and the Layer order dialog
 //!   does not open on a Collapse, so no face can be held for one;
 //! - a stored op whose order no longer reads, whose stretch the parent no
@@ -59,6 +60,7 @@ use oristudio_fold_wasm::canonical::{canonical_keys, spatial_canonical_keys};
 use oristudio_fold_wasm::io::{
     Collapse, CpFile, CpFormat, HeldMove, Imports, JumpOp, Limits, OpenedHeld, Target,
 };
+use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use serde_json::{Value, json};
 
@@ -445,15 +447,15 @@ const NUDGED_AT: [f64; 2] = [0.25, 0.25];
 
 /// The square creased along y = ¼ on the sheet, both halves mountains, and
 /// across it at x = ¼ a valley below and a mountain above whose top end is
-/// nudged [`NUDGE`] to the right, as a FOLD file (y down, as Edit reads
-/// FOLD): a vertex an imported design could land with, which folds flat to
-/// the engine and which Edit's check marks.
-fn nudged_fold() -> String {
+/// nudged `nudge` to the right, as a FOLD file (y down, as Edit reads FOLD).
+/// By [`NUDGE`], a vertex an imported design could land with, which folds
+/// flat to the engine and which Edit's check marks; by none, one it does not.
+fn nudged_fold(nudge: f64) -> String {
     json!({
         "file_spec": 1.1,
         "vertices_coords": [
             [0, 0], [1, 0], [1, 1], [0, 1],
-            [0.25, 0.75], [0, 0.75], [1, 0.75], [0.25, 1], [0.25 + NUDGE, 0]
+            [0.25, 0.75], [0, 0.75], [1, 0.75], [0.25, 1], [0.25 + nudge, 0]
         ],
         "edges_vertices": [
             [5, 4], [4, 6], [7, 4], [4, 8],
@@ -464,15 +466,20 @@ fn nudged_fold() -> String {
     .to_string()
 }
 
-/// [`nudged_fold`] imported into an empty sequence, its one order landed.
+/// [`nudged_fold`] by [`NUDGE`] imported into an empty sequence, its one order landed.
 fn nudged(bridge: &mut Bridge) -> u32 {
+    nudged_by(bridge, NUDGE)
+}
+
+/// [`nudged_fold`] by `nudge` imported into an empty sequence, its one order landed.
+fn nudged_by(bridge: &mut Bridge, nudge: f64) -> u32 {
     let mut imports = Imports::new();
     let target = Target::Empty {
         start_side: StartSide::Front,
         held: None,
     };
     let file = CpFile::of(CpFormat::Fold);
-    let text = nudged_fold();
+    let text = nudged_fold(nudge);
     let opened = match imports.open(bridge, file, text.as_bytes(), target, &Limits::default()) {
         Ok(Outcome::Ok(opened)) => opened,
         other => panic!("{other:?}"),
@@ -595,6 +602,62 @@ fn a_corner_folded_short_of_flat_away_from_a_vertex_edit_marks_lands_in_3d() {
     let first = landed(&mut bridge, parent, &step);
     let again = landed(&mut bridge, parent, &step);
     assert_eq!(spatial_keys(&bridge, first), spatial_keys(&bridge, again));
+}
+
+#[test]
+fn a_3d_step_after_a_trusted_collapse_trusts_nothing() {
+    // Only the Collapse's landing trusts the vertex its parent landed flat
+    // (`implementation-plans/fold-collapse-fold-angles.md`, D15): a 3D step
+    // after it is admitted as every 3D state is, so a precrease across the
+    // corner standing at 90° is refused at the nudged vertex, far from it,
+    // though the same precrease after the same Collapse of an exact vertex
+    // lands. Carrying the trust on to later steps is the plan's Later.
+    let corner = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.8, 1.0], "b": [1.0, 0.8], "to": "valley", "angle": 90 }],
+        "newMarks": []
+    }));
+    let across = op_from_json(json!({
+        "kind": "precrease",
+        "line": { "via": "free", "through": [[0.9, 1.0], [1.0, 0.9]] },
+        "moving": [0.98, 0.98],
+        "seed": { "scope": "all" },
+        "direction": "valley",
+        "on": [0.9, 0.95]
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let after = |nudge: f64| {
+        let mut bridge = Bridge::new();
+        let parent = nudged_by(&mut bridge, nudge);
+        let mut imports = Imports::new();
+        let import = opened(&mut imports, &bridge, parent, &corner);
+        let collapsed = landed(
+            &mut bridge,
+            parent,
+            &Op::Collapse(first_op(&imports, import)),
+        );
+        // In 3D: `spatial_keys` refuses a flat state.
+        assert!(!spatial_keys(&bridge, collapsed).is_empty());
+        match bridge.apply(collapsed, &across, &Choices::default()) {
+            Ok(Outcome::Ok(applied)) => Ok(spatial_keys(&bridge, applied.state)),
+            Ok(Outcome::Refused(r)) => Err(serde_json::to_value(&r).unwrap_or_default()),
+            Err(e) => panic!("{e}"),
+        }
+    };
+    let exact = after(0.0);
+    assert!(exact.is_ok(), "{exact:?}");
+    let Err(refused) = after(NUDGE) else {
+        panic!("the precrease after a Collapse that trusted the nudged vertex landed");
+    };
+    // Edit's flat rules, at the vertex the Collapse trusted.
+    assert_eq!(refused["refusal"]["code"], "flat_foldability", "{refused}");
+    let at = &refused["refusal"]["at"];
+    let at_vertex = (0..2).all(|k| {
+        at[k]
+            .as_f64()
+            .is_some_and(|v| (v - NUDGED_AT[k]).abs() < 1e-9)
+    });
+    assert!(at_vertex, "{refused}");
 }
 
 #[test]
