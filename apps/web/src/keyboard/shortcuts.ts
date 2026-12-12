@@ -604,10 +604,12 @@ const SIMULATOR_SHORTCUTS: ShortcutDefinition[] = [
   // a chord the user binds is the same verb as the button.
   simulatorShortcut('simulator.exportView', 'Export view…', null),
   simulatorShortcut('simulator.setUpright', 'Set upright', null),
-  // The tools. Only the Simulate workspace has any, and an inline window on the
-  // Edit canvas declines every tool verb, so O, P, U and Escape reach the canvas
-  // beneath it as though no simulation were in hand. O, P and U are free in
-  // every scope (G is Oriedita's Fold estimate in Edit; U is for unfold).
+  // The tools. Only the Simulate workspace and a Simulated step in Diagram Pose
+  // have any, and an inline window on the Edit canvas declines every tool verb,
+  // so O, P, U and Escape reach the canvas beneath it as though no simulation
+  // were in hand. O, P and U are free in every scope (G is Oriedita's Fold
+  // estimate in Edit; U is for unfold); the Diagram's own O, P and U are
+  // Annotate's, which never shows beside Pose's stage, and decline elsewhere.
   simulatorShortcut('simulator.tool.orbit', 'Orbit Tool', { key: 'o' }),
   simulatorShortcut('simulator.tool.pin', 'Pin Tool', { key: 'p' }),
   simulatorShortcut('simulator.tool.pull', 'Pull Tool', { key: 'u' }),

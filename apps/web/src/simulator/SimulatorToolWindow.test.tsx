@@ -3,6 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SimulatorToolWindow } from './SimulatorToolWindow';
 import type { SimulatorToolWindowModel } from './tools/actions';
+import { DEFAULT_SIMULATOR_TOOL_OPTIONS, type SimulatorToolsView } from './tools/types';
+import { useSimulatorToolActions } from './useSimulatorToolActions';
+import type { SimulatorTools } from './useSimulatorTools';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -138,5 +141,47 @@ describe('SimulatorToolWindow', () => {
 
     expect(localStorage.getItem('oristudio:simulator-tool-hint-collapsed')).toBe('true');
     expect(localStorage.getItem('oristudio:cp-tool-hint-collapsed')).toBeNull();
+  });
+});
+
+describe('SimulatorToolWindow for a host whose bar has Clear Pins and Spring back', () => {
+  const tools = (view: Partial<SimulatorToolsView>) =>
+    ({
+      view: {
+        activeToolId: 'pin',
+        pinnedCount: 2,
+        options: DEFAULT_SIMULATOR_TOOL_OPTIONS,
+        notices: [],
+        posed: true,
+        ...view,
+      },
+      verbs: { selectTool: vi.fn(), clearPins: vi.fn(), setOption: vi.fn(), springBack: vi.fn() },
+    }) as unknown as SimulatorTools;
+
+  function Host(props: { view: Partial<SimulatorToolsView>; verbsOnBar?: boolean }) {
+    const actions = useSimulatorToolActions(tools(props.view), { verbsOnBar: props.verbsOnBar });
+    return <SimulatorToolWindow container={viewport} model={actions.window} />;
+  }
+
+  const buttonNames = () =>
+    [...(windowEl()?.querySelectorAll('button') ?? [])].map((button) => button.textContent);
+
+  it('leaves both out, and keeps the instructions and the layers switch', () => {
+    act(() => root.render(<Host view={{}} verbsOnBar />));
+
+    expect(buttonNames()).not.toContain('Clear pins');
+    expect(buttonNames()).not.toContain('Spring back');
+    expect(windowEl()?.querySelectorAll('li').length).toBeGreaterThan(0);
+    expect(windowEl()?.querySelector('[role="switch"]')).not.toBeNull();
+  });
+
+  it('shows no window under Orbit with nothing else to say', () => {
+    act(() => root.render(<Host view={{ activeToolId: 'orbit' }} verbsOnBar />));
+    expect(windowEl()).toBeNull();
+  });
+
+  it('keeps both by default, as Simulate shows them', () => {
+    act(() => root.render(<Host view={{}} />));
+    expect(buttonNames()).toEqual(expect.arrayContaining(['Clear pins', 'Spring back']));
   });
 });

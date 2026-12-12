@@ -355,7 +355,7 @@ export function DiagramSpreadView({
             : t('panels:diagram.spread.revealHint', 'Drag to reveal layers · Scroll to zoom')
         }
       >
-        {(canvasClassName) => (
+        {(canvasClassName, viewCubeCorner) => (
           <SimulatorViewport
             ref={viewport}
             canvasKey="connected-spread"
@@ -365,6 +365,7 @@ export function DiagramSpreadView({
             bitmapPresent
             transparentBackground
             viewCube={spatial}
+            viewCubeCorner={viewCubeCorner}
             initialView={presentation?.camera ?? DEFAULT_FOLDED_3D_CAMERA}
             pushCamera={pushCamera}
             pushRenderSettings={ignoreRenderSettings}

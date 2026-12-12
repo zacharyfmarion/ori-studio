@@ -47,6 +47,7 @@ import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { TURN_NONE, type Turn3d } from '../../paper3d/turn/turnGimbal';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { ringsBounds } from '../../layer-order/panes/layerPaneFigure';
+import { encodeSheetPoints } from '../../simulator/simulatorShape';
 import { stepsIn } from '../document/diagramSteps.fixtures';
 import type {
   DiagramCpRender,
@@ -507,6 +508,30 @@ describe('the Pose controller', () => {
     controller.dispose();
   });
 
+  it('says what the hands left on each Simulated picture it saves: a pose over pins, or neither', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const pins = encodeSheetPoints([
+      [0.25, 0.5, 0],
+      [0.75, 0.5, 0],
+    ]);
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+    await controller.simulate(saved(40, view, positions('ss1:AAAAAA==')));
+    await controller.simulate(saved(40, view, { ...positions('ss1:AAAAAA=='), pins }));
+    await controller.simulate(saved(40, view, { ...positions('ss1:AACAPw=='), pins, posed: true }));
+    await controller.simulate(saved(40, view, { ...positions('ss1:AAAAAA=='), posed: true }));
+    // Never which faces, nor how many.
+    expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+      ['simulate', 'simulated', { hand: 'none' }],
+      ['simulate', 'simulated', { hand: 'pinned' }],
+      ['simulate', 'simulated', { hand: 'posed' }],
+      ['simulate', 'simulated', { hand: 'posed' }],
+    ]);
+    controller.dispose();
+  });
+
   it('wants a save of an untouched view only when the step’s picture is out of date (Pose again)', async () => {
     const stepId = await linkedStep();
     const controller = createPoseController(stepId, listener());
@@ -554,6 +579,35 @@ describe('the Pose controller', () => {
     await last;
     expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
     expect(state().diagramHistory.past.length).toBe(past + 2);
+    controller.dispose();
+  });
+
+  it('records one Adjust pose when Pose is left while its hand commit is on its way, the leave saving the same paper', async () => {
+    const stepId = await linkedStep();
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const controller = createPoseController(stepId, listener());
+    const shape = { ...positions('ss1:AACAPw=='), pins: encodeSheetPoints([[0.25, 0.5, 0]]) };
+    let release = () => {};
+    const slow = new Promise<{
+      scene: ReturnType<typeof sheetWithCrease>;
+      shape: DiagramSavedShape;
+    }>((resolve) => (release = () => resolve({ scene: sheetWithCrease(), shape })));
+    const past = state().diagramHistory.past.length;
+    // The hand's commit, taken up and still on its way…
+    const commit = controller.simulate({ foldPercent: 40, view, capture: slow });
+    await Promise.resolve();
+    // …when Pose is left: its save is of the same paper, at rest, at the same fold % and camera.
+    const leave = controller.simulate(saved(40, view, shape));
+    release();
+    await commit;
+    await leave;
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 40, view, shape } });
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Adjust pose']);
     controller.dispose();
   });
 

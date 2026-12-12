@@ -160,6 +160,8 @@ export function DiagramStepDetail({
     [step.id]
   );
   const [poseRef, keepPoseFocus] = useKeepFocusWithin<HTMLDivElement>();
+  // The frame a live view's stage and the Pose bar share: its tool window's corner.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
@@ -240,12 +242,15 @@ export function DiagramStepDetail({
     total: count,
   });
   // The bar under the picture: a linked step's verbs, with `transport` (the
-  // simulator's) between how it is shown and the rest, or an upload's.
-  const poseToolbar = (transport: ReactNode) => (
+  // simulator's) between how it is shown and the rest, and its `tools` (a
+  // phone's Tools pill) ahead of them all, or an upload's.
+  const poseToolbar = (transport: ReactNode, tools: ReactNode = null) => (
     <Toolbar
       ref={poseRef}
       className={styles.pose}
       aria-label={t('panels:diagram.detail.pose', 'Pose')}
+      // What a tool window in the stage's corner steps over where the two would meet (`useToolHintAnchor`).
+      data-viewport-toolbar=""
     >
       {linkedPose ? (
         <DiagramLinkedPoseControls
@@ -257,6 +262,7 @@ export function DiagramStepDetail({
               : linkedPose.toolbar
           }
           layerOrder={phone ? null : linkedPose.layerOrderEdit}
+          tools={tools}
           keep={keepPoseFocus}
         >
           {transport}
@@ -395,7 +401,10 @@ export function DiagramStepDetail({
         )
       ) : (
         <div
+          ref={setFrame}
           className={styles.stage}
+          // What Pose's view cube clears the bar in (`DiagramPoseStage`).
+          data-step-stage=""
           aria-busy={linkedPose?.connectedPreparing || foldPose?.connectedPreparing || undefined}
           data-picture={url !== null || undefined}
           data-drop-target={dropping || undefined}
@@ -429,6 +438,7 @@ export function DiagramStepDetail({
               registerLiveView={linkedPose.registerLiveView}
               fallback={picture}
               toolbar={poseToolbar}
+              windowContainer={frame}
             />
           ) : url || linkedPose ? (
             <>

@@ -1,6 +1,8 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { PostHogClientLike } from '../../analytics/bootstrap';
+import { AnalyticsRuntimeProvider } from '../../analytics/runtime';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { DiagramSimulatedPose } from '../../diagram/capture/useDiagramSimulatedPose';
 import {
@@ -8,12 +10,24 @@ import {
   DEFAULT_SIMULATED_VIEW,
   type DiagramCpScope,
 } from '../../diagram/document/diagramDocument';
+import type { DiagramSimulatedHand } from '../../diagram/capture/useDiagramSimulatedHand';
+import type { SimulatorShortcutId } from '../../keyboard/shortcuts';
+import type { SimulatorToolWindowModel } from '../../simulator/tools/actions';
+import type { SimulatorToolId } from '../../simulator/tools/types';
+import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
+import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
 
 /**
  * Pose's Simulated view keeps its stage as it was: Fold's floor is the 3D
  * view's alone (`implementation-plans/pose-floor-rotation.md`, section 4).
- * The simulator is this file's, running.
+ * A step whose saved shape this build cannot put back keeps its picture, with
+ * Fold Again (`implementation-plans/diagram-outdated-simulated-shape.md`).
+ * While it runs, the simulator's tools are on its canvas and its rail, their
+ * window in the stage's corner, Simulate's rows on its right-click, and on a
+ * phone the Tools pill on the bar
+ * (`implementation-plans/diagram-pose-simulator-tools.md`). The simulator is
+ * this file's.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,11 +35,109 @@ const simulated = vi.hoisted(() => ({ pose: null as DiagramSimulatedPose | null 
 vi.mock('../../diagram/capture/useDiagramSimulatedPose', () => ({
   useDiagramSimulatedPose: () => simulated.pose,
 }));
-vi.mock('../../simulator/SimulatorViewport', () => ({
-  SimulatorViewport: (props: { ariaLabel?: string; className?: string }) => (
-    <canvas aria-label={props.ariaLabel} className={props.className} />
-  ),
+const layout = vi.hoisted(() => ({ phone: false }));
+vi.mock('../../platform/phoneLayout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/phoneLayout')>()),
+  useIsPhoneLayout: () => layout.phone,
 }));
+/** What the canvas was handed of the tools. */
+const canvas = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+vi.mock('../../simulator/SimulatorViewport', () => ({
+  SimulatorViewport: (props: { ariaLabel?: string; className?: string; title?: string }) => {
+    canvas.props = props;
+    return <canvas aria-label={props.ariaLabel} title={props.title} className={props.className} />;
+  },
+}));
+
+const TOOL_INPUT = { mode: 'pin', enabled: true, onGesture: () => undefined };
+const HIGHLIGHTS = { faces: [3] };
+/** The simulator's shared verbs, as the hands hand them on. */
+const VERBS = {
+  selectTool: vi.fn(),
+  clearPins: vi.fn(),
+  setOption: vi.fn(),
+  springBack: vi.fn(),
+};
+
+/** The Pin tool's window: something to say, so it takes the corner. */
+const PIN_WINDOW: SimulatorToolWindowModel = {
+  kind: 'pin',
+  title: 'Pin',
+  meta: '3 faces pinned',
+  instructions: ['Drag a box or click a face to pin it.'],
+  toggles: [],
+  pins: null,
+  pose: null,
+  needsPins: null,
+  notices: [],
+};
+
+/**
+ * The tools on the canvas, `id` in hand: Pin's window while it is in hand,
+ * none under Orbit, unless `window` says; the hands holding `pinned` faces
+ * and `posed`, the menu's rows for them `menu`.
+ */
+function fakeHand(
+  id: SimulatorToolId = 'orbit',
+  enabled = true,
+  {
+    window = id === 'pin' ? PIN_WINDOW : null,
+    pinned = 0,
+    posed = false,
+    menu = [],
+  }: {
+    window?: SimulatorToolWindowModel | null;
+    pinned?: number;
+    posed?: boolean;
+    menu?: SimulatorShortcutId[];
+  } = {}
+): DiagramSimulatedHand {
+  const button = (tool: SimulatorToolId, label: string) => ({
+    id: tool,
+    icon: tool,
+    label,
+    description: '',
+    shortcut: `simulator.tool.${tool}`,
+    active: tool === id,
+    badge: false,
+    select: () => undefined,
+  });
+  const buttons = [button('orbit', 'Orbit'), button('pin', 'Pin'), button('pull', 'Pull')];
+  return {
+    tools: {
+      tool: { id },
+      enabled,
+      toolInput: TOOL_INPUT,
+      highlights: HIGHLIGHTS,
+      view: { activeToolId: id, pinnedCount: pinned, posed },
+      verbs: VERBS,
+    },
+    actions: { rail: buttons, picker: buttons, window, menu },
+    pulling: () => false,
+  } as unknown as DiagramSimulatedHand;
+}
+
+const PROPS: ComponentProps<typeof DiagramPoseSimulatedView> = {
+  stepId: 'step-1',
+  scope: {} as DiagramCpScope,
+  known: {} as KnownCreases,
+  render: { foldPercent: 100, view: DEFAULT_SIMULATED_VIEW },
+  style: DEFAULT_DIAGRAM_STYLE,
+  annotations: null,
+  onSave: async () => undefined,
+  wantsSave: () => false,
+  fallback: <img src="fallback.svg" alt="" />,
+  // The transport and, on a phone, the Tools pill go to the detail's Pose bar: here a toolbar of its own,
+  // marked as the detail marks it, for the tool window to step over.
+  toolbar: (transport, tools) => (
+    <div role="toolbar" aria-label="Pose" data-viewport-toolbar="">
+      {tools}
+      {transport}
+    </div>
+  ),
+  // The detail's frame: `show` hands it the host, which holds the stage and the bar.
+  windowContainer: null,
+};
 
 let root: Root;
 let host: HTMLDivElement;
@@ -42,13 +154,19 @@ beforeEach(() => {
     atStored: true,
     held: false,
     resume: () => undefined,
+    foldAgain: () => undefined,
     playing: false,
     foldPercent: 100,
     togglePlay: () => undefined,
     step: () => undefined,
     scrub: () => undefined,
     rewind: () => undefined,
+    runVerb: vi.fn(),
+    hand: fakeHand(),
   };
+  layout.phone = false;
+  canvas.props = null;
+  localStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -57,24 +175,331 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
+  localStorage.clear();
 });
 
+function fakeClient() {
+  return {
+    init: vi.fn(),
+    register: vi.fn(),
+    opt_in_capturing: vi.fn(),
+    opt_out_capturing: vi.fn(),
+    identify: vi.fn(),
+    capture: vi.fn(),
+    reset: vi.fn(),
+  } satisfies PostHogClientLike;
+}
+
+function shown(client: ReturnType<typeof fakeClient>): number {
+  return client.capture.mock.calls.filter((call) => call[0] === 'diagram outdated shape shown')
+    .length;
+}
+
+/** The view, its analytics going to `client`, and the bar's tooltips provided. */
+function show(
+  client: PostHogClientLike | null = null,
+  props: Partial<ComponentProps<typeof DiagramPoseSimulatedView>> = {}
+) {
+  act(() =>
+    root.render(
+      <AnalyticsRuntimeProvider client={client}>
+        <TooltipProvider>
+          <DiagramPoseSimulatedView {...PROPS} windowContainer={host} {...props} />
+        </TooltipProvider>
+      </AnalyticsRuntimeProvider>
+    )
+  );
+}
+
+const stage = () => host.querySelector<HTMLElement>('[data-status]')!;
+/** The stage's hint in its bottom-right corner, or null for none. */
+const stageHint = () => host.querySelector('[data-stage-hint]')?.textContent ?? null;
+/** The tool's window, portaled out of the view. */
+const toolWindow = () =>
+  document.querySelector<HTMLElement>('section[aria-label="Simulator tool options"]');
+const menuRows = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((row) => row.textContent);
+
+/** A right-click on the stage, as a mouse makes one: whether the page's own menu was let through. */
+function rightClick(target: HTMLElement): boolean {
+  let allowed = true;
+  act(() => {
+    allowed = target.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 })
+    );
+  });
+  return allowed;
+}
+
+/** The stage laid out, as a browser lays it out: a window anchors to nothing that measures 0×0. */
+function layOutStage() {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 764,
+    bottom: 700,
+    width: 764,
+    height: 700,
+    toJSON: () => ({}),
+  } as DOMRect);
+}
+
 it('lays nothing under its canvas: no floor on the Simulated view’s stage', () => {
-  const props: ComponentProps<typeof DiagramPoseSimulatedView> = {
-    stepId: 'step-1',
-    scope: {} as DiagramCpScope,
-    known: {} as KnownCreases,
-    render: { foldPercent: 100, view: DEFAULT_SIMULATED_VIEW },
-    style: DEFAULT_DIAGRAM_STYLE,
-    annotations: null,
-    onSave: async () => undefined,
-    wantsSave: () => false,
-    fallback: <img src="fallback.svg" alt="" />,
-    // The transport goes to the detail's Pose bar, which is not this test's.
-    toolbar: () => null,
-  };
-  act(() => root.render(<DiagramPoseSimulatedView {...props} />));
+  show();
   expect(host.querySelector('[data-status="ready"] canvas')).not.toBeNull();
   expect(host.querySelector('[data-under]')).toBeNull();
   expect(host.querySelector('[data-fold-floor]')).toBeNull();
+});
+
+it('keeps the picture of a step whose saved shape this build cannot put back, with Fold Again', () => {
+  const foldAgain = vi.fn();
+  simulated.pose = { ...simulated.pose!, status: 'outdated', foldAgain };
+  const client = fakeClient();
+  show(client);
+  // The stored picture shows; the paused model stays laid out, hidden, for Fold Again.
+  expect(host.querySelector('img[src="fallback.svg"]')).not.toBeNull();
+  expect(host.querySelector('[data-status="outdated"]')?.hasAttribute('data-hidden')).toBe(true);
+  expect(byRole(host, 'status', /can’t put it back/).textContent).toBe(
+    'An earlier version saved its shape, and this one can’t put it back. Its picture stays as it is.'
+  );
+  // The transport waits for Fold Again.
+  expect(byRole(host, 'button', 'Play').hasAttribute('disabled')).toBe(true);
+  // Counted once per showing, not per render.
+  expect(shown(client)).toBe(1);
+  show(client);
+  expect(shown(client)).toBe(1);
+
+  act(() => byRole(host, 'button', 'Fold Again').click());
+  expect(foldAgain).toHaveBeenCalledOnce();
+});
+
+it('offers Fold Again only beside that line', () => {
+  simulated.pose = { ...simulated.pose!, status: 'no-gpu' };
+  const client = fakeClient();
+  show(client);
+  expect(byRole(host, 'status', /needs WebGL2/)).toBeTruthy();
+  expect(allByRole(host, 'button').map(accessibleName)).not.toContain('Fold Again');
+  expect(shown(client)).toBe(0);
+});
+
+it('puts the simulator’s tools on its canvas: their input, the pins’ tint, and a rail on the stage', () => {
+  show();
+  expect(canvas.props).toMatchObject({ toolInput: TOOL_INPUT, highlights: HIGHLIGHTS });
+  const rail = byRole(host, 'toolbar', 'Simulator tools');
+  expect(rail.hasAttribute('data-floating')).toBe(true);
+  expect(allByRole(rail, 'button').map(accessibleName)).toEqual(['Orbit', 'Pin', 'Pull']);
+  // Over the stage, beside the canvas: nothing on the stage moves for it.
+  expect(rail.closest('[data-status="ready"]')).not.toBeNull();
+  expect(rail.contains(host.querySelector('canvas'))).toBe(false);
+});
+
+it('shows the rail only while the simulator is ready, and never on a phone', () => {
+  simulated.pose = { ...simulated.pose!, status: 'loading' };
+  show();
+  expect(allByRole(host, 'toolbar').map(accessibleName)).not.toContain('Simulator tools');
+  simulated.pose = { ...simulated.pose, status: 'ready' };
+  layout.phone = true;
+  show();
+  expect(allByRole(host, 'toolbar').map(accessibleName)).not.toContain('Simulator tools');
+});
+
+it('says what a drag does with the tool in hand, in Pose’s own words under Orbit', () => {
+  show();
+  const orbitCanvas = host.querySelector('canvas')!;
+  expect(orbitCanvas.getAttribute('aria-label')).toBe('Simulated model: drag to turn it');
+  expect(orbitCanvas.hasAttribute('title')).toBe(false);
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  const pinCanvas = host.querySelector('canvas')!;
+  expect(pinCanvas.getAttribute('aria-label')).toMatch(/pin it/);
+  expect(pinCanvas.getAttribute('title')).toBe(
+    'Drag a box or click a face to pin it, scroll to zoom'
+  );
+});
+
+it('gives the stage’s bottom-right corner to the tool’s window, and the hint back under Orbit', () => {
+  layOutStage();
+  // Orbit, with nothing to say: no window, and the hint in the corner.
+  show();
+  expect(toolWindow()).toBeNull();
+  expect(stageHint()).toBe('Drag to turn · Double-click to reset');
+  const rail = byRole(host, 'toolbar', 'Simulator tools');
+  const canvasEl = host.querySelector('canvas');
+
+  // Pin in hand: its window, and no hint under it — one surface in that corner.
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  expect(toolWindow()).not.toBeNull();
+  expect(toolWindow()!.textContent).toContain('Drag a box or click a face to pin it.');
+  expect(stageHint()).toBeNull();
+  // Portaled, so it lays out nothing on the stage: the rail and the canvas are where they were.
+  expect(stage().contains(toolWindow())).toBe(false);
+  expect(byRole(host, 'toolbar', 'Simulator tools')).toBe(rail);
+  expect(host.querySelector('canvas')).toBe(canvasEl);
+
+  // Orbit again, with nothing to say: the hint is back.
+  simulated.pose = { ...simulated.pose, hand: fakeHand('orbit') };
+  show();
+  expect(toolWindow()).toBeNull();
+  expect(stageHint()).toBe('Drag to turn · Double-click to reset');
+
+  // Orbit with something to say (a notice, say): the window, still never both.
+  simulated.pose = {
+    ...simulated.pose,
+    hand: fakeHand('orbit', true, { window: { ...PIN_WINDOW, kind: 'pins' } }),
+  };
+  show();
+  expect(toolWindow()).not.toBeNull();
+  expect(stageHint()).toBeNull();
+});
+
+it('puts the window in the frame’s corner, stepping over the Pose bar where the two would meet', () => {
+  // The frame 800×700 (jsdom's window is 1024×768), its stage ending 56px above its foot, and the bar.
+  let bar = { left: 200, right: 480, top: 640 };
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const box = this.matches('[data-viewport-toolbar]')
+      ? { ...bar, bottom: 688 }
+      : { left: 0, top: 0, right: 800, bottom: this === host ? 700 : 644 };
+    const { left, top, right, bottom } = box;
+    const size = { width: right - left, height: bottom - top };
+    return { ...box, ...size, x: left, y: top, toJSON: () => ({}) } as DOMRect;
+  });
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  // Beside the bar: 12px in from the frame's edges, on the bar's baseline rather than the stage's.
+  expect(toolWindow()!.style).toMatchObject({ left: '500px', bottom: '80px', width: '288px' });
+
+  // A phone's bar, wrapped across the frame's foot: the window sits over it, clear of its controls.
+  bar = { left: 8, right: 792, top: 540 };
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(toolWindow()!.style).toMatchObject({ left: '500px', bottom: '236px' });
+});
+
+it('keeps the window to a running simulator, collapsed as the Diagram’s windows are', () => {
+  layOutStage();
+  simulated.pose = { ...simulated.pose!, status: 'loading', hand: fakeHand('pin') };
+  show();
+  expect(toolWindow()).toBeNull();
+  simulated.pose = { ...simulated.pose, status: 'ready' };
+  show();
+  // Collapsing it is the Diagram's preference, which Annotate's window shares: not Simulate's.
+  act(() => toolWindow()!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+  expect(localStorage.getItem('oristudio:diagram-tool-hint-collapsed')).toBe('true');
+  expect(localStorage.getItem('oristudio:simulator-tool-hint-collapsed')).toBeNull();
+});
+
+it('starts the window collapsed on a phone, as Fold’s does, and open elsewhere', () => {
+  layOutStage();
+  const expanded = () =>
+    toolWindow()!.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded');
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin') };
+  show();
+  expect(expanded()).toBe('true');
+  act(() => root.unmount());
+  root = createRoot(host);
+  layout.phone = true;
+  show();
+  expect(expanded()).toBe('false');
+  // Opened, it stays open: a choice once made is the one read back.
+  act(() => toolWindow()!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+  expect(expanded()).toBe('true');
+  expect(localStorage.getItem('oristudio:diagram-tool-hint-collapsed')).toBe('false');
+});
+
+it('registers what the hands hold with the bar, and their verbs, while the simulator runs', () => {
+  const unregister = vi.fn();
+  const registerLiveView = vi.fn(() => unregister);
+  simulated.pose = { ...simulated.pose!, hand: fakeHand('pin', true, { pinned: 3, posed: true }) };
+  show(null, { registerLiveView });
+  expect(registerLiveView).toHaveBeenLastCalledWith(
+    expect.objectContaining({ hand: { pinned: 3, posed: true, verbs: VERBS } })
+  );
+  // A pin let go: registered again with the new count, the last one gone.
+  simulated.pose = { ...simulated.pose, hand: fakeHand('pin', true, { pinned: 2, posed: true }) };
+  show(null, { registerLiveView });
+  expect(unregister).toHaveBeenCalledOnce();
+  expect(registerLiveView).toHaveBeenLastCalledWith(
+    expect.objectContaining({ hand: { pinned: 2, posed: true, verbs: VERBS } })
+  );
+  // Not running: nothing for the bar to act on.
+  simulated.pose = { ...simulated.pose, status: 'loading' };
+  show(null, { registerLiveView });
+  expect(unregister).toHaveBeenCalledTimes(2);
+  expect(registerLiveView).toHaveBeenCalledTimes(2);
+});
+
+it('offers Simulate’s rows on a right-click, with no View submenu, each run as its key runs it', () => {
+  const runVerb = vi.fn();
+  simulated.pose = {
+    ...simulated.pose!,
+    runVerb,
+    hand: fakeHand('pin', true, {
+      pinned: 3,
+      posed: true,
+      menu: ['simulator.pins.clear', 'simulator.pull.springBack'],
+    }),
+  };
+  const client = fakeClient();
+  show(client);
+  // The page's own menu never opens over the view.
+  expect(rightClick(stage())).toBe(false);
+  const rows = menuRows();
+  // Each row is its label, then its key where it has one.
+  [
+    'Play',
+    'Fold Backward',
+    'Fold Forward',
+    'Jump To Flat',
+    'Jump To Folded',
+    'Restart Simulation',
+    'Reset Simulator View',
+    'Clear Pins',
+    'Spring Back',
+  ].forEach((label, index) => expect(rows[index]).toMatch(new RegExp(`^${label}`)));
+  expect(rows).toHaveLength(9);
+  expect(rows.some((row) => row?.startsWith('View'))).toBe(false);
+  expect(client.capture).toHaveBeenCalledWith(
+    'context menu opened',
+    expect.objectContaining({ surface: 'diagram-pose', target_kind: 'empty', has_selection: false })
+  );
+
+  const clear = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((row) =>
+    row.textContent?.startsWith('Clear Pins')
+  );
+  act(() => clear!.click());
+  expect(runVerb).toHaveBeenCalledWith('simulator.pins.clear', 'context-menu');
+  expect(menuRows()).toEqual([]);
+
+  // The view's menu, not the rail's: Simulate's rail sits beside its view.
+  rightClick(allByRole(byRole(host, 'toolbar', 'Simulator tools'), 'button')[1]);
+  expect(menuRows()).toEqual([]);
+});
+
+it('opens no menu while the simulator is not running, nor the page’s own over the view', () => {
+  simulated.pose = { ...simulated.pose!, status: 'loading' };
+  show();
+  expect(rightClick(stage())).toBe(false);
+  expect(menuRows()).toEqual([]);
+});
+
+it('leads the Pose bar with the Tools pill on a phone, there before the simulator wakes', () => {
+  simulated.pose = { ...simulated.pose!, status: 'loading' };
+  layout.phone = true;
+  show();
+  const bar = byRole(host, 'toolbar', 'Pose');
+  expect(accessibleName(allByRole(bar, 'button')[0])).toBe('Tools');
+  simulated.pose = { ...simulated.pose, status: 'ready' };
+  show();
+  expect(accessibleName(allByRole(byRole(host, 'toolbar', 'Pose'), 'button')[0])).toBe('Tools');
+  // Elsewhere the rail has the tools: no pill.
+  layout.phone = false;
+  show();
+  expect(allByRole(byRole(host, 'toolbar', 'Pose'), 'button').map(accessibleName)).not.toContain(
+    'Tools'
+  );
 });

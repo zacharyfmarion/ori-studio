@@ -10,7 +10,13 @@ import {
   layerOrderLabel,
   solutionPlaceLabel,
 } from './diagramLinkedPoseActions';
-import type { DiagramLayerSpread } from '../document/diagramDocument';
+import {
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramCpRender,
+  type DiagramLayerSpread,
+} from '../document/diagramDocument';
+import { storedSimulatedShape } from '../capture/simulatedShape';
+import type { SimulatorShape } from '../../simulator/simulatorShape';
 
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
@@ -83,10 +89,100 @@ describe('the linked pose verbs', () => {
         },
       })
     ).toEqual([...modes, 'turn-over', 'set-upright', 'spread-layers', 'reset']);
-    // A simulation is posed in its own viewport (Pose's transport); here, how it is shown and which way is up.
+    // A simulation is posed in its own viewport (Pose's transport and its tools); here, how it is
+    // shown, which way is up, and letting go of what the hands left on it.
     expect(
       ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
-    ).toEqual([...modes, 'set-upright', 'reset']);
+    ).toEqual([...modes, 'set-upright', 'clear-pins', 'spring-back', 'reset']);
+  });
+
+  it('offers Clear Pins and Spring Back on a Simulated step, refusing each, saying why, with nothing to let go', () => {
+    const render = { mode: 'simulated' as const, foldPercent: 60, view: DEFAULT_SIMULATED_VIEW };
+    const pose = vi.fn();
+    const clearPins = vi.fn();
+    const springBack = vi.fn();
+    /** The two verbs, with the live simulator's (`live`) or without one. */
+    const hands = (state: Partial<DiagramLinkedPoseState>, live = true) => {
+      const actions = buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null, ...state },
+        { t, pose, ...(live ? { clearPins, springBack } : {}) }
+      );
+      return {
+        clear: actions.find((action) => action.id === 'clear-pins')!,
+        spring: actions.find((action) => action.id === 'spring-back')!,
+      };
+    };
+
+    // Nothing pinned, nothing posed: there all the same, refused, saying why.
+    const idle = hands({ hand: { pinned: 0, posed: false } });
+    expect(idle.clear).toMatchObject({
+      label: 'Clear Pins',
+      disabled: true,
+      waiting: false,
+      hint: 'Nothing is pinned',
+    });
+    expect(idle.spring).toMatchObject({
+      label: 'Spring Back',
+      disabled: true,
+      waiting: false,
+      hint: 'The paper isn’t posed',
+    });
+    idle.clear.run();
+    idle.spring.run();
+    // No simulator running (loading, outdated, no WebGL2): refused for that, as Set Upright is,
+    // whatever pins and pose the Step pane reads on the step's record meanwhile.
+    const none = hands({}, false);
+    expect(none.clear).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so its pins can’t be cleared',
+    });
+    expect(none.spring).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so the paper can’t spring back',
+    });
+    none.clear.run();
+    none.spring.run();
+    expect(clearPins).not.toHaveBeenCalled();
+    expect(springBack).not.toHaveBeenCalled();
+
+    // Pins and a pose: each lets go of its own, the live view's verb, never a pose of the step.
+    const both = hands({ hand: { pinned: 3, posed: true } });
+    expect(both.clear).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+    expect(both.spring).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+    both.clear.run();
+    both.spring.run();
+    expect(clearPins).toHaveBeenCalledOnce();
+    expect(springBack).toHaveBeenCalledOnce();
+    expect(pose).not.toHaveBeenCalled();
+    // Either alone.
+    expect(hands({ hand: { pinned: 1, posed: false } })).toMatchObject({
+      clear: { disabled: false },
+      spring: { disabled: true },
+    });
+    expect(hands({ hand: { pinned: 0, posed: true } })).toMatchObject({
+      clear: { disabled: true },
+      spring: { disabled: false },
+    });
+
+    // As a pin or a pull on the canvas, they change the live paper: a capture running holds
+    // the picture's verbs, not these, and a read-only diagram, which keeps none of it, lets
+    // them act as its canvas does.
+    for (const state of [{ busy: true }, { readOnly: true }, { readOnly: true, busy: true }]) {
+      const live = hands({ hand: { pinned: 2, posed: true }, ...state });
+      expect(live.clear).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+      expect(live.spring).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+    }
+    hands({ hand: { pinned: 2, posed: true }, busy: true }).clear.run();
+    expect(clearPins).toHaveBeenCalledTimes(2);
+    // Read-only and nothing to let go: refused for that, not for the diagram.
+    expect(hands({ hand: { pinned: 0, posed: false }, readOnly: true }).clear.hint).toBe(
+      'Nothing is pinned'
+    );
+
+    // Only a Simulated step has them.
+    expect(
+      ids({ render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' } })
+    ).not.toContain('clear-pins');
   });
 
   it('sets a 3D or Simulated step upright in its live view, never as a pose, and holds it, saying why, with none', () => {
@@ -504,6 +600,34 @@ describe('the linked pose verbs', () => {
       disabled: true,
       hint: 'Already in its starting pose',
     });
+  });
+
+  it('resets a Simulated step flat at the starting view while a face is pinned or the paper posed', () => {
+    const flat = { mode: 'simulated' as const, foldPercent: 0, view: DEFAULT_SIMULATED_VIEW };
+    const read: SimulatorShape = {
+      sheet: 'sk1:sheet',
+      pins: [],
+      posed: false,
+      state: Float32Array.from([0]),
+    };
+    const shaped = (hand: Partial<SimulatorShape>) => ({
+      ...flat,
+      shape: storedSimulatedShape({ ...read, ...hand }, true),
+    });
+    const reset = (render: DiagramCpRender) =>
+      build({ render }).find((action) => action.id === 'reset')!;
+    expect(isDefaultRender(flat)).toBe(true);
+    // Positions alone, flat and still: nothing the hands did.
+    expect(isDefaultRender(shaped({}))).toBe(true);
+    expect(reset(shaped({})).disabled).toBe(true);
+    expect(isDefaultRender({ ...flat, foldPercent: 40 })).toBe(false);
+    expect(isDefaultRender(shaped({ pins: [[0.5, 0.5, 0]] }))).toBe(false);
+    expect(isDefaultRender(shaped({ posed: true }))).toBe(false);
+    expect(reset(shaped({ pins: [[0.5, 0.5, 0]] })).disabled).toBe(false);
+    // Another build's record, which Pose folds from flat: nothing here to let go of.
+    expect(isDefaultRender({ ...flat, shape: { pins: [[0.5, 0.5]], posed: true, id: 'a' } })).toBe(
+      true
+    );
   });
 });
 
