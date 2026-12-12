@@ -249,7 +249,12 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     Collapse trusts every vertex its derived pattern does not touch
     (`!CollapseDerived::touches`). Only the landing trusts: any later
     admission of the state (a 3D op after it) trusts nothing, so a 3D step
-    after such a Collapse is refused at the same vertex.
+    after such a Collapse is refused at the same vertex. Pinned by
+    `a_3d_step_after_a_trusted_collapse_trusts_nothing`
+    (`oristudio-fold-wasm/tests/collapse.rs`): after a Collapse that trusts
+    a nudged vertex, a precrease across the standing corner is refused at
+    that vertex (`flat_foldability`); after the same Collapse of an exact
+    vertex it lands. Carrying the trust on is Later.
 
 ### Web
 
@@ -370,13 +375,37 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
     flat, and the markers draw through it as before.
     `collapseToolFlow.wasm.test.tsx` covers the pick, the pin and the
     refusal end to end over the real engine.
-  - Open, from Phase 2: each change to a Collapse previewed in 3D (a click
-    on either pane, the pin's included) lets its preview go before the next
-    is asked, after Collapse's delay: the session goes `landed`, `idle`,
-    `working`, `landed` (seen in the flow test). The state view keeps a
-    landing only while the next is `working`, so the folded pane shows the
-    step on screen flat in between and its frame settles again after. A
-    click on the 3D picture now meets this every time.
+  - As built, after review: each change to a Collapse (a click on either
+    pane, the pin's, the order shown) used to let its preview go before the
+    next was asked: the session went `landed`, `idle`, `working`, `landed`,
+    so the folded pane showed the step on screen flat in between and the 3D
+    frame settled again after. The tool now says its next step is `coming`
+    (something set, its answer or the op of the order shown still asked),
+    and `useFoldToolPreview` keeps the session's last landing until the next
+    supersedes it, as it does for a line tool's next step. A refusal,
+    nothing set, or an op that does not come back (now `failed`, not
+    `working` for ever) lets it go; the session drops it itself when the
+    step on screen changes. Enter still waits: the tool has no step while
+    it is coming. What a Collapse holds still is read only once its own step
+    has landed (`landedHere`), never on the landing kept for other creases.
+    The crease pieces a plane reads are not gated: they are the parent's
+    creases and the lines drawn, read where the picture on screen draws
+    them, which is what a click meets. The 3D flow test now paints through
+    `useFoldStateView` and asserts the session never goes `idle` between
+    two landings and every view stays 3D; without the fix it fails on both.
+  - While the next preview is `working`, the landing kept on show is a
+    state the session has let go (`dropPending`), as Repeat's and Unfold to
+    step's kept landings are. Its scene and landmarks were asked while it
+    was held and stay cached, but a new ask of it would meet `unknown_state`,
+    which the session takes for a lost replay (`reland`). The 3D picking
+    makes one when an orbit settles on a plane's other side. So the state
+    view says when what it shows is let go (`shownLetGo`), and
+    `useFoldPlacedPicking` reads what was answered of it and asks nothing
+    more until a state the engine holds is shown. Both are tested
+    (`useFoldStateView.test.tsx`, `useFoldPlacedTools.wasm.test.tsx`; the
+    latter fails with the guard taken out). Left as it was: Repeat's own
+    ask for a drawn line's roots of the state shown, and the view's
+    landmarks asked again if the marks change in that moment.
 - **Refusals and markers** (`collapseProblem` in `useFoldCreaseCollapseTool.ts`,
   and the markers hook).
   - Edit's 3D findings get Edit's shapes and sentences.
@@ -419,6 +448,19 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   creases solved together.
 - **A Collapse on a 3D parent** (`fold-tools-on-3d-steps.md`).
 - **Choosing among 3D orders.** No 3D state offers a choice today.
+- **Trust carried past the landing (D15).** Keep the trusted points on
+  `SpatialParts` and pass them, less any vertex the new fold touches, to
+  `Admitted::trusting` in `spatial/fold/land.rs`, `precrease.rs` and
+  `compound.rs`, so a 3D step after a trusted Collapse is not refused at a
+  vertex neither step touched.
+- **The cost of a click on a 3D preview.** Each open re-imports the pattern:
+  with no pin it runs Edit's gate twice, imports and completes the flat twin
+  before it knows whether the 3D state stacks any pair, tries up to 16
+  carried orders, and may search for up to 10 s, with no cancel ticket, so
+  stale work holds the worker. Unmeasured: time it on a large design in the
+  browser. If it is slow, skip the twin when nothing stacks, give a preview's
+  open a shorter search budget, or give it a cancel ticket as pleat and
+  placement searches have.
 
 ## Affected Areas
 
@@ -487,11 +529,29 @@ Phase 3: the folded pane in 3D
 - [x] The pin's lit paper on a 3D preview
 
 Validation
-- [ ] `cargo fmt --check`, clippy, and `cargo test -p oristudio-fold` and `-p oristudio-fold-wasm`, each run alone
-- [ ] `npm --workspace @treemaker/web run build:oristudio-fold-wasm`; `creaseCollapse.wasm.test.ts`
+- [x] `cargo fmt --check`, clippy, and `cargo test -p oristudio-fold` and `-p oristudio-fold-wasm`, each run alone
+  - clippy `-D warnings` on `oristudio-cp`, `oristudio-fold --features kernel`
+    and `oristudio-fold-wasm`; tests, each crate alone: `oristudio-cp` 1,212
+    passed, `oristudio-fold --features kernel` 1,007 passed (26 ignored),
+    `oristudio-fold-wasm` 268 passed (1 ignored).
+- [x] `npm --workspace @treemaker/web run build:oristudio-fold-wasm`; `creaseCollapse.wasm.test.ts`
+  - the bridge rebuilt to the same bytes (e2d2aa08…), as the replay's own
+    rebuild from the same sources did.
 - [x] vitest (creaseCollapse, document, digest, window), tsc, eslint, prettier, `i18n:check`
-- [ ] Replay every landed Collapse on this Mac (the replay797 harness): identical before and after
-- [ ] Browser, light and dark:
+  - again after the review's fixes: `src/fold/`, `src/components/fold/`,
+    `src/analytics/`, `src/cp-workspace/diagnostics/`, 387 files and 3,699
+    tests passed.
+- [x] Replay every landed Collapse on this Mac (the replay797 harness): identical before and after
+  - 803 files, 810 sequences, 21,126 steps on both sides (main's bridge
+    070ba95e…, this branch's e2d2aa08…): no difference in any step,
+    sequence, link or file, all 105 Collapse steps landing on both. No saved
+    Collapse carries an angle yet. The harness's controls show it sees a
+    change: the 96 saved Collapses it asked again at 90° all differ (the 9
+    that only open do not, as they should not), and so do all 410 steps of
+    20 files replayed under a deliberately changed digest.
+- [ ] Browser, light and dark (the lead's: no agent here drives the browser):
+  - a second click on a Collapse previewed in 3D keeps the 3D picture up,
+    no flash to the flat step and no refit, until the next one lands;
   - a hinge at 90°: lands 3D, the held face stays on the table, badges show;
   - a vertex that doesn't close: ✕ and sentence on both panes;
   - commit, then reload: it replays;
