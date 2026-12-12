@@ -30,6 +30,7 @@ import {
   applyPinPick,
   EMPTY_PIN_SET,
   pinPickOutcome,
+  pinSetOf,
   pinSetsEqual,
   type PinSet,
 } from './tools/pinSet';
@@ -113,7 +114,25 @@ export interface UseSimulatorToolBindingOptions<Scope> extends SimulatorToolHost
    * be stable.
    */
   onHandChange?: (change: SimulatorHandChange) => void;
+  /**
+   * Where a new model's pins come from.
+   * - `'scope'`, the default (Simulate): the pins its scope holds in the port,
+   *   sent to the worker if there are any.
+   * - `'restored'` (Pose): the pins its load restored (`model.restored`), or
+   *   none when it restored nothing or the shape no longer fits. They are
+   *   adopted as {@link SimulatorTools.adoptRestored} adopts them, so the
+   *   port's pins from before the load are replaced, never sent.
+   */
+  pinsOnLoad?: 'scope' | 'restored';
 }
+
+/** What a restore put back on the paper: `SimulatorShapeRestore` when it fitted. */
+export interface SimulatorRestoredHand {
+  pins: readonly number[];
+  posed: boolean;
+}
+
+const NOTHING_RESTORED: SimulatorRestoredHand = { pins: EMPTY_PIN_SET, posed: false };
 
 export interface SimulatorTools {
   view: SimulatorToolsView;
@@ -132,6 +151,16 @@ export interface SimulatorTools {
   runGesture: (gesture: SimulatorGesture, surface: CssSize) => void;
   /** Every solver frame, for the notices that read the simulation. */
   observeFrame: (frame: SimulatorFrameView) => void;
+  /**
+   * Take what a restore put back (`restoreShape`'s answer) as what the paper
+   * holds: its pins go in the port, and the paper counts as posed or not, at
+   * once. The worker already has them, so nothing is sent, no hand change is
+   * reported and nothing is tracked; the next pin edit sends the whole set as
+   * usual. A pick aimed before it and answered after it is dropped: the paper
+   * it was aimed at is gone. `{ pins: [], posed: false }` adopts nothing, as
+   * Reset and Fold Again need. For the model on screen; nothing without one.
+   */
+  adoptRestored: (restored: SimulatorRestoredHand) => void;
 }
 
 /**
@@ -249,9 +278,12 @@ export function useSimulatorTools(options: UseSimulatorToolsOptions): SimulatorT
  *
  * **Pins.** The host holds the set the user asked for, per scope. The worker
  * holds the set it applied, per model. An effect keeps them in step: a new
- * model is sent its scope's pins, and an edit is sent to the model on screen.
- * When the worker rejects a set, the host goes back to the last set the worker
- * acknowledged, so the tint never shows pins the paper does not have.
+ * model is sent its scope's pins (or adopts the ones its load restored; see
+ * `pinsOnLoad`), and an edit is sent to the model on screen. When the worker
+ * rejects a set, the host goes back to the last set the worker acknowledged,
+ * so the tint never shows pins the paper does not have. A restore runs the
+ * other way: the worker already holds its pins, and `adoptRestored` tells the
+ * host.
  */
 export function useSimulatorToolBinding<Scope>(
   options: UseSimulatorToolBindingOptions<Scope>
@@ -288,7 +320,7 @@ export function useSimulatorToolBinding<Scope>(
     surface: options.surface,
     onHandChange: options.onHandChange,
   });
-  const { run: runPull, springBack, posed, observeFrame: observePullFrame } = pull;
+  const { run: runPull, springBack, posed, adoptPosed, observeFrame: observePullFrame } = pull;
 
   // Notices describe the pins they were raised for, so a new set or a new model
   // starts without any.
@@ -317,12 +349,61 @@ export function useSimulatorToolBinding<Scope>(
   const droppedForRef = useRef<SimulatorModelView | null>(null);
   const { setPinnedFaces, gpuActive } = runtime;
 
+  // What the frames have said, for the events that read them: where the fold
+  // target was when the pins last changed, and which recoveries this model has
+  // already reported.
+  const framesRef = useRef<{
+    pins: PinSet | null;
+    lastFold: number | null;
+    baseline: number | null;
+    moved: boolean;
+    model: SimulatorModelView | null;
+    recovered: Set<string>;
+  }>({
+    pins: null,
+    lastFold: null,
+    baseline: null,
+    moved: false,
+    model: null,
+    recovered: new Set(),
+  });
+
+  // Adoptions so far, so a pick aimed before one is dropped after it.
+  const adoptionsRef = useRef(0);
+  // The set last adopted, until the pins are next edited: no edit of the
+  // user's, so the fold moving under it is not reported.
+  const adoptedRef = useRef<PinSet | null>(null);
+
+  const adopt = useCallback(
+    (binding: BoundModel<Scope>, restored: SimulatorRestoredHand) => {
+      const faces = pinSetOf(restored.pins);
+      heldRef.current = { model: binding.model, faces };
+      adoptionsRef.current += 1;
+      adoptedRef.current = faces;
+      framesRef.current.moved = true;
+      const port = live.current.options.state;
+      if (!pinSetsEqual(port.getPins(binding.scope), faces)) port.setPins(binding.scope, faces);
+      adoptPosed(restored.posed);
+    },
+    [adoptPosed]
+  );
+
+  const pinsOnLoad = options.pinsOnLoad ?? 'scope';
   useEffect(() => {
     if (!bound) return;
+    // The port has moved on since this render (an adoption, say), so the render
+    // that shows its pins runs this again; acting now would send stale ones.
+    if (state.getPins(bound.scope) !== pinned) return;
     const { model } = bound;
     const held = heldRef.current;
     if (held?.model === model) {
       if (pinSetsEqual(held.faces, pinned)) return;
+    } else if (pinsOnLoad === 'restored') {
+      // The new session holds what its load restored and nothing else; the
+      // port's pins are from before it.
+      const { restored } = model;
+      adopt(bound, restored && restored !== 'mismatch' ? restored : NOTHING_RESTORED);
+      return;
     } else if (pinned.length === 0) {
       // A new session starts with nothing pinned, so there is nothing to send.
       heldRef.current = { model, faces: EMPTY_PIN_SET };
@@ -367,17 +448,32 @@ export function useSimulatorToolBinding<Scope>(
         state.setPins(bound.scope, kept);
       }
     );
-  }, [bound, pinned, setPinnedFaces, gpuActive, state]);
+  }, [bound, pinned, setPinnedFaces, gpuActive, state, pinsOnLoad, adopt]);
+
+  const adoptRestored = useCallback(
+    (restored: SimulatorRestoredHand) => {
+      const binding = live.current.bound;
+      if (binding) adopt(binding, restored);
+    },
+    [adopt]
+  );
 
   // Picks run one at a time, so they apply in the order they were made even
   // when an earlier one is slower to answer.
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
   const executeIntent = useCallback(
-    async (intent: SimulatorIntent, binding: BoundModel<Scope>): Promise<void> => {
+    async (
+      intent: SimulatorIntent,
+      binding: BoundModel<Scope>,
+      adoptions: number
+    ): Promise<void> => {
       // The gesture was made on the picture of `binding`'s model. If another
-      // has replaced it since, the region no longer means what was aimed at.
-      if (live.current.bound !== binding) return;
+      // has replaced it since, or a restore has moved its paper, the region no
+      // longer means what was aimed at.
+      const aimedElsewhere = () =>
+        live.current.bound !== binding || adoptionsRef.current !== adoptions;
+      if (aimedElsewhere()) return;
       const { options: current, t } = live.current;
       if (!current.ready) return;
       switch (intent.kind) {
@@ -404,11 +500,14 @@ export function useSimulatorToolBinding<Scope>(
           }
           // No frame to answer from, or a session gone while it was asked.
           if (picked === null) return;
-          // And the model may have been replaced while the worker answered.
-          if (live.current.bound !== binding) return;
+          // And the paper may have been replaced while the worker answered.
+          if (aimedElsewhere()) return;
           const before = current.state.getPins(binding.scope);
           const after = applyPinPick(before, picked, intent.mode);
-          if (!pinSetsEqual(before, after)) current.state.setPins(binding.scope, after);
+          if (!pinSetsEqual(before, after)) {
+            adoptedRef.current = null;
+            current.state.setPins(binding.scope, after);
+          }
           trackSimulatorPinsEdited({
             surface: current.surface,
             gesture: intent.gesture,
@@ -429,7 +528,8 @@ export function useSimulatorToolBinding<Scope>(
       // Bound now, at the gesture, rather than when its turn in the queue comes.
       const binding = live.current.bound;
       if (!binding) return;
-      const next = queueRef.current.then(() => executeIntent(intent, binding));
+      const adoptions = adoptionsRef.current;
+      const next = queueRef.current.then(() => executeIntent(intent, binding, adoptions));
       queueRef.current = next.catch(() => undefined);
     },
     [executeIntent]
@@ -467,6 +567,7 @@ export function useSimulatorToolBinding<Scope>(
     const { bound: binding, options: current } = live.current;
     const before = binding ? current.state.getPins(binding.scope) : EMPTY_PIN_SET;
     if (!binding || before.length === 0) return;
+    adoptedRef.current = null;
     current.state.setPins(binding.scope, EMPTY_PIN_SET);
     trackSimulatorPinsCleared({ surface: current.surface, source, pinnedCount: before.length });
   }, []);
@@ -487,25 +588,6 @@ export function useSimulatorToolBinding<Scope>(
     selectTool(RESTING_SIMULATOR_TOOL, 'escape');
     return true;
   }, [selectTool]);
-
-  // What the frames have said, for the events that read them: where the fold
-  // target was when the pins last changed, and which recoveries this model has
-  // already reported.
-  const framesRef = useRef<{
-    pins: PinSet | null;
-    lastFold: number | null;
-    baseline: number | null;
-    moved: boolean;
-    model: SimulatorModelView | null;
-    recovered: Set<string>;
-  }>({
-    pins: null,
-    lastFold: null,
-    baseline: null,
-    moved: false,
-    model: null,
-    recovered: new Set(),
-  });
 
   // Called once per solver frame, so it compares before it sets: a frame that
   // changes nothing must not cost the panel a render.
@@ -535,7 +617,9 @@ export function useSimulatorToolBinding<Scope>(
       if (seen.pins !== current) {
         seen.pins = current;
         seen.baseline = seen.lastFold;
-        seen.moved = false;
+        // A set the host adopted is no edit: nothing under it is news.
+        const adopted = adoptedRef.current;
+        seen.moved = adopted !== null && pinSetsEqual(adopted, current);
       }
       seen.lastFold = frame.foldPercent;
       if (
@@ -605,5 +689,6 @@ export function useSimulatorToolBinding<Scope>(
     shortcuts,
     runGesture,
     observeFrame,
+    adoptRestored,
   };
 }
