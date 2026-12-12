@@ -32,10 +32,14 @@
 //!   (`implementation-plans/fold-collapse-foldability-markers.md`); what Edit
 //!   marks never refuses a Collapse itself, so one that touches a vertex Edit
 //!   marks though it folds flat (an imported design's coordinates a hair
-//!   off) opens and lands, and one elsewhere is not marked there; a replay
-//!   keeps the engine's own check; a new line along an old one is refused
-//!   with its list, and the Layer order dialog does not open on a Collapse,
-//!   so no face can be held for one;
+//!   off) opens and lands, and one elsewhere is not marked there; one that
+//!   folds short of flat away from such a vertex lands in 3D, Edit's 3D gate
+//!   trusting the vertex as its parent landed it
+//!   (`implementation-plans/fold-collapse-fold-angles.md`, D15, whose other
+//!   cases are in `collapse_angles.rs`), where Import CP of the same pattern
+//!   is refused there; a replay keeps the engine's own check; a new line
+//!   along an old one is refused with its list, and the Layer order dialog
+//!   does not open on a Collapse, so no face can be held for one;
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -45,12 +49,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_fold::collapse::derive;
+use oristudio_fold::reversal::StateRef;
 use oristudio_fold::{
-    CollapseCrease, CollapseNamed, CollapseTo, CreasePatternInput, StartSide,
-    collapse_flat_findings, flat_findings,
+    CollapseCrease, CollapseNamed, CollapseTo, CreasePatternInput, ImportRefusal, ImportTarget,
+    Imported, StartSide, collapse_flat_findings, flat_findings,
 };
 use oristudio_fold_wasm::bridge::Bridge;
-use oristudio_fold_wasm::canonical::canonical_keys;
+use oristudio_fold_wasm::canonical::{canonical_keys, spatial_canonical_keys};
 use oristudio_fold_wasm::io::{
     Collapse, CpFile, CpFormat, HeldMove, Imports, JumpOp, Limits, OpenedHeld, Target,
 };
@@ -545,6 +550,51 @@ fn edit_marks_never_refuse_a_collapse_and_mark_only_the_vertices_it_touches() {
     let body = refusal(&bridge, parent, &short);
     engines_own(&body, "ends", [0.6, 0.6]);
     finding(&body, "NumberOfFolds", [0.6, 0.6]);
+}
+
+/// The keys of the 3D state held at `state`; a flat one is a failure.
+fn spatial_keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
+    match bridge.state(state).unwrap_or_else(|e| panic!("{e}")) {
+        StateRef::Spatial(spatial) => spatial_canonical_keys(spatial).into_iter().collect(),
+        StateRef::Flat(_) => panic!("state {state} is flat"),
+    }
+}
+
+#[test]
+fn a_corner_folded_short_of_flat_away_from_a_vertex_edit_marks_lands_in_3d() {
+    let mut bridge = Bridge::new();
+    let parent = nudged(&mut bridge);
+    // The top right corner folded to 90°, as far from the vertex Edit's
+    // flat rules refuse as the corner folded flat above.
+    let corner = named(json!({
+        "creases": [],
+        "newCreases": [{ "a": [0.8, 1.0], "b": [1.0, 0.8], "to": "valley", "angle": 90 }],
+        "newMarks": []
+    }));
+    {
+        // Import CP of the same pattern trusts nothing, so Edit's 3D gate
+        // refuses it at that vertex.
+        let state = bridge.flat_state(parent).unwrap_or_else(|e| panic!("{e}"));
+        let derived = derive(state, &corner).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!derived.touches(NUDGED_AT));
+        let at_vertex =
+            |p: &[f64; 2]| (p[0] - NUDGED_AT[0]).abs() < 1e-6 && (p[1] - NUDGED_AT[1]).abs() < 1e-6;
+        match Imported::new(&derived.input(), ImportTarget::After(state)) {
+            Err(ImportRefusal::NotFoldable3d { points, .. }) => {
+                assert!(points.iter().any(at_vertex), "{points:?}");
+            }
+            other => panic!("{:?}", other.map(|i| i.summary().clone())),
+        }
+    }
+    // The Collapse trusts it as its parent landed it
+    // (`implementation-plans/fold-collapse-fold-angles.md`, D15): it opens in
+    // 3D, lands, and lands again from its step.
+    let mut imports = Imports::new();
+    let import = opened(&mut imports, &bridge, parent, &corner);
+    let step = Op::Collapse(first_op(&imports, import));
+    let first = landed(&mut bridge, parent, &step);
+    let again = landed(&mut bridge, parent, &step);
+    assert_eq!(spatial_keys(&bridge, first), spatial_keys(&bridge, again));
 }
 
 #[test]
