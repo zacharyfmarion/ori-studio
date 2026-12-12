@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { TFunction } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,8 +10,12 @@ import {
   buildDiagramPoseLayerOrderEntry,
   type DiagramStepLayerOrderState,
 } from '../../diagram/actions/diagramStepLayerOrderActions';
-import type { DiagramCpRender } from '../../diagram/document/diagramDocument';
+import {
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramCpRender,
+} from '../../diagram/document/diagramDocument';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
+import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
 
@@ -312,5 +316,96 @@ describe('DiagramLinkedPoseControls', () => {
     expect(button().getAttribute('aria-pressed')).toBe('true');
     act(() => button().click());
     expect(pose.mock.calls).toEqual([['spread-layers'], ['spread-layers']]);
+  });
+
+  describe('a Simulated step’s hands (Clear Pins and Spring Back, D2)', () => {
+    const clearPins = vi.fn();
+    const springBack = vi.fn();
+    const pose = vi.fn();
+    /** The bar as the step detail draws it for a Simulated step, the hands holding `hand`. */
+    function show(hand: DiagramLinkedPoseState['hand'], tools: ReactNode = null) {
+      const actions = buildDiagramLinkedPoseActions(
+        {
+          render: { mode: 'simulated', foldPercent: 60, view: DEFAULT_SIMULATED_VIEW },
+          readOnly: false,
+          busy: false,
+          solutions: null,
+          liveView: true,
+          hand,
+        },
+        { t, pose, setUpright: vi.fn(), clearPins, springBack },
+        { stopsAtLast: true }
+      );
+      host ??= document.body.appendChild(document.createElement('div'));
+      root ??= createRoot(host);
+      act(() =>
+        root!.render(
+          <TooltipProvider>
+            <div role="toolbar" aria-label="Pose">
+              <DiagramLinkedPoseControls actions={actions} tools={tools} keep={(run) => run()}>
+                <button type="button">Play</button>
+              </DiagramLinkedPoseControls>
+            </div>
+          </TooltipProvider>
+        )
+      );
+    }
+    const buttons = () => allByRole(byRole(host!, 'toolbar', 'Pose'), 'button');
+    const named = (name: string) =>
+      buttons().find((button) => accessibleName(button) === name) as HTMLButtonElement;
+
+    afterEach(() => {
+      clearPins.mockClear();
+      springBack.mockClear();
+      pose.mockClear();
+    });
+
+    it('stand after the transport and Set Upright, before Reset, there with nothing to let go', () => {
+      show({ pinned: 0, posed: false });
+      expect(buttons().map(accessibleName)).toEqual([
+        'Crease Pattern',
+        'Folded',
+        'Simulated',
+        'Play',
+        'Set Upright',
+        'Clear Pins',
+        'Spring Back',
+        'Reset Pose',
+      ]);
+    });
+
+    // Their hints are the catalog's (`diagramLinkedPoseActions.test.ts`); here, that each is refused, focusable.
+    it('refuse with nothing pinned or posed; each lets go of its own once there is', () => {
+      show({ pinned: 0, posed: false });
+      // Refused, not disabled: each keeps the focus a press gave it.
+      expect(named('Clear Pins').getAttribute('aria-disabled')).toBe('true');
+      expect(named('Clear Pins').disabled).toBe(false);
+      expect(named('Spring Back').getAttribute('aria-disabled')).toBe('true');
+      expect(named('Spring Back').disabled).toBe(false);
+      act(() => named('Clear Pins').click());
+      act(() => named('Spring Back').click());
+      expect(clearPins).not.toHaveBeenCalled();
+      expect(springBack).not.toHaveBeenCalled();
+
+      show({ pinned: 3, posed: true });
+      expect(named('Clear Pins').hasAttribute('aria-disabled')).toBe(false);
+      expect(named('Spring Back').hasAttribute('aria-disabled')).toBe(false);
+      act(() => named('Clear Pins').click());
+      expect(clearPins).toHaveBeenCalledOnce();
+      act(() => named('Spring Back').click());
+      expect(springBack).toHaveBeenCalledOnce();
+      // The live view's verbs, never a pose of the step's picture.
+      expect(pose).not.toHaveBeenCalled();
+
+      // Either alone.
+      show({ pinned: 1, posed: false });
+      expect(named('Clear Pins').hasAttribute('aria-disabled')).toBe(false);
+      expect(named('Spring Back').getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('lead with the Tools pill a phone hands it, ahead of everything else', () => {
+      show({ pinned: 0, posed: false }, <button type="button">Tools</button>);
+      expect(accessibleName(buttons()[0])).toBe('Tools');
+    });
   });
 });

@@ -18,22 +18,32 @@ import styles from './SimulatorToolWindow.module.css';
  *
  * Mounted outside `.simulator-panel__body` in the React tree. The window is
  * portaled, and portal events still bubble through React: inside the body a
- * right click on the window would open the viewport's context menu.
+ * right click on the window would open the viewport's context menu. A host
+ * other than Simulate says where its workspace keeps the window's collapse,
+ * and whether the pane beside it has fields the overhang would cover
+ * (`inside`): Diagram Pose's, beside the Step pane.
  */
 export function SimulatorToolWindow({
   container,
   model,
+  collapseKey = STORAGE_KEYS.simulatorToolHintCollapsed,
+  inside = false,
 }: {
   /** The viewport cell the window anchors to. */
   container: HTMLElement | null;
   model: SimulatorToolWindowModel | null;
+  /** The workspace's collapse preference (`ToolHintWindow`): Simulate's unless given. */
+  collapseKey?: string;
+  /** Kept on the viewport's side of the seam (`toolHintPlacement`). */
+  inside?: boolean;
 }) {
   const { t } = useTranslation();
   if (!model) return null;
   return (
     <ToolHintWindow
       container={container}
-      collapseKey={STORAGE_KEYS.simulatorToolHintCollapsed}
+      collapseKey={collapseKey}
+      inside={inside}
       title={model.title}
       meta={model.meta}
       ariaLabel={t('panels:simulator.tools.windowLabel', 'Simulator tool options')}

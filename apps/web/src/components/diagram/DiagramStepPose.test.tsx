@@ -1,11 +1,21 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { buildDiagramLinkedPoseActions } from '../../diagram/actions/diagramLinkedPoseActions';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildDiagramLinkedPoseActions,
+  type DiagramLinkedPoseAction,
+} from '../../diagram/actions/diagramLinkedPoseActions';
 import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { publishOpenPoseTurn } from '../../diagram/capture/openPoseTurn';
-import { createDiagram, type DiagramStep } from '../../diagram/document/diagramDocument';
+import {
+  createDiagram,
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramCpRender,
+  type DiagramSimulatedShape,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import { cpStep, foldStepStep } from '../../diagram/document/diagramSteps.fixtures';
+import { encodeSheetPoints } from '../../simulator/simulatorShape';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramStepPose } from './DiagramStepPose';
@@ -84,14 +94,10 @@ it('never lists a Fold step’s 3D turn in the Layers inspector, as the Step pan
   expect(host!.querySelector('[aria-label="Side"]')).not.toBeNull();
 });
 
-it('never lists an Edit-linked step’s 3D turn in the Layers inspector, as the Step pane does', () => {
-  const render = { mode: 'folded-3d' as const, camera: CAMERA, side: 'front' as const };
-  const step = cpStep('step-3d', render);
-  const t = ((_key: string, fallback: string) => fallback) as never;
-  const actions = buildDiagramLinkedPoseActions(
-    { render, readOnly: false, busy: false, solutions: null, turnModel: true },
-    { t, pose: vi.fn() }
-  );
+const t = ((_key: string, fallback: string) => fallback) as never;
+
+/** `step` open in Pose, its verbs `actions`: what the pane reads of a linked pattern's pose. */
+function openLinked(step: DiagramStep, actions: DiagramLinkedPoseAction[]) {
   act(() =>
     publishOpenLinkedPose(step.id, {
       actions,
@@ -118,9 +124,74 @@ it('never lists an Edit-linked step’s 3D turn in the Layers inspector, as the 
       preview: null,
     })
   );
+}
+
+it('never lists an Edit-linked step’s 3D turn in the Layers inspector, as the Step pane does', () => {
+  const render = { mode: 'folded-3d' as const, camera: CAMERA, side: 'front' as const };
+  const step = cpStep('step-3d', render);
+  openLinked(
+    step,
+    buildDiagramLinkedPoseActions(
+      { render, readOnly: false, busy: false, solutions: null, turnModel: true },
+      { t, pose: vi.fn() }
+    )
+  );
   show(step, false);
   expect(angles()).not.toBeNull();
   show(step, true);
   expect(angles()).toBeNull();
   expect(host!.querySelector('[aria-label="Side"]')).not.toBeNull();
+});
+
+describe('a Simulated picture’s line about what the hands left on it (D4)', () => {
+  /** `count` faces pinned, at points of the sheet: what a step stores of them. */
+  const pinsOf = (count: number) =>
+    encodeSheetPoints(Array.from({ length: count }, (_, index) => [index / 10, 0.5, 0] as const));
+  /** The step Simulated with `shape` stored, open in Pose; the pane's line, or null for none. */
+  function lineFor(shape: DiagramSimulatedShape | undefined, main = false): string | null {
+    const render: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent: 60,
+      view: DEFAULT_SIMULATED_VIEW,
+      ...(shape ? { shape } : {}),
+    };
+    const step = cpStep('step-sim', render);
+    openLinked(
+      step,
+      buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null },
+        { t, pose: vi.fn() }
+      )
+    );
+    show(step, main);
+    const line = host!.querySelector('[data-simulated-hand]')?.textContent ?? null;
+    // The line is all the section says; with none there is no section.
+    expect(host!.textContent).toBe(line === null ? '' : `Pose${line}`);
+    return line;
+  }
+  const SHAPE = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
+
+  it('counts the pins, one face or several, and says a pull posed it', () => {
+    expect(lineFor({ ...SHAPE, pins: pinsOf(3), posed: true })).toBe(
+      'Pinned: 3 faces · Pulled by hand'
+    );
+    expect(lineFor({ ...SHAPE, pins: pinsOf(1), posed: true })).toBe(
+      'Pinned: 1 face · Pulled by hand'
+    );
+  });
+
+  it('says either half alone when the other is not there', () => {
+    expect(lineFor({ ...SHAPE, pins: pinsOf(1) })).toBe('Pinned: 1 face');
+    expect(lineFor({ ...SHAPE, pins: pinsOf(2) })).toBe('Pinned: 2 faces');
+    expect(lineFor({ ...SHAPE, posed: true })).toBe('Pulled by hand');
+  });
+
+  it('has nothing to say of a picture the hands never touched, nor in the Layers inspector', () => {
+    expect(lineFor({ ...SHAPE })).toBeNull();
+    expect(lineFor(undefined)).toBeNull();
+    // Another build's record, which Pose does not put back: nothing of it is read.
+    expect(lineFor({ ...SHAPE, pins: pinsOf(2), posed: true, more: 1 })).toBeNull();
+    // Pose's alone, as a flat fold's held face is.
+    expect(lineFor({ ...SHAPE, pins: pinsOf(3), posed: true }, true)).toBeNull();
+  });
 });

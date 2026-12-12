@@ -89,10 +89,93 @@ describe('the linked pose verbs', () => {
         },
       })
     ).toEqual([...modes, 'turn-over', 'set-upright', 'spread-layers', 'reset']);
-    // A simulation is posed in its own viewport (Pose's transport); here, how it is shown and which way is up.
+    // A simulation is posed in its own viewport (Pose's transport and its tools); here, how it is
+    // shown, which way is up, and letting go of what the hands left on it.
     expect(
       ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
-    ).toEqual([...modes, 'set-upright', 'reset']);
+    ).toEqual([...modes, 'set-upright', 'clear-pins', 'spring-back', 'reset']);
+  });
+
+  it('offers Clear Pins and Spring Back on a Simulated step, refusing each, saying why, with nothing to let go', () => {
+    const render = { mode: 'simulated' as const, foldPercent: 60, view: DEFAULT_SIMULATED_VIEW };
+    const pose = vi.fn();
+    const clearPins = vi.fn();
+    const springBack = vi.fn();
+    /** The two verbs, with the live simulator's (`live`) or without one. */
+    const hands = (state: Partial<DiagramLinkedPoseState>, live = true) => {
+      const actions = buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null, ...state },
+        { t, pose, ...(live ? { clearPins, springBack } : {}) }
+      );
+      return {
+        clear: actions.find((action) => action.id === 'clear-pins')!,
+        spring: actions.find((action) => action.id === 'spring-back')!,
+      };
+    };
+
+    // Nothing pinned, nothing posed: there all the same, refused, saying why.
+    const idle = hands({ hand: { pinned: 0, posed: false } });
+    expect(idle.clear).toMatchObject({
+      label: 'Clear Pins',
+      disabled: true,
+      waiting: false,
+      hint: 'Nothing is pinned',
+    });
+    expect(idle.spring).toMatchObject({
+      label: 'Spring Back',
+      disabled: true,
+      waiting: false,
+      hint: 'The paper isn’t posed',
+    });
+    idle.clear.run();
+    idle.spring.run();
+    // No simulator running (loading, outdated, no WebGL2): nothing on its paper either.
+    const none = hands({}, false);
+    expect(none.clear).toMatchObject({ disabled: true, hint: 'Nothing is pinned' });
+    expect(none.spring).toMatchObject({ disabled: true, hint: 'The paper isn’t posed' });
+    none.clear.run();
+    none.spring.run();
+    expect(clearPins).not.toHaveBeenCalled();
+    expect(springBack).not.toHaveBeenCalled();
+
+    // Pins and a pose: each lets go of its own, the live view's verb, never a pose of the step.
+    const both = hands({ hand: { pinned: 3, posed: true } });
+    expect(both.clear).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+    expect(both.spring).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+    both.clear.run();
+    both.spring.run();
+    expect(clearPins).toHaveBeenCalledOnce();
+    expect(springBack).toHaveBeenCalledOnce();
+    expect(pose).not.toHaveBeenCalled();
+    // Either alone.
+    expect(hands({ hand: { pinned: 1, posed: false } })).toMatchObject({
+      clear: { disabled: false },
+      spring: { disabled: true },
+    });
+    expect(hands({ hand: { pinned: 0, posed: true } })).toMatchObject({
+      clear: { disabled: true },
+      spring: { disabled: false },
+    });
+
+    // As a pin or a pull on the canvas, they change the live paper: a capture running holds
+    // the picture's verbs, not these, and a read-only diagram, which keeps none of it, lets
+    // them act as its canvas does.
+    for (const state of [{ busy: true }, { readOnly: true }, { readOnly: true, busy: true }]) {
+      const live = hands({ hand: { pinned: 2, posed: true }, ...state });
+      expect(live.clear).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+      expect(live.spring).toMatchObject({ disabled: false, waiting: false, hint: undefined });
+    }
+    hands({ hand: { pinned: 2, posed: true }, busy: true }).clear.run();
+    expect(clearPins).toHaveBeenCalledTimes(2);
+    // Read-only and nothing to let go: refused for that, not for the diagram.
+    expect(hands({ hand: { pinned: 0, posed: false }, readOnly: true }).clear.hint).toBe(
+      'Nothing is pinned'
+    );
+
+    // Only a Simulated step has them.
+    expect(
+      ids({ render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' } })
+    ).not.toContain('clear-pins');
   });
 
   it('sets a 3D or Simulated step upright in its live view, never as a pose, and holds it, saying why, with none', () => {

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { SimulatedSave } from '../../diagram/capture/poseController';
+import type { DiagramPoseLiveView } from '../../diagram/capture/useDiagramLinkedPose';
+import { useDiagramSimulatedMenu } from '../../diagram/capture/useDiagramSimulatedMenu';
 import {
   useDiagramSimulatedPose,
   type DiagramSimulatedPose,
@@ -15,15 +17,18 @@ import { poseCreaseReferenceEdge } from '../../diagram/pictures/poseLineWeight';
 import { simulatedCaptureFrame } from '../../diagram/pictures/simulatedCaptureFrame';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
+import { STORAGE_KEYS } from '../../lib/storage';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { SimulatorToolRail } from '../../simulator/SimulatorToolRail';
+import { SimulatorToolWindow } from '../../simulator/SimulatorToolWindow';
+import { SimulatorToolsTrigger } from '../../simulator/SimulatorToolsTrigger';
 import { SimulatorViewport } from '../../simulator/SimulatorViewport';
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';
-import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { simulatorCanvasLabels } from '../../simulator/tools/actions';
 import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramCapture';
 import { useDiagramOutdatedShapeEvent } from '../../analytics';
 import { Button } from '../ui/Button';
+import { ContextMenu } from '../ui/ContextMenu';
 import { IconButton } from '../ui/IconButton';
 import { Slider } from '../ui/Slider';
 import { DiagramPoseResumeButton } from './DiagramPoseResumeButton';
@@ -48,12 +53,16 @@ const ignoreCanvas = () => {};
  * saying why, and the bar still shows the step another way. So does a step
  * whose positions another build meshed differently (`outdated`), with Fold
  * Again beside the line. While it runs it is registered (`registerLiveView`)
- * for the bar's Set Upright.
+ * for the bar's Set Upright, and with what its hands hold, for the bar's
+ * Clear Pins and Spring Back.
  *
  * While it runs, the simulator's tools are on its canvas (`pose.hand`):
- * Orbit, Pin and Pull on a small rail over the stage's left edge — not on a
- * phone — the pinned faces tinted, and the canvas saying what a drag does
- * with the tool in hand.
+ * Orbit, Pin and Pull on a small rail over the stage's left edge — on a
+ * phone, the Tools pill first on the bar instead (`toolbar`'s `tools`) — the
+ * pinned faces tinted, and the canvas saying what a drag does with the tool
+ * in hand. The tool's window takes the stage's bottom-right corner while it
+ * has something to say, in place of the hint there; and a right-click on the
+ * stage offers Simulate's rows (`useDiagramSimulatedMenu`).
  */
 export function DiagramPoseSimulatedView({
   stepId,
@@ -67,6 +76,7 @@ export function DiagramPoseSimulatedView({
   registerLiveView,
   fallback,
   toolbar,
+  windowContainer,
 }: {
   stepId: string;
   scope: DiagramCpScope;
@@ -79,9 +89,16 @@ export function DiagramPoseSimulatedView({
   onSave: (save: SimulatedSave) => Promise<void>;
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
-  registerLiveView?: (view: SimulatorViewHandle) => () => void;
+  registerLiveView?: (view: DiagramPoseLiveView) => () => void;
   fallback: ReactNode;
-  toolbar: (transport: ReactNode) => ReactNode;
+  /** The detail's Pose bar, given the transport and, on a phone, the Tools pill to lead it. */
+  toolbar: (transport: ReactNode, tools: ReactNode) => ReactNode;
+  /**
+   * The frame the stage and the Pose bar share, whose corner the tool window
+   * takes: anchored there, it steps over the bar where the two would meet,
+   * as a phone's bar does, wrapped over the stage's foot.
+   */
+  windowContainer: HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const pose = useDiagramSimulatedPose({ stepId, scope, known, render, onSave, wantsSave });
@@ -115,20 +132,28 @@ export function DiagramPoseSimulatedView({
   useDiagramOutdatedShapeEvent(pose.status === 'outdated');
   // Mounted while outdated too: the model is loaded, paused, for Fold Again.
   const live = pose.status === 'ready' || pose.status === 'loading' || pose.status === 'outdated';
-  // Set Upright takes the up the view shows: only once it shows one.
+  // Set Upright takes the up the view shows, and the hands act on its paper: only once it shows one.
   const ready = pose.status === 'ready';
   const { viewportRef, hand } = pose;
   const phone = useIsPhoneLayout();
   // What a drag does with Pin or Pull in hand, as Simulate says it; under Orbit, Pose's own words.
   const toolId = hand.tools.tool.id;
   const toolLabels = toolId === 'orbit' ? null : simulatorCanvasLabels(t, toolId);
+  const { pinnedCount: pinned, posed } = hand.tools.view;
+  const { verbs } = hand.tools;
   useEffect(
     () =>
       ready && registerLiveView
-        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
+        ? registerLiveView({
+            setUpright: () => viewportRef.current?.setUpright(),
+            hand: { pinned, posed, verbs },
+          })
         : undefined,
-    [ready, registerLiveView, viewportRef]
+    [ready, registerLiveView, viewportRef, pinned, posed, verbs]
   );
+  const menu = useDiagramSimulatedMenu(pose);
+  // While the tool has something to say its window takes the corner, in place of the orbit's hint.
+  const toolWindow = ready ? hand.actions.window : null;
   const note = useMemo(() => {
     switch (pose.status) {
       case 'no-gpu':
@@ -170,6 +195,8 @@ export function DiagramPoseSimulatedView({
           ghost={ghost}
           yaw={degrees.yaw}
           pitch={degrees.pitch}
+          hint={toolWindow ? null : undefined}
+          onContextMenu={menu.onContextMenu}
           rail={
             ready && !phone ? (
               <SimulatorToolRail
@@ -219,6 +246,22 @@ export function DiagramPoseSimulatedView({
           )}
         </DiagramPoseStage>
       )}
+      {/* Outside the stage: both are portaled, and a right-click in either would bubble to the stage's menu. */}
+      <SimulatorToolWindow
+        container={windowContainer}
+        model={toolWindow}
+        // The Diagram's window, as Annotate's is: its collapse, and clear of the Step pane's fields.
+        collapseKey={STORAGE_KEYS.diagramToolHintCollapsed}
+        inside
+      />
+      <ContextMenu
+        open={menu.controller.open}
+        x={menu.controller.x}
+        y={menu.controller.y}
+        items={menu.controller.items}
+        onOpenChange={menu.controller.onOpenChange}
+        onCloseAutoFocus={menu.controller.onCloseAutoFocus}
+      />
       {note && (
         <div className={styles.note}>
           <p className={styles.noteText} role="status">
@@ -231,7 +274,17 @@ export function DiagramPoseSimulatedView({
           )}
         </div>
       )}
-      {toolbar(<DiagramSimulatedTransport pose={pose} />)}
+      {toolbar(
+        <DiagramSimulatedTransport pose={pose} />,
+        // A phone has no rail: its tools are a pill, there from the start so nothing moves when they wake.
+        phone ? (
+          <SimulatorToolsTrigger
+            buttons={hand.actions.picker}
+            disabled={!hand.tools.enabled}
+            surface="diagram-pose"
+          />
+        ) : null
+      )}
     </>
   );
 }

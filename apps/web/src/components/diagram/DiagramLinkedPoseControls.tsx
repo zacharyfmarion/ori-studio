@@ -5,7 +5,9 @@ import {
   Axis3d,
   ChevronLeft,
   ChevronRight,
+  IterationCcw,
   Layers,
+  PinOff,
   RotateCcw,
   RotateCw,
   RotateCcwSquare,
@@ -39,6 +41,10 @@ const LINKED_POSE_ICONS: Partial<Record<DiagramLinkedPoseActionId, LucideIcon>> 
   // Fold's Rotate, whose rings it puts on the model (`FoldToolGlyph.tsx`): one icon for the one
   // concept. Rotate Right wears it too, but only on a flat step's bar, never beside this.
   'turn-model': RotateCw,
+  // The Pin tool's pin, let go (`simulatorToolIcons.ts`); Simulate says both verbs in words alone.
+  'clear-pins': PinOff,
+  // The paper springing back round to the fold: not Reset's arrow, nor Back to Flat's beside it.
+  'spring-back': IterationCcw,
   'spread-layers': Layers,
   reset: Undo2,
 };
@@ -66,16 +72,22 @@ const AFTER_LAYER_ORDER: ReadonlySet<DiagramLinkedPoseActionId> = new Set([
  *
  * Enlarged is not here: Annotate's Step pane turns it on (Zach's review of
  * #436, 2026-10-08).
+ *
+ * `tools` leads the bar: a Simulated step's Tools pill on a phone, where its
+ * tools have no rail (`SimulatorToolsTrigger`).
  */
 export function DiagramLinkedPoseControls({
   actions,
   layerOrder = null,
+  tools = null,
   keep,
   children,
 }: {
   actions: readonly DiagramLinkedPoseAction[];
   /** The way into the Layer order dialog (`buildDiagramPoseLayerOrderEntry`); null for none. */
   layerOrder?: DiagramStepLayerOrderEntry | null;
+  /** What picks the tool for the canvas, ahead of everything else; nothing when null. */
+  tools?: ReactNode;
   keep: (run: () => void) => void;
   children?: ReactNode;
 }) {
@@ -93,6 +105,7 @@ export function DiagramLinkedPoseControls({
   const edit = layerOrder && <LayerOrderEdit key="layer-order" entry={layerOrder} />;
   return (
     <>
+      {tools}
       {modes.length > 0 && (
         <SegmentedControl<DiagramShowAs>
           size="sm"

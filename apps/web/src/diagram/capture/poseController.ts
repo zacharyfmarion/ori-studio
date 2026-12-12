@@ -2,6 +2,7 @@ import type { ConnectedSpreadView } from '../../layer-spread/view';
 import {
   spreadTracking,
   trackDiagramPicturePosed,
+  type DiagramPictureHand,
   type DiagramPoseAction as TrackedPoseAction,
   type DiagramTurnedBy,
   type DiagramTurnModelInput,
@@ -104,6 +105,7 @@ import {
   trackStepLayerOrderAttention,
 } from './stepCaptureActions';
 import { beginStepSolutionStep, dropStepSolutionCursor } from './stepSolutionCursor';
+import { shapeHandOf } from './simulatedShape';
 import { sheetOrigin, stepOwnHold } from './stepHold';
 import {
   APPLY_LAYER_ORDER_LABEL,
@@ -227,7 +229,8 @@ const SPREAD_VERBS: ReadonlySet<LinkedPoseRequest['verb']> = new Set([
  * how (`turnedBy`). An orbit's camera that a turn of Turn Model's fed — its
  * rings, the Step pane's angles, or both (`turned`) — is that turn's,
  * `turn_model`, saying which (`implementation-plans/pose-floor-rotation.md`,
- * L14); one none fed is an `orbit`.
+ * L14); one none fed is an `orbit`. A Simulated picture says what the hands
+ * left on the shape it saved (`hand`), whichever verb saved it.
  */
 export function trackPose(
   verb: TrackedPoseVerb,
@@ -249,12 +252,14 @@ export function trackPose(
         : TRACKED[verb];
   const how = SPREAD_VERBS.has(verb) && spread ? spreadTracking(spread) : undefined;
   const side = verb === 'turn-over' || verb === 'paper-side' ? renderSide(render) : undefined;
+  const hand = renderHand(render);
   trackDiagramPicturePosed(action, captureKind(render), {
     ...(how ? { spread: how } : {}),
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
     ...(turnedBy && verb === 'rotate-to' ? { turnedBy } : {}),
     ...(turnInput ? { turnInput } : {}),
+    ...(hand ? { hand } : {}),
   });
 }
 
@@ -262,6 +267,13 @@ export function trackPose(
 function renderSide(render: DiagramCpRender): 'front' | 'back' | undefined {
   if (render.mode === 'crease-pattern') return creasePatternSide(render);
   return render.mode === 'simulated' || render.mode === 'defox' ? undefined : render.side;
+}
+
+/** What the hands left on a simulation's saved shape, a pose over pins; none for any other render. */
+function renderHand(render: DiagramCpRender): DiagramPictureHand | undefined {
+  if (render.mode !== 'simulated') return undefined;
+  const { pins, posed } = shapeHandOf(render.shape);
+  return posed ? 'posed' : pins > 0 ? 'pinned' : 'none';
 }
 
 /** The sliders a spread is dragged by: its amount, and an affine one's skew and axis (`layerSpreadControls.ts`). */
