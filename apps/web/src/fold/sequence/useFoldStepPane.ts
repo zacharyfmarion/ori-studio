@@ -9,7 +9,6 @@ import type {
 import type { NoticeAction } from '../../components/ui/Notice';
 import { isLockedStep } from '../document/foldSequenceDocument';
 import { foldCommand } from '../foldActions';
-import { foldPlacementNotice, type FoldPlacementNotice } from '../insert/foldInsertPlacement';
 import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery } from '../session/useFoldSession';
 import { foldActionsAt, foldCommandActionId } from './foldCommands';
@@ -27,25 +26,20 @@ function paneStatus(status: FoldEntryStatus): FoldStepStatus {
 export interface FoldStepPaneModel {
   step: FoldStepPaneStep | null;
   pending: FoldPendingFold | null;
-  placement: FoldPlacementNotice | null;
   fixes: NoticeAction[];
 }
 
 /**
  * The Step pane of the sequence on screen (plan D14): the step at the cursor
  * in the words the strip uses, the engine's summary of it — its layers, its
- * crease counts and what it changed — the step a tool is folding, where a
- * step folded here would go — in before the next step, or nowhere, and why
- * (`implementation-plans/fold-insert-step.md`, D8) — and a broken step's way
- * out (its Delete, as the catalog words it).
+ * crease counts and what it changed — the step a tool is folding, and a
+ * broken step's way out (its Delete, as the catalog words it). Where a step
+ * folded here goes is the strip's and the tool window's to say
+ * (`implementation-plans/fold-insert-step.md`, D9).
  */
 export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
   const { t } = useTranslation();
   const { document, entries, frames, words, cursor, pending, readOnly } = view;
-  // Where a step made here would go: what the pane says with no step being folded.
-  const { here } = view.insert;
-  // How many steps an insert here folds again: the number the commit counts to while they refold.
-  const refolds = view.insert.total;
   const entry = entries[cursor];
   const summarised = useFoldStateQuery(
     entry?.id ? entry.session.state : null,
@@ -95,14 +89,6 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     return {
       step,
       pending: pendingFold,
-      placement: foldPlacementNotice({
-        entries,
-        cursor,
-        pending: pending ? pending.placement : undefined,
-        ...(pending ? { op: pending.op } : {}),
-        here,
-        refolds,
-      }),
       fixes:
         entry?.status === 'broken' && remove && !remove.disabled
           ? [
@@ -127,7 +113,5 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     pending,
     pendingSummary,
     readOnly,
-    here,
-    refolds,
   ]);
 }

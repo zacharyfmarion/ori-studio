@@ -1,9 +1,6 @@
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { foldCapWords, type FoldCap } from '../../fold/foldCaps';
 import type { FoldStartSide } from '../../fold/document/foldSequenceDocument';
-import type { FoldPlacementNotice } from '../../fold/insert/foldInsertPlacement';
-import { foldPlacementSentence } from '../../fold/sequence/foldSequenceWords';
 import { foldStepSentence, type FoldSentenceStep } from '../../fold/stepSentence';
 import {
   cpOriginLabel,
@@ -108,7 +105,6 @@ export function FoldStepPane({
   step,
   pending = null,
   startSide,
-  placement = null,
   fixes = [],
   spread = null,
 }: {
@@ -116,11 +112,6 @@ export function FoldStepPane({
   step: FoldStepPaneStep | null;
   pending?: FoldPendingFold | null;
   startSide: FoldStartSide;
-  /**
-   * Set when the cursor is not at the active path's tip: where a step folded
-   * here goes — in before the next step — or why it cannot be made here.
-   */
-  placement?: FoldPlacementNotice | null;
   /** What a broken step's notice offers — its delete, from the action catalog. */
   fixes?: readonly NoticeAction[];
   /** How the step's folded picture spreads its layers (`useFoldStepSpread`); null for none to offer. */
@@ -128,12 +119,6 @@ export function FoldStepPane({
 }) {
   const { t } = useTranslation();
 
-  // A step that cannot be made here is a warning, as the tool window says it.
-  const placementNotice = placement && (
-    <Notice tone={placement.kind === 'blocked' ? 'warning' : 'info'}>
-      {foldPlacementSentence(t, placement)}
-    </Notice>
-  );
   const pendingSection = pending && <PendingFold pending={pending} />;
 
   if (!step) {
@@ -145,7 +130,6 @@ export function FoldStepPane({
         <p className={styles.sentence}>
           {t('panels:fold.step.sheetNote', 'Nothing is folded yet. Fold the sheet to make step 1.')}
         </p>
-        {placementNotice && <div className={styles.notices}>{placementNotice}</div>}
         {pendingSection}
       </div>
     );
@@ -176,7 +160,7 @@ export function FoldStepPane({
       </header>
       <p className={styles.sentence}>{foldStepSentence(t, words)}</p>
 
-      <StatusNotices step={step} fixes={fixes} placementNotice={placementNotice} />
+      <StatusNotices step={step} fixes={fixes} />
 
       <div className={styles.rows}>
         <FieldRow label={t('panels:fold.step.operation', 'Operation')} kind="static">
@@ -293,19 +277,8 @@ function SpreadSection({ spread }: { spread: FoldStepSpreadControls }) {
   );
 }
 
-/**
- * What stands in the way of reading or folding from the step, worst first,
- * then where a step folded from it would go.
- */
-function StatusNotices({
-  step,
-  fixes,
-  placementNotice,
-}: {
-  step: FoldStepPaneStep;
-  fixes: readonly NoticeAction[];
-  placementNotice: ReactNode;
-}) {
+/** What stands in the way of reading or folding from the step, worst first. */
+function StatusNotices({ step, fixes }: { step: FoldStepPaneStep; fixes: readonly NoticeAction[] }) {
   const { t } = useTranslation();
   const status = (() => {
     switch (step.status) {
@@ -359,12 +332,11 @@ function StatusNotices({
       )}
     </Notice>
   );
-  if (!status && !imported && !placementNotice) return null;
+  if (!status && !imported) return null;
   return (
     <div className={styles.notices}>
       {status}
       {imported}
-      {placementNotice}
     </div>
   );
 }

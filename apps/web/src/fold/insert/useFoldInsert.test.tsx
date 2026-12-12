@@ -116,7 +116,6 @@ describe('useFoldInsert', () => {
     // At the path's tip a step is appended: nothing blocked, nothing to fold again.
     expect(binding).toMatchObject({
       placement: { placement: 'append' },
-      here: { placement: 'append' },
       blocked: null,
       total: 0,
       busy: false,
@@ -128,7 +127,6 @@ describe('useFoldInsert', () => {
     await atFirstStep();
     // The valley in hand goes in before step 2, as a precrease does; steps 2 and 3 fold again on top of it.
     expect(binding?.placement).toEqual({ placement: 'insert' });
-    expect(binding?.here).toEqual({ placement: 'insert' });
     expect(binding?.blocked).toBeNull();
     expect(binding?.total).toBe(2);
     act(() => foldTools().selectTool('precrease'));

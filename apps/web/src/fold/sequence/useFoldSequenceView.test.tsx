@@ -166,7 +166,6 @@ describe('where the step being folded goes (Insert)', () => {
   it('goes in before the next step for any one step: never a new branch (D7, D8)', async () => {
     await atFirstStep();
     // One step after the step on screen to fold again.
-    expect(view?.insert.here).toEqual({ placement: 'insert' });
     expect(view?.insert.total).toBe(1);
 
     await preview(PRECREASE);
