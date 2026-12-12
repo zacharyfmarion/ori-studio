@@ -41,8 +41,11 @@ face, Layer order, Spread layers).
   to Previous step whenever another step opens: it is not saved.
 - Its list: Previous step first, then every other step that can give this
   one its view, in diagram order (Step 35, Step 36, Step 38…). Each entry
-  shows its step's thumbnail, as the step's card draws it. Thumbnails are
-  drawn only while the list is open.
+  shows its step's thumbnail, as the step's card draws it: the whole
+  picture, fitted to the box. Thumbnails are drawn only while the list is
+  open, and each only once its row comes near the list's view, as a card
+  waits for the steps grid's (`useNearView`): a list of 182 steps paints the
+  15 or so it shows, not all of them as it opens.
 - Previous step is held with its reason when that step cannot give its view
   ("Step 34 is flat", "This is the first step"). The dropdown then starts
   empty, "Choose a step", and Apply waits for a choice.
@@ -363,3 +366,11 @@ Binding and UI:
       clean, ESLint and Prettier clean on every changed file, i18n:check
       passed, the whole web suite green (21,054 tests); "diagram corpus: 0 of
       420 steps changed; 9 problems already broken before"
+- [x] QA round 1 (Zach, 2026-12-11): the list's thumbnails showed only the
+      top of a tall picture — the Select's thumbnail box grew its grid row
+      to the picture's height and clipped it — and every listed step painted
+      its picture as the list opened. The box's one cell is now the box, and
+      a thumbnail paints once its row nears the view. Headless Chromium on
+      the fox file's step 120 (182 entries): the first open 1.79 s → 0.42 s
+      (the longest frame 1.38 s → 0.11 s), pictures painted 182 → 15; on the
+      milk file every thumbnail is drawn whole (30 × 30, was 30 × 65)

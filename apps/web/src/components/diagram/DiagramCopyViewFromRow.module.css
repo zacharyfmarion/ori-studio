@@ -23,6 +23,13 @@
   text-overflow: ellipsis;
 }
 
+/* A listed step's well: the whole of the cell the list gives it, empty until its row is near the view. */
+.thumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* A listed step's picture, on the paper it is printed on, as its card's well shows it. */
 .picture {
   display: block;

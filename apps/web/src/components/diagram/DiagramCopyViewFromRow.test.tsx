@@ -231,6 +231,47 @@ describe('Copy view from', () => {
     expect(document.querySelector('img')).toBeNull();
   });
 
+  it('paints a listed step’s picture only once its row comes near the view', async () => {
+    // Every row's well watched, as a browser watches it; none near the view until a test says so.
+    const watched: { target: Element; seen: IntersectionObserverCallback }[] = [];
+    class Watcher {
+      constructor(private readonly seen: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        watched.push({ target, seen: this.seen });
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal('IntersectionObserver', Watcher);
+    try {
+      steps();
+      show('b');
+      await open();
+      expect(options()).toHaveLength(3);
+      expect(watched).toHaveLength(3);
+      expect(document.querySelector('[role="listbox"] img')).toBeNull();
+      expect(pictures.useStepPictureUrl).not.toHaveBeenCalled();
+
+      const row = (label: string) =>
+        watched.find(({ target }) => target.closest('[role="option"]')?.textContent === label)!;
+      const near = row('Step 3');
+      await act(async () =>
+        near.seen(
+          [{ target: near.target, isIntersecting: true } as IntersectionObserverEntry],
+          {} as IntersectionObserver
+        )
+      );
+      expect(
+        options().map((option) => option.querySelector('img')?.getAttribute('src') ?? null)
+      ).toEqual([null, null, 'blob:c']);
+      // Only the row near the view painted: the others never asked for a picture.
+      expect(new Set(pictures.useStepPictureUrl.mock.calls.map(([painted]) => painted.id))).toEqual(
+        new Set(['c'])
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('gives the step the chosen step’s view on Apply, and counts it', async () => {
     steps();
     show('b');
