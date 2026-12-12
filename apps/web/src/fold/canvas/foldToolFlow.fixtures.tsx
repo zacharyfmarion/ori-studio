@@ -46,6 +46,11 @@ import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
 import { useFoldPlacedTools, type FoldPlacedTools } from './placed/useFoldPlacedTools';
 import { useFoldPlacedOverlays } from './placed/useFoldPlacedOverlays';
 import { useFoldSquashMarks, type FoldSquashMarks } from './vertex/useFoldSquashMarks';
+import type { FoldCanvasInks } from './useFoldCanvasInks';
+import {
+  useFoldCreaseCollapseMarks,
+  type FoldCreaseCollapseMarks,
+} from '../creaseCollapse/useFoldCreaseCollapseMarks';
 
 const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -195,6 +200,10 @@ export interface FoldFlowPlacedSeen extends FoldFlowSeen {
   placed: FoldPlacedTools;
   squash: FoldSquashMarks;
   located: ReturnType<typeof useFoldPlacedOverlays>['located'];
+  /** The tool's fills on the 3D picture's mesh: none without inks. */
+  faceFills: ReturnType<typeof useFoldPlacedOverlays>['faceFills'];
+  /** Collapse's marks, as the canvas draws them on both panes. */
+  collapseMarks: FoldCreaseCollapseMarks;
   vertexGuides: ReturnType<typeof useFoldVertexGuides>;
 }
 
@@ -210,18 +219,24 @@ export type FoldFlowPlacedSeenRef = { current: FoldFlowPlacedSeen | null };
 /**
  * The Fold canvas's tool pipeline over a 3D state, as `FoldCanvas` mounts it:
  * the 3D state's picks (`useFoldPlacedTools`), the view the tools read from
- * them, and the panes hit-tested through them.
+ * them, the panes hit-tested through them, and what the tools draw on the
+ * picture — Collapse's marks and its paper held still among them. A flat view
+ * runs the same pipeline with no picks, so a tool can be taken up on a flat
+ * step and its 3D preview shown after, the tools' state kept between.
  */
 export function FoldFlowPlacedCanvas({
   session,
   tools,
   view,
   seenRef,
+  inks = null,
 }: {
   session: FoldSession;
   tools: FoldTools;
   view: FoldStateView;
   seenRef: FoldFlowPlacedSeenRef;
+  /** The canvas's inks, which the marks and the 3D picture's fills are drawn in; none drawn without. */
+  inks?: FoldCanvasInks | null;
 }) {
   const surface = useSurface(session);
   const state = useStore(tools.store);
@@ -236,14 +251,20 @@ export function FoldFlowPlacedCanvas({
     placed.picking
   );
   const squash = useFoldSquashMarks(surface, view.index, state, placed.picking);
-  const { located } = useFoldPlacedOverlays({
+  const collapseMarks = useFoldCreaseCollapseMarks(
+    preview.creaseCollapse,
+    view.scene ?? null,
+    inks
+  );
+  const { located, faceFills } = useFoldPlacedOverlays({
     placed: true,
     scene: view.placedScene ?? null,
     picks: placed.picks,
     preview,
     hoveredFlap: null,
     squashWalls: squash.placedWalls,
-    inks: null,
+    regions: collapseMarks.placedRegions,
+    inks,
   });
   const vertexGuides = useFoldVertexGuides(
     placed.toolView.index,
@@ -253,7 +274,16 @@ export function FoldFlowPlacedCanvas({
     placed.toolView.placedMap ?? null
   );
   useEffect(() => {
-    seenRef.current = { preview, verbs, placed, squash, located, vertexGuides };
+    seenRef.current = {
+      preview,
+      verbs,
+      placed,
+      squash,
+      located,
+      faceFills,
+      collapseMarks,
+      vertexGuides,
+    };
   });
   return null;
 }
