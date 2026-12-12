@@ -197,6 +197,29 @@ describe('linkStatus', () => {
     );
     expect(stepLinkStatus(regionScope, known, null, sheets)).toBe('unknown');
   });
+
+  // With "aux lines are facets" on, the aux line is built into the paper the
+  // step was posed on: moving it changes the mesh, so a shape that no longer
+  // fits is the pattern's doing, not another build's.
+  it('reads an aux line moved stale when the sheet’s aux lines are facets of the step’s mesh', () => {
+    const simulated: DiagramCpRender = { mode: 'simulated', foldPercent: 60, view: VIEW };
+    const source = linked(regionScope, cpDocument(), simulated);
+    const known = knownCreasesOf(source);
+    const meshed = source.drawnFingerprint;
+    expect(meshed).toBeDefined();
+    const movedAux = cpDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
+    expect(stepLinkStatus(regionScope, known, cpDocument(), sheets, meshed)).toBe('current');
+    expect(stepLinkStatus(regionScope, known, movedAux, sheets, meshed)).toBe('stale');
+    expect(stepLinkStatus(regionScope, known, edited(), sheets, meshed)).toBe('stale');
+    // A link saved before it kept its drawn lines can be read by its folds alone.
+    expect(stepLinkStatus(regionScope, known, movedAux, sheets, undefined)).toBe('current');
+    // Gone is gone, whatever its lines.
+    expect(
+      stepLinkStatus(regionScope, known, edited(), twoSquaresIndex({ left: false }), meshed)
+    ).toBe('missing');
+  });
 });
 
 // The whole pattern selected and dragged: no crease changed (Zach, 2026-10-03:
