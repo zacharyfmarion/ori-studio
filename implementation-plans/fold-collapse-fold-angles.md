@@ -1,0 +1,298 @@
+# Fold Collapse: fold angles
+
+## Goal
+
+Let a Collapse fold creases part way.
+
+- The Collapse tool window gets the Fold angle row that Fold's valley and
+  mountain already use. It holds the angle in hand, 180° by default.
+- A click sets a crease, existing or new, to the letter **and** the angle in
+  hand. So a crease's angle is set the same way its letter is set now.
+- A Collapse with any crease short of flat lands as a 3D state, the way Import
+  CP lands a pattern with angles.
+
+A 3D Collapse goes through Edit's 3D gate, as an import with angles does, and
+the gate refuses a vertex whose angles don't close. The foldability markers
+(`fold-collapse-foldability-markers.md`) then draw Edit's closure marker and
+sentence at that vertex, with no checking code of Collapse's own. This plan
+builds on the markers build (branch `claude/collapse-foldability-markers`) and
+starts after it lands.
+
+## Approach
+
+### What exists
+
+- **Fold angles in Fold.**
+  - The Fold angle row (`fold/tools/foldAngleWindow.ts`) is a `SliderRow` with
+    detents at 0/45/90/135/180 and an exact field.
+  - Valley and mountain ops store the angle in degrees (`FoldPlainOp.angle`).
+    Absent means 180. `canonicalFoldAngle` rounds to Edit's 1e-7°.
+  - The angle is one-shot: it resets after a commit and on Escape, "so a
+    forgotten angle never makes the next fold 3D".
+- **3D from a pattern (Import CP).** A pattern with angles goes through this
+  chain:
+  1. `ImportKind::Folded { letter, magnitude }`.
+  2. `Imported::Spatial`.
+  3. Edit's gate: closure at every vertex, loops, planes, paper crossing paper.
+  4. `ImportedSpatial::ordered(carried, deadline)`: a carried order; else the
+     empty order when no paper stacks; else Edit's search (10 s).
+  5. The order is stored as `orderJson` and replayed with no search.
+- **Collapse is flat end to end.**
+  - `folded(letter)` emits only Mountain and Valley.
+  - `ImportedPattern::new` refuses an open crease (`import_folds_in_3d`).
+  - The bridge's held Collapse (`Source::Collapse`, `Held.pattern`) is flat.
+  - Replay lands `Normalised::Flat`.
+  - The tool reads the preview through `flatSceneOf`, so on a 3D state it has
+    no pieces to pick.
+- **Edit's 3D check.** `dispatched_camv` sends any vertex with a crease short of
+  flat to its 3D pass.
+  - That pass checks closure to 1e-6° and reports Edit's closure errors (does
+    not close, with how far off; rigid; no angle closes).
+  - The web draws them with Edit's ✕ and says "The creases here do not close
+    up: X° off".
+- **Angle badges.** On Fold's crease-pattern pane, an instruction line that
+  carries `degrees` is already badged by Edit's badge layer, behind Edit's
+  labels switch (`foldCreaseAngleBadgeInputs`).
+- **3D picks.** Fold's picks on a 3D state read each plane as a flat scene
+  (`fold/canvas/placed/foldPlacedPicking.ts`). That is the input Collapse's
+  piece index takes today.
+
+### Assessment: wiring, no new architecture
+
+The angle itself is small. The work is landing a Collapse in 3D, and Import CP
+already has every piece of that. Collapse plugs into those pieces instead of
+building its own. Five seams are new:
+
+1. **The engine's Collapse holds an `Imported`**, flat or 3D, instead of an
+   `ImportedPattern`. `retime`, `add_marks` and the hold's pieces need 3D
+   versions.
+2. **The bridge's held Collapse and its replay** take the 3D branch that a 3D
+   `cp-jump` already has.
+3. **The tool picks on a flat picture today.** On a 3D preview it picks through
+   the 3D pane's plane-at-a-time index.
+4. **The markers build's check model takes the angle.** An open fold goes in as
+   Red1/Blue2 at its magnitude, and Edit routes its vertex to the 3D pass. This
+   is the "closure errors come naturally" part: the gate refuses, and the marks
+   go with its refusal, as the markers build does for flat refusals.
+5. **Edit's 3D gate trusts the vertices the Collapse doesn't touch** (D15). It
+   stops at the first flat-rule violation anywhere in the pattern, and the
+   markers build's Phase 0 found such violations from rounding noise on landed
+   designs.
+
+**Limit: typed angles rarely close a vertex.** Typed angles close only where the
+geometry allows round numbers:
+
+- a stack folded part way as one: Crease through all layers, every layer at the
+  same angle;
+- collinear creases;
+- a crease from edge to edge.
+
+A general vertex closes only at angles that come out of its own geometry,
+checked to 1e-6°, and nobody types those. Such a vertex keeps Edit's closure
+error until a solver sets the rest of it (Later).
+
+Edit's one-unknown hint ("Set this crease to … and this vertex closes") never
+appears either: a Collapse sets every crease, so no vertex has an unknown.
+
+### Decisions
+
+| # | Decision | Why |
+| --- | --- | --- |
+| D1 | The angle in hand uses Fold's own Fold angle row: the same `SliderRow`, label, detents, exact field and wording as a valley's. Its range is 1° to 180°, as for a fold along a line, and it has no reach. | One concept, one control in the Fold window. A Collapse moves no single flap, so there is no reach to show. At 0° nothing folds; Auxiliary is the letter for that. |
+| D2 | Valley and Mountain take the angle. With Auxiliary in hand the row stays in place, disabled. | Changing the letter moves nothing. |
+| D3 | The angle goes back to 180° when the Collapse is committed or cleared, as a fold's angle does. | A forgotten angle never makes the next Collapse 3D. |
+| D4 | A click sets each piece it reaches to the letter and angle in hand. A piece already set to exactly those goes back to what the parent has. Anything else changes. | Today's letter rule, with the angle as part of what is in hand. A folded crease clicked with its own letter at 90° opens part way; at 180° it is unchanged, as today. |
+| D5 | Each `creases` and `newCreases` entry stores `angle` in degrees (Edit's 1e-7°), only when the crease is short of flat. `newMarks` never carry one. There is no `spatial` flag, no version bump and no key-registry change. | Absent means 180°, so every saved Collapse keeps its bytes and its fh1. The entries themselves show whether the Collapse is 3D; a cp-jump needs `spatial` only because its angles sit inside its pattern text. The registries check top-level keys only, and the entry readers learn `angle`. |
+| D6 | A 3D Collapse is stacked the way the same Collapse is folded flat. Its flat orders are offered in turn to the 3D gate as carried orders, and the first one accepted is used. Edit's search runs only when none is accepted, or when the Collapse does not fold flat at 180°, and it gets Import CP's budget. One order, as every 3D state has. | Opening a hinge shouldn't restack paper that didn't move. A preview reruns on every click, so it shouldn't search. The gate checks any carried order, and one that fails falls through to the next. All of this is Import CP's `ordered`. |
+| D7 | Hold still works on a 3D Collapse as on a flat one. The paper lit by the pin, and the most-paper default, are read from 3D poses. | The import already resolves the held point before the 3D split. Read flat, a crease opened part way leaves both its sides in one piece, which is wrong in 3D. |
+| D8 | The crease pattern pane picks as always. The folded pane shows a 3D preview in 3D, and clicks on it go through the 3D pane's plane index. A refused Collapse shows the flat parent with its markers, as today. | Fold's own 3D picks read each plane as a flat scene, which is what Collapse's piece index already takes. |
+| D9 | The check model takes an open fold as Red1/Blue2 at its magnitude; precreases stay out. As in the markers build (its D1, D2), Edit's marks never refuse on their own: Edit's 3D gate refuses (a vertex that doesn't close, one it can't evaluate, a cut, a loop that doesn't meet), and Edit's marks at the vertices the Collapse touches go with that refusal, each with Edit's marker and sentence. Edit's info verdicts never refuse. | One line in the model. The gate is Import CP's own, with Edit's 1e-6° closure bar. A fully set Collapse leaves Edit nothing to be unsure of; a test says so. |
+| D10 | Gate refusals that are not about one vertex (paper through paper, a loop of faces that doesn't meet) put Edit's ✕ at their points, with a sentence each. No layer order found is a sentence only. | Same as the markers plan's D4 for flat import refusals. |
+| D11 | Once landed in 3D, the window says "Folds in 3D." | There is one order, so nothing to count. |
+| D12 | The Collapse branch of `fold step added` gains `open_creases`, bucketed like `new_creases`. | Enough to tell whether angles get used. Refusals already carry their code. |
+| D13 | A Collapse still needs a flat parent. After a 3D Collapse, the next Collapse waits for flat paper. | A Collapse on a 3D parent needs its own design (`fold-tools-on-3d-steps.md`). |
+| D14 | This ships as its own draft PR, based on the markers branch (`claude/collapse-foldability-markers`) and retargeted to main when that merges. | #797 merged on 2026-12-11; the markers are the next thing in QA, and this is a feature of its own. |
+| D15 | For a Collapse, Edit's 3D gate leaves out the flat rules at vertices the Collapse doesn't touch (`CollapseDerived::touches`). The engine's own check passed those when the parent landed, and they hold only full folds, so no closure check applies there either. Everything else the gate asks (closure, cuts, loops, placement) runs as on import. Import CP keeps its gate as it is. | `admit` returns at the first flat violation in the whole pattern (`camv.flat.first()`). The markers build's Phase 0 found Check4 violations from rounding noise on 128 landed flat states (imported 22.5° designs), so without this a 3D Collapse on those models would be refused at a vertex it never touched. The gate is Ori Studio's own code (`folding3d`), not a port. |
+
+### Engine
+
+`crates/oristudio-fold`, `crates/oristudio-fold-wasm`.
+
+- **Entries** (`collapse.rs`).
+  - `CollapseCrease` and `CollapseNewCrease` gain `angle: Option<f64>` (serde
+    default, skipped when None).
+  - `CollapseCrease` also gains `deny_unknown_fields`, like its siblings, so an
+    engine that doesn't know a key refuses it instead of dropping it.
+  - An angle must be finite and strictly between 0 and 180, and never on an
+    Auxiliary entry. Anything else is `invalid_input`.
+- **Merging** (`canonical`). A crease's `What` becomes its letter and its
+  magnitude in units. Pieces at different angles never merge, and two
+  overlapping entries at different angles are named twice.
+- **Derive** (`derived_input`, `changed`, new creases). A letter with an angle
+  becomes `ImportKind::Folded { letter, magnitude }`. Without an angle it stays
+  Mountain or Valley, as today.
+- **Collapse's own check** (`check_vertices`) skips any vertex with a crease
+  short of flat, since flat rules don't apply there. Edit's gate checks those
+  vertices on import, so replay is still fully checked.
+- **Landing** (`Collapsing`).
+  - It holds Import CP's `Imported`: flat as today, or 3D. A 3D one also holds
+    its flat twin, the same input read with every angle at 180°, when that
+    twin folds flat.
+  - `retime` and `add_marks` gain 3D versions on `ImportedSpatial`. They touch
+    only `made_at` and the marks, never geometry.
+  - `replay` dispatches on flat or 3D.
+- **Order** (D6). `ImportedSpatial::ordered` is called with the twin's
+  completions as `Fold3dGivenOrder`s. A flat state's `orderJson` is already
+  that witness form: sheet points plus FOLD `faceOrders`.
+- **Hold** (D7, `import/hold.rs`).
+  - Pieces of a 3D Collapse are grouped by 3D pose, by the same rule
+    (`SAME_MOTION`).
+  - The most-paper default needs the 3D placement, so a 3D Collapse with no pin
+    first finds the point from the admitted placement, then reads the import
+    holding that point.
+- **Bridge** (`io/imports.rs`, `io/collapse.rs`, `bridge.rs`, `resolve.rs`).
+  - `open_collapse` lands a 3D Collapse the way `open_carrying` lands a 3D
+    import (`hold_spatial`, with `FoldCollapseOpened.spatial` set). Its source
+    stays `Source::Collapse`.
+  - `collapse_op` writes the 3D order (`spatial_order_json`).
+  - A stored Collapse with an angle replays the way a 3D `cp-jump` does, through
+    `land_after`'s 3D branch.
+  - Layer opening, rehold, Adjust order and Repeat stay refused on a Collapse.
+- **Check model** (`kernel.rs`, from the markers build). An open fold goes in as
+  Red1/Blue2 at its `FoldMagnitude` (`checked_color` is the one place that
+  decides what enters). Everything else stays as the markers build has it: the
+  marks are kept at the vertices the Collapse touches, and `touches` already
+  counts a change of magnitude alone.
+- **Gate** (D15, `oristudio-cp/src/folding3d/admit.rs`). An option on
+  `admit_with` that skips the flat rules at the points a caller trusts. Only
+  Collapse's 3D landing passes it; Import CP's call is unchanged.
+
+### Web
+
+- **Document** (`foldSequenceDocument.ts`, `foldSequenceFile.ts`).
+  - `angle?` goes on the Collapse's crease and new-crease entries.
+  - The readers accept `angle` only when `canonicalFoldAngle` keeps it and it is
+    short of flat. Otherwise the step locks, as for any key it can't read.
+  - The writer writes `angle` only when it is present.
+- **Engine calls** (`foldEngineIoCalls.ts`). Copy `angle`. The calls copy
+  request fields one by one, so any field not copied is dropped silently.
+- **Tool state** (`foldToolState.ts`). Add `collapseAngle` (default 180) and
+  `setCollapseAngle`. It goes into `foldToolInputKey`, and resets on commit and
+  when Escape clears the Collapse.
+- **Picks and lines** (`creaseCollapsePicks.ts`, `creaseCollapseStretches.ts`,
+  `creaseCollapseInput.ts`).
+  - Picks and new lines gain `angle?`.
+  - `setPiece` and `clickPiece` compare letter and angle (D4).
+  - Neighbours merge only at the same angle, and the request keys include the
+    angle.
+  - Where the paper shows its back, the letter flips as today; the angle never
+    does.
+- **Window** (`creaseCollapseToolWindow.ts`, `FoldCreaseCollapseControls.tsx`).
+  - The Fold angle row goes under "Set to". It is built by a small
+    `collapseAngleControl` beside `foldAngleControl`, which shares the format,
+    detents and wording but has no reach.
+  - The row is disabled with Auxiliary in hand and when read-only.
+  - Status "Folds in 3D.", plus the 3D refusal sentences.
+- **Crease pattern pane** (`useFoldCreaseCollapseMarks.ts`). Each set line short
+  of flat carries `degrees`, so Edit's badge layer badges it as it does a 3D
+  state's open folds.
+- **3D preview.**
+  - The path rule (`isAngledFoldOp`, or a sibling `foldShowsPlaced` asks) counts
+    a Collapse with an angle, so the pane turns 3D while the preview lands
+    rather than a beat after.
+  - `useFoldCreaseCollapseTool` builds its index from the creases of whatever is
+    shown, flat or 3D.
+- **Folded pane in 3D** (D8).
+  - Picks and hover go through `foldPlacedPicking.ts`: the plane's flat scene
+    feeds `collapsePieceIndex`.
+  - The piece under the pointer lights the way a located line does
+    (`foldPlacedLocatedLine`).
+  - The pin's lit paper uses the 3D pane's tool fills (`foldPlacedToolFills`).
+- **Refusals and markers** (`collapseProblem` in `useFoldCreaseCollapseTool.ts`,
+  and the markers hook).
+  - Edit's 3D findings get Edit's shapes and sentences.
+  - `import_not_foldable_3d` puts Edit's ✕ at its points.
+  - `import_3d_no_order` is a sentence.
+- **Analytics** (`events.ts`, `trackFold.ts`): `open_creases` (D12).
+- **Strings**: new ones in all 8 locales.
+
+### Later
+
+- **Solving angles.** Set one crease and let the rest of its vertex follow.
+  Edit solves one unknown at a vertex; a degree-4 vertex needs its other three
+  creases solved together.
+- **A Collapse on a 3D parent** (`fold-tools-on-3d-steps.md`).
+- **Choosing among 3D orders.** No 3D state offers a choice today.
+
+## Affected Areas
+
+- `crates/oristudio-fold/src/collapse.rs`, `import/mod.rs`, `import/spatial.rs`,
+  `import/hold.rs`, `kernel.rs`
+- `crates/oristudio-cp/src/folding3d/admit.rs` (D15)
+- `crates/oristudio-fold-wasm/src/io/{imports,collapse,wire,jump}.rs`,
+  `bridge.rs`, `resolve.rs`
+- `apps/web/src/fold/document/foldSequenceDocument.ts`, `foldSequenceFile.ts`,
+  digest tests
+- `apps/web/src/fold/engine/foldEngineIoCalls.ts`, `foldEngineIoWire.ts`
+- `apps/web/src/fold/tools/foldToolState.ts`, `foldAngleWindow.ts`
+- `apps/web/src/fold/creaseCollapse/*` (picks, stretches, input, window, tool
+  hook, marks hook, hold hook)
+- `apps/web/src/components/fold/creaseCollapse/FoldCreaseCollapseControls.tsx`
+- `apps/web/src/fold/canvas/placed/foldShownPlaced.ts`, `foldPlacedPicking.ts`
+  (read only), `foldPlacedOverlays.ts` (read only)
+- `apps/web/src/analytics/events.ts`, `trackFold.ts`
+- `apps/web/public/locales/*/tools.json`
+
+## Checklist
+
+Phase 1: engine
+- [ ] Entries: `angle`, `deny_unknown_fields`, validation
+- [ ] Merge by letter and angle; overlapping entries at different angles are named twice
+- [ ] Derive `ImportKind::Folded`; Collapse's own check skips 3D vertices
+- [ ] `Collapsing` holds `Imported` plus the flat twin; 3D `retime`, `add_marks`, `replay`
+- [ ] Order carried from the twin, else Edit's search (D6)
+- [ ] Hold: pieces and most paper by 3D pose (D7)
+- [ ] Bridge: open, op and replay of a 3D Collapse
+- [ ] Check model: open folds at their magnitude
+- [ ] Gate: flat rules left out at vertices the Collapse doesn't touch (D15); Import CP's gate unchanged
+- [ ] Tests:
+  - a 3D Collapse on a parent with a vertex nudged off exact elsewhere (the
+    markers build's test vertex) lands, and an import of the same pattern is
+    still refused;
+  - a book fold's crease set to 90° lands 3D and replays identically;
+  - Crease through all layers at 90° across a folded edge lands 3D;
+  - the top layer alone at 90° across a folded edge is refused with a closure
+    finding at that vertex;
+  - a Collapse with no angle keeps its bytes and its state;
+  - an angle on Auxiliary, or ≤ 0, or ≥ 180, is refused;
+  - a carried order the gate refuses falls through to the search;
+  - the pinned face keeps its place, and a crease opened to 90° divides the
+    pieces;
+  - Edit's `CheckCamv` on the same segments gives the same diagnostics;
+  - no info verdict comes from a fully set Collapse
+
+Phase 2: web, on the crease pattern pane
+- [ ] Document read/write and digest: an old Collapse's fh1 is unchanged
+- [ ] Engine calls copy `angle`
+- [ ] Tool state: the angle in hand, reset on commit and clear
+- [ ] Picks and lines carry the angle (D4)
+- [ ] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
+- [ ] Badges on the crease pattern pane; path rule; index from a 3D preview
+- [ ] Markers for Edit's 3D findings and the gate's points
+- [ ] Analytics `open_creases`; strings in 8 locales
+
+Phase 3: the folded pane in 3D
+- [ ] Picks and hover through the plane index (D8)
+- [ ] The pin's lit paper on a 3D preview
+
+Validation
+- [ ] `cargo fmt --check`, clippy, and `cargo test -p oristudio-fold` and `-p oristudio-fold-wasm`, each run alone
+- [ ] `npm --workspace @treemaker/web run build:oristudio-fold-wasm`; `creaseCollapse.wasm.test.ts`
+- [ ] vitest (creaseCollapse, document, digest, window), tsc, eslint, prettier, `i18n:check`
+- [ ] Replay every landed Collapse on this Mac (the replay797 harness): identical before and after
+- [ ] Browser, light and dark:
+  - a hinge at 90°: lands 3D, the held face stays on the table, badges show;
+  - a vertex that doesn't close: ✕ and sentence on both panes;
+  - commit, then reload: it replays;
+  - Undo works;
+  - Escape resets the angle
