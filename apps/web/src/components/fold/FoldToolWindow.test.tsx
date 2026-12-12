@@ -1167,6 +1167,7 @@ describe('FoldToolWindow', () => {
             creases: 2,
             starting: false,
             problem: null,
+            findings: [],
             refusedLine: null,
             orders: over.status === 'landed' ? 1 : null,
             ...over,
@@ -1196,6 +1197,48 @@ describe('FoldToolWindow', () => {
     expect(fold()!.textContent).toContain('Pick the face that stays put');
     act(() => pin().click());
     expect(calls.creaseCollapse.setPinning).toHaveBeenLastCalledWith(false);
+  });
+
+  it('sets the shapes Collapse marks the vertices with ahead of the words that count them', () => {
+    const finding = (id: string, rule: string, violation_color: string) => ({
+      id,
+      kind: 'CheckCamv',
+      severity: 'error',
+      point: { x: 0.5, y: 0.5 },
+      rule,
+      violation_color,
+    });
+    render({
+      tool: 'collapse',
+      creaseCollapse: {
+        mode: 'existing',
+        to: 'valley',
+        throughAll: false,
+        creases: 2,
+        starting: false,
+        status: 'refused',
+        problem: 'vertex',
+        findings: [
+          finding('CheckCamv-1', 'NumberOfFolds', 'NotEnoughValley'),
+          finding('CheckCamv-2', 'Maekawa', 'Equal'),
+        ],
+        refusedLine: null,
+        orders: null,
+        pinning: false,
+      },
+    });
+    // Edit's glyphs, named by Edit's legend, read ahead of the words.
+    const status = byRole(fold()!, 'status', /marked points/);
+    expect(accessibleName(status)).toBe(
+      'Incorrect (odd) number of folds Incorrect fold types The creases at the 2 marked points can’t fold flat with these letters.'
+    );
+    // In the tones the panes mark them in.
+    const glyphs = allByRole(status, 'img');
+    expect(glyphs.map((glyph) => accessibleName(glyph))).toEqual([
+      'Incorrect (odd) number of folds',
+      'Incorrect fold types',
+    ]);
+    expect(glyphs.map((glyph) => glyph.getAttribute('data-tone'))).toEqual(['valley', 'neutral']);
   });
 
   it('says it is finding the layers until the section arrives', () => {

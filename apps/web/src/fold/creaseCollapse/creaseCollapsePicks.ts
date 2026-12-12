@@ -89,6 +89,21 @@ export function pickOf(
   return picks.find((pick) => picksPiece(pick, piece)) ?? null;
 }
 
+/**
+ * The stretches that fold once the Collapse folds: every piece by the letter
+ * a pick sets it to, or else by what it is — a fold left as it is, a new line
+ * by the letter it is drawn with. A flat crease, a crease mark and an
+ * Auxiliary line fold nothing.
+ */
+export function collapseFolds(
+  pieces: readonly FoldCollapsePiece[],
+  picks: readonly FoldCollapsePick[]
+): FoldCollapseStretch[] {
+  return pieces.flatMap((piece) =>
+    (pickOf(picks, piece)?.to ?? piece.now) === 'open' ? [] : [stretchOf(piece)]
+  );
+}
+
 /** The pieces a pick covers, by index: what the folded pane draws it through. */
 export function piecesOfPick(
   pieces: readonly Pick<FoldCollapsePiece, 'sheet'>[],

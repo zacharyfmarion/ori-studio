@@ -1,12 +1,9 @@
 import type { Point } from '../../lib/geometry';
-import type {
-  OristudioCpDiagnosticEntry,
-  OristudioCpLineSegment,
-} from '../../engine/oristudioCpTypes';
+import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
 import { readCssVarColor } from '../renderer/cssColor';
 import { MARKER_SHAPE } from '../renderer/types';
 import type { MarkerGeometry, Rgba, WedgeGeometry } from '../renderer/types';
-import { cpDiagnosticClass } from './severity';
+import { cpDiagnosticClass, type CpDiagnosticFinding } from './severity';
 
 /**
  * Pure builders that turn CAMV / check-fix diagnostic entries into the WebGL surface's
@@ -97,7 +94,7 @@ function isQuietMarker(shape: CpDiagnosticMarkerShape): boolean {
 const CP_DIAGNOSTIC_BLB_VIOLATING_ALPHA = 0.48;
 const CP_DIAGNOSTIC_BLB_QUIET_ALPHA = 0.16;
 
-export function diagnosticEntryPoints(entry: OristudioCpDiagnosticEntry): Point[] {
+export function diagnosticEntryPoints(entry: CpDiagnosticFinding): Point[] {
   const points: Point[] = [];
   if (entry.point) points.push(entry.point);
   for (const segment of entry.segments ?? []) {
@@ -124,18 +121,16 @@ export function boundsFromPoints(points: Point[]): CpDiagnosticBounds | null {
   };
 }
 
-export function diagnosticEntryBounds(
-  entry: OristudioCpDiagnosticEntry
-): CpDiagnosticBounds | null {
+export function diagnosticEntryBounds(entry: CpDiagnosticFinding): CpDiagnosticBounds | null {
   return boundsFromPoints(diagnosticEntryPoints(entry));
 }
 
-function isUndecidedOrUnexamined(entry: OristudioCpDiagnosticEntry): boolean {
+function isUndecidedOrUnexamined(entry: CpDiagnosticFinding): boolean {
   const kind = cpDiagnosticClass(entry);
   return kind === 'undecided' || kind === 'unexamined';
 }
 
-function isFlatFoldabilityDiagnostic(entry: OristudioCpDiagnosticEntry): boolean {
+function isFlatFoldabilityDiagnostic(entry: CpDiagnosticFinding): boolean {
   return (
     entry.kind === 'Check4' ||
     entry.kind === 'CheckCamv' ||
@@ -146,7 +141,7 @@ function isFlatFoldabilityDiagnostic(entry: OristudioCpDiagnosticEntry): boolean
   );
 }
 
-export function cpDiagnosticMarkerTone(entry: OristudioCpDiagnosticEntry): CpDiagnosticMarkerTone {
+export function cpDiagnosticMarkerTone(entry: CpDiagnosticFinding): CpDiagnosticMarkerTone {
   // Ahead of the colour table, because these entries carry no violation colour
   // and the table's default arm is `danger`. An undecided vertex drawn in the
   // error colour would be the plan's bug inverted: silence read as success, and
@@ -167,9 +162,7 @@ export function cpDiagnosticMarkerTone(entry: OristudioCpDiagnosticEntry): CpDia
   }
 }
 
-export function cpDiagnosticMarkerStyle(
-  entry: OristudioCpDiagnosticEntry
-): CpDiagnosticMarkerStyle {
+export function cpDiagnosticMarkerStyle(entry: CpDiagnosticFinding): CpDiagnosticMarkerStyle {
   // The paper passing through itself is its own failure, distinct from the
   // vertex not closing — the angles agree, the result is just not reachable.
   if (entry.rule === 'SelfIntersection') {
@@ -231,7 +224,7 @@ function withAlpha(color: Rgba, alpha: number): Rgba {
 
 /** The angular sectors around a big-little-big vertex (or a segment fallback). */
 export function cpBlbSectors(
-  entry: OristudioCpDiagnosticEntry
+  entry: CpDiagnosticFinding
 ): { segment: OristudioCpLineSegment; violating: boolean }[] {
   return entry.big_little_big && entry.big_little_big.length > 0
     ? entry.big_little_big
@@ -239,7 +232,7 @@ export function cpBlbSectors(
 }
 
 /** True when an BLB entry has enough sectors to draw wedges (else it falls back to a marker). */
-export function cpHasBlbWedges(entry: OristudioCpDiagnosticEntry): boolean {
+export function cpHasBlbWedges(entry: CpDiagnosticFinding): boolean {
   return (
     cpDiagnosticMarkerStyle(entry).shape === 'big-little-big' && cpBlbSectors(entry).length >= 2
   );
@@ -247,7 +240,7 @@ export function cpHasBlbWedges(entry: OristudioCpDiagnosticEntry): boolean {
 
 /** Build screen-space marker geometry for the diagnostic entries. */
 export function buildCpDiagnosticMarkers(
-  entries: readonly OristudioCpDiagnosticEntry[],
+  entries: readonly CpDiagnosticFinding[],
   toneColors: Record<CpDiagnosticMarkerTone, Rgba>
 ): MarkerGeometry {
   const markers: { center: Point; shape: number; sizePx: number; fill: Rgba; stroke: Rgba }[] = [];
@@ -315,7 +308,7 @@ export function buildCpDiagnosticMarkers(
  * markerScalePx so the wedges track the other diagnostic markers as the camera zooms.
  */
 export function buildCpDiagnosticWedges(
-  entries: readonly OristudioCpDiagnosticEntry[],
+  entries: readonly CpDiagnosticFinding[],
   toneColors: Record<CpDiagnosticMarkerTone, Rgba>
 ): WedgeGeometry {
   const wedges: { center: Point; dir0: Point; dir1: Point; color: Rgba }[] = [];

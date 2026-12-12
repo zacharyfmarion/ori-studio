@@ -364,6 +364,8 @@
       "newTip": "New crease",
       "noOrder": "No layer order fits these letters.",
       "notFlat": "The creases at the marked point can’t fold flat with these letters.",
+      "notFlatAt_one": "The creases at the marked point can’t fold flat with these letters.",
+      "notFlatAt_other": "The creases at the {{count}} marked points can’t fold flat with these letters.",
       "notFlatTitle": "These creases don’t fold flat",
       "onLine": "A new crease this Collapse adds runs along a crease or the paper’s edge.",
       "onLineTitle": "A new crease runs along a line",

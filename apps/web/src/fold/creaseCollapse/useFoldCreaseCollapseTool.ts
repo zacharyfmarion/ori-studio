@@ -5,7 +5,11 @@ import type { Point } from '../../lib/geometry';
 import type { FoldHit, FoldHitRadii, FoldPaneId } from '../canvas/foldPicking';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import type { FoldCollapseOp, FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldCollapseOpened } from '../engine/foldEngineIoWire';
+import type {
+  FoldCollapseFinding,
+  FoldCollapseOpened,
+  FoldCollapseVertexRule,
+} from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldEngineRefused, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldOrderResolution } from '../orders/useFoldOrderResolution';
 import { foldStepInputKey } from '../session/foldSessionEngine';
@@ -22,6 +26,7 @@ import {
 import { collapseClicked, collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
 import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import {
+  collapseFolds,
   collapsePicksKey,
   collapseStretches,
   picksOn,
@@ -33,6 +38,7 @@ import {
   collapseNewLinesKey,
   collapseNewLists,
   type FoldCollapseNewLine,
+  type FoldCollapseStretch,
 } from './creaseCollapseStretches';
 import type {
   FoldCreaseCollapseProblem,
@@ -43,8 +49,9 @@ import type {
 /** How long the tool waits after a click before it asks the engine: a run of clicks asks once, for the last. */
 export const CREASE_COLLAPSE_DELAY_MS = 120;
 
-/** No refusal, no marks: one array, so the marks drawn from it stay the same between renders. */
+/** No refusal, no marks: one array each, so the marks drawn from them stay the same between renders. */
 const NO_POINTS: readonly SheetPoint[] = [];
+const NO_FINDINGS: readonly FoldCollapseFinding[] = [];
 
 /** Collapse while it is in hand: its window, what the canvas previews and draws, and its clicks. */
 export interface FoldCreaseCollapseTool {
@@ -70,7 +77,12 @@ export interface FoldCreaseCollapseTool {
   start: FoldCollapseStart | null;
   /** The pieces of the step on screen and the lines drawn, indexed on both panes through the scene shown. Null until both scenes are in. */
   index: FoldCollapsePieceIndex | null;
-  /** Where a refusal says the creases do not fold, in sheet coordinates. */
+  /**
+   * The vertices a refusal marks, as Edit's foldability check marks them
+   * (`collapseProblem`): its points and segments in sheet coordinates.
+   */
+  findings: readonly FoldCollapseFinding[];
+  /** The points a refusal names that no finding marks, in sheet coordinates: a dot each. */
   marked: readonly SheetPoint[];
   /**
    * What the Collapse holds still, read on the scene shown
@@ -111,25 +123,68 @@ export function collapseChoice(components: readonly { orders: number }[], index:
   return choice;
 }
 
+/** Why the creases set do not fold, and where the panes mark it. */
+export interface FoldCreaseCollapseRefused {
+  problem: FoldCreaseCollapseProblem;
+  /**
+   * The vertices it marks, as Edit's foldability check marks them: Edit's own
+   * entries, or a refusal Edit's check does not cover read as one (plan D4).
+   */
+  findings: FoldCollapseFinding[];
+  /** The sheet points it names that no finding marks: a dot each. */
+  points: SheetPoint[];
+}
+
+/** The shape core's own vertex refusal draws, as Edit names the rule (plan D4). */
+const RULE_OF: Readonly<Record<FoldCollapseVertexRule, string>> = {
+  ends: 'NumberOfFolds',
+  maekawa: 'Maekawa',
+  kawasaki: 'Angles',
+};
+
+/**
+ * How many folds leave `at`, as Edit counts a vertex's: one for a fold that
+ * ends there, two for one running through it.
+ */
+function foldsMeeting(folds: readonly FoldCollapseStretch[], [x, y]: SheetPoint): number {
+  let count = 0;
+  for (const { a, b } of folds) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy);
+    if (length <= MIN_FEATURE) continue;
+    if (Math.abs((x - a[0]) * dy - (y - a[1]) * dx) / length > MIN_FEATURE) continue;
+    const along = ((x - a[0]) * dx + (y - a[1]) * dy) / length;
+    if (along < -MIN_FEATURE || along > length + MIN_FEATURE) continue;
+    count += along <= MIN_FEATURE || along >= length - MIN_FEATURE ? 1 : 2;
+  }
+  return count;
+}
+
 /**
  * Why a refusal says the creases do not fold, as the window words it, and
- * the sheet points it names. A crease ending inside the paper is a new one's
- * when the point is an end of a new crease (`newEnds`, the folded new lines'
- * ends as the request merged them).
+ * what the panes mark: the vertices as Edit's foldability check marks them
+ * (`implementation-plans/fold-collapse-foldability-markers.md`), and a dot
+ * at each point a refusal names that no vertex marks.
+ *
+ * Where every vertex marked is a fold ending alone — one fold there, of
+ * `folds`, the stretches that fold once the Collapse does — the window says
+ * a crease ends inside the paper: a new one's when each is an end of a new
+ * crease (`newEnds`, the folded new lines' ends as the request merged them).
+ * A fold ending on another (a T) is a vertex like any other.
  */
 export function collapseProblem(
   refused: FoldEngineRefused,
-  newEnds: readonly SheetPoint[] = []
-): {
-  problem: FoldCreaseCollapseProblem;
-  points: SheetPoint[];
-} {
+  newEnds: readonly SheetPoint[] = [],
+  folds: readonly FoldCollapseStretch[] = []
+): FoldCreaseCollapseRefused {
   const body = refused.refusal as {
     code: string;
     rule?: unknown;
     list?: unknown;
     point?: unknown;
     points?: unknown;
+    findings?: unknown;
   };
   const point = (value: unknown): SheetPoint | null =>
     Array.isArray(value) &&
@@ -142,26 +197,55 @@ export function collapseProblem(
     point(body.point),
     ...(Array.isArray(body.points) ? body.points.map(point) : []),
   ].filter((p): p is SheetPoint => p !== null);
+  const onNew = ([x, y]: SheetPoint) =>
+    newEnds.some((end) => Math.hypot(end[0] - x, end[1] - y) <= MIN_FEATURE);
+  // A refusal Edit's check does not cover, marked as a vertex Edit knows only by its rule, if any: else its ✕.
+  const marked = (rule: string | undefined): FoldCollapseFinding[] =>
+    points.map(([x, y], k) => ({
+      id: `${body.code}-${k + 1}`,
+      kind: body.code,
+      severity: 'error',
+      point: { x, y },
+      ...(rule ? { rule } : {}),
+    }));
   switch (body.code) {
+    case 'collapse_not_flat_at_vertices': {
+      const findings = Array.isArray(body.findings)
+        ? body.findings.filter(
+            (finding): finding is FoldCollapseFinding =>
+              typeof finding === 'object' && finding !== null && 'kind' in finding
+          )
+        : [];
+      const ends = findings.flatMap(({ rule, point: at }): SheetPoint[] =>
+        rule === 'NumberOfFolds' && at ? [[at.x, at.y]] : []
+      );
+      const alone =
+        ends.length > 0 &&
+        ends.length === findings.length &&
+        ends.every((at) => foldsMeeting(folds, at) === 1);
+      const problem = !alone ? 'vertex' : ends.every(onNew) ? 'new-ends' : 'ends';
+      return { problem, findings, points: [] };
+    }
     case 'collapse_not_flat_at_vertex': {
-      if (body.rule !== 'ends') return { problem: 'vertex', points };
+      const rule = typeof body.rule === 'string' ? body.rule : '';
+      const findings = marked(RULE_OF[rule as FoldCollapseVertexRule]);
+      if (rule !== 'ends') return { problem: 'vertex', findings, points: [] };
       const at = points[0];
-      const onNew =
-        at !== undefined &&
-        newEnds.some((end) => Math.hypot(end[0] - at[0], end[1] - at[1]) <= MIN_FEATURE);
-      return { problem: onNew ? 'new-ends' : 'ends', points };
+      return { problem: at && onNew(at) ? 'new-ends' : 'ends', findings, points: [] };
     }
     case 'import_not_flat_foldable':
-      return { problem: 'vertex', points };
+      return { problem: 'vertex', findings: marked(undefined), points: [] };
+    case 'import_ambiguous_overlap':
+      return { problem: 'other', findings: marked(undefined), points: [] };
     case 'import_no_order':
-      return { problem: 'order', points };
+      return { problem: 'order', findings: [], points };
     // Neither is ever asked for by the tool, whose lines merge and re-letter one another.
     case 'collapse_new_line_on_line':
-      return { problem: 'on-line', points };
+      return { problem: 'on-line', findings: [], points };
     case 'collapse_crease_twice':
-      return { problem: body.list === 'creases' ? 'other' : 'twice', points };
+      return { problem: body.list === 'creases' ? 'other' : 'twice', findings: [], points };
     default:
-      return { problem: 'other', points };
+      return { problem: 'other', findings: [], points };
   }
 }
 
@@ -289,16 +373,17 @@ export function useFoldCreaseCollapseTool(
   // Let the last one go when the tool is put down, or the canvas goes.
   useEffect(() => () => release(held.current), [release]);
   const answer = opened && opened.key === key ? opened : null;
-  // Read once per answer: the canvas's marks are memoised on its points, and the folded pane's picture on those.
+  // Read once per answer: the canvas's marks are memoised on its findings and points, and the folded pane's picture on those.
   const refused = useMemo(
     () =>
       answer?.status === 'refused'
         ? collapseProblem(
             answer.refused,
-            named.newCreases.flatMap((crease) => [crease.a, crease.b])
+            named.newCreases.flatMap((crease) => [crease.a, crease.b]),
+            index ? collapseFolds(index.pieces, picks) : []
           )
         : null,
-    [answer, named]
+    [answer, named, index, picks]
   );
 
   // A refusal shown is counted once, by its code.
@@ -469,6 +554,7 @@ export function useFoldCreaseCollapseTool(
       starting: start !== null,
       status,
       problem: refused?.problem ?? null,
+      findings: refused?.findings ?? NO_FINDINGS,
       refusedLine: tools.collapseRefused,
       orders: live ? count : null,
       pinning,
@@ -484,6 +570,7 @@ export function useFoldCreaseCollapseTool(
     throughAll: tools.collapseThroughAll,
     start,
     index,
+    findings: refused?.findings ?? NO_FINDINGS,
     marked: refused?.points ?? NO_POINTS,
     held: heldPieces,
     pinning,

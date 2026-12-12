@@ -29,3 +29,11 @@
 .status[data-refused] {
   color: var(--status-danger);
 }
+
+/* The shapes the vertices counted are marked with, ahead of the words on their first line. */
+.glyphs {
+  display: inline-flex;
+  gap: 3px;
+  margin-inline-end: 5px;
+  vertical-align: -2px;
+}

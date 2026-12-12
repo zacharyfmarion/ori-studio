@@ -11,6 +11,7 @@ import {
 import {
   clickPiece,
   collapseClick,
+  collapseFolds,
   collapseLetterOnSheet,
   collapsePicksKey,
   collapseStretches,
@@ -19,9 +20,11 @@ import {
   piecesOfPick,
   setPiece,
   type FoldCollapseHeld,
+  type FoldCollapsePick,
 } from './creaseCollapsePicks';
 import { precreasedSquare } from './creaseCollapse.fixtures';
-import type { FoldCollapseNewLine } from './creaseCollapseStretches';
+import type { FoldCollapseNewLine, FoldCollapseStretch } from './creaseCollapseStretches';
+import type { SheetPoint } from '../document/foldSequenceDocument';
 import { collapseChoice, collapseProblem } from './useFoldCreaseCollapseTool';
 
 /**
@@ -311,34 +314,87 @@ describe('Collapse’s orders and refusals', () => {
     expect(collapseChoice([], 0)).toEqual([]);
   });
 
-  it('say why the creases do not fold, and where', () => {
-    const refused = (refusal: Record<string, unknown>) =>
-      ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
+  const refused = (refusal: Record<string, unknown>) =>
+    ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
+  /** A vertex Edit's foldability check marks, as the bridge sends it. */
+  const marks = (rule: string, x: number, y: number, k = 1) => ({
+    id: `CheckCamv-${k}`,
+    kind: 'CheckCamv',
+    severity: 'error',
+    point: { x, y },
+    rule,
+    violation_color: 'NotEnoughValley',
+  });
+
+  it('say why the creases do not fold, and where: the vertices as Edit’s check marks them', () => {
+    const findings = [marks('Maekawa', 0.5, 0.5), marks('BigLittleBig', 0.25, 0.75, 2)];
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_not_flat_at_vertices', findings: [...findings, 7] })
+      )
+    ).toEqual({ problem: 'vertex', findings, points: [] });
+    // Points that no vertex marks are dotted.
+    expect(
+      collapseProblem(refused({ code: 'import_no_order', points: [[0.2, 0.3], 'x'] }))
+    ).toEqual({ problem: 'order', findings: [], points: [[0.2, 0.3]] });
+    expect(
+      collapseProblem(refused({ code: 'collapse_crease_missing', point: [0, 1] }))
+    ).toMatchObject({ problem: 'other', findings: [], points: [[0, 1]] });
+  });
+
+  it('mark a refusal Edit’s check does not cover by its rule, or with none: its ✕', () => {
+    // Core's own vertex refusal, by Edit's name for its rule.
     expect(
       collapseProblem(
         refused({ code: 'collapse_not_flat_at_vertex', rule: 'maekawa', point: [0.5, 0.5] })
       )
     ).toEqual({
       problem: 'vertex',
-      points: [[0.5, 0.5]],
+      findings: [
+        {
+          id: 'collapse_not_flat_at_vertex-1',
+          kind: 'collapse_not_flat_at_vertex',
+          severity: 'error',
+          point: { x: 0.5, y: 0.5 },
+          rule: 'Maekawa',
+        },
+      ],
+      points: [],
     });
+    const ruleOf = (rule: string) =>
+      collapseProblem(refused({ code: 'collapse_not_flat_at_vertex', rule, point: [0, 0] }))
+        .findings[0]?.rule;
+    expect(['ends', 'maekawa', 'kawasaki'].map(ruleOf)).toEqual([
+      'NumberOfFolds',
+      'Maekawa',
+      'Angles',
+    ]);
+    // The import's, which name points and no rule.
+    const notFlat = collapseProblem(
+      refused({ code: 'import_not_flat_foldable', points: [[0.1, 0.2], [0.3, 0.4], 'x'] })
+    );
+    expect(notFlat.problem).toBe('vertex');
+    expect(notFlat.points).toEqual([]);
+    expect(notFlat.findings.map(({ point, rule }) => ({ point, rule }))).toEqual([
+      { point: { x: 0.1, y: 0.2 }, rule: undefined },
+      { point: { x: 0.3, y: 0.4 }, rule: undefined },
+    ]);
     expect(
-      collapseProblem(refused({ code: 'import_no_order', points: [[0.2, 0.3], 'x'] }))
-    ).toEqual({ problem: 'order', points: [[0.2, 0.3]] });
-    expect(
-      collapseProblem(refused({ code: 'collapse_crease_missing', point: [0, 1] })).problem
-    ).toBe('other');
+      collapseProblem(refused({ code: 'import_ambiguous_overlap', points: [[0.5, 0.5]] }))
+    ).toMatchObject({ problem: 'other', findings: [{ point: { x: 0.5, y: 0.5 } }], points: [] });
   });
 
   it('tell an end of a new crease inside the paper from an end of a crease the paper has', () => {
-    const refused = (refusal: Record<string, unknown>) =>
-      ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
     const ends = refused({ code: 'collapse_not_flat_at_vertex', rule: 'ends', point: [0.3, 0.5] });
     const newEnds: [number, number][] = [
       [0, 0.5],
       [0.30000001, 0.5],
     ];
-    expect(collapseProblem(ends, newEnds)).toEqual({ problem: 'new-ends', points: [[0.3, 0.5]] });
+    expect(collapseProblem(ends, newEnds)).toMatchObject({
+      problem: 'new-ends',
+      findings: [{ point: { x: 0.3, y: 0.5 }, rule: 'NumberOfFolds' }],
+      points: [],
+    });
     expect(collapseProblem(ends, [[0.4, 0.5]]).problem).toBe('ends');
     expect(collapseProblem(ends).problem).toBe('ends');
     // A T, where a crease meets a fold from one side, breaks Maekawa: the paper's vertex wording.
@@ -364,5 +420,94 @@ describe('Collapse’s orders and refusals', () => {
         refused({ code: 'collapse_crease_twice', list: 'creases', index: 1, point: [0, 0] })
       ).problem
     ).toBe('other');
+  });
+
+  it('read Edit’s odd number of folds at a fold ending alone as a crease ending inside the paper', () => {
+    const vertices = (...findings: ReturnType<typeof marks>[]) =>
+      refused({ code: 'collapse_not_flat_at_vertices', findings });
+    // The book's fold, edge to edge, and a new valley short of the edges on either side of it.
+    const fold: FoldCollapseStretch = { a: [0.5, 0], b: [0.5, 1] };
+    const folds: FoldCollapseStretch[] = [
+      fold,
+      { a: [0.1, 0.5], b: [0.4, 0.5] },
+      { a: [0.6, 0.5], b: [0.9, 0.5] },
+    ];
+    const newEnds: SheetPoint[] = [
+      [0.1, 0.5],
+      [0.4, 0.5],
+      [0.6, 0.5],
+      [0.9, 0.5],
+    ];
+    const ends = vertices(
+      ...newEnds.map(([x, y], k) => marks('NumberOfFolds', x, y + 1e-9, k + 1))
+    );
+    expect(collapseProblem(ends, newEnds, folds)).toMatchObject({
+      problem: 'new-ends',
+      points: [],
+    });
+    // Ends of creases the paper has: a crease ends there.
+    expect(collapseProblem(ends, [], folds).problem).toBe('ends');
+    // A T: a new crease ending on the fold, three folds there, whether the fold is cut there or not.
+    const t = vertices(marks('NumberOfFolds', 0.5, 0.5));
+    const across: FoldCollapseStretch = { a: [0.5, 0.5], b: [1, 0.5] };
+    expect(collapseProblem(t, [[0.5, 0.5]], [fold, across]).problem).toBe('vertex');
+    const cut: FoldCollapseStretch[] = [
+      { a: [0.5, 0], b: [0.5, 0.5] },
+      { a: [0.5, 0.5], b: [0.5, 1] },
+      across,
+    ];
+    expect(collapseProblem(t, [[0.5, 0.5]], cut).problem).toBe('vertex');
+    // An end beside another vertex: every vertex is counted.
+    expect(
+      collapseProblem(
+        vertices(marks('NumberOfFolds', 0.1, 0.5), marks('Maekawa', 0.5, 0.5, 2)),
+        newEnds,
+        folds
+      ).problem
+    ).toBe('vertex');
+    // The folds not known: no end is read as one.
+    expect(collapseProblem(ends, newEnds).problem).toBe('vertex');
+  });
+});
+
+describe('Collapse’s folds once it folds', () => {
+  it('are every piece by the letter a pick sets it to, or else by what it is', () => {
+    const piece = (
+      a: SheetPoint,
+      b: SheetPoint,
+      now: FoldCollapsePiece['now'],
+      line?: number
+    ): FoldCollapsePiece => ({
+      sheet: [a, b],
+      now,
+      letter: 'valley',
+      mark: false,
+      ...(line === undefined ? {} : { line }),
+    });
+    const fold = piece([0.5, 0], [0.5, 0.5], 'mountain');
+    const precrease = piece([0.5, 0.5], [1, 1], 'open');
+    const pieces = [
+      fold,
+      precrease,
+      piece([0, 0.5], [0.5, 0.5], 'valley', 0),
+      // An Auxiliary line folds nothing.
+      piece([0.5, 0.5], [0.5, 1], 'open', 1),
+    ];
+    expect(collapseFolds(pieces, [])).toEqual([
+      { a: [0.5, 0], b: [0.5, 0.5] },
+      { a: [0, 0.5], b: [0.5, 0.5] },
+    ]);
+    // The precrease set to a valley folds; the fold opened folds no more.
+    const set = (to: FoldCollapsePiece, letter: FoldCollapsePick['to']): FoldCollapsePick => ({
+      a: to.sheet[0],
+      b: to.sheet[1],
+      to: letter,
+      was: to.now,
+      letter: 'valley',
+    });
+    expect(collapseFolds(pieces, [set(precrease, 'valley'), set(fold, 'open')])).toEqual([
+      { a: [0.5, 0.5], b: [1, 1] },
+      { a: [0, 0.5], b: [0.5, 0.5] },
+    ]);
   });
 });
