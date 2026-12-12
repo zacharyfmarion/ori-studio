@@ -1,0 +1,40 @@
+/*
+ * Copy view from (DiagramCopyViewFromRow.tsx), stacked under its label as the
+ * Layer order row is: the steps' dropdown and Apply side by side, then one
+ * line kept for why either is held, there whether or not a reason is, so
+ * nothing under the row moves when one comes or goes.
+ */
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A row's note: its size and the label's ink, one line high, the whole reason in its tooltip. */
+.reason {
+  min-width: 0;
+  min-height: 1.2em;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.66rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A listed step's well: the whole of the cell the list gives it, empty until its row is near the view. */
+.thumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A listed step's picture, on the paper it is printed on, as its card's well shows it. */
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #ffffff;
+}

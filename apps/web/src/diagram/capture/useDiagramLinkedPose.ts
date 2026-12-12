@@ -36,9 +36,12 @@ import {
   showAsOf,
   spreadFailedOf,
   stepById,
+  type DiagramCpRender,
   type DiagramShowAs,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { APPLY_VIEW_LABEL, appliedViewOf, type AppliedStepView } from './applyView';
+import type { PaperMap } from './poseCarry';
 import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creasePatternSide';
 import { publishOpenLinkedPose } from './openLinkedPose';
 import {
@@ -159,6 +162,22 @@ export interface DiagramLinkedPose {
    * asked; false for a pattern on its front, which has no such field.
    */
   setFlipCreases: (on: boolean) => Promise<boolean>;
+  /**
+   * Give the step another step's view (Copy view from's Apply): `view` is the
+   * step's render with that view (`carriedStepView`), of which only the view
+   * is taken, onto the step as it is now — one capture, one undo step "Apply
+   * view", never counted as a pose. `current`, whether the edit that asked
+   * still stands (`queueStepPoseEdit`). What it came to. Absent on a pose
+   * built without it, which no Apply runs through.
+   */
+  applyView?: (view: DiagramCpRender, current?: () => boolean) => Promise<AppliedStepView>;
+  /**
+   * The step's flat fold as Pose holds it, held first if need be
+   * (`PoseController.heldFlatFold`): Copy view from's model of a step whose
+   * picture keeps no faces on the paper. Null when none can be read; absent
+   * as {@link DiagramLinkedPose.applyView} is.
+   */
+  flatFold?: () => Promise<PaperMap | null>;
   /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
   simulate: (save: SimulatedSave) => Promise<void>;
   /** Whether a save now would commit anything (`PoseController.wantsSave`): asked before its picture is drawn. */
@@ -571,6 +590,22 @@ export function useDiagramLinkedPose(
     [drawPaper]
   );
 
+  const applyView = useCallback(
+    async (view: DiagramCpRender, current?: () => boolean): Promise<AppliedStepView> => {
+      if (!controller || readOnly) return 'not-applied';
+      const outcome = await controller.run(
+        { verb: 'apply-view', view },
+        { label: APPLY_VIEW_LABEL, current }
+      );
+      return appliedViewOf(outcome);
+    },
+    [controller, readOnly]
+  );
+  const flatFold = useCallback(
+    async (): Promise<PaperMap | null> => (controller ? controller.heldFlatFold() : null),
+    [controller]
+  );
+
   const simulate = useCallback(
     async (save: SimulatedSave) => {
       if (controller && !readOnly) await controller.simulate(save);
@@ -613,6 +648,8 @@ export function useDiagramLinkedPose(
             showAs,
             setSide,
             setFlipCreases,
+            applyView,
+            flatFold,
             simulate,
             wantsSave,
             spread,
@@ -643,6 +680,8 @@ export function useDiagramLinkedPose(
       showAs,
       setSide,
       setFlipCreases,
+      applyView,
+      flatFold,
       simulate,
       wantsSave,
       spread,

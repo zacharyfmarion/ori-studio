@@ -76,6 +76,8 @@ export type {
   DiagramShowAsVia,
   DiagramPoseCarryResult,
   DiagramPoseCarryVia,
+  DiagramViewCopiedFrom,
+  DiagramViewCopiedRender,
   ExportFormat,
   FoldabilityCheckSource,
   FoldCycleDirection,
@@ -165,6 +167,7 @@ export { trackDesignSentToEdit } from './trackSendToEdit';
 export {
   trackDiagramPictureCaptured,
   trackDiagramPoseCarried,
+  trackDiagramViewCopied,
   trackDiagramStepShownAs,
   trackDiagramExported,
   trackDiagramPictureExported,
