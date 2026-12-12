@@ -10,11 +10,13 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   brokenFields,
   chosenFiles,
+  DELETED_BUCKETS,
   fileRows,
   FOLD_TOOLS,
   FOLDED_FOLD_VARIANTS,
@@ -154,6 +156,7 @@ const ROWS = [
     nodes: 2,
     report: cleanReport,
     mismatches: [],
+    violations: [],
     leak: 0,
     ms: 3,
   }),
@@ -204,6 +207,7 @@ const ROWS = [
         parts: ['status', 'code'],
       },
     ],
+    violations: [],
     leak: 2,
     ms: 5,
   }),
@@ -287,6 +291,10 @@ test('the summary counts what the rows hold', () => {
     line('mismatches'),
     'mismatches: 1 in 1 inserts; by op kind squash 1; by position third 1; by what predicted 1'
   );
+  assert.equal(
+    line('D9 violations'),
+    'D9 violations: 0 in 0 of 2 inserts written as Insert anyway writes them; by op kind none; by position none; by what none'
+  );
   assert.equal(line('time'), 'time: 12 s wall, 2 jobs');
 });
 
@@ -318,12 +326,14 @@ test('the summary never names a file, a sequence or a step', () => {
     assert.ok(!line.includes('secret'), line);
 });
 
-test('a run fails on a mismatch, a leak or an error, and only then', () => {
+test('a run fails on a mismatch, a D9 violation, a leak or an error, and only then', () => {
   assert.equal(runFailed(ROWS), true);
   const clean = ROWS.filter((row) => row.kind !== 'error' && !(row.mismatches?.length > 0));
   assert.equal(runFailed(clean), false);
   assert.equal(runFailed([...clean, { ...ROWS[2], leak: 1 }]), true);
   assert.equal(runFailed([...clean, { kind: 'error', file: FILE, error: 'x' }]), true);
+  const notOk = { what: 'not_ok', step: 'secret-step-1', op: 'valley', now: 'changed' };
+  assert.equal(runFailed([...clean, { ...ROWS[2], violations: [notOk] }]), true);
 });
 
 test('an insert that let go of a state it did not land fails the run, and is counted apart from one that held states', () => {
@@ -561,38 +571,121 @@ test("a real fold's mismatch or leak fails the run, and is counted under its hea
   );
 });
 
-test("every insert's end is counted by X's kind, as the session would end it: at once, after its review, failed and why, or not let in (D3, D8)", () => {
-  const ended = (tool, ends, extra = {}) =>
-    at({
-      kind: 'insert',
-      position: 'third',
-      variant: 'line_0',
-      tool,
-      status: 'walked',
-      ends,
-      report: cleanReport,
-      mismatches: [],
-      leak: 0,
-      ms: 1,
-      ...extra,
-    });
-  const refused = (code) => ({ status: 'walk_refused', code });
+/** An insert's row, walked unless `extra` says otherwise, that the session would end as `ends`. */
+const ended = (tool, ends, extra = {}) =>
+  at({
+    kind: 'insert',
+    position: 'third',
+    variant: 'line_0',
+    tool,
+    status: 'walked',
+    ends,
+    report: cleanReport,
+    mismatches: [],
+    violations: [],
+    leak: 0,
+    ms: 1,
+    ...extra,
+  });
+const refused = (code) => ({ status: 'walk_refused', code });
+
+test("every insert's end is counted by X's kind, as the session would end it: at once, after its review, failed — Insert anyway deleting steps — and why, or not let in (D3, D9)", () => {
   const rows = [
-    ended('mountain', 'failed', { cause: 'broken' }),
+    ended('mountain', 'failed', { cause: 'broken', deleted: 3 }),
     ended('precrease', 'clean'),
     ended('precrease', 'review'),
-    ended('precrease', 'failed', { cause: 'broken' }),
-    ended('precrease', 'failed', { cause: 'refused', ...refused('insert_not_insertable') }),
+    ended('precrease', 'failed', { cause: 'broken', deleted: 1 }),
+    ended('precrease', 'failed', {
+      cause: 'refused',
+      deleted: 4,
+      ...refused('insert_not_insertable'),
+    }),
     ended('repeat', 'blocked', refused('insert_target_moved')),
     at({ kind: 'insert', position: 'third', variant: 'line_0', tool: 'valley', status: 'unbuilt' }),
   ];
   assert.equal(
     summaryLines(rows, META).find((each) => each.startsWith("inserts by X's kind")),
-    "inserts by X's kind, as the session would end them (D3, D8): precrease 4: clean 1, review 1, failed 2 (broken 1, refused 1); repeat 1: blocked 1; mountain 1: failed 1 (broken 1)"
+    "inserts by X's kind, as the session would end them (D3, D9): precrease 4: clean 1, review 1, failed 2 (broken 1, refused 1); repeat 1: blocked 1; mountain 1: failed 1 (broken 1)"
   );
   assert.equal(
     summaryLines(ROWS, META).find((each) => each.startsWith("inserts by X's kind")),
-    "inserts by X's kind, as the session would end them (D3, D8): none"
+    "inserts by X's kind, as the session would end them (D3, D9): none"
+  );
+});
+
+test('the steps Insert anyway would delete are counted by X’s kind, each failed insert’s bucketed as `deleted_bucket` buckets them (D9)', () => {
+  const failed = (tool, deleted) => ended(tool, 'failed', { cause: 'broken', deleted });
+  const rows = [
+    failed('valley', 1),
+    failed('valley', 1),
+    failed('valley', 4),
+    failed('valley', 31),
+    failed('valley', 640),
+    failed('precrease', 2),
+    // An insert that did not fail deletes nothing, and is not counted.
+    ended('precrease', 'review'),
+    ended('mountain', 'clean'),
+  ];
+  assert.equal(
+    summaryLines(rows, META).find((each) => each.startsWith('steps Insert anyway would delete')),
+    "steps Insert anyway would delete, by X's kind (D9; per failed insert, bucketed as deleted_bucket is): precrease 1 failed, 2 steps (<=5 1); valley 5 failed, 677 steps (<=1 2, <=5 1, <=50 1, >500 1)"
+  );
+  assert.equal(
+    summaryLines(ROWS, META).find((each) => each.startsWith('steps Insert anyway would delete')),
+    "steps Insert anyway would delete, by X's kind (D9; per failed insert, bucketed as deleted_bucket is): none"
+  );
+});
+
+test('the steps Insert anyway deletes are bucketed as `fold insert ended` sends them', () => {
+  const events = readFileSync(path.join(REPO, 'apps/web/src/analytics/events.ts'), 'utf8');
+  const [, ladder] = events.match(/export const COUNT_BUCKETS = \[([^\]]*)\]/) ?? [];
+  assert.ok(ladder, 'COUNT_BUCKETS is where the corpus check reads it');
+  assert.deepEqual(DELETED_BUCKETS, ladder.split(',').map(Number));
+});
+
+/** A walked insert's row whose write as Insert anyway writes it broke D9's promise as `violations` say. */
+const violating = (violations, extra = {}) =>
+  ended('precrease', 'failed', {
+    after: 'secret-step-1',
+    cause: 'broken',
+    deleted: 2,
+    report: { ...cleanReport, broken: true, brokenCode: 'nothing_stays' },
+    violations,
+    ...extra,
+  });
+
+test('a D9 violation is counted beside the mismatches: a step OK before and Changed or Broken now, or one deleted and still there (D9)', () => {
+  const clean = ROWS.filter((row) => row.kind !== 'error' && !(row.mismatches?.length > 0));
+  const twoParted = violating([
+    { what: 'not_ok', step: 'secret-step-2', op: 'squash', now: 'broken' },
+    { what: 'kept', step: 'secret-step-3', op: 'valley', now: 'brokenAbove' },
+  ]);
+  const rows = [
+    ...clean,
+    twoParted,
+    violating([{ what: 'not_ok', step: 'secret-step-4', op: 'squash', now: 'changed' }], {
+      position: 'sheet',
+      after: null,
+    }),
+    // A walk refused where X can only be the last step: its write is checked as any other.
+    violating([], { ...refused('insert_not_insertable'), cause: 'refused' }),
+  ];
+  const lines = summaryLines(rows, META);
+  assert.equal(
+    lines.find((each) => each.startsWith('D9 violations')),
+    'D9 violations: 3 in 2 of 4 inserts written as Insert anyway writes them; by op kind squash 2, valley 1; by position third 2, sheet 1; by what not_ok 2, kept 1'
+  );
+  assert.equal(runFailed(rows), true);
+  for (const line of lines) assert.ok(!line.includes('secret'), line);
+  // A real fold's are counted under its heading, the precreases' line left as it was.
+  const folds = summaryLines([...clean, asFold(twoParted)], META);
+  assert.equal(
+    folds.find((each) => each.startsWith('  D9 violations')),
+    '  D9 violations: 2 in 1 of 1 inserts written as Insert anyway writes them; by op kind squash 1, valley 1; by position third 2; by what kept 1, not_ok 1'
+  );
+  assert.equal(
+    folds.find((each) => each.startsWith('D9 violations')),
+    'D9 violations: 0 in 0 of 1 inserts written as Insert anyway writes them; by op kind none; by position none; by what none'
   );
 });
 
