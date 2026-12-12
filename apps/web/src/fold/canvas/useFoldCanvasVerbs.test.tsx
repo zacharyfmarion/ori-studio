@@ -2740,16 +2740,21 @@ describe('Collapse on the canvas', () => {
     });
     await act(async () => void bound!.verbs.commit());
     expect(commitStep).toHaveBeenCalledWith(op, undefined);
-    expect(tracked.added).toHaveBeenLastCalledWith('collapse', {
-      collapse: {
-        creases: 1,
-        newCreases: 3,
-        orders: 3,
-        throughAllLayers: true,
-        drawnOn: 'both',
-        hold: 'picked',
+    // At the tip, so appended (`placement`, Fold Insert).
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'collapse',
+      {
+        collapse: {
+          creases: 1,
+          newCreases: 3,
+          orders: 3,
+          throughAllLayers: true,
+          drawnOn: 'both',
+          hold: 'picked',
+        },
       },
-    });
+      'append'
+    );
     // A Collapse is one step: put down, what it held let go.
     expect(tools.store.getState()).toMatchObject({ collapseLines: [] });
     expect(tools.store.getState().tool).not.toBe('collapse');

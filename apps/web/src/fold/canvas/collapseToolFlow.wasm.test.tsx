@@ -578,10 +578,11 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
       expect(op.heldAt).toEqual(moved[0]);
       expect(plain(op.newCreases)).toEqual(QUARTERS);
-      // Counted by what it held, never where.
+      // Counted by what it held, never where; at the tip, so appended (`placement`, Fold Insert).
       expect(stepsAdded.at(-1)).toEqual([
         'collapse',
         { collapse: expect.objectContaining({ hold: 'picked' }) },
+        'append',
       ]);
       // Replayed, the step holds the half picked where the book has it.
       const replayed = await session.withCursor((engine, state) => engine.scene(state));
