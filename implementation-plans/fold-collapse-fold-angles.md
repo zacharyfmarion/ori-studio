@@ -356,8 +356,8 @@ Phase 1: engine
   - no info verdict comes from a fully set Collapse
 
 Phase 2: web, on the crease pattern pane
-- [ ] Document read/write and digest: an old Collapse's fh1 is unchanged
-- [ ] Engine calls copy `angle`
+- [x] Document read/write and digest: an old Collapse's fh1 is unchanged
+- [x] Engine calls copy `angle`
 - [ ] Tool state: the angle in hand, reset on commit and clear
 - [ ] Picks and lines carry the angle (D4)
 - [ ] Window: Fold angle row, "Folds in 3D.", 3D refusal sentences
