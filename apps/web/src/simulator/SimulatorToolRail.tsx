@@ -18,10 +18,16 @@ import styles from './SimulatorToolRail.module.css';
 export function SimulatorToolRail({
   buttons,
   disabled,
+  floating = false,
 }: {
   buttons: readonly SimulatorToolButton[];
   /** True until the simulation is ready: there is nothing to act on yet. */
   disabled: boolean;
+  /**
+   * A small surface floating over the stage (Diagram Pose) instead of a
+   * column at its edge (Simulate). The host places it.
+   */
+  floating?: boolean;
 }) {
   const { t } = useTranslation();
   const overrides = useShortcutStore((store) => store.overrides);
@@ -58,6 +64,7 @@ export function SimulatorToolRail({
       aria-orientation="vertical"
       aria-label={t('panels:simulator.tools.railLabel', 'Simulator tools')}
       className={styles.rail}
+      data-floating={floating || undefined}
       onKeyDown={onKeyDown}
     >
       {buttons.map((button, index) => {
