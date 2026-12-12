@@ -26,8 +26,10 @@ import { joinFills } from '../renderer/fillTint';
 import type {
   FillGeometry,
   FoldedGeometry,
+  MarkerGeometry,
   PointGeometry,
   StrokeGeometry,
+  WedgeGeometry,
 } from '../renderer/types';
 import {
   useCpSurface,
@@ -145,6 +147,14 @@ export interface PaperPaneProps<Hit> {
   fills?: FillGeometry | null;
   /** Strokes over everything (the preview channel), in the pane's frame. */
   strokes?: StrokeGeometry | null;
+  /**
+   * Edit's foldability markers, in the pane's frame (`buildCpDiagnosticMarkers`):
+   * over the paper and the creases, a fixed size on screen, as Edit's canvas
+   * draws them. Absent, none.
+   */
+  diagnosticMarkers?: MarkerGeometry | null;
+  /** Edit's big-little-big wedges under them, in the pane's frame (`buildCpDiagnosticWedges`). Absent, none. */
+  diagnosticWedges?: WedgeGeometry | null;
   /** What follows the pointer, from what is under it (by `sameHit`, so never per move along one thing). */
   overlay?: (hovered: Hit | null) => PaperPaneOverlay;
   /** The width the crease, preview and overlay strokes draw at in one frame, device px. */
@@ -250,8 +260,8 @@ const everyHit = () => true;
  * hover probe) with a paper scene on its folded channel, painted in the look
  * it is handed through the pipeline Edit's figures, the Diagram and Pose share
  * (`paperSceneToFoldedGeometry`), and its other channels the caller's:
- * creases, fills under and over, strokes and points over all, and what
- * follows the pointer.
+ * creases, fills under and over, Edit's foldability markers, strokes and
+ * points over all, and what follows the pointer.
  *
  * Every prop is a channel or the surface's; none says what the paper means.
  * Fold's two panes are this, through `FoldPane`; so are the Layer order
@@ -279,6 +289,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     underFills = null,
     fills = null,
     strokes = null,
+    diagnosticMarkers = null,
+    diagnosticWedges = null,
     overlay,
     strokeWidthPx,
     stacks = null,
@@ -463,6 +475,19 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     rendererRef.current?.setSheetFill(underFills);
   }, [underFills, rendererGeneration, rendererRef]);
 
+  // As Edit's canvas hands them over: nothing to draw is none.
+  useEffect(() => {
+    rendererRef.current?.setDiagnosticMarkers(
+      diagnosticMarkers && diagnosticMarkers.count > 0 ? diagnosticMarkers : null
+    );
+  }, [diagnosticMarkers, rendererGeneration, rendererRef]);
+
+  useEffect(() => {
+    rendererRef.current?.setDiagnosticWedges(
+      diagnosticWedges && diagnosticWedges.count > 0 ? diagnosticWedges : null
+    );
+  }, [diagnosticWedges, rendererGeneration, rendererRef]);
+
   // What follows the pointer, over the pane's own fills and strokes.
   const feedback = useMemo(() => overlay?.(hovered) ?? NO_OVERLAY, [overlay, hovered]);
   useEffect(() => {
@@ -490,6 +515,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     fills,
     feedback,
     strokes,
+    diagnosticMarkers,
+    diagnosticWedges,
     themeKey,
     rendererGeneration,
     externalFrame,

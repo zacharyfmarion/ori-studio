@@ -33,7 +33,11 @@ import {
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
 import type { FoldedSceneInk } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
-import type { FillGeometry } from '../../../cp-workspace/renderer/types';
+import type {
+  FillGeometry,
+  MarkerGeometry,
+  WedgeGeometry,
+} from '../../../cp-workspace/renderer/types';
 import {
   PaperPane,
   type ExternalPaperLayer,
@@ -85,6 +89,13 @@ export interface FoldPaneProps {
   creases?: FoldCreasePatternStrokes | null;
   /** A tint over the paper, in the pane's frame: the moving set of a located fold. */
   tint?: FillGeometry | null;
+  /**
+   * Edit's foldability markers in the pane's frame, and its big-little-big
+   * wedges under them: the vertices where Collapse's creases do not fold.
+   * Handed to `PaperPane` as they are.
+   */
+  diagnosticMarkers?: MarkerGeometry | null;
+  diagnosticWedges?: WedgeGeometry | null;
   /**
    * Where the pane's frame is shown: the folded pane's display offset
    * (`foldedDisplayOffset`), so the model turns about the sheet's middle.

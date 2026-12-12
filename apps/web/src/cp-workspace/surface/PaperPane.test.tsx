@@ -8,11 +8,14 @@ import { face, line, sceneOf, SQUARE, FIXTURE_SHEET_PX } from '../../lib/paper/p
 import { paperSceneToFoldedGeometry } from '../adapters/cpFoldedToScene';
 import { StackHitIndex, type StackHit } from '../picking/stackHitIndex';
 import { joinFills } from '../renderer/fillTint';
-import type {
-  FillGeometry,
-  FoldedGeometry,
-  PointGeometry,
-  StrokeGeometry,
+import {
+  MARKER_SHAPE,
+  type FillGeometry,
+  type FoldedGeometry,
+  type MarkerGeometry,
+  type PointGeometry,
+  type StrokeGeometry,
+  type WedgeGeometry,
 } from '../renderer/types';
 import type { CpSurfaceControls, CpSurfaceHitRadii } from './useCpSurface';
 
@@ -442,6 +445,49 @@ describe('a paper pane', () => {
     expect(channels.last.get('setSheetFill')).toBe(underFills);
     expect((channels.last.get('setPreview') as StrokeGeometry).count).toBe(3);
     expect(channels.last.get('setOverlayPoints')).toBe(hoverPoints);
+  });
+
+  it('hands Edit’s foldability markers and big-little-big wedges to the renderer as they are, and nothing to draw as none', () => {
+    const markers: MarkerGeometry = {
+      center: new Float32Array([0.25, 0.5]),
+      size: new Float32Array([10]),
+      shape: new Float32Array([MARKER_SHAPE.triangle]),
+      fill: new Float32Array(4).fill(0.2),
+      stroke: new Float32Array(4).fill(0.7),
+      count: 1,
+    };
+    const wedges: WedgeGeometry = {
+      center: new Float32Array([0.25, 0.5, 0.25, 0.5]),
+      dir0: new Float32Array([1, 0, 0, 1]),
+      dir1: new Float32Array([0, 1, -1, 0]),
+      radiusPx: new Float32Array([22, 22]),
+      color: new Float32Array(8).fill(0.3),
+      count: 2,
+    };
+    // A pane without them draws none.
+    mount();
+    expect(channels.last.get('setDiagnosticMarkers')).toBeNull();
+    expect(channels.last.get('setDiagnosticWedges')).toBeNull();
+    const canvas = mount({
+      diagnosticMarkers: markers,
+      diagnosticWedges: wedges,
+      stacks: new StackHitIndex(CELLS),
+    });
+    expect(channels.last.get('setDiagnosticMarkers')).toBe(markers);
+    expect(channels.last.get('setDiagnosticWedges')).toBe(wedges);
+    // A hover moves the pointer's own channels only: the markers are not handed over again.
+    channels.calls.clear();
+    const right = onCanvas({ x: 0.75, y: 0.5 });
+    hover(canvas, right.x, right.y);
+    for (const channel of ['setDiagnosticMarkers', 'setDiagnosticWedges'])
+      expect(channels.calls.get(channel), channel).toBeUndefined();
+    // Empty geometry, as a refusal with nothing to mark builds it, is none.
+    mount({
+      diagnosticMarkers: { ...markers, count: 0 },
+      diagnosticWedges: { ...wedges, count: 0 },
+    });
+    expect(channels.last.get('setDiagnosticMarkers')).toBeNull();
+    expect(channels.last.get('setDiagnosticWedges')).toBeNull();
   });
 
   it('draws one frame for a hover that moves the pointer’s fills, strokes and points, and hands over nothing else', () => {
