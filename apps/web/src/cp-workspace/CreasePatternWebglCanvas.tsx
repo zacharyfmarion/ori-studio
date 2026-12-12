@@ -71,7 +71,12 @@ import {
 import { cpGeometryStrokesToScene } from './adapters/cpGeometryToScene';
 import { matrixFromPointPairs } from './tools/creaseTransform';
 import type { CpStepSnap } from './tools/inputModelRegistry';
-import { isCreaseStep, loneCandidateAutoPick, requiresCreaseInRange } from './tools/sequenceSteps';
+import {
+  isCreaseStep,
+  loneCandidateAutoPick,
+  requiresCreaseInRange,
+  requiresSnappedPoint,
+} from './tools/sequenceSteps';
 import {
   createTransformGhost,
   ghostBaseFromGeometry,
@@ -2674,6 +2679,10 @@ export function CreasePatternWebglCanvas({
         }
       } else {
         const resolved = liveRef.current.resolveDrawPoint(raw, tol);
+        // A restricted point step (Draw Circle) takes only a snapped grid point or
+        // vertex; a pick on neither is ignored and the step stays put, as upstream's
+        // restricted handler drops it. Hovering still previews from the raw point.
+        if (requiresSnappedPoint(stepKind) && kind === 'down' && !resolved.snapped) return;
         point = resolved.point;
         liveRef.current.onToolSnapKind(resolved.snapped ? (resolved.kind ?? null) : null);
       }
