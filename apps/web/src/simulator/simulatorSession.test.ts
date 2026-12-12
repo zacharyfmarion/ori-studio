@@ -2468,4 +2468,58 @@ describe('reading and restoring a shape', () => {
     expect(session.restoreShape({ foldPercent: 0, shape: null }, b.token)).toBeNull();
     session.dispose();
   }, 30_000);
+
+  describe('a capture that keeps a pull in the hand (keepPull)', () => {
+    const still = {
+      view: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1.4 },
+      size: 512,
+      style: EXPORT_STYLE,
+      markHidden: true,
+    };
+
+    it('reads no shape mid-pull without it, and leaves the pull in the hand', async () => {
+      const session = createSimulatorSession();
+      session.dispose();
+      const a = await posed(session, 40, false);
+      expect(session.sessionCapture({ ...still, token: a.token })?.shape).toBe('pulling');
+      expect(session.readShape(a.token)).toBe('pulling');
+      session.dispose();
+    }, 30_000);
+
+    it('keeps the pull first, as letting go would, and captures the pose it leaves', async () => {
+      const session = createSimulatorSession();
+      session.dispose();
+      // The same pull twice, still in the hand: one let go, then captured; one
+      // captured with keepPull.
+      const letGo = await posed(session, 40, false);
+      const kept = await posed(session, 40, false);
+      session.endPull('keep', letGo.token);
+      const after = session.sessionCapture({ ...still, token: letGo.token })!;
+      const asked = session.sessionCapture({ ...still, token: kept.token, keepPull: true })!;
+
+      const shape = shapeFrom(asked.shape);
+      expect(shape).toMatchObject({ posed: true });
+      expect(shape.pins).toHaveLength(1);
+      expect(bytesOf(shape.state)).toEqual(bytesOf(shapeFrom(after.shape).state));
+      expect(asked.scene).toEqual(after.scene);
+      // Let go a moment ago, so on its way to rest, as after a let-go.
+      expect(asked.settled).toBe(false);
+      expect(asked.settled).toBe(after.settled);
+      // Nothing is left in the hand: the paper holds the pose.
+      expect(shapeFrom(session.readShape(kept.token)).posed).toBe(true);
+      expect((await frame(session.tick({ token: kept.token }))).posed).toBe(true);
+      session.dispose();
+    }, 30_000);
+
+    it('changes nothing with no pull in the hand, a settled paper included', async () => {
+      const session = createSimulatorSession();
+      session.dispose();
+      const a = await posed(session);
+      const plain = session.sessionCapture({ ...still, token: a.token })!;
+      const asked = session.sessionCapture({ ...still, token: a.token, keepPull: true })!;
+      expect(plain.settled).toBe(true);
+      expect(asked).toEqual(plain);
+      session.dispose();
+    }, 30_000);
+  });
 });

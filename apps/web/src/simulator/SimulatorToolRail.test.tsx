@@ -38,11 +38,11 @@ function buttons(
   return base.map((button) => ({ ...button, ...extra[button.id] }));
 }
 
-function render(list: SimulatorToolButton[], disabled = false) {
+function render(list: SimulatorToolButton[], disabled = false, floating?: boolean) {
   act(() =>
     root.render(
       <TooltipProvider>
-        <SimulatorToolRail buttons={list} disabled={disabled} />
+        <SimulatorToolRail buttons={list} disabled={disabled} floating={floating} />
       </TooltipProvider>
     )
   );
@@ -111,5 +111,20 @@ describe('SimulatorToolRail', () => {
 
     expect(tool('Orbit')?.disabled).toBe(true);
     expect(tool('Pin')?.disabled).toBe(true);
+  });
+
+  it('is a column at the edge unless asked to float, as Diagram Pose asks', () => {
+    render(buttons());
+    expect(toolbar()?.hasAttribute('data-floating')).toBe(false);
+
+    render(buttons(), false, false);
+    expect(toolbar()?.hasAttribute('data-floating')).toBe(false);
+
+    render(buttons({ pin: { badge: true } }), false, true);
+    expect(toolbar()?.hasAttribute('data-floating')).toBe(true);
+    // The same toolbar, buttons and badge, floating.
+    expect(toolbar()?.getAttribute('aria-orientation')).toBe('vertical');
+    expect(tool('Pin')?.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('[data-tool-badge]')).not.toBeNull();
   });
 });

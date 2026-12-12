@@ -527,6 +527,13 @@ export interface SimulatorStillSceneOptions extends SimulatorExportSceneOptions 
 /** A live session's model where it is now (`SimulatorWorkerApi.sessionCapture`). */
 export interface SimulatorSessionCaptureOptions extends SimulatorStillSceneOptions {
   token: SimulatorSessionToken;
+  /**
+   * Keep a pull in the hand first, as letting go would, so the capture is the
+   * pose the hand left rather than no shape at all (`pulling`): what leaving
+   * Pose mid-drag saves. In the same call, so no frame runs between the two.
+   * Changes nothing when no pull is in the hand.
+   */
+  keepPull?: boolean;
 }
 
 /**
@@ -1634,15 +1641,7 @@ const api = {
   endPull(outcome: PullOutcome, token?: SimulatorSessionToken): SimulatorPullEndResult | null {
     const active = sessionFor(token);
     if (!active) return null;
-    const pulling = active.backend.pulling;
-    const { movedCreases } = active.backend.endPull(outcome);
-    if (pulling && outcome === 'keep') active.poseKept = true;
-    // A pose keeps the camera where the pull left it, so letting go moves
-    // nothing on screen: the view follows the shape again when the pose ends.
-    // A session framing the shape follows it from the moment the hand lets go.
-    holdFraming(active, framingHeldAfterPull(active.framing, active.poseKept));
-    active.clock.invalidate();
-    return { movedCreases };
+    return letGo(active, outcome);
   },
 
   /** Let a pose go: the paper springs back to the fold target. Null for a stale session. */
@@ -1931,11 +1930,13 @@ const api = {
    * camera, framed as {@link flatScene} frames the flat sheet, the shape it was
    * drawn from and whether the solver had settled — as it is this moment,
    * nothing settled first: what a Diagram step shown as Simulated saves in
-   * Pose (D19). Null when the session has gone.
+   * Pose (D19). With `keepPull`, a pull in the hand is kept first. Null when
+   * the session has gone.
    */
   sessionCapture(options: SimulatorSessionCaptureOptions): SimulatorSessionCapture | null {
     const active = sessionFor(options.token);
     if (!active) return null;
+    if (options.keepPull && active.backend.pulling) letGo(active, 'keep');
     const prepared = active.model.prepared;
     const { originalPositions } = active.model;
     // At 0% the model is its flat sheet, drawn from where it started rather
@@ -2721,6 +2722,19 @@ function restore(
   // Read at rest, so at rest: nothing steps it until something changes.
   active.clock.markSettled();
   return { pins: faces, posed: shape.posed };
+}
+
+/** Let go of a pull: keep its shape as a pose, or put the paper back; see {@link SimulatorWorkerApi.endPull}. */
+function letGo(active: Session, outcome: PullOutcome): SimulatorPullEndResult {
+  const pulling = active.backend.pulling;
+  const { movedCreases } = active.backend.endPull(outcome);
+  if (pulling && outcome === 'keep') active.poseKept = true;
+  // A pose keeps the camera where the pull left it, so letting go moves
+  // nothing on screen: the view follows the shape again when the pose ends.
+  // A session framing the shape follows it from the moment the hand lets go.
+  holdFraming(active, framingHeldAfterPull(active.framing, active.poseKept));
+  active.clock.invalidate();
+  return { movedCreases };
 }
 
 /**

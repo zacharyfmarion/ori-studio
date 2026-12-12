@@ -206,6 +206,55 @@ describe('the Pull tool’s window', () => {
   });
 });
 
+describe('a host whose bar has Clear Pins and Spring back (verbsOnBar)', () => {
+  const ON_BAR: SimulatorToolHost = { ...MAC, verbsOnBar: true };
+  const shaped = { pinnedCount: 2, posed: true };
+
+  it('leaves both out of every tool’s window, and keeps the rest', () => {
+    const pinning = simulatorToolWindow(
+      t,
+      view({ ...shaped, activeToolId: 'pin' }),
+      verbs(),
+      ON_BAR
+    );
+    expect(pinning).toMatchObject({ kind: 'pin', meta: '2 faces pinned', pins: null, pose: null });
+    expect(pinning?.instructions).toHaveLength(3);
+    expect(pinning?.toggles).toHaveLength(1);
+
+    const pulling = simulatorToolWindow(
+      t,
+      view({ ...shaped, activeToolId: 'pull', notices: ['strained'] }),
+      verbs(),
+      ON_BAR
+    );
+    expect(pulling).toMatchObject({ kind: 'pull', pins: null, pose: null });
+    expect(pulling?.notices).toEqual(['Pinned faces are pulling against each other.']);
+
+    // Pull's way to make pins is no bar verb, so it stays.
+    const asking = simulatorToolWindow(t, view({ activeToolId: 'pull' }), verbs(), ON_BAR);
+    expect(asking?.needsPins?.pinLabel).toBe('Pin faces');
+  });
+
+  it('shows no window under Orbit with nothing left to say, and one for a notice', () => {
+    expect(simulatorToolWindow(t, view(shaped), verbs(), ON_BAR)).toBeNull();
+
+    const noticed = simulatorToolWindow(
+      t,
+      view({ ...shaped, notices: ['recovered'] }),
+      verbs(),
+      ON_BAR
+    );
+    expect(noticed).toMatchObject({ kind: 'pins', title: 'Pins', pins: null, pose: null });
+    expect(noticed?.notices).toHaveLength(1);
+  });
+
+  it('is off by default: Simulate’s window keeps both', () => {
+    const window = simulatorToolWindow(t, view(shaped), verbs(), MAC);
+    expect(window?.pins?.clearLabel).toBe('Clear pins');
+    expect(window?.pose?.springBackLabel).toBe('Spring back');
+  });
+});
+
 describe('simulatorToolMenuVerbs', () => {
   it('offers Clear only while there are pins, and Spring back only while posed', () => {
     expect(simulatorToolMenuVerbs(view())).toEqual([]);

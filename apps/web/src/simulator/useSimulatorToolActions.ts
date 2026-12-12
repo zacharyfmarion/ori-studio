@@ -21,21 +21,30 @@ export interface SimulatorToolActions {
   menu: SimulatorShortcutId[];
 }
 
+export interface SimulatorToolActionsOptions {
+  /** The host's bar has Clear Pins and Spring back; see `SimulatorToolHost.verbsOnBar`. */
+  verbsOnBar?: boolean;
+}
+
 /**
  * The tools' descriptors for every surface that shows them, in this device's
  * terms — which modifier turns the model, and whether a finger is doing it.
  */
-export function useSimulatorToolActions(tools: SimulatorTools): SimulatorToolActions {
+export function useSimulatorToolActions(
+  tools: SimulatorTools,
+  options: SimulatorToolActionsOptions = {}
+): SimulatorToolActions {
   const { t } = useTranslation();
   const coarse = useIsCoarsePointerSurface();
   const { view, verbs } = tools;
+  const verbsOnBar = options.verbsOnBar ?? false;
   return useMemo(() => {
-    const host = { apple: isApplePlatform(), coarse };
+    const host = { apple: isApplePlatform(), coarse, verbsOnBar };
     return {
       rail: simulatorToolButtons(t, view, verbs, 'rail'),
       picker: simulatorToolButtons(t, view, verbs, 'picker'),
       window: simulatorToolWindow(t, view, verbs, host),
       menu: simulatorToolMenuVerbs(view),
     };
-  }, [t, coarse, view, verbs]);
+  }, [t, coarse, verbsOnBar, view, verbs]);
 }
