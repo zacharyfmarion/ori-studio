@@ -2,12 +2,14 @@ import { SpatialSpreadAmountRow } from '../paper/SpatialSpreadAmountRow';
 import { SpreadPresentationRow } from './SpreadPresentationRow';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
 import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { rotationStops } from '../../diagram/capture/rotationStops';
+import { shapeHandOf, type SimulatedShapeHand } from '../../diagram/capture/simulatedShape';
 import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
 import {
@@ -55,6 +57,12 @@ interface SideChoice {
  * - **Either's 3D picture, while Turn Model is on:** the model's turn as
  *   three angles, after every other row (`DiagramPoseTurnFields`;
  *   `implementation-plans/pose-floor-rotation.md`, L8).
+ * - **A linked pattern's Simulated picture:** what the simulator's hands left
+ *   on it, as a line to read — "Pinned: 3 faces · Pulled by hand" — which
+ *   says why Reset or Show as would change more than the camera
+ *   (`implementation-plans/diagram-pose-simulator-tools.md`, D4). Read from
+ *   the step's record, so it stays true as each pin or pull is committed;
+ *   its verbs are the bar's and the canvas's.
  *
  * Enlarged is not Pose's (Zach's review of #436, 2026-10-08): Pose draws an
  * enlarged step's frame, and Annotate's Step pane turns it on and sets it
@@ -217,6 +225,18 @@ export function DiagramStepPose({
 
   if (source?.kind !== 'cp' || !linkedPose) return null;
   const { render } = source;
+  if (render.mode === 'simulated') {
+    // Pose's alone, as a flat fold's held face is: not one of the Layers inspector's main rows.
+    const hand = main ? null : simulatedHandLine(t, shapeHandOf(render.shape));
+    return (
+      hand &&
+      section(
+        <p className={styles.hand} data-simulated-hand="">
+          {hand}
+        </p>
+      )
+    );
+  }
   const perspective =
     render.mode === 'folded-flat' &&
     render.spread?.kind === 'connected' &&
@@ -306,6 +326,29 @@ export function DiagramStepPose({
       )}
     </>
   );
+}
+
+/**
+ * What the simulator's hands left on a Simulated picture, in words: its pins
+ * (counted) and whether a pull posed it, either alone when the other is not
+ * there; null for a picture they never touched.
+ */
+function simulatedHandLine(t: TFunction, { pins, posed }: SimulatedShapeHand): string | null {
+  if (pins > 0 && posed) {
+    return t('panels:diagram.pose.handPinnedPulled', {
+      count: pins,
+      defaultValue_one: 'Pinned: 1 face · Pulled by hand',
+      defaultValue_other: 'Pinned: {{count}} faces · Pulled by hand',
+    });
+  }
+  if (pins > 0) {
+    return t('panels:diagram.pose.handPinned', {
+      count: pins,
+      defaultValue_one: 'Pinned: 1 face',
+      defaultValue_other: 'Pinned: {{count}} faces',
+    });
+  }
+  return posed ? t('panels:diagram.pose.handPulled', 'Pulled by hand') : null;
 }
 
 /**
