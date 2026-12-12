@@ -96,7 +96,7 @@ describe('addFoldStep', () => {
     );
   });
 
-  it('says a step a failed insert wrote on Insert anyway was put in, and how the insert ended (D9)', async () => {
+  it('says a step a failed insert wrote on Insert anyway was put in, how the insert ended and how many steps it deleted (D9)', async () => {
     const session = sessionOf();
     const failure = {
       cause: 'refused',
@@ -134,6 +134,7 @@ describe('addFoldStep', () => {
       opKind: 'valley',
       report: null,
       laterSteps: 2,
+      deleted: 2,
     });
   });
 

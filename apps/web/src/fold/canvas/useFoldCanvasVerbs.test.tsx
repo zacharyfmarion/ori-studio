@@ -1004,6 +1004,7 @@ describe('a precrease committed in before the next step (Insert)', () => {
       opKind: 'precrease',
       report: 'broken',
       laterSteps: 3,
+      deleted: 1,
     });
     expect(clear).toHaveBeenCalledOnce();
   });
