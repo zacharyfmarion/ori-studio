@@ -542,13 +542,13 @@ describe('CommandDialogModal', () => {
     await expect(result()).resolves.toMatchObject({ options: { lineWidth: 1.75, pointSize: 1 } });
   });
 
-  it('saves a PNG at the page’s own size, or a larger one picked from Resolution', async () => {
+  it('saves a PNG at twice the page’s size, or another size picked from Resolution', async () => {
     const rendered = renderModalHost();
     const result = openPngExport();
     act(() => openSection(rendered, 'Appearance'));
 
     const trigger = rendered.querySelector<HTMLElement>('[aria-label="Resolution"]');
-    expect(trigger?.textContent).toBe('1024 × 1024 px');
+    expect(trigger?.textContent).toBe('2048 × 2048 px');
     // Enter opens the Select without a pointer, which jsdom cannot aim.
     await act(async () => {
       trigger?.dispatchEvent(
@@ -562,16 +562,17 @@ describe('CommandDialogModal', () => {
       '3072 × 3072 px',
       '4096 × 4096 px',
     ]);
+    // The page's own size, which the export used to make, is one pick away.
     await act(async () => {
-      options[3]?.click();
+      options[0]?.click();
     });
-    expect(trigger?.textContent).toBe('4096 × 4096 px');
+    expect(trigger?.textContent).toBe('1024 × 1024 px');
 
     await act(async () => {
       findButton('Export PNG').click();
       await result();
     });
-    await expect(result()).resolves.toMatchObject({ options: { pngScale: 4 } });
+    await expect(result()).resolves.toMatchObject({ options: { pngScale: 1 } });
   });
 
   it('offers no resolution for an SVG, which has no pixels', () => {

@@ -248,10 +248,10 @@ export function clampCreaseExportPointSize(value: number): number {
 
 /**
  * The PNG sizes the export offers, in pixels per page unit. The page is 1024
- * units across, so 1× is the 1024 px image the export has always made. A
- * larger one keeps a dense pattern's creases sharp zoomed in: measured on a
- * 9,396-edge pattern, 4× is 4096 px, about 200 ms to rasterise and 1.2 MB
- * against 307 KB.
+ * units across, so 1× is the 1024 px image the export used to make, and 2×,
+ * the default, 2048 px. A larger one keeps a dense pattern's creases sharp
+ * zoomed in: measured on a 9,396-edge pattern, 4× is 4096 px, about 200 ms to
+ * rasterise and 1.2 MB against 307 KB at 1×.
  */
 export const CREASE_EXPORT_PNG_SCALES = [1, 2, 3, 4] as const;
 export type CreaseExportPngScale = (typeof CREASE_EXPORT_PNG_SCALES)[number];
@@ -281,7 +281,9 @@ export const DEFAULT_CREASE_EXPORT_OPTIONS: CreaseExportOptions = {
   foldedFigure: DEFAULT_CREASE_EXPORT_FOLDED_FIGURE,
   foldedFigureStyle: PAPER_EXPORT_STYLE_SLOT,
   caption: EMPTY_CREASE_EXPORT_CAPTION,
-  pngScale: 1,
+  // 2048 px for a plain pattern: sharp enough to zoom into a dense one, which
+  // the 1024 px image the export used to make was not. 1× is still offered.
+  pngScale: 2,
 };
 
 /** Every colour the exported image can draw with. */

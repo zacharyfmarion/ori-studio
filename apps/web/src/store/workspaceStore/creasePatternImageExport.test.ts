@@ -132,7 +132,7 @@ describe('saving a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'png',
-        png_scale: '1x',
+        png_scale: '2x',
         line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'default',
@@ -243,7 +243,7 @@ describe('saving one pattern of a crease pattern as an image', () => {
       expect(tracked('crease pattern exported')).toEqual([
         {
           format,
-          ...(format === 'png' ? { png_scale: '1x' } : {}),
+          ...(format === 'png' ? { png_scale: '2x' } : {}),
           line_width: '1',
           folded_figure: 'diagram',
           folded_figure_layer_order: 'default',
