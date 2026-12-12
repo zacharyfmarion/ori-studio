@@ -2253,14 +2253,16 @@ async function readFrame(
  * {@link nextRenderCanvasSize}).
  *
  * So in bitmap mode, where the canvas is scratch shared by every window and each
- * render takes the corner it needs, the buffer only grows while the sizes asked
- * for are changing, a power of two at a time; once they have held for
- * {@link SHRINK_HOLD_MS} it is fitted to the largest. A zoom reallocates it a
- * handful of times, and a view that stays one size pays for about its own
- * pixels. The fit is made by a render, so a view that only draws when it is
- * resized keeps the grown buffer until it next draws at a size that has held —
- * the first frame of an orbit or of playback. The frame is the same either way:
- * its viewport and crop come from the view, not the buffer. See
+ * render takes the corner it needs, the buffer grows at once, a power of two at
+ * a time, while the sizes asked for are changing, and is handed back to the
+ * power of two the windows in use need at most once per {@link SHRINK_HOLD_MS};
+ * once their size has held for that long it is fitted to the largest. A zoom
+ * reallocates it a handful of times, a long zoom out stops paying for its
+ * largest size as it goes, and a view that stays one size pays for about its
+ * own pixels. The fit is made by a render, so a view that only draws when it is
+ * resized keeps the buffer it was drawn into until it next draws at a size that
+ * has held — the first frame of an orbit or of playback. The frame is the same
+ * either way: its viewport and crop come from the view, not the buffer. See
  * `implementation-plans/inline-simulation-performance.md`.
  *
  * In canvas mode it stays exact: the transferred canvas *is* the visible
@@ -2313,12 +2315,13 @@ export function steadyCanvasEdge(edge: number): number {
 
 /**
  * How long the largest request must hold its size before the buffer is fitted
- * to it.
+ * to it, and how long a shrink waits after the buffer last changed size while
+ * sizes are still changing.
  *
- * Grows are instant; only fitting waits. Long enough that a gesture ends first —
- * so a zoom or a window resize fits the buffer once, not once per frame — and
- * short enough that letting go of a zoom returns the frame rate before the next
- * thing you try feels slow.
+ * Grows are instant; only shrinking and fitting wait. Long enough that a
+ * gesture ends first — so a zoom or a window resize fits the buffer once, not
+ * once per frame — and short enough that letting go of a zoom returns the frame
+ * rate before the next thing you try feels slow.
  */
 const SHRINK_HOLD_MS = 750;
 
@@ -2438,19 +2441,22 @@ export function activePeakSize(
 }
 
 /**
- * The largest request the buffer was last sized against, and since when it has
- * held that size: the clock a fit waits on. Carried from render to render and
- * kept by {@link renderCanvasResize}.
+ * The largest that what the windows in use need has been since it last
+ * changed size, and since when: the clock a fit waits on (see
+ * {@link renderCanvasResize} for what counts as a change). And when the buffer
+ * last changed size: the clock a shrink waits on while sizes change. Carried
+ * from render to render and kept by {@link renderCanvasResize}.
  */
 export interface PeakHold {
   width: number;
   height: number;
   since: number;
+  resizedAt: number;
 }
 
 /** A hold that has seen no request yet, so the first one starts its clock. */
 export function createPeakHold(): PeakHold {
-  return { width: 0, height: 0, since: -Infinity };
+  return { width: 0, height: 0, since: -Infinity, resizedAt: -Infinity };
 }
 
 /**
@@ -2471,20 +2477,12 @@ export function renderCanvasResize(options: {
   /** The largest request across the windows in use; zeros if none has a size. */
   peak: { width: number; height: number };
   mode: PresentMode;
-  /** The peak's hold so far. Its clock restarts here whenever the peak changes size. */
+  /** The hold so far; its clocks restart here (see {@link PeakHold}). */
   hold: PeakHold;
   /** When this render is. */
   at: number;
 }): { width: number; height: number } | null {
   const { current, callerRequest, peak, mode, hold, at } = options;
-  // A peak that changes size is a gesture under way — a zoom, a window being
-  // resized, a window starting or stopping — and the buffer is not fitted to a
-  // size that is about to change again.
-  if (peak.width !== hold.width || peak.height !== hold.height) {
-    hold.width = peak.width;
-    hold.height = peak.height;
-    hold.since = at;
-  }
   // Canvas mode is not shared: the buffer *is* the visible surface, it must
   // match the drawing exactly or the compositor stretches it, and there is one
   // consumer. The peak is a bitmap-mode idea and consulting it here could size
@@ -2492,18 +2490,63 @@ export function renderCanvasResize(options: {
   if (mode === 'canvas') {
     return nextRenderCanvasSize({ current, requested: callerRequest, mode });
   }
-  // Until the peak holds, growth is decided by the caller's own request, so a
-  // window that needs more pixels gets them on the frame it asks. Once it has
-  // held, the buffer is fitted to the peak, which covers every window in use. A
-  // peak of zero means no window has been given a size yet: the caller's
-  // request stands rather than the buffer collapsing to the floor.
-  const steady = at - hold.since >= SHRINK_HOLD_MS && peak.width > 0 && peak.height > 0;
-  return nextRenderCanvasSize({
-    current,
-    requested: steady ? peak : callerRequest,
-    mode,
-    steady,
-  });
+  // What the windows in use need: the largest of them, and the caller, which a
+  // window being attached is not among yet. A peak of zero means no window has
+  // been given a size yet: the caller's request stands rather than the buffer
+  // collapsing to the floor.
+  const need = {
+    width: Math.max(peak.width, callerRequest.width),
+    height: Math.max(peak.height, callerRequest.height),
+  };
+  // That changing size is a gesture under way — a zoom, a window being
+  // resized, a window starting or stopping — and the buffer is not fitted to a
+  // size that is about to change again. Told by the size it would be fitted to
+  // (`steadyCanvasEdge`), so a window measured a pixel differently, back and
+  // forth, is the same size; and by growing past the largest it has been since
+  // the hold began, so a zoom in too slow to leave a fitted size within the
+  // hold is not fitted, then grown again a frame later, once per 64 px.
+  const largest = {
+    width: Math.max(hold.width, need.width),
+    height: Math.max(hold.height, need.height),
+  };
+  if (
+    steadyCanvasEdge(need.width) !== steadyCanvasEdge(largest.width) ||
+    steadyCanvasEdge(need.height) !== steadyCanvasEdge(largest.height)
+  ) {
+    hold.width = need.width;
+    hold.height = need.height;
+    hold.since = at;
+  } else if (largest.width !== hold.width || largest.height !== hold.height) {
+    hold.width = largest.width;
+    hold.height = largest.height;
+    hold.since = at;
+  }
+  // Once it has held, the buffer is fitted to it. Until then, a window that
+  // needs more pixels gets them on the frame it asks, and the buffer is handed
+  // back to what the windows need at most once per SHRINK_HOLD_MS, so a long
+  // zoom out, or a window that draws only as it is resized, stops paying for
+  // the largest size the gesture passed through.
+  const next =
+    at - hold.since >= SHRINK_HOLD_MS
+      ? nextRenderCanvasSize({ current, requested: need, mode, steady: true })
+      : (nextRenderCanvasSize({ current, requested: callerRequest, mode }) ??
+        (at - hold.resizedAt >= SHRINK_HOLD_MS ? shrunkRenderCanvas(current, need) : null));
+  if (next) hold.resizedAt = at;
+  return next;
+}
+
+/**
+ * The buffer handed back to the power of two `need` asks for while sizes are
+ * changing, each axis no larger than it is (growth is the caller's, above);
+ * null when that is no smaller.
+ */
+function shrunkRenderCanvas(
+  current: { width: number; height: number },
+  need: { width: number; height: number }
+): { width: number; height: number } | null {
+  const width = Math.min(current.width, bitmapCanvasEdge(need.width));
+  const height = Math.min(current.height, bitmapCanvasEdge(need.height));
+  return width === current.width && height === current.height ? null : { width, height };
 }
 
 /** The shared buffer's hold. */
