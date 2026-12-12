@@ -1962,8 +1962,7 @@
       "replayingHint": "Die Schritte davor werden noch gefaltet.",
       "rotate": "Drehen…",
       "sendToEditTitle": "Das Faltmuster des aktiven Schritts an die Bearbeiten-Leinwand senden",
-      "sheetHint": "Beim flachen Blatt beginnen die Schritte: Hier gibt es keinen Schritt zu löschen.",
-      "startsBranch": "Beginnt einen neuen Zweig"
+      "sheetHint": "Beim flachen Blatt beginnen die Schritte: Hier gibt es keinen Schritt zu löschen."
     },
     "canvas": {
       "adjustSpread": "Lagenabstand anpassen",
@@ -2075,6 +2074,7 @@
       "individualCountBehind_other": "{{count}} Operationen hinten wiederholen, als einzelne Einträge.",
       "individualCountSame_one": "{{count}} Operation auf der anderen Seite wiederholen, als einzelnen Eintrag.",
       "individualCountSame_other": "{{count}} Operationen auf der anderen Seite wiederholen, als einzelne Einträge.",
+      "individualPartWay": "Mitten in der Folge wird eine Wiederholung als ein einziger Schritt eingefügt.",
       "invalidAxis": "Diese Linie verbindet im Ausgangsmodell keine übereinstimmenden Papierbereiche und Lagen.",
       "label": "Wiederholen",
       "limit": "Diese Wiederholung überschreitet das Suchlimit. Wähle einen kürzeren Bereich.",
@@ -3149,7 +3149,7 @@
       "stepCount_other": "{{count}} Schritte",
       "stripLabel": "Schritte",
       "switchBranch": "Zweig wechseln",
-      "tagBranch": "Neuer Zweig",
+      "tagInsert": "Einfügen",
       "tagNext": "Nächster"
     },
     "spread": {
@@ -3158,8 +3158,6 @@
     "step": {
       "blocks": "Blöcke",
       "blocksHelp": "Papierstapel, die sich als Ganzes drehen: der untere und der obere Teil jeder Öffnung und jede Klappe, die sich vollständig bewegt.",
-      "branchSheet": "Du bist beim flachen Blatt: Wenn du hier faltest, beginnt ein neuer Zweig.",
-      "branchStep": "Du bist bei Schritt {{at}} von {{total}}: Wenn du hier faltest, beginnt ein neuer Zweig.",
       "broken": "Dieser Schritt lässt sich nicht mehr falten: Das, woraus er gemacht wurde, liegt vor ihm nicht mehr auf dem Papier. Er und die folgenden Schritte können nur noch gelöscht werden.",
       "brokenAbove": "Ein früherer Schritt lässt sich nicht mehr falten, deshalb kann dieser nicht gezeigt werden.",
       "changed": "Dieser Schritt faltet sich anders als beim Speichern. Prüfe seine Eingaben und die Schritte darüber.",

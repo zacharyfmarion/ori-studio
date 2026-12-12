@@ -11,7 +11,7 @@
  * is.
  */
 import type { FoldRotate3dOp } from '../../document/foldSequenceDocument';
-import type { FoldCommitOutcome } from '../../session/foldSession';
+import type { FoldStepAdded } from '../../insert/foldAddStep';
 
 export interface FoldTurnVerbs {
   /** Take the direction pointing up on screen as the model's up (section 6). Whether it did: not before the rings are up. */
@@ -23,14 +23,11 @@ export interface FoldTurnVerbs {
    */
   cancel: () => boolean;
   /**
-   * Enter or Apply: the pending turn added as one step through `commitStep`,
-   * and Rotate put down through `putDown` once it is (L30). Whether one was
-   * asked for.
+   * Enter or Apply: the pending turn added as one step through `add` — at
+   * the path's tip, or in before the next step (`addFoldStep`) — and Rotate
+   * put down through `putDown` once it is (L30). Whether one was asked for.
    */
-  apply: (
-    commitStep: (op: FoldRotate3dOp) => Promise<FoldCommitOutcome>,
-    putDown: () => void
-  ) => boolean;
+  apply: (add: (op: FoldRotate3dOp) => Promise<FoldStepAdded>, putDown: () => void) => boolean;
 }
 
 let registered: FoldTurnVerbs | null = null;

@@ -120,6 +120,59 @@ export type FoldStepAngleInput = 'slider' | 'typed';
 export type FoldStepPlane = 'table' | 'raised';
 
 /**
+ * Where a Fold step went on the path (`placement`, since 2026-12-09): after
+ * its last step, or put in before the next step, the steps after it folded
+ * again on top of it — an insert that Insert anyway wrote, deleting steps,
+ * included (`implementation-plans/fold-insert-step.md`, D9). A step starts
+ * no new branch since 2026-12-10 (D7), so `branch`, sent for one that did
+ * until then, is sent no more.
+ */
+export type FoldStepPlacement = 'append' | 'insert';
+
+/**
+ * How a Fold insert ended (`fold insert ended`'s `outcome`): written — as it
+ * folded, after its review, or by Insert anyway once it failed (D9) — or
+ * stopped before it wrote.
+ */
+export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
+
+/**
+ * What an insert asked before it ended (`asked`, since 2026-12-11): nothing,
+ * as its refold found nothing to ask about; its review of what the later
+ * steps do differently (D3); or, once it failed, whether to insert anyway,
+ * deleting the steps that no longer fold (D9).
+ */
+export type FoldInsertAsked = 'none' | 'review' | 'failed';
+
+/**
+ * Why an insert failed (`reason`, since 2026-12-11, D8): a step that no
+ * longer folds with the new step in place, on the path or on another branch
+ * (`broken`), or the refold could not keep the new step there (`refused`).
+ */
+export type FoldInsertFailureReason = 'broken' | 'refused';
+
+/**
+ * The step an insert put in (`op_kind`, since 2026-12-11): as `fold step
+ * added` names it, or `import_cp` for an Import CP's, which it never names.
+ */
+export type FoldInsertOpKind = FoldStepAddedOpKind | 'import_cp';
+
+/**
+ * The worst of what an insert's refold found beyond the crease (`report`):
+ * a step that no longer folds, the Import CP the crease stops at, a step
+ * that folds differently, a step it could not check (`unchecked`, since
+ * 2026-12-11) — on the path or another branch — or nothing.
+ */
+export type FoldInsertReportKind = 'clean' | 'differs' | 'unchecked' | 'broken' | 'stops';
+
+/**
+ * Where an insert was when it was cancelled (`cancelled_during`): folding the
+ * later steps again, in its review, or — since 2026-12-11 — failed, asking
+ * whether to insert anyway (D9).
+ */
+export type FoldInsertCancelledDuring = 'refolding' | 'review' | 'failed';
+
+/**
  * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
  * folds from, passes through or lands a 3D state, else `flat`.
  */
@@ -1927,6 +1980,14 @@ export const ANALYTICS_EVENTS = {
   foldOrderResolved: 'fold order resolved',
   /** A press of Find more orders ended: finished, out of time or stopped, whether it found more, and the orders after it, bucketed. */
   foldOrdersSearched: 'fold orders searched',
+  /**
+   * An insert that refolded the later steps ended (`implementation-plans/fold-insert-step.md`):
+   * written or cancelled; what it asked first and, failed, why; the kind of step it put in; the
+   * worst its refold found, where a cancel came, how many steps it folded again and, where
+   * Insert anyway deleted steps, how many, bucketed. Whether folders keep an insert once they
+   * see what it changes, and what they do with one that fails.
+   */
+  foldInsertEnded: 'fold insert ended',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */
   foldMarkAdded: 'fold mark added',
   /** The Paper pane's sheet changed: which setting, and the sheet's shape and starting side after it. */

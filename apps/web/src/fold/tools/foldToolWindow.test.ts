@@ -376,6 +376,26 @@ describe('foldToolWindow with a fold under preview', () => {
   });
 });
 
+describe('foldToolWindow’s footer, which offers no choice of where a step goes (D7)', () => {
+  it('is the pair alone, for a precrease as for any fold: no row above it', () => {
+    for (const tool of ['precrease', 'valley'] as const) {
+      const footer = foldToolWindow(
+        t,
+        view({ tool, picks: 2, preview: preview() }),
+        verbs(),
+        mouse
+      )?.footer;
+      expect(footer).not.toHaveProperty('placement');
+      expect(footer?.cancel?.label).toBe('Cancel');
+    }
+    // No footer until the line previews.
+    expect(
+      foldToolWindow(t, view({ tool: 'precrease', picks: 1, preview: null }), verbs(), mouse)
+        ?.footer
+    ).toBeNull();
+  });
+});
+
 describe('foldToolWindow for the other tools', () => {
   it('says how to use the Divide line', () => {
     const model = foldToolWindow(t, view({ tool: 'divide-line' }), verbs(), mouse);

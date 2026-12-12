@@ -9,7 +9,7 @@ import {
 } from '../document/diagramDocument';
 import { lacksPaperFaces } from '../capture/stepPaperFaces';
 import { FIT_ZOOM, type LayoutCell } from '../pages/diagramPageLayout';
-import { formatStepRuns } from '../stepNumberList';
+import { formatStepRuns } from '../../lib/stepNumberList';
 import { areaChangedFor } from './areaRecord';
 import {
   areaStatus,

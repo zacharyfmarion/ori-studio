@@ -399,6 +399,26 @@ describe("Repeat's window", () => {
     expect(model.footer?.commit.disabled).toBe(true);
   });
 
+  it('offers any range part way through the path, as at the tip, with nothing in the way (fold-insert-step D8)', () => {
+    const model = windowOf(repeat({ kind: 'ready', busy: false }, { partWay: true }));
+    expect(model.refusal).toBeNull();
+    expect(model.steps).not.toBeNull();
+    expect(model.footer?.commit.disabled).toBe(false);
+  });
+
+  it('adds a repeat that goes in part way as one step, and says so beside the switch (fold-insert-step D5, D8)', () => {
+    const ready: FoldRepeatPhase = { kind: 'ready', busy: false };
+    const model = windowOf(repeat(ready, { partWay: true }));
+    expect(model.repeat?.individual).toMatchObject({
+      checked: false,
+      disabled: true,
+      note: 'Part way through the sequence, a repeat goes in as one step.',
+    });
+    const tip = windowOf(repeat(ready)).repeat?.individual;
+    expect(tip).toMatchObject({ disabled: false });
+    expect(tip).not.toHaveProperty('note');
+  });
+
   it('waits for the steps to finish folding, with no range to offer yet', () => {
     const model = windowOf(
       repeat(

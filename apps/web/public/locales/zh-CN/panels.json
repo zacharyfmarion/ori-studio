@@ -1893,8 +1893,7 @@
       "replayingHint": "仍在折叠此前的步骤。",
       "rotate": "旋转…",
       "sendToEditTitle": "将当前步骤的折痕图发送到编辑画布",
-      "sheetHint": "步骤从平整的纸开始：这里没有可删除的步骤。",
-      "startsBranch": "开始新的分支"
+      "sheetHint": "步骤从平整的纸开始：这里没有可删除的步骤。"
     },
     "canvas": {
       "adjustSpread": "调整层间距",
@@ -1996,6 +1995,7 @@
       "individualCount_other": "将 {{count}} 个操作作为单独条目重复。",
       "individualCountBehind_other": "将 {{count}} 个操作在背面重复，作为单独条目。",
       "individualCountSame_other": "将 {{count}} 个操作在另一侧重复，作为单独条目。",
+      "individualPartWay": "在序列中间，重复会作为一步插入。",
       "invalidAxis": "这条线无法在起始模型中配对相应的纸张区域和纸层。",
       "label": "重复",
       "limit": "此次重复超出搜索上限。请缩短范围。",
@@ -2819,7 +2819,7 @@
       "stepCount_other": "{{count}} 个步骤",
       "stripLabel": "步骤",
       "switchBranch": "切换分支",
-      "tagBranch": "新分支",
+      "tagInsert": "插入",
       "tagNext": "下一步"
     },
     "spread": {
@@ -2828,8 +2828,6 @@
     "step": {
       "blocks": "整块",
       "blocksHelp": "作为整体一起转动的纸叠：每处张开的下部与上部，以及整体移动的每个翼片。",
-      "branchSheet": "你位于平整的纸：在这里折叠会开始新的分支。",
-      "branchStep": "你位于第 {{at}} 步（共 {{total}} 步）：在这里折叠会开始新的分支。",
       "broken": "此步骤已无法折叠：构成它的元素在它之前的纸上已不存在。此步骤及之后的步骤只能删除。",
       "brokenAbove": "此前的某个步骤已无法折叠，因此无法显示此步骤。",
       "changed": "此步骤的折叠结果与保存时不同。请检查其输入及之前的步骤。",
