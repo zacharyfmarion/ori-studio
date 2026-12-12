@@ -254,6 +254,9 @@ export function DiagramPoseSimulatedView({
         // The Diagram's window, as Annotate's is: its collapse, and clear of the Step pane's fields.
         collapseKey={STORAGE_KEYS.diagramToolHintCollapsed}
         inside
+        // A phone's stage is the paper the tools work on: the open window would cover it, so it starts
+        // as its title bar, as Fold's does.
+        startsCollapsed={phone}
       />
       <ContextMenu
         open={menu.controller.open}
