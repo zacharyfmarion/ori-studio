@@ -2257,8 +2257,11 @@ async function readFrame(
  * for are changing, a power of two at a time; once they have held for
  * {@link SHRINK_HOLD_MS} it is fitted to the largest. A zoom reallocates it a
  * handful of times, and a view that stays one size pays for about its own
- * pixels. The frame is the same either way: its viewport and crop come from the
- * view, not the buffer. See `implementation-plans/inline-simulation-performance.md`.
+ * pixels. The fit is made by a render, so a view that only draws when it is
+ * resized keeps the grown buffer until it next draws at a size that has held —
+ * the first frame of an orbit or of playback. The frame is the same either way:
+ * its viewport and crop come from the view, not the buffer. See
+ * `implementation-plans/inline-simulation-performance.md`.
  *
  * In canvas mode it stays exact: the transferred canvas *is* the visible
  * surface, and a buffer larger than the drawing would be stretched across it by
@@ -2348,9 +2351,9 @@ export function nextRenderCanvasSize(options: {
     //
     // Measured in WebKit: 234x234 windows drawing into a 2048x2048 buffer cost
     // ~7ms per render against 0.69ms at 512x512, and Pose's 1900x1344 view
-    // pulled at 18–20 frames/s in its 2048x2048 power of two against 31 at
-    // 1920x1344. Chromium fast-paths the clear and shows none of this, which is
-    // why it went unseen.
+    // pulled at 20 frames/s in its 2048x2048 power of two against 29–30 fitted
+    // to 1920x1344 (Simulate, 32–36). Chromium fast-paths the clear and shows
+    // none of this, which is why it went unseen.
     const width = steadyCanvasEdge(requested.width);
     const height = steadyCanvasEdge(requested.height);
     if (current.width === width && current.height === height) return null;
