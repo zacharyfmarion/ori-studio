@@ -326,6 +326,50 @@ fn dispatched_camv_matches_check4_exactly_on_a_classic_document() {
     assert!(dispatched.spatial.is_empty());
 }
 
+/// `check_camv_diagnostics` is the command's report, entries and count, so a
+/// surface that calls it (Fold's Collapse) checks exactly what Edit checks:
+/// on a classic document with flat violations, a non-classic one with a
+/// border inside the paper, and one with an undecided vertex.
+#[test]
+fn check_camv_diagnostics_is_what_the_command_reports() {
+    use oristudio_cp::{
+        CreasePatternCommand, CreasePatternDocument, OperationId, check_camv_diagnostics,
+        execute_command,
+    };
+
+    let mut classic = CreasePatternModel::default();
+    for theta in [0.0_f64, 120.0, 240.0] {
+        let (sin, cos) = theta.to_radians().sin_cos();
+        classic.add_line_segment(crease(
+            0.0,
+            0.0,
+            100.0 * cos,
+            100.0 * sin,
+            LineColor::Blue2,
+            None,
+        ));
+    }
+    for model in [
+        classic,
+        divided_square(90.0),
+        unreachable_undecided_vertex(),
+    ] {
+        let camv = check_camv_diagnostics(&model);
+        let mut document = CreasePatternDocument {
+            crease_pattern: model,
+            ..CreasePatternDocument::default()
+        };
+        let result = execute_command(
+            &mut document,
+            CreasePatternCommand::new(OperationId::CheckCamv),
+        )
+        .expect("CheckCamv is supported");
+        assert!(!camv.entries.is_empty(), "each case reports something");
+        assert_eq!(result.diagnostic_entries, camv.entries);
+        assert_eq!(result.checked_vertices, Some(camv.checked_vertices));
+    }
+}
+
 // ------------------------------------------------------------ boundary vertices
 
 /// The closure condition applies only to **interior** vertices.

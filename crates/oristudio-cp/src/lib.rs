@@ -3222,18 +3222,9 @@ fn dispatch_command(
             0
         }
         OperationId::CheckCamv => {
-            // Per-vertex dispatch: flat vertices keep Oriedita's check verbatim,
-            // vertices touching a non-classic crease take the closure path. A
-            // mixed design therefore keeps its full flat diagnostics everywhere
-            // it is still flat.
-            let dispatched = checks_spatial::dispatched_camv(&document.crease_pattern);
-            checked_vertices = Some(dispatched.checked_vertices);
-            diagnostic_entries = flat_foldability_diagnostics("CheckCamv", dispatched.flat);
-            diagnostic_entries.extend(spatial_closure_diagnostics(&dispatched.spatial));
-            diagnostic_entries.extend(interior_border_diagnostics(
-                &document.crease_pattern,
-                &dispatched.interior_borders,
-            ));
+            let camv = check_camv_diagnostics(&document.crease_pattern);
+            checked_vertices = Some(camv.checked_vertices);
+            diagnostic_entries = camv.entries;
             0
         }
         OperationId::FlatFoldableCheck => {
@@ -3487,6 +3478,44 @@ fn point_marker_diagnostics(kind: &str, markers: Vec<LineSegment>) -> Vec<Comman
             big_little_big: Vec::new(),
         })
         .collect()
+}
+
+/// What `CheckCamv` reports on a model ([`check_camv_diagnostics`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CamvDiagnostics {
+    /// The command's `diagnostic_entries`: the flat vertices' violations,
+    /// then the spatial vertices' reports, then the borders with paper on
+    /// both sides.
+    pub entries: Vec<CommandDiagnostic>,
+    /// The command's `checked_vertices`
+    /// ([`checks_spatial::DispatchedCamv::checked_vertices`]).
+    pub checked_vertices: usize,
+}
+
+/// Edit's `CheckCamv` on `model`, entries and count exactly as the command
+/// reports them; the command's arm is this call.
+///
+/// Public so that another surface checking a pattern Edit's way runs this
+/// check rather than a copy of it: Fold's Collapse marks the vertices of what
+/// it would fold with it (`oristudio_fold::kernel`,
+/// `implementation-plans/fold-collapse-foldability-markers.md`).
+///
+/// Per-vertex dispatch: flat vertices keep Oriedita's check verbatim,
+/// vertices touching a non-classic crease take the closure path. A mixed
+/// design therefore keeps its full flat diagnostics everywhere it is still
+/// flat, and an all-classic model's entries are Oriedita's `Check4`'s.
+pub fn check_camv_diagnostics(model: &CreasePatternModel) -> CamvDiagnostics {
+    let dispatched = checks_spatial::dispatched_camv(model);
+    let mut entries = flat_foldability_diagnostics("CheckCamv", dispatched.flat);
+    entries.extend(spatial_closure_diagnostics(&dispatched.spatial));
+    entries.extend(interior_border_diagnostics(
+        model,
+        &dispatched.interior_borders,
+    ));
+    CamvDiagnostics {
+        entries,
+        checked_vertices: dispatched.checked_vertices,
+    }
 }
 
 fn flat_foldability_diagnostics(
