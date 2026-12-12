@@ -10,19 +10,18 @@ import {
 import { useLayoutStore } from '../../../store/layoutStore';
 import { Button } from '../../ui/Button';
 import { ModalFrame } from '../../ui/ModalFrame';
-import { Notice } from '../../ui/Notice';
 import { dialogOpener } from '../../ui/useModalDialog';
 import styles from './FoldInsertDialog.module.css';
 
 /**
  * What an insert asks when the step it puts in has no window of its own —
  * Turn over, a turn from a menu or a key, one file's Import CP
- * (`implementation-plans/fold-insert-step.md`, D3, D8; `foldInsertAsker`).
- * Mounted at the app root, over Fold only, and only while such an insert
- * asks: its review, or its failure. The tool window's ask in a small dialog
- * of its own, from the same model (`foldInsertAsk`): the same words, Insert
- * anyway beside them where the window offers it, and Cancel and the commit
- * at its foot.
+ * (`implementation-plans/fold-insert-step.md`, D3, D8, D9;
+ * `foldInsertAsker`). Mounted at the app root, over Fold only, and only
+ * while such an insert asks: its review, or its failure. The tool window's
+ * ask in a small dialog of its own, from the same model (`foldInsertAsk`):
+ * its title, its sentences as the dialog's whole body — they are all it
+ * holds, so nothing frames them —, and Cancel and Insert anyway at its foot.
  */
 export function FoldInsertModal() {
   const shown = useLayoutStore((store) => store.activeWorkspace === 'fold');
@@ -59,11 +58,9 @@ function FoldInsertDialog({ ask }: { ask: FoldInsertAsk }) {
         </>
       }
     >
-      <div data-fold-insert-ask={ask.code}>
-        <Notice tone="warning">
-          <p className={styles.text}>{ask.text}</p>
-        </Notice>
-      </div>
+      <p className={styles.text} data-fold-insert-ask={ask.code}>
+        {ask.text}
+      </p>
     </ModalFrame>
   );
 }

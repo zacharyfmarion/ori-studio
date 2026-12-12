@@ -97,11 +97,28 @@ describe('the insert’s own dialog', () => {
     const said = shown.querySelector(`[data-fold-insert-ask="${FOLD_INSERT_FAILED}"]`)!;
     expect(said.textContent).toBe(FAILED.text);
     // Insert anyway is the primary verb, in the commit's place; the words offer none of their own.
-    expect(allByRole(said, 'button')).toEqual([]);
+    expect(allByRole(shown, 'button').map((button) => button.textContent?.trim())).toEqual([
+      '',
+      'Cancel',
+      'Insert anyway',
+    ]);
+    expect(byRole(shown, 'button', 'Close Insertion failed').textContent?.trim()).toBe('');
     click(byRole(shown, 'button', 'Insert anyway'));
     expect(harness.confirm).toHaveBeenCalledOnce();
     click(byRole(shown, 'button', 'Cancel'));
     expect(harness.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('says its words as its own body, a paragraph no notice frames (D9)', () => {
+    for (const ask of [FAILED, REVIEW]) {
+      render(ask);
+      const shown = dialog()!;
+      const said = shown.querySelector(`[data-fold-insert-ask="${ask.code}"]`)!;
+      expect([said.tagName, said.textContent]).toEqual(['P', ask.text]);
+      // No notice: no live region of its own inside the dialog, and nothing toned.
+      expect(said.closest('[role="status"], [role="alert"], [data-tone]')).toBeNull();
+      expect([...allByRole(shown, 'status'), ...allByRole(shown, 'alert')]).toEqual([]);
+    }
   });
 
   it('says a review under its own title, its commit Insert anyway', () => {
@@ -109,6 +126,11 @@ describe('the insert’s own dialog', () => {
     const shown = dialog()!;
     expect(shown.getAttribute('aria-label')).toBe('Later steps change');
     expect(shown.textContent).toContain('Step 3 folds differently with this step in place.');
+    expect(allByRole(shown, 'button').map((button) => button.textContent?.trim())).toEqual([
+      '',
+      'Cancel',
+      'Insert anyway',
+    ]);
     click(byRole(shown, 'button', 'Insert anyway'));
     expect(harness.confirm).toHaveBeenCalledOnce();
   });

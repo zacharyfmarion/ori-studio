@@ -1,4 +1,7 @@
-/* An insert's ask in its own dialog (FoldInsertDialog.tsx): its sentences, inside the Notice. */
+/* An insert's ask in its own dialog (FoldInsertDialog.tsx): its sentences, the dialog's whole body. */
 .text {
   margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.5;
 }
