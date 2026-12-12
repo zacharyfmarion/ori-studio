@@ -262,7 +262,8 @@ export interface SimulatorRuntime {
   movePull: (at: SimulatorScreenPoint, drawn?: SimulatorDrawnView) => void;
   /**
    * Let go: keep the shape as a pose, or put the paper back. Null when
-   * `forModel` is no longer the model on screen: its pull went with its session.
+   * `forModel` is no longer the model on screen: its pull went with its session;
+   * or when a capture already kept it (`stillCapture` with `keepPull`).
    */
   endPull: (
     outcome: PullOutcome,
@@ -308,6 +309,9 @@ export interface SimulatorRuntime {
    * Diagram step's, D19, as `flatScene` gives the same step at 0% with no
    * session), the shape it was drawn from, and whether the solver had
    * settled, all of one moment. Null when this runtime holds no model.
+   *
+   * With `keepPull`, a pull in the hand is kept first, in the same call, and
+   * that pull is over: its later moves are not sent, and its end answers null.
    */
   stillCapture: (
     options: Omit<SimulatorSessionCaptureOptions, 'token'>
@@ -917,12 +921,19 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
    * A pull's moves, coalesced as camera messages are: at most one in flight,
    * the newest waiting behind it. A pull's begin, moves and end reach the worker
    * in the order they were sent, so a move needs no wait for its begin; the
-   * lane only stops moves outliving their pull.
+   * lane only stops moves outliving their pull, and an end outliving a pull a
+   * capture already kept (`kept`).
    */
-  const pullLaneRef = useRef<{ open: boolean; moving: boolean; pending: PullMove | null }>({
+  const pullLaneRef = useRef<{
+    open: boolean;
+    moving: boolean;
+    pending: PullMove | null;
+    kept: boolean;
+  }>({
     open: false,
     moving: false,
     pending: null,
+    kept: false,
   });
 
   const sendPullMove = useCallback(function send(move: PullMove): void {
@@ -951,6 +962,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
       const client = clientRef.current;
       const lane = pullLaneRef.current;
       lane.pending = null;
+      lane.kept = false;
       if (!client || modelRef.current !== forModel || tokenRef.current === undefined) {
         lane.open = false;
         return null;
@@ -990,6 +1002,10 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
       const lane = pullLaneRef.current;
       lane.open = false;
       lane.pending = null;
+      if (lane.kept) {
+        lane.kept = false;
+        return null;
+      }
       const client = clientRef.current;
       if (!client || modelRef.current !== forModel || tokenRef.current === undefined) return null;
       convergedRef.current = false;
@@ -1077,6 +1093,14 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
       const client = clientRef.current;
       const token = tokenRef.current;
       if (!client || token === undefined) return null;
+      const lane = pullLaneRef.current;
+      if (options.keepPull && lane.open) {
+        // The worker keeps the pull before it reads, which is the pull's end.
+        lane.open = false;
+        lane.pending = null;
+        lane.kept = true;
+        convergedRef.current = false;
+      }
       return client.sessionCapture({ ...options, token });
     },
     []

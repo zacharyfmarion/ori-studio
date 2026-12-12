@@ -9,6 +9,7 @@ import type {
   SimulatorExportSceneOptions,
   SimulatorExportSnapshotOptions,
   SimulatorFramePayload,
+  SimulatorSessionCapture,
   SimulatorShapeRead,
   SimulatorShapeRestore,
 } from './simulatorSession';
@@ -159,6 +160,13 @@ const client = {
     })
   ),
   releasePose: vi.fn(async (_token?: number): Promise<boolean | null> => true),
+  sessionCapture: vi.fn(
+    async (_options: Record<string, unknown>): Promise<SimulatorSessionCapture | null> => ({
+      scene: null,
+      shape: 'ambiguous',
+      settled: false,
+    })
+  ),
   readShape: vi.fn(async (_token?: number): Promise<SimulatorShapeRead | null> => 'ambiguous'),
   restoreShape: vi.fn(
     async (
@@ -1114,11 +1122,18 @@ describe('pulls', () => {
   }
 
   const at = (x: number) => ({ x, y: 5, cssWidth: 10, cssHeight: 10 });
+  const STILL = {
+    view: { yaw: 0, pitch: 0, zoom: 1 },
+    size: 512,
+    style: DEFAULT_PAPER_STYLE,
+    markHidden: true,
+  };
 
   beforeEach(() => {
     live = null;
     for (const call of [client.beginPull, client.movePull, client.endPull, client.releasePose])
       call.mockClear();
+    client.sessionCapture.mockClear();
     client.beginPull.mockImplementation(async () => ({ outcome: 'pulling' }));
     client.movePull.mockImplementation(async () => true);
   });
@@ -1220,6 +1235,51 @@ describe('pulls', () => {
     expect(ended).toEqual({ movedCreases: 3 });
     expect(client.releasePose).toHaveBeenCalledWith(1);
     expect(released).toBe(true);
+  });
+
+  it('ends a pull with a capture that keeps it: its later moves are not sent, and its end asks nothing', async () => {
+    await mountLoaded(FOLD);
+    await act(async () => {
+      await live!.beginPull(at(1), live!.model!);
+    });
+    await act(async () => {
+      await live!.stillCapture({ ...STILL, keepPull: true });
+      live!.movePull(at(2));
+    });
+    // One message: the worker keeps the pull and reads in the same call.
+    expect(client.sessionCapture).toHaveBeenCalledTimes(1);
+    expect(client.sessionCapture).toHaveBeenCalledWith({ ...STILL, keepPull: true, token: 1 });
+    expect(client.movePull).not.toHaveBeenCalled();
+
+    let ended: unknown = 'unset';
+    await act(async () => {
+      ended = await live!.endPull('keep', live!.model!);
+    });
+    expect(ended).toBeNull();
+    expect(client.endPull).not.toHaveBeenCalled();
+
+    // The next pull is a pull like any other.
+    await act(async () => {
+      await live!.beginPull(at(1), live!.model!);
+      live!.movePull(at(3));
+      ended = await live!.endPull('keep', live!.model!);
+    });
+    expect(client.movePull.mock.calls.map((call) => call[0].x)).toEqual([3]);
+    expect(client.endPull).toHaveBeenCalledWith('keep', 1);
+    expect(ended).toEqual({ movedCreases: 3 });
+  });
+
+  it('leaves a pull in the hand alone for a capture that does not keep it', async () => {
+    await mountLoaded(FOLD);
+    await act(async () => {
+      await live!.beginPull(at(1), live!.model!);
+      await live!.stillCapture(STILL);
+      live!.movePull(at(2));
+      await live!.endPull('cancel', live!.model!);
+    });
+    expect(client.sessionCapture).toHaveBeenCalledWith({ ...STILL, token: 1 });
+    expect(client.movePull.mock.calls.map((call) => call[0].x)).toEqual([2]);
+    expect(client.endPull).toHaveBeenCalledWith('cancel', 1);
   });
 });
 
