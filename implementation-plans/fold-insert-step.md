@@ -471,7 +471,9 @@ rule: go with the recommendations unless a large fork):
 - The comparison is the four-step test in "What "folds as it did" means":
   `fs1`, then the absolute check, then "differs" when the parent landed where
   it did, else the relative test (`repeat_limit` there counts as unchecked:
-  the step folds, keeps its `expect`, and is not reported).
+  the step folds and keeps its `expect`). While only precreases went in, an
+  unchecked step was not reported; since D8 one that folded before opens
+  the review (see "The report").
 - A step whose whole model lands moved by one rigid motion folds
   differently: the picture changes.
 - A rebuilt Repeat (D4) that asks for a choice takes the one candidate that
@@ -738,8 +740,9 @@ An unfold-to that returns above X has a history that passes through X's state, s
 
 - `path.broken`: the first path step after X that newly broke (its old status was `ok` or `changed`), with the number of path steps after it. A step that was already broken before the insert is not reported.
 - `path.differs`: the path steps whose outcome is `differs`.
+- `path.unchecked` (D8): the path steps that folded before (old status `ok` or `changed`) and land now, but could not be checked, as they have too many creases to compare (outcome `unchecked`). A step that had not landed before has nothing to be checked against, and is not named.
 - `path.stopsAt`: the first cp-jump on the path after X, if it comes before any break.
-- `offPath`: the branches off the path that hold a newly broken step, or a step that differs. A branch is a child of a path step that is not on the path, together with its subtree.
+- `offPath`: the branches off the path that hold a newly broken step (`brokenBranches`), a step that differs (`differsBranches`), or a step that folded before and could not be checked (`uncheckedBranches`, D8). A branch is a child of a path step that is not on the path, together with its subtree.
 - **When the review opens.** `foldInsertNeedsReview` is true when any of the above is set. A clean report writes straight away (D3).
 
 ### "Folds as it did" (lane B)
