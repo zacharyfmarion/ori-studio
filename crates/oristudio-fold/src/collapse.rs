@@ -11,16 +11,17 @@
 //!   of the face graph or a crease mark beside it.
 //! - **new creases**: folds the parent does not have, each with its letter
 //!   from the sheet's front ([`CollapseNewCrease`]).
-//!
-//! A mountain or valley of either list may fold short of flat: its `angle`,
-//! in degrees (`implementation-plans/fold-collapse-fold-angles.md`, D5). One
-//! with none folds flat, as every step before angles did, and is spelled as
-//! one was. An angle must round, in Edit's 1e-7° unit, to strictly between
-//! 0° and 180°, short of what Edit's flat snap reads as a full fold, and a
-//! crease left open takes none: anything else does not read, and an entry
-//! made in code with one is refused (`collapse_angle_invalid`).
 //! - **new marks**: flat lines the parent does not have, each with the
 //!   letter it remembers, as a precrease's does ([`CollapseNewMark`]).
+//!
+//! A mountain or valley of either of the first two may fold short of flat:
+//! its `angle`, in degrees (`implementation-plans/fold-collapse-fold-angles.md`,
+//! D5). One with none folds flat, as every step before angles did, and is
+//! spelled as one was. An angle must round, in Edit's 1e-7° unit, to
+//! strictly between 0° and 180°, short of what Edit's flat snap reads as a
+//! full fold, and a crease left open takes none: anything else does not
+//! read, and an entry made in code with one is refused
+//! (`collapse_angle_invalid`).
 //!
 //! It lands whatever those letters fold to. A Collapse with no entry in any
 //! list is refused (`collapse_empty`).
@@ -91,7 +92,8 @@
 //!   paper's edge — first ([`VertexRule::Ends`]), then Maekawa's and
 //!   Kawasaki's theorems. So an assignment that cannot fold flat is refused
 //!   at the vertex that breaks it (`collapse_not_flat_at_vertex`), not as a
-//!   face somewhere downstream.
+//!   face somewhere downstream. A vertex a fold short of flat meets is left
+//!   to Edit's 3D gate, which the import runs: flat rules do not hold there.
 //! - **Derived, then checked.** [`derive`] is every refusal before that
 //!   check and the pattern derived; [`Collapsing::from_derived`] checks it
 //!   and imports it. When this check or the import refuses, the bridge's
@@ -123,7 +125,7 @@ use crate::crease_marks::CreaseMark;
 use crate::import::hold::{HeldPieces, held_pieces};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
-    ImportTarget, ImportedPattern, degrees_of_units, open_units,
+    ImportTarget, ImportedPattern, Reading, degrees_of_units, open_units,
 };
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
@@ -493,17 +495,15 @@ impl CollapseDerived {
     /// fold or a folded mark passes through or ends on. Anywhere else the
     /// folds are the parent's, which folded flat.
     pub fn touches(&self, p: Point) -> bool {
-        let on = |a: Point, b: Point| {
-            Along::of(a, b).is_some_and(|line| {
-                let t = line.t(p);
-                line.off(p) <= TOL && t >= -TOL && t <= line.length + TOL
-            })
-        };
         self.changed
             .iter()
             .chain(&self.folded_marks)
-            .any(|s| on(s.from, s.to))
-            || self.named.new_creases.iter().any(|c| on(c.a, c.b))
+            .any(|s| Along::holds(s.from, s.to, p))
+            || self
+                .named
+                .new_creases
+                .iter()
+                .any(|c| Along::holds(c.a, c.b, p))
     }
 
     /// The crease pattern the Collapse imports: the parent's lines, the
@@ -844,6 +844,15 @@ impl Along {
 
     fn at(&self, t: f64) -> Point {
         [self.a[0] + self.d[0] * t, self.a[1] + self.d[1] * t]
+    }
+
+    /// Whether `p` lies on the stretch from `a` to `b`, ends included, to
+    /// the tolerance. A stretch shorter than the tolerance has nothing on it.
+    fn holds(a: Point, b: Point, p: Point) -> bool {
+        Along::of(a, b).is_some_and(|line| {
+            let t = line.t(p);
+            line.off(p) <= TOL && t >= -TOL && t <= line.length + TOL
+        })
     }
 
     /// Where a segment lies along the line, ascending; none off it.
@@ -1219,16 +1228,26 @@ struct Ray {
 /// of them cross; at each, a segment ending there leaves it once and one
 /// passing through it twice. Flat creases are not folded, so a fold that
 /// ends on one ends alone.
+///
+/// A vertex a fold short of flat passes through or ends at is left alone:
+/// flat rules do not hold where paper stands open. Edit's 3D gate checks it
+/// as the pattern is imported (`implementation-plans/fold-collapse-fold-angles.md`),
+/// on every replay too.
 fn check_vertices(parent: &State, input: &CreasePatternInput) -> Result<(), CollapseRefusal> {
-    let segments: Vec<(Point, Point, Letter)> = input
-        .segments
-        .iter()
-        .filter_map(|s| match s.kind {
-            ImportKind::Mountain => Some((s.from, s.to, Letter::Mountain)),
-            ImportKind::Valley => Some((s.from, s.to, Letter::Valley)),
-            _ => None,
-        })
-        .collect();
+    let mut segments: Vec<(Point, Point, Letter)> = Vec::new();
+    let mut open: Vec<[Point; 2]> = Vec::new();
+    for s in &input.segments {
+        match s.kind {
+            ImportKind::Mountain => segments.push((s.from, s.to, Letter::Mountain)),
+            ImportKind::Valley => segments.push((s.from, s.to, Letter::Valley)),
+            ImportKind::Folded { letter, magnitude } => match Reading::of(magnitude) {
+                Reading::Full => segments.push((s.from, s.to, letter)),
+                Reading::Open(_) => open.push([s.from, s.to]),
+                Reading::Flat => {}
+            },
+            _ => {}
+        }
+    }
     let mut points: Vec<Point> = Vec::new();
     let push = |p: Point, points: &mut Vec<Point>| {
         if !points
@@ -1254,6 +1273,9 @@ fn check_vertices(parent: &State, input: &CreasePatternInput) -> Result<(), Coll
     for p in points {
         // Only an inside vertex: one on the sheet's edge folds any way.
         if !convex::contains_point(outline, p, TOL) {
+            continue;
+        }
+        if open.iter().any(|&[a, b]| Along::holds(a, b, p)) {
             continue;
         }
         let mut rays: Vec<Ray> = Vec::new();

@@ -18,16 +18,19 @@
 //!   pattern derived (`ImportKind::Folded`): a crease of the parent's, a
 //!   crease mark it folds, a new fold. The same letter with no angle is a
 //!   full fold, and changes nothing where the parent has it.
+//! - **Collapse's own check** leaves a vertex a fold short of flat meets to
+//!   Edit's 3D gate, and still checks every other one flat.
 
 mod support;
 
 use oristudio_fold::collapse::derive;
 use oristudio_fold::{
-    CollapseCrease, CollapseList, CollapseNamed, CollapseNewCrease, CollapseRefusal, CollapseTo,
-    Direction, ImportKind, Letter, Sheet, StartSide, State,
+    CollapseCrease, CollapseError, CollapseList, CollapseNamed, CollapseNewCrease, CollapseRefusal,
+    CollapseTo, Collapsing, CreaseKind, Direction, ImportKind, Letter, Sheet, StartSide, State,
+    VertexRule,
 };
 use serde_json::json;
-use support::{Point, all, fold, imported, x_eq};
+use support::{Point, all, fold, imported, x_eq, y_eq};
 
 /// 90° in Edit's 1e-7° unit.
 const QUARTER: u32 = 900_000_000;
@@ -42,6 +45,20 @@ fn square() -> State {
 /// The square folded in half, its right half over its left along x = ½.
 fn book() -> State {
     fold(&square(), &all(x_eq(0.5), [0.9, 0.5], Direction::Valley)).state
+}
+
+/// The book folded in half again, its top half down over its bottom along
+/// y = ½ through both layers: four folds meet at the sheet's centre.
+fn quartered() -> State {
+    fold(&book(), &all(y_eq(0.5), [0.25, 0.9], Direction::Valley)).state
+}
+
+/// The letter of the parent's fold through the sheet point `p`.
+fn letter_at(parent: &State, p: Point) -> Letter {
+    match parent.crease_at(p).map(|c| c.kind) {
+        Some(CreaseKind::Folded(letter)) => letter,
+        other => panic!("{p:?}: {other:?}"),
+    }
 }
 
 fn stretch(a: Point, b: Point, to: CollapseTo, angle: Option<f64>) -> CollapseCrease {
@@ -326,4 +343,45 @@ fn a_letter_with_an_angle_derives_a_fold_short_of_flat() {
     let derived = derive(&marked, &named).unwrap_or_else(|e| panic!("{e}"));
     let kinds: Vec<ImportKind> = derived.folded_marks().iter().map(|s| s.kind).collect();
     assert_eq!(kinds, vec![quarter(M)]);
+}
+
+#[test]
+fn collapses_own_check_leaves_a_vertex_an_open_fold_meets_to_the_gate() {
+    let parent = quartered();
+    let (left, right) = ([0.25, 0.5], [0.75, 0.5]);
+    // Both layers folded down together: their halves of y = ½ fold with
+    // opposite letters from the sheet's front.
+    assert_ne!(letter_at(&parent, left), letter_at(&parent, right));
+    let to = |letter| match letter {
+        Letter::Mountain => CollapseTo::Mountain,
+        Letter::Valley => CollapseTo::Valley,
+    };
+    let same = to(letter_at(&parent, left));
+    // The right half given the left's letter: four folds of one letter meet
+    // at the centre, which no flat fold has.
+    let both = |angle| {
+        CollapseNamed::existing(&[
+            stretch([0.0, 0.5], [0.5, 0.5], same, angle),
+            stretch([0.5, 0.5], [1.0, 0.5], same, None),
+        ])
+    };
+    match Collapsing::new(&parent, &both(None)) {
+        Err(CollapseError::Refused(CollapseRefusal::NotFlatAtVertex { rule, point })) => {
+            assert_eq!(rule, VertexRule::Maekawa);
+            assert_eq!(point, [0.5, 0.5]);
+        }
+        other => panic!("{:?}", other.map(|c| c.named().clone())),
+    }
+    // With the left half open part way, flat rules do not hold there:
+    // whatever refuses it, Collapse's own check does not.
+    let refused = Collapsing::new(&parent, &both(Some(90.0))).map(|c| c.named().clone());
+    assert!(
+        !matches!(
+            refused,
+            Err(CollapseError::Refused(
+                CollapseRefusal::NotFlatAtVertex { .. }
+            ))
+        ),
+        "{refused:?}"
+    );
 }
