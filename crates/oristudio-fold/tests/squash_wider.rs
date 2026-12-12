@@ -1,9 +1,11 @@
 //! The squash read wider at one vertex (`compound::squash_wider`), where
 //! every reading the squash always made is refused: walls of two plies that
-//! do not nest, an upper wall running on across its hinge, and a flap read
-//! at the far end of its spine. Synthetic: a pleat of four wedges round an
-//! edge's midpoint (`cases::pleated_walls`, `cases::pleated_walls_across`)
-//! and a kite's point folded over (`cases::kite_point`).
+//! do not nest, an upper wall running on across its hinge, a flap read at
+//! the far end of its spine, and a sheet folded under the lower wall on the
+//! spine. Synthetic: a pleat of four wedges round an edge's midpoint
+//! (`cases::pleated_walls`, `cases::pleated_walls_across`), a kite's point
+//! folded over (`cases::kite_point`) and a strip pleated onto the sheet
+//! beside it (`cases::pleated_strip`).
 
 mod beloch;
 mod support;
@@ -11,8 +13,8 @@ mod vertex;
 
 use oristudio_fold::{CompoundRefused, FoldRefusal, Squash, State, VertexChoices, VertexFolded};
 use vertex::cases::{
-    self, PLEAT_VERTEX, kite_point, kite_vertex, landed, pleat_across, pleated_walls,
-    pleated_walls_across, squash_op,
+    self, PLEAT_VERTEX, STRIP_VERTEX, kite_point, kite_vertex, landed, pleat_across, pleated_strip,
+    pleated_walls, pleated_walls_across, squash_op,
 };
 use vertex::{check, folded_segments, symmetries_between};
 
@@ -166,6 +168,66 @@ fn a_flap_closed_at_its_point_squashes_at_the_other_end_of_its_spine() {
             analysis.vertex
         );
         landed_states.push(squashed(&parent, &op).state);
+    }
+    let symmetries = symmetries_between(
+        &folded_segments(&landed_states[0]),
+        &folded_segments(&landed_states[1]),
+    );
+    assert!(symmetries.contains(&"flip x"), "{symmetries:?}");
+}
+
+#[test]
+fn a_sheet_folded_under_the_lower_wall_on_the_spine_squashes_with_it() {
+    let mut landed_states = Vec::new();
+    for mirror in [false, true] {
+        let at = |p: Point| cases::m(mirror, p);
+        let parent = pleated_strip(mirror);
+        let op = squash_op(&parent, at([0.55, 0.8]), None);
+        // Its walls: the top two plies and the next two, opened between
+        // them, at the corner where the spine meets the hinge. The sheet
+        // under the bottom ply turns away from the opening on the spine: it
+        // is the lower wall's, never the upper's across the opening.
+        let analysis = parent.analyse_squash(&op).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((analysis.layers, analysis.opening), (4, 2));
+        assert!(
+            near(analysis.vertex, at(STRIP_VERTEX)),
+            "{mirror}: {:?}",
+            analysis.vertex
+        );
+        let sheet = parent
+            .face_at(at([0.3, 0.8]))
+            .unwrap_or_else(|| panic!("no sheet"));
+        assert!(analysis.lower.contains(&sheet), "{mirror}: {analysis:?}");
+        assert!(!analysis.upper.contains(&sheet), "{mirror}: {analysis:?}");
+        let folded = squashed(&parent, &op);
+        // Every layer creases on the bisector, x + y = 1.1. The lower wall's
+        // spine side folds onto its hinge side, the sheet's with it; the
+        // upper wall's turns onto the hinge beyond the vertex, its hinge
+        // side across the hinge. What is folded behind the hinge stays.
+        let (spine, hinge) = (at([0.55, 0.9]), at([0.52, 0.55]));
+        let (spine_layers, hinge_layers) = (layers_at(&parent, spine), layers_at(&parent, hinge));
+        assert_eq!((spine_layers.len(), hinge_layers.len()), (10, 10));
+        for k in 0..10 {
+            let (to_spine, to_hinge) = match k {
+                0..2 => ([0.2, 0.45], [0.52, 0.45]),
+                2..5 => ([0.2, 0.55], [0.52, 0.55]),
+                _ => ([0.55, 0.9], [0.52, 0.55]),
+            };
+            let what = format!("{mirror}: layer {k}");
+            assert!(
+                near(image(&folded.state, spine_layers[k]), at(to_spine)),
+                "{what}"
+            );
+            assert!(
+                near(image(&folded.state, hinge_layers[k]), at(to_hinge)),
+                "{what}"
+            );
+        }
+        // Far from the strip, the sheet's spine side folds over too, and its
+        // hinge side stays.
+        assert!(near(image(&folded.state, at([0.3, 0.9])), at([0.2, 0.8])));
+        assert!(near(image(&folded.state, at([0.3, 0.6])), at([0.3, 0.6])));
+        landed_states.push(folded.state);
     }
     let symmetries = symmetries_between(
         &folded_segments(&landed_states[0]),
