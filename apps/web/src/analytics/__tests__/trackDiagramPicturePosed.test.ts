@@ -50,6 +50,15 @@ describe('trackDiagramPicturePosed', () => {
     });
   });
 
+  it('sends what the hands left on a Simulated picture, as a word', () => {
+    trackDiagramPicturePosed('simulate', 'simulated', { hand: 'pinned' });
+    expect(runtime.track).toHaveBeenCalledWith('diagram picture posed', {
+      action: 'simulate',
+      picture: 'simulated',
+      hand: 'pinned',
+    });
+  });
+
   it('sends a crease pattern’s paper side, chosen in the Step pane, as a word', () => {
     // Front | Back under Show as: the paper's colour, not a turn-over.
     trackDiagramPicturePosed('paper_side', 'crease_pattern', { side: 'back' });

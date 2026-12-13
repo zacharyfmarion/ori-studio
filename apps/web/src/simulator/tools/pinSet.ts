@@ -8,7 +8,8 @@ export type PinSet = readonly number[];
 
 export const EMPTY_PIN_SET: PinSet = [];
 
-function normalise(faces: Iterable<number>): PinSet {
+/** These faces as a pin set: ascending, without repeats. */
+export function pinSetOf(faces: Iterable<number>): PinSet {
   return [...new Set(faces)].sort((a, b) => a - b);
 }
 
@@ -20,14 +21,14 @@ export function applyPinPick(current: PinSet, picked: readonly number[], mode: P
   if (picked.length === 0) return current;
   switch (mode) {
     case 'add':
-      return normalise([...current, ...picked]);
+      return pinSetOf([...current, ...picked]);
     case 'toggle': {
       const next = new Set(current);
       for (const face of new Set(picked)) {
         if (next.has(face)) next.delete(face);
         else next.add(face);
       }
-      return normalise(next);
+      return pinSetOf(next);
     }
   }
 }

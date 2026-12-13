@@ -9,6 +9,7 @@ import type {
   SimulatorExportSceneOptions,
   SimulatorExportSnapshotOptions,
   SimulatorFramePayload,
+  SimulatorSessionCapture,
   SimulatorShapeRead,
   SimulatorShapeRestore,
 } from './simulatorSession';
@@ -159,6 +160,13 @@ const client = {
     })
   ),
   releasePose: vi.fn(async (_token?: number): Promise<boolean | null> => true),
+  sessionCapture: vi.fn(
+    async (_options: Record<string, unknown>): Promise<SimulatorSessionCapture | null> => ({
+      scene: null,
+      shape: 'ambiguous',
+      settled: false,
+    })
+  ),
   readShape: vi.fn(async (_token?: number): Promise<SimulatorShapeRead | null> => 'ambiguous'),
   restoreShape: vi.fn(
     async (
@@ -1114,11 +1122,18 @@ describe('pulls', () => {
   }
 
   const at = (x: number) => ({ x, y: 5, cssWidth: 10, cssHeight: 10 });
+  const STILL = {
+    view: { yaw: 0, pitch: 0, zoom: 1 },
+    size: 512,
+    style: DEFAULT_PAPER_STYLE,
+    markHidden: true,
+  };
 
   beforeEach(() => {
     live = null;
     for (const call of [client.beginPull, client.movePull, client.endPull, client.releasePose])
       call.mockClear();
+    client.sessionCapture.mockClear();
     client.beginPull.mockImplementation(async () => ({ outcome: 'pulling' }));
     client.movePull.mockImplementation(async () => true);
   });
@@ -1221,6 +1236,51 @@ describe('pulls', () => {
     expect(client.releasePose).toHaveBeenCalledWith(1);
     expect(released).toBe(true);
   });
+
+  it('ends a pull with a capture that keeps it: its later moves are not sent, and its end asks nothing', async () => {
+    await mountLoaded(FOLD);
+    await act(async () => {
+      await live!.beginPull(at(1), live!.model!);
+    });
+    await act(async () => {
+      await live!.stillCapture({ ...STILL, keepPull: true });
+      live!.movePull(at(2));
+    });
+    // One message: the worker keeps the pull and reads in the same call.
+    expect(client.sessionCapture).toHaveBeenCalledTimes(1);
+    expect(client.sessionCapture).toHaveBeenCalledWith({ ...STILL, keepPull: true, token: 1 });
+    expect(client.movePull).not.toHaveBeenCalled();
+
+    let ended: unknown = 'unset';
+    await act(async () => {
+      ended = await live!.endPull('keep', live!.model!);
+    });
+    expect(ended).toBeNull();
+    expect(client.endPull).not.toHaveBeenCalled();
+
+    // The next pull is a pull like any other.
+    await act(async () => {
+      await live!.beginPull(at(1), live!.model!);
+      live!.movePull(at(3));
+      ended = await live!.endPull('keep', live!.model!);
+    });
+    expect(client.movePull.mock.calls.map((call) => call[0].x)).toEqual([3]);
+    expect(client.endPull).toHaveBeenCalledWith('keep', 1);
+    expect(ended).toEqual({ movedCreases: 3 });
+  });
+
+  it('leaves a pull in the hand alone for a capture that does not keep it', async () => {
+    await mountLoaded(FOLD);
+    await act(async () => {
+      await live!.beginPull(at(1), live!.model!);
+      await live!.stillCapture(STILL);
+      live!.movePull(at(2));
+      await live!.endPull('cancel', live!.model!);
+    });
+    expect(client.sessionCapture).toHaveBeenCalledWith({ ...STILL, token: 1 });
+    expect(client.movePull.mock.calls.map((call) => call[0].x)).toEqual([2]);
+    expect(client.endPull).toHaveBeenCalledWith('cancel', 1);
+  });
 });
 
 describe('shapes', () => {
@@ -1313,5 +1373,146 @@ describe('shapes', () => {
     expect(restored).toBeNull();
     expect(client.restoreShape).not.toHaveBeenCalled();
     await act(async () => root?.unmount());
+  });
+});
+
+describe('pin sets and restores, in one queue', () => {
+  let live: ReturnType<typeof useSimulatorRuntime> | null = null;
+  const SHAPE: SimulatorShape = {
+    sheet: 'sk1:0',
+    pins: [[0.5, 0, 0.5]],
+    posed: true,
+    state: new Float32Array(3),
+  };
+
+  function QueueProbe({ fold }: { fold: FoldDocument | null }) {
+    const runtime = useSimulatorRuntime({
+      fold,
+      solverOptions: { foldPercent: 40 },
+      triangulate: false,
+      canvas: null,
+      paused: true,
+    });
+    useEffect(() => {
+      live = runtime;
+    });
+    return null;
+  }
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  type PinAnswer = { applied: number; dropped: number; bitmap: ImageBitmap | null } | null;
+
+  async function mountLoaded(fold: FoldDocument = FOLD) {
+    await act(async () => root?.render(<QueueProbe fold={fold} />));
+    await settleLoads();
+  }
+
+  async function flush() {
+    await act(async () => {
+      for (let round = 0; round < 5; round += 1) await Promise.resolve();
+    });
+  }
+
+  beforeEach(() => {
+    live = null;
+    client.setPinnedFaces.mockClear();
+    client.restoreShape.mockReset();
+    client.restoreShape.mockImplementation(async () => ({ pins: [2], posed: true }));
+  });
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+  });
+
+  it('sends a restore only once a pin set asked for before it has its answer', async () => {
+    await mountLoaded();
+    const model = live!.model!;
+    const pinned = deferred<PinAnswer>();
+    client.setPinnedFaces.mockImplementationOnce(() => pinned.promise);
+
+    let restored: Promise<unknown> | undefined;
+    await act(async () => {
+      void live!.setPinnedFaces([1], model);
+      restored = live!.restoreShape(40, SHAPE);
+    });
+    await flush();
+    expect(client.restoreShape).not.toHaveBeenCalled();
+
+    await act(async () => {
+      pinned.resolve({ applied: 1, dropped: 0, bitmap: null });
+      await restored;
+    });
+    expect(client.restoreShape).toHaveBeenCalledWith({ foldPercent: 40, shape: SHAPE }, 1);
+  });
+
+  it('drops a pin set asked for while a restore was on its way, once it lands having put the paper back', async () => {
+    await mountLoaded();
+    const model = live!.model!;
+    const answer = deferred<SimulatorShapeRestore | null>();
+    client.restoreShape.mockImplementationOnce(() => answer.promise);
+
+    let restored: Promise<unknown> | undefined;
+    let stale: Promise<unknown> | undefined;
+    await act(async () => {
+      restored = live!.restoreShape(40, SHAPE);
+      stale = live!.setPinnedFaces([1, 4], model);
+    });
+    await flush();
+    expect(client.setPinnedFaces).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answer.resolve({ pins: [2], posed: true });
+      await restored;
+    });
+    // Read against the paper the restore replaced: the worker never sees it.
+    expect(await stale).toBeNull();
+    expect(client.setPinnedFaces).not.toHaveBeenCalled();
+
+    // One asked for after the restore landed is the paper as it is now.
+    let fresh: unknown;
+    await act(async () => {
+      fresh = await live!.setPinnedFaces([2, 4], model);
+    });
+    expect(client.setPinnedFaces).toHaveBeenCalledWith([2, 4], 1);
+    expect(fresh).toEqual({ applied: 2, dropped: 0 });
+  });
+
+  it('keeps a pin set queued behind a restore that changed nothing', async () => {
+    await mountLoaded();
+    const model = live!.model!;
+    client.restoreShape.mockImplementationOnce(async () => 'mismatch');
+
+    let outcome: unknown;
+    await act(async () => {
+      void live!.restoreShape(40, SHAPE);
+      outcome = await live!.setPinnedFaces([1], model);
+    });
+    expect(client.setPinnedFaces).toHaveBeenCalledWith([1], 1);
+    expect(outcome).toEqual({ applied: 1, dropped: 0 });
+  });
+
+  it('answers null for a restore whose session was replaced on its way', async () => {
+    await mountLoaded();
+    const answer = deferred<SimulatorShapeRestore | null>();
+    client.restoreShape.mockImplementationOnce(() => answer.promise);
+
+    let restored: Promise<unknown> | undefined;
+    await act(async () => {
+      restored = live!.restoreShape(40, SHAPE);
+    });
+    await mountLoaded({ ...FOLD } as FoldDocument);
+    let outcome: unknown = 'unset';
+    await act(async () => {
+      answer.resolve({ pins: [2], posed: true });
+      outcome = await restored;
+    });
+    expect(outcome).toBeNull();
   });
 });

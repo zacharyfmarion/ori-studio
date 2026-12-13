@@ -19,6 +19,11 @@
   column-gap: var(--space-2);
 }
 
+/* Where a Simulated step's view seats a phone's Tools pill: no box, so the pill is one of the group's own. */
+.toolsSlot {
+  display: contents;
+}
+
 .position {
   min-width: 0;
   padding: 0 var(--space-1);

@@ -559,6 +559,13 @@ export type DiagramPoseAction =
 export type DiagramPictureSide = 'front' | 'back';
 
 /**
+ * What the simulator's hands left on a Simulated step's saved shape, for
+ * `diagram picture posed`: a pose a pull left (whether or not faces are
+ * pinned too), pinned faces alone, or neither.
+ */
+export type DiagramPictureHand = 'none' | 'pinned' | 'posed';
+
+/**
  * How a step's turn was set on the Rotation slider, for `diagram picture
  * posed`'s `rotate_to`: on a stop the slider snapped to, elsewhere on the
  * slider (dragged, or stepped by a key), or an angle typed.
@@ -1328,6 +1335,8 @@ export type ContextMenuSurface =
   | 'simulator'
   | 'references'
   | 'diagram'
+  // A Simulated step's live view in Pose: the simulator's rows, on a Diagram step.
+  | 'diagram-pose'
   | 'fold';
 
 /**
@@ -2057,6 +2066,10 @@ export const ANALYTICS_EVENTS = {
   diagramViewCopied: 'diagram view copied',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',
+  /** Pose showed a Simulated step's picture because this build cannot put its saved shape back. */
+  diagramOutdatedShapeShown: 'diagram outdated shape shown',
+  /** Fold Again on such a step: folded from flat, its next save replacing the picture. */
+  diagramSimulationFoldedAgain: 'diagram simulation folded again',
   /** An annotation drawn on a step's picture, by the tool that drew it. */
   diagramAnnotationAdded: 'diagram annotation added',
   /** A mark put behind a flap for the first time (15e): which ends, how deep. */
@@ -2556,7 +2569,7 @@ export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';
  */
 export const SIMULATOR_MOVED_CREASE_BUCKETS = [0, 1, 5, 20, 100, 500] as const;
 
-/** Where the simulator's pins were cleared from. */
+/** Where the simulator's pins were cleared from, in Simulate and in Diagram Pose alike. */
 export type SimulatorPinsClearSource = 'tool-window' | 'context-menu' | 'shortcut';
 
 /** Where a simulator tool option was changed. */

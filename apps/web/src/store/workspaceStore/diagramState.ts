@@ -14,6 +14,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
+import { RESTING_SIMULATOR_TOOL } from '../../simulator/tools/catalog';
 import { showsFrame } from '../../diagram/zoom/zoomActions';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
 import { loadIdSequence, pickScopedState } from './projectDocumentHistory';
@@ -47,6 +48,7 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramDetail',
   'diagramAnnotateTool',
   'diagramPoseTurnModel',
+  'diagramPoseSimulatorTool',
   'diagramSelectedAnnotationId',
   'diagramSelectedPathNode',
   'diagramPictureNotices',
@@ -393,6 +395,7 @@ export function discardDiagramState(): DiagramScopedState {
     diagramDetail: null,
     diagramAnnotateTool: null,
     diagramPoseTurnModel: false,
+    diagramPoseSimulatorTool: RESTING_SIMULATOR_TOOL,
     diagramSelectedAnnotationId: null,
     diagramSelectedPathNode: null,
     diagramPictureNotices: {},
