@@ -2,30 +2,70 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const tracked = vi.hoisted(() => ({ added: vi.fn(), offered: vi.fn(), retried: vi.fn() }));
+const tracked = vi.hoisted(() => ({
+  added: vi.fn(),
+  offered: vi.fn(),
+  retried: vi.fn(),
+  insertEnded: vi.fn(),
+}));
 vi.mock('../../analytics', () => ({
   trackFoldStepAdded: tracked.added,
   trackFoldChoiceOffered: tracked.offered,
   trackFoldLineRetried: tracked.retried,
 }));
+vi.mock('../../analytics/trackFold', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics/trackFold')>()),
+  trackFoldInsertEnded: tracked.insertEnded,
+}));
 
-/** The app's session as the tools' gate reads it: a snapshot a test sets, the real session otherwise. */
-const gateSession = vi.hoisted(() => ({ snapshot: null as unknown }));
+/**
+ * The app's session as the tools' gate and the commit read it: a snapshot a
+ * test sets — and publishes to the commit, as an insert's progress is
+ * published — the real session otherwise.
+ */
+const gateSession = vi.hoisted(() => {
+  const listeners = new Set<(snapshot: unknown) => void>();
+  const gate = {
+    snapshot: null as unknown,
+    publish: (snapshot: unknown) => {
+      gate.snapshot = snapshot;
+      for (const listener of [...listeners]) listener(snapshot);
+    },
+    listeners,
+  };
+  return gate;
+});
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../store/workspaceStore/foldSession')>();
   return {
     ...actual,
     foldSession: () =>
       gateSession.snapshot
-        ? ({ store: { getState: () => gateSession.snapshot } } as never)
+        ? ({
+            store: {
+              getState: () => gateSession.snapshot,
+              subscribe: (listener: (snapshot: unknown) => void) => {
+                gateSession.listeners.add(listener);
+                return () => gateSession.listeners.delete(listener);
+              },
+            },
+          } as never)
         : actual.foldSession(),
   };
 });
 
 import { toast } from 'sonner';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { FoldRebaseReport } from '../document/foldRebase';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
+import type { FoldOp, FoldPrecreaseOp, FoldRotate3dOp } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
+import { foldInsertAsks } from '../insert/foldInsertAsker';
+import {
+  FOLD_INSERT_IDLE,
+  type FoldInsertOutcome,
+  type FoldInsertProgress,
+} from '../session/foldSessionInsert';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import {
@@ -40,6 +80,7 @@ import {
 import { buildReverseStep } from '../tools/reverse/reverseStep';
 import { registerFoldTurnVerbs, type FoldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import { seedForTool } from '../tools/topFlapSeed';
+import { runToolHistory, toolHistoryAnswer } from '../../workspaces/toolHistory';
 import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldAlongLine } from './foldAlongLine';
 import { foldPickIndex, type FoldPaneId } from './foldPicking';
@@ -120,10 +161,15 @@ function session(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurfa
     readOnly: false,
     pending: { status: 'idle' },
     analysis: { status: 'idle' },
+    insert: FOLD_INSERT_IDLE,
     error: null,
     analyse: vi.fn(),
     preview: vi.fn(),
     commitStep,
+    // An insert a test does not answer writes nothing: the document moved on.
+    insertStep: vi.fn(async () => ({ status: 'stale' as const })),
+    confirmInsert: vi.fn(() => false),
+    cancelInsert: vi.fn(() => false),
     cancel: vi.fn(),
     withState: vi.fn(),
     withNode: vi.fn(),
@@ -165,6 +211,9 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  useWorkspaceStore.getState().setFoldInsertBusy(false);
+  // No insert outlives its test: one still running would hold where the next one asks.
+  expect(foldInsertAsks(), 'an insert still runs').toBeNull();
 });
 
 describe('the Fold canvas’s commit', () => {
@@ -213,16 +262,94 @@ describe('the Fold canvas’s commit', () => {
       );
       await act(async () => void bound!.verbs.commit());
     };
-    // The tools still hold the default: the flap the step names is the top flap.
+    // The tools still hold the default: the flap the step names is the top flap. (Each is
+    // appended: the app's session, unloaded, is at the tip of an empty path.)
     await commitWith(topFlap);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'top', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'top', via: 'free' },
+      'append'
+    );
     // The same flap pressed by the folder.
     act(() => tools.setSeed({ scope: 'flaps', flaps: [{ faces: [2], witness: [0.75, 0.5] }] }));
     await commitWith(topFlap);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'flaps', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'flaps', via: 'free' },
+      'append'
+    );
     // A moving side of one flap: the default is every layer, and reads so.
     await commitWith(BOOK);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free' },
+      'append'
+    );
+  });
+
+  it('says where the step went on the path, read before the commit: after the tip; from a step before it, in before the next step (D8)', async () => {
+    const at = (activePath: readonly string[], cursor: string) => ({
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath,
+      cursor,
+      sheet: FOLD_PENDING_NODE,
+      nodes: new Map(),
+      insert: FOLD_INSERT_IDLE,
+    });
+    // As the session commits: the new step follows the step on screen, and the cursor moves onto
+    // it, the tip of the path it is on. Read after the commit, every step would say it was appended.
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => {
+      const { activePath, cursor } = gateSession.snapshot as ReturnType<typeof at>;
+      gateSession.snapshot = at(
+        [...activePath.slice(0, activePath.indexOf(cursor) + 1), 'fstep-p'],
+        'fstep-p'
+      );
+      return Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-p',
+        fingerprint: 'fs1:0',
+      } as never);
+    });
+    // As the session inserts: the new step goes in before the next one, the cursor on it.
+    const surface = session(commitStep);
+    const insertStep = vi.mocked(surface.insertStep).mockImplementation(async () => {
+      gateSession.snapshot = at(['a', 'fstep-x', 'b'], 'fstep-x');
+      return {
+        status: 'inserted',
+        stepId: 'fstep-x',
+        fingerprint: 'fs1:x',
+        report: {
+          path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+          offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
+          total: 1,
+        },
+      };
+    });
+    const tools = createFoldTools();
+    act(() => root.render(<Harness session={surface} tools={tools} preview={preview()} />));
+    try {
+      gateSession.snapshot = at(['a', 'b'], 'b');
+      await act(async () => void bound!.verbs.commit());
+      expect(tracked.added).toHaveBeenLastCalledWith(
+        'valley',
+        { layerScope: 'all', via: 'free' },
+        'append'
+      );
+      // From the step before the tip the valley goes in before the next step, and starts no
+      // branch (D8): counted as put in, read before the insert moved the cursor onto it.
+      tracked.added.mockClear();
+      gateSession.snapshot = at(['a', 'b'], 'a');
+      await act(async () => void bound!.verbs.commit());
+      expect(commitStep).toHaveBeenCalledOnce();
+      expect(insertStep).toHaveBeenCalledOnce();
+      expect(tracked.added).toHaveBeenCalledExactlyOnceWith(
+        'valley',
+        { layerScope: 'all', via: 'free' },
+        'insert'
+      );
+    } finally {
+      gateSession.snapshot = null;
+    }
   });
 
   it('counts a 3D step’s angle, bucketed, and the paper its line was picked on; a flat step says neither', async () => {
@@ -259,11 +386,11 @@ describe('the Fold canvas’s commit', () => {
     };
     // Raised from flat paper: on the table.
     await commitWith(raised, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90', plane: 'table' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } },
+      'append'
+    );
     // On 3D paper, the plane its line was picked on: plane 0 lies on the table, plane 1 stands at x = ½.
     const placedScene = {
       spatial: {
@@ -280,42 +407,50 @@ describe('the Fold canvas’s commit', () => {
     };
     const on3d = { placed: true, placedScene } as unknown as FoldStateView;
     await commitWith({ ...raised, angle: 37 } as FoldOp, on3d, 1);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'other', plane: 'raised' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'other', plane: 'raised' } },
+      'append'
+    );
     await commitWith(raised, on3d, 0);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90', plane: 'table' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } },
+      'append'
+    );
     // Folded flat on 3D paper, with no angle stored: still a 3D step, at 180°.
     await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, on3d, 1);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'flat', plane: 'raised' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'flat', plane: 'raised' } },
+      'append'
+    );
     // On 3D paper with no pick to read a plane off: the plane goes unsaid.
     await commitWith(raised, on3d);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90' } },
+      'append'
+    );
     // A flat-only step: nothing new.
     await commitWith(BOOK, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      { layerScope: 'all', via: 'free' },
+      'append'
+    );
     // Which part of the Fold angle row set the angle: the slider, or its exact field.
     act(() => tools.store.setState({ angleInput: 'typed' }));
     await commitWith(raised, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
-      layerScope: 'all',
-      via: 'free',
-      fold3d: { angle: 'deg90', plane: 'table', angleInput: 'typed' },
-    });
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'valley',
+      {
+        layerScope: 'all',
+        via: 'free',
+        fold3d: { angle: 'deg90', plane: 'table', angleInput: 'typed' },
+      },
+      'append'
+    );
   });
 
   it('applies Rotate’s turn as a step, says how far in a bucket, and puts Rotate down; Escape puts it down unapplied', async () => {
@@ -348,7 +483,7 @@ describe('the Fold canvas’s commit', () => {
     expect(applied).toBe(true);
     expect(commitStep).toHaveBeenCalledWith(op, undefined);
     // Never the angle: an exact one is `other`.
-    expect(tracked.added).toHaveBeenCalledWith('rotate', { amount: 'other' });
+    expect(tracked.added).toHaveBeenCalledWith('rotate', { amount: 'other' }, 'append');
     // The tool it was taken up from is back in hand: no second turn previewed on the step just made.
     expect(tools.store.getState().tool).toBe('precrease');
 
@@ -373,7 +508,7 @@ describe('the Fold canvas’s commit', () => {
       )
     );
     await act(async () => void bound!.verbs.commit());
-    expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' });
+    expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' }, 'append');
   });
 
   it('hands Rotate’s Enter and Escape on a 3D state to its rings: Apply adds the turn and puts Rotate down once it is added (L30); Escape cancels the turn before it puts Rotate down', async () => {
@@ -406,7 +541,7 @@ describe('the Fold canvas’s commit', () => {
       apply: vi.fn(
         (add: (turn: FoldRotate3dOp) => Promise<{ status: string }>, putDown: () => void) => {
           added = add(op).then((outcome) => {
-            if (outcome.status === 'committed') putDown();
+            if (outcome.status === 'added') putDown();
           });
           return true;
         }
@@ -427,7 +562,8 @@ describe('the Fold canvas’s commit', () => {
       });
       expect(applied).toBe(true);
       expect(rings.apply).toHaveBeenCalledTimes(1);
-      expect(commitStep).toHaveBeenCalledWith(op);
+      // At the tip, appended (`addFoldStep`), no choices of its own.
+      expect(commitStep).toHaveBeenCalledWith(op, undefined);
       // Counted by the rings as `fold model turned`, never as a flat Rotate's step.
       expect(tracked.added).not.toHaveBeenCalled();
       // Added: Rotate is put down to the tool in hand before it, as the flat Rotate's Apply does (L30).
@@ -719,6 +855,443 @@ describe('the Fold canvas’s commit', () => {
   });
 });
 
+describe('a precrease committed in before the next step (Insert)', () => {
+  const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.75), kind: 'precrease', direction: 'valley' };
+  const CLEAN: FoldRebaseReport = {
+    path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+    offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
+    total: 1,
+  };
+  /** Steps a and b, the reader on `cursor`: on a, a precrease can go in before b. */
+  const at = (cursor: string, insert: FoldInsertProgress = FOLD_INSERT_IDLE) => ({
+    sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+    activePath: ['a', 'b'],
+    cursor,
+    readOnly: false,
+    insert,
+    sheet: FOLD_PENDING_NODE,
+    nodes: new Map(),
+  });
+  const underWay = (
+    status: 'refolding' | 'review',
+    report: FoldRebaseReport | null = null
+  ): FoldInsertProgress => ({
+    status,
+    after: 'a',
+    before: 'b',
+    stepId: 'fstep-x',
+    op: PRECREASE,
+    state: { generation: 1, id: 9 },
+    fingerprint: 'fs1:x',
+    done: status === 'review' ? 3 : 1,
+    total: 3,
+    nodes: new Map(),
+    report,
+  });
+
+  /** Every insert a test left unanswered: answered once it ends, so no run outlives its test. */
+  const unanswered: ((outcome: FoldInsertOutcome) => void)[] = [];
+
+  /** The canvas with the precrease previewed on step a, an insert's answer left for the test to give. */
+  function mount() {
+    let answer!: (outcome: FoldInsertOutcome) => void;
+    const insertStep = vi.fn<FoldSessionSurface['insertStep']>(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+          unanswered.push(resolve);
+        })
+    );
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'committed', stepId: 'fstep-p', fingerprint: 'fs1:0' } as never)
+    );
+    const cancelInsert = vi.fn(() => false);
+    const surface = {
+      ...session(commitStep),
+      insertStep,
+      cancelInsert,
+    } as unknown as FoldSessionSurface;
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease' });
+    act(() =>
+      root.render(
+        <Harness
+          session={surface}
+          tools={tools}
+          preview={preview({ step: { op: PRECREASE, key: 'crease' } })}
+        />
+      )
+    );
+    // The canvas lets go of the tools as it mounts: only what a verb does after counts.
+    const clear = vi.spyOn(tools, 'clear');
+    return {
+      insertStep,
+      commitStep,
+      cancelInsert,
+      surface,
+      tools,
+      clear,
+      answer: (outcome: FoldInsertOutcome) => act(async () => answer(outcome)),
+    };
+  }
+
+  beforeEach(() => {
+    gateSession.snapshot = at('a');
+    tracked.added.mockClear();
+    tracked.insertEnded.mockClear();
+  });
+  afterEach(async () => {
+    // An insert still running holds where inserts ask (`foldInsertAsker`): end it.
+    await act(async () => {
+      for (const answer of unanswered.splice(0)) answer({ status: 'stale' });
+    });
+    gateSession.snapshot = null;
+    gateSession.listeners.clear();
+  });
+
+  it('commits through insertStep at a step before the tip, never through commitStep there, and appends at the tip', async () => {
+    const { insertStep, commitStep } = mount();
+    await act(async () => void bound!.verbs.commit());
+    expect(insertStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
+    expect(commitStep).not.toHaveBeenCalled();
+
+    // At the tip nothing follows to go in before.
+    gateSession.snapshot = at('b');
+    await act(async () => void bound!.verbs.commit());
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(PRECREASE, undefined);
+    expect(insertStep).toHaveBeenCalledTimes(1);
+    expect(tracked.added).toHaveBeenLastCalledWith('precrease', expect.anything(), 'append');
+  });
+
+  it('counts an inserted step as added in part way, says how the insert ended, and lets go of the tools as a commit does', async () => {
+    const { answer, clear } = mount();
+    await act(async () => void bound!.verbs.commit());
+    act(() => gateSession.publish(at('a', underWay('refolding'))));
+    act(() => gateSession.publish(at('a')));
+    await answer({ status: 'inserted', stepId: 'fstep-x', fingerprint: 'fs1:x', report: CLEAN });
+    expect(tracked.added).toHaveBeenCalledExactlyOnceWith('precrease', expect.anything(), 'insert');
+    expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith({
+      outcome: 'inserted',
+      asked: 'none',
+      opKind: 'precrease',
+      report: 'clean',
+      laterSteps: 1,
+    });
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('counts a step a failed insert wrote on Insert anyway as added in part way, asked in the tool’s window, and lets go of the tools (D9)', async () => {
+    const { answer, clear } = mount();
+    await act(async () => void bound!.verbs.commit());
+    expect(foldInsertAsks()).toBe('window');
+    const failure = { cause: 'broken', deletes: { path: ['b'], branches: 0, count: 1 } } as const;
+    const broken = { ...CLEAN, path: { ...CLEAN.path, broken: { id: 'b', code: 'x' } }, total: 3 };
+    act(() =>
+      gateSession.publish(
+        at('a', {
+          ...underWay('refolding', broken),
+          status: 'failed',
+          failure,
+        } as FoldInsertProgress)
+      )
+    );
+    act(() => gateSession.publish(at('a')));
+    await answer({ status: 'inserted', stepId: 'fstep-x', fingerprint: 'fs1:x', report: broken });
+    expect(foldInsertAsks()).toBeNull();
+    expect(tracked.added).toHaveBeenCalledExactlyOnceWith('precrease', expect.anything(), 'insert');
+    expect(tracked.insertEnded).toHaveBeenCalledExactlyOnceWith({
+      outcome: 'inserted',
+      asked: 'failed',
+      reason: 'broken',
+      opKind: 'precrease',
+      report: 'broken',
+      laterSteps: 3,
+      deleted: 1,
+    });
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('says where a cancelled insert was, with the review’s report and none while it refolded, and keeps the tool and its preview', async () => {
+    const refolding = mount();
+    await act(async () => void bound!.verbs.commit());
+    act(() => gateSession.publish(at('a', underWay('refolding'))));
+    // The snapshot is idle again before insertStep answers.
+    act(() => gateSession.publish(at('a')));
+    await refolding.answer({ status: 'cancelled', by: 'user', during: 'refolding' });
+    expect(tracked.insertEnded).toHaveBeenLastCalledWith({
+      outcome: 'cancelled',
+      asked: 'none',
+      opKind: 'precrease',
+      report: null,
+      cancelledDuring: 'refolding',
+      laterSteps: 3,
+    });
+    expect(tracked.added).not.toHaveBeenCalled();
+    expect(refolding.clear).not.toHaveBeenCalled();
+
+    const review = mount();
+    await act(async () => void bound!.verbs.commit());
+    act(() =>
+      gateSession.publish(
+        at('a', underWay('review', { ...CLEAN, path: { ...CLEAN.path, differs: ['b'] } }))
+      )
+    );
+    act(() => gateSession.publish(at('a')));
+    await review.answer({ status: 'cancelled', by: 'change', during: 'review' });
+    expect(tracked.insertEnded).toHaveBeenLastCalledWith({
+      outcome: 'cancelled',
+      asked: 'review',
+      opKind: 'precrease',
+      report: 'differs',
+      cancelledDuring: 'review',
+      laterSteps: 3,
+    });
+    expect(review.clear).not.toHaveBeenCalled();
+    // Nothing listens once it has answered.
+    expect(gateSession.listeners.size).toBe(0);
+  });
+
+  it('says nothing of an insert that never refolded or ended otherwise, and keeps the tool', async () => {
+    const outcomes: FoldInsertOutcome[] = [
+      { status: 'cancelled', by: 'user', during: 'refolding' },
+      {
+        status: 'refused',
+        refused: {
+          status: 'refused',
+          refusal: { code: 'fold_paper_held' },
+          fixes: [],
+          faces: [],
+          vertices: [],
+        },
+      },
+      { status: 'blocked', code: 'insert_target_moved' },
+      { status: 'failed', error: { code: 'internal', message: 'lost' } as never },
+      { status: 'stale' },
+    ];
+    for (const outcome of outcomes) {
+      const { answer, clear } = mount();
+      await act(async () => void bound!.verbs.commit());
+      await answer(outcome);
+      expect(clear).not.toHaveBeenCalled();
+    }
+    expect(tracked.insertEnded).not.toHaveBeenCalled();
+    expect(tracked.added).not.toHaveBeenCalled();
+  });
+
+  it('takes Enter while an insert is under way, and commits nothing, refolding or in review', () => {
+    const { insertStep, commitStep } = mount();
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    for (const phase of [FOLD_INSERT_IDLE, underWay('refolding'), underWay('review', CLEAN)]) {
+      gateSession.snapshot = at('a', phase);
+      let claimed = false;
+      act(() => {
+        claimed = bound!.verbs.commit();
+      });
+      expect(claimed).toBe(true);
+    }
+    expect(insertStep).not.toHaveBeenCalled();
+    expect(commitStep).not.toHaveBeenCalled();
+  });
+
+  it('stops an insert on Escape, the line and its preview kept, and lets go of the line on the next', () => {
+    const { cancelInsert, surface, tools, clear } = mount();
+    // A line in hand, for the second Escape to let go of.
+    act(() => tools.store.setState({ swapped: true }));
+    cancelInsert.mockReturnValueOnce(true);
+    let claimed = false;
+    act(() => {
+      claimed = bound!.verbs.cancel();
+    });
+    expect(claimed).toBe(true);
+    expect(cancelInsert).toHaveBeenCalledOnce();
+    expect(clear).not.toHaveBeenCalled();
+    expect(surface.cancel).not.toHaveBeenCalled();
+
+    act(() => {
+      claimed = bound!.verbs.cancel();
+    });
+    expect(claimed).toBe(true);
+    expect(clear).toHaveBeenCalledOnce();
+    expect(surface.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('stops the insert when the tools are asked for another fold past the canvas’s verbs, and not for its own write', async () => {
+    const { cancelInsert, tools, answer } = mount();
+    // A line in hand, which the canvas lets go of once the insert's step is on screen.
+    act(() => tools.store.setState({ swapped: true }));
+    await act(async () => void bound!.verbs.commit());
+    act(() => gateSession.publish(at('a', underWay('refolding'))));
+    // A layer hovered is no other fold.
+    act(() => tools.setHoveredFlap(1));
+    expect(cancelInsert).not.toHaveBeenCalled();
+    // Another tool from the rail, or a menu, reaches the tools without the canvas's verbs.
+    act(() => tools.selectTool('valley'));
+    expect(cancelInsert).toHaveBeenCalledOnce();
+    await answer({ status: 'cancelled', by: 'user', during: 'refolding' });
+
+    const written = mount();
+    act(() => written.tools.store.setState({ swapped: true }));
+    await act(async () => void bound!.verbs.commit());
+    // Written: the cursor is on the inserted step, and the canvas starts the tools over there
+    // before insertStep answers.
+    act(() => gateSession.publish(at('fstep-x')));
+    act(() => written.tools.clear());
+    expect(written.cancelInsert).not.toHaveBeenCalled();
+    await written.answer({
+      status: 'inserted',
+      stepId: 'fstep-x',
+      fingerprint: 'fs1:x',
+      report: CLEAN,
+    });
+    // Nothing listens once it has answered.
+    act(() => written.tools.selectTool('mountain'));
+    expect(written.cancelInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the precrease folds, while an insert is under way', () => {
+  const PRECREASE: FoldPrecreaseOp = { ...valleyAt(0.5), kind: 'precrease', direction: 'valley' };
+  const free = (x: number, y: number) => ({
+    kind: 'free' as const,
+    pane: 'folded' as const,
+    scene: { x, y },
+    sheet: [x, y] as [number, number],
+  });
+  const FLAPS = [
+    { faces: [1], witness: [0.8, 0.2] as [number, number] },
+    { faces: [0], witness: [0.2, 0.2] as [number, number] },
+  ];
+  /** Two flaps across the line, a layer each. */
+  const SECTION = {
+    line: { n: [0, 1], d: 0.5 },
+    side: 'positive',
+    from: { x: 0, y: 0.5 },
+    to: { x: 1, y: 0.5 },
+    flaps: FLAPS,
+    rows: [
+      { faces: [1], spans: [[0, 1]], flap: 0, witness: [0.8, 0.2], crossed: true },
+      { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true },
+    ],
+    intervals: [{ start: 0, end: 1, faces: [1, 0], rows: [0, 1] }],
+    order: { kind: 'layered', unordered: [] },
+    layers: 2,
+    joins: [],
+  } as unknown as FoldToolPreview['section'];
+  const ROOTS = [
+    { root: 0, line: { n: [1, 0] as const, d: 0.5 }, side: null },
+    { root: 1, line: { n: [0, 1] as const, d: 0.5 }, side: null },
+  ];
+  /** Every verb that makes the crease another, as its key, its control or a refusal's fix presses it. */
+  const VERBS: readonly [string, (verbs: FoldCanvasVerbBinding['verbs']) => unknown][] = [
+    ['Swap', (verbs) => verbs.swapSide()],
+    ['a layer chip', (verbs) => verbs.toggleFlap(0)],
+    ['a layer row', (verbs) => verbs.toggleLayer(1)],
+    ['a fix’s flaps', (verbs) => verbs.includeFlaps([1])],
+    ['a flap of its own', (verbs) => verbs.pickFlap(FLAPS[1]!)],
+    ['every layer', (verbs) => verbs.throughAllLayers()],
+    ['the other way', (verbs) => verbs.foldOtherWay()],
+    ['an extent', (verbs) => verbs.setExtent('pinch')],
+    ['the extent key', (verbs) => verbs.cycleExtent()],
+    ['the whole line', (verbs) => verbs.useWholeLine()],
+    ['a pinch instead', (verbs) => verbs.pinchInstead()],
+    ['another root', (verbs) => verbs.stepChoice(1)],
+    ['another line mode', (verbs) => verbs.selectLineMode('axiom-1')],
+    ['another tool', (verbs) => verbs.selectTool('valley')],
+  ];
+
+  /** The Precrease tool, a line located across two flaps and part of it to crease, its step previewed. */
+  function mount() {
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'precrease',
+      lineMode: 'free',
+      extent: 'segment',
+    });
+    const shown = preview({
+      step: { op: PRECREASE, key: 'crease' },
+      section: SECTION,
+      analysis: { flaps: FLAPS, picked: [0], added: [] } as unknown as FoldToolPreview['analysis'],
+      candidates: ROOTS,
+    });
+    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={shown} />));
+    act(() => {
+      tools.pick(free(0, 0.5));
+      tools.pick(free(1, 0.5));
+    });
+    return tools;
+  }
+
+  beforeEach(() => {
+    gateSession.snapshot = {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath: ['a', 'b'],
+      cursor: 'a',
+      readOnly: false,
+      insert: FOLD_INSERT_IDLE,
+      sheet: FOLD_PENDING_NODE,
+      nodes: new Map(),
+    };
+  });
+  afterEach(() => {
+    gateSession.snapshot = null;
+  });
+
+  it.each(VERBS)('makes another crease through %s while no insert runs', (_, press) => {
+    const tools = mount();
+    const asked = foldToolInputKey(tools.store.getState());
+    act(() => void press(bound!.verbs));
+    expect(foldToolInputKey(tools.store.getState())).not.toBe(asked);
+  });
+
+  it.each(VERBS)('holds the crease through %s while an insert runs', (_, press) => {
+    const tools = mount();
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    const asked = foldToolInputKey(tools.store.getState());
+    act(() => void press(bound!.verbs));
+    expect(foldToolInputKey(tools.store.getState())).toBe(asked);
+  });
+
+  it('claims the keys it holds, so none falls through to another surface', () => {
+    mount();
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    expect([
+      bound!.verbs.swapSide(),
+      bound!.verbs.cycleExtent(),
+      bound!.verbs.stepChoice(1),
+    ]).toEqual([true, true, true]);
+  });
+});
+
+describe('a click while an insert is under way', () => {
+  it('picks nothing, and offers nothing under the pointer; the click picks again once it ends', () => {
+    const surface = {
+      ...session(vi.fn()),
+      withCursor: vi.fn(() => Promise.resolve({ status: 'stale' as const })),
+    } as unknown as FoldSessionSurface;
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease', lineMode: 'axiom-1' });
+    const view = {
+      index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+    } as unknown as FoldStateView;
+    act(() =>
+      root.render(
+        <Harness session={surface} tools={tools} preview={preview({ step: null })} view={view} />
+      )
+    );
+    const corner = () =>
+      bound!.verbs.hitTest('crease-pattern', { x: 0.01, y: 0.01 }, { point: 0.03, line: 0.03 });
+    const hit = corner();
+    expect(hit?.pick).toMatchObject({ kind: 'point', sheet: [0, 0] });
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    expect(corner()).toBeNull();
+    act(() => bound!.verbs.pick(hit));
+    expect(tools.store.getState().picks).toEqual([]);
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    act(() => bound!.verbs.pick(corner()));
+    expect(tools.store.getState().picks).toHaveLength(1);
+  });
+});
+
 describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
   /** The session with step `a` on screen, landed 3D or flat by its summary. */
   const onStep = (spatial: boolean) => {
@@ -765,6 +1338,247 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
     act(() => bound!.verbs.selectTool('squash'));
     expect(tools.store.getState().tool).toBe('squash');
     expect(info).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the canvas’s verbs at a step that is not the tip (fold-insert-step D8)', () => {
+  /** Steps a and b, both valleys, the reader on `cursor`. */
+  const on = (cursor: 'a' | 'b') => {
+    gateSession.snapshot = {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]),
+      activePath: ['a', 'b'],
+      cursor,
+      readOnly: false,
+      sheet: FOLD_PENDING_NODE,
+      nodes: new Map(),
+      insert: FOLD_INSERT_IDLE,
+    };
+  };
+  /** An insert the session wrote, its refold clean. */
+  const INSERTED: FoldInsertOutcome = {
+    status: 'inserted',
+    stepId: 'fstep-x',
+    fingerprint: 'fs1:x',
+    report: {
+      path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+      offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
+      total: 1,
+    },
+  };
+  /** The test's session, its insert writing `INSERTED`. */
+  const inserting = (commitStep: FoldSessionSurface['commitStep']) => {
+    const surface = session(commitStep);
+    vi.mocked(surface.insertStep).mockResolvedValue(INSERTED);
+    return surface;
+  };
+  afterEach(() => {
+    gateSession.snapshot = null;
+    vi.restoreAllMocks();
+  });
+
+  it('turns over at the tip, and away from it puts the turn in before the next step', async () => {
+    const info = vi.spyOn(toast, 'info');
+    tracked.added.mockClear();
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'committed', stepId: 'fstep-t', fingerprint: 'fs1:0' } as never)
+    );
+    const surface = inserting(commitStep);
+    // A turn has no window of its own: its insert asks in the insert's dialog (D8).
+    const asked: unknown[] = [];
+    vi.mocked(surface.insertStep).mockImplementation(async () => {
+      asked.push(foldInsertAsks());
+      return INSERTED;
+    });
+    const tools = createFoldTools();
+    act(() =>
+      root.render(<Harness session={surface} tools={tools} preview={preview({ step: null })} />)
+    );
+    on('a');
+    await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
+    expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'turn', axis: 'vertical' },
+      undefined
+    );
+    expect(asked).toEqual(['dialog']);
+    expect(commitStep).not.toHaveBeenCalled();
+    expect(tracked.added).toHaveBeenLastCalledWith('turn', undefined, 'insert');
+
+    on('b');
+    await act(async () => bound!.verbs.turn({ kind: 'turn-over', axis: 'vertical' }));
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'turn', axis: 'vertical' },
+      undefined
+    );
+    expect(tracked.added).toHaveBeenLastCalledWith('turn', undefined, 'append');
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('holds the tools while the 3D Rotate’s turn goes in part way: a tool picked past the verbs stops the insert, which asks in no other tool’s window', async () => {
+    const surface = session(vi.fn<FoldSessionSurface['commitStep']>());
+    let answer: (outcome: FoldInsertOutcome) => void = () => undefined;
+    vi.mocked(surface.insertStep).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const tools = createFoldTools();
+    act(() => tools.selectTool('rotate'));
+    const op: FoldRotate3dOp = {
+      kind: 'rotate-3d',
+      turn: { frontBack: 30, leftRight: 0, spin: 0 },
+    };
+    let added: Promise<void> = Promise.resolve();
+    const rings: FoldTurnVerbs = {
+      setUpright: vi.fn(() => true),
+      cancel: vi.fn(() => false),
+      apply: vi.fn(
+        (add: (turn: FoldRotate3dOp) => Promise<{ status: string }>, putDown: () => void) => {
+          added = add(op).then((outcome) => {
+            if (outcome.status === 'added') putDown();
+          });
+          return true;
+        }
+      ),
+    };
+    const unregister = registerFoldTurnVerbs(rings);
+    try {
+      on('a');
+      act(() =>
+        root.render(
+          <Harness session={surface} tools={tools} view={ON_3D} preview={preview({ step: null })} />
+        )
+      );
+      const putDown = vi.spyOn(tools, 'putDown');
+      act(() => void bound!.verbs.commit());
+      expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(op, undefined);
+      expect(surface.cancelInsert).not.toHaveBeenCalled();
+
+      // Another tool from the rail, or a menu, while the turn goes in.
+      act(() => tools.selectTool('valley'));
+      expect(surface.cancelInsert).toHaveBeenCalledOnce();
+      await act(async () => {
+        answer({ status: 'cancelled', by: 'user', during: 'refolding' });
+        await added;
+      });
+      // Nothing added, so the turn never put Rotate down: the tool picked stays in hand.
+      expect(putDown).not.toHaveBeenCalled();
+      expect(tools.store.getState().tool).toBe('valley');
+    } finally {
+      unregister();
+    }
+  });
+
+  it('stops a Collapse going in part way on its own Undo, holds Redo, and leaves both to the document once the step is in', async () => {
+    tracked.added.mockClear();
+    const surface = session(vi.fn<FoldSessionSurface['commitStep']>());
+    const answers: ((outcome: FoldInsertOutcome) => void)[] = [];
+    vi.mocked(surface.insertStep).mockImplementation(
+      () => new Promise((resolve) => void answers.push(resolve))
+    );
+    // Asked to go in with every key it stores: its new lines and the point it holds still.
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'valley' }],
+      newMarks: [{ a: [0.5, 0], b: [0.5, 0.25], letter: 'mountain' }],
+      heldAt: [0.25, 0.25],
+      orderJson: '[]',
+    };
+    const creaseCollapse = {
+      view: { status: 'landed' },
+      orders: 1,
+      hold: 'default_root',
+      hitTest: vi.fn(),
+      pick: vi.fn(),
+    } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    const tools = createFoldTools();
+    on('a');
+    act(() =>
+      root.render(
+        <Harness
+          session={surface}
+          tools={tools}
+          preview={preview({ step: { op, key: 'collapse' }, creaseCollapse })}
+        />
+      )
+    );
+    const across = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' } as const;
+    const down = { a: [0.5, 0], b: [0.5, 1], to: 'mountain', letter: 'mountain' } as const;
+    const use = { throughAll: true, folded: true, creasePattern: false };
+    act(() => {
+      tools.selectTool('collapse');
+      tools.editCollapse({ picks: [], lines: [across], use });
+      tools.editCollapse({ picks: [], lines: [across, down], use });
+    });
+    act(() => void bound!.verbs.commit());
+    expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(op, undefined);
+
+    // Going in, Collapse still holds what it drew, ahead of the document's history: Redo, with
+    // nothing of its own to redo, is held, and the insert goes on.
+    expect(toolHistoryAnswer('fold', 'redo')).toBe('hold');
+    act(() => void runToolHistory('fold', 'redo'));
+    expect(surface.cancelInsert).not.toHaveBeenCalled();
+    // Undo steps back its last line: the Collapse in hand is no longer the one going in, which
+    // stops. Nothing was written, and the document's history was never asked.
+    expect(toolHistoryAnswer('fold', 'undo')).toBe('run');
+    act(() => void runToolHistory('fold', 'undo'));
+    expect(tools.store.getState().collapseLines).toEqual([across]);
+    expect(surface.cancelInsert).toHaveBeenCalledOnce();
+    await act(async () => answers[0]!({ status: 'cancelled', by: 'user', during: 'refolding' }));
+    expect(tracked.added).not.toHaveBeenCalled();
+
+    // Redone and committed again, it goes in, and Collapse lets go of everything it held: Undo
+    // and Redo are the document's, whose one step, Insert step, takes the whole insert back.
+    act(() => void runToolHistory('fold', 'redo'));
+    expect(tools.store.getState().collapseLines).toEqual([across, down]);
+    act(() => void bound!.verbs.commit());
+    await act(async () => answers[1]!(INSERTED));
+    expect(tracked.added).toHaveBeenCalledExactlyOnceWith('collapse', expect.anything(), 'insert');
+    expect(tools.store.getState()).toMatchObject({
+      collapseLines: [],
+      collapseHistory: { undo: [], redo: [] },
+    });
+    expect([toolHistoryAnswer('fold', 'undo'), toolHistoryAnswer('fold', 'redo')]).toEqual([
+      'pass',
+      'pass',
+    ]);
+  });
+
+  it('puts a step in before the next one where a step came after the step on screen while it folded — a redo', async () => {
+    const info = vi.spyOn(toast, 'info');
+    tracked.added.mockClear();
+    // The tip when it was asked; by the time it landed, a redo had put a step back after it.
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'not-at-tip' } as const)
+    );
+    const surface = inserting(commitStep);
+    const tools = createFoldTools();
+    act(() => root.render(<Harness session={surface} tools={tools} preview={preview()} />));
+    on('b');
+    // A fold, by Enter: appended as asked, then in before the step the redo put back.
+    await act(async () => void bound!.verbs.commit());
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(BOOK, undefined);
+    expect(surface.insertStep).toHaveBeenCalledExactlyOnceWith(BOOK, undefined);
+    expect(tracked.added).toHaveBeenCalledOnce();
+    expect(tracked.added.mock.calls[0]?.at(-1)).toBe('insert');
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('takes every tool by its key part way, as at the tip', () => {
+    const info = vi.spyOn(toast, 'info');
+    const tools = createFoldTools();
+    act(() =>
+      root.render(
+        <Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />
+      )
+    );
+    on('a');
+    for (const id of ['rotate', 'adjust-order', 'collapse', 'unfold-to', 'repeat'] as const) {
+      act(() => bound!.verbs.selectTool(id));
+      expect(tools.store.getState().tool).toBe(id);
+    }
+    expect(info).not.toHaveBeenCalled();
   });
 });
 
@@ -2003,16 +2817,21 @@ describe('Collapse on the canvas', () => {
     });
     await act(async () => void bound!.verbs.commit());
     expect(commitStep).toHaveBeenCalledWith(op, undefined);
-    expect(tracked.added).toHaveBeenLastCalledWith('collapse', {
-      collapse: {
-        creases: 1,
-        newCreases: 3,
-        orders: 3,
-        throughAllLayers: true,
-        drawnOn: 'both',
-        hold: 'picked',
+    // At the tip, so appended (`placement`, Fold Insert).
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'collapse',
+      {
+        collapse: {
+          creases: 1,
+          newCreases: 3,
+          orders: 3,
+          throughAllLayers: true,
+          drawnOn: 'both',
+          hold: 'picked',
+        },
       },
-    });
+      'append'
+    );
     // A Collapse is one step: put down, what it held let go.
     expect(tools.store.getState()).toMatchObject({ collapseLines: [] });
     expect(tools.store.getState().tool).not.toBe('collapse');

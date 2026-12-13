@@ -273,9 +273,9 @@ async function replay<S>(
   const steps = new Map<string, FoldNodeReplay<S>>();
   for (const node of sequence.steps) {
     const path = foldPathDigest(paper, pathTo(tree, node.id) ?? [node]);
-    steps.set(node.id, unlanded(locked.has(node.id) ? 'locked' : 'pending', path, null));
+    steps.set(node.id, foldUnlanded(locked.has(node.id) ? 'locked' : 'pending', path, null));
   }
-  let sheet: FoldNodeReplay<S> = unlanded('pending', foldPathDigest(paper, []), null);
+  let sheet: FoldNodeReplay<S> = foldUnlanded('pending', foldPathDigest(paper, []), null);
   const progress = (done: boolean): FoldReplayProgress<S> => ({
     loadId,
     sequenceId: sequence.id,
@@ -287,18 +287,18 @@ async function replay<S>(
   const sheetAnswer = outcomeOf(sheet.path, () => port.sheet(paper));
   const sheetOutcome = await sheetAnswer;
   if (!current()) return null;
-  sheet = landing(sheet.path, sheetOutcome, undefined, null);
+  sheet = foldLanding(sheet.path, sheetOutcome, undefined, null);
   if (sheetAnswer instanceof Promise) onProgress?.(progress(false));
 
   for (const node of replayOrder(tree, activePath(tree, activeChild))) {
     const parent = node.parent === null ? sheet : steps.get(node.parent);
     const own = steps.get(node.id);
     if (!parent || !own) continue;
-    const inherited = inheritedStatus(parent, node.id, locked);
+    const inherited = foldInheritedStatus(parent, node.id, locked);
     if (inherited) {
       steps.set(
         node.id,
-        unlanded(inherited, own.path, inherited === 'broken' ? parent.refusal : null)
+        foldUnlanded(inherited, own.path, inherited === 'broken' ? parent.refusal : null)
       );
       continue;
     }
@@ -310,7 +310,7 @@ async function replay<S>(
       op.kind === 'unfold-to' ? resolveFoldReturn(sequence, node.parent, op, sheet, steps) : null;
     // Validate dependencies even before serving a cached result.
     if (dependency && 'code' in dependency) {
-      steps.set(node.id, unlanded('broken', own.path, { at: node.id, code: dependency.code }));
+      steps.set(node.id, foldUnlanded('broken', own.path, { at: node.id, code: dependency.code }));
       continue;
     }
     const answer = outcomeOf(own.path, () =>
@@ -321,7 +321,7 @@ async function replay<S>(
     );
     const outcome = await answer;
     if (!current()) return null;
-    steps.set(node.id, landing(own.path, outcome, node.expect, node.id));
+    steps.set(node.id, foldLanding(own.path, outcome, node.expect, node.id));
     if (answer instanceof Promise) onProgress?.(progress(false));
   }
 
@@ -330,11 +330,14 @@ async function replay<S>(
   return done;
 }
 
+// The status rules. Exported so Insert's refold (`foldRebase`) predicts what
+// this replay will say of each step it writes by the same rules, not a copy.
+
 /**
  * The status a node takes from above it, if any: the first broken or locked
  * node on its path decides; a node this build cannot read locks itself.
  */
-function inheritedStatus<S>(
+export function foldInheritedStatus<S>(
   parent: FoldNodeReplay<S>,
   id: string,
   locked: ReadonlySet<string>
@@ -343,7 +346,8 @@ function inheritedStatus<S>(
   return locked.has(id) ? 'locked' : null;
 }
 
-function unlanded<S>(
+/** A node's replay with no state: pending, locked, or broken by `refusal`. */
+export function foldUnlanded<S>(
   status: FoldStepStatus,
   path: FoldPathDigest,
   refusal: FoldReplayRefusal | null
@@ -351,15 +355,18 @@ function unlanded<S>(
   return { status, path, state: null, fingerprint: null, refusal };
 }
 
-/** A node's replay from what the engine made of it; `at` is the node, null for the sheet. */
-function landing<S>(
+/**
+ * A node's replay from what the engine made of it; `at` is the node, null for
+ * the sheet. It landed `ok`, or `changed` when `expect` names another state.
+ */
+export function foldLanding<S>(
   path: FoldPathDigest,
   outcome: FoldEngineOutcome<S>,
   expect: string | undefined,
   at: string | null
 ): FoldNodeReplay<S> {
   if (!outcome.landed) {
-    return unlanded('broken', path, {
+    return foldUnlanded('broken', path, {
       at,
       code: outcome.code,
       ...(outcome.cap ? { cap: outcome.cap } : {}),

@@ -1558,9 +1558,13 @@
       "firstSolution": "첫 번째 층 순서입니다",
       "flip": "좌우 반전",
       "flipped": "반전됨",
+      "foldAgain": "다시 접기",
       "foldPercent": "접기 백분율",
       "foldStep": "한 단계 접기",
       "front": "앞면",
+      "handPinned_other": "면 {{count}}개 고정됨",
+      "handPinnedPulled_other": "면 {{count}}개 고정됨 · 손으로 당김",
+      "handPulled": "손으로 당김",
       "heldFace": "고정 면",
       "heldFaceAutoHint": "편집과 같은 면을 고정합니다",
       "heldFacePick": "선택",
@@ -1605,6 +1609,7 @@
       "simulatedMissing": "그 패턴이 더 이상 전개도에 없습니다. 여기서 접으려면 다시 연결하세요.",
       "simulatedNeedsGpu": "여기서 접으려면 WebGL2가 필요합니다. 그림은 그대로 유지됩니다.",
       "simulatedNoPattern": "여기서 접으려면 편집에서 전개도를 여세요.",
+      "simulatedOutdated": "이전 버전에서 저장한 모양은 이 버전에서 복원할 수 없습니다. 그림은 그대로 유지됩니다.",
       "simulatedUnavailable": "이 패턴은 시뮬레이션할 수 없습니다.",
       "spreadAffineAmountValue": "축을 따라 종이로 돌아가는 거리의 {{percent}}",
       "spreadAmount": "정도",
@@ -1896,8 +1901,7 @@
       "replayingHint": "아직 이전 단계를 접는 중입니다.",
       "rotate": "회전…",
       "sendToEditTitle": "현재 단계의 전개도를 편집 캔버스로 보냅니다",
-      "sheetHint": "평평한 종이에서 단계가 시작됩니다. 삭제할 단계가 없습니다.",
-      "startsBranch": "새 분기를 시작합니다"
+      "sheetHint": "평평한 종이에서 단계가 시작됩니다. 삭제할 단계가 없습니다."
     },
     "canvas": {
       "adjustSpread": "층 간격 조정",
@@ -1999,6 +2003,7 @@
       "individualCount_other": "작업 {{count}}개를 개별 항목으로 반복합니다.",
       "individualCountBehind_other": "작업 {{count}}개를 뒷면에서, 개별 항목으로 반복합니다.",
       "individualCountSame_other": "작업 {{count}}개를 반대쪽에서, 개별 항목으로 반복합니다.",
+      "individualPartWay": "순서 중간에서는 반복이 하나의 단계로 삽입됩니다.",
       "invalidAxis": "이 선은 시작 모델에서 대응하는 종이 영역과 겹을 연결하지 않습니다.",
       "label": "반복",
       "limit": "검색 한도를 초과했습니다. 더 짧은 범위를 선택하세요.",
@@ -2822,7 +2827,7 @@
       "stepCount_other": "{{count}}단계",
       "stripLabel": "단계",
       "switchBranch": "분기 전환",
-      "tagBranch": "새 분기",
+      "tagInsert": "삽입",
       "tagNext": "다음"
     },
     "spread": {
@@ -2831,8 +2836,6 @@
     "step": {
       "blocks": "블록",
       "blocksHelp": "한 덩어리로 함께 도는 종이 더미입니다. 각 벌어진 곳의 아래쪽과 위쪽 부분, 그리고 통째로 움직이는 각 플랩입니다.",
-      "branchSheet": "평평한 종이에 있습니다. 여기서 접으면 새 분기가 시작됩니다.",
-      "branchStep": "{{total}}단계 중 {{at}}단계에 있습니다. 여기서 접으면 새 분기가 시작됩니다.",
       "broken": "이 단계는 더 이상 접히지 않습니다. 이 단계를 만든 요소가 그 앞의 종이에 없습니다. 이 단계와 이후 단계는 삭제만 할 수 있습니다.",
       "brokenAbove": "이전 단계가 더 이상 접히지 않아 이 단계를 표시할 수 없습니다.",
       "changed": "이 단계의 접힌 결과가 저장할 때와 다릅니다. 입력과 앞선 단계들을 확인하세요.",

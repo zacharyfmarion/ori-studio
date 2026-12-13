@@ -57,6 +57,8 @@ import {
 import { markup, sceneOf, sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import { diagramLayoutSteps } from '../pages/diagramPages';
 import { cellSlots } from '../pages/stepPlaces';
+import { simulatorShapeOf, storedSimulatedShape } from '../capture/simulatedShape';
+import type { SheetPoint } from '../../simulator/simulatorShape';
 
 function sequentialIds(): DiagramIdFactory {
   let next = 0;
@@ -4547,6 +4549,56 @@ describe('linked steps in the file', () => {
       expect(step.unknown).toBeUndefined();
       expect(step.source).toMatchObject({ render: { mode: 'simulated', foldPercent: 40.5 } });
       expect((step.source as DiagramCpSource).render).not.toHaveProperty('shape');
+    });
+
+    /** A diagram of one step shown Simulated, with the shape Pose stores of a read. */
+    const shapedDiagram = (pins: SheetPoint[], posed: boolean) => {
+      const state = Float32Array.from([0.5, -1]);
+      const shape = storedSimulatedShape({ sheet: 'sk1:sheet', pins, posed, state }, false)!;
+      const render: DiagramCpRender = {
+        mode: 'simulated',
+        foldPercent: 40.5,
+        view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
+        shape,
+      };
+      const diagram = createDiagram({ title: 'Crane', newId: sequentialIds() });
+      return { render, document: insertSteps(diagram, [cpStep('step-shaped', render)], 0) };
+    };
+
+    it('nobody pinned or pulled is written as before Pose had tools: the same text', () => {
+      const { document } = shapedDiagram([], false);
+      const written = throughJson(writeDiagram(document));
+      expect(JSON.stringify(written.steps[0].source.render.shape)).toBe(
+        '{"sheet":"sk1:sheet","state":"ss1:AAAAPwAAgL8=","settled":false}'
+      );
+    });
+
+    it('pinned and posed by Pose’s tools survives saving and opening, every pin bit for bit', () => {
+      const pins: SheetPoint[] = [
+        [0.1 + 0.2, -0, 1e-300],
+        [2.5, 1e300, Number.MIN_VALUE],
+      ];
+      const { render, document } = shapedDiagram(pins, true);
+      const written = throughJson(writeDiagram(document));
+      // A string and a flag beside the state: no line in the file per number.
+      expect(written.steps[0].source.render.shape).toEqual({
+        sheet: 'sk1:sheet',
+        state: 'ss1:AAAAPwAAgL8=',
+        settled: false,
+        pins: expect.stringMatching(/^sp1:[A-Za-z0-9+/]{64}$/),
+        posed: true,
+      });
+      const read = readDiagram(written)!;
+      const step = stepsIn(read.document)[0];
+      expect(step.unknown).toBeUndefined();
+      const reread = (step.source as DiagramCpSource).render;
+      expect(reread).toEqual(render);
+      const opened = simulatorShapeOf(reread.mode === 'simulated' ? reread.shape : undefined);
+      expect(opened).toMatchObject({ sheet: 'sk1:sheet', posed: true });
+      const bitsOf = (points: readonly SheetPoint[]) =>
+        Array.from(new Uint8Array(Float64Array.from(points.flat()).buffer));
+      expect(opened && bitsOf(opened.pins)).toEqual(bitsOf(pins));
+      expect(throughJson(writeDiagram(read.document))).toEqual(written);
     });
   });
 

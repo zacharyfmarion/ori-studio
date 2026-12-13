@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { createSolverShape } from '@treemaker/origami-simulator';
 import {
+  decodeSheetPoints,
   decodeSimulatorShapeState,
+  encodeSheetPoints,
   encodeSimulatorShapeState,
   facesAtPinPoints,
   pinPointsOf,
   shapeStateOf,
+  sheetPointCount,
   SIMULATOR_SHAPE_MAX_BYTES,
   simulatorShapeBytes,
+  simulatorShapeFits,
   simulatorSheetKey,
   simulatorSheetOf,
   solverShapeOf,
+  type SheetPoint,
   type SimulatorSheetInput,
 } from './simulatorShape';
 
@@ -238,5 +243,89 @@ describe('pins as points', () => {
     expect(
       facesAtPinPoints(simulatorSheetOf(input), { ...input, faceGroups }, [[5, 5, 0]])
     ).toBeNull();
+  });
+});
+
+describe('points on the sheet in a file', () => {
+  /** Each value's bits: -0 is not 0 here, as it is to `toEqual`. */
+  const bitsOf = (points: readonly SheetPoint[]) =>
+    Array.from(new Uint8Array(Float64Array.from(points.flat()).buffer));
+  /** Values a float32, or a number printed and read back short, would not keep. */
+  const AWKWARD: SheetPoint[] = [
+    [0.1 + 0.2, -0, 1e-300],
+    [Number.MIN_VALUE, -Number.MAX_VALUE, 1e300],
+    [2 ** 53 + 2, -123.456, Math.PI],
+  ];
+
+  it('come back bit for bit, 32 characters a point', () => {
+    const text = encodeSheetPoints(AWKWARD);
+    expect(text).toMatch(/^sp1:[A-Za-z0-9+/]+$/);
+    expect(text).toHaveLength('sp1:'.length + 3 * 32);
+    const back = decodeSheetPoints(text);
+    expect(back && bitsOf(back)).toEqual(bitsOf(AWKWARD));
+    expect(Object.is(back?.[0]?.[1], -0)).toBe(true);
+    expect(back?.[0]?.[0]).toBe(0.30000000000000004);
+    expect(sheetPointCount(text)).toBe(3);
+    // The worker's reading of the same pins puts the same faces back.
+    const input = square();
+    const faceGroups = Int32Array.from([10, 11, 12, 13]);
+    const sheet = simulatorSheetOf(input);
+    const pins = pinPointsOf(sheet, { ...input, faceGroups }, [11, 13]);
+    expect(
+      facesAtPinPoints(sheet, { ...input, faceGroups }, decodeSheetPoints(encodeSheetPoints(pins))!)
+    ).toEqual([11, 13]);
+  });
+
+  it('are little-endian float64s, x, y and z a point', () => {
+    const text = encodeSheetPoints([[1, 0, -2]]);
+    const bytes = Buffer.from(text.slice('sp1:'.length), 'base64');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect([0, 8, 16].map((at) => view.getFloat64(at, true))).toEqual([1, 0, -2]);
+    // 1 is 0x3FF0000000000000: its high bytes last.
+    expect(Array.from(bytes.subarray(0, 8))).toEqual([0, 0, 0, 0, 0, 0, 0xf0, 0x3f]);
+  });
+
+  it('write none as the bare prefix, which reads as nothing to keep', () => {
+    expect(encodeSheetPoints([])).toBe('sp1:');
+    expect(decodeSheetPoints('sp1:')).toBeNull();
+    expect(sheetPointCount('sp1:')).toBeNull();
+  });
+
+  it('refuse text they did not write, counted or decoded', () => {
+    const digits = encodeSheetPoints([[0.25, 0.5, 0]]).slice('sp1:'.length);
+    for (const text of [
+      digits,
+      `ss1:${digits}`,
+      `sp2:${digits}`,
+      // Part of a point, or a point and part of another.
+      `sp1:${digits.slice(0, -4)}`,
+      `sp1:${digits}AAAA`,
+      // Not base64, or not as written: padding and white space are never.
+      `sp1:${digits.slice(0, -1)}!`,
+      `sp1:${digits.slice(0, -2)}==`,
+      `sp1: ${digits.slice(1)}`,
+    ]) {
+      expect(sheetPointCount(text), text).toBeNull();
+      expect(decodeSheetPoints(text), text).toBeNull();
+    }
+  });
+
+  it('refuse a value that is not finite, which only decoding sees', () => {
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const text = encodeSheetPoints([
+        [0, 0, 0],
+        [0.5, value, 0],
+      ]);
+      expect(sheetPointCount(text)).toBe(2);
+      expect(decodeSheetPoints(text)).toBeNull();
+    }
+  });
+
+  it('count against what a shape may carry, with the state', () => {
+    const full = new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4);
+    expect(simulatorShapeFits({ state: full, pins: [] })).toBe(true);
+    expect(simulatorShapeFits({ state: full, pins: [[0, 0, 0]] })).toBe(false);
+    // 24 bytes a pin: six values of state make room for one.
+    expect(simulatorShapeFits({ state: full.subarray(6), pins: [[0, 0, 0]] })).toBe(true);
   });
 });
