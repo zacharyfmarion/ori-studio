@@ -51,6 +51,11 @@ export interface SimulatorPull {
   springBack: (source: Exclude<SimulatorPoseReleaseSource, 'fold-control' | 'restart'>) => void;
   /** The paper holds a pose a pull left it in. */
   posed: boolean;
+  /**
+   * Whether a restore left the paper posed, ahead of the frames saying so.
+   * The host's doing, so nothing is tracked or reported.
+   */
+  adoptPosed: (posed: boolean) => void;
   /** Every solver frame: whether the paper is posed, and what ended a pose. */
   observeFrame: (frame: SimulatorFrameView) => void;
 }
@@ -188,6 +193,12 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
     [failed]
   );
 
+  const adoptPosed = useCallback((next: boolean) => {
+    if (next === live.current.posed) return;
+    live.current.posed = next;
+    setPosed(next);
+  }, []);
+
   // Called once per solver frame, so it compares before it sets: a frame that
   // changes nothing must not cost the panel a render.
   const observeFrame = useCallback((frame: SimulatorFrameView) => {
@@ -213,5 +224,5 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
     if (posed) setPosed(false);
   }
 
-  return { run, springBack, posed, observeFrame };
+  return { run, springBack, posed, adoptPosed, observeFrame };
 }
