@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { CpDiagnosticGlyph } from '../../../cp-workspace/diagnostics/CpDiagnosticGlyph';
 import type { FoldCollapseTo } from '../../../fold/document/foldSequenceDocument';
 import type { FoldCreaseCollapseControls as Controls } from '../../../fold/creaseCollapse/creaseCollapseToolWindow';
 import { FieldRow } from '../../ui/fieldRows/FieldRow';
@@ -27,6 +29,7 @@ const MARKS: Readonly<Record<FoldCollapseTo, 'valley' | 'mountain' | 'precrease'
  * that comes and goes never moves the rows above it.
  */
 export function FoldCreaseCollapseControls({ controls }: { controls: Controls }) {
+  const { t } = useTranslation();
   const { mode, letter, throughAll } = controls;
   return (
     <div className={styles.root} data-fold-collapse="">
@@ -74,6 +77,14 @@ export function FoldCreaseCollapseControls({ controls }: { controls: Controls })
         aria-live="polite"
         data-refused={controls.refused ? '' : undefined}
       >
+        {controls.glyphs.length > 0 && (
+          // The shapes the panes mark the vertices counted with, as Edit's list draws them.
+          <span className={styles.glyphs} data-fold-collapse-glyphs="">
+            {controls.glyphs.map((finding) => (
+              <CpDiagnosticGlyph key={finding.id} t={t} entry={finding} />
+            ))}
+          </span>
+        )}
         {controls.status ?? ''}
       </p>
     </div>

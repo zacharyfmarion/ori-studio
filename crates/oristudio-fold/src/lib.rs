@@ -128,8 +128,8 @@ pub use fold_file::{
 };
 #[cfg(feature = "kernel")]
 pub use kernel::{
-    KernelFrame, fold_cp_to_edit_model, fold_cp_to_model, spatial_cp_to_edit_model,
-    spatial_cp_to_model, spatial_send_order,
+    KernelFrame, collapse_flat_findings, flat_findings, fold_cp_to_edit_model, fold_cp_to_model,
+    spatial_cp_to_edit_model, spatial_cp_to_model, spatial_send_order,
 };
 #[cfg(feature = "kernel")]
 pub use spatial::{
@@ -142,8 +142,9 @@ pub use anchor::SheetSegment;
 pub use anchored::{AnchoredFold, AnchoredRefused, FoldLine, LineRefusal, Resolved};
 pub use axioms::{Axiom, AxiomCandidate, AxiomReplay};
 pub use collapse::{
-    CollapseCrease, CollapseError, CollapseHold, CollapseList, CollapseNamed, CollapseNewCrease,
-    CollapseNewMark, CollapseRefusal, CollapseTo, Collapsing, VertexRule, collapse,
+    CollapseCrease, CollapseDerived, CollapseError, CollapseHold, CollapseList, CollapseNamed,
+    CollapseNewCrease, CollapseNewMark, CollapseRefusal, CollapseTo, Collapsing, VertexRule,
+    collapse,
 };
 pub use complete::{
     Check, CheckLimits, CheckStage, ChoiceCount, CompletionLimits, CompletionRefusal,
