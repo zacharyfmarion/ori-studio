@@ -9,12 +9,12 @@ import { useDiagramBatchActions } from '../../diagram/useDiagramBatchActions';
 import { ActionList, type ActionListItem } from '../ui/ActionList';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { FieldRow } from '../ui/fieldRows';
-import { DiagramHeaderVerb, DiagramPaneHeader, DiagramStepPosition } from './DiagramStepHeader';
+import { DiagramPaneHeader, DiagramStepPosition } from './DiagramStepHeader';
 import styles from './DiagramBatchStepPane.module.css';
 
-/** A verb as a pane row draws it. */
-function row(command: DiagramStepCommand): ActionListItem[] {
-  if (!hasDiagramActionIcon(command.id)) return [];
+/** A verb as a pane row draws it, or nothing where it is not offered. */
+function row(command: DiagramStepCommand | null): ActionListItem[] {
+  if (!command || !hasDiagramActionIcon(command.id)) return [];
   return [
     {
       id: command.id,
@@ -33,12 +33,13 @@ function row(command: DiagramStepCommand): ActionListItem[] {
  * (`implementation-plans/diagram-batch-step-actions.md`): what is selected,
  * "Steps 6–8, 10", and the verbs that act on them all, from the batch catalog
  * (`useDiagramBatchActions`) the batch menu and the keys read too. Its header
- * is the one-step pane's, with Duplicate and Delete named for what they take;
- * Order moves the selection so its first step is the number typed, a split
- * selection gathered there; On the Page takes back their hand placement;
- * Picture refreshes the selected steps that are behind, or stops the refresh
- * going. A verb that cannot act is not offered (D2), and a section with none
- * is left out.
+ * names the selection. Selection lists Duplicate and Delete as rows named for
+ * what they take, first, so nothing above them comes or goes with a click: as
+ * the header's icons they were missed (QA, 2026-12-15). Order moves the
+ * selection so its first step is the number typed, a split selection gathered
+ * there; On the Page takes back their hand placement; Picture refreshes the
+ * selected steps that are behind, or stops the refresh going. A verb that
+ * cannot act is not offered (D2), and a section with none is left out.
  */
 export function DiagramBatchStepPane() {
   const { t } = useTranslation();
@@ -62,12 +63,17 @@ export function DiagramBatchStepPane() {
             {batch.title}
           </span>
         }
-      >
-        {duplicate && <DiagramHeaderVerb command={duplicate} />}
-        {remove && <DiagramHeaderVerb command={remove} />}
-      </DiagramPaneHeader>
+      />
       <div className="panel-body">
         {batch.lockedNote !== null && <p className={styles.note}>{batch.lockedNote}</p>}
+        {(duplicate || remove) && (
+          <CollapsibleSection title={t('panels:diagram.batch.selection', 'Selection')}>
+            <ActionList
+              aria-label={t('panels:diagram.batch.selectionActions', 'Selection actions')}
+              groups={[row(duplicate), row(remove)]}
+            />
+          </CollapsibleSection>
+        )}
         {position && (
           <CollapsibleSection title={t('panels:diagram.batch.order', 'Order')}>
             <FieldRow

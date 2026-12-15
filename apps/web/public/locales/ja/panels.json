@@ -1023,6 +1023,8 @@
       "pageActions": "ページの操作",
       "position": "位置",
       "refreshPictures_other": "{{count}} 個の図を更新",
+      "selection": "選択",
+      "selectionActions": "選択の操作",
       "step": "ステップ {{number}}",
       "stepCount_other": "{{count}} ステップ",
       "steps": "ステップ {{ranges}}",

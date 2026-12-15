@@ -21,15 +21,16 @@ const HEADER_VERBS: readonly DiagramStepActionId[] = ['duplicate', 'delete'];
 
 /**
  * The Step pane's first row: what the pane is about, in the header's type —
- * "Step [N] of M", or several selected steps' "Steps 6–8, 10" — and its verbs
- * at the end. The one-step header and the batch pane's
- * (`DiagramBatchStepPane`) are both this, so they are one height and one type.
+ * "Step [N] of M", or several selected steps' "Steps 6–8, 10" — and its verbs,
+ * if it has any, at the end. The one-step header and the batch pane's
+ * (`DiagramBatchStepPane`), which lists its verbs in its body, are both this,
+ * so they are one height and one type.
  */
-export function DiagramPaneHeader({ title, children }: { title: ReactNode; children: ReactNode }) {
+export function DiagramPaneHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <div className={styles.header}>
       <div className={styles.title}>{title}</div>
-      <div className={styles.verbs}>{children}</div>
+      {children && <div className={styles.verbs}>{children}</div>}
     </div>
   );
 }

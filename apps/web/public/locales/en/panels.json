@@ -1067,6 +1067,8 @@
       "position": "Position",
       "refreshPictures_one": "Refresh {{count}} Picture",
       "refreshPictures_other": "Refresh {{count}} Pictures",
+      "selection": "Selection",
+      "selectionActions": "Selection actions",
       "step": "Step {{number}}",
       "stepCount_one": "{{count}} step",
       "stepCount_other": "{{count}} steps",

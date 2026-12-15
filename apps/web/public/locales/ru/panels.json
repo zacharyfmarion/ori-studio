@@ -1155,6 +1155,8 @@
       "refreshPictures_few": "Обновить {{count}} изображения",
       "refreshPictures_many": "Обновить {{count}} изображений",
       "refreshPictures_other": "Обновить {{count}} изображения",
+      "selection": "Выделение",
+      "selectionActions": "Действия с выделением",
       "step": "Шаг {{number}}",
       "stepCount_one": "{{count}} шаг",
       "stepCount_few": "{{count}} шага",

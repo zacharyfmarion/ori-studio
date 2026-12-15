@@ -97,6 +97,9 @@ const state = () => useWorkspaceStore.getState();
 const ids = () => stepsIn(state().diagram!).map((step) => step.id) ?? [];
 const button = (label: string) =>
   host?.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement | null;
+/** A verb listed as a named row, as the batch pane's are. */
+const verb = (id: string) =>
+  host?.querySelector(`button[data-action="${id}"]`) as HTMLButtonElement | null;
 const position = () => host?.querySelector('input[aria-label="Step position"]') as HTMLInputElement;
 const instruction = () => host?.querySelector('textarea') as HTMLTextAreaElement;
 
@@ -277,10 +280,10 @@ describe('DiagramStepPanel', () => {
     expect(position()).toBeNull();
     expect(button('Previous Step')).toBeNull();
     expect(button('Duplicate Step')).toBeNull();
-    expect(button('Duplicate 2 Steps')).not.toBeNull();
+    expect(verb('duplicate')?.textContent).toBe('Duplicate 2 Steps');
     act(() => state().pressDiagramStep(turn, { toggle: true, range: false }));
     expect(host!.textContent).toContain('Steps 1–2 · 1 turn');
-    expect(button('Delete 2 Steps and 1 Turn')).not.toBeNull();
+    expect(verb('delete')?.textContent).toBe('Delete 2 Steps and 1 Turn');
     // One selected again: its own pane, every verb back.
     act(() => state().pressDiagramStep(turn, { toggle: false, range: false }));
     expect(host!.querySelector('[role="group"][aria-label="Turn actions"]')).not.toBeNull();

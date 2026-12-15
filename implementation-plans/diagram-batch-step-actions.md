@@ -118,11 +118,17 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
   context menu (`diagramBatchMenuItems`), so the pane, the menu and the keys
   agree.
 - **Header.** It reads like "Steps 6–8, 10" (with "· 1 turn" when turns are
-  selected), or "12 steps" past three runs. It holds two icons:
+  selected), or "12 steps" past three runs. The ranges come from a pure
+  `formatStepRanges` with i18n plurals.
+- **Selection: Duplicate N Steps, Delete N Steps.** Named rows, the pane's
+  first section, Delete in the danger tone and set apart by a rule. Nothing
+  above them comes or goes with a click.
   - Duplicate N Steps: hidden if any selected step or turn is locked. The
     pane's note names them.
-  - Delete N Steps.
-  - The ranges come from a pure `formatStepRanges` with i18n plurals.
+  - Delete N Steps asks first, as the menu and the Delete key do.
+  - Changed in QA (2026-12-15): they were two icons in the header, as the
+    one-step pane has, and were missed; the pane read as Position alone. The
+    header keeps the one-step header's height without them.
 - **Order: Position [6] of 28.** The field starts at the first selected step's
   number. Typing a number moves the block so its first step becomes that
   number; a split selection gathers there. Same commit, blur and Escape rules
@@ -465,4 +471,6 @@ All paths are under `apps/web/src/` unless stated.
 - [x] Browser check of the merged branch on the Crane example: selection,
       the batch pane's verbs and undo, the batch menu, Refresh, a stacked
       drag, a held touch press opening the set's menu
+- [x] QA round 1: Duplicate and Delete as named rows, the pane's first
+      section (Selection), instead of header icons
 - [ ] Draft PR into `main` with Auto-fix on; CI green; Zach's QA

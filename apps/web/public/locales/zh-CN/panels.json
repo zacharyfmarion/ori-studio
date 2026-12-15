@@ -1023,6 +1023,8 @@
       "pageActions": "页面操作",
       "position": "位置",
       "refreshPictures_other": "刷新 {{count}} 张图片",
+      "selection": "选择",
+      "selectionActions": "选择操作",
       "step": "第 {{number}} 步",
       "stepCount_other": "{{count}} 个步骤",
       "steps": "第 {{ranges}} 步",

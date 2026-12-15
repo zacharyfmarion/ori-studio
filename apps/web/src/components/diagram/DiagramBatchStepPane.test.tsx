@@ -40,6 +40,21 @@ vi.mock('../../diagram/capture/captureQueue', async (importOriginal) => ({
   ...queue,
 }));
 
+// A step with a picture asks before it goes: the question, and its answer when the test gives one.
+const confirmation = vi.hoisted(() => ({
+  asked: vi.fn(),
+  answer: null as ((yes: boolean) => void) | null,
+}));
+vi.mock('../../store/commandDialogStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/commandDialogStore')>()),
+  requestConfirmation: (options: unknown) => {
+    confirmation.asked(options);
+    return new Promise<boolean>((resolve) => {
+      confirmation.answer = resolve;
+    });
+  },
+}));
+
 // Every linked step is behind its pattern, but s4; and whether the pane asked for them in the background.
 const links = vi.hoisted(() => ({
   statusOf: (step: { id: string }) => (step.id === 's4' ? 'current' : 'stale'),
@@ -65,6 +80,8 @@ beforeEach(() => {
   analytics.trackDiagramStepsReordered.mockClear();
   queue.refreshDiagramSteps.mockClear();
   queue.stopRefreshAll.mockClear();
+  confirmation.asked.mockClear();
+  confirmation.answer = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -133,8 +150,6 @@ function select(...ids: string[]) {
   });
 }
 
-const button = (label: string) =>
-  host!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const row = (id: string) => host!.querySelector<HTMLButtonElement>(`button[data-action="${id}"]`);
 const sectionTitles = () =>
   [...host!.querySelectorAll('[data-section-title]')].map((title) => title.textContent);
@@ -162,27 +177,48 @@ describe('DiagramBatchStepPane', () => {
     expect(host!.textContent).toBe('');
   });
 
-  it('names the selection in the header, with Duplicate and Delete named for what they take', () => {
+  it('names the selection in the header, and lists Duplicate and Delete first, named for what they take', () => {
     install();
     select('s1', 't1', 's2', 's4');
     expect(host!.textContent).toContain('Steps 2–3, 5 · 1 turn');
-    const duplicate = button('Duplicate 3 Steps and 1 Turn')!;
-    expect(button('Delete 3 Steps and 1 Turn')).not.toBeNull();
-    act(() => duplicate.click());
+    // Rows with their names, not header icons: as icons they were missed.
+    expect(host!.querySelectorAll('button[aria-label]')).toHaveLength(0);
+    expect(sectionTitles()[0]).toBe('Selection');
+    const verbs = host!.querySelector('[role="group"][aria-label="Selection actions"]')!;
+    expect([...verbs.querySelectorAll('button')].map((each) => each.textContent)).toEqual([
+      'Duplicate 3 Steps and 1 Turn',
+      'Delete 3 Steps and 1 Turn',
+    ]);
+    expect(row('delete')?.dataset.tone).toBe('danger');
+    act(() => row('duplicate')!.click());
     expect(order()).toHaveLength(11);
     expect(state().diagramHistory.past).toHaveLength(1);
     expect(analytics.trackDiagramStepsActedOn).toHaveBeenCalledWith('duplicate', 4, 'pane');
   });
 
+  it('asks before Delete takes the selection, then takes it as one undo step', async () => {
+    install();
+    select('s1', 's2');
+    act(() => row('delete')!.click());
+    expect(confirmation.asked).toHaveBeenCalledOnce();
+    expect(confirmation.asked.mock.calls[0]![0]).toMatchObject({ title: 'Delete 2 steps?' });
+    // Nothing goes until it is answered.
+    expect(order()).toHaveLength(7);
+    await act(async () => confirmation.answer?.(true));
+    await vi.waitFor(() => expect(order()).toEqual(['s0', 't1', 's3', 's4', 's5']));
+    expect(state().diagramHistory.past).toHaveLength(1);
+    expect(analytics.trackDiagramStepsActedOn).toHaveBeenCalledWith('delete', 2, 'pane');
+  });
+
   it('offers its sections with Picture last, and leaves out what cannot act', () => {
     install();
     select('s1', 's3');
-    expect(sectionTitles()).toEqual(['Order', 'On the Page', 'Picture']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order', 'On the Page', 'Picture']);
     expect(row('refresh-picture')?.textContent).toBe('Refresh 2 Pictures');
     expect(row('reset-layout')?.textContent).toBe('Reset Layout');
     // Nothing behind, nothing placed: no Picture, no On the Page.
     select('t1', 's4');
-    expect(sectionTitles()).toEqual(['Order']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order']);
   });
 
   it('moves nothing above Picture when a run ends and takes its Stop away', () => {
@@ -243,9 +279,9 @@ describe('DiagramBatchStepPane', () => {
     select('t1', second);
     expect(host!.textContent).toContain('2 turns');
     expect(position()).toBeNull();
-    expect(sectionTitles()).toEqual([]);
-    expect(button('Delete 2 Turns')).not.toBeNull();
-    expect(button('Duplicate 2 Turns')).toBeNull();
+    expect(sectionTitles()).toEqual(['Selection']);
+    expect(row('delete')?.textContent).toBe('Delete 2 Turns');
+    expect(row('duplicate')).toBeNull();
   });
 
   it('refreshes the selected steps that are behind, and while a run goes, stops it', () => {
@@ -301,8 +337,8 @@ describe('DiagramBatchStepPane', () => {
     expect(host!.textContent).toContain(
       'Step 5 was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.'
     );
-    expect(button('Duplicate 2 Steps')).toBeNull();
-    expect(button('Delete 2 Steps')).not.toBeNull();
+    expect(row('duplicate')).toBeNull();
+    expect(row('delete')?.textContent).toBe('Delete 2 Steps');
     select('s1', 's4', 's5');
     expect(host!.textContent).toContain(
       'Steps 5–6 were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.'
@@ -316,8 +352,8 @@ describe('DiagramBatchStepPane', () => {
     select('s1', 's3');
     act(() => useWorkspaceStore.setState({ diagramReadOnly: true }));
     const why = 'This diagram was made with a newer Ori Studio and opens read-only';
-    expect(button('Duplicate 2 Steps')?.disabled).toBe(true);
-    expect(button('Delete 2 Steps')?.disabled).toBe(true);
+    expect(row('duplicate')).toMatchObject({ disabled: true, title: why });
+    expect(row('delete')).toMatchObject({ disabled: true, title: why });
     expect(row('refresh-picture')).toMatchObject({ disabled: true, title: why });
     expect(row('reset-layout')).toMatchObject({ disabled: true, title: why });
     expect(position()!.disabled).toBe(true);

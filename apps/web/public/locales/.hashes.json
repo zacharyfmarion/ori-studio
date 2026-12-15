@@ -7415,7 +7415,9 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_one": "965c9fbcbd47",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14833,7 +14835,9 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_one": "965c9fbcbd47",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22253,7 +22257,9 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_one": "965c9fbcbd47",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29220,7 +29226,9 @@
     "common:capability.selectAllInStepsView": "26a59bbf0f42",
     "common:capability.selectAllNoDiagramSteps": "085414eece2f",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36187,7 +36195,9 @@
     "common:capability.selectAllInStepsView": "26a59bbf0f42",
     "common:capability.selectAllNoDiagramSteps": "085414eece2f",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43605,7 +43615,9 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_one": "965c9fbcbd47",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51023,7 +51035,9 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_one": "965c9fbcbd47",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57990,6 +58004,8 @@
     "common:capability.selectAllInStepsView": "26a59bbf0f42",
     "common:capability.selectAllNoDiagramSteps": "085414eece2f",
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
-    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95"
+    "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
+    "panels:diagram.batch.selection": "ca4067071fcf",
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
   }
 }

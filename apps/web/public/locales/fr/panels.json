@@ -1111,6 +1111,8 @@
       "refreshPictures_one": "Actualiser {{count}} image",
       "refreshPictures_many": "Actualiser {{count}} images",
       "refreshPictures_other": "Actualiser {{count}} images",
+      "selection": "Sélection",
+      "selectionActions": "Actions sur la sélection",
       "step": "Étape {{number}}",
       "stepCount_one": "{{count}} étape",
       "stepCount_many": "{{count}} étapes",
