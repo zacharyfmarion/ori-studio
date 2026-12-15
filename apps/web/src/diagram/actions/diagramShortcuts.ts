@@ -18,7 +18,10 @@ import { NUDGE_STEP } from '../annotate/annotationActions';
 /** What the Diagram's keys act on: the steps in order, and which is selected. */
 export interface DiagramKeyState {
   stepIds: readonly string[];
+  /** The selected entry, or the primary of several. */
   selectedStepId: string | null;
+  /** Every selected entry, the primary among them; absent, the primary alone. */
+  selectedStepIds?: readonly string[];
   /**
    * The step whose card has focus, when one does. With nothing selected the
    * arrows start from it: Tab onto a card, or Escape out of a selection, and
@@ -146,9 +149,11 @@ export function runDiagramShortcut(
       // Claimed even when there is nothing to move: Alt+← is the browser's Back
       // on Windows and Linux, and a press meant for a step must not leave the
       // workspace because the step was already first. Only the *selected* step
-      // moves: a move is an edit, and edits act on the selection.
+      // moves: a move is an edit, and edits act on the selection. With several
+      // selected, a move of one of them is not what the user sees: none moves.
       const selected = selectedStepId === null ? -1 : stepIds.indexOf(selectedStepId);
-      if (selected < 0 || state.readOnly) return true;
+      const several = (state.selectedStepIds?.length ?? 0) > 1;
+      if (selected < 0 || state.readOnly || several) return true;
       const to = id === 'diagram.moveStepEarlier' ? selected - 1 : selected + 1;
       if (to >= 0 && to <= last) actions.move(stepIds[selected], to);
       return true;

@@ -14,6 +14,7 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
 import { useWorkspaceStore } from '../workspaceStore';
+import { hasDeletableDiagramSelection } from './capabilities';
 
 /**
  * Several steps and turns selected at once in the Diagram, and the verbs that
@@ -167,6 +168,18 @@ describe('a view that shows one step', () => {
     state().selectDiagramPagesPart('frame');
     expect(state().diagramView).toBe('pages');
     expect(selected()).toEqual({ ids: ['s0'], primary: 's0', anchor: 's0' });
+  });
+
+  it('offers Delete for one selected step or turn, and none for several', () => {
+    install();
+    const deletable = () =>
+      hasDeletableDiagramSelection({ ...state(), activeEditingContext: 'diagram' });
+    state().pressDiagramStep('t1', plain);
+    expect(deletable()).toBe(true);
+    state().pressDiagramStep('s2', cmd);
+    expect(deletable()).toBe(false);
+    state().pressDiagramStep('s2', cmd);
+    expect(deletable()).toBe(true);
   });
 });
 

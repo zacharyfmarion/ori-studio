@@ -67,6 +67,19 @@ describe('the Diagram’s step keys', () => {
     expect(run('diagram.moveStepLater', { focusedStepId: 'a' }).move).not.toHaveBeenCalled();
   });
 
+  it('moves none of several selected, the primary alone included, and still claims the key', () => {
+    const several = run('diagram.moveStepLater', {
+      selectedStepId: 'a',
+      selectedStepIds: ['a', 'b'],
+    });
+    expect(several.move).not.toHaveBeenCalled();
+    expect(several.claimed).toBe(true);
+    // One selected, as the store names it: moved as ever.
+    expect(
+      run('diagram.moveStepLater', { selectedStepId: 'a', selectedStepIds: ['a'] }).move
+    ).toHaveBeenCalledWith('a', 1);
+  });
+
   it('declines everything when there are no steps', () => {
     const actions = { select: vi.fn(), move: vi.fn(), open: vi.fn(), close: vi.fn() };
     const empty = { stepIds: [], selectedStepId: null, readOnly: false };

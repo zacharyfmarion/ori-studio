@@ -259,6 +259,7 @@ export interface WorkspaceCommands {
   transformOristudioCpSelection(transform: CpSelectionTransform): Promise<boolean>;
   diagram: WorkspaceState['diagram'];
   diagramSelectedStepId: string | null;
+  diagramSelectedStepIds: readonly string[];
   diagramDetail: DiagramDetailMode | null;
   diagramSelectedAnnotationId: string | null;
   diagramAnnotateTool: WorkspaceState['diagramAnnotateTool'];
@@ -770,6 +771,8 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         if (deps.workspace.activeEditingContext === 'diagram') {
           const stepId = deps.workspace.diagramSelectedStepId;
           if (stepId === null) return false;
+          // Several selected: Delete would take one of them only, so it takes none.
+          if (deps.workspace.diagramSelectedStepIds.length > 1) return false;
           // Annotate deletes the selected annotation, and only that: the step
           // it is drawn on is not what the key was pressed at. In Edit Path,
           // the node selected on it, while there is one.

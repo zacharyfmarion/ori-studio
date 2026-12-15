@@ -98,13 +98,14 @@ function anyDesignIsSavable(state: WorkspaceState): boolean {
 /**
  * Whether Delete has something in the Diagram to act on, on a diagram this
  * build may change: in Annotate, the selected annotation; anywhere else, the
- * selected step. One predicate for both capability builders.
+ * selected step — one only: with several selected, Delete would take just one
+ * of them, so it offers nothing. One predicate for both capability builders.
  */
 export function hasDeletableDiagramSelection(state: WorkspaceState): boolean {
   const { diagram, diagramSelectedStepId } = state;
   if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null)
     return false;
-  if (diagramSelectedStepId === null) return false;
+  if (diagramSelectedStepId === null || state.diagramSelectedStepIds.length > 1) return false;
   // A turn goes with Delete as a step does (D22).
   if (turnById(diagram, diagramSelectedStepId)) return true;
   const step = stepById(diagram, diagramSelectedStepId);

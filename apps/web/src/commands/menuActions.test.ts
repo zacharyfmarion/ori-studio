@@ -124,6 +124,7 @@ function createDeps() {
       transformOristudioCpSelection: vi.fn().mockResolvedValue(true),
       diagram: null as DiagramDocument | null,
       diagramSelectedStepId: null as string | null,
+      diagramSelectedStepIds: [] as readonly string[],
       diagramDetail: null as 'pose' | 'annotate' | null,
       diagramSelectedAnnotationId: null as string | null,
       diagramAnnotateTool: null as WorkspaceState['diagramAnnotateTool'],
@@ -569,10 +570,17 @@ describe('menu actions', () => {
     const handle = createMenuActionHandler(deps);
 
     deps.workspace.diagramSelectedStepId = 'step-2';
+    deps.workspace.diagramSelectedStepIds = ['step-2'];
     await expect(handle('edit.delete')).resolves.toBe(true);
     expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledWith(['step-2']);
 
+    // Several selected: never the primary alone.
+    deps.workspace.diagramSelectedStepIds = ['step-1', 'step-2'];
+    await expect(handle('edit.delete')).resolves.toBe(false);
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledOnce();
+
     deps.workspace.diagramSelectedStepId = null;
+    deps.workspace.diagramSelectedStepIds = [];
     await expect(handle('edit.delete')).resolves.toBe(false);
     expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledOnce();
     expect(deps.workspace.deleteSelection).not.toHaveBeenCalled();

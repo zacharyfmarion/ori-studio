@@ -52,8 +52,11 @@ const OVER = { kind: 'turn-over', axis: 'vertical' } as const;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
+/** The step menu the keys open: none, unless a test opens one. */
+const menu = { open: (_stepId: string): boolean => false };
+
 function Keys() {
-  useDiagramShortcuts({ openStepMenu: () => false });
+  useDiagramShortcuts({ openStepMenu: (stepId) => menu.open(stepId) });
   return null;
 }
 
@@ -70,6 +73,7 @@ afterEach(() => {
   host?.remove();
   root = null;
   host = null;
+  menu.open = () => false;
 });
 
 describe('moving a step with Alt+arrows past a turn (D22)', () => {
@@ -103,6 +107,49 @@ describe('moving a step with Alt+arrows past a turn (D22)', () => {
     state().selectDiagramStep(first);
     runtime.diagram!('diagram.moveStepLater');
     expect(order()).toEqual([turn, first, second]);
+  });
+});
+
+describe('the keys with several entries selected (diagram-batch-step-actions, Wave 1)', () => {
+  /** `first turn second third`, the first two selected, the turn the primary. */
+  function twoSelected() {
+    const first = state().addDiagramStep()!;
+    const turn = state().insertDiagramTurn(OVER)!;
+    const second = state().addDiagramStep()!;
+    const third = state().addDiagramStep()!;
+    state().pressDiagramStep(first, { toggle: false, range: false });
+    state().pressDiagramStep(turn, { toggle: false, range: true });
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    expect(state().diagramSelectedStepId).toBe(turn);
+    return [first, turn, second, third];
+  }
+
+  it('moves none of them with Alt+arrows, the primary included, and claims the keys all the same', () => {
+    const entries = twoSelected();
+    expect(runtime.diagram!('diagram.moveStepLater')).toBe(true);
+    expect(runtime.diagram!('diagram.moveStepEarlier')).toBe(true);
+    expect(order()).toEqual(entries);
+  });
+
+  it('clears them all with Escape', () => {
+    twoSelected();
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([]);
+    expect(state().diagramSelectedStepId).toBeNull();
+  });
+
+  it('brings them down to the primary as the menu key opens its menu, and leaves them be when no menu opens', () => {
+    const [first, turn] = twoSelected();
+    expect(runtime.viewport!('viewport.contextMenu')).toBe(false);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    const opened: string[] = [];
+    menu.open = (stepId) => {
+      opened.push(stepId);
+      return true;
+    };
+    expect(runtime.viewport!('viewport.contextMenu')).toBe(true);
+    expect(opened).toEqual([turn]);
+    expect(state().diagramSelectedStepIds).toEqual([turn]);
   });
 });
 

@@ -49,6 +49,7 @@ function keyState(state: WorkspaceState): DiagramKeyState {
           (entry) => entry.id
         ),
     selectedStepId: state.diagramSelectedStepId,
+    selectedStepIds: state.diagramSelectedStepIds,
     focusedStepId: focusedStepId(),
     readOnly: state.diagramReadOnly,
     detailOpen: state.diagramDetail !== null,
@@ -222,7 +223,11 @@ export function useDiagramShortcuts(handlers: {
           return runDiagramCancel(keyState(state), keyActions(state));
         case 'viewport.contextMenu': {
           const stepId = state.diagramSelectedStepId;
-          return stepId !== null && handlersRef.current.openStepMenu(stepId);
+          if (stepId === null || !handlersRef.current.openStepMenu(stepId)) return false;
+          // The menu's verbs act on one step: with several selected, the
+          // selection comes down to it, as a right-click on its card does.
+          if (state.diagramSelectedStepIds.length > 1) state.selectDiagramStep(stepId);
+          return true;
         }
         default:
           // The view's camera, if it has one; the Steps view has none, and
