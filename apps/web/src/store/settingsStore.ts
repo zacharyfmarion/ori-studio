@@ -23,6 +23,7 @@ import {
   type TextStyle,
 } from '../diagram/annotate/textStyle';
 import { circleDrawingMode, type CircleDrawingMode } from '../diagram/annotate/circleDrawing';
+import { diagramLineMode, lineModeName, type DiagramLineMode } from '../diagram/annotate/lineMode';
 import { isStarFill, type DiagramStarFill } from '../diagram/annotate/starFill';
 import {
   hasCoarsePointer,
@@ -121,6 +122,7 @@ const DIAGRAM_ANNOTATE_LINE_TYPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLi
 const DIAGRAM_ANNOTATE_LINE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineColor);
 const DIAGRAM_ANNOTATE_TEXT_STYLE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateTextStyle);
 const DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateCircleMode);
+const DIAGRAM_ANNOTATE_LINE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
 const DIAGRAM_ANNOTATE_STAR_FILL_KEY = storageKey(STORAGE_KEYS.diagramAnnotateStarFill);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
@@ -430,6 +432,12 @@ interface SettingsState {
   /** Shared creation mode for all circular tools. Bounds until the author chooses Center. */
   diagramAnnotateCircleMode: CircleDrawingMode;
   /**
+   * How the Line tool locates its line: the tool window's Locate line, a free
+   * line by its two ends or Axiom 2's line, which folds one point onto
+   * another. Free until another is chosen; kept as you left it.
+   */
+  diagramAnnotateLineMode: DiagramLineMode;
+  /**
    * Which of a References card's marks the Diagram's References browser
    * pulls (17d, RM4): its letters and its reference lines, as its Show menu
    * left them — both until one is hidden, as in export. A hidden mark is not
@@ -463,6 +471,7 @@ interface SettingsState {
   /** One option or more of the next label's style, the rest as they were. */
   setDiagramAnnotateTextStyle: (value: Partial<TextStyle>) => void;
   setDiagramAnnotateCircleMode: (value: CircleDrawingMode) => void;
+  setDiagramAnnotateLineMode: (value: DiagramLineMode) => void;
   setDiagramAnnotateStarFill: (value: DiagramStarFill) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
@@ -548,6 +557,7 @@ export const useSettingsStore = create<SettingsState>()(
       ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
+      diagramAnnotateLineMode: diagramLineMode(readString(DIAGRAM_ANNOTATE_LINE_MODE_KEY)),
       diagramReferencesMarks: normalizePaperExportMarks(
         readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)
       ),
@@ -663,6 +673,14 @@ export const useSettingsStore = create<SettingsState>()(
         writeString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY, mode);
         set({ diagramAnnotateCircleMode: mode });
         track(ANALYTICS_EVENTS.diagramCircleDrawingModeChanged, { mode });
+      },
+      setDiagramAnnotateLineMode: (value) => {
+        const mode = diagramLineMode(value);
+        if (get().diagramAnnotateLineMode === mode) return;
+        if (mode === 'free') removeKey(DIAGRAM_ANNOTATE_LINE_MODE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_LINE_MODE_KEY, mode);
+        set({ diagramAnnotateLineMode: mode });
+        track(ANALYTICS_EVENTS.diagramLineModeChanged, { mode: lineModeName(mode) });
       },
       setDiagramAnnotateStarFill: (value) => {
         if (get().diagramAnnotateStarFill === value || !isStarFill(value)) return;

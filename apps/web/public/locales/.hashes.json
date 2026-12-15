@@ -7419,7 +7419,12 @@
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14841,7 +14846,12 @@
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22265,7 +22275,12 @@
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29236,7 +29251,12 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36207,7 +36227,12 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43629,7 +43654,12 @@
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51051,7 +51081,12 @@
     "panels:diagram.batch.lockedTurnNote_one": "7c3a375f134d",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58022,6 +58057,11 @@
     "panels:diagram.batch.lockedStepsAndTurnsNote_other": "fcb425a5d25e",
     "panels:diagram.batch.lockedTurnNote_other": "71dfcdb0fe95",
     "panels:diagram.batch.selection": "ca4067071fcf",
-    "panels:diagram.batch.selectionActions": "b847ffdd0a1b"
+    "panels:diagram.batch.selectionActions": "b847ffdd0a1b",
+    "panels:diagram.annotate.axiomEnds": "8c8ea8ed5bdf",
+    "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
+    "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
+    "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
   }
 }

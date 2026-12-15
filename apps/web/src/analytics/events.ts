@@ -355,6 +355,13 @@ export type DiagramAnnotationTool =
 export type DiagramStarFillName = 'filled' | 'outline';
 
 /**
+ * How the Line tool located a line: where its two ends were put (`free`),
+ * or as Axiom 2's line, which folds one point onto another, its ends put
+ * down along it.
+ */
+export type DiagramLineModeName = 'free' | 'axiom_2';
+
+/**
  * How a new annotation was put down (decision 9): snapped to a point of the
  * picture or another mark (either end, for a line), put down freely with ⌘
  * (Ctrl) held, with the Step pane's Snap switch off, with nothing near enough
@@ -2115,6 +2122,13 @@ export const ANALYTICS_EVENTS = {
   diagramAnnotateSnapChanged: 'diagram annotate snap changed',
   /** A circular tool creation preference changed in the tool hint. */
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
+  /**
+   * The Line tool's Locate line changed in its tool window: a free line, or
+   * Axiom 2's line, which folds one point onto another. Whether the axiom
+   * mode is found; the lines drawn in it are counted by
+   * `diagram annotation added`'s `line_mode`.
+   */
+  diagramLineModeChanged: 'diagram line mode changed',
   /**
    * An arrow shaped by hand for the first time (Edit Path): a fold arrow's arc
    * made a path, or a white arrow bent from the straight one it was laid as —

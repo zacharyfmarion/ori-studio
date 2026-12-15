@@ -379,6 +379,26 @@ describe('settingsStore', () => {
     pointer.set('fine');
     expect(freshStore.getState().cpSnapRadius).toBe(30);
   });
+
+  it('keeps how the Line tool locates its line, free until Axiom 2 is chosen, and counts the change by name', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('free');
+    useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-2');
+    expect(localStorage.getItem(key)).toBe('axiom-2');
+    expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'axiom_2' });
+    expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('axiom-2');
+    // The same choice again is no change; Free is the default again, stored as nothing.
+    analytics.track.mockClear();
+    useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
+    expect(analytics.track).not.toHaveBeenCalled();
+    useSettingsStore.getState().setDiagramAnnotateLineMode('free');
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'free' });
+    // A stored value this build does not know reads as Free.
+    localStorage.setItem(key, 'axiom-9');
+    expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('free');
+  });
 });
 
 describe('cpDetectSuggestions', () => {

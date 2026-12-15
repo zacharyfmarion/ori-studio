@@ -104,6 +104,12 @@ export const STORAGE_KEYS = {
   diagramAnnotateStarFill: 'diagram-annotate-star-fill',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
   /**
+   * How the Line tool locates its line: `free`, by its two ends, or `axiom-2`,
+   * the line that folds one point onto another. Absent, or anything else, a
+   * free line.
+   */
+  diagramAnnotateLineMode: 'diagram-annotate-line-mode',
+  /**
    * Which of a References card's marks the Diagram's References browser pulls
    * (17d, its Show menu): `{ letters, highlights }` as JSON, read as export's
    * marks are (`normalizePaperExportMarks`). Absent, both.
