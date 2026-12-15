@@ -22,9 +22,9 @@ const edited = new WeakSet<DiagramDocument>();
 /**
  * What the room the block's words need is read from: the words as printed
  * (the live step count's digits too), the pattern's size and whether the
- * block has art, which set the column's width, the sheet as it prints and its
- * margin, the block's share and the CJK face. Empty where the first page has
- * no flow block, which grows for none.
+ * block has art, or the model alone, which set the column's width, the
+ * sheet as it prints and its margin, the block's share and the CJK face.
+ * Empty where the first page has no flow block, which grows for none.
  */
 export function titleBlockWordsKey(document: DiagramDocument): string {
   const { page } = document;
@@ -37,6 +37,7 @@ export function titleBlockWordsKey(document: DiagramDocument): string {
     look.note,
     look.sizes.patternSize,
     look.art,
+    look.modelOnly,
     paper.widthMm,
     paper.heightMm,
     paper.marginMm,

@@ -262,8 +262,8 @@ function thumbnailBox(
  * the subtitle and the credits' labels in capitals, each credit's value — the
  * live step count as the number the last numbered step prints — the note,
  * the art's sizes, and whether it has art: none where its author set both the
- * model and the crease pattern to None. One answer for the layout and for the
- * fonts it loads.
+ * model and the crease pattern to None, the model alone where the pattern
+ * only. One answer for the layout and for the fonts it loads.
  */
 export function titleBlockLook(document: DiagramDocument): TitleBlockLook {
   const content = document.titleBlockContent;
@@ -277,6 +277,7 @@ export function titleBlockLook(document: DiagramDocument): TitleBlockLook {
     note: content?.note ?? '',
     sizes: titleBlockArtSizes(content),
     art: !(content?.model?.kind === 'none' && content.pattern?.kind === 'none'),
+    modelOnly: content?.pattern?.kind === 'none' && content.model?.kind !== 'none',
   };
 }
 
@@ -294,15 +295,16 @@ export interface ModelRoom {
 /**
  * Where the block's model stands: on the pattern's lower-left corner, its
  * picture set so that it covers the corner (`TitleBlockGeometry.modelAlign`);
- * or, where no pattern is drawn, at its own size in the pattern's place — at
- * the art's room's top right, as the pattern stands, its picture at the box's
- * top right: beside the title where the art stands beside the words, level
- * with the first credit where it stands under the title (Zach, 2026-12-15:
- * "its still weirdly positioned in the bottom").
+ * over the band's right end, centred on it, where its author set the pattern
+ * to None (`artAt` `band`; Zach, 2026-12-15); or, where a pattern is asked
+ * for and no step gives one, at its own size in the pattern's place — at the
+ * art's room's top right, as the pattern stands, its picture at the box's top
+ * right: beside the title where the art stands beside the words, level with
+ * the first credit where it stands under the title.
  */
 export function modelRoom(geometry: TitleBlockGeometry, content: ResolvedTitleBlock): ModelRoom {
   const { artRoom, model, modelAlign } = geometry;
-  if (content.pattern.scene) return { box: model, align: modelAlign };
+  if (content.pattern.scene || geometry.artAt === 'band') return { box: model, align: modelAlign };
   return {
     box: { ...model, x: artRoom.x + artRoom.w - model.w, y: artRoom.y },
     align: { x: 1, y: 0 },
@@ -358,7 +360,8 @@ const CUT_TAG_MM = 5;
  * not missing, nor is an empty note or a credit with no value, which are
  * simply not drawn, nor an empty title, which prints nothing (Zach,
  * 2026-10-15). The pattern and a model with no pattern in front of it would
- * print in one square, which is one room; so no two rooms overlap.
+ * print in one square, which is one room; so no two rooms overlap. A model on
+ * the band, the pattern None, is marked in its own box there.
  * `drawnModel` is where the model is drawn, null where it is not
  * (`wholePictureRoom`), which the square's mark keeps clear of. For the Pages
  * view's overlay, never the page.
@@ -392,7 +395,7 @@ export function missingTitleBlockParts(
   } else {
     if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
     if (model.from !== 'none' && !model.step?.picture)
-      (pattern.scene ? front : square).push(missing(model, 'model'));
+      (pattern.scene || geometry.artAt === 'band' ? front : square).push(missing(model, 'model'));
   }
   const cut = cutMark(block, left);
   return [

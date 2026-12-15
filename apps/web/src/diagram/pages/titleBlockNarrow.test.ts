@@ -8,6 +8,7 @@ import {
   setPageSetup,
   setTitleBlockContent,
   TITLE_BLOCK_ART_SIZE_DEFAULTS,
+  TITLE_BLOCK_ART_SIZE_RANGE,
   type DiagramDocument,
   type DiagramPageSetup,
   type DiagramPaperSize,
@@ -77,7 +78,11 @@ const custom = (
 
 /** The parts of the block on `page`, with art. */
 const partsOn = (page: DiagramPageSetup) =>
-  titleBlockParts(titleBlockBand(page, HEADER_MM, FOOTER_MM)!, { sizes: SIZES, art: true });
+  titleBlockParts(titleBlockBand(page, HEADER_MM, FOOTER_MM)!, {
+    sizes: SIZES,
+    art: true,
+    modelOnly: false,
+  });
 
 /**
  * Twelve linked steps with credits and a long note, or `content`'s, on `page`, as the Page pane leaves them: the
@@ -197,19 +202,31 @@ describe('the title block on narrow paper', () => {
     );
   });
 
-  it('stands a model with no pattern at the art’s top right, level with the first credit, and marks a missing pattern clear of it and of the words (Zach, 2026-12-15)', () => {
+  it('stands a model with no pattern on the band, the words across the block under it, and marks a missing pattern clear of the model and the words (Zach, 2026-12-15)', () => {
     const page = custom(100, 300, { layout: 'flow' });
     const document = diagramOn(page, { pattern: { kind: 'none' } });
-    const block = firstBlock(layoutDiagram(document, setter));
-    const { geometry } = block;
-    expect(geometry.artAt).toBe('under');
     const content = resolveTitleBlock(document);
     expect(content.pattern.scene).toBeNull();
-    const { box, align } = modelRoom(geometry, content);
-    expect(align).toEqual({ x: 1, y: 0 });
-    expect(box.y).toBeCloseTo(block.credits!.columns[0]!.top, 9);
-    expect(right(box)).toBeCloseTo(right(geometry.block), 9);
-    inside(box, geometry.artRoom);
+    for (const modelSize of [SIZES.modelSize, TITLE_BLOCK_ART_SIZE_RANGE.max]) {
+      const sized = setTitleBlockContent(document, { modelSize });
+      const block = firstBlock(layoutDiagram(sized, setter));
+      const { geometry, band } = block;
+      expect(geometry.artAt, String(modelSize)).toBe('band');
+      // The words across the block, as with no art: the credits in rows, two in the first.
+      expect(geometry.column).toEqual(geometry.block);
+      expect(geometry.creditsColumn).toEqual(geometry.block);
+      const [first, second] = block.credits!.columns;
+      expect(second!.top).toBe(first!.top);
+      expect(right(band)).toBeCloseTo(right(geometry.block), 9);
+      // The model over the band's right end, centred on it, and above the credits even at its largest.
+      const { box, align } = modelRoom(geometry, content);
+      expect(box).toEqual(geometry.model);
+      expect(align).toEqual({ x: 1, y: 0.5 });
+      expect(box.y + box.h / 2).toBeCloseTo(band.y + band.h / 2, 9);
+      expect(right(box)).toBeLessThan(right(band));
+      expect(foot(box), String(modelSize)).toBeLessThan(first!.top);
+      inside(box, geometry.block);
+    }
     // A pattern chosen from a step that has none: the Pages view says so where nothing prints, in the art's room.
     const chosen = setTitleBlockContent(insertSteps(diagramOn(page), [uploadStep('u1')], 12), {
       pattern: { kind: 'step', stepId: 'u1' },
@@ -313,6 +330,22 @@ describe('the title block on narrow paper', () => {
     inside(geometry.pattern, room);
     inside(geometry.model, room);
     expect(geometry.pattern.h).toBeLessThan(geometry.pattern.w + 1e-9);
+  });
+
+  it('stands the model alone on the band where under the title it would have no room, and leaves it out where the block is too narrow for art', () => {
+    // One row of five on a sheet 100 mm across and 200 down: under the title the art is cut; on the band it has room.
+    const short = custom(100, 200, { layout: 'grid', columns: 1, rows: 5 });
+    const block = firstBlock(
+      layoutDiagram(diagramOn(short, { pattern: { kind: 'none' } }), setter)
+    );
+    expect(block.geometry.artAt).toBe('band');
+    inside(block.geometry.model, block.geometry.block);
+    expect(foot(block.geometry.model)).toBeLessThan(block.credits!.columns[0]!.top);
+    // 40 mm across: no art, as with a pattern, and the words as with none.
+    const narrow = custom(100, 300, { layout: 'grid', columns: 1, rows: 3, marginMm: 30 });
+    const cut = firstBlock(layoutDiagram(diagramOn(narrow, { pattern: { kind: 'none' } }), setter));
+    expect(cut.geometry.artAt).toBe('cut');
+    expect(cut.geometry.column).toEqual(cut.geometry.block);
   });
 
   it('leaves the art out where the note’s first line leaves it under the least it is drawn at', () => {

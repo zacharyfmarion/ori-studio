@@ -110,6 +110,11 @@ export interface TitleBlockLook {
    * runs from margin to margin (`titleBlockParts`; Zach, 2026-12-11).
    */
   art: boolean;
+  /**
+   * True where its author set the crease pattern to None and not the model: the model stands on the band's right end,
+   * and the band runs the block's width (`titleBlockParts`; Zach, 2026-12-15).
+   */
+  modelOnly: boolean;
 }
 
 /** The words the pages print of their own: the diagram's title (`DiagramDocument.title`), and the title block's. */
@@ -128,7 +133,14 @@ export interface DiagramTitles {
 
 /** The title block's look where the titles give none: no words of its own, the art at the default sizes. */
 export function emptyTitleBlockLook(): TitleBlockLook {
-  return { subtitle: '', credits: [], note: '', sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS, art: true };
+  return {
+    subtitle: '',
+    credits: [],
+    note: '',
+    sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS,
+    art: true,
+    modelOnly: false,
+  };
 }
 
 /**
@@ -159,10 +171,16 @@ export interface LayoutTitleBlock {
     sizeMm: number;
     trackingMm: number;
     baseline: number;
-    /** From after the line to the band's end, at its capitals' middle; null where the line leaves no room for one. */
+    /**
+     * From after the line to the band's end, at its capitals' middle, or short of a model on the band that reaches up
+     * into the line's row; null where that leaves it no room.
+     */
     rule: { x1: number; x2: number; y: number } | null;
   } | null;
-  /** The band, filled in the paper's colour: across the column, under the subtitle, or at the block's top with none. */
+  /**
+   * The band, filled in the paper's colour: across the column, or the block where the model stands on it, under the
+   * subtitle, or at the block's top with none.
+   */
   band: PageBox;
   /** The title, one bold line in the band or two, its capitals centred in it, `baseline` the first's; null with no title. */
   title: {
@@ -230,7 +248,9 @@ export function titleBlockLookOf(titles: DiagramTitles): TitleBlockLook {
  * The column set into `geometry` with the layout's setter. Where the art stands under the title (`artAt` `under`),
  * the credits stand one to a row in `creditsColumn`, and the art's room is decided here, beside them: its top on
  * theirs, as tall as it is wide or as the block's foot leaves it once the note has its first line; the note runs
- * under the two. The art is drawn in that room once the words are set (`layoutTitleBlock`).
+ * under the two. The art is drawn in that room once the words are set (`layoutTitleBlock`). Where the model stands
+ * on the band (`band`), the subtitle's row and the band run the block's width, the model is placed on the band here
+ * ({@link modelOnBand}), and the title gives way to it.
  */
 export function setTitleBlock(
   geometry: TitleBlockGeometry,
@@ -239,7 +259,7 @@ export function setTitleBlock(
 ): LayoutTitleBlock {
   const look = titleBlockLookOf(titles);
   const T = TITLE_BLOCK_TYPE;
-  const { column, creditsColumn } = geometry;
+  const { column, creditsColumn, block } = geometry;
   const stacked = geometry.artAt === 'under';
   const foot = column.y + column.h;
   const subtitle = look.subtitle.trim();
@@ -271,15 +291,28 @@ export function setTitleBlock(
   // Beside a stack the art is not fitted: it gives way to the words, the note's first line among them, below.
   const scale = largestScale(fitsAt(noteLine > 0 && fitsAt(true)(LEAST_SCALE)));
 
-  const set = setSubtitle(subtitle, column, scale, setter);
-  const bandTop = column.y + (set ? T.subtitleRowMm * scale : 0);
+  // The subtitle's row and the band: the column's width, or the block's where the model stands on the band.
+  const across = geometry.artAt === 'band' ? { ...column, x: block.x, w: block.w } : column;
+  const subtitled = setSubtitle(subtitle, across, scale, setter);
+  const bandTop = column.y + (subtitled ? T.subtitleRowMm * scale : 0);
   const band = {
-    x: column.x,
+    x: across.x,
     y: bandTop,
-    w: column.w,
+    w: across.w,
     h: Math.max(0, Math.min(T.bandMm * scale, foot - bandTop)),
   };
-  const title = setTitle(band, titles.title.trim(), scale, setter);
+  const model = geometry.artAt === 'band' ? modelOnBand(geometry, band, scale) : null;
+  // A model reaching up into the subtitle's row ends the rule short of it, as the pattern ends the column's.
+  const set =
+    model && model.y < band.y
+      ? ruleEndingAt(subtitled, model.x - T.ruleGapMm * scale, scale)
+      : subtitled;
+  const title = setTitle(
+    model ? { ...band, w: Math.max(0, model.x - band.x) } : band,
+    titles.title.trim(),
+    scale,
+    setter
+  );
 
   const firstRowTop = band.y + band.h + T.creditsGapMm * scale;
   const columns: LayoutCredit[] = [];
@@ -348,7 +381,7 @@ export function setTitleBlock(
         : underCredits;
 
   return {
-    geometry: stacked ? { ...geometry, artRoom } : geometry,
+    geometry: model ? { ...geometry, model } : stacked ? { ...geometry, artRoom } : geometry,
     scale,
     subtitle: set,
     band,
@@ -568,6 +601,43 @@ function setSubtitle(
   const x2 = column.x + column.w;
   const rule = x2 - x1 >= T.ruleGapMm * scale ? { x1, x2, y: column.y + above / 2 } : null;
   return { line, sizeMm, trackingMm, baseline: column.y + above, rule };
+}
+
+/** `set`'s rule ended at `x2`; none where that leaves it shorter than the room before it. */
+function ruleEndingAt(
+  set: LayoutTitleBlock['subtitle'],
+  x2: number,
+  scale: number
+): LayoutTitleBlock['subtitle'] {
+  if (!set?.rule) return set;
+  const long = x2 - set.rule.x1 >= TITLE_BLOCK_TYPE.ruleGapMm * scale;
+  return { ...set, rule: long ? { ...set.rule, x2 } : null };
+}
+
+/**
+ * Where a model with no crease pattern stands (`artAt` `band`; Zach, 2026-12-15: "the model kind of be like
+ * overlapping it and centered"): over the band's right end, as far in from it as the title is from the band's start,
+ * centred on the band's height — or as near that as keeps it in the block. Its size is the box's
+ * (`titleBlockParts`); what the page draws in it is set to the box's right and its middle (`modelAlign`). Where the
+ * words run the block's width, under it, it keeps above them: no taller than stands centred on the band between the
+ * block's top and half the room under the band.
+ */
+function modelOnBand(geometry: TitleBlockGeometry, band: PageBox, scale: number): PageBox {
+  const { block, column, model } = geometry;
+  const T = TITLE_BLOCK_TYPE;
+  const centre = band.y + band.h / 2;
+  const across = column.x + column.w >= block.x + block.w - 1e-9;
+  const tallest = across
+    ? 2 * Math.min(centre - block.y, band.y + band.h + (T.creditsGapMm * scale) / 2 - centre)
+    : Number.POSITIVE_INFINITY;
+  const k = model.h > tallest ? tallest / model.h : 1;
+  const [w, h] = [model.w * k, model.h * k];
+  return {
+    x: band.x + band.w - T.titleInsetMm * scale - w,
+    y: Math.min(Math.max(centre - h / 2, block.y), block.y + block.h - h),
+    w,
+    h,
+  };
 }
 
 /**

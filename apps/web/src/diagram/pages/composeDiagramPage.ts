@@ -51,6 +51,8 @@ import { cellPicture, fittedScene, wholePicture, type CellPicture } from './page
 import { placedZoomArrows } from './zoomArrows';
 import type { PagePart } from './pagePlacement';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
+import { stepPictureSource } from '../pictures/paintDiagramStep';
+import { whiteEdgeMarkup } from '../pictures/whiteEdge';
 import { titleBlockInks, type LayoutTitleBlock } from './titleBlockColumn';
 import { modelRoom, type ResolvedTitleBlock } from './titleBlockContent';
 import type { TitleBlockGeometry } from './titleBlockGeometry';
@@ -244,7 +246,8 @@ export type FontUse = (face: string, text: string) => void;
  * for it, the subtitle's rule and the credits' dividers; the words — the subtitle, the title on the
  * band, the credits and the note; then the crease pattern in its square, in
  * the style's fold pens, and the finished model in front of it — in the
- * pattern's place, where there is no pattern. The model is on top of
+ * pattern's place, where there is no pattern, or on the band, over a white
+ * edge, where its author set the pattern to None. The model is on top of
  * everything in the block, the band and its words included, where it
  * reaches them (Zach, 2026-10-15).
  */
@@ -391,11 +394,39 @@ function titleBlockArt(
   const picture = model.step
     ? wholePicture(model.step, input.assets, input.style, box, 'title-block-', text, align)
     : null;
-  if (picture) {
+  if (picture && model.step) {
+    if (geometry.artAt === 'band') elements.push(modelEdge(model.step, picture, input.assets));
     elements.push(picture.markup);
     for (const { face, characters } of picture.text) count(face, characters);
   }
   return elements;
+}
+
+/** How far past its outline a model on the band is edged in white, mm: as far as its round joins reach. */
+export const MODEL_EDGE_MM = 0.9;
+
+/**
+ * The white edge a model on the band is drawn over, so that it stands out from
+ * a band of its own paper's colour (Zach, 2026-12-15: the one "with the white
+ * outline"): its drawing traced in white where the page draws it — a folded
+ * model, a step diagram — or else its frame as a white card, as far past it,
+ * its corners as round: an upload's drawing, or a fold's with no layer order,
+ * is not the page's own to trace.
+ */
+function modelEdge(
+  step: DiagramStep,
+  picture: CellPicture,
+  assets: Readonly<Record<string, DiagramAsset>>
+): string {
+  const widthPt = 2 * MODEL_EDGE_MM * PT_PER_MM;
+  const kind = stepPictureSource(step, assets)?.kind;
+  if (kind === 'scene' || kind === 'step-diagram')
+    return whiteEdgeMarkup(picture.markup, widthPt, 'edge-');
+  const { x, y, width, height } = picture.framePt;
+  return (
+    `<rect x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" fill="#ffffff" ` +
+    `stroke="#ffffff" stroke-width="${num(widthPt)}" stroke-linejoin="round"/>`
+  );
 }
 
 /**

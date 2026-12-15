@@ -163,6 +163,45 @@ The Pages view's tag for a missing pattern had the room above the model. It
 now takes the largest strip the model leaves above, under or beside itself
 in the art's room right of the words (`squareMark`): under it, on A4.
 
+### The model on a full-width band
+
+QA round 4: with the crease pattern set to None, the band runs the block's
+width and the model stands over its right end, edged in white (Zach picked
+the third of three mockups: "I like the one with the white outline the
+most"). Only the author's None does this (`TitleBlockLook.modelOnly`,
+`artAt` `band`); a pattern asked for and not found keeps its square, the
+model at the top right and the tag, so that the Pages view can still say
+what is missing.
+
+- **Where it stands.** Its right edge as far in from the band's end as the
+  title starts from the band's start, centred on the band's height, or as
+  near that as keeps it in the block (`modelOnBand` in the column): on A4,
+  the default model is taller than the band and the subtitle's row, so its
+  top is the block's top. It keeps its own size (H-4), except where the
+  words run under it.
+- **The words.** On wide paper they stay where they stood beside the art, so
+  a model hanging under the band reaches none of them. Where the art would
+  have stood under the title, the words run across the block as with none,
+  the credits in rows, and the model is kept above them: no taller than
+  stands centred on the band between the block's top and half the gap
+  before the credits. The title's room ends at the model's box; a long title
+  wraps there. The subtitle's rule ends a rule gap short of the model where
+  the model reaches up into its row, and runs to the band's end otherwise.
+- **The white edge** (`whiteEdge.ts`, `MODEL_EDGE_MM` 0.9 mm). The band is
+  the paper's darker side unless its author chose a colour, so a model
+  folded from that paper would show nothing on it but its lines. Our own
+  painters' pictures (a folded scene, a step diagram) are drawn again under
+  themselves in white, every fill and stroke white and 1.8 mm wide, round
+  at joins and ends, dashes made whole, ids renamed. An upload's drawing,
+  or a fold with no layer order, is not ours to trace: it gets a white card
+  at its frame, as far past it, corners round.
+- **Measured again.** `modelOnly` is in the words key, so choosing None for
+  the pattern, or a pattern again, re-measures the block's words: on narrow
+  paper they change column.
+- Where the block is too narrow for art at all, it stays cut. Where the art
+  would be cut under the title for want of room, the model alone still
+  stands on the band, which needs none.
+
 ### The Pages view frames the sheet its pages are laid out on
 
 The view framed new paper when the page setup changed, but the pages lay out
@@ -199,12 +238,14 @@ own: it is the Columns stepper's existing `columns` count.
 - `apps/web/src/diagram/document/pageRanges.ts` — the sides', columns' and
   rows' ranges and the grid's pitch.
 - `apps/web/src/diagram/pages/` — `printPaper.ts` (`gridLimits`,
-  `heldToGrid`), `titleBlockGeometry.ts` (the three arrangements,
-  `layoutTitleBlock`, the room), `titleBlockColumn.ts` (`wordsFoot`, the
-  credits one to a row, `creditStack`),
+  `heldToGrid`), `titleBlockGeometry.ts` (the three arrangements and the
+  band, `layoutTitleBlock`, the room), `titleBlockColumn.ts` (`wordsFoot`,
+  the credits one to a row, `creditStack`, the model on the band),
   `titleBlockContent.ts` (the art's room, the cut tag, a model with no
-  pattern and the tag beside it),
-  `composeDiagramPage.ts`, `diagramPages.ts`, `diagramPageLayout.ts`.
+  pattern and the tag beside it, `modelOnly`), `titleBlockEdits.ts` (the
+  words key), `composeDiagramPage.ts` (the white edge), `diagramPages.ts`,
+  `diagramPageLayout.ts`.
+- `apps/web/src/diagram/pictures/whiteEdge.ts` — a picture traced in white.
 - `apps/web/src/components/diagram/DiagramTitleBlockOverlay.tsx` — the tag's
   words.
 - Locales: three new keys in `panels`, then two more for the cut art, all 8
@@ -230,3 +271,5 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] QA round 2: two columns under the title — credits one to a row beside the art, long labels and values set smaller then cut, the note under both, its first line kept; tests, renders of 22 conditions, browser check on 100 × 300
 - [ ] QA round 2: where the two columns start (Zach's call)
 - [x] QA round 3: a model with no crease pattern at the art's top right, the missing pattern's tag in the largest strip it leaves; tests, renders of 12 conditions, browser check on A4 and 100 × 300
+- [x] QA round 4: the pattern None stands the model on a full-width band, edged in white (traced, or a card for an upload); words kept beside on wide paper, across and under the model on narrow; tests
+- [ ] QA round 4: renders against the mockup, browser check on A4 and 100 × 300, `npm run diagram-corpus`

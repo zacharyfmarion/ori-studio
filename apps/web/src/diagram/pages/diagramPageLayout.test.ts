@@ -1831,6 +1831,7 @@ describe('the title block on the first page (`diagram-title-block.md`, section 2
       note: 'Traditional\nDiagrams: Zach',
       sizes: { modelSize: 0.5, patternSize: 0.7 },
       art: true,
+      modelOnly: false,
     };
     const set = flowLayout(steps(3), {}, { title: 'Crane', block }).pages[0]!.titleBlock!;
     expect(set.subtitle!.line.text).toBe('ORIGAMI DIAGRAM');

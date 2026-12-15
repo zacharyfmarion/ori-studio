@@ -21,7 +21,11 @@
  * (`titleBlockColumn.ts` sets it). The model is drawn on top of the column
  * where it reaches it, and never moves a word (Zach, 2026-10-15). They read
  * the band and the sizes, never what the block shows, so choosing another
- * model, or none for one part, reflows nothing. With none for both, the block
+ * model, or none for the model, reflows nothing. With none for the crease
+ * pattern, the model stands over the band's right end, centred on it, and the
+ * band and the subtitle's rule run the block's width (Zach, 2026-12-15:
+ * "have the title bar be full width ... the model kind of be like overlapping
+ * it and centered"; {@link modelAloneParts}). With none for both, the block
  * has no art and the column runs from margin to margin (Zach, 2026-12-11):
  * its words are measured again across it (`titleBlockWordsKey`). The same on
  * a left page and a right one.
@@ -105,7 +109,10 @@ export interface PictureAlign {
 export interface TitleBlockGeometry extends TitleBlockBand {
   /** The crease pattern's square, at the band's top right. */
   pattern: PageBox;
-  /** The model's box, in front of the pattern, on its lower-left corner. */
+  /**
+   * The model's box, in front of the pattern, on its lower-left corner; where it stands on the band (`band`), over the
+   * band's right end, placed there once the band is (`setTitleBlock`).
+   */
   model: PageBox;
   /**
    * Where the pattern's lower-left corner stands in the model's box, as shares of it, and so where the model's
@@ -127,13 +134,14 @@ export interface TitleBlockGeometry extends TitleBlockBand {
    * Where the art stands: `beside` the column, at the band's top right; `under` the title, where the block is too
    * narrow for both side by side — at the right of the credits, which stand one to a row ({@link underTitle}); `cut`
    * where that leaves it under {@link ART_LEAST_MM}: none is drawn, the words are set as with none, and the Pages view
-   * says so.
+   * says so; on the `band`, where the art is the model alone ({@link modelAloneParts}).
    */
-  artAt: 'beside' | 'under' | 'cut';
+  artAt: 'beside' | 'under' | 'cut' | 'band';
   /**
    * The room the art is fitted in, its sizes shares of its height: beside the words, the band's share at its top
    * ({@link TitleBlockBand.artH}); under the title, a square at the block's right from the credits' top, as tall as
-   * the block's foot leaves it (`setTitleBlock`) — none where it is cut.
+   * the block's foot leaves it (`setTitleBlock`) — none where it is cut. On the band, the room the model's size is
+   * read from, where it would stand beside the words or under the title.
    */
   artRoom: PageBox;
 }
@@ -175,9 +183,39 @@ export function grownTitleBlockBand(band: TitleBlockBand, heightMm: number | nul
  * Where the block has no art, the column is the block's width: the pattern's
  * and the model's boxes are where they would stand, and nothing is drawn in
  * them. Where the column would leave the art under {@link ART_LEAST_MM}, the
- * art stands under the title, beside the credits ({@link underTitle}).
+ * art stands under the title, beside the credits ({@link underTitle}). Where
+ * the art is the model alone, it stands on the band ({@link modelAloneParts}).
  */
 export function titleBlockParts(
+  band: TitleBlockBand,
+  look: Pick<TitleBlockLook, 'sizes' | 'art' | 'modelOnly'>
+): TitleBlockGeometry {
+  const parts = artParts(band, look);
+  return look.modelOnly && parts.artAt !== 'cut' ? modelAloneParts(band, parts) : parts;
+}
+
+/**
+ * The parts where the block's art is its model alone (`TitleBlockLook.modelOnly`; Zach, 2026-12-15): the model as
+ * large as it would stand beside the words, or under the title, over the band's right end and centred on it — the
+ * band and the subtitle's rule run the block's width, and the title gives way to it (`setTitleBlock` places it once
+ * the band is set). The credits and the note stand where they stand beside the art, so that a model taller than the
+ * band, hanging under it, reaches none of them as the pattern would not; where the art would stand under the title,
+ * across the block, as with none, the model kept above them.
+ */
+function modelAloneParts(band: TitleBlockBand, parts: TitleBlockGeometry): TitleBlockGeometry {
+  const { block } = band;
+  const words = parts.artAt === 'under' ? { ...block } : parts.column;
+  return {
+    ...parts,
+    column: words,
+    creditsColumn: words,
+    modelAlign: { x: 1, y: 0.5 },
+    artAt: 'band',
+  };
+}
+
+/** The parts with the art at its size: beside the words, under the title, or cut ({@link titleBlockParts}). */
+function artParts(
   band: TitleBlockBand,
   { sizes, art }: Pick<TitleBlockLook, 'sizes' | 'art'>
 ): TitleBlockGeometry {

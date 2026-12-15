@@ -50,7 +50,8 @@ import {
 import { DEFAULT_PAPER_STYLE, PEN_WIDTH_RANGE } from '../../lib/paper/paperStyle';
 import { estimateTextSetter } from './estimateTextSetter';
 import { diagramFontTexts, diagramLayoutSteps, layoutDiagram, preparedPages } from './diagramPages';
-import { composeDiagramPage } from './composeDiagramPage';
+import { MODEL_EDGE_MM, composeDiagramPage } from './composeDiagramPage';
+import { whiteEdgeMarkup } from '../pictures/whiteEdge';
 import { cellPicture, layoutPicture, wholePicture } from './pagePictures';
 import { modelRoom, type ModelRoom } from './titleBlockContent';
 import { composeEveryPage } from '../export/diagramPdf';
@@ -1211,25 +1212,52 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     };
     expect((corner.x - drawn.x) / drawn.w).toBeCloseTo(geometry.modelAlign.x, 1);
     expect((corner.y - drawn.y) / drawn.h).toBeCloseTo(geometry.modelAlign.y, 1);
-    // No pattern: the model at its own size in the pattern's place, the block's top right, clear of the column
-    // (Zach, 2026-12-15).
-    const alone = blockDiagram({ pattern: { kind: 'none' } }, marked);
-    const alonePages = preparedPages(alone, FONTS, subsetter);
-    const room = {
-      box: {
-        ...geometry.model,
-        x: geometry.block.x + geometry.block.w - geometry.model.w,
-        y: geometry.block.y,
-      },
-      align: { x: 1, y: 0 },
-    };
-    const standing = modelOf(alone, room, alonePages);
-    expect(alonePages.compose(0).svg).toContain(standing.markup);
-    expect(standing.boundsPt.x / PT_PER_MM).toBeGreaterThanOrEqual(
-      geometry.column.x + geometry.column.w
-    );
-    // Its top on the block's, but for its pens' ink.
-    expect(standing.boundsPt.y / PT_PER_MM).toBeCloseTo(geometry.block.y, 0);
+    // With a pattern, no white edge.
+    expect(svg).not.toContain(whiteEdgeOf(model.markup));
+  });
+
+  /** `markup` traced in white, as the page edges a model on the band. */
+  const whiteEdgeOf = (markup: string) =>
+    whiteEdgeMarkup(markup, 2 * MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+  /** `mm` in pt as the page writes it. */
+  const pt = (mm: number) => Math.round(mm * PT_PER_MM * 1000) / 1000;
+
+  it('stands the model over the end of a band across the block where the pattern is None, on its own drawing traced in white (Zach, 2026-12-15)', () => {
+    const alone = blockDiagram({ pattern: { kind: 'none' } });
+    const pages = preparedPages(alone, FONTS, subsetter);
+    const { geometry, band } = pages.layout.pages[0]!.titleBlock!;
+    expect(geometry.artAt).toBe('band');
+    const svg = pages.compose(0).svg;
+    // The band to the block's end, drawn first.
+    const end = geometry.block.x + geometry.block.w;
+    expect(band.x + band.w).toBeCloseTo(end, 9);
+    const bandAt = svg.indexOf(`width="${pt(band.w)}" height="${pt(band.h)}"`);
+    expect(bandAt).toBeGreaterThan(-1);
+    // The model in its box on the band, at the box's right, its edge drawn just before it, over everything else.
+    const model = modelOf(alone, null, pages);
+    const right = (model.boundsPt.x + model.boundsPt.width) / PT_PER_MM;
+    expect(right).toBeCloseTo(geometry.model.x + geometry.model.w, 0);
+    const edge = whiteEdgeOf(model.markup);
+    expect(edge).toContain('stroke="#ffffff"');
+    expect(svg).toContain(`${edge}\n${model.markup}`);
+    expect(svg.indexOf('>Crane')).toBeLessThan(svg.indexOf(edge));
+    expect(bandAt).toBeLessThan(svg.indexOf(edge));
+  });
+
+  it('stands an uploaded model on the band on a white card, its frame as far past its picture as a traced edge', () => {
+    const upload = blockDiagram({ pattern: { kind: 'none' } }, uploadStep('step-9'));
+    const document = { ...upload, assets: { [UPLOAD.id]: UPLOAD } };
+    const pages = preparedPages(document, FONTS, subsetter);
+    const svg = pages.compose(0).svg;
+    const model = modelOf(document, null, pages);
+    const { x, y, width, height } = model.framePt;
+    const card =
+      `<rect x="${pt(x / PT_PER_MM)}" y="${pt(y / PT_PER_MM)}" width="${pt(width / PT_PER_MM)}" ` +
+      `height="${pt(height / PT_PER_MM)}" fill="#ffffff" stroke="#ffffff" ` +
+      `stroke-width="${pt(2 * MODEL_EDGE_MM)}" stroke-linejoin="round"/>`;
+    expect(svg).toContain(`${card}\n${model.markup}`);
+    // Not traced: an upload's drawing is not the page's own.
+    expect(svg).not.toContain(whiteEdgeOf(model.markup));
   });
 
   it('draws only the words where there is neither pattern nor model, and keeps the block’s room', () => {
