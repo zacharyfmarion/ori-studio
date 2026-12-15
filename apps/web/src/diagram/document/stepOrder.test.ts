@@ -5,6 +5,7 @@ import {
   createTurn,
   indexForStepNumber,
   insertSteps,
+  isTurn,
   moveStep,
   stepById,
   stepIndex,
@@ -288,9 +289,51 @@ describe('duplicateSteps', () => {
       's6',
     ]);
     expect(result.copyIds).toEqual(['step-copy-1', 'step-copy-2', 'turn-copy-3', 'step-copy-4']);
+    expect(result.originalIds).toEqual(['s2', 's3', 't2', 's5']);
     // A copied turn is the turn it copies, under its own id.
     const copiedTurn = result.document.steps[9]!;
     expect(copiedTurn).toEqual({ ...turn('t2'), id: 'turn-copy-3' });
+  });
+
+  it('copies no turn right after a turn: a run from turn to turn without its first, a lone turn not at all', () => {
+    const result = duplicateSteps(SIX, ['t1', 's2', 's3', 's4', 't2'], counter())!;
+    expect(ids(result.document)).toEqual([
+      's1',
+      't1',
+      's2',
+      's3',
+      's4',
+      't2',
+      'step-copy-1',
+      'step-copy-2',
+      'step-copy-3',
+      'turn-copy-4',
+      's5',
+      's6',
+    ]);
+    expect(result.originalIds).toEqual(['s2', 's3', 's4', 't2']);
+    // Turns alone copy nothing, and beside a step only the step is copied.
+    expect(duplicateSteps(SIX, ['t1'])).toBeNull();
+    expect(canDuplicateSteps(SIX, ['t1', 't2'])).toBe(false);
+    const beside = duplicateSteps(SIX, ['t1', 's5'], counter())!;
+    expect(beside.copyIds).toEqual(['step-copy-1']);
+    expect(beside.originalIds).toEqual(['s5']);
+  });
+
+  it('copies every selection of a diagram with no turns in a row into one with none', () => {
+    const all = ids(SIX);
+    for (let mask = 1; mask < 1 << all.length; mask += 1) {
+      const picked = all.filter((_, index) => mask & (1 << index));
+      const result = duplicateSteps(SIX, picked, counter());
+      expect(result !== null, picked.join(' ')).toBe(canDuplicateSteps(SIX, picked));
+      if (!result) continue;
+      const entries = result.document.steps;
+      const twoInARow = entries.some(
+        (entry, index) => index > 0 && isTurn(entry) && isTurn(entries[index - 1]!)
+      );
+      expect(twoInARow, picked.join(' ')).toBe(false);
+      expect(result.originalIds).toHaveLength(result.copyIds.length);
+    }
   });
 
   it('copies a step as Duplicate does: no page start of its own, its own annotation ids', () => {

@@ -160,47 +160,67 @@ export function nudgeSteps(
   return reordered(document, next, { kind: 'nudged', direction, swaps });
 }
 
-/** Whether `duplicateSteps` copies the entries `ids` names: one is, and none is a newer build's. */
+/**
+ * What `duplicateSteps` copies of a run: all of it, but a turn it starts with
+ * where it ends with a turn too, whose copy would land right after that turn —
+ * two turns in a row are one turn, or none, so one step's Duplicate copies no
+ * turn either (`duplicateStep`). A lone turn copies nothing.
+ */
+function copiedOf(run: readonly DiagramEntry[]): readonly DiagramEntry[] {
+  const first = run[0];
+  const last = run.at(-1);
+  return first && last && isTurn(first) && isTurn(last) ? run.slice(1) : run;
+}
+
+/**
+ * Whether `duplicateSteps` copies the entries `ids` names: none is a newer
+ * build's, and a copy is made — one is named, and not every run is a lone turn.
+ */
 export function canDuplicateSteps(document: DiagramDocument, ids: Iterable<string>): boolean {
   const selected = new Set(ids);
-  const picked = document.steps.filter((entry) => selected.has(entry.id));
+  const entries = document.steps;
+  const picked = entries.filter((entry) => selected.has(entry.id));
   return (
-    picked.length > 0 &&
-    !picked.some((entry) => (isTurn(entry) ? isLockedTurn(entry) : isLockedStep(entry)))
+    !picked.some((entry) => (isTurn(entry) ? isLockedTurn(entry) : isLockedStep(entry))) &&
+    runsOf(entries, selected).some(([from, to]) => copiedOf(entries.slice(from, to + 1)).length > 0)
   );
 }
 
 /**
  * A copy of every entry `ids` names, each run's copies just after that run, in
- * its order (D6): a turn is copied as a step is. A copied step starts no page
- * and keeps no frame offset (`copyStep`). The copies' ids, in order, beside
- * the document; null when nothing is copied: `ids` names no entry, or one is a
- * newer build's, whose raw form names its own id ({@link canDuplicateSteps}).
+ * its order (D6): a turn is copied as a step is, but never right after a turn
+ * ({@link copiedOf}). A copied step starts no page and keeps no frame offset
+ * (`copyStep`). Beside the document, the copies' ids, in order, and the ids of
+ * the entries they copy, alike; null when nothing is copied: `ids` names no
+ * entry, or only lone turns, or one is a newer build's, whose raw form names
+ * its own id ({@link canDuplicateSteps}).
  */
 export function duplicateSteps(
   document: DiagramDocument,
   ids: Iterable<string>,
   newId: DiagramIdFactory = randomDiagramId
-): { document: DiagramDocument; copyIds: string[] } | null {
+): { document: DiagramDocument; copyIds: string[]; originalIds: string[] } | null {
   const selected = new Set(ids);
   if (!canDuplicateSteps(document, selected)) return null;
   const entries = document.steps;
   const next: DiagramEntry[] = [];
   const copyIds: string[] = [];
+  const originalIds: string[] = [];
   const runs = runsOf(entries, selected);
   let run = 0;
   entries.forEach((entry, index) => {
     next.push(entry);
     const span = runs[run];
     if (!span || index !== span[1]) return;
-    for (const original of entries.slice(span[0], span[1] + 1)) {
+    for (const original of copiedOf(entries.slice(span[0], span[1] + 1))) {
       const copy = isTurn(original)
         ? { ...original, id: newId('turn') }
         : copyStep(original, newId);
       next.push(copy);
       copyIds.push(copy.id);
+      originalIds.push(original.id);
     }
     run += 1;
   });
-  return { document: { ...document, steps: next }, copyIds };
+  return { document: { ...document, steps: next }, copyIds, originalIds };
 }

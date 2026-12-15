@@ -2802,9 +2802,10 @@ export interface DiagramSliceActions {
   duplicateDiagramStep: (stepId: string) => string | null;
   /**
    * Duplicate the steps and turns `stepIds` names, each run's copies right
-   * after it (`duplicateSteps`), and select the copies. One undo step. The
-   * copies' ids in order, or null when none was made: a newer build's step or
-   * turn among them is refused (`canDuplicateSteps`).
+   * after it (`duplicateSteps`; no turn copied right after a turn), and select
+   * the copies. One undo step. The copies' ids in order, or null when none was
+   * made: a newer build's step or turn among them is refused, and turns alone
+   * copy nothing (`canDuplicateSteps`).
    */
   duplicateDiagramSteps: (stepIds: readonly string[]) => string[] | null;
   /**

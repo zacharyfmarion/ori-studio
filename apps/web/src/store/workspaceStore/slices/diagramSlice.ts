@@ -621,11 +621,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         (document) => {
           const result = duplicateSteps(document, stepIds);
           if (!result) return document;
-          const wanted = new Set(stepIds);
-          copies = {
-            originals: entryIds(document).filter((id) => wanted.has(id)),
-            copyIds: result.copyIds,
-          };
+          copies = { originals: result.originalIds, copyIds: result.copyIds };
           return result.document;
         }
       );

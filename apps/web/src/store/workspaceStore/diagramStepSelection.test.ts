@@ -320,6 +320,20 @@ describe('the batch verbs', () => {
     expect(selected()).toEqual({ ids: [], primary: null, anchor: null });
   });
 
+  it('duplicate no lone turn, the copy of what is copied then the primary', () => {
+    install();
+    state().pressDiagramStep('s3', plain);
+    state().pressDiagramStep('t1', cmd);
+    expect(selected()).toEqual({ ids: ['t1', 's3'], primary: 't1', anchor: 't1' });
+    const copies = state().duplicateDiagramSteps(selected().ids)!;
+    expect(copies).toHaveLength(1);
+    expect(order()).toEqual(['s0', 's1', 't1', 's2', 's3', copies[0], 's4', 's5']);
+    expect(selected()).toEqual({ ids: copies, primary: copies[0], anchor: copies[0] });
+    // A turn alone copies nothing, and adds no undo step.
+    expect(state().duplicateDiagramSteps(['t1'])).toBeNull();
+    expect(undoSteps()).toBe(1);
+  });
+
   it('refuse to duplicate a newer build’s step, adding no undo step', () => {
     const document = install();
     const locked = {
