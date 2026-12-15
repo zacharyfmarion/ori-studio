@@ -711,4 +711,136 @@ describe('DiagramPanel', () => {
       expect(document.activeElement?.closest('[role="toolbar"]')).not.toBeNull();
     });
   });
+
+  describe('several steps selected (diagram-batch-step-actions)', () => {
+    const rightClick = (card: HTMLElement) =>
+      act(() => {
+        card.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
+        );
+      });
+    const menuItem = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.startsWith(label)
+      );
+
+    /** Three of four steps selected by Cmd-clicks, the third the primary. */
+    function threeOfFour() {
+      const ids = addSteps(4);
+      act(() => {
+        state().pressDiagramStep(ids[0]!, { toggle: false, range: false });
+        state().pressDiagramStep(ids[1]!, { toggle: true, range: false });
+        state().pressDiagramStep(ids[2]!, { toggle: true, range: false });
+      });
+      return ids;
+    }
+
+    it('keeps them on a right-click among them, and offers what acts on them all (D8)', () => {
+      const [first, second, third, fourth] = threeOfFour();
+      rightClick(options()[1]!);
+      expect(state().diagramSelectedStepIds).toEqual([first, second, third]);
+      // Each row its label, then its key: Delete's and Backspace's for Delete.
+      const rows = menuItems();
+      expect(rows.map((row) => row?.replace(/(Steps|Move).*$/, '$1'))).toEqual([
+        'Duplicate 3 Steps',
+        'Move',
+        'Delete 3 Steps',
+      ]);
+      expect(rows.at(-1)).not.toBe('Delete 3 Steps');
+      act(() => {
+        menuItem('Move')?.focus();
+        menuItem('Move')?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+        );
+      });
+      act(() => menuItem('Later')?.click());
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([
+        fourth,
+        first,
+        second,
+        third,
+      ]);
+      expect(state().diagramSelectedStepIds).toEqual([first, second, third]);
+    });
+
+    it('selects the card alone on a right-click outside them, and offers its own verbs', () => {
+      const [, , , fourth] = threeOfFour();
+      rightClick(options()[3]!);
+      expect(state().diagramSelectedStepIds).toEqual([fourth]);
+      expect(menuItem('Delete Step')).toBeDefined();
+    });
+
+    it('opens their menu at the primary from the keyboard, keeping them', () => {
+      const ids = threeOfFour();
+      const card = options()[2]!;
+      card.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+      expect(press({ key: 'F10', shiftKey: true })).toBe(true);
+      expect(menuItem('Delete 3 Steps')).toBeDefined();
+      expect(state().diagramSelectedStepIds).toEqual(ids.slice(0, 3));
+    });
+
+    it('grows and shrinks a range from its anchor with Shift+arrows', () => {
+      const [first, second, third] = addSteps(4);
+      act(() => state().selectDiagramStep(first!));
+      expect(press({ key: 'ArrowRight', shiftKey: true })).toBe(true);
+      expect(press({ key: 'ArrowDown', shiftKey: true })).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([first, second, third]);
+      expect(press({ key: 'ArrowLeft', shiftKey: true })).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([first, second]);
+      expect(state().diagramSelectedStepId).toBe(second);
+    });
+
+    it('grows on from the focused card after Escape left nothing selected, not from the top', () => {
+      const [, second, third, fourth] = addSteps(4);
+      act(() => state().selectDiagramStep(second!));
+      const card = options()[1]!;
+      act(() => card.focus());
+      expect(press({ key: 'Escape' }, card)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([]);
+      expect(document.activeElement).toBe(card);
+      // As → would: the card after the focused one, then on from there.
+      expect(press({ key: 'ArrowRight', shiftKey: true }, card)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([third]);
+      expect(press({ key: 'ArrowRight', shiftKey: true }, document.activeElement!)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([third, fourth]);
+    });
+
+    it('deletes them all with Delete, asking once for all of them', async () => {
+      const [first, second, third, fourth] = threeOfFour();
+      act(() => state().setDiagramStepText(first, 'Fold in half.'));
+      useWorkspaceStore.setState({ activePanelId: 'diagram' });
+      const menu = vi.fn(handleMenuAction);
+      act(() => {
+        handleShortcutRuntimeKeyDown(
+          new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }),
+          { context: { activeEditingContext: 'diagram' }, menu }
+        );
+      });
+      expect(menu).toHaveBeenCalledExactlyOnceWith('edit.delete');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
+        'Delete 3 steps?'
+      );
+      act(() =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+          .find((button) => button.textContent === 'Delete')
+          ?.click()
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([fourth]);
+      // One undo step brings all three back.
+      act(() => state().undoDiagram());
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([
+        first,
+        second,
+        third,
+        fourth,
+      ]);
+    });
+  });
 });

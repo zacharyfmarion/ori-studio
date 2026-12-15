@@ -248,6 +248,8 @@
   },
   "diagram": {
     "categoryLabel": "Схема",
+    "extendSelectionEarlier": "Расширить выделение назад",
+    "extendSelectionLater": "Расширить выделение вперёд",
     "firstStep": "Первый шаг",
     "flipArc": "Перевернуть дугу",
     "lastStep": "Последний шаг",

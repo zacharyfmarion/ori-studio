@@ -58,6 +58,7 @@ import {
   releaseCardMarks,
   withEditTags,
 } from './cardMarks';
+import { noteOrderGesture } from './orderGesture';
 import { samePageArrangements } from './pageArrangements';
 import {
   FLOW_BANDS_RANGE,
@@ -2118,6 +2119,17 @@ function numbering(entries: readonly DiagramEntry[]): {
 }
 
 /**
+ * Where an add lands, read from a selection (D2, D7): after `stepId`, or at
+ * the end when it is null; and whether an add may fill that step instead,
+ * when it is an empty step — never after several selected entries, which an
+ * add goes after.
+ */
+export interface DiagramAddAnchor {
+  readonly stepId: string | null;
+  readonly fills: boolean;
+}
+
+/**
  * Where an add lands: after the selected step, or at the end when nothing is
  * selected (D2's insertion rule).
  */
@@ -2150,17 +2162,19 @@ export function filledText(step: DiagramStep, incoming: string): string {
  * cards: onto an empty anchor step, the first takes its place — the anchor's
  * id, its instruction if it has one, and its own marks, which stay as an
  * upload into the step keeps them — and the rest follow it; otherwise (or
- * when the first brings no picture to fill it with) all go after the
- * anchor, or at the end with none. The steps they became, in order.
+ * when the first brings no picture to fill it with, or `fills` is false, as
+ * after several selected entries) all go after the anchor, or at the end
+ * with none. The steps they became, in order.
  */
 export function placeImportedSteps(
   document: DiagramDocument,
   steps: readonly DiagramStep[],
-  anchorStepId: string | null
+  anchorStepId: string | null,
+  fills = true
 ): { document: DiagramDocument; stepIds: string[] } {
   const [first, ...rest] = steps;
   const fill: DiagramPullAnchor | null =
-    anchorStepId === null ? null : { kind: 'fill', stepId: anchorStepId };
+    anchorStepId === null || !fills ? null : { kind: 'fill', stepId: anchorStepId };
   if (!first || !stepHasPicture(first) || !fill || !anchorTakesCard(document, fill)) {
     return {
       document: insertSteps(document, steps, insertionIndex(document, anchorStepId)),
@@ -2190,6 +2204,12 @@ export function placeImportedSteps(
   };
 }
 
+/**
+ * The entries `stepIds` names taken out; the same document for none. The
+ * order alone: a page break or a page's own count on a removed step stays at
+ * its place, handed to the next step that remains, by the store's
+ * `retainPageCounts` as the edit lands (`pageCounts.ts`, rules 2 and 8).
+ */
 export function removeSteps(
   document: DiagramDocument,
   stepIds: readonly string[]
@@ -2199,7 +2219,13 @@ export function removeSteps(
   return steps.length === document.steps.length ? document : { ...document, steps };
 }
 
-/** Move an entry — a step or a turn — so it ends up at `toIndex` among the entries (clamped). */
+/**
+ * Move an entry — a step or a turn — so it ends up at `toIndex` among the
+ * entries (clamped). The order, and that this entry is the one picked up
+ * (`orderGesture.ts`): page breaks and counts stay at their place, a moved
+ * step's handed on, by the store's `retainPageCounts` as the edit lands
+ * (`pageCounts.ts`, rules 3, 6 and 8). Several at once: `stepOrder.ts`.
+ */
 export function moveStep(
   document: DiagramDocument,
   stepId: string,
@@ -2212,7 +2238,11 @@ export function moveStep(
   const steps = document.steps.slice();
   const [step] = steps.splice(from, 1);
   steps.splice(to, 0, step);
-  return { ...document, steps };
+  return noteOrderGesture(
+    document,
+    { ...document, steps },
+    { kind: 'moved', ids: new Set([stepId]) }
+  );
 }
 
 /**
@@ -2234,33 +2264,24 @@ export function indexForStepNumber(
 }
 
 /**
- * A copy of a step, placed right after it, with fresh ids for the step and its
- * annotations. Assets are shared by id, so a duplicate costs no bytes. A locked
- * step is not duplicated: its raw form names its own id, and a copy could only
- * be a second step with the same one.
+ * A copy of a step of this build's, with fresh ids for the step and its
+ * annotations: what Duplicate places after it. Assets are shared by id, so a
+ * copy costs no bytes. It starts no page — a new page, and its count, belong
+ * to where the original starts one — and keeps no frame offset, which belongs
+ * to the original's cell.
  */
-export function duplicateStep(
-  document: DiagramDocument,
-  stepId: string,
-  newId: DiagramIdFactory = randomDiagramId
-): { document: DiagramDocument; stepId: string } | null {
-  const index = stepIndex(document, stepId);
-  if (index < 0) return null;
-  const original = document.steps[index];
-  // A turn is not duplicated: two turns in a row are one turn, or none.
-  if (isTurn(original) || isLockedStep(original)) return null;
+export function copyStep(original: DiagramStep, newId: DiagramIdFactory): DiagramStep {
   const { place, placeNewer, pageSteps: _pageSteps, ...kept } = original;
   // Its pin and its parts' offsets are the original's; a frame offset belongs
   // to the original's cell — a newer build's too, whose `frame` this one knows.
   const { frame: _cell, ...placed } = place ?? {};
   const { frame: _newerCell, ...newer } = placeNewer ?? {};
-  const copy: DiagramStep = {
+  return {
     ...kept,
     ...(Object.keys(placed).length > 0 ? { place: placed } : {}),
     ...(Object.keys(newer).length > 0 ? { placeNewer: newer } : {}),
     id: newId('step'),
     revision: 0,
-    // A new page, and its count, belong to where the original starts one; the copy follows it.
     breakBefore: false,
     annotations: original.annotations.map((annotation) => {
       const id = newId('annotation');
@@ -2272,6 +2293,25 @@ export function duplicateStep(
         : { ...annotation, id };
     }),
   };
+}
+
+/**
+ * A copy of a step, placed right after it, with fresh ids for the step and its
+ * annotations ({@link copyStep}). A locked step is not duplicated: its raw
+ * form names its own id, and a copy could only be a second step with the same
+ * one.
+ */
+export function duplicateStep(
+  document: DiagramDocument,
+  stepId: string,
+  newId: DiagramIdFactory = randomDiagramId
+): { document: DiagramDocument; stepId: string } | null {
+  const index = stepIndex(document, stepId);
+  if (index < 0) return null;
+  const original = document.steps[index];
+  // A turn is not duplicated: two turns in a row are one turn, or none.
+  if (isTurn(original) || isLockedStep(original)) return null;
+  const copy = copyStep(original, newId);
   return { document: insertSteps(document, [copy], index + 1), stepId: copy.id };
 }
 

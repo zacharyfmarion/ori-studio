@@ -3,12 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createStep,
+  createTurn,
   DEFAULT_DIAGRAM_STYLE,
   type DiagramAsset,
   type DiagramCpSource,
   type DiagramEntry,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
+import type { StepPress } from '../../lib/steps/stepSelection';
 import {
   cpStep,
   fixedPicture,
@@ -84,6 +86,10 @@ function render(
     onMakeTurn?: (stepId: string, kind: 'turn-over' | 'rotate') => void;
     onDelete?: (id: string) => void;
     readOnly?: boolean;
+    /** Every selected card; `[selectedStepId]` by default. */
+    selectedStepIds?: readonly string[];
+    /** A press with its modifiers; by default reported to `onSelect` by id alone. */
+    onPress?: (stepId: string, press: StepPress) => void;
   } = {}
 ) {
   if (!host) {
@@ -98,9 +104,13 @@ function render(
         assets={options.assets ?? {}}
         style={DEFAULT_DIAGRAM_STYLE}
         selectedStepId={selectedStepId}
+        selectedStepIds={
+          options.selectedStepIds ?? (selectedStepId === null ? [] : [selectedStepId])
+        }
         dropTarget={options.dropTarget ?? null}
         readOnly={options.readOnly ?? false}
-        onSelect={onSelect}
+        onPress={options.onPress ?? ((stepId) => onSelect(stepId))}
+        onClear={() => onSelect(null)}
         onOpen={options.onOpen ?? vi.fn()}
         onUpload={options.onUpload ?? vi.fn()}
         links={{
@@ -460,6 +470,74 @@ describe('DiagramStepsGrid', () => {
     expect(onSelect).toHaveBeenLastCalledWith('step-c');
     act(() => listbox().click());
     expect(onSelect).toHaveBeenLastCalledWith(null);
+  });
+
+  it('reports each press with its modifiers, as the click completes', () => {
+    const onPress = vi.fn();
+    render('step-a', vi.fn(), { onPress });
+    const press = (index: number, init: MouseEventInit) =>
+      act(() => {
+        options()[index]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, ...init }));
+        options()[index]!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, ...init }));
+      });
+    // A press goes down and comes up without a word: only the click reports it.
+    press(1, {});
+    expect(onPress).not.toHaveBeenCalled();
+    act(() => options()[1]!.click());
+    expect(onPress).toHaveBeenLastCalledWith('step-b', { toggle: false, range: false });
+    // Cmd on Apple, Ctrl elsewhere: both held, either platform reads a toggle.
+    act(() => {
+      options()[2]!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, metaKey: true, ctrlKey: true })
+      );
+    });
+    expect(onPress).toHaveBeenLastCalledWith('step-c', { toggle: true, range: false });
+    act(() => {
+      options()[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    });
+    expect(onPress).toHaveBeenLastCalledWith('step-a', { toggle: false, range: true });
+  });
+
+  it('keeps Shift’s press from selecting the page’s text, and gives the card focus all the same', () => {
+    render('step-a');
+    const down = (init: MouseEventInit) => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...init });
+      act(() => {
+        options()[1]!.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    expect(down({})).toBe(false);
+    expect(down({ shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(options()[1]);
+  });
+
+  it('shows every selected card selected alike in a multi-selectable listbox, its corner verbs gone while several are', () => {
+    const turn = createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-1');
+    const entries = [steps[0]!, turn, steps[1]!];
+    render('turn-1', vi.fn(), { steps: entries, selectedStepIds: ['step-a', 'turn-1'] });
+    expect(listbox().getAttribute('aria-multiselectable')).toBe('true');
+    expect(options().map((option) => option.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'true',
+      'false',
+    ]);
+    expect(options().map((option) => option.hasAttribute('data-selected'))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    // The primary is the tab stop.
+    expect(options().map((option) => option.tabIndex)).toEqual([-1, 0, -1]);
+    const deletes = () =>
+      options().map(
+        (option) =>
+          option.querySelector('button[title="Delete Step"], button[title="Delete Turn"]') !== null
+      );
+    expect(deletes()).toEqual([false, false, true]);
+    // One selected: its verbs are back.
+    render('turn-1', vi.fn(), { steps: entries, selectedStepIds: ['turn-1'] });
+    expect(deletes()).toEqual([true, true, true]);
   });
 
   it('moves focus with the selection while focus is in the grid or nowhere, and never takes it from a control', () => {

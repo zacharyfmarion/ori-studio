@@ -48,6 +48,8 @@ export type DiagramStepActionId =
   | 'make-turn-over'
   | 'make-rotate'
   | 'refresh-picture'
+  /** Several selected steps' Refresh while a run goes (`diagramBatchActions.ts`). */
+  | 'stop-refreshing'
   | 'update-enlarged'
   | 'update-all-enlarged'
   | 'open-in-edit'
