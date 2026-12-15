@@ -405,7 +405,10 @@ function words(
     }
     // A stored step this build cannot fold as it is, an Import CP step among
     // them: nothing a folder asked for. The Import CP picker words its own
-    // refusals; the import codes reach a notice only from a replay.
+    // refusals; the import codes reach a notice only from a replay. So does a
+    // Collapse's fold angle it does not take (`collapse_angle_invalid`): the
+    // reader locks such a step and the tool never asks for one, so only a
+    // stored step could carry it.
     case 'unexpected_choice':
     case 'root_missing':
     case 'import_not_finite':
@@ -438,6 +441,7 @@ function words(
     case 'import_figure_incomplete':
     case 'fold_export_too_large':
     case 'import_layer_unavailable':
+    case 'collapse_angle_invalid':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
         text: t(

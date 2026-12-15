@@ -820,3 +820,147 @@ describe.skipIf(!existsSync(WASM))(
     }, 120_000);
   }
 );
+
+/** The square folded in half along x = ½, its right half over its left. */
+const BOOK: FoldOp = {
+  kind: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0.1],
+      [0.5, 0.9],
+    ],
+  },
+  seed: { scope: 'all' },
+  moving: [0.9, 0.5],
+  landing: { kind: 'outer' },
+};
+
+/** The book folded in half again along y = ½ through both layers, its top half down over its bottom. */
+const QUARTER: FoldOp = {
+  kind: 'valley',
+  line: {
+    via: 'free',
+    through: [
+      [0.1, 0.5],
+      [0.4, 0.5],
+    ],
+  },
+  seed: { scope: 'all' },
+  moving: [0.25, 0.9],
+  landing: { kind: 'outer' },
+};
+
+/**
+ * The quartered sheet's second fold opened to 90° on both halves, each half
+ * keeping its letter (`implementation-plans/fold-collapse-fold-angles.md`):
+ * the doubled paper's bottom half stays on the table and its top half
+ * stands, two layers each, so the 3D order it stores holds a pair in each
+ * plane. Made on an engine of its own, as Collapse commits it.
+ */
+async function quarteredOpenedToNinety(): Promise<FoldCollapseOp> {
+  const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+  wasm.initSync({ module: readFileSync(WASM) });
+  const raw = new wasm.FoldEngine();
+  const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineIoCalls(raw) };
+  const sheet = calls.sheet(SQUARE_PAPER);
+  if (sheet.status !== 'ok') throw new Error('no sheet');
+  let state = sheet.state;
+  for (const op of [BOOK, QUARTER]) {
+    const next = calls.step(state, op);
+    if (next.status !== 'ok') throw new Error(`refused: ${JSON.stringify(next)}`);
+    state = next.state;
+  }
+  // The letter the second fold has on each half, read from the sheet.
+  const letterAt = (x: number) => {
+    const crease = calls
+      .poses(state)
+      .creases.find(
+        ({ from, to }) =>
+          from.y === 0.5 && to.y === 0.5 && Math.min(from.x, to.x) < x && Math.max(from.x, to.x) > x
+      );
+    if (!crease?.letter) throw new Error(`no fold along y = ½ at x = ${x}`);
+    return crease.letter;
+  };
+  const opened = calls.collapseOpen(state, {
+    creases: [
+      { a: [0, 0.5], b: [0.5, 0.5], to: letterAt(0.25), angle: 90 },
+      { a: [0.5, 0.5], b: [1, 0.5], to: letterAt(0.75), angle: 90 },
+    ],
+    newCreases: [],
+    newMarks: [],
+  });
+  if (opened.status !== 'ok') throw new Error(`refused: ${JSON.stringify(opened.refusal)}`);
+  expect(opened.import && opened.spatial).toBeTruthy();
+  const made = calls.collapseOp(opened.import, []);
+  if (made.status !== 'ok') throw new Error(`refused: ${JSON.stringify(made.refusal)}`);
+  return made.op;
+}
+
+/** A stored order's witnesses and pairs. */
+function orderOf(op: FoldCollapseOp): { faces: SheetPoint[]; orders: [number, number, 1 | -1][] } {
+  return JSON.parse(op.orderJson) as { faces: SheetPoint[]; orders: [number, number, 1 | -1][] };
+}
+
+describe.skipIf(!existsSync(WASM))('Insert under a 3D Collapse (fold-collapse-fold-angles)', () => {
+  it('keeps its angles and records its 3D order again on the faces X cuts, and it lands as it did', async () => {
+    const collapse = await quarteredOpenedToNinety();
+    // A pair on the table and a pair standing, the faces on the table named at y = ¼.
+    const stored = orderOf(collapse);
+    expect(stored.orders).toHaveLength(2);
+    expect(stored.faces.filter(([, y]) => Math.abs(y - 0.25) < 1e-9)).toHaveLength(2);
+    const e = await bridge();
+    const document = sequenceOf([
+      { id: 'fstep-book', parent: null, op: BOOK },
+      { id: 'fstep-quarter', parent: 'fstep-book', op: QUARTER },
+      { id: COLLAPSE, parent: 'fstep-quarter', op: collapse },
+    ]);
+    const reader = initialFoldReaderState(document.id);
+    const old = await replayed(e.port, document, reader);
+    const was = old.steps.get(COLLAPSE)?.state;
+    expect(was != null && e.calls.summary(was).spatial).toBe(true);
+    // X after the sheet along y = ¼: it cuts both faces on the table, through their witnesses.
+    const inserted = await insertedAt(e, document, reader, old, {
+      after: null,
+      through: [
+        [0.1, 0.25],
+        [0.9, 0.25],
+      ],
+      seed: 'every-layer',
+    });
+    expect(inserted.mismatches).toEqual([]);
+    expect(inserted.violations).toEqual([]);
+    expect(inserted.nodes.get(COLLAPSE)).toMatchObject({ outcome: 'same' });
+    const written = collapseIn(inserted.written);
+    // Its creases as stored, each at its angle: lines, which no crease moves.
+    expect(written.creases).toEqual(collapse.creases);
+    expect(written.creases.map(({ angle }) => angle)).toEqual([90, 90]);
+    // Each face on the table named by its two parts, each pair kept for the parts that
+    // still overlap: a pair on each side of X, and the standing pair as it was.
+    const refined = orderOf(written);
+    expect(refined.orders).toHaveLength(3);
+    expect(refined.faces).toHaveLength(6);
+    expect(refined.faces.every(([, y]) => Math.abs(y - 0.25) > 0.1)).toBe(true);
+    // It lands in 3D from the order as written, which the insert's own replay has let go of.
+    expect(inserted.now.steps.get(COLLAPSE)?.status).toBe('ok');
+    const again = await replayed(
+      e.port,
+      inserted.written,
+      withFoldCursor(reader, inserted.written, X)
+    );
+    const now = again.steps.get(COLLAPSE)?.state;
+    expect(now != null && e.calls.summary(now).spatial).toBe(true);
+    // Left as stored, as an Import CP's own order is, it no longer lands: two of its
+    // witnesses lie on X, and the parts X cuts off have no side.
+    const left: FoldSequenceDocument = {
+      ...inserted.written,
+      steps: inserted.written.steps.map((step) =>
+        step.id === COLLAPSE && !isLockedStep(step)
+          ? { ...step, op: { ...written, orderJson: collapse.orderJson } }
+          : step
+      ),
+    };
+    const unrefined = await replayed(e.port, left, withFoldCursor(reader, left, X));
+    expect(unrefined.steps.get(COLLAPSE)?.status).toBe('broken');
+  }, 120_000);
+});

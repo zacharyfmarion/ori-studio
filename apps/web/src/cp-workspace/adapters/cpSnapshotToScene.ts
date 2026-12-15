@@ -4,6 +4,7 @@ import { foldDirectionHintCode } from '../../lib/foldAngle';
 import type { OristudioCpFoldAngleDisplay } from '../../lib/creasePatternViewport';
 import type { OristudioCpFoldDirectionHint } from '../../engine/oristudioCpTypes';
 import type { ModelPoint, Rgba, StrokeGeometry } from '../renderer/types';
+import { cpLayeredDrawOrder } from './cpDrawOrder';
 import type { CpLineAppearance } from './cpLineStyle';
 
 /**
@@ -150,7 +151,9 @@ export type CpReplacedLines = ReadonlySet<number>;
  * rather than underlaying it as Oriedita does, so a dashed selection would read
  * as broken geometry. When `move` is given, the named lines are drawn through its
  * matrix — this is how an in-progress move-drag or transform tool previews the
- * real strokes.
+ * real strokes. Lines paint layer by layer, by their appearance's `layer`, and
+ * in document order within one — which is what keeps Edit's aux lines under its
+ * creases.
  */
 export function cpSnapshotToScene(
   lineSegments: readonly CpLineSegmentInput[],
@@ -181,6 +184,17 @@ export function cpSnapshotToScene(
   // handful of distinct assignments.
   const appearanceCache = new Map<string, CpLineAppearance>();
   const hintAppearanceCache = new Map<number, CpLineAppearance>();
+  const appearanceOf = (lineColor: string): CpLineAppearance => {
+    let appearance = appearanceCache.get(lineColor);
+    if (!appearance) {
+      appearance = appearanceFor(lineColor);
+      appearanceCache.set(lineColor, appearance);
+    }
+    return appearance;
+  };
+  // Line `order[slot]` paints into stroke slot `slot`: layer by layer, then
+  // document order (`cpLayeredDrawOrder`). Null paints line `slot` there.
+  const order = cpLayeredDrawOrder(count, (i) => appearanceOf(lineSegments[i].color).layer ?? 0);
 
   const m = move?.matrix;
   // Whole segments and individual endpoints move through the same matrix, so the
@@ -191,7 +205,8 @@ export function cpSnapshotToScene(
   const movedEnds = move?.endpoints;
   const heldEnds = move?.heldEndpoints;
 
-  for (let i = 0; i < count; i++) {
+  for (let slot = 0; slot < count; slot++) {
+    const i = order === null ? slot : order[slot];
     const seg = lineSegments[i];
     const movesWhole = movedIds !== undefined && movedIds.has(i + 1);
     if (
@@ -199,22 +214,22 @@ export function cpSnapshotToScene(
       (movesWhole || movedEnds?.has(i * 2) === true) &&
       heldEnds?.has(i * 2) !== true
     ) {
-      a[i * 2] = m[0] * seg.a.x + m[1] * seg.a.y + m[4];
-      a[i * 2 + 1] = m[2] * seg.a.x + m[3] * seg.a.y + m[5];
+      a[slot * 2] = m[0] * seg.a.x + m[1] * seg.a.y + m[4];
+      a[slot * 2 + 1] = m[2] * seg.a.x + m[3] * seg.a.y + m[5];
     } else {
-      a[i * 2] = seg.a.x;
-      a[i * 2 + 1] = seg.a.y;
+      a[slot * 2] = seg.a.x;
+      a[slot * 2 + 1] = seg.a.y;
     }
     if (
       m !== undefined &&
       (movesWhole || movedEnds?.has(i * 2 + 1) === true) &&
       heldEnds?.has(i * 2 + 1) !== true
     ) {
-      b[i * 2] = m[0] * seg.b.x + m[1] * seg.b.y + m[4];
-      b[i * 2 + 1] = m[2] * seg.b.x + m[3] * seg.b.y + m[5];
+      b[slot * 2] = m[0] * seg.b.x + m[1] * seg.b.y + m[4];
+      b[slot * 2 + 1] = m[2] * seg.b.x + m[3] * seg.b.y + m[5];
     } else {
-      b[i * 2] = seg.b.x;
-      b[i * 2 + 1] = seg.b.y;
+      b[slot * 2] = seg.b.x;
+      b[slot * 2 + 1] = seg.b.y;
     }
 
     // Before the selection branch: a replaced crease must vanish even when it is
@@ -225,28 +240,27 @@ export function cpSnapshotToScene(
 
     if (selection && selection.selected.has(i + 1)) {
       const c = selection.color;
-      color[i * 4] = c[0];
-      color[i * 4 + 1] = c[1];
-      color[i * 4 + 2] = c[2];
-      color[i * 4 + 3] = c[3];
-      widthMul[i] = selection.widthMul;
+      color[slot * 4] = c[0];
+      color[slot * 4 + 1] = c[1];
+      color[slot * 4 + 2] = c[2];
+      color[slot * 4 + 3] = c[3];
+      widthMul[slot] = selection.widthMul;
       continue;
     }
 
-    let appearance = appearanceCache.get(seg.color);
-    if (!appearance) {
-      appearance = appearanceFor(seg.color);
-      appearanceCache.set(seg.color, appearance);
-    }
+    const appearance = appearanceOf(seg.color);
+    // After the selection branch, so a hidden line that is picked still shows.
+    if (appearance.hidden === true) continue;
     const rgba =
       foldAngle === undefined
         ? appearance.color
         : foldAngleInk(appearance.color, seg.fold_magnitude, foldAngle);
-    color[i * 4] = rgba[0];
-    color[i * 4 + 1] = rgba[1];
-    color[i * 4 + 2] = rgba[2];
-    color[i * 4 + 3] = rgba[3];
-    dashSlot[i] = appearance.dashSlot;
+    color[slot * 4] = rgba[0];
+    color[slot * 4 + 1] = rgba[1];
+    color[slot * 4 + 2] = rgba[2];
+    color[slot * 4 + 3] = rgba[3];
+    dashSlot[slot] = appearance.dashSlot;
+    if (appearance.widthMul !== undefined) widthMul[slot] = appearance.widthMul;
 
     // Must match `cpGeometryToScene`'s hint branch exactly; the two are pinned
     // byte-for-byte against each other. See it for what the second stroke is.
@@ -261,10 +275,10 @@ export function cpSnapshotToScene(
       const wrote = appendDirectionHintDash(
         { a, b, color, dashSlot },
         count + overlays,
-        a[i * 2],
-        a[i * 2 + 1],
-        b[i * 2],
-        b[i * 2 + 1],
+        a[slot * 2],
+        a[slot * 2 + 1],
+        b[slot * 2],
+        b[slot * 2 + 1],
         directionAppearance.color,
         appearance.color
       );

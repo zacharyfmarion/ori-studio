@@ -27,6 +27,13 @@ export const STORAGE_KEYS = {
   cpWheelGesture: 'cp-wheel-gesture',
   /** How far the pointer may sit from a snap target, in Oriedita model units. */
   cpSnapRadius: 'cp-snap-radius',
+  /**
+   * How wide Edit draws its aux lines, in Line width's units; absent while it
+   * follows Line width (`resolveOristudioCpAuxLineWidth`).
+   */
+  cpAuxLineWidth: 'cp-aux-line-width',
+  /** Whether Edit's canvas draws its aux lines. */
+  cpAuxLinesVisible: 'cp-aux-lines-visible',
   cpToolRailGroups: 'cp-tool-rail-groups',
   /**
    * Which CP tools are starred, in the order the user put them. Absent means
@@ -101,6 +108,12 @@ export const STORAGE_KEYS = {
    */
   diagramAnnotateShadeColor: 'diagram-annotate-shade-color',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
+  /**
+   * How the Line tool locates its line: `free`, by its two ends, or `axiom-2`,
+   * the line that folds one point onto another. Absent, or anything else, a
+   * free line.
+   */
+  diagramAnnotateLineMode: 'diagram-annotate-line-mode',
   /**
    * Which of a References card's marks the Diagram's References browser pulls
    * (17d, its Show menu): `{ letters, highlights }` as JSON, read as export's

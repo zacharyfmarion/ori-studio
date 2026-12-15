@@ -91,6 +91,32 @@ const diagramChanges = () => {
   return changes;
 };
 
+/** The pages that hold their arrangements: one let go is kept, no longer held, until its page is packed again. */
+const stored = () => Object.keys(heldPageArrangements(state().diagram!));
+/** What a layout might have packed for each of the diagram's pages, as the Pages view adopts it. */
+const adoptPacking = () => {
+  const document = state().diagram!;
+  const slots = cellSlots(document);
+  const packed: Record<string, DiagramPageArrangement> = Object.fromEntries(
+    slots.pages.map((ids, page) => [
+      ids[0]!,
+      {
+        signature: slots.signatures[page]!,
+        k: 0.9,
+        steps: Object.fromEntries(
+          ids.map(
+            (id, at) =>
+              [id, { box: [12 + 30 * at, 30, 28, 50], scale: { frameMm: 24 }, band: 0 }] as const
+          )
+        ),
+      },
+    ])
+  );
+  act(() => {
+    expect(state().adoptDiagramPageArrangements(packed, document as DiagramDocument)).toBe(true);
+  });
+};
+
 describe('DiagramPagePanel', () => {
   it('offers Flow first, and a new diagram starts in it, with its path', () => {
     const layouts = [...(host?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].map(
@@ -351,7 +377,7 @@ describe('DiagramPagePanel', () => {
       'Title',
       'Style',
     ]);
-    // The rows the cards change come right under them, and First page after them.
+    // The rows the cards change come right under them, then how the step numbers print, and First page after them.
     const layout = host!.querySelector('[role="group"][aria-label="Layout"]')!;
     expect(
       [...layout.querySelectorAll('[data-field-label]')].map((label) => label.textContent)
@@ -359,6 +385,7 @@ describe('DiagramPagePanel', () => {
       'Page flow',
       'Steps per page',
       expect.stringMatching(/^Steps on page \d/),
+      'Step numbers',
       'First page',
     ]);
     // Found by its name, not a selector: jsdom's selector engine trips on the ampersand.
@@ -375,7 +402,7 @@ describe('DiagramPagePanel', () => {
     }
   });
 
-  it('has no Packing and no Path in a grid, whose layout ends on its columns and rows, then First page', () => {
+  it('has no Packing and no Path in a grid, whose layout ends on its columns and rows, its step numbers, then First page', () => {
     act(() => radio('Grid').click());
     expect(sectionOrder()).toEqual([
       'Diagram',
@@ -387,7 +414,7 @@ describe('DiagramPagePanel', () => {
     const layout = host!.querySelector('[role="group"][aria-label="Layout"]')!;
     expect(
       [...layout.querySelectorAll('[data-field-label]')].map((label) => label.textContent)
-    ).toEqual(['Columns', 'Rows', 'First page']);
+    ).toEqual(['Columns', 'Rows', 'Step numbers', 'First page']);
   });
 
   it('says the title’s tab leaves the first page to the title block while the block is on (T-5 A)', () => {
@@ -748,31 +775,6 @@ describe('DiagramPagePanel › Packing', () => {
     [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
       (element) => element.textContent === name
     );
-  /** The pages that hold their arrangements: one let go is kept, no longer held, until its page is packed again. */
-  const stored = () => Object.keys(heldPageArrangements(state().diagram!));
-  /** What a layout might have packed for each of the diagram's pages, as the Pages view adopts it. */
-  const adoptPacking = () => {
-    const document = state().diagram!;
-    const slots = cellSlots(document);
-    const packed: Record<string, DiagramPageArrangement> = Object.fromEntries(
-      slots.pages.map((ids, page) => [
-        ids[0]!,
-        {
-          signature: slots.signatures[page]!,
-          k: 0.9,
-          steps: Object.fromEntries(
-            ids.map(
-              (id, at) =>
-                [id, { box: [12 + 30 * at, 30, 28, 50], scale: { frameMm: 24 }, band: 0 }] as const
-            )
-          ),
-        },
-      ])
-    );
-    act(() => {
-      expect(state().adoptDiagramPageArrangements(packed, document as DiagramDocument)).toBe(true);
-    });
-  };
 
   // “Add step” selects the step it adds, on page 2: with none selected, the current page is page 1.
   beforeEach(() => act(() => state().selectDiagramStep(null)));
@@ -857,51 +859,6 @@ describe('DiagramPagePanel › Packing', () => {
     ]);
   });
 
-  /** The Step numbers dropdown, and a pick from it as the keyboard makes one, its options as listed. */
-  const stepNumbers = () =>
-    host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Step numbers"]')!;
-  const pickStepNumbers = async (name: string) => {
-    Element.prototype.hasPointerCapture ??= () => false;
-    Element.prototype.releasePointerCapture ??= () => undefined;
-    Element.prototype.scrollIntoView ??= () => undefined;
-    const enter = (element: HTMLElement) =>
-      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    act(() => enter(stepNumbers()));
-    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    await act(async () => enter(options.find((option) => option.textContent === name)!));
-    return options.map((option) => option.textContent);
-  };
-
-  it('places a new diagram’s step numbers by the drawing, and puts them at the corner from its dropdown in one undo step and one count, every page kept', async () => {
-    expect(state().diagram?.page.stepNumbers).toBe('ink');
-    expect(stepNumbers().textContent).toContain('By drawing');
-    adoptPacking();
-    const held = stored();
-    const past = state().diagramHistory.past.length;
-    expect(await pickStepNumbers('At corner')).toEqual(['At corner', 'By drawing']);
-    expect(state().diagram?.page.stepNumbers).toBe('box');
-    expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
-      stepNumbers: 'box',
-    });
-    // No part of a page's structure: every page keeps its layout.
-    expect(stored()).toEqual(held);
-    expect(stepNumbers().textContent).toContain('At corner');
-    act(() => useWorkspaceStore.getState().undoDiagram());
-    expect(state().diagram?.page.stepNumbers).toBe('ink');
-  });
-
-  it('makes the diagram when there is none yet, as every page setting does', async () => {
-    act(() => useWorkspaceStore.setState(initialState, true));
-    expect(state().diagram).toBeNull();
-    expect(stepNumbers().textContent).toContain('By drawing');
-    await pickStepNumbers('At corner');
-    expect(state().diagram?.page.stepNumbers).toBe('box');
-    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
-      stepNumbers: 'box',
-    });
-  });
-
   it('re-packs the current page, or every page, each one undo step and one count', () => {
     // Before the pages are packed and taken in, offered all the same: there is nothing to let go, and nothing happens.
     expect(button('Re-pack Page')?.disabled).toBe(false);
@@ -945,7 +902,128 @@ describe('DiagramPagePanel › Packing', () => {
     expect(button('Re-pack All Pages')?.disabled).toBe(true);
     act(() => segment('Bands', '5').click());
     expect(state().diagram?.page.flowBands).toBe('auto');
-    expect(stepNumbers().disabled).toBe(true);
     expect(analytics.trackDiagramPageSetupChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('DiagramPagePanel › Step numbers', () => {
+  /** The Step numbers dropdown, and a pick from it as the keyboard makes one, its options as listed. */
+  const stepNumbers = () =>
+    host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Step numbers"]')!;
+  const pickStepNumbers = async (name: string) => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const enter = (element: HTMLElement) =>
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    act(() => enter(stepNumbers()));
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    await act(async () => enter(options.find((option) => option.textContent === name)!));
+    return options.map((option) => option.textContent);
+  };
+  const numbers = () => {
+    const page = state().diagram!.page;
+    return [page.stepNumberDisplay, page.stepNumbers];
+  };
+
+  it('places a new diagram’s step numbers by the drawing, and puts them at the corner from its dropdown in one undo step and one count, every page kept', async () => {
+    expect(numbers()).toEqual(['apart', 'ink']);
+    expect(stepNumbers().textContent).toContain('By drawing');
+    adoptPacking();
+    const held = stored();
+    const past = state().diagramHistory.past.length;
+    expect(await pickStepNumbers('At corner')).toEqual([
+      'At corner',
+      'By drawing',
+      'Before text',
+      'Hidden',
+    ]);
+    expect(numbers()).toEqual(['apart', 'box']);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
+      stepNumbers: 'box',
+    });
+    // No part of a page's structure: every page keeps its layout.
+    expect(stored()).toEqual(held);
+    expect(stepNumbers().textContent).toContain('At corner');
+    act(() => useWorkspaceStore.getState().undoDiagram());
+    expect(numbers()).toEqual(['apart', 'ink']);
+  });
+
+  it('puts the numbers before each step’s text, or hides them, keeping the rule a number standing apart goes by: one undo step and one count each, every page kept', async () => {
+    adoptPacking();
+    const held = stored();
+    const past = state().diagramHistory.past.length;
+    await pickStepNumbers('Before text');
+    expect(numbers()).toEqual(['caption', 'ink']);
+    expect(stepNumbers().textContent).toContain('Before text');
+    await pickStepNumbers('Hidden');
+    expect(numbers()).toEqual(['hidden', 'ink']);
+    expect(stepNumbers().textContent).toContain('Hidden');
+    await pickStepNumbers('By drawing');
+    expect(numbers()).toEqual(['apart', 'ink']);
+    expect(state().diagramHistory.past).toHaveLength(past + 3);
+    expect(analytics.trackDiagramPageSetupChanged.mock.calls).toEqual([
+      ['step_numbers', { stepNumbers: 'caption' }],
+      ['step_numbers', { stepNumbers: 'hidden' }],
+      ['step_numbers', { stepNumbers: 'ink' }],
+    ]);
+    expect(stored()).toEqual(held);
+    act(() => useWorkspaceStore.getState().undoDiagram());
+    expect(numbers()).toEqual(['hidden', 'ink']);
+  });
+
+  it('offers a grid no By drawing, its numbers apart at each cell’s corner, and leaves the flow’s rule as it is', async () => {
+    act(() => radio('Grid').click());
+    expect(stepNumbers().textContent).toContain('At corner');
+    expect(await pickStepNumbers('Hidden')).toEqual(['At corner', 'Before text', 'Hidden']);
+    expect(numbers()).toEqual(['hidden', 'ink']);
+    await pickStepNumbers('At corner');
+    expect(numbers()).toEqual(['apart', 'ink']);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenLastCalledWith('step_numbers', {
+      stepNumbers: 'box',
+    });
+    // Back in the flow, its numbers go by the drawing still.
+    act(() => radio('Flow').click());
+    expect(stepNumbers().textContent).toContain('By drawing');
+  });
+
+  it('leaves a step whose number was selected selected whole, once its number no longer stands apart', async () => {
+    const stepId = stepsOf(state().diagram!)[0]!.id;
+    act(() => {
+      state().selectDiagramStep(stepId);
+      state().selectDiagramPagesPart('number');
+    });
+    expect(state().diagramPagesPart).toBe('number');
+    await pickStepNumbers('Before text');
+    expect(state().diagramSelectedStepId).toBe(stepId);
+    expect(state().diagramPagesPart).toBe('frame');
+    // An undo that takes the numbers back into their captions lets go of the number as well.
+    await pickStepNumbers('At corner');
+    act(() => state().selectDiagramPagesPart('number'));
+    act(() => void state().undoDiagram());
+    expect(state().diagram!.page.stepNumberDisplay).toBe('caption');
+    expect(state().diagramSelectedStepId).toBe(stepId);
+    expect(state().diagramPagesPart).toBe('frame');
+    // One that brings them back apart leaves the selection as it is.
+    act(() => void state().redoDiagram());
+    expect(state().diagram!.page.stepNumberDisplay).toBe('apart');
+    expect(state().diagramPagesPart).toBe('frame');
+  });
+
+  it('makes the diagram when there is none yet, as every page setting does', async () => {
+    act(() => useWorkspaceStore.setState(initialState, true));
+    expect(state().diagram).toBeNull();
+    expect(stepNumbers().textContent).toContain('By drawing');
+    await pickStepNumbers('Hidden');
+    expect(numbers()).toEqual(['hidden', 'ink']);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('step_numbers', {
+      stepNumbers: 'hidden',
+    });
+  });
+
+  it('changes nothing on a read-only diagram', () => {
+    act(() => useWorkspaceStore.setState({ diagramReadOnly: true }));
+    expect(stepNumbers().disabled).toBe(true);
   });
 });

@@ -21,6 +21,13 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   cursor: pointer;
+  /*
+   * A card is pressed and dragged, never read as text: a drag selects no
+   * words, and a finger's long press raises no callout over its picture.
+   */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
@@ -53,6 +60,11 @@
 .card[data-drop-target] {
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+/* Being dragged to move it: it stays in its place, faint, until it lands. */
+.card[data-dragged] {
+  opacity: 0.35;
 }
 
 .header {

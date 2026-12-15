@@ -356,6 +356,13 @@ export type DiagramAnnotationTool =
 export type DiagramStarFillName = 'filled' | 'outline';
 
 /**
+ * How the Line tool located a line: where its two ends were put (`free`),
+ * or as Axiom 2's line, which folds one point onto another, its ends put
+ * down along it.
+ */
+export type DiagramLineModeName = 'free' | 'axiom_2';
+
+/**
  * How a new annotation was put down (decision 9): snapped to a point of the
  * picture or another mark (either end, for a line), put down freely with ⌘
  * (Ctrl) held, with the Step pane's Snap switch off, with nothing near enough
@@ -652,10 +659,11 @@ export type DiagramCaptureOutcome =
 
 /**
  * Which flow captured a picture: linking a step, relinking it, Refresh on one
- * step, or Refresh all. A Pose verb is `diagram picture posed`.
+ * step, Refresh all, or Refresh on the selected steps. A Pose verb is
+ * `diagram picture posed`.
  */
 export type DiagramCaptureVia =
-  'link' | 'relink' | 'refresh' | 'refresh_all' | 'show_as' | 'duplicate_as';
+  'link' | 'relink' | 'refresh' | 'refresh_all' | 'refresh_selected' | 'show_as' | 'duplicate_as';
 
 /** A way a linked step shows its pattern (D19), in the event's own spelling. */
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
@@ -704,6 +712,22 @@ export type DiagramSourceWorkspace = 'edit' | 'references' | 'fold';
  * be downloaded (offline, and not in the browser's cache).
  */
 export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavailable';
+
+/**
+ * What was done to several selected steps at once
+ * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
+ * duplicated, their pictures refreshed, or their layout on the pages reset.
+ */
+export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_layout';
+
+/** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
+export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
+
+/**
+ * How steps were moved in the order: dragged, Move Earlier or Later by the
+ * keys, the Step pane's Position, or a menu's Move Earlier or Later.
+ */
+export type DiagramStepsReorderMethod = 'drag' | 'keys' | 'position' | 'menu';
 
 /** The list the References browser pulled cards from: a planned pattern's sequence, or the Find answer. */
 export type DiagramPulledMode = 'sequence' | 'find';
@@ -821,8 +845,11 @@ export type DiagramTitleBlockSize = 'default' | 'custom';
 /** The title block's band colour after the change: following the paper's colour, or one the author chose. */
 export type DiagramTitleBlockBand = 'paper' | 'custom';
 
-/** Where a flow diagram's step numbers go after the change: at each box's corner, or by the drawing. */
-export type DiagramStepNumbersChoice = 'box' | 'ink';
+/**
+ * How a diagram's step numbers show after the change: apart, at each box's
+ * corner or by the drawing; in bold before each caption; or hidden.
+ */
+export type DiagramStepNumbersChoice = 'box' | 'ink' | 'caption' | 'hidden';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';
@@ -2106,6 +2133,13 @@ export const ANALYTICS_EVENTS = {
   /** A circular tool creation preference changed in the tool hint. */
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
   /**
+   * The Line tool's Locate line changed in its tool window: a free line, or
+   * Axiom 2's line, which folds one point onto another. Whether the axiom
+   * mode is found; the lines drawn in it are counted by
+   * `diagram annotation added`'s `line_mode`.
+   */
+  diagramLineModeChanged: 'diagram line mode changed',
+  /**
    * An arrow shaped by hand for the first time (Edit Path): a fold arrow's arc
    * made a path, or a white arrow bent from the straight one it was laid as —
    * not each edit after. A fold-and-unfold arrow's says which half.
@@ -2129,6 +2163,18 @@ export const ANALYTICS_EVENTS = {
   diagramSourceOpened: 'diagram source opened',
   /** The Diagram switched between its steps and its pages: whether the pages are looked at. */
   diagramViewSwitched: 'diagram view switched',
+  /**
+   * A verb done to several selected steps at once — Delete, Duplicate,
+   * Refresh, Reset Layout — how many, and where it was pressed: whether
+   * selecting several steps is found, and what it is for.
+   */
+  diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Steps moved in the order — dragged, nudged by the keys, given a Position,
+   * or moved from a menu — how many, and whether a split selection was
+   * gathered into one block.
+   */
+  diagramStepsReordered: 'diagram steps reordered',
   /**
    * The empty Diagram's example crane pressed, and what became of it: whether
    * a finished diagram to look at is wanted, and how often it fails to arrive.
@@ -2265,6 +2311,13 @@ export const ANALYTICS_EVENTS = {
   shortcutDefaultsSourceChanged: 'shortcut defaults source changed',
   cpSnapRadiusChanged: 'cp snap radius changed',
   cpWheelGestureChanged: 'cp wheel gesture changed',
+  /**
+   * The View pane's Aux line width was set. Fires only on a change, so the
+   * event existing says the default (three quarters of Line width) was left.
+   */
+  cpAuxLineWidthChanged: 'cp aux line width changed',
+  /** The View pane's Aux lines switch was flipped: whether hiding them is used at all. */
+  cpAuxLinesVisibilityChanged: 'cp aux lines visibility changed',
   /**
    * The touch-only View drawer was opened.
    *
@@ -2477,6 +2530,9 @@ export const DIAGRAM_UPLOAD_COUNT_BUCKETS = [1, 5, 20, 50] as const;
 /** A diagram's pages, or its steps' files: a leaflet, a booklet, a book. */
 export const DIAGRAM_PAGE_COUNT_BUCKETS = [1, 2, 5, 10, 25] as const;
 
+/** How many steps one verb moved or acted on: one, two, a few, a page, most of a diagram. */
+export const DIAGRAM_STEP_BATCH_BUCKETS = [1, 2, 5, 10, 20, 50] as const;
+
 /** How many of a diagram's steps had no picture when it was exported: none, one, a few, many. */
 export const DIAGRAM_EMPTY_STEP_BUCKETS = [0, 1, 5, 20] as const;
 
@@ -2498,7 +2554,8 @@ export const FOLD_CHOICE_COUNT_BUCKETS = [2, 3, 4, 8] as const;
  * Threshold ladder for how many new lines a Fold Collapse adds
  * (`new_creases`): the standard count buckets, with none as a bucket of its
  * own, so a Collapse along the creases the paper has reads apart from one
- * that drew a line.
+ * that drew a line. Its folds short of flat (`open_creases`) are counted on
+ * the same ladder, so a flat Collapse reads apart from a 3D one.
  */
 export const FOLD_NEW_CREASE_COUNT_BUCKETS = [0, ...COUNT_BUCKETS] as const;
 

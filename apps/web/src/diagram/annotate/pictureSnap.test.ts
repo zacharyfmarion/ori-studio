@@ -3,8 +3,10 @@ import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import type { ScenePoint } from '../../lib/paper/paperScene';
 import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { referencesStep, stepDiagramPicture } from '../document/diagramSteps.fixtures';
-import { pictureGeometry } from './pictureGeometry';
-import { annotationSnapPoints, pictureSnapTarget } from './pictureSnap';
+import { PICTURE_REACH } from './annotationModel';
+import { guideAcross, pictureGeometry, type DrawnGuide, type GuideLine } from './pictureGeometry';
+import { annotationSnapPoints, guideSnapTarget, ON_GUIDE, pictureSnapTarget } from './pictureSnap';
+import { pointOntoPointLine } from './pointOntoPoint';
 import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { stackedStep } from '../xray/xray.fixtures';
@@ -610,5 +612,164 @@ describe('snapping inside an x-ray’s window (Revision 3, R3-22 B)', () => {
     expect(pictureSnapTarget(step, NO_ASSETS, [0.2, 0.2], 0.02, { annotations: [small] })).toEqual(
       pictureSnapTarget(step, NO_ASSETS, [0.2, 0.2], 0.02)
     );
+  });
+});
+
+describe('guideSnapTarget: an end put down along an Axiom 2 line', () => {
+  /** A line as a picture drawn as the paper lies draws it: one run across the reach. */
+  const drawn = (line: GuideLine) => guideAcross(line, PICTURE_REACH);
+  // The line that folds the top-left corner onto the middle, x + y = 0.5: it crosses the paper's top edge at
+  // (0.5, 0), its left edge at (0, 0.5), and the diagonal at (0.25, 0.25).
+  const guide = drawn(pointOntoPointLine([0, 0], [0.5, 0.5])!);
+  const step = sceneStep(DIAGONAL);
+  const near = ([x, y]: [number, number]) => [expect.closeTo(x, 9), expect.closeTo(y, 9)];
+
+  it('snaps to where the line crosses the paper’s edge and the picture’s lines', () => {
+    expect(guideSnapTarget(step, NO_ASSETS, guide, [0.48, 0.03], 0.05)).toEqual({
+      at: near([0.5, 0]),
+      kind: 'crossing',
+    });
+    expect(guideSnapTarget(step, NO_ASSETS, guide, [0.02, 0.47], 0.05)).toEqual({
+      at: near([0, 0.5]),
+      kind: 'crossing',
+    });
+    expect(guideSnapTarget(step, NO_ASSETS, guide, [0.27, 0.24], 0.05)).toEqual({
+      at: near([0.25, 0.25]),
+      kind: 'crossing',
+    });
+  });
+
+  it('reaches from the pointer’s foot on the line, however far off the line the pointer is', () => {
+    // 0.14 off the line, its foot on the top edge's crossing.
+    expect(guideSnapTarget(step, NO_ASSETS, guide, [0.6, 0.1], 0.05)).toEqual({
+      at: near([0.5, 0]),
+      kind: 'crossing',
+    });
+    // Nothing on the line near the foot.
+    expect(guideSnapTarget(step, NO_ASSETS, guide, [0.4, 0.1], 0.05)).toBeNull();
+    expect(guideSnapTarget(step, NO_ASSETS, guide, [0.6, 0.1], 0)).toBeNull();
+  });
+
+  it('snaps to a point of the picture on the line, and to nothing where a crease runs along it', () => {
+    // The bottom-left corner onto the top-right: the line is the diagonal, through two corners.
+    const diagonal = drawn(pointOntoPointLine([0, 1], [1, 0])!);
+    expect(guideSnapTarget(step, NO_ASSETS, diagonal, [0.03, 0.01], 0.05)).toEqual({
+      at: [0, 0],
+      kind: 'corner',
+    });
+    expect(guideSnapTarget(step, NO_ASSETS, diagonal, [0.5, 0.52], 0.05)).toBeNull();
+  });
+
+  it('lands on a point a hair off the line, as worked out from a stored picture, and on none farther off', () => {
+    // Through the middle, a little off the diagonal: the corner 3e-4 off it.
+    const hair = drawn({ at: [0.5, 0.5], along: [1, 1 + 8e-4] });
+    expect(guideSnapTarget(step, NO_ASSETS, hair, [0.02, 0.02], 0.05)).toEqual({
+      at: [0, 0],
+      kind: 'corner',
+    });
+    // 3.5e-3 off: past ON_GUIDE, the corner is no point on it — where it crosses the top edge beside it is.
+    const off = drawn({ at: [0.5, 0.5], along: [1, 1.01] });
+    expect(0.5 * 0.01 * Math.SQRT1_2).toBeGreaterThan(ON_GUIDE);
+    expect(guideSnapTarget(step, NO_ASSETS, off, [0.02, 0.02], 0.05)).toMatchObject({
+      kind: 'crossing',
+    });
+  });
+
+  it('snaps to an annotation’s point on the line, and where the line crosses a drawn line', () => {
+    const ring = annotation({ kind: 'circle', from: [0.1, 0.4], to: [0.1, 0.4] });
+    expect(
+      guideSnapTarget(step, NO_ASSETS, guide, [0.12, 0.4], 0.05, { annotations: [ring] })
+    ).toEqual({ at: [0.1, 0.4], kind: 'point' });
+    const upright = annotation({ kind: 'valley-line', from: [0.2, 0], to: [0.2, 1] });
+    expect(
+      guideSnapTarget(step, NO_ASSETS, guide, [0.21, 0.31], 0.03, { annotations: [upright] })
+    ).toEqual({ at: near([0.2, 0.3]), kind: 'crossing' });
+    // A drawn line ending on it: its end, not a crossing worked out there.
+    const ending = annotation({ kind: 'valley-line', from: [0.6, 0.9], to: [0.35, 0.15] });
+    expect(
+      guideSnapTarget(step, NO_ASSETS, guide, [0.36, 0.15], 0.03, { annotations: [ending] })
+    ).toEqual({ at: [0.35, 0.15], kind: 'annotation' });
+  });
+
+  it('snaps along a guide that steps, as Spread layers draw one: on its runs, never past them', () => {
+    // x + y = 0.5 as far as (0.2, 0.3), then a step to x + y = 0.6 from (0.25, 0.35) to the top edge.
+    const stepped: DrawnGuide = [
+      [
+        [0, 0.5],
+        [0.2, 0.3],
+      ],
+      [
+        [0.25, 0.35],
+        [0.6, 0],
+      ],
+    ];
+    // On the second run, where it crosses the diagonal; where the first run's line would cross it is on no run.
+    expect(guideSnapTarget(step, NO_ASSETS, stepped, [0.31, 0.29], 0.05)).toEqual({
+      at: near([0.3, 0.3]),
+      kind: 'crossing',
+    });
+    // The foot on the run nearer the pointer.
+    expect(guideSnapTarget(step, NO_ASSETS, stepped, [0.26, 0.24], 0.05)).toEqual({
+      at: near([0.3, 0.3]),
+      kind: 'crossing',
+    });
+    // Where the first run's line would cross the diagonal, (0.25, 0.25), lies on no run: nothing, though it is near.
+    expect(guideSnapTarget(step, NO_ASSETS, stepped, [0.23, 0.26], 0.08)).toBeNull();
+    // A run's end on the paper's edge, where the line leaves it.
+    expect(guideSnapTarget(step, NO_ASSETS, stepped, [0.02, 0.47], 0.05)).toEqual({
+      at: near([0, 0.5]),
+      kind: 'crossing',
+    });
+    expect(guideSnapTarget(step, NO_ASSETS, stepped, [0.58, 0.03], 0.05)).toEqual({
+      at: near([0.6, 0]),
+      kind: 'crossing',
+    });
+    expect(guideSnapTarget(step, NO_ASSETS, [], [0.3, 0.3], 0.05)).toBeNull();
+  });
+
+  it('snaps an upload only to its annotations, and to where the line crosses theirs', () => {
+    const { step: upload, assets } = uploadStep();
+    expect(guideSnapTarget(upload, assets, guide, [0.48, 0.03], 0.05)).toBeNull();
+    const across = annotation({ kind: 'solid-line', from: [0, 0.1], to: [1, 0.1] });
+    expect(
+      guideSnapTarget(upload, assets, guide, [0.41, 0.1], 0.05, { annotations: [across] })
+    ).toEqual({ at: near([0.4, 0.1]), kind: 'crossing' });
+  });
+
+  describe('inside an x-ray’s window, as every snap reads it (Revision 3, R3-22 B)', () => {
+    // The paper's square, a small square buried in the middle (0.3–0.5) under a larger one on top (0.2–0.6).
+    const stacked = stackedStep();
+    const xray: KnownDiagramAnnotation = {
+      id: 'xray',
+      kind: 'x-ray',
+      from: [0.4, 0.4],
+      to: [0.4, 0.4],
+      radius: 0.3,
+      depth: 1,
+    };
+    // Along the diagonal: through the top face's corner (0.2, 0.2) and the buried face's (0.3, 0.3).
+    const diagonal = drawn(pointOntoPointLine([0, 1], [1, 0])!);
+
+    it('takes the corners of the face it takes away from the line, and gives it those of the face it shows', () => {
+      expect(guideSnapTarget(stacked, NO_ASSETS, diagonal, [0.21, 0.2], 0.02)).toMatchObject({
+        at: [0.2, 0.2],
+      });
+      expect(
+        guideSnapTarget(stacked, NO_ASSETS, diagonal, [0.21, 0.2], 0.02, { annotations: [xray] })
+      ).toBeNull();
+      expect(guideSnapTarget(stacked, NO_ASSETS, diagonal, [0.31, 0.3], 0.02)).toBeNull();
+      expect(
+        guideSnapTarget(stacked, NO_ASSETS, diagonal, [0.31, 0.3], 0.02, { annotations: [xray] })
+      ).toEqual({ at: near([0.3, 0.3]), kind: 'vertex' });
+    });
+
+    it('crosses the edges of the face it shows', () => {
+      // x + y = 0.75 meets the buried face's left edge at (0.3, 0.45).
+      const across = drawn(pointOntoPointLine([0, 0], [0.75, 0.75])!);
+      expect(
+        guideSnapTarget(stacked, NO_ASSETS, across, [0.31, 0.45], 0.02, { annotations: [xray] })
+      ).toEqual({ at: near([0.3, 0.45]), kind: 'crossing' });
+      expect(guideSnapTarget(stacked, NO_ASSETS, across, [0.31, 0.45], 0.02)).toBeNull();
+    });
   });
 });

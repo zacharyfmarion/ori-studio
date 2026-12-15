@@ -9,6 +9,7 @@ import { printedFrameMm } from '../../diagram/pages/pagePictures';
 import { outsideMarginTag } from '../../diagram/pages/marginLabels';
 import {
   PARTS_TOP_FIRST,
+  cellHasPart,
   partBox,
   type PageBox,
   type PagePart,
@@ -121,7 +122,7 @@ export function DiagramPagesPlacement({
           {/* Laid down bottom first, so where parts overlap the one on top takes the press (`partAt`). */}
           {[...PARTS_TOP_FIRST]
             .reverse()
-            .filter((p) => part !== 'frame' && (p !== 'text' || cell.text.lines.length > 0))
+            .filter((p) => part !== 'frame' && cellHasPart(cell, p))
             .map((p) => (
               <div
                 key={p}
@@ -327,7 +328,9 @@ function LiftedPicture({
     );
   return (
     <>
-      <img alt="" draggable={false} className={styles.lifted} src={only('number')} />
+      {cellHasPart(cell, 'number') && (
+        <img alt="" draggable={false} className={styles.lifted} src={only('number')} />
+      )}
       <img
         alt=""
         draggable={false}

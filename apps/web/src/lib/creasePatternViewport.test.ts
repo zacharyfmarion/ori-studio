@@ -6,6 +6,7 @@ import {
   CP_EDITABLE_FIT_RECT,
   CP_PAPER_RECT,
   advanceOristudioCpLineStyle,
+  clampOristudioCpFineLineWidth,
   clampOristudioCpLineWidth,
   clampOristudioCpPointSize,
   cpLineAssignmentLabel,
@@ -27,6 +28,7 @@ import {
   ORIEDITA_PAPER_BOUNDS,
   orieditaGridBaseState,
   orieditaGridLinesForModelBounds,
+  resolveOristudioCpAuxLineWidth,
   snappableOrieditaGrid,
   toggleCpSelectionList,
   visibleOrieditaGridMetadata,
@@ -614,6 +616,25 @@ describe('Oriedita line-style helpers', () => {
     expect(clampOristudioCpPointSize(-2)).toBe(0);
     expect(clampOristudioCpPointSize(4)).toBe(4);
     expect(clampOristudioCpPointSize(50)).toBe(10);
+  });
+
+  it('clamps a fine line width to the nearest quarter, from a quarter to 8', () => {
+    expect(clampOristudioCpFineLineWidth(0)).toBe(0.25);
+    expect(clampOristudioCpFineLineWidth(0.6)).toBe(0.5);
+    expect(clampOristudioCpFineLineWidth(1.3)).toBe(1.25);
+    expect(clampOristudioCpFineLineWidth(99)).toBe(8);
+    expect(clampOristudioCpFineLineWidth(Number.NaN)).toBe(1);
+  });
+
+  it('draws aux lines at three quarters of Line width until someone sets them', () => {
+    expect(resolveOristudioCpAuxLineWidth(null, 1)).toBe(0.75);
+    expect(resolveOristudioCpAuxLineWidth(null, 2)).toBe(1.5);
+    // To the nearest quarter: 3 × 0.75 = 2.25 exactly, 5 × 0.75 = 3.75.
+    expect(resolveOristudioCpAuxLineWidth(null, 5)).toBe(3.75);
+    // Set, it holds whatever Line width does.
+    expect(resolveOristudioCpAuxLineWidth(0.5, 1)).toBe(0.5);
+    expect(resolveOristudioCpAuxLineWidth(0.5, 4)).toBe(0.5);
+    expect(resolveOristudioCpAuxLineWidth(2, 1)).toBe(2);
   });
 });
 

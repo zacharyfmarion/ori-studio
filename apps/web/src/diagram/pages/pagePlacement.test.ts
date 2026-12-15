@@ -73,7 +73,7 @@ describe('printed manual placement', () => {
   it('moves a frame with all its parts, and a part independently in page axes', () => {
     const auto = prepare(document()).layout.pages[0]!.cells[1]!;
     const cell = prepare(document({ frame: [3, 4], text: [-2, 5] })).layout.pages[0]!.cells[1]!;
-    expect(cell.numberAt.x).toBeCloseTo(auto.numberAt.x + 3);
+    expect(cell.numberAt!.x).toBeCloseTo(auto.numberAt!.x + 3);
     expect(cell.drawMm.y).toBeCloseTo(auto.drawMm.y + 4);
     expect(cell.text.x).toBeCloseTo(auto.text.x + 1);
     expect(cell.text.firstBaseline).toBeCloseTo(auto.text.firstBaseline + 9);
@@ -101,7 +101,7 @@ describe('printed manual placement', () => {
     });
     expect(cell.homeParts?.frame).toEqual(partBox(auto, 'frame'));
     for (const part of ['number', 'picture', 'text'] as const) {
-      const home = cell.homeParts![part];
+      const home = cell.homeParts![part]!;
       expect(home.x).toBeCloseTo(partBox(auto, part).x + 10);
       expect(home.y).toBeCloseTo(partBox(auto, part).y + 5);
     }

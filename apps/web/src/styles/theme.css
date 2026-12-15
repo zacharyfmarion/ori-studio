@@ -136,6 +136,14 @@
 
   --shadow-overlay: rgba(0, 0, 0, 0.35);
   --shadow-context-menu: 0 4px 12px rgba(0, 0, 0, 0.35);
+  /* A card that stands for several: the edges of the cards behind it, a card's
+     ground inside each edge, offset down and right into the gap — one for two
+     cards, two for more. A merged run in the Fold pull flow
+     (DiagramReferencesCard) and the picture a drag of several steps carries
+     (StepDragPicture) are the same stack, so they read as the same thing. */
+  --card-stack-one: 4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong);
+  --card-stack-two:
+    var(--card-stack-one), 8px 8px 0 -1px var(--bg-primary), 8px 8px 0 0 var(--border-default);
   --overlay-dim: rgba(0, 0, 0, 0.52);
   /* The app's stacking tiers, in order. Anything that paints over another
      surface belongs in one of them rather than at a number of its own.

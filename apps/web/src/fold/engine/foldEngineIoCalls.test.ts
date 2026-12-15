@@ -176,6 +176,37 @@ describe('a Collapse opened at the Fold engine’s boundary', () => {
     });
   });
 
+  /** `implementation-plans/fold-collapse-fold-angles.md`: a fold's angle short of flat reaches the engine. */
+  it('hands the engine a fold’s angle when it has one, and none when it folds flat', () => {
+    const { calls, heard } = engineHearing();
+    calls.collapseOpen(3, {
+      creases: [
+        { a: [0.5, 0], b: [0.5, 1], to: 'valley', angle: 90 },
+        { a: [0, 0], b: [1, 1], to: 'open' },
+      ],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', angle: 45.5 },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+      ],
+      newMarks: [],
+    });
+    expect(heard[0]![1]).toEqual({
+      creases: [
+        { a: [0.5, 0], b: [0.5, 1], to: 'valley', angle: 90 },
+        { a: [0, 0], b: [1, 1], to: 'open' },
+      ],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', angle: 45.5 },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+      ],
+      newMarks: [],
+    });
+    // No key at all on a flat fold, not even `angle: undefined`.
+    const sent = heard[0]![1] as { creases: object[]; newCreases: object[] };
+    expect('angle' in sent.creases[1]!).toBe(false);
+    expect('angle' in sent.newCreases[1]!).toBe(false);
+  });
+
   it.each([
     ['no request', undefined],
     ['a request with no new folds', { creases: [], newMarks: [] }],

@@ -271,7 +271,7 @@
  */
 .pickLine,
 .pickHover,
-.pickMidline,
+.pickGuide,
 .pickOutline {
   fill: none;
   stroke-linecap: round;
@@ -294,7 +294,7 @@
   stroke-width: 3px;
 }
 
-.pickMidline {
+.pickGuide {
   stroke: var(--annotate-selection);
   stroke-width: 1.25px;
   stroke-dasharray: 5 4;

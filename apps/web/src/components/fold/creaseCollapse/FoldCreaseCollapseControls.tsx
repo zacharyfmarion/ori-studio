@@ -4,6 +4,7 @@ import type { FoldCollapseTo } from '../../../fold/document/foldSequenceDocument
 import type { FoldCreaseCollapseControls as Controls } from '../../../fold/creaseCollapse/creaseCollapseToolWindow';
 import { FieldRow } from '../../ui/fieldRows/FieldRow';
 import { SegmentedRow } from '../../ui/fieldRows/SegmentedRow';
+import { SliderRow } from '../../ui/fieldRows/SliderRow';
 import { ToggleRow } from '../../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { FoldKindMark } from '../FoldKindMark';
@@ -23,14 +24,16 @@ const MARKS: Readonly<Record<FoldCollapseTo, 'valley' | 'mountain' | 'precrease'
 /**
  * Collapse's controls in the Fold tool window
  * (`fold/creaseCollapse/creaseCollapseToolWindow`): whether a click sets a
- * crease the paper has or draws a new one, the letter it sets, Crease
+ * crease the paper has or draws a new one, the letter it sets and the angle
+ * it folds it to — the Fold angle row a valley's window draws — Crease
  * through all layers, then how many creases are set and where they stand.
  * The status line keeps its room whether or not it has words, so a message
- * that comes and goes never moves the rows above it.
+ * that comes and goes never moves the rows above it; the angle's row stays
+ * in its place, disabled, with Auxiliary in hand.
  */
 export function FoldCreaseCollapseControls({ controls }: { controls: Controls }) {
   const { t } = useTranslation();
-  const { mode, letter, throughAll } = controls;
+  const { mode, letter, angle, throughAll } = controls;
   return (
     <div className={styles.root} data-fold-collapse="">
       <SegmentedRow
@@ -61,6 +64,26 @@ export function FoldCreaseCollapseControls({ controls }: { controls: Controls })
           onChange={letter.set}
         />
       </FieldRow>
+      <div data-fold-collapse-angle="">
+        <SliderRow
+          label={angle.label}
+          value={angle.value}
+          min={angle.min}
+          max={angle.max}
+          step={angle.step}
+          bigStep={angle.bigStep}
+          range={angle.range}
+          blocked={angle.blocked}
+          detents={angle.detents}
+          format={angle.format}
+          exact={angle.exact}
+          disabled={angle.disabled}
+          divider={false}
+          onCommit={angle.set}
+          onDrag={angle.drag}
+          onEnter={angle.commit}
+        />
+      </div>
       <ToggleRow
         label={throughAll.label}
         checked={throughAll.checked}

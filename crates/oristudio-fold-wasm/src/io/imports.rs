@@ -39,7 +39,10 @@
 //! only one, or the first Edit's own search finds within
 //! [`SEARCH_3D_BUDGET_MS`] that the 3D state's gate accepts — so it is held
 //! with that one order, ‹ 1 of 1 ›, and its pick lands a `spatial` jump. The
-//! search runs in the engine's worker, never on the page.
+//! search runs in the engine's worker, never on the page. A Collapse with a
+//! crease folded short of flat is held the same way, its orders carried from
+//! the same Collapse folded flat, and its pick lands a `collapse` step
+//! ([`Imports::open_collapse`]).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -83,6 +86,15 @@ use crate::wire::{Choices, Op, Outcome, Paper, PaperSide};
 /// nothing.
 pub const SEARCH_3D_BUDGET_MS: f64 = 10_000.0;
 
+/// When a search for a 3D order begun now must stop
+/// ([`SEARCH_3D_BUDGET_MS`]).
+fn search_deadline() -> Deadline {
+    Deadline {
+        now_ms: crate::ops_crimp_tuck::clock::now_ms,
+        at_ms: crate::ops_crimp_tuck::clock::now_ms() + SEARCH_3D_BUDGET_MS,
+    }
+}
+
 /// Every opened import the caller still holds. Handles start at 1 and are
 /// never reused while this store lives.
 #[derive(Debug, Default)]
@@ -93,18 +105,15 @@ pub struct Imports {
     last: u32,
 }
 
-/// An opened import that lands in 3D: its one order, found as it opened, as
-/// the `cp-jump` it lands stores it.
+/// An opened import that lands in 3D: its one order, found as it opened, in
+/// the op its step stores — a file's `spatial` jump, which keeps the point
+/// it holds still when a held spot chose its root (`CpJump::held_at`,
+/// `ImportedSpatial::held`), or a Collapse, which keeps its own
+/// (`Collapse::held_at`). Nothing about it changes once it is held.
 #[derive(Debug)]
 struct HeldSpatial {
     placed: Placed,
-    cp_json: String,
-    origin: CpOrigin,
-    order_json: String,
-    /// The point it holds still, in the sheet frame, when a held spot chose
-    /// its root (`ImportedSpatial::held`), which its step keeps
-    /// (`CpJump::held_at`) so that every replay holds that face again.
-    held_at: Option<[f64; 2]>,
+    stored: JumpOp,
 }
 
 /// A file's pattern as it opened: flat, with its orders completed, or in 3D
@@ -261,13 +270,7 @@ impl Source {
                 (Op::CpJump(jump.clone()), JumpOp::CpJump(jump))
             }
             Source::Collapse { named, held_at } => {
-                let collapse = Collapse {
-                    creases: named.creases.clone(),
-                    new_creases: named.new_creases.clone(),
-                    new_marks: named.new_marks.clone(),
-                    held_at: *held_at,
-                    order_json,
-                };
+                let collapse = Collapse::of(named, *held_at, order_json);
                 (Op::Collapse(collapse.clone()), JumpOp::Collapse(collapse))
             }
         }
@@ -390,22 +393,23 @@ impl Imports {
                 }
                 Imported::Spatial(pattern) => {
                     let carried = carried_orders(file.format, bytes, given);
-                    let deadline = Deadline {
-                        now_ms: crate::ops_crimp_tuck::clock::now_ms,
-                        at_ms: crate::ops_crimp_tuck::clock::now_ms() + SEARCH_3D_BUDGET_MS,
+                    let ordered = pattern.ordered(&carried, Some(search_deadline()))?;
+                    let jump = CpJump {
+                        cp_json,
+                        order_json: jump::spatial_order_json(&ordered.state)?,
+                        origin: file.origin(),
+                        turn_deg: 0.0,
+                        turned_over: false,
+                        held_at: pattern.held(),
+                        up: placed.up(),
+                        spatial: true,
                     };
-                    let ordered = pattern.ordered(&carried, Some(deadline))?;
-                    let order_json = jump::spatial_order_json(&ordered.state)?;
-                    let summary = pattern.summary().clone();
                     Opening::Spatial(
                         HeldSpatial {
                             placed,
-                            cp_json,
-                            origin: file.origin(),
-                            order_json,
-                            held_at: pattern.held(),
+                            stored: JumpOp::CpJump(jump),
                         },
-                        summary,
+                        pattern.summary().clone(),
                         OpenedSpatial {
                             order: ordered.source,
                             others: ordered.others,
@@ -466,6 +470,15 @@ impl Imports {
     /// D2). What Edit marks never refuses a Collapse itself: Edit's
     /// tolerance marks vertices of imported designs that fold flat. A replay
     /// ([`super::collapse`]) runs the engine's own check alone.
+    ///
+    /// **A crease folded short of flat** (an entry's `angle`,
+    /// `implementation-plans/fold-collapse-fold-angles.md`) lands it in 3D,
+    /// through Edit's 3D gate, as Import CP lands a pattern with angles:
+    /// held with its one order, ‹ 1 of 1 ›, and the answer's `spatial` says
+    /// where that came from — the same Collapse folded flat (`carried`, D6),
+    /// no stacking at all, or Edit's search within [`SEARCH_3D_BUDGET_MS`]
+    /// (`searched`). Edit's marks then include its 3D findings at the
+    /// vertices a fold short of flat meets (D9).
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
@@ -484,13 +497,30 @@ impl Imports {
             let derived = derive(parent, named)?;
             let decided = (|| -> Result<_, IoRefusal> {
                 let collapsing = Collapsing::from_derived(parent, derived.clone(), hold)?;
-                let completions = collapsing.pattern().complete(&limits.completion())?;
-                Ok((collapsing, completions))
+                let landing = match collapsing.flat() {
+                    Some(pattern) => {
+                        let completions = pattern.complete(&limits.completion())?;
+                        CollapseLanding::Flat(Box::new(pattern.clone()), completions)
+                    }
+                    None => {
+                        let ordered = collapsing
+                            .ordered(parent, &limits.completion(), Some(search_deadline()))
+                            .ok_or_else(|| internal("a 3D Collapse has no 3D order"))??;
+                        CollapseLanding::Spatial(
+                            jump::spatial_order_json(&ordered.state)?,
+                            OpenedSpatial {
+                                order: ordered.source,
+                                others: ordered.others,
+                            },
+                        )
+                    }
+                };
+                Ok((collapsing, landing))
             })();
             // What Edit marks goes with a refusal alone, so it is read only then.
             decided.map_err(|refusal| refusal.marked(collapse_flat_findings(parent, &derived)))
         })();
-        let (collapsing, completions) = match opened {
+        let (collapsing, landing) = match opened {
             Ok(opened) => opened,
             Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
         };
@@ -505,17 +535,33 @@ impl Imports {
                 root: pieces.root,
             })
         });
-        let source = Source::Collapse {
-            named: collapsing.named().clone(),
-            held_at,
+        let named = collapsing.named();
+        let placed = Placed::After(state, None);
+        let opened = match landing {
+            CollapseLanding::Flat(pattern, completions) => {
+                let source = Source::Collapse {
+                    named: named.clone(),
+                    held_at,
+                };
+                self.hold_opened(placed, source, *pattern, completions, limits)
+            }
+            CollapseLanding::Spatial(order_json, spatial) => {
+                let stored = JumpOp::Collapse(Collapse::of(named, held_at, order_json));
+                Opened {
+                    import: self.hold_spatial(HeldSpatial { placed, stored }),
+                    summary: collapsing.imported().summary().clone(),
+                    paper: None,
+                    count: ChoiceCount {
+                        orders: 1,
+                        exact: true,
+                    },
+                    components: Vec::new(),
+                    nodes: 0,
+                    spatial: Some(spatial),
+                    held: None,
+                }
+            }
         };
-        let opened = self.hold_opened(
-            Placed::After(state, None),
-            source,
-            collapsing.pattern().clone(),
-            completions,
-            limits,
-        );
         Ok(Outcome::Ok(Opened {
             held: reported,
             ..opened
@@ -524,13 +570,23 @@ impl Imports {
 
     /// The op that lands the order `choice` picks of a held Collapse, as its
     /// step stores it, landing nothing: the tool previews and commits it as
-    /// it does any step. Not a Collapse, or a choice that names no order, is
-    /// the caller's mistake.
+    /// it does any step. One that lands in 3D has its one order, which no
+    /// choice names. Not a Collapse, or a choice that names no order, is the
+    /// caller's mistake.
     pub fn collapse_op(
         &self,
         import: u32,
         choice: &[usize],
     ) -> Result<Outcome<Collapse>, IoCallError> {
+        if let Some(held) = self.spatial.get(&import) {
+            no_choice(import, choice)?;
+            return match &held.stored {
+                JumpOp::Collapse(collapse) => Ok(Outcome::Ok(collapse.clone())),
+                JumpOp::CpJump(_) => Err(IoCallError::invalid(format!(
+                    "import {import} is no Collapse"
+                ))),
+            };
+        }
         let held = self.flat(import)?;
         if !matches!(held.source, Source::Collapse { .. }) {
             return Err(IoCallError::invalid(format!(
@@ -662,22 +718,9 @@ impl Imports {
     ) -> Result<Outcome<Landed>, IoCallError> {
         // A 3D import has its one order: no component to choose in.
         if let Some(held) = self.spatial.get(&import) {
-            if !choice.is_empty() {
-                return Err(IoCallError::invalid(format!(
-                    "import {import} lands in 3D with one order: pick it with no choice, not {choice:?}"
-                )));
-            }
-            let jump = CpJump {
-                cp_json: held.cp_json.clone(),
-                order_json: held.order_json.clone(),
-                origin: held.origin,
-                turn_deg: 0.0,
-                turned_over: false,
-                held_at: held.held_at,
-                up: held.placed.up(),
-                spatial: true,
-            };
-            return land_op(bridge, held.placed.clone(), jump);
+            no_choice(import, choice)?;
+            let op = held.stored.applied();
+            return land_held_op(bridge, held.placed.clone(), op, held.stored.clone());
         }
         let held = self.flat(import)?;
         let order = held.completions.order(choice).ok_or_else(|| {
@@ -1081,8 +1124,27 @@ impl Imports {
 
 fn lands_in_3d(import: u32) -> IoCallError {
     IoCallError::invalid(format!(
-        "import {import} lands in 3D with its one order: only a pick or a release takes it"
+        "import {import} lands in 3D with its one order: only a pick, a Collapse's op or a release takes it"
     ))
+}
+
+/// A choice of an import that lands in 3D, which has its one order: none.
+fn no_choice(import: u32, choice: &[usize]) -> Result<(), IoCallError> {
+    if choice.is_empty() {
+        Ok(())
+    } else {
+        Err(IoCallError::invalid(format!(
+            "import {import} lands in 3D with one order: pick it with no choice, not {choice:?}"
+        )))
+    }
+}
+
+/// A Collapse opened, before it is held: flat with its orders completed, or
+/// in 3D with its one order, as its step stores it, and where that came
+/// from.
+enum CollapseLanding {
+    Flat(Box<ImportedPattern>, Completions),
+    Spatial(String, OpenedSpatial),
 }
 
 /// "Import starting sheet": the sheet the border of the crease pattern in

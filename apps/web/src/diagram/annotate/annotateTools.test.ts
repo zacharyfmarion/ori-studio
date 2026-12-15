@@ -6,6 +6,7 @@ import { SHORTCUT_DEFINITIONS } from '../../keyboard/shortcuts';
 import {
   ANNOTATE_TOOL_GROUPS,
   annotateToolBlocker,
+  annotateToolHelp,
   annotateToolHint,
   annotationLabel,
   drawingKind,
@@ -13,6 +14,7 @@ import {
   EDIT_PATH,
   isClickTool,
   isPickTool,
+  LINE_TOOL,
   LINE_TYPE_SHORTCUTS,
   lineTypeForShortcut,
   toolForShortcut,
@@ -374,6 +376,32 @@ describe('the tool window', () => {
     expect(hint('shade', { step: 'shade-close', refusal: 'no-area' })).toBe(
       'Those corners close no area. Click the next corner, or the first corner again to finish.'
     );
+  });
+
+  it('says, locating a line by Axiom 2, what each press is for in Fold’s words, and why one picked nothing', () => {
+    const hint = (progress: Parameters<typeof annotateToolHint>[4]) =>
+      annotateToolHint(t, LINE_TOOL, null, mac, progress, null, 'bounds', 'axiom-2')!;
+    expect(hint({ step: 'point-to-move', refusal: null }).instructions).toBe(
+      'Click the point to move.'
+    );
+    expect(hint({ step: 'land', refusal: null }).instructions).toBe('Click where it should land.');
+    expect(hint({ step: 'land', refusal: 'same-point' }).instructions).toBe(
+      'It would land on itself. Click where it should land.'
+    );
+    expect(hint({ step: 'ends', refusal: null }).instructions).toBe(
+      'Drag along the line from one end of the crease to the other, or click each end.'
+    );
+    expect(hint({ step: 'other-end', refusal: null }).instructions).toBe('Click where it ends.');
+    expect(hint(null).modifiers).toEqual([
+      'Hold Cmd to put a point down anywhere, or an end anywhere along the line, without snapping.',
+    ]);
+    expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-2')).toBe(
+      'Click the point to move and where it lands, then drag along the line that folds it there.'
+    );
+    // Drawn freely, the Line tool's own help and key, whatever progress was last said.
+    const free = annotateToolHint(t, LINE_TOOL, null, mac, { step: 'land', refusal: null })!;
+    expect(free.instructions).toBe('Drag along the crease.');
+    expect(free.modifiers).toEqual(['Hold Cmd to put an end down anywhere, without snapping.']);
   });
 
   it('says what equal divisions clicked on no line could not do, until the next press (Revision 2)', () => {

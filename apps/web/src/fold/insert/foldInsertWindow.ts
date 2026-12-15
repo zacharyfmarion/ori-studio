@@ -71,8 +71,9 @@ const NOTHING = () => undefined;
 /**
  * `model` with the controls that make the crease held still: what an insert
  * writes is the crease it folded the later steps again on top of. Collapse's
- * own are its mode, the letter in hand, Crease through all layers and the
- * Hold still pin, which stays in the footer's row so nothing beside it moves.
+ * own are its mode, the letter and the angle in hand, Crease through all
+ * layers and the Hold still pin, which stays in the footer's row so nothing
+ * beside it moves.
  */
 function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
   const collapse = model.creaseCollapse;
@@ -90,6 +91,7 @@ function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
             ...collapse,
             mode: { ...collapse.mode, disabled: true },
             letter: { ...collapse.letter, disabled: true },
+            angle: { ...collapse.angle, disabled: true },
             throughAll: { ...collapse.throughAll, disabled: true },
           },
         }

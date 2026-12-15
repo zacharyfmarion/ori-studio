@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StepPress } from '../../../lib/steps/stepSelection';
 import type { TurnKind } from '../../../lib/steps/turn';
 import { StepCard, StepCardBadge } from './StepCard';
 import { StepsGrid, type StepsGridDropTarget } from './StepsGrid';
@@ -58,7 +59,12 @@ afterEach(() => {
 function render(
   options: {
     selectedId?: string | null;
+    /** Every selected card, where the surface selects several. */
+    selectedIds?: readonly string[];
+    /** Each press by id alone, and a press between the cards as null. */
     onSelect?: (id: string | null) => void;
+    /** Each press with its modifiers. */
+    onPress?: (id: string, press: StepPress) => void;
     onDelete?: (id: string) => void;
     dropTarget?: StepsGridDropTarget | null;
     insert?: { label: string; onInsertBefore: (id: string) => void };
@@ -71,6 +77,7 @@ function render(
     root = createRoot(host);
   }
   const onSelect = options.onSelect ?? vi.fn();
+  const onPress = options.onPress ?? ((id: string) => onSelect(id));
   act(() =>
     root?.render(
       <StepsGrid<Step, Turn>
@@ -78,7 +85,8 @@ function render(
         isTurn={isTurn}
         label="Sequence"
         selectedId={options.selectedId ?? null}
-        onSelect={onSelect}
+        selectedIds={options.selectedIds}
+        onClear={() => onSelect(null)}
         attributes={{ 'data-surface': 'test' }}
         dropTarget={options.dropTarget}
         insert={options.insert}
@@ -90,7 +98,7 @@ function render(
               turn={slot.entry}
               between={slot.between}
               glyph={slot.entry.unknown === undefined ? 'data:image/svg+xml,%3Csvg%2F%3E' : null}
-              onSelect={onSelect}
+              onPress={onPress}
               onDelete={options.onDelete}
             />
           ) : (
@@ -102,7 +110,7 @@ function render(
               kind={<StepCardBadge>Fold</StepCardBadge>}
               paper={false}
               instruction={slot.entry.text}
-              onSelect={onSelect}
+              onPress={onPress}
             >
               {null}
             </StepCard>
@@ -167,6 +175,35 @@ describe('StepsGrid', () => {
     expect(onSelect).toHaveBeenLastCalledWith(null);
     render();
     expect(options().map((option) => option.tabIndex)).toEqual([0, -1, -1, -1]);
+    // One selection only: the listbox is not multi-selectable.
+    expect(listbox().hasAttribute('aria-multiselectable')).toBe(false);
+  });
+
+  it('selects several alike where the surface does, the primary the tab stop, and reports each press’s modifiers', () => {
+    const onPress = vi.fn();
+    const onDelete = vi.fn();
+    render({ selectedId: 'turn-1', selectedIds: ['fold-1', 'turn-1'], onPress, onDelete });
+    expect(listbox().getAttribute('aria-multiselectable')).toBe('true');
+    expect(
+      options().map((option) => [option.getAttribute('aria-selected'), option.tabIndex])
+    ).toEqual([
+      ['true', -1],
+      ['true', 0],
+      ['false', -1],
+      ['false', -1],
+    ]);
+    // A selected turn among several has no Delete in its corner; one not selected keeps its own.
+    const deletes = () =>
+      options().map((option) => option.querySelector('button[title="Delete Turn"]') !== null);
+    expect(deletes()).toEqual([false, false, false, true]);
+    act(() => {
+      options()[2]!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, metaKey: true, ctrlKey: true, shiftKey: true })
+      );
+    });
+    expect(onPress).toHaveBeenLastCalledWith('fold-2', { toggle: true, range: true });
+    act(() => options()[3]!.click());
+    expect(onPress).toHaveBeenLastCalledWith('turn-2', { toggle: false, range: false });
   });
 
   it('carries focus with the selection while focus is in the grid', () => {

@@ -41,7 +41,7 @@ import { diagramPaperStyle, diagramScenePaintStyle } from '../pictures/diagramPa
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramToPicture } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
-import type { PicturePoint } from './annotationModel';
+import type { AnnotationReach, PicturePoint } from './annotationModel';
 
 /** What a step's picture is, as far as its points and angles go. */
 export type PictureGeometryKind =
@@ -458,6 +458,126 @@ export function alongLine(line: IndexedSegment, other: IndexedSegment): boolean 
 /** Shortest distance from a point to a segment, in picture units. */
 export function distanceTo([x, y]: PicturePoint, segment: IndexedSegment): number {
   return distanceToSegment(x, y, segment.a, segment.b);
+}
+
+/**
+ * A line without ends, as an axiom gives one: through `at`, running both ways
+ * along `along`, which has a length but no say in it. The Line tool's Axiom 2
+ * mode puts a line's ends down along one (implementation-plans/
+ * annotate-axiom-line-mode.md).
+ */
+export interface GuideLine {
+  at: PicturePoint;
+  along: PicturePoint;
+}
+
+/**
+ * A guide as the picture draws it, in picture units: runs of straight
+ * pieces, each run unbroken, a point after a point. A line drawn as it lies
+ * is one run across the step's reach ({@link guideAcross}); under Spread
+ * layers, the line of the folded paper is drawn on each layer where the
+ * spread puts it, and on past the paper (`foldedPaper.ts`).
+ */
+export type DrawnGuide = readonly (readonly PicturePoint[])[];
+
+/** Each straight piece of a drawn guide, by its two ends. */
+function piecesOf(guide: DrawnGuide): [PicturePoint, PicturePoint][] {
+  const pieces: [PicturePoint, PicturePoint][] = [];
+  for (const run of guide) {
+    for (let k = 1; k < run.length; k += 1) pieces.push([run[k - 1]!, run[k]!]);
+  }
+  return pieces;
+}
+
+/** The point of the segment from `a` to `b` nearest `point`. */
+function nearestOnPiece([x, y]: PicturePoint, a: PicturePoint, b: PicturePoint): PicturePoint {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = dx * dx + dy * dy;
+  const t = length > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length)) : 0;
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+/**
+ * `line`'s run across `reach`, as a drawn guide: one piece, from where it
+ * enters the box to where it leaves it; none where it misses the box.
+ */
+export function guideAcross(line: GuideLine, { min, max }: AnnotationReach): DrawnGuide {
+  if (line.along[0] === 0 && line.along[1] === 0) return [];
+  let low = -Infinity;
+  let high = Infinity;
+  for (const axis of [0, 1] as const) {
+    const at = line.at[axis];
+    const along = line.along[axis];
+    if (along === 0) {
+      if (at < min[axis] || at > max[axis]) return [];
+      continue;
+    }
+    const first = (min[axis] - at) / along;
+    const second = (max[axis] - at) / along;
+    low = Math.max(low, Math.min(first, second));
+    high = Math.min(high, Math.max(first, second));
+  }
+  if (!(low < high)) return [];
+  const at = (t: number): PicturePoint => [
+    line.at[0] + t * line.along[0],
+    line.at[1] + t * line.along[1],
+  ];
+  return [[at(low), at(high)]];
+}
+
+/** The point of `guide` nearest `point`: the foot of the square dropped onto its nearest piece; null for a guide with none. */
+export function footOnDrawnGuide(guide: DrawnGuide, point: PicturePoint): PicturePoint | null {
+  let best: PicturePoint | null = null;
+  let bestDistance = Infinity;
+  for (const [a, b] of piecesOf(guide)) {
+    const foot = nearestOnPiece(point, a, b);
+    const distance = Math.hypot(foot[0] - point[0], foot[1] - point[1]);
+    if (distance < bestDistance) {
+      best = foot;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** How far `point` is from `guide`, in picture units; Infinity for a guide with no piece. */
+export function distanceToDrawnGuide(guide: DrawnGuide, point: PicturePoint): number {
+  const foot = footOnDrawnGuide(guide, point);
+  return foot ? Math.hypot(foot[0] - point[0], foot[1] - point[1]) : Infinity;
+}
+
+/**
+ * Where `guide` crosses `segment`: once for each piece of it that does, ends
+ * and all. A segment whose two ends both lie within `along` of a piece's line
+ * runs along it, as {@link segmentCrossing} reads one: its ends are points on
+ * the guide, and its crossing would land anywhere along it.
+ */
+export function drawnGuideCrossings(
+  guide: DrawnGuide,
+  segment: IndexedSegment,
+  along: number = PICTURE_POINT_EPSILON
+): PicturePoint[] {
+  const crossings: PicturePoint[] = [];
+  const sx = segment.b.x - segment.a.x;
+  const sy = segment.b.y - segment.a.y;
+  for (const [a, b] of piecesOf(guide)) {
+    const rx = b[0] - a[0];
+    const ry = b[1] - a[1];
+    const length = Math.hypot(rx, ry);
+    const denominator = rx * sy - ry * sx;
+    if (Math.abs(denominator) <= 1e-12 * length * Math.hypot(sx, sy)) continue;
+    const off = (x: number, y: number) => Math.abs((x - a[0]) * ry - (y - a[1]) * rx) / length;
+    if (off(segment.a.x, segment.a.y) <= along && off(segment.b.x, segment.b.y) <= along) continue;
+    const qx = segment.a.x - a[0];
+    const qy = segment.a.y - a[1];
+    const t = (qx * sy - qy * sx) / denominator;
+    const u = (qx * ry - qy * rx) / denominator;
+    // A hair past either end of a piece is still on it: the next piece of its run starts there.
+    if (t < -1e-9 || t > 1 + 1e-9 || u < 0 || u > 1) continue;
+    crossings.push([segment.a.x + u * sx, segment.a.y + u * sy]);
+  }
+  return crossings;
 }
 
 /**
