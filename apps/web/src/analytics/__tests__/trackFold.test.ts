@@ -95,6 +95,22 @@ it('spells a cancelled order review as every other event does', () => {
   });
 });
 
+it('says how an order accepted on the canvas was chosen, and nothing of it otherwise', () => {
+  trackFoldOrderResolved('accepted', 'tool', 2000, 'dialog');
+  expect(runtime.track).toHaveBeenLastCalledWith('fold order resolved', {
+    result: 'accepted',
+    source: 'tool',
+    count_bucket: '>8',
+    via: 'dialog',
+  });
+  trackFoldOrderResolved('accepted', 'cp', 2);
+  expect(runtime.track).toHaveBeenLastCalledWith('fold order resolved', {
+    result: 'accepted',
+    source: 'cp',
+    count_bucket: '<=2',
+  });
+});
+
 it('says how a press of Find more orders ended and whether it found more, never which orders', () => {
   trackFoldOrdersSearched('exhausted', false, 1);
   expect(runtime.track).toHaveBeenLastCalledWith('fold orders searched', {

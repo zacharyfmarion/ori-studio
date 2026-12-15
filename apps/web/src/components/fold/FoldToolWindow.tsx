@@ -2,6 +2,7 @@ import { FoldOrderStacks } from './orders/FoldOrderStacks';
 import type { FoldOrderInspection } from '../../fold/orders/useFoldOrderInspection';
 import { FoldOrderChooser } from './orders/FoldOrderChooser';
 import type { FoldOrderResolution } from '../../fold/orders/useFoldOrderResolution';
+import type { FoldOrderConstraints } from '../../fold/orders/useFoldOrderConstraints';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight, Axis3d, Pin, RotateCcw, RotateCw } from 'lucide-react';
 import type { TurnDirection, TurnRotationPreset } from '../../lib/steps/turn';
@@ -202,6 +203,7 @@ export function FoldToolWindow({
   resolution,
   acceptOrder,
   orderReady = false,
+  constrain = null,
   inspection,
   tool,
 }: {
@@ -214,6 +216,8 @@ export function FoldToolWindow({
   resolution?: FoldOrderResolution | null;
   acceptOrder?: () => void;
   orderReady?: boolean;
+  /** Add constraints… for the fold's orders reviewed (`useFoldOrderConstraints`); null where the dialog cannot open on them. */
+  constrain?: FoldOrderConstraints | null;
   inspection?: FoldOrderInspection;
   container: HTMLElement | null;
   model: FoldToolWindowModel | null;
@@ -253,6 +257,7 @@ export function FoldToolWindow({
           onAccept={acceptOrder ?? (() => {})}
           onSearch={!resolution.exact && resolution.canSearch ? resolution.search : undefined}
           onStop={resolution.searching ? resolution.stop : undefined}
+          constrain={constrain}
         />
         {inspection && <FoldOrderStacks inspection={inspection} />}
       </ToolHintWindow>

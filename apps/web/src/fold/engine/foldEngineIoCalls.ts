@@ -21,6 +21,7 @@ import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes'
 import { foldStateFingerprint } from '../document/foldDigest';
 import type {
   FoldCollapseNamed,
+  FoldCompletionChoice,
   FoldPaperSide,
   SheetPoint,
 } from '../document/foldSequenceDocument';
@@ -40,6 +41,8 @@ import type {
   FoldImportOpened,
   FoldImportSource,
   FoldImportTarget,
+  FoldOrderOpening,
+  FoldOrderPicked,
   FoldSentToEdit,
   FoldSheetFound,
 } from './foldEngineIoWire';
@@ -61,6 +64,13 @@ export interface FoldWasmIoEngine {
   import_turn(importHandle: number, turnDeg: number, side: unknown): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
+  fold_order_opening(state: number, completion: unknown): unknown;
+  fold_order_pick(
+    state: number,
+    completion: unknown,
+    digest: string,
+    relations: Uint32Array
+  ): unknown;
   collapse_open(state: number, named: unknown, limits: unknown, held: unknown): unknown;
   collapse_op(importHandle: number, choice: Uint32Array): unknown;
   import_edit_folded_figure(scene: unknown, target: unknown, limits: unknown): unknown;
@@ -123,6 +133,15 @@ function isFiniteNumber(value: unknown): value is number {
 function requireSide(name: string, side: unknown): FoldPaperSide | undefined {
   if (side === undefined || side === 'front' || side === 'back') return side;
   throw invalidInput(`${name} must be 'front' or 'back', got ${String(side)}`);
+}
+
+/** A step's completion, field by field, so nothing the engine would refuse as unknown rides along. */
+function completionOf(completion: FoldCompletionChoice): FoldCompletionChoice {
+  requireObject('completion', completion);
+  return {
+    faces: requireList('completion.faces', completion.faces),
+    orders: requireList('completion.orders', completion.orders),
+  };
 }
 
 /** A sheet point as the engine takes one, or none: two finite numbers, or undefined for null and undefined alike. */
@@ -234,6 +253,30 @@ export interface FoldEngineIoCalls {
     digest: string,
     relations: Uint32Array
   ): FoldEngineOutcome<FoldAdjustOrderFingerprinted>;
+  /**
+   * Add constraints… (`implementation-plans/fold-order-constraints.md`):
+   * open the Layer order dialog on the held state a previewed fold lands,
+   * `completion` its step's choice — Adjust order's opening of the state,
+   * and `fixed`, the relations the fold has decided, for the dialog to hold.
+   * Refused as `import_layer_unavailable` when the dialog cannot work on it,
+   * `placed_parent` for a 3D state. Nothing is held.
+   */
+  foldOrderOpening(
+    state: number,
+    completion: FoldCompletionChoice
+  ): FoldEngineOutcome<FoldOrderOpening>;
+  /**
+   * Add constraints…: the completion the dialog's Apply chose for that
+   * step, `relations` `[upper, lower, …]` over the faces of the opening
+   * whose source has `digest`. Lands nothing: the tool commits the
+   * previewed op with it.
+   */
+  foldOrderPick(
+    state: number,
+    completion: FoldCompletionChoice,
+    digest: string,
+    relations: Uint32Array
+  ): FoldEngineOutcome<FoldOrderPicked>;
   /**
    * Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
    * `implementation-plans/fold-collapse-new-creases.md`): the held state's
@@ -385,6 +428,26 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
             fingerprint: foldStateFingerprint({ keys: engine.canonical_keys(landed.state) }),
           }
         : landed;
+    },
+
+    foldOrderOpening(state, completion) {
+      return engine.fold_order_opening(
+        requireHandle('state', state),
+        completionOf(completion)
+      ) as FoldEngineOutcome<FoldOrderOpening>;
+    },
+
+    foldOrderPick(state, completion, digest, relations) {
+      if (typeof digest !== 'string') throw invalidInput('digest must be a string');
+      if (Object.prototype.toString.call(relations) !== '[object Uint32Array]') {
+        throw invalidInput('relations must be a Uint32Array');
+      }
+      return engine.fold_order_pick(
+        requireHandle('state', state),
+        completionOf(completion),
+        digest,
+        relations
+      ) as FoldEngineOutcome<FoldOrderPicked>;
     },
 
     collapseOpen(state, named, within, held) {

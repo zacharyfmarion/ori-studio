@@ -61,6 +61,7 @@ import type { WasmErrorEnvelope } from '../engine/types';
 import type { FoldStateFingerprint } from '../fold/document/foldDigest';
 import type {
   FoldChoices,
+  FoldCompletionChoice,
   FoldModelLine,
   FoldOp,
   FoldPaper,
@@ -134,6 +135,8 @@ import type { FoldCollapseNamed } from '../fold/document/foldSequenceDocument';
 import type {
   FoldAdjustOrderFingerprinted,
   FoldAdjustOrderOpening,
+  FoldOrderOpening,
+  FoldOrderPicked,
   FoldCollapseOpened,
   FoldCollapseStep,
   FoldExported,
@@ -636,6 +639,24 @@ const api = {
     relations: Uint32Array
   ): Promise<FoldEngineOutcome<FoldAdjustOrderFingerprinted>> {
     return changing((calls) => calls.adjustOrderPick(state, digest, relations));
+  },
+
+  /** Add constraints…: the Layer order dialog's opening on the held state a previewed fold lands, with what it holds. */
+  async foldOrderOpening(
+    state: number,
+    completion: FoldCompletionChoice
+  ): Promise<FoldEngineOutcome<FoldOrderOpening>> {
+    return call((calls) => calls.foldOrderOpening(state, completion));
+  },
+
+  /** Add constraints…: the completion the dialog's Apply chose for the previewed fold. Lands nothing. */
+  async foldOrderPick(
+    state: number,
+    completion: FoldCompletionChoice,
+    digest: string,
+    relations: Uint32Array
+  ): Promise<FoldEngineOutcome<FoldOrderPicked>> {
+    return call((calls) => calls.foldOrderPick(state, completion, digest, relations));
   },
 
   /**
