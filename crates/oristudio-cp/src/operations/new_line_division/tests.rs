@@ -12,8 +12,13 @@ use std::collections::BTreeSet;
 use std::f64::consts::FRAC_PI_2;
 
 use super::{
-    CellGrid, DivisionCounts, GridShape, IntegerBox, MAX_CELLS, Tuning, divide_intersections_fast,
-    divide_new_lines, divide_new_lines_with, remove_lines,
+    CellGrid, DivisionCounts, EntryLimits, GridShape, IntegerBox, MAX_CELLS, Tuning,
+    divide_intersections_fast, divide_new_lines, divide_new_lines_with, remove_lines,
+};
+
+const UNLIMITED: EntryLimits = EntryLimits {
+    per_line: usize::MAX,
+    total: usize::MAX,
 };
 use crate::geometry::{Intersection, LineColor, LineSegment, Point};
 use crate::model::CreasePatternModel;
@@ -109,15 +114,24 @@ fn ensure_flags_len(flags: &mut Vec<u8>, len: usize) {
 }
 
 /// Every tuning the tests run: the default, and the extremes that force each
-/// path (no margin, one cell, many cells, always or never falling back).
-const TUNINGS: [(&str, Tuning); 6] = [
+/// path (no margin, one cell, many cells, always or never falling back, a grid
+/// built at once, part-way through or never).
+const TUNINGS: [(&str, Tuning); 9] = [
     ("default", Tuning::DEFAULT),
+    (
+        "default, built at once",
+        Tuning {
+            build_cost: 0.0,
+            ..Tuning::DEFAULT
+        },
+    ),
     (
         "no margin, never falls back",
         Tuning {
             margin: 0,
             cells_per_line: 1.0,
             max_candidate_share: f64::INFINITY,
+            build_cost: 0.0,
         },
     ),
     (
@@ -126,6 +140,7 @@ const TUNINGS: [(&str, Tuning); 6] = [
             margin: 2,
             cells_per_line: 0.0,
             max_candidate_share: f64::INFINITY,
+            build_cost: 0.0,
         },
     ),
     (
@@ -134,6 +149,7 @@ const TUNINGS: [(&str, Tuning); 6] = [
             margin: 1,
             cells_per_line: 16.0,
             max_candidate_share: f64::INFINITY,
+            build_cost: 0.0,
         },
     ),
     (
@@ -142,6 +158,7 @@ const TUNINGS: [(&str, Tuning); 6] = [
             margin: 2,
             cells_per_line: 1.0,
             max_candidate_share: 0.0,
+            build_cost: 0.0,
         },
     ),
     (
@@ -150,9 +167,30 @@ const TUNINGS: [(&str, Tuning); 6] = [
             margin: 0,
             cells_per_line: 4.0,
             max_candidate_share: 0.02,
+            build_cost: 0.0,
+        },
+    ),
+    (
+        "built part-way through",
+        Tuning {
+            margin: 1,
+            cells_per_line: 2.0,
+            max_candidate_share: f64::INFINITY,
+            build_cost: 12.0,
+        },
+    ),
+    (
+        "never built",
+        Tuning {
+            build_cost: f64::INFINITY,
+            ..Tuning::DEFAULT
         },
     ),
 ];
+
+/// [`TUNINGS`]' default with its grid built at once, for tests that check what
+/// the grid does with a pattern.
+const BUILT_AT_ONCE: usize = 1;
 
 /// `divide_pair`, noting each pair it is handed whose boxes meet.
 fn noting_pairs<'a, P>(
@@ -245,6 +283,7 @@ fn add_counts(total: &mut DivisionCounts, more: DivisionCounts) {
     total.widened_searches += more.widened_searches;
     total.full_scans_after_widening += more.full_scans_after_widening;
     total.grids_given_up += more.grids_given_up;
+    total.grids_built_late += more.grids_built_late;
     total.pairs += more.pairs;
 }
 
@@ -454,9 +493,11 @@ fn generated_patterns_divide_as_the_full_scan_does() {
     assert!(sum(|c| c.full_scans) > 0, "{totals:?}");
     assert!(sum(|c| c.widened_searches) > 0, "{totals:?}");
     assert!(sum(|c| c.full_scans_after_widening) > 0, "{totals:?}");
+    assert!(sum(|c| c.grids_built_late) > 20, "{totals:?}");
     for (counts, (name, _)) in totals.iter().zip(TUNINGS) {
         assert!(
-            counts.scans > counts.full_scans || name == "always falls back",
+            counts.scans > counts.full_scans
+                || ["always falls back", "never built"].contains(&name),
             "{name}: {counts:?}"
         );
     }
@@ -595,6 +636,7 @@ fn a_hostile_pair_function_is_handed_the_pairs_the_full_scan_hands_it() {
     assert!(sum(|c| c.widened_searches) > 100, "{totals:?}");
     assert!(sum(|c| c.full_scans_after_widening) > 10, "{totals:?}");
     assert!(sum(|c| c.full_scans) > 100, "{totals:?}");
+    assert!(sum(|c| c.grids_built_late) > 10, "{totals:?}");
 }
 
 /// Copies the way the editor makes them, on a pattern big enough for the grid
@@ -630,7 +672,9 @@ fn copies_onto_a_dense_pattern_take_the_grid() {
 }
 
 /// Long lines that never split each other (parallel diagonals) fill every
-/// cell they cross; a grid of them is refused, and every scan is full.
+/// cell they cross; a grid of them is refused, and every scan is full. Two new
+/// lines at opposite corners are not worth a grid over the whole pattern
+/// anyway: by default none is built.
 #[test]
 fn a_grid_of_long_lines_is_refused() {
     let mut model = CreasePatternModel::default();
@@ -662,8 +706,16 @@ fn a_grid_of_long_lines_is_refused() {
         original_end,
         divide_intersections_fast,
     );
-    assert_eq!(counts[0].grids_given_up, 1, "{:?}", counts[0]);
-    assert_eq!(counts[0].full_scans, counts[0].scans, "{:?}", counts[0]);
+    let at_once = counts[BUILT_AT_ONCE];
+    assert_eq!(at_once.grids_given_up, 1, "{at_once:?}");
+    assert_eq!(at_once.full_scans, at_once.scans, "{at_once:?}");
+    let default = counts[0];
+    assert_eq!(
+        default.grids_given_up + default.grids_built_late,
+        0,
+        "{default:?}"
+    );
+    assert_eq!(default.full_scans, default.scans, "{default:?}");
 }
 
 /// A pair function whose every division leaves a long existing piece across
@@ -700,8 +752,9 @@ fn a_grid_filled_by_long_pieces_is_dropped() {
         )
     }));
     let counts = check_case("long pieces", &model, original_end, long_pieces_pair);
-    assert_eq!(counts[0].grids_given_up, 1, "{:?}", counts[0]);
-    assert!(counts[0].full_scans > 0, "{:?}", counts[0]);
+    let at_once = counts[BUILT_AT_ONCE];
+    assert_eq!(at_once.grids_given_up, 1, "{at_once:?}");
+    assert!(at_once.full_scans > 0, "{at_once:?}");
 }
 
 fn fixture(name: &str) -> CreasePatternModel {
@@ -897,17 +950,15 @@ fn boxes_that_touch_at_a_corner_or_an_edge_are_visited() {
 }
 
 #[test]
-fn the_grid_finds_every_registered_box_an_area_meets() {
+fn the_grid_finds_every_box_an_area_meets() {
     let mut rng = Rng(11);
     for _ in 0..200 {
         let span = rng.pick(&[4i64, 30, 500, 1 << 31]);
         let corner = |rng: &mut Rng| -(span / 2) + rng.below(span as usize) as i64;
         let area = |rng: &mut Rng| {
             let (x0, y0) = (corner(rng), corner(rng));
-            let (w, h) = (
-                rng.below(1 + span as usize / 3) as i64,
-                rng.below(1 + span as usize / 3) as i64,
-            );
+            let w = rng.below(1 + span as usize / 3) as i64;
+            let h = rng.below(1 + span as usize / 3) as i64;
             IntegerBox {
                 min_x: x0,
                 min_y: y0,
@@ -916,10 +967,20 @@ fn the_grid_finds_every_registered_box_an_area_meets() {
             }
         };
         let region = area(&mut rng);
-        let mut grid = CellGrid::new(region, rng.pick(&[1.0, 7.0, 64.0, 5_000.0]));
         let boxes: Vec<IntegerBox> = (0..60).map(|_| area(&mut rng)).collect();
-        for (line, b) in boxes.iter().enumerate() {
-            grid.insert(line as u32, *b);
+        // Half built in, half registered afterwards, as a division does.
+        let members: Vec<u32> = (0..30).collect();
+        let target = rng.pick(&[1.0, 7.0, 64.0, 5_000.0]);
+        let area_of = |line: u32| boxes[line as usize];
+        let Some(mut grid) = CellGrid::build(region, target, &members, area_of, UNLIMITED) else {
+            panic!("an unlimited budget refused a grid");
+        };
+        for (line, b) in (30u32..).zip(&boxes[30..]) {
+            let span = grid.layout.span(*b);
+            assert!(
+                grid.register(line, span),
+                "an unlimited budget refused a line"
+            );
         }
         for _ in 0..40 {
             let query = area(&mut rng);

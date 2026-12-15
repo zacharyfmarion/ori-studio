@@ -36,11 +36,22 @@
 //! which the overlap tests accept within a tolerance, so the end can land just
 //! across an integer.
 //!
+//! # When there is a grid
+//!
 //! The full scan, which is exact by definition, stands in wherever the grid
 //! would not pay: for a box the grid does not cover, for a search that would
 //! return so many lines that scanning them all is cheaper, and for a pattern
 //! whose lines are so long beside the cells that the grid would hold many
 //! copies of each.
+//!
+//! Building a grid costs about as much as a full scan visiting a few lines,
+//! for each line the grid holds. A few new lines far apart would have it hold
+//! most of the pattern to spare a few full scans, so a division whose new
+//! lines' own full scans cost less than the grid starts without one, and
+//! builds it once its full scans have cost as much (the pieces of a line
+//! crossing many others are scanned too). A grid built part-way through holds
+//! every line then existing whose box meets its region, which is what the
+//! three rules above keep true from then on.
 
 use std::collections::BTreeSet;
 
@@ -88,6 +99,10 @@ pub(crate) struct Tuning {
     /// A search that finds more lines than this share of the lines it stands in
     /// for scans them all instead: sorting that many costs more than the scan.
     pub(crate) max_candidate_share: f64,
+    /// About how many lines a full scan visits in the time the grid takes to
+    /// take in one line. A division waits to build its grid until full scans
+    /// would cost more than building it.
+    pub(crate) build_cost: f64,
 }
 
 impl Tuning {
@@ -95,6 +110,7 @@ impl Tuning {
         margin: 2,
         cells_per_line: 1.0,
         max_candidate_share: 0.125,
+        build_cost: 8.0,
     };
 }
 
@@ -111,6 +127,8 @@ pub(crate) struct DivisionCounts {
     pub(crate) full_scans_after_widening: usize,
     /// Grids refused or dropped for holding too many entries.
     pub(crate) grids_given_up: usize,
+    /// Grids built part-way through, once full scans had cost as much.
+    pub(crate) grids_built_late: usize,
     /// Pairs handed to the pair function.
     pub(crate) pairs: usize,
 }
@@ -250,9 +268,14 @@ struct Division<F> {
     flags: Vec<u8>,
     /// Lines a new line duplicates exactly, removed once the scan is done.
     swallowed: BTreeSet<usize>,
-    /// `None` when there is nothing to index, or a line number no longer fits
-    /// the grid: every scan is then a full scan.
+    /// `None` when there is nothing to index, before a deferred grid is due,
+    /// or once a line number no longer fits the grid or the grid is full:
+    /// every scan is then a full scan.
     grid: Option<CellGrid>,
+    deferred: Option<DeferredGrid>,
+    /// Lines the full scans have visited so far.
+    full_scan_visits: usize,
+    cells_per_line: f64,
     max_candidate_share: f64,
     /// The scan in progress's lines still to visit, ascending.
     pending: Vec<u32>,
@@ -275,23 +298,69 @@ where
         if added_end > original_end {
             flags[original_end..added_end].fill(NEW);
         }
-        let mut counts = DivisionCounts::default();
-        let grid = match CellGrid::for_division(lines, original_end, added_end, tuning) {
-            Ok(grid) => Some(grid),
-            Err(NoGrid::NothingToIndex) => None,
-            Err(NoGrid::TooManyEntries) => {
-                counts.grids_given_up += 1;
-                None
-            }
-        };
-        Self {
+        let mut division = Self {
             divide_pair,
             flags,
             swallowed: BTreeSet::new(),
-            grid,
+            grid: None,
+            deferred: None,
+            full_scan_visits: 0,
+            cells_per_line: tuning.cells_per_line,
             max_candidate_share: tuning.max_candidate_share,
             pending: Vec::new(),
-            counts,
+            counts: DivisionCounts::default(),
+        };
+        let Some(region) = grid_region(lines, original_end, added_end, tuning.margin) else {
+            return division;
+        };
+        let members = lines_meeting(lines[..original_end].iter().map(Some), region);
+        // Each new line's full scan visits at least every line before it.
+        let scans_cost = (added_end - original_end) as f64 * added_end as f64;
+        let build_cost = members.len().max(MIN_CELLS) as f64 * tuning.build_cost;
+        if build_cost <= scans_cost {
+            division.build_grid(lines, region, &members);
+        } else {
+            division.deferred = Some(DeferredGrid {
+                region,
+                // A saturating cast: an infinite cost never builds.
+                build_after: build_cost as usize,
+            });
+        }
+        division
+    }
+
+    /// Index `members` in a grid over `region`, unless they fill too many
+    /// cells. Returns whether it did.
+    fn build_grid(&mut self, lines: &[LineSegment], region: IntegerBox, members: &[u32]) -> bool {
+        let target_cells = members.len().max(MIN_CELLS) as f64 * self.cells_per_line;
+        let area_of = |line: u32| IntegerBox::of(&lines[line as usize]);
+        self.grid = CellGrid::build(region, target_cells, members, area_of, EntryLimits::DEFAULT);
+        if self.grid.is_none() {
+            self.counts.grids_given_up += 1;
+        }
+        self.grid.is_some()
+    }
+
+    /// Build a deferred grid if the full scans have cost as much as building
+    /// it, over the lines as they stand.
+    fn build_grid_if_due(&mut self, lines: &[LineSegment]) {
+        let due = self
+            .deferred
+            .as_ref()
+            .is_some_and(|deferred| self.full_scan_visits >= deferred.build_after);
+        let Some(deferred) = self.deferred.take_if(|_| due) else {
+            return;
+        };
+        if u32::try_from(lines.len()).is_err() {
+            return;
+        }
+        let existing = lines
+            .iter()
+            .zip(&self.flags)
+            .map(|(segment, &flag)| (flag == EXISTING).then_some(segment));
+        let members = lines_meeting(existing, deferred.region);
+        if self.build_grid(lines, deferred.region, &members) {
+            self.counts.grids_built_late += 1;
         }
     }
 
@@ -299,8 +368,10 @@ where
     /// line count whose box can meet `i`'s, in ascending order.
     fn scan(&mut self, model: &mut CreasePatternModel, i: usize) {
         self.counts.scans += 1;
+        self.build_grid_if_due(&model.line_segments);
         let end = model.line_segments.len();
-        let mut searched = IntegerBox::of(&model.line_segments[i]);
+        let mut i_box = IntegerBox::of(&model.line_segments[i]);
+        let mut searched = i_box;
         let mut pending = std::mem::take(&mut self.pending);
 
         if self.search(searched, 0, end, &mut pending) {
@@ -308,16 +379,16 @@ where
             while let Some(&j) = pending.get(next) {
                 next += 1;
                 let j = j as usize;
-                if !self.visit(model, i, j) {
+                if !self.visit(model, i, i_box, j) {
                     continue;
                 }
-                let now = IntegerBox::of(&model.line_segments[i]);
-                if searched.contains(now) {
+                i_box = IntegerBox::of(&model.line_segments[i]);
+                if searched.contains(i_box) {
                     continue;
                 }
                 // Lines that miss the old box but meet the new one are still
                 // ahead of `j` in the full scan's order: find them first.
-                searched = searched.union(now);
+                searched = searched.union(i_box);
                 self.counts.widened_searches += 1;
                 if !self.search(searched, j + 1, end, &mut pending) {
                     self.counts.full_scans_after_widening += 1;
@@ -343,8 +414,14 @@ where
         from: usize,
         to: usize,
     ) {
+        self.full_scan_visits = self
+            .full_scan_visits
+            .saturating_add(to.saturating_sub(from));
+        let mut i_box = IntegerBox::of(&model.line_segments[i]);
         for j in from..to {
-            self.visit(model, i, j);
+            if self.visit(model, i, i_box, j) {
+                i_box = IntegerBox::of(&model.line_segments[i]);
+            }
         }
     }
 
@@ -355,7 +432,7 @@ where
         let Some(grid) = &self.grid else {
             return false;
         };
-        if !grid.region.contains(area) {
+        if !grid.layout.region.contains(area) {
             return false;
         }
         if from >= to {
@@ -373,13 +450,20 @@ where
 
     /// Hand `(i, j)` to the pair function if the full scan would, and keep the
     /// grid true to whatever the division changed. Returns whether it did.
-    fn visit(&mut self, model: &mut CreasePatternModel, i: usize, j: usize) -> bool {
+    /// `i_box` is `i`'s box as it stands: only the pair function changes it.
+    fn visit(
+        &mut self,
+        model: &mut CreasePatternModel,
+        i: usize,
+        i_box: IntegerBox,
+        j: usize,
+    ) -> bool {
         if self.flags[j] != EXISTING || i == j {
             return false;
         }
         let j_before = IntegerBox::of(&model.line_segments[j]);
         // The pair function's own first test, without the call.
-        if !IntegerBox::of(&model.line_segments[i]).meets(j_before) {
+        if !i_box.meets(j_before) {
             return false;
         }
 
@@ -438,7 +522,7 @@ where
         let Some(grid) = &mut self.grid else {
             return;
         };
-        if !area.meets(grid.region) {
+        if !area.meets(grid.layout.region) {
             return;
         }
         let Ok(line) = u32::try_from(line) else {
@@ -446,9 +530,8 @@ where
             self.grid = None;
             return;
         };
-        if grid.has_room_for(area) {
-            grid.insert(line, area);
-        } else {
+        let span = grid.layout.span(area);
+        if !grid.register(line, span) {
             // Long pieces filling the cells: from here on every scan is full.
             self.grid = None;
             self.counts.grids_given_up += 1;
@@ -456,160 +539,239 @@ where
     }
 }
 
-/// Why a division has no grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NoGrid {
-    /// No new lines, or more lines than a `u32` numbers.
-    NothingToIndex,
-    /// The existing lines would fill more cells than the grid keeps.
-    TooManyEntries,
+/// A grid a division has not built yet: due once its full scans have visited
+/// `build_after` lines.
+struct DeferredGrid {
+    region: IntegerBox,
+    build_after: usize,
+}
+
+/// The region a division's grid covers: the new lines' boxes, widened by the
+/// margin. `None` when there are no new lines, or more lines than a `u32`
+/// numbers.
+fn grid_region(
+    lines: &[LineSegment],
+    original_end: usize,
+    added_end: usize,
+    margin: i64,
+) -> Option<IntegerBox> {
+    if added_end <= original_end || u32::try_from(lines.len()).is_err() {
+        return None;
+    }
+    lines[original_end..added_end]
+        .iter()
+        .map(IntegerBox::of)
+        .reduce(IntegerBox::union)
+        .map(|region| region.widened(margin.max(0)))
+}
+
+/// The numbers of the lines whose box meets `region`. `lines` starts at line
+/// 0, with `None` for a line to leave out; the caller has checked that a `u32`
+/// numbers them all.
+fn lines_meeting<'a>(
+    lines: impl Iterator<Item = Option<&'a LineSegment>>,
+    region: IntegerBox,
+) -> Vec<u32> {
+    lines
+        .enumerate()
+        .filter_map(|(line, segment)| {
+            IntegerBox::of(segment?)
+                .meets(region)
+                .then_some(line as u32)
+        })
+        .collect()
 }
 
 /// Existing lines bucketed by the cells of a uniform grid their boxes touch.
 ///
-/// Cell coordinates are clamped into the grid, so a box reaching past the
-/// region still lands in the border cells, and two boxes that share an integer
-/// point always share a cell.
+/// The lines the grid is built with sit packed in one array, cell after cell,
+/// so a grid over a whole large pattern costs a few passes and a few arrays,
+/// not an allocation per cell. Lines registered once the division is under way
+/// (pieces, grown lines) go in a list per cell.
 struct CellGrid {
-    region: IntegerBox,
-    cell_width: i64,
-    cell_height: i64,
-    columns: i64,
-    rows: i64,
-    cells: Vec<Vec<u32>>,
+    layout: CellLayout,
+    limits: EntryLimits,
+    /// Cell `c` was built with `built[starts[c]..starts[c + 1]]`.
+    starts: Vec<u32>,
+    built: Vec<u32>,
+    /// Lines registered since the grid was built. Cell `c`'s are a list
+    /// through `registered` from `registered[heads[c] - 1]`, newest first, a
+    /// `next` of 0 ending it. The heads are allocated zeroed (no lists) at the
+    /// first registration, and a page of them costs nothing until written.
+    heads: Vec<u32>,
+    registered: Vec<Registered>,
     /// Line numbers across all cells, and the lines put in to make them.
     entries: usize,
     lines: usize,
 }
 
 impl CellGrid {
-    /// A grid over the new lines' boxes (widened by the margin), holding every
-    /// existing line whose box meets them.
-    fn for_division(
-        lines: &[LineSegment],
-        original_end: usize,
-        added_end: usize,
-        tuning: Tuning,
-    ) -> Result<Self, NoGrid> {
-        if added_end <= original_end || u32::try_from(lines.len()).is_err() {
-            return Err(NoGrid::NothingToIndex);
-        }
-        let region = lines[original_end..added_end]
-            .iter()
-            .map(IntegerBox::of)
-            .reduce(IntegerBox::union)
-            .ok_or(NoGrid::NothingToIndex)?
-            .widened(tuning.margin.max(0));
-        let existing: Vec<(u32, IntegerBox)> = lines[..original_end]
-            .iter()
-            .enumerate()
-            .filter_map(|(line, segment)| {
-                let area = IntegerBox::of(segment);
-                // `lines.len()` fits a `u32`, checked above.
-                area.meets(region).then_some((line as u32, area))
-            })
-            .collect();
-
-        let target_cells = existing.len().max(MIN_CELLS) as f64 * tuning.cells_per_line;
-        let mut grid = Self::empty(region, target_cells);
-        // Count before allocating, so a refused grid costs one pass.
-        let budget = entry_budget(existing.len());
-        let mut entries = 0;
-        for &(_, area) in &existing {
-            entries += grid.cells_touched(area);
-            if entries > budget {
-                return Err(NoGrid::TooManyEntries);
-            }
-        }
-        grid.cells = vec![Vec::new(); (grid.columns * grid.rows) as usize];
-        for (line, area) in existing {
-            grid.insert(line, area);
-        }
-        Ok(grid)
-    }
-
-    /// A grid of about `target_cells` cells over `region`, its cells not yet
-    /// allocated.
-    fn empty(region: IntegerBox, target_cells: f64) -> Self {
-        let shape = GridShape::over(region, target_cells);
-        Self {
+    /// A grid of about `target_cells` cells over `region` holding `members`,
+    /// ascending, each under `area_of` it. `None` if they would fill more
+    /// entries than `limits` allow.
+    fn build(
+        region: IntegerBox,
+        target_cells: f64,
+        members: &[u32],
+        area_of: impl Fn(u32) -> IntegerBox,
+        limits: EntryLimits,
+    ) -> Option<Self> {
+        let layout = CellLayout {
             region,
-            cell_width: shape.cell_width,
-            cell_height: shape.cell_height,
-            columns: shape.columns,
-            rows: shape.rows,
-            cells: Vec::new(),
-            entries: 0,
-            lines: 0,
-        }
-    }
-
-    #[cfg(test)]
-    fn new(region: IntegerBox, target_cells: f64) -> Self {
-        let mut grid = Self::empty(region, target_cells);
-        grid.cells = vec![Vec::new(); (grid.columns * grid.rows) as usize];
-        grid
-    }
-
-    /// How many cells `area` touches.
-    fn cells_touched(&self, area: IntegerBox) -> usize {
-        let (first_column, last_column, first_row, last_row) = self.span(area);
-        ((last_column - first_column + 1) * (last_row - first_row + 1)) as usize
-    }
-
-    /// Whether one more line, under `area`, keeps the grid within its budget.
-    fn has_room_for(&self, area: IntegerBox) -> bool {
-        self.entries + self.cells_touched(area) <= entry_budget(self.lines + 1)
-    }
-
-    /// The columns and rows of the cells `area` touches, clamped into the grid.
-    fn span(&self, area: IntegerBox) -> (i64, i64, i64, i64) {
-        let column = |x: i64| {
-            (x - self.region.min_x)
-                .div_euclid(self.cell_width)
-                .clamp(0, self.columns - 1)
+            shape: GridShape::over(region, target_cells),
         };
-        let row = |y: i64| {
-            (y - self.region.min_y)
-                .div_euclid(self.cell_height)
-                .clamp(0, self.rows - 1)
-        };
-        (
-            column(area.min_x),
-            column(area.max_x),
-            row(area.min_y),
-            row(area.max_y),
-        )
-    }
-
-    fn insert(&mut self, line: u32, area: IntegerBox) {
-        let (first_column, last_column, first_row, last_row) = self.span(area);
-        for row in first_row..=last_row {
-            for column in first_column..=last_column {
-                self.cells[(row * self.columns + column) as usize].push(line);
+        // Count each cell's lines, and give up before filling anything if
+        // they come to more than the budget.
+        let budget = limits.budget(members.len());
+        let cells = layout.cell_count();
+        let mut starts = vec![0u32; cells + 1];
+        let mut entries = 0;
+        for &line in members {
+            let span = layout.span(area_of(line));
+            entries += span.len();
+            if entries > budget {
+                return None;
+            }
+            for cell in layout.cells(span) {
+                starts[cell + 1] += 1;
             }
         }
-        self.entries += self.cells_touched(area);
+        for cell in 0..cells {
+            starts[cell + 1] += starts[cell];
+        }
+        let mut next = starts.clone();
+        let mut built = vec![0u32; entries];
+        for &line in members {
+            for cell in layout.cells(layout.span(area_of(line))) {
+                built[next[cell] as usize] = line;
+                next[cell] += 1;
+            }
+        }
+        Some(Self {
+            layout,
+            limits,
+            starts,
+            built,
+            heads: Vec::new(),
+            registered: Vec::new(),
+            entries,
+            lines: members.len(),
+        })
+    }
+
+    /// Register `line` in the cells of `span` once the division is under way,
+    /// unless that would take the grid past its budget. Returns whether it did.
+    fn register(&mut self, line: u32, span: CellSpan) -> bool {
+        if self.entries + span.len() > self.limits.budget(self.lines + 1) {
+            return false;
+        }
+        if self.heads.is_empty() {
+            self.heads = vec![0; self.layout.cell_count()];
+        }
+        for cell in self.layout.cells(span) {
+            self.registered.push(Registered {
+                line,
+                next: self.heads[cell],
+            });
+            // At most `entries` lines are registered, which the budget keeps
+            // within a `u32`.
+            self.heads[cell] = self.registered.len() as u32;
+        }
+        self.entries += span.len();
         self.lines += 1;
+        true
     }
 
     /// Every line in a cell `area` touches, once each, ascending. `false`, with
     /// `found` incomplete, once more than `limit` entries have been read.
     fn collect(&self, area: IntegerBox, limit: usize, found: &mut Vec<u32>) -> bool {
         found.clear();
-        let (first_column, last_column, first_row, last_row) = self.span(area);
-        for row in first_row..=last_row {
-            for column in first_column..=last_column {
-                let cell = &self.cells[(row * self.columns + column) as usize];
-                if found.len() + cell.len() > limit {
+        for cell in self.layout.cells(self.layout.span(area)) {
+            let built = &self.built[self.starts[cell] as usize..self.starts[cell + 1] as usize];
+            if found.len() + built.len() > limit {
+                return false;
+            }
+            found.extend_from_slice(built);
+            let mut next = self.heads.get(cell).copied().unwrap_or(0);
+            while next != 0 {
+                if found.len() >= limit {
                     return false;
                 }
-                found.extend_from_slice(cell);
+                let entry = self.registered[next as usize - 1];
+                found.push(entry.line);
+                next = entry.next;
             }
         }
         found.sort_unstable();
         found.dedup();
         true
+    }
+}
+
+/// A line registered in a cell after the grid was built, and the 1-based place
+/// in [`CellGrid::registered`] of the one registered in that cell before it.
+#[derive(Debug, Clone, Copy)]
+struct Registered {
+    line: u32,
+    next: u32,
+}
+
+/// Which cells of a grid a box touches. Cell coordinates are clamped into the
+/// grid, so a box reaching past the region still lands in the border cells,
+/// and two boxes that share an integer point always share a cell.
+#[derive(Debug, Clone, Copy)]
+struct CellLayout {
+    region: IntegerBox,
+    shape: GridShape,
+}
+
+impl CellLayout {
+    fn cell_count(&self) -> usize {
+        (self.shape.columns * self.shape.rows) as usize
+    }
+
+    /// The cells `area` touches.
+    fn span(&self, area: IntegerBox) -> CellSpan {
+        let column = |x: i64| {
+            (x - self.region.min_x)
+                .div_euclid(self.shape.cell_width)
+                .clamp(0, self.shape.columns - 1)
+        };
+        let row = |y: i64| {
+            (y - self.region.min_y)
+                .div_euclid(self.shape.cell_height)
+                .clamp(0, self.shape.rows - 1)
+        };
+        CellSpan {
+            first_column: column(area.min_x),
+            last_column: column(area.max_x),
+            first_row: row(area.min_y),
+            last_row: row(area.max_y),
+        }
+    }
+
+    /// The index of every cell in `span`, row by row.
+    fn cells(&self, span: CellSpan) -> impl Iterator<Item = usize> {
+        let columns = self.shape.columns;
+        (span.first_row..=span.last_row).flat_map(move |row| {
+            (span.first_column..=span.last_column)
+                .map(move |column| (row * columns + column) as usize)
+        })
+    }
+}
+
+/// A block of cells: the first and last of its columns and rows.
+#[derive(Debug, Clone, Copy)]
+struct CellSpan {
+    first_column: i64,
+    last_column: i64,
+    first_row: i64,
+    last_row: i64,
+}
+
+impl CellSpan {
+    fn len(self) -> usize {
+        ((self.last_column - self.first_column + 1) * (self.last_row - self.first_row + 1)) as usize
     }
 }
 
@@ -645,12 +807,28 @@ impl GridShape {
     }
 }
 
-/// The most cell entries a grid holding `lines` lines keeps.
-fn entry_budget(lines: usize) -> usize {
-    lines
-        .max(MIN_CELLS)
-        .saturating_mul(MAX_ENTRIES_PER_LINE)
-        .min(MAX_ENTRIES)
+/// How many cell entries a grid may hold.
+#[derive(Debug, Clone, Copy)]
+struct EntryLimits {
+    per_line: usize,
+    total: usize,
+}
+
+impl EntryLimits {
+    const DEFAULT: Self = Self {
+        per_line: MAX_ENTRIES_PER_LINE,
+        total: MAX_ENTRIES,
+    };
+
+    /// The most entries a grid holding `lines` lines keeps. Entries are
+    /// numbered with `u32`s, so never more than that counts.
+    fn budget(self, lines: usize) -> usize {
+        lines
+            .max(MIN_CELLS)
+            .saturating_mul(self.per_line)
+            .min(self.total)
+            .min(u32::MAX as usize)
+    }
 }
 
 /// `a / b` rounded up, for positive `a` and `b`.

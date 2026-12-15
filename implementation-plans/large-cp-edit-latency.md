@@ -227,10 +227,15 @@ test proves it rather than trusting the argument.
   changes is re-registered under the union of its old and new boxes; a new
   line whose own box grows (a coordinate drifting across an integer rounds up:
   193 times in one edit here) is queried again. A new line whose box leaves R,
-  or covers most of the document, takes today's loop. So does a grid that
-  would hold more than 32 cell entries per line (long unsplit lines, such as a
-  field of parallel diagonals, fill every cell they cross), so its size stays
-  bounded.
+  or whose search would return more than an eighth of the lines it stands in
+  for, takes today's loop. So does a grid that would hold more than 32 cell
+  entries per line (long unsplit lines, such as a field of parallel diagonals,
+  fill every cell they cross), so its size stays bounded. And building the grid
+  costs about what today's loop spends visiting eight lines, for each line the
+  grid holds: when the new lines' own scans would cost less (two lines at
+  opposite corners of Hedgehog: ~5 ms to index the whole pattern, under 1 ms to
+  scan it twice), the division starts with today's loop and builds the grid
+  only once its scans have cost as much.
 
   Spiked outside the repo and measured natively. In 28 of 28 Hedgehog
   scenarios the whole `CreasePatternModel` (every field of every line,
