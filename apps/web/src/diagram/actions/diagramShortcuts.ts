@@ -211,6 +211,7 @@ const ANNOTATE_SHORTCUT_IDS: Readonly<Record<DiagramAnnotateShortcutId, true>> =
   'diagram.toolEye': true,
   'diagram.toolOval': true,
   'diagram.toolRectangle': true,
+  'diagram.toolShade': true,
   'diagram.toolRightAngle': true,
   'diagram.toolCallout': true,
   'diagram.toolAngleBisector': true,

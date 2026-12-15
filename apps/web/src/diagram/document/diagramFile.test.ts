@@ -3093,6 +3093,101 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a shade', () => {
+    const shade = (more: Record<string, unknown> = {}) => ({
+      id: 'shade-1',
+      kind: 'shade',
+      from: [0.2, 0.3],
+      to: [0.2, 0.3],
+      points: [
+        [0.2, 0.3],
+        [0.6, 0.25],
+        [0.5, 0.7],
+      ],
+      ...more,
+    });
+
+    it('round-trips its corners, in order, and its colour — Auto when unsaid', () => {
+      const shades = [
+        shade(),
+        shade({ id: 'shade-2', color: '#c0d8ff' }),
+        shade({
+          id: 'shade-3',
+          from: [-0.2, 1.1],
+          to: [-0.2, 1.1],
+          points: [
+            [-0.2, 1.1],
+            [0.123456789, 0.5],
+            [1.2, 0.9],
+            [0.7, 1.15],
+          ],
+        }),
+      ];
+      const read = withAnnotations(shades);
+      expect(read).toEqual(shades);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual(shades);
+      expect(Object.keys(written[0]).sort()).toEqual(['from', 'id', 'kind', 'points', 'to']);
+    });
+
+    it('reads its `to` as its first corner, whatever is written there', () => {
+      expect(withAnnotations([shade({ to: [0.9, 0.1] })])).toEqual([shade()]);
+    });
+
+    it('drops one with fewer than three corners, a corner or a colour that does not read, or a first corner off its `from`', () => {
+      const { points: _none, ...cornerless } = shade({ id: 'shade-8' });
+      const damaged = [
+        shade({
+          points: [
+            [0.2, 0.3],
+            [0.6, 0.25],
+          ],
+        }),
+        shade({ id: 'shade-4', points: [[0.2, 0.3], [0.6], [0.5, 0.7]] }),
+        shade({ id: 'shade-5', points: 'round' }),
+        shade({ id: 'shade-6', from: [0.4, 0.4], to: [0.4, 0.4] }),
+        shade({ id: 'shade-7', color: 7 }),
+        cornerless,
+      ];
+      expect(withAnnotations(damaged)).toEqual([]);
+    });
+
+    it('carries what a newer build might write: more corners than it lays, a corner past its reach, a field it has no name for', () => {
+      const many = Array.from({ length: 65 }, (_, index) => [
+        0.5 + 0.4 * Math.cos((index / 65) * 2 * Math.PI),
+        0.5 + 0.4 * Math.sin((index / 65) * 2 * Math.PI),
+      ]);
+      const newer = [
+        shade({ id: 'shade-9', from: many[0], to: many[0], points: many }),
+        shade({
+          id: 'shade-10',
+          points: [
+            [0.2, 0.3],
+            [9, 0.25],
+            [0.5, 0.7],
+          ],
+        }),
+        shade({ id: 'shade-11', pattern: 'hatched' }),
+        shade({ id: 'shade-12', color: 'grey' }),
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      const written = throughJson(writeDiagram(sampleDiagram()));
+      written.steps[0].annotations = newer;
+      expect(
+        throughJson(writeDiagram(readDiagram(written)!.document)).steps[0].annotations
+      ).toEqual(newer);
+    });
+
+    it('is kept, verbatim and undrawn, by a build that knows none: as any kind it has no name for', () => {
+      const older = shade({ kind: 'spiral-arrow' });
+      expect(withAnnotations([older])).toEqual([{ id: 'shade-1', unknown: older }]);
+    });
+  });
+
   describe('a close-up (15f)', () => {
     const closeUp = (more: Record<string, unknown> = {}) => ({
       id: 'z-1',

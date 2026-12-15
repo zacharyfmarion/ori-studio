@@ -194,7 +194,7 @@ function marksNear(
 }
 
 /**
- * What a mark's points span, its rings' radii round them, an area's outline
+ * What a mark's points span (a shade's corners too), its rings' radii round them, an area's outline
  * — an enlarge area's, an oval's or a rectangle's — a star's or an eye's
  * turned box at its scale (Revision 3) and hung text's words where
  * they hang (17b): near enough to tell one far off a window.
@@ -202,6 +202,8 @@ function marksNear(
 function markExtent(mark: KnownDiagramAnnotation): [number, number, number, number] {
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  // A shade's corners.
+  for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) {
     points.push(node.at);
     if (node.in) points.push(node.in);

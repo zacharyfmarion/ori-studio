@@ -115,6 +115,7 @@ function shapedKind(kind: DiagramAnnotationKind): DiagramShapedArrowKind | null 
     case 'close-up':
     case 'zoom':
     case 'x-ray':
+    case 'shade':
       return null;
   }
 }

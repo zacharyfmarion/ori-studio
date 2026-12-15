@@ -238,6 +238,21 @@ describe('settingsStore', () => {
     localStorage.removeItem(key);
   });
 
+  it('lays a shade in Auto until a colour is picked, remembers it, and reads anything else as Auto', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBeNull();
+    useSettingsStore.getState().setDiagramAnnotateShadeColor('#c0d8ff');
+    expect(localStorage.getItem(key)).toBe('#c0d8ff');
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBe('#c0d8ff');
+    // Auto again forgets the key; a hand-edited one that is no colour is Auto.
+    useSettingsStore.getState().setDiagramAnnotateShadeColor(null);
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, 'grey');
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBeNull();
+    localStorage.removeItem(key);
+  });
+
   it('remembers Solid as the line type (17a)', async () => {
     useSettingsStore.getState().setDiagramAnnotateLineType('solid');
     expect((await freshSettingsStore()).getState().diagramAnnotateLineType).toBe('solid');
