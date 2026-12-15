@@ -13,7 +13,9 @@
  *   value and as wide as the wider, with a divider in each gutter; a row
  *   wider than the band wraps to another. A credit with no value prints
  *   nothing and keeps no room, on the page or the Pages view (Zach,
- *   2026-10-15);
+ *   2026-10-15). Where the art stands under the title, beside them, they
+ *   stand one to a row in the column it leaves (`creditsColumn`), and a label
+ *   or a value wider than that column is set smaller (Zach, 2026-12-15);
  * - the note (the Page pane's Description), plain text wrapped to the column,
  *   its spaces kept as typed — an indent, a run of spaces, a blank line —
  *   as a text editor's pre-wrap keeps them (Zach, 2026-10-15), cut with "…"
@@ -129,7 +131,10 @@ export function emptyTitleBlockLook(): TitleBlockLook {
   return { subtitle: '', credits: [], note: '', sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS, art: true };
 }
 
-/** One credit as set: its label over its value, from `x`, `w` wide; its row's top is its tallest label's top. */
+/**
+ * One credit as set: its label over its value, from `x`, `w` wide; its row's top is its tallest label's top. Its
+ * sizes are the credits' ({@link LayoutTitleBlock.credits}), or smaller where it is wider than a stack's column.
+ */
 export interface LayoutCredit {
   label: SetLine;
   value: SetLine;
@@ -138,6 +143,9 @@ export interface LayoutCredit {
   top: number;
   labelBaseline: number;
   valueBaseline: number;
+  labelSizeMm: number;
+  valueSizeMm: number;
+  trackingMm: number;
 }
 
 /** The title block as the first page prints it: where each part goes, and its text set. */
@@ -164,7 +172,10 @@ export interface LayoutTitleBlock {
     x: number;
     baseline: number;
   } | null;
-  /** The credits with a value, row by row, as many as the block has room for; null where none has a value. */
+  /**
+   * The credits with a value, row by row, as many as the block has room for, and their sizes at the column's scale;
+   * null where none has a value.
+   */
   credits: {
     labelSizeMm: number;
     valueSizeMm: number;
@@ -215,7 +226,12 @@ export function titleBlockLookOf(titles: DiagramTitles): TitleBlockLook {
   return titles.block ?? emptyTitleBlockLook();
 }
 
-/** The column set into `geometry` with the layout's setter. */
+/**
+ * The column set into `geometry` with the layout's setter. Where the art stands under the title (`artAt` `under`),
+ * the credits stand one to a row in `creditsColumn`, and the art's room is decided here, beside them: its top on
+ * theirs, as tall as it is wide or as the block's foot leaves it once the note has its first line; the note runs
+ * under the two. The art is drawn in that room once the words are set (`layoutTitleBlock`).
+ */
 export function setTitleBlock(
   geometry: TitleBlockGeometry,
   titles: DiagramTitles,
@@ -223,10 +239,13 @@ export function setTitleBlock(
 ): LayoutTitleBlock {
   const look = titleBlockLookOf(titles);
   const T = TITLE_BLOCK_TYPE;
-  const { column } = geometry;
+  const { column, creditsColumn } = geometry;
+  const stacked = geometry.artAt === 'under';
   const foot = column.y + column.h;
   const subtitle = look.subtitle.trim();
-  const { printed, natural, labelAbove } = creditsAtFullSize(look, setter);
+  const full = creditsAtFullSize(look, setter);
+  const { printed, natural, labelAbove } = full;
+  const stack = creditStack(full, creditsColumn.w);
   const note = noteText(look);
   // The note's first line, at its tallest letter wherever the line breaks: one line of it at least has room.
   const S = STEP_TEXT_SIZE_MM;
@@ -235,16 +254,21 @@ export function setTitleBlock(
       ? 0
       : Math.max(CAP_HEIGHT * S, setter.ink(setter.line(note, S, 400), S).above) + DESCENT * S;
   const rowsAt = (scale: number) =>
-    rowsOf(
-      natural.map((width) => width * scale),
-      T.gutterMm * scale,
-      column.w
-    );
+    stacked
+      ? printed.map((_, at) => [at])
+      : rowsOf(
+          natural.map((width) => width * scale),
+          T.gutterMm * scale,
+          creditsColumn.w
+        );
   const fitsAt = (withNote: boolean) => (scale: number) => {
+    const line = withNote ? noteLine : 0;
+    if (stacked) return stack.columnMm(subtitle !== '', scale, line) <= column.h + 1e-9;
     const rows = rowsAt(scale).map((row) => Math.max(...row.map((at) => labelAbove[at]!)));
-    return scale * columnHeight(subtitle !== '', rows, withNote ? noteLine : 0) <= column.h + 1e-9;
+    return scale * columnHeight(subtitle !== '', rows, line) <= column.h + 1e-9;
   };
   // Where the note's first line cannot have room even at the least scale, the column is scaled as if there were none.
+  // Beside a stack the art is not fitted: it gives way to the words, the note's first line among them, below.
   const scale = largestScale(fitsAt(noteLine > 0 && fitsAt(true)(LEAST_SCALE)));
 
   const set = setSubtitle(subtitle, column, scale, setter);
@@ -257,30 +281,45 @@ export function setTitleBlock(
   };
   const title = setTitle(band, titles.title.trim(), scale, setter);
 
-  const labelSizeMm = T.labelMm * scale;
-  const valueSizeMm = T.valueMm * scale;
-  const trackingMm = labelSizeMm * T.tracking;
   const firstRowTop = band.y + band.h + T.creditsGapMm * scale;
   const columns: LayoutCredit[] = [];
   const dividers: { x: number; y1: number; y2: number }[] = [];
   let top = firstRowTop;
   for (const row of rowsAt(scale)) {
+    // A row of one, in a stack, each line at the scale it fits; the rest at the column's.
+    const labelScale = stacked ? stack.labelScale(row[0]!, scale) : scale;
+    const valueScale = stacked ? stack.valueScale(row[0]!, scale) : scale;
+    const labelSizeMm = T.labelMm * labelScale;
+    const valueSizeMm = T.valueMm * valueScale;
+    const trackingMm = labelSizeMm * T.tracking;
     const lines = row.map((at) => ({
-      label: trackedLine(setter, printed[at]!.label, labelSizeMm, 700, trackingMm, column.w),
-      value: setter.line(printed[at]!.value, valueSizeMm, 400, column.w),
+      label: trackedLine(setter, printed[at]!.label, labelSizeMm, 700, trackingMm, creditsColumn.w),
+      value: setter.line(printed[at]!.value, valueSizeMm, 400, creditsColumn.w),
     }));
     const above = Math.max(
       CAP_HEIGHT * labelSizeMm,
       ...lines.map(({ label }) => setter.ink(label, labelSizeMm).above)
     );
     const labelBaseline = top + above;
-    const valueBaseline = labelBaseline + T.valueDropMm * scale;
+    const valueBaseline =
+      labelBaseline + (stacked ? stack.dropMm(scale, valueScale) : T.valueDropMm * scale);
     // A row the block has no room for is not printed, nor any after it.
     if (valueBaseline + DESCENT * valueSizeMm > foot + 1e-9) break;
-    let x = column.x;
+    let x = creditsColumn.x;
     lines.forEach(({ label, value }, k) => {
-      const w = Math.min(column.w, Math.max(label.widthMm, value.widthMm));
-      columns.push({ label, value, x, w, top, labelBaseline, valueBaseline });
+      const w = Math.min(creditsColumn.w, Math.max(label.widthMm, value.widthMm));
+      columns.push({
+        label,
+        value,
+        x,
+        w,
+        top,
+        labelBaseline,
+        valueBaseline,
+        labelSizeMm,
+        valueSizeMm,
+        trackingMm,
+      });
       if (k < lines.length - 1)
         dividers.push({ x: x + w + (T.gutterMm * scale) / 2, y1: top, y2: valueBaseline });
       x += w + T.gutterMm * scale;
@@ -289,18 +328,42 @@ export function setTitleBlock(
   }
   const lastRow = columns.at(-1);
   const cut = printed.length - columns.length;
-  // The note under the credits; where a credit with a value has no room, none for the note either.
+  // The note under the credits, and under the art beside them; where a credit with a value has no room, none for
+  // the note either.
+  const underCredits = lastRow ? lastRow.valueBaseline + T.noteGapMm * scale : firstRowTop;
+  // Beside a stack, the art's room: its top on the credits', as tall as it is wide or as the block's foot leaves it,
+  // less the note's first line where the credits leave that one room — the art gives way to the words, and a note
+  // that prints no line at all shows no "…" either.
+  const keepsNote = noteLine > 0 && cut === 0 && underCredits + noteLine * scale <= foot + 1e-9;
+  const artFoot = keepsNote ? foot - (T.creditsGapMm + noteLine) * scale : foot;
+  const art = geometry.artRoom;
+  const artRoom = stacked
+    ? { ...art, y: firstRowTop, h: Math.max(0, Math.min(art.w, artFoot - firstRowTop)) }
+    : art;
   const noteTop =
-    cut > 0 ? foot : lastRow ? lastRow.valueBaseline + T.noteGapMm * scale : firstRowTop;
+    cut > 0
+      ? foot
+      : stacked
+        ? Math.max(underCredits, artRoom.y + artRoom.h + T.creditsGapMm * scale)
+        : underCredits;
 
   return {
-    geometry,
+    geometry: stacked ? { ...geometry, artRoom } : geometry,
     scale,
     subtitle: set,
     band,
     title,
     credits:
-      printed.length > 0 ? { labelSizeMm, valueSizeMm, trackingMm, columns, dividers, cut } : null,
+      printed.length > 0
+        ? {
+            labelSizeMm: T.labelMm * scale,
+            valueSizeMm: T.valueMm * scale,
+            trackingMm: T.labelMm * scale * T.tracking,
+            columns,
+            dividers,
+            cut,
+          }
+        : null,
     note: setNote(note, column, noteTop, scale, setter),
   };
 }
@@ -310,7 +373,7 @@ export function wordsFoot(block: Pick<LayoutTitleBlock, 'band' | 'credits' | 'no
   const { band, credits, note } = block;
   const feet = [band.y + band.h];
   const lastRow = credits?.columns.at(-1);
-  if (lastRow && credits) feet.push(lastRow.valueBaseline + DESCENT * credits.valueSizeMm);
+  if (lastRow) feet.push(lastRow.valueBaseline + DESCENT * lastRow.valueSizeMm);
   if (note && note.lines.length > 0)
     feet.push(
       note.firstBaseline + (note.lines.length - 1) * note.leadingMm + DESCENT * note.sizeMm
@@ -319,22 +382,22 @@ export function wordsFoot(block: Pick<LayoutTitleBlock, 'band' | 'credits' | 'no
 }
 
 /**
- * How tall the header's words stand at J1b's sizes, the scale 1, in `column`'s width: the subtitle's row, the
- * band, every row of credits and the whole note, with the rooms between them — what the flow's block grows to where
- * its share is shorter (Zach, 2026-10-15: "actually reflow the content"; `grownTitleBlockMm`). The title never
- * counts: it is set to the band.
+ * How tall the header's words stand at J1b's sizes, the scale 1, in `parts`' column: the subtitle's row, the band,
+ * every row of credits and the whole note, with the rooms between them — what the flow's block grows to where its
+ * share is shorter (Zach, 2026-10-15: "actually reflow the content"; `grownTitleBlockMm`). The title never counts: it
+ * is set to the band. Where the art stands under the title, beside the credits, they stand one to a row and the art
+ * counts too, as large as its room's width: the note runs under the two.
  */
 export function titleBlockTextMm(
-  column: Pick<PageBox, 'w'>,
+  parts: Pick<TitleBlockGeometry, 'column' | 'creditsColumn' | 'artAt' | 'artRoom'>,
   titles: DiagramTitles,
   setter: TextSetter
 ): number {
   const look = titleBlockLookOf(titles);
   const T = TITLE_BLOCK_TYPE;
-  const { natural, labelAbove } = creditsAtFullSize(look, setter);
-  const rows = rowsOf(natural, T.gutterMm, column.w).map((row) =>
-    Math.max(...row.map((at) => labelAbove[at]!))
-  );
+  const { column, creditsColumn } = parts;
+  const full = creditsAtFullSize(look, setter);
+  const { natural, labelAbove } = full;
   // The whole note, as `setNote` sets it: its first line's tallest letter, its baselines a leading apart, the last
   // one's descent.
   const note = noteText(look);
@@ -346,14 +409,86 @@ export function titleBlockTextMm(
   const noteMm = lines[0]
     ? setter.ink(lines[0], S).above + (lines.length - 1) * NOTE_LEADING * S + DESCENT * S
     : 0;
-  return columnHeight(look.subtitle.trim() !== '', rows, noteMm);
+  const subtitle = look.subtitle.trim() !== '';
+  if (parts.artAt !== 'under') {
+    const rows = rowsOf(natural, T.gutterMm, creditsColumn.w).map((row) =>
+      Math.max(...row.map((at) => labelAbove[at]!))
+    );
+    return columnHeight(subtitle, rows, noteMm);
+  }
+  // As `setTitleBlock` stands them: the credits and the art from one top, the note under the lower.
+  const stack = creditStack(full, creditsColumn.w);
+  const top = (subtitle ? T.subtitleRowMm : 0) + T.bandMm + T.creditsGapMm;
+  const credits = natural.length > 0 ? stack.baselineMm(1) : null;
+  const side = parts.artRoom.w;
+  if (noteMm > 0)
+    return (
+      top + Math.max(credits === null ? 0 : credits + T.noteGapMm, side + T.creditsGapMm) + noteMm
+    );
+  return top + Math.max(credits === null ? 0 : credits + stack.descentMm(1), side);
+}
+
+/**
+ * Credits one to a row in a column `width` wide (`creditsColumn`), each label over its value at the column's scale —
+ * or, where one of them is wider than the column, that line at the scale it fits, down to {@link LEAST_SCALE}, past
+ * which it is cut with "…" (Zach, 2026-12-15: "really long credit that should be scaled small"). The labels stay
+ * one size where their values do not fit, and a value set smaller keeps the room under its label that one at the
+ * column's scale has, so that every value hangs from its label alike. `full` is `creditsAtFullSize`'s, at J1b's sizes.
+ */
+function creditStack(
+  full: Pick<ReturnType<typeof creditsAtFullSize>, 'labelWide' | 'valueWide' | 'labelAbove'>,
+  width: number
+) {
+  const T = TITLE_BLOCK_TYPE;
+  const { labelWide, valueWide, labelAbove } = full;
+  const count = labelAbove.length;
+  const fit = (wide: number, scale: number) =>
+    wide > 0 ? Math.min(scale, Math.max(LEAST_SCALE, width / wide)) : scale;
+  const labelScale = (at: number, scale: number) => fit(labelWide[at]!, scale);
+  const valueScale = (at: number, scale: number) => fit(valueWide[at]!, scale);
+  /** A value's baseline under its label's, at `scale`, the value at its own scale `value`. */
+  const dropMm = (scale: number, value: number) =>
+    T.valueDropMm * scale - CAP_HEIGHT * T.valueMm * (scale - value);
+  /** From the first credit's top to the last one's value's baseline, at `scale`. */
+  const baselineMm = (scale: number) =>
+    labelAbove.reduce(
+      (sum, above, at) =>
+        sum +
+        (at > 0 ? T.rowGapMm * scale : 0) +
+        above * labelScale(at, scale) +
+        dropMm(scale, valueScale(at, scale)),
+      0
+    );
+  /** The last value's descent under its baseline, at `scale`. */
+  const descentMm = (scale: number) =>
+    count > 0 ? DESCENT * T.valueMm * valueScale(count - 1, scale) : 0;
+  return {
+    labelScale,
+    valueScale,
+    dropMm,
+    baselineMm,
+    descentMm,
+    /**
+     * How tall the column stands at `scale`: the subtitle's row, the band and the credits, to the last one's foot or,
+     * where `noteLine` is the note's first line's height at the scale 1, to that line's — as `columnHeight` measures a
+     * column of rows.
+     */
+    columnMm(subtitle: boolean, scale: number, noteLine = 0): number {
+      const under =
+        count > 0
+          ? baselineMm(scale) + (noteLine > 0 ? (T.noteGapMm + noteLine) * scale : descentMm(scale))
+          : noteLine * scale;
+      const head = ((subtitle ? T.subtitleRowMm : 0) + T.bandMm) * scale;
+      return head + (under > 0 ? T.creditsGapMm * scale + under : 0);
+    },
+  };
 }
 
 /**
  * The credits with a value, as printed, and each one's column at J1b's sizes, which scale with it: as wide as the
- * wider of its label, tracked, and its value; and how far its label's ink reaches over its baseline — an accented
- * capital's or an ideograph's past a capital's — which sets its row's baseline, where the row is measured and
- * placed alike.
+ * wider of its label, tracked, and its value (`labelWide`, `valueWide`); and how far its label's ink reaches over its
+ * baseline — an accented capital's or an ideograph's past a capital's — which sets its row's baseline, where the row
+ * is measured and placed alike.
  */
 function creditsAtFullSize(look: TitleBlockLook, setter: TextSetter) {
   const T = TITLE_BLOCK_TYPE;
@@ -363,13 +498,13 @@ function creditsAtFullSize(look: TitleBlockLook, setter: TextSetter) {
   const labels = printed.map(({ label }) =>
     trackedLine(setter, label, T.labelMm, 700, T.labelMm * T.tracking, Number.POSITIVE_INFINITY)
   );
-  const natural = printed.map(({ value }, at) =>
-    Math.max(labels[at]!.widthMm, setter.line(value, T.valueMm, 400).widthMm)
-  );
+  const labelWide = labels.map((label) => label.widthMm);
+  const valueWide = printed.map(({ value }) => setter.line(value, T.valueMm, 400).widthMm);
+  const natural = printed.map((_, at) => Math.max(labelWide[at]!, valueWide[at]!));
   const labelAbove = labels.map((label) =>
     Math.max(CAP_HEIGHT * T.labelMm, setter.ink(label, T.labelMm).above)
   );
-  return { printed, natural, labelAbove };
+  return { printed, natural, labelWide, valueWide, labelAbove };
 }
 
 /**

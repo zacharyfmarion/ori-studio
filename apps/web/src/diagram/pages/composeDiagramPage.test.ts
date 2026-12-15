@@ -1291,22 +1291,20 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     expect(pages.compose(1).svg).toMatch(/<rect [^>]*rx=/);
   });
 
-  it('prints a narrow block whose words leave its art no room as it prints with no art (Zach, 2026-12-15)', () => {
-    // A strip 100 mm across, three rows of one: the block's row is all its words' and a long note's.
+  it('prints a narrow block with no room for its art as it prints with no art (Zach, 2026-12-15)', () => {
+    // A sheet 100 mm across and 150 down, four rows of one: under the band, the block's row leaves the art less than
+    // the least it is drawn at beside the credits.
     const strip = (content: DiagramTitleBlockContentPatch = {}) => {
-      const made = blockDiagram({
-        note: Array.from({ length: 12 }, () => NOTE).join('\n'),
-        ...content,
-      });
+      const made = blockDiagram(content);
       return {
         ...made,
         page: {
           ...made.page,
           size: 'custom' as const,
-          customSize: { widthMm: 100, heightMm: 300 },
+          customSize: { widthMm: 100, heightMm: 150 },
           layout: 'grid' as const,
           columns: 1,
-          rows: 3,
+          rows: 4,
         },
       };
     };

@@ -109,16 +109,38 @@ The art gives way to the words, in three steps (`titleBlockParts`):
 2. **Beside, narrower**: the art is drawn no wider than keeps the column at
    60 mm, while that leaves it at least 20 mm (`ART_LEAST_MM`): sheets about
    108–140 mm across at the default margin.
-3. **Under the words**: narrower still, the words run the block's whole
-   width — the title whole at its full size, the credits in one row — and
-   the art stands under their foot, at the block's right, as large as the
-   band's share, the room left, or the block's width allow (`artUnder`, set
-   after the words in `layoutTitleBlock`). The flow's block grows for it as
-   it grows for the words (`titleBlockRoom` holds it, up to half the page).
-   A grid's block keeps its whole rows, so where the words leave the art
-   under 20 mm it is left out, prints exactly as a block with no art, and
-   the Pages view's cut tag says "The crease pattern doesn't fit" / "The
-   model doesn't fit".
+3. **Two columns under the title** (Zach, QA round 2: "two colums under
+   the title, left col is the credits, one per row, and right col is the
+   crease pattern + model"): narrower still, the subtitle, the band and the
+   note run the block's whole width, the title whole at its full size.
+   Between the band and the note stand the art's square, at the block's
+   right, and the credits, one to a row, in the column left of it
+   (`creditsColumn`, `underTitle`). The square is half the block less the
+   gap, or the band's share, whichever is less; its top is the first
+   credit's, and it is as tall as it is wide or as the block's foot leaves it
+   once the note has its first line (`setTitleBlock`). The art is drawn in
+   it after the words (`layoutTitleBlock`), smaller where it is shorter. The
+   note starts under the lower of the two.
+   - A label or a value wider than the credits' column is set smaller, down
+     to half its size, then cut with "…"; each line on its own, so a long
+     value keeps a full-size label, and a value set smaller hangs as far
+     under its label as one at full size (`creditStack`).
+   - The words are scaled as beside the art: as small as keeps the note's
+     first line, down to half, where the block is short. The art gives way
+     to them; a note that prints no line at all shows no "…" either, and a
+     cut note is not tagged (Zach, 2026-10-15).
+   - The flow's block grows for the art as it grows for the words
+     (`titleBlockRoom` holds it, up to half the page).
+   - Where the square is under 20 mm, across or once the words are set, the
+     art is left out, the block prints exactly as one with no art, and the
+     Pages view's cut tag says "The crease pattern doesn't fit" / "The model
+     doesn't fit".
+
+   The switch from step 2 is where the art beside would fall under 20 mm,
+   as before: 108 mm across at the default margin keeps it beside, 20.5 mm
+   wide, and 107 mm gets two columns and an art of 39.7 mm. Whether the
+   columns should start sooner is Zach's call; until then every named size
+   keeps the art beside at every margin.
 
 ### The Pages view frames the sheet its pages are laid out on
 
@@ -157,7 +179,8 @@ own: it is the Columns stepper's existing `columns` count.
   rows' ranges and the grid's pitch.
 - `apps/web/src/diagram/pages/` — `printPaper.ts` (`gridLimits`,
   `heldToGrid`), `titleBlockGeometry.ts` (the three arrangements,
-  `layoutTitleBlock`, the room), `titleBlockColumn.ts` (`wordsFoot`),
+  `layoutTitleBlock`, the room), `titleBlockColumn.ts` (`wordsFoot`, the
+  credits one to a row, `creditStack`),
   `titleBlockContent.ts` (the art's room, the cut tag),
   `composeDiagramPage.ts`, `diagramPages.ts`, `diagramPageLayout.ts`.
 - `apps/web/src/components/diagram/DiagramTitleBlockOverlay.tsx` — the tag's
@@ -182,3 +205,5 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] QA round 1: the grid's columns and rows scale with the sheet (`gridLimits`), paper edits bring them down in the same undo step; tested in the pane
 - [x] QA round 1: the title block on narrow paper — column held at 60 mm, then the art under the words, grown for in the flow, left out and tagged on a grid; named sizes unchanged, tested
 - [x] QA round 1: i18n for the two cut-art reasons; the audit renders before and after; browser check on 100 × 1000 and 100 × 300
+- [x] QA round 2: two columns under the title — credits one to a row beside the art, long labels and values set smaller then cut, the note under both, its first line kept; tests, renders of 22 conditions, browser check on 100 × 300
+- [ ] QA round 2: where the two columns start (Zach's call)

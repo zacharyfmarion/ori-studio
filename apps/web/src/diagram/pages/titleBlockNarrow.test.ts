@@ -11,6 +11,7 @@ import {
   type DiagramDocument,
   type DiagramPageSetup,
   type DiagramPaperSize,
+  type DiagramTitleBlockContentPatch,
 } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import { FIXTURE_FONTS } from '../fonts/diagramFonts.fixtures';
@@ -19,7 +20,7 @@ import { layoutDiagram } from './diagramPages';
 import { fontTextSetter } from './fontTextSetter';
 import type { PageBox } from './pagePlacement';
 import { PRINT_PAPER_MM } from './printPaper';
-import { HEADER_GAP_MM, wordsFoot } from './titleBlockColumn';
+import { CAP_HEIGHT, DESCENT, HEADER_GAP_MM, wordsFoot } from './titleBlockColumn';
 import { missingTitleBlockParts, modelRoom, resolveTitleBlock } from './titleBlockContent';
 import { noteTitleBlockEdit } from './titleBlockEdits';
 import {
@@ -33,8 +34,10 @@ import {
  * The title block on narrow paper (Zach, 2026-12-15: "if i make the paper
  * really narrow, the header looks bad ... make it responsive somehow"): the
  * art gives way to the words — drawn narrower beside a column of
- * {@link COLUMN_BESIDE_ART_MM}, then under the words where even that leaves
- * it too little, then left out, and said so, where they leave it no room.
+ * {@link COLUMN_BESIDE_ART_MM}; where even that leaves it too little, under
+ * the title in a column of its own beside the credits, which stand one to a
+ * row ("two columns under the title"); left out, and said so, where the block
+ * leaves it no room.
  */
 
 const setter = fontTextSetter(
@@ -76,10 +79,13 @@ const partsOn = (page: DiagramPageSetup) =>
   titleBlockParts(titleBlockBand(page, HEADER_MM, FOOTER_MM)!, { sizes: SIZES, art: true });
 
 /**
- * Twelve linked steps with credits and a long note, on `page`, as the Page pane leaves them: the paper's edit marks
- * the block's words to be measured again (`noteTitleBlockEdit`).
+ * Twelve linked steps with credits and a long note, or `content`'s, on `page`, as the Page pane leaves them: the
+ * paper's edit marks the block's words to be measured again (`noteTitleBlockEdit`).
  */
-function diagramOn(page: DiagramPageSetup): DiagramDocument {
+function diagramOn(
+  page: DiagramPageSetup,
+  content: DiagramTitleBlockContentPatch = {}
+): DiagramDocument {
   const steps = Array.from({ length: 12 }, (_, index) => cpStep(`s${index}`));
   const made = setTitleBlockContent(
     insertSteps(
@@ -98,7 +104,7 @@ function diagramOn(page: DiagramPageSetup): DiagramDocument {
       steps,
       0
     ),
-    { note: NOTE }
+    { note: NOTE, ...content }
   );
   const next = setPageSetup(made, page);
   noteTitleBlockEdit(made, next);
@@ -148,51 +154,166 @@ describe('the title block on narrow paper', () => {
     expect(partsOn(custom(120, 300)).column.w).toBeCloseTo(COLUMN_BESIDE_ART_MM, 9);
   });
 
-  it('runs the words across a block too narrow for both, and stands the art under them at its right', () => {
+  it('sets the subtitle, the band and the note across a block too narrow for both, and between them the credits one to a row beside the art', () => {
     const block = firstBlock(
       layoutDiagram(diagramOn(custom(100, 1000, { layout: 'grid', columns: 1, rows: 6 })), setter)
     );
-    const { geometry } = block;
+    const { geometry, credits, note } = block;
     expect(geometry.artAt).toBe('under');
     expect(geometry.column).toEqual(geometry.block);
     // The title whole, on the block's whole width.
+    expect(block.band.w).toBe(geometry.block.w);
     expect(block.title!.lines.map((line) => line.text).join(' ')).toBe('Dragon Precreasing Guide');
-    expect(geometry.artRoom.y).toBeCloseTo(wordsFoot(block) + HEADER_GAP_MM, 9);
-    expect(geometry.artRoom.h).toBeGreaterThanOrEqual(ART_LEAST_MM);
-    expect(right(geometry.pattern)).toBeCloseTo(right(geometry.block), 9);
-    expect(geometry.pattern.y).toBeCloseTo(geometry.artRoom.y, 9);
-    inside(geometry.pattern, geometry.artRoom);
-    inside(geometry.model, geometry.artRoom);
-    inside(geometry.artRoom, geometry.block);
-  });
-
-  it('grows the flow’s block for the art under the words, as for the words', () => {
-    const layout = layoutDiagram(diagramOn(custom(100, 300, { layout: 'flow' })), setter);
-    const block = firstBlock(layout);
-    const { geometry } = block;
-    expect(geometry.artAt).toBe('under');
-    // Past the words' foot, the art: as tall as the block's share or its width, or what half the page leaves it.
-    expect(geometry.artRoom.h).toBeGreaterThanOrEqual(ART_LEAST_MM);
-    expect(foot(geometry.artRoom)).toBeLessThanOrEqual(foot(geometry.block) + 1e-9);
-    expect(layout.titleBlockRoom).toBeGreaterThan(
-      wordsFoot(block) - geometry.block.y + ART_LEAST_MM
+    // The art's square at the block's right, half the block less the gap between; the credits' column left of it.
+    const room = geometry.artRoom;
+    expect(room.w).toBeCloseTo((geometry.block.w - HEADER_GAP_MM) / 2, 9);
+    expect(room.h).toBeCloseTo(room.w, 9);
+    expect(right(room)).toBeCloseTo(right(geometry.block), 9);
+    expect(geometry.creditsColumn.x).toBe(geometry.block.x);
+    expect(right(geometry.creditsColumn)).toBeCloseTo(room.x - HEADER_GAP_MM, 9);
+    // One credit to a row, from the column's left, no divider between; the art's top on the first one's.
+    const { columns } = credits!;
+    expect(columns.map(({ value }) => value.text)).toEqual([
+      'Your name here',
+      '12',
+      '30 cm × 30 cm',
+    ]);
+    expect(columns.every(({ x }) => x === geometry.block.x)).toBe(true);
+    expect(columns[0]!.top).toBeLessThan(columns[1]!.top);
+    expect(columns[1]!.top).toBeLessThan(columns[2]!.top);
+    expect(credits!.dividers).toEqual([]);
+    expect(room.y).toBeCloseTo(columns[0]!.top, 9);
+    // The art in its square, clear of the credits.
+    expect(geometry.pattern.y).toBeCloseTo(room.y, 9);
+    inside(geometry.pattern, room);
+    inside(geometry.model, room);
+    expect(geometry.model.x).toBeGreaterThanOrEqual(right(geometry.creditsColumn) + HEADER_GAP_MM);
+    // The note under the two, across the block.
+    expect(note!.top).toBeGreaterThanOrEqual(foot(room));
+    expect(note!.top).toBeGreaterThan(columns[2]!.valueBaseline);
+    expect(Math.max(...note!.lines.map((line) => line.widthMm))).toBeGreaterThan(
+      geometry.creditsColumn.w
     );
   });
 
-  it('leaves the art out where the words leave it no room, draws none of it, and says so on the Pages view', () => {
-    const document = diagramOn(custom(100, 300, { layout: 'grid', columns: 1, rows: 3 }));
-    const block = firstBlock(layoutDiagram(document, setter));
+  it('sets a value wider than the credits’ column smaller, down to half, cut past that, its label as the others', () => {
+    const long = '35 cm × 35 cm double tissue';
+    let document = diagramOn(custom(100, 1000, { layout: 'grid', columns: 1, rows: 6 }));
+    document = setTitleBlockContent(document, { credits: { op: 'set', at: 2, value: long } });
+    document = setTitleBlockContent(document, {
+      credits: {
+        op: 'set',
+        at: 0,
+        value:
+          'Your name here, after an older design, with thanks to all who folded the test models',
+      },
+    });
+    const { geometry, credits } = firstBlock(layoutDiagram(document, setter));
+    const [author, steps, paper] = credits!.columns;
+    const full = credits!.valueSizeMm;
+    // Too long even at half its size: at half, and cut.
+    expect(author!.valueSizeMm).toBeCloseTo(full / 2, 9);
+    expect(author!.value.ellipsis).toBe(true);
+    // Long: whole, as large as fits.
+    expect(paper!.value.text).toBe(long);
+    expect(paper!.valueSizeMm).toBeLessThan(full);
+    expect(paper!.valueSizeMm).toBeGreaterThan(full / 2);
+    expect(paper!.value.widthMm).toBeCloseTo(geometry.creditsColumn.w, 6);
+    expect(steps!.valueSizeMm).toBe(full);
+    // The labels one size, and every value as far under its label's baseline as one at full size is.
+    for (const credit of [author!, steps!, paper!]) {
+      expect(credit.labelSizeMm).toBe(credits!.labelSizeMm);
+      expect(credit.value.widthMm).toBeLessThanOrEqual(geometry.creditsColumn.w + 1e-9);
+      expect(
+        credit.valueBaseline - credit.labelBaseline - CAP_HEIGHT * credit.valueSizeMm
+      ).toBeCloseTo(steps!.valueBaseline - steps!.labelBaseline - CAP_HEIGHT * full, 9);
+    }
+  });
+
+  it('grows the flow’s block for the art beside the credits, as for the words, and the note under both', () => {
+    const layout = layoutDiagram(diagramOn(custom(100, 300, { layout: 'flow' })), setter);
+    const block = firstBlock(layout);
+    const { geometry, note } = block;
+    expect(geometry.artAt).toBe('under');
+    expect(geometry.artRoom.h).toBeCloseTo(geometry.artRoom.w, 9);
+    expect(note!.top).toBeGreaterThanOrEqual(foot(geometry.artRoom));
+    expect(note!.cut).toBe(false);
+    // The room measured is what the words and the art stand in, to the next half millimetre.
+    const words = wordsFoot(block) - geometry.block.y;
+    expect(layout.titleBlockRoom).toBeGreaterThanOrEqual(words - 1e-6);
+    expect(layout.titleBlockRoom).toBeLessThan(words + 0.5);
+    expect(geometry.block.h).toBe(layout.titleBlockRoom);
+    // With no note, the art is the lowest: the block ends under it.
+    const bare = layoutDiagram(
+      diagramOn(custom(100, 300, { layout: 'flow' }), { note: '' }),
+      setter
+    );
+    const art = firstBlock(bare).geometry.artRoom;
+    expect(bare.titleBlockRoom).toBeGreaterThanOrEqual(
+      foot(art) - firstBlock(bare).geometry.block.y - 1e-6
+    );
+    expect(bare.titleBlockRoom).toBeLessThan(foot(art) - firstBlock(bare).geometry.block.y + 0.5);
+  });
+
+  it('keeps the note its first line in a short block, as beside the art, the art beside the credits drawn smaller for it', () => {
+    // One row of five on a sheet 100 mm across: the words and a line of the note need more than the block's row.
+    const block = firstBlock(
+      layoutDiagram(diagramOn(custom(100, 300, { layout: 'grid', columns: 1, rows: 5 })), setter)
+    );
+    const { geometry, note, scale } = block;
+    expect(geometry.artAt).toBe('under');
+    // The words as small as keeps the note's first line, cut with "…", inside the block.
+    expect(scale).toBeLessThan(1);
+    expect(note!.lines).toHaveLength(1);
+    expect(note!.cut).toBe(true);
+    expect(note!.firstBaseline + DESCENT * note!.sizeMm).toBeLessThanOrEqual(
+      foot(geometry.block) + 1e-9
+    );
+    // The art over the note, its room shorter than it is wide, and drawn in it.
+    const room = geometry.artRoom;
+    expect(room.h).toBeLessThan(room.w);
+    expect(room.h).toBeGreaterThanOrEqual(ART_LEAST_MM);
+    expect(foot(room)).toBeLessThanOrEqual(note!.top + 1e-9);
+    inside(geometry.pattern, room);
+    inside(geometry.model, room);
+    expect(geometry.pattern.h).toBeLessThan(geometry.pattern.w + 1e-9);
+  });
+
+  it('leaves the art out where the note’s first line leaves it under the least it is drawn at', () => {
+    // One row of five on a sheet 100 mm across and 200 down: with a line of the note, the art would be under 20 mm.
+    const page = custom(100, 200, { layout: 'grid', columns: 1, rows: 5 });
+    const block = firstBlock(layoutDiagram(diagramOn(page), setter));
     expect(block.geometry.artAt).toBe('cut');
-    const content = resolveTitleBlock(document);
-    expect(content.pattern.scene).not.toBeNull();
-    expect(modelRoom(block.geometry, content).box.w).toBe(0);
-    const marks = missingTitleBlockParts(block, content, null);
-    expect(marks.map(({ room }) => room)).toEqual(['cut']);
-    expect(marks[0]!.missing).toEqual([
-      { part: 'pattern', step: null, number: null, cut: true },
-      { part: 'model', step: null, number: null, cut: true },
-    ]);
-    // The tag hangs under the block's foot, over nothing it prints.
-    expect(marks[0]!.box.y).toBeCloseTo(foot(block.geometry.column), 9);
+    expect(block.note!.lines.length).toBeGreaterThanOrEqual(1);
+    // With no note, the same row has room for it.
+    const bare = firstBlock(layoutDiagram(diagramOn(page, { note: '' }), setter));
+    expect(bare.geometry.artAt).toBe('under');
+    expect(bare.geometry.artRoom.h).toBeGreaterThanOrEqual(ART_LEAST_MM);
+  });
+
+  it('leaves the art out where the block is too narrow or too short for it, sets the words as with none, and says so on the Pages view', () => {
+    for (const page of [
+      // 40 mm across: half of it less the gap is under the least the art is drawn at.
+      custom(100, 300, { layout: 'grid', columns: 1, rows: 3, marginMm: 30 }),
+      // 150 mm down in four rows: under the band, the block's row leaves the art less than that.
+      custom(100, 150, { layout: 'grid', columns: 1, rows: 4 }),
+    ]) {
+      const document = diagramOn(page);
+      const block = firstBlock(layoutDiagram(document, setter));
+      expect(block.geometry.artAt).toBe('cut');
+      expect(block.geometry.column).toEqual(block.geometry.block);
+      expect(block.geometry.creditsColumn).toEqual(block.geometry.block);
+      const content = resolveTitleBlock(document);
+      expect(content.pattern.scene).not.toBeNull();
+      expect(modelRoom(block.geometry, content).box.w).toBe(0);
+      const marks = missingTitleBlockParts(block, content, null);
+      expect(marks.map(({ room }) => room)).toEqual(['cut']);
+      expect(marks[0]!.missing).toEqual([
+        { part: 'pattern', step: null, number: null, cut: true },
+        { part: 'model', step: null, number: null, cut: true },
+      ]);
+      // The tag hangs under the block's foot, over nothing it prints.
+      expect(marks[0]!.box.y).toBeCloseTo(foot(block.geometry.column), 9);
+    }
   });
 });

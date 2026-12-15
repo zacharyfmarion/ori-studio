@@ -308,18 +308,18 @@ function titleBlockElements(
         [column.label],
         column.x,
         column.labelBaseline,
-        credits!.labelSizeMm,
+        column.labelSizeMm,
         0,
         700,
         TEXT_INK,
         count,
-        credits!.trackingMm
+        column.trackingMm
       ),
       textElement(
         [column.value],
         column.x,
         column.valueBaseline,
-        credits!.valueSizeMm,
+        column.valueSizeMm,
         0,
         400,
         TEXT_INK,
