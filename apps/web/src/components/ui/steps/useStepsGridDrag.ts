@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import { usePressDrag } from '../../../hooks/usePressDrag';
+import { armsByHolding, usePressDrag } from '../../../hooks/usePressDrag';
 import { startEdgeScroll } from '../../../lib/pointer/edgeScroll';
 import {
   dropTargetAt,
@@ -45,8 +45,9 @@ export interface StepsGridDragOptions {
   onPick: (id: string) => void;
   /**
    * A finger's long press on a selected card drags the selection, as a mouse's
-   * press and move does any card's. Off, a finger never drags, and its long
-   * press is the browser's — the card's menu.
+   * press and move does any card's; a pen's too, which holds as a finger does.
+   * Off, neither ever drags, and its long press is the browser's — the card's
+   * menu.
    */
   touch: boolean;
   /** Hand Escape the drag in hand: `cancel` drops it and says whether there was one. Returns its release. */
@@ -112,9 +113,9 @@ interface Session {
  * card alone, which it selects as the drag starts. A press that never becomes
  * a drag is the card's click: a plain click on a card of several still
  * collapses the selection as it completes. When a press becomes a drag is
- * `usePressDrag`'s — a mouse moves a few pixels, a finger holds still — and a
- * finger only drags cards already selected (`touch`), its long press elsewhere
- * staying the browser's.
+ * `usePressDrag`'s — a mouse moves a few pixels, a finger or a pen holds still
+ * — and a finger or a pen only drags cards already selected (`touch`), its
+ * long press elsewhere staying the browser's.
  *
  * The listbox holds the pointer for the drag, never a card: the grid mounts
  * only the rows in view and unmounts a row scrolled away, the pressed card's
@@ -328,7 +329,8 @@ export function useStepsGridDrag(
       if (control && card.contains(control)) return;
       const id = card.closest('[data-entry]')?.getAttribute('data-entry');
       if (!id) return;
-      if (event.pointerType === 'touch' && !(options.touch && grid.selected.has(id))) return;
+      // A finger or a pen holds to drag, and only a selected card: a stroke from any other is a scroll.
+      if (armsByHolding(event.pointerType) && !(options.touch && grid.selected.has(id))) return;
       watch(event, { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY });
     },
     [consumeClick, finish, stop, watch]

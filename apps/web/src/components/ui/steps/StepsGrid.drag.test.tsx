@@ -623,6 +623,31 @@ describe('StepsGrid drag: a finger', () => {
   });
 });
 
+describe('StepsGrid drag: a pen', () => {
+  it('holds still to drag a selected card, as a finger does, and its stroke from another card is a scroll', () => {
+    vi.useFakeTimers();
+    render({ selected: ['s4'] });
+    const pen = { pointerType: 'pen' };
+    // From a card that is not selected, a pen's stroke scrolls: nothing is picked or dragged.
+    pointer(card('s6'), 'pointerdown', over(1, 2), pen);
+    pointer(window, 'pointermove', over(2, 2), pen);
+    expect(picks).toEqual([]);
+    expect(listbox().hasAttribute('data-dragging')).toBe(false);
+    pointer(window, 'pointercancel', over(2, 2), pen);
+
+    // On the selected card, a few pixels of travel are no drag; holding still is.
+    const from = over(1, 0);
+    pointer(card('s4'), 'pointerdown', from, pen);
+    pointer(window, 'pointermove', { x: from.x + 6, y: from.y }, pen);
+    expect(listbox().hasAttribute('data-dragging')).toBe(false);
+    act(() => vi.advanceTimersByTime(TOUCH_LABEL_HOLD_MS));
+    expect(dragged()).toEqual(['s4']);
+    pointer(window, 'pointermove', over(0, 0), pen);
+    pointer(window, 'pointerup', over(0, 0), pen);
+    expect(drops).toEqual([[['s4'], 's1']]);
+  });
+});
+
 describe('StepsGrid drag: a press while a drag is in hand', () => {
   /** A drag of s4 and s5, held at the bottom edge so the grid scrolls: by the mouse, or a finger. */
   function holdAtTheBottom(pointerType: 'mouse' | 'touch') {

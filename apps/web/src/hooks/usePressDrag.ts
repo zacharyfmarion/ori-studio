@@ -10,7 +10,8 @@
  * indistinguishable from a scroll. A mouse gets a distance threshold, because
  * waiting 400ms to move something you are already holding feels broken. A
  * helper that knew only the touch activation would push every desktop surface
- * into working around it.
+ * into working around it. A pen is a finger here ({@link armsByHolding}): on a
+ * touchscreen it scrolls what it presses on, as a finger does.
  *
  * # The scroll problem, which is the actual hard part
  *
@@ -51,6 +52,17 @@ import { TOUCH_LABEL_HOLD_MS, TOUCH_LABEL_SLOP_PX } from '../components/ui/useTo
  */
 export const POINTER_DRAG_THRESHOLD_PX = 4;
 
+/**
+ * Whether a press of `pointerType` becomes a drag by holding still, as a
+ * finger's does, rather than by moving, as a mouse's does. A pen holds too:
+ * `touch-action` governs it as it does a finger, so a pen's stroke from a row
+ * or a card is the browser's scroll. Anything else (a mouse, or the empty type
+ * a synthetic event carries) moves.
+ */
+export function armsByHolding(pointerType: string): boolean {
+  return pointerType === 'touch' || pointerType === 'pen';
+}
+
 /** What a press is watched from: its `pointerdown`, React's or the DOM's. */
 export interface PressStart {
   pointerType: string;
@@ -62,8 +74,8 @@ export interface PressStart {
 export interface PressDragCallbacks<Press> {
   /**
    * The press became a drag: a mouse travelled {@link POINTER_DRAG_THRESHOLD_PX},
-   * or a finger held still for the hold. A mouse's move that armed it comes to
-   * {@link onMove} next.
+   * or a finger or a pen held still for the hold. A mouse's move that armed it
+   * comes to {@link onMove} next.
    */
   onArm: (press: Press) => void;
   /** Each move of the pointer once the drag is armed. */
@@ -78,9 +90,9 @@ export interface PressDragCallbacks<Press> {
 
 export interface PressDragOptions {
   /**
-   * A context menu raised while a finger's press is still held arms its drag
-   * at once and is refused: the browser's own long press came before the
-   * hold's end. Off, a menu before the drag arms reaches whatever owns it.
+   * A context menu raised while a finger's or a pen's press is still held arms
+   * its drag at once and is refused: the browser's own long press came before
+   * the hold's end. Off, a menu before the drag arms reaches whatever owns it.
    */
   armOnContextMenu?: boolean;
 }
@@ -117,7 +129,8 @@ export interface PressDrag<Press> {
 
 interface Gesture<Press> {
   press: Press;
-  touch: boolean;
+  /** It arms by holding still: a finger's press, or a pen's ({@link armsByHolding}). */
+  holds: boolean;
   armed: boolean;
   arm: () => void;
   teardown: () => void;
@@ -163,7 +176,7 @@ export function usePressDrag<Press>(
       // next real tap on the same row.
       suppressRef.current = false;
 
-      const touch = start.pointerType === 'touch';
+      const holds = armsByHolding(start.pointerType);
       const origin = { x: start.clientX, y: start.clientY };
       let timer: number | null = null;
 
@@ -174,7 +187,7 @@ export function usePressDrag<Press>(
 
       const gesture: Gesture<Press> = {
         press,
-        touch,
+        holds,
         armed: false,
         arm: () => {
           if (gestureRef.current !== gesture || gesture.armed) return;
@@ -184,7 +197,7 @@ export function usePressDrag<Press>(
           }
           gesture.armed = true;
           suppressRef.current = true;
-          if (touch) window.addEventListener('touchmove', preventScroll, { passive: false });
+          if (holds) window.addEventListener('touchmove', preventScroll, { passive: false });
           callbacksRef.current.onArm(press);
         },
         teardown: () => {
@@ -203,7 +216,7 @@ export function usePressDrag<Press>(
           // Before arming the two pointer types are opposites: a finger must
           // hold *still* to arm and moving cancels it, while a mouse arms by
           // moving and holding still does nothing.
-          if (touch) {
+          if (holds) {
             if (travelled > TOUCH_LABEL_SLOP_PX) stop();
             return;
           }
@@ -225,7 +238,7 @@ export function usePressDrag<Press>(
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
-      if (touch) {
+      if (holds) {
         timer = window.setTimeout(() => {
           timer = null;
           gesture.arm();
@@ -240,7 +253,7 @@ export function usePressDrag<Press>(
   const onContextMenu = useCallback(
     (event: { preventDefault: () => void }) => {
       const gesture = gestureRef.current;
-      if (armOnContextMenu && gesture?.touch && !gesture.armed) gesture.arm();
+      if (armOnContextMenu && gesture?.holds && !gesture.armed) gesture.arm();
       if (suppressRef.current) event.preventDefault();
     },
     [armOnContextMenu]
