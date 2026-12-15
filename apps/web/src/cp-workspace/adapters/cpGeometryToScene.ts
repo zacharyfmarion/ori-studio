@@ -11,6 +11,7 @@ import {
   HINT_NONE,
 } from '../foldAngle/directionHint';
 import type { StrokeGeometry } from '../renderer/types';
+import { cpLayeredDrawOrder } from './cpDrawOrder';
 import type { CpLineAppearance } from './cpLineStyle';
 import type {
   CpDashPatterns,
@@ -67,6 +68,19 @@ export function cpGeometryStrokesToScene(
   // segments but only a handful of distinct assignments.
   const appearanceCache = new Map<number, CpLineAppearance>();
   const hintAppearanceCache = new Map<number, CpLineAppearance>();
+  const appearanceOf = (colorNumber: number): CpLineAppearance => {
+    let appearance = appearanceCache.get(colorNumber);
+    if (!appearance) {
+      appearance = appearanceFor(lineColorName(colorNumber));
+      appearanceCache.set(colorNumber, appearance);
+    }
+    return appearance;
+  };
+  // See `cpSnapshotToScene`: line `order[slot]` paints into slot `slot`.
+  const order = cpLayeredDrawOrder(
+    count,
+    (i) => appearanceOf(attr[i * SEG_ATTR_STRIDE]).layer ?? 0
+  );
 
   const m = move?.matrix;
   // See `cpSnapshotToScene`: whole segments and individual endpoints ride the
@@ -75,7 +89,8 @@ export function cpGeometryStrokesToScene(
   const movedEnds = move?.endpoints;
   const heldEnds = move?.heldEndpoints;
 
-  for (let i = 0; i < count; i++) {
+  for (let slot = 0; slot < count; slot++) {
+    const i = order === null ? slot : order[slot];
     const e = i * 4;
     const movesWhole = movedIds !== undefined && movedIds.has(i + 1);
     if (
@@ -83,22 +98,22 @@ export function cpGeometryStrokesToScene(
       (movesWhole || movedEnds?.has(i * 2) === true) &&
       heldEnds?.has(i * 2) !== true
     ) {
-      a[i * 2] = m[0] * endpoints[e] + m[1] * endpoints[e + 1] + m[4];
-      a[i * 2 + 1] = m[2] * endpoints[e] + m[3] * endpoints[e + 1] + m[5];
+      a[slot * 2] = m[0] * endpoints[e] + m[1] * endpoints[e + 1] + m[4];
+      a[slot * 2 + 1] = m[2] * endpoints[e] + m[3] * endpoints[e + 1] + m[5];
     } else {
-      a[i * 2] = endpoints[e];
-      a[i * 2 + 1] = endpoints[e + 1];
+      a[slot * 2] = endpoints[e];
+      a[slot * 2 + 1] = endpoints[e + 1];
     }
     if (
       m !== undefined &&
       (movesWhole || movedEnds?.has(i * 2 + 1) === true) &&
       heldEnds?.has(i * 2 + 1) !== true
     ) {
-      b[i * 2] = m[0] * endpoints[e + 2] + m[1] * endpoints[e + 3] + m[4];
-      b[i * 2 + 1] = m[2] * endpoints[e + 2] + m[3] * endpoints[e + 3] + m[5];
+      b[slot * 2] = m[0] * endpoints[e + 2] + m[1] * endpoints[e + 3] + m[4];
+      b[slot * 2 + 1] = m[2] * endpoints[e + 2] + m[3] * endpoints[e + 3] + m[5];
     } else {
-      b[i * 2] = endpoints[e + 2];
-      b[i * 2 + 1] = endpoints[e + 3];
+      b[slot * 2] = endpoints[e + 2];
+      b[slot * 2 + 1] = endpoints[e + 3];
     }
 
     // Before the selection branch: a replaced crease must vanish even when it is
@@ -109,31 +124,29 @@ export function cpGeometryStrokesToScene(
 
     if (selection && selection.selected.has(i + 1)) {
       const c = selection.color;
-      color[i * 4] = c[0];
-      color[i * 4 + 1] = c[1];
-      color[i * 4 + 2] = c[2];
-      color[i * 4 + 3] = c[3];
-      widthMul[i] = selection.widthMul;
+      color[slot * 4] = c[0];
+      color[slot * 4 + 1] = c[1];
+      color[slot * 4 + 2] = c[2];
+      color[slot * 4 + 3] = c[3];
+      widthMul[slot] = selection.widthMul;
       continue;
     }
 
-    const colorNumber = attr[i * SEG_ATTR_STRIDE];
-    let appearance = appearanceCache.get(colorNumber);
-    if (!appearance) {
-      appearance = appearanceFor(lineColorName(colorNumber));
-      appearanceCache.set(colorNumber, appearance);
-    }
+    const appearance = appearanceOf(attr[i * SEG_ATTR_STRIDE]);
+    // After the selection branch, so a hidden line that is picked still shows.
+    if (appearance.hidden === true) continue;
     // Applied after the colour-keyed cache: the crease's *direction* is what
     // the cache keys on, and its magnitude is per segment.
     const rgba =
       foldAngle === undefined
         ? appearance.color
         : foldAngleInk(appearance.color, transport.segFoldMagnitude?.[i], foldAngle);
-    color[i * 4] = rgba[0];
-    color[i * 4 + 1] = rgba[1];
-    color[i * 4 + 2] = rgba[2];
-    color[i * 4 + 3] = rgba[3];
-    dashSlot[i] = appearance.dashSlot;
+    color[slot * 4] = rgba[0];
+    color[slot * 4 + 1] = rgba[1];
+    color[slot * 4 + 2] = rgba[2];
+    color[slot * 4 + 3] = rgba[3];
+    dashSlot[slot] = appearance.dashSlot;
+    if (appearance.widthMul !== undefined) widthMul[slot] = appearance.widthMul;
 
     // A hinted crease keeps the undecided grey and the undecided dash, and says
     // which way it leaned by taking that dash's alternate marks in its
@@ -152,10 +165,10 @@ export function cpGeometryStrokesToScene(
       const wrote = appendDirectionHintDash(
         { a, b, color, dashSlot },
         count + overlays,
-        a[i * 2],
-        a[i * 2 + 1],
-        b[i * 2],
-        b[i * 2 + 1],
+        a[slot * 2],
+        a[slot * 2 + 1],
+        b[slot * 2],
+        b[slot * 2 + 1],
         directionAppearance.color,
         appearance.color
       );

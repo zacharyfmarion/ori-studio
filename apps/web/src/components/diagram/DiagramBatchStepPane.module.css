@@ -1,0 +1,21 @@
+/*
+ * The Step pane with several steps selected (DiagramBatchStepPane.tsx): what
+ * is its own beside the one-step pane's header, sections and rows, which it
+ * reuses.
+ */
+
+/* The selection's name, cut short with its whole on hover: "Steps 6–8, 10, 12–14 · 2 turns". */
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A newer build's steps among the selection, and what that leaves them: in the section titles' ink. */
+.note {
+  margin: 0;
+  padding: 10px var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}

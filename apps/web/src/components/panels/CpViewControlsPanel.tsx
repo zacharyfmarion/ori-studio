@@ -3,18 +3,22 @@ import { RotateCcw } from 'lucide-react';
 import type { OristudioCpGridMetadata } from '../../engine/oristudioCpTypes';
 import {
   clampOrieditaGridAngle,
+  clampOristudioCpFineLineWidth,
   clampOristudioCpLineWidth,
   clampOristudioCpPointSize,
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   normalizeOrieditaGridSize,
   normalizeOrieditaIntervalGridSize,
   ORIEDITA_GRID_SCALE_DEFAULTS,
+  ORISTUDIO_CP_FINE_LINE_WIDTH_STEP,
   ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS,
   ORISTUDIO_CP_LINE_STYLES,
   ORISTUDIO_CP_MAX_LINE_WIDTH,
   ORISTUDIO_CP_MAX_POINT_SIZE,
+  ORISTUDIO_CP_MIN_FINE_LINE_WIDTH,
   ORISTUDIO_CP_MIN_LINE_WIDTH,
   ORISTUDIO_CP_MIN_POINT_SIZE,
+  resolveOristudioCpAuxLineWidth,
   type OristudioCpFoldAngleDisplay,
   type OristudioCpLineStyle,
 } from '../../lib/creasePatternViewport';
@@ -24,6 +28,7 @@ import {
 } from '../../cp-workspace/annotations/suppressionRegion';
 import { cpCheckClassLabel } from '../../cp-workspace/diagnostics/checkSuppression';
 import { cpFoldAngleDisplayLabel, cpLineStyleLabel } from '../../i18n/enumLabels';
+import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { NumberField } from '../ui/NumberField';
@@ -37,6 +42,10 @@ export function CpViewControlsPanel() {
   const setViewportOption = useWorkspaceStore((state) => state.setOristudioCpViewportOption);
   const setGridSize = useWorkspaceStore((state) => state.setOristudioCpGridSize);
   const updateGrid = useWorkspaceStore((state) => state.updateOristudioCpGrid);
+  const storedAuxLineWidth = useSettingsStore((state) => state.cpAuxLineWidth);
+  const auxLinesVisible = useSettingsStore((state) => state.cpAuxLinesVisible);
+  const setAuxLineWidth = useSettingsStore((state) => state.setCpAuxLineWidth);
+  const setAuxLinesVisible = useSettingsStore((state) => state.setCpAuxLinesVisible);
 
   if (!editableCp) {
     return (
@@ -58,6 +67,7 @@ export function CpViewControlsPanel() {
   const camvVisible = viewport.camvIssuesVisible !== false;
   const foldAngleLabelsVisible = viewport.foldAngleLabelsVisible !== false;
   const snapEnabled = viewport.snapToGrid || viewport.snapToVertices || viewport.snapToLines;
+  const lineWidth = viewport.lineWidth ?? 1;
 
   return (
     <section className="panel-shell">
@@ -118,12 +128,34 @@ export function CpViewControlsPanel() {
           />
           <NumberRow
             label={t('panels:cpViewControls.lineWidth', 'Line width')}
-            value={viewport.lineWidth ?? 1}
+            value={lineWidth}
             min={ORISTUDIO_CP_MIN_LINE_WIDTH}
             max={ORISTUDIO_CP_MAX_LINE_WIDTH}
             step={1}
+            minChars={4}
             normalize={clampOristudioCpLineWidth}
             onCommit={(value) => setViewportOption('lineWidth', value)}
+          />
+          {/* App-wide, unlike the rows around them, which the project saves:
+              how aux lines look is how this person likes to see a pattern. */}
+          <ToggleRow
+            label={t('panels:cpViewControls.auxLines', 'Aux lines')}
+            checked={auxLinesVisible}
+            onChange={setAuxLinesVisible}
+          />
+          {/* By quarters, as the export dialog's Line width: an aux line is
+              meant to sit back from the creases, so it goes finer than they
+              do. Until it is set it follows Line width at three quarters. */}
+          <NumberRow
+            label={t('panels:cpViewControls.auxLineWidth', 'Aux line width')}
+            value={resolveOristudioCpAuxLineWidth(storedAuxLineWidth, lineWidth)}
+            min={ORISTUDIO_CP_MIN_FINE_LINE_WIDTH}
+            max={ORISTUDIO_CP_MAX_LINE_WIDTH}
+            step={ORISTUDIO_CP_FINE_LINE_WIDTH_STEP}
+            minChars={4}
+            disabled={!auxLinesVisible}
+            normalize={clampOristudioCpFineLineWidth}
+            onCommit={setAuxLineWidth}
           />
           <NumberRow
             label={t('panels:cpViewControls.pointSize', 'Point size')}
@@ -131,6 +163,7 @@ export function CpViewControlsPanel() {
             min={ORISTUDIO_CP_MIN_POINT_SIZE}
             max={ORISTUDIO_CP_MAX_POINT_SIZE}
             step={1}
+            minChars={4}
             normalize={clampOristudioCpPointSize}
             onCommit={(value) => setViewportOption('pointSize', value)}
           />

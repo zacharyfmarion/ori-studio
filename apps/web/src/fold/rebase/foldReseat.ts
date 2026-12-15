@@ -15,7 +15,11 @@
  *    - each stored layer order (Adjust order's and Collapse's `orderJson`,
  *      the completion, a pleat leg's completion) is recorded again on the
  *      faces the inserted creases cut: each cut face named by its parts, and
- *      each pair kept for every pair of parts that still overlap.
+ *      each pair kept for every pair of parts that still overlap. A part
+ *      keeps its face's pose and overlap is read where the parts lie, so a
+ *      3D Collapse's order, its pairs in one plane, is recorded again the
+ *      same way; left as stored it would no longer land, its witnesses on
+ *      the crease.
  * 2. **Move**: each other point within {@link REBASE_ON} of an inserted
  *    crease, where the new parent's faces are cut along it, moves by its
  *    role (`mapFoldOpPoints`). Paper and a witness go to the middle of the

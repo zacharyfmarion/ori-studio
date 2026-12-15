@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collapseAngleOf,
   collapseNewLinesKey,
   collapseNewLists,
   mergeNewLines,
@@ -74,6 +75,80 @@ describe('Collapse’s new lines', () => {
     expect(collapseNewLinesKey(one)).toBe(collapseNewLinesKey(other));
     expect(collapseNewLinesKey(one)).not.toBe(
       collapseNewLinesKey([line([0, 0.5], [1, 0.5], 'mountain'), one[1]!])
+    );
+  });
+});
+
+describe('Collapse’s new lines at an angle', () => {
+  const at = (angle: number, ...rest: Parameters<typeof line>): FoldCollapseNewLine => ({
+    ...line(...rest),
+    angle,
+  });
+
+  it('keep the angle in hand only when it folds short of flat, and never when open', () => {
+    expect(collapseAngleOf('valley', 90)).toBe(90);
+    expect(collapseAngleOf('mountain', 45.1234567)).toBe(45.1234567);
+    // Rounded as a step stores it.
+    expect(collapseAngleOf('valley', 90.00000001)).toBe(90);
+    // Flat, or so near it that the engine reads it as flat: no angle.
+    expect(collapseAngleOf('valley', 180)).toBeUndefined();
+    expect(collapseAngleOf('valley', 179.9999995)).toBeUndefined();
+    expect(collapseAngleOf('valley', 179.999998)).toBe(179.999998);
+    // Auxiliary folds nothing, at any angle in hand.
+    expect(collapseAngleOf('open', 90)).toBeUndefined();
+  });
+
+  it('merge only at the same angle', () => {
+    const lines = [
+      at(90, [0, 0.5], [0.5, 0.5], 'valley'),
+      at(90, [0.5, 0.5], [0.75, 0.5], 'valley'),
+      // Continues them at another angle, and flat.
+      at(45, [0.75, 0.5], [0.875, 0.5], 'valley'),
+      line([0.875, 0.5], [1, 0.5], 'valley'),
+    ];
+    expect(mergeNewLines(lines)).toEqual([
+      at(90, [0, 0.5], [0.75, 0.5], 'valley'),
+      at(45, [0.75, 0.5], [0.875, 0.5], 'valley'),
+      line([0.875, 0.5], [1, 0.5], 'valley'),
+    ]);
+  });
+
+  it('are stored with their angles on the new creases alone, and re-lettered to another angle', () => {
+    expect(
+      collapseNewLists([
+        at(90, [0, 0.5], [1, 0.5], 'valley'),
+        line([0.5, 0], [0.5, 0.5], 'mountain'),
+        line([0.5, 0.5], [0.5, 1], 'open', 'mountain'),
+      ])
+    ).toEqual({
+      newCreases: [
+        { a: [0, 0.5], b: [1, 0.5], to: 'valley', angle: 90 },
+        { a: [0.5, 0], b: [0.5, 0.5], to: 'mountain' },
+      ],
+      newMarks: [{ a: [0.5, 0.5], b: [0.5, 1], letter: 'mountain' }],
+    });
+    const lines = [at(90, [0, 0.5], [1, 0.5], 'valley')];
+    const middle = { a: [0.25, 0.5] as const, b: [0.75, 0.5] as const };
+    // The same letter at another angle is another fold: that stretch changes.
+    expect(newLinesRelettered(lines, { ...middle, to: 'valley', letter: 'valley' })).toEqual([
+      at(90, [0, 0.5], [0.25, 0.5], 'valley'),
+      at(90, [0.75, 0.5], [1, 0.5], 'valley'),
+      line([0.25, 0.5], [0.75, 0.5], 'valley'),
+    ]);
+    expect(
+      newLinesRelettered(lines, { ...middle, to: 'valley', letter: 'valley', angle: 90 })
+    ).toBe(lines);
+  });
+
+  it('are keyed by their angles', () => {
+    const flat = [line([0, 0.5], [1, 0.5], 'valley')];
+    const ninety = [at(90, [1, 0.5], [0, 0.5], 'valley')];
+    expect(collapseNewLinesKey(ninety)).toBe(
+      collapseNewLinesKey([at(90, [0, 0.5], [1, 0.5], 'valley')])
+    );
+    expect(collapseNewLinesKey(ninety)).not.toBe(collapseNewLinesKey(flat));
+    expect(collapseNewLinesKey(ninety)).not.toBe(
+      collapseNewLinesKey([at(45, [0, 0.5], [1, 0.5], 'valley')])
     );
   });
 });

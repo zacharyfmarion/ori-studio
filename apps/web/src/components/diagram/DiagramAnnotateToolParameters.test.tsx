@@ -64,6 +64,37 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(useSettingsStore.getState().diagramAnnotateStarFill).toBe('white');
   });
 
+  it('offers the Line tool Fold’s ways to locate a line, and keeps the choice for the next line', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() =>
+      root!.render(
+        <TooltipProvider>
+          <DiagramAnnotateToolParameters tool="line" />
+        </TooltipProvider>
+      )
+    );
+    const options = () => [
+      ...container!.querySelectorAll<HTMLButtonElement>(
+        'fieldset[aria-label="Locate line"] [role="group"][aria-label="Locate line"] button'
+      ),
+    ];
+    // Free line until Axiom 2 is chosen, each with its line mode's glyph.
+    expect(options().map((each) => each.textContent)).toEqual(['Free line', 'Axiom 2']);
+    expect(options().every((each) => each.querySelector('svg') !== null)).toBe(true);
+    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    act(() => options()[1]!.click());
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-2');
+    expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotateLineMode))).toBe('axiom-2');
+    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  });
+
   it('leaves line type to the permanent rail', () => {
     container = document.createElement('div');
     root = createRoot(container);

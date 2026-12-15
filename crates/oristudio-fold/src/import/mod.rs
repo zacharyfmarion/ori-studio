@@ -215,6 +215,43 @@ fn snaps_to_full(_units: u32) -> bool {
     false
 }
 
+/// The magnitude of a fold `degrees` short of flat, in 1e-7° units, as a
+/// Collapse is given one (`crate::collapse`): rounded as Edit rounds it, and
+/// only when it reads as folded short of flat ([`Reading::Open`]). None for
+/// an angle that is not a number, lies outside 0–180°, or reads as no fold
+/// or a full one.
+pub(crate) fn open_units(degrees: f64) -> Option<u32> {
+    match Reading::of(rounded_units(degrees)?) {
+        Reading::Open(units) => Some(units),
+        Reading::Full | Reading::Flat => None,
+    }
+}
+
+/// Degrees from 1e-7° units: the angle [`open_units`] rounds `degrees` to.
+pub(crate) fn degrees_of_units(units: u32) -> f64 {
+    f64::from(units) / f64::from(UNITS_PER_DEGREE)
+}
+
+/// Edit's unit: 1e-7° (`FoldMagnitude::UNITS_PER_DEGREE`).
+const UNITS_PER_DEGREE: u32 = FULL_UNITS / 180;
+
+/// Degrees in 1e-7° units, rounded as Edit rounds them
+/// (`FoldMagnitude::from_degrees`); none outside 0–180° or not a number.
+#[cfg(feature = "kernel")]
+fn rounded_units(degrees: f64) -> Option<u32> {
+    use oristudio_cp::geometry::FoldMagnitude;
+    FoldMagnitude::from_degrees(degrees)
+        .map(|magnitude| FoldMagnitude::to_transport(Some(magnitude)))
+}
+
+/// Without the kernel there is no Edit to round with: its rounding, as
+/// `FoldMagnitude::from_degrees` writes it.
+#[cfg(not(feature = "kernel"))]
+fn rounded_units(degrees: f64) -> Option<u32> {
+    (degrees.is_finite() && (0.0..=180.0).contains(&degrees))
+        .then(|| (degrees * f64::from(UNITS_PER_DEGREE)).round() as u32)
+}
+
 impl CreasePatternInput {
     /// A state's crease pattern as an import reads it back, in sheet
     /// coordinates: B, M and V as they are, and F remembering X as
@@ -772,17 +809,55 @@ pub enum Imported {
 impl Imported {
     /// The pattern imported against `target`: flat exactly as
     /// [`ImportedPattern::new`] makes it when no crease folds short of
-    /// flat, otherwise in 3D.
+    /// flat, otherwise in 3D. In 3D the most paper ([`HeldPoint::MostPaper`])
+    /// is read from the poses Edit's gate places with the previous root
+    /// continued, and the pattern read again holding the point it chose
+    /// (`hold`'s module docs), which a step then keeps: so a 3D Collapse
+    /// with no pin is admitted twice as it opens, and once as it replays.
     pub fn new(
         input: &CreasePatternInput,
         target: ImportTarget<'_>,
     ) -> Result<Imported, ImportRefusal> {
+        Imported::trusting(input, target, &|_| false)
+    }
+
+    /// [`Imported::new`], where in 3D Edit's gate trusts every vertex of the
+    /// pattern `trust` takes by its point in the input's coordinates
+    /// (`crate::spatial::Admitted::trusting`): Collapse's landing, which
+    /// trusts the vertices it leaves as its parent had them
+    /// (`implementation-plans/fold-collapse-fold-angles.md`, D15). Import CP
+    /// trusts none. A flat pattern is read as [`Imported::new`] reads it:
+    /// Fold's own flat checks hold every vertex of it.
+    pub fn trusting(
+        input: &CreasePatternInput,
+        target: ImportTarget<'_>,
+        trust: &dyn Fn(Point) -> bool,
+    ) -> Result<Imported, ImportRefusal> {
         let read = read(input, target)?;
         #[cfg(feature = "kernel")]
         if !read.open.is_empty() {
-            return ImportedSpatial::of_read(read)
-                .map(|spatial| Imported::Spatial(Box::new(spatial)));
+            let spatial = ImportedSpatial::of_read(read, trust)?;
+            let held = match target {
+                ImportTarget::Holding {
+                    after,
+                    held: HeldPoint::MostPaper,
+                } => hold::most_paper_spatial(after, &spatial).map(|p| (after, p)),
+                _ => None,
+            };
+            let spatial = match held {
+                Some((after, p)) => {
+                    let target = ImportTarget::Holding {
+                        after,
+                        held: HeldPoint::Sheet(p),
+                    };
+                    ImportedSpatial::of_read(self::read(input, target)?, trust)?
+                }
+                None => spatial,
+            };
+            return Ok(Imported::Spatial(Box::new(spatial)));
         }
+        #[cfg(not(feature = "kernel"))]
+        let _ = trust;
         ImportedPattern::of_read(read).map(|pattern| Imported::Flat(Box::new(pattern)))
     }
 
@@ -791,6 +866,16 @@ impl Imported {
             Imported::Flat(pattern) => pattern.summary(),
             #[cfg(feature = "kernel")]
             Imported::Spatial(pattern) => pattern.summary(),
+        }
+    }
+
+    /// The sheet point whose paper the import holds still, flat or in 3D
+    /// ([`ImportedPattern::held`]).
+    pub fn held(&self) -> Option<Point> {
+        match self {
+            Imported::Flat(pattern) => pattern.held(),
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(pattern) => pattern.held(),
         }
     }
 }
@@ -1014,7 +1099,13 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         marks,
     };
     // A held point chooses the root in place of the previous root's witness.
+    // The most paper of a pattern that folds in 3D is read from the poses
+    // Edit's gate places: the root continues until then ([`Imported::new`]).
     let held = match target {
+        ImportTarget::Holding {
+            held: HeldPoint::MostPaper,
+            ..
+        } if !open.is_empty() => None,
         ImportTarget::Holding { after, held } => hold::hold(after, held, &placement, &mut parts),
         _ => None,
     };

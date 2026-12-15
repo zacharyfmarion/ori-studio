@@ -148,6 +148,32 @@ describe('the tool’s tint as fills on the mesh', () => {
     ]);
     expect(foldPlacedToolFills(scene, { moving: null, targets: null }, accent)).toEqual([]);
   });
+
+  it('lights the region picked and the one under the pointer whole, over the other tints, in their own ink as a flat pane does', () => {
+    const facePick = [0.65, 0.55, 0.98, 1] as const;
+    const fills = foldPlacedToolFills(
+      scene,
+      {
+        moving: null,
+        targets: { listed: [13], taken: [] },
+        regions: { picked: [10, 11], hovered: [12, 99], ink: facePick },
+      },
+      accent
+    );
+    expect(fills).toEqual([
+      { faces: [3], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.faint },
+      { faces: [0, 1], color: [0.65, 0.55, 0.98], mix: TINT.picked },
+      { faces: [2], color: [0.65, 0.55, 0.98], mix: TINT.hover },
+    ]);
+    // With no ink of their own, in the accent.
+    expect(
+      foldPlacedToolFills(
+        scene,
+        { moving: null, targets: null, regions: { picked: [12], hovered: [] } },
+        accent
+      )
+    ).toEqual([{ faces: [2], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.picked }]);
+  });
 });
 
 describe('the located line on the paper as drawn', () => {

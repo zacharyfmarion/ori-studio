@@ -165,6 +165,34 @@ describe('writeDiagram / readDiagram', () => {
     expect(throughJson(writeDiagram(both.document)).page.firstPageSide).toBe('both');
   });
 
+  it('writes how the step numbers show, and reads a file without it, or with a way this build has no name for, as numbers standing apart', () => {
+    const plain = throughJson(writeDiagram(sampleDiagram()));
+    expect(plain.page.stepNumberDisplay).toBe('apart');
+    const { stepNumberDisplay: _display, ...unsaid } = plain.page;
+    // Every file saved before the choice drew its numbers apart.
+    expect(readDiagram({ ...plain, page: unsaid })!.document.page.stepNumberDisplay).toBe('apart');
+    for (const display of ['caption', 'hidden'] as const) {
+      const chosen = setPageSetup(sampleDiagram(), { stepNumberDisplay: display });
+      const written = throughJson(writeDiagram(chosen));
+      expect(written.page.stepNumberDisplay).toBe(display);
+      const read = readDiagram(written)!;
+      expect(read.readOnly).toBe(false);
+      expect(read.document).toEqual(chosen);
+    }
+    // Damage reads as apart; a way this build has no name for is a newer build's, shown apart and kept.
+    expect(
+      readDiagram({ ...plain, page: { ...plain.page, stepNumberDisplay: 2 } })!.document.page
+        .stepNumberDisplay
+    ).toBe('apart');
+    const newer = readDiagram({ ...plain, page: { ...plain.page, stepNumberDisplay: 'margin' } })!;
+    expect(newer.readOnly).toBe(false);
+    expect(newer.document.page.stepNumberDisplay).toBe('apart');
+    expect(throughJson(writeDiagram(newer.document)).page.stepNumberDisplay).toBe('margin');
+    // Set here, it is this build's again.
+    const set = setPageSetup(newer.document, { stepNumberDisplay: 'caption' });
+    expect(throughJson(writeDiagram(set)).page.stepNumberDisplay).toBe('caption');
+  });
+
   it('writes the flow band’s width and colour whatever they are, and reads a file without them as their legacy values', () => {
     const plain = throughJson(writeDiagram(sampleDiagram()));
     expect(plain.page).toMatchObject({ pathWidthMm: 20, pathColor: '#ecece8' });
@@ -1188,6 +1216,8 @@ describe('writeDiagram / readDiagram', () => {
             flowSteadiness: 0.85,
             // Numbers at their boxes' corners: every page's before they went by the drawing.
             stepNumbers: 'box',
+            // Each standing apart: every page's before one could go before its caption or be hidden.
+            stepNumberDisplay: 'apart',
             // No title block: a first page drawn before there was one.
             titleBlock: { enabled: false, heightShare: 0.27 },
           },
@@ -5435,17 +5465,21 @@ describe('a linked step’s layer order', () => {
     const fresh = throughJson(writeDiagram(linkedDiagram()));
     expect(fresh.page.flowContinuation).toBe('stacked');
     expect(fresh.page.stepNumbers).toBe('ink');
+    expect(fresh.page.stepNumberDisplay).toBe('apart');
     expect(fresh.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
     // Recreate the page setup at the time of the frozen fixture.
     delete fresh.page.flowContinuation;
     delete fresh.page.stepNumbers;
+    delete fresh.page.stepNumberDisplay;
     delete fresh.page.customSize;
     const written = JSON.stringify(fresh, null, 2);
     await expect(written).toMatchFileSnapshot(WRITTEN_BEFORE_LAYER_ORDERS);
     const again = throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document));
     // Read back, it says where its numbers go, as every file saved before that could be chosen reads: at the corner.
     expect(again.page.stepNumbers).toBe('box');
+    expect(again.page.stepNumberDisplay).toBe('apart');
     delete again.page.stepNumbers;
+    delete again.page.stepNumberDisplay;
     // And a custom size's sides, A4's, as every file saved before there was one reads.
     expect(again.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
     delete again.page.customSize;

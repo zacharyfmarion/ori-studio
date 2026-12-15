@@ -47,7 +47,10 @@ export interface FoldInstructionLine {
    * one Collapse sets open: Edit's auxiliary line, at the instruction's width.
    */
   open?: true;
-  /** How far it is folded, in degrees, when it stands short of flat (a 3D state's): what its badge reads. */
+  /**
+   * How far it is folded, in degrees, when it stands short of flat — a 3D
+   * state's, or one Collapse sets short of flat: what its badge reads.
+   */
   degrees?: number;
 }
 
@@ -151,6 +154,17 @@ export function creasePatternPaneLines(
     else flat.push({ a: mark.from, b: mark.to, color: FOLD_AUX_LINE_COLOR });
   }
   return { creases: [...flat, ...folds, ...border], instruction };
+}
+
+/**
+ * A crease of the pattern without its angle: drawn by its letter alone,
+ * unshaded and unbadged. What Collapse's landing draws under the creases it
+ * sets, whose angles their own lines carry (`useFoldCanvasPaint`).
+ */
+export function foldLineWithoutAngle(line: CpLineSegmentInput): CpLineSegmentInput {
+  if (line.fold_magnitude === undefined) return line;
+  const { fold_magnitude: _angle, ...rest } = line;
+  return rest;
 }
 
 /**

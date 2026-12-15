@@ -183,6 +183,7 @@ function refusalBody(code: FoldRefusalCode): FoldRefusalBody {
     case 'collapse_empty':
       return { code };
     case 'collapse_not_finite':
+    case 'collapse_angle_invalid':
       return { code, list: 'creases', index: 0 };
     case 'collapse_crease_missing':
       return { code, index: 0, point: [0.5, 0.5] };

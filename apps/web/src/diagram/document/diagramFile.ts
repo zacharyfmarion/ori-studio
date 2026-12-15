@@ -135,6 +135,7 @@ import {
   DIAGRAM_FORMAT_VERSION,
   DIAGRAM_PAGE_SIDES,
   FLOW_CONTINUATIONS,
+  STEP_NUMBER_DISPLAYS,
   STEP_NUMBER_PLACES,
   DIAGRAM_SHOW_AS,
   FIRST_PAGE_NUMBER_RANGE,
@@ -331,6 +332,7 @@ const PAGE_ENUMS: Record<string, readonly string[]> = {
   firstPageSide: DIAGRAM_PAGE_SIDES,
   flowContinuation: FLOW_CONTINUATIONS,
   stepNumbers: STEP_NUMBER_PLACES,
+  stepNumberDisplay: STEP_NUMBER_DISPLAYS,
   // A word other than `auto`; a count is a number, read within its range below.
   flowBands: ['auto'],
 };

@@ -215,3 +215,26 @@ export function cpLineStyleDashPattern(
   const slot = cpLineStyleDashSlot(style, color);
   return slot === SOLID_DASH_SLOT ? null : cpLineStyleDashPatterns(style)[slot - 1];
 }
+
+/**
+ * The layer a line colour is painted in, back to front, as
+ * `CreasePattern_Worker_Impl.drawWithCamera` paints them: every `CYAN_3` aux
+ * line first, then every crease that is neither mountain nor edge, then the
+ * mountains, then the paper edge. Within a layer, lines keep document order.
+ *
+ * The point of the first layer is the one a dense aux grid makes plain: an aux
+ * line never crosses over a crease, so a box-pleated grid of them cannot break
+ * up the mountains and valleys it is there to guide.
+ */
+export function cpLineDrawLayer(color: string): number {
+  switch (cpLineStyleColorKind(color)) {
+    case 'aux':
+      return 0;
+    case 'mountain':
+      return 2;
+    case 'edge':
+      return 3;
+    default:
+      return 1;
+  }
+}

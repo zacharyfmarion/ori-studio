@@ -1138,6 +1138,60 @@ describe('Collapse in hand', () => {
     expect(asked()).toBe(drawn);
   });
 
+  describe('the angle in hand', () => {
+    it('folds flat at first, takes what the row sets as a step stores it, and is part of what is asked', () => {
+      const tools = createFoldTools();
+      const now = () => tools.store.getState();
+      tools.selectTool('collapse');
+      expect(now().collapseAngle).toBe(180);
+      const flat = foldToolInputKey(now());
+      tools.setCollapseAngle(90.00000001);
+      expect(now().collapseAngle).toBe(90);
+      expect(foldToolInputKey(now())).not.toBe(flat);
+      // 0° folds nothing, and past 180° is no fold: neither changes the angle in hand.
+      tools.setCollapseAngle(0);
+      tools.setCollapseAngle(181);
+      tools.setCollapseAngle(Number.NaN);
+      expect(now().collapseAngle).toBe(90);
+      // Kept from one letter to the next, Auxiliary too, whose row only greys out.
+      tools.setCollapseTo('mountain');
+      tools.setCollapseTo('open');
+      tools.setCollapseTo('valley');
+      expect(now().collapseAngle).toBe(90);
+      // A setting changed takes back a line's refusal, as the letter does.
+      tools.setCollapseMode('new');
+      tools.refuseCollapseLine('creases-nothing');
+      tools.setCollapseAngle(45);
+      expect(now()).toMatchObject({ collapseAngle: 45, collapseRefused: null });
+    });
+
+    it('goes back to flat when the Collapse is cleared, committed or put down, or another step is shown', () => {
+      const tools = createFoldTools();
+      const now = () => tools.store.getState();
+      tools.selectTool('collapse');
+      // Escape's rung: what is held is let go, and the angle with it; Undo brings back the creases alone.
+      tools.setCollapseAngle(90);
+      tools.editCollapse({ picks: [pick], lines: [line(0.5)], use: folded });
+      expect(tools.clearCollapse()).toBe(true);
+      expect(now()).toMatchObject({ collapseAngle: 180, collapsePicks: [], collapseLines: [] });
+      tools.undoCollapse();
+      expect(now()).toMatchObject({ collapseAngle: 180, collapsePicks: [pick] });
+      // A commit clears the tools and puts Collapse down.
+      tools.setCollapseAngle(90);
+      tools.clear();
+      expect(now().collapseAngle).toBe(180);
+      tools.setCollapseAngle(90);
+      expect(tools.putDown()).toBe(true);
+      tools.selectTool('collapse');
+      expect(now().collapseAngle).toBe(180);
+      // The canvas clears the tools when another step is shown: an angle alone is let go too.
+      tools.setCollapseAngle(135);
+      expect(hasToolInput(now())).toBe(false);
+      tools.clear();
+      expect(now()).toMatchObject({ tool: 'collapse', collapseAngle: 180 });
+    });
+  });
+
   describe('the Hold still pin', () => {
     it('holds the paper picked as one step of its own Undo and Redo, the creases set kept, and comes up', () => {
       const tools = createFoldTools();

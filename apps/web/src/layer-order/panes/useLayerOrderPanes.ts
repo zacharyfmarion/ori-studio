@@ -48,6 +48,7 @@ import {
   cpPatternStrokes,
   type CpPatternStrokes,
 } from '../../cp-workspace/adapters/cpPatternStrokes';
+import { useCpAuxLineView } from '../../cp-workspace/auxLines/useCpAuxLineView';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
 import { StackHitIndex, type StackHit } from '../../cp-workspace/picking/stackHitIndex';
 import type { UserBounds } from '../../cp-workspace/renderer/camera';
@@ -351,6 +352,7 @@ export function useLayerPatternPane({
   const facesScene = figureOf(status, request).faces;
   const lines = useMemo(() => patternPaneLines(source, region), [source, region]);
   const contentBounds = useMemo(() => patternPaneFrame(source, region), [source, region]);
+  const auxWidthMul = useCpAuxLineView(look.lineWidth).widthMul;
   const creases = useMemo(
     () =>
       element
@@ -358,11 +360,12 @@ export function useLayerPatternPane({
             lineStyle: look.lineStyle,
             lineWidth: look.lineWidth,
             foldAngleDisplay: look.foldAngleDisplay,
+            auxWidthMul,
           })
         : null,
     // The theme is read off the element: its key is what says it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines, element, themeKey, look.lineStyle, look.lineWidth, look.foldAngleDisplay]
+    [lines, element, themeKey, look.lineStyle, look.lineWidth, look.foldAngleDisplay, auxWidthMul]
   );
   const faces = useMemo(() => (facesScene ? paneFacesOf(facesScene) : null), [facesScene]);
   const index = useMemo(() => {

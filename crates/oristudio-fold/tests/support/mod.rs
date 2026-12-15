@@ -4,7 +4,9 @@
 #![allow(dead_code)]
 
 use oristudio_fold::{
-    CreaseKind, Direction, FaceId, Folded, Letter, PlainFold, Refused, Seed, Side, State,
+    CompletionLimits, CreaseKind, CreasePatternInput, Direction, FaceId, Folded, ImportKind,
+    ImportSegment, ImportSpace, ImportTarget, ImportedPattern, Letter, PlainFold, Refused, Seed,
+    Side, StartSide, State,
 };
 use oristudio_geometry::Line;
 
@@ -12,6 +14,68 @@ pub type Point = [f64; 2];
 
 pub const V: CreaseKind = CreaseKind::Folded(Letter::Valley);
 pub const M: CreaseKind = CreaseKind::Folded(Letter::Mountain);
+
+/// The unit square with `lines` imported on it, flat, at its first order.
+pub fn imported(lines: &[(Point, Point, ImportKind)]) -> State {
+    let corners: [Point; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let border = (0..4).map(|i| ImportSegment {
+        from: corners[i],
+        to: corners[(i + 1) % 4],
+        kind: ImportKind::Border,
+    });
+    let input = CreasePatternInput {
+        space: ImportSpace::Sheet,
+        segments: border
+            .chain(
+                lines
+                    .iter()
+                    .map(|&(from, to, kind)| ImportSegment { from, to, kind }),
+            )
+            .collect(),
+    };
+    let pattern = ImportedPattern::new(
+        &input,
+        ImportTarget::Empty {
+            start: StartSide::Front,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let completions = pattern
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_default();
+    pattern
+        .state(order)
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()))
+}
+
+/// The kink in [`nudged`]'s vertical fold, in sheet units: its top end this
+/// far right of the line through its other two points. Kawasaki's sum at
+/// the vertex is then twice `NUDGE / 0.75` radians, 9.9e-6°: ten times the
+/// 1e-6° Edit's check allows, and under a sixth of the engine's own 1e-6
+/// radians. Phase 0 of the Collapse foldability markers plan found landed
+/// vertices of imported designs off by 5.4e-8° to 1.55e-5°.
+pub const NUDGE: f64 = 6.5e-8;
+
+/// The vertex where [`nudged`]'s folds cross.
+pub const NUDGED_AT: Point = [0.25, 0.25];
+
+/// The square folded along y = ¼, both halves mountains, and across it at
+/// x = ¼, a valley below and a mountain above, whose top end is nudged
+/// [`NUDGE`] to the right: a vertex an imported design could land with, which
+/// folds flat to the engine and which Edit's check marks (Kawasaki's theorem,
+/// its letters correct).
+pub fn nudged() -> State {
+    let p = NUDGED_AT;
+    imported(&[
+        ([0.0, 0.25], p, ImportKind::Mountain),
+        (p, [1.0, 0.25], ImportKind::Mountain),
+        ([0.25, 0.0], p, ImportKind::Valley),
+        (p, [0.25 + NUDGE, 1.0], ImportKind::Mountain),
+    ])
+}
 
 /// The vertical line `x = c`.
 pub fn x_eq(c: f64) -> Line {

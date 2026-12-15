@@ -227,6 +227,43 @@ pub(crate) fn carry(
         .collect()
 }
 
+/// `older` with the marks a step makes added beside them, on a sheet with
+/// these creases, as Import CP reads a mark: each clipped to the sheet, less
+/// the parts the creases and the border cover, dropped when shorter than the
+/// minimum feature; the older marks less the parts the new ones cover
+/// ([`add`]). Collapse's new marks, flat or in 3D.
+pub(crate) fn add_read(
+    sheet: &Sheet,
+    vertices: &[Point],
+    creases: &[Crease],
+    older: &[CreaseMark],
+    marks: Vec<CreaseMark>,
+) -> Vec<CreaseMark> {
+    let outline = sheet.outline();
+    let clipped: Vec<CreaseMark> = marks
+        .into_iter()
+        .filter_map(|m| {
+            let [u0, u1] = span_inside(m.a, m.b, outline)?;
+            Some(CreaseMark {
+                a: m.at(u0),
+                b: m.at(u1),
+                ..m
+            })
+        })
+        .filter(|m| m.length() >= MIN_FEATURE)
+        .collect();
+    let mut added = carry(&clipped, vertices, creases);
+    added.retain(|m| {
+        !creases.iter().any(|c| {
+            c.kind == CreaseKind::Border && {
+                let [a, b] = c.vertices.map(|v| vertices[v.index()]);
+                covered(m, a, b).is_some()
+            }
+        })
+    });
+    add(older, added)
+}
+
 /// `older` less the parts the `newer` marks cover, then `newer`: what a
 /// partial precrease's marks leave beside the ones before them.
 pub(crate) fn add(older: &[CreaseMark], newer: Vec<CreaseMark>) -> Vec<CreaseMark> {

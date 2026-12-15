@@ -101,6 +101,7 @@
       "flowNesting": 0.8,
       "flowSteadiness": 0.85,
       "stepNumbers": "box",
+      "stepNumberDisplay": "apart",
       "titleBlock": {
         "enabled": true,
         "heightShare": 0.27
@@ -333,6 +334,7 @@
       "flowNesting": 0.8,
       "flowSteadiness": 0.85,
       "stepNumbers": "box",
+      "stepNumberDisplay": "apart",
       "titleBlock": {
         "enabled": true,
         "heightShare": 0.33
@@ -615,6 +617,7 @@
       "flowNesting": 0.8,
       "flowSteadiness": 0.85,
       "stepNumbers": "box",
+      "stepNumberDisplay": "apart",
       "titleBlock": {
         "enabled": true,
         "heightShare": 0.27

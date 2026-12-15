@@ -30,11 +30,16 @@ describe('trackDiagramPageSetupChanged', () => {
     ]);
   });
 
-  it('sends where the step numbers now go, by rule, never a position', () => {
+  it('sends how the step numbers now print, by choice, never a position', () => {
     trackDiagramPageSetupChanged('step_numbers', { stepNumbers: 'ink' });
     expect(runtime.track).toHaveBeenCalledWith('diagram page setup changed', {
       setting: 'step_numbers',
       step_numbers: 'ink',
+    });
+    trackDiagramPageSetupChanged('step_numbers', { stepNumbers: 'caption' });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram page setup changed', {
+      setting: 'step_numbers',
+      step_numbers: 'caption',
     });
   });
 

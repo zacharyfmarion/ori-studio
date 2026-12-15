@@ -10,6 +10,7 @@ import {
   isKnownAnnotation,
   stepById,
   stepsOf,
+  type DiagramAddAnchor,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
@@ -44,6 +45,8 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramOthers',
   'diagramView',
   'diagramSelectedStepId',
+  'diagramSelectedStepIds',
+  'diagramSelectionAnchorId',
   'diagramPagesPart',
   'diagramDetail',
   'diagramAnnotateTool',
@@ -196,14 +199,32 @@ export function anchorPickEndedInPlace(
 
 /**
  * What Delete removes in the Diagram: the node Edit Path has selected, else
- * the selected annotation while annotating, else the selected step — the one
- * answer the menu's reason and every surface that names the key read.
+ * the selected annotation while annotating, else the selected step, or the
+ * several selected — the one answer the menu's reason and every surface that
+ * names the key read.
  */
 export function diagramDeleteTarget(
-  state: Parameters<typeof selectedDiagramPathNode>[0]
-): 'step' | 'annotation' | 'node' {
-  if (!isDiagramAnnotating(state)) return 'step';
+  state: Parameters<typeof selectedDiagramPathNode>[0] &
+    Pick<WorkspaceState, 'diagramSelectedStepIds'>
+): 'step' | 'steps' | 'annotation' | 'node' {
+  if (!isDiagramAnnotating(state))
+    return state.diagramSelectedStepIds.length > 1 ? 'steps' : 'step';
   return selectedDiagramPathNode(state) !== null ? 'node' : 'annotation';
+}
+
+/**
+ * Where Add step, an upload, an import, or a References or Fold pull lands:
+ * after the last of several selected entries, filling none (D7); after the
+ * one selected step, or in its place when it is empty (D2); at the end with
+ * nothing selected.
+ */
+export function diagramAddAnchor(
+  state: Pick<WorkspaceState, 'diagramSelectedStepId' | 'diagramSelectedStepIds'>
+): DiagramAddAnchor {
+  const ids = state.diagramSelectedStepIds;
+  const last = ids[ids.length - 1];
+  if (ids.length > 1 && last !== undefined) return { stepId: last, fills: false };
+  return { stepId: state.diagramSelectedStepId, fills: true };
 }
 
 /**
@@ -391,6 +412,8 @@ export function discardDiagramState(): DiagramScopedState {
     diagramOthers: [],
     diagramView: 'steps',
     diagramSelectedStepId: null,
+    diagramSelectedStepIds: [],
+    diagramSelectionAnchorId: null,
     diagramPagesPart: null,
     diagramDetail: null,
     diagramAnnotateTool: null,

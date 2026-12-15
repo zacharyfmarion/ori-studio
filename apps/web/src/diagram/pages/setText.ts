@@ -15,6 +15,9 @@
  * - A text past `maxLines` keeps that many, the last ending in "…", set in the
  *   font of the character before it when that font has one.
  * - Each line is split into runs of one font, placed from the line's start.
+ * - A run-in (a step's number before its caption, `stepNumberDisplay.ts`) is
+ *   set in its own faces before the first paragraph's text, a space between,
+ *   and broken with it as one paragraph: its runs carry its weight.
  *
  * Pure.
  */
@@ -42,31 +45,68 @@ export interface TextFaces {
   ellipsis: (font: string) => { font: string; advance: number };
 }
 
+/** A run set in other faces before a text's first line (`TextSetter.paragraph`): its text, its faces and their weight. */
+export interface RunIn {
+  text: string;
+  faces: TextFaces;
+  weight: 400 | 700;
+}
+
 interface Paragraph {
   graphemes: string[];
   fonts: readonly string[];
   /** prefix[i]: the advance of graphemes [0, i). */
   prefix: number[];
+  /** How many graphemes at its start are a run-in, and their weight: none on every paragraph but a text's first. */
+  runIn: { count: number; weight: 400 | 700 } | null;
 }
 
-/** Lines of `text`, at most `widthMm` wide and `maxLines` many. */
+/** A paragraph of `graphemes`, set as `set` says, the first `runIn.count` of them a run-in. */
+function paragraphOf(
+  graphemes: string[],
+  { fonts, advances }: SetGraphemes,
+  runIn: Paragraph['runIn'] = null
+): Paragraph {
+  const prefix = [0];
+  for (const advance of advances) prefix.push(prefix.at(-1)! + advance);
+  return { graphemes, fonts, prefix, runIn };
+}
+
+/**
+ * Lines of `text`, at most `widthMm` wide and `maxLines` many; with `runIn`,
+ * its first line starts with that run, set in its own faces, a space before
+ * the text — the run alone where there is no text.
+ */
 export function setTextLines(
   text: string,
   widthMm: number,
   maxLines: number,
   faces: TextFaces,
-  spaces: TextSpaces = 'collapse'
+  spaces: TextSpaces = 'collapse',
+  runIn?: RunIn
 ): SetText {
   const keepSpaces = spaces === 'pre-wrap';
+  const lead = runIn ? graphemesOf(runIn.text.normalize('NFC').trim()) : [];
+  /** The run-in's graphemes before `graphemes`, each set in its own faces: the run-in alone before none. */
+  const ledBy = (graphemes: string[], set: SetGraphemes): Paragraph => {
+    const own = runIn!.faces.set(lead);
+    return paragraphOf(
+      [...lead, ...graphemes],
+      { fonts: [...own.fonts, ...set.fonts], advances: [...own.advances, ...set.advances] },
+      { count: lead.length, weight: runIn!.weight }
+    );
+  };
   const paragraphs = (keepSpaces ? keptParagraphsOf(text) : paragraphsOf(text)).map(
-    (source): Paragraph => {
-      const graphemes = graphemesOf(source);
-      const { fonts, advances } = faces.set(graphemes);
-      const prefix = [0];
-      for (const advance of advances) prefix.push(prefix.at(-1)! + advance);
-      return { graphemes, fonts, prefix };
+    (source, index): Paragraph => {
+      const led = index === 0 && lead.length > 0;
+      // The space after a run-in is the text's, set in its faces as a space before its first word would be.
+      const graphemes = graphemesOf(led ? ` ${source}` : source);
+      const set = faces.set(graphemes);
+      return led ? ledBy(graphemes, set) : paragraphOf(graphemes, set);
     }
   );
+  if (lead.length > 0 && paragraphs.length === 0)
+    paragraphs.push(ledBy([], { fonts: [], advances: [] }));
   const measureIn = (paragraph: Paragraph) => (start: number, end: number) =>
     paragraph.prefix[end]! - paragraph.prefix[start]!;
 
@@ -126,7 +166,7 @@ function lineOf(
   ellipsis: TextFaces | null,
   keepSpaces = false
 ): SetLine {
-  const { graphemes } = paragraph;
+  const { graphemes, runIn } = paragraph;
   const runs: SetRun[] = [];
   let x = 0;
   let room = false;
@@ -136,7 +176,8 @@ function lineOf(
     if (keepSpaces && isKeptSpace(graphemes, start, index)) {
       room = true;
     } else {
-      appendRun(runs, font, graphemes[index]!, x, advance, room);
+      const weight = runIn && index < runIn.count ? runIn.weight : undefined;
+      appendRun(runs, font, graphemes[index]!, x, advance, room, weight);
       room = false;
     }
     x += advance;
@@ -159,21 +200,26 @@ function isKeptSpace(graphemes: readonly string[], start: number, index: number)
   return index === start || beside(index - 1) || beside(index + 1);
 }
 
-/** `text` added to the last run where it is in the same font and follows on (`afterRoom` false), else a run of its own. */
+/**
+ * `text` added to the last run where it is in the same font and weight and
+ * follows on (`afterRoom` false), else a run of its own; `weight`, a
+ * run-in's, where it is set in another weight than its line.
+ */
 function appendRun(
   runs: SetRun[],
   font: string,
   text: string,
   x: number,
   advance: number,
-  afterRoom = false
+  afterRoom = false,
+  weight?: 400 | 700
 ): void {
   const last = runs.at(-1);
-  if (last && last.font === font && !afterRoom) {
+  if (last && last.font === font && last.weight === weight && !afterRoom) {
     last.text += text;
     last.widthMm += advance;
   } else {
-    runs.push({ font, text, xMm: x, widthMm: advance });
+    runs.push({ font, text, xMm: x, widthMm: advance, ...(weight ? { weight } : {}) });
   }
 }
 
