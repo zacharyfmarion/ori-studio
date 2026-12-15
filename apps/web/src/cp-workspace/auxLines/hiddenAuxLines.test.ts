@@ -48,6 +48,17 @@ describe('cpHiddenAuxVertexIdx', () => {
     expect(cpHiddenAuxVertexIdx(vertices, SQUARE_WITH_AUX_DIAGONALS, true).size).toBe(0);
   });
 
+  it('keeps a pinned dot where only hidden aux lines meet', () => {
+    // So the pin still shows, and Pin Vertex can still take it back.
+    const hidden = cpHiddenAuxVertexIdx(
+      vertices,
+      SQUARE_WITH_AUX_DIAGONALS,
+      false,
+      new Set([centre])
+    );
+    expect(hidden.size).toBe(0);
+  });
+
   it('keeps the dot where an aux line ends on a crease', () => {
     // An aux line from the bottom edge's midpoint, where the edge was split, up
     // to a point nothing else reaches.

@@ -20,16 +20,20 @@ function isAuxLine(line: CpViewLine): boolean {
  * The vertices whose dot hides with the aux lines: those no other line ends
  * at. Oriedita draws a vertex's mark as part of each line that ends there, so a
  * line it does not draw takes its marks along, and a vertex a crease also ends
- * at keeps its dot.
+ * at keeps its dot. So does a pinned one (`pinned`): a pin is about that vertex
+ * in particular, the way a selected hidden aux line still shows, and Pin Vertex
+ * has to be able to take it back.
  *
- * Indices into `vertices`, so every other index keeps its meaning. Empty while
- * aux lines show. Keyed by {@link cpVertexId}, the same rounding the vertex list
- * was deduplicated by.
+ * The one answer to "is this dot drawn": the point buffer leaves these out and
+ * Move Vertex and Pin Vertex cannot grab them. Indices into `vertices`, so every
+ * other index keeps its meaning. Empty while aux lines show. Keyed by
+ * {@link cpVertexId}, the same rounding the vertex list was deduplicated by.
  */
 export function cpHiddenAuxVertexIdx(
   vertices: readonly ModelPoint[],
   lines: readonly CpViewLine[],
-  auxVisible: boolean
+  auxVisible: boolean,
+  pinned: ReadonlySet<number> = new Set()
 ): ReadonlySet<number> {
   const hidden = new Set<number>();
   if (auxVisible || !lines.some(isAuxLine)) return hidden;
@@ -40,7 +44,7 @@ export function cpHiddenAuxVertexIdx(
     drawn.add(cpVertexId(line.b));
   }
   vertices.forEach((vertex, index) => {
-    if (!drawn.has(cpVertexId(vertex))) hidden.add(index);
+    if (!pinned.has(index) && !drawn.has(cpVertexId(vertex))) hidden.add(index);
   });
   return hidden;
 }

@@ -75,11 +75,9 @@ export interface CpPointSelection {
    */
   pinnedIdx?: ReadonlySet<number>;
   /**
-   * Indices into `vertices` whose dot is not drawn: the ones only hidden aux
-   * lines end at (`cpHiddenAuxVertexIdx`). Their slots stay in the buffer,
-   * empty, so every other index keeps its meaning. A hidden vertex that is the
-   * grab target or pinned still draws, the way a selected hidden aux line does:
-   * those say something about that vertex in particular.
+   * Indices into `vertices` whose dot is not drawn: the ones hidden aux lines
+   * take along (`cpHiddenAuxVertexIdx`, which keeps a pinned one). Their slots
+   * stay in the buffer, empty, so every other index keeps its meaning.
    */
   hiddenVertexIdx?: ReadonlySet<number>;
   color: Rgba;
@@ -142,12 +140,12 @@ export function cpPointsToScene(
   }
   const vertexOffset = points.length;
   for (let j = 0; j < vertices.length; j++) {
+    if (selection?.hiddenVertexIdx?.has(j)) continue;
     // A vertex is never *selected*. It can be the Move Vertex tool's grab target
     // (`vertexIdx`), and it can be pinned (`pinnedIdx`) — two different claims,
     // so two sets rather than one flag.
     const on = selection?.vertexIdx?.has(j);
     const pinned = selection?.pinnedIdx?.has(j);
-    if (!on && !pinned && selection?.hiddenVertexIdx?.has(j)) continue;
     const fill = on && sel ? sel : pinned ? style.pinnedFill : style.vertexFill;
     const stroke = on && sel ? sel : pinned ? style.pinnedStroke : style.vertexStroke;
     write(vertexOffset + j, vertices[j], pinned ? pinnedRadius : vertexRadius, 1, fill, stroke);

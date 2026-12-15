@@ -170,19 +170,4 @@ describe('vertices hidden with the aux lines', () => {
     rgbaAt(geometry.fill, 1, VF);
     rgbaAt(geometry.fill, 3, VF);
   });
-
-  it('still draws a hidden vertex that is pinned or the grab target', () => {
-    const geometry = cpPointsToScene([], vertices, [], style, {
-      pointIdx: new Set(),
-      circleIdx: new Set(),
-      vertexIdx: new Set([0]),
-      pinnedIdx: new Set([2]),
-      hiddenVertexIdx: new Set([0, 1, 2]),
-      color: SEL,
-    });
-    rgbaAt(geometry.fill, 0, SEL);
-    expect(geometry.radius[1]).toBe(0);
-    rgbaAt(geometry.fill, 2, NF);
-    expect(geometry.radius[2]).toBeGreaterThan(0);
-  });
 });

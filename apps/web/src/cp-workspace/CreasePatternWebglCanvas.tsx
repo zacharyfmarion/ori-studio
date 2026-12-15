@@ -1241,12 +1241,7 @@ export function CreasePatternWebglCanvas({
     () => new LineHitIndex(vertices.map((v, i) => ({ id: i + 1, a: v, b: v }))),
     [vertices]
   );
-  // Hidden aux lines take along the dots only they make, and stay out from under
-  // the eraser.
-  const hiddenAuxVertexIdx = useMemo(
-    () => cpHiddenAuxVertexIdx(vertices, lineSegments, auxLineView.visible),
-    [vertices, lineSegments, auxLineView.visible]
-  );
+  // Hidden aux lines stay out from under the eraser.
   const erasableLine = useMemo(
     () => cpErasableLine(lineSegments, auxLineView.visible),
     [lineSegments, auxLineView.visible]
@@ -1374,6 +1369,12 @@ export function CreasePatternWebglCanvas({
   const pinnedVertexIdx = useMemo(
     () => pinnedVertexIndices(vertices, pinnedVertices),
     [vertices, pinnedVertices]
+  );
+  // Hidden aux lines take along the dots only they make, pins aside: what the
+  // point buffer leaves out and what the vertex tools cannot grab.
+  const hiddenAuxVertexIdx = useMemo(
+    () => cpHiddenAuxVertexIdx(vertices, lineSegments, auxLineView.visible, pinnedVertexIdx),
+    [vertices, lineSegments, auxLineView.visible, pinnedVertexIdx]
   );
   const heldEndpoints = useMemo(
     () => heldEndpointKeys(lineSegments, pinnedVertices),

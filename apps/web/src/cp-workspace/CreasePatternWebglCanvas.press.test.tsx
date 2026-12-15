@@ -252,6 +252,44 @@ function pressAt(point: { clientX: number; clientY: number }): PointerEvent {
   });
 }
 
+/** Press, drag through one sample, release — the whole gesture. */
+function drag(
+  canvas: HTMLCanvasElement,
+  from: { clientX: number; clientY: number },
+  to: { clientX: number; clientY: number },
+  end: 'pointerup' | 'pointercancel' = 'pointerup'
+): void {
+  // The canvas captures the pointer; jsdom has no active pointer to capture.
+  canvas.setPointerCapture = () => {};
+  canvas.releasePointerCapture = () => {};
+  canvas.hasPointerCapture = () => true;
+  act(() => {
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        ...from,
+      })
+    );
+    canvas.dispatchEvent(
+      new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to })
+    );
+    canvas.dispatchEvent(
+      new PointerEvent(end, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons: 0,
+        ...to,
+      })
+    );
+  });
+}
+
 describe('the canvas press pipeline the overlay hands presses back to', () => {
   it('is published while the canvas is mounted and withdrawn when it goes', () => {
     expect(cpSurfacePress()).toBeNull();
@@ -516,44 +554,6 @@ describe('the Move Vertex tool', () => {
       )
     );
     return container!.querySelector('canvas')!;
-  }
-
-  /** Press, drag through one sample, release — the whole gesture. */
-  function drag(
-    canvas: HTMLCanvasElement,
-    from: { clientX: number; clientY: number },
-    to: { clientX: number; clientY: number },
-    end: 'pointerup' | 'pointercancel' = 'pointerup'
-  ): void {
-    // The canvas captures the pointer; jsdom has no active pointer to capture.
-    canvas.setPointerCapture = () => {};
-    canvas.releasePointerCapture = () => {};
-    canvas.hasPointerCapture = () => true;
-    act(() => {
-      canvas.dispatchEvent(
-        new PointerEvent('pointerdown', {
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true,
-          button: 0,
-          buttons: 1,
-          ...from,
-        })
-      );
-      canvas.dispatchEvent(
-        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to })
-      );
-      canvas.dispatchEvent(
-        new PointerEvent(end, {
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true,
-          button: 0,
-          buttons: 0,
-          ...to,
-        })
-      );
-    });
   }
 
   afterEach(() => cpTransformPreviewStore.set(null));
@@ -923,5 +923,73 @@ describe('the eraser while aux lines are hidden', () => {
     expect(reached).toEqual([]);
     click(canvas, clientOf(100, 160), 2);
     expect(reached).toEqual([['menu', 'blank']]);
+  });
+});
+
+/**
+ * The vertex tools while aux lines are hidden: they grab the dots Edit draws,
+ * and no others. A dot only hidden aux lines end at is gone, so a press there
+ * starts nothing; a pinned one still shows, so Pin Vertex can take it back.
+ */
+describe('the vertex tools while aux lines are hidden', () => {
+  /** Two aux segments meeting at (100, 100), where no crease ends. */
+  const AUX_JUNCTION = [
+    { a: { x: 100, y: 100 }, b: { x: 0, y: 100 }, color: 'Cyan3' },
+    { a: { x: 100, y: 100 }, b: { x: 100, y: 0 }, color: 'Cyan3' },
+  ];
+  const VERTICES = [
+    { x: 100, y: 100 },
+    { x: 0, y: 100 },
+    { x: 100, y: 0 },
+  ];
+
+  afterEach(() => {
+    useSettingsStore.setState({ cpAuxLinesVisible: true });
+    cpTransformPreviewStore.set(null);
+  });
+
+  function mountVertexTool(
+    mode: 'drag-vertex' | 'pick-vertex',
+    pinnedVertices: { x: number; y: number }[] = []
+  ) {
+    const commits: ToolCommit[] = [];
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={AUX_JUNCTION}
+          vertices={VERTICES}
+          pinnedVertices={pinnedVertices}
+          activeToolInputMode={mode}
+          activeToolClickAction={null}
+          activeToolOperationId={mode === 'drag-vertex' ? 'VertexMove' : 'VertexPin'}
+          onToolCommit={(commit) => commits.push(commit)}
+        />
+      )
+    );
+    return { canvas: container!.querySelector('canvas')!, commits };
+  }
+
+  it('Move Vertex grabs a dot only aux lines end at while they show, not once hidden', () => {
+    const shown = mountVertexTool('drag-vertex');
+    drag(shown.canvas, clientOf(100, 100), clientOf(140, 130));
+    expect(shown.commits).toHaveLength(1);
+
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const hidden = mountVertexTool('drag-vertex');
+    drag(hidden.canvas, clientOf(100, 100), clientOf(140, 130));
+    expect(hidden.commits).toEqual([]);
+  });
+
+  it('Pin Vertex cannot pin a hidden dot, and can still unpin a pinned one', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const unpinned = mountVertexTool('pick-vertex');
+    drag(unpinned.canvas, clientOf(100, 100), clientOf(100, 100));
+    expect(unpinned.commits).toEqual([]);
+
+    const pinned = mountVertexTool('pick-vertex', [{ x: 100, y: 100 }]);
+    drag(pinned.canvas, clientOf(100, 100), clientOf(100, 100));
+    expect(pinned.commits).toHaveLength(1);
+    expect(pinned.commits[0].points?.[0]).toEqual({ x: 100, y: 100 });
   });
 });

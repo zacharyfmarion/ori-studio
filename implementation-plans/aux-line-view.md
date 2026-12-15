@@ -52,8 +52,9 @@ Foldability issues.
 
 **Hidden means gone from the eraser too.** Oriedita draws a vertex's mark as
 part of each line that ends there, so hidden aux lines take along the dots only
-they make (`cpHiddenAuxVertexIdx`); a dot a crease also ends at stays, and
-Move Vertex and Pin Vertex grab only the dots drawn. The eraser leaves hidden aux lines alone, which Oriedita does not: a click is
+they make (`cpHiddenAuxVertexIdx`); a dot a crease also ends at stays, as
+does a pinned one, so Pin Vertex can take the pin back. That one set is what
+the point buffer leaves out and what Move Vertex and Pin Vertex cannot grab. The eraser leaves hidden aux lines alone, which Oriedita does not: a click is
 resolved against the lines Edit draws (`cpErasableLine`), so a click beside a
 hidden aux line takes the crease next to it, and a box sends the kernel
 `skip_auxiliary`, since the kernel finds what a box holds. Snapping and
