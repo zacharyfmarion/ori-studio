@@ -324,11 +324,14 @@ async function poseAs(
 }
 
 /**
- * Give a Fold step another step's view (Copy view from's Apply): `view` is
- * the step's render with that view (`carriedStepView`), of which only the
- * view is taken, onto the step as it is now (`withAppliedView`) — one undo
- * step "Apply view", never counted as a pose; the view not yet on screen, so
- * Pose waits for its picture. What its capture came to (`appliedViewOf`):
+ * Give a Fold step another step's view and layer spread (Copy view from's
+ * Apply): `view` is the step's render with that view and spread
+ * (`carriedStepView`), of which only those are taken, onto the step as it is
+ * now (`withAppliedView`) — one undo step "Apply view", never counted as a
+ * pose; the view not yet on screen, so Pose waits for its picture. A spread
+ * its 3D state cannot solve is drawn at rest and not kept, and a Default one
+ * its layers cannot take is kept and said, as one set by hand is
+ * (`captureFoldStep`). What its capture came to (`appliedViewOf`):
  * `same`, with nothing recorded, when the step shows it already, or its
  * capture changed nothing; `not-applied` when it is shown another way now,
  * or its capture did not land, each said as a pose's is.

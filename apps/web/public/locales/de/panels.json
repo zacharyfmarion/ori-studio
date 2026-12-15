@@ -1583,6 +1583,7 @@
       "cameraReadout": "Gieren {{yaw}}° · Nicken {{pitch}}°",
       "copyViewApply": "Anwenden",
       "copyViewApplyHint": "Diesem Schritt die Ansicht von Schritt {{number}} geben",
+      "copyViewApplySpreadHint": "Diesem Schritt die Ansicht und die Lagenauffächerung von Schritt {{number}} geben",
       "copyViewChoose": "Schritt wählen",
       "copyViewFirstStep": "Dies ist der erste Schritt",
       "copyViewFrom": "Ansicht kopieren von",

@@ -13,6 +13,7 @@ import {
 } from '../actions/diagramCopyViewActions';
 import { stepById, type DiagramCpRender, type DiagramStep } from '../document/diagramDocument';
 import { applyDiagramFoldStepView } from '../fold/foldStepActions';
+import { spreadAlike } from './applyView';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
 import { openLinkedPoseOf, useOpenLinkedPose } from './openLinkedPose';
 import { cardsBetween } from './stepCards';
@@ -29,9 +30,10 @@ import { dropWaitingOrbit } from './waitingOrbit';
  * what Apply would come to, worked out before the press wherever both steps'
  * models are cheap to read (never a linked pattern's 3D source, which folds),
  * and Apply itself: queued behind any capture of the step as a pose's edits
- * are (`queueStepPoseEdit`), through the step's own pose path, one undo step
- * "Apply view". What a press finds holds Apply, said beside it, until the
- * choice or either step changes.
+ * are (`queueStepPoseEdit`), through the step's own pose path, the chosen
+ * step's view and its layer spread as one undo step "Apply view"
+ * (`implementation-plans/diagram-copy-view-spread.md`). What a press finds
+ * holds Apply, said beside it, until the choice or either step changes.
  *
  * What Apply would come to is worked out again only when something it is
  * read from changes: either step's source or picture, the cards between them,
@@ -168,7 +170,11 @@ export function useDiagramCopyView(
         // Its creases fold another way than when it was posed: a Refresh first.
         if (applied === 'refused') press.found = { kind: 'refresh-target' };
         if (applied === 'applied')
-          press.copied = { render: carry.render, acrossTurn: carry.cards.length > 0 };
+          press.copied = {
+            render: carry.render,
+            acrossTurn: carry.cards.length > 0,
+            spreadChanged: !spreadAlike(carry.render, read.end.render),
+          };
       });
     } finally {
       setApplying(false);
@@ -177,7 +183,12 @@ export function useDiagramCopyView(
     }
     const render = press.copied && renderNameOf(press.copied.render);
     if (press.copied && render)
-      trackDiagramViewCopied({ from: chosen.from, render, acrossTurn: press.copied.acrossTurn });
+      trackDiagramViewCopied({
+        from: chosen.from,
+        render,
+        acrossTurn: press.copied.acrossTurn,
+        spreadChanged: press.copied.spreadChanged,
+      });
   }, [chosen, choice, now, cards, step.id]);
 
   return useMemo(
@@ -235,6 +246,8 @@ interface Replayed {
 interface Copied {
   render: DiagramCpRender;
   acrossTurn: boolean;
+  /** It asked the step's layers spread another way than they were. */
+  spreadChanged: boolean;
 }
 
 const NO_SOURCES: CopyViewSources = { previous: null, listed: [] };

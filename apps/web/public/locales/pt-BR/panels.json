@@ -1641,6 +1641,7 @@
       "cameraReadout": "Guinada {{yaw}}° · Arfagem {{pitch}}°",
       "copyViewApply": "Aplicar",
       "copyViewApplyHint": "Dar a este passo a vista do passo {{number}}",
+      "copyViewApplySpreadHint": "Dar a este passo a vista e a separação de camadas do passo {{number}}",
       "copyViewChoose": "Escolha um passo",
       "copyViewFirstStep": "Este é o primeiro passo",
       "copyViewFrom": "Copiar vista de",

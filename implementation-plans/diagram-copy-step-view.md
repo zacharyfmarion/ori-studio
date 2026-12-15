@@ -128,11 +128,13 @@ steps and given a 3D counterpart. One vote serves both:
 - **A crease pattern** is the paper itself: its turn, side and Flip creases
   follow in closed form from the source's and the cards, with no vote.
 
-What the target keeps of its own: in 3D its zoom, its side and its spread;
-flat its layer solution, spread and presentation. Zach asked for the same
-view angle, and zoom frames each model in its own window. Applying a 3D view
-is an orbit, which never changes the Side row (a drag to the back does not
-either), so a step's marks and its Reset stay its own.
+What the target keeps of its own: in 3D its zoom and its side; flat its
+layer solution and presentation. Zach asked for the same view angle, and
+zoom frames each model in its own window. Applying a 3D view is an orbit,
+which never changes the Side row (a drag to the back does not either), so a
+step's marks and its Reset stay its own. The spread was the target's own too
+until Zach asked, 2026-12-14, for Apply to copy it: it now goes with the view,
+copied as it is (`diagram-copy-view-spread.md`).
 
 **The cards between** (`stepCards.ts`): the turn and rotate symbols a reader
 follows from the source to the target — in order when the source comes
@@ -250,7 +252,8 @@ Enums only: no camera numbers, no turns.
   his veto):
   - A dropdown that holds the step, and a button that acts; the undo step is
     named "Apply view", after the button.
-  - Zoom, side and spread stay each step's own in 3D: Apply is an orbit.
+  - Zoom and side stay each step's own in 3D: Apply is an orbit. (The
+    spread stayed its own too, until `diagram-copy-view-spread.md`.)
   - Cards between two 3D steps turn the model on the table, rather than
     taking the eye to the other side as the Side row does, and each card is
     read as the reader of the source step sees it (see "The cards between").

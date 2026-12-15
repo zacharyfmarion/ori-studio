@@ -7,7 +7,11 @@ import {
   type Mat3,
 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
+import {
+  DEFAULT_AFFINE_SPREAD,
+  DEFAULT_CONNECTED_SPREAD,
+  DEFAULT_DEPTH_SPREAD,
+} from '../../cp-workspace/folded/layerSpreadSettings';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
 import type { TurnKind } from '../../lib/steps/turn';
 import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -198,6 +202,40 @@ describe('carriedStepView between flat steps', () => {
         }
       }
     }
+  });
+
+  it('gives the target the source’s spread, of any kind, or none', () => {
+    const affine = { ...DEFAULT_AFFINE_SPREAD, keep: 'bottom' as const, axisDeg: 40 };
+    for (const [from, onto] of [
+      [DEFAULT_DEPTH_SPREAD, undefined],
+      [undefined, DEFAULT_DEPTH_SPREAD],
+      [affine, DEFAULT_CONNECTED_SPREAD],
+      [DEFAULT_CONNECTED_SPREAD, affine],
+    ] as const) {
+      const render = carriedRender(
+        flatEnd(bookFold('left'), 'front', 30, from ? { spread: from } : {}),
+        flatEnd(bookFold('left'), 'back', 200, onto ? { spread: onto } : {}),
+        // Across a turn the spread stays as it was set, as every pose verb leaves it.
+        [VERTICAL]
+      );
+      expect(render).toMatchObject({ mode: 'folded-flat', side: 'back' });
+      expect(render.mode === 'folded-flat' && render.spread).toEqual(from ?? undefined);
+    }
+  });
+
+  it('is the same view only with the layers spread alike', () => {
+    const source = flatEnd(bookFold('left'), 'front', 33.333, { spread: DEFAULT_DEPTH_SPREAD });
+    const onto = (spread?: typeof DEFAULT_DEPTH_SPREAD) => {
+      const carried = carriedStepView(
+        source,
+        flatEnd(bookFold('left'), 'front', 33.333, spread ? { spread } : {}),
+        []
+      );
+      return carried.status === 'carried' && carried.same;
+    };
+    expect(onto(DEFAULT_DEPTH_SPREAD)).toBe(true);
+    expect(onto({ ...DEFAULT_DEPTH_SPREAD, amount: DEFAULT_DEPTH_SPREAD.amount * 2 })).toBe(false);
+    expect(onto()).toBe(false);
   });
 
   it('is the same view when the target already shows it, to 0.005°', () => {
@@ -453,19 +491,27 @@ describe('carriedStepView between 3D steps', () => {
   const turn = rotationAbout(normalize([1, 2, -0.5])!, 2.2);
   const source: FoldedFigureCamera = { yaw: 0.7, pitch: -0.4, zoom: 1.3 };
 
-  it('turns the target’s camera to show the shared paper as the source does, the rest its own', () => {
+  it('turns the target’s camera to show the shared paper as the source does, with its spread, the rest its own', () => {
     const model = fixture('pinwheel');
     const spread = { kind: 'spatial' as const, version: 1 as const, amount: 0.4 };
     const target = spatialEnd(turnedModel(model, turn), DEFAULT_FOLDED_3D_CAMERA, {
       side: 'back',
       spread,
     });
-    const carried = carriedStepView(spatialEnd(model, source), target, []);
+    const sourceSpread = { kind: 'spatial' as const, version: 1 as const, amount: 1.5 };
+    const carried = carriedStepView(
+      spatialEnd(model, source, { spread: sourceSpread }),
+      target,
+      []
+    );
     expect(carried).toMatchObject({ status: 'carried', same: false, kept: 1 });
     if (carried.status !== 'carried' || carried.render.mode !== 'folded-3d') return;
     const { camera, side } = carried.render;
     expect(side).toBe('back');
-    expect(carried.render.spread).toBe(spread);
+    expect(carried.render.spread).toBe(sourceSpread);
+    // A source whose layers are not spread leaves the target’s unspread.
+    const bare = carriedStepView(spatialEnd(model, source), target, []);
+    expect(bare.status === 'carried' && bare.render).not.toHaveProperty('spread');
     expect(camera.zoom).toBe(DEFAULT_FOLDED_3D_CAMERA.zoom);
     const turnInSim = multiplyMat3(SIM, multiplyMat3(turn, transposeMat3(SIM)));
     expect(
@@ -486,6 +532,20 @@ describe('carriedStepView between 3D steps', () => {
       same: true,
       kept: 1,
     });
+  });
+
+  it('is not the same view under another spread: Apply gives the target the source’s', () => {
+    const model = fixture('box_90');
+    const spread = { kind: 'spatial' as const, version: 1 as const, amount: 0.6 };
+    const onto = (extra: Partial<Extract<DiagramCpRender, { mode: 'folded-3d' }>>) =>
+      carriedStepView(spatialEnd(model, source, { spread }), spatialEnd(model, source, extra), []);
+    expect(onto({ spread })).toMatchObject({ status: 'carried', same: true });
+    expect(onto({ spread: { ...spread, amount: 0.7 } })).toMatchObject({
+      status: 'carried',
+      same: false,
+      render: { spread },
+    });
+    expect(onto({})).toMatchObject({ status: 'carried', same: false, render: { spread } });
   });
 
   it('carries there and back to the view it started from, cards and all', () => {
@@ -566,6 +626,17 @@ describe('carriedStepView between steps shown different ways', () => {
     expect(carriedStepView(flat, stale, [])).toMatchObject({
       status: 'carried',
       render: { mode: 'folded-flat', rotationDeg: 30, presentation },
+    });
+    // A Default spread it is given would draw it in Perspective: drawn as the source is, in Diagram.
+    const spread = flatEnd(bookFold('left'), 'front', 30, { spread: DEFAULT_CONNECTED_SPREAD });
+    expect(carriedStepView(spread, stale, [])).toMatchObject({
+      status: 'carried',
+      render: {
+        mode: 'folded-flat',
+        rotationDeg: 30,
+        spread: DEFAULT_CONNECTED_SPREAD,
+        presentation: { ...presentation, kind: 'diagram' },
+      },
     });
   });
 });

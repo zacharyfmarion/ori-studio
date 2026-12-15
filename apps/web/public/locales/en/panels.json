@@ -1583,6 +1583,7 @@
       "cameraReadout": "Yaw {{yaw}}° · Pitch {{pitch}}°",
       "copyViewApply": "Apply",
       "copyViewApplyHint": "Give this step the view of step {{number}}",
+      "copyViewApplySpreadHint": "Give this step the view and layer spread of step {{number}}",
       "copyViewChoose": "Choose a step",
       "copyViewFirstStep": "This is the first step",
       "copyViewFrom": "Copy view from",
