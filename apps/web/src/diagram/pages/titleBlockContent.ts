@@ -261,7 +261,9 @@ function thumbnailBox(
  * What the block prints of its own, as it prints it (`titleBlockColumn.ts`):
  * the subtitle and the credits' labels in capitals, each credit's value — the
  * live step count as the number the last numbered step prints — the note,
- * and the art's sizes. One answer for the layout and for the fonts it loads.
+ * the art's sizes, and whether it has art: none where its author set both the
+ * model and the crease pattern to None. One answer for the layout and for the
+ * fonts it loads.
  */
 export function titleBlockLook(document: DiagramDocument): TitleBlockLook {
   const content = document.titleBlockContent;
@@ -274,6 +276,7 @@ export function titleBlockLook(document: DiagramDocument): TitleBlockLook {
     })),
     note: content?.note ?? '',
     sizes: titleBlockArtSizes(content),
+    art: !(content?.model?.kind === 'none' && content.pattern?.kind === 'none'),
   };
 }
 
