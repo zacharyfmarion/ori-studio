@@ -1530,6 +1530,7 @@
       "cameraReadout": "ヨー {{yaw}}° · ピッチ {{pitch}}°",
       "copyViewApply": "適用",
       "copyViewApplyHint": "このステップにステップ {{number}} の表示を適用します",
+      "copyViewApplySpreadHint": "このステップにステップ {{number}} の表示と層のずらしを適用します",
       "copyViewChoose": "ステップを選択",
       "copyViewFirstStep": "最初のステップです",
       "copyViewFrom": "表示のコピー元",

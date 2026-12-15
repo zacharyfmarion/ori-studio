@@ -1704,6 +1704,7 @@
       "cameraReadout": "Рыскание {{yaw}}° · Тангаж {{pitch}}°",
       "copyViewApply": "Применить",
       "copyViewApplyHint": "Дать этому шагу вид шага {{number}}",
+      "copyViewApplySpreadHint": "Дать этому шагу вид и раздвижку слоёв шага {{number}}",
       "copyViewChoose": "Выберите шаг",
       "copyViewFirstStep": "Это первый шаг",
       "copyViewFrom": "Копировать вид из",
