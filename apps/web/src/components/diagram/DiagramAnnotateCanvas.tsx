@@ -46,6 +46,7 @@ import {
   canBeShaped,
   closeUpShape,
   LABEL_SIZE,
+  shadeCorners,
 } from '../../diagram/annotate/annotationModel';
 import {
   isKnownAnnotation,
@@ -503,6 +504,29 @@ function Selection({
           movable={movable}
         />
       );
+    case 'shade': {
+      // Along its edge, all the way round, and a dot at each corner, which moves that corner.
+      const corners = shadeCorners(annotation).map(at);
+      return (
+        <g data-selection="">
+          <polygon
+            className={styles.selection}
+            points={corners.map((corner) => corner.join(',')).join(' ')}
+          />
+          {movable &&
+            corners.map(([x, y], index) => (
+              <circle
+                key={index}
+                className={styles.handle}
+                cx={x}
+                cy={y}
+                r={handle}
+                data-handle={`point-${index}`}
+              />
+            ))}
+        </g>
+      );
+    }
     case 'star':
     case 'eye':
     case 'oval':
@@ -1132,9 +1156,9 @@ function PathSelection({
 /**
  * A pick tool's picks (15b), over the marks: the lines picked, the one a
  * press would pick — firmly where the press takes it outright, as Equal
- * Divisions' click does — the midline two parallel lines make, and the points
- * picked — sized for the screen. Lines run on past their ends, as the
- * bisector takes them, a little way each side.
+ * Divisions' click does — the midline two parallel lines make, a shade's
+ * edges, and the points picked — sized for the screen. Lines run on past
+ * their ends, as the bisector takes them, a little way each side.
  */
 function PickMarks({
   preview,
@@ -1145,8 +1169,8 @@ function PickMarks({
   layout: AnnotateLayout;
   zoom: number;
 }) {
-  const { points, lines, hovered, midline, hoverTakes } = preview;
-  if (points.length === 0 && lines.length === 0 && !hovered && !midline) return null;
+  const { points, lines, hovered, midline, hoverTakes, outline } = preview;
+  if (points.length === 0 && lines.length === 0 && !hovered && !midline && !outline) return null;
   const at = ([u, v]: readonly [number, number]) =>
     [layout.frame.x + u * layout.unit, layout.frame.y + v * layout.unit] as const;
   const segment = (
@@ -1189,6 +1213,20 @@ function PickMarks({
       {hovered && segment('hovered', styles.pickHover, hovered.a, hovered.b, hoverTakes)}
       {lines.map((line, index) => segment(`line-${index}`, styles.pickLine, line.a, line.b))}
       {across}
+      {outline &&
+        (outline.closed ? (
+          <polygon
+            className={styles.pickOutline}
+            points={outline.points.map((point) => at(point).join(',')).join(' ')}
+            data-pick-outline="closed"
+          />
+        ) : (
+          <polyline
+            className={styles.pickOutline}
+            points={outline.points.map((point) => at(point).join(',')).join(' ')}
+            data-pick-outline="open"
+          />
+        ))}
       {points.map((point, index) => {
         const [x, y] = at(point);
         return (

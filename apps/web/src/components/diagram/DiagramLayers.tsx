@@ -7,7 +7,7 @@ import {
   lineTypeOf,
   type DiagramLineType,
 } from '../../diagram/annotate/lineTypes';
-import { annotationInkColor } from '../../diagram/annotate/annotationPrimitives';
+import { annotationInkColor, autoShadeTones } from '../../diagram/annotate/annotationPrimitives';
 import {
   carriesColor,
   carriesConstantHead,
@@ -358,6 +358,8 @@ function SelectedAnnotation({
   const typeName = t('panels:diagram.annotations.lineType', 'Type');
   const colorName = t('panels:diagram.annotations.color', 'Color');
   const style = useWorkspaceStore((state) => state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE);
+  // A shade's Auto, by the tones it lays on the paper.
+  const shadeTones = annotation.kind === 'shade' ? autoShadeTones(style) : undefined;
 
   return (
     <>
@@ -426,7 +428,8 @@ function SelectedAnnotation({
         </FieldRow>
       )}
       {carriesColor(annotation.kind) && (
-        // A solid line's colour (17a), or a label's (17b): the rail's select, on the mark.
+        // A solid line's colour (17a), or a label's (17b): the rail's select, on the mark. A shade's is Auto or
+        // picked by hand, as the tool hint offers it.
         <FieldRow label={colorName} kind="select" disabled={!editable}>
           <DiagramColorSelect
             // One per mark: a pick still under way when another is selected ends with the select, its picker closing with its input, rather than going on to recolour the next one in the same undo step.
@@ -434,7 +437,8 @@ function SelectedAnnotation({
             variant="row"
             label={colorName}
             value={annotation.color ?? null}
-            ink={annotationInkColor(style)}
+            ink={shadeTones?.front ?? annotationInkColor(style)}
+            auto={shadeTones}
             disabled={!editable}
             onChange={(color, pick) => annotations.setColor(id, color, pick)}
           />

@@ -95,6 +95,11 @@ export const STORAGE_KEYS = {
    * `white`, an outline. Absent, or anything else, means filled.
    */
   diagramAnnotateStarFill: 'diagram-annotate-star-fill',
+  /**
+   * The colour Annotate's Shade tool lays: a `#rrggbb` string. Absent, or
+   * anything else, means Auto — worked out from the diagram's paper.
+   */
+  diagramAnnotateShadeColor: 'diagram-annotate-shade-color',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
   /**
    * Which of a References card's marks the Diagram's References browser pulls

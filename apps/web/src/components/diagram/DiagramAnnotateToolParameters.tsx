@@ -7,6 +7,7 @@ import {
 import type { CircleDrawingMode } from '../../diagram/annotate/circleDrawing';
 import { useSettingsStore } from '../../store/settingsStore';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { DiagramShadeColorControl } from './DiagramShadeColorControl';
 import { DiagramStarFillControl } from './DiagramStarFillControl';
 import { DiagramTextStyleControl } from './DiagramTextStyleControl';
 import styles from './DiagramAnnotateToolParameters.module.css';
@@ -24,12 +25,14 @@ function Parameter({ parameter }: { parameter: AnnotateToolParameter }) {
     'text-style': t('panels:diagram.annotate.textStyle', 'Text Style'),
     'star-fill': t('panels:diagram.annotate.starFill', 'Star Fill'),
     'circle-mode': t('panels:diagram.annotate.circleMode', 'Draw circle'),
+    'shade-color': t('panels:diagram.annotate.shadeColor', 'Shade Color'),
   };
   const label = labels[parameter];
   const controls = {
     'text-style': <DiagramTextStyleControl disabled={false} />,
     'star-fill': <DiagramStarFillControl label={label} disabled={false} />,
     'circle-mode': <CircleModeControl label={label} />,
+    'shade-color': <DiagramShadeColorControl label={label} disabled={false} />,
   };
   return (
     <fieldset className={styles.parameter} aria-label={label}>

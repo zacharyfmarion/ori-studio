@@ -1070,7 +1070,12 @@ export type DiagramAnnotationKind =
   | 'eye'
   | 'oval'
   | 'rectangle'
-  | 'x-ray';
+  | 'x-ray'
+  /**
+   * A shade: a translucent tone over an area of the picture — the part a sink
+   * pushes in, a flap to squash — laid by its corners, under every other mark.
+   */
+  | 'shade';
 
 /**
  * How an enlarged step draws its frame (Revision 2): only where it crosses
@@ -1279,6 +1284,12 @@ export interface KnownDiagramAnnotation {
   to: [number, number];
   /** An angle mark's second arm: a point along it, only its direction read (15b). */
   other?: [number, number];
+  /**
+   * A shade's corners, in order round it: 3 to 64 (`MAX_SHADE_CORNERS`),
+   * always written, the first at `from` (`to` is `from` again). The area they
+   * close is what it tones.
+   */
+  points?: [number, number][];
   /** An angle mark's ticks across each half, or equal divisions' on each part; one when unsaid (15b, Revision 2). */
   ticks?: DiagramTicks;
   /** Equal-angle indicator radius in printed millimetres; absent keeps its original size. */
@@ -1411,7 +1422,9 @@ export interface KnownDiagramAnnotation {
   /**
    * A solid line's colour (17a), or a label's (17b): a `#rrggbb` string,
    * printed as given in any style. Unsaid, the style's arrow ink, so a change
-   * of style recolours it.
+   * of style recolours it. A shade's: the colour it gives white paper, laid
+   * as a highlighter is; unsaid, Auto — a tone worked out from the style's
+   * paper, so a change of paper recolours it.
    */
   color?: string;
   /** A label's or a callout's text. */

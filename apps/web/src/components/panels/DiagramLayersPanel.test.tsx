@@ -320,6 +320,69 @@ describe('DiagramLayersPanel', () => {
     expect(host!.querySelector('button[aria-label="Color"]')).toBeNull();
   });
 
+  it('recolours a selected shade with Color: Auto or a colour picked by hand, never a print colour, each one undo step and counted', () => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    tracked.trackDiagramAnnotationRecolored.mockClear();
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        {
+          id: 'sh-1',
+          kind: 'shade',
+          from: [0.1, 0.1],
+          to: [0.1, 0.1],
+          points: [
+            [0.1, 0.1],
+            [0.5, 0.15],
+            [0.3, 0.5],
+          ],
+        },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    act(() => row('Shade').click());
+    const color = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Color"]')!;
+    const shade = () =>
+      stepsIn(state().diagram!)[0]!.annotations.find(
+        (annotation) => annotation.id === 'sh-1'
+      ) as KnownDiagramAnnotation;
+    expect(color().textContent).toBe('Auto');
+    act(() => color().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options().map((each) => each.textContent)).toEqual(['Auto', 'Custom…']);
+    act(() =>
+      options()
+        .find((each) => each.textContent === 'Custom…')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    );
+    const picker = host!.querySelector<HTMLInputElement>('input[type="color"]')!;
+    picker.showPicker = () => undefined;
+    act(() => vi.advanceTimersByTime(50));
+    const past = state().diagramHistory.past.length;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(picker, '#c0d8ff');
+      picker.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(shade().color).toBe('#c0d8ff');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(color().textContent).toBe('#c0d8ff');
+    act(() => color().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() =>
+      options()
+        .find((each) => each.textContent === 'Auto')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    );
+    expect(shade()).not.toHaveProperty('color');
+    expect(tracked.trackDiagramAnnotationRecolored.mock.calls).toEqual([
+      ['shade', 'custom'],
+      ['shade', 'auto'],
+    ]);
+  });
+
   it('styles a selected label with Color, Bold, Halo and Size, each one undo step and counted; a callout has none of them (17b)', () => {
     Element.prototype.hasPointerCapture ??= () => false;
     Element.prototype.releasePointerCapture ??= () => undefined;

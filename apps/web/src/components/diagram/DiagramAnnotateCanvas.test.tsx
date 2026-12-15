@@ -2124,6 +2124,171 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
   });
 });
 
+describe('a shade', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateShadeColor: null,
+    });
+  });
+
+  /** The step with these annotations, and a tool in hand. */
+  function drawn(list: KnownDiagramAnnotation[], toolInHand: Parameters<typeof tool>[0] = 'shade') {
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool(toolInHand);
+    });
+    rerender();
+    return stepId;
+  }
+  const click = (point: [number, number], init: PressInit = {}) => {
+    pointer('pointerdown', point, 1, 'mouse', overlay(), init);
+    pointer('pointerup', point, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const picked = () => overlay().querySelectorAll('[data-pick-point]').length;
+  const cornersOf = (annotation: KnownDiagramAnnotation) =>
+    (annotation.points ?? []).map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))]);
+  const TRIANGLE: [number, number][] = [
+    [0.2, 0.2],
+    [0.7, 0.25],
+    [0.5, 0.7],
+  ];
+
+  it('is laid by a press at each corner and one on the first again, in Auto, as one undo step', () => {
+    drawn([]);
+    const past = state().diagramHistory.past.length;
+    click(at(0.2, 0.2));
+    click(at(0.7, 0.25));
+    // Its edges as they are laid, open until it would close.
+    expect(overlay().querySelector('[data-pick-outline="open"]')).not.toBeNull();
+    click(at(0.5, 0.7));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toBe(3);
+    // Over its first corner: the shade a press would lay, drawn, its edges closed.
+    pointer('pointermove', at(0.205, 0.2));
+    rerender();
+    expect(overlay().querySelector('[data-pick-outline="closed"]')).not.toBeNull();
+    expect(overlay().querySelector('[data-annotation-id="annotation-pick-shade"]')).not.toBeNull();
+    click(at(0.205, 0.2));
+    expect(annotations()).toHaveLength(1);
+    const laid = annotations()[0]!;
+    expect(laid.kind).toBe('shade');
+    expect(cornersOf(laid)).toEqual(TRIANGLE);
+    expect(Object.hasOwn(laid, 'color')).toBe(false);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramSelectedAnnotationId).toBe(laid.id);
+    expect(state().diagramAnnotateTool).toBe('shade');
+    expect(picked()).toBe(0);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['shade', 'nothing_near', { color: 'auto' }],
+    ]);
+  });
+
+  it('is laid in the colour picked for the next shade', () => {
+    useSettingsStore.setState({ diagramAnnotateShadeColor: '#c0d8ff' });
+    drawn([]);
+    for (const [x, y] of [...TRIANGLE, TRIANGLE[0]!]) click(at(x, y));
+    expect(annotations()[0]!.color).toBe('#c0d8ff');
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['shade', 'nothing_near', { color: 'custom' }],
+    ]);
+  });
+
+  it('closes on a double press at its last corner', () => {
+    drawn([]);
+    click(at(0.2, 0.2));
+    click(at(0.7, 0.25));
+    pointer('pointerdown', at(0.5, 0.7));
+    pointer('pointerup', at(0.5, 0.7));
+    rerender();
+    pointer('pointerdown', at(0.5, 0.7), 1, 'mouse', overlay(), { gapMs: 120 });
+    pointer('pointerup', at(0.5, 0.7));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(cornersOf(annotations()[0]!)).toEqual(TRIANGLE);
+  });
+
+  it('takes back the last corner with Escape, and goes on to the ladder once none is left', () => {
+    drawn([]);
+    click(at(0.2, 0.2));
+    click(at(0.7, 0.25));
+    expect(picked()).toBe(2);
+    act(() => {
+      expect(gestures.cancel!()).toBe(true);
+    });
+    rerender();
+    expect(picked()).toBe(1);
+    act(() => {
+      expect(gestures.cancel!()).toBe(true);
+    });
+    act(() => {
+      expect(gestures.cancel!()).toBe(false);
+    });
+    expect(state().diagramAnnotateTool).toBe('shade');
+  });
+
+  it('lays nothing on corners along one line, and keeps them for another', () => {
+    drawn([]);
+    for (const [x, y] of [
+      [0.1, 0.1],
+      [0.5, 0.5],
+      [0.9, 0.9],
+      [0.1, 0.1],
+    ] as const)
+      click(at(x, y));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toBe(3);
+    expect(tracked.trackDiagramAnnotationAdded).not.toHaveBeenCalled();
+  });
+
+  it('snaps its corners to the picture’s points, counted as snapped', () => {
+    drawn([{ id: 'l', kind: 'valley-line', from: [0.7, 0.25], to: [0.9, 0.9] }]);
+    click(at(0.2, 0.2));
+    // A hair off the line's end: the corner lands on it.
+    click(at(0.705, 0.245));
+    click(at(0.5, 0.7));
+    click(at(0.2, 0.2));
+    const laid = annotations().find((annotation) => annotation.kind === 'shade')!;
+    expect(laid.points![1]).toEqual([0.7, 0.25]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['shade', 'snapped', { color: 'auto' }],
+    ]);
+  });
+
+  it('is selected by a press inside it, and a corner of it moved by a drag, the others where they were', () => {
+    const shade: KnownDiagramAnnotation = {
+      id: 's',
+      kind: 'shade',
+      from: [0.2, 0.2],
+      to: [0.2, 0.2],
+      points: TRIANGLE,
+    };
+    drawn([shade], null);
+    click(at(0.45, 0.35));
+    expect(state().diagramSelectedAnnotationId).toBe('s');
+    expect(overlay().querySelectorAll('[data-handle^="point-"]')).toHaveLength(3);
+    drag(at(0.7, 0.25), at(0.8, 0.3));
+    rerender();
+    expect(cornersOf(annotations()[0]!)).toEqual([
+      [0.2, 0.2],
+      [0.8, 0.3],
+      [0.5, 0.7],
+    ]);
+    // Taken by its inside, it moves whole.
+    drag(at(0.45, 0.35), at(0.55, 0.4));
+    rerender();
+    expect(cornersOf(annotations()[0]!)).toEqual([
+      [0.3, 0.25],
+      [0.9, 0.35],
+      [0.6, 0.75],
+    ]);
+  });
+});
+
 describe('a close-up (15f)', () => {
   /** The step with these annotations, Select in hand, nothing selected. */
   function drawn(list: KnownDiagramAnnotation[]) {

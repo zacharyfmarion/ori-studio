@@ -118,6 +118,7 @@ const DIAGRAM_ANNOTATE_LINE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateL
 const DIAGRAM_ANNOTATE_TEXT_STYLE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateTextStyle);
 const DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateCircleMode);
 const DIAGRAM_ANNOTATE_STAR_FILL_KEY = storageKey(STORAGE_KEYS.diagramAnnotateStarFill);
+const DIAGRAM_ANNOTATE_SHADE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
 const SIMULATOR_SETTINGS_KEY = storageKey(STORAGE_KEYS.simulatorSettings);
@@ -148,6 +149,11 @@ function readDiagramAnnotateStarFill(): DiagramStarFill {
 /** The colour Annotate last drew a solid line in (17a); the style's ink — null — when none was chosen, or the key reads as no colour. */
 function readDiagramAnnotateLineColor(): string | null {
   const stored = readString(DIAGRAM_ANNOTATE_LINE_COLOR_KEY);
+  return isAnnotationColor(stored) ? stored : null;
+}
+
+function readDiagramAnnotateShadeColor(): string | null {
+  const stored = readString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
   return isAnnotationColor(stored) ? stored : null;
 }
 
@@ -399,6 +405,12 @@ interface SettingsState {
    * chosen; kept as you left it, as the line's type is.
    */
   diagramAnnotateStarFill: DiagramStarFill;
+  /**
+   * The colour a new shade is laid in: the tool hint’s Shade Color while the
+   * Shade tool is in hand. Null is Auto, worked out from the diagram's paper.
+   * Kept as you left it, as the line's colour is.
+   */
+  diagramAnnotateShadeColor: string | null;
   /** Shared creation mode for all circular tools. Bounds until the author chooses Center. */
   diagramAnnotateCircleMode: CircleDrawingMode;
   /**
@@ -434,6 +446,7 @@ interface SettingsState {
   setDiagramAnnotateTextStyle: (value: Partial<TextStyle>) => void;
   setDiagramAnnotateCircleMode: (value: CircleDrawingMode) => void;
   setDiagramAnnotateStarFill: (value: DiagramStarFill) => void;
+  setDiagramAnnotateShadeColor: (value: string | null) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
   /** `null` hands the choice back to the paper style. */
@@ -515,6 +528,7 @@ export const useSettingsStore = create<SettingsState>()(
         readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)
       ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
+      diagramAnnotateShadeColor: readDiagramAnnotateShadeColor(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
       diagramReferencesMarks: normalizePaperExportMarks(
         readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)
@@ -624,6 +638,18 @@ export const useSettingsStore = create<SettingsState>()(
         // No event, as for the line's type: the stars laid in each fill are
         // counted (`diagram annotation added`'s `fill`).
         set({ diagramAnnotateStarFill: value });
+      },
+      setDiagramAnnotateShadeColor: (value) => {
+        if (
+          get().diagramAnnotateShadeColor === value ||
+          (value !== null && !isAnnotationColor(value))
+        )
+          return;
+        if (value === null) removeKey(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
+        else writeString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY, value);
+        // No event, as for the line's colour: the shades laid in each are
+        // counted (`diagram annotation added`'s `color`, `auto` or `custom`).
+        set({ diagramAnnotateShadeColor: value });
       },
       setDiagramReferencesMarks: (value) => {
         const next = normalizePaperExportMarks(value);

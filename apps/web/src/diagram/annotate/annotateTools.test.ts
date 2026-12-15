@@ -71,19 +71,21 @@ describe('the rail', () => {
           'x-ray',
         ],
       },
-      // The two drawing tools in a group of their own after Marks, as Affinity's rail has them (Revision 3, R3-25 A).
-      { id: 'shapes', tools: ['oval', 'rectangle'] },
+      // The two shapes in a group of their own after Marks, as Affinity's rail has them (Revision 3, R3-25 A), and the
+      // Shade, which tones an area.
+      { id: 'shapes', tools: ['oval', 'rectangle', 'shade'] },
       { id: 'text', tools: ['label', 'callout'] },
     ]);
     // Every kind is drawn by a tool: each its own, the lines by Line in each
-    // type, the angle mark by its picks (alone, or with a bisector's line) —
+    // type, the angle mark by its picks (alone, or with a bisector's line) and
+    // the shade by its corners' —
     // but the turn signs, which none draws: turning the model over or round is
     // a step between steps (D22; Zach, 2026-10-05) — and a pinch's uncreased
     // rest, a Fold step's mark. The enlarge area is laid by two tools of its
     // own, one for each shape (Revision 2).
     const drawn = ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).flatMap((tool) =>
       isPickTool(tool)
-        ? ['angle-mark' as const]
+        ? [tool === 'shade' ? tool : ('angle-mark' as const)]
         : DIAGRAM_LINE_TYPES.map((type) => drawingKind(tool, type))
     );
     expect([...new Set(drawn.filter((kind) => kind !== null))].sort()).toEqual(
@@ -101,6 +103,7 @@ describe('the rail', () => {
     expect(plain).toContain('space');
     expect(plain.filter((key) => key === 'r')).toEqual(['r']);
     expect(toolForShortcut('diagram.toolRectangle')).toBe('rectangle');
+    expect(toolForShortcut('diagram.toolShade')).toBe('shade');
     expect(toolForShortcut('diagram.toolOval')).toBe('oval');
     // D divides (ED8), and picks Equal Divisions; E enlarges, Shift+E in a frame (Z1).
     expect(plain).toContain('d');
@@ -320,6 +323,13 @@ describe('the tool window', () => {
           'Option-drag a square to resize it about its middle.',
         ],
       },
+      // A press at each corner, snapped as a pick tool's points are; the first corner again lays it.
+      shade: {
+        title: 'Shade',
+        instructions:
+          'Click each corner of the area to shade, then click the first corner again to finish.',
+        modifiers: [picks],
+      },
     });
   });
 
@@ -337,7 +347,7 @@ describe('the tool window', () => {
 
   it('says what a pick tool’s next press is for, and why its last drew nothing (15b)', () => {
     const hint = (
-      tool: 'angle-bisector' | 'angle-mark',
+      tool: 'angle-bisector' | 'angle-mark' | 'shade',
       progress: Parameters<typeof annotateToolHint>[4]
     ) => annotateToolHint(t, tool, null, mac, progress)!.instructions;
     expect(hint('angle-bisector', { step: 'vertex', refusal: null })).toBe(
@@ -355,6 +365,14 @@ describe('the tool window', () => {
     // With no sequence under way, its help.
     expect(hint('angle-mark', null)).toBe(
       'Click a point on one arm, the vertex, then a point on the other arm.'
+    );
+    // A shade's corners: the first, the next, and — from the third — the next or the close.
+    expect(hint('shade', { step: 'shade-first', refusal: null })).toBe(
+      'Click the first corner of the area to shade.'
+    );
+    expect(hint('shade', { step: 'shade-next', refusal: null })).toBe('Click the next corner.');
+    expect(hint('shade', { step: 'shade-close', refusal: 'no-area' })).toBe(
+      'Those corners close no area. Click the next corner, or the first corner again to finish.'
     );
   });
 

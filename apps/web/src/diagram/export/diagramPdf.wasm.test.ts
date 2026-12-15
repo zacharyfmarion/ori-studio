@@ -294,6 +294,41 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     if (process.env.XRAY_PDF_OUT) writeFileSync(process.env.XRAY_PDF_OUT, pdf);
   });
 
+  it('prints a shade as a see-through tone over the area it covers', async () => {
+    const crane = craneStep('S.none');
+    const corners: [number, number][] = [
+      [0.3, 0.2],
+      [0.5, 0.25],
+      [0.4, 0.45],
+    ];
+    const shade = {
+      id: 'shade-1',
+      kind: 'shade' as const,
+      from: corners[0]!,
+      to: corners[0]!,
+      points: corners,
+    };
+    const step = {
+      ...crane,
+      id: 'step-shade',
+      annotations: [shade],
+      annotatedPictureKey: crane.picture!.key,
+      text: 'Sink the point.',
+    };
+    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
+    const input = diagramPdfInput(document, FONTS, subsetter, 'home');
+    const [page] = input.pages;
+    // One tone with no outline, laid see-through so the lines under it still print.
+    expect(
+      page!.match(
+        /<polygon points="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="[\d.]+" stroke="none"/g
+      )
+    ).toHaveLength(1);
+    const pdf = await write(input.pages, input.fonts, input.options);
+    expect(boxes(pdf, '/MediaBox')).toHaveLength(1);
+    if (process.env.SHADE_PDF_OUT) writeFileSync(process.env.SHADE_PDF_OUT, pdf);
+  });
+
   it('refuses a diagram with a character no font has, rather than print a box', async () => {
     const document = diagram(1);
     const input = diagramPdfInput(

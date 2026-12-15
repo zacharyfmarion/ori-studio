@@ -103,8 +103,10 @@ import {
   MAX_BEND,
   MAX_CLOSE_UP_RADIUS,
   MAX_PATH_NODES,
+  MAX_SHADE_CORNERS,
   MAX_STEP_ANNOTATIONS,
   MIN_CLOSE_UP_RADIUS,
+  MIN_SHADE_CORNERS,
   ZOOM_SIDE,
   isAreaKind,
   isPointKind,
@@ -791,6 +793,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     rotate,
     axis,
     other,
+    points,
     ticks,
     radiusMm,
     hidden,
@@ -837,6 +840,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(rotate !== undefined ? { rotate: writeRotation(rotate) } : {}),
     ...(axis !== undefined ? { axis } : {}),
     ...(other !== undefined ? { other } : {}),
+    // A shade's corners, each a pair, as a point is written.
+    ...(points !== undefined ? { points: points.map(([x, y]) => [x, y]) } : {}),
     ...(ticks !== undefined ? { ticks } : {}),
     ...(radiusMm !== undefined ? { radiusMm } : {}),
     ...(hidden ? { hidden } : {}),
@@ -2101,6 +2106,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     oval: fields('size', 'angle'),
     rectangle: fields('size', 'angle'),
     'x-ray': fields('radius', 'anchor', 'depth'),
+    shade: fields('points', 'color'),
   };
 })();
 
@@ -2159,9 +2165,15 @@ function readAnnotationOfKind(
   const fields = ANNOTATION_FIELDS[kind];
   if (Object.keys(entry).some((key) => !fields.has(key))) return NEWER;
   const from = readAnnotationPoint(entry.from, reach);
-  // A sign's, a label's, an enlarge area's, an eye's, a shape's or an x-ray's one place is `from`; `to` is written as it again.
+  // A sign's, a label's, an enlarge area's, an eye's, a shape's, an x-ray's or a shade's one place is `from`; `to` is
+  // written as it again.
   const to =
-    isPointKind(kind) || kind === 'zoom' || kind === 'eye' || isAreaKind(kind) || kind === 'x-ray'
+    isPointKind(kind) ||
+    kind === 'zoom' ||
+    kind === 'eye' ||
+    isAreaKind(kind) ||
+    kind === 'x-ray' ||
+    kind === 'shade'
       ? from
       : readAnnotationPoint(entry.to, reach);
   if (from === null || to === null) return null;
@@ -2405,6 +2417,18 @@ function readAnnotationOfKind(
       const angle = finiteNumber(entry.angle);
       return { ...annotation, size, ...(angle !== null ? { angle: rectangleAngle(angle) } : {}) };
     }
+    case 'shade': {
+      // Its corners, which it must have, the first at `from`, and its colour;
+      // more corners than this build lays, or a corner past reach, is news,
+      // told before damage.
+      const points = readShadeCorners(entry.points, reach);
+      const color = readColor(entry.color);
+      if (points === NEWER || color === NEWER) return NEWER;
+      if (points === null || color === null) return null;
+      const first = points[0]!;
+      if (first[0] !== from[0] || first[1] !== from[1]) return null;
+      return { ...annotation, points, ...(color !== undefined ? { color } : {}) };
+    }
     case 'x-ray': {
       // Its window's radius, as an enlarge circle's is read, and its depth,
       // which it must have — a whole number from one, with no upper bound
@@ -2449,6 +2473,28 @@ const PATH_NODE_FIELDS: ReadonlySet<string> = new Set(['at', 'in', 'out', 'type'
  * reach. News is told before damage, as for a whole annotation. Whether a
  * smooth node's handles are in line is never asked: that is editing's rule.
  */
+/**
+ * A shade's corners: three or more points, each as an annotation's point is
+ * read. More than this build lays is a newer build's, as a corner past reach
+ * is; fewer than three close nothing, and do not read.
+ */
+function readShadeCorners(
+  value: unknown,
+  reach: AnnotationReach
+): [number, number][] | typeof NEWER | null {
+  if (!Array.isArray(value) || value.length < MIN_SHADE_CORNERS) return null;
+  if (value.length > MAX_SHADE_CORNERS) return NEWER;
+  const corners: [number, number][] = [];
+  let past = false;
+  for (const entry of value) {
+    const corner = readAnnotationPoint(entry, reach);
+    if (corner === null) return null;
+    if (corner === NEWER) past = true;
+    else corners.push(corner);
+  }
+  return past ? NEWER : corners;
+}
+
 function readPath(value: unknown, reach: AnnotationReach): DiagramPathNode[] | typeof NEWER | null {
   if (!Array.isArray(value) || value.length < 2) return null;
   if (value.length > MAX_PATH_NODES) return NEWER;

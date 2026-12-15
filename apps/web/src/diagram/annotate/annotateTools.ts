@@ -240,14 +240,17 @@ export function isLineTool(tool: AnnotateTool): boolean {
 
 /**
  * Whether a tool draws by a sequence of presses, each a pick, rather than a
- * drag or a click: the Angle Bisector, and the equal-angle mark put down on
- * its own (three points: an arm, the vertex, the other arm).
+ * drag or a click: the Angle Bisector, the equal-angle mark put down on its
+ * own (three points: an arm, the vertex, the other arm), and the Shade, a
+ * press at each corner of the area it tones.
  */
-export function isPickTool(tool: AnnotateTool): tool is typeof ANGLE_BISECTOR | 'angle-mark' {
-  return tool === ANGLE_BISECTOR || tool === 'angle-mark';
+export function isPickTool(
+  tool: AnnotateTool
+): tool is typeof ANGLE_BISECTOR | 'angle-mark' | 'shade' {
+  return tool === ANGLE_BISECTOR || tool === 'angle-mark' || tool === 'shade';
 }
 
-/** The rail's groups: Shapes, after Marks, holds the Oval and the Rectangle (Revision 3, R3-25 A). */
+/** The rail's groups: Shapes, after Marks, holds the Oval, the Rectangle (Revision 3, R3-25 A) and the Shade. */
 export type AnnotateToolGroupId = 'select' | 'arrows' | 'lines' | 'marks' | 'shapes' | 'text';
 
 export interface AnnotateToolGroup {
@@ -279,6 +282,7 @@ const TOOL_GROUP: Readonly<Record<DrawingTool, Exclude<AnnotateToolGroupId, 'sel
   'x-ray': 'marks',
   oval: 'shapes',
   rectangle: 'shapes',
+  shade: 'shapes',
   callout: 'text',
 };
 
@@ -323,6 +327,7 @@ export const ANNOTATE_TOOL_SHORTCUTS: Readonly<
   'x-ray': 'diagram.toolXRay',
   oval: 'diagram.toolOval',
   rectangle: 'diagram.toolRectangle',
+  shade: 'diagram.toolShade',
   callout: 'diagram.toolCallout',
 };
 
@@ -492,6 +497,8 @@ export function annotationKindLabel(t: TFunction, kind: DiagramAnnotationKind): 
       return t('tools:diagram.toolRectangle', 'Rectangle');
     case 'x-ray':
       return t('tools:diagram.toolXRay', 'X-Ray');
+    case 'shade':
+      return t('tools:diagram.toolShade', 'Shade');
   }
 }
 
@@ -640,6 +647,11 @@ export function annotateToolHelp(
       return t(
         'panels:diagram.annotate.shapeHelp',
         'Drag from corner to corner round an area to ring it. Click for a standard size.'
+      );
+    case 'shade':
+      return t(
+        'panels:diagram.annotate.shadeHelp',
+        'Click each corner of the area to shade, then click the first corner again to finish.'
       );
     case 'x-ray':
       if (circleMode === 'center')
@@ -795,6 +807,18 @@ function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
         return t('panels:diagram.annotate.markVertex', 'Click the angle’s vertex.');
       case 'other-arm':
         return t('panels:diagram.annotate.markOtherArm', 'Click a point on the other arm.');
+      case 'shade-first':
+        return t(
+          'panels:diagram.annotate.shadeFirst',
+          'Click the first corner of the area to shade.'
+        );
+      case 'shade-next':
+        return t('panels:diagram.annotate.shadeNext', 'Click the next corner.');
+      case 'shade-close':
+        return t(
+          'panels:diagram.annotate.shadeClose',
+          'Click the next corner, or the first corner again to finish.'
+        );
     }
   })();
   if (refusal === null) return next;
@@ -809,6 +833,8 @@ function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
         );
       case 'no-length':
         return t('panels:diagram.annotate.refusedNoLength', 'It would have no length.');
+      case 'no-area':
+        return t('panels:diagram.annotate.refusedNoArea', 'Those corners close no area.');
     }
   })();
   return `${why} ${next}`;
@@ -922,6 +948,7 @@ function annotateToolModifiers(
       ];
     case ANGLE_BISECTOR:
     case 'angle-mark':
+    case 'shade':
       return [
         t(
           'panels:diagram.annotate.pickFreeKey',

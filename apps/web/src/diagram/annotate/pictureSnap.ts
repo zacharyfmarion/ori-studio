@@ -20,7 +20,7 @@ import {
   type DiagramStyle,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { divisionsPartsOf, type PicturePoint } from './annotationModel';
+import { divisionsPartsOf, shadeCorners, type PicturePoint } from './annotationModel';
 import { crossingsNear, PICTURE_POINT_EPSILON, type PicturePointKind } from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
 import { insideXRay, xraySnap } from '../xray/xraySnap';
@@ -206,6 +206,9 @@ export function annotationSnapPoints(
     case 'oval':
     case 'rectangle':
       return [];
+    // A shade's corners were laid on the picture's points, mostly: another shade beside it shares them.
+    case 'shade':
+      return [...shadeCorners(annotation)];
     default: {
       // Every kind says what it offers: a new one is a compile error here.
       const _unsaid: never = annotation.kind;

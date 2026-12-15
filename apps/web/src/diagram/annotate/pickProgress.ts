@@ -9,13 +9,14 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { BisectorRefusal, BisectorStep } from './angleBisector';
+import type { ShadeRefusal, ShadeStep } from './shadePicks';
 
 /** The steps of the equal-angle mark put down on its own: an arm, the vertex, the other arm. */
 export type AngleMarkStep = 'arm' | 'mark-vertex' | 'other-arm';
 
 export interface PickProgress {
-  step: BisectorStep | AngleMarkStep;
-  refusal: BisectorRefusal | null;
+  step: BisectorStep | AngleMarkStep | ShadeStep;
+  refusal: BisectorRefusal | ShadeRefusal | null;
 }
 
 /**

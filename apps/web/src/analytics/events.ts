@@ -349,7 +349,8 @@ export type DiagramAnnotationTool =
   | 'close_up'
   | 'enlarge'
   | 'enlarge_frame'
-  | 'x_ray';
+  | 'x_ray'
+  | 'shade';
 
 /** A star's fill, by name (Revision 3): filled with ink, or an outline, white inside. */
 export type DiagramStarFillName = 'filled' | 'outline';
@@ -382,7 +383,16 @@ export type DiagramLineCover = 'whole' | 'part' | 'none';
  * colour itself.
  */
 export type DiagramAnnotationColor =
-  'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'custom';
+  | 'ink'
+  | 'reference'
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'custom'
+  // A shade's colour worked out from the paper: the one it has until one is picked.
+  | 'auto';
 
 /** One of a label's options on or off (17b): Bold, a halo. */
 export type DiagramTextToggle = 'on' | 'off';

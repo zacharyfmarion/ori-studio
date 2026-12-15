@@ -7379,7 +7379,15 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14761,7 +14769,15 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22145,7 +22161,15 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29084,7 +29108,15 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36023,7 +36055,15 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43405,7 +43445,15 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50787,7 +50835,15 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57726,6 +57782,14 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381"
   }
 }

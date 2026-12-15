@@ -64,6 +64,46 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(useSettingsStore.getState().diagramAnnotateStarFill).toBe('white');
   });
 
+  it('offers Shade Color only for Shade: Auto, from the paper, or Custom…, and no print colours', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    useSettingsStore.setState({ diagramAnnotateShadeColor: null });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    const render = (tool: 'shade' | 'rectangle') =>
+      act(() =>
+        root!.render(
+          <TooltipProvider>
+            <DiagramAnnotateToolParameters tool={tool} />
+          </TooltipProvider>
+        )
+      );
+    const select = () =>
+      container!.querySelector<HTMLButtonElement>(
+        'fieldset[aria-label="Shade Color"] button[aria-label="Shade Color"]'
+      );
+    render('rectangle');
+    expect(select()).toBeNull();
+    render('shade');
+    expect(select()!.textContent).toBe('Auto');
+    act(() =>
+      select()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    );
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((each) => each.textContent)
+    ).toEqual(['Auto', 'Custom…']);
+    // A colour picked by hand is the next shade's, and shows as its own item.
+    act(() => useSettingsStore.getState().setDiagramAnnotateShadeColor('#c0d8ff'));
+    expect(select()!.textContent).toBe('#c0d8ff');
+  });
+
   it('leaves line type to the permanent rail', () => {
     container = document.createElement('div');
     root = createRoot(container);

@@ -118,6 +118,7 @@ import {
   isPointKind,
   moveAnnotation,
   moveAnnotationEnd,
+  moveShadeCorner,
   moveLabelWords,
   placedByClick,
   rightAngleAt,
@@ -509,6 +510,7 @@ export function useAnnotateCanvas({
   const lineType = useSettingsStore((state) => state.diagramAnnotateLineType);
   // The colour it draws a solid line in (17a).
   const lineColor = useSettingsStore((state) => state.diagramAnnotateLineColor);
+  const shadeColor = useSettingsStore((state) => state.diagramAnnotateShadeColor);
   // The style the Label tool sets its text in (17b).
   const textStyle = useSettingsStore((state) => state.diagramAnnotateTextStyle);
   const circleMode = useSettingsStore((state) => state.diagramAnnotateCircleMode);
@@ -719,7 +721,7 @@ export function useAnnotateCanvas({
     };
   }, [coarse, layout, screenPerUnit, style]);
 
-  /** The Angle Bisector's and the equal-angle mark's picks (15b), while one of them is in hand. */
+  /** The Angle Bisector's and the equal-angle mark's picks (15b), and the Shade's corners, while one is in hand. */
   const picker = usePickTool({
     step,
     assets,
@@ -727,6 +729,7 @@ export function useAnnotateCanvas({
     tool,
     lineType,
     lineColor,
+    shadeColor,
     readOnly,
     snapContext,
     showSnap,
@@ -992,6 +995,8 @@ export function useAnnotateCanvas({
               : undefined;
           if (
             grip.part === 'corner' ||
+            // A shade's corner lands where it snaps, as it was laid.
+            grip.part === 'point' ||
             anchor ||
             ((grip.part === 'from' || grip.part === 'to') && snapsEnd(original.kind, grip.part))
           ) {
@@ -1122,8 +1127,9 @@ export function useAnnotateCanvas({
         return;
       }
       if (isPickTool(tool)) {
-        // A pick, on the press: the Angle Bisector's, or the equal-angle mark's (15b).
-        if (picker.press(at, isPrimaryModifier(event))) event.preventDefault();
+        // A pick, on the press: the Angle Bisector's, the equal-angle mark's (15b), or a shade's corner — whose
+        // double press closes it.
+        if (picker.press(at, isPrimaryModifier(event), count.count)) event.preventDefault();
         return;
       }
       const kind = drawingKind(tool, lineType);
@@ -1352,6 +1358,9 @@ export function useAnnotateCanvas({
           shift: keys.shift,
           alt: keys.alt,
         });
+      case 'point':
+        // A shade's corner, where it landed: its other corners stay.
+        return moveShadeCorner(annotation, grip.point, at);
     }
   };
 

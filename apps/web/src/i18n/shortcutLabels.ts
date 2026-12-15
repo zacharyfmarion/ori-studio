@@ -161,6 +161,8 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.toolOval', 'Oval');
     case 'diagram.toolRectangle':
       return t('tools:diagram.toolRectangle', 'Rectangle');
+    case 'diagram.toolShade':
+      return t('tools:diagram.toolShade', 'Shade');
     case 'diagram.toolRightAngle':
       return t('tools:diagram.toolRightAngle', 'Right Angle');
     case 'diagram.toolCallout':
