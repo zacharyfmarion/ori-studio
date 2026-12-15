@@ -388,6 +388,41 @@ describe('fh1', () => {
     expect(foldStepKey(holding([0.25, 0.75]))).toBe(foldStepKey(holding([0.25, 0.75])));
   });
 
+  // A Collapse that folds every crease flat is written with no angle, as every Collapse before
+  // angles was, so a saved step keeps its fh1; a fold short of flat is another path, and so is
+  // each angle (`implementation-plans/fold-collapse-fold-angles.md`, D5).
+  it('spells a Collapse that folds flat as it always has, and tells the angles apart', () => {
+    const before: FoldStep = step('b', 'a', {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      orderJson: '{"faces":[],"orders":[]}',
+    });
+    expect(foldNodeDigest(sequenceOf([step('a', null), before]), 'b')).toBe('fh1:3ffb876598860f94');
+    const at = (angle: number): FoldStep =>
+      step('b', 'a', {
+        kind: 'collapse',
+        creases: [{ a: [0, 0], b: [1, 1], to: 'valley', angle }],
+        orderJson: '{"faces":[],"orders":[]}',
+      });
+    expect(JSON.stringify(writeFoldOp(at(90).op))).toBe(
+      '{"kind":"collapse","creases":[{"a":[0,0],"b":[1,1],"to":"valley","angle":90}],"orderJson":"{\\"faces\\":[],\\"orders\\":[]}"}'
+    );
+    expect(foldStepKey(at(90))).not.toBe(foldStepKey(before));
+    expect(foldStepKey(at(90))).not.toBe(foldStepKey(at(135)));
+    expect(foldStepKey(at(90))).toBe(foldStepKey(at(90)));
+    // A new fold's angle as well.
+    const drawn = (angle?: number): FoldStep =>
+      step('b', 'a', {
+        kind: 'collapse',
+        creases: [],
+        newCreases: [
+          { a: [0, 0.5], b: [1, 0.5], to: 'mountain', ...(angle !== undefined ? { angle } : {}) },
+        ],
+        orderJson: '{"faces":[],"orders":[]}',
+      });
+    expect(foldStepKey(drawn(90))).not.toBe(foldStepKey(drawn()));
+  });
+
   describe('carried on from the path before it', () => {
     /** The definition: the paper's key, then every step's from the sheet down, in one digest. */
     const wholePath = (document: FoldSequenceDocument, id: string) =>

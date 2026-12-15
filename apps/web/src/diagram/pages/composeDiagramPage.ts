@@ -168,9 +168,11 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
       parts.push(picture.markup);
       for (const { face, characters } of picture.text) use(face, characters);
     }
-    const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
-    if (draw('number'))
+    // A number that does not stand apart is in its caption's first line, or hidden (`stepNumberDisplay.ts`).
+    if (draw('number') && cell.numberAt) {
+      const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
       parts.push(stepNumberElement(number, cell.numberAt.x, cell.numberAt.y, use));
+    }
     if (draw('text') && cell.text.lines.length > 0)
       parts.push(stepTextElement(cell.text.lines, cell.text.x, cell.text.firstBaseline, use));
     body.push(`<g>\n${parts.join('\n')}\n</g>`);
@@ -454,8 +456,10 @@ export function stepTextElement(
 /**
  * Set lines as one `<text>`: a `<tspan>` per run, each at its own x, every
  * line `leadingMm` below the last. Runs of the estimate setter, which name no
- * face, fall back to Noto Sans. A tracked line (`trackingMm`) was set with
- * the room after each letter (`trackedLine`), which `letter-spacing` prints.
+ * face, fall back to Noto Sans. A run set in another weight than the text's —
+ * a caption's run-in, its step's number in bold — says its own. A tracked
+ * line (`trackingMm`) was set with the room after each letter
+ * (`trackedLine`), which `letter-spacing` prints.
  */
 function textElement(
   lines: readonly SetLine[],
@@ -475,8 +479,10 @@ function textElement(
       const face = parseFontFaceId(run.font);
       const family = DIAGRAM_FONT_FAMILY[face?.key ?? 'latin'];
       if (face) use(run.font, run.text);
+      const ownWeight =
+        run.weight !== undefined && run.weight !== weight ? ` font-weight="${run.weight}"` : '';
       spans.push(
-        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif">` +
+        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif"${ownWeight}>` +
           `${escapeXml(xmlText(run.text))}</tspan>`
       );
     }

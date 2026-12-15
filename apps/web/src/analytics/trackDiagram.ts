@@ -9,6 +9,7 @@ import {
   DIAGRAM_SPREAD_AXIS_DEGREE_BUCKETS,
   DIAGRAM_SPREAD_PERCENT_BUCKETS,
   DIAGRAM_SPREAD_SKEW_PERCENT_BUCKETS,
+  DIAGRAM_STEP_BATCH_BUCKETS,
   DIAGRAM_TITLE_BLOCK_CREDIT_BUCKETS,
   bucketCount,
 } from './events';
@@ -24,6 +25,7 @@ import type {
   DiagramViewCopiedFrom,
   DiagramViewCopiedRender,
   DiagramStarFillName,
+  DiagramLineModeName,
   DiagramTextSize,
   DiagramTextStyleOption,
   DiagramTextToggle,
@@ -83,6 +85,9 @@ import type {
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramStepsAction,
+  DiagramStepsActionVia,
+  DiagramStepsReorderMethod,
 } from './events';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { SPREAD_AMOUNT_RANGE } from '../cp-workspace/folded/layerSpreadSettings';
@@ -179,6 +184,8 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
+  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2. */
+  lineMode?: DiagramLineModeName;
   /** A line drawn with Shift: how its way was held. */
   angle?: DiagramLineAngle;
 }
@@ -190,14 +197,15 @@ export interface DiagramAnnotationAddedDetail {
  * colour it was drawn in, by name (`color`, 17a), a label, its colour,
  * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
  * how much of the picture's lines it lies along (`covers_line`), which it
- * leaves out under it. Which marks a diagram is drawn with, whether Annotate
+ * leaves out under it, and a line the Line tool drew, how it located it
+ * (`line_mode`). Which marks a diagram is drawn with, whether Annotate
  * is used at all, and whether snapping helps. Never where it is, nor a
  * label's words, nor a colour's value.
  */
 export function trackDiagramAnnotationAdded(
   tool: DiagramAnnotationTool,
   snap: DiagramAnnotationSnap,
-  { placed, size, covers, ...detail }: DiagramAnnotationAddedDetail = {}
+  { placed, size, covers, lineMode, ...detail }: DiagramAnnotationAddedDetail = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramAnnotationAdded, {
     mark: tool,
@@ -205,6 +213,7 @@ export function trackDiagramAnnotationAdded(
     ...(placed === undefined ? {} : { divisions: placed }),
     ...(size === undefined ? {} : { text_size: size }),
     ...(covers === undefined ? {} : { covers_line: covers }),
+    ...(lineMode === undefined ? {} : { line_mode: lineMode }),
     ...detail,
   });
 }
@@ -538,6 +547,39 @@ export function trackDiagramReferencesMarksLifted(via: DiagramMarksLiftedVia, co
 /** The Diagram's view switched, by the tabs or a verb that shows the pages. */
 export function trackDiagramViewSwitched(view: DiagramView): void {
   track(ANALYTICS_EVENTS.diagramViewSwitched, { view });
+}
+
+/**
+ * A verb done to several selected steps at once (`diagram-batch-step-actions.md`):
+ * which, how many steps and turns it took (bucketed), and where it was
+ * pressed. Never which steps.
+ */
+export function trackDiagramStepsActedOn(
+  action: DiagramStepsAction,
+  count: number,
+  via: DiagramStepsActionVia
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsActedOn, {
+    action,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    via,
+  });
+}
+
+/**
+ * Steps and turns moved in the order: how, how many (bucketed), and whether
+ * a split selection was gathered into one block. Never where to.
+ */
+export function trackDiagramStepsReordered(
+  method: DiagramStepsReorderMethod,
+  count: number,
+  gathered: boolean
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsReordered, {
+    method,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    gathered,
+  });
 }
 
 /** The empty Diagram's example pressed, and what became of it. Never which file. */

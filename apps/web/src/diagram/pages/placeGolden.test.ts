@@ -347,7 +347,7 @@ describe('homes as the layout computes them', () => {
               page.cells.map(({ stepId, cellMm, numberAt, text }) => [
                 stepId,
                 [cellMm.x, cellMm.y, cellMm.w, cellMm.h].map(mm),
-                [numberAt.x, numberAt.y].map(mm),
+                [numberAt!.x, numberAt!.y].map(mm),
                 [text.x, text.firstBaseline, text.widthMm].map(mm),
               ])
             )

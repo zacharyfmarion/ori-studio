@@ -781,13 +781,15 @@ describe('every way a step is made after an enlarged one (16g; review fix 3)', (
     expect(step(empty).zoom).toBeDefined();
     tracked.trackDiagramStepEnlarged.mockClear();
     const added = state().addDiagramPictures([svgAsset('a'), svgAsset('b')], {
-      anchorStepId: 'step-2',
+      anchor: { stepId: 'step-2', fills: true },
     })!;
     expect(added.filled).toBe(false);
     for (const id of added.stepIds) expect(step(id).zoom, id).toBeUndefined();
     // Into the empty step: its seed dropped in the upload's one undo step, and back with Undo.
     const was = past();
-    expect(state().addDiagramPictures([svgAsset('c')], { anchorStepId: empty })).toEqual({
+    expect(
+      state().addDiagramPictures([svgAsset('c')], { anchor: { stepId: empty, fills: true } })
+    ).toEqual({
       stepIds: [empty],
       filled: true,
     });

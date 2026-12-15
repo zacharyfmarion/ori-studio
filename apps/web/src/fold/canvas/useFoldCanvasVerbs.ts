@@ -309,11 +309,17 @@ export interface FoldCanvasVerbs {
   useNarrowerSeed: () => void;
 }
 
-/** The verbs, and whether a commit waits for the preview to land. */
+/** The verbs, whether a commit waits for the preview to land, and whether one is being added. */
 export interface FoldCanvasVerbBinding {
   verbs: FoldCanvasVerbs;
   /** Enter was pressed before the preview landed: it commits once it has. */
   queued: boolean;
+  /**
+   * Whether a step these verbs committed is being added, read when asked: its
+   * step can land on screen before the commit puts a tool held for one step
+   * down (`useFoldPlacedToolDrop`).
+   */
+  committing: () => boolean;
 }
 
 /** A commit asked for before the preview landed: the tools' input then (`foldToolInputKey`), and the step on screen. */
@@ -556,12 +562,15 @@ function trackCommitted(
   }
   // A Collapse locates no line and takes no layers: what it changed and added, among how many orders, and how.
   if (op.kind === 'collapse') {
+    const folds = [...op.creases, ...(op.newCreases ?? [])];
     trackFoldStepAdded(
       kind,
       {
         collapse: {
           creases: op.creases.length,
           newCreases: (op.newCreases?.length ?? 0) + (op.newMarks?.length ?? 0),
+          // Its folds short of flat, as stored: an entry carries an angle only then.
+          openCreases: folds.filter(({ angle }) => angle !== undefined).length,
           ...collapse,
         },
       },
@@ -684,6 +693,7 @@ export function useFoldCanvasVerbs(
     []
   );
   const committing = useRef(false);
+  const isCommitting = useCallback(() => committing.current, []);
   // `asks`: where an insert asks what it must — the tool's window, or the insert's dialog for a
   // step with no window of its own (a turn from a key).
   const commitOp = useCallback(
@@ -952,10 +962,12 @@ export function useFoldCanvasVerbs(
       // Collapse: the crease under the pointer, or where a new crease's end
       // goes, on either pane, whatever the line mode. Its pieces are its own,
       // not the pick index, which is prepared again for each landing it
-      // previews: a click while that runs still sets a crease.
+      // previews: a click while that runs still sets a crease. On a 3D
+      // preview's folded pane it reads them on the plane `picked`.
       if (tool.tool === 'collapse')
         return (
-          live.current.preview.creaseCollapse?.hitTest(pane, at, radii, freePointHeld()) ?? null
+          live.current.preview.creaseCollapse?.hitTest(pane, at, radii, freePointHeld(), picked) ??
+          null
         );
       const { view: shown, picking: drawn } = live.current;
       const index = picked ?? (drawn === undefined ? shown.index : drawn);
@@ -1088,6 +1100,12 @@ export function useFoldCanvasVerbs(
       const placed = live.current.placed;
       if (!placed) return hitIn(null, pane, at, radii, tool, retaking);
       const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii, tool, retaking);
+      // Collapse, on a 3D preview: the folded pane's pieces on the plane of the paper under the
+      // pointer, which it reads itself; the crease pattern's, its own as ever.
+      if (tool.tool === 'collapse')
+        return pane === 'folded'
+          ? foldPlacedHitTest(placed, pane, at, [], radii.point, resolve)
+          : hitIn(null, pane, at, radii, tool, retaking);
       const taken = takenPlanePick(tool);
       const hit = foldPlacedHitTest(
         placed,
@@ -1919,5 +1937,5 @@ export function useFoldCanvasVerbs(
     };
   }, [tools, commitOp, adding]);
 
-  return { verbs, queued: queuedHere !== null };
+  return { verbs, queued: queuedHere !== null, committing: isCommitting };
 }

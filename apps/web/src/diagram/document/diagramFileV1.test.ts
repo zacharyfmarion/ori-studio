@@ -100,7 +100,8 @@ describe('a diagram saved at launch (format v1)', () => {
     const written = JSON.parse(JSON.stringify(writeDiagram(read().document)));
     // Every page setting is said (2026-10-12, `diagram-document-evolution.md`): the packing it did not say, at the
     // legacy values it was packed by, the title block it was saved before (2026-10-14): none, and its numbers at
-    // their boxes' corners, as they were drawn before they could go by the drawing (2026-12-08).
+    // their boxes' corners, as they were drawn before they could go by the drawing (2026-12-08), each standing
+    // apart, as before one could go before its caption or be hidden (2026-12-14).
     const packing = {
       flowBands: 'auto',
       flowPreferBands: 0.5,
@@ -112,7 +113,13 @@ describe('a diagram saved at launch (format v1)', () => {
     expect(written).toEqual({
       ...frozen,
       style: snapshotDiagramStyle(read().document.style),
-      page: { ...frozen.page, ...packing, stepNumbers: 'box', titleBlock },
+      page: {
+        ...frozen.page,
+        ...packing,
+        stepNumbers: 'box',
+        stepNumberDisplay: 'apart',
+        titleBlock,
+      },
     });
     expect(readDiagram(written)!.document).toEqual(read().document);
     expect(writeDiagram(readDiagram(written)!.document)).toEqual(written);

@@ -35,6 +35,20 @@ describe('LineHitIndex', () => {
     expect(new LineHitIndex([]).query(0, 0, 5)).toBe(-1);
   });
 
+  it('passes over segments `accept` turns down for the nearest one it takes', () => {
+    // (50, 21) is 1 from the vertical and 21 from the horizontal.
+    const notTheVertical = (id: number) => id !== 2;
+    expect(index.query(50, 21, 30, notTheVertical)).toBe(1);
+    expect(index.query(50, 21, 5, notTheVertical)).toBe(-1);
+    expect(index.query(50, 21, 5, () => true)).toBe(2);
+  });
+
+  it('applies `accept` on the flat scan a huge tolerance falls back to', () => {
+    // Far more cells than segments, so `query` scans every segment instead.
+    expect(index.query(50, 21, 1e6, (id) => id === 3)).toBe(3);
+    expect(index.query(50, 21, 1e6, () => false)).toBe(-1);
+  });
+
   it('handles a point cloud (zero-length segments) without exploding', () => {
     // Points indexed as zero-length segments give meanLen 0; a naive cellSize
     // collapses to ~1e-6 and query's reach blows up. This must stay fast.

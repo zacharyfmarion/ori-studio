@@ -22,7 +22,7 @@ import {
   type DiagramStyle,
 } from '../document/diagramDocument';
 import type { LayoutPage, LayoutZoomArrow } from './diagramPageLayout';
-import { partBox, type PageBox } from './pagePlacement';
+import { cellHasPart, partBox, type PageBox } from './pagePlacement';
 import { cellPicture, type CellPicture, type PictureText } from './pagePictures';
 
 /** An enlarge arrow as its page prints it: the layout's, lifted to its area where it stands alone beside it. */
@@ -62,7 +62,9 @@ export function placedZoomArrows(
     const pair = [page.cells[areaIndex]!, page.cells[nextIndex]!];
     const numbers = Math.max(
       ...pair.map((cell) =>
-        cell.placed ? partBox(cell, 'number').y + partBox(cell, 'number').h : cell.pictureMm.y
+        cell.placed && cellHasPart(cell, 'number')
+          ? partBox(cell, 'number').y + partBox(cell, 'number').h
+          : cell.pictureMm.y
       )
     );
     const top = Math.max(a.top, b.top, numbers);

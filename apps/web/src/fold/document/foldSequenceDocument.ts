@@ -559,6 +559,8 @@ export interface FoldCollapseCrease {
   a: SheetPoint;
   b: SheetPoint;
   to: FoldCollapseTo;
+  /** How far it folds, in degrees, when short of flat: never with `to: 'open'` ({@link FoldCollapseOp}). */
+  angle?: number;
 }
 
 /** A new fold a Collapse adds: its sheet ends, and its letter from the sheet's front. */
@@ -566,6 +568,30 @@ export interface FoldCollapseNewCrease {
   a: SheetPoint;
   b: SheetPoint;
   to: 'mountain' | 'valley';
+  /** How far it folds, in degrees, when short of flat ({@link FoldCollapseOp}). */
+  angle?: number;
+}
+
+/**
+ * Edit's flat snap, in degrees (`Fold3dTolerances::DEFAULT.flat_snap_degrees`,
+ * the engine's `snaps_to_full`): a fold this close to 180° reads as a full
+ * one. The 3D pane's copy of Edit's tolerances (`FOLD_KERNEL_TOLERANCES`)
+ * holds the same bar; it is spelled again here because the document does not
+ * read the canvas.
+ */
+export const FOLD_FLAT_SNAP_DEGREES = 1e-6;
+
+/**
+ * Whether `degrees` is an angle a Collapse stores on a fold
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D5): spelled as a
+ * step stores one (`canonicalFoldAngle` keeps it), above 0°, and short of
+ * flat by more than Edit's flat snap, so the engine reads it as a fold short
+ * of flat and never as a full one.
+ */
+export function isCollapseFoldAngle(degrees: number): boolean {
+  return (
+    canonicalFoldAngle(degrees) === degrees && degrees > 0 && 180 - degrees > FOLD_FLAT_SNAP_DEGREES
+  );
 }
 
 /** A new flat line a Collapse adds, and the letter it remembers, as a precrease does. */
@@ -591,6 +617,15 @@ export interface FoldCollapseNewMark {
  * exactly what was drawn. `creases` may be empty when the step adds lines;
  * `newCreases` and `newMarks` are written only when they have entries, so a
  * step that adds no line keeps the bytes, and the `fh1` digest, it always had.
+ *
+ * A fold short of flat stores how far it folds on its own entry, `creases`
+ * or `newCreases` (`angle`, `isCollapseFoldAngle`;
+ * `implementation-plans/fold-collapse-fold-angles.md`, D5), and the step then
+ * lands 3D, its `orderJson` the 3D order the engine found. An entry with no
+ * angle folds flat, as every Collapse before angles did; no flag says the
+ * step is 3D, so those keep their bytes and digest. Never on `newMarks`, nor
+ * on a crease left open; a build from before angles reads the key as a newer
+ * build's and keeps the step locked.
  *
  * Not the linked Import CP from Edit's document (`fold/collapse`), which is
  * a `cp-jump` with a `source` and a snapshot of its pattern.

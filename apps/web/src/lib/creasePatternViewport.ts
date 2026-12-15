@@ -203,6 +203,44 @@ export function clampOristudioCpLineWidth(value: number): number {
   );
 }
 
+/**
+ * What a line width steps by where it goes finer than the canvas's whole
+ * numbers: the export dialog's Line width, and the View pane's Aux line width.
+ */
+export const ORISTUDIO_CP_FINE_LINE_WIDTH_STEP = 0.25;
+
+/**
+ * The thinnest a fine line width goes: a quarter of the canvas's thinnest
+ * crease. See `CREASE_EXPORT_MIN_LINE_WIDTH` for why a quarter.
+ */
+export const ORISTUDIO_CP_MIN_FINE_LINE_WIDTH = 0.25;
+
+/** A fine line width: the nearest quarter, from {@link ORISTUDIO_CP_MIN_FINE_LINE_WIDTH} to the canvas's widest. */
+export function clampOristudioCpFineLineWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(ORISTUDIO_CP_MIN_FINE_LINE_WIDTH, Math.round(value * 4) / 4)
+  );
+}
+
+/**
+ * How wide an aux line draws, as a share of Line width, until someone sets Aux
+ * line width: a little thinner than the creases, so a dense aux grid recedes
+ * behind the mountains and valleys it guides without fading out.
+ */
+export const ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO = 0.75;
+
+/**
+ * The aux line width Edit draws at: the one someone set (the app-wide
+ * preference, `settingsStore.cpAuxLineWidth`), or — while nobody has — Line
+ * width's {@link ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO}, to the nearest quarter, so
+ * it stays a little thinner at any Line width.
+ */
+export function resolveOristudioCpAuxLineWidth(stored: number | null, lineWidth: number): number {
+  return clampOristudioCpFineLineWidth(stored ?? lineWidth * ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO);
+}
+
 export function clampOristudioCpPointSize(value: number): number {
   if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_POINT_SIZE;
   return Math.min(

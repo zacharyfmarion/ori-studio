@@ -43,7 +43,8 @@ use oristudio_layer_order::FacePair;
 use serde::Serialize;
 
 use crate::complete::Deadline;
-use crate::pattern::{EdgeId, FaceId};
+use crate::crease_marks::CreaseMark;
+use crate::pattern::{CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::sheet::Sheet;
 use crate::spatial::{
@@ -101,12 +102,16 @@ impl ImportedSpatial {
         input: &super::CreasePatternInput,
         target: super::ImportTarget<'_>,
     ) -> Result<ImportedSpatial, ImportRefusal> {
-        ImportedSpatial::of_read(super::read(input, target)?)
+        ImportedSpatial::of_read(super::read(input, target)?, &|_| false)
     }
 
     /// The 3D back half: the parts read, with their angles, through Edit's
-    /// admission.
-    pub(super) fn of_read(read: Read) -> Result<ImportedSpatial, ImportRefusal> {
+    /// admission, which trusts every vertex `trust` takes by its point in
+    /// the input's coordinates ([`super::Imported::trusting`]).
+    pub(super) fn of_read(
+        read: Read,
+        trust: &dyn Fn(Point) -> bool,
+    ) -> Result<ImportedSpatial, ImportRefusal> {
         let Read {
             placement,
             summary,
@@ -146,7 +151,13 @@ impl ImportedSpatial {
             root: parts.root,
             root_pose: Pose::embed(&parts.root_isometry),
         };
-        let admitted = Admitted::new(parts.clone())
+        let trusted: Vec<Point> = parts
+            .vertices
+            .iter()
+            .copied()
+            .filter(|&v| trust(placement.to_input(v)))
+            .collect();
+        let admitted = Admitted::trusting(parts.clone(), &trusted)
             .map_err(|refusal| not_foldable(refusal, &parts, &placement))?;
         Ok(ImportedSpatial {
             admitted,
@@ -185,9 +196,45 @@ impl ImportedSpatial {
         self.admitted.parts()
     }
 
+    /// Per face position: its pose, from Edit's placement.
+    pub fn poses(&self) -> &[Pose] {
+        self.admitted.poses()
+    }
+
+    /// Set the step each crease of the pattern was made at, by its sheet
+    /// ends, kind and angle short of flat, in place of the import's own
+    /// step, as [`super::ImportedPattern::retime`] does for a flat one:
+    /// Collapse keeps its parent's dates for the creases it leaves alone
+    /// ([`crate::collapse`]).
+    pub(crate) fn retime(
+        &mut self,
+        made_at: impl Fn(Point, Point, CreaseKind, Option<FoldAngle>) -> u32,
+    ) {
+        self.admitted.retime(made_at);
+    }
+
+    /// Add crease marks beside the pattern's own, each made at the step it
+    /// carries, as [`super::ImportedPattern::add_marks`] does for a flat
+    /// one: Collapse's new marks. A mark the gate does not take refuses the
+    /// import, as one read with the pattern would.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) -> Result<(), ImportRefusal> {
+        let before = self.admitted.parts().marks.len();
+        self.admitted
+            .add_marks(marks)
+            .map_err(|refusal| not_foldable(refusal, self.admitted.parts(), &self.placement))?;
+        let after = self.admitted.parts().marks.len();
+        self.summary.precreases = (self.summary.precreases + after).saturating_sub(before);
+        Ok(())
+    }
+
     /// An input point in sheet coordinates.
     pub fn to_sheet(&self, p: Point) -> Point {
         self.placement.to_sheet(p)
+    }
+
+    /// A sheet point in the input's coordinates.
+    pub fn to_input(&self, p: Point) -> Point {
+        self.placement.to_input(p)
     }
 
     /// The pairs an order must hold a side for ([`Admitted::pairs`]).
