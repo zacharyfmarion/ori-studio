@@ -83,6 +83,16 @@
 //!   Kawasaki's theorems. So an assignment that cannot fold flat is refused
 //!   at the vertex that breaks it (`collapse_not_flat_at_vertex`), not as a
 //!   face somewhere downstream.
+//! - **Derived, then checked.** [`derive`] is every refusal before that
+//!   check and the pattern derived; [`Collapsing::from_derived`] checks it
+//!   and imports it. When this check or the import refuses, the bridge's
+//!   opening runs Edit's own foldability check on the derived pattern, at
+//!   the vertices the Collapse touches ([`CollapseDerived::touches`]), and
+//!   hands the vertices it marks to that refusal
+//!   (`implementation-plans/fold-collapse-foldability-markers.md`, D1, D2).
+//!   Its marks never refuse a Collapse themselves: Edit's tolerance marks
+//!   vertices of imported designs that fold flat. A replay runs this one
+//!   alone.
 //! - **Made at.** A crease the Collapse leaves as it was keeps the step its
 //!   parent's was made at; one it changes, one a crease mark became, and
 //!   every new fold and new mark is the Collapse's own. So the step's
@@ -311,6 +321,141 @@ impl CollapseHold {
     }
 }
 
+/// A Collapse's pattern derived from its parent, before its vertices are
+/// checked ([`derive`]): the lists as a step stores them, and the crease
+/// pattern they make of the parent's, with the new folds kept apart.
+///
+/// The parent's own lines meet only at their ends: its creases are the
+/// edges of convex faces. A crease mark the Collapse folds, and a new fold,
+/// may cross them, and the import cuts both where they do. They are kept
+/// apart for Edit's check, which finds a vertex only where lines end: it
+/// draws these in as Edit draws a line, cutting what they cross, and the
+/// parent's as they are (`oristudio_fold::kernel::collapse_flat_findings`).
+/// The pieces of the parent's creases whose letters the stretches change are
+/// kept too, so that the vertices the Collapse touches are known
+/// ([`CollapseDerived::touches`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CollapseDerived {
+    named: CollapseNamed,
+    lines: Vec<ImportSegment>,
+    folded_marks: Vec<ImportSegment>,
+    changed: Vec<ImportSegment>,
+}
+
+impl CollapseDerived {
+    /// The lists as a step stores them: each merged where one entry
+    /// continues another with the same letter, in a fixed order.
+    pub fn named(&self) -> &CollapseNamed {
+        &self.named
+    }
+
+    /// The parent's lines as Import CP reads a state back
+    /// ([`CreasePatternInput::of_state`]), in sheet coordinates, with the
+    /// stretches' creases changed: its edges, in id order, each cut where a
+    /// stretch ends inside it, then its crease marks. The edges meet only at
+    /// their ends.
+    pub fn lines(&self) -> &[ImportSegment] {
+        &self.lines
+    }
+
+    /// The parts of the parent's crease marks the stretches fold, each a
+    /// folded segment of its own, in sheet coordinates: lines that may cross
+    /// the parent's.
+    pub fn folded_marks(&self) -> &[ImportSegment] {
+        &self.folded_marks
+    }
+
+    /// The new folds as folded segments, in sheet coordinates: lines that
+    /// may cross the parent's, or end on them.
+    pub fn new_folds(&self) -> impl Iterator<Item = ImportSegment> + '_ {
+        self.named.new_creases.iter().map(|c| ImportSegment {
+            from: c.a,
+            to: c.b,
+            kind: folded(c.to),
+        })
+    }
+
+    /// The pieces of [`Self::lines`] whose kind the stretches change, as
+    /// they now are: a fold given the other letter, a flat crease folded, a
+    /// fold left open. A stretch that names a crease with the letter it has
+    /// changes nothing.
+    pub fn changed(&self) -> &[ImportSegment] {
+        &self.changed
+    }
+
+    /// Whether the Collapse changes what folds at the sheet point `p`: `p`
+    /// lies, to the tolerance, on a line it folds anew (a crease mark it
+    /// folds, a new fold) or on a piece of the parent's creases it changes
+    /// ([`Self::changed`]). So does every vertex where it adds, takes away or
+    /// re-letters a fold: the ends of what it changes, and every point a new
+    /// fold or a folded mark passes through or ends on. Anywhere else the
+    /// folds are the parent's, which folded flat.
+    pub fn touches(&self, p: Point) -> bool {
+        let on = |a: Point, b: Point| {
+            Along::of(a, b).is_some_and(|line| {
+                let t = line.t(p);
+                line.off(p) <= TOL && t >= -TOL && t <= line.length + TOL
+            })
+        };
+        self.changed
+            .iter()
+            .chain(&self.folded_marks)
+            .any(|s| on(s.from, s.to))
+            || self.named.new_creases.iter().any(|c| on(c.a, c.b))
+    }
+
+    /// The crease pattern the Collapse imports: the parent's lines, the
+    /// crease marks it folds, then its new folds.
+    pub fn input(&self) -> CreasePatternInput {
+        CreasePatternInput {
+            space: ImportSpace::Sheet,
+            segments: self
+                .lines
+                .iter()
+                .chain(&self.folded_marks)
+                .cloned()
+                .chain(self.new_folds())
+                .collect(),
+        }
+    }
+}
+
+/// The refusals that come before a Collapse's vertex check, then the pattern
+/// it derives from `parent` (see the module docs): nothing asked, a
+/// coordinate that is not finite, a new line named two ways or run along a
+/// line the parent has, and a stretch that is not the parent's creases.
+/// [`Collapsing::holding`] is this, then [`Collapsing::from_derived`].
+pub fn derive(parent: &State, named: &CollapseNamed) -> Result<CollapseDerived, CollapseRefusal> {
+    if named.is_empty() {
+        return Err(CollapseRefusal::Empty);
+    }
+    not_finite(&named.creases, CollapseList::Creases)?;
+    not_finite(&named.new_creases, CollapseList::NewCreases)?;
+    not_finite(&named.new_marks, CollapseList::NewMarks)?;
+    let stored = CollapseNamed {
+        creases: canonical(&named.creases),
+        new_creases: canonical(&named.new_creases),
+        new_marks: canonical(&named.new_marks),
+    };
+    named_twice(&stored.new_creases, CollapseList::NewCreases)?;
+    named_twice(&stored.new_marks, CollapseList::NewMarks)?;
+    let old = old_lines(parent);
+    along_old_lines(&old, &stored.new_creases, CollapseList::NewCreases)?;
+    along_old_lines(&old, &stored.new_marks, CollapseList::NewMarks)?;
+    marks_on_new_folds(&stored)?;
+    let Derived {
+        lines,
+        folded_marks,
+        changed,
+    } = derived_lines(parent, &stored.creases)?;
+    Ok(CollapseDerived {
+        named: stored,
+        lines,
+        folded_marks,
+        changed,
+    })
+}
+
 /// A Collapse's pattern after its parent, checked up to its layer order:
 /// the import, and the lists it was asked for, as a step stores them.
 #[derive(Debug, Clone)]
@@ -329,37 +474,27 @@ impl Collapsing {
 
     /// The parent's crease pattern with `named`'s creases changed and its
     /// new lines added, imported after it, holding `hold` still (see the
-    /// module docs).
+    /// module docs): [`derive`], then [`Collapsing::from_derived`].
     pub fn holding(
         parent: &State,
         named: &CollapseNamed,
         hold: CollapseHold,
     ) -> Result<Collapsing, CollapseError> {
-        if named.is_empty() {
-            return Err(CollapseRefusal::Empty.into());
-        }
-        not_finite(&named.creases, CollapseList::Creases)?;
-        not_finite(&named.new_creases, CollapseList::NewCreases)?;
-        not_finite(&named.new_marks, CollapseList::NewMarks)?;
-        let stored = CollapseNamed {
-            creases: canonical(&named.creases),
-            new_creases: canonical(&named.new_creases),
-            new_marks: canonical(&named.new_marks),
-        };
-        named_twice(&stored.new_creases, CollapseList::NewCreases)?;
-        named_twice(&stored.new_marks, CollapseList::NewMarks)?;
-        let old = old_lines(parent);
-        along_old_lines(&old, &stored.new_creases, CollapseList::NewCreases)?;
-        along_old_lines(&old, &stored.new_marks, CollapseList::NewMarks)?;
-        marks_on_new_folds(&stored)?;
-        let mut input = derived_input(parent, &stored.creases)?;
-        input
-            .segments
-            .extend(stored.new_creases.iter().map(|c| ImportSegment {
-                from: c.a,
-                to: c.b,
-                kind: folded(c.to),
-            }));
+        Collapsing::from_derived(parent, derive(parent, named)?, hold)
+    }
+
+    /// The pattern [`derive`] derived from `parent` — the same parent —
+    /// checked flat at every vertex and imported after it, holding `hold`
+    /// still: the rest of [`Collapsing::holding`], for a caller that looks
+    /// at the derived pattern first (the bridge reads Edit's foldability
+    /// findings on it, `oristudio_fold::kernel::collapse_flat_findings`).
+    pub fn from_derived(
+        parent: &State,
+        derived: CollapseDerived,
+        hold: CollapseHold,
+    ) -> Result<Collapsing, CollapseError> {
+        let input = derived.input();
+        let stored = derived.named;
         check_vertices(parent, &input)?;
         let target = match hold {
             CollapseHold::Root => ImportTarget::After(parent),
@@ -732,16 +867,22 @@ fn run_longer_than(spans: &mut [[f64; 2]], min: f64) -> Option<[f64; 2]> {
     run.filter(|[start, end]| end - start > min)
 }
 
+/// What [`derived_lines`] makes of the parent's lines: [`CollapseDerived`]'s
+/// three lists of segments.
+struct Derived {
+    lines: Vec<ImportSegment>,
+    folded_marks: Vec<ImportSegment>,
+    changed: Vec<ImportSegment>,
+}
+
 /// The parent's crease pattern as Import CP reads a state back
 /// ([`CreasePatternInput::of_state`]), with every stretch's creases
 /// changed: the edges along it in place — an edge a stretch ends inside is
 /// cut there, where another line of the parent meets it, its two pieces
-/// changed apart — and the parts of crease marks it folds as folded segments
-/// of their own (the marks stay; the creases own the stretch they share).
-fn derived_input(
-    parent: &State,
-    creases: &[CollapseCrease],
-) -> Result<CreasePatternInput, CollapseRefusal> {
+/// changed apart — and, second, the parts of crease marks it folds as folded
+/// segments of their own (the marks stay; the creases own the stretch they
+/// share). Third, the pieces of edges whose kind changed.
+fn derived_lines(parent: &State, creases: &[CollapseCrease]) -> Result<Derived, CollapseRefusal> {
     let edges: Vec<(Point, Point, CreaseKind)> = parent
         .creases()
         .iter()
@@ -822,6 +963,7 @@ fn derived_input(
     }
     let of_state = CreasePatternInput::of_state(parent);
     let mut segments: Vec<ImportSegment> = Vec::with_capacity(of_state.segments.len());
+    let mut changed: Vec<ImportSegment> = Vec::new();
     // `of_state` lists the edges first, in id order, then the marks.
     for (k, segment) in of_state.segments.into_iter().enumerate() {
         let parts = named.get(k).map(Vec::as_slice).unwrap_or_default();
@@ -844,24 +986,28 @@ fn derived_input(
             let kind = parts
                 .iter()
                 .find(|(part, _)| part[0] < middle && middle < part[1])
-                .map_or(segment.kind, |&(_, to)| changed(segment.kind, to));
-            segments.push(ImportSegment {
+                .map_or(segment.kind, |&(_, to)| changed_kind(segment.kind, to));
+            let piece = ImportSegment {
                 from: edge.at(lo),
                 to: edge.at(hi),
                 kind,
-            });
+            };
+            if kind != segment.kind {
+                changed.push(piece.clone());
+            }
+            segments.push(piece);
         }
     }
-    segments.extend(folded_marks);
-    Ok(CreasePatternInput {
-        space: ImportSpace::Sheet,
-        segments,
+    Ok(Derived {
+        lines: segments,
+        folded_marks,
+        changed,
     })
 }
 
 /// What a crease of `kind` becomes: folded with the letter given, or, open,
 /// flat remembering the letter it had.
-fn changed(kind: ImportKind, to: CollapseTo) -> ImportKind {
+fn changed_kind(kind: ImportKind, to: CollapseTo) -> ImportKind {
     match (to.letter(), kind) {
         (Some(letter), _) => folded(letter),
         (None, ImportKind::Mountain) => ImportKind::Unassigned {

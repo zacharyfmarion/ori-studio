@@ -360,9 +360,13 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       expect(plain(held().collapseLines)).toEqual([QUARTERS[1]]);
       const collapse = await until(() => answered(seen), 'the engine’s answer');
       expect(collapse.view.status).toBe('refused');
-      // Two folds and one crease meeting at the fold: the paper cannot lie flat there.
+      // Two folds and one crease meeting at the fold: the paper cannot lie flat there. Edit's
+      // foldability check marks it, an odd number of folds, and nothing else is dotted.
       expect(collapse.view.problem).toBe('vertex');
-      expect(collapse.marked?.map(([x, y]) => [rounded(x), rounded(y)])).toEqual([[0.5, 0.5]]);
+      expect(
+        collapse.findings.map(({ rule, point }) => [rule, rounded(point!.x), rounded(point!.y)])
+      ).toEqual([['NumberOfFolds', 0.5, 0.5]]);
+      expect(collapse.marked).toEqual([]);
     });
 
     it('on the crease pattern creases as drawn, through all layers the half lying on it too, and refuses a line that folds onto itself', async () => {
@@ -465,6 +469,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
         throw new Error(
           `refused: ${JSON.stringify({
             problem: outcome.view.problem,
+            findings: outcome.findings,
             at: outcome.marked,
             newCreases: held().collapseLines,
           })}`

@@ -7,6 +7,7 @@
 //! The one document shape here is the `cp-jump` op ([`CpJump`]), which a
 //! pick returns ready to store and every replay hands back unchanged.
 
+use oristudio_cp::CommandDiagnostic;
 use oristudio_cp::folding::FoldedPaperScene;
 use oristudio_cp::session::FoldSource;
 use oristudio_fold::complete::{BudgetLimit, CheckLimits, CompletionLimits, ConstraintFamily};
@@ -700,6 +701,20 @@ pub enum IoRefusal {
     /// Points are sheet points.
     #[error(transparent)]
     Collapse(CollapseRefusal),
+    /// A Collapse refused after its pattern is derived — by the engine's own
+    /// check at a vertex, or by the import — with the vertices Edit's
+    /// foldability check marks among those the Collapse touches
+    /// (`implementation-plans/fold-collapse-foldability-markers.md`, D1, D2):
+    /// Edit's `CheckCamv` entries, each point and segment in sheet
+    /// coordinates ([`oristudio_fold::collapse_flat_findings`]), never
+    /// empty. It crosses as the refusal it carries, with `findings` beside
+    /// that refusal's fields, so its code is that refusal's
+    /// ([`IoRefusal::marked`]).
+    #[error("{refusal}; Edit's check marks {} vertices", findings.len())]
+    Marked {
+        refusal: Box<IoRefusal>,
+        findings: Vec<CommandDiagnostic>,
+    },
 }
 
 impl From<CollapseError> for IoRefusal {
@@ -708,6 +723,12 @@ impl From<CollapseError> for IoRefusal {
             CollapseError::Refused(refusal) => IoRefusal::Collapse(refusal),
             CollapseError::Import(refusal) => IoRefusal::Import(refusal),
         }
+    }
+}
+
+impl From<CollapseRefusal> for IoRefusal {
+    fn from(refusal: CollapseRefusal) -> IoRefusal {
+        IoRefusal::Collapse(refusal)
     }
 }
 
@@ -724,6 +745,20 @@ impl IoRefusal {
             IoRefusal::ExportTooLarge { .. } => "fold_export_too_large",
             IoRefusal::LayerUnavailable { .. } => "import_layer_unavailable",
             IoRefusal::Collapse(refusal) => refusal.code(),
+            IoRefusal::Marked { refusal, .. } => refusal.code(),
+        }
+    }
+
+    /// This refusal with the vertices Edit's foldability check marks beside
+    /// it ([`IoRefusal::Marked`]); itself when it marks none.
+    pub fn marked(self, findings: Vec<CommandDiagnostic>) -> IoRefusal {
+        if findings.is_empty() {
+            self
+        } else {
+            IoRefusal::Marked {
+                refusal: Box::new(self),
+                findings,
+            }
         }
     }
 
@@ -747,6 +782,13 @@ impl IoRefusal {
             }
             IoRefusal::LayerUnavailable { reason } => json!({ "code": code, "reason": reason }),
             IoRefusal::Collapse(refusal) => serde_json::to_value(refusal)?,
+            IoRefusal::Marked { refusal, findings } => {
+                let mut value = refusal.to_value()?;
+                if let Value::Object(fields) = &mut value {
+                    fields.insert("findings".to_string(), serde_json::to_value(findings)?);
+                }
+                value
+            }
         })
     }
 }
@@ -814,6 +856,7 @@ impl IoCallError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oristudio_fold::VertexRule;
     use oristudio_fold::complete::BudgetLimit;
 
     #[test]
@@ -840,6 +883,45 @@ mod tests {
             serde_json::to_value(&gap).unwrap_or_default(),
             json!({ "code": "import_figure_incomplete", "gap": "face_ring", "face": 3 })
         );
+        // Edit's entries cross beside the refusal they go with, under its
+        // code, without their sentences.
+        let finding = CommandDiagnostic {
+            id: "CheckCamv-1".to_string(),
+            kind: "CheckCamv".to_string(),
+            severity: "error".to_string(),
+            message: "Flat-foldability violation: NumberOfFolds".to_string(),
+            point: Some(oristudio_cp::geometry::Point::new(0.25, 0.75)),
+            segments: Vec::new(),
+            rule: Some("NumberOfFolds".to_string()),
+            residual_degrees: None,
+            fold_angle_degrees: None,
+            violation_color: Some("NotEnoughValley".to_string()),
+            big_little_big: Vec::new(),
+        };
+        let ends = IoRefusal::Collapse(CollapseRefusal::NotFlatAtVertex {
+            rule: VertexRule::Ends,
+            point: [0.25, 0.75],
+        });
+        let marked = ends.clone().marked(vec![finding]);
+        assert_eq!(marked.code(), "collapse_not_flat_at_vertex");
+        assert_eq!(
+            serde_json::to_value(&marked).unwrap_or_default(),
+            json!({
+                "code": "collapse_not_flat_at_vertex",
+                "rule": "ends",
+                "point": [0.25, 0.75],
+                "findings": [{
+                    "id": "CheckCamv-1",
+                    "kind": "CheckCamv",
+                    "severity": "error",
+                    "point": { "x": 0.25, "y": 0.75 },
+                    "rule": "NumberOfFolds",
+                    "violation_color": "NotEnoughValley"
+                }]
+            })
+        );
+        // None marked: the refusal as it is.
+        assert_eq!(ends.clone().marked(Vec::new()), ends);
         for refusal in [
             IoRefusal::Unreadable {
                 format: CpFormat::Orh,

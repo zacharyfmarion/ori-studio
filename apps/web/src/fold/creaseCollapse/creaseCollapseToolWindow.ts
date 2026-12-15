@@ -13,7 +13,9 @@
  * - **What is set** is said in words, never by an icon: how many creases,
  *   then where it stands — landing, how many layer orders, or why it does
  *   not fold, or why the last line drawn added nothing. That line is always
- *   there, empty or not.
+ *   there, empty or not. Vertices that do not fold are counted, and the
+ *   shapes the panes mark them with stand beside the words as their legend
+ *   (`implementation-plans/fold-collapse-foldability-markers.md`, D5).
  * - **The footer**: the Hold still pin, the Layer order dialog's own
  *   (`implementation-plans/fold-collapse-hold-still.md`), offered once the
  *   creases set fold: pressed, the next click on either pane picks the paper
@@ -28,7 +30,9 @@
  * React-free and store-free.
  */
 import type { TFunction } from 'i18next';
+import { cpDiagnosticMarkerStyle } from '../../cp-workspace/diagnostics/geometry';
 import type { FoldCollapseTo } from '../document/foldSequenceDocument';
+import type { FoldCollapseFinding } from '../engine/foldEngineIoWire';
 import {
   foldToolDescription,
   foldToolLabel,
@@ -69,6 +73,8 @@ export interface FoldCreaseCollapseWindowView {
   status: FoldCreaseCollapseStatus;
   /** Why it does not fold, while refused. */
   problem: FoldCreaseCollapseProblem | null;
+  /** The vertices the panes mark where it does not fold, as Edit's foldability check marks them. */
+  findings: readonly FoldCollapseFinding[];
   /** Why the last line drawn added nothing, until the next click, line or setting. */
   refusedLine: FoldCollapseLineRefusal | null;
   /** How many layer orders it lands in, once landed. */
@@ -111,6 +117,12 @@ export interface FoldCreaseCollapseControls {
   count: string;
   /** Where it stands, in words; null leaves the line empty, its room kept. */
   status: string | null;
+  /**
+   * Beside a status that counts the vertices marked, the shapes they are
+   * marked with: one finding of each shape and tone, in the order they first
+   * appear (`CpDiagnosticGlyph`, titled with Edit's legend). Empty otherwise.
+   */
+  glyphs: readonly FoldCollapseFinding[];
   /** The status is why it does not fold, or why a line added nothing. */
   refused: boolean;
 }
@@ -140,13 +152,31 @@ function refusedLineWords(t: TFunction, refused: FoldCollapseLineRefusal): strin
   }
 }
 
-function refusedWords(t: TFunction, problem: FoldCreaseCollapseProblem | null): string {
-  switch (problem) {
+/**
+ * One finding of each shape and tone the panes mark, in the order they first
+ * appear: the legend beside the counted status. A finding drawn with no shape
+ * has no place in it.
+ */
+function legendOf(findings: readonly FoldCollapseFinding[]): FoldCollapseFinding[] {
+  const seen = new Set<string>();
+  return findings.filter((finding) => {
+    const { shape, tone } = cpDiagnosticMarkerStyle(finding);
+    const key = `${shape} ${tone}`;
+    if (shape === 'none' || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function refusedWords(t: TFunction, collapse: FoldCreaseCollapseWindowView): string {
+  switch (collapse.problem) {
     case 'vertex':
-      return t(
-        'tools:fold.collapse.notFlat',
-        'The creases at the marked point can’t fold flat with these letters.'
-      );
+      return t('tools:fold.collapse.notFlatAt', {
+        count: Math.max(1, collapse.findings.length),
+        defaultValue_one: 'The creases at the marked point can’t fold flat with these letters.',
+        defaultValue_other:
+          'The creases at the {{count}} marked points can’t fold flat with these letters.',
+      });
     case 'ends':
       return t('tools:fold.collapse.endsHere', 'A crease ends inside the paper here.');
     case 'new-ends':
@@ -185,7 +215,7 @@ function statusLine(t: TFunction, view: FoldCreaseCollapseWindowView): string | 
           })
         : t('tools:fold.collapse.folds', 'Folds flat.');
     case 'refused':
-      return refusedWords(t, view.problem);
+      return refusedWords(t, view);
   }
 }
 
@@ -260,6 +290,11 @@ export function creaseCollapseToolWindow(
     status: collapse.refusedLine
       ? refusedLineWords(t, collapse.refusedLine)
       : statusLine(t, collapse),
+    // The vertices counted, beside the shapes they are marked with (plan D5).
+    glyphs:
+      !collapse.refusedLine && collapse.status === 'refused' && collapse.problem === 'vertex'
+        ? legendOf(collapse.findings)
+        : [],
     refused: collapse.refusedLine !== null || collapse.status === 'refused',
   };
   // On touch the Free point latch is on screen, and no key is named.
