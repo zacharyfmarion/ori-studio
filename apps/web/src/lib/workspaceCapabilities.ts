@@ -225,6 +225,11 @@ export interface WorkspaceCapabilityInput {
    * selected annotation while annotating, else the step, or several.
    */
   diagramDeleteTarget: 'step' | 'steps' | 'annotation' | 'node';
+  /**
+   * Whether Select All has the Diagram's steps to select: the Steps view, no
+   * step open in its detail, and a step or turn in it. Absent reads as no.
+   */
+  canSelectAllDiagramSteps?: boolean;
   /** Whether Copy has an annotation in the Diagram: the one selected while annotating, on any diagram. */
   canCopyDiagramAnnotation: boolean;
   /** Whether Paste has a step to put annotations on: the one open in Annotate, on a diagram that can change. */
@@ -795,10 +800,18 @@ export function getWorkspaceCapabilities(
                     )
             : t('common:capability.importedCpReadOnly', 'Imported crease patterns are read-only')
     ),
+    // In the Diagram, every step and turn of the Steps view (D1), and nothing
+    // in the Pages view or a step's detail, which show one step.
     'edit.selectAll': capability(
-      true,
+      !diagramMode || input.canSelectAllDiagramSteps === true,
       t('common:capability.selectAll', 'Select All'),
-      t('common:capability.selectVisibleDocumentParts', 'Select visible document parts')
+      !diagramMode
+        ? t('common:capability.selectVisibleDocumentParts', 'Select visible document parts')
+        : input.canSelectAllDiagramSteps === true
+          ? t('common:capability.selectAllDiagramSteps', 'Select every step and turn')
+          : input.diagramStepCount === 0
+            ? t('common:capability.selectAllNoDiagramSteps', 'Add a step to the diagram first')
+            : t('common:capability.selectAllInStepsView', 'Select All works in the Steps view')
     ),
     'edit.deselectAll': capability(
       true,
@@ -1692,8 +1705,8 @@ const READ_ONLY_CONTEXTS: ReadonlySet<EditingContext> = new Set(['simulate', 're
 
 /**
  * What stays in the Edit menu while authoring a diagram: its own undo, redo,
- * Delete, and Cut, Copy and Paste of annotations in Annotate; the rest of
- * `edit.*` authors a tree.
+ * Delete, Select All of its steps, and Cut, Copy and Paste of annotations in
+ * Annotate; the rest of `edit.*` authors a tree.
  */
 const DIAGRAM_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>([
   'edit.undo',
@@ -1702,6 +1715,7 @@ const DIAGRAM_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>([
   'edit.copy',
   'edit.paste',
   'edit.delete',
+  'edit.selectAll',
 ]);
 
 /**

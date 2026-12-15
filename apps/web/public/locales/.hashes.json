@@ -7405,7 +7405,10 @@
     "panels:diagram.batch.turnsCounted_one": "6ddd021909fb",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14813,7 +14816,10 @@
     "panels:diagram.batch.turnsCounted_one": "6ddd021909fb",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22223,7 +22229,10 @@
     "panels:diagram.batch.turnsCounted_one": "6ddd021909fb",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29182,7 +29191,10 @@
     "panels:diagram.batch.stopRefreshing": "e1ea93295ed0",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36141,7 +36153,10 @@
     "panels:diagram.batch.stopRefreshing": "e1ea93295ed0",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43549,7 +43564,10 @@
     "panels:diagram.batch.turnsCounted_one": "6ddd021909fb",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50957,7 +50975,10 @@
     "panels:diagram.batch.turnsCounted_one": "6ddd021909fb",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57916,6 +57937,9 @@
     "panels:diagram.batch.stopRefreshing": "e1ea93295ed0",
     "panels:diagram.batch.turnsCounted_other": "9fbf82d244de",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "common:capability.selectAllDiagramSteps": "a6d80179c371",
+    "common:capability.selectAllInStepsView": "26a59bbf0f42",
+    "common:capability.selectAllNoDiagramSteps": "085414eece2f"
   }
 }

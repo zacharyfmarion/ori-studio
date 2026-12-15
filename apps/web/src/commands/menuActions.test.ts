@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   createDiagram,
+  createStep,
   insertPictureSteps,
   type DiagramDocument,
 } from '../diagram/document/diagramDocument';
@@ -16,6 +17,7 @@ import { createFileService } from '../platform/fileService';
 import { useHelpStore } from '../store/helpStore';
 import { useLayoutStore } from '../store/layoutStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
 import { createMenuActionHandler, handleMenuAction, isMenuActionId } from './menuActions';
 import { registerCanvasSessionEnder } from '../cp-workspace/canvasObjects/canvasSessions';
 import { registerModalHistory } from '../keyboard/dialogShortcuts';
@@ -595,6 +597,12 @@ describe('menu actions', () => {
     deps.workspace.activeEditingContext = 'diagram';
     const handle = createMenuActionHandler(deps);
 
+    // An empty diagram has nothing to select.
+    deps.workspace.diagram = createDiagram();
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    expect(deps.workspace.selectAllDiagramSteps).not.toHaveBeenCalled();
+
+    deps.workspace.diagram = { ...createDiagram(), steps: [createStep(() => 'step-1')] };
     await expect(handle('edit.selectAll')).resolves.toBe(true);
     expect(deps.workspace.selectAllDiagramSteps).toHaveBeenCalledOnce();
 
@@ -1504,5 +1512,58 @@ describe('the menus behind a modal dialog', () => {
       expect(counted('edit.undo')).toBe(true);
       expect(counted('edit.redo')).toBe(true);
     });
+  });
+});
+
+/**
+ * Through `handleMenuAction` and the real stores, because Cmd+A and Edit ›
+ * Select All reach the Diagram only past the capability gate, which a handler
+ * built without one never asks.
+ */
+describe('Select All in the Diagram', () => {
+  const state = () => useWorkspaceStore.getState();
+  const PLAIN = { toggle: false, range: false } as const;
+
+  beforeEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState(useLayoutStore.getInitialState(), true);
+    useLayoutStore.getState().activateWorkspace('diagram');
+  });
+
+  afterEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState(useLayoutStore.getInitialState(), true);
+  });
+
+  it('selects every step and turn in the Steps view, and is held back where it would select nothing', async () => {
+    // Nothing to select yet: disabled, and it says what is missing.
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Add a step to the diagram first',
+    });
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(false);
+
+    const first = state().addDiagramStep()!;
+    const turn = state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' })!;
+    const last = state().addDiagramStep()!;
+    state().pressDiagramStep(first, PLAIN);
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: true,
+    });
+
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn, last]);
+
+    // The Pages view shows one step, and selects no more.
+    state().pressDiagramStep(first, PLAIN);
+    state().setDiagramView('pages');
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      enabled: false,
+      reason: 'Select All works in the Steps view',
+    });
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(false);
+    expect(state().diagramSelectedStepIds).toEqual([first]);
   });
 });

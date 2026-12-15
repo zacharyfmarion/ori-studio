@@ -96,6 +96,23 @@ function anyDesignIsSavable(state: WorkspaceState): boolean {
 }
 
 /**
+ * Whether Select All (Cmd+A, Edit › Select All) has the Diagram's steps to
+ * select: in the Steps view, with no step open in its detail, and a step or
+ * turn there — on any diagram, as selecting changes nothing. The Pages view
+ * and the detail show one step, and select no more.
+ */
+export function canSelectAllDiagramSteps(
+  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagramView' | 'diagramDetail' | 'diagram'>
+): boolean {
+  return (
+    state.activeEditingContext === 'diagram' &&
+    state.diagramView === 'steps' &&
+    state.diagramDetail === null &&
+    (state.diagram?.steps.length ?? 0) > 0
+  );
+}
+
+/**
  * Whether Delete has something in the Diagram to act on, on a diagram this
  * build may change: in Annotate, the selected annotation; anywhere else, the
  * selected step, or every one of several selected — which Delete takes
@@ -227,6 +244,7 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
     diagramStepCount: state.diagram?.steps.length ?? 0,
     hasDeletableDiagramSelection: hasDeletableDiagramSelection(state),
     diagramDeleteTarget: diagramDeleteTarget(state),
+    canSelectAllDiagramSteps: canSelectAllDiagramSteps(state),
     canCopyDiagramAnnotation: canCopyDiagramAnnotation(state),
     canPasteDiagramAnnotations: canPasteDiagramAnnotations(state),
     foldStepAtCursor: foldStepAtCursor(state),

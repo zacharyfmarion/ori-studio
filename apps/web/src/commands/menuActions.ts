@@ -11,7 +11,10 @@ import { focusedElement } from '../store/paperExportUiStore';
 import { useSelectionUiStore } from '../store/selectionUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
+import {
+  canSelectAllDiagramSteps,
+  selectWorkspaceCapabilities,
+} from '../store/workspaceStore/capabilities';
 import { isDiagramAnnotating, selectedDiagramPathNode } from '../store/workspaceStore/diagramState';
 import { deleteKeyEdit } from '../diagram/annotate/annotationActions';
 import { applyAnnotationEdit } from '../diagram/annotate/applyAnnotationEdit';
@@ -848,9 +851,7 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         // in the Steps view's grid (D1). The Pages view and the step detail
         // show one step, and select no more.
         if (deps.workspace.activeEditingContext === 'diagram') {
-          if (deps.workspace.diagramView === 'steps' && deps.workspace.diagramDetail === null) {
-            deps.workspace.selectAllDiagramSteps();
-          }
+          if (canSelectAllDiagramSteps(deps.workspace)) deps.workspace.selectAllDiagramSteps();
           return true;
         }
         if (
