@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react';
 import type { BisectorRefusal, BisectorStep } from './angleBisector';
 import type { PointOntoPointRefusal, PointOntoPointStep } from './pointOntoPoint';
+import type { ShadeRefusal, ShadeStep } from './shadePicks';
 
 /** The steps of the equal-angle mark put down on its own: an arm, the vertex, the other arm. */
 export type AngleMarkStep = 'arm' | 'mark-vertex' | 'other-arm';
@@ -21,8 +22,8 @@ export type AngleMarkStep = 'arm' | 'mark-vertex' | 'other-arm';
  * the last finished nothing, if it did not.
  */
 export interface PickProgress {
-  step: BisectorStep | AngleMarkStep | PointOntoPointStep;
-  refusal: BisectorRefusal | PointOntoPointRefusal | null;
+  step: BisectorStep | AngleMarkStep | PointOntoPointStep | ShadeStep;
+  refusal: BisectorRefusal | PointOntoPointRefusal | ShadeRefusal | null;
 }
 
 /**

@@ -1,0 +1,150 @@
+/*
+ * A shade's colour well (DiagramColorWell.tsx): a field's height, look and
+ * focus ring, as wide whatever it shows; its reset beside it, coming and
+ * going without moving it — before it at the end of a Layers row, in room
+ * held for it, and after it at the start of the tool hint.
+ */
+/* As tall as the reset, there or not: the row keeps its height as the reset comes and goes. */
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 28px;
+}
+
+.root[data-variant='row'] {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.root[data-variant='hint'] {
+  justify-content: flex-start;
+}
+
+/* The reset's room in a Layers row, held while the colour is Auto: a narrow pane's label column gives none. */
+.slot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.well {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.button {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.button:focus {
+  outline: none;
+}
+
+.button:focus-visible {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 24%, transparent);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+}
+
+/*
+ * The text, in one cell with two unseen copies of what else it can be: Auto's
+ * name and the widest hex, '#444444' in the app's face. The cell is as wide
+ * as the widest of them, so picking a colour never moves the well — or, in a
+ * pane too narrow for that, as wide as there is, the text cut short.
+ */
+.value {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  min-width: 0;
+}
+
+.value::before,
+.value::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.value::before {
+  content: attr(data-auto);
+}
+
+.value::after {
+  content: '#444444';
+}
+
+.text {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The engine's picker over the well, unseen; a press is the well's, which opens it. */
+.picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .root {
+    min-height: var(--touch-target);
+  }
+
+  .slot {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  .button {
+    min-height: var(--touch-target);
+  }
+}

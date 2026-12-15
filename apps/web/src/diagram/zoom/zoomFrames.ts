@@ -325,7 +325,7 @@ export function marksIntoUnits(
  * neighbouring steps and off the page). A line that meets the frame, cut at
  * it already ({@link trimmedAtFrame}); any other mark when every point it is
  * drawn through — an arrow's ends and the top of its arc, a ring's centre,
- * the point a letter hangs from — is inside it, or no further past its rim
+ * the point a letter hangs from, a shade's corners — is inside it, or no further past its rim
  * than a cut line runs. One the frame cuts is not drawn at all: a mark cannot
  * be cut as a picture is, and half an arrow says nothing.
  */
@@ -337,6 +337,7 @@ function liesInFrame(mark: KnownDiagramAnnotation, frame: DiagramZoomOutline): b
   }
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) points.push(node.at);
   if (isArrowKind(mark.kind) && !mark.path)
     points.push(arrowApex(mark.from, mark.to, mark.bend ?? ARROW_BEND));
