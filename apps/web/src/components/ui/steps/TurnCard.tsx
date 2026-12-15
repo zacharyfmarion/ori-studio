@@ -43,6 +43,8 @@ export const TurnCard = forwardRef<
     total?: number;
     /** Something dragged over the grid would land here: after the turn. */
     dropTarget?: boolean;
+    /** It is among the cards being dragged to move them (`StepCard`). */
+    dragged?: boolean;
     /** A press on the card, with its modifiers (`StepCard`). */
     onPress: (id: string, press: StepPress) => void;
     /** Delete the turn, from its card's corner; absent where the sequence cannot change. */
@@ -65,6 +67,7 @@ export const TurnCard = forwardRef<
     position,
     total,
     dropTarget = false,
+    dragged = false,
     onPress,
     onDelete,
     deleteLabel,
@@ -87,6 +90,7 @@ export const TurnCard = forwardRef<
       position={position}
       total={total}
       dropTarget={dropTarget}
+      dragged={dragged}
       attributes={{ 'data-turn-kind': locked ? 'locked' : turn.kind }}
       title={title}
       kind={<StepCardBadge>{t('panels:diagram.card.badgeNoNumber', 'No number')}</StepCardBadge>}
@@ -107,16 +111,34 @@ export const TurnCard = forwardRef<
       }
       onPress={onPress}
     >
-      {glyph ? (
-        <img className={styles.turnGlyph} src={glyph} alt="" draggable={false} />
-      ) : !printed && !locked ? (
-        <TurnGlyph turn={turn} className={styles.turnGlyph} />
-      ) : (
-        <StepCardPlaceholder>
-          <Lock size={18} aria-hidden="true" />
-          {t('panels:diagram.card.lockedTurn', 'Made with a newer Ori Studio')}
-        </StepCardPlaceholder>
-      )}
+      <TurnCardGlyph turn={turn} glyph={glyph} />
     </StepCard>
   );
 });
+
+/**
+ * A turn card's well: its glyph as a page prints it, in the theme's ink where
+ * nothing is printed, or a newer build's lock (`TurnCard`'s `glyph`). The
+ * picture a drag of the card carries draws the same.
+ */
+export function TurnCardGlyph({
+  turn,
+  glyph,
+}: {
+  turn: TurnKind & { unknown?: unknown };
+  glyph?: string | null;
+}) {
+  const { t } = useTranslation();
+  const locked = turn.unknown !== undefined;
+  const printed = glyph !== undefined;
+  return glyph ? (
+    <img className={styles.turnGlyph} src={glyph} alt="" draggable={false} />
+  ) : !printed && !locked ? (
+    <TurnGlyph turn={turn} className={styles.turnGlyph} />
+  ) : (
+    <StepCardPlaceholder>
+      <Lock size={18} aria-hidden="true" />
+      {t('panels:diagram.card.lockedTurn', 'Made with a newer Ori Studio')}
+    </StepCardPlaceholder>
+  );
+}
