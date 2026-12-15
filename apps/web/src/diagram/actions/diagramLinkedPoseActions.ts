@@ -23,6 +23,7 @@ import {
 } from '../../lib/layerOrderPlace';
 import { defaultCaptureCamera } from '../capture/captureFolded';
 import type { LayerOrderSummary } from '../capture/captureLayerOrder';
+import { shapeHandOf } from '../capture/simulatedShape';
 import {
   DEFAULT_SIMULATED_VIEW,
   showAsOf,
@@ -47,7 +48,9 @@ import {
  *   in the picture, or turned by its view cube, whose Top looks straight
  *   down. Spread Layers is there too, held, saying it needs a flat fold.
  * - **Simulated:** set which way is up; the simulator's transport folds it,
- *   and the view is dragged as the 3D one is.
+ *   and the view is dragged as the 3D one is. Clear pins and Spring back
+ *   are in the simulator's tool window, as Simulate has them (Zach,
+ *   2026-12-12).
  *
  * Set Upright is no pose verb: as in Edit's 3D window and in Simulate, it
  * takes the direction pointing up on screen as the model's up, in the live
@@ -522,7 +525,11 @@ export function buildDiagramSpreadControls(
   });
 }
 
-/** The pose a render starts in: upright, from the front, the first layer order, Edit's camera. */
+/**
+ * The pose a render starts in: upright, from the front, the first layer
+ * order, Edit's camera; for a simulated one, flat, with nothing pinned or
+ * pulled.
+ */
 export function isDefaultRender(render: DiagramCpRender): boolean {
   switch (render.mode) {
     case 'defox':
@@ -555,8 +562,12 @@ export function isDefaultRender(render: DiagramCpRender): boolean {
     }
     case 'simulated': {
       const { view } = render;
+      // Pinned and pulled at 0% is a pose of its own, which Reset lets go of.
+      const hand = shapeHandOf(render.shape);
       return (
         render.foldPercent === 0 &&
+        hand.pins === 0 &&
+        !hand.posed &&
         view.orient === undefined &&
         Math.abs(view.yaw - DEFAULT_SIMULATED_VIEW.yaw) < 1e-9 &&
         Math.abs(view.pitch - DEFAULT_SIMULATED_VIEW.pitch) < 1e-9 &&

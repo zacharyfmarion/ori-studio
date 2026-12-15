@@ -4,3 +4,12 @@
   display: grid;
   gap: var(--space-1);
 }
+
+/* A Simulated picture's line about what the hands left on it: a fact to read,
+   set as a field row's label is, with no control beside it. */
+.hand {
+  margin: 0;
+  padding: 7px var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}

@@ -42,6 +42,7 @@ import type {
   DiagramPdfPreset,
   DiagramPictureExportFormat,
   DiagramPictureFormat,
+  DiagramPictureHand,
   DiagramPictureKind,
   DiagramPictureSide,
   DiagramTurnedBy,
@@ -144,6 +145,14 @@ export function trackDiagramPictureUploaded(
  */
 export function trackDiagramSimulationResumed(): void {
   track(ANALYTICS_EVENTS.diagramSimulationResumed);
+}
+
+/**
+ * Fold Again pressed on a Simulated step whose saved shape this build cannot
+ * put back: the paper folds from flat, and leaving Pose saves what it shows.
+ */
+export function trackDiagramSimulationFoldedAgain(): void {
+  track(ANALYTICS_EVENTS.diagramSimulationFoldedAgain);
 }
 
 /** A step opened in detail, and in which half. */
@@ -293,7 +302,9 @@ export function trackDiagramArrowShaped(
  * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
  * slider says how (`turned_by`): let go on a stop, between stops, by a key,
  * or typed. A 3D camera captured with a turn of Turn Model's in it says what
- * turned it (`input`): the rings, the fields, or both — never an angle.
+ * turned it (`input`): the rings, the fields, or both — never an angle. A
+ * Simulated picture says what the simulator's hands left on it (`hand`):
+ * posed, pinned, or neither — never which faces, nor how many.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -304,12 +315,14 @@ export function trackDiagramPicturePosed(
     constrained,
     turnedBy,
     turnInput,
+    hand,
   }: {
     spread?: DiagramSpreadTracking;
     side?: DiagramPictureSide;
     constrained?: true;
     turnedBy?: DiagramTurnedBy;
     turnInput?: DiagramTurnModelInput;
+    hand?: DiagramPictureHand;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
@@ -320,6 +333,7 @@ export function trackDiagramPicturePosed(
     ...(constrained ? { constrained: true } : {}),
     ...(turnedBy ? { turned_by: turnedBy } : {}),
     ...(turnInput ? { input: turnInput } : {}),
+    ...(hand ? { hand } : {}),
   });
 }
 
@@ -425,22 +439,28 @@ export function trackDiagramPoseCarried(
 /**
  * Copy view from's Apply gave a step another step's view
  * (`implementation-plans/diagram-copy-step-view.md`): from which entry, how
- * the step shows its paper, and `across_turn` only when a turn or rotate
- * symbol lay between the two steps. Never the view itself.
+ * the step shows its paper, `across_turn` only when a turn or rotate symbol
+ * lay between the two steps, and `spread_changed` only when the Apply gave
+ * the step another layer spread than its own with the view
+ * (`implementation-plans/diagram-copy-view-spread.md`). Never the view or
+ * the spread itself.
  */
 export function trackDiagramViewCopied({
   from,
   render,
   acrossTurn,
+  spreadChanged,
 }: {
   from: DiagramViewCopiedFrom;
   render: DiagramViewCopiedRender;
   acrossTurn: boolean;
+  spreadChanged: boolean;
 }): void {
   track(ANALYTICS_EVENTS.diagramViewCopied, {
     from,
     render,
     ...(acrossTurn ? { across_turn: true } : {}),
+    ...(spreadChanged ? { spread_changed: true } : {}),
   });
 }
 

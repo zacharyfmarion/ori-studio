@@ -1312,11 +1312,12 @@ export class MeshRenderer {
       gl.clearColor(background[0], background[1], background[2], backgroundAlpha);
       gl.clearDepth(1);
       // Scissored to the viewport, because `clear` otherwise ignores it and
-      // covers the whole shared buffer — and that buffer is grow-only, sized to
-      // the largest window ever opened. Unscissored, one deep zoom pins it at
-      // 2048x2048 and every later render pays a full-buffer clear of a
-      // multisampled colour buffer plus depth, whatever size the window drawing
-      // is: measured flat at ~7.5ms per render across a 23x range of viewport
+      // covers the whole shared buffer — which is sized for the largest window
+      // in use, a power of two while sizes change, so it is often larger than
+      // the window drawing. Unscissored, a buffer grown to 2048x2048 by a deep
+      // zoom makes every render pay a full-buffer clear of a multisampled
+      // colour buffer plus depth, whatever size the window drawing is:
+      // measured flat at ~7.5ms per render across a 23x range of viewport
       // areas in WebKit, against ~2.8ms at a 512x512 buffer. Chromium hides it
       // behind a fast-clear path, which is why this only ever showed up on
       // Safari and the desktop shell.
