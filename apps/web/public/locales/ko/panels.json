@@ -360,6 +360,8 @@
   },
   "cpViewControls": {
     "angle": "각도",
+    "auxLines": "보조선",
+    "auxLineWidth": "보조선 너비",
     "camvIssues": "접힘 가능성 문제",
     "diagonalGridlines": "대각선 격자선",
     "emptyNote": "보기 옵션을 조정하려면 편집 가능한 전개도를 여세요.",

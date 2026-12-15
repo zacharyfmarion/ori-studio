@@ -398,6 +398,8 @@
   },
   "cpViewControls": {
     "angle": "Angle",
+    "auxLines": "Lignes auxiliaires",
+    "auxLineWidth": "Épaisseur des lignes auxiliaires",
     "camvIssues": "Problèmes de pliabilité",
     "diagonalGridlines": "Lignes de grille diagonales",
     "emptyNote": "Ouvrez un patron de plis modifiable pour ajuster les options d'affichage.",

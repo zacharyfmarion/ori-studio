@@ -379,6 +379,8 @@
   },
   "cpViewControls": {
     "angle": "Angle",
+    "auxLines": "Aux lines",
+    "auxLineWidth": "Aux line width",
     "camvIssues": "Foldability issues",
     "diagonalGridlines": "Diagonal gridlines",
     "emptyNote": "Open an editable crease pattern to adjust view options.",

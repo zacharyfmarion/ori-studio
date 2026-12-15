@@ -360,6 +360,8 @@
   },
   "cpViewControls": {
     "angle": "角度",
+    "auxLines": "補助線",
+    "auxLineWidth": "補助線の太さ",
     "camvIssues": "折り可能性の問題",
     "diagonalGridlines": "対角グリッド線",
     "emptyNote": "表示オプションを調整するには編集可能な展開図を開いてください。",

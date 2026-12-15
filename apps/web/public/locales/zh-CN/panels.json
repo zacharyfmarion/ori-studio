@@ -360,6 +360,8 @@
   },
   "cpViewControls": {
     "angle": "角度",
+    "auxLines": "辅助线",
+    "auxLineWidth": "辅助线宽",
     "camvIssues": "可折叠性问题",
     "diagonalGridlines": "对角网格线",
     "emptyNote": "打开可编辑折痕图以调整视图选项。",

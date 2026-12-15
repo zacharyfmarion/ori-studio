@@ -175,3 +175,105 @@ describe('cpSnapshotToScene move preview', () => {
     });
   });
 });
+
+describe('cpSnapshotToScene paint layers', () => {
+  const MOUNTAIN: Rgba = [1, 0, 0, 1];
+  const VALLEY: Rgba = [0, 0, 1, 1];
+  const AUX: Rgba = [0, 1, 1, 1];
+  const EDGE: Rgba = [0, 0, 0, 1];
+  const SELECTED: Rgba = [1, 1, 0, 1];
+
+  // Edit's look in miniature: Oriedita's layers, and the aux lines as given.
+  const edit =
+    (aux: { widthMul: number; visible: boolean }) =>
+    (color: string): CpLineAppearance => {
+      switch (color) {
+        case 'Cyan3':
+          return {
+            color: AUX,
+            dashSlot: 0,
+            layer: 0,
+            widthMul: aux.widthMul,
+            hidden: !aux.visible,
+          };
+        case 'Red1':
+          return { color: MOUNTAIN, dashSlot: 0, layer: 2 };
+        case 'Black0':
+          return { color: EDGE, dashSlot: 0, layer: 3 };
+        default:
+          return { color: VALLEY, dashSlot: 0, layer: 1 };
+      }
+    };
+
+  // Each line's x is its index, so a slot's x says which line it holds.
+  const segments = ['Red1', 'Cyan3', 'Blue2', 'Black0', 'Cyan3'].map((color, i) => ({
+    a: { x: i, y: 0 },
+    b: { x: i, y: 1 },
+    color,
+  }));
+  const xs = (strokes: { a: Float32Array; count: number }) =>
+    Array.from({ length: strokes.count }, (_, slot) => strokes.a[slot * 2]);
+
+  it('paints aux lines first and the edge last, each layer in document order', () => {
+    const { strokes } = cpSnapshotToScene(
+      segments,
+      edit({ widthMul: 1, visible: true }),
+      SOLID_PATTERNS
+    );
+    expect(xs(strokes)).toEqual([1, 4, 2, 0, 3]);
+    expect(Array.from(strokes.color.slice(0, 4))).toEqual(AUX);
+    expect(Array.from(strokes.color.slice(16, 20))).toEqual(EDGE);
+  });
+
+  it('keeps document order when no appearance has a layer', () => {
+    const { strokes } = cpSnapshotToScene(segments, () => solid(RED), SOLID_PATTERNS);
+    expect(xs(strokes)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('draws aux lines at the aux width', () => {
+    const { strokes } = cpSnapshotToScene(
+      segments,
+      edit({ widthMul: 0.5, visible: true }),
+      SOLID_PATTERNS
+    );
+    expect(Array.from(strokes.widthMul)).toEqual([0.5, 0.5, 1, 1, 1]);
+  });
+
+  it('leaves hidden aux lines unpainted, in place, and the rest as they were', () => {
+    const { strokes } = cpSnapshotToScene(
+      segments,
+      edit({ widthMul: 0.5, visible: false }),
+      SOLID_PATTERNS
+    );
+    expect(strokes.count).toBe(5);
+    expect(strokes.color[3]).toBe(0);
+    expect(strokes.color[7]).toBe(0);
+    expect(Array.from(strokes.color.slice(8, 12))).toEqual(VALLEY);
+  });
+
+  it('still shows a hidden aux line that is selected, in its own layer', () => {
+    const { strokes } = cpSnapshotToScene(
+      segments,
+      edit({ widthMul: 0.5, visible: false }),
+      SOLID_PATTERNS,
+      { selected: new Set([5]), color: SELECTED, widthMul: 2 }
+    );
+    // Line 5 (index 4) is the second aux line: slot 1, under the creases.
+    expect(xs(strokes)[1]).toBe(4);
+    expect(Array.from(strokes.color.slice(4, 8))).toEqual(SELECTED);
+    expect(strokes.widthMul[1]).toBe(2);
+    expect(strokes.color[3]).toBe(0);
+  });
+
+  it('moves a line by its own id wherever its layer paints it', () => {
+    const { strokes } = cpSnapshotToScene(
+      segments,
+      edit({ widthMul: 1, visible: true }),
+      SOLID_PATTERNS,
+      undefined,
+      { ids: new Set([2]), matrix: translationMatrix({ x: 10, y: 0 }) }
+    );
+    // Line 2 (index 1) is the first aux line, in slot 0.
+    expect(xs(strokes)).toEqual([11, 4, 2, 0, 3]);
+  });
+});
