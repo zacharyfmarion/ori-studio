@@ -5,15 +5,23 @@
 //! a step lacking a choice it needs
 //! is `choice_needed`, one whose stored choice no longer resolves is
 //! `choice_broken`, and a kind that does not land offers the other; an
-//! opening and an order chosen through the query land and replay; and a
-//! landed reverse fold's summary and picture are asked of the child.
+//! opening and an order chosen through the query land and replay; the Layer
+//! order dialog chooses among those orders (Add constraints…,
+//! `implementation-plans/fold-order-constraints.md`); and a landed reverse
+//! fold's summary and picture are asked of the child.
 
 #![cfg(not(target_arch = "wasm32"))]
 
+use oristudio_cp::folding::HierarchyRelation;
 use oristudio_fold::random::{self, Rng};
-use oristudio_fold::{PlainFold, ReverseFold, Seed, Side, State};
+use oristudio_fold::steer::{ConstraintSession, LayerSource, Limits, StateFaces};
+use oristudio_fold::{
+    KernelFrame, PlainFold, Reordering, ReverseFold, Seed, Side, State, WitnessOrder,
+};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
+use oristudio_fold_wasm::io::fold_order;
+use oristudio_fold_wasm::io::{FoldOrderOpening, IoCallError};
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Op, Outcome, Paper};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -496,4 +504,158 @@ fn reverse_step(reverse: &ReverseFold) -> Value {
         "side": side_of(reverse.side),
         "seed": seed_of(&reverse.anchor),
     })
+}
+
+/// The campaign case's two inside orders, as the chooser lists them, after
+/// the plain folds landed on a fresh bridge: the bridge, the parent's
+/// handle, the reverse fold's step and its orders' completions.
+fn two_orders() -> (Bridge, u32, Value, Vec<Value>) {
+    let (folds, reverse, _) = campaign_case(1, 1011);
+    let mut bridge = Bridge::new();
+    let mut handle = sheet(&mut bridge, json!({ "kind": "square" }));
+    for fold in &folds {
+        handle = land(&mut bridge, handle, plain_step(fold), json!({})).0;
+    }
+    let step = reverse_step(&reverse);
+    let asked = ask(&bridge, handle, step.clone(), json!({}));
+    let orders = asked["orders"]
+        .as_array()
+        .and_then(|per| per.iter().find(|o| o["kind"] == "inside"))
+        .and_then(|listed| listed["orders"].as_array().cloned())
+        .unwrap_or_else(|| panic!("no inside orders: {asked}"));
+    assert_eq!(orders.len(), 2);
+    (bridge, handle, step, orders)
+}
+
+fn witness_order(value: &Value) -> WitnessOrder {
+    serde_json::from_value(value.clone()).unwrap_or_else(|e| panic!("{value}: {e}"))
+}
+
+fn opened(bridge: &Bridge, state: u32, completion: &WitnessOrder) -> FoldOrderOpening {
+    match fold_order::opening(bridge, state, completion) {
+        Ok(Outcome::Ok(opening)) => opening,
+        Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+fn relations(flat: &[u32]) -> Vec<HierarchyRelation> {
+    flat.chunks_exact(2)
+        .map(|pair| HierarchyRelation {
+            upper_face: pair[0] as usize,
+            lower_face: pair[1] as usize,
+        })
+        .collect()
+}
+
+/// `order`'s relations over the dialog's faces of `state`, flat, as Apply
+/// hands them: what an Apply of that order gives.
+fn applied_relations(opening: &FoldOrderOpening, state: &State, order: &State) -> Vec<u32> {
+    let layer =
+        LayerSource::from_oriedita(&opening.opening.source).unwrap_or_else(|e| panic!("{e}"));
+    let reordering = Reordering::of(state).unwrap_or_else(|e| panic!("{e}"));
+    let faces = StateFaces::of(
+        &layer,
+        reordering.unordered(),
+        &KernelFrame::of(state.sheet()),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    faces
+        .oriedita_relations(&layer, reordering.unordered(), order.order())
+        .unwrap_or_else(|e| panic!("{e}"))
+        .iter()
+        .flat_map(|r| [r.upper_face as u32, r.lower_face as u32])
+        .collect()
+}
+
+fn picked(
+    bridge: &Bridge,
+    state: u32,
+    completion: &WitnessOrder,
+    digest: &str,
+    relations: &[u32],
+) -> Result<WitnessOrder, IoCallError> {
+    match fold_order::pick(bridge, state, completion, digest, relations)? {
+        Outcome::Ok(picked) => Ok(picked.completion),
+        Outcome::Refused(r) => panic!("refused: {:?}", r.refusal),
+    }
+}
+
+/// Add constraints… on the campaign case's reverse fold: the dialog opens
+/// on the state the first order lands, holding every pair the fold decided,
+/// so it counts the fold's own two orders; an Apply of the other order comes
+/// back as the chooser's other completion, and an Apply of the order it
+/// opened on as the first.
+#[test]
+fn the_layer_order_dialog_chooses_among_the_folds_orders() {
+    let (mut bridge, parent, step, orders) = two_orders();
+    let completions: Vec<WitnessOrder> = orders.iter().map(witness_order).collect();
+    let landed: Vec<u32> = orders
+        .iter()
+        .map(|order| {
+            land(
+                &mut bridge,
+                parent,
+                step.clone(),
+                json!({ "completion": order }),
+            )
+            .0
+        })
+        .collect();
+
+    let opening = opened(&bridge, landed[0], &completions[0]);
+    let fixed = relations(&opening.fixed);
+    assert!(!fixed.is_empty(), "the fold decides most of the order");
+
+    // The dialog's session holds them: the fold's two orders, no more.
+    let unlimited = Limits {
+        max_nodes: None,
+        ..Limits::default()
+    };
+    let count = |opening: &FoldOrderOpening| {
+        let mut layer =
+            LayerSource::from_oriedita(&opening.opening.source).unwrap_or_else(|e| panic!("{e}"));
+        layer
+            .hold(&relations(&opening.fixed))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let session =
+            ConstraintSession::open(layer, &Limits::default()).unwrap_or_else(|e| panic!("{e}"));
+        let mut solutions = session.solutions().unwrap_or_else(|e| panic!("{e}"));
+        let count = solutions
+            .advance(&session, &unlimited)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(count.orders.exact);
+        count.orders.n
+    };
+    assert_eq!(count(&opening), 2);
+    // A choice that names no pair leaves the dialog the order it opened on.
+    let nothing = WitnessOrder {
+        faces: Vec::new(),
+        orders: Vec::new(),
+    };
+    let decided = opened(&bridge, landed[0], &nothing);
+    assert!(decided.fixed.len() > opening.fixed.len());
+    assert_eq!(count(&decided), 1);
+
+    // Apply of the other order: the chooser's other completion.
+    let first = bridge
+        .flat_state(landed[0])
+        .unwrap_or_else(|e| panic!("{e}"));
+    let second = bridge
+        .flat_state(landed[1])
+        .unwrap_or_else(|e| panic!("{e}"));
+    let digest = opening.opening.source.digest.clone();
+    let other = applied_relations(&opening, first, second);
+    let same = applied_relations(&opening, first, first);
+    assert_ne!(other, same);
+    let chosen = picked(&bridge, landed[0], &completions[0], &digest, &other);
+    assert_eq!(chosen.ok(), Some(completions[1].clone()));
+    let kept = picked(&bridge, landed[0], &completions[0], &digest, &same);
+    assert_eq!(kept.ok(), Some(completions[0].clone()));
+
+    // Relations over another fold, or not in pairs, are the caller's mistake.
+    let elsewhere = picked(&bridge, landed[0], &completions[0], "elsewhere", &other);
+    assert_eq!(elsewhere.map_err(|e| e.code()), Err("invalid_input"));
+    let odd = picked(&bridge, landed[0], &completions[0], &digest, &other[1..]);
+    assert_eq!(odd.map_err(|e| e.code()), Err("invalid_input"));
 }

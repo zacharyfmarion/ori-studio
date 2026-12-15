@@ -69,6 +69,18 @@
 //!   adjust_order_pick(state: number, digest: string, relations: Uint32Array):
 //!     Outcome<{ state: number; summary: StateSummary;
 //!       op: { kind: 'adjust-order'; orderJson: string } }>;
+//!   /** Add constraints…: the Layer order dialog's opening on the held state
+//!    *  a previewed step lands, with `fixed`, the relations the step has
+//!    *  decided, which the dialog holds; the rest are its completion's. */
+//!   fold_order_opening(state: number, completion: FoldCompletionChoice):
+//!     Outcome<{ source: FoldSource; shown: FoldedPaperScene;
+//!       look: { side: 'front' | 'back'; turn_deg: number };
+//!       fixed: number[] }>;
+//!   /** Add constraints…: the completion the dialog's Apply chose, for the
+//!    *  tool to commit the previewed op with. */
+//!   fold_order_pick(state: number, completion: FoldCompletionChoice,
+//!     digest: string, relations: Uint32Array):
+//!     Outcome<{ completion: FoldCompletionChoice }>;
 //!   /** Collapse: the held state's own crease pattern with these stretches
 //!    *  changed and these lines added, imported after it and held as an
 //!    *  import is. Every list is given, empty or not. The paper under
@@ -114,10 +126,11 @@ use oristudio_cp::folding::FoldedPaperScene;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
-use oristudio_fold::FaceId;
+use oristudio_fold::{FaceId, WitnessOrder};
 
 use super::export::{export_fold, send_to_edit};
 use super::figure::import_figure;
+use super::fold_order;
 use super::imports::starting_sheet;
 use super::reorder;
 use super::wire::{
@@ -307,6 +320,34 @@ impl FoldEngine {
     ) -> Result<JsValue, JsValue> {
         let landed = reorder::pick(&mut self.inner, state, digest, relations).map_err(thrown)?;
         to_js_value(&landed)
+    }
+
+    /// Add constraints…: open the Layer order dialog on the held state a
+    /// previewed step lands, `completion` that step's choice
+    /// (`FoldCompletionChoice`): Adjust order's opening of it, and `fixed`,
+    /// the relations the step has decided, which the dialog holds. Nothing
+    /// is held.
+    pub fn fold_order_opening(&self, state: u32, completion: JsValue) -> Result<JsValue, JsValue> {
+        let completion: WitnessOrder = parse("completion", completion)?;
+        // The dialog folds flat paper only: a 3D state is refused.
+        to_js_value(&fold_order::opening(&self.inner, state, &completion).map_err(thrown)?)
+    }
+
+    /// Add constraints…: the completion the dialog's Apply chose, for the
+    /// step whose choice was `completion` and which lands the held state:
+    /// `relations` `[upper, lower, …]` over the faces of the opening whose
+    /// source digest is `digest`. The tool commits the previewed op with it.
+    pub fn fold_order_pick(
+        &self,
+        state: u32,
+        completion: JsValue,
+        digest: &str,
+        relations: &[u32],
+    ) -> Result<JsValue, JsValue> {
+        let completion: WitnessOrder = parse("completion", completion)?;
+        let picked =
+            fold_order::pick(&self.inner, state, &completion, digest, relations).map_err(thrown)?;
+        to_js_value(&picked)
     }
 
     /// Collapse: the held state's own crease pattern with `named`'s creases

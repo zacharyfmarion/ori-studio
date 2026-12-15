@@ -14,7 +14,7 @@ use oristudio_fold::complete::{BudgetLimit, CheckLimits, CompletionLimits, Const
 use oristudio_fold::steer::{ImportedLook, ViewSide};
 use oristudio_fold::{
     Broken, CheckStage, ChoiceCount, CollapseError, CollapseRefusal, FaceId, ImportRefusal,
-    ImportSummary, SheetShape, StartSide,
+    ImportSummary, SheetShape, StartSide, WitnessOrder,
 };
 use serde::ser::Error as _;
 use serde::{Deserialize, Serialize, Serializer};
@@ -619,6 +619,27 @@ pub struct LayerOpening {
     /// out after a step, whose model continues from it, and for Adjust order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<LayerHold>,
+}
+
+/// What the Layer order dialog opens on for a fold's previewed order
+/// (`implementation-plans/fold-order-constraints.md`): Adjust order's
+/// opening of the state the step lands, and the relations the dialog holds.
+#[derive(Debug, Clone, Serialize)]
+pub struct FoldOrderOpening {
+    #[serde(flatten)]
+    pub opening: LayerOpening,
+    /// Flat `[upper, lower, …]` over the source's faces, as `shown` draws
+    /// them: every pair the fold has decided, or that Edit cannot draw. The
+    /// dialog keeps them as they are; the rest are the fold's to choose.
+    pub fixed: Vec<u32>,
+}
+
+/// The step's completion as the dialog's Apply chose it: what the tool
+/// commits the previewed op with, its witnesses those of the completion it
+/// opened on.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FoldOrderPicked {
+    pub completion: WitnessOrder,
 }
 
 /// The Hold still pin's offer on an import's opening
