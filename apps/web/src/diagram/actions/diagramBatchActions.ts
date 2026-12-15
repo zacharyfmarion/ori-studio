@@ -40,6 +40,8 @@ export interface DiagramBatchActionState {
    * but are neither copied nor changed.
    */
   lockedNumbers: readonly number[];
+  /** How many of the selected turns a newer build made, which are just as locked. */
+  lockedTurns: number;
   /** How many steps the diagram has: Position's "of M". */
   stepCount: number;
   /** The whole diagram came from a newer build and nothing may change it. */
@@ -104,7 +106,10 @@ export interface DiagramBatchActions {
   actions: DiagramStepAction[];
   /** Position, for the Order section; null for turns alone, which have no number. */
   position: DiagramBatchPosition | null;
-  /** The selected steps a newer build made, named, and what that leaves them; null for none. */
+  /**
+   * The selected steps and turns a newer build made, named — the steps by
+   * number, the turns counted — and what that leaves them; null for none.
+   */
   lockedNote: string | null;
 }
 
@@ -268,19 +273,6 @@ export function buildDiagramBatchActions(
           moveTo: deps.moveTo,
         };
 
-  const locked = state.lockedNumbers.length;
-  const lockedNote =
-    locked === 0
-      ? null
-      : t('panels:diagram.batch.lockedNote', {
-          count: locked,
-          steps: formatStepRanges(state.lockedNumbers, 0, t),
-          defaultValue_one:
-            '{{steps}} was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.',
-          defaultValue_other:
-            '{{steps}} were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.',
-        });
-
   return {
     title: formatStepRanges(state.numbers, state.turns, t),
     actions: [
@@ -292,6 +284,45 @@ export function buildDiagramBatchActions(
       remove,
     ],
     position,
-    lockedNote,
+    lockedNote: lockedNoteOf(state.lockedNumbers, state.lockedTurns, t),
   };
+}
+
+/**
+ * What the selected steps and turns a newer build made can still do, naming
+ * them — why Duplicate is not offered. Steps by number, turns counted, as the
+ * title names them. Each mix is a sentence of its own, so a language can make
+ * the words agree with a turn's word as well as a step's.
+ */
+function lockedNoteOf(numbers: readonly number[], turns: number, t: TFunction): string | null {
+  const steps = formatStepRanges(numbers, 0, t);
+  if (turns === 0) {
+    return numbers.length === 0
+      ? null
+      : t('panels:diagram.batch.lockedNote', {
+          count: numbers.length,
+          steps,
+          defaultValue_one:
+            '{{steps}} was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.',
+          defaultValue_other:
+            '{{steps}} were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.',
+        });
+  }
+  if (numbers.length === 0) {
+    return t('panels:diagram.batch.lockedTurnNote', {
+      count: turns,
+      defaultValue_one:
+        '{{count}} turn was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.',
+      defaultValue_other:
+        '{{count}} turns were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.',
+    });
+  }
+  return t('panels:diagram.batch.lockedStepsAndTurnsNote', {
+    count: turns,
+    steps,
+    defaultValue_one:
+      '{{steps}} and {{count}} turn were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.',
+    defaultValue_other:
+      '{{steps}} and {{count}} turns were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.',
+  });
 }

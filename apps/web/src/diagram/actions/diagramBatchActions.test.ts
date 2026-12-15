@@ -22,6 +22,7 @@ const BASE: DiagramBatchActionState = {
   numbers: [6, 7, 8, 10],
   turns: 0,
   lockedNumbers: [],
+  lockedTurns: 0,
   stepCount: 28,
   readOnly: false,
   canDuplicate: true,
@@ -164,6 +165,30 @@ describe('what is left out', () => {
     const two = build({ numbers: [3, 9], lockedNumbers: [3, 9], canDuplicate: false }).batch;
     expect(two.lockedNote).toBe(
       'Steps 3, 9 were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.'
+    );
+  });
+
+  it('says so for a newer build’s turn too, which keeps Duplicate away as such a step does', () => {
+    // Steps 3 and 4, and a turn whose kind this build does not know.
+    const turn = build({ numbers: [3, 4], turns: 1, lockedTurns: 1, canDuplicate: false }).batch;
+    expect(diagramStepCommand(turn.actions, 'duplicate')).toBeNull();
+    expect(diagramStepCommand(turn.actions, 'delete')?.label).toBe('Delete 2 Steps and 1 Turn');
+    expect(turn.lockedNote).toBe(
+      '1 turn was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.'
+    );
+    const turns = build({ numbers: [], turns: 2, lockedTurns: 2, canDuplicate: false }).batch;
+    expect(turns.lockedNote).toBe(
+      '2 turns were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.'
+    );
+    const both = build({
+      numbers: [3, 9],
+      turns: 1,
+      lockedNumbers: [9],
+      lockedTurns: 1,
+      canDuplicate: false,
+    }).batch;
+    expect(both.lockedNote).toBe(
+      'Step 9 and 1 turn were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.'
     );
   });
 

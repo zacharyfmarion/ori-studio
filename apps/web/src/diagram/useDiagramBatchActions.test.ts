@@ -63,17 +63,21 @@ const order = () => state().diagram!.steps.map((entry) => entry.id);
 const undoSteps = () => state().diagramHistory.past.length;
 const PLACE: DiagramStepPlace = { frame: [2, 1], text: [0, 1.5] };
 
-/** `s0 s1 t1 s2 s3 s4`: five linked steps and a turn, s1 and s3 placed by hand. */
+/**
+ * `s0 s1 t1 s2 s3 s4`: five linked steps and a turn, s1 and s3 placed by
+ * hand, any of `locked` — the turn too — made by a newer build.
+ */
 function install(locked: readonly string[] = []) {
   const step = (id: string): DiagramStep => ({
     ...cpStep(id),
     ...(id === 's1' || id === 's3' ? { place: PLACE } : {}),
     ...(locked.includes(id) ? { unknown: { id } } : {}),
   });
+  const turn = createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 't1');
   const entries: DiagramEntry[] = [
     step('s0'),
     step('s1'),
-    createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 't1'),
+    locked.includes('t1') ? { ...turn, unknown: { id: 't1', kind: 'spin' } } : turn,
     step('s2'),
     step('s3'),
     step('s4'),
@@ -122,6 +126,19 @@ describe('the batch verbs, bound', () => {
     // The last entry is selected: nothing to move it later past.
     expect(diagramStepCommand(batch.actions, 'move-later')).toBeNull();
     expect(batch.position).toMatchObject({ number: 2, count: 5 });
+  });
+
+  it('say why there is no Duplicate when a newer build made a selected turn', () => {
+    install(['t1']);
+    select('s1', 't1', 's2');
+    const batch = diagramBatchActions(t, 'pane')!;
+    expect(diagramStepCommand(batch.actions, 'duplicate')).toBeNull();
+    expect(batch.lockedNote).toBe(
+      '1 turn was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.'
+    );
+    // It moves and goes all the same.
+    expect(diagramStepCommand(batch.actions, 'move-later')).not.toBeNull();
+    expect(diagramStepCommand(batch.actions, 'delete')?.label).toBe('Delete 2 Steps and 1 Turn');
   });
 
   it('duplicate the selection as one undo step, counted where pressed', () => {

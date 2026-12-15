@@ -1017,6 +1017,8 @@
       "delete": "{{entries}} 삭제",
       "duplicate": "{{entries}} 복제",
       "lockedNote_other": "{{steps}}는 최신 Ori Studio에서 만들어졌습니다. 여기서 이동하거나 삭제할 수는 있지만 복제하거나 변경할 수는 없습니다.",
+      "lockedStepsAndTurnsNote_other": "{{steps}}와 뒤집기·회전 {{count}}개는 최신 Ori Studio에서 만들어졌습니다. 여기서 이동하거나 삭제할 수는 있지만 복제하거나 변경할 수는 없습니다.",
+      "lockedTurnNote_other": "뒤집기·회전 {{count}}개는 최신 Ori Studio에서 만들어졌습니다. 여기서 이동하거나 삭제할 수는 있지만 복제하거나 변경할 수는 없습니다.",
       "order": "순서",
       "pageActions": "페이지 작업",
       "position": "위치",

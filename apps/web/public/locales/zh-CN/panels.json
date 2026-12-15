@@ -1017,6 +1017,8 @@
       "delete": "删除 {{entries}}",
       "duplicate": "复制 {{entries}}",
       "lockedNote_other": "{{steps}} 由更新版本的 Ori Studio 创建。可以在这里移动或删除，但不能复制或更改。",
+      "lockedStepsAndTurnsNote_other": "{{steps}}和{{count}} 个翻转由更新版本的 Ori Studio 创建。可以在这里移动或删除，但不能复制或更改。",
+      "lockedTurnNote_other": "{{count}} 个翻转由更新版本的 Ori Studio 创建。可以在这里移动或删除，但不能复制或更改。",
       "order": "顺序",
       "pageActions": "页面操作",
       "position": "位置",

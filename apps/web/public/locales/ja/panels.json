@@ -1017,6 +1017,8 @@
       "delete": "{{entries}}を削除",
       "duplicate": "{{entries}}を複製",
       "lockedNote_other": "{{steps}} は新しい Ori Studio で作成されました。ここでは移動と削除ができますが、複製や変更はできません。",
+      "lockedStepsAndTurnsNote_other": "{{steps}}と回し方 {{count}} 件は新しい Ori Studio で作成されました。ここでは移動と削除ができますが、複製や変更はできません。",
+      "lockedTurnNote_other": "回し方 {{count}} 件は新しい Ori Studio で作成されました。ここでは移動と削除ができますが、複製や変更はできません。",
       "order": "順序",
       "pageActions": "ページの操作",
       "position": "位置",

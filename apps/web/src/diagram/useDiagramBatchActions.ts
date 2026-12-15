@@ -19,6 +19,7 @@ import { refreshKind, type DiagramLinkStatus } from './capture/linkStatus';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import {
   isLockedStep,
+  isLockedTurn,
   isStep,
   isTurn,
   type DiagramDocument,
@@ -49,13 +50,17 @@ function batchGate(
   const numbers: number[] = [];
   const lockedNumbers: number[] = [];
   let turns = 0;
+  let lockedTurns = 0;
   let refreshable = 0;
   let poseAgain = 0;
   let placed = false;
   let number = 0;
   for (const entry of diagram.steps) {
     if (isTurn(entry)) {
-      if (selected.has(entry.id)) turns += 1;
+      if (!selected.has(entry.id)) continue;
+      turns += 1;
+      // A newer build's turn keeps Duplicate away as a newer build's step does (`canDuplicateSteps`).
+      if (isLockedTurn(entry)) lockedTurns += 1;
       continue;
     }
     number += 1;
@@ -75,6 +80,7 @@ function batchGate(
     numbers,
     turns,
     lockedNumbers,
+    lockedTurns,
     stepCount: number,
     readOnly,
     canDuplicate: canDuplicateSteps(diagram, selected),
