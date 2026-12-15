@@ -3873,19 +3873,22 @@ export function CreasePatternWebglCanvas({
                     ? { kind: 'blank', modelPoint: raw }
                     : { kind: 'selection' },
             });
-          } else {
+          } else if (moved) {
             const out = eraseRuntime.feed({
               kind: 'up',
               point: raw,
               viewTransform: currentView(),
             });
-            if (out.commit) {
-              // Right-drag: erase every crease inside the box.
-              liveRef.current.onEraseBox(out.commit.points ?? []);
-            } else {
-              // Right-click (degenerate box): erase the primitive under the cursor.
-              if (clickTargets) eraseTargets(clickTargets);
-            }
+            // Right-drag: erase every crease inside the box.
+            if (out.commit) liveRef.current.onEraseBox(out.commit.points ?? []);
+          } else {
+            // Right-click: erase the primitive under the cursor. Split from a
+            // drag by the click threshold, as the menu rule above and the
+            // Eraser's own click are, so a press that wobbles a pixel before
+            // its release still takes what was under it rather than whatever a
+            // box a pixel wide happens to touch.
+            eraseRuntime.feed({ kind: 'cancel', point: raw });
+            if (clickTargets) eraseTargets(clickTargets);
           }
         }
         renderNow();

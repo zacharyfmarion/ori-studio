@@ -851,6 +851,7 @@ describe('what an eraser click takes', () => {
           activeToolClickAction={null}
           activeToolOperationId="DrawCreaseFree"
           onEraseLine={(id) => reached.push(['erase-line', id])}
+          onEraseBox={() => reached.push(['erase-box'])}
           onRequestContextMenu={(request) => reached.push(['menu', request.target.kind])}
           {...overrides}
         />
@@ -930,6 +931,37 @@ describe('what an eraser click takes', () => {
     click(canvas, clientOf(100, 103));
     // Nearest is the edge, 2 away.
     click(canvas, clientOf(100, 98));
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+
+  it('takes what is under a right-click that wobbles under the click threshold, not a box', () => {
+    const { canvas, reached } = mountRecording();
+    const to = clientOf(102, 101);
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 2,
+          buttons: 2,
+          ...clientOf(100, 98),
+        })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 2, ...to })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 2,
+          buttons: 0,
+          ...to,
+        })
+      );
+    });
     expect(reached).toEqual([['erase-line', 1]]);
   });
 
