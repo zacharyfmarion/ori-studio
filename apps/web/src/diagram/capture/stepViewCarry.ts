@@ -13,6 +13,11 @@
  * - 3D: `spatialPoseCarry.ts`, the same vote over each face's 3D frame;
  * - the cards between the two steps: `stepCards.ts`.
  *
+ * The source's layer spread goes with its view, copied as it is
+ * (`withSpreadOf`, `implementation-plans/diagram-copy-view-spread.md`): a
+ * choice about the picture, which every pose verb keeps as it is, so no paper
+ * carries it.
+ *
  * Pure: no React, no store, no engine.
  */
 import type { TurnKind } from '../../lib/steps/turn';
@@ -28,6 +33,7 @@ import {
   type DiagramCreasePatternRender,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { spreadAlike, withSpreadOf } from './applyView';
 import {
   carriedFlatPoseFrom,
   foldOfPage,
@@ -103,13 +109,14 @@ export type CarriedStepView =
   | {
       status: 'carried';
       /**
-       * The target's render with only its view changed: in 3D the camera's
-       * yaw, pitch and orient (its zoom, side and spread its own); flat, the
-       * side and the turn (its layer solution, spread and presentation its
-       * own); a crease pattern's turn, side and Flip creases.
+       * The target's render with the source's view and layer spread
+       * (`withSpreadOf`): in 3D the camera's yaw, pitch and orient and the
+       * spread (its zoom and side its own); flat, the side, the turn and the
+       * spread (its layer solution and presentation its own); a crease
+       * pattern's turn, side and Flip creases.
        */
       render: DiagramCpRender;
-      /** The target already shows this view: applying it would change nothing. */
+      /** The target already shows this view, its layers spread alike: applying it would change nothing. */
       same: boolean;
       /** The share of the paper the view keeps where the source shows it, 0–1; 1 for a crease pattern. */
       kept: number;
@@ -175,7 +182,8 @@ function sameCreasePattern(a: DiagramCreasePatternRender, b: DiagramCreasePatter
 /**
  * The view `source` shows, carried onto `target` by the paper they share,
  * with `cards` — the turn and rotate symbols from the source to the target,
- * in that order (`cardsBetween`) — applied as the reader turns the model.
+ * in that order (`cardsBetween`) — applied as the reader turns the model;
+ * and the layer spread `source` shows, as it is (`withSpreadOf`).
  */
 export function carriedStepView(
   source: StepViewEnd,
@@ -199,10 +207,11 @@ export function carriedStepView(
       return { status: 'not-carried', why: carried.why, kept: carried.kept };
     }
     const camera = carriedSpatialCamera(from.camera, to.camera, carried.rotation, cards);
+    const render = withSpreadOf({ ...to, camera }, from);
     return {
       status: 'carried',
-      render: { ...to, camera },
-      same: sameSpatialView(camera, to.camera),
+      render,
+      same: sameSpatialView(camera, to.camera) && spreadAlike(render, to),
       kept: carried.kept,
     };
   }
@@ -224,10 +233,11 @@ export function carriedStepView(
       return { status: 'not-carried', why: carried.why, kept: carried.kept };
     }
     const pose = { side: carried.side, rotationDeg: carried.rotationDeg };
+    const render = withSpreadOf({ ...to, ...pose }, from);
     return {
       status: 'carried',
-      render: { ...to, ...pose },
-      same: sameFlatPose(pose, to),
+      render,
+      same: sameFlatPose(pose, to) && spreadAlike(render, to),
       kept: carried.kept,
     };
   }

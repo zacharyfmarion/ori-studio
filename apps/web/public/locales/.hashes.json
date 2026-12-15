@@ -7379,7 +7379,8 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14761,7 +14762,8 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22145,7 +22147,8 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29084,7 +29087,8 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36023,7 +36027,8 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43405,7 +43410,8 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50787,7 +50793,8 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57726,6 +57733,7 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
   }
 }
