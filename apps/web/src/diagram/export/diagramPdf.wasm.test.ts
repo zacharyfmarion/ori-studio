@@ -319,13 +319,18 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     const input = diagramPdfInput(document, FONTS, subsetter, 'home');
     const [page] = input.pages;
     // One tone with no outline, laid see-through so the lines under it still print.
-    expect(
-      page!.match(
-        /<polygon points="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="[\d.]+" stroke="none"/g
-      )
-    ).toHaveLength(1);
+    const shades = [
+      ...page!.matchAll(
+        /<polygon points="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="([\d.]+)" stroke="none"/g
+      ),
+    ];
+    expect(shades).toHaveLength(1);
     const pdf = await write(input.pages, input.fonts, input.options);
     expect(boxes(pdf, '/MediaBox')).toHaveLength(1);
+    // The file fills it at that opacity, not opaque.
+    const opacity = Number(shades[0]![1]);
+    const fills = [...new TextDecoder('latin1').decode(pdf).matchAll(/\/ca ([\d.]+)/g)];
+    expect(fills.map(([, value]) => Number(value))).toContain(opacity);
     if (process.env.SHADE_PDF_OUT) writeFileSync(process.env.SHADE_PDF_OUT, pdf);
   });
 
