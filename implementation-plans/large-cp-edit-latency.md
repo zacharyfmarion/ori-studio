@@ -253,9 +253,13 @@ test proves it rather than trusting the argument.
   | A horizontal line across all 104 sheets | 0.70 s | 2.5 ms |
   | A diagonal across all 104 sheets | 0.29 s | 0.43 s, so today's loop |
 
-  The spike was not built for wasm. The shipped bridge measured 1.1–2.6× slower
-  than native on the same copy, so a sheet copy should take a few milliseconds
-  in the browser (estimate).
+  As shipped, natively against main's kernel (medians): a sheet copy to empty
+  space 2.0 s → 0.67 ms on Hedgehog and 15.8 s → 3.0 ms on `bodo_large.osf`; a
+  sheet copied onto itself 5.8 s → 3.3 ms and 43 s → 12 ms; two lines at
+  opposite corners 4.3 → 2.6 ms and 21.7 → 9.3 ms; the diagonal 276 → 100 ms
+  and 1.69 → 0.71 s. In the browser (Hedgehog, production build), Copy of a
+  1,340-line selection went from 3.0 s to 150–160 ms and Move from 2.2 s to
+  127–130 ms.
 - **1.2 The cheap test first.** `divide_intersections_fast` compares boxes on
   borrowed segments and clones only the pairs that pass: 9.1 → 3.3 ns per
   pair, measured. That also makes the fallback loop 2.8× faster than today's.
@@ -286,10 +290,10 @@ test proves it rather than trusting the argument.
   segments more than ~1e-5 apart never change each other) rather than on
   construction, so it needs a property test first.
 
-After Phase 1 the kernel's part of an edit is about 0.8 ms natively: four
+After Phase 1 the kernel's part of a sheet copy is about 0.7 ms natively: four
 passes over all lines that set, read and clear selection flags, and the pass
-that finds the lines in R. A copy or move then costs about what a drawn line
-costs today, ~150 ms in the browser (estimate), and Phase 3 takes on the rest.
+that finds the lines in R. A copy or move now costs about what a drawn line
+does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
 
 ### Phase 2 — a pointer move touches only what moves
 
@@ -501,10 +505,10 @@ Phase 0
 - [ ] Harness: `--transform copy|move`, `--paste`, pointer-move p50/p95 for Line hover and the Move and Copy previews; before numbers on Hedgehog and `bodo_large.osf`
 
 Phase 1
-- [ ] 1.1 Candidate index in `divide_line_segment_with_new_lines`, ascending order kept, today's loop as the fallback
-- [ ] 1.2 Box test before the clones in `divide_intersections_fast`
-- [ ] 1.3 One `retain` pass for the swallowed lines
-- [ ] Today's loop kept as the test oracle; randomized differential test; Oriedita oracle suite unchanged; every sheet of both large files copied and moved, identical
+- [x] 1.1 Candidate index in `divide_line_segment_with_new_lines`, ascending order kept, today's loop as the fallback
+- [x] 1.2 Box test before the clones in `divide_intersections_fast`
+- [x] 1.3 One `retain` pass for the swallowed lines
+- [x] Today's loop kept as the test oracle; randomized differential test; Oriedita oracle suite unchanged; every sheet of both large files copied and moved, identical
 - [ ] 1.4 Parity PR: lines zeroed by cases 361/362 still divided; oracle fixtures for batches of new lines
 - [ ] 1.5 (optional) Path registration for long strokes, behind a property test
 
