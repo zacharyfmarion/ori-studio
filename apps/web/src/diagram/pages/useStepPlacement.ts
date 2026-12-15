@@ -39,7 +39,7 @@ export function useStepPlacement(step: DiagramStep) {
   const textWidthRange =
     selected === 'text' && textWidth !== null && pages
       ? {
-          least: narrowestCaptionWidth(step.text, pages.setter),
+          least: narrowestCaptionWidth(step.text, pages.setter, cell?.text.runIn),
           most: captionCeilingMm(pages.layout.paper),
         }
       : null;

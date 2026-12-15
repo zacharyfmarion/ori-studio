@@ -87,8 +87,13 @@ const LEAST_SCALE = 0.01;
  * (`NUMBER_INK_GAP_MM`, 5 before), so its box keeps less room over its
  * picture for it: a millimetre less over a level top, more beside a slanted
  * edge, which the number drops further down (2 mm at 45°).
+ * `pack-12` (2026-12-14, `step-number-display.md`): on a diagram whose numbers
+ * go before their captions or are hidden (`DiagramPageSetup.stepNumberDisplay`),
+ * a box keeps no room over its picture for a number (`numberRoom` 0), and its
+ * caption is packed starting with its number where it has one. A diagram
+ * whose numbers stand apart packs as `pack-11` did.
  */
-export const PACKER_VERSION = 'pack-11';
+export const PACKER_VERSION = 'pack-12';
 
 /**
  * The page as packed, kept as its arrangement, rounded as the store keeps it

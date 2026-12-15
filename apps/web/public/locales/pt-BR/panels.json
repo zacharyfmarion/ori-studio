@@ -1418,10 +1418,6 @@
       "repackPage": "Rearranjar página",
       "steadiness": "Constância da escala",
       "steadinessHelp": "Quanto cada página mantém o tamanho em que a página anterior imprime seus passos. Mais alto mantém os passos do mesmo tamanho de página em página; mais baixo deixa cada página se preencher sozinha.",
-      "stepNumbers": "Números dos passos",
-      "stepNumbersBox": "No canto",
-      "stepNumbersHelp": "Onde fica o número de cada passo: no canto superior esquerdo do seu quadro, ou a 4 mm do alto à esquerda do que o passo desenha. Ao trocar, cada página fica como está; rearranje as páginas para abrir espaço para os números.",
-      "stepNumbersInk": "Junto ao desenho",
       "title": "Arranjo"
     },
     "pagePane": {
@@ -1479,6 +1475,13 @@
         "letter": "Carta (EUA)"
       },
       "stackedPages": "Páginas em sequência vertical (PDF)",
+      "stepNumbers": "Números dos passos",
+      "stepNumbersBox": "No canto",
+      "stepNumbersCaption": "Antes do texto",
+      "stepNumbersFlowHelp": "Como o número de cada passo é impresso: no canto superior esquerdo do seu quadro, a 4 mm do alto à esquerda do que o passo desenha, em negrito antes do texto, ou não é impresso. Ao trocar, cada página fica como está; rearranje as páginas para ajustá-las aos números.",
+      "stepNumbersGridHelp": "Como o número de cada passo é impresso: no canto superior esquerdo da sua célula, em negrito antes do texto, ou não é impresso.",
+      "stepNumbersHidden": "Ocultos",
+      "stepNumbersInk": "Junto ao desenho",
       "stepsPerPage": "Passos por página",
       "style": "Estilo",
       "styleHint": "A tinta e as canetas mudam em todos os passos de uma vez. Um passo 3D recebe a nova iluminação ao ser atualizado.",
