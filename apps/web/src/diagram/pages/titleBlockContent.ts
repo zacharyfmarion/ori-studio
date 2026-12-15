@@ -294,16 +294,18 @@ export interface ModelRoom {
 /**
  * Where the block's model stands: on the pattern's lower-left corner, its
  * picture set so that it covers the corner (`TitleBlockGeometry.modelAlign`);
- * or, where no pattern is drawn, at its own size in the pattern's place, on
- * the band's right and the foot of its share (`artH`: the block its words
- * grew stands taller under it), its picture at the box's bottom right.
+ * or, where no pattern is drawn, at its own size in the pattern's place — at
+ * the art's room's top right, as the pattern stands, its picture at the box's
+ * top right: beside the title where the art stands beside the words, level
+ * with the first credit where it stands under the title (Zach, 2026-12-15:
+ * "its still weirdly positioned in the bottom").
  */
 export function modelRoom(geometry: TitleBlockGeometry, content: ResolvedTitleBlock): ModelRoom {
   const { artRoom, model, modelAlign } = geometry;
   if (content.pattern.scene) return { box: model, align: modelAlign };
   return {
-    box: { ...model, x: artRoom.x + artRoom.w - model.w, y: artRoom.y + artRoom.h - model.h },
-    align: { x: 1, y: 1 },
+    box: { ...model, x: artRoom.x + artRoom.w - model.w, y: artRoom.y },
+    align: { x: 1, y: 0 },
   };
 }
 
@@ -439,17 +441,17 @@ function cutMark(
 
 /**
  * Where the pattern's square is marked, clear of a model drawn in it
- * (`inSquare`): the square, less the model — the strip it leaves above
- * itself or beside itself, whichever is larger — or, where it leaves no room
- * for words, the column under all it prints, left of the model; the square itself
- * where neither has room.
+ * (`inSquare`): the largest strip the model leaves above, under or beside
+ * itself in the art's room right of the credits, where no word prints — or,
+ * where that leaves no room for words, the column under all it prints, left
+ * of the model; the square itself where neither has room.
  */
 function squareMark(block: LayoutTitleBlock, inSquare: PageBox | null): PageBox {
-  const { pattern: square, column } = block.geometry;
+  const { pattern: square, column, creditsColumn, artRoom } = block.geometry;
   if (!inSquare) return square;
-  const above = { ...square, h: Math.max(0, inSquare.y - square.y) };
-  const beside = { ...square, w: Math.max(0, inSquare.x - square.x) };
-  const strip = above.w * above.h >= beside.w * beside.h ? above : beside;
+  const words = creditsColumn.x + creditsColumn.w;
+  const free = { ...artRoom, x: words, w: Math.max(0, artRoom.x + artRoom.w - words) };
+  const strip = largestStrip(free, inSquare);
   if (Math.min(strip.w, strip.h) >= MARK_ROOM_MM) return strip;
   const top = wordsFoot(block);
   const under = leftOf(
@@ -457,6 +459,24 @@ function squareMark(block: LayoutTitleBlock, inSquare: PageBox | null): PageBox 
     inSquare
   );
   return Math.min(under.w, under.h) >= MARK_ROOM_MM ? under : square;
+}
+
+/** The largest of the strips `room` leaves above, under, left and right of `inner`: each as wide or as tall as it. */
+function largestStrip(room: PageBox, inner: PageBox): PageBox {
+  const right = room.x + room.w;
+  const foot = room.y + room.h;
+  const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
+  const top = within(inner.y, room.y, foot);
+  const bottom = within(inner.y + inner.h, room.y, foot);
+  const left = within(inner.x, room.x, right);
+  const end = within(inner.x + inner.w, room.x, right);
+  const strips = [
+    { ...room, h: top - room.y },
+    { ...room, y: bottom, h: foot - bottom },
+    { ...room, w: left - room.x },
+    { ...room, x: end, w: right - end },
+  ];
+  return strips.reduce((best, strip) => (strip.w * strip.h > best.w * best.h ? strip : best));
 }
 
 /** `box`, ending where `other` begins where the two meet: what of it stands left of `other`. */

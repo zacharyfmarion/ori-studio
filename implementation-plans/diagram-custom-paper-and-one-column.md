@@ -144,6 +144,25 @@ The art gives way to the words, in three steps (`titleBlockParts`):
    Whether the columns should start sooner is Zach's call; until then every
    named size keeps the art beside at every margin.
 
+### A model with no crease pattern
+
+With the crease pattern set to None, or none to be found, the model stood in
+the pattern's place at the bottom right of the art's room: below the title
+and the credits, beside the note (Zach, QA round 3: "if there is no
+crease pattern and we are just showing the model, its still weirdly
+positioned in the bottom"). It now stands where the pattern itself stands, at
+the top right of the art's room, its picture at the top of its box
+(`modelRoom`): beside the band where the art stands beside the words, level
+with the first credit in two columns under the title. It keeps its own size
+(H-4 in `diagram-title-block.md`), and the band ends where it did (H-Q2).
+Centred in the room, or on the pattern's square, it lined up with nothing.
+At its largest size it fills the band's share, so nothing moves there; with
+a pattern drawn, nothing changes at all.
+
+The Pages view's tag for a missing pattern had the room above the model. It
+now takes the largest strip the model leaves above, under or beside itself
+in the art's room right of the words (`squareMark`): under it, on A4.
+
 ### The Pages view frames the sheet its pages are laid out on
 
 The view framed new paper when the page setup changed, but the pages lay out
@@ -183,7 +202,8 @@ own: it is the Columns stepper's existing `columns` count.
   `heldToGrid`), `titleBlockGeometry.ts` (the three arrangements,
   `layoutTitleBlock`, the room), `titleBlockColumn.ts` (`wordsFoot`, the
   credits one to a row, `creditStack`),
-  `titleBlockContent.ts` (the art's room, the cut tag),
+  `titleBlockContent.ts` (the art's room, the cut tag, a model with no
+  pattern and the tag beside it),
   `composeDiagramPage.ts`, `diagramPages.ts`, `diagramPageLayout.ts`.
 - `apps/web/src/components/diagram/DiagramTitleBlockOverlay.tsx` — the tag's
   words.
@@ -209,3 +229,4 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] QA round 1: i18n for the two cut-art reasons; the audit renders before and after; browser check on 100 × 1000 and 100 × 300
 - [x] QA round 2: two columns under the title — credits one to a row beside the art, long labels and values set smaller then cut, the note under both, its first line kept; tests, renders of 22 conditions, browser check on 100 × 300
 - [ ] QA round 2: where the two columns start (Zach's call)
+- [x] QA round 3: a model with no crease pattern at the art's top right, the missing pattern's tag in the largest strip it leaves; tests, renders of 12 conditions, browser check on A4 and 100 × 300

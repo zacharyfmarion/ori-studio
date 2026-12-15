@@ -22,6 +22,7 @@ import type { PageBox } from './pagePlacement';
 import { PRINT_PAPER_MM } from './printPaper';
 import { CAP_HEIGHT, DESCENT, HEADER_GAP_MM, wordsFoot } from './titleBlockColumn';
 import { missingTitleBlockParts, modelRoom, resolveTitleBlock } from './titleBlockContent';
+import { uploadStep } from './titleBlock.fixtures';
 import { noteTitleBlockEdit } from './titleBlockEdits';
 import {
   ART_LEAST_MM,
@@ -194,6 +195,41 @@ describe('the title block on narrow paper', () => {
     expect(Math.max(...note!.lines.map((line) => line.widthMm))).toBeGreaterThan(
       geometry.creditsColumn.w
     );
+  });
+
+  it('stands a model with no pattern at the art’s top right, level with the first credit, and marks a missing pattern clear of it and of the words (Zach, 2026-12-15)', () => {
+    const page = custom(100, 300, { layout: 'flow' });
+    const document = diagramOn(page, { pattern: { kind: 'none' } });
+    const block = firstBlock(layoutDiagram(document, setter));
+    const { geometry } = block;
+    expect(geometry.artAt).toBe('under');
+    const content = resolveTitleBlock(document);
+    expect(content.pattern.scene).toBeNull();
+    const { box, align } = modelRoom(geometry, content);
+    expect(align).toEqual({ x: 1, y: 0 });
+    expect(box.y).toBeCloseTo(block.credits!.columns[0]!.top, 9);
+    expect(right(box)).toBeCloseTo(right(geometry.block), 9);
+    inside(box, geometry.artRoom);
+    // A pattern chosen from a step that has none: the Pages view says so where nothing prints, in the art's room.
+    const chosen = setTitleBlockContent(insertSteps(diagramOn(page), [uploadStep('u1')], 12), {
+      pattern: { kind: 'step', stepId: 'u1' },
+    });
+    const marked = firstBlock(layoutDiagram(chosen, setter));
+    const missing = resolveTitleBlock(chosen);
+    expect(missing.pattern.scene).toBeNull();
+    const drawn = modelRoom(marked.geometry, missing).box;
+    const [mark, ...rest] = missingTitleBlockParts(marked, missing, drawn);
+    expect(rest).toEqual([]);
+    expect(mark!.room).toBe('square');
+    expect(Math.min(mark!.box.w, mark!.box.h)).toBeGreaterThanOrEqual(10);
+    const apart = (a: PageBox, b: PageBox) =>
+      right(a) <= b.x + 1e-9 ||
+      right(b) <= a.x + 1e-9 ||
+      foot(a) <= b.y + 1e-9 ||
+      foot(b) <= a.y + 1e-9;
+    expect(apart(mark!.box, drawn)).toBe(true);
+    expect(mark!.box.x).toBeGreaterThanOrEqual(right(marked.geometry.creditsColumn) - 1e-9);
+    expect(foot(mark!.box)).toBeLessThanOrEqual(marked.note!.top + 1e-9);
   });
 
   it('sets a value wider than the credits’ column smaller, down to half, cut past that, its label as the others', () => {

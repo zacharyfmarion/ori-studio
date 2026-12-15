@@ -431,15 +431,16 @@ describe('modelRoom', () => {
     TITLE_BLOCK_ART_SIZE_DEFAULTS
   )!;
 
-  it('stands the model on the pattern’s corner where one is drawn, and at its own size in the pattern’s place where none is', () => {
+  it('stands the model on the pattern’s corner where one is drawn, and at its own size in the pattern’s place, the block’s top right, where none is (Zach, 2026-12-15)', () => {
     expect(modelRoom(geometry, resolveTitleBlock(titleBlockDiagram([cpStep('s1')])))).toEqual({
       box: geometry.model,
       align: geometry.modelAlign,
     });
     const { block, model } = geometry;
+    // Its top on the block's, as the pattern's, and its picture at the top of its box: level with the subtitle.
     const alone = {
-      box: { ...model, x: block.x + block.w - model.w, y: block.y + block.h - model.h },
-      align: { x: 1, y: 1 },
+      box: { ...model, x: block.x + block.w - model.w, y: block.y },
+      align: { x: 1, y: 0 },
     };
     expect(
       modelRoom(
@@ -732,30 +733,38 @@ describe('missingTitleBlockParts', () => {
     expect(cuts).toBeGreaterThan(0);
   });
 
-  it('keeps the square’s mark clear of a model drawn in it: the strip it leaves, else the column under what it prints', () => {
+  it('keeps the square’s mark clear of a model drawn in it: the largest strip it leaves where no word prints, else the column under what it prints', () => {
     const block = set('Crane');
     const content = resolveTitleBlock(titleBlockDiagram([uploadStep('s1')]));
     const square = geometry.pattern;
+    const { column, artRoom } = geometry;
+    // The art's room right of the words: from the column's end to the block's right, as tall as the band's share.
+    const words = column.x + column.w;
+    const free = { ...artRoom, x: words, w: artRoom.x + artRoom.w - words };
     const near = ({ x, y, w, h }: PageBox) => [x, y, w, h].map((value) => expect.closeTo(value, 9));
     const mark = (model: PageBox | null, on = block) =>
       missingTitleBlockParts(on, content, model).map(({ room, box: { x, y, w, h } }) => [
         room,
         [x, y, w, h],
       ]);
+    // At its top right, as a model with no pattern stands: the strip under it, larger than the one beside it.
+    const alone = { x: free.x + free.w / 4, y: free.y, w: (3 * free.w) / 4, h: free.h / 2 };
+    expect(mark(alone)).toEqual([
+      ['square', near({ ...free, y: free.y + free.h / 2, h: free.h / 2 })],
+    ]);
     // Taller than wide, a portrait upload: the strip beside it.
-    const tall = { x: square.x + square.w / 4, y: square.y, w: (3 * square.w) / 4, h: square.h };
-    expect(mark(tall)).toEqual([['square', near({ ...square, w: square.w / 4 })]]);
-    // Wider than tall: the strip above it.
-    const wide = { x: square.x, y: square.y + square.h / 4, w: square.w, h: (3 * square.h) / 4 };
-    expect(mark(wide)).toEqual([['square', near({ ...square, h: square.h / 4 })]]);
+    const tall = { x: free.x + free.w / 2, y: free.y, w: free.w / 2, h: free.h };
+    expect(mark(tall)).toEqual([['square', near({ ...free, w: free.w / 2 })]]);
+    // Wider than tall, on the room's foot: the strip above it.
+    const wide = { x: free.x, y: free.y + free.h / 4, w: free.w, h: (3 * free.h) / 4 };
+    expect(mark(wide)).toEqual([['square', near({ ...free, h: free.h / 4 })]]);
     // Filling it: in the column, under the band — and under the credits where there are some.
-    const { column } = geometry;
     const foot = column.y + column.h;
     const under = (top: number) => near({ x: column.x, y: top, w: column.w, h: foot - top });
-    expect(mark(square)).toEqual([['square', under(block.band.y + block.band.h)]]);
+    expect(mark(free)).toEqual([['square', under(block.band.y + block.band.h)]]);
     const credited = set('Crane', { credits: [{ label: 'STEPS', value: '9' }] });
     const row = credited.credits!.columns[0]!;
-    expect(mark(square, credited)).toEqual([
+    expect(mark(free, credited)).toEqual([
       ['square', under(row.valueBaseline + 0.24 * credited.credits!.valueSizeMm)],
     ]);
     // No model drawn: the square.

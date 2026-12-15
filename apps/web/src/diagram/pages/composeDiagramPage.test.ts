@@ -1058,19 +1058,14 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     });
   const textsOf = (svg: string) =>
     [...parse(svg).querySelectorAll('svg > text')].map((text) => text.textContent);
-  /** The model as the block draws it into `room`. */
-  /** The model drawn as the first page draws it: in its room (`modelRoom`), or in `box` from its bottom right. */
+  /** The model drawn as the first page draws it: in its room (`modelRoom`), or in `room`. */
   const modelOf = (
     document: DiagramDocument,
-    room: Box | ModelRoom | null = null,
+    room: ModelRoom | null = null,
     pages = preparedPages(document, FONTS, subsetter)
   ) => {
     const { box, align } =
-      room === null
-        ? modelRoom(pages.layout.pages[0]!.titleBlock!.geometry, pages.titleBlock!)
-        : 'box' in room
-          ? room
-          : { box: room, align: { x: 1, y: 1 } };
+      room ?? modelRoom(pages.layout.pages[0]!.titleBlock!.geometry, pages.titleBlock!);
     return wholePicture(
       pages.titleBlock!.model.step!,
       document.assets,
@@ -1216,19 +1211,25 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     };
     expect((corner.x - drawn.x) / drawn.w).toBeCloseTo(geometry.modelAlign.x, 1);
     expect((corner.y - drawn.y) / drawn.h).toBeCloseTo(geometry.modelAlign.y, 1);
-    // No pattern: the model at its own size in the pattern's place, on the band's right and its foot, clear of the column.
+    // No pattern: the model at its own size in the pattern's place, the block's top right, clear of the column
+    // (Zach, 2026-12-15).
     const alone = blockDiagram({ pattern: { kind: 'none' } }, marked);
     const alonePages = preparedPages(alone, FONTS, subsetter);
     const room = {
-      ...geometry.model,
-      x: geometry.block.x + geometry.block.w - geometry.model.w,
-      y: geometry.block.y + geometry.block.h - geometry.model.h,
+      box: {
+        ...geometry.model,
+        x: geometry.block.x + geometry.block.w - geometry.model.w,
+        y: geometry.block.y,
+      },
+      align: { x: 1, y: 0 },
     };
     const standing = modelOf(alone, room, alonePages);
     expect(alonePages.compose(0).svg).toContain(standing.markup);
     expect(standing.boundsPt.x / PT_PER_MM).toBeGreaterThanOrEqual(
       geometry.column.x + geometry.column.w
     );
+    // Its top on the block's, but for its pens' ink.
+    expect(standing.boundsPt.y / PT_PER_MM).toBeCloseTo(geometry.block.y, 0);
   });
 
   it('draws only the words where there is neither pattern nor model, and keeps the block’s room', () => {
