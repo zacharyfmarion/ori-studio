@@ -40,6 +40,7 @@ const ANNOTATION_TOOL: Readonly<Record<DiagramAnnotationKind, DiagramAnnotationT
   // A circle; a rounded rectangle is the Enlarge in Frame tool's (`annotationEventKind`).
   zoom: 'enlarge',
   'x-ray': 'x_ray',
+  shade: 'shade',
 };
 
 /**
@@ -63,12 +64,13 @@ export function annotationEventKind(
 
 /**
  * A mark's colour as the analytics events name it (17a): by the palette's
- * name, or `custom` — never its value — for a kind that has a colour; none
- * for any other.
+ * name, or `custom` — never its value — for a kind that has a colour; a
+ * shade's `auto` or `custom`, as it offers no palette; none for any other.
  */
 export function annotationEventColor(
   annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color'>
 ): DiagramAnnotationColor | undefined {
+  if (annotation.kind === 'shade') return annotation.color === undefined ? 'auto' : 'custom';
   return carriesColor(annotation.kind) ? annotationColorName(annotation.color) : undefined;
 }
 

@@ -45,7 +45,7 @@ describe('DiagramAnnotateRail', () => {
     const shapes = [
       ...container.querySelectorAll('#diagram-annotate-group-shapes button[aria-label]'),
     ].map((button) => button.getAttribute('aria-label'));
-    expect(shapes).toEqual(['Oval', 'Rectangle']);
+    expect(shapes).toEqual(['Oval', 'Rectangle', 'Shade']);
     // The two equality marks side by side, Equal Divisions on D (Revision 2, ED8).
     const marks = [
       ...container.querySelectorAll('#diagram-annotate-group-marks button[aria-label]'),

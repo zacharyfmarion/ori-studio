@@ -44,8 +44,9 @@ export function snapRadiusUnits(setting: number, screenPerUnit: number): number 
 /**
  * Whether a mark of `kind` snaps where it is put (decision 9): a circle, a
  * star (Revision 3, R3-24 A), a right angle's corner, each end of a line,
- * the point a callout marks, and each end of the line equal divisions
- * measure (Revision 2).
+ * the point a callout marks, each end of the line equal divisions
+ * measure (Revision 2), and each corner of a shade, laid on the folds and
+ * edges that bound the area it tones.
  * An arrow is drawn where it is drawn (Zach, 2026-10-05): its ends are rarely
  * on a corner — a fold arrow starts on the flap and lands on the paper past
  * the crease — so a snap there would only pull it off. A sign or a label is
@@ -67,6 +68,7 @@ export function snapsWhenPlaced(kind: DiagramAnnotationKind): boolean {
     case 'callout':
     case 'angle-mark':
     case 'divisions':
+    case 'shade':
       return true;
     case 'valley-arrow':
     case 'mountain-arrow':
