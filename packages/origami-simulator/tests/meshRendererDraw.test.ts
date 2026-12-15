@@ -14,6 +14,7 @@ import type { GlCore } from '../src/webgl/glCore.js';
 import { viewRotation, type CameraUniforms } from '../src/webgl/camera.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B } from '../src/edgeBoundary.js';
+import { foldEdgeCosine } from '../src/foldEdges.js';
 
 // WebGL2 does not exist in Node, so this covers the *command stream* the renderer
 // issues rather than the pixels it produces: which clears happen, and which slice
@@ -59,6 +60,7 @@ function recorder(): Recorder {
   const floats = new Map<string, number>();
   const arrays = new Map<string, number[]>();
   let blends = 0;
+  let textureUploads = 0;
   const clearScissors: ([number, number, number, number] | null)[] = [];
   let scissorEnabled = false;
   let scissorBox: [number, number, number, number] | null = null;
@@ -105,6 +107,12 @@ function recorder(): Recorder {
     getProgramParameter: () => true,
     getProgramInfoLog: () => '',
     createBuffer: object,
+    createTexture: object,
+    texParameteri: () => {},
+    texImage2D: () => {
+      textureUploads += 1;
+    },
+    getParameter: () => 4096,
     bindBuffer: () => {},
     bufferData: () => {},
     createVertexArray: object,
@@ -187,6 +195,9 @@ function recorder(): Recorder {
     arrays,
     get blends() {
       return blends;
+    },
+    get textureUploads() {
+      return textureUploads;
     },
     clearScissors,
   };
@@ -502,14 +513,22 @@ function fanTopology(): MeshTopology {
   };
 }
 
-/** The `shrink` attribute of every ribbon vertex of edge `edge`. */
-function shrinkOf(quads: ReturnType<typeof buildEdgeQuads>, edge: number): number[] {
+/** The attribute at `offset` of every ribbon vertex of edge `edge`. */
+function attributeOf(
+  quads: ReturnType<typeof buildEdgeQuads>,
+  edge: number,
+  offset: number
+): number[] {
   const out: number[] = [];
   for (let v = quads.vertexStart[edge]!; v < quads.vertexStart[edge + 1]!; v += 1) {
-    out.push(quads.interleaved[v * EDGE_STRIDE + 5]!);
+    out.push(quads.interleaved[v * EDGE_STRIDE + offset]!);
   }
   return out;
 }
+
+/** The `shrink` attribute of every ribbon vertex of edge `edge`. */
+const shrinkOf = (quads: ReturnType<typeof buildEdgeQuads>, edge: number) =>
+  attributeOf(quads, edge, 5);
 
 describe('building the edge ribbons', () => {
   it('builds a ribbon for every border, fold and aux edge, and none for a facet', () => {
@@ -536,6 +555,53 @@ describe('building the edge ribbons', () => {
     // The aux spoke: on the border at the corner, and at the centre it meets
     // the mountain, which is where its layer ends.
     expect(shrinkOf(quads, 5)).toEqual(Array(6).fill(EDGE_BOUNDARY_A | EDGE_BOUNDARY_B));
+  });
+
+  it('carries each fold’s row among the folds on every vertex of its ribbon, and -1 elsewhere', () => {
+    const quads = buildEdgeQuads(fanTopology());
+    // The mountain spoke is the only fold, row 0 of the fold table.
+    expect(attributeOf(quads, 4, 6)).toEqual(Array(6).fill(0));
+    for (const edge of [0, 1, 2, 3, 5])
+      expect(attributeOf(quads, edge, 6)).toEqual(Array(6).fill(-1));
+  });
+});
+
+describe('a frame that draws a fold as one only past an angle', () => {
+  it('measures the folds on the GPU only when the frame asks for an angle', () => {
+    const plain = recorder();
+    new MeshRenderer(plain.core, fanTopology()).render(
+      CAMERA,
+      { ...SETTINGS, showEdges: true },
+      null
+    );
+    expect(plain.floats.get('u_foldsByAngle')).toBe(0);
+    expect(plain.textureUploads).toBe(0);
+
+    const byAngle = recorder();
+    const mesh = new MeshRenderer(byAngle.core, fanTopology());
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 60 }, null);
+    expect(byAngle.floats.get('u_foldsByAngle')).toBe(1);
+    // The rule's cosine, its half degree of slack included.
+    expect(byAngle.floats.get('u_foldCos')).toBeCloseTo(foldEdgeCosine(60), 6);
+    // The tables are uploaded once, by the first frame that wants them.
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 60 }, null);
+    expect(byAngle.textureUploads).toBe(1);
+    // A later frame without an angle turns the test off again.
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true }, null);
+    expect(byAngle.floats.get('u_foldsByAngle')).toBe(0);
+  });
+
+  it('leaves the test off for a mesh with no fold, which no angle changes', () => {
+    const noFold = fanTopology();
+    noFold.edgeAssignments[4] = EDGE_CODE.aux;
+    const recorded = recorder();
+    new MeshRenderer(recorded.core, noFold).render(
+      CAMERA,
+      { ...SETTINGS, showEdges: true, foldEdgeAngle: 90 },
+      null
+    );
+    expect(recorded.floats.get('u_foldsByAngle')).toBe(0);
+    expect(recorded.textureUploads).toBe(0);
   });
 });
 

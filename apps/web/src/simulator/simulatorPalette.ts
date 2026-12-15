@@ -36,6 +36,12 @@ export interface SimulatorSurfaceOptions {
   creaseWidthShrinkExponent?: number;
   /** Grow above the reference edge as well; see `RenderSettings.creaseWidthGrows`. */
   creaseWidthGrows?: boolean;
+  /**
+   * Draw a fold as one only once it is folded to this many degrees, as a
+   * picture standing in for a diagram's step does; see
+   * `RenderSettings.foldEdgeAngle`.
+   */
+  foldEdgeAngle?: number;
 }
 
 /** Fallbacks for the theme tokens, for a surface with no computed style yet. */
@@ -141,6 +147,7 @@ export function resolveRenderSettings(
   // accent, on the GPU and canvas-2D paths alike.
   return {
     ...paint,
+    foldEdgeAngle: surface.foldEdgeAngle,
     highlightColor: unit(
       parseCssRgb(
         cssVar(styles, '--accent-primary', FALLBACK.accent),

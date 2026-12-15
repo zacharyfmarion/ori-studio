@@ -47,7 +47,7 @@ import {
   type DiagramSimulatedShape,
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
-import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { diagramPaperStyle, SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
 import { trackDiagramSimulationFoldedAgain, trackDiagramSimulationResumed } from '../../analytics';
 import { registerSimulatedSaveNow } from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
@@ -415,6 +415,7 @@ export function useDiagramSimulatedPose({
       size: SIMULATED_FRAME_PX,
       style: diagramPaperStyle(diagram.style),
       markHidden: true,
+      foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
       ...(keepPull ? { keepPull: true } : {}),
     };
     return { view, foldPercent: storedPercent(playheadRef.current.value), atStoredCamera, options };

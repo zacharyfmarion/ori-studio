@@ -47,6 +47,17 @@ export function foldedModelPens(style: PaperStyle): PaperStyle {
 }
 
 /**
+ * Degrees a simulated model's fold has to turn before it is drawn as one.
+ * Short of it the paper has barely turned there, so the fold is a crease
+ * lying on it, drawn in the aux pen, and the aux creases run across it
+ * instead of stopping short of it (`foldEdgesInFrame`). Folded to it, a box's
+ * square corner included, it is an edge in {@link foldedModelPens}. Pose's
+ * live simulator and the picture a Simulated step stores both draw by it
+ * (beta feedback, 2026-12-12).
+ */
+export const SIMULATED_FOLD_EDGE_ANGLE = 90;
+
+/**
  * The style a captured scene is painted with: {@link diagramSurfaceStyle};
  * for a crease pattern, its aux switch on; for a folded model, flat, in 3D
  * or simulated, {@link foldedModelPens}. A crease pattern's aux lines are the
