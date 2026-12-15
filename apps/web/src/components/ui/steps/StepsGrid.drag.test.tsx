@@ -512,6 +512,67 @@ describe('StepsGrid drag: what is dragged, and where it lands', () => {
   });
 });
 
+describe('StepsGrid drag: the grid scrolling under the pointer', () => {
+  // Sixty steps: fifteen rows, more than the box shows.
+  const MANY = Array.from({ length: 60 }, (_, index) => step(`m${index}`));
+
+  beforeEach(() => {
+    // What the rows are placed in moves up as the box scrolls down; the box stays in view.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      const canvas = this.parentElement?.getAttribute('role') === 'listbox';
+      const top = canvas ? -(this.parentElement!.parentElement?.scrollTop ?? 0) : 0;
+      return {
+        left: 0,
+        top,
+        right: WIDTH,
+        bottom: top + HEIGHT,
+        width: WIDTH,
+        height: HEIGHT,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+  });
+
+  it('moves the line as the grid scrolls by its edge under a pointer held still, and drops there', () => {
+    vi.useFakeTimers();
+    render({ entries: MANY });
+    startDrag('m5', over(1, 1));
+    // Held in the bottom edge's band, over the second column's left half: row 9's.
+    const held = { x: over(0, 1).x, y: HEIGHT - 5 };
+    pointer(window, 'pointermove', held);
+    expect(line()).toEqual({ id: 'm37', side: 'before' });
+
+    act(() => vi.advanceTimersByTime(250));
+    // The pointer has not moved, but the grid has under it: a later row's gap.
+    const row = Math.floor((held.y + scroller().scrollTop) / ROW);
+    expect(row).toBeGreaterThan(9);
+    const under = `m${row * COLUMNS + 1}`;
+    expect(line()).toEqual({ id: under, side: 'before' });
+    pointer(window, 'pointerup', held);
+    expect(drops).toEqual([[['m5'], under]]);
+  });
+
+  it('moves the line when something else scrolls the grid mid-drag: a wheel, a trackpad', () => {
+    render({ entries: MANY });
+    startDrag('m5', over(1, 1));
+    pointer(window, 'pointermove', over(2, 2));
+    expect(line()).toEqual({ id: 'm10', side: 'before' });
+
+    act(() => {
+      scroller().scrollTop = 2 * ROW;
+      scroller().dispatchEvent(new Event('scroll'));
+    });
+    // The same point, over the card two rows on.
+    expect(line()).toEqual({ id: 'm18', side: 'before' });
+    pointer(window, 'pointerup', over(2, 2));
+    expect(drops).toEqual([[['m5'], 'm18']]);
+  });
+});
+
 describe('StepsGrid drag: Escape and the click it ends with', () => {
   it('swallows the click that ends a drag — on a card, or on the space between — and only that one', () => {
     render({ selected: ['s3'] });

@@ -101,6 +101,7 @@ interface Session {
   dragged: ReadonlySet<string>;
   pointer: { x: number; y: number };
   target: StepsDropTarget | null;
+  /** Stop scrolling the grid by its edges, and following its scroll. */
   stopScroll: () => void;
   release: () => void;
 }
@@ -123,7 +124,7 @@ interface Session {
  * (`lib/steps/dropTarget.ts`), not from the cards on screen, and shown as a
  * line in a gap; the box the grid scrolls in scrolls by its edges
  * (`lib/pointer/edgeScroll.ts`), which moves the gap under a pointer held
- * still. The release drops them there — over a gap that would change nothing,
+ * still, as a wheel or a trackpad does. The release drops them there — over a gap that would change nothing,
  * or outside the grid, it does nothing — and Escape gives the drag up. The
  * click that ends a drag, or that its Escape leaves, is swallowed.
  *
@@ -253,7 +254,15 @@ export function useStepsGridDrag(
           release: () => {},
         };
         session.current = current;
-        current.stopScroll = startEdgeScroll(scroller, () => current.pointer.y, retarget);
+        // What a pointer held still is over changes as the grid scrolls: by its
+        // edges, read again in the frame each step scrolls, and by a wheel, a
+        // trackpad or a key, read again from the box's own scroll event.
+        const stopEdges = startEdgeScroll(scroller, () => current.pointer.y, retarget);
+        scroller.addEventListener('scroll', retarget, { passive: true });
+        current.stopScroll = () => {
+          stopEdges();
+          scroller.removeEventListener('scroll', retarget);
+        };
         const cancel = () => {
           if (session.current !== current) return false;
           // The button is still down: the click its release makes is swallowed all the same.
