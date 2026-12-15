@@ -5,6 +5,7 @@ import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { ToolCommit } from './tools/types';
+import type { PointGeometry, StrokeGeometry } from './renderer/types';
 import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
 
 // Effects only flush inside `act` when React knows it is in a test environment,
@@ -33,12 +34,34 @@ import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
  * about where a press is routed, and nothing below `CpRenderer` can affect that.
  * Stubbing regl instead would mean standing up every draw program just to have
  * them draw nothing into a context jsdom does not have.
+ *
+ * It keeps the last creases and points uploaded, which is how the eraser tests
+ * see what the canvas lit up.
  */
+const uploads = vi.hoisted(() => ({
+  strokes: null as StrokeGeometry | null,
+  points: null as PointGeometry | null,
+}));
 vi.mock('./renderer/reglRenderer', () => ({
   createReglRenderer: () =>
-    new Proxy({}, { get: () => () => {} }) as unknown as ReturnType<
-      typeof import('./renderer/reglRenderer').createReglRenderer
-    >,
+    new Proxy(
+      {},
+      {
+        get: (_target, name) => {
+          if (name === 'setStrokes') {
+            return (geometry: StrokeGeometry) => {
+              uploads.strokes = geometry;
+            };
+          }
+          if (name === 'setPoints') {
+            return (geometry: PointGeometry) => {
+              uploads.points = geometry;
+            };
+          }
+          return () => {};
+        },
+      }
+    ) as unknown as ReturnType<typeof import('./renderer/reglRenderer').createReglRenderer>,
 }));
 
 /**
@@ -969,6 +992,192 @@ describe('what an eraser click takes', () => {
     const { canvas, reached } = mountRecording({ ...ERASER_TOOL, eraseLineType: 'Aux' });
     click(canvas, clientOf(100, 98), 2);
     expect(reached).toEqual([['erase-line', 1]]);
+  });
+});
+
+/**
+ * What the eraser lights up before it erases, as Oriedita's does: whatever the
+ * release would take as things stand, drawn as a selected crease or circle is.
+ * Hidden aux lines light up with the rest, since the eraser takes them.
+ */
+describe('what the eraser lights up', () => {
+  /** 4 below the crease, as in the click tests above. */
+  const AUX = { a: { x: 0, y: 104 }, b: { x: 200, y: 104 }, color: 'Cyan3' };
+  const LONE_AUX = { a: { x: 0, y: 160 }, b: { x: 200, y: 160 }, color: 'Cyan3' };
+  const LINES = [CREASE, AUX, LONE_AUX];
+  /** Its ring's top is at y = 210. */
+  const CIRCLE = { x: 100, y: 230, r: 20 };
+  const ERASER_TOOL = {
+    activeToolInputMode: 'drag-box',
+    activeToolClickAction: 'erase',
+    activeToolOperationId: 'LineSegmentDelete',
+  } as const;
+
+  // One Dark rings a circle in the gold it selects with, so a lit circle would
+  // look like any other; a selection colour of its own tells them apart.
+  let themeSelection = '';
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const rootStyle = document.documentElement.style;
+    themeSelection = rootStyle.getPropertyValue('--cp-selection');
+    rootStyle.setProperty('--cp-selection', '#ff0000');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    useSettingsStore.setState({ cpAuxLinesVisible: true });
+    const rootStyle = document.documentElement.style;
+    if (themeSelection) rootStyle.setProperty('--cp-selection', themeSelection);
+    else rootStyle.removeProperty('--cp-selection');
+  });
+
+  /** The canvas over `LINES` and `CIRCLE`, a crease tool armed unless overridden. */
+  function render(overrides: Partial<CreasePatternWebglCanvasProps> = {}) {
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={LINES}
+          circles={[CIRCLE]}
+          activeToolInputMode="drag-line"
+          activeToolClickAction={null}
+          activeToolOperationId="DrawCreaseFree"
+          {...overrides}
+        />
+      )
+    );
+    const canvas = container!.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    canvas.hasPointerCapture = () => true;
+    return canvas;
+  }
+
+  /** Dispatch a pointer event, then let a frame run: the highlight waits for one. */
+  function pointer(
+    canvas: HTMLCanvasElement,
+    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerleave',
+    at: { clientX: number; clientY: number },
+    button: 0 | 2 | null = null
+  ) {
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: button ?? -1,
+          buttons: button === null || type === 'pointerup' ? 0 : button === 2 ? 2 : 1,
+          ...at,
+        })
+      );
+      vi.advanceTimersByTime(32);
+    });
+  }
+
+  /** How the last strokes uploaded draw each of `LINES`: its colour and width. */
+  function lineLooks(): string[] {
+    const strokes = uploads.strokes!;
+    return LINES.map(({ a, b }) => {
+      for (let slot = 0; slot < strokes.widthMul.length; slot++) {
+        const at = strokes.a.subarray(slot * 2, slot * 2 + 2);
+        const to = strokes.b.subarray(slot * 2, slot * 2 + 2);
+        if (at[0] === a.x && at[1] === a.y && to[0] === b.x && to[1] === b.y) {
+          return `${strokes.color.subarray(slot * 4, slot * 4 + 4).join()} × ${strokes.widthMul[slot]}`;
+        }
+      }
+      throw new Error('a line was not drawn');
+    });
+  }
+
+  /** How the last points uploaded draw `CIRCLE`'s ring. */
+  function circleLook(): string {
+    const points = uploads.points!;
+    for (let i = 0; i < points.count; i++) {
+      const at = points.center.subarray(i * 2, i * 2 + 2);
+      if (points.screenSpace[i] === 0 && at[0] === CIRCLE.x && at[1] === CIRCLE.y) {
+        return points.stroke.subarray(i * 4, i * 4 + 4).join();
+      }
+    }
+    throw new Error('the circle was not drawn');
+  }
+
+  /** How a selected line and a selected circle draw. */
+  function selectedLooks(): { line: string; circle: string } {
+    render({ selectedLineIds: [1], selectedCircleIds: [1] });
+    return { line: lineLooks()[0], circle: circleLook() };
+  }
+
+  /** The lines and the circle the canvas draws lit: exactly as selected ones draw. */
+  function lit(selected: { line: string; circle: string }) {
+    return {
+      lines: lineLooks().flatMap((look, index) => (look === selected.line ? [index + 1] : [])),
+      circle: circleLook() === selected.circle,
+    };
+  }
+
+  it('lights up what a click would take as the Eraser hovers, a hidden aux line included', () => {
+    const selected = selectedLooks();
+    act(() => useSettingsStore.setState({ cpAuxLinesVisible: false }));
+    const canvas = render(ERASER_TOOL);
+    pointer(canvas, 'pointermove', clientOf(100, 103));
+    expect(lit(selected)).toEqual({ lines: [2], circle: false });
+    pointer(canvas, 'pointermove', clientOf(100, 98));
+    expect(lit(selected)).toEqual({ lines: [1], circle: false });
+    pointer(canvas, 'pointermove', clientOf(100, 211));
+    expect(lit(selected)).toEqual({ lines: [], circle: true });
+    pointer(canvas, 'pointerleave', clientOf(100, 211));
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+  });
+
+  it('lights up nothing where the Eraser’s Filter takes nothing', () => {
+    const selected = selectedLooks();
+    const canvas = render({ ...ERASER_TOOL, eraseLineType: 'Edge' });
+    // Nearest is the aux line, which an Edge eraser leaves.
+    pointer(canvas, 'pointermove', clientOf(100, 103));
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+    // Only Any takes circles.
+    pointer(canvas, 'pointermove', clientOf(100, 211));
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+    // The crease is an edge, which it takes.
+    pointer(canvas, 'pointermove', clientOf(100, 98));
+    expect(lit(selected)).toEqual({ lines: [1], circle: false });
+  });
+
+  it('lights up what the Eraser’s box holds of its Filter’s type, until the release', () => {
+    const selected = selectedLooks();
+    act(() => useSettingsStore.setState({ cpAuxLinesVisible: false }));
+    const canvas = render({ ...ERASER_TOOL, eraseLineType: 'Aux' });
+    pointer(canvas, 'pointerdown', clientOf(50, 90), 0);
+    // Holds every line, and the circle's centre.
+    pointer(canvas, 'pointermove', clientOf(150, 240), 0);
+    expect(lit(selected)).toEqual({ lines: [2, 3], circle: false });
+    pointer(canvas, 'pointerup', clientOf(150, 240), 0);
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+  });
+
+  it('lights up everything a right-drag’s box holds, whatever the tool', () => {
+    const selected = selectedLooks();
+    const canvas = render();
+    pointer(canvas, 'pointerdown', clientOf(50, 90), 2);
+    pointer(canvas, 'pointermove', clientOf(150, 240), 2);
+    expect(lit(selected)).toEqual({ lines: [1, 2, 3], circle: true });
+    pointer(canvas, 'pointerup', clientOf(150, 240), 2);
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+  });
+
+  it('lights up what a right-press would take, unless its release opens a menu instead', () => {
+    const selected = selectedLooks();
+    let canvas = render();
+    pointer(canvas, 'pointerdown', clientOf(100, 211), 2);
+    expect(lit(selected)).toEqual({ lines: [], circle: true });
+    pointer(canvas, 'pointerup', clientOf(100, 211), 2);
+    // With something selected, a right-click opens the selection menu and
+    // erases nothing: only the selection stays lit.
+    canvas = render({ selectedLineIds: [3] });
+    pointer(canvas, 'pointerdown', clientOf(100, 98), 2);
+    expect(lit(selected)).toEqual({ lines: [3], circle: false });
+    pointer(canvas, 'pointerup', clientOf(100, 98), 2);
   });
 });
 

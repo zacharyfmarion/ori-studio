@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { NO_ERASE_TARGETS, cpEraseClickTargets, cpEraseTakesAny } from './eraseTargets';
+import {
+  NO_ERASE_TARGETS,
+  cpEraseBoxTargets,
+  cpEraseClickTargets,
+  cpEraseTakesAny,
+  sameEraseTargets,
+} from './eraseTargets';
+import type { ConvexQuad } from '../picking/convexQuad';
 
 const at = (x: number, y: number) => ({ x, y });
 
@@ -49,5 +56,73 @@ describe('cpEraseTakesAny', () => {
     expect(cpEraseTakesAny(NO_ERASE_TARGETS)).toBe(false);
     expect(cpEraseTakesAny({ lineIds: [3], circleIds: [] })).toBe(true);
     expect(cpEraseTakesAny({ lineIds: [], circleIds: [1] })).toBe(true);
+  });
+});
+
+/** An axis-aligned box from its two opposite corners, in perimeter order. */
+const box = (x0: number, y0: number, x1: number, y1: number): ConvexQuad => [
+  at(x0, y0),
+  at(x0, y1),
+  at(x1, y1),
+  at(x1, y0),
+];
+
+describe('cpEraseBoxTargets', () => {
+  /** Centre (50, 130), radius 20: its ring spans y 110–150. */
+  const CIRCLES = [{ x: 50, y: 130, r: 20 }];
+
+  it('takes every line the box crosses or holds, whatever its type, under Any', () => {
+    // Crosses the mountain and the valley; holds nothing else.
+    expect(cpEraseBoxTargets(box(40, 10, 60, 50), LINES, CIRCLES, 'Any')).toEqual({
+      lineIds: [2, 3],
+      circleIds: [],
+    });
+    // A line wholly inside the box counts as well.
+    const inside = [{ a: at(45, 30), b: at(55, 30), color: 'Red1' }];
+    expect(cpEraseBoxTargets(box(40, 10, 60, 50), inside, [], 'Any').lineIds).toEqual([1]);
+  });
+
+  it('takes only the lines of the type it erases, and no circle, under any other type', () => {
+    const everything = box(-10, -10, 110, 160);
+    expect(cpEraseBoxTargets(everything, LINES, CIRCLES, 'MountainAndValley')).toEqual({
+      lineIds: [2, 3],
+      circleIds: [],
+    });
+    expect(cpEraseBoxTargets(everything, LINES, CIRCLES, 'Aux')).toEqual({
+      lineIds: [4],
+      circleIds: [],
+    });
+    expect(cpEraseBoxTargets(everything, LINES, CIRCLES, 'Any')).toEqual({
+      lineIds: [1, 2, 3, 4],
+      circleIds: [1],
+    });
+  });
+
+  it('takes a circle its box crosses the ring of, or holds the centre of', () => {
+    // Across the ring's top.
+    expect(cpEraseBoxTargets(box(40, 105, 60, 115), [], CIRCLES, 'Any').circleIds).toEqual([1]);
+    // Wholly inside the ring, around the centre: the kernel takes it too.
+    expect(cpEraseBoxTargets(box(45, 125, 55, 135), [], CIRCLES, 'Any').circleIds).toEqual([1]);
+    // Inside the ring but off the centre: neither.
+    expect(cpEraseBoxTargets(box(52, 125, 56, 129), [], CIRCLES, 'Any')).toBe(NO_ERASE_TARGETS);
+  });
+
+  it('takes nothing from a box that touches nothing', () => {
+    expect(cpEraseBoxTargets(box(200, 200, 220, 220), LINES, CIRCLES, 'Any')).toBe(
+      NO_ERASE_TARGETS
+    );
+  });
+});
+
+describe('sameEraseTargets', () => {
+  it('compares what two erases take, line for line and circle for circle', () => {
+    expect(sameEraseTargets(NO_ERASE_TARGETS, { lineIds: [], circleIds: [] })).toBe(true);
+    expect(
+      sameEraseTargets({ lineIds: [1, 2], circleIds: [] }, { lineIds: [1, 2], circleIds: [] })
+    ).toBe(true);
+    expect(sameEraseTargets({ lineIds: [1], circleIds: [] }, { lineIds: [2], circleIds: [] })).toBe(
+      false
+    );
+    expect(sameEraseTargets({ lineIds: [], circleIds: [1] }, NO_ERASE_TARGETS)).toBe(false);
   });
 });

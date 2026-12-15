@@ -72,6 +72,15 @@ which is Oriedita's per-type eraser (`lineColorMatchesCustomType`). A
 right-click or right-drag still takes everything, as Oriedita's does from any
 other tool.
 
+What lights up is worked out by the same rules the release acts on, so the two
+cannot disagree: until the pointer passes the click threshold the click target
+(for a right-press, nothing when the release would open a menu instead), and
+after it the box. The right button's release used to send a box a pixel wide
+for any wobble under the threshold; it now takes the click target there, as
+the menu rule and the Eraser's own click already split it. A circle an erase
+would take draws as a selected circle does, which some themes (One Dark among
+them) ring in the same colour as any other circle.
+
 ## Affected Areas
 
 - `apps/web/src/lib/oristudioCpLineStyle.ts` — the draw layer rule.
@@ -84,7 +93,9 @@ other tool.
   with the aux lines; `adapters/cpPointsToScene.ts`,
   `picking/lineHitIndex.ts` carry it out.
 - `apps/web/src/cp-workspace/erase/eraseTargets.ts` — what a click or a box
-  will erase, mirroring the kernel; the canvas lights it up.
+  will erase, mirroring the kernel; the canvas lights it up and erases it.
+- `apps/web/src/cp-workspace/tools/viewAlignedBox.ts` — the corners back from a
+  drawn box, so the highlight's box is the one the commit sends.
 - `apps/web/src/cp-workspace/CreasePatternWebglCanvas.tsx`,
   `apps/web/src/fold/canvas/useFoldCreasePatternStrokes.ts`,
   `apps/web/src/layer-order/panes/useLayerOrderPanes.ts` — callers.
@@ -110,5 +121,7 @@ other tool.
 - [x] Tests for the dots, browser before/after
 - [x] QA round 2: the eraser takes hidden aux lines again, as Oriedita's does
 - [x] The Eraser's Filter applies to clicks again
-- [ ] The eraser lights up what it will take: hover, Eraser box, right-drag
-- [ ] Tests for both, browser before/after
+- [x] A right-click that wobbles under the click threshold takes what is under it
+- [x] The eraser lights up what it will take: hover, Eraser box, right-drag
+- [x] Tests for the Filter, the wobble and the highlight
+- [x] Browser before/after

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxCornerEdges, viewAlignedBoxCorners } from './viewAlignedBox';
+import { boxCornerEdges, boxCornersFromEdges, viewAlignedBoxCorners } from './viewAlignedBox';
 import { projectModelPoint, userCameraToView } from '../renderer/camera';
 import type { ViewTransform, Viewport } from '../renderer/types';
 
@@ -105,5 +105,17 @@ describe('boxCornerEdges', () => {
       { a: { x: 10, y: 4 }, b: { x: 10, y: 0 } },
       { a: { x: 10, y: 0 }, b: { x: 0, y: 0 } },
     ]);
+  });
+});
+
+describe('boxCornersFromEdges', () => {
+  it('gives back the corners a box was drawn from', () => {
+    const corners = viewAlignedBoxCorners({ x: 0, y: 0 }, { x: 10, y: 4 }, null);
+    expect(boxCornersFromEdges(boxCornerEdges(corners))).toEqual(corners);
+  });
+
+  it('is null for anything that is not a box', () => {
+    expect(boxCornersFromEdges(undefined)).toBeNull();
+    expect(boxCornersFromEdges([{ a: { x: 0, y: 0 }, b: { x: 1, y: 1 } }])).toBeNull();
   });
 });

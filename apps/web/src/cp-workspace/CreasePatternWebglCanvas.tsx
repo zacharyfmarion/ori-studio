@@ -39,7 +39,11 @@ import {
   pointInConvexQuad,
   segmentIntersectsConvexQuad,
 } from './picking/convexQuad';
-import { viewAlignedBoxCorners, type BoxCorners } from './tools/viewAlignedBox';
+import {
+  boxCornersFromEdges,
+  viewAlignedBoxCorners,
+  type BoxCorners,
+} from './tools/viewAlignedBox';
 import { isCoarsePointer } from '../lib/gestures/touchArbiter';
 import { cpSurfaceGestures } from './gestures/cpSurfaceGestures';
 import { applyPinchToCamera } from './gestures/pinchCamera';
@@ -165,7 +169,14 @@ import {
   cpSnapRadiusModel,
 } from './snapRadius';
 import type { ToolClickAction } from './tools/predicates';
-import { cpEraseClickTargets, cpEraseTakesAny, type CpEraseTargets } from './erase/eraseTargets';
+import {
+  NO_ERASE_TARGETS,
+  cpEraseBoxTargets,
+  cpEraseClickTargets,
+  cpEraseTakesAny,
+  sameEraseTargets,
+  type CpEraseTargets,
+} from './erase/eraseTargets';
 
 /**
  * Per-step snap/feedback mode — the input registry's {@link CpStepSnap}, which is
@@ -994,7 +1005,12 @@ export function CreasePatternWebglCanvas({
     ((move?: CpTransformPreview, pickedLineIds?: readonly number[]) => StrokeGeometry) | null
   >(null);
   const buildPointsRef = useRef<
-    ((move?: CpTransformPreview, grabbableVertexIdx?: number | null) => PointGeometry) | null
+    | ((
+        move?: CpTransformPreview,
+        grabbableVertexIdx?: number | null,
+        erasedCircleIds?: readonly number[]
+      ) => PointGeometry)
+    | null
   >(null);
   // In-progress crease transform (Move / Copy): which variant is previewing, and
   // for a copy the ghost buffer plus the selection it snapshotted. Refs, not state:
@@ -1120,6 +1136,11 @@ export function CreasePatternWebglCanvas({
   // so a picked line "shows up as selected" until commit — parity with the SVG's
   // persistent `highlightedLineIds`. Read by `buildStrokes`.
   const linePickHighlightRef = useRef<readonly number[]>([]);
+  // What an erase would take, lit up before it goes: the Eraser's click target
+  // as the pointer hovers, or what a dragged box (the Eraser's, or a
+  // right-drag) holds. Drawn the way picked creases are, hidden ones included —
+  // Oriedita's `MouseHandlerLineSegmentDelete.drawPreview`.
+  const eraseHighlightRef = useRef<CpEraseTargets>(NO_ERASE_TARGETS);
   // Lengthen's two-gesture state: `select` draws the selection line (points a→b) the
   // kernel intersects to pick creases; `extend` then clicks the target line. `a`/`b`
   // hold the finalized selection line across the phase change.
@@ -1151,6 +1172,8 @@ export function CreasePatternWebglCanvas({
     convergingBaseRef.current = [];
     squareBisectorRef.current = { mode: null, points: [], lineIds: [] };
     linePickHighlightRef.current = [];
+    const erasedCircles = eraseHighlightRef.current.circleIds.length > 0;
+    eraseHighlightRef.current = NO_ERASE_TARGETS;
     lengthenRef.current = { phase: 'select', a: null, b: null };
     rendererRef.current?.setOverlayPoints(null);
     // Drops a drag-line's armed rubber band along with its parked start.
@@ -1158,6 +1181,8 @@ export function CreasePatternWebglCanvas({
     clearTransformPreview();
     const rebuild = buildStrokesRef.current;
     if (rebuild) rendererRef.current?.setStrokes(rebuild());
+    const rebuildPoints = buildPointsRef.current;
+    if (erasedCircles && rebuildPoints) rendererRef.current?.setPoints(rebuildPoints());
     renderNowRef.current();
   }, [
     activeToolInputMode,
@@ -1393,7 +1418,11 @@ export function CreasePatternWebglCanvas({
   // through `move.matrix`; real points and circles do not move, matching the kernel
   // ops, which transform line segments only.
   const buildPoints = useCallback(
-    (move?: CpTransformPreview, grabbableVertexIdx?: number | null): PointGeometry => {
+    (
+      move?: CpTransformPreview,
+      grabbableVertexIdx?: number | null,
+      erasedCircleIds: readonly number[] = []
+    ): PointGeometry => {
       const movedVertices =
         move === undefined
           ? vertices
@@ -1409,7 +1438,9 @@ export function CreasePatternWebglCanvas({
         resolveCpPointStyle(document.documentElement, pointSize),
         {
           pointIdx: new Set(selectedPointIds.map((id) => id - 1)),
-          circleIdx: new Set(selectedCircleIds.map((id) => id - 1)),
+          // The circles an erase would take light up as selected ones do —
+          // passed in, like the grab target below.
+          circleIdx: new Set([...selectedCircleIds, ...erasedCircleIds].map((id) => id - 1)),
           // The Move Vertex grab target. Passed in by the imperative caller for
           // the same reason `buildStrokes` takes its picked ids that way — this
           // runs on the render path, where a ref read would be a torn value.
@@ -2098,7 +2129,9 @@ export function CreasePatternWebglCanvas({
       setGrabbableVertex(next);
       const renderer = rendererRef.current;
       if (renderer) {
-        renderer.setPoints(liveRef.current.buildPoints(undefined, next));
+        renderer.setPoints(
+          liveRef.current.buildPoints(undefined, next, eraseHighlightRef.current.circleIds)
+        );
         renderNow();
       }
     };
@@ -2119,6 +2152,55 @@ export function CreasePatternWebglCanvas({
       vertexHoverFrame = 0;
       vertexHoverAt = null;
       applyVertexGrab(null);
+    };
+
+    // The creases drawn in the selection style on top of the selection: a line
+    // tool's picks, and what an erase would take.
+    const pickedLineIds = (): readonly number[] => {
+      const picks = linePickHighlightRef.current;
+      const erased = eraseHighlightRef.current.lineIds;
+      if (erased.length === 0) return picks;
+      return picks.length === 0 ? erased : [...picks, ...erased];
+    };
+    /**
+     * Light up what an erase would take, as Oriedita's eraser does before every
+     * erase (`MouseHandlerLineSegmentDelete.drawPreview`): its creases in the
+     * selection style the line picks use, hidden aux lines among them, and its
+     * circles as selected ones draw. Uploaded only when the targets change.
+     */
+    const paintEraseTargets = (next: CpEraseTargets) => {
+      const current = eraseHighlightRef.current;
+      if (sameEraseTargets(current, next)) return;
+      eraseHighlightRef.current = next;
+      renderer.setStrokes(liveRef.current.buildStrokes(undefined, pickedLineIds()));
+      if (current.circleIds.length > 0 || next.circleIds.length > 0) {
+        renderer.setPoints(
+          liveRef.current.buildPoints(undefined, grabbableVertexRef.current, next.circleIds)
+        );
+      }
+      renderNow();
+    };
+    // Worked out once a frame, from the latest question asked: a box drag or a
+    // high-rate pointer reports several times a frame, and each answer scans
+    // every line. One queue for the hover, the Eraser's box and the right
+    // button, so a frame booked by one can never paint over a later one.
+    let eraseTargetsFrame = 0;
+    let eraseTargetsNext: (() => CpEraseTargets) | null = null;
+    const showEraseTargets = (targets: () => CpEraseTargets) => {
+      eraseTargetsNext = targets;
+      if (eraseTargetsFrame) return;
+      eraseTargetsFrame = requestAnimationFrame(() => {
+        eraseTargetsFrame = 0;
+        const next = eraseTargetsNext;
+        eraseTargetsNext = null;
+        if (next) paintEraseTargets(next());
+      });
+    };
+    const clearEraseTargets = () => {
+      if (eraseTargetsFrame) cancelAnimationFrame(eraseTargetsFrame);
+      eraseTargetsFrame = 0;
+      eraseTargetsNext = null;
+      paintEraseTargets(NO_ERASE_TARGETS);
     };
 
     /**
@@ -2230,6 +2312,31 @@ export function CreasePatternWebglCanvas({
     const eraseTargets = (targets: CpEraseTargets) => {
       for (const id of targets.lineIds) liveRef.current.onEraseLine(id);
       for (const id of targets.circleIds) liveRef.current.onEraseCircle(id);
+    };
+    // What a box erases: the Eraser's box through its Filter, a right-drag's
+    // through `Any`.
+    const eraseBoxTargets = (
+      box: BoxCorners,
+      lineType: OristudioCpCustomLineType
+    ): CpEraseTargets =>
+      cpEraseBoxTargets(box, liveRef.current.lineSegments, liveRef.current.circles, lineType);
+    // What a right-click here erases: the primitive under the cursor, unless the
+    // release would open a menu instead (`cpRightClickOutcome`, as the release
+    // asks it).
+    const rightClickEraseTargets = (clientX: number, clientY: number): CpEraseTargets => {
+      const targets = eraseClickTargets(clientX, clientY, 'Any');
+      const outcome = cpRightClickOutcome({
+        moved: false,
+        cancelled: false,
+        figureId: figureAt(clientX, clientY),
+        hasSelection: cpHasSelection({
+          lines: liveRef.current.selectedLineIds,
+          points: liveRef.current.selectedPointIds,
+          circles: liveRef.current.selectedCircleIds,
+        }),
+        erasableUnderCursor: cpEraseTakesAny(targets),
+      });
+      return outcome === 'erase' ? targets : NO_ERASE_TARGETS;
     };
 
     // Transient marquee rectangle rendered as a plain DOM overlay.
@@ -2429,6 +2536,7 @@ export function CreasePatternWebglCanvas({
       if (kind === 'cancel') {
         const out = runtime.feed({ kind, point: { x: 0, y: 0 } });
         setToolPreview(null);
+        clearEraseTargets();
         if (kernelPreviewed) publishAnglePreview(undefined, { x: 0, y: 0 });
         if (snaps) syncArmedDrawPoint(out.livePoints, null);
         // Before the early return, not after the resolve below: a cancel carries
@@ -2499,6 +2607,20 @@ export function CreasePatternWebglCanvas({
       const segment = out.preview?.segments[0];
       if (kernelPreviewed) publishAnglePreview(segment, raw);
       else setToolPreview(out.preview?.segments);
+      if (liveRef.current.activeToolClickAction === 'erase') {
+        // The Eraser lights up what its release would take as things stand:
+        // the click target until the pointer passes the click threshold
+        // (`onPointerUp`'s `draw` route), the box after it.
+        if (kind === 'up') {
+          clearEraseTargets();
+        } else {
+          const lineType = liveRef.current.eraseLineType;
+          const box = moved ? boxCornersFromEdges(out.preview?.segments) : null;
+          showEraseTargets(() =>
+            box ? eraseBoxTargets(box, lineType) : eraseClickTargets(clientX, clientY, lineType)
+          );
+        }
+      }
       if (snaps) {
         // Keep the anchor dotted for the whole angle drag, not just while armed.
         const placed = segment ? [segment.a] : out.livePoints;
@@ -3058,7 +3180,7 @@ export function CreasePatternWebglCanvas({
       const cur = linePickHighlightRef.current;
       if (cur.length === ids.length && cur.every((v, i) => v === ids[i])) return;
       linePickHighlightRef.current = ids;
-      renderer.setStrokes(liveRef.current.buildStrokes(undefined, ids));
+      renderer.setStrokes(liveRef.current.buildStrokes(undefined, pickedLineIds()));
     };
     // Persistent click-based `line-entity` tool (Lengthen): each click picks the
     // crease under the cursor by id; after `count` picks it commits those ids as
@@ -3222,6 +3344,14 @@ export function CreasePatternWebglCanvas({
           : null
       );
       renderNow();
+      // What the release would take as things stand (`onPointerUp`'s `erase`
+      // route): the box once the pointer passes the click threshold, and before
+      // that the primitive under it — which Oriedita also lights up on a right
+      // press, by handing it to the eraser as a move and a press.
+      const box = moved ? boxCornersFromEdges(out.preview?.segments) : null;
+      showEraseTargets(() =>
+        box ? eraseBoxTargets(box, 'Any') : rightClickEraseTargets(clientX, clientY)
+      );
     };
     // Turning a focused 3D folded figure. The overlay has made its body inert,
     // so its presses arrive here instead of moving it.
@@ -3324,6 +3454,7 @@ export function CreasePatternWebglCanvas({
       }
       if (erasing) {
         clearPreview();
+        clearEraseTargets();
         eraseRuntime?.feed({ kind: 'cancel', point: { x: 0, y: 0 } });
         erasing = false;
         eraseRuntime = null;
@@ -3654,6 +3785,21 @@ export function CreasePatternWebglCanvas({
         } else {
           clearVertexGrab();
         }
+        // The Eraser lights up what a click would take, as Oriedita's does on
+        // every move — hidden aux lines included, since it takes those too.
+        if (
+          !facePickArmed &&
+          liveRef.current.activeToolClickAction === 'erase' &&
+          !liveRef.current.panToolActive &&
+          !selecting
+        ) {
+          const { clientX, clientY } = e;
+          showEraseTargets(() =>
+            eraseClickTargets(clientX, clientY, liveRef.current.eraseLineType)
+          );
+        } else {
+          clearEraseTargets();
+        }
       }
       if (orbiting) {
         // The pointer is captured, so a drag that leaves the figure keeps
@@ -3948,6 +4094,7 @@ export function CreasePatternWebglCanvas({
       // runtime — a one-gesture glitch becomes a permanently broken canvas.
       marquee.style.display = 'none';
       marquee.classList.remove('cp-webgl-marquee--text');
+      if (erasing || drawing) clearEraseTargets();
       panning = false;
       setPanDragging(false);
       selecting = false;
@@ -4033,6 +4180,7 @@ export function CreasePatternWebglCanvas({
       if (!orbiting) setOrbitPointer('none');
       clearHeldFacePickHover();
       clearCreaseHover();
+      if (!erasing && !drawing) clearEraseTargets();
       parkDrawPreview();
       renderNow();
     };
@@ -4124,6 +4272,7 @@ export function CreasePatternWebglCanvas({
       // context loss, which is exactly when nobody lifts anything).
       gestures.reset();
       if (creaseHoverFrame) cancelAnimationFrame(creaseHoverFrame);
+      if (eraseTargetsFrame) cancelAnimationFrame(eraseTargetsFrame);
       detachTransformSink();
       detachAbort();
       detachSurfacePress();
@@ -4158,6 +4307,9 @@ export function CreasePatternWebglCanvas({
     if (!renderer) return;
     renderer.setStrokes(strokeGeometry);
     renderer.setPoints(pointGeometry);
+    // Uploaded without the eraser's highlight, whose ids may name other lines
+    // now: forget it, so the next move lights up afresh what is under it.
+    eraseHighlightRef.current = NO_ERASE_TARGETS;
     // These buffers hold the document's own coordinates, so nothing is being
     // drawn through a transform any more — which is the whole of what the
     // overlays read. Same argument as the ghost below, and the same reason to

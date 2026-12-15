@@ -1,4 +1,10 @@
 import type { OristudioCpCustomLineType } from '../../engine/oristudioCpTypes';
+import {
+  circleRingIntersectsConvexQuad,
+  pointInConvexQuad,
+  segmentIntersectsConvexQuad,
+  type ConvexQuad,
+} from '../picking/convexQuad';
 import type { ModelPoint } from '../renderer/types';
 import { lineColorMatchesCustomType } from '../tools/predicates';
 
@@ -28,6 +34,13 @@ export interface CpErasableLine {
   readonly color: string;
 }
 
+/** A circle as the eraser sees it, in the lines' space. */
+export interface CpErasableCircle {
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
 /**
  * What a click erases. The line under the cursor only when it is of the
  * `lineType` it erases: a click whose nearest line is of another type erases
@@ -54,7 +67,51 @@ export function cpEraseClickTargets(
   return NO_ERASE_TARGETS;
 }
 
+/**
+ * What a box erases: every line of the `lineType` it erases that the box
+ * touches, and under `Any` every circle it touches. The kernel's
+ * `line_indices_in_box` and `circle_indices_in_box`, which are Oriedita's
+ * `lineSegmentsInside` and `circlesInside`: a line counts when it crosses the
+ * box or lies inside it, a circle when its ring crosses the box or its centre
+ * lies inside it, a box wholly inside the ring included.
+ */
+export function cpEraseBoxTargets(
+  box: ConvexQuad,
+  lines: readonly CpErasableLine[],
+  circles: readonly CpErasableCircle[],
+  lineType: OristudioCpCustomLineType
+): CpEraseTargets {
+  const lineIds: number[] = [];
+  lines.forEach((line, index) => {
+    if (
+      lineColorMatchesCustomType(line.color, lineType) &&
+      segmentIntersectsConvexQuad(line.a, line.b, box)
+    ) {
+      lineIds.push(index + 1);
+    }
+  });
+  const circleIds: number[] = [];
+  if (lineType === 'Any') {
+    circles.forEach((circle, index) => {
+      if (
+        circleRingIntersectsConvexQuad(circle.x, circle.y, circle.r, box) ||
+        pointInConvexQuad({ x: circle.x, y: circle.y }, box)
+      ) {
+        circleIds.push(index + 1);
+      }
+    });
+  }
+  return lineIds.length === 0 && circleIds.length === 0 ? NO_ERASE_TARGETS : { lineIds, circleIds };
+}
+
 /** Whether an erase would take anything. */
 export function cpEraseTakesAny(targets: CpEraseTargets): boolean {
   return targets.lineIds.length > 0 || targets.circleIds.length > 0;
+}
+
+/** Whether two erases take the same things. */
+export function sameEraseTargets(a: CpEraseTargets, b: CpEraseTargets): boolean {
+  const same = (x: readonly number[], y: readonly number[]) =>
+    x.length === y.length && x.every((id, i) => id === y[i]);
+  return same(a.lineIds, b.lineIds) && same(a.circleIds, b.circleIds);
 }
