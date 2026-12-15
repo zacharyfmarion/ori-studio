@@ -944,6 +944,7 @@
       "colorPurple": "Purple",
       "colorRed": "Red",
       "colorReference": "Reference",
+      "colorWell": "{{label}}: {{value}}",
       "constantHead": "Constant Arrowhead Size",
       "constantHeadHelp": "Keep the arrowhead full size, however short the arrow.",
       "corner": "Corner",

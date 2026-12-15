@@ -95,15 +95,12 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   });
 
-  it('offers Shade Color only for Shade: Auto, from the paper, or Custom…, and no print colours', () => {
+  it('offers Shade Color only for Shade: a well showing Auto, from the paper, or the colour picked in it', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: false,
       addEventListener() {},
       removeEventListener() {},
     }));
-    Element.prototype.hasPointerCapture ??= () => false;
-    Element.prototype.releasePointerCapture ??= () => undefined;
-    Element.prototype.scrollIntoView ??= () => undefined;
     useSettingsStore.setState({ diagramAnnotateShadeColor: null });
     container = document.createElement('div');
     document.body.append(container);
@@ -116,23 +113,36 @@ describe('DiagramAnnotateToolParameters', () => {
           </TooltipProvider>
         )
       );
-    const select = () =>
+    const well = () =>
       container!.querySelector<HTMLButtonElement>(
-        'fieldset[aria-label="Shade Color"] button[aria-label="Shade Color"]'
+        'fieldset[aria-label="Shade Color"] button[aria-label^="Shade Color:"]'
+      );
+    const reset = () =>
+      container!.querySelector<HTMLButtonElement>(
+        'fieldset[aria-label="Shade Color"] button[aria-label="Reset Shade Color to default"]'
       );
     render('rectangle');
-    expect(select()).toBeNull();
+    expect(well()).toBeNull();
     render('shade');
-    expect(select()!.textContent).toBe('Auto');
-    act(() =>
-      select()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    );
-    expect(
-      [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((each) => each.textContent)
-    ).toEqual(['Auto', 'Custom…']);
-    // A colour picked by hand is the next shade's, and shows as its own item.
-    act(() => useSettingsStore.getState().setDiagramAnnotateShadeColor('#c0d8ff'));
-    expect(select()!.textContent).toBe('#c0d8ff');
+    expect(well()!.getAttribute('aria-label')).toBe('Shade Color: Auto');
+    expect(reset()).toBeNull();
+    // A colour picked in the well is the next shade's, and the well shows it.
+    const picker = container!.querySelector<HTMLInputElement>(
+      'fieldset[aria-label="Shade Color"] input[type="color"]'
+    )!;
+    picker.showPicker = () => undefined;
+    act(() => well()!.click());
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(picker, '#c0d8ff');
+      picker.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(useSettingsStore.getState().diagramAnnotateShadeColor).toBe('#c0d8ff');
+    expect(well()!.textContent).toBe('#c0d8ff');
+    // Its reset, Auto again.
+    act(() => reset()!.click());
+    expect(useSettingsStore.getState().diagramAnnotateShadeColor).toBeNull();
+    expect(well()!.textContent).toBe('Auto');
   });
 
   it('leaves line type to the permanent rail', () => {

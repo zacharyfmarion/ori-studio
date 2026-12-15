@@ -48,6 +48,7 @@ import { DiagramAnnotationIconVerb, DiagramAnnotationToolbar } from './DiagramAn
 import { DiagramBehindControls } from './DiagramBehindControls';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
 import { DiagramColorSelect } from './DiagramColorSelect';
+import { DiagramColorWell } from './DiagramColorWell';
 import { DiagramDivisionsControls } from './DiagramDivisionsControls';
 import { DiagramInspectorHeader } from './DiagramInspectorHeader';
 import { DiagramLayerList, DiagramLayerRow, DiagramLayersHeader } from './DiagramLayerList';
@@ -429,19 +430,31 @@ function SelectedAnnotation({
       )}
       {carriesColor(annotation.kind) && (
         // A solid line's colour (17a), or a label's (17b): the rail's select, on the mark. A shade's is Auto or
-        // picked by hand, as the tool hint offers it.
+        // picked by hand in a well, as the tool hint offers it.
         <FieldRow label={colorName} kind="select" disabled={!editable}>
-          <DiagramColorSelect
-            // One per mark: a pick still under way when another is selected ends with the select, its picker closing with its input, rather than going on to recolour the next one in the same undo step.
-            key={id}
-            variant="row"
-            label={colorName}
-            value={annotation.color ?? null}
-            ink={shadeTones?.front ?? annotationInkColor(style)}
-            auto={shadeTones}
-            disabled={!editable}
-            onChange={(color, pick) => annotations.setColor(id, color, pick)}
-          />
+          {shadeTones ? (
+            <DiagramColorWell
+              // One per mark, as the select is.
+              key={id}
+              variant="row"
+              label={colorName}
+              value={annotation.color ?? null}
+              auto={shadeTones}
+              disabled={!editable}
+              onChange={(color, pick) => annotations.setColor(id, color, pick)}
+            />
+          ) : (
+            <DiagramColorSelect
+              // One per mark: a pick still under way when another is selected ends with the select, its picker closing with its input, rather than going on to recolour the next one in the same undo step.
+              key={id}
+              variant="row"
+              label={colorName}
+              value={annotation.color ?? null}
+              ink={annotationInkColor(style)}
+              disabled={!editable}
+              onChange={(color, pick) => annotations.setColor(id, color, pick)}
+            />
+          )}
         </FieldRow>
       )}
       {carriesTextStyle(annotation.kind) && (

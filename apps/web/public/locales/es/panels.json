@@ -981,6 +981,7 @@
       "colorPurple": "Morado",
       "colorRed": "Rojo",
       "colorReference": "Referencia",
+      "colorWell": "{{label}}: {{value}}",
       "constantHead": "Tamaño de punta de flecha constante",
       "constantHeadHelp": "Mantiene la punta de flecha a tamaño completo, por corta que sea la flecha.",
       "corner": "Esquina",

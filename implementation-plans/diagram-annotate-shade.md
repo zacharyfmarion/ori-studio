@@ -46,12 +46,25 @@ for every new one.
   is: exactly that colour on white paper, and darkened by the paper's own
   colour elsewhere (the colour as the most transparent black-to-colour tint
   that gives it on white). Lines under the shade stay as dark as they were.
-- New shades take the tool window's **Shade Color** (Auto or Custom…),
-  remembered across sessions as Star Fill is. One shade's colour is changed in
-  the Layers inspector's Color row (Auto, the colour, Custom…).
+- New shades take the tool window's **Shade Color**, remembered across
+  sessions as Star Fill is. One shade's colour is changed in the Layers
+  inspector's Color row.
+- Both are a **colour well** (`DiagramColorWell`, after QA on 2026-12-15: a
+  colour picked from a list's Custom… could not be changed, only chosen
+  again): the swatch and Auto or the hex, opening the engine's picker on the
+  colour shown, every move live and one pick one undo step. A ↺ beside it,
+  while a colour is picked, goes back to Auto: before the well in a Layers row
+  (its room held), after it in the tool window. The well is as wide whatever
+  it shows, so nothing moves as the colour or the reset changes.
 - Auto's swatch is the tone it lays on each side of the paper, split corner to
-  corner, since one overlay reads differently on the two sides; Custom…'s
-  picker starts at the front's.
+  corner, since one overlay reads differently on the two sides; the picker
+  starts at the front's.
+- A shade's edge that a line is drawn along (an annotation line or a Solid
+  line) goes out to that line's far side, not its middle (QA, 2026-12-15): a
+  dashed line's gaps showed paper. Corners turned out are joined flat, from one
+  line's square end to the other's; corners turned in meet where the pushed
+  edges cross. An edge with no line along it stays on its corners
+  (`shadeOutline.ts`).
 
 ### The tool
 
@@ -92,7 +105,8 @@ for every new one.
 - `apps/web/src/components/diagram/`: `DiagramAnnotationLayer.tsx`,
   `DiagramAnnotateCanvas.tsx`, `DiagramAnnotateToolGlyph.tsx`,
   `DiagramAnnotateToolParameters.tsx`, `DiagramShadeColorControl.tsx` (new),
-  `DiagramColorSelect.tsx` (an Auto entry), `DiagramLayers.tsx`.
+  `DiagramColorWell.tsx` (new), `DiagramLayers.tsx`; `DiagramColorSelect.tsx`
+  shares the pick numbering (`diagram/annotate/colorPicks.ts`).
 - `apps/web/src/keyboard/shortcuts.ts`, `apps/web/src/i18n/shortcutLabels.ts`,
   `apps/web/src/diagram/actions/diagramShortcuts.ts`,
   `apps/web/src/store/settingsStore.ts`, `apps/web/src/lib/storage.ts`.
@@ -111,7 +125,9 @@ for every new one.
 - [x] Shade Color in the tool window (remembered) and the Layers Color row
 - [x] Analytics events and `docs/analytics.md`
 - [x] i18n extract, eight locales, stamp, check
-- [ ] Lint, typecheck, web tests
+- [x] Lint, typecheck, web tests
+- [x] QA: the edge out to a drawn line's far side (`shadeOutline.ts`)
+- [x] QA: Shade Color as a colour well with a reset, in Layers and the tool window
 - [ ] `npm run diagram-corpus` (no change to existing pictures expected)
 - [x] Browser check: draw, edit, recolour; light and dark theme
 - [x] A shade through the real PDF writer (`diagramPdf.wasm.test.ts`)

@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { annotationColorLabel } from '../../diagram/annotate/annotateTools';
+import { nextColorPick } from '../../diagram/annotate/colorPicks';
 import {
   ANNOTATION_PALETTE,
   isAnnotationColor,
@@ -26,9 +27,6 @@ const CUSTOM = 'custom';
 const CUSTOM_SWATCH =
   'conic-gradient(#e03131, #e8590c, #f2c94c, #2f9e44, #1971c2, #7048e8, #e03131)';
 
-/** Each opening of the picker, numbered: every move of one pick is one change of a mark (`onChange`'s `pick`). Negative, so it never meets a text field's session. */
-let picks = 0;
-
 /**
  * The colour a solid line is drawn in (17a, RM2 of
  * `diagram-references-annotations.md`), or a label (17b): Ink — the style's arrow ink, no
@@ -36,9 +34,8 @@ let picks = 0;
  * which opens the engine's colour picker as a context menu's colour row does
  * (`ContextMenuColorItem`), the focus staying on the trigger. A colour picked
  * by hand shows as its own item, by its value, while it is the one chosen.
- * Each item is a swatch and a name, as Edit's text colour is. A shade's
- * (`auto`) is Auto — the tone worked out from the paper, no colour stored —
- * and Custom…: the print colours are a line's, too strong to lay over an area.
+ * Each item is a swatch and a name, as Edit's text colour is. (A shade's
+ * colour is a well, `DiagramColorWell`: Auto or one colour, changed in place.)
  *
  * `rail` fills the rail's column under its Line Type; `row` is a Layers row's
  * select. `onChange` gets null for Ink, and while the picker is up, each
@@ -50,7 +47,6 @@ export function DiagramColorSelect({
   ink,
   label,
   variant,
-  auto,
   disabled = false,
   onChange,
 }: {
@@ -60,11 +56,6 @@ export function DiagramColorSelect({
   /** The select's accessible name. */
   label: string;
   variant: 'rail' | 'row';
-  /**
-   * A shade's colour: Auto in Ink's place, its swatch the tone it lays on
-   * each side of the paper, split corner to corner; and no print colours.
-   */
-  auto?: { front: string; back: string };
   disabled?: boolean;
   onChange: (color: string | null, pick?: number) => void;
 }) {
@@ -75,13 +66,7 @@ export function DiagramColorSelect({
   const opening = useRef(false);
   const pick = useRef(0);
   // A palette colour stored in capitals is that colour, not one picked by hand; the file keeps it as written.
-  const listed = value === null || auto ? null : (paletteEntryOf(value)?.color ?? null);
-  const noneSwatch =
-    auto === undefined
-      ? ink
-      : auto.front === auto.back
-        ? auto.front
-        : `linear-gradient(135deg, ${auto.front} 50%, ${auto.back} 50%)`;
+  const listed = value === null ? null : (paletteEntryOf(value)?.color ?? null);
   const custom = value !== null && listed === null ? value : null;
   const shown = <SelectValue />;
   return (
@@ -112,8 +97,7 @@ export function DiagramColorSelect({
           onCloseAutoFocus={(event) => {
             if (!opening.current || !input.current) return;
             opening.current = false;
-            picks -= 1;
-            pick.current = picks;
+            pick.current = nextColorPick();
             // The focus stays on the trigger: a picker leaves it on its hidden input, which owns every key (`isShortcutEditingTarget`).
             event.preventDefault();
             trigger.current?.focus({ preventScroll: true });
@@ -121,18 +105,15 @@ export function DiagramColorSelect({
           }}
         >
           <SelectItem value={INK}>
-            <SelectSwatch color={noneSwatch} />
-            {auto
-              ? t('panels:diagram.annotations.colorAuto', 'Auto')
-              : annotationColorLabel(t, 'ink')}
+            <SelectSwatch color={ink} />
+            {annotationColorLabel(t, 'ink')}
           </SelectItem>
-          {!auto &&
-            ANNOTATION_PALETTE.map((entry) => (
-              <SelectItem key={entry.name} value={entry.color}>
-                <SelectSwatch color={entry.color} />
-                {annotationColorLabel(t, entry.name)}
-              </SelectItem>
-            ))}
+          {ANNOTATION_PALETTE.map((entry) => (
+            <SelectItem key={entry.name} value={entry.color}>
+              <SelectSwatch color={entry.color} />
+              {annotationColorLabel(t, entry.name)}
+            </SelectItem>
+          ))}
           {custom !== null && (
             <SelectItem value={custom}>
               <SelectSwatch color={custom} />

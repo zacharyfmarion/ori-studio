@@ -907,6 +907,7 @@
       "colorPurple": "紫",
       "colorRed": "赤",
       "colorReference": "リファレンス",
+      "colorWell": "{{label}}：{{value}}",
       "constantHead": "矢じりのサイズを固定",
       "constantHeadHelp": "矢印がどれほど短くても、矢じりを元の大きさのまま保ちます。",
       "corner": "角",

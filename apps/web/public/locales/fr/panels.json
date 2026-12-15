@@ -981,6 +981,7 @@
       "colorPurple": "Violet",
       "colorRed": "Rouge",
       "colorReference": "Référence",
+      "colorWell": "{{label}}\u00a0: {{value}}",
       "constantHead": "Taille de pointe de flèche constante",
       "constantHeadHelp": "Garde la pointe de flèche à pleine taille, aussi courte que soit la flèche.",
       "corner": "Angle",

@@ -944,6 +944,7 @@
       "colorPurple": "Violett",
       "colorRed": "Rot",
       "colorReference": "Referenz",
+      "colorWell": "{{label}}: {{value}}",
       "constantHead": "Konstante Pfeilspitzengröße",
       "constantHeadHelp": "Hält die Pfeilspitze in voller Größe, wie kurz der Pfeil auch ist.",
       "corner": "Ecke",
