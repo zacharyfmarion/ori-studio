@@ -1201,6 +1201,12 @@ export class MeshRenderer {
   private loadedTint: readonly [number, number, number, number] | null = null;
   /** The clipped tint the face program holds now (`u_clipOn` on), or null while it holds none. */
   private loadedClip: NonNullable<MeshDrawOptions['tintClip']> | null = null;
+  /**
+   * The fold rule's cosine the edge program holds now, or null while the rule
+   * is off, as a program links with every uniform at zero: so a renderer never
+   * given an angle sends none of the rule's uniforms.
+   */
+  private loadedFoldCos: number | null = null;
   /** Scoped to one synchronous frame; nothing survives another context user. */
   private drawBatch: {
     /** The program and the VAO bound by the batch's last draw. */
@@ -1691,7 +1697,8 @@ export class MeshRenderer {
    * The fold tables on unit 4 and the angle's cosine, for a frame that draws a
    * fold as one only past an angle; off for any other, and for a mesh with no
    * fold, which no angle changes. Built on the unit they are bound to, so the
-   * upload unbinds nothing another unit holds.
+   * upload unbinds nothing another unit holds. The uniforms are sent only when
+   * they change: see `loadedFoldCos`.
    */
   private bindFoldTable(angle: number | undefined): void {
     const gl = this.gl;
@@ -1706,17 +1713,17 @@ export class MeshRenderer {
       table = this.foldTable;
       if (table) gl.bindTexture(gl.TEXTURE_2D, table.texture);
     }
-    this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_foldsByAngle', table ? 1 : 0);
-    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldTable', table ? 4 : 0);
-    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldTableDim', table?.width ?? 1);
-    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldVertexRow', table?.vertexRow ?? 0);
-    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldListRow', table?.listRow ?? 0);
-    this.setFloat(
-      this.edgeProgram,
-      this.edgeUniforms,
-      'u_foldCos',
-      table && angle !== undefined ? foldEdgeCosine(angle) : 0
-    );
+    const cos = table && angle !== undefined ? foldEdgeCosine(angle) : null;
+    if (cos === this.loadedFoldCos) return;
+    this.loadedFoldCos = cos;
+    this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_foldsByAngle', cos === null ? 0 : 1);
+    // Off, the shader reads none of the rest.
+    if (!table || cos === null) return;
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldTable', 4);
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldTableDim', table.width);
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldVertexRow', table.vertexRow);
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldListRow', table.listRow);
+    this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_foldCos', cos);
   }
 
   private bindCommon(

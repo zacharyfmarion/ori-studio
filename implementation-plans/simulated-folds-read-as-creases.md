@@ -91,3 +91,6 @@ one thing on every path.
 - [x] Simulator and web tests, typecheck, lint; browser check of a Simulated
   step at a shallow and a deep fold; the diagram corpus.
 - [x] Draft PR (#820).
+- [x] Off costs nothing: the edge pass sends the rule's uniforms only when
+  they change, so the 3D view's pinned WebGL call counts hold (CI caught 12
+  extra calls a frame).

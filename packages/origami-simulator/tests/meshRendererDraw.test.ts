@@ -574,7 +574,10 @@ describe('a frame that draws a fold as one only past an angle', () => {
       { ...SETTINGS, showEdges: true },
       null
     );
-    expect(plain.floats.get('u_foldsByAngle')).toBe(0);
+    // Nothing is sent: a program links with every uniform at zero, which is
+    // off, and every other view draws this way.
+    expect(plain.floats.has('u_foldsByAngle')).toBe(false);
+    expect(plain.floats.has('u_foldCos')).toBe(false);
     expect(plain.textureUploads).toBe(0);
 
     const byAngle = recorder();
@@ -583,12 +586,21 @@ describe('a frame that draws a fold as one only past an angle', () => {
     expect(byAngle.floats.get('u_foldsByAngle')).toBe(1);
     // The rule's cosine, its half degree of slack included.
     expect(byAngle.floats.get('u_foldCos')).toBeCloseTo(foldEdgeCosine(60), 6);
-    // The tables are uploaded once, by the first frame that wants them.
+    // The tables are uploaded once, by the first frame that wants them, and
+    // the uniforms are sent again only when they change.
+    byAngle.floats.clear();
     mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 60 }, null);
     expect(byAngle.textureUploads).toBe(1);
+    expect(byAngle.floats.has('u_foldsByAngle')).toBe(false);
+    expect(byAngle.floats.has('u_foldCos')).toBe(false);
     // A later frame without an angle turns the test off again.
     mesh.render(CAMERA, { ...SETTINGS, showEdges: true }, null);
     expect(byAngle.floats.get('u_foldsByAngle')).toBe(0);
+    // And one at another angle turns it back on, at that angle.
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 80 }, null);
+    expect(byAngle.floats.get('u_foldsByAngle')).toBe(1);
+    expect(byAngle.floats.get('u_foldCos')).toBeCloseTo(foldEdgeCosine(80), 6);
+    expect(byAngle.textureUploads).toBe(1);
   });
 
   it('leaves the test off for a mesh with no fold, which no angle changes', () => {
@@ -600,7 +612,7 @@ describe('a frame that draws a fold as one only past an angle', () => {
       { ...SETTINGS, showEdges: true, foldEdgeAngle: 90 },
       null
     );
-    expect(recorded.floats.get('u_foldsByAngle')).toBe(0);
+    expect(recorded.floats.has('u_foldsByAngle')).toBe(false);
     expect(recorded.textureUploads).toBe(0);
   });
 });
