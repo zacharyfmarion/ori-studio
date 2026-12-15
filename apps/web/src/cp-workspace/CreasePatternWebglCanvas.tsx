@@ -106,7 +106,10 @@ import {
   foldedFigureUserBounds,
   type FoldedFigureBounds,
 } from './adapters/cpFoldedToScene';
-import type { OristudioCpFoldedFigureEntry } from '../engine/oristudioCpTypes';
+import type {
+  OristudioCpCustomLineType,
+  OristudioCpFoldedFigureEntry,
+} from '../engine/oristudioCpTypes';
 import { useFolded3dOrbitFigures } from './folded/useFolded3dOrbitFigures';
 import { cpAuxLinesKey } from './folded/foldedAuxSource';
 import { useFoldedFlatAux } from './folded/useFoldedFlatAux';
@@ -162,6 +165,7 @@ import {
   cpSnapRadiusModel,
 } from './snapRadius';
 import type { ToolClickAction } from './tools/predicates';
+import { cpEraseClickTargets, cpEraseTakesAny, type CpEraseTargets } from './erase/eraseTargets';
 
 /**
  * Per-step snap/feedback mode — the input registry's {@link CpStepSnap}, which is
@@ -564,10 +568,18 @@ export interface CreasePatternWebglCanvasProps {
    * - `'crease'` — CreaseToggleMv: only a crease hit routes to {@link onSelect} (the
    *   panel dispatches the flip); a click on empty space leaves the selection alone.
    * - `'erase'` — LineSegmentDelete: deletes the crease under the cursor via
-   *   {@link onEraseLine}, or the circle ring under it via {@link onEraseCircle}.
-   *   Mirrors Oriedita's LINE_SEGMENT_DELETE_3.
+   *   {@link onEraseLine}, or the circle ring under it via {@link onEraseCircle},
+   *   through the {@link eraseLineType} Filter. Mirrors Oriedita's
+   *   LINE_SEGMENT_DELETE_3.
    */
   activeToolClickAction: ToolClickAction | null;
+  /**
+   * The Eraser's Filter: the line type its own click takes. A click whose
+   * nearest line is of another type erases nothing, as Oriedita's per-type
+   * eraser does. A right-click ignores it and takes anything, as Oriedita's does
+   * from any other tool. `Any` when omitted.
+   */
+  eraseLineType?: OristudioCpCustomLineType;
   /**
    * True for Mirror Line (SymmetricDraw), whose input is dual-mode: the first pick
    * decides between a 3-point sequence (pick lands on a vertex/point) and a 2-line
@@ -765,7 +777,7 @@ export interface CreasePatternWebglCanvasProps {
    * crease inside the box given by its two opposite corners (model coords).
    */
   onEraseBox: (points: readonly ModelPoint[]) => void;
-  /** Right-click erase: delete the 1-based crease id under the cursor. */
+  /** Click erase (right-click, or the Eraser's own): delete the 1-based crease id. */
   onEraseLine: (id: number) => void;
   /**
    * Right-click erase on a circle ring: delete the 1-based circle id under the
@@ -877,6 +889,7 @@ export function CreasePatternWebglCanvas({
   activeToolLineCount,
   activeToolRequireSnap,
   activeToolClickAction,
+  eraseLineType = 'Any',
   activeToolDualMirror,
   activeToolMeasureCreasePick,
   activeToolConverging,
@@ -1497,6 +1510,7 @@ export function CreasePatternWebglCanvas({
     activeToolLineCount,
     activeToolRequireSnap,
     activeToolClickAction,
+    eraseLineType,
     activeToolDualMirror,
     activeToolMeasureCreasePick,
     activeToolConverging,
@@ -2205,11 +2219,17 @@ export function CreasePatternWebglCanvas({
       return null;
     };
 
-    // Erase whatever a click landed on. Creases and circles are both erasable;
-    // points are not, matching Oriedita's `deleteSingleLineOrCircle`.
-    const eraseHit = (hit: CpSelectHit | null) => {
-      if (hit?.kind === 'line') liveRef.current.onEraseLine(hit.id);
-      else if (hit?.kind === 'circle') liveRef.current.onEraseCircle(hit.id);
+    // What a click at this point erases, and erasing it. The Eraser's own click
+    // takes its Filter's type; a right-click passes `Any` (`cpEraseClickTargets`).
+    const eraseClickTargets = (
+      clientX: number,
+      clientY: number,
+      lineType: OristudioCpCustomLineType
+    ): CpEraseTargets =>
+      cpEraseClickTargets(hitTest(clientX, clientY), liveRef.current.lineSegments, lineType);
+    const eraseTargets = (targets: CpEraseTargets) => {
+      for (const id of targets.lineIds) liveRef.current.onEraseLine(id);
+      for (const id of targets.circleIds) liveRef.current.onEraseCircle(id);
     };
 
     // Transient marquee rectangle rendered as a plain DOM overlay.
@@ -3818,7 +3838,7 @@ export function CreasePatternWebglCanvas({
           // Asked once and shared: `cpRightClickOutcome` needs to know whether
           // erasing would act here, and the erase branch below needs the hit
           // itself. Hit-testing twice would let the two disagree.
-          const clickHit = !moved ? hitTest(e.clientX, e.clientY) : null;
+          const clickTargets = !moved ? eraseClickTargets(e.clientX, e.clientY, 'Any') : null;
           const outcome = cpRightClickOutcome({
             moved,
             cancelled,
@@ -3829,9 +3849,9 @@ export function CreasePatternWebglCanvas({
               circles: liveRef.current.selectedCircleIds,
             }),
             // The erase question, not the hit question — see `cpRightClick`.
-            // `eraseHit` acts on lines and circles only, so a point under the
+            // An erase takes lines and circles only, so a point under the
             // cursor leaves the press free for the blank menu.
-            erasableUnderCursor: clickHit?.kind === 'line' || clickHit?.kind === 'circle',
+            erasableUnderCursor: clickTargets !== null && cpEraseTakesAny(clickTargets),
           });
           if (outcome === 'cancel') {
             eraseRuntime.feed({ kind: 'cancel', point: raw });
@@ -3864,7 +3884,7 @@ export function CreasePatternWebglCanvas({
               liveRef.current.onEraseBox(out.commit.points ?? []);
             } else {
               // Right-click (degenerate box): erase the primitive under the cursor.
-              eraseHit(clickHit);
+              if (clickTargets) eraseTargets(clickTargets);
             }
           }
         }
@@ -3876,11 +3896,13 @@ export function CreasePatternWebglCanvas({
           // and run the click behaviour against the crease under the cursor, matching
           // Oriedita's press-vs-drag split in `BoxSelectStepNode.runReleaseAction`.
           feedTool('cancel', e.clientX, e.clientY);
-          const hit = hitTest(e.clientX, e.clientY);
           if (clickAction === 'erase') {
-            eraseHit(hit);
-          } else if (clickAction === 'select' || hit?.kind === 'line') {
-            liveRef.current.onSelect(hit, e.shiftKey);
+            eraseTargets(eraseClickTargets(e.clientX, e.clientY, liveRef.current.eraseLineType));
+          } else {
+            const hit = hitTest(e.clientX, e.clientY);
+            if (clickAction === 'select' || hit?.kind === 'line') {
+              liveRef.current.onSelect(hit, e.shiftKey);
+            }
           }
         } else {
           feedTool(cancelled ? 'cancel' : 'up', e.clientX, e.clientY);

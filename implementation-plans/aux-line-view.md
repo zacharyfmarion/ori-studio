@@ -109,6 +109,6 @@ other tool.
 - [x] Hidden aux lines take their vertex dots along (QA round 1)
 - [x] Tests for the dots, browser before/after
 - [x] QA round 2: the eraser takes hidden aux lines again, as Oriedita's does
-- [ ] The Eraser's Filter applies to clicks again
+- [x] The Eraser's Filter applies to clicks again
 - [ ] The eraser lights up what it will take: hover, Eraser box, right-drag
 - [ ] Tests for both, browser before/after

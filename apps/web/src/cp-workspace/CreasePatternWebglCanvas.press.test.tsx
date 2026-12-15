@@ -825,10 +825,12 @@ describe('the Hold still pick', () => {
 });
 
 /**
- * The eraser takes hidden aux lines like any other, as Oriedita's does: the
- * switch only changes what is drawn, never what an erase reaches.
+ * What an eraser click takes, as Oriedita's eraser does: hidden aux lines like
+ * any other (the switch only changes what is drawn, never what an erase
+ * reaches), only the Filter's type for the Eraser's own click, and anything for
+ * a right-click.
  */
-describe('the eraser while aux lines are hidden', () => {
+describe('what an eraser click takes', () => {
   /** 4 below the crease, so a click at y = 103 is 1 from it and 3 from the crease. */
   const AUX = { a: { x: 0, y: 104 }, b: { x: 200, y: 104 }, color: 'Cyan3' };
   /** Far from everything else. */
@@ -920,6 +922,21 @@ describe('the eraser while aux lines are hidden', () => {
       ['erase-line', 3],
       ['erase-line', 3],
     ]);
+  });
+
+  it('takes only its Filter’s type with the Eraser tool, never reaching past the nearest line', () => {
+    const { canvas, reached } = mountRecording({ ...ERASER_TOOL, eraseLineType: 'Edge' });
+    // Nearest is the aux line, 1 away: no edge is taken in its place.
+    click(canvas, clientOf(100, 103));
+    // Nearest is the edge, 2 away.
+    click(canvas, clientOf(100, 98));
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+
+  it('takes anything on a right-click, whatever the Eraser’s Filter', () => {
+    const { canvas, reached } = mountRecording({ ...ERASER_TOOL, eraseLineType: 'Aux' });
+    click(canvas, clientOf(100, 98), 2);
+    expect(reached).toEqual([['erase-line', 1]]);
   });
 });
 
